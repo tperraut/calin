@@ -216,6 +216,11 @@ Known gaps carried forward from M6:
       time limits; shell-made changes are recorded when a turn is stopped or fails
 - [x] A real Claude session on Calin's own code, under a workflow that runs its tests: it added
       the cron aliases, the check passed, and the session ended in review
+- [x] A cezar-like shell built around multi-repo sessions: session rows name their repos; a repo
+      strip under a session's title scopes Changes, Files and Terminal (`?repo=`) and shows each
+      repo's branch, lines and pull request; one place ships; a resizable sidebar that folds to
+      icons (Ctrl+B) with a status footer, a page bar on phones; the composer is a card of pills
+      (`make e2e`: 61 + 14 checks)
 
 ## Where the design spec and the code differ
 
