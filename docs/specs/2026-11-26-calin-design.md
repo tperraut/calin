@@ -163,6 +163,15 @@ clone it finds under the scan roots.
   `live` (edit the main checkout in place).
 - After creating a worktree Calin runs the repo's `setup` command. Idle worktrees are reclaimed
   after a period; the branch is kept and the worktree is restored on Continue.
+- The session list shows each session's repo set. Every `Session`, in `GET /sessions` and in each
+  `session_upserted` frame, carries `attached_repos`: per repo its session repo id, registry repo
+  id, name, mode and whether it is primary, the primary repo first. An attached repo is announced
+  on the `sessions` topic at once, like a status change.
+- The session view shows one entry per repo from what the server already has:
+  `SessionDetail::repos` (mode, branch, base ref), `SessionDetail::pull_requests` matched by
+  `session_repo_id` (number, URL, state, checks, review), and the `added`/`removed` totals of
+  `GET /sessions/{id}/changes`. Pull request changes arrive as `pull_request_opened` and
+  `pull_request_updated` events on the session's topic.
 
 ### Unified changes
 
