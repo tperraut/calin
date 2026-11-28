@@ -2,27 +2,16 @@ import { createSignal, onSettled, Show, type ParentProps } from "solid-js";
 import { loadSidePaneWidth, saveSidePaneWidth } from "../lib/prefs";
 import type { SidePanelId } from "../panels/registry";
 import { PanelTabs, tabId, tabPanelId, type Tab } from "./PanelTabs";
+import { ResizeEdge } from "./ResizeEdge";
 
 const MIN_WIDTH = 280;
 const DEFAULT_WIDTH = 440;
 /** What the transcript beside the pane always keeps. */
 const MIN_REST = 320;
-const KEY_STEP = 24;
 
 /** The widest the pane may be: what its row leaves once the transcript has its share. */
 function widestIn(pane: HTMLElement | undefined): number {
   return Math.max(MIN_WIDTH, (pane?.parentElement?.clientWidth ?? 0) - MIN_REST);
-}
-
-/** The width a key on the edge asks for; undefined leaves the key to the browser. */
-function keyedWidth(key: string, current: number, widest: number): number | undefined {
-  // The edge is on the pane's left: moving it left makes the pane wider.
-  return new Map([
-    ["ArrowLeft", current + KEY_STEP],
-    ["ArrowRight", current - KEY_STEP],
-    ["Home", MIN_WIDTH],
-    ["End", widest],
-  ]).get(key);
 }
 
 /**
@@ -61,8 +50,11 @@ export function SidePane(
     <>
       <Show when={!collapsed()}>
         <ResizeEdge
+          label="Resize the panel"
+          side="left"
           width={width()}
-          widest={widest()}
+          min={MIN_WIDTH}
+          max={widest()}
           pane={() => pane}
           onResize={resize}
           onRelease={() => saveSidePaneWidth(width())}
@@ -110,62 +102,6 @@ export function SidePane(
         </PaneBody>
       </aside>
     </>
-  );
-}
-
-/** The pane's left edge: dragged, or moved with the keys, it resizes the pane. */
-function ResizeEdge(props: {
-  width: number;
-  widest: number | undefined;
-  pane: () => HTMLElement | undefined;
-  onResize: (next: number, persist: boolean) => void;
-  /** A drag let go: the width it left is the one to remember. */
-  onRelease: () => void;
-}) {
-  let dragging = false;
-
-  function onKeyDown(event: KeyboardEvent): void {
-    const pane = props.pane();
-    const next = keyedWidth(event.key, pane?.offsetWidth ?? MIN_WIDTH, widestIn(pane));
-    if (next === undefined) return;
-    props.onResize(next, true);
-    event.preventDefault();
-  }
-
-  function onPointerMove(event: PointerEvent): void {
-    const pane = props.pane();
-    if (dragging && pane) props.onResize(pane.getBoundingClientRect().right - event.clientX, false);
-  }
-
-  function onPointerUp(): void {
-    if (!dragging) return;
-    dragging = false;
-    props.onRelease();
-  }
-
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize the panel"
-      aria-valuemin={MIN_WIDTH}
-      aria-valuemax={props.widest}
-      aria-valuenow={props.width}
-      aria-valuetext={`${Math.round(props.width)} pixels wide`}
-      tabindex="0"
-      class="w-1.5 shrink-0 cursor-col-resize touch-none border-l border-line bg-bg -outline-offset-2 hover:bg-line"
-      onKeyDown={onKeyDown}
-      onPointerDown={(event) => {
-        dragging = true;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        event.preventDefault();
-      }}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={() => {
-        dragging = false;
-      }}
-    />
   );
 }
 

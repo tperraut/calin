@@ -3,19 +3,15 @@ import {
   createSignal,
   Errored,
   Loading,
-  Match,
   onSettled,
   Show,
-  Switch,
   useContext,
   type ParentProps,
 } from "solid-js";
 import { ConnectionIndicator } from "./components/ConnectionIndicator";
-import { HomeSummary } from "./components/HomeSummary";
-import { AccountControls, SessionEndedBar, SignInScreen } from "./components/SignIn";
-import { SessionList } from "./components/SessionList";
+import { PhoneBar, Sidebar } from "./components/Sidebar";
+import { SessionEndedBar, SignInScreen } from "./components/SignIn";
 import { errorMessage } from "./lib/errors";
-import { sessionIdFromPath } from "./panels/registry";
 import { Router } from "./router";
 import { AppContext, type AppState } from "./state/app";
 
@@ -70,43 +66,6 @@ function UpdateNotice() {
   );
 }
 
-function SessionsPanel() {
-  const app = useContext(AppContext);
-  const location = useLocation();
-  return (
-    <Switch>
-      <Match when={app.sessions().length > 0}>
-        <SessionList
-          sessions={app.sessions()}
-          now={app.now()}
-          openId={sessionIdFromPath(location.pathname)}
-        />
-      </Match>
-      <Match when={app.sessionsError()}>
-        {(message) => (
-          <div role="alert" class="flex flex-col items-start gap-2 p-3 text-sm">
-            <p>The server refused the session list: {message()}</p>
-            <button type="button" class="btn" onClick={() => app.retry()}>
-              Try again
-            </button>
-          </div>
-        )}
-      </Match>
-      <Match when={!app.sessionsLoaded()}>
-        <p class="p-3 text-sm text-muted">Loading sessions…</p>
-      </Match>
-      <Match when={true}>
-        <div class="p-3 text-sm">
-          <p class="font-medium">No sessions yet</p>
-          <p class="mt-1 text-muted">
-            Describe a task in the New session box and an agent will start on it.
-          </p>
-        </div>
-      </Match>
-    </Switch>
-  );
-}
-
 const isAuthorized = (app: AppState): boolean => {
   const status = app.auth().status;
   return status === "local" || status === "signed_in";
@@ -122,64 +81,10 @@ const isUnreachable = (app: AppState): boolean =>
   app.auth().status === "unreachable" ||
   (isAuthorized(app) && app.health().status === "unreachable" && app.connection() !== "open");
 
-/** `aria-current` of a link to the page on screen. */
-const currentIf = (here: boolean): "page" | undefined => (here ? "page" : undefined);
-
-/** The sessions list with the app's links: the home screen on a phone, a sidebar from 1024px. */
-function Sidebar() {
-  const app = useContext(AppContext);
-  const location = useLocation();
-  return (
-    <aside
-      class={[
-        "min-h-0 flex-1 flex-col border-line lg:flex lg:w-80 lg:flex-none lg:border-r lg:bg-surface",
-        location.pathname === "/" ? "flex" : "hidden",
-      ]}
-    >
-      <header class="flex min-h-11 items-center justify-between border-b border-line px-3">
-        <a href="/" class="flex min-h-11 min-w-11 items-center text-base font-semibold">
-          Calin
-        </a>
-        <span class="flex items-center gap-4">
-          <a href="/" class="nav-link hidden lg:flex">
-            New session
-          </a>
-          <a
-            href="/settings"
-            class="nav-link min-w-11 justify-end"
-            aria-current={currentIf(location.pathname === "/settings")}
-          >
-            Settings
-          </a>
-        </span>
-      </header>
-      {/* More of the app's pages; not a landmark, so the sessions stay the one navigation here. */}
-      <div class="flex items-center gap-4 border-b border-line px-3">
-        <a
-          href="/automations"
-          class="nav-link"
-          aria-current={currentIf(location.pathname.startsWith("/automations"))}
-        >
-          Automations
-        </a>
-        <a href="/usage" class="nav-link" aria-current={currentIf(location.pathname === "/usage")}>
-          Usage
-        </a>
-      </div>
-      <HomeSummary sessions={app.sessions()} limits={app.limits()} />
-      <nav aria-label="Sessions" class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <SessionsPanel />
-      </nav>
-      {/* Public mode, wide screens; on a phone it is in Settings, out of the header's way. */}
-      <AccountControls class="hidden border-t border-line px-3 py-2 lg:flex" />
-    </aside>
-  );
-}
-
 /**
  * The frame around every route. On a phone the sessions list is the home
- * screen and steps aside for an open session; from 1024px it is a sidebar
- * that stays beside whatever is open.
+ * screen and steps aside for an open session, with the pages in a bar at the
+ * bottom; from 1024px it is a sidebar that stays beside whatever is open.
  */
 function Shell(props: ParentProps) {
   const app = useContext(AppContext);
@@ -211,7 +116,8 @@ function Shell(props: ParentProps) {
         <UpdateNotice />
       </Show>
       <Show when={authorized() && isDryRun(app)}>
-        <p class="border-b border-line bg-sunken px-3 py-1 text-center text-xs text-muted">
+        {/* On a desk the sidebar's footer says it. */}
+        <p class="border-b border-line bg-sunken px-3 py-1 text-center text-xs text-muted lg:hidden">
           Dry run: agents are simulated
         </p>
       </Show>
@@ -247,6 +153,9 @@ function Shell(props: ParentProps) {
               </Loading>
             </main>
           </div>
+          <Show when={!pageHidden()}>
+            <PhoneBar />
+          </Show>
         </Show>
       </Show>
     </div>

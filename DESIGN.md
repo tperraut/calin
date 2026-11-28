@@ -244,11 +244,17 @@ never mono.
 
 - Phone first: one column, 12 px gutters, the sessions list on top of the composer at home, a
   session full screen with its panels as tabs.
-- From 1024 px (`lg`): a sessions sidebar; a session shows its transcript and one side panel
-  side by side, the pane resizable. Forms and settings sit in a centered column of at most 672 px.
+- From 1024 px (`lg`): a sidebar on Surface (brand, the primary New session button, the pages
+  with their icons, the summary of what needs you, the sessions, a status footer), resizable by its
+  edge from 264 to 420 px (288 by default) and foldable to a 56 px rail of icons with its button or
+  Ctrl+B (Cmd+B on a Mac; not inside the terminal, whose shell reads Ctrl+B); both are kept in this
+  browser. A session shows its transcript and one side panel side by side, the pane resizable.
+  Forms and settings sit in a centered column of at most 672 px.
+- On a phone the pages are a bar of icons and words at the bottom of every screen but a session's
+  (which keeps its bottom for the message box), in a thumb's reach.
 - Density is one lever: Tailwind's spacing unit (`--spacing`) is 4 px, and 3.25 px from `lg` with
   a fine pointer. Every padding, gap and `min-h-11` target follows it, so a target is 44 px on a
-  phone or a tablet and about 36 px on a desk; the sidebar narrows from 320 to 260 px with it.
+  phone or a tablet and about 36 px on a desk.
 - Every interactive target is at least 44 px on a touch screen (`min-h-11`, `.btn`); with a fine
   pointer the same classes give about 36 px.
 - The safe areas of a phone are honored at the frame (`pt-safe`, `pb-safe`, `px-safe`).
@@ -302,10 +308,18 @@ fields sink to Fill. Errors are a sentence in Danger under the field, tied by `a
 
 ### Navigation
 
-The sidebar's links (`.nav-link`) are Pencil text, 500 weight, that turns Ink when pointed at; the
-page that is open reads Ink, 600 weight, over a 2 px Violet underline. On a desk the sidebar sits
-on Surface beside the Room-colored page. Panel tabs are a row of text tabs with a 2 px
-Violet underline on the selected one and a count pill.
+The sidebar's pages are rows of an icon and a 13 px word in Pencil, 500 weight, filled with Fill
+when pointed at; the page that is open is filled with Fill and reads Ink. Folded to its rail, a
+page is its icon alone, named by `aria-label` and a title. The phone's bar has the same pages,
+Sessions first, each an icon over an 11 px word; the open one reads Violet. Panel tabs are a row
+of text tabs with a 2 px Violet underline on the selected one and a count pill.
+
+### Status footer
+
+The foot of the desk's sidebar, in 12 px Pencil: a dot and a word for the live connection
+(Connected, or Reconnecting… pulsing in Attention), "Dry run: agents are simulated" in dry run (the
+phone keeps its banner on top instead), the plan's fullest window linking to Usage, the build's
+version in mono, and a theme button that steps System, Light, Dark (the same choice as Settings).
 
 ### Icons
 

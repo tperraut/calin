@@ -1400,11 +1400,18 @@ describe("App: settings and the catalog", () => {
   const api = makeRepo("api", { declared: true });
   const web = makeMissingRepo("web");
 
-  it("reaches the settings from the header, and comes back", async () => {
+  it("reaches the settings from the bar at the bottom of a phone, and comes back", async () => {
     setViewportWidth(PHONE);
     const getSettings = vi.fn<Api["getSettings"]>().mockResolvedValue(stored);
     const { host } = await start("/", { getSettings, listRepos: () => Promise.resolve([home]) });
-    const link = findByText<HTMLAnchorElement>(find(host, "aside"), "a", "Settings");
+    const bar = find(host, 'nav[aria-label="Pages"]');
+    expect([...bar.querySelectorAll("a")].map((one) => one.textContent)).toEqual([
+      "Sessions",
+      "Automations",
+      "Usage",
+      "Settings",
+    ]);
+    const link = findByText<HTMLAnchorElement>(bar, "a", "Settings");
     expect(link.getAttribute("href")).toBe("/settings");
     expect(getSettings).not.toHaveBeenCalled();
 
@@ -1422,6 +1429,7 @@ describe("App: settings and the catalog", () => {
     await vi.waitFor(() => expect(location.pathname).toBe("/"));
     await act();
     expect(find(host, "main").querySelector("textarea")).not.toBeNull();
+    expect(findByText(bar, "a", "Sessions").getAttribute("aria-current")).toBe("page");
   });
 
   it("opens the settings at their own address, beside the sessions on a wide screen", async () => {
@@ -2138,5 +2146,102 @@ describe("App: a tool call, its permission and its files", () => {
     await vi.waitFor(() => expect(location.pathname).toBe("/s/s1/files"));
     expect(tab("Files").getAttribute("aria-selected")).toBe("true");
     await vi.waitFor(() => expect(editorFor("docs/notes.md").field.value).toBe("hello\n"));
+  });
+});
+
+describe("App: the sidebar on a desk", () => {
+  const sidebar = (host: HTMLElement) => find(host, 'aside[aria-label="Sidebar"]');
+  const foldButton = (host: HTMLElement) =>
+    find<HTMLButtonElement>(host, 'aside[aria-label="Sidebar"] button[aria-controls]');
+  const press = (key: string, init: KeyboardEventInit = {}, target: EventTarget = document.body) =>
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+    );
+
+  it("leads with New session and the pages, each with its icon, and ends with the app's status", async () => {
+    const { host, socket } = await start("/usage");
+    const aside = sidebar(host);
+    const newSession = findByText<HTMLAnchorElement>(aside, "a", "New session");
+    expect([newSession.getAttribute("href"), newSession.classList.contains("btn-primary")]).toEqual(
+      ["/", true],
+    );
+    const pages = find(aside, '[role="group"][aria-label="Pages"]');
+    expect([...pages.querySelectorAll("a")].map((one) => one.textContent)).toEqual([
+      "Automations",
+      "Usage",
+      "Settings",
+    ]);
+    expect(findByText(pages, "a", "Usage").getAttribute("aria-current")).toBe("page");
+    expect(pages.querySelectorAll("a svg")).toHaveLength(3);
+    const footer = find(aside, "footer");
+    expect(footer.textContent).toContain("Connecting…");
+    socket.setState("open");
+    flush();
+    expect(footer.textContent).toContain("Connected");
+    expect(footer.textContent).toContain("v0.1.0");
+  });
+
+  it("switches the theme from its footer, the same choice as Settings", async () => {
+    const { host } = await start("/");
+    const button = find<HTMLButtonElement>(sidebar(host), 'footer button[aria-label^="Theme:"]');
+    expect(button.getAttribute("aria-label")).toBe("Theme: System. Switch to Light");
+    await click(button);
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("calin.theme.v1")).toBe('"light"');
+    expect(button.getAttribute("aria-label")).toBe("Theme: Light. Switch to Dark");
+    await click(button);
+    await click(button);
+    expect(localStorage.getItem("calin.theme.v1")).toBe('"system"');
+  });
+
+  it("folds to a rail of named icons from its button or Ctrl+B, and remembers it", async () => {
+    const first = await start("/");
+    expect(foldButton(first.host).getAttribute("aria-expanded")).toBe("true");
+    await click(foldButton(first.host));
+    const rail = sidebar(first.host);
+    expect(foldButton(first.host).getAttribute("aria-expanded")).toBe("false");
+    expect(rail.querySelector('nav[aria-label="Sessions"]')).toBeNull();
+    expect(
+      [...rail.querySelectorAll('[aria-label="Pages"] a')].map((one) =>
+        one.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Automations", "Usage", "Settings"]);
+    expect(find(rail, 'a[aria-label="New session"]').getAttribute("href")).toBe("/");
+    expect(JSON.parse(localStorage.getItem("calin.sidebar.v1") ?? "{}").folded).toBe(true);
+
+    // Kept for the next visit.
+    unmountAll();
+    const second = await start("/");
+    expect(foldButton(second.host).getAttribute("aria-expanded")).toBe("false");
+    press("b", { ctrlKey: true });
+    flush();
+    expect(foldButton(second.host).getAttribute("aria-expanded")).toBe("true");
+    expect(sidebar(second.host).querySelector('nav[aria-label="Sessions"]')).not.toBeNull();
+    // B alone is typing, not a shortcut.
+    press("b");
+    flush();
+    expect(foldButton(second.host).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("is resized from the keyboard on its edge, within its limits, and keeps its width", async () => {
+    const first = await start("/");
+    const edge = find(first.host, '[role="separator"][aria-label="Resize the sidebar"]');
+    expect(edge.getAttribute("aria-valuenow")).toBe("288");
+    press("ArrowRight", {}, edge);
+    flush();
+    expect(edge.getAttribute("aria-valuenow")).toBe("312");
+    expect(sidebar(first.host).style.width).toBe("312px");
+    press("End", {}, edge);
+    flush();
+    expect(edge.getAttribute("aria-valuenow")).toBe("420");
+    press("Home", {}, edge);
+    flush();
+    expect(edge.getAttribute("aria-valuenow")).toBe("264");
+    press("ArrowRight", {}, edge);
+    flush();
+    expect(edge.getAttribute("aria-valuenow")).toBe("288");
+    unmountAll();
+    const second = await start("/");
+    expect(sidebar(second.host).style.width).toBe("288px");
   });
 });

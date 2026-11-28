@@ -17,6 +17,7 @@ export function summaryParts(
   sessions: readonly Session[],
   limits: readonly RunnerLimits[],
 ): Part[] {
+  // `limits` empty leaves the plan's window out: a desk's sidebar has it in its footer.
   const counts = countSessions(sessions);
   const parts: Part[] = [];
   if (counts.needYou > 0) {
@@ -38,8 +39,12 @@ export function summaryParts(
 export function HomeSummary(props: {
   sessions: readonly Session[];
   limits: readonly RunnerLimits[];
+  /** Whether to say how full the plan's window is; the desk's footer says it instead. */
+  window?: boolean;
 }) {
-  const parts = createMemo(() => summaryParts(props.sessions, props.limits));
+  const parts = createMemo(() =>
+    summaryParts(props.sessions, props.window === false ? [] : props.limits),
+  );
   return (
     <Show when={parts().length > 0}>
       <p

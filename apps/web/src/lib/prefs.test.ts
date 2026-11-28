@@ -3,10 +3,12 @@ import {
   loadComposerPrefs,
   loadDiffLayout,
   loadEditorWrap,
+  loadSidebar,
   loadSidePaneWidth,
   saveComposerPrefs,
   saveDiffLayout,
   saveEditorWrap,
+  saveSidebar,
   saveSidePaneWidth,
 } from "./prefs";
 
@@ -109,6 +111,21 @@ describe("the side pane's width", () => {
       store("calin.sidePane.v1", stored);
       expect(loadSidePaneWidth()).toBeUndefined();
     }
+  });
+});
+
+describe("the sidebar", () => {
+  it("is unfolded at its default width until the reader changes it, then as they left it", () => {
+    expect(loadSidebar()).toEqual({ folded: false });
+    saveSidebar({ width: 333.4, folded: true });
+    expect(loadSidebar()).toEqual({ width: 333, folded: true });
+  });
+
+  it("keeps what can be read of a damaged record", () => {
+    store("calin.sidebar.v1", '{"width":"wide","folded":"yes"}');
+    expect(loadSidebar()).toEqual({ folded: false });
+    store("calin.sidebar.v1", '{"width":-3,"folded":true}');
+    expect(loadSidebar()).toEqual({ folded: true });
   });
 });
 

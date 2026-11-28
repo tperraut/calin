@@ -268,7 +268,9 @@ describe("a session's family", () => {
       makeSession("zz", 50),
     ]);
     const hrefs = (host: HTMLElement) =>
-      [...host.querySelectorAll("nav a")].map((link) => link.getAttribute("href"));
+      [...host.querySelectorAll('nav[aria-label="Sessions"] a')].map((link) =>
+        link.getAttribute("href"),
+      );
     expect(hrefs(wide.host)).toEqual(["/s/s1", "/s/s2", "/s/s3", "/s/zz"]);
     expect(
       find(wide.host, 'nav ul[aria-label="Child sessions of Ship the health check"]'),

@@ -314,27 +314,6 @@
     opacity: 1;
   }
 
-  /* A link of the app's own navigation; the page it leads to, when open, reads as current. */
-  .nav-link {
-    display: flex;
-    min-height: calc(var(--spacing) * 11);
-    align-items: center;
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-
-  .nav-link:hover {
-    color: var(--fg);
-  }
-
-  .nav-link[aria-current="page"] {
-    color: var(--fg);
-    font-weight: 600;
-    text-decoration: underline 2px var(--accent);
-    text-underline-offset: 6px;
-  }
-
   /* One option of a radio group shown as a row of boxes: the checked one carries the accent. */
   .choice {
     display: flex;

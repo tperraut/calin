@@ -212,6 +212,20 @@ try {
   );
   await strip.getByRole("button", { name: /^All repos/ }).click();
   await desktop.bodyHas("calin-mock-notes.md", 5000);
+  // The sidebar folds to a rail of icons from its button, and back with Ctrl+B.
+  const sidebar = page.locator('aside[aria-label="Sidebar"]');
+  await sidebar.getByRole("button", { name: /^Fold the sidebar/ }).click();
+  const railed = await sidebar.getByRole("link", { name: "New session" }).isVisible().catch(() => false);
+  const sessionsHidden = (await sidebar.locator('nav[aria-label="Sessions"]').count()) === 0;
+  const railWidth = await sidebar.evaluate((element) => element.getBoundingClientRect().width).catch(() => 0);
+  await page.locator('[aria-label="Transcript"]').first().click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.keyboard.press("Control+b");
+  const unfolded = await sidebar.locator('nav[aria-label="Sessions"]').isVisible().catch(() => false);
+  check(
+    "the sidebar folds to a rail of icons and comes back with Ctrl+B",
+    railed && sessionsHidden && railWidth > 0 && railWidth < 80 && unfolded,
+    JSON.stringify({ railed, sessionsHidden, railWidth, unfolded }),
+  );
   await desktop.shot("changes");
 
   // ---- M3: the session graph and timeline, from the real server's data.

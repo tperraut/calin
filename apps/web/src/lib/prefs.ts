@@ -25,6 +25,7 @@ const COMPOSER_KEY = "calin.composer.v2";
 // Written before there was a home repo: its repo list is not a choice made against one, so it is not read.
 const COMPOSER_KEY_V1 = "calin.composer.v1";
 const SIDE_PANE_KEY = "calin.sidePane.v1";
+const SIDEBAR_KEY = "calin.sidebar.v1";
 const DIFF_LAYOUT_KEY = "calin.diffLayout.v1";
 const EDITOR_WRAP_KEY = "calin.editorWrap.v1";
 export const THEME_KEY = "calin.theme.v1";
@@ -107,6 +108,25 @@ export function loadSidePaneWidth(): number | undefined {
 
 export function saveSidePaneWidth(width: number): void {
   write(SIDE_PANE_KEY, Math.round(width));
+}
+
+/** The desk's sidebar: its width once dragged, and whether it is folded to its rail. */
+export type SidebarPrefs = { width?: number; folded: boolean };
+
+export function loadSidebar(): SidebarPrefs {
+  const stored = read(SIDEBAR_KEY);
+  if (!isRecord(stored)) return { folded: false };
+  const prefs: SidebarPrefs = { folded: stored.folded === true };
+  const width = stored.width;
+  if (typeof width === "number" && Number.isFinite(width) && width > 0) prefs.width = width;
+  return prefs;
+}
+
+export function saveSidebar(prefs: SidebarPrefs): void {
+  write(SIDEBAR_KEY, {
+    ...(prefs.width === undefined ? {} : { width: Math.round(prefs.width) }),
+    folded: prefs.folded,
+  });
 }
 
 export type DiffLayoutChoice = "split" | "unified";

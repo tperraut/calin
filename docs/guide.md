@@ -48,7 +48,14 @@ no login, no network. It streams text, asks for a permission, shows a plan, and 
 called `calin-mock-notes.md` in its working directory, so the Changes panel has something to show.
 
 The app is dark or light as your device is. **Settings → Theme** chooses System (the default),
-Light or Dark; the choice is kept in this browser.
+Light or Dark; the choice is kept in this browser. The theme button at the foot of the sidebar
+steps through the same three.
+
+On a wide screen the sidebar holds **New session**, the pages (Automations, Usage, Settings), the
+sessions and a status line (connection, dry run, the plan's window, the version). Drag its edge to
+resize it, or fold it to a rail of icons with its button or **Ctrl+B** (**Cmd+B** on a Mac; inside
+the terminal Ctrl+B stays the shell's). Both are remembered in this browser. On a phone the
+sessions list is the home screen and the pages are in the bar at the bottom.
 
 A few words in the prompt make the simulated agent do more:
 
