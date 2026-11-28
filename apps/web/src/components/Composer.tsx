@@ -449,6 +449,7 @@ export function Composer(props: ComposerProps) {
                     onRemove={props.onRemoveRepo}
                     onClone={props.onCloneRepo}
                     onRetry={props.onRetryRepos}
+                    unfolded={true}
                   />
                 </div>
               )}

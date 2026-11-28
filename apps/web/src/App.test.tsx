@@ -1815,6 +1815,8 @@ describe("App: attaching a repo to a session under way", () => {
       await shown(main, "web.md");
       const panel = find(main, 'section[aria-label="Changed files"]');
       expect(panel.textContent).toContain("api.md");
+      const changesTab = () => findByText(main, '[role="tab"]', "Changes").textContent;
+      expect(changesTab()).toBe("Changes2");
       const strip = find(main, '[aria-label="Repos of this session"]');
       const choice = (name: string) =>
         findByText<HTMLButtonElement>(strip, "button[aria-pressed]", name);
@@ -1825,6 +1827,8 @@ describe("App: attaching a repo to a session under way", () => {
       expect(choice("web").getAttribute("aria-pressed")).toBe("true");
       expect(panel.textContent).toContain("web.md");
       expect(panel.textContent).not.toContain("api.md");
+      // The tab counts what the panel shows.
+      expect(changesTab()).toBe("Changes1");
 
       // Another panel keeps the scope: the tree has the chosen repo's root only.
       await click(findByText(main, '[role="tab"]', "Files"));

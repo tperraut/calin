@@ -20,7 +20,9 @@ import {
   type,
   unmountAll,
 } from "../test/render";
+import type { RepoChoice } from "../lib/prefs";
 import { Composer } from "./Composer";
+import { RepoPicker } from "./RepoPicker";
 
 afterEach(unmountAll);
 
@@ -884,8 +886,26 @@ describe("Composer: the catalog", () => {
       if (!body) throw new Error("the fold controls nothing");
       return body.hidden === true;
     };
+    /** The picker alone, as the automation editor shows it: folded on a phone. */
+    function picker(repos: Repo[], initial: RepoChoice[] = []) {
+      const [choices, setChoices] = createSignal<readonly RepoChoice[]>(initial);
+      const host = mount(() => (
+        <RepoPicker
+          registry={{ status: "ready", repos }}
+          sets={[]}
+          choices={choices()}
+          onChange={setChoices}
+          onRegister={() => Promise.reject(new Error("not stubbed"))}
+          onRemove={() => Promise.resolve()}
+          onClone={() => Promise.resolve()}
+          onRetry={() => {}}
+        />
+      ));
+      const pick = async (name: string) => click(control(host, name));
+      return { host, choices, pick };
+    }
 
-    it("folds the list behind what is selected, so the prompt and Start stay in reach", async () => {
+    it("is never folded in the composer: its Repos pill is the fold, and says what is selected", async () => {
       localStorage.setItem(
         "calin.composer.v2",
         JSON.stringify({
@@ -899,14 +919,27 @@ describe("Composer: the catalog", () => {
       );
       setViewportWidth(PHONE);
       const { host, start } = setup({ repos: catalog });
+      const pill = findByText<HTMLButtonElement>(host, 'button[aria-haspopup="dialog"]', "Repos");
+      expect(pill.textContent).toContain("notes +2");
+      await click(pill);
+      const box = control(find(host, 'dialog[aria-label="Repos"]'), "api");
+      expect([box.checked, box.closest("[hidden]")]).toEqual([true, null]);
+      expect((await start()).repos).toHaveLength(3);
+    });
+
+    it("folds the list behind what is selected, and keeps the selection while folded", async () => {
+      setViewportWidth(PHONE);
+      const { host, choices } = picker(catalog, [
+        { repoId: "notes", mode: "live" },
+        { repoId: "api", mode: "write" },
+        { repoId: "tools", mode: "write" },
+      ]);
       expect(fold(host).textContent).toContain("notes + 2 repos");
       expect(fold(host).getAttribute("aria-expanded")).toBe("false");
       expect(folded(host)).toBe(true);
-      // Nothing of the list stands between the prompt and Start.
       expect(find(host, "ul").closest("[hidden]")).not.toBeNull();
-
-      // Folded or not, what is selected is what is attached.
-      expect((await start()).repos).toHaveLength(3);
+      // Folded or not, what is selected stays selected.
+      expect(choices()).toHaveLength(3);
 
       await click(fold(host));
       expect(fold(host).getAttribute("aria-expanded")).toBe("true");
@@ -917,7 +950,7 @@ describe("Composer: the catalog", () => {
 
     it("folds on the home repo alone, and says so", () => {
       setViewportWidth(PHONE);
-      const { host } = setup({ repos: catalog });
+      const { host } = picker(catalog, [{ repoId: "notes", mode: "live" }]);
       expect(fold(host).textContent).toContain("notes");
       expect(fold(host).textContent).not.toContain("+");
       expect(folded(host)).toBe(true);
@@ -925,7 +958,7 @@ describe("Composer: the catalog", () => {
 
     it("stays open while nothing is selected, and under the reader's hand once something is", async () => {
       setViewportWidth(PHONE);
-      const { host, pick } = setup({ repos: [api, tools] });
+      const { host, pick } = picker([api, tools]);
       expect(fold(host).textContent).toContain("none selected");
       expect(folded(host)).toBe(false);
 
@@ -937,7 +970,7 @@ describe("Composer: the catalog", () => {
     });
 
     it("is not folded on a wide screen", () => {
-      const { host } = setup({ repos: catalog });
+      const { host } = picker(catalog, [{ repoId: "notes", mode: "live" }]);
       expect(host.querySelector("section button[aria-controls]")).toBeNull();
       expect(find(host, "ul").closest("[hidden]")).toBeNull();
     });

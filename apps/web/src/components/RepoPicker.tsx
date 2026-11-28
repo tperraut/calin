@@ -350,6 +350,8 @@ type RepoPickerProps = {
   onRemove: (id: string) => Promise<void>;
   onClone: (id: string) => Promise<void>;
   onRetry: () => void;
+  /** Never folded: inside a popover the pill that opens it is the fold already. */
+  unfolded?: boolean;
 };
 
 /**
@@ -407,8 +409,13 @@ class PickerState {
 
   /** Open on a wide screen; on a phone, as the reader left it, else while nothing is selected. */
   open(): boolean {
-    if (this.wide()) return true;
+    if (!this.foldable()) return true;
     return this.openChoice() ?? (!this.ready() || this.props.choices.length === 0);
+  }
+
+  /** A phone folds the list, unless something around it already does. */
+  foldable(): boolean {
+    return !this.wide() && this.props.unfolded !== true;
   }
 
   toggleOpen(): void {
@@ -487,7 +494,7 @@ function PickerHeading(props: { state: PickerState; headingId: string; bodyId: s
         Repos
       </h2>
       <Show
-        when={!state().wide()}
+        when={state().foldable()}
         fallback={
           <span class="min-w-0 flex-1 truncate text-sm text-muted">
             <Show when={state().ready() && state().repos().length > 0}>

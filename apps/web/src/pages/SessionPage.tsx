@@ -38,7 +38,7 @@ import {
   type SidePanelId,
 } from "../panels/registry";
 import { AppContext } from "../state/app";
-import { scopeOf } from "../state/sessionRepos";
+import { inScope, scopeOf } from "../state/sessionRepos";
 import { createPermissionAnswers } from "../state/permissionAnswers";
 import type {
   OpenQuestion,
@@ -263,8 +263,13 @@ export function SessionScreen(props: {
   const loopLimit = (nodeId: string): number | null => loopLimitIn(store.workflow.run(), nodeId);
 
   // The server's list, once read, sees what the events do not: a shell's edits, a revert.
+  // Under a repo scope the tab counts what the panel shows: that repo's files.
   const changedCount = createMemo(() =>
-    changedFileCount(store.changes.list(), store.changes.revision(), store.view().changedFiles),
+    changedFileCount(
+      store.changes.list()?.filter((repo) => inScope(scope(), repo.session_repo_id)),
+      store.changes.revision(),
+      store.view().changedFiles.filter((file) => inScope(scope(), file.sessionRepoId ?? undefined)),
+    ),
   );
   // Read once the session is known, whether or not the Changes panel is ever opened;
   // the store reads it again when the status changes.
