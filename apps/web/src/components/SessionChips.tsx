@@ -88,7 +88,7 @@ export function SessionRepoChips(props: {
         <For each={listed().shown} keyed={(repo) => repo.id}>
           {(repo) => (
             <li
-              class="flex max-w-[8rem] min-w-[2.5rem] items-center gap-1 rounded bg-sunken px-1.5 leading-5"
+              class="flex max-w-[8rem] min-w-[2.5rem] items-center gap-1 rounded bg-sunken px-1.5 py-0.5 leading-4"
               title={repo().primary ? `${repo().name} (primary)` : repo().name}
             >
               <span data-part="repo-chip" class="min-w-0 truncate font-medium text-fg">
@@ -101,7 +101,7 @@ export function SessionRepoChips(props: {
         <Show when={listed().more.length > 0}>
           <li
             data-part="repo-more"
-            class="shrink-0 rounded bg-sunken px-1.5 leading-5"
+            class="shrink-0 rounded bg-sunken px-1.5 py-0.5 leading-4"
             title={listed()
               .more.map((repo) => repo.name)
               .join(", ")}

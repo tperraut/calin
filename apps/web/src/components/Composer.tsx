@@ -575,7 +575,7 @@ export function Composer(props: ComposerProps) {
           >
             {state.starting.busy() ? "Starting…" : "Start"}
             {/* A keyboard shortcut means nothing on a touch screen. */}
-            <kbd aria-hidden="true" class="font-sans text-xs opacity-75 pointer-coarse:hidden">
+            <kbd aria-hidden="true" class="font-sans text-xs font-normal pointer-coarse:hidden">
               Ctrl ↵
             </kbd>
           </button>
