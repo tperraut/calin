@@ -1050,6 +1050,22 @@ async fn events_logged_but_not_indexed_are_caught_up_on_startup() {
 }
 
 #[tokio::test]
+async fn a_session_whose_log_is_missing_starts_its_log_again() {
+    // A crash between writing session.json and creating the log leaves a
+    // session without a log: it has no events, and its first one is seq 1.
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("torn")).await.unwrap().id;
+    store.close().await;
+    std::fs::remove_file(store.home().log_path(&id)).unwrap();
+
+    let reopened = open(&dir).await;
+    let first = reopened.append(&id, message(1)).await.unwrap();
+    assert_eq!(first.seq, 1);
+    assert_eq!(read_log(&reopened, &id), [(*first).clone()]);
+}
+
+#[tokio::test]
 async fn a_corrupt_line_stops_the_catch_up_and_what_precedes_it_stays_indexed() {
     // An empty line is as corrupt as garbage: appending after it would
     // hand out a sequence number the log already holds.

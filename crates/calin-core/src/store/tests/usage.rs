@@ -414,6 +414,59 @@ async fn by_session_lists_the_200_most_expensive_roots() {
 }
 
 #[tokio::test]
+async fn a_report_that_added_nothing_counts_for_nothing_and_a_cost_tie_goes_to_tokens() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let mut ids = Vec::new();
+    for name in ["idle", "in", "out", "paid", "busy"] {
+        ids.push(store.create_session(new_session(name)).await.unwrap().id);
+    }
+    store.close().await;
+    let home = Home::new(dir.path());
+    let at = local("2026-11-11T12:00:00");
+    // The first report of each agent: what it added is what it reports.
+    let reports = [
+        (0.0, 0, 0),
+        (0.0, 1, 0),
+        (0.0, 0, 1),
+        (0.5, 0, 0),
+        (0.0, 2, 0),
+    ];
+    for (id, (cost_usd, tokens_in, tokens_out)) in ids.iter().zip(reports) {
+        let lines = vec![
+            (at, None, spawned("lead", id, "mock", None)),
+            (at, Some("lead"), totals(cost_usd, tokens_in, tokens_out)),
+        ];
+        write_log(&home, id, lines);
+    }
+    let store = open(&dir).await;
+    let usage = store
+        .usage(query(FROM, TO, UsageBy::Session))
+        .await
+        .unwrap();
+    // `idle` reported, but nothing: it used nothing.
+    assert_eq!(
+        usage.totals,
+        UsageTotals {
+            cost_usd: 0.5,
+            tokens_in: 3,
+            tokens_out: 1,
+            sessions: 4,
+        }
+    );
+    assert_eq!(
+        usage.rows,
+        [
+            row(&ids[3], "title of paid", 0.5, (0, 0), 1),
+            // The same cost: the most tokens first, then by id.
+            row(&ids[4], "title of busy", 0.0, (2, 0), 1),
+            row(&ids[1], "title of in", 0.0, (1, 0), 1),
+            row(&ids[2], "title of out", 0.0, (0, 1), 1),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn usage_of_an_agent_the_log_never_announced_is_all_new_on_the_sessions_runner() {
     let dir = TempDir::new().unwrap();
     let store = open(&dir).await;
