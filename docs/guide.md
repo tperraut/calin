@@ -215,6 +215,11 @@ Each repo is attached in one of three modes:
 | `read` | Read only | The clone itself; edits are refused. |
 | `live` | Edit in place | The clone itself, edited on whatever branch it is on. The default for the home repo. |
 
+The new-session form is the home page: the prompt, then a row of pills, each of which opens its
+choice: **Repos** (the repo picker), **Issues**, **Workflow**, **Runner**, **Model** and
+**Permissions**. A pill shows what is chosen; Escape or a tap outside closes it. **Start**, or
+Ctrl+Enter (Cmd+Enter on a Mac), starts the session.
+
 With a home repo set, the new-session form starts with the home repo selected, first, in `live`
 mode, so a session starts where you would start Claude by hand. Pick a different mode or primary
 repo when you want one.
@@ -438,7 +443,7 @@ failed, not resumed.
 
 ### Issues
 
-When `gh` is available, the new-session form has an **Issues** section for a repo: search, pick
+When `gh` is available, the new-session form has an **Issues** pill for a repo: search, pick
 one, and add instructions of your own. The agent gets the issue's title, body and URL in its
 prompt; the issue's repo becomes the primary repo; and the pull request for that repo says
 `Closes #<number>`. Other trackers are not supported.

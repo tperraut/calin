@@ -20,41 +20,47 @@ export default function HomePage() {
     app.loadWorkflows();
   });
   return (
-    <section class="relative min-h-0 overflow-y-auto overscroll-contain border-t border-line bg-surface px-3 pt-3 lg:mx-auto lg:mt-10 lg:mb-4 lg:w-full lg:max-w-2xl lg:rounded-md lg:border lg:px-4 lg:pt-4">
-      <Composer
-        runners={runners()}
-        registry={app.repos()}
-        sets={app.repoSets()}
-        workflows={app.workflows()}
-        disabled={app.health().status !== "ready"}
-        onRegisterRepo={(request) => app.registerRepo(request)}
-        onRemoveRepo={(id) => app.removeRepo(id)}
-        onCloneRepo={(id) => app.cloneRepo(id)}
-        onRetryRepos={() => app.loadRepos()}
-        issues={
-          githubUsable()
-            ? {
-                list: (repoId, query) => app.listIssues(repoId, query),
-                get: (repoId, number) => app.getIssue(repoId, number),
-              }
-            : undefined
-        }
-        limits={app.limits()}
-        now={app.now()}
-        onCreate={async (request) => {
-          const session = await app.createSession(request);
-          navigate(sessionPath(session.id));
-        }}
-      />
-      {/* The socket is up but /health failed, so the shell's "cannot reach" screen does not apply. */}
-      <Show when={app.health().status === "unreachable"}>
-        <p role="alert" class="mt-2 flex items-center justify-between gap-2 text-sm">
-          The server's settings could not be loaded, so sessions cannot be started yet.
-          <button type="button" class="btn" onClick={() => app.retry()}>
-            Retry
-          </button>
-        </p>
-      </Show>
+    // The page scrolls, never the card: the card is as tall as what it holds.
+    <section class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain border-t border-line px-3 py-3 lg:border-t-0 lg:px-8 lg:pt-[12vh]">
+      <div class="mx-auto flex w-full max-w-2xl flex-col gap-3">
+        <h1 class="sr-only text-center text-xl font-semibold lg:not-sr-only">
+          What should the agent work on?
+        </h1>
+        <Composer
+          runners={runners()}
+          registry={app.repos()}
+          sets={app.repoSets()}
+          workflows={app.workflows()}
+          disabled={app.health().status !== "ready"}
+          onRegisterRepo={(request) => app.registerRepo(request)}
+          onRemoveRepo={(id) => app.removeRepo(id)}
+          onCloneRepo={(id) => app.cloneRepo(id)}
+          onRetryRepos={() => app.loadRepos()}
+          issues={
+            githubUsable()
+              ? {
+                  list: (repoId, query) => app.listIssues(repoId, query),
+                  get: (repoId, number) => app.getIssue(repoId, number),
+                }
+              : undefined
+          }
+          limits={app.limits()}
+          now={app.now()}
+          onCreate={async (request) => {
+            const session = await app.createSession(request);
+            navigate(sessionPath(session.id));
+          }}
+        />
+        {/* The socket is up but /health failed, so the shell's "cannot reach" screen does not apply. */}
+        <Show when={app.health().status === "unreachable"}>
+          <p role="alert" class="mt-2 flex items-center justify-between gap-2 text-sm">
+            The server's settings could not be loaded, so sessions cannot be started yet.
+            <button type="button" class="btn" onClick={() => app.retry()}>
+              Retry
+            </button>
+          </p>
+        </Show>
+      </div>
     </section>
   );
 }

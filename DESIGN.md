@@ -358,6 +358,17 @@ button with a hairline and a shadow (it floats), on a phone a sheet along the bo
 page. A header names it and has Close; the focus goes to its first control, stays inside, and
 returns to the button on Escape, Close or a tap outside.
 
+### Composer
+
+The home page: a centered column of at most 672 px under the question "What should the agent work
+on?" (a desk; on a phone the column is under the sessions list). One card on Surface with an Edge
+border holds the prompt (no field edge of its own: the card takes the focus ring), then a row of
+pills, then Start (primary, with its Ctrl ↵ hint on a desk). A pill is a full-radius hairline
+button: an icon, its name in Pencil, what is chosen in Ink, a chevron; open, it is filled with
+`accent-soft` under a Violet edge. Each opens its choice as a popover (a sheet on a phone): Repos,
+Issues, Workflow, Runner, Model, Permissions; the fields stay in the page while closed, so what was
+chosen holds. On a phone the pills are one row that scrolls sideways.
+
 ### Transcript cards
 
 Tool calls are bordered Surface rows with a mono kind chip, a mono summary and a status badge;

@@ -42,8 +42,19 @@ try {
   await page.waitForSelector(PROMPT);
   check("dry run is announced", (await page.textContent("body")).includes("Dry run"));
   await page.fill(PROMPT, "Add a health check endpoint\nand cover it with a test.");
+  // The composer's options are pills; Repos opens the repo picker as a sheet.
+  const reposPill = page.getByRole("button", { name: /^Repos/ });
+  await reposPill.click();
   await page.getByRole("checkbox", { name: /alpha-svc/ }).check();
   await page.getByRole("checkbox", { name: /beta-web/ }).check();
+  await page.keyboard.press("Escape");
+  const pillSays = (await reposPill.innerText().catch(() => "")).replace(/\s+/g, " ");
+  const focusBack = await reposPill.evaluate((element) => element === document.activeElement).catch(() => false);
+  check(
+    "the Repos pill opens the picker and says what was chosen, primary first",
+    /alpha-svc \+1/.test(pillSays) && focusBack,
+    JSON.stringify({ pillSays, focusBack }),
+  );
   await phone.shot("composer");
   await page.getByRole("button", { name: /^start$/i }).click();
   await page.waitForURL(/\/s\//, { timeout: 10000 });

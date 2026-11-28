@@ -123,6 +123,66 @@ export function PermissionField(props: {
   );
 }
 
+/** The runner select: the server's runners, its default first. */
+export function RunnerField(props: {
+  runners: readonly string[];
+  /** The runner in use: the chosen one, or the server's default. */
+  runner: string | undefined;
+  disabled?: boolean;
+  onRunner: (runner: string) => void;
+  class?: string;
+}) {
+  const runnerId = createUniqueId();
+  return (
+    <div class={["flex flex-col gap-1.5", props.class]}>
+      <label for={runnerId} class="text-sm font-medium">
+        Runner
+      </label>
+      <select
+        id={runnerId}
+        class="field h-11 px-2 font-mono"
+        disabled={props.disabled === true || props.runners.length === 0}
+        onChange={(event) => props.onRunner(event.currentTarget.value)}
+      >
+        <For each={props.runners}>
+          {(name) => (
+            <option value={name} selected={name === props.runner}>
+              {name}
+            </option>
+          )}
+        </For>
+      </select>
+    </div>
+  );
+}
+
+/** The model, free text: empty leaves it to the runner. */
+export function ModelField(props: {
+  model: string;
+  onModel: (model: string) => void;
+  class?: string;
+}) {
+  const modelId = createUniqueId();
+  return (
+    <div class={["flex flex-col gap-1.5", props.class]}>
+      <label for={modelId} class="text-sm font-medium">
+        Model
+      </label>
+      <input
+        id={modelId}
+        type="text"
+        class="field h-11 px-3 font-mono"
+        placeholder="runner default"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck={false}
+        value={props.model}
+        onInput={(event) => props.onModel(event.currentTarget.value)}
+      />
+    </div>
+  );
+}
+
 /** The runner and the model, folded behind "Options" with what is chosen in its summary. */
 export function RunnerOptions(props: {
   runners: readonly string[];
@@ -133,8 +193,6 @@ export function RunnerOptions(props: {
   onRunner: (runner: string) => void;
   onModel: (model: string) => void;
 }) {
-  const runnerId = createUniqueId();
-  const modelId = createUniqueId();
   return (
     <details class="group">
       <summary class="flex min-h-11 items-center gap-1.5 text-sm">
@@ -147,38 +205,14 @@ export function RunnerOptions(props: {
           {props.model.trim() === "" ? "" : ` · ${props.model.trim()}`}
         </span>
       </summary>
-      <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 pb-1 lg:max-w-md">
-        <label for={runnerId} class="text-sm text-muted">
-          Runner
-        </label>
-        <select
-          id={runnerId}
-          class="field h-11 px-2 font-mono"
-          disabled={props.disabled === true || props.runners.length === 0}
-          onChange={(event) => props.onRunner(event.currentTarget.value)}
-        >
-          <For each={props.runners}>
-            {(name) => (
-              <option value={name} selected={name === props.runner}>
-                {name}
-              </option>
-            )}
-          </For>
-        </select>
-        <label for={modelId} class="text-sm text-muted">
-          Model
-        </label>
-        <input
-          id={modelId}
-          type="text"
-          class="field h-11 px-3 font-mono"
-          placeholder="runner default"
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck={false}
-          value={props.model}
-          onInput={(event) => props.onModel(event.currentTarget.value)}
+      <div class="grid gap-2 pb-1 sm:grid-cols-2 lg:max-w-md">
+        <RunnerField
+          runners={props.runners}
+          runner={props.runner}
+          disabled={props.disabled}
+          onRunner={props.onRunner}
         />
+        <ModelField model={props.model} onModel={props.onModel} />
       </div>
     </details>
   );

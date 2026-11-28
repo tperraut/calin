@@ -245,17 +245,58 @@ describe("Composer", () => {
     expect((await start()).permission_mode).toBe("autonomous");
   });
 
-  it("keeps the runner and the model behind Options", async () => {
+  it("is the prompt, then a row of pills that each open their choice as a dialog", async () => {
     const { host, start } = setup();
-    const options = findByText<HTMLDetailsElement>(host, "details", "Options");
-    expect(options.open).toBe(false);
-    const model = find<HTMLInputElement>(options, 'input[type="text"]');
+    const pills = [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="Session options"] button[aria-haspopup="dialog"]',
+      ),
+    ];
+    // No GitHub source and one workflow only: no Issues pill, no Workflow pill.
+    expect(pills.map((pill) => pill.querySelector("span.text-muted")?.textContent)).toEqual([
+      "Repos",
+      "Runner",
+      "Model",
+      "Permissions",
+    ]);
+    const [repos, , , permissions] = pills;
+    // No home repo and nothing picked yet: nothing is attached.
+    expect(repos.textContent).toContain("none");
+    expect(permissions.textContent).toContain("Ask");
+
+    // Keyboard: the pill opens its dialog with the focus inside, Escape gives it back.
+    await click(permissions);
+    const dialog = find<HTMLDialogElement>(host, 'dialog[aria-label="Permissions"]');
+    expect(dialog.open).toBe(true);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await click(control(host, "Autonomous"));
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(dialog.open).toBe(false);
+    expect(document.activeElement).toBe(permissions);
+    expect(permissions.textContent).toContain("Autonomous");
+
+    // What was chosen in a pill is what is sent.
+    expect((await start()).permission_mode).toBe("autonomous");
+  });
+
+  it("keeps the runner and the model behind their pills, which say what is chosen", async () => {
+    const { host, start } = setup();
+    const pill = (name: string) =>
+      findByText<HTMLButtonElement>(host, 'button[aria-haspopup="dialog"]', name);
+    expect(pill("Runner").textContent).toContain("mock");
+    expect(pill("Model").textContent).toContain("default");
+    expect(pill("Runner").getAttribute("aria-expanded")).toBe("false");
+    await click(pill("Model"));
+    const model = control(host, "Model");
+    expect(model.closest("dialog")?.open).toBe(true);
     expect(model.placeholder).toBe("runner default");
 
     expect(await start()).not.toHaveProperty("model");
 
-    choose(find<HTMLSelectElement>(options, "select"), "claude");
+    choose(control<HTMLSelectElement>(host, "Runner"), "claude");
     type(model, "  opus  ");
+    expect(pill("Runner").textContent).toContain("claude");
+    expect(pill("Model").textContent).toContain("opus");
     expect(await start()).toMatchObject({ runner: "claude", model: "opus" });
   });
 
@@ -265,7 +306,7 @@ describe("Composer", () => {
     await first.pick("api");
     choose(find<HTMLSelectElement>(first.repoRow("api"), "select"), "live");
     await click(control(first.host, "Accept edits"));
-    choose(find<HTMLSelectElement>(first.host, "details select"), "claude");
+    choose(control<HTMLSelectElement>(first.host, "Runner"), "claude");
     const sent = await first.start();
     unmountAll();
 

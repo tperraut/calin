@@ -57,18 +57,19 @@ function setup(
       now={2_000_000}
     />
   ));
+  /** The Issues pill, among the composer's options. */
   const disclosure = () =>
-    [...host.querySelectorAll("details")].find(
-      (details) => details.querySelector("summary")?.textContent?.includes("Issues") === true,
+    [...host.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')].find((pill) =>
+      pill.textContent.startsWith("Issues"),
     );
   async function openIssues(): Promise<void> {
-    const details = disclosure();
-    if (!details) throw new Error("no Issues disclosure");
-    details.open = true;
-    details.dispatchEvent(new Event("toggle"));
-    flush();
-    // The list's code arrives when the disclosure first opens.
-    await until(() => host.querySelector('input[type="search"]') !== null);
+    const pill = disclosure();
+    if (!pill) throw new Error("no Issues pill");
+    await click(pill);
+    // The list's code arrives when the popover first opens: then its search box, or why there is none.
+    await until(
+      () => host.querySelector('dialog input[type="search"], dialog p[role="status"]') !== null,
+    );
   }
   const prompt = () => find<HTMLTextAreaElement>(host, "textarea");
   async function start(text = ""): Promise<CreateSessionRequest | undefined> {

@@ -27,15 +27,24 @@ import {
   type RepoChoice,
 } from "../lib/prefs";
 import { createRequest, type Request } from "../lib/request";
-import { defaultRepoMode, permissionModes } from "../lib/status";
+import { defaultRepoMode, permissionModeLook, permissionModes } from "../lib/status";
 import { onFormSubmit, onSubmitChord } from "../lib/submit";
 import { refusalText } from "../lib/usage";
 import { isUsable, QUICK_WORKFLOW, sentWorkflow } from "../lib/workflow";
+import type { JSX } from "@solidjs/web";
 import { catalogWorkflows, type RepoRegistry, type WorkflowCatalog } from "../state/app";
 import { refusingWindow } from "../state/limits";
 import { Markdown } from "./Markdown";
 import { RepoPicker } from "./RepoPicker";
-import { PermissionField, RunnerOptions, WorkflowField } from "./SessionOptions";
+import { Icon, type IconName } from "./Icon";
+import { Popover } from "./Popover";
+import {
+  ModelField,
+  offersWorkflows,
+  PermissionField,
+  RunnerField,
+  WorkflowField,
+} from "./SessionOptions";
 import { ErrorNote } from "./ErrorNote";
 
 // Only someone who opens the Issues disclosure needs the list, so it is fetched then.
@@ -57,6 +66,10 @@ type PickedIssue = { repoId: string; issue: Issue; body: IssueBody };
 
 export const DEFAULT_PLACEHOLDER = "Describe what the agent should do";
 export const ISSUE_PLACEHOLDER = "Extra instructions (optional)";
+
+/** The workflow a pill names: the built-in one is "Quick". */
+const workflowWords = (picked: WorkflowInfo | undefined): string =>
+  picked === undefined || picked.id === QUICK_WORKFLOW ? "Quick" : picked.name;
 
 /**
  * What is attached given what the reader picked or the last session remembered.
@@ -171,8 +184,6 @@ class ComposerState {
   readonly setWorkflow: Setter<string | undefined>;
   readonly picked: Accessor<PickedIssue | undefined>;
   readonly setPicked: Setter<PickedIssue | undefined>;
-  readonly issuesOpen: Accessor<boolean>;
-  readonly setIssuesOpen: Setter<boolean>;
   readonly pickedWorkflow: Accessor<WorkflowInfo | undefined>;
   /** Nothing is attached until the registry is read. */
   readonly chosen: Accessor<readonly RepoChoice[]>;
@@ -198,7 +209,6 @@ class ComposerState {
     [this.model, this.setModel] = createSignal("");
     [this.workflow, this.setWorkflow] = createSignal<string | undefined>(initial.workflow);
     [this.picked, this.setPicked] = createSignal<PickedIssue>();
-    [this.issuesOpen, this.setIssuesOpen] = createSignal(false);
     this.pickedWorkflow = createMemo(() => chosenWorkflow(this.workflow(), this.workflowList()));
     this.chosen = createMemo(() => this.attached());
     this.primary = createMemo(() => this.primaryRepo());
@@ -231,7 +241,6 @@ class ComposerState {
 
   pickIssue(repoId: string, issue: Issue): void {
     this.setPicked({ repoId, issue, body: { status: "loading" } });
-    this.setIssuesOpen(false);
     this.props.issues?.get(repoId, issue.number).then(
       (detail) => this.settleBody(repoId, issue.number, { status: "ready", text: detail.body }),
       (reason: unknown) =>
@@ -344,62 +353,32 @@ function IssueChip(props: { picked: PickedIssue; onRemove: () => void }) {
   );
 }
 
-/** The primary repo's issues, listed once the disclosure opens. */
-function IssuesDisclosure(props: {
-  repo: Repo;
-  source: IssueSource;
-  open: boolean;
-  now: number;
-  onToggle: (open: boolean) => void;
-  onPick: (issue: Issue) => void;
-}) {
+/** What a pill shows of a choice: its name, then what is chosen, short. */
+function PillFace(props: { icon: IconName; name: string; children: JSX.Element }) {
   return (
-    <details
-      class="group"
-      open={props.open}
-      onToggle={(event) => props.onToggle(event.currentTarget.open)}
-    >
-      <summary class="flex min-h-11 items-center gap-1.5 text-sm">
-        <span aria-hidden="true" class="text-muted transition-transform group-open:rotate-90">
-          ▸
-        </span>
-        <span class="font-medium">Issues</span>
-        <span class="truncate text-xs text-muted">{props.repo.name}</span>
-      </summary>
-      <Show when={props.open}>
-        <Loading fallback={<p class="text-sm text-muted">Loading…</p>}>
-          <IssueList
-            repoId={props.repo.id}
-            repoName={props.repo.name}
-            now={props.now}
-            list={props.source.list}
-            onPick={props.onPick}
-          />
-        </Loading>
-      </Show>
-    </details>
+    <>
+      <Icon name={props.icon} class="size-3.5 text-muted" />
+      <span class="text-muted">{props.name}</span>
+      <span class="max-w-[10rem] truncate text-fg">{props.children}</span>
+      <Icon name="chevronDown" class="size-3 text-muted" />
+    </>
   );
 }
 
-/** Stays in view while the choices above scroll, so a session is always one tap away. */
-function StartBar(props: { formId: string; busy: boolean; blocked: boolean; noticeId?: string }) {
-  return (
-    <div class="sticky bottom-0 flex items-center justify-between gap-3 border-t border-line bg-surface py-3">
-      {/* A keyboard shortcut means nothing on a touch screen; there the line only takes room. */}
-      <p class="text-xs text-muted pointer-coarse:invisible">
-        Ctrl+Enter (⌘+Enter on a Mac) starts the session.
-      </p>
-      <button
-        type="submit"
-        form={props.formId}
-        class="btn btn-primary"
-        disabled={props.blocked}
-        aria-describedby={props.noticeId}
-      >
-        {props.busy ? "Starting…" : "Start"}
-      </button>
-    </div>
-  );
+const pillClass =
+  "inline-flex min-h-11 max-w-full shrink-0 items-center gap-1.5 rounded-full border border-line px-3 text-sm whitespace-nowrap hover:bg-sunken aria-expanded:border-accent aria-expanded:bg-accent-soft lg:min-h-8";
+
+/** The issue pill's value: the picked issue, or the repo whose issues it lists. */
+const issueWords = (picked: PickedIssue | undefined, repo: Repo): string =>
+  picked ? `#${picked.issue.number}` : repo.name;
+
+/** The chosen repos in short: the primary one, and how many more. */
+function reposWords(chosen: readonly RepoChoice[], registry: RepoRegistry): string {
+  if (registry.status !== "ready") return "…";
+  const first = chosen.at(0);
+  if (!first) return "none";
+  const name = registry.repos.find((repo) => repo.id === first.repoId)?.name ?? "?";
+  return chosen.length > 1 ? `${name} +${chosen.length - 1}` : name;
 }
 
 /**
@@ -417,9 +396,14 @@ export function Composer(props: ComposerProps) {
   const submit = (): Promise<void> => state.submit();
 
   return (
-    <div class="flex flex-col gap-3">
-      <form id={formId} class="flex flex-col gap-2" onSubmit={onFormSubmit(submit)}>
-        <label for={promptId} class="text-sm font-medium">
+    <div class="flex flex-col gap-2">
+      <form
+        id={formId}
+        // The prompt's focus ring is drawn around the whole card, the field having no edge of its own.
+        class="flex flex-col gap-2 rounded-lg border border-line-strong bg-surface p-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-accent"
+        onSubmit={onFormSubmit(submit)}
+      >
+        <label for={promptId} class="sr-only">
           New session
         </label>
         <Show when={state.picked()}>
@@ -427,7 +411,7 @@ export function Composer(props: ComposerProps) {
         </Show>
         <textarea
           id={promptId}
-          class="field min-h-22 resize-y px-3 py-2"
+          class="max-h-[40dvh] min-h-22 w-full resize-none bg-transparent px-2 py-1.5 outline-none placeholder:text-muted focus-visible:outline-none"
           rows="3"
           placeholder={state.placeholder()}
           value={state.prompt()}
@@ -435,60 +419,169 @@ export function Composer(props: ComposerProps) {
           onInput={(event) => state.setPrompt(event.currentTarget.value)}
           onKeyDown={onSubmitChord(submit)}
         />
+        <div class="flex items-center gap-1.5">
+          {/* One row that scrolls sideways on a phone, so the pills do not push the list away; wrapped on a desk. */}
+          <div
+            class="flex min-w-0 flex-1 items-center gap-1.5 [scrollbar-width:none] overflow-x-auto lg:flex-wrap lg:overflow-visible"
+            role="group"
+            aria-label="Session options"
+          >
+            {/* Each pill opens its choice; the fields stay in the page so what was chosen holds. */}
+            <Popover
+              label="Repos"
+              wide={true}
+              keepMounted={true}
+              triggerClass={pillClass}
+              trigger={
+                <PillFace icon="repo" name="Repos">
+                  {reposWords(state.chosen(), props.registry)}
+                </PillFace>
+              }
+            >
+              {() => (
+                <div class="max-h-[70dvh] overflow-y-auto p-3">
+                  <RepoPicker
+                    registry={props.registry}
+                    sets={props.sets}
+                    choices={state.chosen()}
+                    onChange={state.setChoices}
+                    onRegister={props.onRegisterRepo}
+                    onRemove={props.onRemoveRepo}
+                    onClone={props.onCloneRepo}
+                    onRetry={props.onRetryRepos}
+                  />
+                </div>
+              )}
+            </Popover>
+            <Show when={props.issues}>
+              {(source) => (
+                <Show when={state.primary()}>
+                  {(repo) => (
+                    <Popover
+                      label={`Issues of ${repo().name}`}
+                      wide={true}
+                      triggerClass={pillClass}
+                      trigger={
+                        <PillFace icon="issue" name="Issues">
+                          {issueWords(state.picked(), repo())}
+                        </PillFace>
+                      }
+                    >
+                      {(close) => (
+                        <div class="max-h-[70dvh] overflow-y-auto p-3">
+                          <Loading fallback={<p class="text-sm text-muted">Loading…</p>}>
+                            <IssueList
+                              repoId={repo().id}
+                              repoName={repo().name}
+                              now={state.now()}
+                              list={source().list}
+                              onPick={(issue) => {
+                                state.pickIssue(repo().id, issue);
+                                close();
+                              }}
+                            />
+                          </Loading>
+                        </div>
+                      )}
+                    </Popover>
+                  )}
+                </Show>
+              )}
+            </Show>
+            <Show when={offersWorkflows(state.workflowList())}>
+              <Popover
+                label="Workflow"
+                keepMounted={true}
+                triggerClass={pillClass}
+                trigger={
+                  <PillFace icon="workflow" name="Workflow">
+                    {workflowWords(state.pickedWorkflow())}
+                  </PillFace>
+                }
+              >
+                {() => (
+                  <div class="p-3">
+                    <WorkflowField
+                      workflows={state.workflowList()}
+                      picked={state.pickedWorkflow()}
+                      disabled={props.disabled}
+                      onChange={state.setWorkflow}
+                    />
+                  </div>
+                )}
+              </Popover>
+            </Show>
+            <Popover
+              label="Runner"
+              keepMounted={true}
+              triggerClass={pillClass}
+              trigger={
+                <PillFace icon="runner" name="Runner">
+                  <span class="font-mono">{state.selectedRunner() ?? "none"}</span>
+                </PillFace>
+              }
+            >
+              {() => (
+                <RunnerField
+                  class="p-3"
+                  runners={props.runners}
+                  runner={state.selectedRunner()}
+                  disabled={props.disabled}
+                  onRunner={state.setRunner}
+                />
+              )}
+            </Popover>
+            <Popover
+              label="Model"
+              keepMounted={true}
+              triggerClass={pillClass}
+              trigger={
+                <PillFace icon="model" name="Model">
+                  <span class="font-mono">{state.model().trim() || "default"}</span>
+                </PillFace>
+              }
+            >
+              {() => <ModelField class="p-3" model={state.model()} onModel={state.setModel} />}
+            </Popover>
+            <Popover
+              label="Permissions"
+              wide={true}
+              keepMounted={true}
+              triggerClass={pillClass}
+              trigger={
+                <PillFace icon="shield" name="Permissions">
+                  {permissionModeLook(state.permissionMode()).label}
+                </PillFace>
+              }
+            >
+              {() => (
+                <div class="p-3">
+                  <PermissionField
+                    modes={permissionModes}
+                    value={state.permissionMode()}
+                    onChange={state.setPermissionMode}
+                  />
+                </div>
+              )}
+            </Popover>
+          </div>
+          <button
+            type="submit"
+            class="btn btn-primary shrink-0 gap-2 self-end"
+            disabled={state.blocked()}
+            title="Start (Ctrl+Enter, ⌘+Enter on a Mac)"
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+            aria-describedby={state.refusing() ? noticeId : undefined}
+          >
+            {state.starting.busy() ? "Starting…" : "Start"}
+            {/* A keyboard shortcut means nothing on a touch screen. */}
+            <kbd aria-hidden="true" class="font-sans text-xs opacity-75 pointer-coarse:hidden">
+              Ctrl ↵
+            </kbd>
+          </button>
+        </div>
         <ErrorNote message={state.starting.error()} id={errorId} />
       </form>
-
-      {/* Outside the form above: registering a repo is a form of its own, and forms do not nest. */}
-      <RepoPicker
-        registry={props.registry}
-        sets={props.sets}
-        choices={state.chosen()}
-        onChange={state.setChoices}
-        onRegister={props.onRegisterRepo}
-        onRemove={props.onRemoveRepo}
-        onClone={props.onCloneRepo}
-        onRetry={props.onRetryRepos}
-      />
-
-      <Show when={props.issues}>
-        {(source) => (
-          <Show when={state.primary()}>
-            {(repo) => (
-              <IssuesDisclosure
-                repo={repo()}
-                source={source()}
-                open={state.issuesOpen()}
-                now={state.now()}
-                onToggle={state.setIssuesOpen}
-                onPick={(issue) => state.pickIssue(repo().id, issue)}
-              />
-            )}
-          </Show>
-        )}
-      </Show>
-
-      <WorkflowField
-        workflows={state.workflowList()}
-        picked={state.pickedWorkflow()}
-        disabled={props.disabled}
-        onChange={state.setWorkflow}
-      />
-
-      <PermissionField
-        modes={permissionModes}
-        value={state.permissionMode()}
-        onChange={state.setPermissionMode}
-      />
-
-      <RunnerOptions
-        runners={props.runners}
-        runner={state.selectedRunner()}
-        model={state.model()}
-        disabled={props.disabled}
-        onRunner={state.setRunner}
-        onModel={state.setModel}
-      />
-
       <Show when={state.refusing()}>
         {(window) => (
           <p
@@ -500,13 +593,6 @@ export function Composer(props: ComposerProps) {
           </p>
         )}
       </Show>
-
-      <StartBar
-        formId={formId}
-        busy={state.starting.busy()}
-        blocked={state.blocked()}
-        noticeId={state.refusing() ? noticeId : undefined}
-      />
     </div>
   );
 }

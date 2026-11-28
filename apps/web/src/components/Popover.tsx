@@ -64,6 +64,11 @@ export function Popover(props: {
   disabled?: boolean;
   /** Wider than the button's default, for a list such as the repo picker. */
   wide?: boolean;
+  /**
+   * Keeps the content in the page while closed (a closed dialog shows nothing
+   * and takes no focus), so a form's fields and their state outlive the popover.
+   */
+  keepMounted?: boolean;
   children: (close: () => void) => JSX.Element;
 }) {
   const wideScreen = createMediaQuery(WIDE_QUERY);
@@ -148,7 +153,7 @@ export function Popover(props: {
           if (open()) close();
         }}
       >
-        <Show when={open()}>
+        <Show when={open() || props.keepMounted === true}>
           <div class="flex items-center justify-between gap-2 border-b border-line pl-3">
             <span class="text-sm font-medium">{props.label}</span>
             <button
