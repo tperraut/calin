@@ -5,7 +5,7 @@ use std::time::Duration;
 use calin_proto::{
     Agent, AgentKind, AgentStatus, AttachRepoRequest, CheckState, DecisionSource, Event, EventBody,
     FileOp, PermissionDecision, PermissionMode, PermissionRequest, PullRequest, PullRequestState,
-    RepoMode, ReviewState, SessionRepo, SessionStatus, ToolKind,
+    RepoMode, ReviewState, SessionRepo, SessionRepoSummary, SessionStatus, ToolKind,
 };
 use tempfile::TempDir;
 use tokio::task::JoinSet;
@@ -346,6 +346,76 @@ async fn session_upserts_follow_creation_and_status_changes() {
     assert_eq!(upserted.id, first.id);
     assert_eq!(upserted.status, SessionStatus::Running);
     assert_eq!(upserted.head_seq, 2);
+}
+
+fn summary(repo: &SessionRepo) -> SessionRepoSummary {
+    SessionRepoSummary {
+        id: repo.id.clone(),
+        repo_id: repo.repo_id.clone(),
+        name: repo.name.clone(),
+        mode: repo.mode,
+        primary: repo.primary,
+    }
+}
+
+#[tokio::test]
+async fn sessions_carry_their_repos_in_short_primary_first() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let bare = store.create_session(new_session("bare")).await.unwrap();
+    assert!(bare.attached_repos.is_empty());
+    let id = store.create_session(new_session("two")).await.unwrap().id;
+    let repos = [
+        session_repo(&id, "api", true),
+        session_repo(&id, "web", false),
+    ];
+    for repo in &repos {
+        let attached = EventBody::RepoAttached { repo: repo.clone() };
+        store.append(&id, EventDraft::new(attached)).await.unwrap();
+    }
+    let expected = [summary(&repos[0]), summary(&repos[1])];
+
+    let listed = store.sessions().await.unwrap();
+    assert_eq!(listed[0].id, id);
+    assert_eq!(listed[0].attached_repos, expected);
+    assert!(listed[1].attached_repos.is_empty());
+    assert_eq!(
+        store.session(&id).await.unwrap().session.attached_repos,
+        expected
+    );
+    let (existing, _) = store.subscribe_sessions().await.unwrap();
+    assert_eq!(existing, listed);
+
+    // The index rebuilt from the logs gives the same list.
+    store.close().await;
+    std::fs::remove_file(store.home().db_path()).unwrap();
+    assert_eq!(open(&dir).await.sessions().await.unwrap(), listed);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_attached_repo_is_announced_at_once() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let (_, mut updates) = store.subscribe_sessions().await.unwrap();
+    let id = store
+        .create_session(new_session("attach"))
+        .await
+        .unwrap()
+        .id;
+    let repo = session_repo(&id, "api", true);
+    // Both come within the interval that the creation started. The attach
+    // is announced anyway; the message is owed until the interval is over.
+    let attached = EventBody::RepoAttached { repo: repo.clone() };
+    store.append(&id, EventDraft::new(attached)).await.unwrap();
+    store.append(&id, message(1)).await.unwrap();
+
+    let seen = upserts_until_quiet(&mut updates, &id, UPSERT_INTERVAL * 2).await;
+    let heads: Vec<(u64, usize)> = seen
+        .iter()
+        .map(|session| (session.head_seq, session.attached_repos.len()))
+        .collect();
+    assert_eq!(heads, [(0, 0), (1, 1), (2, 1)]);
+    assert_eq!(seen[1].attached_repos, [summary(&repo)]);
 }
 
 #[tokio::test]
@@ -727,7 +797,9 @@ async fn what_a_session_was_created_with_survives_a_reindex() {
     let path = reopened.home().meta_path(&plain.id);
     let mut old: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    old.as_object_mut().unwrap().remove("permission_mode");
+    let old_session = old.as_object_mut().unwrap();
+    assert!(old_session.remove("attached_repos").is_some());
+    old_session.remove("permission_mode");
     std::fs::write(&path, old.to_string()).unwrap();
     reopened.close().await;
     std::fs::remove_file(reopened.home().db_path()).unwrap();

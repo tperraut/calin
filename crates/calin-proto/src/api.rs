@@ -101,6 +101,8 @@
 //!   or when it is not available. The repo is ready when the response arrives,
 //!   and a `repo_attached` event is appended (its `agent_id` is set when an
 //!   agent asked for it through the tool endpoint, absent when the user did).
+//!   The session's `attached_repos` includes it from then on, and a
+//!   `session_upserted` frame says so at once.
 //! - **The tool endpoint** speaks the Model Context Protocol over HTTP
 //!   (JSON-RPC 2.0, one request per POST, JSON response). `{token}` identifies
 //!   one agent of one session and is only ever given to that agent. It offers

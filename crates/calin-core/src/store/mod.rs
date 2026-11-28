@@ -267,8 +267,8 @@ impl Store {
     }
 
     /// Every session, newest first, and the upserts that follow: one when a
-    /// session is created, one each time its status changes, and at most
-    /// about one a second while other events arrive.
+    /// session is created, one each time its status changes or a repo is
+    /// attached, and at most about one a second while other events arrive.
     pub async fn subscribe_sessions(&self) -> Result<(Vec<Session>, Live<Session>)> {
         let (sessions, receiver) = self.call(|reply| Cmd::SubscribeSessions { reply }).await?;
         Ok((sessions, Live { receiver }))

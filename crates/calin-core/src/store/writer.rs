@@ -384,6 +384,7 @@ impl Writer {
             issue: new.issue,
             automation_id: new.automation_id,
             branch: None,
+            attached_repos: Vec::new(),
             parent_session_id: new
                 .dispatch
                 .as_ref()
@@ -466,7 +467,7 @@ impl Writer {
     }
 
     /// Announces the session after an event was appended: a status change
-    /// at once, anything else at most once per interval.
+    /// and an attached repo at once, anything else at most once per interval.
     fn upsert_after(&mut self, session_id: &str, body: &EventBody) {
         let Some(state) = self.logs.get_mut(session_id) else {
             return;
@@ -482,7 +483,8 @@ impl Writer {
                 state.file = None;
             }
             self.upsert(session_id, now);
-        } else if due.is_none_or(|due| due <= now) {
+        } else if matches!(body, EventBody::RepoAttached { .. }) || due.is_none_or(|due| due <= now)
+        {
             self.upsert(session_id, now);
         } else if let Some(due) = due {
             // Too soon after the last one: owed when the interval is over.
@@ -715,6 +717,7 @@ impl Writer {
             issue: None,
             automation_id: None,
             branch: None,
+            attached_repos: Vec::new(),
             parent_session_id: None,
             root_session_id: session_id.to_owned(),
             head_seq: 0,

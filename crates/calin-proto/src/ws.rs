@@ -44,7 +44,8 @@ pub enum ServerMsg {
         event: Event,
     },
     /// A session was created or changed, on `sessions`. Sent on every status
-    /// change, and at most about once a second while events are arriving.
+    /// change and every attached repo, and at most about once a second while
+    /// other events are arriving.
     SessionUpserted {
         session: Session,
     },

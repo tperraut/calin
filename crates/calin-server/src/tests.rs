@@ -13,7 +13,8 @@ use calin_proto::{
     AgentKind, ApiError, ChangeStatus, ClientMsg, CreateSessionRequest, DecisionSource, EntryKind,
     Event, EventBody, FileContent, FileDiff, FileOp, Health, PermissionDecision, PermissionMode,
     PermissionRequest, Repo, RepoChanges, RepoMode, ServerMsg, Session, SessionDetail,
-    SessionStatus, TOPIC_SESSIONS, TermClientMsg, TermServerMsg, TreeEntry, session_topic,
+    SessionRepoSummary, SessionStatus, TOPIC_SESSIONS, TermClientMsg, TermServerMsg, TreeEntry,
+    session_topic,
 };
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::BodyExt;
@@ -1073,6 +1074,78 @@ async fn the_sessions_topic_lists_then_follows() {
     }
     send(&mut client, &ClientMsg::Ping).await;
     assert_eq!(next(&mut client).await, ServerMsg::Pong);
+}
+
+/// The repos of `session_id` as `GET /sessions` lists them.
+async fn listed_repos(app: &Router, session_id: &str) -> Vec<SessionRepoSummary> {
+    let sessions: Vec<Session> = get(app, "/api/v1/sessions").await.json();
+    sessions
+        .into_iter()
+        .find(|session| session.id == session_id)
+        .expect("the session is listed")
+        .attached_repos
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_session_list_carries_each_repo_and_follows_an_attach() {
+    let (home, clones) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let (running, detail) = running_with_a_repo(&home, &clones).await;
+    let app = router(running.state.clone());
+    let id = detail.session.id.clone();
+    let api = SessionRepoSummary {
+        id: detail.repos[0].id.clone(),
+        repo_id: detail.repos[0].repo_id.clone(),
+        name: "api".to_owned(),
+        mode: RepoMode::Write,
+        primary: true,
+    };
+    assert_eq!(detail.session.attached_repos, std::slice::from_ref(&api));
+    assert_eq!(listed_repos(&app, &id).await, std::slice::from_ref(&api));
+
+    let mut client = connect(running.addr).await;
+    send(&mut client, &subscribe(TOPIC_SESSIONS, None)).await;
+    loop {
+        match next(&mut client).await {
+            ServerMsg::SessionUpserted { session } => {
+                assert_eq!(session.attached_repos, std::slice::from_ref(&api));
+            }
+            ServerMsg::Subscribed { .. } => break,
+            other => panic!("unexpected frame {other:?}"),
+        }
+    }
+
+    // Attached mid-session: the list says so, on the socket and on a fetch.
+    let web = register(&app, &git_repo(clones.path(), "web")).await;
+    let reply = post(
+        &app,
+        &format!("/api/v1/sessions/{id}/repos"),
+        json!({ "repo_id": web.id, "mode": "read" }),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text());
+    let attached: calin_proto::SessionRepo = reply.json();
+    let both = [
+        api,
+        SessionRepoSummary {
+            id: attached.id,
+            repo_id: web.id,
+            name: "web".to_owned(),
+            mode: RepoMode::Read,
+            primary: false,
+        },
+    ];
+    let upserted = loop {
+        match next(&mut client).await {
+            ServerMsg::SessionUpserted { session } if session.attached_repos.len() == 2 => {
+                break session;
+            }
+            ServerMsg::SessionUpserted { .. } => {}
+            other => panic!("unexpected frame {other:?}"),
+        }
+    };
+    assert_eq!(upserted.id, id);
+    assert_eq!(upserted.attached_repos, both);
+    assert_eq!(listed_repos(&app, &id).await, both);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -6,12 +6,13 @@
 //! order. That is what makes a reindex give the same rows whichever order
 //! the sessions are read in.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use calin_proto::{
     Agent, AgentKind, AgentMessage, AgentStatus, Event, EventBody, Item, ItemContent, NodePhase,
-    NodeRunState, PullRequest, Session, SessionRepo, SessionStatus, WorkflowEdge, WorkflowGraph,
-    WorkflowNodeRun, WorkflowRun, WorkflowStatus,
+    NodeRunState, PullRequest, Session, SessionRepo, SessionRepoSummary, SessionStatus,
+    WorkflowEdge, WorkflowGraph, WorkflowNodeRun, WorkflowRun, WorkflowStatus,
 };
 use rusqlite::types::{FromSql, Type};
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
@@ -429,22 +430,54 @@ fn clear_session(db: &Connection, session_id: &str, then: &str) -> Result<()> {
 }
 
 pub(super) fn session(db: &Connection, session_id: &str) -> Result<Option<Session>> {
-    Ok(db
+    let Some(mut session) = db
         .prepare_cached(&format!(
             "SELECT {SESSION_COLUMNS} FROM sessions WHERE id = ?1"
         ))?
         .query_row([session_id], session_from_row)
-        .optional()?)
+        .optional()?
+    else {
+        return Ok(None);
+    };
+    session.attached_repos = session_repos(db, session_id)?
+        .iter()
+        .map(SessionRepoSummary::from)
+        .collect();
+    Ok(Some(session))
 }
 
 /// Every session, newest first.
 pub(super) fn sessions(db: &Connection) -> Result<Vec<Session>> {
-    query_all(
+    let mut sessions = query_all(
         db,
         &format!("SELECT {SESSION_COLUMNS} FROM sessions ORDER BY created_at DESC, id DESC"),
         [],
         session_from_row,
-    )
+    )?;
+    // One query for every repo set rather than one per session.
+    let repos = query_all(
+        db,
+        &format!("SELECT {REPO_COLUMNS} FROM session_repos ORDER BY attached_seq, id"),
+        [],
+        repo_from_row,
+    )?;
+    let mut by_session = summaries_by_session(&repos);
+    for session in &mut sessions {
+        session.attached_repos = by_session.remove(&session.id).unwrap_or_default();
+    }
+    Ok(sessions)
+}
+
+/// Each session's repos in short, keeping the order they come in.
+fn summaries_by_session(repos: &[SessionRepo]) -> HashMap<String, Vec<SessionRepoSummary>> {
+    let mut by_session: HashMap<String, Vec<SessionRepoSummary>> = HashMap::new();
+    for repo in repos {
+        by_session
+            .entry(repo.session_id.clone())
+            .or_default()
+            .push(repo.into());
+    }
+    by_session
 }
 
 /// The agents of a session in the order they were spawned.
@@ -1638,6 +1671,8 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         workflow: row.get(12)?,
         issue: from_json(row, 13)?,
         automation_id: row.get(14)?,
+        // From `session_repos`: the callers fill it in.
+        attached_repos: Vec::new(),
     })
 }
 

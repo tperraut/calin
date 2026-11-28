@@ -78,6 +78,31 @@ pub struct SessionRepo {
     pub primary: bool,
 }
 
+/// One repo of a session's repo set, in short: what a list of sessions shows.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct SessionRepoSummary {
+    /// The `SessionRepo` id: what the routes under `/sessions/{id}/repos/` take.
+    pub id: String,
+    /// The registry repo's id.
+    pub repo_id: String,
+    pub name: String,
+    pub mode: RepoMode,
+    pub primary: bool,
+}
+
+impl From<&SessionRepo> for SessionRepoSummary {
+    fn from(repo: &SessionRepo) -> Self {
+        Self {
+            id: repo.id.clone(),
+            repo_id: repo.repo_id.clone(),
+            name: repo.name.clone(),
+            mode: repo.mode,
+            primary: repo.primary,
+        }
+    }
+}
+
 /// What happened to a file.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

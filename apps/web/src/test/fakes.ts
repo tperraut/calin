@@ -25,6 +25,7 @@ export function makeSession(id: string, createdAt = 1000, patch: Partial<Session
     issue: null,
     automation_id: null,
     branch: null,
+    attached_repos: [],
     parent_session_id: null,
     root_session_id: id,
     head_seq: 0,
