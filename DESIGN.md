@@ -327,6 +327,11 @@ Under the session's title: one entry per repo, in a 6 px hairline box. An entry 
 scopes the Changes, Files and Terminal panels to that repo (kept in the address as `?repo=<name>`):
 a home icon for the primary repo, the name, the mode mark, the branch in mono, `+added −removed`,
 and beside the button the pull request in short (icon, number, state word, checks dot and word).
+The pull request chip is a button: it opens the pull request in full (title, the link
+to it, state, checks and review as badges, when it last changed). Under the strip, one delivery
+row holds the only action that ships (Open or Update pull requests: the server ships every
+changed repo at once), the pull requests summed up in one line, when they last changed, Refresh,
+and "Send back to the agent" when a check failed or changes were requested.
 "All repos" comes first and clears the scope; the chosen entry is filled with `accent-soft` under a
 Violet edge. "Attach repo" ends the strip. With one repo there is nothing to choose: the entry is
 shown, not pressable. On a phone the strip folds into one control naming the scope, which opens the

@@ -3,7 +3,8 @@ import type { ItemStatus } from "../gen/ItemStatus";
 import type { SessionStatus } from "../gen/SessionStatus";
 import { interruptedLook, itemLook, sessionLook, type Look, type Tone } from "../lib/status";
 
-const toneClass: Record<Tone, string> = {
+/** The text color of each tone; shared by everything that says a status in color and words. */
+export const toneText: Record<Tone, string> = {
   neutral: "text-tone-neutral",
   active: "text-tone-active",
   attention: "text-tone-attention",
@@ -17,7 +18,7 @@ export function Badge(props: { look: Look; pulse?: boolean }) {
     <span
       class={[
         "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sunken px-2 py-0.5 text-xs font-medium whitespace-nowrap",
-        toneClass[props.look.tone],
+        toneText[props.look.tone],
       ]}
     >
       <span

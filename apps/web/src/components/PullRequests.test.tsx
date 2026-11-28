@@ -9,8 +9,9 @@ import type { SessionStatus } from "../gen/SessionStatus";
 import { conflict, deferred, makePullRequest, makeSessionRepo } from "../test/fakes";
 import { click, find, findByText, mount, unmountAll } from "../test/render";
 import { act, openWorkspace } from "../test/workspace";
-import { PullRequestChips } from "./PullRequests";
+import { repoStrip } from "../state/sessionRepos";
 import { PullRequestSection } from "./PullRequestSection";
+import { RepoStrip } from "./RepoStrip";
 
 const repos = [makeSessionRepo("api", { primary: true }), makeSessionRepo("web")];
 
@@ -31,24 +32,37 @@ async function open(
   const drafts: string[] = [];
   const host = mount(() => (
     <>
-      <header>
-        <PullRequestChips store={workspace.store} />
-      </header>
+      <RepoStrip
+        entries={repoStrip(workspace.store.repos(), [], workspace.store.delivery.pullRequests())}
+        scope={undefined}
+        onScope={() => {}}
+        attaching={false}
+        attachable={false}
+        onAttach={() => {}}
+        now={workspace.store.delivery.now()}
+      />
       <PullRequestSection store={workspace.store} onSendBack={(text) => drafts.push(text)} />
     </>
   ));
   await act();
   const section = find(host, '[role="region"][aria-label="Pull requests"]');
-  const rows = () =>
-    [...section.querySelectorAll<HTMLElement>("ul > li")].map((row) => ({
-      row,
-      labels: [...row.querySelectorAll("span.rounded-full:not([aria-hidden])")].map(
-        (badge) => badge.textContent,
-      ),
-    }));
+  /** The repo's pull request in full: its popover in the strip, opened. */
+  const details = async (repo: string): Promise<HTMLElement> => {
+    const chip = find<HTMLButtonElement>(
+      host,
+      `button[aria-label^="Pull request "][aria-label*=" of ${repo}:"]`,
+    );
+    if (chip.getAttribute("aria-expanded") !== "true") await click(chip);
+    return find(host, `dialog[aria-label="Pull request of ${repo}"]`);
+  };
+  const labels = (shown: HTMLElement) =>
+    [...shown.querySelectorAll('[data-part="looks"] span.rounded-full:not([aria-hidden])')].map(
+      (badge) => badge.textContent,
+    );
   const rollUp = () => find(section, '[data-part="roll-up"]').textContent;
-  const chips = () => [...host.querySelectorAll("header li")].map((chip) => chip.textContent);
-  return { ...workspace, host, section, rows, rollUp, chips, drafts };
+  const chips = () =>
+    [...host.querySelectorAll('[data-part="chip-text"]')].map((chip) => chip.textContent);
+  return { ...workspace, host, section, details, labels, rollUp, chips, drafts };
 }
 
 const update = (pullRequest: PullRequest) =>
@@ -59,7 +73,7 @@ afterEach(() => {
   unmountAll();
 });
 
-describe("the pull request section", () => {
+describe("the pull requests, in the strip and beside it", () => {
   const states: Array<[PullRequestState, string]> = [
     ["draft", "Draft"],
     ["open", "Open"],
@@ -90,30 +104,39 @@ describe("the pull request section", () => {
 
   it("names the state, the checks and the review of every combination in words", async () => {
     expect(combinations).toHaveLength(48);
-    const { emit, caughtUp, rows, chips } = await open([makePullRequest("api", 12)]);
+    const {
+      emit,
+      caughtUp,
+      details,
+      labels: shownLabels,
+      chips,
+    } = await open([makePullRequest("api", 12)]);
     caughtUp();
+    const full = await details("api");
     for (const { state, check, review, labels } of combinations) {
       emit(update(makePullRequest("api", 12, { state, checks: check, review })));
-      const [only] = rows();
-      expect([state, check, review, only.labels]).toEqual([state, check, review, labels]);
-      // The compact chips say the same, in the same words.
-      expect(chips()).toEqual([["api", "#12", ...labels].join(" ")]);
+      expect([state, check, review, shownLabels(full)]).toEqual([state, check, review, labels]);
+      // The compact chip in the strip says the same, in the same words.
+      expect(chips()).toEqual([["#12", ...labels].join(" ")]);
     }
   });
 
-  it("shows each pull request's repo and its number as a link that opens in a new tab", async () => {
-    const { rows, section } = await open([
+  it("shows each repo's pull request in its strip entry, with a link that opens in a new tab", async () => {
+    const { host, details, labels } = await open([
       makePullRequest("web", 7, { state: "draft" }),
       makePullRequest("api", 12, { checks: "passing", title: "Add a health check" }),
     ]);
     // In repo-set order, whatever order the server listed them in.
-    expect(rows().map(({ row }) => row.textContent)).toEqual([
-      "api #12 Open Checks passing",
-      "web #7 Draft",
-    ]);
-    const link = find<HTMLAnchorElement>(section, 'a[data-pull-request="12"]');
+    const entries = [...host.querySelectorAll('[aria-label="Repos"] > li')].slice(1);
+    expect(
+      entries.map((entry) => entry.querySelector('[data-part="chip-text"]')?.textContent),
+    ).toEqual(["#12 Open Checks passing", "#7 Draft"]);
+    const api = await details("api");
+    expect(api.textContent).toContain("Add a health check");
+    expect(labels(api)).toEqual(["Open", "Checks passing"]);
+    const link = find<HTMLAnchorElement>(api, 'a[data-pull-request="12"]');
     expect([link.textContent, link.getAttribute("href"), link.target, link.rel]).toEqual([
-      "#12",
+      "Pull request #12",
       "https://github.com/acme/api/pull/12",
       "_blank",
       "noopener noreferrer",
@@ -122,18 +145,18 @@ describe("the pull request section", () => {
   });
 
   it("shows a pull request that dry run made up, without making it a link", async () => {
-    const { section, chips, host } = await open([
+    const { host, details, chips } = await open([
       makePullRequest("api", 1, { url: "https://example.invalid/acme/api/pull/1", state: "draft" }),
       makePullRequest("web", 7),
     ]);
-    expect(section.querySelector('a[data-pull-request="1"]')).toBeNull();
-    const plain = find(section, 'span[data-pull-request="1"]');
-    expect(plain.textContent).toBe("#1");
+    expect(chips()).toEqual(["#1 Draft", "#7 Open"]);
+    const api = await details("api");
+    expect(api.querySelector('a[data-pull-request="1"]')).toBeNull();
+    expect(find(api, 'span[data-pull-request="1"]').textContent).toBe("Pull request #1");
     // The made-up address is shown as what it is: text.
-    expect(section.textContent).toContain("https://example.invalid/acme/api/pull/1");
-    expect(section.querySelector('a[data-pull-request="7"]')).not.toBeNull();
-    expect(chips()).toEqual(["api #1 Draft", "web #7 Open"]);
-    expect(host.querySelector('header a[data-pull-request="1"]')).toBeNull();
+    expect(api.textContent).toContain("https://example.invalid/acme/api/pull/1");
+    const web = await details("web");
+    expect(web.querySelector('a[data-pull-request="7"]')).not.toBeNull();
     expect([...host.querySelectorAll("a")].every((link) => !link.href.includes(".invalid"))).toBe(
       true,
     );
@@ -178,7 +201,7 @@ describe("the pull request section", () => {
   it("asks the server to look again, says so meanwhile, and waits for the events", async () => {
     const answer = deferred();
     const refreshPullRequests = vi.fn<Api["refreshPullRequests"]>().mockReturnValue(answer.promise);
-    const { section, rows } = await open([makePullRequest("api", 12)], {
+    const { section, chips } = await open([makePullRequest("api", 12)], {
       routes: { refreshPullRequests },
     });
     const refresh = find<HTMLButtonElement>(section, 'button[aria-label="Refresh pull requests"]');
@@ -190,8 +213,8 @@ describe("the pull request section", () => {
     answer.resolve();
     await act();
     expect([refresh.textContent, refresh.disabled]).toEqual(["Refresh", false]);
-    // The answer carries nothing: the rows change with the events only.
-    expect(rows().map(({ labels }) => labels)).toEqual([["Open"]]);
+    // The answer carries nothing: the strip changes with the events only.
+    expect(chips()).toEqual(["#12 Open"]);
   });
 
   it("shows the server's message when the refresh is refused", async () => {

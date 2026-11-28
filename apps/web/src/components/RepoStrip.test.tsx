@@ -53,6 +53,7 @@ function setup(scope?: string) {
       attaching={false}
       attachable={true}
       onAttach={onAttach}
+      now={0}
     />
   ));
   const choice = (name: string): HTMLButtonElement =>
@@ -74,16 +75,15 @@ describe("RepoStrip on a wide screen", () => {
   });
 
   it("shows each repo's branch, lines, mode and pull request", () => {
-    const { host, choice } = setup();
+    const { choice } = setup();
     const api = choice("api");
     expect(api.textContent).toContain("calin/health-1a2b3c");
     expect(api.textContent).toContain("12 added, 3 removed");
     expect(choice("home").textContent).toContain("primary");
     expect(choice("home").textContent).toContain("edited in place");
     expect(choice("docs").textContent).toContain("read only");
-    const pullRequest = find(host, '[data-pull-request="7"]');
-    expect(pullRequest.closest("li")?.textContent).toContain("Open");
-    expect(pullRequest.closest("li")?.textContent).toContain("checks passing");
+    const pullRequest = find(choice("api").parentElement as HTMLElement, '[data-part="chip-text"]');
+    expect(pullRequest.textContent).toBe("#7 Open Checks passing");
   });
 
   it("scopes to a repo when one is chosen, and back to all from All repos or the same repo", async () => {

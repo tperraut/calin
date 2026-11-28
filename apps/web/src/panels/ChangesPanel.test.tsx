@@ -683,17 +683,15 @@ describe("ChangesPanel: delivery", () => {
     expect(host.querySelector("[data-pull-request]")).toBeNull();
   });
 
-  it("puts the pull requests above the file groups, and links each repo group to its own", async () => {
+  it("links each repo group to its own pull request, and leaves the pull requests to the strip", async () => {
     const { host, emit, caughtUp } = await shipped("shipping");
     caughtUp();
     emit({ type: "pull_request_opened", pull_request: makePullRequest("api", 12) });
 
     const list = find(host, 'section[aria-label="Changed files"]');
-    const section = find(list, '[role="region"][aria-label="Pull requests"]');
+    // The pull requests in full, and the action that ships, live in the strip above the panels.
+    expect(host.querySelector('[role="region"][aria-label="Pull requests"]')).toBeNull();
     const first = find(list, 'section[aria-label="api"]');
-    expect(section.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(find(section, '[data-part="roll-up"]').textContent).toBe("2 pull requests");
-
     const ofApi = find<HTMLAnchorElement>(first, "h3 a[data-pull-request]");
     expect([ofApi.textContent, ofApi.getAttribute("href")]).toEqual([
       "#12",
@@ -712,26 +710,15 @@ describe("ChangesPanel: delivery", () => {
     ).toBeNull();
   });
 
-  it("offers to open pull requests under the summary, and asks the screen for the form", async () => {
-    const { host, shipForms } = await shipped("review", []);
-    const action = find<HTMLButtonElement>(host, '[aria-label="Delivery"] button');
-    expect(action.textContent).toBe("Open pull requests");
-    await click(action);
-    expect(shipForms()).toBe(1);
-  });
-
-  it("hands the message for the agent over to the screen", async () => {
-    const { host, drafts } = await shipped("shipping", [
-      makePullRequest("web", 7, { checks: "failing" }),
-    ]);
-    await click(findByText(host, "button", "Send back to the agent"));
-    expect(drafts).toHaveLength(1);
-    expect(drafts[0]).toContain("- web: checks are failing on https://github.com/acme/web/pull/7");
-  });
-
-  it("leaves the action to the header on a phone", async () => {
-    setViewportWidth(PHONE);
-    const { host } = await shipped("review", []);
-    expect(host.querySelector('[aria-label="Delivery"]')).toBeNull();
-  });
+  it.each([
+    ["a wide screen", undefined],
+    ["a phone", PHONE],
+  ] as const)(
+    "offers no ship action of its own on %s: there is one, by the strip",
+    async (_, width) => {
+      if (width !== undefined) setViewportWidth(width);
+      const { host } = await shipped("review", []);
+      expect(host.querySelector('[aria-label="Delivery"]')).toBeNull();
+    },
+  );
 });

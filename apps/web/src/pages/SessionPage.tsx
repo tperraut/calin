@@ -240,7 +240,6 @@ export function SessionScreen(props: {
       scope={scope()}
       fileRequest={fileRequest()}
       onOpenFile={openFile}
-      onOpenShipForm={() => setShipOpen(true)}
       onDraftMessage={draftMessage}
       onOpenPanel={(panel) => props.onPanel(panel)}
       onShowAgent={showAgent}
@@ -317,6 +316,7 @@ export function SessionScreen(props: {
           onShipOpen={setShipOpen}
           scope={scope()}
           onScope={(repo) => props.onRepo?.(repo?.name)}
+          onSendBack={draftMessage}
         />
         <SessionNotices store={store} />
         <LiveAnnouncements store={store} message={announcedMessage()} />

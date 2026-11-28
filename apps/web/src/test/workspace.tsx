@@ -32,7 +32,6 @@ export type Workspace = {
   opened: FileTarget[];
   unsaved: Array<string | undefined>;
   /** How many times a panel asked for the ship form. */
-  shipForms: () => number;
   /** Messages a panel drafted for the agent, in order. */
   drafts: string[];
   /** Panels, agents and items a panel asked the screen to show, in order. */
@@ -92,7 +91,6 @@ export async function openWorkspace(
   const panels: PanelId[] = [];
   const shownAgents: string[] = [];
   const shownItems: string[] = [];
-  let shipForms = 0;
   return {
     store,
     socket,
@@ -113,9 +111,6 @@ export async function openWorkspace(
       openFile: (target) => opened.push(target),
       fileRequest,
       setUnsavedWork: (description) => unsaved.push(description),
-      openShipForm: () => {
-        shipForms += 1;
-      },
       draftMessage: (text) => drafts.push(text),
       openPanel: (panel) => panels.push(panel),
       showAgent: (agentId) => shownAgents.push(agentId),
@@ -123,7 +118,6 @@ export async function openWorkspace(
     },
     opened,
     unsaved,
-    shipForms: () => shipForms,
     drafts,
     panels,
     shownAgents,

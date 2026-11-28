@@ -1,23 +1,13 @@
 import type { JSX } from "@solidjs/web";
 import { For, Match, Show, Switch } from "solid-js";
-import type { PullRequest } from "../gen/PullRequest";
 import type { SessionRepo } from "../gen/SessionRepo";
-import { checkLook, pullRequestStateLook } from "../lib/delivery";
 import { createMediaQuery, WIDE_QUERY } from "../lib/media";
 import type { RepoStripEntry } from "../state/sessionRepos";
 import { Icon } from "./Icon";
 import { Lines } from "./Lines";
 import { Popover } from "./Popover";
-import { PullRequestLink } from "./PullRequests";
+import { PullRequestChip } from "./PullRequests";
 import { RepoModeMark } from "./SessionChips";
-
-const toneText = {
-  neutral: "text-muted",
-  active: "text-tone-active",
-  attention: "text-tone-attention",
-  success: "text-tone-success",
-  danger: "text-tone-danger",
-} as const;
 
 type StripProps = {
   entries: readonly RepoStripEntry[];
@@ -28,6 +18,8 @@ type StripProps = {
   attaching: boolean;
   attachable: boolean;
   onAttach: () => void;
+  /** A slow clock, for when a pull request last changed. */
+  now: number;
 };
 
 const SCOPE_HINT = "Scopes the Changes, Files and Terminal panels";
@@ -43,34 +35,6 @@ function totalLines(
       removed: sum.removed + (entry.removed ?? 0),
     }),
     { added: 0, removed: 0 },
-  );
-}
-
-/** A pull request in short: its number, leading to it, its state, and its checks once reported. */
-export function PullRequestChip(props: { pullRequest: PullRequest; repo: string }) {
-  const state = () => pullRequestStateLook(props.pullRequest.state);
-  const checks = () => checkLook(props.pullRequest.checks);
-  return (
-    <span class="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap">
-      <Icon name="pullRequest" class={["size-3.5", toneText[state().tone]].join(" ")} />
-      <PullRequestLink
-        pullRequest={props.pullRequest}
-        repo={props.repo}
-        class="lg:min-h-0 lg:min-w-0"
-      />{" "}
-      <span class={["font-medium", toneText[state().tone]]}>{state().label}</span>
-      <Show when={checks()}>
-        {(look) => (
-          <>
-            {" "}
-            <span class={["flex items-center gap-1", toneText[look().tone]]}>
-              <span aria-hidden="true" class="size-1.5 rounded-full bg-current" />
-              {look().label.toLowerCase()}
-            </span>
-          </>
-        )}
-      </Show>
-    </span>
   );
 }
 
@@ -170,7 +134,11 @@ function Entries(props: StripProps & { stacked: boolean; onChosen?: () => void }
               </button>
               <Show when={entry().pullRequest}>
                 {(pullRequest) => (
-                  <PullRequestChip pullRequest={pullRequest()} repo={entry().repo.name} />
+                  <PullRequestChip
+                    pullRequest={pullRequest()}
+                    repo={entry().repo.name}
+                    now={props.now}
+                  />
                 )}
               </Show>
             </>,
@@ -238,7 +206,11 @@ export function RepoStrip(props: StripProps) {
                   </span>
                   <Show when={entry().pullRequest}>
                     {(pullRequest) => (
-                      <PullRequestChip pullRequest={pullRequest()} repo={entry().repo.name} />
+                      <PullRequestChip
+                        pullRequest={pullRequest()}
+                        repo={entry().repo.name}
+                        now={props.now}
+                      />
                     )}
                   </Show>
                 </li>

@@ -1,22 +1,11 @@
 import { For, Show } from "solid-js";
+import { absoluteTime, relativeTime } from "../lib/format";
 import type { PullRequest } from "../gen/PullRequest";
-import {
-  checkLook,
-  pullRequestHref,
-  pullRequestStateLook,
-  repoNames,
-  reviewLook,
-} from "../lib/delivery";
-import type { Look, Tone } from "../lib/status";
-import type { SessionStore } from "../state/sessionStore";
-
-const toneText: Record<Tone, string> = {
-  neutral: "text-muted",
-  active: "text-tone-active",
-  attention: "text-tone-attention",
-  success: "text-tone-success",
-  danger: "text-tone-danger",
-};
+import { checkLook, pullRequestHref, pullRequestStateLook, reviewLook } from "../lib/delivery";
+import type { Look } from "../lib/status";
+import { Badge, toneText } from "./Badge";
+import { Icon } from "./Icon";
+import { Popover } from "./Popover";
 
 /** State, then checks and review when something was reported: each one a word, never a color alone. */
 export const pullRequestLooks = (pullRequest: PullRequest): Look[] =>
@@ -79,26 +68,61 @@ export function PullRequestLink(props: {
   );
 }
 
-/** The session's pull requests in the header: one short chip each, all on a line that scrolls on a phone. */
-export function PullRequestChips(props: { store: SessionStore }) {
-  const nameOf = (id: string) => repoNames(props.store.repos())(id);
+/**
+ * One pull request in full, for the popover of its repo in the strip: its
+ * title, the way to it (or the made-up address dry run recorded), its state,
+ * checks and review in words, and when Calin last saw it change.
+ */
+export function PullRequestDetails(props: { pullRequest: PullRequest; repo: string; now: number }) {
   return (
-    <ul
-      aria-label="Pull requests"
-      // On a phone they share one line: the chip cut at the edge says there is more to the side.
-      class="flex max-w-full min-w-0 items-center gap-1 overflow-x-auto text-xs [scrollbar-width:none] lg:flex-wrap"
-    >
-      <For each={props.store.delivery.pullRequests()} keyed={(one) => one.session_repo_id}>
-        {(pullRequest) => (
-          <li class="flex shrink-0 items-center gap-1.5 rounded border border-line px-1.5 whitespace-nowrap lg:py-0.5">
-            {/* The spaces are for whoever hears the chip: laid out, the gap does the spacing. */}
-            <span class="font-medium text-fg">{nameOf(pullRequest().session_repo_id)}</span>{" "}
-            <PullRequestLink
-              pullRequest={pullRequest()}
-              repo={nameOf(pullRequest().session_repo_id)}
-              class="lg:min-h-0 lg:min-w-0"
-            />
-            <For each={pullRequestLooks(pullRequest())}>
+    <div class="flex flex-col gap-2 p-3 text-sm">
+      <p class="font-medium wrap-break-word">{props.pullRequest.title}</p>
+      <PullRequestLink pullRequest={props.pullRequest} repo={props.repo} long={true} />
+      <Show when={pullRequestHref(props.pullRequest.url) === undefined}>
+        <span class="font-mono text-xs wrap-anywhere text-muted">{props.pullRequest.url}</span>
+      </Show>
+      <span data-part="looks" class="flex flex-wrap gap-1">
+        <For each={pullRequestLooks(props.pullRequest)}>
+          {(look) => (
+            <>
+              {" "}
+              <Badge look={look} />
+            </>
+          )}
+        </For>
+      </span>
+      <p class="text-xs text-muted">
+        Updated{" "}
+        <time
+          datetime={new Date(props.pullRequest.updated_at).toISOString()}
+          title={absoluteTime(props.pullRequest.updated_at)}
+        >
+          {relativeTime(props.pullRequest.updated_at, props.now)}
+        </time>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * A repo's pull request in the strip, in short: its number, its state, and
+ * its checks and review once reported, each a word. It opens the pull
+ * request in full, with the way to it.
+ */
+export function PullRequestChip(props: { pullRequest: PullRequest; repo: string; now: number }) {
+  const looks = () => pullRequestLooks(props.pullRequest);
+  const words = () => looks().map((look) => look.label);
+  return (
+    <Popover
+      label={`Pull request of ${props.repo}`}
+      triggerLabel={`Pull request #${props.pullRequest.number} of ${props.repo}: ${words().join(", ")}`}
+      triggerClass="flex min-h-11 shrink-0 items-center gap-1.5 rounded px-1.5 text-xs whitespace-nowrap -outline-offset-2 hover:bg-sunken lg:min-h-0 lg:py-1"
+      trigger={
+        <>
+          <Icon name="pullRequest" class={`size-3.5 ${toneText[looks()[0].tone]}`} />
+          <span data-part="chip-text" class="flex items-center gap-1.5">
+            <span class="font-mono text-fg">#{props.pullRequest.number}</span>
+            <For each={looks()}>
               {(look) => (
                 <>
                   {" "}
@@ -106,9 +130,13 @@ export function PullRequestChips(props: { store: SessionStore }) {
                 </>
               )}
             </For>
-          </li>
-        )}
-      </For>
-    </ul>
+          </span>
+        </>
+      }
+    >
+      {() => (
+        <PullRequestDetails pullRequest={props.pullRequest} repo={props.repo} now={props.now} />
+      )}
+    </Popover>
   );
 }

@@ -20,7 +20,7 @@ import type { SessionTree } from "../state/sessionTree";
 import { AttachRepo } from "./AttachRepo";
 import { SessionStatusBadge } from "./Badge";
 import { SessionOrigin } from "./SessionChips";
-import { PullRequestChips } from "./PullRequests";
+import { PullRequestSection } from "./PullRequestSection";
 import { RepoStrip } from "./RepoStrip";
 import { currentShipPlan, ShipAction, shipOffered } from "./ShipAction";
 import { ShipForm } from "./ShipForm";
@@ -42,6 +42,8 @@ export function SessionHeader(props: {
   /** The session repo id the panels are scoped to; undefined for every repo. */
   scope: string | undefined;
   onScope: (repo: SessionRepo | undefined) => void;
+  /** Puts a message for the agent in the message box: what failed on the pull requests. */
+  onSendBack?: (text: string) => void;
 }) {
   const app = useContext(AppContext);
   const [attaching, setAttaching] = createSignal(false);
@@ -116,17 +118,19 @@ export function SessionHeader(props: {
           attaching={attaching()}
           attachable={canAttach(props.store.status())}
           onAttach={toggleAttach}
+          now={props.store.delivery.now()}
         />
         <SessionFamily store={props.store} />
+        {/* The one place that ships: the API opens or updates every repo's pull request at once. */}
         <Show when={shippable() || hasPullRequests()}>
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-xs text-muted">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1 text-xs text-muted">
             <ShipAction
               store={props.store}
               open={props.shipOpen}
               onOpen={() => props.onShipOpen(!props.shipOpen)}
             />
             <Show when={hasPullRequests()}>
-              <PullRequestChips store={props.store} />
+              <PullRequestSection store={props.store} onSendBack={props.onSendBack} />
             </Show>
           </div>
         </Show>

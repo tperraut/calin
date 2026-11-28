@@ -10,10 +10,9 @@ import {
   type Accessor,
   type Setter,
 } from "solid-js";
+import { toneText } from "../components/Badge";
 import { Lines } from "../components/Lines";
 import { PullRequestLink } from "../components/PullRequests";
-import { PullRequestSection } from "../components/PullRequestSection";
-import { ShipAction } from "../components/ShipAction";
 import type { ChangedFile } from "../gen/ChangedFile";
 import type { FileDiff } from "../gen/FileDiff";
 import type { PullRequest } from "../gen/PullRequest";
@@ -23,7 +22,6 @@ import { inScope } from "../state/sessionRepos";
 import { errorMessage } from "../lib/errors";
 import { createMediaQuery, createWidth, WIDE_QUERY } from "../lib/media";
 import { loadDiffLayout, saveDiffLayout, type DiffLayoutChoice } from "../lib/prefs";
-import type { Tone } from "../lib/status";
 import {
   diffContent,
   filesLabel,
@@ -37,7 +35,7 @@ import {
 } from "./changes/changes";
 import { CodeEditor } from "./editor/CodeEditor";
 import { DiffView, type DiffControls } from "./editor/DiffView";
-import type { FileTarget, PanelLinks, PanelProps } from "./registry";
+import type { FileTarget, PanelProps } from "./registry";
 
 /** Width of the panel from which the list and the diff fit side by side. */
 const COLUMNS_FROM = 720;
@@ -52,14 +50,6 @@ type DiffState =
 
 /** A phone shows one level at a time; a wider panel puts the diff under the list, or beside it. */
 type Mode = "levels" | "stacked" | "columns";
-
-const toneClass: Record<Tone, string> = {
-  neutral: "text-muted",
-  active: "text-tone-active",
-  attention: "text-tone-attention",
-  success: "text-tone-success",
-  danger: "text-tone-danger",
-};
 
 const sameTarget = (a: FileTarget | undefined, b: FileTarget): boolean =>
   a !== undefined && a.sessionRepoId === b.sessionRepoId && a.path === b.path;
@@ -256,7 +246,7 @@ function FileRow(props: { file: ChangedFile; selected: boolean; onSelect: () => 
         <span
           class={[
             "w-4 shrink-0 text-center font-mono text-sm font-semibold",
-            toneClass[look().tone],
+            toneText[look().tone],
           ]}
           title={look().label}
         >
@@ -413,7 +403,6 @@ function ChangesList(props: {
   store: Store;
   /** Whether the strip scoped the panel to one repo. */
   scoped: boolean;
-  links: PanelLinks;
   changes: readonly RepoChanges[] | undefined;
   ordered: readonly RepoChanges[];
   totals: Totals;
@@ -433,12 +422,6 @@ function ChangesList(props: {
             </button>
           </div>
         )}
-      </Show>
-      <Show when={pullRequests().length > 0}>
-        <PullRequestSection
-          store={props.store}
-          onSendBack={(text) => props.links.draftMessage(text)}
-        />
       </Show>
       <Show when={props.changes !== undefined && props.totals.files === 0}>
         <div class="p-6 text-center">
@@ -719,18 +702,9 @@ export default function ChangesPanel(props: PanelProps) {
         ]}
       >
         <ChangesStatus store={props.store} summary={summary()} totals={totals()} />
-        {/* On a phone the header's own is in reach from every panel; one is enough there. */}
-        <Show when={wide()}>
-          <ShipAction
-            store={props.store}
-            class="border-b border-line bg-surface px-3 py-1.5"
-            onOpen={() => props.links.openShipForm()}
-          />
-        </Show>
         <ChangesList
           store={props.store}
           scoped={props.scope !== undefined}
-          links={props.links}
           changes={changes()}
           ordered={ordered()}
           totals={totals()}

@@ -96,7 +96,6 @@ export function PanelHost(props: {
   fileRequest: FileRequest | undefined;
   /** A panel asks for a file: the screen records the request and shows the Files panel. */
   onOpenFile: (target: FileTarget) => void;
-  onOpenShipForm: () => void;
   onDraftMessage: (text: string) => void;
   onOpenPanel: (panel: PanelId) => void;
   onShowAgent: (agentId: string) => void;
@@ -117,7 +116,6 @@ export function PanelHost(props: {
       unsaved = description;
       props.onUnsavedWork?.(description);
     },
-    openShipForm: () => props.onOpenShipForm(),
     draftMessage: (text) => props.onDraftMessage(text),
     openPanel: (panel) => props.onOpenPanel(panel),
     showAgent: (agentId) => props.onShowAgent(agentId),

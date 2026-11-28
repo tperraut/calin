@@ -1,21 +1,15 @@
-import { createMemo, For, Show } from "solid-js";
-import {
-  needsAttention,
-  pullRequestHref,
-  repoNames,
-  rollUp,
-  sendBackMessage,
-} from "../lib/delivery";
+import { createMemo, Show } from "solid-js";
+import { needsAttention, repoNames, rollUp, sendBackMessage } from "../lib/delivery";
 import { absoluteTime, relativeTime } from "../lib/format";
 import { createRequest } from "../lib/request";
 import type { SessionStore } from "../state/sessionStore";
-import { Badge } from "./Badge";
-import { PullRequestLink, pullRequestLooks } from "./PullRequests";
+import { Icon } from "./Icon";
 
 /**
- * The session's pull requests in full, for the Changes panel: what stands out
- * in one line, then each one with its state, checks and review. "Send back to
- * the agent" writes the message and leaves the sending to the reader.
+ * The session's pull requests together, beside the action that ships them:
+ * what stands out in one line, when they last changed, and the way to have
+ * the server look again. Each one in full is in its repo's entry of the strip.
+ * "Send back to the agent" writes the message and leaves the sending to the reader.
  */
 export function PullRequestSection(props: {
   store: SessionStore;
@@ -35,78 +29,48 @@ export function PullRequestSection(props: {
       : "";
 
   return (
-    <div role="region" aria-label="Pull requests" class="border-b border-line">
-      <div class="flex items-center gap-2 bg-surface pl-3">
-        <div class="min-w-0 flex-1 py-1.5">
-          <h3 class="text-xs font-medium text-muted">Pull requests</h3>
-          <p data-part="roll-up" class="text-sm font-medium wrap-break-word">
-            {rollUp(pullRequests(), nameOf)}
-          </p>
-          <p class="text-xs text-muted">
-            Updated{" "}
-            <time datetime={new Date(newest()).toISOString()} title={absoluteTime(newest())}>
-              {relativeTime(newest(), delivery().now())}
-            </time>
-          </p>
-        </div>
-        <button
-          type="button"
-          class="btn mr-1 px-2.5 text-sm"
-          aria-label="Refresh pull requests"
-          title="Ask GitHub for the state of the pull requests now"
-          disabled={refresh.busy()}
-          onClick={() => void refresh.run()}
-        >
-          {refresh.busy() ? "Refreshing…" : "Refresh"}
-        </button>
-      </div>
+    <div
+      role="region"
+      aria-label="Pull requests"
+      class="flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+    >
+      <p data-part="roll-up" class="min-w-0 font-medium wrap-break-word text-fg">
+        {rollUp(pullRequests(), nameOf)}
+      </p>
+      <p class="text-muted">
+        Updated{" "}
+        <time datetime={new Date(newest()).toISOString()} title={absoluteTime(newest())}>
+          {relativeTime(newest(), delivery().now())}
+        </time>
+      </p>
+      <button
+        type="button"
+        class="btn btn-ghost gap-1 px-1.5 text-xs lg:min-h-0 lg:py-1"
+        aria-label="Refresh pull requests"
+        title="Ask GitHub for the state of the pull requests now"
+        disabled={refresh.busy()}
+        onClick={() => void refresh.run()}
+      >
+        <Icon name="refresh" class={refresh.busy() ? "size-3.5 pulse" : "size-3.5"} />
+        {refresh.busy() ? "Refreshing…" : "Refresh"}
+      </button>
       <Show when={refresh.error()}>
         {(message) => (
-          <p role="alert" class="border-t border-line bg-danger-soft px-3 py-2 text-sm">
+          <p role="alert" class="basis-full rounded bg-danger-soft px-2 py-1 text-sm">
             The pull requests could not be refreshed: {message()}
           </p>
         )}
       </Show>
-      <ul class="divide-y divide-line border-t border-line">
-        <For each={pullRequests()} keyed={(one) => one.session_repo_id}>
-          {(pullRequest) => (
-            <li class="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 text-sm">
-              <span class="max-w-[50%] truncate font-semibold">
-                {nameOf(pullRequest().session_repo_id)}
-              </span>{" "}
-              <PullRequestLink
-                pullRequest={pullRequest()}
-                repo={nameOf(pullRequest().session_repo_id)}
-              />
-              <span class="ml-auto flex flex-wrap justify-end gap-1">
-                <For each={pullRequestLooks(pullRequest())}>
-                  {(look) => (
-                    <>
-                      {" "}
-                      <Badge look={look} />
-                    </>
-                  )}
-                </For>
-              </span>
-              <Show when={pullRequestHref(pullRequest().url) === undefined}>
-                <span class="basis-full pb-1 font-mono text-xs wrap-anywhere text-muted">
-                  {pullRequest().url}
-                </span>
-              </Show>
-            </li>
-          )}
-        </For>
-      </ul>
       <Show when={sendBack() !== "" && props.onSendBack}>
         {(onSendBack) => (
-          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-attention-soft px-3 py-2">
-            <p class="min-w-0 flex-1 basis-40 text-sm">
+          <p class="flex basis-full flex-wrap items-center gap-2 rounded bg-attention-soft px-2 py-1 text-sm">
+            <span class="min-w-0 flex-1 basis-40">
               Something needs fixing before these can merge.
-            </p>
+            </span>
             <button type="button" class="btn" onClick={() => onSendBack()(sendBack())}>
               Send back to the agent
             </button>
-          </div>
+          </p>
         )}
       </Show>
     </div>

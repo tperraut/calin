@@ -162,10 +162,13 @@ const planLines = (shown: HTMLElement) =>
     (line) => line.textContent,
   );
 const submit = (shown: HTMLElement) => findByText<HTMLButtonElement>(shown, "button", "Ship");
+/** Each repo's pull request as its strip entry shows it: "api #12 Draft". */
 const chips = (header: HTMLElement) =>
-  [...header.querySelectorAll('ul[aria-label="Pull requests"] > li')].map(
-    (chip) => chip.textContent,
-  );
+  [...header.querySelectorAll('ul[aria-label="Repos"] > li')].flatMap((entry) => {
+    const chip = entry.querySelector('[data-part="chip-text"]');
+    const name = entry.querySelector('[data-part="repo-name"]')?.textContent?.trim();
+    return chip ? [`${name} ${chip.textContent}`] : [];
+  });
 const lazily = (check: () => void): Promise<void> =>
   vi.waitFor(() => {
     flush();
@@ -501,18 +504,13 @@ describe("shipping from review", () => {
     expect(action(header).getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("is offered in the Changes panel too on a wide screen, and opens the same form", async () => {
+  it("is offered once on a wide screen, by the strip, and not again in the Changes panel", async () => {
     const { main, header } = await openSession({ path: "/s/s1/changes" });
     await lazily(() => expect(main.querySelector('[aria-label="Changed files"]')).not.toBeNull());
     await act();
-    const panel = find(main, 'section[aria-label="Changed files"]');
-    const inPanel = action(panel);
-    expect(inPanel.textContent).toBe("Open pull requests");
-    expect(main.querySelectorAll('[aria-label="Delivery"]')).toHaveLength(2);
-
-    await click(inPanel);
-    expect(main.querySelectorAll('form[aria-label="Ship the session"]')).toHaveLength(1);
-    expect(action(header).getAttribute("aria-expanded")).toBe("true");
+    expect(main.querySelectorAll('[aria-label="Delivery"]')).toHaveLength(1);
+    expect(delivery(header)).not.toBeNull();
+    expect(action(header).textContent).toBe("Open pull requests");
   });
 
   it("is offered once on a phone, in the header, in reach from every panel", async () => {
@@ -531,19 +529,22 @@ describe("pull requests on the session page", () => {
     makePullRequest("web", 7, { state: "merged", checks: "passing" }),
   ];
 
-  it("shows them as chips in the header, each with its state, checks and review in words", async () => {
+  it("shows each in its repo's strip entry, with its state, checks and review in words", async () => {
     const { header, emit } = await openSession({ status: "shipping", pullRequests: shipped });
     expect(chips(header)).toEqual([
       "api #12 Open Checks failing Changes requested",
       "web #7 Merged Checks passing",
     ]);
-    const link = find<HTMLAnchorElement>(header, 'a[data-pull-request="12"]');
+    // Each in full, with the way to it, from its repo's entry.
+    await click(find(header, 'button[aria-label^="Pull request #12 of api"]'));
+    const link = find<HTMLAnchorElement>(header, 'dialog a[data-pull-request="12"]');
     expect([link.getAttribute("href"), link.target, link.rel]).toEqual([
       "https://github.com/acme/api/pull/12",
       "_blank",
       "noopener noreferrer",
     ]);
     expect(link.getAttribute("aria-label")).toBe("Pull request #12 for api (opens in a new tab)");
+    expect(find(header, "dialog").textContent).toContain("Changes requested");
 
     emit(updated("api", 12, { checks: "passing", review: "approved" }));
     expect(chips(header)[0]).toBe("api #12 Open Checks passing Approved");

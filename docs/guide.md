@@ -276,6 +276,12 @@ in the background:
    login, or the open one for that branch is reused;
 4. once all are open, each description links its sibling pull requests.
 
+**Open pull requests** sits under the repo strip, the one place that ships: the server opens or
+updates every changed repo's pull request at once, so there is no per-repo button. Each repo's
+entry in the strip then shows its pull request in short; select it for the pull request in full
+and the link to it. Beside the action, one line sums the pull requests up, and **Refresh** asks the
+server to look at them now (it also looks on its own while the session is `shipping`).
+
 A repo that fails is reported and the others carry on. The session is then `shipping`: Calin
 watches each pull request's state, checks and review, and **Send back to the agent** hands a
 failure back to the agent. When every pull request is merged or closed, the session is `done` and
