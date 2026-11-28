@@ -862,20 +862,77 @@ async fn pull_requests_are_projected_per_repo_and_survive_a_reindex() {
     );
 }
 
+/// Collects every upsert, with when it arrived, until none arrives for `quiet`.
+async fn timed_upserts(
+    updates: &mut Live<Session>,
+    quiet: Duration,
+) -> Vec<(Session, std::time::Instant)> {
+    let mut seen = Vec::new();
+    while let Ok(upserted) = tokio::time::timeout(quiet, updates.recv()).await {
+        let session = upserted.expect("the upsert stream ended");
+        seen.push((session, std::time::Instant::now()));
+    }
+    seen
+}
+
 /// Collects the upserts of one session until none arrives for `quiet`.
 async fn upserts_until_quiet(
     updates: &mut Live<Session>,
     session_id: &str,
     quiet: Duration,
 ) -> Vec<Session> {
-    let mut seen = Vec::new();
-    while let Ok(upserted) = tokio::time::timeout(quiet, updates.recv()).await {
-        let session = upserted.expect("the upsert stream ended");
-        if session.id == session_id {
-            seen.push(session);
-        }
+    timed_upserts(updates, quiet)
+        .await
+        .into_iter()
+        .filter_map(|(session, _)| (session.id == session_id).then_some(session))
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_owed_upsert_comes_once_its_interval_is_over_and_only_for_sessions_with_news() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let (_, mut updates) = store.subscribe_sessions().await.unwrap();
+    let early_created = std::time::Instant::now();
+    let early = store.create_session(new_session("early")).await.unwrap().id;
+    tokio::time::sleep(UPSERT_INTERVAL / 2).await;
+    let late_created = std::time::Instant::now();
+    let late = store.create_session(new_session("late")).await.unwrap().id;
+    let quiet = store.create_session(new_session("quiet")).await.unwrap().id;
+    // Each event comes too soon after its session was announced: both are owed.
+    store.append(&early, message(1)).await.unwrap();
+    store.append(&late, message(1)).await.unwrap();
+
+    let seen = timed_upserts(&mut updates, UPSERT_INTERVAL * 2).await;
+    let heads = |id: &str| -> Vec<u64> {
+        seen.iter()
+            .filter(|(session, _)| session.id == id)
+            .map(|(session, _)| session.head_seq)
+            .collect()
+    };
+    assert_eq!(heads(&early), [0, 1]);
+    assert_eq!(heads(&late), [0, 1]);
+    // Created and never touched: announced once, at its creation.
+    assert_eq!(heads(&quiet), [0]);
+    // Each owed upsert waits for its own interval, not for the first one due.
+    for (id, created) in [(&early, early_created), (&late, late_created)] {
+        let (_, arrived) = seen
+            .iter()
+            .find(|(session, _)| &session.id == id && session.head_seq == 1)
+            .unwrap();
+        assert!(
+            *arrived >= created + UPSERT_INTERVAL,
+            "{id} was announced early"
+        );
     }
-    seen
+
+    // A later round is owed and delivered the same way: the first event of
+    // a quiet session at once, the next one when its interval is over.
+    store.append(&early, message(2)).await.unwrap();
+    store.append(&early, message(3)).await.unwrap();
+    let seen = upserts_until_quiet(&mut updates, &early, UPSERT_INTERVAL * 2).await;
+    let heads: Vec<u64> = seen.iter().map(|session| session.head_seq).collect();
+    assert_eq!(heads, [2, 3]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -946,6 +1003,8 @@ async fn a_session_without_its_metadata_file_is_rebuilt_from_its_events() {
     // The title was only in the metadata; it falls back to the prompt.
     assert_eq!(after.session.title, "message 1");
     assert_eq!(after.session.prompt, "message 1");
+    // The runner comes from the first agent, which spawned after the prompt.
+    assert_eq!(after.session.runner, before.session.runner);
     assert_eq!(after.session.status, before.session.status);
     assert_eq!(after.session.head_seq, before.session.head_seq);
 }
@@ -992,37 +1051,108 @@ async fn events_logged_but_not_indexed_are_caught_up_on_startup() {
 
 #[tokio::test]
 async fn a_corrupt_line_stops_the_catch_up_and_what_precedes_it_stays_indexed() {
+    // An empty line is as corrupt as garbage: appending after it would
+    // hand out a sequence number the log already holds.
+    for bad in ["not an event", ""] {
+        let dir = TempDir::new().unwrap();
+        let store = open(&dir).await;
+        let id = store.create_session(new_session("rot")).await.unwrap().id;
+        let last = store.append(&id, message(1)).await.unwrap();
+        store.close().await;
+
+        let next = Event {
+            id: "01ARZ3NDEKTSV4RRFFQ69G5FAV".to_owned(),
+            seq: last.seq + 1,
+            body: EventBody::SessionStatus {
+                status: SessionStatus::Running,
+                reason: None,
+            },
+            ..(*last).clone()
+        };
+        let mut log = std::fs::OpenOptions::new()
+            .append(true)
+            .open(store.home().log_path(&id))
+            .unwrap();
+        writeln!(log, "{}", serde_json::to_string(&next).unwrap()).unwrap();
+        writeln!(log, "{bad}").unwrap();
+        drop(log);
+
+        let reopened = open(&dir).await;
+        let session = reopened.session(&id).await.unwrap().session;
+        assert_eq!(session.head_seq, 2, "after {bad:?}");
+        assert_eq!(session.status, SessionStatus::Running);
+        assert!(
+            matches!(
+                reopened.append(&id, message(2)).await,
+                Err(Error::Corrupt { .. })
+            ),
+            "after {bad:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_backlog_the_index_lost_is_corrupt_not_skipped() {
     let dir = TempDir::new().unwrap();
     let store = open(&dir).await;
-    let id = store.create_session(new_session("rot")).await.unwrap().id;
-    let last = store.append(&id, message(1)).await.unwrap();
+    let id = store.create_session(new_session("hole")).await.unwrap().id;
+    for n in 1..=3 {
+        store.append(&id, message(n)).await.unwrap();
+    }
     store.close().await;
-
-    let next = Event {
-        id: "01ARZ3NDEKTSV4RRFFQ69G5FAV".to_owned(),
-        seq: last.seq + 1,
-        body: EventBody::SessionStatus {
-            status: SessionStatus::Running,
-            reason: None,
-        },
-        ..(*last).clone()
-    };
-    let mut log = std::fs::OpenOptions::new()
-        .append(true)
-        .open(store.home().log_path(&id))
-        .unwrap();
-    writeln!(log, "{}", serde_json::to_string(&next).unwrap()).unwrap();
-    writeln!(log, "not an event").unwrap();
-    drop(log);
+    // The log is whole; the index lost the row of event 2.
+    let db = rusqlite::Connection::open(store.home().db_path()).unwrap();
+    db.execute(
+        "DELETE FROM events WHERE session_id = ?1 AND seq = 2",
+        [&id],
+    )
+    .unwrap();
+    drop(db);
 
     let reopened = open(&dir).await;
-    let session = reopened.session(&id).await.unwrap().session;
-    assert_eq!(session.head_seq, 2);
-    assert_eq!(session.status, SessionStatus::Running);
-    assert!(matches!(
-        reopened.append(&id, message(2)).await,
-        Err(Error::Corrupt { .. })
-    ));
+    match reopened.subscribe(&id, 1).await {
+        Err(Error::Corrupt { session, detail }) => {
+            assert_eq!(session, id);
+            assert_eq!(detail, "event 2 is not indexed");
+        }
+        Err(other) => panic!("expected a corrupt session, got {other}"),
+        Ok(_) => panic!("a replay with a hole in it was served"),
+    }
+    // What follows the hole is still served.
+    let after = reopened.subscribe(&id, 2).await.unwrap();
+    assert_eq!(after.backlog.len(), 1);
+    assert_eq!(after.backlog[0].seq, 3);
+}
+
+#[tokio::test]
+async fn only_directories_named_like_a_session_are_sessions() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("real")).await.unwrap().id;
+    store.append(&id, message(1)).await.unwrap();
+    store.close().await;
+    // A copy of a real log in a directory with another name, and a file
+    // named like a session.
+    std::fs::create_dir_all(store.home().session_dir("backup")).unwrap();
+    std::fs::copy(store.home().log_path(&id), store.home().log_path("backup")).unwrap();
+    std::fs::write(
+        store
+            .home()
+            .sessions_dir()
+            .join("01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+        b"",
+    )
+    .unwrap();
+
+    let reopened = open(&dir).await;
+    let ids: Vec<String> = reopened
+        .sessions()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|session| session.id)
+        .collect();
+    assert_eq!(ids, [id]);
 }
 
 #[tokio::test]
