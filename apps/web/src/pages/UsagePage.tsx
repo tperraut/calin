@@ -100,7 +100,7 @@ function ShareTable(props: {
               <th scope="col" class="py-1 text-right font-medium">
                 Cost
               </th>
-              <th scope="col" class="py-1 text-right font-medium whitespace-nowrap">
+              <th scope="col" class="py-1 pl-2 text-right font-medium whitespace-nowrap">
                 Tokens in / out
               </th>
             </tr>

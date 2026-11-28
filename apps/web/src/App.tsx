@@ -132,7 +132,7 @@ function Sidebar() {
   return (
     <aside
       class={[
-        "min-h-0 flex-1 flex-col border-line lg:flex lg:w-80 lg:flex-none lg:border-r",
+        "min-h-0 flex-1 flex-col border-line lg:flex lg:w-80 lg:flex-none lg:border-r lg:bg-surface",
         location.pathname === "/" ? "flex" : "hidden",
       ]}
     >
