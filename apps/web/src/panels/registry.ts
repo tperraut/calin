@@ -39,7 +39,16 @@ export type PanelLinks = {
  * A panel is mounted the first time it is shown and stays mounted, hidden,
  * while another one shows: `active` says which of the two it is in.
  */
-export type PanelProps = { store: SessionStore; active: boolean; links: PanelLinks };
+export type PanelProps = {
+  store: SessionStore;
+  active: boolean;
+  links: PanelLinks;
+  /**
+   * The session repo id the reader scoped the session to from its repo strip;
+   * absent for every repo. Changes, Files and Terminal show that repo only.
+   */
+  scope?: string;
+};
 
 export type SidePanelId = "changes" | "files" | "terminal" | "graph";
 
@@ -85,8 +94,12 @@ export function sessionIdFromPath(pathname: string): string | undefined {
   }
 }
 
-/** Address of a session, on the given panel. */
-export function sessionPath(id: string, panel: PanelId = "transcript"): string {
+/**
+ * Address of a session, on the given panel, scoped to the repo named `repo`
+ * when there is one (`?repo=`, a query like the usage page's `?days=`).
+ */
+export function sessionPath(id: string, panel: PanelId = "transcript", repo?: string): string {
   const base = `/s/${encodeURIComponent(id)}`;
-  return panel === "transcript" ? base : `${base}/${panel}`;
+  const path = panel === "transcript" ? base : `${base}/${panel}`;
+  return repo === undefined ? path : `${path}?repo=${encodeURIComponent(repo)}`;
 }

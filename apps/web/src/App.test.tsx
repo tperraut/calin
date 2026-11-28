@@ -631,40 +631,46 @@ describe("App", () => {
     const toggle = find<HTMLButtonElement>(header, "button[aria-controls]");
     const details = find(header, `[id="${toggle.getAttribute("aria-controls")}"]`);
 
-    // One tap on a phone: the summary names the mode and counts the repos.
-    expect(toggle.textContent).toContain("Accept edits · 2 repos");
+    // One tap on a phone: the summary names the mode and the runner.
+    expect(toggle.textContent).toContain("Accept edits · mock");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     await click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
-
     expect(details.textContent).toContain("Permissions: Accept edits");
-    const chips = [...details.querySelectorAll("li")].map((chip) => chip.textContent);
-    expect(chips).toEqual(["apiprimarycalin/health", "docsedit in place"]);
+
+    // The repo strip: every repo, primary first, with its branch or how it is attached.
+    const strip = () => find(header, '[aria-label="Repos of this session"]');
+    const entries = () =>
+      [...strip().querySelectorAll("button[aria-pressed]")]
+        .slice(1)
+        .map((entry) => entry.textContent);
+    expect(entries()).toEqual(["api, primarycalin/health", "docs, edited in place"]);
+    expect(strip().textContent).toContain("All repos2");
 
     // A repo attached later joins the set, and a branch that becomes known is shown.
     emit({ type: "repo_attached", repo: makeSessionRepo("web", { branch: "calin/health" }) }, null);
     caughtUp();
-    expect([...details.querySelectorAll("li")].map((chip) => chip.textContent)).toEqual([
-      "apiprimarycalin/health",
-      "docsedit in place",
+    expect(entries()).toEqual([
+      "api, primarycalin/health",
+      "docs, edited in place",
       "webcalin/health",
     ]);
-    expect(toggle.textContent).toContain("3 repos");
+    expect(strip().textContent).toContain("All repos3");
   });
 
   it("says when no repo or one repo is attached, and how to add one", async () => {
     const none = await openSession("/s/s1");
-    const toggle = find<HTMLButtonElement>(find(none.main, "header"), "button[aria-controls]");
-    const details = find(none.main, `[id="${toggle.getAttribute("aria-controls")}"]`);
-    expect(toggle.textContent).toContain("· no repo");
-    expect(details.textContent).toContain("No repo attached");
-    expect(details.querySelector('ul[aria-label="Repos"]')).toBeNull();
-    const attach = findByText<HTMLButtonElement>(details, "button", "Attach repo");
+    const strip = (main: HTMLElement) => find(main, '[aria-label="Repos of this session"]');
+    expect(strip(none.main).textContent).toContain("No repo attached");
+    expect(strip(none.main).querySelector('ul[aria-label="Repos"]')).toBeNull();
+    const attach = findByText<HTMLButtonElement>(strip(none.main), "button", "Attach repo");
     expect([attach.disabled, attach.title]).toEqual([false, "Add a repo to this session"]);
     unmountAll();
 
+    // One repo: shown, with nothing to choose between.
     const one = await openSession("/s/s1", {}, "running", [makeSessionRepo("api")]);
-    expect(find(one.main, "header button[aria-controls]").textContent).toContain("· 1 repo");
+    expect(strip(one.main).querySelector('ul[aria-label="Repos"]')?.textContent).toContain("api");
+    expect(strip(one.main).querySelectorAll("button[aria-pressed]")).toHaveLength(0);
   });
 
   it("counts the requests that need the reader, once the replay is over", async () => {
@@ -1565,9 +1571,9 @@ describe("App: attaching a repo to a session under way", () => {
   const picker = (main: HTMLElement) =>
     find<HTMLFormElement>(main, 'form[aria-label="Attach a repo"]');
   const chips = (main: HTMLElement) =>
-    [...find(main, "header").querySelectorAll('ul[aria-label="Repos"] > li')].map(
-      (chip) => chip.textContent,
-    );
+    [
+      ...find(main, "header").querySelectorAll('ul[aria-label="Repos"] [data-part="repo-name"]'),
+    ].map((name) => name.parentElement?.textContent);
 
   it("offers it while the session is running, waiting or in review, and at no other time", async () => {
     const { main, emit, caughtUp } = await openSession("/s/s1", {}, "queued", attached);
@@ -1635,14 +1641,14 @@ describe("App: attaching a repo to a session under way", () => {
     expect(attachRepo).toHaveBeenCalledWith("s1", { repo_id: "web", mode: "read" });
     expect(main.querySelector('form[aria-label="Attach a repo"]')).toBeNull();
     // The server said yes, but the repo set is the log's: nothing is added before the event.
-    expect(chips(main)).toEqual(["apiprimaryworktree"]);
+    expect(chips(main)).toEqual(["api, primary"]);
     expect(find(main, '[role="log"]').textContent).not.toContain("attached");
 
     emit(
       { type: "repo_attached", repo: makeSessionRepo("web", { repo_id: "web", mode: "read" }) },
       null,
     );
-    expect(chips(main)).toEqual(["apiprimaryworktree", "webread only"]);
+    expect(chips(main)).toEqual(["api, primary", "web, read only"]);
     expect(find(main, '[role="log"]').textContent).toContain(
       "Repo web attached by you · Read only",
     );
@@ -1679,7 +1685,7 @@ describe("App: attaching a repo to a session under way", () => {
       "docs is attached to another session in place",
     );
     expect(findByText<HTMLButtonElement>(picker(main), "button", "Attach").disabled).toBe(false);
-    expect(chips(main)).toEqual(["apiprimaryworktree"]);
+    expect(chips(main)).toEqual(["api, primary"]);
   });
 
   it("says so when there is nothing left to attach, or the list cannot be read", async () => {
@@ -1788,6 +1794,46 @@ describe("App: attaching a repo to a session under way", () => {
       expect(panel.textContent).toContain("2 files changed in 2 of 2 repos");
     });
 
+    it("the repo strip scopes Changes and Files to one repo, kept in the address across panels", async () => {
+      const getChanges = vi.fn<Api["getChanges"]>().mockResolvedValue(listing("api", "web"));
+      const { main, emit, caughtUp } = await openSession(
+        "/s/s1/changes",
+        { getChanges },
+        "running",
+        [...attached, web],
+      );
+      emit({ type: "session_status", status: "running", reason: null }, null);
+      caughtUp();
+      await shown(main, "web.md");
+      const panel = find(main, 'section[aria-label="Changed files"]');
+      expect(panel.textContent).toContain("api.md");
+      const strip = find(main, '[aria-label="Repos of this session"]');
+      const choice = (name: string) =>
+        findByText<HTMLButtonElement>(strip, "button[aria-pressed]", name);
+
+      await click(choice("web"));
+      expect(location.pathname + location.search).toBe("/s/s1/changes?repo=web");
+      await act();
+      expect(choice("web").getAttribute("aria-pressed")).toBe("true");
+      expect(panel.textContent).toContain("web.md");
+      expect(panel.textContent).not.toContain("api.md");
+
+      // Another panel keeps the scope: the tree has the chosen repo's root only.
+      await click(findByText(main, '[role="tab"]', "Files"));
+      expect(location.pathname + location.search).toBe("/s/s1/files?repo=web");
+      const roots = () =>
+        [...main.querySelectorAll('[role="treeitem"][aria-level="1"]')].map((root) =>
+          root.textContent.trim(),
+        );
+      await vi.waitFor(() => expect(roots()).toHaveLength(1));
+      expect(roots()[0]).toContain("web");
+
+      await click(choice("All repos"));
+      expect(location.pathname + location.search).toBe("/s/s1/files");
+      await act();
+      expect(main.querySelectorAll('[role="treeitem"][aria-level="1"]')).toHaveLength(2);
+    });
+
     it("Files shows the new repo as a root of the tree, and reads it when opened", async () => {
       const listTree = vi.fn<Api["listTree"]>((_id, repo) =>
         Promise.resolve([
@@ -1839,6 +1885,32 @@ describe("App: attaching a repo to a session under way", () => {
       await click(findByText(form, "button", "Start"));
       await vi.waitFor(() => expect(shells).toHaveLength(2));
       expect(shells[1].request.sessionRepoId).toBe("web");
+    });
+
+    it("Terminal, scoped to a repo by the strip, starts its shells there and shows only theirs", async () => {
+      const { main, emit, caughtUp, shells } = await openSession(
+        "/s/s1/terminal?repo=web",
+        {},
+        "running",
+        [...attached, web],
+      );
+      emit({ type: "session_status", status: "running", reason: null }, null);
+      caughtUp();
+      // Two repos, but the scope says where: no question.
+      await vi.waitFor(() => expect(shells).toHaveLength(1));
+      expect(shells[0].request.sessionRepoId).toBe("web");
+      expect(main.querySelector('form[aria-label="New terminal"]')).toBeNull();
+      const tabs = () =>
+        [...find(main, 'ul[aria-label="Terminals"]').querySelectorAll("li")].map(
+          (tab) => tab.textContent,
+        );
+      expect(tabs()).toHaveLength(1);
+
+      await click(findByText(main, "button[aria-pressed]", "api"));
+      await act();
+      // The web shell keeps running, out of sight; api has none yet.
+      expect(tabs()).toHaveLength(0);
+      expect(main.textContent).toContain("No terminal is open in this repo.");
     });
   });
 });

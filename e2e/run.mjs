@@ -200,6 +200,18 @@ try {
     () => Boolean(document.querySelector('[aria-label="Transcript"]')) && Boolean(document.querySelector('[aria-label="Diff"]')),
   ).catch(() => false);
   check("transcript and diff are visible together on a desktop", sideBySide);
+  // The repo strip scopes the panels: beta-web changed nothing, alpha-svc has the notes.
+  const strip = page.getByRole("group", { name: "Repos of this session" });
+  await strip.getByRole("button", { name: /^beta-web/ }).click();
+  await page.waitForURL(/\?repo=beta-web$/, { timeout: 5000 }).catch(() => {});
+  const scopedText = await page.locator('[aria-label="Changed files"]').innerText().catch(() => "");
+  check(
+    "choosing a repo in the strip scopes Changes to it, in the address",
+    page.url().endsWith("/changes?repo=beta-web") && /No changes in beta-web/.test(scopedText) && !scopedText.includes("calin-mock-notes.md"),
+    `${page.url()} ${JSON.stringify(scopedText.slice(0, 120))}`,
+  );
+  await strip.getByRole("button", { name: /^All repos/ }).click();
+  await desktop.bodyHas("calin-mock-notes.md", 5000);
   await desktop.shot("changes");
 
   // ---- M3: the session graph and timeline, from the real server's data.

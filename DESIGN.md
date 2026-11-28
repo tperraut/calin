@@ -256,8 +256,8 @@ never mono.
 ## Elevation & Depth
 
 Flat by default. Depth comes from the three tonal steps (bg, surface, sunken) and hairlines.
-Shadows appear only on things that float over content: the graph's legend and details sheet, the
-"jump to latest" button, the connection indicator.
+Shadows appear only on things that float over content: popovers and sheets, the graph's legend and
+details sheet, the "jump to latest" button, the connection indicator.
 
 ### Named Rules
 
@@ -306,6 +306,38 @@ The sidebar's links (`.nav-link`) are Pencil text, 500 weight, that turns Ink wh
 page that is open reads Ink, 600 weight, over a 2 px Violet underline. On a desk the sidebar sits
 on Surface beside the Room-colored page. Panel tabs are a row of text tabs with a 2 px
 Violet underline on the selected one and a count pill.
+
+### Icons
+
+Calin's own, hand-drawn in `apps/web/src/components/Icon.tsx`: a 24-unit grid, one 1.5 px stroke
+on screen at every size (`vector-effect: non-scaling-stroke`), round ends, no fill, in the text's
+color. No icon library. An icon is decorative (`aria-hidden`): the control around it carries the
+name, or a word beside it does. A glyph or an emoji never stands in for one.
+
+### Session rows
+
+A row of the sessions list: the title and the status badge, then the repos the session touched as
+chips on Fill (primary first, an eye for read only and a pencil for edited in place, "+N" naming the
+rest in its title), the runner and the age on the right. The queue and pull-request notes take a
+line of their own, under, so the repos keep their room.
+
+### Repo strip
+
+Under the session's title: one entry per repo, in a 6 px hairline box. An entry is a button that
+scopes the Changes, Files and Terminal panels to that repo (kept in the address as `?repo=<name>`):
+a home icon for the primary repo, the name, the mode mark, the branch in mono, `+added −removed`,
+and beside the button the pull request in short (icon, number, state word, checks dot and word).
+"All repos" comes first and clears the scope; the chosen entry is filled with `accent-soft` under a
+Violet edge. "Attach repo" ends the strip. With one repo there is nothing to choose: the entry is
+shown, not pressable. On a phone the strip folds into one control naming the scope, which opens the
+same entries as a sheet.
+
+### Popovers and sheets
+
+A button that opens a small modal dialog (`Popover.tsx`): on a desk a Surface panel under its
+button with a hairline and a shadow (it floats), on a phone a sheet along the bottom over a dimmed
+page. A header names it and has Close; the focus goes to its first control, stays inside, and
+returns to the button on Escape, Close or a tap outside.
 
 ### Transcript cards
 

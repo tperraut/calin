@@ -18,6 +18,7 @@ import { BufferView } from "./files/BufferView";
 import { createBuffers, sessionTabStorage, type Buffer, type Buffers } from "./files/buffers";
 import { FileTreeView } from "./files/FileTreeView";
 import { createFileTree, dirKey, type FileTree } from "./files/tree";
+import { scopedRepos } from "../state/sessionRepos";
 import type { FileTarget, PanelLinks, PanelProps } from "./registry";
 import { ErrorNote } from "../components/ErrorNote";
 
@@ -395,7 +396,8 @@ export default function FilesPanel(props: PanelProps) {
 
   const tree = createFileTree({
     list: (repoId, path) => props.store.workspace.tree(repoId, path),
-    repos: () => props.store.repos(),
+    // The strip's scope: the tree has that repo's root only.
+    repos: () => scopedRepos(props.store.repos(), props.scope),
   });
   const buffers = createBuffers({
     read: (target) => props.store.workspace.readFile(target.sessionRepoId, target.path),
@@ -440,6 +442,14 @@ export default function FilesPanel(props: PanelProps) {
   );
   onSettled(() => () => props.links.setUnsavedWork(undefined));
 
+  // Scoped to one repo from the strip: its root is the one to see, open.
+  createEffect(
+    () => props.scope,
+    (scope) => {
+      if (scope !== undefined) tree.expand(dirKey(scope, ""));
+    },
+  );
+
   return (
     <div
       ref={(element) => (root = element)}
@@ -450,7 +460,7 @@ export default function FilesPanel(props: PanelProps) {
         columns={columns()}
         tree={tree}
         buffers={buffers}
-        repos={props.store.repos()}
+        repos={scopedRepos(props.store.repos(), props.scope)}
       />
       <EditorPane
         state={state}

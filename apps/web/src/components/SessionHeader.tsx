@@ -11,27 +11,26 @@ import type { Session } from "../gen/Session";
 import type { SessionRepo } from "../gen/SessionRepo";
 import { compactCount, formatCost } from "../lib/format";
 import { createRequest, type Request } from "../lib/request";
-import { canAttach, canInterrupt, canStop, permissionModeLook, repoModeLabel } from "../lib/status";
+import { canAttach, canInterrupt, canStop, permissionModeLook } from "../lib/status";
 import { sessionPath } from "../panels/registry";
 import { AppContext } from "../state/app";
+import { repoStrip } from "../state/sessionRepos";
 import type { SessionStore } from "../state/sessionStore";
 import type { SessionTree } from "../state/sessionTree";
 import { AttachRepo } from "./AttachRepo";
 import { SessionStatusBadge } from "./Badge";
 import { SessionOrigin } from "./SessionChips";
 import { PullRequestChips } from "./PullRequests";
+import { RepoStrip } from "./RepoStrip";
 import { currentShipPlan, ShipAction, shipOffered } from "./ShipAction";
 import { ShipForm } from "./ShipForm";
-
-const repoCountLabel = (count: number): string =>
-  count === 0 ? "no repo" : count === 1 ? "1 repo" : `${count} repos`;
 
 const pendingLabel = (count: number): string =>
   count === 1 ? "1 request needs you" : `${count} requests need you`;
 
 /**
- * Title, status, the two ways to halt a session, its repos with the way to add
- * one, and what follows review: the way to open its pull requests, then the
+ * Title, status, the two ways to halt a session, the strip of its repos (which
+ * scopes the panels, and has the way to add one), and what follows review: the way to open its pull requests, then the
  * pull requests themselves. No button changes anything by itself: the status,
  * the repo set and the pull requests follow the session's events.
  */
@@ -40,6 +39,9 @@ export function SessionHeader(props: {
   /** Whether the ship form is asked for; it shows only while the session can be shipped. */
   shipOpen: boolean;
   onShipOpen: (open: boolean) => void;
+  /** The session repo id the panels are scoped to; undefined for every repo. */
+  scope: string | undefined;
+  onScope: (repo: SessionRepo | undefined) => void;
 }) {
   const app = useContext(AppContext);
   const [attaching, setAttaching] = createSignal(false);
@@ -52,6 +54,10 @@ export function SessionHeader(props: {
   const plan = createMemo(() => currentShipPlan(props.store));
   const shippable = createMemo(() => shipOffered(props.store, plan()));
   const hasPullRequests = (): boolean => props.store.delivery.pullRequests().length > 0;
+  // The lines come from the list the Changes panel reads (`store.changes`), not a fetch of their own.
+  const strip = createMemo(() =>
+    repoStrip(props.store.repos(), props.store.changes.list(), props.store.delivery.pullRequests()),
+  );
   // A form left open must not come back by itself the next time the session is in review.
   createEffect(shippable, (offered) => {
     if (!offered) props.onShipOpen(false);
@@ -100,16 +106,17 @@ export function SessionHeader(props: {
             <span class="font-medium text-tone-attention">{pendingLabel(pendingCount())}</span>
           </Show>
           <Show when={props.store.session()}>
-            {(session) => (
-              <SessionDetails
-                store={props.store}
-                session={session()}
-                attaching={attaching()}
-                onAttach={toggleAttach}
-              />
-            )}
+            {(session) => <SessionDetails store={props.store} session={session()} />}
           </Show>
         </div>
+        <RepoStrip
+          entries={strip()}
+          scope={props.scope}
+          onScope={props.onScope}
+          attaching={attaching()}
+          attachable={canAttach(props.store.status())}
+          onAttach={toggleAttach}
+        />
         <SessionFamily store={props.store} />
         <Show when={shippable() || hasPullRequests()}>
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-xs text-muted">
@@ -180,20 +187,13 @@ function HaltFailure(props: { verb: string; error: string | undefined }) {
 }
 
 /**
- * The runner, the cost, the permission mode and the repos. On a phone they
- * fold behind one line naming the mode and counting the repos; from `lg`
- * they are always in view.
+ * The runner, the cost and the permission mode. On a phone they fold behind
+ * one line naming the mode and the runner; from `lg` they are always in view.
  */
-function SessionDetails(props: {
-  store: SessionStore;
-  session: Session;
-  attaching: boolean;
-  onAttach: () => void;
-}) {
+function SessionDetails(props: { store: SessionStore; session: Session }) {
   const [open, setOpen] = createSignal(false);
   const detailsId = createUniqueId();
   const mode = () => permissionModeLook(props.session.permission_mode);
-  const attachable = (): boolean => canAttach(props.store.status());
   return (
     <>
       <button
@@ -203,7 +203,7 @@ function SessionDetails(props: {
         aria-controls={detailsId}
         onClick={() => setOpen((was) => !was)}
       >
-        {mode().label} · {repoCountLabel(props.store.repos().length)}
+        {mode().label} · <span class="font-mono">{props.session.runner}</span>
         <span aria-hidden="true" class={["transition-transform", { "rotate-90": open() }]}>
           ▸
         </span>
@@ -227,57 +227,8 @@ function SessionDetails(props: {
         <span title={mode().hint}>
           Permissions: <span class="font-medium text-fg">{mode().label}</span>
         </span>
-        <Show when={props.store.repos().length > 0} fallback={<span>No repo attached</span>}>
-          <RepoChips repos={props.store.repos()} />
-        </Show>
-        <button
-          type="button"
-          class="inline-flex min-h-11 items-center rounded border border-line px-2 font-medium text-fg hover:border-muted disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-0 lg:py-0.5"
-          aria-expanded={props.attaching ? "true" : "false"}
-          title={
-            attachable()
-              ? "Add a repo to this session"
-              : "A repo can be attached while the session is running, waiting or in review"
-          }
-          disabled={!attachable()}
-          onClick={() => props.onAttach()}
-        >
-          Attach repo
-        </button>
       </div>
     </>
-  );
-}
-
-/** Each repo of the session: its name, whether it is the primary one, and its branch or mode. */
-function RepoChips(props: { repos: readonly SessionRepo[] }) {
-  return (
-    <ul aria-label="Repos" class="flex max-w-full min-w-0 flex-wrap items-center gap-1">
-      <For each={props.repos} keyed={(repo) => repo.id}>
-        {(repo) => (
-          <li
-            class="flex max-w-full min-w-0 items-center gap-1 rounded border border-line px-1.5 py-0.5"
-            title={repo().path}
-          >
-            <span class="max-w-[60%] shrink-0 truncate font-medium text-fg">{repo().name}</span>
-            <Show when={repo().primary}>
-              <span class="text-tone-active">primary</span>
-            </Show>
-            <Show
-              when={repo().branch}
-              fallback={<span>{repoModeLabel(repo().mode).toLowerCase()}</span>}
-            >
-              {(branch) => (
-                // Cut on screen when long; whole in the text and the title.
-                <span class="min-w-0 truncate font-mono" title={branch()}>
-                  {branch()}
-                </span>
-              )}
-            </Show>
-          </li>
-        )}
-      </For>
-    </ul>
   );
 }
 

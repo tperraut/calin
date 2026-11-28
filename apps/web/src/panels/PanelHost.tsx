@@ -44,6 +44,7 @@ function KeptPanel(props: {
   store: SessionStore;
   active: boolean;
   links: PanelLinks;
+  scope: string | undefined;
 }) {
   return (
     // Hidden, not unmounted: an editor keeps its unsaved text and a terminal its shell.
@@ -67,6 +68,7 @@ function KeptPanel(props: {
             store={props.store}
             active={props.active}
             links={props.links}
+            scope={props.scope}
           />
         </Loading>
       </Errored>
@@ -88,6 +90,8 @@ export function PanelHost(props: {
   store: SessionStore;
   /** The panel on screen; none while the transcript has the screen or the side pane is collapsed. */
   panel: SidePanelId | undefined;
+  /** The session repo id the panels are scoped to (see `PanelProps.scope`). */
+  scope?: string;
   /** The last file asked for, by a panel or by the transcript; see `PanelLinks.fileRequest`. */
   fileRequest: FileRequest | undefined;
   /** A panel asks for a file: the screen records the request and shows the Files panel. */
@@ -137,6 +141,7 @@ export function PanelHost(props: {
               store={props.store}
               active={props.panel === definition.id}
               links={links}
+              scope={props.scope}
             />
           </Show>
         )}

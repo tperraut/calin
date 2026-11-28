@@ -1,4 +1,6 @@
 import {
+  createEffect,
+  createMemo,
   createSignal,
   createUniqueId,
   For,
@@ -10,6 +12,7 @@ import {
 import type { SessionRepo } from "../gen/SessionRepo";
 import { createMediaQuery, WIDE_QUERY } from "../lib/media";
 import { repoModeLabel } from "../lib/status";
+import { inScope, scopedRepos } from "../state/sessionRepos";
 import type { PanelProps } from "./registry";
 import { TerminalTab, type ShellPhase } from "./terminal/TerminalTab";
 
@@ -92,11 +95,11 @@ class ShellTabs {
   }
 }
 
-function TabStrip(props: { tabs: ShellTabs; onNew: () => void }) {
+function TabStrip(props: { tabs: ShellTabs; shells: readonly Shell[]; onNew: () => void }) {
   return (
     <div class="flex items-stretch border-b border-line bg-surface">
       <ul aria-label="Terminals" class="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:thin]">
-        <For each={props.tabs.shells()} keyed={(shell) => shell.id}>
+        <For each={props.shells} keyed={(shell) => shell.id}>
           {(shell) => (
             <li
               class={[
@@ -217,9 +220,9 @@ export default function TerminalPanel(props: PanelProps) {
     if (tabs.add(repoName(props.store.repos(), sessionRepoId), sessionRepoId)) setChoosing(false);
   }
 
-  /** With several repos the reader says where; otherwise there is nothing to ask. */
+  /** With several repos the reader says where, unless the strip scoped the session to one. */
   function newTerminal(): void {
-    const repos = props.store.repos();
+    const repos = scopedRepos(props.store.repos(), props.scope);
     if (repos.length > 1) {
       setChosenRepo(repos[0].id);
       setChoosing(true);
@@ -231,9 +234,30 @@ export default function TerminalPanel(props: PanelProps) {
   // Opening the panel is asking for a shell.
   onSettled(newTerminal);
 
+  // The strip's scope shows that repo's shells only; the others keep running, out of sight.
+  const shown = createMemo(() =>
+    tabs.shells().filter((shell) => inScope(props.scope, shell.sessionRepoId)),
+  );
+  // A question about where to start belongs to the scope it was asked in.
+  createEffect(
+    () => props.scope,
+    () => {
+      setChoosing(false);
+    },
+    { defer: true },
+  );
+  // The tab on screen is one of the scope's, when it has any.
+  createEffect(
+    () => ({ active: tabs.activeId(), shells: shown() }),
+    ({ active, shells }) => {
+      const first = shells.at(0);
+      if (first && !shells.some((shell) => shell.id === active)) tabs.show(first.id);
+    },
+  );
+
   return (
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-      <TabStrip tabs={tabs} onNew={newTerminal} />
+      <TabStrip tabs={tabs} shells={shown()} onNew={newTerminal} />
       <Show when={choosing()}>
         <RepoChooser
           repos={props.store.repos()}
@@ -246,9 +270,11 @@ export default function TerminalPanel(props: PanelProps) {
       <Show when={tabs.closing()}>
         {(id) => <CloseQuestion onClose={() => tabs.close(id())} onKeep={() => tabs.keep()} />}
       </Show>
-      <Show when={tabs.shells().length === 0 && !choosing()}>
+      <Show when={shown().length === 0 && !choosing()}>
         <p class="p-6 text-center text-sm text-muted">
-          No terminal is open. Start one with New terminal.
+          {tabs.shells().length === 0
+            ? "No terminal is open. Start one with New terminal."
+            : "No terminal is open in this repo. Start one with New terminal."}
         </p>
       </Show>
       <For each={tabs.shells()} keyed={(shell) => shell.id}>
@@ -256,7 +282,11 @@ export default function TerminalPanel(props: PanelProps) {
           <TerminalTab
             workspace={props.store.workspace}
             sessionRepoId={shell().sessionRepoId}
-            shown={props.active && tabs.activeId() === shell().id}
+            shown={
+              props.active &&
+              tabs.activeId() === shell().id &&
+              inScope(props.scope, shell().sessionRepoId)
+            }
             compact={!wide() || coarse()}
             onPhase={(phase) => tabs.phase(shell().id, phase)}
           />

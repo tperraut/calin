@@ -10,6 +10,7 @@ import {
   type Accessor,
   type Setter,
 } from "solid-js";
+import { Lines } from "../components/Lines";
 import { PullRequestLink } from "../components/PullRequests";
 import { PullRequestSection } from "../components/PullRequestSection";
 import { ShipAction } from "../components/ShipAction";
@@ -18,6 +19,7 @@ import type { FileDiff } from "../gen/FileDiff";
 import type { PullRequest } from "../gen/PullRequest";
 import type { RepoChanges } from "../gen/RepoChanges";
 import { inRepoSetOrder } from "../lib/delivery";
+import { inScope } from "../state/sessionRepos";
 import { errorMessage } from "../lib/errors";
 import { createMediaQuery, createWidth, WIDE_QUERY } from "../lib/media";
 import { loadDiffLayout, saveDiffLayout, type DiffLayoutChoice } from "../lib/prefs";
@@ -81,9 +83,11 @@ function changesSummary(
   failed: boolean,
   total: Totals & { changedRepos: number },
   repos: number,
+  /** The repo the strip scoped the panel to, by name. */
+  scoped?: string,
 ): string {
   if (changes === undefined) return failed ? "" : "Loading changes…";
-  if (total.files === 0) return "No changes yet";
+  if (total.files === 0) return scoped === undefined ? "No changes yet" : `No changes in ${scoped}`;
   const where = repos > 1 ? ` in ${total.changedRepos} of ${repos} repos` : "";
   return `${filesLabel(total.files)} changed${where}`;
 }
@@ -223,20 +227,6 @@ class ChangesWatch {
   private onScreen(): boolean {
     return this.active && document.visibilityState === "visible";
   }
-}
-
-function Lines(props: { added: number; removed: number }) {
-  return (
-    <span class="shrink-0 font-mono text-xs whitespace-nowrap">
-      <span aria-hidden="true">
-        <span class="text-tone-success">+{props.added}</span>{" "}
-        <span class="text-tone-danger">−{props.removed}</span>
-      </span>
-      <span class="sr-only">
-        {props.added} added, {props.removed} removed
-      </span>
-    </span>
-  );
 }
 
 /** A path with its folder set back, so the file names line up for the eye. */
@@ -421,6 +411,8 @@ function ChangesStatus(props: { store: Store; summary: string; totals: Totals })
 
 function ChangesList(props: {
   store: Store;
+  /** Whether the strip scoped the panel to one repo. */
+  scoped: boolean;
   links: PanelLinks;
   changes: readonly RepoChanges[] | undefined;
   ordered: readonly RepoChanges[];
@@ -452,7 +444,9 @@ function ChangesList(props: {
         <div class="p-6 text-center">
           <p class="text-sm font-medium">No changes yet</p>
           <p class="mt-1 text-sm text-muted">
-            Files the session changes in its repos show up here, with their diff.
+            {props.scoped
+              ? "Files the session changes in this repo show up here, with their diff."
+              : "Files the session changes in its repos show up here, with their diff."}
           </p>
         </div>
       </Show>
@@ -668,6 +662,13 @@ export default function ChangesPanel(props: PanelProps) {
     () => props.active,
     (next) => watch.setActive(next),
   );
+  // A file of a repo the strip scoped out goes with its repo.
+  createEffect(
+    () => ({ scope: props.scope, selected: selection.selected() }),
+    ({ scope, selected }) => {
+      if (selected && !inScope(scope, selected.sessionRepoId)) selection.deselect();
+    },
+  );
   const catchUp = (): void => watch.catchUp();
   onSettled(() => {
     document.addEventListener("visibilitychange", catchUp);
@@ -681,7 +682,9 @@ export default function ChangesPanel(props: PanelProps) {
     { defer: true },
   );
 
-  const listed = () => changes() ?? [];
+  // The repo strip's scope narrows the list to one repo; the summary and totals follow it.
+  const listed = () =>
+    (changes() ?? []).filter((repo) => inScope(props.scope, repo.session_repo_id));
   const ordered = createMemo(() => inRepoSetOrder(listed(), props.store.repos()));
   const totals = createMemo(() => sessionTotals(listed()));
   const selectedFile = createMemo(() => fileAt(changes(), selection.selected()));
@@ -693,6 +696,7 @@ export default function ChangesPanel(props: PanelProps) {
       props.store.changes.failure() !== undefined,
       totals(),
       ordered().length,
+      props.store.repos().find((repo) => repo.id === props.scope)?.name,
     );
 
   function flipLayout(): void {
@@ -725,6 +729,7 @@ export default function ChangesPanel(props: PanelProps) {
         </Show>
         <ChangesList
           store={props.store}
+          scoped={props.scope !== undefined}
           links={props.links}
           changes={changes()}
           ordered={ordered()}

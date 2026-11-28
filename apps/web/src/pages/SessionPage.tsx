@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "@solidjs/router";
+import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import {
   createEffect,
   createMemo,
@@ -38,6 +38,7 @@ import {
   type SidePanelId,
 } from "../panels/registry";
 import { AppContext } from "../state/app";
+import { scopeOf } from "../state/sessionRepos";
 import { createPermissionAnswers } from "../state/permissionAnswers";
 import type {
   OpenQuestion,
@@ -172,6 +173,9 @@ export function SessionScreen(props: {
   id: string;
   panel: PanelId;
   onPanel: (panel: PanelId) => void;
+  /** The repo the address scopes the panels to, by name (`?repo=`). */
+  repo?: string;
+  onRepo?: (name: string | undefined) => void;
 }) {
   const app = useContext(AppContext);
   // `id` is fixed for the life of this component (see SessionPage), so one read is enough.
@@ -182,6 +186,8 @@ export function SessionScreen(props: {
   const idBase = createUniqueId();
 
   const loadError = (): LoadFailure | undefined => loadFailureOf(store.load());
+  // A name the session does not have (yet, or any more) scopes nothing: every repo shows.
+  const scope = createMemo(() => scopeOf(props.repo, store.repos())?.id);
   const sidePanel = (): SidePanelId | undefined =>
     props.panel === "transcript" ? undefined : props.panel;
 
@@ -231,6 +237,7 @@ export function SessionScreen(props: {
     <PanelHost
       store={store}
       panel={hostedPanel()}
+      scope={scope()}
       fileRequest={fileRequest()}
       onOpenFile={openFile}
       onOpenShipForm={() => setShipOpen(true)}
@@ -304,7 +311,13 @@ export function SessionScreen(props: {
         )}
       </Match>
       <Match when={true}>
-        <SessionHeader store={store} shipOpen={shipOpen()} onShipOpen={setShipOpen} />
+        <SessionHeader
+          store={store}
+          shipOpen={shipOpen()}
+          onShipOpen={setShipOpen}
+          scope={scope()}
+          onScope={(repo) => props.onRepo?.(repo?.name)}
+        />
         <SessionNotices store={store} />
         <LiveAnnouncements store={store} message={announcedMessage()} />
         <div class="flex min-h-0 flex-1">
@@ -493,6 +506,7 @@ function MessageArea(props: {
 
 export default function SessionPage() {
   const params = useParams<{ id: string; panel?: string }>();
+  const [search, setSearch] = useSearchParams<{ repo: string }>();
   const navigate = useNavigate();
   return (
     <Show when={params.id} keyed>
@@ -500,7 +514,10 @@ export default function SessionPage() {
         <SessionScreen
           id={id}
           panel={panelFromSegment(params.panel)}
-          onPanel={(panel) => navigate(sessionPath(id, panel))}
+          // Moving between panels keeps the repo the reader scoped the session to.
+          onPanel={(panel) => navigate(sessionPath(id, panel, search.repo))}
+          repo={search.repo}
+          onRepo={(name) => setSearch({ repo: name })}
         />
       )}
     </Show>

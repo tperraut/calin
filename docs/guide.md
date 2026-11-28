@@ -240,6 +240,18 @@ the transcript and the graph.
 - **Continue**: a message sent to a failed or cancelled session restarts the agent, which resumes
   its conversation. A message sent while the agent is working is delivered when its turn ends.
 
+### The repo strip
+
+Under the session's title, the repo strip lists the session's repos, primary first: each with its
+branch, the lines it changed and its pull request. Choose a repo to scope the Changes, Files and
+Terminal panels to it; **All repos** shows everything again. The choice is part of the address
+(`/s/<id>/changes?repo=api`), so it survives a reload and moving between panels. **Attach repo** is
+at the end of the strip. On a phone the strip is one control naming the scope; tap it for the list.
+
+The lines come from the same list the Changes panel reads. It is read again when a turn ends, when
+a repo is attached, and while the Changes panel is on screen; between those, the strip can lag
+behind the files the agent is writing.
+
 ### The panels
 
 Beside the transcript a session has these panels:
