@@ -183,6 +183,15 @@ try {
     .waitForFunction(() => document.querySelectorAll("a[href^='/s/']").length >= 2, null, { timeout: 10000 })
     .then(() => true, () => false);
   check("the list shows both sessions", listed);
+  const rowChips = await page
+    .locator(`a[href="/s/${sessionId}"] [data-part="repo-chip"]`)
+    .allInnerTexts()
+    .catch(() => []);
+  check(
+    "the session's row shows the repos it touched, the primary one first",
+    rowChips.join(",") === "alpha-svc,beta-web",
+    JSON.stringify(rowChips),
+  );
   await page.goto(`${sessionUrl.replace(/\/(changes|files|terminal)$/, "")}/changes`);
   await desktop.bodyHas("calin-mock-notes.md", 15000);
   await page.locator('[aria-label="Changed files"]').getByText("calin-mock-notes.md").click();

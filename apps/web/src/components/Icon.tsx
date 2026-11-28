@@ -1,0 +1,120 @@
+import { For } from "solid-js";
+
+// Calin's own icons: drawn here on a 24-unit grid with one 1.5 px stroke, round
+// ends, no fill, in the text's color. No icon library: DESIGN.md "Icons".
+
+/** A circle as a path, so every icon is a list of `d` strings. */
+const circle = (cx: number, cy: number, r: number): string =>
+  `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+
+const paths = {
+  plus: ["M12 5v14", "M5 12h14"],
+  close: ["M6 6l12 12", "M18 6 6 18"],
+  check: ["M5 12.5l4.5 4.5L19 7"],
+  chevronDown: ["M6 9.5l6 6 6-6"],
+  chevronRight: ["M9.5 6l6 6-6 6"],
+  menu: ["M4 7h16", "M4 12h16", "M4 17h16"],
+  /** The primary repo: the one the session started from. */
+  home: ["M4.5 10.5 12 4.5l7.5 6V19a1 1 0 0 1-1 1H15v-5.5H9V20H5.5a1 1 0 0 1-1-1z"],
+  /** A repo attached read only. */
+  eye: ["M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z", circle(12, 12, 3)],
+  /** A repo edited in place. */
+  pencil: ["M14.5 5.5l4 4", "M16.5 3.5l4 4L9 19H5v-4z"],
+  repo: [
+    "M4 6.5A2.5 2.5 0 0 1 6.5 4H20v13H6.5A2.5 2.5 0 0 0 4 19.5z",
+    "M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5",
+  ],
+  branch: [
+    circle(7, 5.5, 2),
+    circle(7, 18.5, 2),
+    circle(17, 7.5, 2),
+    "M7 7.5v9",
+    "M17 9.5c0 4.5-10 3-10 7",
+  ],
+  pullRequest: [
+    circle(6.5, 5.5, 2),
+    circle(6.5, 18.5, 2),
+    circle(17.5, 18.5, 2),
+    "M6.5 7.5v9",
+    "M17.5 16.5V10a3 3 0 0 0-3-3H11",
+    "M13.5 4.5 11 7l2.5 2.5",
+  ],
+  refresh: ["M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4v4.5H15"],
+  external: ["M14 4h6v6", "M20 4l-9 9", "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"],
+  issue: [circle(12, 12, 8.5), circle(12, 12, 1.5)],
+  workflow: ["M4 4.5h5v5H4z", "M15 14.5h5v5h-5z", "M9 7h3.5a2.5 2.5 0 0 1 2.5 2.5v5"],
+  runner: [
+    "M3.5 5.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z",
+    "M7.5 9.5l3 2.5-3 2.5",
+    "M12.5 15h4",
+  ],
+  model: [
+    "M7 7h10v10H7z",
+    "M10 4v3",
+    "M14 4v3",
+    "M10 17v3",
+    "M14 17v3",
+    "M4 10h3",
+    "M4 14h3",
+    "M17 10h3",
+    "M17 14h3",
+  ],
+  shield: ["M12 3.5l7 2.8v5.4c0 4.2-2.9 7.3-7 8.8-4.1-1.5-7-4.6-7-8.8V6.3z"],
+  automation: ["M13 3 5.5 13.5h6L10.5 21 18.5 10.5h-6z"],
+  usage: ["M5.5 20v-8", "M12 20V5", "M18.5 20v-5"],
+  settings: ["M4 7h9", "M19 7h1", "M4 17h3", "M11 17h9", circle(16, 7, 2.5), circle(9, 17, 2.5)],
+  sidebar: [
+    "M3.5 5.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z",
+    "M9.5 4.5v15",
+  ],
+  sun: [
+    circle(12, 12, 4),
+    "M12 2.5v2",
+    "M12 19.5v2",
+    "M2.5 12h2",
+    "M19.5 12h2",
+    "M5.3 5.3l1.4 1.4",
+    "M17.3 17.3l1.4 1.4",
+    "M5.3 18.7l1.4-1.4",
+    "M17.3 6.7l1.4-1.4",
+  ],
+  moon: ["M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"],
+  system: [
+    "M3.5 5.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z",
+    "M8 20h8",
+    "M12 15.5V20",
+  ],
+  sessions: [
+    "M8.5 6.5h11",
+    "M8.5 12h11",
+    "M8.5 17.5h11",
+    "M4.5 6.5h.01",
+    "M4.5 12h.01",
+    "M4.5 17.5h.01",
+  ],
+} satisfies Record<string, readonly string[]>;
+
+export type IconName = keyof typeof paths;
+
+/**
+ * One of Calin's icons, 16 px unless `class` sizes it. Decorative: the
+ * control around it carries the name, so the icon itself is hidden from
+ * assistive technology.
+ */
+export function Icon(props: { name: IconName; class?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      class={["shrink-0", props.class ?? "size-4"]}
+    >
+      {/* The stroke is 1.5 px on screen at every size, not 1.5 grid units. */}
+      <For each={paths[props.name]}>{(d) => <path d={d} vector-effect="non-scaling-stroke" />}</For>
+    </svg>
+  );
+}

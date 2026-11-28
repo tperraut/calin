@@ -1,6 +1,7 @@
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import type { Session } from "../gen/Session";
+import type { SessionRepoSummary } from "../gen/SessionRepoSummary";
 import { makeSession } from "../test/fakes";
 import { click, find, mount, unmountAll } from "../test/render";
 import { upsertSession } from "../state/sessionsList";
@@ -110,5 +111,69 @@ describe("SessionList: the queue", () => {
     const queued = [...host.querySelectorAll('[data-part="queued"]')];
     expect(queued.map((one) => one.textContent)).toEqual(["Queued: waiting for a free slot"]);
     expect(queued[0].closest("a")?.getAttribute("href")).toBe("/s/waiting");
+  });
+});
+
+describe("SessionList: repos", () => {
+  const repo = (name: string, patch: Partial<SessionRepoSummary> = {}): SessionRepoSummary => ({
+    id: `sr-${name}`,
+    repo_id: `r-${name}`,
+    name,
+    mode: "write",
+    primary: false,
+    ...patch,
+  });
+  const chips = (host: HTMLElement, id: string): string[] =>
+    [...find(host, `a[href="/s/${id}"]`).querySelectorAll('[data-part="repo-chip"]')].map(
+      (chip) => chip.textContent ?? "",
+    );
+
+  it("shows the repos a session touched as chips, the primary one first", () => {
+    const { host } = setup([
+      makeSession("multi", 100, {
+        attached_repos: [repo("api"), repo("home", { primary: true })],
+      }),
+    ]);
+    expect(chips(host, "multi")).toEqual(["home", "api"]);
+    const list = find(find(host, 'a[href="/s/multi"]'), '[aria-label="Repos"]');
+    expect(list.tagName).toBe("UL");
+  });
+
+  it("says when a repo is only read or edited in place, beside its name", () => {
+    const { host } = setup([
+      makeSession("modes", 100, {
+        attached_repos: [
+          repo("home", { primary: true, mode: "live" }),
+          repo("docs", { mode: "read" }),
+        ],
+      }),
+    ]);
+    const row = find(host, 'a[href="/s/modes"]');
+    const [home, docs] = [...row.querySelectorAll('[data-part="repo-chip"]')];
+    expect(home.parentElement?.textContent).toContain("edited in place");
+    expect(docs.parentElement?.textContent).toContain("read only");
+  });
+
+  it("counts the repos that do not fit, and names them", () => {
+    const { host } = setup([
+      makeSession("many", 100, {
+        attached_repos: [
+          repo("home", { primary: true }),
+          repo("a"),
+          repo("b"),
+          repo("c"),
+          repo("d"),
+        ],
+      }),
+    ]);
+    expect(chips(host, "many")).toEqual(["home", "a"]);
+    const more = find(find(host, 'a[href="/s/many"]'), '[data-part="repo-more"]');
+    expect(more.textContent).toContain("+3");
+    expect(more.getAttribute("title")).toBe("b, c, d");
+  });
+
+  it("shows no repo list for a session with none", () => {
+    const { host } = setup([makeSession("bare", 100)]);
+    expect(find(host, 'a[href="/s/bare"]').querySelector('[aria-label="Repos"]')).toBeNull();
   });
 });

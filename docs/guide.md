@@ -188,7 +188,11 @@ Each machine finds its own clones, so the same file works on a laptop and on a s
 
 ## 4. Sessions
 
-A session is one piece of work: a prompt, an agent, and a set of repositories.
+A session is one piece of work: a prompt, an agent, and a set of repositories. There is no
+project to switch: every session starts from the home repo and spans whatever repos it attaches.
+In the sessions list each row names the repos its session touched, the primary one first; an eye
+marks a repo attached read only and a pencil one edited in place, and "+N" stands for the repos
+that do not fit (pointing at it names them).
 
 ### The repo set and the three modes
 

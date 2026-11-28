@@ -9,7 +9,7 @@ import {
   type SessionNode,
 } from "../state/sessionsList";
 import { SessionStatusBadge } from "./Badge";
-import { SessionOrigin } from "./SessionChips";
+import { SessionOrigin, SessionRepoChips } from "./SessionChips";
 
 function SessionLink(props: { session: Session; now: number; child: boolean }) {
   return (
@@ -24,32 +24,33 @@ function SessionLink(props: { session: Session; now: number; child: boolean }) {
         <span class="truncate font-medium">{props.session.title}</span>
         <SessionStatusBadge status={props.session.status} />
       </span>
-      <span class="flex items-center gap-2 text-xs text-muted">
-        <Show when={props.child} fallback={<span class="font-mono">{props.session.runner}</span>}>
-          <span data-part="child">Child session</span>
-        </Show>
-        <span aria-hidden="true">·</span>
-        <time
-          datetime={new Date(props.session.created_at).toISOString()}
-          title={absoluteTime(props.session.created_at)}
-        >
-          {relativeTime(props.session.created_at, props.now)}
-        </time>
-        {/* api.rs, "The queue": a root session that is queued waits for a free slot. */}
-        <Show when={props.session.status === "queued" && !props.child}>
+      <span class="flex min-w-0 items-center gap-2 text-xs text-muted">
+        <SessionRepoChips repos={props.session.attached_repos} class="flex-1 overflow-hidden" />
+        <span class="ml-auto flex shrink-0 items-center gap-2">
+          <Show when={props.child} fallback={<span class="font-mono">{props.session.runner}</span>}>
+            <span data-part="child">Child session</span>
+          </Show>
           <span aria-hidden="true">·</span>
-          <span data-part="queued" class="min-w-0 truncate font-medium">
-            Queued: waiting for a free slot
-          </span>
-        </Show>
-        {/* The list knows a session's status only: `shipping` is pull requests still in play. */}
-        <Show when={props.session.status === "shipping"}>
-          <span aria-hidden="true">·</span>
-          <span data-part="pull-requests" class="font-medium text-tone-active">
-            Pull requests open
-          </span>
-        </Show>
+          <time
+            datetime={new Date(props.session.created_at).toISOString()}
+            title={absoluteTime(props.session.created_at)}
+          >
+            {relativeTime(props.session.created_at, props.now)}
+          </time>
+        </span>
       </span>
+      {/* api.rs, "The queue": a root session that is queued waits for a free slot. */}
+      <Show when={props.session.status === "queued" && !props.child}>
+        <span data-part="queued" class="min-w-0 truncate text-xs font-medium text-muted">
+          Queued: waiting for a free slot
+        </span>
+      </Show>
+      {/* The list knows a session's status only: `shipping` is pull requests still in play. */}
+      <Show when={props.session.status === "shipping"}>
+        <span data-part="pull-requests" class="text-xs font-medium text-tone-active">
+          Pull requests open
+        </span>
+      </Show>
     </a>
   );
 }
