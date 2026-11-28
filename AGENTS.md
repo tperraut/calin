@@ -92,7 +92,9 @@ with the same `PATH` the Makefile exports.
   socket. Both kinds are opened only from `src/api/`; components do not call `fetch` or open
   sockets themselves.
 - Phone first: every screen must work at 360 px wide, with touch targets of at least 44 px.
-  Light and dark themes follow the system setting.
+  The theme is System (the default, following the device), Light or Dark, chosen in Settings and
+  applied before the first paint by `public/theme.js`. Dark is the designed theme; every color
+  token has a light value too (DESIGN.md "Themes").
 
 ## Comments and prose
 

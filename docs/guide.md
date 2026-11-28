@@ -47,6 +47,9 @@ Open <http://127.0.0.1:4680>. In dry run every agent is a built-in simulated age
 no login, no network. It streams text, asks for a permission, shows a plan, and appends to a file
 called `calin-mock-notes.md` in its working directory, so the Changes panel has something to show.
 
+The app is dark or light as your device is. **Settings → Theme** chooses System (the default),
+Light or Dark; the choice is kept in this browser.
+
 A few words in the prompt make the simulated agent do more:
 
 | In the prompt | What the simulated agent does |
