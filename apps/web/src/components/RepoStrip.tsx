@@ -46,7 +46,7 @@ function EntryFace(props: { entry: RepoStripEntry; stacked?: boolean }) {
       <Show when={repo().primary}>
         <Icon name="home" class="size-3.5 text-muted" />
       </Show>
-      <span data-part="repo-name" class="max-w-[12rem] truncate font-medium text-fg">
+      <span data-part="repo-name" class="max-w-[12rem] shrink-0 truncate font-medium text-fg">
         {repo().name}
       </span>
       <Show when={repo().primary}>

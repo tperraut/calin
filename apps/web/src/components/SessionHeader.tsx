@@ -110,16 +110,19 @@ export function SessionHeader(props: {
           <Show when={props.store.session()}>
             {(session) => <SessionDetails store={props.store} session={session()} />}
           </Show>
+          {/* A row of its own on a desk; on a phone its one control fits beside the status. */}
+          <div class="max-w-full min-w-0 lg:basis-full">
+            <RepoStrip
+              entries={strip()}
+              scope={props.scope}
+              onScope={props.onScope}
+              attaching={attaching()}
+              attachable={canAttach(props.store.status())}
+              onAttach={toggleAttach}
+              now={props.store.delivery.now()}
+            />
+          </div>
         </div>
-        <RepoStrip
-          entries={strip()}
-          scope={props.scope}
-          onScope={props.onScope}
-          attaching={attaching()}
-          attachable={canAttach(props.store.status())}
-          onAttach={toggleAttach}
-          now={props.store.delivery.now()}
-        />
         <SessionFamily store={props.store} />
         {/* The one place that ships: the API opens or updates every repo's pull request at once. */}
         <Show when={shippable() || hasPullRequests()}>
