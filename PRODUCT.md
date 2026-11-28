@@ -64,7 +64,8 @@ Three things set it apart from cezar, the tool that inspired it, and are the rea
   session waits for them, reached review, failed or had its pull requests merged.
 - Long live transcripts, code, diffs and terminal output are the main content.
 - Dry run (`CALIN_DRY_RUN=1`) simulates every agent; it is how the app is developed and tested.
-- Light and dark themes follow the system setting (AGENTS.md "Web app").
+- Dark and light themes: the reader chooses System (the default), Light or Dark in Settings
+  (AGENTS.md "Web app").
 
 ## Capabilities and Constraints
 
@@ -86,6 +87,9 @@ Three things set it apart from cezar, the tool that inspired it, and are the rea
 ## Brand Commitments
 
 - Name: Calin. No logo beyond the existing icons in `apps/web/public/`.
+- Look: close to cezar's (owner's decision, 2026-11-28): dark first, near-black, dense, Inter and
+  JetBrains Mono, one accent; the light theme stays available. Only the general visual system is
+  taken: never cezar's name, logo or brand face. DESIGN.md holds the system.
 - Voice: plain, factual, short sentences; says what happened and what the user can do. Errors name
   the cause. *(inferred from the existing copy and the docs' style)*
 - Honest about state: the UI says "Dry run: agents are simulated" and that cost on a subscription

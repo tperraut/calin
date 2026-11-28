@@ -1,45 +1,79 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-27T23:59:00Z",
+  "generatedAt": "2026-11-28T20:00:00Z",
   "title": "Design System: Calin",
   "extensions": {
     "colorMeta": {
       "accent": {
         "role": "primary",
-        "displayName": "Cobalt",
-        "canonical": "#2a56c6"
+        "displayName": "Violet",
+        "canonical": "#8f86e8"
+      },
+      "accent-fill": {
+        "role": "primary",
+        "displayName": "Violet fill",
+        "canonical": "#6457e8"
       },
       "bg": {
         "role": "neutral",
-        "displayName": "Paper",
-        "canonical": "#f7f7f5"
+        "displayName": "Room",
+        "canonical": "#0d0d0d"
       },
       "surface": {
         "role": "neutral",
-        "displayName": "Sheet",
-        "canonical": "#ffffff"
+        "displayName": "Surface",
+        "canonical": "#171717"
       },
       "sunken": {
         "role": "neutral",
-        "displayName": "Well",
-        "canonical": "#efefec"
+        "displayName": "Fill",
+        "canonical": "#222222"
       },
       "line": {
         "role": "neutral",
         "displayName": "Hairline",
-        "canonical": "#dcdcd7"
+        "canonical": "#2a2a2a"
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Edge",
+        "canonical": "#666666"
       },
       "fg": {
         "role": "neutral",
         "displayName": "Ink",
-        "canonical": "#1b1b19"
+        "canonical": "#fafafa"
       },
       "muted": {
         "role": "neutral",
         "displayName": "Pencil",
-        "canonical": "#5c5c56"
+        "canonical": "#a3a3a3"
       }
     },
+    "fonts": [
+      {
+        "name": "Inter Variable",
+        "role": "sans",
+        "source": "@fontsource-variable/inter (SIL OFL 1.1), bundled and served from the app's origin"
+      },
+      {
+        "name": "JetBrains Mono Variable",
+        "role": "mono",
+        "source": "@fontsource-variable/jetbrains-mono (SIL OFL 1.1), bundled and served from the app's origin"
+      }
+    ],
+    "density": [
+      {
+        "name": "touch",
+        "value": "--spacing: 4px",
+        "purpose": "Phones, tablets and any coarse pointer: min-h-11 is a 44 px target."
+      },
+      {
+        "name": "desk",
+        "value": "--spacing: 3.25px from 64rem with a fine pointer",
+        "purpose": "The whole interface tightens one step: min-h-11 is about 36 px, body 14 px."
+      }
+    ],
     "shadows": [
       {
         "name": "float",
@@ -66,57 +100,61 @@
       "name": "Button",
       "kind": "button",
       "refersTo": "button",
-      "description": "Default action: hairline border on Sheet, 44 px.",
+      "description": "Default action: hairline border on Surface, Fill on hover; 36 px on a desk, 44 px on touch.",
       "html": "<button class=\"ds-btn\">Retry</button>",
-      "css": ".ds-btn { display:inline-flex; min-height:44px; min-width:44px; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:6px; background:var(--surface); padding:0 0.9rem; color:var(--fg); font-weight:500; } .ds-btn:hover { border-color:var(--muted); } .ds-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }"
+      "css": ".ds-btn { display:inline-flex; min-height:36px; min-width:36px; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:8px; background:var(--surface); padding:0 0.75rem; color:var(--fg); font:500 13px/1 'Inter Variable', system-ui, sans-serif; } .ds-btn:hover { background:var(--sunken); } .ds-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }"
     },
     {
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The one main action of a view.",
+      "description": "The one main action of a view: violet fill, white text.",
       "html": "<button class=\"ds-btn-primary\">Start</button>",
-      "css": ".ds-btn-primary { display:inline-flex; min-height:44px; align-items:center; border:1px solid var(--accent); border-radius:6px; background:var(--accent); padding:0 0.9rem; color:var(--accent-fg); font-weight:500; } .ds-btn-primary:hover { filter:brightness(1.08); } .ds-btn-primary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }"
+      "css": ".ds-btn-primary { display:inline-flex; min-height:36px; align-items:center; border:1px solid var(--accent-fill); border-radius:8px; background:var(--accent-fill); padding:0 0.75rem; color:var(--accent-fg); font:500 13px/1 'Inter Variable', system-ui, sans-serif; } .ds-btn-primary:hover { filter:brightness(1.1); } .ds-btn-primary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }"
     },
     {
       "name": "Field",
       "kind": "input",
       "refersTo": "field",
-      "description": "Text input, 16 px text so iOS does not zoom.",
+      "description": "Text input with a 3:1 edge; 14 px text on a desk, 16 px on touch so iOS does not zoom.",
       "html": "<input class=\"ds-field\" placeholder=\"/home/you/code\">",
-      "css": ".ds-field { width:100%; height:44px; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--fg); padding:0 0.75rem; font-size:16px; } .ds-field::placeholder { color:var(--muted); } .ds-field:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }"
+      "css": ".ds-field { width:100%; height:36px; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--fg); padding:0 0.75rem; font-size:14px; } .ds-field::placeholder { color:var(--muted); } .ds-field:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }"
     },
     {
       "name": "Status Badge",
       "kind": "chip",
       "refersTo": "badge",
-      "description": "A dot and a word; color is never the only cue.",
+      "description": "A dot and a word on Fill; color is never the only cue.",
       "html": "<span class=\"ds-badge\"><span class=\"ds-dot\"></span>Waiting</span>",
-      "css": ".ds-badge { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:9999px; background:var(--surface); padding:2px 8px; font-size:12px; font-weight:500; color:var(--tone-attention); } .ds-dot { width:6px; height:6px; border-radius:9999px; background:currentColor; }"
+      "css": ".ds-badge { display:inline-flex; align-items:center; gap:6px; border-radius:9999px; background:var(--sunken); padding:2px 8px; font-size:12px; font-weight:500; color:var(--tone-attention); } .ds-dot { width:6px; height:6px; border-radius:9999px; background:currentColor; }"
     },
     {
       "name": "Choice",
       "kind": "custom",
       "refersTo": "choice-checked",
-      "description": "One radio of a group drawn as a box; the checked one carries the accent.",
+      "description": "One radio of a group drawn as a box; the checked one carries the violet.",
       "html": "<label class=\"ds-choice\"><input type=\"radio\" name=\"t\" checked> Dark</label>",
-      "css": ".ds-choice { display:flex; align-items:center; gap:8px; min-height:44px; padding:0 0.75rem; border:1px solid var(--line); border-radius:6px; cursor:pointer; } .ds-choice:has(:checked) { border-color:var(--accent); background:var(--accent-soft); }"
+      "css": ".ds-choice { display:flex; align-items:center; gap:8px; min-height:36px; padding:0 0.75rem; border:1px solid var(--line); border-radius:8px; cursor:pointer; } .ds-choice:has(:checked) { border-color:var(--accent); background:var(--accent-soft); }"
     }
   ],
   "narrative": {
-    "northStar": "The Lab Bench",
-    "overview": "Calin is a bench a developer comes back to all day. The interface is quiet so that the work is loud: content fills the space; chrome is hairlines, small labels and the system font. Color is spent on one thing at a time: what needs the user.",
+    "northStar": "The Bench After Dark",
+    "overview": "Calin is a bench a developer comes back to all day and late into the night. The room is near-black so that the work is the brightest thing in it: content fills the space; chrome is hairlines, small labels and one neutral sans. Color is spent on one thing at a time: what needs the user. The look follows cezar's general visual system (dark first, dense, Inter and JetBrains Mono, one violet), never its brand.",
     "keyCharacteristics": [
-      "Warm-gray tinted neutrals, one blue accent, four status tones that always come with a word.",
+      "Pure neutral grays from #0d0d0d up, one violet accent, three status tones that always come with a word.",
       "Hairline borders and tonal steps (bg, surface, sunken) instead of shadows.",
-      "System sans for prose and UI, system mono for anything the machine wrote.",
-      "44 px touch targets everywhere, 16 px form text so iOS does not zoom.",
-      "Dense type: 15 px body, 14 px secondary, 12 px labels; one 20 px page title."
+      "Inter for prose and UI, JetBrains Mono for anything the machine wrote; both self-hosted.",
+      "Dense on a desk (36 px controls, 14 px body, 13 px secondary, 12 px labels), touch-sized on a phone (44 px targets, 15 px body, 16 px form text)."
     ],
     "rules": [
       {
-        "name": "The One Signal Rule",
-        "body": "Color means state. The accent marks where the user acts; the tones mark status. Nothing is colored for decoration.",
+        "name": "The Two Values Rule",
+        "body": "A color token without a light value is a bug.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Violet Rule",
+        "body": "Violet marks where the user acts; the tones mark status. Nothing is colored for decoration, and no second accent comes in.",
         "section": "colors"
       },
       {
@@ -136,16 +174,17 @@
       }
     ],
     "dos": [
-      "Do take every color from a token, with a light and a dark value.",
-      "Do keep text at 4.5:1 or more on its surface in both themes.",
+      "Do take every color from a token, with a dark and a light value.",
+      "Do keep text at 4.5:1 or more on its surface in both themes, and field edges at 3:1.",
       "Do pair every status color with its word.",
-      "Do keep targets at 44 px and form text at 16 px.",
-      "Do use mono for machine-made strings and the system sans for everything else."
+      "Do keep targets at 44 px and form text at 16 px on touch screens.",
+      "Do use mono for machine-made strings and Inter for everything else."
     ],
     "donts": [
       "Don't hard-code a color in a component, an SVG attribute or a JavaScript theme object.",
-      "Don't add a second accent, gradients, or shadows on things at rest.",
+      "Don't add a second accent, gradients, glows, or shadows on things at rest.",
       "Don't fetch fonts or scripts from a third party: the CSP allows the app's origin only.",
+      "Don't use cezar's logo, name or brand face (Chakra Petch).",
       "Don't animate without a state change behind it, and honor reduced motion."
     ]
   }

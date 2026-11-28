@@ -1,97 +1,99 @@
 ---
 name: Calin
-description: A calm, dense workbench for watching and steering coding agents, on a desk or a phone.
+description: A dark, dense workbench for watching and steering coding agents, on a desk or a phone.
 colors:
-  bg: "#f7f7f5"
-  surface: "#ffffff"
-  sunken: "#efefec"
-  line: "#dcdcd7"
-  line-strong: "#8d8d86"
-  fg: "#1b1b19"
-  muted: "#5c5c56"
-  accent: "#2a56c6"
-  accent-fill: "#2a56c6"
+  bg: "#0d0d0d"
+  surface: "#171717"
+  sunken: "#222222"
+  line: "#2a2a2a"
+  line-strong: "#666666"
+  fg: "#fafafa"
+  muted: "#a3a3a3"
+  accent: "#8f86e8"
+  accent-fill: "#6457e8"
   accent-fg: "#ffffff"
-  accent-soft: "#e6ecfb"
-  tone-attention: "#8a5a00"
-  tone-success: "#1f7a3d"
-  tone-danger: "#b3261e"
-  attention-soft: "#fbf3df"
-  danger-soft: "#fbeceb"
-  bg-dark: "#141513"
-  surface-dark: "#1c1d1b"
-  sunken-dark: "#101110"
-  line-dark: "#33352f"
-  line-strong-dark: "#73756d"
-  fg-dark: "#e8e8e4"
-  muted-dark: "#a5a59e"
-  accent-dark: "#8fb0ff"
-  accent-fill-dark: "#3a5fd0"
-  accent-fg-dark: "#ffffff"
-  accent-soft-dark: "#1d2740"
-  tone-attention-dark: "#e2b24a"
-  tone-success-dark: "#6fcf8e"
-  tone-danger-dark: "#ff8a80"
-  attention-soft-dark: "#3a2912"
-  danger-soft-dark: "#3a1c1a"
+  accent-soft: "#232136"
+  tone-attention: "#fbbf24"
+  tone-success: "#34d399"
+  tone-danger: "#f87171"
+  attention-soft: "#322b19"
+  danger-soft: "#311c1c"
+  bg-light: "#fafafa"
+  surface-light: "#ffffff"
+  sunken-light: "#f2f2f2"
+  line-light: "#e5e5e5"
+  line-strong-light: "#8f8f8f"
+  fg-light: "#171717"
+  muted-light: "#5c5c5c"
+  accent-light: "#5b52c7"
+  accent-fill-light: "#5b52c7"
+  accent-fg-light: "#ffffff"
+  accent-soft-light: "#ebeaf8"
+  tone-attention-light: "#b45309"
+  tone-success-light: "#047857"
+  tone-danger-light: "#b91c1c"
+  attention-soft-light: "#fef6e0"
+  danger-soft-light: "#fdeeee"
 typography:
   title:
-    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
-    fontSize: "1.25rem"
+    fontFamily: "Inter Variable, system-ui, sans-serif"
+    fontSize: "1.125rem"
     fontWeight: 600
-    lineHeight: 1.45
+    lineHeight: 1.4
   body:
-    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
-    fontSize: "0.9375rem"
-    fontWeight: 400
-    lineHeight: 1.45
-  body-small:
-    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
+    fontFamily: "Inter Variable, system-ui, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.45
+  body-small:
+    fontFamily: "Inter Variable, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: 1.45
   label:
-    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
+    fontFamily: "Inter Variable, system-ui, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 500
-    lineHeight: 1.45
+    lineHeight: 1.4
   code:
-    fontFamily: "ui-monospace, SF Mono, Cascadia Mono, Menlo, Consolas, monospace"
+    fontFamily: "JetBrains Mono Variable, ui-monospace, monospace"
     fontSize: "0.8125rem"
     fontWeight: 400
     lineHeight: 1.5
 rounded:
-  control: "6px"
+  chip: "6px"
+  control: "8px"
   pill: "9999px"
 spacing:
-  gutter: "12px"
-  gutter-wide: "16px"
+  unit: "3.25px"
+  unit-touch: "4px"
+  control: "36px"
   touch: "44px"
 components:
   button:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.fg}"
     rounded: "{rounded.control}"
-    padding: "0 0.9rem"
-    height: "44px"
+    padding: "0 0.75rem"
+    height: "36px"
   button-primary:
     backgroundColor: "{colors.accent-fill}"
     textColor: "{colors.accent-fg}"
     rounded: "{rounded.control}"
-    padding: "0 0.9rem"
-    height: "44px"
+    padding: "0 0.75rem"
+    height: "36px"
   field:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.fg}"
     rounded: "{rounded.control}"
-    height: "44px"
+    height: "36px"
   choice-checked:
     backgroundColor: "{colors.accent-soft}"
     textColor: "{colors.fg}"
     rounded: "{rounded.control}"
-    height: "44px"
+    height: "36px"
   badge:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.sunken}"
     rounded: "{rounded.pill}"
     padding: "2px 8px"
     typography: "{typography.label}"
@@ -101,113 +103,137 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Lab Bench"**
+**Creative North Star: "The Bench After Dark"**
 
-Calin is a bench a developer comes back to all day: sessions laid out side by side, a transcript
-next to its diff, a terminal one tab away. The interface is quiet so that the work is loud. Content
-(agent text, code, diffs, terminal output, the graph) fills the space; chrome is hairlines, small
-labels and the system font. Color is spent on one thing at a time: what needs the user.
+Calin is a bench a developer comes back to all day and late into the night: sessions side by side,
+a transcript next to its diff, a terminal one tab away. The room is near-black so that the work
+is the brightest thing in it. Content (agent text, code, diffs, terminal output, the graph) fills
+the space; chrome is hairlines, small labels and one neutral sans. Color is spent on one thing at
+a time: what needs the user.
 
-The same system runs at 360 px and at 1440 px. On a phone one thing is shown at a time and the
-sessions list is the home screen; from 1024 px the sessions list becomes a sidebar and a session
-shows its transcript beside a side panel. Nothing is decorative: no gradients, no illustrations,
-no shadows at rest, no motion without a state change behind it.
+The look follows cezar, the tool Calin is inspired by: dark first, near-black neutrals with no
+tint, dense type and controls, Inter and JetBrains Mono, one violet accent. Calin takes the
+general visual system only, never cezar's name, logo or brand face.
 
-Light and dark are equal citizens. Each color token is defined once per theme; the reader picks
-System, Light or Dark in Settings, and the choice is applied before the first paint.
+The same system runs at 360 px and at 1440 px. On a phone one thing is shown at a time, targets
+are 44 px and the sessions list is the home screen. From 1024 px with a mouse or a trackpad
+(`lg` and a fine pointer) the whole interface tightens by one step: smaller spacing, 36 px
+controls, 14 px body. Nothing is decorative: no gradients, no illustrations, no shadows at rest,
+no motion without a state change behind it.
+
+Dark is the theme the system is designed in; light is its full equal, not an afterthought. The
+reader picks System, Light or Dark in Settings; System, the default, follows the device. The
+choice is applied before the first paint.
 
 **Key Characteristics:**
 
-- Warm-gray tinted neutrals, one blue accent, four status tones that always come with a word.
+- Pure neutral grays from `#0d0d0d` up, one violet accent, three status tones that always come
+  with a word.
 - Hairline borders and tonal steps (bg, surface, sunken) instead of shadows.
-- System sans for prose and UI, system mono for anything the machine wrote.
-- 44 px touch targets everywhere, 16 px form text so iOS does not zoom.
-- Dense type: 15 px body, 14 px secondary, 12 px labels; one 20 px page title.
+- Inter for prose and UI, JetBrains Mono for anything the machine wrote; both served by Calin
+  itself.
+- Dense on a desk (36 px controls, 14 px body, 13 px secondary, 12 px labels), touch-sized on a
+  phone (44 px targets, 15 px body, 16 px form text so iOS does not zoom).
 
 ## Colors
 
-A warm, slightly yellow-gray neutral ramp with a single cobalt accent; status tones are muted
-enough to sit in dense lists without shouting.
+A neutral ramp with no hue at all, from near-black to off-white, and a single violet. Status tones
+are the only other hues; each is lifted in dark and deepened in light until it keeps AA as text.
 
 ### Primary
 
-- **Cobalt** (`accent`, dark `accent-dark`): links, the selected tab, the focus ring, checked
-  choices, the user's own messages (on `accent-soft`).
-- **Cobalt fill** (`accent-fill`, with `accent-fg` text): the primary button, one per view. In
-  light it is the accent itself; in dark it is a deeper cobalt with white text, because the pale
-  dark accent as a fill outshone every other control.
+- **Violet** (`accent`): links, the selected tab, the focus ring, checked choices and pressed
+  toggles (on `accent-soft`), the user's own messages (on `accent-soft`). In dark it is a pale
+  violet (`#8f86e8`, 5.8:1 on Surface); in light a deep one (`#5b52c7`, 6.0:1 on white).
+- **Violet fill** (`accent-fill`, with `accent-fg` text): the primary button, one per view. In
+  dark it is deeper than the ink (`#6457e8`) so white text keeps 5.2:1 and the fill does not
+  outshine every other control; in light fill and ink are one color.
 
 ### Neutral
 
-- **Paper** (`bg` / `bg-dark`): the page and the app frame.
-- **Sheet** (`surface` / `surface-dark`): cards, inputs, buttons, panels, the editor and terminal.
-- **Well** (`sunken` / `sunken-dark`): inset areas, disabled fields, code chips, the graph's repo
-  nodes.
-- **Hairline** (`line` / `line-dark`): every border and divider.
-- **Edge** (`line-strong` / `line-strong-dark`): the border of fields and the search box, and
-  scrollbar thumbs; 3:1 against Sheet so a field's boundary can be seen (WCAG 1.4.11).
-- **Ink** (`fg` / `fg-dark`) and **Pencil** (`muted` / `muted-dark`): text. Pencil is secondary
-  text and keeps at least 4.5:1 on every surface it sits on.
+- **Room** (`bg`): the page and the app frame. `#0d0d0d` / `#fafafa`.
+- **Surface** (`surface`): cards, inputs, buttons, panels, bars, the editor and terminal.
+  `#171717` / `#ffffff`.
+- **Fill** (`sunken`): code wells, chips and badges, notice bands, hover fills, disabled fields,
+  the graph's repo nodes. In dark it is one step lighter than Surface (`#222222`), as near-black
+  interfaces raise what they fill; in light one step darker (`#f2f2f2`).
+- **Hairline** (`line`): every border and divider. `#2a2a2a` / `#e5e5e5`.
+- **Edge** (`line-strong`): the border of fields and the search box, and scrollbar thumbs; 3:1
+  against Surface so a field's boundary can be seen (WCAG 1.4.11). `#666666` / `#8f8f8f`.
+- **Ink** (`fg`) and **Pencil** (`muted`): text. Pencil is secondary text and keeps at least
+  4.5:1 on every surface it sits on (`#a3a3a3`: 7.1:1 on Surface, 6.2:1 on Fill; `#5c5c5c`:
+  6.4:1 on Room, 6.0:1 on Fill).
 
 ### Status
 
 - **Attention** (`tone-attention`, on `attention-soft`): waiting for you, review, permission and
-  question cards. Only what needs the user: the dry-run banner and neutral notices use the Well.
-- **Success** (`tone-success`): done, passed, added lines.
-- **Danger** (`tone-danger`, on `danger-soft`): failed, denied, deleted lines, destructive actions.
+  question cards. Only what needs the user: the dry-run banner and neutral notices use Fill.
+  Amber `#fbbf24` / `#b45309`.
+- **Success** (`tone-success`): done, passed, added lines. Emerald `#34d399` / `#047857`.
+- **Danger** (`tone-danger`, on `danger-soft`): failed, denied, deleted lines, destructive
+  actions. Red `#f87171` / `#b91c1c`.
 - **Active** is the accent; **Neutral** is Pencil.
 
 Panel-scoped tokens extend these: editor and diff colors and the syntax palette
-(`panels/editor/editor.css`), the ANSI palette (`panels/terminal/terminal.css`) and the timeline's
-series colors (`panels/graph/graph.css`). Each has a light and a dark value.
+(`apps/web/src/panels/editor/editor.css`), the ANSI palette
+(`apps/web/src/panels/terminal/terminal.css`) and the timeline's series colors
+(`apps/web/src/panels/graph/graph.css`). Each has a dark and a light value.
 
 ### Themes
 
-Every color token is defined twice in the stylesheets: once on `:root` (light) and once on
-`:root[data-theme="dark"]`. Nothing else decides the theme:
+Every color token is defined twice in the stylesheets: once on `:root` (dark, the designed theme)
+and once on `:root[data-theme="light"]`. Nothing else decides the theme:
 
-- `public/theme.js`, a blocking classic script in the page head, sets `data-theme` before the
-  first paint from the stored choice (`calin.theme.v1` in local storage) or, without one, from
+- `apps/web/public/theme.js`, a blocking classic script in the page head, sets `data-theme` before
+  the first paint from the stored choice (`calin.theme.v1` in local storage) or, without one, from
   `prefers-color-scheme`. The CSP allows no inline script, so it is a file.
-- `src/lib/theme.ts` keeps it current: the choice made in Settings → Theme (System, Light, Dark)
-  and system changes while the choice is System. It also sets the `theme-color` meta tags to
-  `bg`, so the browser's bar matches.
+- `apps/web/src/lib/theme.ts` keeps it current: the choice made in Settings → Theme (System,
+  Light, Dark; System is the default) and system changes while the choice is System. It also sets
+  the `theme-color` meta tags to `bg`, so the browser's bar matches.
 - `color-scheme` follows `data-theme`, so native controls and scrollbars switch too.
 - What paints with concrete colors reads the tokens and listens for `data-theme` changes
   (`watchTheme`): the xterm theme and CodeMirror's dark flag. The graph, the timeline, the usage
   chart, diffs and syntax highlighting use the tokens directly.
 
-Dark is not an inversion: surfaces step up in lightness from `bg` to `surface` (nearer the
-reader), `sunken` steps down, text is off-white, and each tone is lifted until it keeps 4.5:1 on
-dark surfaces.
+Light is not an inversion of dark: Room is the lightest-but-one step and Surface is white, Fill
+steps down, text is near-black, and each tone is deepened until it keeps 4.5:1 on white.
 
 ### Named Rules
 
-**The Two Values Rule.** A color token without a dark value is a bug.
+**The Two Values Rule.** A color token without a light value is a bug.
 
-**The One Signal Rule.** Color means state. The accent marks where the user acts; the tones mark
-status. Nothing is colored for decoration.
+**The One Violet Rule.** Violet marks where the user acts; the tones mark status. Nothing is
+colored for decoration, and no second accent comes in.
 
 **The Word Beside The Dot Rule.** A status is a dot and a word, never color alone.
 
 ## Typography
 
-**Body Font:** the system UI font (`system-ui`, then the platform's own).
-**Mono Font:** the system monospace (`ui-monospace`, SF Mono, Cascadia Mono, Menlo, Consolas).
+**Body Font:** Inter (variable, `Inter Variable`), then `system-ui`.
+**Mono Font:** JetBrains Mono (variable, `JetBrains Mono Variable`), then `ui-monospace`.
 
-**Character:** native and unremarkable on purpose: the app reads like the platform it runs on, and
-mono marks everything that came from a machine (paths, branches, commands, costs, ids).
+Both come from the `@fontsource-variable/inter` and `@fontsource-variable/jetbrains-mono`
+packages (SIL OFL 1.1), are bundled into the app and served from its own origin: the CSP allows no
+third-party font. Only the subsets a page needs are fetched (latin for most pages), with
+`font-display: swap`.
+
+**Character:** neutral and exact. Inter keeps dense UI text legible at 12–14 px; JetBrains Mono
+marks everything that came from a machine (paths, branches, commands, costs, ids) and is the face
+of the editor, the diff and the terminal.
 
 ### Hierarchy
 
-- **Title** (600, 20 px): one per page: Settings, Usage, Automations, an automation, the
-  error and not-found screens. A session's title in its header stays at body size (600, 15 px):
-  the header is dense and the transcript is the page.
-- **Section** (500–600, 14 px): headings inside a page and panel, labels of fields.
-- **Body** (400, 15 px, line height 1.45): transcript prose, list rows.
-- **Secondary** (400, 14 px): descriptions, table cells, panel text.
+Desktop values (`lg` and a fine pointer); phone values in brackets.
+
+- **Title** (600, 18 px [20 px]): one per page: Settings, Usage, Automations, an automation, the
+  error and not-found screens. A session's title in its header stays at body size (600): the
+  header is dense and the transcript is the page.
+- **Section** (500–600, 13 px [14 px]): headings inside a page and panel, labels of fields.
+- **Body** (400, 14 px [15 px], line height 1.45): transcript prose, list rows.
+- **Secondary** (400, 13 px [14 px]): descriptions, table cells, panel text.
 - **Label** (500, 12 px): badges, hints, metadata, timestamps.
 - **Code** (13 px mono, line height 1.5): editor, diff, terminal (terminal size is its own).
+- **Form text**: 14 px on a desk, 16 px on a phone so iOS does not zoom on focus.
 
 ### Named Rules
 
@@ -218,9 +244,13 @@ never mono.
 
 - Phone first: one column, 12 px gutters, the sessions list on top of the composer at home, a
   session full screen with its panels as tabs.
-- From 1024 px (`lg`): a 320 px sessions sidebar; a session shows its transcript and one side panel
+- From 1024 px (`lg`): a sessions sidebar; a session shows its transcript and one side panel
   side by side, the pane resizable. Forms and settings sit in a centered column of at most 672 px.
-- Every interactive target is at least 44 px tall and wide (`min-h-11`, `.btn`).
+- Density is one lever: Tailwind's spacing unit (`--spacing`) is 4 px, and 3.25 px from `lg` with
+  a fine pointer. Every padding, gap and `min-h-11` target follows it, so a target is 44 px on a
+  phone or a tablet and about 36 px on a desk; the sidebar narrows from 320 to 260 px with it.
+- Every interactive target is at least 44 px on a touch screen (`min-h-11`, `.btn`), and at least
+  32 px with a fine pointer.
 - The safe areas of a phone are honored at the frame (`pt-safe`, `pb-safe`, `px-safe`).
 
 ## Elevation & Depth
@@ -235,50 +265,50 @@ Shadows appear only on things that float over content: the graph's legend and de
 
 ## Shapes
 
-Gently rounded controls (6 px) for buttons, fields, cards and choice boxes; full pills for badges
-and counts; square edges for panes and the frame. Borders are 1 px hairlines; a 2 px accent
-outline with a 2 px offset is the one focus style.
+Rounded controls (8 px) for buttons, fields, cards and choice boxes; 6 px for chips and code
+wells; full pills for badges and counts; square edges for panes and the frame. Borders are 1 px
+hairlines; a 2 px violet outline with a 2 px offset is the one focus style.
 
 ## Components
 
 ### Buttons
 
-- **Shape:** 6 px radius, at least 44 × 44 px, 1 px hairline border.
-- **Default:** Sheet background, Ink text, 500 weight. Hover darkens the border to Pencil.
-- **Primary:** Cobalt fill, white text, in both themes. One per view.
-- **Ghost** (`.btn-ghost`): back arrows, close buttons, toolbar actions (Wrap, Find): no box
-  and no fill until pointed at, then the Well.
-- **Pressed toggle:** `aria-pressed="true"` fills it with `accent-soft` under a Cobalt border, so
+- **Shape:** 8 px radius, 36 px tall on a desk and 44 × 44 px on a touch screen, 1 px hairline
+  border, 500 weight.
+- **Default:** Surface background, Ink text. Hover fills it with Fill.
+- **Primary:** Violet fill, white text, in both themes. One per view. Hover brightens it a step.
+- **Ghost** (`.btn-ghost`): back arrows, close buttons, toolbar actions (Wrap, Find): no box,
+  Pencil text until pointed at, then Fill and Ink.
+- **Pressed toggle:** `aria-pressed="true"` fills it with `accent-soft` under a Violet border, so
   the state does not rest on hue alone.
 - **Disabled:** half opacity, not-allowed cursor. A disabled primary drops its fill: no
-  background, hairline border, Pencil text, so it never reads as live (a Well fill read as a
-  pressed button in dark).
+  background, hairline border, Pencil text, so it never reads as live.
 
 ### Choices
 
-A radio group drawn as a row or stack of boxes (`.choice`): 44 px tall, hairline border, 6 px
-radius; the checked one gets a Cobalt border on `accent-soft`. Used for permission modes,
+A radio group drawn as a row or stack of boxes (`.choice`): control height, hairline border, 8 px
+radius; the checked one gets a Violet border on `accent-soft`. Used for permission modes,
 automation triggers and the theme.
 
 ### Badges
 
-A pill with a hairline border on Sheet: a 6 px dot and a 12 px word in the status tone. Running,
+A pill on Fill with no border: a 6 px dot and a 12 px word in the status tone. Running,
 preparing and waiting dots pulse unless reduced motion is asked for.
 
 ### Inputs / Fields
 
-Sheet background, Edge border (3:1), 6 px radius, 16 px text, 44 px tall; Pencil placeholders;
-disabled fields sink to Well. Errors are a sentence in Danger under the field, tied by
-`aria-describedby`.
+Surface background, Edge border (3:1), 8 px radius, control height; Pencil placeholders; disabled
+fields sink to Fill. Errors are a sentence in Danger under the field, tied by `aria-describedby`.
 
 ### Navigation
 
-Text links in Cobalt in the sidebar header; panel tabs are a row of text tabs with a 2 px Cobalt
-underline on the selected one and a count pill.
+The sidebar's links (`.nav-link`) are Pencil text that turns Ink on a Fill when pointed at; the
+page that is open reads Ink on Fill, 600 weight. Panel tabs are a row of text tabs with a 2 px
+Violet underline on the selected one and a count pill.
 
 ### Transcript cards
 
-Tool calls are bordered Sheet rows with a mono kind chip, a mono summary and a status badge;
+Tool calls are bordered Surface rows with a mono kind chip, a mono summary and a status badge;
 permission requests and questions are Attention cards with their actions on the right; the user's
 messages sit on `accent-soft`.
 
@@ -286,15 +316,16 @@ messages sit on `accent-soft`.
 
 ### Do:
 
-- **Do** take every color from a token, with a light and a dark value.
-- **Do** keep text at 4.5:1 or more on its surface in both themes.
+- **Do** take every color from a token, with a dark and a light value.
+- **Do** keep text at 4.5:1 or more on its surface in both themes, and field edges at 3:1.
 - **Do** pair every status color with its word.
-- **Do** keep targets at 44 px and form text at 16 px.
-- **Do** use mono for machine-made strings and the system sans for everything else.
+- **Do** keep targets at 44 px and form text at 16 px on touch screens.
+- **Do** use mono for machine-made strings and Inter for everything else.
 
 ### Don't:
 
 - **Don't** hard-code a color in a component, an SVG attribute or a JavaScript theme object.
-- **Don't** add a second accent, gradients, or shadows on things at rest.
+- **Don't** add a second accent, gradients, glows, or shadows on things at rest.
 - **Don't** fetch fonts or scripts from a third party: the CSP allows the app's origin only.
+- **Don't** use cezar's logo, name or brand face (Chakra Petch).
 - **Don't** animate without a state change behind it, and honor reduced motion.
