@@ -58,6 +58,15 @@ fn invalid_expressions_say_what_is_wrong() {
         ("*/0 * * * *", "the step of `*/0` must be between 1 and 60"),
         ("*/61 * * * *", "must be between 1 and 60"),
         ("*/x * * * *", "the step of `*/x` is not a number"),
+        // The largest step is the number of values the field has.
+        (
+            "* * */32 * *",
+            "the step of `*/32` must be between 1 and 31",
+        ),
+        (
+            "* * * */13 *",
+            "the step of `*/13` must be between 1 and 12",
+        ),
         ("1,,2 * * * *", "has an empty item"),
         ("1, * * * *", "has an empty item"),
         ("a * * * *", "`a` is not a number"),
@@ -98,6 +107,19 @@ fn fields_take_values_ranges_lists_steps_and_names() {
         (
             "10-20/5 * * * *",
             vec!["2026-11-28T10:10:00", "2026-11-28T10:15:00"],
+        ),
+        // The largest step allows the first value only; a range may hold one value.
+        (
+            "*/60 * * * *",
+            vec!["2026-11-28T11:00:00", "2026-11-28T12:00:00"],
+        ),
+        (
+            "0 0 */31 * *",
+            vec!["2026-12-01T00:00:00", "2027-01-01T00:00:00"],
+        ),
+        (
+            "7-7 10 * * *",
+            vec!["2026-11-29T10:07:00", "2026-11-30T10:07:00"],
         ),
         (
             "0,30 9-11 * * *",
@@ -246,6 +268,10 @@ fn expressions_are_put_in_words_for_common_shapes() {
         ("0 8 * * *", "Every day at 08:00"),
         ("0   8  *  *  *", "Every day at 08:00"),
         ("30 9,17 * * *", "Every day at 09:30 and 17:30"),
+        (
+            "0 0,4,8,12 * * *",
+            "Every day at 00:00, 04:00, 08:00 and 12:00",
+        ),
         ("0 8 * * 1-5", "Every weekday at 08:00"),
         ("0 8 * * mon-fri", "Every weekday at 08:00"),
         ("30 9 * * 1", "At 09:30 on Mondays"),
@@ -267,6 +293,9 @@ fn expressions_are_put_in_words_for_common_shapes() {
         ("0 8 * 1-6 *", "Cron: 0 8 * 1-6 *"),
         ("*/5 9-17 * * 1-5", "Cron: */5 9-17 * * 1-5"),
         ("0 8 1 * 1", "Cron: 0 8 1 * 1"),
+        // Not one day of one month: not "every year".
+        ("0 0 1,15 1 *", "Cron: 0 0 1,15 1 *"),
+        ("0 0 1 1,7 *", "Cron: 0 0 1 1,7 *"),
         ("0 0,4,8,12,16 * * *", "Cron: 0 0,4,8,12,16 * * *"),
         ("5,10 8 * * *", "Cron: 5,10 8 * * *"),
         ("0 8 */2 * *", "Cron: 0 8 */2 * *"),

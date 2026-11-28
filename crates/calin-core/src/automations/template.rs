@@ -190,6 +190,12 @@ mod tests {
             let err = Template::parse(source, allowed).unwrap_err();
             assert!(err.contains(problem), "{source}: {err}");
         }
+        // The excerpt is cut after 40 characters, and only a longer one says so.
+        let forty = format!("{{{{{}", "x".repeat(38));
+        let err = Template::parse(&forty, SCHEDULE_VARS).unwrap_err();
+        assert!(err.ends_with(&format!("`{forty}`")), "{err}");
+        let err = Template::parse(&format!("{forty}y"), SCHEDULE_VARS).unwrap_err();
+        assert!(err.ends_with(&format!("`{forty}...`")), "{err}");
         let all = Template::parse("{{x}}", ITEM_VARS).unwrap_err();
         assert!(
             all.contains("{{date}}, {{number}}, {{title}}, {{body}}, {{url}}, {{author}}"),

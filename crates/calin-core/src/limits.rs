@@ -140,6 +140,10 @@ mod tests {
         // Every agent has its own minute.
         assert!(board.report("claude", "s1", "a2", &at(0.4101), t0 + 68_500));
         assert!(board.report("claude", "s2", "a1", &at(0.4101), t0 + 69_000));
+        // A move of exactly one point is not more than a point.
+        let used = |used: f64| [window("five_hour", used, false)];
+        assert!(board.report("claude", "s3", "a1", &used(0.0), t0));
+        assert!(!board.report("claude", "s3", "a1", &used(0.01), t0 + 1_000));
     }
 
     #[test]
