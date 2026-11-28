@@ -91,7 +91,9 @@ with the same `PATH` the Makefile exports.
 - All server state arrives over REST and the one event WebSocket. Each open terminal has its own
   socket. Both kinds are opened only from `src/api/`; components do not call `fetch` or open
   sockets themselves.
-- Phone first: every screen must work at 360 px wide, with touch targets of at least 44 px.
+- Phone first: every screen must work at 360 px wide, with touch targets of at least 44 px. Size
+  targets with `min-h-11` / `.btn`: they follow the spacing unit, so they tighten to about 36 px on
+  a desk with a mouse (DESIGN.md "Layout"). Never hard-code a length in rem or px beside them.
   The theme is System (the default, following the device), Light or Dark, chosen in Settings and
   applied before the first paint by `public/theme.js`. Dark is the designed theme; every color
   token has a light value too (DESIGN.md "Themes").

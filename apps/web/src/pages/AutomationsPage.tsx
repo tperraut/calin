@@ -69,7 +69,7 @@ export function EnabledSwitch(props: {
           <span
             class={[
               "absolute top-0.5 size-4.5 rounded-full bg-surface shadow transition-[left] motion-reduce:transition-none",
-              on() ? "left-[1.125rem]" : "left-0.5",
+              on() ? "left-4.5" : "left-0.5",
             ]}
           />
         </span>

@@ -176,7 +176,7 @@ Known gaps carried forward from M5:
 - `claude --version` in `calin server check` shows the CLI is installed, not that it is signed in.
 - A reverse proxy that rewrites `Host` and adds no forwarding header makes outside requests look
   local to the tool endpoint's loopback check. Caddy's defaults are safe; the README says so.
-- The manifest has one theme color, so the installed app's splash screen is light in both themes.
+- The manifest has one theme color, so the installed app's splash screen is dark in both themes.
 
 ## M6: Usage, issues and automations (done 2026-11-28, except GitHub for real)
 

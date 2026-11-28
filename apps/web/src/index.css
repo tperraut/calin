@@ -1,60 +1,118 @@
 @import "tailwindcss";
 
 /*
+ * Self-hosted variable faces (SIL OFL 1.1) from the @fontsource-variable packages, bundled and
+ * served from the app's own origin: the CSP allows no third-party font. Latin and latin-ext
+ * only, as the service worker pre-caches every file the entry's styles name; other scripts
+ * fall back to the system faces. A page fetches latin-ext only when it shows such characters.
+ */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+/*
  * Every color is a custom property, defined once per theme. `data-theme` on the root
- * says which one shows (lib/theme.ts: the reader's choice, or the system's).
- * Text tokens keep at least 4.5:1 against --bg and --surface.
+ * says which one shows (lib/theme.ts: the reader's choice, or the system's). Dark is the
+ * designed theme, so it is the root's; light is the variant (DESIGN.md "Themes").
+ * Text tokens keep at least 4.5:1 against --bg, --surface and --sunken.
  */
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  --bg: #f7f7f5;
-  --surface: #ffffff;
-  --sunken: #efefec;
-  --line: #dcdcd7;
+  --bg: #0d0d0d;
+  --surface: #171717;
+  /* One step lighter than --surface: near-black interfaces raise what they fill. */
+  --sunken: #222222;
+  --line: #2a2a2a;
   /* The edge of a field or a checkbox: 3:1 against --surface (WCAG 1.4.11). */
-  --line-strong: #8d8d86;
-  --fg: #1b1b19;
-  --muted: #5c5c56;
-  --accent: #2a56c6;
-  /* The primary button's fill, and its text (4.5:1 on it). */
-  --accent-fill: #2a56c6;
+  --line-strong: #666666;
+  --fg: #fafafa;
+  --muted: #a3a3a3;
+  --accent: #8f86e8;
+  /* The primary button's fill, deeper than the ink so white text keeps 5.2:1 on it. */
+  --accent-fill: #6457e8;
   --accent-fg: #ffffff;
-  --accent-soft: #e6ecfb;
+  --accent-soft: #232136;
 
-  --tone-neutral: #5c5c56;
-  --tone-active: #2a56c6;
-  --tone-attention: #8a5a00;
-  --tone-success: #1f7a3d;
-  --tone-danger: #b3261e;
-  --danger-soft: #fbeceb;
-  --attention-soft: #fbf3df;
+  --tone-neutral: #a3a3a3;
+  --tone-active: #8f86e8;
+  --tone-attention: #fbbf24;
+  --tone-success: #34d399;
+  --tone-danger: #f87171;
+  --danger-soft: #311c1c;
+  --attention-soft: #292418;
 }
 
 /* Native controls and scrollbars follow `color-scheme`. */
-:root[data-theme="dark"] {
-  color-scheme: dark;
+:root[data-theme="light"] {
+  color-scheme: light;
 
-  --bg: #141513;
-  --surface: #1c1d1b;
-  --sunken: #101110;
-  --line: #33352f;
-  --line-strong: #73756d;
-  --fg: #e8e8e4;
-  --muted: #a5a59e;
-  --accent: #8fb0ff;
-  /* Deeper than the accent: a pale fill would outshine every other control. */
-  --accent-fill: #3a5fd0;
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --sunken: #f2f2f2;
+  --line: #e5e5e5;
+  --line-strong: #8f8f8f;
+  --fg: #171717;
+  --muted: #5c5c5c;
+  /* One violet for ink and fill: the dark theme's pale ink is 3.1:1 on white. */
+  --accent: #5b52c7;
+  --accent-fill: #5b52c7;
   --accent-fg: #ffffff;
-  --accent-soft: #1d2740;
+  --accent-soft: #ebeaf8;
 
-  --tone-neutral: #a5a59e;
-  --tone-active: #8fb0ff;
-  --tone-attention: #e2b24a;
-  --tone-success: #6fcf8e;
-  --tone-danger: #ff8a80;
-  --danger-soft: #3a1c1a;
-  --attention-soft: #3a2912;
+  --tone-neutral: #5c5c5c;
+  --tone-active: #5b52c7;
+  --tone-attention: #a34a07;
+  --tone-success: #047857;
+  --tone-danger: #b91c1c;
+  --danger-soft: #fdeeee;
+  --attention-soft: #fef6e0;
 }
 
 /*
@@ -63,12 +121,35 @@
  */
 :root {
   --chart-slot: 24px;
+  /* Body text. */
+  --text-body: 0.9375rem;
+  /* Form text: 16px keeps iOS from zooming the page on focus. */
+  --text-field: 16px;
 }
 
+/*
+ * The desk: from `lg` with a mouse or a trackpad the whole interface tightens one step. One
+ * lever, Tailwind's spacing unit, moves every padding, gap and `min-h-11` target (44px on a
+ * touch screen, about 36px here); the type steps down with it. Unlayered, so it outranks the
+ * theme layer's defaults. A touch screen of any width keeps 44px targets and 16px form text.
+ */
 @media (min-width: 64rem) and (not (pointer: coarse)) {
   :root {
     --chart-slot: 8px;
+    --spacing: 0.203125rem;
+    --text-body: 0.875rem;
+    --text-sm: 0.8125rem;
+    --text-xl: 1.125rem;
+    --text-field: 0.875rem;
   }
+}
+
+@theme {
+  /* Chips and code wells (`rounded`), then controls and cards (`rounded-md`). */
+  --radius: 6px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
 }
 
 @theme inline {
@@ -91,11 +172,18 @@
   --color-danger-soft: var(--danger-soft);
   --color-attention-soft: var(--attention-soft);
 
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
 
   /* The wide layout starts where the sessions list fits beside a session. */
   --breakpoint-lg: 64rem;
+}
+
+/* The faces, as plain custom properties so the panels' own stylesheets and themes can use them. */
+:root {
+  --sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono:
+    "JetBrains Mono Variable", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 }
 
 @layer base {
@@ -104,16 +192,22 @@
     color: var(--fg);
     /* Inherited by every scroller: quiet thumbs in the theme's own grays. */
     scrollbar-color: var(--line-strong) transparent;
-    font-family: var(--font-sans);
+    font-family: var(--sans);
     line-height: 1.45;
     -webkit-text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  /* The root stays at 16px so rem-based sizes hold: min-h-11 is the 44px touch target. */
+  /* The root stays at 16px so rem-based sizes hold; the body steps down on the desk. */
   body {
     margin: 0;
-    font-size: 0.9375rem;
+    font-size: var(--text-body);
     overscroll-behavior: none;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
   }
 
   /* One focus style everywhere, visible in both themes and never removed. */
@@ -122,11 +216,22 @@
     outline-offset: 2px;
   }
 
-  /* 16px inputs keep iOS from zooming the page on focus. */
+  /* 16px on touch keeps iOS from zooming the page on focus; 14px on the desk. */
   textarea,
   select,
   input {
-    font-size: 16px;
+    font-size: var(--text-field);
+  }
+
+  /* No lone word on the last line of a paragraph. */
+  p {
+    text-wrap: pretty;
+  }
+
+  /* Anything that acts reads as clickable; Tailwind 4 leaves buttons on the arrow. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
   }
 
   summary {
@@ -139,24 +244,26 @@
 }
 
 @layer components {
+  /* 44px on a touch screen, about 36px on the desk: it follows the spacing unit. */
   .btn {
     display: inline-flex;
-    min-height: 44px;
-    min-width: 44px;
+    min-height: calc(var(--spacing) * 11);
+    min-width: calc(var(--spacing) * 11);
     align-items: center;
     justify-content: center;
     gap: 0.4rem;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     background: var(--surface);
-    padding: 0 0.9rem;
+    padding: 0 0.75rem;
     color: var(--fg);
+    font-size: var(--text-sm);
     font-weight: 500;
     white-space: nowrap;
   }
 
   .btn:hover:not(:disabled) {
-    border-color: var(--muted);
+    background: var(--sunken);
   }
 
   .btn:disabled {
@@ -168,11 +275,13 @@
   .btn-ghost {
     border-color: transparent;
     background: transparent;
+    color: var(--muted);
   }
 
   .btn-ghost:hover:not(:disabled) {
     border-color: transparent;
     background: var(--sunken);
+    color: var(--fg);
   }
 
   /* A toggle that is on: filled, so the state does not rest on the hue alone. */
@@ -190,12 +299,13 @@
 
   .btn-primary:hover:not(:disabled) {
     border-color: var(--accent-fill);
-    filter: brightness(1.08);
+    background: var(--accent-fill);
+    filter: brightness(1.1);
   }
 
   /*
    * Plainly off in both themes, rather than a faded accent that still reads as live. No
-   * fill: a sunken one reads as a pressed button in the dark theme.
+   * fill: a filled one reads as a pressed button.
    */
   .btn-primary:disabled {
     border-color: var(--line);
@@ -207,10 +317,15 @@
   /* A link of the app's own navigation; the page it leads to, when open, reads as current. */
   .nav-link {
     display: flex;
-    min-height: 44px;
+    min-height: calc(var(--spacing) * 11);
     align-items: center;
-    color: var(--accent);
-    font-size: 0.875rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
+  .nav-link:hover {
+    color: var(--fg);
   }
 
   .nav-link[aria-current="page"] {
@@ -223,11 +338,15 @@
   /* One option of a radio group shown as a row of boxes: the checked one carries the accent. */
   .choice {
     display: flex;
-    min-height: 44px;
+    min-height: calc(var(--spacing) * 11);
     cursor: pointer;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     padding-inline: 0.75rem;
+  }
+
+  .choice:hover {
+    background: var(--sunken);
   }
 
   .choice:has(:checked) {
@@ -238,7 +357,7 @@
   .field {
     width: 100%;
     border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--fg);
   }

@@ -16,7 +16,7 @@ colors:
   tone-attention: "#fbbf24"
   tone-success: "#34d399"
   tone-danger: "#f87171"
-  attention-soft: "#322b19"
+  attention-soft: "#292418"
   danger-soft: "#311c1c"
   bg-light: "#fafafa"
   surface-light: "#ffffff"
@@ -29,7 +29,7 @@ colors:
   accent-fill-light: "#5b52c7"
   accent-fg-light: "#ffffff"
   accent-soft-light: "#ebeaf8"
-  tone-attention-light: "#b45309"
+  tone-attention-light: "#a34a07"
   tone-success-light: "#047857"
   tone-danger-light: "#b91c1c"
   attention-soft-light: "#fef6e0"
@@ -168,7 +168,7 @@ are the only other hues; each is lifted in dark and deepened in light until it k
 
 - **Attention** (`tone-attention`, on `attention-soft`): waiting for you, review, permission and
   question cards. Only what needs the user: the dry-run banner and neutral notices use Fill.
-  Amber `#fbbf24` / `#b45309`.
+  Amber `#fbbf24` / `#a34a07`.
 - **Success** (`tone-success`): done, passed, added lines. Emerald `#34d399` / `#047857`.
 - **Danger** (`tone-danger`, on `danger-soft`): failed, denied, deleted lines, destructive
   actions. Red `#f87171` / `#b91c1c`.
@@ -214,8 +214,8 @@ colored for decoration, and no second accent comes in.
 
 Both come from the `@fontsource-variable/inter` and `@fontsource-variable/jetbrains-mono`
 packages (SIL OFL 1.1), are bundled into the app and served from its own origin: the CSP allows no
-third-party font. Only the subsets a page needs are fetched (latin for most pages), with
-`font-display: swap`.
+third-party font. Only the latin and latin-ext subsets ship (189 KB for the four files, which the
+service worker pre-caches); other scripts fall back to the system faces. `font-display: swap`.
 
 **Character:** neutral and exact. Inter keeps dense UI text legible at 12–14 px; JetBrains Mono
 marks everything that came from a machine (paths, branches, commands, costs, ids) and is the face
@@ -249,8 +249,8 @@ never mono.
 - Density is one lever: Tailwind's spacing unit (`--spacing`) is 4 px, and 3.25 px from `lg` with
   a fine pointer. Every padding, gap and `min-h-11` target follows it, so a target is 44 px on a
   phone or a tablet and about 36 px on a desk; the sidebar narrows from 320 to 260 px with it.
-- Every interactive target is at least 44 px on a touch screen (`min-h-11`, `.btn`), and at least
-  32 px with a fine pointer.
+- Every interactive target is at least 44 px on a touch screen (`min-h-11`, `.btn`); with a fine
+  pointer the same classes give about 36 px.
 - The safe areas of a phone are honored at the frame (`pt-safe`, `pb-safe`, `px-safe`).
 
 ## Elevation & Depth
@@ -302,8 +302,9 @@ fields sink to Fill. Errors are a sentence in Danger under the field, tied by `a
 
 ### Navigation
 
-The sidebar's links (`.nav-link`) are Pencil text that turns Ink on a Fill when pointed at; the
-page that is open reads Ink on Fill, 600 weight. Panel tabs are a row of text tabs with a 2 px
+The sidebar's links (`.nav-link`) are Pencil text, 500 weight, that turns Ink when pointed at; the
+page that is open reads Ink, 600 weight, over a 2 px Violet underline. On a desk the sidebar sits
+on Surface beside the Room-colored page. Panel tabs are a row of text tabs with a 2 px
 Violet underline on the selected one and a count pill.
 
 ### Transcript cards

@@ -40,9 +40,10 @@ describe("the web app manifest", () => {
       start_url: "/",
       scope: "/",
     });
-    // The light theme's --bg (index.css); index.html sets both themes for the browser's chrome.
-    expect(manifest.theme_color).toBe("#f7f7f5");
-    expect(manifest.background_color).toBe("#f7f7f5");
+    // The dark theme's --bg, the designed one (index.css); index.html sets both themes for the
+    // browser's chrome.
+    expect(manifest.theme_color).toBe("#0d0d0d");
+    expect(manifest.background_color).toBe("#0d0d0d");
   });
 
   it("names icons at 192 and 512 px and a maskable one, each present at its stated size", () => {
@@ -62,10 +63,10 @@ describe("the web app manifest", () => {
     expect(indexHtml).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
     expect(indexHtml).toContain('<meta name="apple-mobile-web-app-capable" content="yes" />');
     expect(indexHtml).toMatch(
-      /name="theme-color" content="#f7f7f5" media="\(prefers-color-scheme: light\)"/,
+      /name="theme-color" content="#fafafa" media="\(prefers-color-scheme: light\)"/,
     );
     expect(indexHtml).toMatch(
-      /name="theme-color" content="#141513" media="\(prefers-color-scheme: dark\)"/,
+      /name="theme-color" content="#0d0d0d" media="\(prefers-color-scheme: dark\)"/,
     );
     const touchIcon = /<link rel="apple-touch-icon" href="([^"]+)"/.exec(indexHtml)?.[1] ?? "";
     expect(pngSize(publicFile(touchIcon))).toEqual({ width: 180, height: 180 });
