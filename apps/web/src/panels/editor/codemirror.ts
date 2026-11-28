@@ -48,7 +48,7 @@ const theme = EditorView.theme({
   "&": { height: "100%", color: "var(--fg)", backgroundColor: "var(--surface)", fontSize: "13px" },
   "&.cm-focused": { outline: "2px solid var(--accent)", outlineOffset: "-2px" },
   ".cm-scroller": {
-    fontFamily: 'ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace',
+    fontFamily: "var(--mono)",
     lineHeight: "1.5",
   },
   ".cm-content": { caretColor: "var(--fg)" },
@@ -92,7 +92,7 @@ const theme = EditorView.theme({
     background: "var(--sunken)",
     padding: "6px 10px",
     color: "var(--muted)",
-    fontFamily: "system-ui, sans-serif",
+    fontFamily: "var(--sans)",
     fontSize: "12px",
   },
 });

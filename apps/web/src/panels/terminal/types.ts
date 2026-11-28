@@ -31,5 +31,6 @@ export type TerminalModule = {
 export const DEFAULT_SIZE: TerminalSize = { cols: 80, rows: 24 };
 
 /** Shared with the stylesheet-free sizing of the terminal's element (see TerminalPanel). */
-export const TERMINAL_FONT = 'ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace';
+export const TERMINAL_FONT =
+  '"JetBrains Mono Variable", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace';
 export const TERMINAL_FONT_SIZE = 13;

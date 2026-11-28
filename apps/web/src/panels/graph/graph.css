@@ -4,20 +4,20 @@
  * theme (validated for color-vision deficiencies on each surface).
  */
 .orch {
-  --series-read: #2a78d6;
-  --series-write: #eb6834;
-  --series-run: #1baf7a;
-  --series-task: #eda100;
-  --series-think: #e87ba4;
-  --series-other: var(--muted);
-}
-
-[data-theme="dark"] .orch {
   --series-read: #3987e5;
   --series-write: #d95926;
   --series-run: #199e70;
   --series-task: #c98500;
   --series-think: #d55181;
+  --series-other: var(--muted);
+}
+
+[data-theme="light"] .orch {
+  --series-read: #2a78d6;
+  --series-write: #eb6834;
+  --series-run: #1baf7a;
+  --series-task: #eda100;
+  --series-think: #e87ba4;
 }
 
 .graph-canvas {
