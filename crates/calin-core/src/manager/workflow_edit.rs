@@ -23,6 +23,8 @@ use crate::workflows::WORKFLOWS_DIR;
 const QUICK: &str = "quick";
 /// The largest workflow text taken, as the loader's limit for a file.
 const MAX_YAML_BYTES: usize = 1024 * 1024;
+/// How many events aliases may replay while a draft is read.
+const MAX_REPLAYED_EVENTS: usize = 10_000;
 /// How long the commit of a saved workflow, hooks included, may take.
 const COMMIT_LIMIT: Duration = Duration::from_secs(60);
 /// The keys of a workflow file, in the order they are written.
@@ -119,10 +121,27 @@ pub(crate) fn check(request: WorkflowCheckRequest) -> Result<WorkflowCheck> {
             within_limit(&yaml)?;
             // The loader's reader, which bounds what aliases expand to: a
             // small text must not grow into gigabytes here.
-            let draft = serde_saphyr::from_str::<Json>(&yaml)
-                .ok()
-                .filter(Json::is_object);
-            (yaml, draft)
+            let mut options = serde_saphyr::Options::default();
+            // A workflow needs no aliases to speak of.
+            options.alias_limits.max_total_replayed_events = MAX_REPLAYED_EVENTS;
+            match serde_saphyr::from_str_with_options::<Json>(&yaml, options) {
+                Ok(draft) => (yaml, Some(draft).filter(Json::is_object)),
+                // Not YAML, or aliases past the budget: the engine is not asked
+                // to read what this reader refused.
+                Err(err) => {
+                    let problem = WorkflowProblem {
+                        node_id: None,
+                        edge_index: None,
+                        line: None,
+                        message: format!("the YAML cannot be read: {err}"),
+                    };
+                    return Ok(WorkflowCheck {
+                        yaml,
+                        draft: None,
+                        problems: vec![problem],
+                    });
+                }
+            }
         }
         (None, None) => {
             return Err(Error::Invalid("send the YAML or the draft".to_owned()));
