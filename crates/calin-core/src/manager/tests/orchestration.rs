@@ -1782,3 +1782,46 @@ async fn a_restart_expires_the_question_of_a_session_it_cut_short() {
         .await;
     assert!(matches!(late, Err(Error::Conflict(_))));
 }
+
+#[tokio::test]
+async fn a_child_can_be_dispatched_on_another_runner_and_model() {
+    let mut tree = tree().await;
+    let on_model = tree.manager.agent_dispatch_on(
+        &tree.root.agent,
+        "Same runner",
+        "Do it.",
+        None,
+        None,
+        Some(" big ".into()),
+    );
+    let child = within(on_model).await.unwrap();
+    assert_eq!(child.session.runner, "puppet");
+    assert_eq!(child.session.model.as_deref(), Some("big"));
+    let played = play(&mut tree.starts).await;
+    assert_eq!(played.params.model.as_deref(), Some("big"));
+
+    // Another runner: the mock runs it, on its own default unless named.
+    let elsewhere = tree.manager.agent_dispatch_on(
+        &tree.root.agent,
+        "Other runner",
+        "Review it.",
+        None,
+        Some("mock".into()),
+        None,
+    );
+    let child = within(elsewhere).await.unwrap();
+    assert_eq!(
+        (child.session.runner.as_str(), child.session.model),
+        ("mock", None)
+    );
+    let unknown = tree.manager.agent_dispatch_on(
+        &tree.root.agent,
+        "Nowhere",
+        "Do it.",
+        None,
+        Some("acp".into()),
+        None,
+    );
+    let refused = within(unknown).await.unwrap_err().to_string();
+    assert!(refused.contains("unknown runner acp"), "{refused}");
+}

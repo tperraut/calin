@@ -242,8 +242,15 @@ Known gaps carried forward from M6:
       can name `runner` and `model` without `fresh`: another model restarts the lead on its
       conversation, another runner hands over to a new lead in the same worktrees.
 
+- [x] Combinations: `dispatch` takes an optional `runner` and `model` for the child; `calin home
+      init` scaffolds `cross-review` (Claude implements, Codex reviews, a check decides); the
+      mock answers a workflow's verdict request, so a dry run plays both roles
+      (`make e2e` runs the starter as written).
+
 Known gaps:
 
+- In `cross-review` each move to the other runner starts a new agent, so the implementer that
+  fixes after a review is not the one that implemented: it works from the handoff summary.
 - After a server restart a lead that was moved to another model starts again on the session's
   first model; the runner it was moved to is kept.
 - `codex login status` is read by its exit code; how it answers when signed out was not

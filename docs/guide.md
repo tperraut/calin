@@ -117,6 +117,7 @@ it twice is safe. It never commits. It writes:
 | `.calin/repos.yaml` | The repo list. With `--scan`, every git clone directly under the scanned folders, with the URL of its `origin` remote and commented-out guesses for `setup` and `checks`. Without `--scan`, a commented example. |
 | `.calin/workflows/implement-and-check.yaml` | Implement the task, run the changed repos' checks, give the agent the failing output up to three times, end in review. |
 | `.calin/workflows/implement-review-ship.yaml` | The same, then a review in a fresh context, your approval, and pull requests. |
+| `.calin/workflows/cross-review.yaml` | Claude Code implements, Codex reviews (`approve` or `changes`), the changed repos' checks decide; up to three rounds of fixes. |
 | `README.md` | What the repository is for. Only written when there is no README. |
 | `scripts/link-claude.sh` | Links `skills/`, `agents/`, `commands/` and `CLAUDE.md` into `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`. |
 | `skills/`, `agents/`, `commands/` | Empty folders with a `.gitkeep`, when they do not exist. |
@@ -329,8 +330,10 @@ Agents talk to Calin through a tool endpoint it serves on loopback, scoped to th
 
 - **Child sessions** (`dispatch`): an agent starts a child session with a title, a brief and a
   subset of its `write` repos (all of them by default). The child gets its own worktrees, on new
-  branches starting at the parent's current commits, and runs with the parent's runner and
-  permission mode. At most four children of one session run at a time, and a child cannot
+  branches starting at the parent's current commits, and runs with the parent's permission
+  mode and, unless the agent names others, the parent's runner and model: `dispatch` takes an
+  optional `runner` and `model`, so a Claude lead can have Codex review its work, or the
+  reverse. At most four children of one session run at a time, and a child cannot
   dispatch.
 - **Reports** (`report`): when a child reaches review or fails, its report (or its last text) and
   its branch names go back to the agent that dispatched it.

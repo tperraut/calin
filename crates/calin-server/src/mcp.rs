@@ -249,6 +249,17 @@ fn tools() -> Value {
                             subset of the repositories attached to your session in write \
                             mode. All of those when omitted.",
                     },
+                    "runner": {
+                        "type": "string",
+                        "description": "The agent CLI the child runs on, for example `claude` \
+                            or `codex`, to have another agent do or review the work. Yours \
+                            when omitted.",
+                    },
+                    "model": {
+                        "type": "string",
+                        "description": "The model the child runs on. Yours when omitted and \
+                            the runner is yours, else that runner's default.",
+                    },
                 },
                 "required": ["title", "brief"],
                 "additionalProperties": false,
@@ -481,6 +492,14 @@ fn list_argument(arguments: &Value, key: &str) -> Result<Option<Vec<String>>, St
     }
 }
 
+/// An optional text argument; anything but a string is as good as absent.
+fn optional_text(arguments: &Value, key: &str) -> Option<String> {
+    arguments
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
 fn status_name(status: calin_proto::SessionStatus) -> String {
     format!("{status:?}").to_lowercase()
 }
@@ -489,10 +508,18 @@ async fn dispatch(state: &AppState, agent: &AgentRef, arguments: &Value) -> Resu
     let title = text_argument(arguments, DISPATCH, "title")?;
     let brief = text_argument(arguments, DISPATCH, "brief")?;
     let repos = list_argument(arguments, "repos")?;
-    let dispatched = state.manager.agent_dispatch(agent, title, brief, repos);
+    let runner = optional_text(arguments, "runner");
+    let model = optional_text(arguments, "model");
+    let dispatched = state
+        .manager
+        .agent_dispatch_on(agent, title, brief, repos, runner, model);
     let dispatched = dispatched.await.map_err(failure)?;
+    let on = match &dispatched.session.model {
+        Some(model) => format!("{} · {model}", dispatched.session.runner),
+        None => dispatched.session.runner.clone(),
+    };
     let mut text = format!(
-        "Dispatched child session \"{}\" (id {}).\n",
+        "Dispatched child session \"{}\" (id {}) on {on}.\n",
         dispatched.session.title, dispatched.session.id
     );
     if dispatched.repos.is_empty() {

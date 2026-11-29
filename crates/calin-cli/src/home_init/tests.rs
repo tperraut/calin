@@ -10,16 +10,18 @@ use tempfile::TempDir;
 use super::repos_yaml::{Guess, guess, scalar, without_secret};
 use super::*;
 
-const WORKFLOWS: [&str; 2] = [
+const WORKFLOWS: [&str; 3] = [
     ".calin/workflows/implement-and-check.yaml",
     ".calin/workflows/implement-review-ship.yaml",
+    ".calin/workflows/cross-review.yaml",
 ];
 
 /// Everything a fresh scaffold writes, in order.
-const ALL: [&str; 8] = [
+const ALL: [&str; 9] = [
     REPOS_FILE,
     WORKFLOWS[0],
     WORKFLOWS[1],
+    WORKFLOWS[2],
     LINK_SCRIPT,
     "README.md",
     "skills/.gitkeep",
@@ -245,6 +247,7 @@ fn an_existing_repo_keeps_its_history_and_its_files_byte_for_byte() {
         [
             REPOS_FILE,
             WORKFLOWS[1],
+            WORKFLOWS[2],
             LINK_SCRIPT,
             "agents/.gitkeep",
             "commands/.gitkeep"
@@ -282,6 +285,7 @@ fn a_second_run_keeps_everything() {
             REPOS_FILE,
             WORKFLOWS[0],
             WORKFLOWS[1],
+            WORKFLOWS[2],
             LINK_SCRIPT,
             "skills/",
             "agents/",

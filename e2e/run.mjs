@@ -1,6 +1,7 @@
 // Usage: node run.mjs <path to calin binary> [screenshot dir]
 // Exit codes: 0 every check passed, 1 a check failed or the run broke, 2 no browser available.
 
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, start } from "./harness.mjs";
 
@@ -323,6 +324,11 @@ try {
         "  - { from: ship.done, to: ok }",
         "",
       ].join("\n"),
+      // The starter `calin home init` writes, as it is.
+      ".calin/workflows/cross-review.yaml": readFileSync(
+        new URL("../crates/calin-cli/src/home_init/files/cross-review.yaml", import.meta.url),
+        "utf8",
+      ),
       "README.md": "# home\n",
     },
     { under: "code" },
@@ -468,6 +474,37 @@ try {
   const flowDetail = (await api("GET", `/sessions/${flowId}`)).body;
   check("the ship step opened a pull request", flowDetail.pull_requests.length === 1);
   await m4.shot("workflow-done");
+
+  // ---- Cross-review: one runner implements, the other reviews, a check decides. In dry run
+  // both runners are the mock, which also plays the reviewer and approves.
+  const cross = await api("POST", "/sessions", {
+    prompt: "Add a changelog entry",
+    workflow: "cross-review",
+    permission_mode: "autonomous",
+    repos: [{ repo_id: catalog.find((r) => r.name === "delta-web").id }],
+  });
+  const crossId = cross.body.session.id;
+  await page.goto(`${base}/s/${crossId}`);
+  await m4.bodyHas("Handed over to codex", 30000);
+  let crossRun = (await api("GET", `/sessions/${crossId}/workflow`)).body;
+  for (let tries = 0; crossRun.status === "running" && tries < 60; tries += 1) {
+    await page.waitForTimeout(500);
+    crossRun = (await api("GET", `/sessions/${crossId}/workflow`)).body;
+  }
+  const reviewNode = crossRun.nodes.find((n) => n.id === "review");
+  check(
+    "cross-review: implemented, handed to the other runner, approved, checked, done",
+    crossRun.status === "success" && reviewNode?.last_port === "approve" &&
+      crossRun.nodes.find((n) => n.id === "checks")?.state === "finished",
+    JSON.stringify(crossRun.nodes.map((n) => [n.id, n.state, n.last_port])),
+  );
+  const crossAgents = (await api("GET", `/sessions/${crossId}`)).body.agents.filter((a) => a.role === "lead");
+  check(
+    "the reviewer is a new lead in the same session, the implementer is done",
+    crossAgents.length === 2 && crossAgents[0].status === "done",
+    JSON.stringify(crossAgents.map((a) => [a.runner, a.model, a.status])),
+  );
+  await m4.shot("cross-review");
   check("the M4 console is clean", m4.errors.length === 0, JSON.stringify(m4.errors).slice(0, 300));
 
   // ---- M6: usage, starting from an issue, automations.
@@ -569,6 +606,8 @@ try {
     { timeout: 15000 },
   );
   check("the session list nests the children under the lead", (await page.locator("a[href^='/s/']").allInnerTexts()).some((t) => /part A/.test(t)));
+  const partB = (await api("GET", "/sessions")).body.find((one) => / part B$/.test(one.title));
+  check("a child dispatched on a model of its own runs on it", partB?.model === "mock-2", JSON.stringify(partB && [partB.runner, partB.model]));
   await page.waitForTimeout(800);
   await orch.shot("graph");
   await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Timeline" }).click();

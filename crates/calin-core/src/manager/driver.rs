@@ -645,9 +645,15 @@ impl Driver {
                 title,
                 brief,
                 repos,
+                runner,
+                model,
                 reply,
             } => {
-                let with = ChildWith::default();
+                let with = ChildWith {
+                    runner,
+                    model,
+                    cause: None,
+                };
                 let result = self.dispatch(agent_id, title, brief, repos, with).await;
                 self.answer_with(reply, result)
             }
@@ -2333,7 +2339,11 @@ impl Driver {
                 permission_mode: self.permission_mode,
                 // A child session never runs a workflow of its own.
                 workflow: None,
-                model: with.model.or_else(|| self.setup.model.clone()),
+                // The session's model means nothing to another runner.
+                model: with.model.or_else(|| {
+                    let same = with.runner.as_deref().is_none_or(|r| r == self.runner_id);
+                    same.then(|| self.setup.model.clone()).flatten()
+                }),
                 repos,
                 dispatch: Some(link.clone()),
                 // A child's work is its parent's: the parent's pull request closes the issue.

@@ -54,10 +54,11 @@ async fn an_agent_dispatches_a_child_and_gets_its_report() {
     std::fs::write(Path::new(&detail.repos[0].path).join("scratch.txt"), "wip").unwrap();
 
     let (text, child) = dispatch(&mut lead, "Write the docs").await;
-    assert!(text.starts_with(&format!(
-        "Dispatched child session \"Write the docs\" (id {}).\n",
+    let head = format!(
+        "Dispatched child session \"Write the docs\" (id {}) on ",
         child.session_id
-    )));
+    );
+    assert!(text.starts_with(&head), "{text}");
     assert!(
         text.contains("starts at your current commit in: api (commit "),
         "{text}"

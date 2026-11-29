@@ -185,6 +185,7 @@ fn write_scaffold(repos_text: &str, report: &mut Report) -> Result<()> {
             ".calin/workflows/implement-review-ship.yaml",
             IMPLEMENT_REVIEW_SHIP,
         ),
+        File::new(".calin/workflows/cross-review.yaml", CROSS_REVIEW),
         File {
             executable: true,
             ..File::new(LINK_SCRIPT, LINK_CLAUDE)
@@ -420,6 +421,7 @@ fn shell_quote(text: &str) -> String {
 
 const IMPLEMENT_AND_CHECK: &str = include_str!("files/implement-and-check.yaml");
 const IMPLEMENT_REVIEW_SHIP: &str = include_str!("files/implement-review-ship.yaml");
+const CROSS_REVIEW: &str = include_str!("files/cross-review.yaml");
 const LINK_CLAUDE: &str = include_str!("files/link-claude.sh");
 const README: &str = include_str!("files/README.md");
 

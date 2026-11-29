@@ -263,6 +263,10 @@ impl MockAgent {
         self.run_tests().await?;
         self.make_the_change(&quote).await?;
         self.summarize(&quote).await?;
+        // Asked for a verdict, as a workflow's reviewer is: it approves.
+        if let Some(word) = verdict_asked(user_text) {
+            self.streamed(Prose::Text, &["VERDICT: ", word]).await?;
+        }
         self.report_usage().await
     }
 
@@ -776,8 +780,23 @@ fn quote(text: &str) -> String {
     quote
 }
 
+/// The first verdict a workflow's prompt offers ("… where <word> is one of
+/// `approve`, `changes`."), when the prompt asks for one.
+fn verdict_asked(text: &str) -> Option<&str> {
+    let (_, offered) = text.rsplit_once("is one of `")?;
+    offered.split('`').next().filter(|word| !word.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_prompt_that_asks_for_a_verdict_gets_the_first_one_offered() {
+        let asked = "Review it.\n\nEnd your answer with your verdict alone on its own line, \
+                     written exactly as `VERDICT: <word>` where <word> is one of `approve`, `changes`.";
+        assert_eq!(super::verdict_asked(asked), Some("approve"));
+        assert_eq!(super::verdict_asked("Review it."), None);
+    }
+
     use std::collections::{HashMap, HashSet};
 
     use super::*;

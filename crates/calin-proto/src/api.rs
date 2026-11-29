@@ -161,7 +161,9 @@
 //!   agent's next input. 404 for an unknown question, 409 once it is answered.
 //!   A question still open when the session is stopped is closed as `expired`.
 //! - **The tool endpoint** therefore also offers `dispatch` (`title`, `brief`,
-//!   optional `repos`), `send_message` (`to`: `parent`, `user` or a child
+//!   optional `repos`, optional `runner` and `model`: the child's, else the
+//!   parent's runner, and the parent's model only on the parent's runner; an
+//!   unknown runner is a tool error), `send_message` (`to`: `parent`, `user` or a child
 //!   session id; `text`), `report` (`summary`) and `ask_user` (`question`,
 //!   optional `options`).
 //! - **Graph and timeline** cover the whole tree of the session asked for.

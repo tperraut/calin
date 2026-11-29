@@ -320,7 +320,8 @@ async fn orchestrate_dispatches_two_children_tells_the_user_and_sums_up_their_re
         ]
     );
     let a = json!({ "title": "Ship the health check: part A", "brief": BRIEF_A });
-    let b = json!({ "title": "Ship the health check: part B", "brief": BRIEF_B });
+    let b =
+        json!({ "title": "Ship the health check: part B", "brief": BRIEF_B, "model": "mock-2" });
     let note = json!({ "to": "user", "text": UNDER_WAY });
     assert_eq!(inputs(&items), [a.clone(), b.clone(), note.clone()]);
     assert_eq!(

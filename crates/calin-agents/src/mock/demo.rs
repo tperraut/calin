@@ -294,7 +294,11 @@ impl MockAgent {
                 "Part {part} of \"{subject}\": add a line to the notes file, then report \
                  back.\n\n{directive}"
             );
-            let arguments = json!({ "title": title, "brief": brief });
+            // Part B runs on the runner's other model: a child on a model of its own.
+            let arguments = match part {
+                "B" => json!({ "title": title, "brief": brief, "model": "mock-2" }),
+                _ => json!({ "title": title, "brief": brief }),
+            };
             let shown = format!("Dispatch {title}");
             if self
                 .calin_tool("dispatch", shown, arguments)

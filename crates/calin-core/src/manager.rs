@@ -320,6 +320,9 @@ enum Command {
         brief: String,
         /// Names of the repos to give the child; every `write` repo when `None`.
         repos: Option<Vec<String>>,
+        /// The child's runner and model; the session's when absent.
+        runner: Option<String>,
+        model: Option<String>,
         reply: Reply<Dispatched>,
     },
     /// Send a note for the agent.
@@ -697,6 +700,9 @@ impl SessionManager {
         let key = named.unwrap_or_else(|| runner.id().to_owned());
         let model =
             filled(request.model.take()).or_else(|| settings.default_models.get(&key).cloned());
+        if let Some(model) = &model {
+            check_model(model)?;
+        }
         Ok((runner, model))
     }
 
@@ -839,6 +845,21 @@ impl SessionManager {
         brief: &str,
         repos: Option<Vec<String>>,
     ) -> Result<Dispatched> {
+        self.agent_dispatch_on(agent, title, brief, repos, None, None)
+            .await
+    }
+
+    /// [`Self::agent_dispatch`] on the runner and model named, where the
+    /// session's would otherwise run.
+    pub async fn agent_dispatch_on(
+        &self,
+        agent: &AgentRef,
+        title: &str,
+        brief: &str,
+        repos: Option<Vec<String>>,
+        runner: Option<String>,
+        model: Option<String>,
+    ) -> Result<Dispatched> {
         let (title, brief) = (title.trim().to_owned(), brief.trim().to_owned());
         if title.is_empty() || title.contains(['\n', '\r']) {
             return Err(Error::Invalid(
@@ -848,12 +869,18 @@ impl SessionManager {
         if brief.is_empty() {
             return Err(Error::Invalid("the brief must not be blank".to_owned()));
         }
+        let model = filled(model);
+        if let Some(model) = &model {
+            check_model(model)?;
+        }
         let agent_id = agent.agent_id.clone();
         self.command(&agent.session_id, |reply| Command::Dispatch {
             agent_id,
             title,
             brief,
             repos,
+            runner: filled(runner),
+            model,
             reply,
         })
         .await
@@ -1517,3 +1544,45 @@ fn unanswered(question_id: String) -> EventBody {
 
 #[cfg(test)]
 mod tests;
+
+/// A model name reaches a CLI's command line: letters, digits and `.-_:/[]`
+/// only, and never a leading `-` that could read as an option.
+pub(crate) fn check_model(model: &str) -> Result<()> {
+    let allowed = |c: char| c.is_ascii_alphanumeric() || ".-_:/[]".contains(c);
+    if model.is_empty()
+        || model.len() > 128
+        || model.starts_with('-')
+        || !model.chars().all(allowed)
+    {
+        return Err(Error::Invalid(format!("{model:?} is not a model name")));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod model_name_tests {
+    use super::check_model;
+
+    #[test]
+    fn model_names_cannot_read_as_options() {
+        for good in [
+            "opus",
+            "gpt-6.2-sol",
+            "claude-opus-4-6[1m]",
+            "us.anthropic.x:0",
+        ] {
+            assert!(check_model(good).is_ok(), "{good}");
+        }
+        let long = "m".repeat(129);
+        for bad in [
+            "--dangerously-skip-permissions",
+            "-x",
+            "a b",
+            "a;b",
+            "",
+            long.as_str(),
+        ] {
+            assert!(check_model(bad).is_err(), "{bad}");
+        }
+    }
+}

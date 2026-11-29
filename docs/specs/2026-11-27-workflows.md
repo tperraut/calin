@@ -104,6 +104,8 @@ is a failure port too. All outputs are strings. `timeout_seconds` is 1 to 86,400
       worktrees. Its first turn is a handoff summary (the task, the previous lead's runner and
       model and its last message, and that the work so far is in the worktrees on the session
       branch) followed by the step's prompt. `model` absent means that runner's default.
+    - A step that names a runner before any lead has run simply starts the lead there, with
+      no summary and no line in the transcript.
     - The transcript says each move in a line of its own: "Handed over to `<runner>` ·
       `<model>`: workflow step `<node>`."
     - A runner the server does not have fails the node, with the reason. In dry run every runner

@@ -22,6 +22,11 @@ impl Driver {
     /// The same runner with another model keeps the conversation; another
     /// runner starts a new lead in the same worktrees, handed a summary.
     pub(super) async fn hand_over(&mut self, wanted: Move<'_>, text: String) -> Result<String> {
+        if let Some(model) = wanted.model
+            && let Err(Error::Invalid(reason)) = crate::manager::check_model(model)
+        {
+            return Err(Error::Conflict(reason));
+        }
         let named = wanted.runner.unwrap_or(self.lead_runner_name()).to_owned();
         if named != self.lead_runner_name() {
             let Some(runner) = self.inner.registry.resolve(Some(&named)) else {
@@ -58,9 +63,10 @@ impl Driver {
                 .map(|m| format!(" · {m}"))
                 .unwrap_or_default()
         );
+        let first = self.lead.is_none();
         self.stop_agent().await?;
         self.drop_agent();
-        if self.lead.is_some() {
+        if !first {
             self.set_agent_status(AgentStatus::Done).await?;
         }
         self.lead = None;
@@ -69,6 +75,10 @@ impl Driver {
         self.runner = Some(runner);
         self.lead_runner = Some(named.clone());
         self.setup.model = wanted.model.map(str::to_owned);
+        // Nothing ran yet: the session simply starts there.
+        if first {
+            return Ok(text);
+        }
         self.say(handed_over(&named, wanted.model, wanted.why))
             .await?;
         Ok(handoff(
