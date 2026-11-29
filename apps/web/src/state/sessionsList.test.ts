@@ -2,6 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import type { Session } from "../gen/Session";
 import { makeSession as session } from "../test/fakes";
 import {
+  listedOrder,
+  steppedSession,
   childrenShownByDefault,
   countSessions,
   firstNeedingYou,
@@ -161,5 +163,25 @@ describe("a session that names itself as its parent", () => {
   it("stays at the top level instead of vanishing", () => {
     const self = session("loop", 100, { parent_session_id: "loop" });
     expect(nestSessions([self]).map((node) => node.session.id)).toEqual(["loop"]);
+  });
+});
+
+describe("stepping through the sessions", () => {
+  it("follows the list's order, wraps, and can keep to those that need the reader", () => {
+    const list = [
+      session("a", 3000, { status: "running" }),
+      session("b", 2000, { status: "waiting" }),
+      session("c", 1000, { status: "done" }),
+    ];
+    const order = listedOrder(list);
+    expect(order.map((one) => one.id)).toEqual(["b", "a", "c"]);
+    expect(steppedSession(order, "b", 1)?.id).toBe("a");
+    expect(steppedSession(order, "c", 1)?.id).toBe("b");
+    expect(steppedSession(order, "b", -1)?.id).toBe("c");
+    expect(steppedSession(order, undefined, 1)?.id).toBe("b");
+    expect(steppedSession(order, undefined, -1)?.id).toBe("c");
+    const waiting = (one: Session) => one.status === "waiting";
+    expect(steppedSession(order, "a", 1, waiting)?.id).toBe("b");
+    expect(steppedSession(order, "b", 1, waiting)).toBeUndefined();
   });
 });

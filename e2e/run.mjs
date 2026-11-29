@@ -747,6 +747,34 @@ try {
   check("a deleted worktree can be recreated", (await api("GET", "/worktrees")).body.length === listedTrees.length);
   check("the worktrees console is clean", wt.errors.length === 0, JSON.stringify(wt.errors).slice(0, 300));
 
+  // ---- Shortcuts: the command palette, a panel key, and a key rebound in Settings.
+  const keys = await open(DESKTOP, "shortcuts");
+  current = keys;
+  page = keys.page;
+  await page.goto(`${base}/s/${target.session_id}`);
+  await page.waitForSelector(TRANSCRIPT);
+  await page.locator("body").click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.keyboard.press("Alt+2");
+  await page.waitForURL(/\/changes/, { timeout: 5000 }).catch(() => {});
+  check("Alt+2 shows the Changes panel", /\/changes/.test(page.url()), page.url());
+  await page.keyboard.press("Control+K");
+  await page.waitForSelector('[data-part="palette"]');
+  await keys.shot("palette");
+  await page.keyboard.type("usage");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/usage$/, { timeout: 5000 }).catch(() => {});
+  check("the palette opens a page by its name", /\/usage$/.test(page.url()), page.url());
+  await page.goto(`${base}/settings`);
+  await page.getByRole("button", { name: "Change the key of New session" }).click();
+  await page.keyboard.press("Alt+J");
+  await keys.bodyHas("Alt+J");
+  await keys.shot("settings");
+  await page.locator("h1").click();
+  await page.keyboard.press("Alt+J");
+  await page.waitForURL(`${base}/`, { timeout: 5000 }).catch(() => {});
+  check("a rebound key runs its command", new URL(page.url()).pathname === "/", page.url());
+  check("the shortcuts console is clean", keys.errors.length === 0, JSON.stringify(keys.errors).slice(0, 300));
+
   failed = env.results.some((result) => !result.ok);
 } catch (error) {
   console.log(`FAIL  the run broke: ${error.message.split("\n")[0]}`);

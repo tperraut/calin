@@ -247,8 +247,9 @@ never mono.
 - From 1024 px (`lg`): a sidebar on Surface (brand, the primary New session button, the pages
   with their icons, the summary of what needs you, the sessions, a status footer), resizable by its
   edge from 264 to 420 px (288 by default) and foldable to a 56 px rail of icons with its button or
-  Ctrl+B (Cmd+B on a Mac; not inside the terminal, whose shell reads Ctrl+B); both are kept in this
-  browser. A session shows its transcript and one side panel side by side, the pane resizable.
+  Ctrl+B (Cmd+B on a Mac; not inside the terminal, whose shell reads Ctrl+B; rebindable in
+  Settings → Keyboard); both are kept in this browser. Ctrl+K opens the command palette, a sheet
+  over the page with one field and a list. A session shows its transcript and one side panel side by side, the pane resizable.
   Forms and settings sit in a centered column of at most 672 px.
 - On a phone the pages are a bar of icons and words at the bottom of every screen but a session's
   (which keeps its bottom for the message box), in a thumb's reach.

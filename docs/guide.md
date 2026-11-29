@@ -296,6 +296,16 @@ The session stays readable: its transcript, and its changes as committed on the 
 header says the worktree was deleted, with **Recreate worktree**; sending it a message recreates
 the worktree too. Files and Terminal need the worktree back first.
 
+### Keyboard shortcuts
+
+Ctrl+K (⌘K on a Mac) opens the command palette: type part of a command or of a session's title and
+press Enter. Other keys: Alt+N a new session, Ctrl+B fold the sidebar, Alt+↓ and Alt+↑ the next and
+previous session (with Shift: the next one that needs you), Alt+1 to Alt+5 the session's panels,
+Alt+M the message box, Ctrl+Enter send, Alt+Shift+S stop, Alt+A and Alt+D allow or deny the
+pending request. Every control with a key shows it in its tooltip. Settings → Keyboard lists them
+all and lets you change any of them in this browser. Keys never fire while you type unless they
+have Ctrl, Alt or ⌘, and the terminal keeps the keys its shell reads.
+
 ### Interrupt, stop, continue
 
 - **Interrupt** ends the current turn; the session goes to review and you can send a new message.

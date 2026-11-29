@@ -1,3 +1,4 @@
+import { KeyboardSettings } from "../components/KeyboardSettings";
 import {
   createMemo,
   createSignal,
@@ -778,6 +779,7 @@ export default function SettingsPage() {
             Manage worktrees
           </a>
         </section>
+        <KeyboardSettings />
         <InstallHint />
         <NotificationSettings />
         {/* Local mode has nobody to sign in, and these routes answer 409 there (api.rs). */}

@@ -13,6 +13,8 @@ import {
 } from "solid-js";
 import { MessageBox } from "../components/MessageBox";
 import type { Uploads } from "../lib/attachments";
+import { commandSpec, type CommandId } from "../lib/shortcuts";
+import { onCommand, titleWithKey } from "../state/shortcuts";
 import { attachmentUrl } from "../api/http";
 import type { SentFiles } from "../components/Attachments";
 import { PanelTabs, tabId, tabPanelId, type Tab } from "../components/PanelTabs";
@@ -137,9 +139,18 @@ const shipFailureNote = (failed: number): string =>
 
 /** The side panels' tabs; the Changes tab counts the changed files once there are any. */
 const sideTabsOf = (changed: number): Tab<SidePanelId>[] =>
-  sidePanels.map(({ id, label }) =>
-    id === "changes" && changed > 0 ? { id, label, badge: String(changed) } : { id, label },
-  );
+  sidePanels.map(({ id, label }) => {
+    const title = panelTitle(id, label);
+    return id === "changes" && changed > 0
+      ? { id, label, title, badge: String(changed) }
+      : { id, label, title };
+  });
+
+/** A panel tab's tooltip names the key that shows it, when one does. */
+function panelTitle(id: PanelId, label: string): string | undefined {
+  const command = commandSpec(`panel-${id}` as CommandId);
+  return command ? titleWithKey(`Show ${label}`, command.id) : undefined;
+}
 
 /** A workflow loop's limit, when the run is known and has that node. */
 const loopLimitIn = (run: WorkflowRun | undefined, nodeId: string): number | null =>
@@ -184,6 +195,19 @@ export function SessionScreen(props: {
   // `id` is fixed for the life of this component (see SessionPage), so one read is enough.
   const store = app.openSession(props.id);
   onSettled(() => store.start());
+  onSettled(() => {
+    const panels: [CommandId, PanelId][] = [
+      ["panel-transcript", "transcript"],
+      ["panel-changes", "changes"],
+      ["panel-files", "files"],
+      ["panel-terminal", "terminal"],
+      ["panel-graph", "graph"],
+    ];
+    const undo = panels.map(([id, panel]) => onCommand(id, () => props.onPanel(panel)));
+    return () => {
+      for (const one of undo) one();
+    };
+  });
   const sentFiles: SentFiles = {
     url: (attachmentId) => attachmentUrl(props.id, attachmentId),
     deleted: (attachmentId) => store.view().deletedAttachments.includes(attachmentId),
@@ -289,7 +313,7 @@ export function SessionScreen(props: {
   );
   const sideTabs = createMemo((): Tab<SidePanelId>[] => sideTabsOf(changedCount()));
   const allTabs = createMemo((): Tab<PanelId>[] => [
-    { id: "transcript", label: "Transcript" },
+    { id: "transcript", label: "Transcript", title: panelTitle("transcript", "Transcript") },
     ...sideTabs(),
   ]);
 

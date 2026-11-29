@@ -20,9 +20,7 @@ import { AppContext } from "../state/app";
 import { closestToFull } from "../state/limits";
 import {
   clampSidebarWidth,
-  isFoldShortcut,
   nextThemeChoice,
-  onMac,
   SIDEBAR_DEFAULT,
   SIDEBAR_MAX,
   SIDEBAR_MIN,
@@ -32,6 +30,7 @@ import { Icon, type IconName } from "./Icon";
 import { ResizeEdge } from "./ResizeEdge";
 import { SessionList } from "./SessionList";
 import { AccountControls } from "./SignIn";
+import { onCommand, titleWithKey } from "../state/shortcuts";
 
 type Page = { href: string; label: string; icon: IconName; here: (path: string) => boolean };
 
@@ -56,8 +55,6 @@ const sessionsPage: Page = {
 
 /** `aria-current` of a link to the page on screen. */
 const currentIf = (here: boolean): "page" | undefined => (here ? "page" : undefined);
-
-const shortcut = (): string => (onMac() ? "⌘B" : "Ctrl+B");
 
 /** The sessions, or why there are none yet. */
 function SessionsPanel() {
@@ -196,7 +193,8 @@ function PageLink(props: { page: Page; path: string; folded: boolean }) {
 }
 
 function FoldButton(props: { folded: boolean; controls: string; onToggle: () => void }) {
-  const words = () => `${props.folded ? "Unfold the sidebar" : "Fold the sidebar"} (${shortcut()})`;
+  const words = () =>
+    `${titleWithKey(props.folded ? "Unfold the sidebar" : "Fold the sidebar", "fold-sidebar")}`;
   return (
     <button
       type="button"
@@ -256,15 +254,12 @@ export function Sidebar() {
   }
   const toggle = (): void => remember({ folded: !current.folded }, true);
 
-  onSettled(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (!wide() || !isFoldShortcut(event, onMac())) return;
-      event.preventDefault();
-      toggle();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  });
+  // The rail is a desk's: on a phone the sidebar is not there to fold.
+  onSettled(() =>
+    onCommand("fold-sidebar", () => {
+      if (wide()) toggle();
+    }),
+  );
 
   const railed = (): boolean => wide() && folded();
   const needYou = () => summaryParts(app.sessions(), []).find((part) => part.key === "need");

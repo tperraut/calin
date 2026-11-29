@@ -1,4 +1,5 @@
-import { createEffect, createSignal, createUniqueId, Show, type Setter } from "solid-js";
+import { createEffect, createSignal, createUniqueId, onSettled, Show, type Setter } from "solid-js";
+import { onCommand, titleWithKey } from "../state/shortcuts";
 import { AttachmentTray, NO_UPLOADS, type Uploads } from "../lib/attachments";
 import { createRequest } from "../lib/request";
 import { onFormSubmit, onSubmitChord } from "../lib/submit";
@@ -75,6 +76,7 @@ export function MessageBox(props: MessageBoxProps) {
   const errorId = createUniqueId();
   let field: HTMLTextAreaElement | undefined;
   followPrefill(props, setDraft, () => field);
+  onSettled(() => onCommand("focus-message", () => field?.focus()));
   const tray = new AttachmentTray(props.uploads ?? NO_UPLOADS);
   const drop = dropTarget(tray, () => props.enabled && props.uploads !== undefined);
 
@@ -114,6 +116,7 @@ export function MessageBox(props: MessageBoxProps) {
           class="field min-h-11 flex-1 resize-none px-3 py-2"
           rows={draftRows(draft())}
           placeholder={placeholder(props)}
+          title={titleWithKey("Message to the agent", "focus-message")}
           value={draft()}
           disabled={!props.enabled}
           aria-describedby={sending.error() === undefined ? undefined : errorId}
@@ -123,8 +126,7 @@ export function MessageBox(props: MessageBoxProps) {
         <button
           type="submit"
           class="btn btn-primary"
-          title={`${verb(props)} (Ctrl+Enter)`}
-          aria-keyshortcuts="Control+Enter Meta+Enter"
+          title={titleWithKey(verb(props), "send")}
           disabled={!props.enabled || sending.busy() || tray.uploading()}
         >
           {sending.busy() ? "Sending…" : verb(props)}

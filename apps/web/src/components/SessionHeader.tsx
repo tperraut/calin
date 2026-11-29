@@ -4,6 +4,7 @@ import {
   createSignal,
   createUniqueId,
   For,
+  onSettled,
   Show,
   useContext,
 } from "solid-js";
@@ -14,6 +15,7 @@ import { createRequest, type Request } from "../lib/request";
 import { canAttach, canInterrupt, canStop, permissionModeLook } from "../lib/status";
 import { sessionPath } from "../panels/registry";
 import { AppContext } from "../state/app";
+import { onCommand, titleWithKey } from "../state/shortcuts";
 import { repoStrip } from "../state/sessionRepos";
 import type { SessionStore } from "../state/sessionStore";
 import type { SessionTree } from "../state/sessionTree";
@@ -91,6 +93,11 @@ export function SessionHeader(props: {
   const [attaching, setAttaching] = createSignal(false);
   const stop = createRequest(() => props.store.stop());
   const interrupt = createRequest(() => props.store.interrupt());
+  onSettled(() =>
+    onCommand("stop-agent", () => {
+      if (canStop(props.store.status())) void stop.run();
+    }),
+  );
 
   const title = (): string => props.store.session()?.title ?? "Session";
   const pendingCount = (): number =>
@@ -135,7 +142,7 @@ export function SessionHeader(props: {
             offered={canStop(props.store.status())}
             label="Stop"
             busyLabel="Stopping…"
-            title="End the agent and cancel the session"
+            title={titleWithKey("End the agent and cancel the session", "stop-agent")}
             class="btn px-2.5 text-tone-danger hover:not-disabled:border-tone-danger"
           />
         </div>

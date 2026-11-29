@@ -14,6 +14,8 @@ import { SessionEndedBar, SignInScreen } from "./components/SignIn";
 import { errorMessage } from "./lib/errors";
 import { Router } from "./router";
 import { AppContext, type AppState } from "./state/app";
+import { CommandPalette } from "./components/CommandPalette";
+import { GlobalCommands } from "./components/GlobalCommands";
 
 function Unreachable() {
   const app = useContext(AppContext);
@@ -155,6 +157,10 @@ function Shell(props: ParentProps) {
           </div>
           <Show when={!pageHidden()}>
             <PhoneBar />
+          </Show>
+          <Show when={authorized()}>
+            <GlobalCommands />
+            <CommandPalette />
           </Show>
         </Show>
       </Show>

@@ -273,6 +273,9 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       and pull requests; delete with a confirmation (a second one for unsaved work), optionally
       with the sessions' attachments; recreate from the session or by sending it a message
       (`make e2e` covers it). Never deletes a branch; no automatic reclaiming.
+- [x] Configurable shortcuts: one registry of commands behind every key handler, a command
+      palette (Ctrl+K), Settings → Keyboard to rebind with a conflict warning, keys in tooltips
+      (`make e2e` covers the palette, a panel key and a rebinding)
 
 ## Where the design spec and the code differ
 

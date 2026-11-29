@@ -52,6 +52,7 @@ import {
   WorkflowField,
 } from "./SessionOptions";
 import { ErrorNote } from "./ErrorNote";
+import { keyOf, titleWithKey } from "../state/shortcuts";
 import { AttachButton, dropTarget, PickedChips } from "./Attachments";
 
 // Only someone who opens the Issues disclosure needs the list, so it is fetched then.
@@ -619,15 +620,16 @@ export function Composer(props: ComposerProps) {
             type="submit"
             class="btn btn-primary shrink-0 gap-2 self-end"
             disabled={state.blocked()}
-            title="Start (Ctrl+Enter, ⌘+Enter on a Mac)"
-            aria-keyshortcuts="Control+Enter Meta+Enter"
+            title={titleWithKey("Start", "send")}
             aria-describedby={state.refusing() ? noticeId : undefined}
           >
             {state.starting.busy() ? "Starting…" : "Start"}
             {/* A keyboard shortcut means nothing on a touch screen. */}
-            <kbd aria-hidden="true" class="font-sans text-xs font-normal pointer-coarse:hidden">
-              Ctrl ↵
-            </kbd>
+            <Show when={keyOf("send") !== ""}>
+              <kbd aria-hidden="true" class="font-sans text-xs font-normal pointer-coarse:hidden">
+                {keyOf("send")}
+              </kbd>
+            </Show>
           </button>
         </div>
         <ErrorNote message={state.starting.error()} id={errorId} />

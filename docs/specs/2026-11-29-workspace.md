@@ -120,3 +120,43 @@ strip marks the repo "worktree deleted" with **Recreate worktree** while the bra
 at the same path (the setup command is not run again) and appends `worktree_restored`. Sending a
 message to a session recreates its missing worktrees first, the same way. The Files and Terminal
 panels need the worktree.
+
+## 3. Keyboard shortcuts
+
+One registry of commands (`apps/web/src/lib/shortcuts.ts`): an id, a label, a default key and a
+scope (everywhere, or on a session's page). Every key handler of the app reads its key from it,
+through one keydown listener (`state/shortcuts.ts`); a component registers what a command does
+while it is on screen, and the newest registration wins.
+
+| Command | Default |
+| --- | --- |
+| Command palette | Mod+K |
+| New session | Alt+N |
+| Fold the sidebar | Mod+B |
+| Next / previous session, in the list's order | Alt+↓ / Alt+↑ |
+| Next / previous session that needs you | Alt+Shift+↓ / Alt+Shift+↑ |
+| Transcript, Changes, Files, Terminal, Graph | Alt+1 … Alt+5 |
+| Focus the message box | Alt+M |
+| Send (in the message box and the composer) | Mod+Enter |
+| Stop the agent | Alt+Shift+S |
+| Allow / deny the pending request | Alt+A / Alt+D |
+| Work, Automations, Usage, Settings | Alt+W, Alt+Shift+A, Alt+U, Alt+, |
+
+`Mod` is Ctrl, or ⌘ on a Mac. Keys are read from the physical key, so ⌥ on a Mac still names the
+letter. Where a key fires:
+
+- In a field or an editor, only chords with Ctrl, Alt or ⌘: a bare key is typing.
+- In the terminal, never what the shell reads: Ctrl or Alt without Shift. ⌘ chords, and Ctrl or
+  Alt with Shift, still fire.
+- Send belongs to the field it submits, never to the page.
+
+The palette (Mod+K) lists the commands that something on screen handles, then the sessions, ranked
+by a loose match of what is typed (a substring first, then letters in order).
+
+Settings → Keyboard lists every command with its key. Change records the next chord (Backspace
+removes the key, Escape keeps it), a key shared by two commands is warned about (the first in the
+list runs), and Reset puts back one default or all of them. The changes are kept in this browser
+(`calin.shortcuts.v1`), like the other preferences. Each control that has a command shows its key
+in its tooltip.
+
+Open Work goes to `/work`, the page the "github" stream adds.

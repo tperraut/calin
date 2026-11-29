@@ -99,3 +99,36 @@ export function countSessions(sessions: readonly Session[]): SessionCounts {
   }
   return counts;
 }
+
+/** The sessions in the order the list shows them: those needing the reader first, children under their parent. Pure. */
+export function listedOrder(sessions: readonly Session[]): Session[] {
+  const flat: Session[] = [];
+  const walk = (nodes: readonly SessionNode[]): void => {
+    for (const node of nodes) {
+      flat.push(node.session);
+      walk(node.children);
+    }
+  };
+  walk(needsYouFirst(nestSessions(sessions)));
+  return flat;
+}
+
+/**
+ * The session `by` steps away from `openId` in `order`, among those `wanted`
+ * keeps; from outside any session, the first (or last) of them. Wraps around. Pure.
+ */
+export function steppedSession(
+  order: readonly Session[],
+  openId: string | undefined,
+  by: 1 | -1,
+  wanted: (session: Session) => boolean = () => true,
+): Session | undefined {
+  const at = order.findIndex((session) => session.id === openId);
+  for (let step = 1; step <= order.length; step++) {
+    const start = at === -1 ? (by === 1 ? -1 : 0) : at;
+    const index = (((start + by * step) % order.length) + order.length) % order.length;
+    const candidate = order[index];
+    if (candidate.id !== openId && wanted(candidate)) return candidate;
+  }
+  return undefined;
+}

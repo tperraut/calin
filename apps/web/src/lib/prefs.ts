@@ -29,6 +29,7 @@ const SIDEBAR_KEY = "calin.sidebar.v1";
 const DIFF_LAYOUT_KEY = "calin.diffLayout.v1";
 const EDITOR_WRAP_KEY = "calin.editorWrap.v1";
 export const THEME_KEY = "calin.theme.v1";
+const SHORTCUTS_KEY = "calin.shortcuts.v1";
 
 // Storage can be missing, full or forbidden (private windows, blocked site
 // data). Every access is guarded: the app works the same, it just forgets.
@@ -159,4 +160,13 @@ export function loadThemeChoice(): ThemeChoice {
 
 export function saveThemeChoice(choice: ThemeChoice): void {
   write(THEME_KEY, choice);
+}
+
+/** The key bindings the reader changed, as stored; checked by whoever reads them. */
+export function loadShortcutOverrides(): unknown {
+  return read(SHORTCUTS_KEY);
+}
+
+export function saveShortcutOverrides(overrides: Record<string, string | null>): void {
+  write(SHORTCUTS_KEY, overrides);
 }

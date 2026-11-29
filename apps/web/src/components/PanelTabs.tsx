@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 
-export type Tab<T extends string> = { id: T; label: string; badge?: string };
+/** `title` names its key when a shortcut shows the tab. */
+export type Tab<T extends string> = { id: T; label: string; badge?: string; title?: string };
 
 export const tabId = (base: string, id: string): string => `${base}-tab-${id}`;
 export const tabPanelId = (base: string, id: string): string => `${base}-panel-${id}`;
@@ -87,6 +88,7 @@ function TabButton<T extends string>(props: {
       type="button"
       role="tab"
       id={tabId(props.idBase, props.tab.id)}
+      title={props.tab.title}
       aria-selected={props.active ? "true" : "false"}
       aria-controls={props.active ? tabPanelId(props.idBase, props.tab.id) : undefined}
       tabindex={props.stop ? 0 : -1}

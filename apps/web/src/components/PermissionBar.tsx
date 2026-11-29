@@ -1,4 +1,5 @@
-import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, onSettled, Show } from "solid-js";
+import { onCommand, titleWithKey } from "../state/shortcuts";
 import type { PermissionDecision } from "../gen/PermissionDecision";
 import { announceNewest, type Announcement } from "../lib/announcement";
 import {
@@ -79,6 +80,15 @@ export function PermissionBar(props: {
     setReason("");
   }
 
+  onSettled(() => {
+    const allow = onCommand("allow-permission", () => void resolve("allow"));
+    const deny = onCommand("deny-permission", () => void resolve("deny"));
+    return () => {
+      allow();
+      deny();
+    };
+  });
+
   return (
     <>
       <p class="sr-only" role="status" aria-live="polite">
@@ -116,6 +126,7 @@ export function PermissionBar(props: {
                     type="button"
                     class="btn"
                     disabled={waiting()}
+                    title={titleWithKey("Deny, with a reason if you like", "deny-permission")}
                     onClick={() => {
                       setDenying(pending().request.id);
                       queueMicrotask(() => reasonField?.focus());
@@ -127,6 +138,7 @@ export function PermissionBar(props: {
                     type="button"
                     class="btn btn-primary"
                     disabled={waiting()}
+                    title={titleWithKey("Allow", "allow-permission")}
                     onClick={() => void resolve("allow")}
                   >
                     Allow

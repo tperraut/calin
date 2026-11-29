@@ -1,6 +1,7 @@
-/** True for the chord that submits a multi-line field: Ctrl+Enter, or Cmd+Enter on a Mac. */
-const isSubmitChord = (event: KeyboardEvent): boolean =>
-  event.key === "Enter" && (event.ctrlKey || event.metaKey);
+import { isCommandKey } from "../state/shortcuts";
+
+/** The chord that submits a multi-line field: the `send` command's (Ctrl+Enter, or Cmd+Enter on a Mac, unless rebound). */
+const isSubmitChord = (event: KeyboardEvent): boolean => isCommandKey(event, "send");
 
 /** A form's submit handler: the page stays where it is and `send` does the work. */
 export const onFormSubmit =
