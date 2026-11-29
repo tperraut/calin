@@ -32,6 +32,7 @@ import type { Settings } from "../gen/Settings";
 import type { Usage } from "../gen/Usage";
 import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
+import type { Uploads } from "../lib/attachments";
 import { signInUrl } from "../lib/auth";
 import { NO_DEVICE, type Device } from "../lib/device";
 import type { WorkerBridge } from "../lib/serviceWorker";
@@ -187,6 +188,8 @@ export type AppState = {
   runAutomation(id: string, number?: number): Promise<AutomationRun>;
   automationRuns(id: string): Promise<AutomationRun[]>;
   createSession(request: CreateSessionRequest): Promise<Session>;
+  /** Stages files to send with a message (workspace spec, section 1). */
+  uploads: Uploads;
   openSession(id: string): SessionStore;
   /** Asks again for the server, without waiting for the backoff. */
   retry(): void;
@@ -285,6 +288,11 @@ const assignLocation = (url: string): void => window.location.assign(url);
 function serverCalls(api: Api) {
   return {
     listAuthSessions: () => api.listAuthSessions(),
+    uploads: {
+      upload: (file: File) => api.uploadAttachment(file.name, file),
+      // Gone already is what was asked for.
+      forget: (id: string) => tolerating(api.forgetAttachment(id), 404),
+    } satisfies Uploads,
     // api.rs: an unknown id is a 404, which here means it ended some other way already.
     revokeAuthSession: (id: string) => tolerating(api.revokeAuthSession(id), 404),
     listDeviceTokens: () => api.listDeviceTokens(),

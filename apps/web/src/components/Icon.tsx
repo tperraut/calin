@@ -10,6 +10,14 @@ const circle = (cx: number, cy: number, r: number): string =>
 const paths = {
   plus: ["M12 5v14", "M5 12h14"],
   close: ["M6 6l12 12", "M18 6 6 18"],
+  attach: [
+    "M19.5 11.5l-7.6 7.6a5 5 0 0 1-7.1-7.1l8-8a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4",
+  ],
+  file: [
+    "M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5z",
+    "M13.5 3.5v5h5",
+  ],
+  trash: ["M4.5 7h15", "M9.5 7V4.5h5V7", "M6.5 7l1 13h9l1-13", "M10 11v5.5", "M14 11v5.5"],
   check: ["M5 12.5l4.5 4.5L19 7"],
   chevronDown: ["M6 9.5l6 6 6-6"],
   chevronRight: ["M9.5 6l6 6-6 6"],

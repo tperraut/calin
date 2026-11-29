@@ -90,6 +90,35 @@ fn files_verdict(
     (all_inside && (!write || may_write)).then_some(Verdict::Allow)
 }
 
+/// Blocking: resolves links on disk. The verdict on a file tool that reaches
+/// into the session's attachments folder (workspace spec, section 1), when
+/// that settles it: reading only there is allowed in every mode, and any
+/// write there is refused. `None` for everything else.
+pub(crate) fn attachments_verdict(access: &ToolAccess, dir: &Path) -> Option<Verdict> {
+    let ToolAccess::Files { paths, write } = access else {
+        return None;
+    };
+    // `real` takes `..` out by name before links are resolved; through a
+    // planted link that could name another session's folder. Such a path
+    // gets no free pass here.
+    let climbs = |path: &PathBuf| path.components().any(|c| c == Component::ParentDir);
+    if !*write && paths.iter().any(climbs) {
+        return None;
+    }
+    let dir = real(dir);
+    let inside: Vec<bool> = paths
+        .iter()
+        .map(|path| real(path).starts_with(&dir))
+        .collect();
+    if *write && inside.contains(&true) {
+        return Some(Verdict::Deny(
+            "the files the user attached are read-only: copy one into a repo to change it"
+                .to_owned(),
+        ));
+    }
+    (!*write && !inside.is_empty() && !inside.contains(&false)).then_some(Verdict::Allow)
+}
+
 /// Blocking: resolves links on disk. Places what a request reaches for.
 pub(crate) fn place(access: &ToolAccess, repos: &[SessionRepo]) -> Target {
     let (paths, write) = match access {
@@ -324,6 +353,41 @@ mod tests {
             world.verdict(AcceptEdits, true, &["api/.github/workflows/ci.yml"]),
             Verdict::Allow
         );
+    }
+
+    #[test]
+    fn attachments_are_read_in_every_mode_and_never_written() {
+        let world = world();
+        let dir = world.root.join("attachments");
+        std::fs::create_dir_all(dir.join("01J/")).unwrap();
+        let files = |paths: &[&str], write: bool| ToolAccess::Files {
+            paths: paths.iter().map(|path| world.root.join(path)).collect(),
+            write,
+        };
+        let read = files(&["attachments/01J/shot.png"], false);
+        assert_eq!(attachments_verdict(&read, &dir), Some(Verdict::Allow));
+        let write = files(&["attachments/01J/shot.png"], true);
+        assert!(matches!(
+            attachments_verdict(&write, &dir),
+            Some(Verdict::Deny(_))
+        ));
+        let mixed_write = files(&["api/src/lib.rs", "attachments/01J/x"], true);
+        assert!(matches!(
+            attachments_verdict(&mixed_write, &dir),
+            Some(Verdict::Deny(_))
+        ));
+        // Reading there and elsewhere is for the repo rules to decide.
+        let mixed_read = files(&["api/src/lib.rs", "attachments/01J/x"], false);
+        assert_eq!(attachments_verdict(&mixed_read, &dir), None);
+        assert_eq!(attachments_verdict(&files(&["api/a"], true), &dir), None);
+        // `..` out of the folder is not inside it, and a read that climbs
+        // at all is for the repo rules.
+        let escape = files(&["attachments/01J/../../outside/x"], false);
+        assert_eq!(attachments_verdict(&escape, &dir), None);
+        let climb = files(&["api/../attachments/01J/x"], false);
+        assert_eq!(attachments_verdict(&climb, &dir), None);
+        assert_eq!(attachments_verdict(&ToolAccess::Other, &dir), None);
+        assert_eq!(attachments_verdict(&files(&[], false), &dir), None);
     }
 
     #[test]

@@ -1,0 +1,73 @@
+# Calin: the workspace around sessions
+
+Date: 2026-11-29. Status: in progress. Extends `2026-11-26-calin-design.md`. Sections are added as
+each feature is built; the route table in `crates/calin-proto/src/api.rs` refers to them.
+
+## 1. Attachments
+
+The user can give the agent files and images along with a message: by a button, by pasting, by
+dropping them on the message box or the composer, and on a phone from the file picker or the
+camera roll.
+
+### Flow
+
+1. Each file is uploaded on its own as soon as it is picked: `POST /attachments?name=<file name>`
+   with the raw bytes as the body. The server checks it, keeps it in a staging folder and answers
+   with an `Attachment` (`id`, `name`, `content_type`, `size`). The message box lists it as a chip
+   with its size and a remove button (`DELETE /attachments/{id}` forgets a staged file).
+2. Sending names the staged ids: `CreateSessionRequest::attachments` or
+   `SendMessageRequest::attachments`. The server moves the files into the session's folder and
+   records them on the `user_message` event (`attachments`, absent when there are none). A message
+   may then have no text.
+3. The transcript shows each attachment under the message: an image as a thumbnail that opens the
+   full image, any other file as a chip with its name and size that downloads it. Both come from
+   `GET /sessions/{id}/attachments/{attachment_id}`.
+4. The agent receives the message text followed by a list of the files' absolute paths, each with
+   its type and size, and the instruction to open them with its file-reading tool. Claude Code's
+   `Read` shows an image or a PDF to the model, so paths are the way for every runner and the
+   runner interface does not change.
+
+### Storage
+
+```
+~/.calin/uploads/<id>/<name>                       staged, not yet sent; removed after a day
+~/.calin/sessions/<session>/attachments/<id>/<name>  sent with a message of the session
+```
+
+Attachments live in the data directory, never inside a repo or a worktree, so an agent's commit
+cannot pick them up. The attachments folder is read-only for the agent: the permission policy
+allows reading it in every mode and refuses every write to it, like a repo attached `read`.
+
+### What is accepted
+
+| Kind | Recognised by | Served as |
+| --- | --- | --- |
+| PNG, JPEG, GIF, WebP | their leading bytes, whatever the name says | `image/png`, `image/jpeg`, `image/gif`, `image/webp`, inline |
+| PDF | `%PDF-` | `application/pdf`, as a download |
+| Any text file (code, logs, Markdown, CSV, JSON, SVG, HTML…) | valid UTF-8 without NUL bytes | `text/plain; charset=utf-8`, as a download |
+
+Anything else is a 400 that names what is accepted. An empty file is a 400.
+
+Limits: 20 MB per file (413 above it), 10 files and 50 MB per message (400 above them). Both are
+fixed; they cover screenshots, logs and specs, and keep one upload in memory at a time cheap.
+
+The file name is reduced to its last path segment, characters other than letters, digits and
+`. _ - + ( ) , @` and spaces become `_`, leading dots and spaces go, it is cut to 120 characters
+keeping its extension, and an empty result becomes `file`. Ids are ULIDs; a route given anything
+else answers 404 before touching the disk.
+
+### Serving
+
+`GET /sessions/{id}/attachments/{attachment_id}` answers with the type from the table, never the
+one the browser sent: an SVG or HTML file is plain text and never runs. It also sets
+`X-Content-Type-Options: nosniff`, `Content-Disposition` (`inline` for images, `attachment` for
+the rest, with the sanitised name) and `Content-Security-Policy: default-src 'none'; sandbox`
+in place of the app's own policy. Like every API answer it is `Cache-Control: no-store`, and like
+every API route it needs a signed-in caller in public mode.
+
+### Deleting
+
+- One by one from the transcript: `DELETE /sessions/{id}/attachments/{attachment_id}` removes the
+  file and appends `attachments_deleted` (`attachment_ids`). The message stays; the transcript
+  shows the attachment as deleted.
+- All of a session's, as a choice when its worktrees are cleaned up (section 2).

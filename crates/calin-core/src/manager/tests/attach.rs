@@ -255,7 +255,7 @@ async fn a_repo_attached_by_the_user_is_ready_at_once_and_the_agent_is_told_with
     let said: Vec<&str> = events
         .iter()
         .filter_map(|event| match &event.body {
-            EventBody::UserMessage { text } => Some(text.as_str()),
+            EventBody::UserMessage { text, .. } => Some(text.as_str()),
             _ => None,
         })
         .collect();

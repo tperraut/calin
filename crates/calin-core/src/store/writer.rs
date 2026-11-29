@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use calin_proto::{
-    AttachRepoRequest, Event, EventBody, Graph, Session, SessionDetail, SessionStatus, Timeline,
-    Usage, WorkflowRun,
+    AttachRepoRequest, Attachment, Event, EventBody, Graph, Session, SessionDetail, SessionStatus,
+    Timeline, Usage, WorkflowRun,
 };
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -206,6 +206,8 @@ struct Meta {
     dispatch: Option<Dispatch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     context: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<Attachment>,
 }
 
 pub(super) struct Writer {
@@ -402,6 +404,7 @@ impl Writer {
             repos: new.repos,
             dispatch: new.dispatch,
             context: new.context,
+            attachments: new.attachments,
         };
         // Disk before index, like events: a reindex must be able to find the session.
         std::fs::create_dir_all(self.home.session_dir(&id))?;
@@ -599,6 +602,7 @@ impl Writer {
                 repos: meta.repos,
                 dispatch: meta.dispatch,
                 context: meta.context,
+                attachments: meta.attachments,
             },
             None => SessionSetup::default(),
         })
@@ -759,7 +763,7 @@ fn log_start(file: File) -> Result<Option<LogStart>> {
         };
         created_at.get_or_insert(event.ts);
         match event.body {
-            EventBody::UserMessage { text } if prompt.is_none() => prompt = Some(text),
+            EventBody::UserMessage { text, .. } if prompt.is_none() => prompt = Some(text),
             EventBody::AgentSpawned { agent } if runner.is_none() => {
                 runner = Some(agent.runner);
             }

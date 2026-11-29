@@ -30,6 +30,7 @@ use tower::ServiceExt;
 
 use super::*;
 
+mod attachments;
 mod catalog;
 mod delivery;
 mod demo;
@@ -907,6 +908,7 @@ async fn new_session(state: &AppState, prompt: &str) -> String {
         workflow: None,
         issue: None,
         repos: Vec::new(),
+        attachments: Vec::new(),
     };
     let detail = state.manager().create_session(request).await.unwrap();
     detail.session.id
@@ -1281,6 +1283,7 @@ async fn a_client_that_stops_reading_is_disconnected_and_can_replay() {
         for _ in 0..EVENTS {
             let body = EventBody::UserMessage {
                 text: chunk.clone(),
+                attachments: Vec::new(),
             };
             store.append(&id, EventDraft::new(body)).await.unwrap();
         }

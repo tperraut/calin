@@ -21,6 +21,7 @@ import type { ModelInfo } from "../gen/ModelInfo";
 import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { RunnerLimits } from "../gen/RunnerLimits";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
+import { AttachmentTray, NO_UPLOADS, type Uploads } from "../lib/attachments";
 import { errorMessage } from "../lib/errors";
 import {
   loadComposerPrefs,
@@ -51,6 +52,7 @@ import {
   WorkflowField,
 } from "./SessionOptions";
 import { ErrorNote } from "./ErrorNote";
+import { AttachButton, dropTarget, PickedChips } from "./Attachments";
 
 // Only someone who opens the Issues disclosure needs the list, so it is fetched then.
 const IssueList = lazy(() => import("./IssueList"));
@@ -123,6 +125,8 @@ type Draft = {
   /** Whether the workflow list was read: without it nothing can be checked, so none is sent. */
   workflowsKnown: boolean;
   workflow: string | undefined;
+  /** Ids of the staged files that go with the prompt. */
+  attachments: string[];
 };
 
 /** The request that starts a session; an issue, a runner, a model and a workflow only when there is one. */
@@ -138,6 +142,7 @@ function sessionRequest(draft: Draft): CreateSessionRequest {
   const model = draft.model.trim();
   if (model !== "") request.model = model;
   if (draft.workflowsKnown && draft.workflow !== undefined) request.workflow = draft.workflow;
+  if (draft.attachments.length > 0) request.attachments = draft.attachments;
   return request;
 }
 
@@ -170,6 +175,8 @@ type ComposerProps = {
   limits?: readonly RunnerLimits[];
   /** The app's clock, for relative and reset times. */
   now?: number;
+  /** Where files picked to send with the prompt are staged; without it nothing can be attached. */
+  uploads?: Uploads;
 };
 
 /**
@@ -197,6 +204,8 @@ class ComposerState {
   /** The primary repo, whose issues the disclosure lists. */
   readonly primary: Accessor<Repo | undefined>;
   readonly starting: Request<[Draft]>;
+  /** The files to send with the prompt. */
+  readonly tray: AttachmentTray;
   private readonly choices: Accessor<readonly RepoChoice[] | undefined>;
   private readonly runner: Accessor<string>;
   private readonly workflow: Accessor<string | undefined>;
@@ -220,6 +229,7 @@ class ComposerState {
     this.chosen = createMemo(() => this.attached());
     this.primary = createMemo(() => this.primaryRepo());
     this.starting = createRequest((draft: Draft) => this.start(draft));
+    this.tray = new AttachmentTray(props.uploads ?? NO_UPLOADS);
   }
 
   workflowList(): readonly WorkflowInfo[] {
@@ -244,7 +254,7 @@ class ComposerState {
   }
 
   blocked(): boolean {
-    return this.props.disabled === true || this.starting.busy();
+    return this.props.disabled === true || this.starting.busy() || this.tray.uploading();
   }
 
   refusing(): LimitWindow | undefined {
@@ -306,6 +316,7 @@ class ComposerState {
       model: this.selectedModel(),
       workflowsKnown: this.props.workflows?.status === "ready",
       workflow: sentWorkflow(this.pickedWorkflow()),
+      attachments: this.tray.ids(),
     };
   }
 
@@ -314,6 +325,7 @@ class ComposerState {
     saveComposerPrefs(this.remembered(draft));
     this.setPrompt("");
     this.setPicked(undefined);
+    this.tray.sent();
   }
 
   private remembered(draft: Draft): ComposerPrefs {
@@ -414,14 +426,19 @@ export function Composer(props: ComposerProps) {
   const errorId = createUniqueId();
   const noticeId = createUniqueId();
   const submit = (): Promise<void> => state.submit();
+  const drop = dropTarget(state.tray, () => props.uploads !== undefined && props.disabled !== true);
 
   return (
     <div class="flex flex-col gap-2">
       <form
         id={formId}
         // The prompt's focus ring is drawn around the whole card, the field having no edge of its own.
-        class="flex flex-col gap-2 rounded-lg border border-line-strong bg-surface p-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-accent"
+        class={[
+          "flex flex-col gap-2 rounded-lg border border-line-strong bg-surface p-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-accent",
+          drop.over() && "outline-2 outline-offset-2 outline-accent",
+        ]}
         onSubmit={onFormSubmit(submit)}
+        {...drop.handlers}
       >
         <label for={promptId} class="sr-only">
           New session
@@ -439,7 +456,11 @@ export function Composer(props: ComposerProps) {
           onInput={(event) => state.setPrompt(event.currentTarget.value)}
           onKeyDown={onSubmitChord(submit)}
         />
+        <PickedChips tray={state.tray} />
         <div class="flex items-center gap-1.5">
+          <Show when={props.uploads}>
+            <AttachButton tray={state.tray} disabled={props.disabled} />
+          </Show>
           {/* One row that scrolls sideways on a phone, so the pills do not push the list away; wrapped on a desk. */}
           <div
             class="flex min-w-0 flex-1 items-center gap-1.5 [scrollbar-width:none] overflow-x-auto lg:flex-wrap lg:overflow-visible"

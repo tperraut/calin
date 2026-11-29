@@ -1,6 +1,7 @@
 import type { AnswerQuestionRequest } from "../gen/AnswerQuestionRequest";
 import type { ApiError } from "../gen/ApiError";
 import type { AttachRepoRequest } from "../gen/AttachRepoRequest";
+import type { Attachment } from "../gen/Attachment";
 import type { AuthSessionInfo } from "../gen/AuthSessionInfo";
 import type { Automation } from "../gen/Automation";
 import type { AutomationRequest } from "../gen/AutomationRequest";
@@ -165,6 +166,15 @@ export interface Api {
   listAutomationRuns(id: string): Promise<AutomationRun[]>;
   /** The built-in `quick` first, then the home repo's workflows by id; an invalid one carries its problems. */
   listWorkflows(): Promise<WorkflowInfo[]>;
+  /**
+   * Stages a file to send with a message (workspace spec, section 1): 413 over
+   * the size limit, 400 for a kind of file that is not accepted.
+   */
+  uploadAttachment(name: string, file: Blob): Promise<Attachment>;
+  /** Forgets a staged upload no message named; 404 when it is already gone. */
+  forgetAttachment(id: string): Promise<void>;
+  /** Deletes a file sent with one of the session's messages. */
+  deleteAttachment(id: string, attachmentId: string): Promise<void>;
   listSessions(): Promise<Session[]>;
   createSession(body: CreateSessionRequest): Promise<SessionDetail>;
   getSession(id: string): Promise<SessionDetail>;
@@ -239,6 +249,12 @@ function isPublicHealth(value: Health | PublicHealth): value is PublicHealth {
 export const SIGNED_OUT_MESSAGE = "Not signed in";
 
 const sessionPath = (id: string) => `/sessions/${encodeURIComponent(id)}`;
+const attachmentPath = (id: string, attachmentId: string) =>
+  `${sessionPath(id)}/attachments/${encodeURIComponent(attachmentId)}`;
+
+/** Where a browser loads a sent attachment: an image's `src`, a download's `href`. */
+export const attachmentUrl = (id: string, attachmentId: string): string =>
+  API_BASE + attachmentPath(id, attachmentId);
 const repoPath = (id: string) => `/repos/${encodeURIComponent(id)}`;
 const automationPath = (id: string) => `/automations/${encodeURIComponent(id)}`;
 const tokenPath = (id: string) => `/tokens/${encodeURIComponent(id)}`;
@@ -311,22 +327,36 @@ class Transport {
     for (const listener of this.unauthorizedListeners) listener();
   }
 
-  /** `url` is absolute on this origin; `base` applies only through `json` and `empty`. */
-  async sendTo(url: string, method: Method, body?: unknown): Promise<Response> {
-    const response = await this.fetchOrUnreachable(url, requestInit(method, body));
+  /**
+   * `url` is absolute on this origin; `base` applies only through `json` and `empty`.
+   * `init` replaces the JSON request `method` and `body` would make: a file's bytes.
+   */
+  async sendTo(
+    url: string,
+    method: Method,
+    body?: unknown,
+    init: RequestInit = requestInit(method, body),
+  ): Promise<Response> {
+    const response = await this.fetchOrUnreachable(url, init);
     if (response.status === 401) throw await this.signedOut(response);
     if (!response.ok) throw await failure(response);
     return response;
   }
 
-  async json<T>(method: Method, path: string, body?: unknown): Promise<T> {
-    const response = await this.sendTo(this.base + path, method, body);
+  async json<T>(method: Method, path: string, body?: unknown, init?: RequestInit): Promise<T> {
+    const response = await this.sendTo(this.base + path, method, body, init);
     try {
       // The generated types are the contract; the server is trusted to honor it.
       return (await response.json()) as T;
     } catch {
       throw new HttpError(response.status, "Unexpected response from the server", false);
     }
+  }
+
+  /** POSTs `body` as it is, as JSON is not: a file's bytes. */
+  upload<T>(path: string, body: Blob): Promise<T> {
+    const headers = { Accept: "application/json", "Content-Type": "application/octet-stream" };
+    return this.json<T>("POST", path, undefined, { method: "POST", headers, body });
   }
 
   async empty(method: Method, path: string, body?: unknown): Promise<void> {
@@ -405,6 +435,10 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     runAutomation: (id, body) => json<AutomationRun>("POST", `${automationPath(id)}/run`, body),
     listAutomationRuns: (id) => json<AutomationRun[]>("GET", `${automationPath(id)}/runs`),
     listWorkflows: () => json<WorkflowInfo[]>("GET", "/workflows"),
+    uploadAttachment: (name, file) =>
+      http.upload<Attachment>(`/attachments${queryString({ name })}`, file),
+    forgetAttachment: (id) => empty("DELETE", `/attachments/${encodeURIComponent(id)}`),
+    deleteAttachment: (id, attachmentId) => empty("DELETE", attachmentPath(id, attachmentId)),
     listSessions: () => json<Session[]>("GET", "/sessions"),
     createSession: (body) => json<SessionDetail>("POST", "/sessions", body),
     getSession: (id) => json<SessionDetail>("GET", sessionPath(id)),

@@ -182,6 +182,7 @@ fn api_routes() -> Vec<ApiRoute> {
     use Verb::{Delete, Get, Post, Put};
     const SESSION: &str = "/sessions/{id}";
     const AUTOMATION: &str = "/automations/{id}";
+    const SESSION_ATTACHMENT: &str = "/sessions/{id}/attachments/{attachment_id}";
     vec![
         route(Get, HEALTH_ROUTE, Anyone, api::health),
         route(Get, "/me", SignedIn, account::me),
@@ -279,6 +280,13 @@ fn api_routes() -> Vec<ApiRoute> {
             integrations::automation_runs,
         ),
         route(Get, "/workflows", SignedIn, api::list_workflows),
+        route(Post, "/attachments", SignedIn, api::upload_attachment),
+        route(
+            Delete,
+            "/attachments/{id}",
+            SignedIn,
+            api::unstage_attachment,
+        ),
         route(Get, "/sessions", SignedIn, api::list_sessions),
         route(Post, "/sessions", SignedIn, api::create_session),
         route(Get, SESSION, SignedIn, api::get_session),
@@ -353,6 +361,8 @@ fn api_routes() -> Vec<ApiRoute> {
             SignedIn,
             api::write_file,
         ),
+        route(Get, SESSION_ATTACHMENT, SignedIn, api::get_attachment),
+        route(Delete, SESSION_ATTACHMENT, SignedIn, api::delete_attachment),
         route(Get, "/sessions/{id}/terminals/ws", SignedIn, term::upgrade),
         route(Get, "/ws", SignedIn, ws::upgrade),
         route(Post, MCP_ROUTE, AgentToken, mcp::call),

@@ -17,8 +17,8 @@ use calin_agents::{
     ToolAccess,
 };
 use calin_proto::{
-    Agent, AgentKind, AgentMessage, AgentStatus, AttachRepoRequest, DecisionSource, Event,
-    EventBody, FileOp, IssueRef, Item, ItemContent, ItemStatus, LimitWindow, MessageKind,
+    Agent, AgentKind, AgentMessage, AgentStatus, AttachRepoRequest, Attachment, DecisionSource,
+    Event, EventBody, FileOp, IssueRef, Item, ItemContent, ItemStatus, LimitWindow, MessageKind,
     PermissionDecision, PermissionMode, PermissionRequest, PullRequest, PullRequestState, Question,
     Repo, RepoMode, SessionDetail, SessionRepo, SessionStatus, ToolKind,
 };
@@ -701,8 +701,19 @@ impl Driver {
                 let checked = self.check_budget().await;
                 self.or_halt(checked, "could not check the workflow's budget")
             }
-            Command::Message { text, reply } => {
-                let result = self.message(text).await;
+            Command::Message {
+                text,
+                attachments,
+                reply,
+            } => {
+                let result = self.message(text, attachments).await;
+                self.answer(reply, result)
+            }
+            Command::AttachmentsDeleted { ids, reply } => {
+                let deleted = EventBody::AttachmentsDeleted {
+                    attachment_ids: ids,
+                };
+                let result = self.record(deleted).await.map(|_| ());
                 self.answer(reply, result)
             }
             Command::Interrupt { reply } => {
@@ -820,6 +831,7 @@ impl Driver {
                 }
                 None => EventDraft::new(EventBody::UserMessage {
                     text: self.prompt.clone(),
+                    attachments: self.setup.attachments.clone(),
                 }),
             };
             let message = self.append(prompt).await?;
@@ -851,7 +863,18 @@ impl Driver {
     /// What the session asks of its agent: the prompt the user wrote, then
     /// what only the agent is handed (the issue it starts from).
     fn task(&self) -> String {
-        briefing::with_context(&self.prompt, self.setup.context.as_deref())
+        let task = briefing::with_context(&self.prompt, self.setup.context.as_deref());
+        self.with_attachments(&task, &self.setup.attachments)
+    }
+
+    /// `text` followed by where the agent finds the files sent with it.
+    fn with_attachments(&self, text: &str, attachments: &[Attachment]) -> String {
+        let store = &self.inner.attachments;
+        let files: Vec<(PathBuf, &Attachment)> = attachments
+            .iter()
+            .map(|file| (store.path(&self.session_id, file), file))
+            .collect();
+        briefing::with_attachments(text, &files)
     }
 
     /// Keeps the agent's report of the plan limits and logs it when the
@@ -876,17 +899,19 @@ impl Driver {
         Some(detail.session.title)
     }
 
-    async fn message(&mut self, text: String) -> Result<()> {
+    async fn message(&mut self, text: String, attachments: Vec<Attachment>) -> Result<()> {
         if !takes_messages(self.status) {
             return Err(closed(self.status));
         }
+        let handed = self.with_attachments(&text, &attachments);
         let message = self
             .append(EventDraft::new(EventBody::UserMessage {
-                text: text.clone(),
+                text,
+                attachments,
             }))
             .await?;
         let queued = Queued {
-            text,
+            text: handed,
             event_id: message.id.clone(),
         };
         self.hand_on(queued).await
@@ -1877,11 +1902,16 @@ impl Driver {
             // A request lives no longer than its turn, and there is none.
             return self.expire(open).await;
         }
+        let dir = self.inner.store.home().attachments_dir(&self.session_id);
+        let probe = access.clone();
+        let attached = blocking(move || Ok(policy::attachments_verdict(&probe, &dir))).await?;
         let target = self.place(access).await?;
         if let Target::Files { repos, .. } = &target {
             open.repos = repos.iter().flatten().copied().collect();
         }
-        match policy::decide(self.permission_mode, &target, &self.repos) {
+        let verdict =
+            attached.unwrap_or_else(|| policy::decide(self.permission_mode, &target, &self.repos));
+        match verdict {
             Verdict::Allow => {
                 self.policy_decided(open, PermissionDecision::Allow, None)
                     .await
@@ -2350,6 +2380,7 @@ impl Driver {
                 issue: None,
                 context: None,
                 automation_id: None,
+                attachments: Vec::new(),
             })
             .await?;
         let message = AgentMessage {

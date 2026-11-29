@@ -12,6 +12,9 @@ import {
   useContext,
 } from "solid-js";
 import { MessageBox } from "../components/MessageBox";
+import type { Uploads } from "../lib/attachments";
+import { attachmentUrl } from "../api/http";
+import type { SentFiles } from "../components/Attachments";
 import { PanelTabs, tabId, tabPanelId, type Tab } from "../components/PanelTabs";
 import { PermissionBar } from "../components/PermissionBar";
 import { PlanPanel } from "../components/PlanPanel";
@@ -181,6 +184,11 @@ export function SessionScreen(props: {
   // `id` is fixed for the life of this component (see SessionPage), so one read is enough.
   const store = app.openSession(props.id);
   onSettled(() => store.start());
+  const sentFiles: SentFiles = {
+    url: (attachmentId) => attachmentUrl(props.id, attachmentId),
+    deleted: (attachmentId) => store.view().deletedAttachments.includes(attachmentId),
+    delete: (attachmentId) => store.deleteAttachment(attachmentId),
+  };
 
   const wide = createMediaQuery(WIDE_QUERY);
   const idBase = createUniqueId();
@@ -352,6 +360,7 @@ export function SessionScreen(props: {
                 onFilter={setAgentFilter}
                 reveal={reveal()}
                 loopLimit={loopLimit}
+                files={sentFiles}
               />
               <Show when={store.view().plan.length > 0}>
                 <PlanPanel entries={store.view().plan} />
@@ -375,7 +384,12 @@ export function SessionScreen(props: {
               }
               compact={transcriptHidden()}
             />
-            <MessageArea store={store} prefill={prefill()} hidden={transcriptHidden()} />
+            <MessageArea
+              store={store}
+              uploads={app.uploads}
+              prefill={prefill()}
+              hidden={transcriptHidden()}
+            />
           </div>
           <Show when={wide()}>
             <SidePane
@@ -487,6 +501,7 @@ function PhonePanelSlot(props: {
 /** The message box, under a note once the session is done. */
 function MessageArea(props: {
   store: SessionStore;
+  uploads: Uploads;
   prefill: { text: string; seq: number } | undefined;
   hidden: boolean;
 }) {
@@ -503,7 +518,8 @@ function MessageArea(props: {
         resumes={resumesOnMessage(props.store.status())}
         prefill={props.prefill}
         shown={!props.hidden}
-        onSend={(text) => props.store.send(text)}
+        uploads={props.uploads}
+        onSend={(text, attachments) => props.store.send(text, attachments)}
       />
     </div>
   );

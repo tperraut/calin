@@ -112,6 +112,7 @@ One Rust process contains everything. It runs on the VPS, or inside the desktop 
     events.ndjson              the session's event log
     session.json               what the session was created with
     work/api/  work/web/  ...  one worktree per attached repo
+    attachments/<id>/<name>    files sent with messages (2026-11-29-workspace.md, section 1)
 
 <home repo>/.calin/            versioned with your other configuration
   repos.yaml                   logical repo names, git URLs, checks, named sets

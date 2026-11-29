@@ -4,9 +4,9 @@
 //! report, a note, an answer). Such text always starts with `[Calin]`, so
 //! the agent can tell it from what the user wrote.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use calin_proto::{IssueDetail, RepoMode, SessionRepo};
+use calin_proto::{Attachment, IssueDetail, RepoMode, SessionRepo};
 
 pub(crate) fn mode_name(mode: RepoMode) -> &'static str {
     match mode {
@@ -315,9 +315,73 @@ pub(crate) fn with_context(prompt: &str, context: Option<&str>) -> String {
     }
 }
 
+/// `text` followed by the files the user attached to it, as the agent is
+/// handed them (workspace spec, section 1): paths it can open with its
+/// file-reading tool, which shows it an image or a PDF too.
+pub(crate) fn with_attachments(text: &str, files: &[(PathBuf, &Attachment)]) -> String {
+    if files.is_empty() {
+        return text.to_owned();
+    }
+    let lines: Vec<String> = files
+        .iter()
+        .map(|(path, file)| {
+            format!(
+                "- {} ({}, {})",
+                path.display(),
+                file.content_type,
+                size_words(file.size)
+            )
+        })
+        .collect();
+    let intro = "[Calin] The user attached these files. Open them with your file-reading tool; \
+                 they are read-only and outside the repos:";
+    let list = lines.join("\n");
+    if text.trim().is_empty() {
+        format!("{intro}\n{list}")
+    } else {
+        format!("{text}\n\n{intro}\n{list}")
+    }
+}
+
+/// A size as a person reads it.
+fn size_words(bytes: u64) -> String {
+    const KB: u64 = 1024;
+    match bytes {
+        b if b < KB => format!("{b} B"),
+        b if b < KB * KB => format!("{} KB", b.div_ceil(KB)),
+        b => format!("{:.1} MB", b as f64 / (KB * KB) as f64),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attached_files_follow_the_text_as_paths_with_their_type_and_size() {
+        let file = |name: &str, content_type: &str, size: u64| Attachment {
+            id: "01J".to_owned(),
+            name: name.to_owned(),
+            content_type: content_type.to_owned(),
+            size,
+        };
+        let shot = file("shot.png", "image/png", 2048);
+        let log = file("build.log", "text/plain; charset=utf-8", 3 * 1024 * 1024);
+        let files = vec![
+            (PathBuf::from("/data/a/shot.png"), &shot),
+            (PathBuf::from("/data/b/build.log"), &log),
+        ];
+        let text = with_attachments("Why does it fail?", &files);
+        assert!(text.starts_with("Why does it fail?\n\n[Calin] The user attached"));
+        assert!(
+            text.contains("- /data/a/shot.png (image/png, 2 KB)"),
+            "{text}"
+        );
+        assert!(text.contains("- /data/b/build.log (text/plain; charset=utf-8, 3.0 MB)"));
+        assert!(with_attachments("", &files).starts_with("[Calin] The user attached"));
+        assert_eq!(with_attachments("plain", &[]), "plain");
+        assert_eq!(size_words(12), "12 B");
+    }
 
     #[test]
     fn the_issue_follows_the_prompt_in_a_section_it_cannot_close() {

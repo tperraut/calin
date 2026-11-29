@@ -261,6 +261,15 @@ Known gaps:
 - `item/tool/requestUserInput` (Codex asking the user directly) is refused; agents ask through
   `ask_user` instead.
 
+## The workspace around sessions (2026-11-29)
+
+Spec: `docs/specs/2026-11-29-workspace.md`.
+
+- [x] Attachments: files and images in the composer and the message box (button, paste, drop,
+      the phone's picker), staged on upload, moved into the session's folder when sent, shown in
+      the transcript, given to the agent as read-only paths, deleted one by one
+      (`make e2e` covers them)
+
 ## Where the design spec and the code differ
 
 Found while writing the user guide (2026-11-28). The code is the truth; the design spec has not

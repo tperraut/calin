@@ -641,6 +641,76 @@ try {
     plain.body.session.model === "mock-2",
     JSON.stringify(plain.body.session),
   );
+  // ---- Attachments: files go with the prompt and with a message, show in the transcript, are served inert and can be deleted.
+  const att = await open(DESKTOP, "attachments");
+  current = att;
+  page = att.page;
+  // A 1x1 PNG, so the thumbnail really decodes.
+  const dot = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  await page.goto(`${base}/`);
+  await page.waitForSelector(PROMPT);
+  await page.fill(PROMPT, "Read the attached notes");
+  await page.getByRole("button", { name: /permissions/i }).first().click();
+  await page.getByRole("radio", { name: /autonomous/i }).check();
+  await page.keyboard.press("Escape");
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("# notes\n") },
+    { name: "dot.png", mimeType: "image/png", buffer: dot },
+  ]);
+  await att.bodyHas("dot.png");
+  await page.waitForFunction(() => !document.body.innerText.includes("Uploading…"));
+  check("picked files show as chips before sending", (await page.locator('[data-part="picked-files"] li').count()) === 2);
+  await att.shot("composer");
+  await page.getByRole("button", { name: /^start$/i }).click();
+  await page.waitForURL(/\/s\//, { timeout: 10000 });
+  const attSession = page.url().split("/s/")[1].split("/")[0];
+  await page.waitForSelector('[data-part="sent-files"] img');
+  const decoded = await page
+    .locator('[data-part="sent-files"] img')
+    .first()
+    .evaluate((img) => img.complete && img.naturalWidth === 1);
+  check("an attached image shows as a thumbnail", decoded);
+  check("an attached text file shows as a named chip", (await page.locator('[data-part="sent-files"] a[download="notes.md"]').count()) === 1);
+  const served = await page.evaluate(async (href) => {
+    const answer = await fetch(href);
+    return {
+      type: answer.headers.get("content-type"),
+      disposition: answer.headers.get("content-disposition"),
+      policy: answer.headers.get("content-security-policy"),
+      sniff: answer.headers.get("x-content-type-options"),
+    };
+  }, await page.locator('[data-part="sent-files"] a[download="notes.md"]').getAttribute("href"));
+  check(
+    "an attachment is served as a sandboxed download of plain text",
+    served.type === "text/plain; charset=utf-8" &&
+      served.disposition.startsWith("attachment;") &&
+      served.policy === "default-src 'none'; sandbox" &&
+      served.sniff === "nosniff",
+    JSON.stringify(served),
+  );
+  await att.bodyHas("Review", 20000);
+  // A message with a file and no text.
+  await page.locator('form input[type="file"]').setInputFiles([
+    { name: "build.log", mimeType: "text/plain", buffer: Buffer.from("error: boom\n") },
+  ]);
+  await page.waitForFunction(() => document.querySelector('[data-part="picked-files"]')?.textContent?.includes("12 B"));
+  await page.getByRole("button", { name: /^send$/i }).click();
+  await page.waitForSelector('[data-part="sent-files"] a[download="build.log"]');
+  check("a message can be a file alone", true);
+  await page.getByRole("button", { name: "Delete build.log" }).click();
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('[data-part="sent-files"] li')].some((li) => /build\.log/.test(li.textContent) && /deleted/.test(li.textContent)),
+  );
+  const gone = await page.evaluate(
+    async (path) => (await fetch(path)).status,
+    `/api/v1/sessions/${attSession}/attachments/x`,
+  );
+  check("a deleted attachment is marked and an unknown one is a 404", gone === 404);
+  await att.shot("transcript");
+  check("the attachments console is clean", att.errors.filter((e) => !/404/.test(e)).length === 0, JSON.stringify(att.errors).slice(0, 300));
 
   failed = env.results.some((result) => !result.ok);
 } catch (error) {

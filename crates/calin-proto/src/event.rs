@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::{
-    Agent, AgentMessage, AgentStatus, DecisionSource, FileOp, LimitWindow, NodePhase,
+    Agent, AgentMessage, AgentStatus, Attachment, DecisionSource, FileOp, LimitWindow, NodePhase,
     PermissionDecision, PermissionRequest, PullRequest, Question, SessionRepo, SessionStatus,
     WorkflowGraph, WorkflowStatus,
 };
@@ -39,9 +39,13 @@ pub enum EventBody {
         status: SessionStatus,
         reason: Option<String>,
     },
-    /// The user sent text to the session's lead agent.
+    /// The user sent text to the session's lead agent, with the files
+    /// attached to it, if any (workspace spec, section 1).
     UserMessage {
         text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(optional, as = "Option<Vec<Attachment>>")]
+        attachments: Vec<Attachment>,
     },
     /// A new agent joined the session.
     AgentSpawned {
@@ -157,6 +161,11 @@ pub enum EventBody {
     /// The emitting agent's runner reported the plan's limit windows.
     Limits {
         windows: Vec<LimitWindow>,
+    },
+    /// The user deleted attachments of this session. The messages that
+    /// carried them stay; their files are gone.
+    AttachmentsDeleted {
+        attachment_ids: Vec<String>,
     },
     /// Something went wrong that the user should see in the transcript.
     Error {

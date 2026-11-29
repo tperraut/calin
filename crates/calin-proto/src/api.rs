@@ -38,6 +38,8 @@
 //! | POST | `/automations/{id}/run` | [`RunAutomationRequest`] | `201` [`AutomationRun`] |
 //! | GET | `/automations/{id}/runs` | | `Vec<AutomationRun>`, newest first, at most 50 |
 //! | GET | `/workflows` | | `Vec<WorkflowInfo>`: `quick` first, then by id |
+//! | POST | `/attachments?name=` | the file's bytes | `201` [`Attachment`], staged |
+//! | DELETE | `/attachments/{id}` | | `204`; forgets a staged upload |
 //! | GET | `/sessions` | | `Vec<Session>`, newest first |
 //! | POST | `/sessions` | [`CreateSessionRequest`] | `201` [`SessionDetail`] |
 //! | GET | `/sessions/{id}` | | [`SessionDetail`] |
@@ -57,6 +59,8 @@
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/tree?path=` | | `Vec<TreeEntry>`, one level |
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/file?path=` | | [`FileContent`] |
 //! | PUT | `/sessions/{id}/repos/{session_repo_id}/file?path=` | [`WriteFileRequest`] | [`FileContent`] |
+//! | GET | `/sessions/{id}/attachments/{attachment_id}` | | the file's bytes |
+//! | DELETE | `/sessions/{id}/attachments/{attachment_id}` | | `204`; appends `attachments_deleted` |
 //! | GET | `/sessions/{id}/terminals/ws` | WebSocket upgrade | see `terminal.rs` |
 //! | GET | `/ws` | WebSocket upgrade | frames of `ClientMsg` / `ServerMsg` |
 //! | POST | `/mcp/{token}` | JSON-RPC 2.0 | the tool endpoint agents call; see below |
@@ -217,6 +221,11 @@
 //!   models it lists. The answer is cached for a minute; a probe that fails
 //!   keeps the runner's last models and says why in `problem`. In dry run
 //!   only `mock` is listed.
+//! - **Attachments** follow `docs/specs/2026-11-29-workspace.md`, section 1,
+//!   which is part of this contract: what is accepted, the limits (413 for
+//!   a file over the size limit, 400 for a message over its limits), the
+//!   sanitised name and the headers the file is served with. An id that is
+//!   not a ULID, or names no file, is a 404.
 //! - **Registering a repo**: the path must be the root of a git work tree
 //!   (400 otherwise); a name already in use is a 409. A repo attached to a
 //!   session that is not `done`, `failed` or `cancelled` cannot be deleted (409).
@@ -281,13 +290,23 @@ pub struct CreateSessionRequest {
     /// folder inside the session's own directory.
     #[serde(default)]
     pub repos: Vec<AttachRepoRequest>,
+    /// Ids of staged uploads to send with the prompt (workspace spec,
+    /// section 1). An unknown id is a 400.
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<String>>")]
+    pub attachments: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
 pub struct SendMessageRequest {
-    /// Must not be blank.
+    /// Must not be blank, unless `attachments` names at least one file.
     pub text: String,
+    /// Ids of staged uploads to send with the text (workspace spec,
+    /// section 1). An unknown id is a 400.
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<String>>")]
+    pub attachments: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

@@ -23,10 +23,11 @@ use std::time::{Duration, Instant};
 use calin_agents::{Runner, RunnerRegistry};
 use calin_git::GitHub;
 use calin_proto::{
-    AgentMessage, AgentStatus, AttachRepoRequest, CreateSessionRequest, DecisionSource, EventBody,
-    Graph, IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision, RegisterRepoRequest,
-    Repo, RepoMode, RepoSet, RunnerLimits, Session, SessionDetail, SessionRepo, SessionStatus,
-    Settings, ShipRequest, Timeline, Usage, UsageBy, WorkflowInfo, WorkflowRun, WorkflowStatus,
+    AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CreateSessionRequest, DecisionSource,
+    EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision,
+    RegisterRepoRequest, Repo, RepoMode, RepoSet, RunnerLimits, Session, SessionDetail,
+    SessionRepo, SessionStatus, Settings, ShipRequest, Timeline, Usage, UsageBy, WorkflowInfo,
+    WorkflowRun, WorkflowStatus,
 };
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
@@ -35,12 +36,13 @@ use tokio::time::MissedTickBehavior;
 use self::automate::Scheduler;
 use self::driver::Driver;
 use self::queue::Queue;
+use crate::attachments::AttachmentStore;
 use crate::automations::AutomationStore;
 use crate::briefing;
 use crate::clock::{SharedClock, TimeZone, now_ms};
 use crate::error::{Error, Result};
 use crate::limits::LimitBoard;
-use crate::repos::{RepoRegistry, Reservation};
+use crate::repos::{RepoRegistry, Reservation, blocking};
 use crate::settings::{DEFAULT_MAX_PARALLEL, SettingsStore, filled};
 use crate::store::{
     EventDraft, NewSession, OpenPermission, OpenQuestion, Store, UsageQuery, agent_ended,
@@ -217,6 +219,8 @@ struct Inner {
     limits: LimitBoard,
     automations: AutomationStore,
     scheduler: Scheduler,
+    /// Files sent with messages, and those uploaded to be sent.
+    attachments: AttachmentStore,
 }
 
 impl Inner {
@@ -275,6 +279,13 @@ enum Command {
     },
     Message {
         text: String,
+        /// Already in the session's folder.
+        attachments: Vec<Attachment>,
+        reply: Reply,
+    },
+    /// Record that these attachments were deleted.
+    AttachmentsDeleted {
+        ids: Vec<String>,
         reply: Reply,
     },
     Interrupt {
@@ -401,6 +412,7 @@ impl SessionManager {
         let queue = Queue::new(in_effect.max_parallel.unwrap_or(DEFAULT_MAX_PARALLEL));
         let github = GitHub::new(&config.gh_bin).with_timeout(config.gh_timeout);
         let automations = AutomationStore::load(store.home()).await;
+        let attachments = AttachmentStore::new(store.home().clone());
         // Nothing missed before the start is made up (integrations spec, section 3).
         let scheduler = Scheduler::new(config.clock.now_ms());
         let manager = Self {
@@ -422,6 +434,7 @@ impl SessionManager {
                 limits: LimitBoard::default(),
                 automations,
                 scheduler,
+                attachments,
             }),
         };
         manager.recover().await?;
@@ -647,6 +660,7 @@ impl SessionManager {
         let (runner, model) = self.runner_and_model(&mut request).await?;
         let (issue, context) = self.start_from_issue(&mut request, blank_prompt).await?;
         let title = filled(request.title.take()).unwrap_or_else(|| default_title(&request.prompt));
+        let attachments = self.staged(&request.attachments).await?;
         // Before anything is created: every repo must exist, once.
         let reservation = self
             .inner
@@ -669,8 +683,13 @@ impl SessionManager {
                 issue,
                 context,
                 automation_id,
+                attachments: attachments.clone(),
             })
             .await?;
+        if let Err(err) = self.take_attachments(&session.id, attachments).await {
+            // The session exists by now; its agent is told the paths anyway.
+            tracing::error!(session = %session.id, %err, "could not keep the attachments");
+        }
         // The workflow as it is now: a later edit of its file changes
         // nothing for this session.
         self.command(&session.id, |reply| Command::Start {
@@ -756,16 +775,103 @@ impl SessionManager {
     /// or `cancelled` session the agent is started again and continues its
     /// conversation.
     pub async fn send_message(&self, session_id: &str, text: &str) -> Result<()> {
-        if text.trim().is_empty() {
+        self.send_message_with(session_id, text, &[]).await
+    }
+
+    /// [`Self::send_message`] with staged uploads (workspace spec, section 1).
+    /// The text may be blank when at least one file goes with it.
+    pub async fn send_message_with(
+        &self,
+        session_id: &str,
+        text: &str,
+        attachment_ids: &[String],
+    ) -> Result<()> {
+        if text.trim().is_empty() && attachment_ids.is_empty() {
             return Err(Error::Invalid("the message must not be blank".to_owned()));
         }
         let status = self.get(session_id).await?.session.status;
         if !takes_messages(status) {
             return Err(closed(status));
         }
+        let attachments = self.staged(attachment_ids).await?;
+        self.take_attachments(session_id, attachments.clone())
+            .await?;
         let text = text.to_owned();
-        self.command(session_id, |reply| Command::Message { text, reply })
-            .await
+        self.command(session_id, |reply| Command::Message {
+            text,
+            attachments,
+            reply,
+        })
+        .await
+    }
+
+    /// Checks an upload and keeps it until a message names it.
+    pub async fn stage_attachment(&self, name: String, bytes: Vec<u8>) -> Result<Attachment> {
+        let store = self.inner.attachments.clone();
+        blocking(move || store.stage(&name, &bytes, std::time::SystemTime::now())).await
+    }
+
+    /// Forgets an upload no message named.
+    pub async fn unstage_attachment(&self, id: &str) -> Result<()> {
+        let (store, id) = (self.inner.attachments.clone(), id.to_owned());
+        blocking(move || store.unstage(&id)).await
+    }
+
+    /// The staged uploads `ids` names, within the limits of one message.
+    async fn staged(&self, ids: &[String]) -> Result<Vec<Attachment>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (store, ids) = (self.inner.attachments.clone(), ids.to_vec());
+        blocking(move || store.staged(&ids)).await
+    }
+
+    /// Moves checked uploads into the session's folder.
+    async fn take_attachments(&self, session_id: &str, attachments: Vec<Attachment>) -> Result<()> {
+        if attachments.is_empty() {
+            return Ok(());
+        }
+        let (store, id) = (self.inner.attachments.clone(), session_id.to_owned());
+        blocking(move || store.take(&id, &attachments)).await
+    }
+
+    /// One attachment of the session, with its bytes.
+    pub async fn attachment(&self, session_id: &str, id: &str) -> Result<(Attachment, Vec<u8>)> {
+        self.get(session_id).await?;
+        let (store, session, id) = (
+            self.inner.attachments.clone(),
+            session_id.to_owned(),
+            id.to_owned(),
+        );
+        blocking(move || {
+            let (attachment, path) = store.find(&session, &id)?;
+            Ok((attachment, std::fs::read(path)?))
+        })
+        .await
+    }
+
+    /// The attachments the session still has.
+    pub async fn attachments(&self, session_id: &str) -> Result<Vec<Attachment>> {
+        self.get(session_id).await?;
+        let (store, session) = (self.inner.attachments.clone(), session_id.to_owned());
+        blocking(move || Ok(store.list(&session))).await
+    }
+
+    /// Deletes one attachment of the session and records it.
+    pub async fn delete_attachment(&self, session_id: &str, id: &str) -> Result<()> {
+        self.get(session_id).await?;
+        let (store, session, owned) = (
+            self.inner.attachments.clone(),
+            session_id.to_owned(),
+            id.to_owned(),
+        );
+        blocking(move || store.delete(&session, &owned)).await?;
+        let ids = vec![id.to_owned()];
+        self.command(session_id, |reply| Command::AttachmentsDeleted {
+            ids,
+            reply,
+        })
+        .await
     }
 
     /// Asks the agent to end its current turn. The session returns to

@@ -1,6 +1,8 @@
-import { createEffect, createSignal, createUniqueId, type Setter } from "solid-js";
+import { createEffect, createSignal, createUniqueId, Show, type Setter } from "solid-js";
+import { AttachmentTray, NO_UPLOADS, type Uploads } from "../lib/attachments";
 import { createRequest } from "../lib/request";
 import { onFormSubmit, onSubmitChord } from "../lib/submit";
+import { AttachButton, dropTarget, PickedChips } from "./Attachments";
 import { ErrorNote } from "./ErrorNote";
 
 type Prefill = { text: string; seq: number };
@@ -13,7 +15,10 @@ type MessageBoxProps = {
   prefill?: Prefill;
   /** False while another panel covers the box; taken as true when absent. */
   shown?: boolean;
-  onSend: (text: string) => Promise<void>;
+  /** Where files picked to send are staged; without it nothing can be attached. */
+  uploads?: Uploads;
+  /** `attachments` are the ids of the staged files that go with the text. */
+  onSend: (text: string, attachments: string[]) => Promise<void>;
 };
 
 /** Two lines as a rule; a longer draft (one written for the reader, say) shows more of itself. */
@@ -70,23 +75,36 @@ export function MessageBox(props: MessageBoxProps) {
   const errorId = createUniqueId();
   let field: HTMLTextAreaElement | undefined;
   followPrefill(props, setDraft, () => field);
+  const tray = new AttachmentTray(props.uploads ?? NO_UPLOADS);
+  const drop = dropTarget(tray, () => props.enabled && props.uploads !== undefined);
 
   const sending = createRequest(async () => {
-    await props.onSend(draft().trim());
+    await props.onSend(draft().trim(), tray.ids());
     setDraft("");
+    tray.sent();
   });
+  // A message may be files alone; never while one is still on its way.
+  const empty = () => draft().trim() === "" && tray.ids().length === 0;
   async function submit(): Promise<void> {
-    if (draft().trim() === "" || !props.enabled) return;
+    if (empty() || tray.uploading() || !props.enabled) return;
     await sending.run();
   }
 
   return (
     <form
-      class="flex flex-col gap-1.5 border-t border-line bg-surface p-3"
+      class={[
+        "flex flex-col gap-1.5 border-t border-line bg-surface p-3",
+        drop.over() && "outline-2 -outline-offset-2 outline-accent",
+      ]}
       onSubmit={onFormSubmit(submit)}
+      {...drop.handlers}
     >
       <ErrorNote message={sending.error()} id={errorId} />
+      <PickedChips tray={tray} />
       <div class="flex items-end gap-2">
+        <Show when={props.uploads}>
+          <AttachButton tray={tray} disabled={!props.enabled} />
+        </Show>
         <label for={fieldId} class="sr-only">
           Message to the agent
         </label>
@@ -107,7 +125,7 @@ export function MessageBox(props: MessageBoxProps) {
           class="btn btn-primary"
           title={`${verb(props)} (Ctrl+Enter)`}
           aria-keyshortcuts="Control+Enter Meta+Enter"
-          disabled={!props.enabled || sending.busy()}
+          disabled={!props.enabled || sending.busy() || tray.uploading()}
         >
           {sending.busy() ? "Sending…" : verb(props)}
         </button>

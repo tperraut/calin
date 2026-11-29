@@ -111,7 +111,10 @@ export type SessionStore = {
   subscriptionError: Accessor<string | undefined>;
   /** Asks for the topic again after a refusal. */
   resubscribe(): void;
-  send(text: string): Promise<void>;
+  /** `attachments` are ids of staged uploads that go with the text. */
+  send(text: string, attachments?: string[]): Promise<void>;
+  /** Deletes a file one of the session's messages carried. */
+  deleteAttachment(attachmentId: string): Promise<void>;
   /** Ends the current turn; the session goes to `review`. */
   interrupt(): Promise<void>;
   stop(): Promise<void>;
@@ -792,7 +795,9 @@ export function createSessionStore(deps: SessionStoreDeps, id: string): SessionS
     stalled: live.stalled,
     subscriptionError: live.subscriptionError,
     resubscribe: () => live.resubscribe(),
-    send: (text) => api.sendMessage(id, { text }),
+    send: (text, attachments = []) =>
+      api.sendMessage(id, attachments.length === 0 ? { text } : { text, attachments }),
+    deleteAttachment: (attachmentId) => api.deleteAttachment(id, attachmentId),
     interrupt: () => api.interruptSession(id),
     stop: () => api.stopSession(id),
     resolvePermission: (requestId, decision, message) =>

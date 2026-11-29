@@ -40,4 +40,9 @@ issue?: FromIssue,
  * agent's working directory. With none, the agent works in an empty
  * folder inside the session's own directory.
  */
-repos: Array<AttachRepoRequest>, };
+repos: Array<AttachRepoRequest>, 
+/**
+ * Ids of staged uploads to send with the prompt (workspace spec,
+ * section 1). An unknown id is a 400.
+ */
+attachments?: Array<string>, };

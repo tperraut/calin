@@ -82,6 +82,17 @@ impl Home {
         self.session_dir(session_id).join("session.json")
     }
 
+    /// The files sent with the session's messages (workspace spec, section 1):
+    /// beside the worktrees, never inside one, so no commit picks them up.
+    pub fn attachments_dir(&self, session_id: &str) -> PathBuf {
+        self.session_dir(session_id).join("attachments")
+    }
+
+    /// Uploads not sent with a message yet.
+    pub fn uploads_dir(&self) -> PathBuf {
+        self.root.join("uploads")
+    }
+
     /// The session's work folder: the worktrees of its `write` repos, one per
     /// repo name, and the agent's working directory when it has no repo.
     pub fn work_dir(&self, session_id: &str) -> PathBuf {
@@ -183,6 +194,11 @@ mod tests {
             PathBuf::from("/data/sessions/s1/session.json")
         );
         assert_eq!(home.work_dir("s1"), PathBuf::from("/data/sessions/s1/work"));
+        assert_eq!(
+            home.attachments_dir("s1"),
+            PathBuf::from("/data/sessions/s1/attachments")
+        );
+        assert_eq!(home.uploads_dir(), PathBuf::from("/data/uploads"));
         assert_eq!(home.repos_path(), PathBuf::from("/data/repos.json"));
         assert_eq!(home.settings_path(), PathBuf::from("/data/settings.json"));
         assert_eq!(

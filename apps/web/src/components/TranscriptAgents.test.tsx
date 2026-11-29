@@ -50,7 +50,7 @@ const call = (
 
 const lead = makeAgent("a1");
 const entries: TranscriptEntry[] = [
-  { kind: "user", key: "event:u", ts: 0, text: "Ship it" },
+  { kind: "user", key: "event:u", ts: 0, text: "Ship it", attachments: [] },
   text("m1", "a1", "Looking around first."),
   call("t1", "a1", "Explore the routes", true),
   call("x1", "sub1", "rg Router"),

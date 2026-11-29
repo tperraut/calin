@@ -446,7 +446,13 @@ describe("applyEvent", () => {
     const view = fold(events);
 
     const expected: TranscriptEntry[] = [
-      { kind: "user", key: "event:e2", ts: 1001, text: "List the files, then summarize." },
+      {
+        kind: "user",
+        key: "event:e2",
+        ts: 1001,
+        text: "List the files, then summarize.",
+        attachments: [],
+      },
       {
         kind: "item",
         key: "item:r1",
@@ -475,7 +481,7 @@ describe("applyEvent", () => {
         item: textItem("m1", "There are two entries.", "completed"),
         interrupted: false,
       },
-      { kind: "user", key: "event:e24", ts: 1023, text: "Now delete src." },
+      { kind: "user", key: "event:e24", ts: 1023, text: "Now delete src.", attachments: [] },
       {
         kind: "item",
         key: "item:t2",

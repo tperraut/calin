@@ -703,6 +703,7 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         | EventBody::ItemDelta { .. }
         | EventBody::PlanUpdated { .. }
         | EventBody::Limits { .. }
+        | EventBody::AttachmentsDeleted { .. }
         | EventBody::Error { .. } => Ok(()),
     }
 }
@@ -1268,7 +1269,7 @@ pub(super) fn usage_delta(before: (f64, u64, u64), now: (f64, u64, u64)) -> (f64
 /// The first line of an event that can start a turn; `None` for any other.
 fn input_label(body: &EventBody) -> Option<String> {
     let text = match body {
-        EventBody::UserMessage { text } => text,
+        EventBody::UserMessage { text, .. } => text,
         EventBody::MessageReceived { message } => &message.body,
         EventBody::QuestionAnswered { answer, .. } => answer,
         // A workflow's agent node starts a turn on its prompt, whose first
@@ -1609,6 +1610,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::WorkflowNode { .. } => "workflow_node",
         EventBody::WorkflowFinished { .. } => "workflow_finished",
         EventBody::Limits { .. } => "limits",
+        EventBody::AttachmentsDeleted { .. } => "attachments_deleted",
         EventBody::Error { .. } => "error",
     }
 }
@@ -1781,7 +1783,10 @@ mod tests {
     #[test]
     fn the_kind_column_matches_the_wire_tag() {
         let bodies = [
-            EventBody::UserMessage { text: "hi".into() },
+            EventBody::UserMessage {
+                text: "hi".into(),
+                attachments: Vec::new(),
+            },
             EventBody::AgentStatus {
                 status: AgentStatus::Idle,
             },

@@ -16,6 +16,7 @@ import {
 } from "solid-js";
 import type { Agent } from "../gen/Agent";
 import type { AgentMessage } from "../gen/AgentMessage";
+import type { Attachment } from "../gen/Attachment";
 import type { Item } from "../gen/Item";
 import type { ItemContent } from "../gen/ItemContent";
 import type { ItemStatus } from "../gen/ItemStatus";
@@ -44,6 +45,7 @@ import type {
   TranscriptEntry,
   WorkflowNote,
 } from "../state/sessionReducer";
+import { SentAttachments, type SentFiles } from "./Attachments";
 import { Badge, ItemStatusBadge } from "./Badge";
 import { Markdown } from "./Markdown";
 import { PullRequestLink } from "./PullRequests";
@@ -62,6 +64,8 @@ type Surroundings = {
   speaker: () => Speaker;
   /** A loop node's limit, when the server has said it. */
   loopLimit: (nodeId: string) => number | null;
+  /** Where the files of sent messages are shown from; absent where they cannot be. */
+  files: () => SentFiles | undefined;
 };
 
 const SurroundingsContext = createContext<Surroundings>();
@@ -89,11 +93,17 @@ function Chevron() {
   );
 }
 
-function UserMessage(props: { text: string }) {
+function UserMessage(props: { text: string; attachments: readonly Attachment[] }) {
+  const around = useContext(SurroundingsContext);
   return (
     <div class="rounded-md border border-line bg-accent-soft px-3 py-2">
       <p class="text-xs font-medium text-muted">You</p>
-      <div class={prose}>{props.text}</div>
+      <Show when={props.text !== ""}>
+        <div class={prose}>{props.text}</div>
+      </Show>
+      <Show when={props.attachments.length > 0 ? around?.files() : undefined}>
+        {(files) => <SentAttachments attachments={props.attachments} files={files()} />}
+      </Show>
     </div>
   );
 }
@@ -582,7 +592,9 @@ function EntryRow(props: { entry: TranscriptEntry }) {
       <Match when={question()}>
         {(entry) => <QuestionRow question={entry().question} outcome={entry().outcome} />}
       </Match>
-      <Match when={user()}>{(entry) => <UserMessage text={entry().text} />}</Match>
+      <Match when={user()}>
+        {(entry) => <UserMessage text={entry().text} attachments={entry().attachments} />}
+      </Match>
       <Match when={item()}>
         {(entry) => (
           <ItemRow
@@ -825,6 +837,8 @@ export function Transcript(props: {
   reveal?: RevealRequest;
   /** A loop node's limit, when known, so its rows can say "attempt 2 of 3". */
   loopLimit?: (nodeId: string) => number | null;
+  /** Shows, and deletes, the files sent messages carried. */
+  files?: SentFiles;
 }) {
   const agents = () => props.agents ?? NO_AGENTS;
   const filter = (): string | null => knownFilter(props.filter ?? null, agents());
@@ -931,8 +945,10 @@ function surroundingsOf(props: {
   onOpenFile?: (target: FileTarget) => void;
   speaker?: Speaker;
   loopLimit?: (nodeId: string) => number | null;
+  files?: SentFiles;
 }): Surroundings {
   return {
+    files: () => props.files,
     repos: () => props.repos ?? NO_REPOS,
     // A replay passes through every request ever made; only the caught-up ones can be answered.
     answers: () => (props.synced ? props.answers : undefined),

@@ -22,7 +22,9 @@ use crate::guard::{PublicSite, is_api_path, is_auth_path, is_loopback_authority}
 ///   elements and `style` attributes the terminal (xterm) and the editor
 ///   (CodeMirror) create at run time.
 /// - `img-src` and `font-src` with `data:`: the bundler inlines small files
-///   as `data:` URLs, and the editor's own CSS holds one.
+///   as `data:` URLs, and the editor's own CSS holds one. `img-src` also
+///   takes `blob:`: the message box previews an image picked to attach
+///   before it is sent.
 /// - `connect-src 'self'` and the page's own WebSocket origin (added per
 ///   request): the REST API and the two sockets. Not every browser reads
 ///   `'self'` as covering `ws:`.
@@ -30,13 +32,13 @@ use crate::guard::{PublicSite, is_api_path, is_auth_path, is_loopback_authority}
 ///   remote-access spec, section 6.
 /// - `form-action 'self'`: no form posts to the provider.
 const CSP_BEFORE_SOCKET: &str = "default-src 'none'; script-src 'self'; \
-    style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; \
     connect-src 'self'";
 const CSP_AFTER_SOCKET: &str = "; manifest-src 'self'; worker-src 'self'; \
     frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 /// The policy when the request's Host is not one the server knows.
 const CSP_WITHOUT_SOCKET: &str = "default-src 'none'; script-src 'self'; \
-    style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; \
     connect-src 'self'; manifest-src 'self'; worker-src 'self'; \
     frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
@@ -94,7 +96,8 @@ pub(crate) async fn security_headers(
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("same-origin"));
     headers.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    headers.insert(CONTENT_SECURITY_POLICY, policy);
+    // An attachment brings a stricter policy of its own (`api::get_attachment`).
+    headers.entry(CONTENT_SECURITY_POLICY).or_insert(policy);
     if public.is_some() {
         headers.insert(STRICT_TRANSPORT_SECURITY, HeaderValue::from_static(HSTS));
     }
@@ -171,7 +174,7 @@ mod tests {
         assert_eq!(
             policy.to_str().unwrap(),
             "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
-             img-src 'self' data:; font-src 'self' data:; \
+             img-src 'self' data: blob:; font-src 'self' data:; \
              connect-src 'self' wss://calin.example.com; manifest-src 'self'; \
              worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         );

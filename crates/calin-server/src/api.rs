@@ -3,18 +3,24 @@
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request, State};
-use axum::http::StatusCode;
+use axum::http::header::{
+    CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
+    X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::request::Parts;
+use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use calin_proto::{
-    AnswerQuestionRequest, ApiError, AttachRepoRequest, CreateSessionRequest, FileContent,
-    FileDiff, Graph, Health, PublicHealth, RegisterRepoRequest, Repo, RepoChanges, RepoSet,
-    ResolvePermissionRequest, SendMessageRequest, Session, SessionDetail, SessionRepo, Settings,
-    ShipRequest, Timeline, TreeEntry, WorkflowInfo, WorkflowRun, WriteFileRequest,
+    AnswerQuestionRequest, ApiError, AttachRepoRequest, Attachment, CreateSessionRequest,
+    FileContent, FileDiff, Graph, Health, PublicHealth, RegisterRepoRequest, Repo, RepoChanges,
+    RepoSet, ResolvePermissionRequest, SendMessageRequest, Session, SessionDetail, SessionRepo,
+    Settings, ShipRequest, Timeline, TreeEntry, WorkflowInfo, WorkflowRun, WriteFileRequest,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+
+use calin_core::MAX_ATTACHMENT_BYTES;
 
 use crate::AppState;
 use crate::auth::Caller;
@@ -235,7 +241,7 @@ pub(crate) async fn send_message(
 ) -> ApiResult<StatusCode> {
     state
         .manager
-        .send_message(&session_id, &request.text)
+        .send_message_with(&session_id, &request.text, &request.attachments)
         .await?;
     Ok(StatusCode::ACCEPTED)
 }
@@ -391,6 +397,126 @@ pub(crate) async fn write_file(
         .write_file(&session_id, &session_repo_id, &query.path, request)
         .await?;
     Ok(Json(content))
+}
+
+/// The `name` parameter of an upload: the file's name as the browser has it.
+#[derive(Deserialize)]
+pub(crate) struct NameQuery {
+    #[serde(default)]
+    name: String,
+}
+
+fn too_large() -> ApiFailure {
+    ApiFailure::new(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        format!(
+            "a file can be at most {} MB",
+            MAX_ATTACHMENT_BYTES / 1024 / 1024
+        ),
+    )
+}
+
+/// The body is the file itself: no multipart, so nothing but the bytes is
+/// parsed. What it is comes from the bytes, never from `Content-Type`.
+pub(crate) async fn upload_attachment(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<NameQuery>,
+    request: Request,
+) -> ApiResult<(StatusCode, Json<Attachment>)> {
+    let limit = usize::try_from(MAX_ATTACHMENT_BYTES).unwrap_or(usize::MAX);
+    let declared = request
+        .headers()
+        .get(CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok());
+    if declared.is_some_and(|length| length > MAX_ATTACHMENT_BYTES) {
+        return Err(too_large());
+    }
+    // One byte over the limit is enough to know it is over.
+    let bytes = axum::body::to_bytes(request.into_body(), limit + 1)
+        .await
+        .map_err(|_| too_large())?;
+    if bytes.len() > limit {
+        return Err(too_large());
+    }
+    let attachment = state
+        .manager
+        .stage_attachment(query.name, Vec::from(bytes))
+        .await?;
+    Ok((StatusCode::CREATED, Json(attachment)))
+}
+
+pub(crate) async fn unstage_attachment(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    state.manager.unstage_attachment(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Served with the type the server recognised, as a download unless it is
+/// an image, and sandboxed: nothing in it can run on this origin.
+pub(crate) async fn get_attachment(
+    State(state): State<AppState>,
+    Path((session_id, attachment_id)): Path<(String, String)>,
+) -> ApiResult<Response> {
+    let (attachment, bytes) = state
+        .manager
+        .attachment(&session_id, &attachment_id)
+        .await?;
+    let disposition = content_disposition(attachment.is_image(), &attachment.name);
+    let content_type = HeaderValue::from_str(&attachment.content_type)
+        .unwrap_or(HeaderValue::from_static("application/octet-stream"));
+    let headers = [
+        (CONTENT_TYPE, content_type),
+        (CONTENT_DISPOSITION, disposition),
+        (X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+        (
+            CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(ATTACHMENT_CSP),
+        ),
+    ];
+    Ok((headers, bytes).into_response())
+}
+
+/// Replaces the app's own policy on an attachment (`headers.rs` keeps it).
+pub(crate) const ATTACHMENT_CSP: &str = "default-src 'none'; sandbox";
+
+/// `inline` or `attachment`, with the name twice: plain ASCII for old
+/// clients, and percent-encoded UTF-8 (RFC 6266).
+fn content_disposition(inline: bool, name: &str) -> HeaderValue {
+    let kind = if inline { "inline" } else { "attachment" };
+    let ascii: String = name
+        .chars()
+        .map(|c| match c {
+            ' '..='~' if c != '"' && c != '\\' => c,
+            _ => '_',
+        })
+        .collect();
+    let encoded: String = name
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'.' | b'-' | b'_' => {
+                char::from(b).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    HeaderValue::from_str(&format!(
+        "{kind}; filename=\"{ascii}\"; filename*=UTF-8''{encoded}"
+    ))
+    .unwrap_or(HeaderValue::from_static("attachment"))
+}
+
+pub(crate) async fn delete_attachment(
+    State(state): State<AppState>,
+    Path((session_id, attachment_id)): Path<(String, String)>,
+) -> ApiResult<StatusCode> {
+    state
+        .manager
+        .delete_attachment(&session_id, &attachment_id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub(crate) async fn stop_session(

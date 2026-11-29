@@ -35,12 +35,14 @@ fn new_session(prompt: &str) -> NewSession {
         issue: None,
         context: None,
         automation_id: None,
+        attachments: Vec::new(),
     }
 }
 
 fn message(n: u64) -> EventDraft {
     EventDraft::new(EventBody::UserMessage {
         text: format!("message {n}"),
+        attachments: Vec::new(),
     })
 }
 
@@ -764,6 +766,7 @@ async fn what_a_session_was_created_with_survives_a_reindex() {
         repos: wanted,
         dispatch: None,
         context: None,
+        attachments: Vec::new(),
     };
     assert_eq!(store.setup(&configured.id).await.unwrap(), expected);
     assert_eq!(

@@ -60,7 +60,13 @@ const permission = (id: string, outcome: PermissionOutcome): TranscriptEntry => 
 const interrupted = (entry: TranscriptEntry): TranscriptEntry =>
   entry.kind === "item" ? { ...entry, interrupted: true } : entry;
 
-const user: TranscriptEntry = { kind: "user", key: "event:e1", ts: 0, text: "Run the tests" };
+const user: TranscriptEntry = {
+  kind: "user",
+  key: "event:e1",
+  ts: 0,
+  text: "Run the tests",
+  attachments: [],
+};
 const failure: TranscriptEntry = {
   kind: "error",
   key: "event:e9",
@@ -734,7 +740,13 @@ describe("Transcript: reasoning, Markdown and attached repos", () => {
     const host = mount(() => (
       <Transcript
         entries={[
-          { kind: "user", key: "event:e1", ts: 0, text: "Use **stars** and `ticks`" },
+          {
+            kind: "user",
+            key: "event:e1",
+            ts: 0,
+            text: "Use **stars** and `ticks`",
+            attachments: [],
+          },
           reasoning("r1", "I think *hard*.", "completed"),
           text("m1", "Done: **two** files, see `main.rs`.\n\n- [log](https://example.com/log)"),
           failure,

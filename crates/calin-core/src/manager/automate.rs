@@ -805,6 +805,7 @@ impl SessionManager {
             workflow: stored.session.workflow.clone(),
             issue,
             repos,
+            attachments: Vec::new(),
         })
     }
 

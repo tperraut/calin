@@ -19,6 +19,7 @@ use crate::home::Home;
 use crate::testing::{git, git_repo, write_file};
 
 mod attach;
+mod attachments;
 mod automations;
 mod demo;
 mod issues;
@@ -139,6 +140,7 @@ fn request_in(mode: PermissionMode, prompt: &str, runner: Option<&str>) -> Creat
         workflow: None,
         issue: None,
         repos: Vec::new(),
+        attachments: Vec::new(),
     }
 }
 
@@ -209,7 +211,7 @@ fn label(event: &Event) -> String {
         EventBody::AgentStatus { status } => {
             format!("agent_status:{}", format!("{status:?}").to_lowercase())
         }
-        EventBody::UserMessage { text } => format!("user_message:{text}"),
+        EventBody::UserMessage { text, .. } => format!("user_message:{text}"),
         EventBody::AgentSpawned { .. } => "agent_spawned".to_owned(),
         EventBody::ItemStarted { .. } => "item_started".to_owned(),
         EventBody::ItemDelta { .. } => "item_delta".to_owned(),
@@ -217,6 +219,9 @@ fn label(event: &Event) -> String {
         EventBody::PlanUpdated { .. } => "plan_updated".to_owned(),
         EventBody::Usage { .. } => "usage".to_owned(),
         EventBody::Limits { .. } => "limits".to_owned(),
+        EventBody::AttachmentsDeleted { attachment_ids } => {
+            format!("attachments_deleted:{}", attachment_ids.join(","))
+        }
         EventBody::Error { message } => format!("error:{message}"),
         EventBody::AgentSession { .. } => "agent_session".to_owned(),
         EventBody::RepoAttached { repo } => format!("repo_attached:{}", repo.name),

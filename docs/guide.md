@@ -259,6 +259,24 @@ page. The agent can do the same through Calin's `attach_repo` tool (`write` or `
 how in its system prompt, and it gets the path to work in. Either way the attachment appears in
 the transcript and the graph.
 
+### Attaching files and images
+
+The composer and the message box take files: the paperclip button opens the file picker (on a
+phone, the photo library, the camera or your files), and you can also paste a screenshot or drop
+files on the box. Each file uploads at once and shows as a chip with its size; remove one with its
+✕ before sending. A message may be files alone.
+
+Accepted: PNG, JPEG, GIF and WebP images, PDF files, and any text file (code, logs, Markdown,
+CSV, SVG and HTML count as text). At most 20 MB per file, 10 files and 50 MB per message. What a
+file is comes from its content, not its name.
+
+The agent gets the files' paths with your message and opens them with its file-reading tool
+(Claude Code sees images and PDFs that way). It may read them in every permission mode and never
+change them. The files live in Calin's data directory, beside the session's worktrees and never
+inside one, so a commit cannot pick them up by accident. In the transcript an image shows as a
+thumbnail and anything else as a chip you can download; the trash button deletes a file from the
+server (the message stays and says the file was deleted).
+
 ### Interrupt, stop, continue
 
 - **Interrupt** ends the current turn; the session goes to review and you can send a new message.
@@ -622,6 +640,8 @@ you registered by hand, automations and sign-in state:
     events.ndjson            the session's event log, append-only
     session.json             what the session was created with
     work/                    the session's worktrees, one folder per repo name
+    attachments/<id>/<name>  files sent with the session's messages
+  uploads/                   files picked but not sent yet; removed after a day
 ```
 
 ### The API

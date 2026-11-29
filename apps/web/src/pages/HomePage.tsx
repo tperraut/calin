@@ -48,6 +48,7 @@ export default function HomePage() {
           }
           limits={app.limits()}
           now={app.now()}
+          uploads={app.uploads}
           onCreate={async (request) => {
             const session = await app.createSession(request);
             navigate(sessionPath(session.id));

@@ -82,7 +82,7 @@ describe("the workflow's announcements and rows", () => {
       }),
       row("w3", { what: "node_started", nodeId: "fix", run: 1, ...node }),
       row("w4", { what: "finished", status: "failed", reason: null }),
-      { kind: "user", key: "u1", ts: 2, text: "tests" },
+      { kind: "user", key: "u1", ts: 2, text: "tests", attachments: [] },
     ];
     expect(nodeRowKey(transcript, "tests")).toBe("w2");
     expect(nodeRowKey(transcript, "fix")).toBe("w3");
@@ -136,6 +136,8 @@ describe("what is picked in the timeline", () => {
     expect(spanItem(child, "s1", held)).toBeUndefined();
     expect(spanItem(tool, "s2", held)).toBeUndefined();
     expect(spanItem(tool, "s1", [item("turn-1")])).toBeUndefined();
-    expect(spanItem(tool, "s1", [{ kind: "user", key: "u1", ts: 1, text: "t1" }])).toBeUndefined();
+    expect(
+      spanItem(tool, "s1", [{ kind: "user", key: "u1", ts: 1, text: "t1", attachments: [] }]),
+    ).toBeUndefined();
   });
 });

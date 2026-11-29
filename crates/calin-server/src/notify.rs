@@ -501,6 +501,7 @@ mod tests {
                     issue: None,
                     context: None,
                     automation_id: None,
+                    attachments: Vec::new(),
                 })
                 .await
                 .unwrap();
@@ -523,7 +524,11 @@ mod tests {
         async fn messages(&mut self, count: u64) {
             for n in 0..count {
                 let text = format!("message {n}");
-                self.append(EventBody::UserMessage { text }).await;
+                self.append(EventBody::UserMessage {
+                    text,
+                    attachments: Vec::new(),
+                })
+                .await;
             }
         }
 

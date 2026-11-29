@@ -12,6 +12,7 @@
 //!   older event logs keep parsing.
 
 mod api;
+mod attachment;
 mod auth;
 mod delivery;
 mod event;
@@ -28,6 +29,7 @@ mod workflow;
 mod ws;
 
 pub use api::*;
+pub use attachment::*;
 pub use auth::*;
 pub use delivery::*;
 pub use event::*;

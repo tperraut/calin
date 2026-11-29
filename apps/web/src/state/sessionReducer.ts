@@ -1,4 +1,5 @@
 import type { Agent } from "../gen/Agent";
+import type { Attachment } from "../gen/Attachment";
 import type { AgentMessage } from "../gen/AgentMessage";
 import type { DecisionSource } from "../gen/DecisionSource";
 import type { Event } from "../gen/Event";
@@ -74,7 +75,14 @@ export type WorkflowNote =
 
 /** One row of the transcript. `key` is stable for the life of the row. */
 export type TranscriptEntry =
-  | { kind: "user"; key: string; ts: number; text: string }
+  | {
+      kind: "user";
+      key: string;
+      ts: number;
+      text: string;
+      /** The files sent with it (workspace spec, section 1). */
+      attachments: readonly Attachment[];
+    }
   | {
       kind: "item";
       key: string;
@@ -208,6 +216,8 @@ export type SessionView = {
    * Loop limits and the tree's cost are not in the events: the store adds them.
    */
   readonly workflow: WorkflowRun | null;
+  /** Ids of the attachments deleted since they were sent: their messages stay. */
+  readonly deletedAttachments: readonly string[];
 };
 
 export const emptySessionView: SessionView = {
@@ -229,6 +239,7 @@ export const emptySessionView: SessionView = {
   subagentCalls: {},
   taskStarts: {},
   workflow: null,
+  deletedAttachments: [],
 };
 
 /**
@@ -769,7 +780,17 @@ type Fold<K extends EventType> = (view: SessionView, event: Event, body: Body<K>
 const folds: { [K in EventType]: Fold<K> } = {
   session_status: (view, _event, body) => setStatus(view, body),
   user_message: (view, event, body) =>
-    appendRow(view, { kind: "user", key: eventKey(event), ts: event.ts, text: body.text }),
+    appendRow(view, {
+      kind: "user",
+      key: eventKey(event),
+      ts: event.ts,
+      text: body.text,
+      attachments: body.attachments ?? [],
+    }),
+  attachments_deleted: (view, _event, body) => ({
+    ...view,
+    deletedAttachments: [...view.deletedAttachments, ...body.attachment_ids],
+  }),
   agent_spawned: (view, event, body) => spawnAgent(view, event, body.agent),
   agent_status: (view, event, body) => patchAgent(view, event.agent_id, { status: body.status }),
   agent_session: (view, event, body) =>

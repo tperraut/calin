@@ -2,6 +2,11 @@
 
 export type SendMessageRequest = { 
 /**
- * Must not be blank.
+ * Must not be blank, unless `attachments` names at least one file.
  */
-text: string, };
+text: string, 
+/**
+ * Ids of staged uploads to send with the text (workspace spec,
+ * section 1). An unknown id is a 400.
+ */
+attachments?: Array<string>, };

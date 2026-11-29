@@ -16,8 +16,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use calin_proto::{
-    AttachRepoRequest, Event, EventBody, Graph, IssueRef, PermissionMode, Session, SessionDetail,
-    Timeline, Usage, WorkflowRun,
+    AttachRepoRequest, Attachment, Event, EventBody, Graph, IssueRef, PermissionMode, Session,
+    SessionDetail, Timeline, Usage, WorkflowRun,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -55,6 +55,8 @@ pub struct NewSession {
     pub context: Option<String>,
     /// The automation that starts the session.
     pub automation_id: Option<String>,
+    /// The files sent with the prompt (workspace spec, section 1).
+    pub attachments: Vec<Attachment>,
 }
 
 /// How a child session came to be (the "Child sessions" semantics in
@@ -85,6 +87,8 @@ pub struct SessionSetup {
     pub dispatch: Option<Dispatch>,
     /// What the agent is handed after the prompt ([`NewSession::context`]).
     pub context: Option<String>,
+    /// The files sent with the prompt ([`NewSession::attachments`]).
+    pub attachments: Vec<Attachment>,
 }
 
 /// A question to the user that nobody answered yet.
