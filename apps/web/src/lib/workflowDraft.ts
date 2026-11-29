@@ -24,19 +24,17 @@ export type WorkflowDraft = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const isNode = (node: unknown): boolean => isRecord(node) && typeof node.id === "string";
+const isEdge = (edge: unknown): boolean =>
+  isRecord(edge) && typeof edge.from === "string" && typeof edge.to === "string";
+
 /** What the server read from YAML, as a draft; `undefined` when it has no nodes and edges to edit. */
 export function draftFrom(value: unknown): WorkflowDraft | undefined {
   if (!isRecord(value)) return undefined;
-  const nodes = Array.isArray(value.nodes) ? value.nodes : [];
-  const edges = Array.isArray(value.edges) ? value.edges : [];
-  if (!nodes.every((node) => isRecord(node) && typeof node.id === "string")) return undefined;
-  if (
-    !edges.every(
-      (edge) => isRecord(edge) && typeof edge.from === "string" && typeof edge.to === "string",
-    )
-  ) {
-    return undefined;
-  }
+  const nodes = listOf(value.nodes);
+  const edges = listOf(value.edges);
+  if (!nodes.every(isNode) || !edges.every(isEdge)) return undefined;
   return {
     ...value,
     version: typeof value.version === "number" ? value.version : 1,
@@ -66,36 +64,32 @@ export function blankDraft(name: string): WorkflowDraft {
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
+/** The ports of each kind whose ports do not depend on its fields (workflows spec, section 3). */
+const KIND_PORTS: Record<string, readonly string[]> = {
+  start: ["next"],
+  end: [],
+  check: ["pass", "fail"],
+  loop: ["repeat", "exhausted"],
+  gate: ["approve", "reject"],
+  ask: ["answered"],
+  parallel: ["done", "failed"],
+  commit: ["done", "nothing", "failed"],
+  ship: ["done", "failed"],
+};
+const FAILURE_PORTS: ReadonlySet<string> = new Set(["failed", "fail", "exhausted", "reject"]);
+
+/** An agent's ports are its verdicts, when it has some, and `failed`. */
+function portNames(node: DraftNode): readonly string[] {
+  if (node.type === "agent") {
+    const verdicts = strings(node.verdicts);
+    return verdicts.length > 0 ? [...verdicts, "failed"] : ["done", "failed"];
+  }
+  return Object.hasOwn(KIND_PORTS, node.type) ? KIND_PORTS[node.type] : [];
+}
+
 /** A node's output ports, from its type (workflows spec, section 3). */
 export function portsOf(node: DraftNode): { name: string; failure: boolean }[] {
-  const failure = (name: string) => ["failed", "fail", "exhausted", "reject"].includes(name);
-  const named = (names: string[]) => names.map((name) => ({ name, failure: failure(name) }));
-  switch (node.type) {
-    case "start":
-      return named(["next"]);
-    case "end":
-      return [];
-    case "agent": {
-      const verdicts = strings(node.verdicts);
-      return named(verdicts.length > 0 ? [...verdicts, "failed"] : ["done", "failed"]);
-    }
-    case "check":
-      return named(["pass", "fail"]);
-    case "loop":
-      return named(["repeat", "exhausted"]);
-    case "gate":
-      return named(["approve", "reject"]);
-    case "ask":
-      return named(["answered"]);
-    case "parallel":
-      return named(["done", "failed"]);
-    case "commit":
-      return named(["done", "nothing", "failed"]);
-    case "ship":
-      return named(["done", "failed"]);
-    default:
-      return [];
-  }
+  return portNames(node).map((name) => ({ name, failure: FAILURE_PORTS.has(name) }));
 }
 
 /** An edge's node and port: `node.port`, or `node` for a node's only port. */
@@ -231,26 +225,58 @@ const firstLine = (value: unknown): string =>
     ? (value.split("\n").find((line) => line.trim() !== "") ?? "").trim()
     : "";
 
+/** Each kind's label, the line a run's card shows. */
+const labels: Record<string, (node: DraftNode) => string> = {
+  agent: (node) => firstLine(node.prompt),
+  check: (node) => firstLine(node.command) || "The repos' own checks",
+  loop: (node) => `Up to ${typeof node.max === "number" ? node.max : "?"} times`,
+  gate: (node) => firstLine(node.message),
+  commit: (node) => firstLine(node.message),
+  ask: (node) => firstLine(node.question),
+  end: (node) => (node.status === "failed" ? "Failed" : "Success"),
+};
+
 /** One short line for a node, as the run's view shows it. */
-export function nodeLabel(node: DraftNode): string {
-  switch (node.type) {
-    case "agent":
-      return firstLine(node.prompt);
-    case "check":
-      return firstLine(node.command) || "The repos' own checks";
-    case "loop":
-      return `Up to ${typeof node.max === "number" ? node.max : "?"} times`;
-    case "gate":
-    case "commit":
-      return firstLine(node.message);
-    case "ask":
-      return firstLine(node.question);
-    case "end":
-      return node.status === "failed" ? "Failed" : "Success";
-    default:
-      return "";
-  }
-}
+export const nodeLabel = (node: DraftNode): string =>
+  Object.hasOwn(labels, node.type) ? labels[node.type](node) : "";
+
+/** What an editor's card says under the node's id: a first line, mono when a machine reads it, and a second. */
+export type CardLines = { first: string; mono: boolean; second: string };
+
+const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+const lines = (first: string, second = "", mono = false): CardLines => ({ first, mono, second });
+
+const branchIds = (node: DraftNode): string[] =>
+  (Array.isArray(node.branches) ? node.branches : []).map((one: unknown) =>
+    text((one as { id?: unknown } | null)?.id),
+  );
+
+/** Each kind's card, where it says more than the run's label. */
+const cards: Record<string, (node: DraftNode) => CardLines> = {
+  agent: (node) =>
+    lines(
+      `${text(node.runner) || "default runner"} · ${text(node.model) || "default model"}`,
+      firstLine(node.prompt),
+      true,
+    ),
+  check: (node) => {
+    const command = firstLine(node.command);
+    const repo = text(node.repo);
+    return lines(command || "The repos' own checks", repo && `in ${repo}`, command !== "");
+  },
+  loop: (node) => lines(`At most ${typeof node.max === "number" ? node.max : "?"} times`),
+  ask: (node) => lines(firstLine(node.question), strings(node.options).join(", ")),
+  parallel: (node) => lines(`${branchIds(node).length} branches`, branchIds(node).join(", ")),
+  ship: (node) =>
+    lines(
+      firstLine(node.title) || "Title from the session",
+      node.draft === false ? "Ready pull requests" : "Draft pull requests",
+    ),
+};
+
+/** What matters about a node at a glance, for the editor's card (workspace spec, section 4). */
+export const cardLines = (node: DraftNode): CardLines =>
+  Object.hasOwn(cards, node.type) ? cards[node.type](node) : lines(nodeLabel(node));
 
 /** The draft as the run's view draws a workflow, valid or not: edges to unknown nodes are left out. */
 export function draftGraph(draft: WorkflowDraft): WorkflowGraph {

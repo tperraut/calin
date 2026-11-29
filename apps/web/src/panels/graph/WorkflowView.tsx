@@ -1,8 +1,20 @@
-import { createEffect, createMemo, createUniqueId, For, onSettled, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  onSettled,
+  Show,
+} from "solid-js";
+import { IconGlyph } from "../../components/Icon";
+import type { WorkflowGraph } from "../../gen/WorkflowGraph";
 import type { WorkflowRun } from "../../gen/WorkflowRun";
-import { dollars, kindIcon, kindWord, runStatusWords } from "../../lib/workflow";
+import { dollars, kindIcon, kindIconName, kindWord, runStatusWords } from "../../lib/workflow";
 import { DetailsSheet } from "./Details";
+import type { Size } from "./layout";
 import { clip } from "./model";
+import { ConnectDrag, EDIT_LAYOUT, EditPorts, type WorkflowEditing } from "./workflowEditing";
 import {
   alongOrder,
   createCalmScene,
@@ -12,9 +24,17 @@ import {
   createCanvasGestures,
   observeCanvas,
   onCanvasKey,
+  type KeyActions,
 } from "./canvas";
 
-import { layoutWorkflow, type Orientation, type WorkflowLayout } from "./workflowLayout";
+import {
+  fittingOrientation,
+  layoutWorkflow,
+  shapeOf,
+  type LayoutOptions,
+  type Orientation,
+  type WorkflowLayout,
+} from "./workflowLayout";
 import {
   nodeLines,
   nodeName,
@@ -34,35 +54,62 @@ const ZOOM_STEP = 1.3;
 /** Kinds whose work shows in the transcript, so a node of theirs can be found there. */
 const IN_TRANSCRIPT = new Set(["agent", "check", "gate", "ask"]);
 
-/** The card of one node: kind as icon and word, id, label; its result on the first line's right. */
-function NodeCard(props: { node: NodeOverlay; layout: WorkflowLayout }) {
+/** What a run's node's corner says: running, its loop count, or its last port and how often it ran. */
+function runCorner(node: NodeOverlay): string {
+  if (node.state === "active") return waitsForYou(node) ? "Waiting for you" : "Running";
+  if (node.loop !== undefined) return node.loop;
+  if (node.state !== "finished") return "";
+  const port = node.lastPort === null ? "" : `${node.failed ? "✕" : "→"} ${clip(node.lastPort, 9)}`;
+  return node.runs > 1 ? `${port} ×${node.runs}` : port;
+}
+
+const problemWords = (count: number): string =>
+  count === 0 ? "" : count === 1 ? "1 problem" : `${count} problems`;
+
+/**
+ * The card of one node: kind as icon and word, id, then its label in a run, or
+ * what matters about it in the editor; on the first line's right, its result
+ * in a run, or its problems in the editor.
+ */
+function NodeCard(props: { node: NodeOverlay; layout: WorkflowLayout; edit?: WorkflowEditing }) {
   const size = () => props.layout.byId.get(props.node.id) ?? { w: 168, h: 60 };
-  /** What the node's corner says: running, its loop count, or its last port and how often it ran. */
-  const corner = (): string => {
-    const node = props.node;
-    if (node.state === "active") return waitsForYou(node) ? "Waiting for you" : "Running";
-    if (node.loop !== undefined) return node.loop;
-    if (node.state !== "finished") return "";
-    const port =
-      node.lastPort === null ? "" : `${node.failed ? "✕" : "→"} ${clip(node.lastPort, 9)}`;
-    return node.runs > 1 ? `${port} ×${node.runs}` : port;
-  };
+  const corner = (): string =>
+    props.edit ? problemWords(props.edit.problems(props.node.id).length) : runCorner(props.node);
   return (
     <>
       <rect class="wfocus" x="-5" y="-5" width={size().w + 10} height={size().h + 10} rx="12" />
       <rect class="wshape" width={size().w} height={size().h} rx="8" />
-      <text class="wkind" x="10" y="17">
-        {kindIcon(props.node.info.kind)} {kindWord(props.node.info.kind)}
+      <g class="wglyph">
+        <IconGlyph name={kindIconName(props.node.info.kind)} x={10} y={7} size={13} />
+      </g>
+      <text class="wkind" x="28" y="17">
+        {kindWord(props.node.info.kind)}
       </text>
       <text class="wcorner" x={size().w - 10} y="17" text-anchor="end">
         {corner()}
       </text>
       <text class="wtitle" x="10" y="35">
-        {clip(props.node.id, 20)}
+        {clip(props.node.id, 22)}
       </text>
-      <text class="wlabel" x="10" y="51">
-        {clip(props.node.info.label, 24)}
-      </text>
+      <Show
+        when={props.edit?.lines(props.node.id)}
+        fallback={
+          <text class="wlabel" x="10" y="51">
+            {clip(props.node.info.label, 24)}
+          </text>
+        }
+      >
+        {(lines) => (
+          <>
+            <text class={["wlabel", lines().mono && "wmono"]} x="10" y="53">
+              {clip(lines().first, lines().mono ? 25 : 28)}
+            </text>
+            <text class="wlabel" x="10" y="69">
+              {clip(lines().second, 28)}
+            </text>
+          </>
+        )}
+      </Show>
     </>
   );
 }
@@ -185,6 +232,74 @@ export function WorkflowHeader(props: { run: WorkflowRun }) {
   );
 }
 
+/** The Delete key of the editor's drawing: removes the picked node. True when it did. */
+function deleteKey(
+  event: KeyboardEvent,
+  edit: WorkflowEditing | undefined,
+  picked: string | undefined,
+): boolean {
+  if (!edit || picked === undefined || (event.key !== "Delete" && event.key !== "Backspace")) {
+    return false;
+  }
+  event.preventDefault();
+  edit.remove(picked);
+  return true;
+}
+
+/** The orientation asked for; for `auto`, the one in which the drawing shows larger in its pane. */
+function createOrientation(
+  asked: () => Orientation | "auto",
+  graph: () => WorkflowGraph,
+  pane: () => Size | undefined,
+  options: () => LayoutOptions,
+): () => Orientation {
+  // A plain mirror, so a pane that grows a little does not flip the drawing back and forth.
+  let lastAuto: Orientation = "across";
+  return createMemo((): Orientation => {
+    const wanted = asked();
+    if (wanted !== "auto") return wanted;
+    lastAuto = fittingOrientation(graph(), pane(), lastAuto, options());
+    return lastAuto;
+  });
+}
+
+/** What the drawing's styles and gestures mean: a run's, or the editor's. */
+function Legend(props: { edit: boolean }) {
+  return (
+    <Show when={props.edit} fallback={<WorkflowLegend />}>
+      <EditLegend />
+    </Show>
+  );
+}
+
+/** A key on the drawing: Delete in the editor, else the canvas's own keys. */
+function workflowKey(
+  event: KeyboardEvent,
+  order: readonly string[],
+  selection: string | undefined,
+  edit: WorkflowEditing | undefined,
+  act: KeyActions,
+): void {
+  if (deleteKey(event, edit, selection)) return;
+  // The run reads in one direction: the side arrows step through it too.
+  const nav = {
+    order,
+    selected: selection !== undefined,
+    step: ZOOM_STEP,
+    side: alongOrder(order),
+  };
+  onCanvasKey(event, nav, act);
+}
+
+/** The scene's own form of a layout: where the nodes are, and how big the drawing is. */
+const sceneLayout = (layout: WorkflowLayout) => ({
+  mode: "columns" as const,
+  nodes: layout.nodes.map(({ id, x, y, w, h }) => ({ id, x, y, w, h })),
+  edges: [],
+  width: layout.width,
+  height: layout.height,
+});
+
 /**
  * The workflow of a session as a picture: its graph laid out by
  * `layoutWorkflow`, the run over it. Pan and zoom are the session graph's own
@@ -193,37 +308,36 @@ export function WorkflowHeader(props: { run: WorkflowRun }) {
  */
 export function WorkflowView(props: {
   run: WorkflowRun;
-  orientation: Orientation;
+  /** `auto`: the one in which the drawing fits its pane larger. */
+  orientation: Orientation | "auto";
   selection: string | undefined;
   onSelect: (id: string | undefined) => void;
+  /** The editor's: handles, "+", problems on the cards, the Delete key. */
+  edit?: WorkflowEditing;
 }) {
   const scene = createCalmScene(() => {});
   const markerBase = createUniqueId();
-  // The graph is fixed for a run: only the orientation lays it out again.
-  const layout = createMemo(() => layoutWorkflow(props.run.graph, props.orientation));
+  const [pane, setPane] = createSignal<Size>();
+  const options = () => (props.edit ? EDIT_LAYOUT : {});
+  const orientation = createOrientation(
+    () => props.orientation,
+    () => props.run.graph,
+    pane,
+    options,
+  );
+  // A run's graph is fixed: only the orientation lays it out again. The editor's changes.
+  const layout = createMemo(() => layoutWorkflow(props.run.graph, orientation(), options()));
   const overlay = createMemo((): RunOverlay => runOverlay(props.run));
   let canvas: SVGSVGElement | undefined;
   let measured = false;
+  let shown = "";
 
   createEffect(layout, (next) => {
-    scene.setLayout(
-      {
-        mode: "columns",
-        nodes: next.nodes.map((node) => ({
-          id: node.id,
-          x: node.x,
-          y: node.y,
-          w: node.w,
-          h: node.h,
-        })),
-        edges: [],
-        width: next.width,
-        height: next.height,
-      },
-      false,
-    );
-    // A new orientation is a new drawing: show it whole.
-    if (measured) scene.fit(true);
+    scene.setLayout(sceneLayout(next), false);
+    // A new orientation, or a node or an edge more or less, is a new drawing: show it whole.
+    const shape = shapeOf(next);
+    if (measured && shape !== shown) scene.fit(true);
+    shown = shape;
   });
   const tabStop = createTabStop(scene, () => ({
     order: layout().order,
@@ -231,21 +345,20 @@ export function WorkflowView(props: {
   }));
 
   const gestures = createCanvasGestures(scene, () => canvas);
+  const drag = new ConnectDrag(
+    scene,
+    () => canvas,
+    (from, port, to) => props.edit?.connect(from, port, to),
+  );
 
-  function onKeyDown(event: KeyboardEvent): void {
-    const { order } = layout();
-    onCanvasKey(
-      event,
-      // The run reads in one direction: the side arrows step through it too.
-      { order, selected: props.selection !== undefined, step: ZOOM_STEP, side: alongOrder(order) },
-      {
-        zoomBy: (factor) => scene.zoomBy(factor),
-        fit: () => scene.fit(),
-        select: (id) => props.onSelect(id),
-        focus: tabStop.move,
-      },
-    );
-  }
+  const keyActions = {
+    zoomBy: (factor: number) => scene.zoomBy(factor),
+    fit: () => scene.fit(),
+    select: (id: string | undefined) => props.onSelect(id),
+    focus: tabStop.move,
+  };
+  const onKeyDown = (event: KeyboardEvent): void =>
+    workflowKey(event, layout().order, props.selection, props.edit, keyActions);
 
   onSettled(() =>
     observeCanvas(
@@ -253,8 +366,9 @@ export function WorkflowView(props: {
       scene,
       (size) => {
         scene.setViewport(size);
-        // Fit on open: the whole run at a glance.
-        if (!measured) scene.fit(true);
+        setPane(size);
+        // Fit on open: the whole run at a glance. The editor's drawing follows its pane.
+        if (!measured || props.edit) scene.fit(true);
         measured = true;
       },
       gestures.onWheel,
@@ -268,7 +382,8 @@ export function WorkflowView(props: {
         class="graph-canvas"
         role="group"
         aria-label="Workflow graph"
-        data-orientation={props.orientation}
+        data-orientation={orientation()}
+        data-edit={flag(props.edit !== undefined)}
         data-dragging={flag(gestures.dragging())}
         onPointerDown={gestures.onPointerDown}
         onPointerMove={gestures.onPointerMove}
@@ -298,6 +413,8 @@ export function WorkflowView(props: {
                 <WorkflowNode
                   node={node()}
                   layout={layout()}
+                  edit={props.edit}
+                  drag={drag}
                   selected={props.selection === node().id}
                   tabStop={tabStop.stop() === node().id}
                   onElement={(element) => {
@@ -312,6 +429,11 @@ export function WorkflowView(props: {
               )}
             </For>
           </g>
+          <Show when={props.edit}>
+            {(edit) => (
+              <EditPorts layout={layout()} selection={props.selection} edit={edit()} drag={drag} />
+            )}
+          </Show>
         </g>
       </svg>
       <CanvasControls
@@ -320,7 +442,7 @@ export function WorkflowView(props: {
         fit={() => scene.fit()}
         fitTitle="Show the whole workflow (0)"
       >
-        <WorkflowLegend />
+        <Legend edit={props.edit !== undefined} />
       </CanvasControls>
     </div>
   );
@@ -398,6 +520,9 @@ function WorkflowEdge(props: {
 function WorkflowNode(props: {
   node: NodeOverlay;
   layout: WorkflowLayout;
+  edit: WorkflowEditing | undefined;
+  /** A way out being dragged: the node under it is outlined. */
+  drag: ConnectDrag;
   selected: boolean;
   /** True for the one node the Tab key reaches. */
   tabStop: boolean;
@@ -405,6 +530,16 @@ function WorkflowNode(props: {
   onFocus: () => void;
   onTap: () => void;
 }) {
+  const problems = () => props.edit?.problems(props.node.id) ?? [];
+  /** In the editor a node has no state yet: its kind, what it does, and what is wrong with it. */
+  const name = (): string => {
+    const edit = props.edit;
+    if (!edit) return nodeName(props.node);
+    const lines = edit.lines(props.node.id);
+    const about = [lines.first, lines.second].filter((line) => line !== "").join(", ");
+    const wrong = problems().length === 0 ? "" : `. ${problems().join(". ")}`;
+    return `${props.node.id}, ${kindWord(props.node.info.kind)}: ${about}${wrong}`;
+  };
   return (
     <g
       ref={(element) => props.onElement(element)}
@@ -413,10 +548,12 @@ function WorkflowNode(props: {
       data-kind={props.node.info.kind}
       data-state={props.node.state}
       data-failed={flag(props.node.failed)}
+      data-problem={flag(problems().length > 0)}
+      data-drop={flag(props.drag.drag()?.over === props.node.id)}
       data-selected={flag(props.selected)}
       role="button"
       tabindex={props.tabStop ? 0 : -1}
-      aria-label={nodeName(props.node)}
+      aria-label={name()}
       aria-pressed={props.selected ? "true" : "false"}
       onFocus={() => props.onFocus()}
       onClick={(event) => {
@@ -424,7 +561,10 @@ function WorkflowNode(props: {
         props.onTap();
       }}
     >
-      <NodeCard node={props.node} layout={props.layout} />
+      <Show when={problems().length > 0}>
+        <title>{problems().join("\n")}</title>
+      </Show>
+      <NodeCard node={props.node} layout={props.layout} edit={props.edit} />
     </g>
   );
 }
@@ -480,6 +620,19 @@ function WorkflowLegend() {
       </For>
     </>
   );
+}
+
+const editHelp = [
+  "Drag a dot on a node's edge to another node: that way out leads there.",
+  "Pick a node, then + beside a free way out: a new node there.",
+  "Delete or Backspace removes the picked node.",
+  "A red outline and its words: what the engine refuses there.",
+  "Wheel or pinch zooms, a drag pans, 0 fits.",
+] as const;
+
+/** How the editor's drawing is worked. */
+function EditLegend() {
+  return <For each={editHelp}>{(words) => <li>{words}</li>}</For>;
 }
 
 /** The run as text, for those who cannot see the drawing: every node, then the path taken. */

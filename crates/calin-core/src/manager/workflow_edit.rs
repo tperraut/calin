@@ -113,6 +113,14 @@ pub(crate) fn problems_of(id: &str, yaml: &str) -> Vec<WorkflowProblem> {
     }
 }
 
+/// True when `yaml` holds a comment. Text that does not scan says false: the
+/// engine's problems already say what is wrong with it.
+pub(crate) fn has_comments(yaml: &str) -> bool {
+    granit_parser::Parser::new_from_str(yaml)
+        .map_while(std::result::Result::ok)
+        .any(|(event, _)| matches!(event, granit_parser::Event::Comment(..)))
+}
+
 /// Checks a draft or a YAML text, and gives back the other form.
 pub(crate) fn check(request: WorkflowCheckRequest) -> Result<WorkflowCheck> {
     let (yaml, draft) = match (request.draft, request.yaml) {
@@ -136,6 +144,7 @@ pub(crate) fn check(request: WorkflowCheckRequest) -> Result<WorkflowCheck> {
                         message: format!("the YAML cannot be read: {err}"),
                     };
                     return Ok(WorkflowCheck {
+                        has_comments: has_comments(&yaml),
                         yaml,
                         draft: None,
                         problems: vec![problem],
@@ -149,6 +158,7 @@ pub(crate) fn check(request: WorkflowCheckRequest) -> Result<WorkflowCheck> {
     };
     let problems = problems_of("draft", &yaml);
     Ok(WorkflowCheck {
+        has_comments: has_comments(&yaml),
         yaml,
         draft,
         problems,
@@ -383,6 +393,33 @@ edges:
             .is_err()
         );
         assert!(render(&Json::String("x".to_owned())).is_err());
+    }
+
+    #[test]
+    fn comments_are_told_and_a_hash_in_a_value_is_not_one() {
+        assert!(!has_comments(VALID));
+        assert!(has_comments(&format!("# why\n{VALID}")));
+        assert!(has_comments(
+            &VALID.replace("name: Try", "name: Try # short")
+        ));
+        // A `#` inside a block scalar or a quoted string is text, not a comment.
+        let in_text = VALID.replace("prompt: \"{{task}}\"", "prompt: \"# Task {{task}}\"");
+        assert!(!has_comments(&in_text));
+        let block = "version: 1\nname: x\nnodes:\n  - id: a\n    type: agent\n    prompt: |\n      # Heading\n      text\n";
+        assert!(!has_comments(block));
+        assert!(!has_comments("name: ["));
+        let answer = check(WorkflowCheckRequest {
+            yaml: Some(format!("# kept?\n{VALID}")),
+            draft: None,
+        })
+        .unwrap();
+        assert!(answer.has_comments);
+        let rendered = check(WorkflowCheckRequest {
+            yaml: None,
+            draft: answer.draft,
+        })
+        .unwrap();
+        assert!(!rendered.has_comments && !rendered.yaml.contains('#'));
     }
 
     #[test]

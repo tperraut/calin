@@ -491,11 +491,16 @@ be chosen. Calin reads the files again when they change.
 
 Settings → Workflows has **New workflow**, and **Edit** and **Copy** on each file. The editor shows
 the workflow as a graph with a form for the node you pick: its fields, and where each of its ways
-out leads. Add node adds any type. The YAML tab is the file itself; both stay in sync, and the
-engine checks every change as you type (a problem names its node; tap it to go there). Review and
-save shows the change, then **Save** writes the file into the home repo, and **Save and commit**
-also commits that file alone. Calin never pushes it. Editing the graph rewrites the YAML, so
-comments in the file are lost then.
+out leads. Each card shows the kind, the id, and what matters (runner and model, the command, the
+loop's limit). The row over the graph adds a node of any kind. Each way out is a dot on its card:
+drag it onto a node to wire it. Pick a node and a **+** appears beyond each free way out: the next
+kind you pick is added and wired there. Delete (or Backspace) removes the picked node; Ctrl+Z
+(⌘Z) and Ctrl+Shift+Z undo and redo. The graph always fits its frame; wheel or pinch to zoom, drag
+to pan, 0 to fit again. The YAML tab is the file itself; both stay in sync, and the engine checks
+every change as you type: a problem outlines its node in red and names it in the list (tap it to
+go there). Review and save shows the change, then **Save** writes the file into the home repo,
+and **Save and commit** also commits that file alone. Calin never pushes it. Editing the graph
+rewrites the YAML, so comments in the file are lost then: the editor asks first.
 
 ### Templates
 
@@ -514,8 +519,7 @@ reaches the agent at its next turn. After the run, the session is an ordinary on
 The **Workflow** view in the Graph panel shows the graph with the active node, the edges taken,
 loop counters and each node's outcome. A gate appears as a question with Approve and Reject.
 
-There is no editor for workflow files yet. A run interrupted by a server restart is closed as
-failed, not resumed.
+A run interrupted by a server restart is closed as failed, not resumed.
 
 ## 8. Issues, automations and usage
 
@@ -783,7 +787,7 @@ What is not there:
 
 - No desktop app.
 - Two agent runners: Claude Code and Codex. The Agent Client Protocol is not used.
-- No editor for workflow files; GitHub is the only issue tracker.
+- GitHub is the only issue tracker.
 
 What has not been tried for real:
 

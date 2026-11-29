@@ -947,14 +947,37 @@ try {
   await page.goto(`${base}/workflows/new`);
   await page.waitForSelector('[data-part="workflow-problems"]');
   await page.getByLabel("File name (the id)").fill("e2e-flow");
-  await page.getByLabel("Kind of node to add").selectOption("check");
-  await page.getByRole("button", { name: "Add node" }).click();
+  await page.getByRole("group", { name: "Add a node" }).getByRole("button", { name: "Check" }).click();
   await page.waitForSelector('[data-part="node-form"]');
   // Wire the agent's done port to the new check, and the check's pass to the end.
   await page.getByRole("group", { name: "Nodes" }).getByRole("button", { name: "work" }).click();
   await page.locator('[data-part="node-form"] label', { hasText: /^done/ }).locator("select").selectOption("check");
   await page.getByRole("group", { name: "Nodes" }).getByRole("button", { name: "check", exact: true }).click();
   await page.locator('[data-part="node-form"] label', { hasText: /^pass/ }).locator("select").selectOption("done");
+  await wf.bodyHas("The engine accepts this workflow.", 10000);
+  // The + beyond a free way out adds a node there, wired; Mod+Z takes it back, Mod+Shift+Z redoes it.
+  await page.locator('g.wplus[aria-label="Add a node after check fail"]').click();
+  await page.getByRole("group", { name: "Add a node" }).getByRole("button", { name: "End" }).click();
+  await page.waitForSelector('g.wnode[data-node="end"]');
+  check("the + wires the new node to its way out", (await page.locator('[data-part="node-form"] h2').innerText()).includes("End"));
+  await page.locator("h1").click();
+  await page.keyboard.press("Control+z");
+  await page.waitForSelector('g.wnode[data-node="end"]', { state: "detached", timeout: 5000 }).catch(() => {});
+  check("Mod+Z undoes the graph's last edit", (await page.locator('g.wnode[data-node="end"]').count()) === 0);
+  await page.keyboard.press("Control+Shift+z");
+  await page.waitForSelector('g.wnode[data-node="end"]', { timeout: 5000 }).catch(() => {});
+  check("Mod+Shift+Z redoes it", (await page.locator('g.wnode[data-node="end"]').count()) === 1);
+  await page.keyboard.press("Control+z");
+  // Fit shows the whole drawing inside its frame.
+  await page.getByRole("button", { name: "Fit" }).click();
+  const inside = await page.evaluate(() => {
+    const frame = document.querySelector('svg[aria-label="Workflow graph"]').getBoundingClientRect();
+    return [...document.querySelectorAll("g.wnode")].every((node) => {
+      const box = node.getBoundingClientRect();
+      return box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom;
+    });
+  });
+  check("Fit shows every node inside the frame", inside);
   await wf.bodyHas("The engine accepts this workflow.", 10000);
   await wf.shot("graph");
   await page.getByRole("tab", { name: "YAML" }).click();

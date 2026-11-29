@@ -141,6 +141,7 @@ while it is on screen, and the newest registration wins.
 | Stop the agent | Alt+Shift+S |
 | Allow / deny the pending request | Alt+A / Alt+D |
 | Work, Automations, Usage, Settings | Alt+W, Alt+Shift+A, Alt+U, Alt+, |
+| Undo / redo (the workflow editor, section 4) | Mod+Z / Mod+Shift+Z |
 
 `Mod` is Ctrl, or ⌘ on a Mac. Keys are read from the physical key, so ⌥ on a Mac still names the
 letter. Where a key fires:
@@ -170,19 +171,38 @@ section 1); the editor writes those files, nothing else.
   is `/workflows/<id>`; `/workflows/new` starts blank (start, one agent step on `{{task}}`, an
   end) or, with `?from=<id>`, from a copy.
 - **Two views of one workflow.** The Graph tab draws the draft with the run view's layout and
-  nodes (`WorkflowView`), every node idle; a node is picked on the graph or from the row of node
-  buttons under it. The side form edits the picked node: its id (edges follow a rename), the
-  fields of its type (every type of the workflows spec, section 3: agent with prompt, fresh,
-  verdicts, runner and model; check; loop; gate; ask; parallel with its branches; commit; ship;
-  end), where each output port leads (a node, or "ends the run"), and Delete. Add node takes a
-  type. The YAML tab is the text itself.
+  nodes (`WorkflowView` with its `edit` part). The side form edits the picked node: its id (edges
+  follow a rename), the fields of its type (every type of the workflows spec, section 3: agent
+  with prompt, fresh, verdicts, runner and model; check; loop; gate; ask; parallel with its
+  branches; commit; ship; end), where each output port leads (a node, or "ends the run"), and
+  Delete. The YAML tab is the text itself.
+- **The drawing.** It fits its frame when it opens, when the frame changes size and when a node
+  or an edge comes or goes: in the orientation that shows it larger (across or down; it turns
+  only when the other is 15 % larger), never below the zoom at which cards keep their text, and
+  under the zoom buttons. Wheel, pinch, drag and the keys (`+`, `-`, `0`, arrows) zoom and pan as
+  in the run view. A card shows the kind (icon and word), the id, and what matters: runner ·
+  model and the prompt's first line for an agent, the command for a check, the limit of a loop,
+  the message, question, branches or title of the others. A node the engine refuses something
+  about has a red outline and "N problems" in its corner, and the words in its title and name.
+  Every way out is a dot on the card's side, in port order, wired or not; dragging it to a node
+  wires it there (the form's selects do the same from the keyboard). The picked node has a "+"
+  beyond each free way out: the next kind picked in the palette over the drawing (a button per
+  kind, with its icon) is added and wired there; the palette alone adds a node unwired. A node is
+  picked by a tap, from the row of node buttons, or with the arrows and Enter on the drawing.
+  Delete or Backspace on the drawing, or Delete node in the form, removes it (never `start`).
+- **Undo.** Undo and Redo (Mod+Z, Mod+Shift+Z, in the shortcut registry, section 3; buttons over
+  the drawing) step through the graph's and the form's edits, up to 100. In a text field the
+  field keeps the chord for its own undo. Typing in the YAML clears them: the box has its own.
 - **One source of truth for YAML.** The web app has no YAML of its own. `POST /workflows/check`
   takes the YAML or the draft (the file's structure as JSON) and answers with both forms and the
   engine's problems (`calin_workflow::parse`), each pointing at its node or edge when it has one.
   A draft is written in the file's order (`version`, `name`, `description`, `budget_usd`,
   `nodes`, `edges`; each node `id` and `type` first). Editing the graph rewrites the YAML, so
-  comments in the file do not survive a graph edit; editing the YAML keeps the text as typed. The
-  newest edit wins: an answer to an older text is dropped.
+  comments in the file do not survive a graph edit (the YAML writer keeps no comments); editing
+  the YAML keeps the text as typed. The answer says `has_comments` (from the YAML parser's own
+  comment events, so a `#` inside a prompt is not one); before the first graph or form edit of a
+  text with comments the editor holds the edit and asks: drop the comments, or edit the YAML
+  instead. The newest edit wins: an answer to an older text is dropped.
 - **Saving.** Review and save shows the change as a diff against the file as read (all of it for
   a new file), then Save writes the file into the home repo's working tree and Save and commit
   also commits that file alone (`git commit --only`, whatever else is staged), as
@@ -192,5 +212,5 @@ section 1); the editor writes those files, nothing else.
   is a 400, YAML is read with the loader's own reader (aliases cannot blow a small text up), and
   the file is read and written through `calin-git`'s path rules: never through a link, never
   outside the home repo.
-- **Phone.** The list, the form and the YAML work at 360 px; the graph is drawn under them at
-  the phone's width, top to bottom.
+- **Phone.** The list, the form and the YAML work at 360 px; the graph is drawn top to bottom at
+  the phone's width, above the node buttons and the form, and its nodes are picked by a tap.

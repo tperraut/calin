@@ -315,6 +315,12 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
 - [x] Workflow editor: a graph and a side form for every node type, a YAML tab in sync both
       ways, live validation by the engine, save into the home repo with a diff first and an
       explicit "Save and commit" of that file only (`make e2e` builds, saves and commits one)
+- [x] Workflow editor as a visual builder: the drawing fits its frame (and turns to fit), a
+      palette of kinds, drag a way out onto a node to wire it, "+" on a free way out, Delete,
+      undo and redo (Mod+Z / Mod+Shift+Z), cards with runner · model, command, loop limit, and
+      the engine's problems on their node; a warning before a graph edit drops a file's comments
+      (`make e2e` covers +, undo, redo and Fit)
+
 ## GitHub work (2026-11-29, spec `docs/specs/2026-11-29-github-work.md`)
 
 - [x] Links: one projection ties sessions to issues and pull requests (started from, opened, by

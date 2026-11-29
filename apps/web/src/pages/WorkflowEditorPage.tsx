@@ -1,26 +1,13 @@
 import { useParams, useSearchParams } from "@solidjs/router";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  onSettled,
-  Show,
-  useContext,
-} from "solid-js";
+import { createEffect, createUniqueId, For, onSettled, Show, useContext } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import { Icon } from "../components/Icon";
 import type { WorkflowProblem } from "../gen/WorkflowProblem";
-import { errorMessage } from "../lib/errors";
 import { createMediaQuery, WIDE_QUERY } from "../lib/media";
-import { kindWord, NODE_KINDS, startRun } from "../lib/workflow";
+import { kindIconName, kindWord, NODE_KINDS } from "../lib/workflow";
 import {
-  addNode,
   blankDraft,
-  draftFrom,
-  draftGraph,
   portsOf,
-  removeNode,
   renameNode,
   setField,
   setTarget,
@@ -34,13 +21,10 @@ import { WorkflowView } from "../panels/graph/WorkflowView";
 // The run view's own look: nodes, edges and the canvas controls.
 import "../panels/graph/graph.css";
 import { AppContext } from "../state/app";
+import { onCommand, titleWithKey } from "../state/shortcuts";
+import { savingWords, validId, WorkflowEditor, type Waiting } from "./workflowEditor";
 
 // The workflow editor: workspace spec, section 4.
-
-const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-const validId = (id: string): boolean => ID_PATTERN.test(id) && id !== "quick";
-/** How long typing rests before the engine is asked. */
-const CHECK_DELAY_MS = 300;
 
 const label = "flex flex-col gap-1 text-sm";
 const field = "field min-h-11 px-3";
@@ -269,6 +253,7 @@ function NodeForm(props: {
   problems: readonly WorkflowProblem[];
   onDraft: (draft: WorkflowDraft) => void;
   onSelect: (id: string | undefined) => void;
+  onRemove: (id: string) => void;
 }) {
   const set = (fieldName: string, value: unknown) =>
     props.onDraft(setField(props.draft, props.node.id, fieldName, value));
@@ -276,16 +261,18 @@ function NodeForm(props: {
   return (
     <section aria-label={`Node ${props.node.id}`} class="flex flex-col gap-3" data-part="node-form">
       <div class="flex items-center justify-between gap-2">
-        <h2 class="font-medium">{kindWord(props.node.type)}</h2>
+        <h2 class="flex items-center gap-2 font-medium">
+          <Icon name={kindIconName(props.node.type)} />
+          {kindWord(props.node.type)}
+        </h2>
         <Show when={props.node.type !== "start"}>
           <button
             type="button"
-            class="btn text-tone-danger"
-            onClick={() => {
-              props.onDraft(removeNode(props.draft, props.node.id));
-              props.onSelect(undefined);
-            }}
+            class="btn gap-1.5 text-tone-danger"
+            title="Delete node (Delete)"
+            onClick={() => props.onRemove(props.node.id)}
           >
+            <Icon name="trash" />
             Delete node
           </button>
         </Show>
@@ -342,11 +329,373 @@ function NodeForm(props: {
   );
 }
 
-type Saving =
-  | { status: "idle" }
-  | { status: "saving" }
-  | { status: "saved"; words: string }
-  | { status: "error"; message: string };
+/** The kinds the palette adds, in the spec's order; a workflow has one start. */
+const PALETTE = NODE_KINDS.filter((kind) => kind !== "start");
+
+/** The row over the drawing: a button per kind of node, and undo and redo. */
+function GraphToolbar(props: {
+  waiting: Waiting | undefined;
+  canUndo: boolean;
+  canRedo: boolean;
+  onAdd: (kind: NodeKind) => void;
+  onCancel: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+}) {
+  return (
+    <div class="flex items-center gap-1 border-b border-line bg-surface px-1.5 py-1">
+      <div
+        role="group"
+        aria-label="Add a node"
+        data-part="node-palette"
+        class="flex min-w-0 flex-1 items-center gap-0.5 [scrollbar-width:none] overflow-x-auto lg:flex-wrap lg:overflow-visible"
+      >
+        <span class="shrink-0 px-1.5 text-xs text-muted">
+          <Show when={props.waiting} fallback="Add">
+            {(waiting) => (
+              <>
+                After <span class="font-mono">{`${waiting().from} · ${waiting().port}`}</span>:
+              </>
+            )}
+          </Show>
+        </span>
+        <For each={PALETTE}>
+          {(kind) => (
+            <button
+              type="button"
+              class="btn btn-ghost shrink-0 gap-1.5 px-2 text-sm"
+              onClick={() => props.onAdd(kind)}
+            >
+              <Icon name={kindIconName(kind)} />
+              {kindWord(kind)}
+            </button>
+          )}
+        </For>
+        <Show when={props.waiting}>
+          <button
+            type="button"
+            class="btn btn-ghost shrink-0 px-2 text-sm"
+            onClick={props.onCancel}
+          >
+            Cancel
+          </button>
+        </Show>
+      </div>
+      <button
+        type="button"
+        class="btn btn-ghost shrink-0 px-0"
+        aria-label="Undo"
+        title={titleWithKey("Undo", "undo")}
+        disabled={!props.canUndo}
+        onClick={props.onUndo}
+      >
+        <Icon name="undo" />
+      </button>
+      <button
+        type="button"
+        class="btn btn-ghost shrink-0 px-0"
+        aria-label="Redo"
+        title={titleWithKey("Redo", "redo")}
+        disabled={!props.canRedo}
+        onClick={props.onRedo}
+      >
+        <Icon name="redo" />
+      </button>
+    </div>
+  );
+}
+
+/** Asked once, before the first change from the graph or the form drops a file's comments. */
+function CommentsWarning(props: { onGo: () => void; onKeep: () => void }) {
+  return (
+    <div
+      role="alert"
+      data-part="comments-warning"
+      class="flex flex-col gap-2 rounded-md border border-line bg-attention-soft px-3 py-2 text-sm"
+    >
+      <p>
+        This file has comments. A change made in the graph or the form writes the YAML again from
+        the graph, and the comments are lost. A change typed in the YAML tab keeps them.
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn" onClick={props.onGo}>
+          Change it, drop the comments
+        </button>
+        <button type="button" class="btn" onClick={props.onKeep}>
+          Keep them: edit the YAML
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const tabClass = (on: boolean) =>
+  [
+    "flex min-h-11 items-center border-b-2 px-3 text-sm font-medium",
+    on ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg",
+  ].join(" ");
+
+/** Graph or YAML: two views of one workflow. */
+function ViewTabs(props: { editor: WorkflowEditor }) {
+  const one = (tab: "graph" | "yaml", name: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={props.editor.tab() === tab ? "true" : "false"}
+      class={tabClass(props.editor.tab() === tab)}
+      onClick={() => props.editor.setTab(tab)}
+    >
+      {name}
+    </button>
+  );
+  return (
+    <div role="tablist" aria-label="View" class="flex border-b border-line">
+      {one("graph", "Graph")}
+      {one("yaml", "YAML")}
+    </div>
+  );
+}
+
+/** The file name, fixed once the file exists, and the workflow's name. */
+function IdAndName(props: { editor: WorkflowEditor; fresh: boolean; draft: WorkflowDraft }) {
+  const editor = () => props.editor;
+  return (
+    <div class="grid gap-3 sm:grid-cols-2">
+      <label class={label}>
+        <span class="font-medium">File name (the id)</span>
+        <input
+          class={[field, "font-mono"]}
+          value={editor().id()}
+          disabled={!props.fresh}
+          aria-invalid={validId(editor().id()) ? undefined : "true"}
+          onInput={(event) => editor().setId(event.currentTarget.value.trim())}
+        />
+        <Show when={props.fresh && !validId(editor().id())}>
+          <span class="text-xs text-tone-danger">
+            Lowercase letters, digits, - and _; not quick.
+          </span>
+        </Show>
+      </label>
+      <TextField
+        name="Name"
+        value={props.draft.name}
+        onChange={(name) => editor().editDraft({ ...props.draft, name })}
+      />
+    </div>
+  );
+}
+
+/** The drawing with its palette, the row of node buttons, and the picked node's form. */
+function GraphTab(props: { editor: WorkflowEditor; draft: WorkflowDraft; wide: boolean }) {
+  const editor = () => props.editor;
+  const picked = () => props.draft.nodes.find((node) => node.id === editor().selected());
+  return (
+    <div class="flex flex-col gap-3 lg:flex-row">
+      <div class="flex min-w-0 flex-1 flex-col gap-2">
+        <div
+          ref={(element) => (editor().palette = element)}
+          data-part="workflow-canvas"
+          class="flex h-[55dvh] min-h-72 flex-col overflow-hidden rounded-md border border-line lg:h-[64dvh]"
+        >
+          <GraphToolbar
+            waiting={editor().waitingFor()}
+            canUndo={editor().history().past.length > 0}
+            canRedo={editor().history().future.length > 0}
+            onAdd={(kind) => editor().addKind(kind)}
+            onCancel={() => editor().setWaiting(undefined)}
+            onUndo={() => editor().undo()}
+            onRedo={() => editor().redo()}
+          />
+          <Show when={editor().run()}>
+            {(known) => (
+              <WorkflowView
+                run={known()}
+                orientation={props.wide ? "auto" : "down"}
+                selection={editor().selected()}
+                onSelect={(id) => editor().setSelected(id)}
+                edit={editor()}
+              />
+            )}
+          </Show>
+        </div>
+        <NodeButtons editor={editor()} draft={props.draft} />
+      </div>
+      <div class="flex w-full flex-col gap-3 lg:w-80 lg:shrink-0 xl:w-96">
+        <Show
+          when={picked()}
+          fallback={<p class="text-sm text-muted">Pick a node to edit it, or add one.</p>}
+        >
+          {(node) => (
+            <NodeForm
+              draft={props.draft}
+              node={node()}
+              problems={editor().problemList()}
+              onDraft={(next) => editor().editDraft(next)}
+              onSelect={(id) => editor().setSelected(id)}
+              onRemove={(id) => editor().remove(id)}
+            />
+          )}
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+/** One button per node: picking from a list, by keyboard or on a phone. */
+function NodeButtons(props: { editor: WorkflowEditor; draft: WorkflowDraft }) {
+  return (
+    <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Nodes">
+      <For each={props.draft.nodes}>
+        {(node) => (
+          <button
+            type="button"
+            class={[
+              "btn font-mono",
+              props.editor.problems(node.id).length > 0 && "border-tone-danger",
+            ]}
+            aria-pressed={props.editor.selected() === node.id ? "true" : "false"}
+            onClick={() => props.editor.setSelected(node.id)}
+          >
+            {node.id}
+          </button>
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** The YAML itself. */
+function YamlTab(props: { editor: WorkflowEditor }) {
+  const yamlId = createUniqueId();
+  return (
+    <label for={yamlId} class={label}>
+      <span class="sr-only">YAML</span>
+      <textarea
+        id={yamlId}
+        data-part="workflow-yaml"
+        class="field min-h-[50dvh] px-3 py-2 font-mono text-sm"
+        spellcheck={false}
+        value={props.editor.yaml()}
+        onInput={(event) => props.editor.editYaml(event.currentTarget.value)}
+      />
+    </label>
+  );
+}
+
+/** What the engine says: it accepts the workflow, or each problem, which picks its node. */
+function Problems(props: { editor: WorkflowEditor }) {
+  const editor = () => props.editor;
+  return (
+    <section
+      aria-label="Validation"
+      class="flex flex-col gap-1 text-sm"
+      data-part="workflow-problems"
+    >
+      <Show
+        when={editor().problemList().length > 0}
+        fallback={<p class="text-tone-success">The engine accepts this workflow.</p>}
+      >
+        <p class="font-medium text-tone-danger">The engine refuses it:</p>
+        <ul class="flex flex-col gap-1">
+          <For each={editor().problemList()}>
+            {(problem) => (
+              <li class="text-tone-danger">
+                <Show when={problem.node_id} fallback={<span>{problem.message}</span>}>
+                  {(nodeId) => (
+                    <button
+                      type="button"
+                      class="text-left underline"
+                      onClick={() => {
+                        editor().setTab("graph");
+                        editor().setSelected(nodeId());
+                      }}
+                    >
+                      {problem.message}
+                    </button>
+                  )}
+                </Show>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+    </section>
+  );
+}
+
+/** Review and save, and what the last save said. */
+function SaveBar(props: { editor: WorkflowEditor; canSave: boolean }) {
+  const editor = () => props.editor;
+  return (
+    <div class="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+      <button
+        type="button"
+        class="btn btn-primary"
+        disabled={!props.canSave}
+        onClick={() => editor().setReviewing(true)}
+      >
+        Review and save
+      </button>
+      <Show when={savingWords(editor().saving())}>
+        {(words) => (
+          <p
+            role="status"
+            class={[
+              "text-sm",
+              editor().saving().status === "error" ? "text-tone-danger" : "text-tone-success",
+            ]}
+          >
+            {words()}
+          </p>
+        )}
+      </Show>
+    </div>
+  );
+}
+
+/** The change as a diff against the file as read, then Save or Save and commit. */
+function Review(props: { editor: WorkflowEditor }) {
+  const editor = () => props.editor;
+  const busy = () => editor().saving().status === "saving";
+  return (
+    <section aria-label="Review the change" data-part="workflow-review" class="flex flex-col gap-2">
+      <p class="text-sm">
+        {editor().original() === "" ? "A new file" : "The change to the file"} in the home repo's
+        <span class="font-mono"> .calin/workflows</span>. Nothing is pushed.
+      </p>
+      <div class="h-80 overflow-hidden rounded-md border border-line">
+        <DiffView
+          label={editor().id()}
+          path={`.calin/workflows/${editor().id()}.yaml`}
+          original={editor().original()}
+          modified={editor().yaml()}
+          layout="unified"
+        />
+      </div>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" class="btn" onClick={() => editor().setReviewing(false)}>
+          Keep editing
+        </button>
+        <button
+          type="button"
+          class="btn"
+          disabled={busy()}
+          onClick={() => void editor().save(false)}
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          class="btn"
+          disabled={busy()}
+          onClick={() => void editor().save(true)}
+        >
+          Save and commit
+        </button>
+      </div>
+    </section>
+  );
+}
 
 /** `/workflows/:id`: edit a workflow of the home repo, or make one (`new`, `?from=` to copy). */
 export default function WorkflowEditorPage() {
@@ -355,147 +704,40 @@ export default function WorkflowEditorPage() {
   const [search] = useSearchParams<{ from: string }>();
   const fresh = params.id === "new";
   const wide = createMediaQuery(WIDE_QUERY);
-  const yamlId = createUniqueId();
-
-  const [id, setId] = createSignal(fresh ? "" : params.id);
-  const [draft, setDraft] = createSignal<WorkflowDraft>();
-  const [yaml, setYaml] = createSignal("");
-  const [original, setOriginal] = createSignal("");
-  const [problems, setProblems] = createSignal<readonly WorkflowProblem[]>([]);
-  const [loadError, setLoadError] = createSignal<string>();
-  const [tab, setTab] = createSignal<"graph" | "yaml">("graph");
-  const [selected, setSelected] = createSignal<string>();
-  const [reviewing, setReviewing] = createSignal(false);
-  const [saving, setSaving] = createSignal<Saving>({ status: "idle" });
-  const [adding, setAdding] = createSignal<NodeKind>("agent");
-
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let asked = 0;
-  /** Asks the engine, the newest question winning; `from` says which form is the reader's. */
-  function ask(from: "draft" | "yaml"): void {
-    clearTimeout(timer);
-    // Any answer still on its way is about an older text from now on.
-    const mine = ++asked;
-    timer = setTimeout(() => {
-      const request = from === "draft" ? { draft: draft() } : { yaml: yaml() };
-      app.checkWorkflow(request).then(
-        (answer) => {
-          if (mine !== asked) return;
-          setProblems(answer.problems);
-          if (from === "draft") setYaml(answer.yaml);
-          else {
-            const read = draftFrom(answer.draft);
-            if (read) setDraft(read);
-          }
-        },
-        (reason: unknown) => {
-          if (mine === asked)
-            setProblems([
-              { node_id: null, edge_index: null, line: null, message: errorMessage(reason) },
-            ]);
-        },
-      );
-    }, CHECK_DELAY_MS);
-  }
-
-  const editDraft = (next: WorkflowDraft) => {
-    setDraft(next);
-    ask("draft");
-  };
-  const editYaml = (next: string) => {
-    setYaml(next);
-    ask("yaml");
-  };
-
-  function start(text: string, name?: string): void {
-    app.checkWorkflow({ yaml: text }).then(
-      (answer) => {
-        const read = draftFrom(answer.draft);
-        if (read && name !== undefined) {
-          editDraft({ ...read, name });
-        } else {
-          setYaml(text);
-          setProblems(answer.problems);
-          if (read) setDraft(read);
-        }
-      },
-      (reason: unknown) => setLoadError(errorMessage(reason)),
-    );
-  }
+  const editor = new WorkflowEditor(app, fresh ? "" : params.id);
 
   onSettled(() => {
+    const undoKey = onCommand("undo", () => editor.undo());
+    const redoKey = onCommand("redo", () => editor.redo());
     app.loadSettings();
-    const from = search.from;
-    if (!fresh) {
-      app.workflowSource(params.id).then(
-        (source) => {
-          setOriginal(source.yaml);
-          start(source.yaml);
-        },
-        (reason: unknown) => setLoadError(errorMessage(reason)),
-      );
-    } else if (from) {
-      app.workflowSource(from).then(
-        (source) => {
-          setId(`${from}-copy`);
-          start(source.yaml, `Copy of ${from}`);
-        },
-        (reason: unknown) => setLoadError(errorMessage(reason)),
-      );
-    } else {
-      editDraft(blankDraft("New workflow"));
-    }
-    return () => clearTimeout(timer);
+    if (!fresh) editor.open(params.id, false);
+    else if (search.from) editor.open(search.from, true);
+    else editor.applyDraft(blankDraft("New workflow"));
+    return () => {
+      editor.dispose();
+      undoKey();
+      redoKey();
+    };
   });
 
   const homeRepoMissing = () => {
     const state = app.settings();
     return state.status === "ready" && !state.settings.home_repo;
   };
-  const run = createMemo(() => {
-    const current = draft();
-    if (!current) return undefined;
-    return startRun({
-      type: "workflow_started",
-      workflow_id: id() || "new",
-      name: current.name,
-      graph: draftGraph(current),
-      budget_usd: current.budget_usd ?? null,
-    });
-  });
-  const selectedNode = () => draft()?.nodes.find((node) => node.id === selected());
   const canSave = () =>
-    validId(id()) && problems().length === 0 && yaml().trim() !== "" && !homeRepoMissing();
+    validId(editor.id()) &&
+    editor.problemList().length === 0 &&
+    editor.yaml().trim() !== "" &&
+    !homeRepoMissing();
 
   createEffect(
-    () => yaml(),
-    () => {
-      setSaving((current) => (current.status === "saved" ? { status: "idle" } : current));
-    },
+    () => editor.yaml(),
+    () => editor.forgetSaved(),
   );
-
-  async function save(commit: boolean): Promise<void> {
-    setSaving({ status: "saving" });
-    try {
-      const saved = await app.saveWorkflow(id(), { yaml: yaml(), commit });
-      setOriginal(yaml());
-      setReviewing(false);
-      const committed = saved.commit === null ? "" : ` and committed (${saved.commit.slice(0, 7)})`;
-      setSaving({ status: "saved", words: `Saved to ${saved.path}${committed}.` });
-    } catch (reason) {
-      setSaving({ status: "error", message: errorMessage(reason) });
-    }
-  }
-
-  const tabClass = (on: boolean) =>
-    [
-      "flex min-h-11 items-center border-b-2 px-3 text-sm font-medium",
-      on ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg",
-    ].join(" ");
 
   return (
     <section class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 px-3 py-3 lg:px-4 lg:py-6">
+      <div class="mx-auto flex w-full max-w-7xl flex-col gap-4 px-3 py-3 lg:px-4 lg:py-6">
         <header class="flex flex-wrap items-center gap-2">
           <a href="/settings" aria-label="Back to settings" class="btn btn-ghost px-0">
             <span aria-hidden="true">←</span>
@@ -509,260 +751,34 @@ export default function WorkflowEditorPage() {
             No home repo is set: workflows are files in the home repo. Set one in Settings to save.
           </p>
         </Show>
-        <Show when={loadError()}>
+        <Show when={editor.loadError()}>
           {(message) => (
             <p role="alert" class="text-sm text-tone-danger">
               {message()}
             </p>
           )}
         </Show>
-        <Show when={draft()}>
+        <Show when={editor.draft()}>
           {(current) => (
             <>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <label class={label}>
-                  <span class="font-medium">File name (the id)</span>
-                  <input
-                    class={[field, "font-mono"]}
-                    value={id()}
-                    disabled={!fresh}
-                    aria-invalid={validId(id()) ? undefined : "true"}
-                    onInput={(event) => setId(event.currentTarget.value.trim())}
-                  />
-                  <Show when={fresh && !validId(id())}>
-                    <span class="text-xs text-tone-danger">
-                      Lowercase letters, digits, - and _; not quick.
-                    </span>
-                  </Show>
-                </label>
-                <TextField
-                  name="Name"
-                  value={current().name}
-                  onChange={(name) => editDraft({ ...current(), name })}
+              <IdAndName editor={editor} fresh={fresh} draft={current()} />
+              <Show when={editor.held()}>
+                <CommentsWarning
+                  onGo={() => editor.dropComments()}
+                  onKeep={() => editor.keepComments()}
                 />
-              </div>
-              <div role="tablist" aria-label="View" class="flex border-b border-line">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab() === "graph" ? "true" : "false"}
-                  class={tabClass(tab() === "graph")}
-                  onClick={() => setTab("graph")}
-                >
-                  Graph
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab() === "yaml" ? "true" : "false"}
-                  class={tabClass(tab() === "yaml")}
-                  onClick={() => setTab("yaml")}
-                >
-                  YAML
-                </button>
-              </div>
-              <Show
-                when={tab() === "graph"}
-                fallback={
-                  <label for={yamlId} class={label}>
-                    <span class="sr-only">YAML</span>
-                    <textarea
-                      id={yamlId}
-                      data-part="workflow-yaml"
-                      class="field min-h-[50dvh] px-3 py-2 font-mono text-sm"
-                      spellcheck={false}
-                      value={yaml()}
-                      onInput={(event) => editYaml(event.currentTarget.value)}
-                    />
-                  </label>
-                }
-              >
-                <div class="flex flex-col gap-3 lg:flex-row">
-                  <div class="flex min-w-0 flex-1 flex-col gap-2">
-                    <div class="relative h-[45dvh] min-h-64 overflow-hidden rounded-md border border-line lg:h-[60dvh]">
-                      <Show when={run()}>
-                        {(known) => (
-                          <WorkflowView
-                            run={known()}
-                            orientation={wide() ? "across" : "down"}
-                            selection={selected()}
-                            onSelect={setSelected}
-                          />
-                        )}
-                      </Show>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Nodes">
-                      <For each={current().nodes}>
-                        {(node) => (
-                          <button
-                            type="button"
-                            class={[
-                              "btn font-mono",
-                              problems().some((p) => p.node_id === node.id) && "border-tone-danger",
-                            ]}
-                            aria-pressed={selected() === node.id ? "true" : "false"}
-                            onClick={() => setSelected(node.id)}
-                          >
-                            {node.id}
-                          </button>
-                        )}
-                      </For>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <select
-                        class={[field, "w-auto"]}
-                        aria-label="Kind of node to add"
-                        value={adding()}
-                        onChange={(event) => setAdding(event.currentTarget.value as NodeKind)}
-                      >
-                        <For each={NODE_KINDS.filter((kind) => kind !== "start")}>
-                          {(kind) => <option value={kind}>{kindWord(kind)}</option>}
-                        </For>
-                      </select>
-                      <button
-                        type="button"
-                        class="btn"
-                        onClick={() => {
-                          const added = addNode(current(), adding());
-                          editDraft(added.draft);
-                          setSelected(added.id);
-                        }}
-                      >
-                        Add node
-                      </button>
-                    </div>
-                  </div>
-                  <div class="flex w-full flex-col gap-3 lg:w-80">
-                    <Show
-                      when={selectedNode()}
-                      fallback={
-                        <p class="text-sm text-muted">Pick a node to edit it, or add one.</p>
-                      }
-                    >
-                      {(node) => (
-                        <NodeForm
-                          draft={current()}
-                          node={node()}
-                          problems={problems()}
-                          onDraft={editDraft}
-                          onSelect={setSelected}
-                        />
-                      )}
-                    </Show>
-                  </div>
-                </div>
+              </Show>
+              <ViewTabs editor={editor} />
+              <Show when={editor.tab() === "graph"} fallback={<YamlTab editor={editor} />}>
+                <GraphTab editor={editor} draft={current()} wide={wide()} />
               </Show>
             </>
           )}
         </Show>
-        <section
-          aria-label="Validation"
-          class="flex flex-col gap-1 text-sm"
-          data-part="workflow-problems"
-        >
-          <Show
-            when={problems().length > 0}
-            fallback={<p class="text-tone-success">The engine accepts this workflow.</p>}
-          >
-            <p class="font-medium text-tone-danger">The engine refuses it:</p>
-            <ul class="flex flex-col gap-1">
-              <For each={problems()}>
-                {(problem) => (
-                  <li class="text-tone-danger">
-                    <Show when={problem.node_id} fallback={<span>{problem.message}</span>}>
-                      {(nodeId) => (
-                        <button
-                          type="button"
-                          class="text-left underline"
-                          onClick={() => {
-                            setTab("graph");
-                            setSelected(nodeId());
-                          }}
-                        >
-                          {problem.message}
-                        </button>
-                      )}
-                    </Show>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
-        </section>
-        <div class="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-          <button
-            type="button"
-            class="btn btn-primary"
-            disabled={!canSave()}
-            onClick={() => setReviewing(true)}
-          >
-            Review and save
-          </button>
-          <Show when={saving()}>
-            {(state) => (
-              <Show when={state().status === "saved" || state().status === "error"}>
-                <p
-                  role="status"
-                  class={
-                    state().status === "error"
-                      ? "text-sm text-tone-danger"
-                      : "text-sm text-tone-success"
-                  }
-                >
-                  {(() => {
-                    const now = state();
-                    return now.status === "saved"
-                      ? now.words
-                      : now.status === "error"
-                        ? now.message
-                        : "";
-                  })()}
-                </p>
-              </Show>
-            )}
-          </Show>
-        </div>
-        <Show when={reviewing()}>
-          <section
-            aria-label="Review the change"
-            data-part="workflow-review"
-            class="flex flex-col gap-2"
-          >
-            <p class="text-sm">
-              {original() === "" ? "A new file" : "The change to the file"} in the home repo's
-              <span class="font-mono"> .calin/workflows</span>. Nothing is pushed.
-            </p>
-            <div class="h-80 overflow-hidden rounded-md border border-line">
-              <DiffView
-                label={id()}
-                path={`.calin/workflows/${id()}.yaml`}
-                original={original()}
-                modified={yaml()}
-                layout="unified"
-              />
-            </div>
-            <div class="flex flex-wrap justify-end gap-2">
-              <button type="button" class="btn" onClick={() => setReviewing(false)}>
-                Keep editing
-              </button>
-              <button
-                type="button"
-                class="btn"
-                disabled={saving().status === "saving"}
-                onClick={() => void save(false)}
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                class="btn"
-                disabled={saving().status === "saving"}
-                onClick={() => void save(true)}
-              >
-                Save and commit
-              </button>
-            </div>
-          </section>
+        <Problems editor={editor} />
+        <SaveBar editor={editor} canSave={canSave()} />
+        <Show when={editor.reviewing()}>
+          <Review editor={editor} />
         </Show>
       </div>
     </section>

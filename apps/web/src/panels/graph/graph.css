@@ -519,6 +519,121 @@
   color: var(--tone-danger);
 }
 
+.wnode .wglyph {
+  color: var(--muted);
+}
+
+.wnode .wmono {
+  font-family: var(--font-mono);
+}
+
+/*
+ * The editor's drawing (workspace spec, section 4): nothing has run, so cards
+ * are solid; what the engine refuses is a red outline and its words in the
+ * corner; a way out is a dot that is dragged to a node.
+ */
+.graph-canvas[data-edit] .wnode .wshape {
+  stroke: var(--line-strong);
+  stroke-dasharray: none;
+}
+
+.graph-canvas[data-edit] .wnode text {
+  opacity: 1;
+}
+
+.graph-canvas[data-edit] .wnode[data-problem] .wshape {
+  stroke: var(--tone-danger);
+  stroke-width: 1.75;
+}
+
+.graph-canvas[data-edit] .wnode[data-problem] .wcorner {
+  fill: var(--tone-danger);
+}
+
+.graph-canvas[data-edit] .wnode[data-selected] .wshape {
+  stroke: var(--accent);
+  stroke-width: 1.75;
+}
+
+.graph-canvas[data-edit] .wnode[data-drop] .wshape {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.graph-canvas[data-edit] .wedge .wline {
+  opacity: 0.8;
+}
+
+.wports .wport {
+  fill: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  pointer-events: none;
+}
+
+.wports [data-failure] .wport {
+  fill: var(--tone-danger);
+}
+
+.wports .whandle {
+  cursor: crosshair;
+}
+
+.wports .whit {
+  fill: transparent;
+}
+
+.wports .wdot {
+  fill: var(--surface);
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.wports [data-failure] .wdot {
+  stroke: var(--tone-danger);
+}
+
+.wports .whandle:hover .wdot,
+.wports [data-waiting] .wdot {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+.wports .wstub {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-dasharray: 3 3;
+}
+
+.wports .wplus {
+  cursor: pointer;
+  color: var(--fg);
+  outline: none;
+}
+
+.wports .wplus circle {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+}
+
+.wports .wplus:hover circle {
+  fill: var(--sunken);
+}
+
+.wports .wplus:focus-visible circle {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.wports .wdrag {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+
 /* Zoomed far out: shapes and lines only, as in the session graph. */
 .lod .wnode text,
 .lod .wport,

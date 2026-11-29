@@ -296,9 +296,12 @@ export function homeView(
 
 /** The whole drawing in view; with `legible`, see `Scene.fit`. */
 export function fitTo(content: Size, viewport: Size, legible: boolean): ViewTransform {
-  const next = fitView(content, viewport, PADDING, legible ? LEGIBLE_ZOOM : MIN_ZOOM, 1);
-  if (legible) next.y = Math.max(next.y, HOME_TOP);
-  return next;
+  if (!legible) return fitView(content, viewport, PADDING, MIN_ZOOM, 1);
+  // Fitted into the room under the buttons, not pushed down past the bottom edge.
+  const below = HOME_TOP - PADDING;
+  const room = { w: viewport.w, h: Math.max(1, viewport.h - below) };
+  const next = fitView(content, room, PADDING, LEGIBLE_ZOOM, 1);
+  return { ...next, y: next.y + below };
 }
 
 /** The view zoomed by `factor` about the point (`px`, `py`) of the viewport, which stays where it is. */

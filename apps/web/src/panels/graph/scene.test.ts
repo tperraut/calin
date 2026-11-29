@@ -348,10 +348,10 @@ describe("scene", () => {
     scene.fit(true);
     expect(scene.view().k).toBe(0.5);
     expect(scene.view().y).toBe(60);
-    // A drawing that fits is centred, but never under the buttons.
+    // A drawing that fits is centred in the room under the buttons.
     scene.setViewport({ w: 2000, h: 480 });
     scene.fit(true);
-    expect(scene.view()).toEqual({ x: 800, y: 60, k: 1 });
+    expect(scene.view()).toEqual({ x: 800, y: 62, k: 1 });
     scene.fit();
     expect(scene.view()).toEqual({ x: 800, y: 40, k: 1 });
   });
@@ -1013,6 +1013,14 @@ describe("scene arithmetic", () => {
     expect(fitted.k).toBeCloseTo(0.42);
     expect(fitted.y).toBeCloseTo(16);
     expect(fitTo({ w: 400, h: 400 }, { w: 200, h: 200 }, true)).toEqual({ x: 16, y: 60, k: 0.5 });
+  });
+
+  it("fits a legible drawing into the room under the buttons, its bottom edge in view", () => {
+    const pane = { w: 1000, h: 300 };
+    const fitted = fitTo({ w: 400, h: 260 }, pane, true);
+    expect(fitted.y).toBeGreaterThanOrEqual(60);
+    expect(fitted.y + 260 * fitted.k).toBeLessThanOrEqual(pane.h - 16);
+    expect(fitted.k).toBeCloseTo(224 / 260);
   });
 
   it("zooms about a point, within the zoom's bounds", () => {

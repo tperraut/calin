@@ -14,4 +14,9 @@ draft: unknown,
 /**
  * Empty when the workflow is valid.
  */
-problems: Array<WorkflowProblem>, };
+problems: Array<WorkflowProblem>, 
+/**
+ * True when the YAML holds comments, which rewriting it from the draft
+ * drops (workspace spec, section 4).
+ */
+has_comments: boolean, };

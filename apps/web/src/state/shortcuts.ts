@@ -4,6 +4,7 @@ import {
   bindingsOf,
   chordOf,
   commandFor,
+  commandSpec,
   firesIn,
   keyLabel,
   overridesFrom,
@@ -97,6 +98,6 @@ export function dispatchKey(event: KeyboardEvent): void {
   const id = commandFor(chord, bindings());
   // `send` belongs to the field it submits (`onSubmitChord`), never to the page.
   if (id === undefined || id === "send") return;
-  if (!firesIn(placeOf(event.target), chord, event)) return;
+  if (!firesIn(placeOf(event.target), chord, event, commandSpec(id)?.fieldsKeep)) return;
   if (runCommand(id)) event.preventDefault();
 }

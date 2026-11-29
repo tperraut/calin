@@ -161,6 +161,10 @@ pub struct WorkflowCheck {
     pub draft: Option<serde_json::Value>,
     /// Empty when the workflow is valid.
     pub problems: Vec<WorkflowProblem>,
+    /// True when the YAML holds comments, which rewriting it from the draft
+    /// drops (workspace spec, section 4).
+    #[serde(default)]
+    pub has_comments: bool,
 }
 
 /// A workflow file of the home repo, as written.

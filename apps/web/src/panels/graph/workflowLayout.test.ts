@@ -3,8 +3,10 @@ import type { WorkflowGraph } from "../../gen/WorkflowGraph";
 import type { WorkflowNodeInfo } from "../../gen/WorkflowNodeInfo";
 import {
   backEdges,
+  fittingOrientation,
   layersOf,
   layoutWorkflow,
+  shapeOf,
   type Orientation,
   type PlacedNode,
   type WorkflowLayout,
@@ -520,5 +522,52 @@ describe("layoutWorkflow", () => {
         .map((edge) => (orientation === "across" ? edge.middle.y : edge.middle.x));
       expect(lanes.map((lane) => lane - lanes[0])).toEqual(insets.map((_, lane) => lane * 16));
     }
+  });
+});
+
+describe("layoutWorkflow for the editor", () => {
+  const editor = { node: { w: 192, h: 80 }, portSlots: true };
+  const half = () =>
+    graph(
+      [node("start", "start"), node("a", "check"), node("end", "end")],
+      ["start -> a", "a.fail -> end"],
+    );
+
+  it("gives every port its place, wired or not, and wires each edge from its port's place", () => {
+    const layout = layoutWorkflow(half(), "across", editor);
+    const a = layout.byId.get("a");
+    expect([a?.w, a?.h]).toEqual([192, 80]);
+    expect(layout.ports.map(({ node, name, at }) => [node, name, at.x, at.y])).toEqual([
+      ["start", "next", 208, 56],
+      ["a", "pass", 496, 16 + 80 * (1 / 3)],
+      ["a", "fail", 496, 16 + 80 * (2 / 3)],
+    ]);
+    // `fail` leaves from its own place, the second third, though it is the node's only edge.
+    const fail = layout.edges.find((edge) => edge.edge.port === "fail");
+    expect(fail?.d.startsWith(`M496,${Math.round((16 + 160 / 3) * 10) / 10}`)).toBe(true);
+    expect(layout.ports[1].label).toEqual({ x: 502, y: layout.ports[1].at.y - 5, anchor: "start" });
+    expect(layoutWorkflow(half(), "down", editor).ports[0].label.y).toBe(96 + 14);
+    // A run's drawing has no handles.
+    expect(layoutWorkflow(half(), "across").ports).toEqual([]);
+  });
+
+  it("names a drawing by its shape, not by its labels", () => {
+    const first = shapeOf(layoutWorkflow(half(), "across"));
+    const relabelled = half();
+    relabelled.nodes[1] = { ...relabelled.nodes[1], label: "other" };
+    expect(shapeOf(layoutWorkflow(relabelled, "across"))).toBe(first);
+    expect(shapeOf(layoutWorkflow(half(), "down"))).not.toBe(first);
+    const rewired = graph(half().nodes, ["start -> a", "a.pass -> end"]);
+    expect(shapeOf(layoutWorkflow(rewired, "across"))).not.toBe(first);
+  });
+
+  it("turns the drawing only when the other way shows it clearly larger", () => {
+    const long = specExample();
+    // A tall pane shows a long chain larger top to bottom; a wide one, across.
+    expect(fittingOrientation(long, { w: 600, h: 1400 }, "across", editor)).toBe("down");
+    expect(fittingOrientation(long, { w: 2400, h: 500 }, "down", editor)).toBe("across");
+    // A small graph shows life size either way: it stays as it is.
+    expect(fittingOrientation(half(), { w: 2000, h: 2000 }, "down", editor)).toBe("down");
+    expect(fittingOrientation(half(), { w: 2000, h: 2000 }, "across", editor)).toBe("across");
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   addNode,
   blankDraft,
+  cardLines,
   draftFrom,
   draftGraph,
   portsOf,
@@ -65,6 +66,44 @@ describe("a workflow draft", () => {
     draft = removeNode(draft, "build");
     expect(draft.edges).toEqual([]);
     expect(addNode(addNode(draft, "loop").draft, "loop").id).toBe("loop-2");
+  });
+
+  it("says on each card what matters about its node", () => {
+    const card = (node: Record<string, unknown>) => cardLines({ id: "x", type: "", ...node });
+    expect(card({ type: "agent", prompt: "Do it\nnow", runner: "claude", model: "opus" })).toEqual({
+      first: "claude · opus",
+      mono: true,
+      second: "Do it",
+    });
+    expect(card({ type: "agent" }).first).toBe("default runner · default model");
+    expect(card({ type: "check", command: "make test", repo: "api" })).toEqual({
+      first: "make test",
+      mono: true,
+      second: "in api",
+    });
+    expect(card({ type: "check" })).toEqual({
+      first: "The repos' own checks",
+      mono: false,
+      second: "",
+    });
+    expect(card({ type: "loop", max: 3 }).first).toBe("At most 3 times");
+    expect(card({ type: "loop" }).first).toBe("At most ? times");
+    expect(card({ type: "ask", question: "Which?", options: ["a", "b"] }).second).toBe("a, b");
+    expect(card({ type: "parallel", branches: [{ id: "a" }, { id: "b" }] })).toEqual({
+      first: "2 branches",
+      mono: false,
+      second: "a, b",
+    });
+    expect(card({ type: "ship", draft: false })).toEqual({
+      first: "Title from the session",
+      mono: false,
+      second: "Ready pull requests",
+    });
+    expect(card({ type: "ship", title: "Fix" }).second).toBe("Draft pull requests");
+    expect(card({ type: "end", status: "failed" }).first).toBe("Failed");
+    expect(card({ type: "gate", message: "Go?" }).first).toBe("Go?");
+    // A kind named like an object's own property is still only a kind.
+    expect(card({ type: "toString" }).first).toBe("");
   });
 
   it("draws as the run's view does, leaving out edges to nothing", () => {

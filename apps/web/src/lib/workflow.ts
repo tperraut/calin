@@ -1,3 +1,4 @@
+import type { IconName } from "../components/Icon";
 import type { EventBody } from "../gen/EventBody";
 import type { WorkflowEdge } from "../gen/WorkflowEdge";
 import type { WorkflowGraph } from "../gen/WorkflowGraph";
@@ -51,6 +52,22 @@ const kindLooks: Record<KnownKind, { word: string; icon: string }> = {
 
 export const kindWord = (kind: string): string => (isKnown(kind) ? kindLooks[kind].word : kind);
 export const kindIcon = (kind: string): string => (isKnown(kind) ? kindLooks[kind].icon : "◇");
+
+/** The drawn icon of each kind (`Icon.tsx`), where an icon can be drawn. */
+const kindIcons: Record<KnownKind, IconName> = {
+  start: "start",
+  end: "end",
+  agent: "agent",
+  check: "check",
+  loop: "refresh",
+  gate: "gate",
+  ask: "ask",
+  parallel: "parallel",
+  commit: "commit",
+  ship: "pullRequest",
+};
+export const kindIconName = (kind: string): IconName =>
+  isKnown(kind) ? kindIcons[kind] : "workflow";
 
 /** A node that is not a step of the work: the run's own ends. */
 export const isStep = (kind: string): boolean => kind !== "start" && kind !== "end";

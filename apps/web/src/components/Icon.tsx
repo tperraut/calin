@@ -106,6 +106,21 @@ const paths = {
     "M4.5 12h.01",
     "M4.5 17.5h.01",
   ],
+  // The kinds of workflow node (workflows spec, section 3); check, loop (refresh) and ship
+  // (pull request) reuse the icons above.
+  start: ["M8 5.5v13l10-6.5z"],
+  end: ["M6.5 6.5h11v11h-11z"],
+  agent: [
+    "M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z",
+    "M18.5 16v4",
+    "M16.5 18h4",
+  ],
+  gate: [circle(12, 12, 8.5), "M10 9v6", "M14 9v6"],
+  ask: [circle(12, 12, 8.5), "M9.7 9.6a2.4 2.4 0 1 1 3.3 2.2c-.6.3-1 .8-1 1.5v.3", "M12 16.6h.01"],
+  parallel: ["M3.5 12h4", "M7.5 12c2.5 0 2-5 5-5h8", "M7.5 12c2.5 0 2 5 5 5h8"],
+  commit: [circle(12, 12, 3.5), "M3.5 12h5", "M15.5 12h5"],
+  undo: ["M9 14.5 4.5 10 9 5.5", "M4.5 10h10a5 5 0 0 1 0 10H11"],
+  redo: ["M15 14.5l4.5-4.5L15 5.5", "M19.5 10h-10a5 5 0 0 0 0 10H13"],
 } satisfies Record<string, readonly string[]>;
 
 export type IconName = keyof typeof paths;
@@ -127,8 +142,34 @@ export function Icon(props: { name: IconName; class?: string }) {
       aria-hidden="true"
       class={["shrink-0", props.class ?? "size-4"]}
     >
-      {/* The stroke is 1.5 px on screen at every size, not 1.5 grid units. */}
-      <For each={paths[props.name]}>{(d) => <path d={d} vector-effect="non-scaling-stroke" />}</For>
+      <IconPaths name={props.name} />
     </svg>
+  );
+}
+
+function IconPaths(props: { name: IconName }) {
+  // The stroke is 1.5 px on screen at every size, not 1.5 grid units.
+  return (
+    <For each={paths[props.name]}>{(d) => <path d={d} vector-effect="non-scaling-stroke" />}</For>
+  );
+}
+
+/**
+ * The same icon inside a drawing that is already SVG (a graph's card): its
+ * top-left corner at (`x`, `y`), `size` units wide, in the `color` it inherits.
+ */
+export function IconGlyph(props: { name: IconName; x: number; y: number; size: number }) {
+  return (
+    <g
+      transform={`translate(${props.x},${props.y}) scale(${props.size / 24})`}
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <IconPaths name={props.name} />
+    </g>
   );
 }

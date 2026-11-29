@@ -2,7 +2,14 @@ import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { WorkflowRun } from "../../gen/WorkflowRun";
 import { foldNode, startRun } from "../../lib/workflow";
-import { canvasView, describeCanvasMoves, drag, nextFrame, press } from "../../test/canvas";
+import {
+  canvasView,
+  describeCanvasMoves,
+  drag,
+  nextFrame,
+  pointer,
+  press,
+} from "../../test/canvas";
 import { find, mount, unmountAll } from "../../test/render";
 import { specGraph } from "../../test/workflows";
 import {
@@ -12,6 +19,8 @@ import {
   WorkflowText,
   WorkflowView,
 } from "./WorkflowView";
+import { EDIT_NODE, plusPoint } from "./workflowEditing";
+import { layoutWorkflow } from "./workflowLayout";
 import { runOverlay } from "./workflowModel";
 
 const run = startRun({
@@ -273,5 +282,117 @@ describe("WorkflowNodeDetails", () => {
     expect(label?.classList.contains("font-mono")).toBe(false);
     unmountAll();
     expect(details(run, "ok").querySelector('ul[aria-label="Ports"]')).toBeNull();
+  });
+});
+
+describe("WorkflowView: the editor's drawing", () => {
+  function editing(selected?: string) {
+    const [selection, setSelection] = createSignal<string | undefined>(selected);
+    const edit = {
+      lines: (id: string) => ({ first: `${id} first`, mono: id === "implement", second: "" }),
+      problems: (id: string) => (id === "tests" ? ["the command is empty"] : []),
+      connect: vi.fn(),
+      addAfter: vi.fn(),
+      remove: vi.fn(),
+      waiting: undefined,
+    };
+    const host = mount(() => (
+      <WorkflowView
+        run={run}
+        orientation="auto"
+        selection={selection()}
+        onSelect={(id) => setSelection(id)}
+        edit={edit}
+      />
+    ));
+    return {
+      host,
+      edit,
+      canvas: find<SVGSVGElement>(host, 'svg[aria-label="Workflow graph"]'),
+      node: (id: string) => find<SVGGElement>(host, `g.wnode[data-node="${id}"]`),
+    };
+  }
+
+  it("shows what matters on the cards, and the engine's problems on their node", () => {
+    const { canvas, node } = editing();
+    expect(canvas.hasAttribute("data-edit")).toBe(true);
+    expect(find(node("implement"), "text.wmono").textContent).toBe("implement first");
+    expect(node("tests").hasAttribute("data-problem")).toBe(true);
+    expect(find(node("tests"), "text.wcorner").textContent).toBe("1 problem");
+    expect(node("tests").getAttribute("aria-label")).toContain("the command is empty");
+    expect(node("implement").hasAttribute("data-problem")).toBe(false);
+  });
+
+  it("draws a handle on every way out, and a + beyond the picked node's free ones", () => {
+    const { host, edit } = editing("gate");
+    const handles = host.querySelectorAll("g.whandle");
+    const ports = run.graph.nodes.reduce((sum, one) => sum + one.ports.length, 0);
+    expect(handles.length).toBe(ports);
+    // `gate.reject` leads nowhere: its name is written by its handle, and it has a +.
+    const plus = [...host.querySelectorAll("g.wplus")];
+    expect(plus.map((one) => one.getAttribute("aria-label"))).toEqual([
+      "Add a node after gate reject",
+    ]);
+    plus[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(edit.addAfter).toHaveBeenCalledWith("gate", "reject");
+    expect(press(plus[0], "Enter")).toBe(true);
+    expect(edit.addAfter).toHaveBeenCalledTimes(2);
+  });
+
+  it("wires a way out to the node it is dragged onto, never to its own node", () => {
+    const { host, edit, node } = editing();
+    const handle = find(host, 'g[data-of="gate"][data-port="reject"] g.whandle');
+    const onto = vi.spyOn(document, "elementFromPoint").mockReturnValue(node("ok"));
+    pointer(handle, "pointerdown", 1, [10, 10]);
+    pointer(handle, "pointermove", 1, [50, 50]);
+    flush();
+    expect(node("ok").hasAttribute("data-drop")).toBe(true);
+    expect(host.querySelector("path.wdrag")).not.toBeNull();
+    pointer(handle, "pointerup", 1, [50, 50]);
+    flush();
+    expect(edit.connect).toHaveBeenCalledWith("gate", "reject", "ok");
+    expect(host.querySelector("path.wdrag")).toBeNull();
+    onto.mockReturnValue(node("gate"));
+    pointer(handle, "pointerdown", 2, [10, 10]);
+    pointer(handle, "pointerup", 2, [10, 10]);
+    expect(edit.connect).toHaveBeenCalledTimes(1);
+    onto.mockRestore();
+  });
+
+  it("removes the picked node with Delete or Backspace", () => {
+    const { canvas, edit } = editing("fix");
+    expect(press(canvas, "Delete")).toBe(true);
+    expect(press(canvas, "Backspace")).toBe(true);
+    expect(edit.remove).toHaveBeenCalledWith("fix");
+    expect(edit.remove).toHaveBeenCalledTimes(2);
+  });
+
+  it("explains its own gestures in the legend", () => {
+    const { host } = editing();
+    [...host.querySelectorAll("button")].find((one) => one.textContent === "Legend")?.click();
+    flush();
+    expect(find(host, 'ul[aria-label="Legend"]').textContent).toContain("Drag a dot");
+  });
+});
+
+describe("plusPoint", () => {
+  const ported = (ports: string[]) => ({
+    nodes: [
+      { id: "a", kind: "agent", label: "", ports: ports.map((name) => ({ name, failure: false })) },
+    ],
+    edges: [],
+  });
+  const reach = (ports: string[], orientation: "across" | "down") => {
+    const layout = layoutWorkflow(ported(ports), orientation, { node: EDIT_NODE, portSlots: true });
+    return layout.ports.map((port) => {
+      const plus = plusPoint(port, layout);
+      return Math.hypot(plus.x - port.at.x, plus.y - port.at.y);
+    });
+  };
+
+  it("sits beyond its port, every other one further when the ports are close", () => {
+    expect(reach(["done", "failed"], "across")).toEqual([30, 30]);
+    expect(reach(["a", "b", "c", "failed"], "across")).toEqual([30, 56, 30, 56]);
+    expect(reach(["a", "b", "c", "failed"], "down")).toEqual([30, 30, 30, 30]);
   });
 });

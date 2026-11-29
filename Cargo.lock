@@ -282,6 +282,7 @@ dependencies = [
  "calin-proto",
  "calin-workflow",
  "getrandom 0.4.3",
+ "granit-parser",
  "jiff",
  "rusqlite",
  "serde",

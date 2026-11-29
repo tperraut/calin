@@ -98,6 +98,10 @@ describe("where a key fires", () => {
     expect(firesIn("terminal", "Mod+B", ctrlB)).toBe(false);
     expect(firesIn("terminal", "Alt+N", press("n", "KeyN", { altKey: true }))).toBe(false);
     expect(firesIn("terminal", "Mod+K", press("k", "KeyK", { metaKey: true }))).toBe(true);
+    // A field keeps its own undo; the page's undo runs everywhere else.
+    const ctrlZ = press("z", "KeyZ", { ctrlKey: true });
+    expect(firesIn("typing", "Mod+Z", ctrlZ, true)).toBe(false);
+    expect(firesIn("page", "Mod+Z", ctrlZ, true)).toBe(true);
     const altShift = press("ArrowDown", "ArrowDown", { altKey: true, shiftKey: true });
     expect(firesIn("terminal", "Alt+Shift+ArrowDown", altShift)).toBe(true);
   });

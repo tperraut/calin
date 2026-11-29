@@ -1,8 +1,8 @@
 // Keyboard shortcuts: workspace spec, section 3. One registry of commands;
 // every key handler of the app reads its binding from here. Pure.
 
-/** Where a command means something: anywhere, or on a session's page. */
-export type CommandScope = "global" | "session";
+/** Where a command means something: anywhere, on a session's page, or in the workflow editor. */
+export type CommandScope = "global" | "session" | "editor";
 
 export type CommandId =
   | "palette"
@@ -25,7 +25,9 @@ export type CommandId =
   | "open-work"
   | "open-automations"
   | "open-usage"
-  | "open-settings";
+  | "open-settings"
+  | "undo"
+  | "redo";
 
 export type CommandSpec = {
   id: CommandId;
@@ -33,6 +35,8 @@ export type CommandSpec = {
   /** A chord ("Mod+K", "Alt+Shift+ArrowDown"); `null` for none. */
   key: string | null;
   scope: CommandScope;
+  /** True when a text field keeps the chord for itself: its own undo, not the page's. */
+  fieldsKeep?: boolean;
 };
 
 /**
@@ -72,6 +76,8 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: "open-automations", label: "Open Automations", key: "Alt+Shift+A", scope: "global" },
   { id: "open-usage", label: "Open Usage", key: "Alt+U", scope: "global" },
   { id: "open-settings", label: "Open Settings", key: "Alt+Comma", scope: "global" },
+  { id: "undo", label: "Undo the last edit", key: "Mod+Z", scope: "editor", fieldsKeep: true },
+  { id: "redo", label: "Redo", key: "Mod+Shift+Z", scope: "editor", fieldsKeep: true },
 ];
 
 export const commandSpec = (id: CommandId): CommandSpec | undefined =>
@@ -218,9 +224,14 @@ export function placeOf(target: EventTarget | null): KeyPlace {
  * not own: it reads Ctrl and Alt combinations (readline, tmux), so only Cmd
  * on a Mac, or Ctrl or Alt with Shift elsewhere.
  */
-export function firesIn(place: KeyPlace, chord: string, event: KeyEventLike): boolean {
+export function firesIn(
+  place: KeyPlace,
+  chord: string,
+  event: KeyEventLike,
+  fieldsKeep = false,
+): boolean {
   if (place === "page") return true;
-  if (!hasModifier(chord)) return false;
+  if (!hasModifier(chord) || fieldsKeep) return false;
   if (place === "typing") return true;
   const shellOwns = (event.ctrlKey || event.altKey) && !event.shiftKey && !event.metaKey;
   return !shellOwns;

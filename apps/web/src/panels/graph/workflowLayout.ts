@@ -51,6 +51,28 @@ export type PlacedEdge = {
   middle: Point;
 };
 
+/** A way out of a node, where the editor draws its handle (`portSlots`). */
+export type PlacedPort = {
+  node: string;
+  name: string;
+  failure: boolean;
+  /** Where its edge leaves the node. */
+  at: Point;
+  /** Where its name is written. */
+  label: Point & { anchor: "start" | "end" };
+};
+
+/** How the editor's drawing differs from a run's. */
+export type LayoutOptions = {
+  /** The size of every card. */
+  node?: Size;
+  /**
+   * Every port has its own place on its node's side, in port order, wired or
+   * not, and its edge leaves from there: the editor draws a handle on each.
+   */
+  portSlots?: boolean;
+};
+
 export type WorkflowLayout = {
   orientation: Orientation;
   /** In the graph's file order. */
@@ -58,6 +80,8 @@ export type WorkflowLayout = {
   byId: ReadonlyMap<string, PlacedNode>;
   /** Only edges between two nodes of the graph. */
   edges: readonly PlacedEdge[];
+  /** Every port of every node, with `portSlots`; empty otherwise. */
+  ports: readonly PlacedPort[];
   /** Layer by layer, each in file order: the order the keyboard moves in. */
   order: readonly string[];
   layers: readonly (readonly string[])[];
@@ -197,10 +221,15 @@ function cubic(x0: number, y0: number, x1: number, y1: number, across: boolean):
  * node's layer, runs around the outside of the drawing in a lane of its own,
  * and comes back through the gap before its target's layer. Pure and deterministic.
  */
-export function layoutWorkflow(graph: WorkflowGraph, orientation: Orientation): WorkflowLayout {
+export function layoutWorkflow(
+  graph: WorkflowGraph,
+  orientation: Orientation,
+  options: LayoutOptions = {},
+): WorkflowLayout {
   const back = backEdges(graph);
   const layers = layerLists(graph, layersOf(graph, back));
-  const frame = frameOf(orientation, Math.max(0, ...layers.map((layer) => layer.length)));
+  const widest = Math.max(0, ...layers.map((layer) => layer.length));
+  const frame = frameOf(orientation, widest, options.node ?? WF_NODE);
   const placed = placeNodes(layers, frame);
   const nodes = graph.nodes.flatMap((node) => {
     const one = placed.get(node.id);
@@ -211,7 +240,7 @@ export function layoutWorkflow(graph: WorkflowGraph, orientation: Orientation): 
     const to = placed.get(edge.to);
     return from && to ? [{ edge, index, from, to }] : [];
   });
-  const leaving = leavingOrder(graph, drawn);
+  const leaving = options.portSlots ? portOrder(graph) : leavingOrder(graph, drawn);
   // Each back edge runs in a lane of its own, in edge order.
   const lanes = new Map(
     drawn.filter(({ index }) => back.has(index)).map(({ index }, lane) => [index, lane]),
@@ -222,10 +251,56 @@ export function layoutWorkflow(graph: WorkflowGraph, orientation: Orientation): 
     nodes,
     byId: placed,
     edges,
+    ports: options.portSlots ? placePorts(graph, placed, frame.across) : [],
     order: layers.flat(),
     layers,
     ...drawingSize(frame, layers.length, back.size),
   };
+}
+
+/** What makes two layouts one drawing to a reader: the orientation, the size, the nodes and the edges. */
+export const shapeOf = (layout: WorkflowLayout): string =>
+  [
+    layout.orientation,
+    `${layout.width}x${layout.height}`,
+    layout.order.join(","),
+    layout.edges.map(({ edge }) => `${edge.from}.${edge.port}>${edge.to}`).join(","),
+  ].join("|");
+
+/** How large a drawing of `content` shows in `pane`, at most life size. */
+const fitScale = (content: Size, pane: Size): number =>
+  Math.min(1, pane.w / Math.max(1, content.w), pane.h / Math.max(1, content.h));
+
+/** How much larger the other orientation must show before the drawing turns. */
+const TURN_GAIN = 1.15;
+
+/**
+ * The orientation in which `graph` shows larger in `pane`: `current` unless
+ * the other is clearly larger, so the drawing does not turn on every edit.
+ */
+export function fittingOrientation(
+  graph: WorkflowGraph,
+  pane: Size | undefined,
+  current: Orientation,
+  options: LayoutOptions = {},
+): Orientation {
+  if (!pane) return current;
+  const other: Orientation = current === "across" ? "down" : "across";
+  return drawnScale(graph, other, pane, options) >
+    drawnScale(graph, current, pane, options) * TURN_GAIN
+    ? other
+    : current;
+}
+
+/** How large `graph` shows in `pane` drawn in `orientation`. */
+function drawnScale(
+  graph: WorkflowGraph,
+  orientation: Orientation,
+  pane: Size,
+  options: LayoutOptions,
+): number {
+  const drawn = layoutWorkflow(graph, orientation, options);
+  return fitScale({ w: drawn.width, h: drawn.height }, pane);
 }
 
 /** The nodes of each layer, in file order. */
@@ -239,6 +314,7 @@ function layerLists(graph: WorkflowGraph, layerOf: ReadonlyMap<string, number>):
 /** The steps and gaps of a drawing in one orientation, with `widest` nodes in its widest layer. */
 type Frame = {
   across: boolean;
+  node: Size;
   /** From one layer to the next. */
   layerStep: number;
   /** From one node of a layer to the next. */
@@ -249,14 +325,15 @@ type Frame = {
   nodesEnd: number;
 };
 
-function frameOf(orientation: Orientation, widest: number): Frame {
+function frameOf(orientation: Orientation, widest: number, node: Size): Frame {
   const across = orientation === "across";
-  const { w, h } = WF_NODE;
+  const { w, h } = node;
   const layerGap = across ? LAYER_GAP_ACROSS : LAYER_GAP_DOWN;
   const slotGap = across ? SLOT_GAP_ACROSS : SLOT_GAP_DOWN;
   const slotStep = (across ? h : w) + slotGap;
   return {
     across,
+    node,
     layerStep: (across ? w : h) + layerGap,
     slotStep,
     layerGap,
@@ -267,7 +344,7 @@ function frameOf(orientation: Orientation, widest: number): Frame {
 
 /** Each layer's nodes one after the other, the layer centred on the widest one. */
 function placeNodes(layers: readonly (readonly string[])[], frame: Frame): Map<string, PlacedNode> {
-  const { w, h } = WF_NODE;
+  const { w, h } = frame.node;
   const placed = new Map<string, PlacedNode>();
   layers.forEach((layer, index) => {
     const offset = ((frame.widest - layer.length) * frame.slotStep) / 2;
@@ -305,6 +382,50 @@ function leavingOrder(
   return leaving;
 }
 
+/**
+ * Where each edge leaves its node with `portSlots`: one place per port of the
+ * node, in port order, wired or not. Edges of a port the node does not list are
+ * left out of the order and leave from the middle.
+ */
+function portOrder(graph: WorkflowGraph): ReadonlyMap<string, readonly number[]> {
+  const order = new Map<string, number[]>();
+  for (const node of graph.nodes) {
+    const slots = node.ports.map((port) =>
+      graph.edges.findIndex((edge) => edge.from === node.id && edge.port === port.name),
+    );
+    order.set(node.id, slots);
+  }
+  return order;
+}
+
+/** A handle for every port, on the side its edges leave from, with its name beside it. */
+function placePorts(
+  graph: WorkflowGraph,
+  placed: ReadonlyMap<string, PlacedNode>,
+  across: boolean,
+): PlacedPort[] {
+  return graph.nodes.flatMap((node) => {
+    const at = placed.get(node.id);
+    if (!at) return [];
+    return node.ports.map((port, rank) => {
+      const start = edgeStart(at, (rank + 1) / (node.ports.length + 1), across);
+      return {
+        node: node.id,
+        name: port.name,
+        failure: port.failure,
+        at: start,
+        label: portLabel(start, across),
+      };
+    });
+  });
+}
+
+/** Where a port's name is written, near where its edge leaves. */
+const portLabel = (start: Point, across: boolean): PlacedEdge["label"] =>
+  across
+    ? { x: start.x + 6, y: start.y - 5, anchor: "start" }
+    : { x: start.x + 5, y: start.y + 14, anchor: "start" };
+
 /** An edge's path from its place on the side of its node; `lane` is set for a back edge. */
 function placeEdge(
   drawn: DrawnEdge,
@@ -314,11 +435,10 @@ function placeEdge(
 ): PlacedEdge {
   const { edge, index, from, to } = drawn;
   const mine = leaving.get(edge.from) ?? [index];
-  const share = (mine.indexOf(index) + 1) / (mine.length + 1);
+  const slot = mine.indexOf(index);
+  const share = slot === -1 ? 0.5 : (slot + 1) / (mine.length + 1);
   const start = edgeStart(from, share, frame.across);
-  const label = frame.across
-    ? { x: start.x + 6, y: start.y - 5, anchor: "start" as const }
-    : { x: start.x + 5, y: start.y + 14, anchor: "start" as const };
+  const label = portLabel(start, frame.across);
   const path =
     lane === undefined
       ? forwardPath(start, to, frame.across)
