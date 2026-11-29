@@ -9,6 +9,7 @@ import { sessionPath } from "../panels/registry";
 import { AppContext } from "../state/app";
 import { SessionStatusBadge } from "./Badge";
 import { Markdown } from "./Markdown";
+import { WorkPanel } from "./WorkPanel";
 
 // Impact reports of a pull request (GitHub work spec, section 6): sessions
 // started with a built-in prompt, the repo read only, whose last text is the
@@ -55,9 +56,15 @@ function ReportPanel(props: { session: LinkedSession; detail: PullRequestDetail 
   });
 
   return (
-    <li class="flex flex-col gap-2 rounded-md border border-line p-3" data-part="impact-report">
+    <li
+      class="flex flex-col gap-3 rounded-md border border-line bg-bg p-3"
+      data-part="impact-report"
+    >
       <p class="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <a href={sessionPath(props.session.session_id)} class="text-accent underline">
+        <a
+          href={sessionPath(props.session.session_id)}
+          class="font-medium text-fg hover:text-accent"
+        >
           {props.session.title}
         </a>
         <SessionStatusBadge status={report()?.status ?? props.session.status} />
@@ -119,41 +126,46 @@ export function ImpactReports(props: { detail: PullRequestDetail }) {
     navigate(sessionPath(started.session.id));
   });
   return (
-    <section class="flex flex-col gap-2" aria-label="Impact reports">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold">Impact reports</h2>
+    <WorkPanel
+      title="Impact reports"
+      count={String(reports().length)}
+      part="impact-reports"
+      aside={
         <button
           type="button"
-          class="btn px-3 text-sm"
+          class="btn px-3"
           disabled={start.busy()}
           onClick={() => void start.run()}
           title="An agent reads the change, the repo read only, and writes what it affects, its risks and what to test"
         >
           {start.busy() ? "Starting…" : "Impact report"}
         </button>
+      }
+    >
+      <div class="flex flex-col gap-2">
+        <Show when={start.error()}>
+          {(message) => (
+            <p role="alert" class="text-xs text-tone-danger">
+              {message()}
+            </p>
+          )}
+        </Show>
+        <Show
+          when={reports().length > 0}
+          fallback={
+            <p class="text-sm text-muted">
+              None yet. An impact report says what the change affects, for whom, its risks and what
+              to test.
+            </p>
+          }
+        >
+          <ul class="flex flex-col gap-2">
+            <For each={reports()} keyed={(one) => one.session_id}>
+              {(one) => <ReportPanel session={one()} detail={props.detail} />}
+            </For>
+          </ul>
+        </Show>
       </div>
-      <Show when={start.error()}>
-        {(message) => (
-          <p role="alert" class="text-xs text-tone-danger">
-            {message()}
-          </p>
-        )}
-      </Show>
-      <Show
-        when={reports().length > 0}
-        fallback={
-          <p class="text-sm text-muted">
-            None yet. An impact report says what the change affects, for whom, its risks and what to
-            test.
-          </p>
-        }
-      >
-        <ul class="flex flex-col gap-2">
-          <For each={reports()} keyed={(one) => one.session_id}>
-            {(one) => <ReportPanel session={one()} detail={props.detail} />}
-          </For>
-        </ul>
-      </Show>
-    </section>
+    </WorkPanel>
   );
 }

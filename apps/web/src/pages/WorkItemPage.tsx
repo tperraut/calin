@@ -15,10 +15,18 @@ import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import { ImpactReports } from "../components/ImpactReports";
 import { Markdown } from "../components/Markdown";
-import { CommentForm, IssueActions, PullRequestActions } from "../components/WorkActions";
+import { Lines } from "../components/Lines";
+import {
+  CommentForm,
+  IssueActions,
+  PullRequestActions,
+  ReviewerForm,
+} from "../components/WorkActions";
+import { WorkPanel } from "../components/WorkPanel";
 import { loadFailure, PageLoadFailure } from "../components/PageLoadFailure";
 import { Updated } from "../components/WorkRows";
 import { ItemSessionLinks } from "../components/WorkLinking";
+import type { CiCheck } from "../gen/CiCheck";
 import type { IssueDetail } from "../gen/IssueDetail";
 import type { LinkedSession } from "../gen/LinkedSession";
 import type { PullRequestDetail } from "../gen/PullRequestDetail";
@@ -79,15 +87,6 @@ function linkedSessions(links: readonly WorkLink[], sessions: readonly Session[]
   });
 }
 
-function Section(props: { title: string; children: JSX.Element }) {
-  return (
-    <section class="flex flex-col gap-2">
-      <h2 class="text-sm font-semibold">{props.title}</h2>
-      {props.children}
-    </section>
-  );
-}
-
 function When(props: { at: number; now: number }) {
   return (
     <time datetime={new Date(props.at).toISOString()} title={absoluteTime(props.at)}>
@@ -99,7 +98,7 @@ function When(props: { at: number; now: number }) {
 /** A comment from GitHub: outside input, read by the same renderer as the agents' text. */
 function Comment(props: { comment: WorkComment; now: number }) {
   return (
-    <li class="flex flex-col gap-1 rounded-md border border-line p-3">
+    <li class="flex flex-col gap-1 px-3 py-3">
       <p class="text-xs text-muted">
         <span class="font-medium text-fg">{props.comment.author ?? "someone"}</span>{" "}
         <When at={props.comment.created_at} now={props.now} />
@@ -111,116 +110,185 @@ function Comment(props: { comment: WorkComment; now: number }) {
   );
 }
 
-function Comments(props: { comments: readonly WorkComment[]; now: number }) {
+function Comments(props: { comments: readonly WorkComment[]; now: number; form: JSX.Element }) {
   return (
-    <Section title={`Comments (${props.comments.length})`}>
+    <WorkPanel
+      title="Comments"
+      count={String(props.comments.length)}
+      part="comments"
+      flush
+      footer={props.form}
+    >
       <Show
         when={props.comments.length > 0}
-        fallback={<p class="text-sm text-muted">No comments yet.</p>}
+        fallback={<p class="px-3 py-3 text-sm text-muted">No comments yet.</p>}
       >
-        <ul class="flex flex-col gap-2">
+        <ul class="flex flex-col divide-y divide-line">
           <For each={props.comments}>
             {(comment) => <Comment comment={comment} now={props.now} />}
           </For>
         </ul>
       </Show>
-    </Section>
+    </WorkPanel>
   );
 }
 
 function Body(props: { text: string }) {
   return (
-    <div class="rounded-md border border-line bg-surface p-3 text-sm">
-      <Show when={props.text.trim() !== ""} fallback={<p class="text-muted">No description.</p>}>
-        <Markdown text={props.text} />
-      </Show>
-    </div>
+    <WorkPanel title="Description" part="description">
+      <div class="text-sm">
+        <Show when={props.text.trim() !== ""} fallback={<p class="text-muted">No description.</p>}>
+          <Markdown text={props.text} />
+        </Show>
+      </div>
+    </WorkPanel>
   );
 }
 
-function PullRequestBody(props: { detail: PullRequestDetail; now: number }) {
+/** "1 failing, 2 passing": the checks in a few words, worst first. */
+function checksSummary(checks: readonly CiCheck[]): string {
+  const counts = new Map<string, number>();
+  for (const check of checks) {
+    const label = runLook(check.state).label.toLowerCase();
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts].map(([label, count]) => `${count} ${label}`).join(", ");
+}
+
+function Checks(props: { checks: readonly CiCheck[] }) {
   return (
-    <>
-      <Body text={props.detail.body} />
-      <Section title="Checks">
-        <Show
-          when={props.detail.checks.length > 0}
-          fallback={<p class="text-sm text-muted">No checks reported.</p>}
-        >
-          <ul class="flex flex-col divide-y divide-line text-sm" data-part="checks">
-            <For each={props.detail.checks}>
-              {(check) => (
-                <li class="flex flex-wrap items-center gap-2 py-1.5">
-                  <Badge look={runLook(check.state)} pulse={check.state === "in_progress"} />
-                  <span class="min-w-0 flex-1 font-mono text-xs wrap-anywhere">
-                    {check.workflow ? `${check.workflow} › ${check.name}` : check.name}
-                  </span>
-                  <Show when={check.url && pullRequestHref(check.url)}>
-                    {(href) => (
-                      <a
-                        href={href()}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="inline-flex min-h-11 items-center text-xs text-accent underline lg:min-h-0"
-                        aria-label={`Details of ${check.name} (opens in a new tab)`}
-                      >
-                        Details
-                      </a>
-                    )}
-                  </Show>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
-      </Section>
-      <Section title="Reviews">
-        <Show when={props.detail.review_requests.length > 0}>
-          <p class="text-sm text-muted">
-            Asked to review: {props.detail.review_requests.join(", ")}
-          </p>
-        </Show>
-        <Show
-          when={props.detail.reviews.length > 0}
-          fallback={<p class="text-sm text-muted">No reviews yet.</p>}
-        >
-          <ul class="flex flex-col gap-2">
-            <For each={props.detail.reviews}>
-              {(review) => (
-                <li class="flex flex-col gap-1 rounded-md border border-line p-3">
-                  <p class="flex flex-wrap items-center gap-2 text-xs text-muted">
-                    <span class="font-medium text-fg">{review.author ?? "someone"}</span>
-                    <Badge look={workReviewLook(review.state)} />
-                    <Show when={review.submitted_at}>
-                      {(at) => <When at={at()} now={props.now} />}
-                    </Show>
-                  </p>
-                  <Show when={review.body.trim() !== ""}>
-                    <div class="text-sm">
-                      <Markdown text={review.body} />
-                    </div>
-                  </Show>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
-      </Section>
-      <Section title={`Files (+${props.detail.additions} −${props.detail.deletions})`}>
-        <ul class="flex flex-col text-xs">
-          <For each={props.detail.files}>
-            {(file) => (
-              <li class="flex gap-2 py-0.5 font-mono">
-                <span class="min-w-0 flex-1 wrap-anywhere">{file.path}</span>
-                <span class="text-tone-success">+{file.additions}</span>
-                <span class="text-tone-danger">−{file.deletions}</span>
+    <WorkPanel title="Checks" count={checksSummary(props.checks)} part="checks-panel" flush>
+      <Show
+        when={props.checks.length > 0}
+        fallback={<p class="px-3 py-3 text-sm text-muted">No checks reported.</p>}
+      >
+        <ul class="flex flex-col divide-y divide-line text-sm" data-part="checks">
+          <For each={props.checks}>
+            {(check) => (
+              <li class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 lg:min-h-10">
+                <Badge look={runLook(check.state)} pulse={check.state === "in_progress"} />
+                <span class="min-w-0 flex-1 font-mono text-xs wrap-anywhere">
+                  {check.workflow ? `${check.workflow} › ${check.name}` : check.name}
+                </span>
+                <Show when={check.url && pullRequestHref(check.url)}>
+                  {(href) => (
+                    <a
+                      href={href()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex min-h-11 items-center gap-1 text-xs text-accent lg:min-h-0"
+                      aria-label={`Details of ${check.name} (opens in a new tab)`}
+                    >
+                      Details
+                      <Icon name="external" class="size-3" />
+                    </a>
+                  )}
+                </Show>
               </li>
             )}
           </For>
         </ul>
-      </Section>
+      </Show>
+    </WorkPanel>
+  );
+}
+
+function Reviews(props: { detail: PullRequestDetail; now: number; form: JSX.Element }) {
+  return (
+    <WorkPanel
+      title="Reviews"
+      count={String(props.detail.reviews.length)}
+      part="reviews"
+      flush
+      footer={props.form}
+    >
+      <Show when={props.detail.review_requests.length > 0}>
+        <p class="border-b border-line px-3 py-2 text-sm text-muted">
+          Asked to review: {props.detail.review_requests.join(", ")}
+        </p>
+      </Show>
+      <Show
+        when={props.detail.reviews.length > 0}
+        fallback={<p class="px-3 py-3 text-sm text-muted">No reviews yet.</p>}
+      >
+        <ul class="flex flex-col divide-y divide-line">
+          <For each={props.detail.reviews}>
+            {(review) => (
+              <li class="flex flex-col gap-1 px-3 py-3">
+                <p class="flex flex-wrap items-center gap-2 text-xs text-muted">
+                  <span class="font-medium text-fg">{review.author ?? "someone"}</span>
+                  <Badge look={workReviewLook(review.state)} />
+                  <Show when={review.submitted_at}>
+                    {(at) => <When at={at()} now={props.now} />}
+                  </Show>
+                </p>
+                <Show when={review.body.trim() !== ""}>
+                  <div class="text-sm">
+                    <Markdown text={review.body} />
+                  </div>
+                </Show>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+    </WorkPanel>
+  );
+}
+
+function Files(props: { detail: PullRequestDetail }) {
+  return (
+    <WorkPanel
+      title="Files"
+      count={`${props.detail.files.length} · +${props.detail.additions} −${props.detail.deletions}`}
+      part="files"
+      flush
+    >
+      <ul class="flex flex-col divide-y divide-line text-xs">
+        <For each={props.detail.files}>
+          {(file) => (
+            <li class="flex gap-3 px-3 py-1.5 font-mono">
+              <span class="min-w-0 flex-1 wrap-anywhere">{file.path}</span>
+              <Lines added={file.additions} removed={file.deletions} />
+            </li>
+          )}
+        </For>
+      </ul>
+    </WorkPanel>
+  );
+}
+
+const open = (detail: PullRequestDetail) =>
+  detail.pull_request.state === "open" || detail.pull_request.state === "draft";
+
+function PullRequestBody(props: { detail: PullRequestDetail; now: number; onDone: () => void }) {
+  return (
+    <>
+      <Body text={props.detail.body} />
+      <Checks checks={props.detail.checks} />
+      <Reviews
+        detail={props.detail}
+        now={props.now}
+        form={
+          <Show when={open(props.detail)}>
+            <ReviewerForm detail={props.detail} onDone={props.onDone} />
+          </Show>
+        }
+      />
+      <Files detail={props.detail} />
       <ImpactReports detail={props.detail} />
-      <Comments comments={props.detail.comments} now={props.now} />
+      <Comments
+        comments={props.detail.comments}
+        now={props.now}
+        form={
+          <CommentForm
+            repoId={props.detail.pull_request.repo_id}
+            kind="pull_request"
+            number={props.detail.pull_request.number}
+            onDone={props.onDone}
+          />
+        }
+      />
     </>
   );
 }
@@ -270,10 +338,10 @@ export default function WorkItemPage() {
 
   return (
     <section class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <div class="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-3 lg:px-4 lg:py-8">
+      <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 px-3 py-3 lg:px-6 lg:py-8">
         <a
           href={workPath(backTab(), params.repo)}
-          class="inline-flex min-h-11 items-center gap-1 self-start text-sm text-accent underline lg:min-h-0"
+          class="inline-flex min-h-11 items-center gap-1 self-start text-sm text-muted hover:text-fg lg:min-h-0"
         >
           <span aria-hidden="true">←</span> Work in {repoName()}
         </a>
@@ -334,6 +402,7 @@ function ItemView(props: {
         looks,
         sessions: pull.sessions,
         branch: pull.branch,
+        base: pull.base,
       };
     }
     const issue = item.detail.issue;
@@ -347,81 +416,125 @@ function ItemView(props: {
       looks: [issueStateLook(issue.state)],
       sessions: linkedSessions(item.links, app.sessions()),
       branch: null,
+      base: null,
     };
+  });
+  const itemRef = () => ({
+    repo_id: props.repoId,
+    kind: props.item.kind === "pull" ? ("pull_request" as const) : ("issue" as const),
+    number: head().number,
   });
   return (
     <article class="flex flex-col gap-4" aria-label={`${head().what} #${head().number}`}>
-      <header class="flex flex-col gap-2">
-        <h1 class="text-xl font-semibold wrap-break-word">
-          <span class="font-mono text-muted">#{head().number}</span> {head().title}
-        </h1>
+      <header class="flex flex-col gap-3 border-b border-line pb-4">
         <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-          <For each={head().looks}>{(look) => <Badge look={look} />}</For>
-          <span class="rounded-full border border-line px-2 py-0.5 text-fg">{props.repo}</span>
-          <Show when={head().branch}>{(branch) => <span class="font-mono">{branch()}</span>}</Show>
-          <Show when={head().author}>{(author) => <span>{author()}</span>}</Show>
-          <Updated at={head().updatedAt} now={props.now} />
+          <Icon name={props.item.kind === "pull" ? "pullRequest" : "issue"} class="size-3.5" />
+          <span>
+            {head().what} in <span class="font-medium text-fg">{props.repo}</span>
+          </span>
           <Show when={pullRequestHref(head().url)}>
             {(href) => (
               <a
                 href={href()}
                 target="_blank"
                 rel="noopener noreferrer"
-                class="inline-flex min-h-11 items-center gap-1 text-accent underline lg:min-h-0"
+                class="ml-auto inline-flex min-h-11 items-center gap-1 text-accent lg:min-h-0"
               >
-                <Icon name="external" class="size-3.5" />
                 Open on GitHub
+                <Icon name="external" class="size-3.5" />
               </a>
             )}
           </Show>
         </p>
-      </header>
-      <Section title="Sessions">
-        <ItemSessionLinks
-          item={{
-            repo_id: props.repoId,
-            kind: props.item.kind === "pull" ? "pull_request" : "issue",
-            number: head().number,
-          }}
-          sessions={head().sessions}
-          onChanged={props.onDone}
-        />
-      </Section>
-      <Switch>
-        <Match when={props.item.kind === "pull" && props.item.detail}>
-          {(detail) => (
-            <>
+        <h1 class="text-xl font-semibold wrap-break-word">
+          <span class="font-mono font-normal text-muted">#{head().number}</span> {head().title}
+        </h1>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
+          <span class="flex flex-wrap items-center gap-1.5">
+            <For each={head().looks}>{(look) => <Badge look={look} />}</For>
+          </span>
+          <Show when={head().branch}>
+            {(branch) => (
+              <span class="inline-flex min-w-0 items-center gap-1 font-mono">
+                <Icon name="branch" class="size-3.5 shrink-0" />
+                <span class="truncate">{branch()}</span>
+                <Show when={head().base}>
+                  {(base) => (
+                    <>
+                      <span aria-hidden="true">→</span>
+                      <span class="sr-only">into</span>
+                      <span>{base()}</span>
+                    </>
+                  )}
+                </Show>
+              </span>
+            )}
+          </Show>
+          <span>
+            <Show when={head().author}>{(author) => <>{author()} · </>}</Show>
+            <Updated at={head().updatedAt} now={props.now} />
+          </span>
+        </div>
+        <Switch>
+          <Match when={props.item.kind === "pull" && props.item.detail}>
+            {(detail) => (
               <PullRequestActions
                 detail={detail() as PullRequestDetail}
                 repo={props.repo}
                 onDone={props.onDone}
               />
-              <PullRequestBody detail={detail() as PullRequestDetail} now={props.now} />
-              <CommentForm
-                repoId={props.repoId}
-                kind="pull_request"
-                number={(detail() as PullRequestDetail).pull_request.number}
-                onDone={props.onDone}
-              />
-            </>
-          )}
-        </Match>
-        <Match when={props.item.kind === "issue" && (props.item.detail as IssueDetail)}>
-          {(detail) => (
-            <>
+            )}
+          </Match>
+          <Match when={props.item.kind === "issue" && (props.item.detail as IssueDetail)}>
+            {(detail) => (
               <IssueActions detail={detail()} repoId={props.repoId} onDone={props.onDone} />
-              <Body text={detail().body} />
-              <Comments comments={detail().comments} now={props.now} />
-              <CommentForm
-                repoId={props.repoId}
-                kind="issue"
-                number={detail().issue.number}
-                onDone={props.onDone}
-              />
-            </>
-          )}
-        </Match>
-      </Switch>
+            )}
+          </Match>
+        </Switch>
+      </header>
+      <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+        <aside class="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1">
+          <WorkPanel title="Sessions" count={String(head().sessions.length)} part="sessions-panel">
+            <ItemSessionLinks
+              item={itemRef()}
+              sessions={head().sessions}
+              onChanged={props.onDone}
+            />
+          </WorkPanel>
+        </aside>
+        <div class="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
+          <Switch>
+            <Match when={props.item.kind === "pull" && props.item.detail}>
+              {(detail) => (
+                <PullRequestBody
+                  detail={detail() as PullRequestDetail}
+                  now={props.now}
+                  onDone={props.onDone}
+                />
+              )}
+            </Match>
+            <Match when={props.item.kind === "issue" && (props.item.detail as IssueDetail)}>
+              {(detail) => (
+                <>
+                  <Body text={detail().body} />
+                  <Comments
+                    comments={detail().comments}
+                    now={props.now}
+                    form={
+                      <CommentForm
+                        repoId={props.repoId}
+                        kind="issue"
+                        number={detail().issue.number}
+                        onDone={props.onDone}
+                      />
+                    }
+                  />
+                </>
+              )}
+            </Match>
+          </Switch>
+        </div>
+      </div>
     </article>
   );
 }

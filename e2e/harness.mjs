@@ -127,8 +127,9 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
       if (!answer.ok || (await answer.json()).public) return;
       let data = {};
       if (paired !== undefined) {
-        const headers = { origin: base, "x-calin-browser-key": paired.key };
-        const code = await paired.context.request.post(`${base}/api/v1/browser/codes`, { headers });
+        // As the first browser asks, with its two halves; it may be closed by now.
+        const headers = { origin: base, cookie: paired.cookie, "x-calin-browser-key": paired.key };
+        const code = await fetch(`${base}/api/v1/browser/codes`, { method: "POST", headers });
         data = { code: (await code.json()).code };
       }
       const made = await context.request.post(`${base}/api/v1/browser/pair`, { headers: { origin: base }, data });
@@ -136,7 +137,8 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
       // The cookie is in the context's jar; the key goes where the page keeps it.
       const { key } = await made.json();
       await context.addInitScript((value) => localStorage.setItem("calin.browserKey.v1", JSON.stringify(value)), key);
-      paired ??= { context, key };
+      const cookie = made.headers()["set-cookie"].split(";")[0];
+      paired ??= { cookie, key };
     }
 
     /**

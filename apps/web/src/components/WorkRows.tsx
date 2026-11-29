@@ -22,10 +22,10 @@ export function Updated(props: { at: number; now: number }) {
 }
 
 /** The sessions linked to an item: a chip each, with its status in a word, leading to it. */
-export function LinkedSessionChips(props: { sessions: readonly LinkedSession[] }) {
+export function LinkedSessionChips(props: { sessions: readonly LinkedSession[]; class?: string }) {
   return (
     <Show when={props.sessions.length > 0}>
-      <span class="flex flex-wrap items-center gap-1" data-part="sessions">
+      <span class={["flex flex-wrap items-center gap-1", props.class]} data-part="sessions">
         <For each={props.sessions} keyed={(one) => one.session_id}>
           {(one) => (
             <a
@@ -52,11 +52,18 @@ export function LinkedSessionChips(props: { sessions: readonly LinkedSession[] }
   );
 }
 
+/** A row of a list: its title's link covers it all, so the whole row is the target. */
+const rowClass =
+  "relative -mx-2 flex flex-col gap-1.5 rounded-md px-2 py-2.5 has-[a:hover]:bg-sunken focus-within:bg-sunken";
+
+/** What sits on a row and acts on its own, above the row's link. */
+const above = "relative z-10";
+
 function RowTitle(props: { href: string; number: number; title: string }) {
   return (
     <a
       href={props.href}
-      class="flex min-h-11 min-w-0 items-baseline gap-2 -outline-offset-2 hover:underline lg:min-h-0"
+      class="flex min-w-0 items-baseline gap-2 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-accent"
     >
       <span class="shrink-0 font-mono text-sm text-muted">#{props.number}</span>
       <span class="min-w-0 font-medium wrap-break-word">{props.title}</span>
@@ -66,6 +73,16 @@ function RowTitle(props: { href: string; number: number; title: string }) {
 
 const repoChip = "rounded-full border border-line px-2 py-0.5 text-fg";
 
+/** "octocat · updated 3 min ago": kept together so a narrow row wraps before it, not in it. */
+function Byline(props: { author: string | null; at: number; now: number }) {
+  return (
+    <span class="whitespace-nowrap">
+      <Show when={props.author}>{(author) => <>{author()} · </>}</Show>
+      <Updated at={props.at} now={props.now} />
+    </span>
+  );
+}
+
 export function PullRequestRow(props: { pull: WorkPullRequest; repo: string; now: number }) {
   const looks = () =>
     [
@@ -74,7 +91,7 @@ export function PullRequestRow(props: { pull: WorkPullRequest; repo: string; now
       reviewLook(props.pull.review),
     ].filter((look) => look !== undefined);
   return (
-    <li class="flex flex-col gap-1 py-2" data-part="pull-request">
+    <li class={rowClass} data-part="pull-request">
       <RowTitle
         href={workItemPath(props.pull.repo_id, "pull_request", props.pull.number)}
         number={props.pull.number}
@@ -83,17 +100,16 @@ export function PullRequestRow(props: { pull: WorkPullRequest; repo: string; now
       <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
         <For each={looks()}>{(look) => <Badge look={look} />}</For>
         <span class={repoChip}>{props.repo}</span>
-        <Show when={props.pull.author}>{(author) => <span>{author()}</span>}</Show>
-        <Updated at={props.pull.updated_at} now={props.now} />
+        <Byline author={props.pull.author} at={props.pull.updated_at} now={props.now} />
       </span>
-      <LinkedSessionChips sessions={props.pull.sessions} />
+      <LinkedSessionChips sessions={props.pull.sessions} class={above} />
     </li>
   );
 }
 
 export function IssueRow(props: { item: WorkIssue; repo: string; now: number }) {
   return (
-    <li class="flex flex-col gap-1 py-2" data-part="issue">
+    <li class={rowClass} data-part="issue">
       <RowTitle
         href={workItemPath(props.item.repo_id, "issue", props.item.issue.number)}
         number={props.item.issue.number}
@@ -105,10 +121,9 @@ export function IssueRow(props: { item: WorkIssue; repo: string; now: number }) 
         <For each={props.item.issue.labels}>
           {(label) => <span class="rounded-full bg-sunken px-2 py-0.5">{label}</span>}
         </For>
-        <Show when={props.item.issue.author}>{(author) => <span>{author()}</span>}</Show>
-        <Updated at={props.item.issue.updated_at} now={props.now} />
+        <Byline author={props.item.issue.author} at={props.item.issue.updated_at} now={props.now} />
       </span>
-      <LinkedSessionChips sessions={props.item.sessions} />
+      <LinkedSessionChips sessions={props.item.sessions} class={above} />
     </li>
   );
 }
@@ -119,7 +134,7 @@ export function RunRow(props: { run: CiRun; repo: string; now: number }) {
   const rerun = createRequest(() => app.work.rerunFailed(props.run.repo_id, props.run.id));
   const [rerunDone, setRerunDone] = createSignal(false);
   return (
-    <li class="flex flex-col gap-1 py-2" data-part="run">
+    <li class={rowClass} data-part="run">
       <span class="flex min-w-0 items-baseline gap-2">
         <span class="shrink-0 text-sm text-muted">{props.run.workflow}</span>
         <span class="min-w-0 font-medium wrap-break-word">{props.run.title}</span>
@@ -134,7 +149,7 @@ export function RunRow(props: { run: CiRun; repo: string; now: number }) {
           {(number) => (
             <a
               href={workItemPath(props.run.repo_id, "pull_request", number())}
-              class="inline-flex min-h-11 items-center font-mono text-accent underline lg:min-h-0"
+              class="relative z-10 inline-flex min-h-11 items-center font-mono text-accent underline lg:min-h-0"
             >
               #{number()}
             </a>
@@ -146,7 +161,7 @@ export function RunRow(props: { run: CiRun; repo: string; now: number }) {
               href={url()}
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex min-h-11 items-center text-accent underline lg:min-h-0"
+              class="relative z-10 inline-flex min-h-11 items-center text-accent underline lg:min-h-0"
               aria-label={`Run ${props.run.id} on GitHub (opens in a new tab)`}
             >
               Logs
@@ -155,7 +170,7 @@ export function RunRow(props: { run: CiRun; repo: string; now: number }) {
         </Show>
       </span>
       <Show when={props.run.state === "failure"}>
-        <span class="flex flex-wrap items-center gap-2 text-xs">
+        <span class={`${above} flex flex-wrap items-center gap-2 text-xs`}>
           <Show
             when={!rerunDone()}
             fallback={<span class="text-muted">Failed jobs asked to run again</span>}
@@ -178,7 +193,7 @@ export function RunRow(props: { run: CiRun; repo: string; now: number }) {
           </Show>
         </span>
       </Show>
-      <LinkedSessionChips sessions={props.run.sessions} />
+      <LinkedSessionChips sessions={props.run.sessions} class={above} />
     </li>
   );
 }

@@ -621,7 +621,7 @@ try {
   await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/pull/5`);
   await page.locator('[data-part="checks"]').waitFor({ timeout: 15000 });
   const fullText = await page.locator("main").innerText();
-  check("a pull request in full has its checks, reviews and comments", /ci \/ test/.test(fullText) && /Comments \(1\)/.test(fullText) && /Asked to review/.test(fullText));
+  check("a pull request in full has its checks, reviews and comments", /ci \/ test/.test(fullText) && /Comments\s+1/.test(fullText) && /Asked to review/.test(fullText));
   await work.shot("work-pull");
 
   // Actions: a comment, a reviewer, the merge dialog, failing CI sent to an agent.

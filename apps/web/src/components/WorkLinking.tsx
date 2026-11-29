@@ -165,9 +165,10 @@ export function SessionLinks(props: {
         </span>
       }
       triggerClass="btn btn-ghost -my-2.5 px-2 text-xs"
+      wide
     >
       {() => (
-        <div class="flex w-full flex-col gap-3 p-3 text-sm lg:w-80" data-part="session-links">
+        <div class="flex flex-col gap-3 p-3 text-sm" data-part="session-links">
           <Show
             when={props.links.length > 0}
             fallback={<p class="text-muted">No issue or pull request is linked yet.</p>}
@@ -239,17 +240,18 @@ export function ItemSessionLinks(props: {
         when={props.sessions.length > 0}
         fallback={<p class="text-sm text-muted">No session is linked to it.</p>}
       >
-        <ul class="flex flex-col divide-y divide-line rounded-md border border-line">
+        <ul class="-mt-1.5 flex flex-col divide-y divide-line">
           <For each={props.sessions}>
             {(one) => (
-              <li class="flex min-w-0 items-center gap-2 px-3 py-1">
+              <li class="flex min-w-0 items-center gap-2 py-1.5">
                 <a
                   href={sessionPath(one.session_id)}
-                  class="flex min-h-11 min-w-0 flex-1 items-center text-sm -outline-offset-2 hover:text-fg lg:min-h-9"
+                  class="flex min-h-11 min-w-0 flex-1 flex-col justify-center -outline-offset-2 hover:text-accent lg:min-h-9"
+                  title={one.title}
                 >
-                  <span class="truncate">{one.title}</span>
+                  <span class="truncate text-sm">{one.title}</span>
+                  <span class="text-xs text-muted">{originWords[one.origin]}</span>
                 </a>
-                <span class="shrink-0 text-xs text-muted">{originWords[one.origin]}</span>
                 <Show when={canUnlink(one.origin)}>
                   <UnlinkButton
                     label={`Unlink the session ${one.title}`}
@@ -276,7 +278,7 @@ export function ItemSessionLinks(props: {
       >
         {(close) => (
           <form
-            class="flex w-full flex-col gap-3 p-3 text-sm lg:w-80"
+            class="flex flex-col gap-3 p-3 text-sm"
             aria-label="Link to a session"
             onSubmit={onFormSubmit(async () => {
               await link.run();
