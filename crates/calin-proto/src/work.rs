@@ -4,7 +4,9 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{CheckState, Issue, PullRequestState, ReviewState, SessionStatus};
+use crate::{
+    CheckState, Issue, IssueState, PermissionMode, PullRequestState, ReviewState, SessionStatus,
+};
 
 /// What a link points at on GitHub.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -240,4 +242,90 @@ pub struct PullRequestDetail {
     pub files: Vec<ChangedPath>,
     pub additions: u32,
     pub deletions: u32,
+}
+
+/// How a pull request is merged. Only ever by the user's explicit click.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum MergeMethod {
+    Merge,
+    Squash,
+    Rebase,
+}
+
+/// `POST /repos/{id}/pull-requests/{number}/merge`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct MergeRequest {
+    pub method: MergeMethod,
+    /// The number of the pull request the user confirmed. It must be the
+    /// one in the path: a merge is refused unless the confirmation names it.
+    pub confirm: u32,
+}
+
+/// A comment to post. Markdown, 1 to 65 536 characters.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct CommentRequest {
+    pub body: String,
+}
+
+/// A login, or `org/team`, to ask for a review.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct ReviewerRequest {
+    pub reviewer: String,
+}
+
+/// Close or reopen an issue.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct IssueStateRequest {
+    pub state: IssueState,
+}
+
+/// What a session started from a pull request is asked to do.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PullRequestPreset {
+    /// Read it and report; change nothing.
+    Review,
+    /// Make its checks pass and answer the changes asked for, on its branch.
+    Fix,
+}
+
+/// `POST /repos/{id}/pull-requests/{number}/sessions`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct PullRequestSessionRequest {
+    pub preset: PullRequestPreset,
+    /// `ask` when absent.
+    #[serde(default)]
+    #[ts(optional)]
+    pub permission_mode: Option<PermissionMode>,
+}
+
+/// `POST /repos/{id}/pull-requests/{number}/send-ci`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
+#[ts(export)]
+pub struct SendCiRequest {
+    /// A session linked to the pull request. The newest linked session that
+    /// takes messages when absent, else a new session.
+    #[serde(default)]
+    #[ts(optional)]
+    pub session_id: Option<String>,
+}
+
+/// Where the failing CI went.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct SentCi {
+    pub session_id: String,
+    /// True when a new session was started for it.
+    pub started: bool,
+    /// The run whose failed jobs were sent.
+    #[ts(type = "number")]
+    pub run_id: u64,
 }

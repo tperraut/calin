@@ -728,7 +728,10 @@ impl SessionManager {
         now: i64,
     ) {
         let created = match self.session_request(stored, item, now) {
-            Ok(request) => self.create(request, Some(stored.id.clone())).await,
+            Ok(request) => {
+                self.create(request, Some(stored.id.clone()), Default::default())
+                    .await
+            }
             Err(problem) => Err(Error::Invalid(problem)),
         };
         match created {

@@ -7,6 +7,7 @@
 //! one step at a time, so the order of a session's events never depends on a
 //! race.
 
+mod actions;
 mod automate;
 mod delivery;
 mod driver;
@@ -18,7 +19,7 @@ mod unreported;
 mod workflow_edit;
 mod work;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -225,6 +226,8 @@ struct Inner {
     /// The newest plan limits of each runner, and which were logged.
     limits: LimitBoard,
     automations: AutomationStore,
+    /// What the user did to the made-up GitHub items of a dry run.
+    overlay: samples::Overlay,
     scheduler: Scheduler,
     /// Files sent with messages, and those uploaded to be sent.
     attachments: AttachmentStore,
@@ -451,6 +454,7 @@ impl SessionManager {
                 drivers: Mutex::new(HashMap::new()),
                 limits: LimitBoard::default(),
                 automations,
+                overlay: samples::Overlay::default(),
                 scheduler,
                 attachments,
             }),
@@ -654,14 +658,16 @@ impl SessionManager {
     /// its text follows the prompt in what the agent is handed (the
     /// transcript keeps the prompt as written).
     pub async fn create_session(&self, request: CreateSessionRequest) -> Result<SessionDetail> {
-        self.create(request, None).await
+        self.create(request, None, BTreeMap::new()).await
     }
 
-    /// [`Self::create_session`], for an automation when `automation_id` is set.
+    /// [`Self::create_session`], for an automation when `automation_id` is set,
+    /// working on `branches` (by repo id) instead of its own branch where given.
     pub(crate) async fn create(
         &self,
         mut request: CreateSessionRequest,
         automation_id: Option<String>,
+        branches: BTreeMap<String, String>,
     ) -> Result<SessionDetail> {
         // An issue can stand in for the prompt: the web app offers "extra
         // instructions (optional)" once one is picked (integrations spec, section 2).
@@ -702,6 +708,7 @@ impl SessionManager {
                 context,
                 automation_id,
                 attachments: attachments.clone(),
+                branches,
             })
             .await?;
         if let Err(err) = self.take_attachments(&session.id, attachments).await {

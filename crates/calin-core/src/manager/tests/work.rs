@@ -111,3 +111,150 @@ async fn without_github_a_repo_not_on_it_is_left_out_and_one_named_is_refused() 
     let unknown = manager.work_runs(Some("nope")).await.unwrap_err();
     assert!(matches!(unknown, Error::Missing(_)), "{unknown:?}");
 }
+
+#[tokio::test]
+async fn each_action_shows_on_the_samples_and_a_merge_needs_its_confirmation() {
+    use calin_proto::{MergeMethod, MergeRequest, WorkKind};
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let (manager, _starts) = manager_in(&dir, true).await;
+    let api = registered(&manager, clones.path(), "api").await;
+    let id = api.id.as_str();
+
+    manager
+        .comment(id, WorkKind::PullRequest, 5, "  Looks **good**  ")
+        .await
+        .unwrap();
+    let five = manager.pull_request_detail(id, 5).await.unwrap();
+    assert_eq!(five.comments.last().unwrap().body, "Looks **good**");
+    for blank in ["", "   "] {
+        let err = manager
+            .comment(id, WorkKind::Issue, 4, blank)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::Invalid(_)), "{err:?}");
+    }
+    let missing = manager
+        .comment(id, WorkKind::Issue, 99, "x")
+        .await
+        .unwrap_err();
+    assert!(matches!(missing, Error::Missing(_)), "{missing:?}");
+
+    manager.request_review(id, 5, "@octocat").await.unwrap();
+    let asked = manager
+        .pull_request_detail(id, 5)
+        .await
+        .unwrap()
+        .review_requests;
+    assert!(asked.contains(&"octocat".to_owned()), "{asked:?}");
+    let err = manager.request_review(id, 5, "--admin").await.unwrap_err();
+    assert!(matches!(err, Error::Invalid(_)), "{err:?}");
+
+    // A draft cannot be merged; marked ready, it can, once confirmed.
+    let merge = |confirm: u32| MergeRequest {
+        method: MergeMethod::Squash,
+        confirm,
+    };
+    let draft = manager.merge(id, 6, merge(6)).await.unwrap_err();
+    assert!(matches!(draft, Error::Conflict(_)), "{draft:?}");
+    manager.mark_ready(id, 6).await.unwrap();
+    assert!(matches!(
+        manager.mark_ready(id, 6).await,
+        Err(Error::Conflict(_))
+    ));
+    let wrong = manager.merge(id, 6, merge(5)).await.unwrap_err();
+    assert!(matches!(wrong, Error::Invalid(_)), "{wrong:?}");
+    manager.merge(id, 6, merge(6)).await.unwrap();
+    let six = manager
+        .pull_request_detail(id, 6)
+        .await
+        .unwrap()
+        .pull_request;
+    assert_eq!(six.state, PullRequestState::Merged);
+
+    manager
+        .set_issue_state(id, 4, IssueState::Closed)
+        .await
+        .unwrap();
+    let closed = manager
+        .work_issues(Some(id), IssueState::Closed)
+        .await
+        .unwrap();
+    assert!(closed.items.iter().any(|item| item.issue.number == 4));
+
+    let failed = manager.work_runs(Some(id)).await.unwrap().items;
+    let run = failed
+        .iter()
+        .find(|run| run.state == RunState::Failure)
+        .unwrap();
+    manager.rerun_failed(id, run.id).await.unwrap();
+    let again = manager.work_runs(Some(id)).await.unwrap().items;
+    let rerun = again.iter().find(|one| one.id == run.id).unwrap();
+    assert_eq!(rerun.state, RunState::Queued);
+}
+
+#[tokio::test]
+async fn failing_ci_goes_to_a_new_session_on_the_branch_then_to_that_session() {
+    use calin_proto::{PullRequestPreset, PullRequestSessionRequest};
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let (manager, _starts) = manager_in(&dir, true).await;
+    let api = registered(&manager, clones.path(), "api").await;
+    let id = api.id.as_str();
+
+    let sent = manager.send_failing_ci(id, 5, None).await.unwrap();
+    assert!(sent.started);
+    events_until(&manager, &sent.session_id, 0, parked).await;
+    let started = manager.get(&sent.session_id).await.unwrap();
+    assert_eq!(
+        started.repos[0].branch.as_deref(),
+        Some("sample/bump-dependencies")
+    );
+    assert!(
+        started.session.prompt.contains("ci / test"),
+        "{}",
+        started.session.prompt
+    );
+    assert!(started.session.prompt.contains("panicked"));
+    assert!(started.links.iter().any(|link| link.number == 5));
+
+    let again = manager.send_failing_ci(id, 5, None).await.unwrap();
+    assert!(!again.started);
+    assert_eq!(again.session_id, sent.session_id);
+    let stranger = manager
+        .send_failing_ci(id, 5, Some("nope".to_owned()))
+        .await
+        .unwrap_err();
+    assert!(matches!(stranger, Error::Invalid(_)), "{stranger:?}");
+    // The draft's run is still going: nothing failed yet.
+    let none = manager.send_failing_ci(id, 6, None).await.unwrap_err();
+    assert!(matches!(none, Error::Conflict(_)), "{none:?}");
+
+    let review = PullRequestSessionRequest {
+        preset: PullRequestPreset::Review,
+        permission_mode: None,
+    };
+    let reviewing = manager
+        .session_from_pull_request(id, 6, review.clone())
+        .await
+        .unwrap();
+    let reviewing_id = reviewing.session.id.clone();
+    events_until(&manager, &reviewing_id, 0, parked).await;
+    let reviewing = manager.get(&reviewing_id).await.unwrap();
+    assert_eq!(
+        reviewing.repos[0].branch.as_deref(),
+        Some("sample/dark-theme")
+    );
+    assert!(reviewing.session.title.starts_with("Review #6"));
+    let merged = manager
+        .session_from_pull_request(id, 7, review)
+        .await
+        .unwrap_err();
+    assert!(matches!(merged, Error::Conflict(_)), "{merged:?}");
+}
+
+/// The mock asks before it acts in `ask` mode: a session is ready to look at
+/// once it waits for that answer, or is in review.
+fn parked(event: &Event) -> bool {
+    is_status(SessionStatus::Waiting)(event) || is_status(SessionStatus::Review)(event)
+}

@@ -36,6 +36,7 @@ fn new_session(prompt: &str) -> NewSession {
         context: None,
         automation_id: None,
         attachments: Vec::new(),
+        branches: Default::default(),
     }
 }
 
@@ -767,6 +768,7 @@ async fn what_a_session_was_created_with_survives_a_reindex() {
         dispatch: None,
         context: None,
         attachments: Vec::new(),
+        branches: Default::default(),
     };
     assert_eq!(store.setup(&configured.id).await.unwrap(), expected);
     assert_eq!(

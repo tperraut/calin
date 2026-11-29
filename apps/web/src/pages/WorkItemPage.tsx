@@ -14,6 +14,7 @@ import {
 import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import { Markdown } from "../components/Markdown";
+import { CommentForm, IssueActions, PullRequestActions } from "../components/WorkActions";
 import { loadFailure, PageLoadFailure } from "../components/PageLoadFailure";
 import { LinkedSessionChips, Updated } from "../components/WorkRows";
 import type { IssueDetail } from "../gen/IssueDetail";
@@ -278,7 +279,15 @@ export default function WorkItemPage() {
             <p class="text-sm text-muted">Asking GitHub…</p>
           </Match>
           <Match when={item()}>
-            {(shown) => <ItemView item={shown()} repo={repoName()} now={app.now()} />}
+            {(shown) => (
+              <ItemView
+                item={shown()}
+                repo={repoName()}
+                repoId={params.repo}
+                now={app.now()}
+                onDone={() => setAttempt((n) => n + 1)}
+              />
+            )}
           </Match>
         </Switch>
       </div>
@@ -286,7 +295,13 @@ export default function WorkItemPage() {
   );
 }
 
-function ItemView(props: { item: Item; repo: string; now: number }) {
+function ItemView(props: {
+  item: Item;
+  repo: string;
+  repoId: string;
+  now: number;
+  onDone: () => void;
+}) {
   const head = createMemo(() => {
     const item = props.item;
     if (item.kind === "pull") {
@@ -359,13 +374,35 @@ function ItemView(props: { item: Item; repo: string; now: number }) {
       </header>
       <Switch>
         <Match when={props.item.kind === "pull" && props.item.detail}>
-          {(detail) => <PullRequestBody detail={detail() as PullRequestDetail} now={props.now} />}
+          {(detail) => (
+            <>
+              <PullRequestActions
+                detail={detail() as PullRequestDetail}
+                repo={props.repo}
+                onDone={props.onDone}
+              />
+              <PullRequestBody detail={detail() as PullRequestDetail} now={props.now} />
+              <CommentForm
+                repoId={props.repoId}
+                kind="pull_request"
+                number={(detail() as PullRequestDetail).pull_request.number}
+                onDone={props.onDone}
+              />
+            </>
+          )}
         </Match>
         <Match when={props.item.kind === "issue" && (props.item.detail as IssueDetail)}>
           {(detail) => (
             <>
+              <IssueActions detail={detail()} repoId={props.repoId} onDone={props.onDone} />
               <Body text={detail().body} />
               <Comments comments={detail().comments} now={props.now} />
+              <CommentForm
+                repoId={props.repoId}
+                kind="issue"
+                number={detail().issue.number}
+                onDone={props.onDone}
+              />
             </>
           )}
         </Match>

@@ -580,6 +580,7 @@ async fn the_issue_and_the_automation_of_a_session_survive_a_reindex() {
             issue: Some(issue.clone()),
             context: Some("the issue's text".to_owned()),
             automation_id: Some("auto-1".to_owned()),
+            branches: Default::default(),
             ..new_session("from an issue")
         })
         .await

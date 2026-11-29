@@ -8,8 +8,9 @@ use axum::http::StatusCode;
 use calin_core::LinkFilter;
 use calin_core::PullRequestStates;
 use calin_proto::{
-    IssueState, PullRequestDetail, WorkIssues, WorkKind, WorkLink, WorkPullRequests, WorkRef,
-    WorkRuns,
+    CommentRequest, IssueState, IssueStateRequest, MergeRequest, PullRequestDetail,
+    PullRequestSessionRequest, ReviewerRequest, SendCiRequest, SentCi, SessionDetail, WorkComment,
+    WorkIssues, WorkKind, WorkLink, WorkPullRequests, WorkRef, WorkRuns,
 };
 use serde::Deserialize;
 
@@ -145,4 +146,129 @@ fn bad_state(given: &str, allowed: &str) -> ApiFailure {
         StatusCode::BAD_REQUEST,
         format!("state must be {allowed}, not {given:?}"),
     )
+}
+
+/// `POST /repos/{id}/issues/{number}/comments`.
+pub(crate) async fn comment_issue(
+    State(state): State<AppState>,
+    Path((repo_id, number)): Path<(String, String)>,
+    ApiJson(request): ApiJson<CommentRequest>,
+) -> ApiResult<(StatusCode, Json<WorkComment>)> {
+    let number = item_number(&number)?;
+    let comment = state
+        .manager
+        .comment(&repo_id, WorkKind::Issue, number, &request.body)
+        .await?;
+    Ok((StatusCode::CREATED, Json(comment)))
+}
+
+/// `POST /repos/{id}/pull-requests/{number}/comments`.
+pub(crate) async fn comment_pull_request(
+    State(state): State<AppState>,
+    Path((repo_id, number)): Path<(String, String)>,
+    ApiJson(request): ApiJson<CommentRequest>,
+) -> ApiResult<(StatusCode, Json<WorkComment>)> {
+    let number = item_number(&number)?;
+    let comment = state
+        .manager
+        .comment(&repo_id, WorkKind::PullRequest, number, &request.body)
+        .await?;
+    Ok((StatusCode::CREATED, Json(comment)))
+}
+
+/// `POST /repos/{id}/issues/{number}/state`.
+pub(crate) async fn issue_state(
+    State(state): State<AppState>,
+    Path((repo_id, number)): Path<(String, String)>,
+    ApiJson(request): ApiJson<IssueStateRequest>,
+) -> ApiResult<StatusCode> {
+    let number = item_number(&number)?;
+    state
+        .manager
+        .set_issue_state(&repo_id, number, request.state)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /repos/{id}/pull-requests/{number}/ready`.
+pub(crate) async fn mark_ready(
+    State(state): State<AppState>,
+    Path((repo_id, number)): Path<(String, String)>,
+) -> ApiResult<StatusCode> {
+    let number = item_number(&number)?;
+    state.manager.mark_ready(&repo_id, number).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /repos/{id}/pull-requests/{number}/reviewers`.
+pub(crate) async fn request_review(
+    State(state): State<AppState>,
+    Path((repo_id, number)): Path<(String, String)>,
+    ApiJson(request): ApiJson<ReviewerRequest>,
+) -> ApiResult<StatusCode> {
+    let number = item_number(&number)?;
+    state
+        .manager
+        .request_review(&repo_id, number, &request.reviewer)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /repos/{id}/pull-requests/{number}/merge`: only from the user's
+/// click, with a confirmation that names the pull request.
+pub(crate) async fn merge(
+    State(state): State<AppState>,
+    Path((repo_id, number)): Path<(String, String)>,
+    ApiJson(request): ApiJson<MergeRequest>,
+) -> ApiResult<StatusCode> {
+    let number = item_number(&number)?;
+    state.manager.merge(&repo_id, number, request).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /repos/{id}/runs/{run_id}/rerun`: the failed jobs again.
+pub(crate) async fn rerun(
+    State(state): State<AppState>,
+    Path((repo_id, run_id)): Path<(String, String)>,
+) -> ApiResult<StatusCode> {
+    let run_id = run_id
+        .parse::<u64>()
+        .ok()
+        .filter(|id| *id > 0)
+        .ok_or_else(|| {
+            ApiFailure::new(
+                StatusCode::BAD_REQUEST,
+                format!("the run id must be a positive whole number, not {run_id:?}"),
+            )
+        })?;
+    state.manager.rerun_failed(&repo_id, run_id).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// `POST /repos/{id}/pull-requests/{number}/send-ci`.
+pub(crate) async fn send_ci(
+    State(state): State<AppState>,
+    Path((repo_id, number)): Path<(String, String)>,
+    ApiJson(request): ApiJson<SendCiRequest>,
+) -> ApiResult<Json<SentCi>> {
+    let number = item_number(&number)?;
+    let sent = state
+        .manager
+        .send_failing_ci(&repo_id, number, request.session_id)
+        .await?;
+    Ok(Json(sent))
+}
+
+/// `POST /repos/{id}/pull-requests/{number}/sessions`.
+pub(crate) async fn pull_request_session(
+    State(state): State<AppState>,
+    Path((repo_id, number)): Path<(String, String)>,
+    ApiJson(request): ApiJson<PullRequestSessionRequest>,
+) -> ApiResult<(StatusCode, Json<SessionDetail>)> {
+    let number = item_number(&number)?;
+    let detail = state
+        .manager
+        .session_from_pull_request(&repo_id, number, request)
+        .await?;
+    Ok((StatusCode::CREATED, Json(detail)))
 }

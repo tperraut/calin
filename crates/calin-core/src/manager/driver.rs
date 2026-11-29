@@ -112,6 +112,10 @@ struct AttachPlan {
     start_point: Option<String>,
     /// How long the repo's setup command may run.
     setup_limit: Duration,
+    /// Set when `branch` is another's (a pull request's head branch) and
+    /// may have to come from `origin` first: how long that fetch may take.
+    /// Never in dry run, which reaches no network.
+    fetch_limit: Option<Duration>,
 }
 
 /// A step of making repos ready, reported to the driver, which is the one
@@ -1123,12 +1127,20 @@ impl Driver {
     fn plan(&self, repo: Repo, mode: RepoMode, primary: bool) -> AttachPlan {
         let work_dir = self.inner.store.home().work_dir(&self.session_id);
         let repo_id = repo.id.clone();
+        // A session started from a pull request works on its head branch.
+        let given = self.setup.branches.get(&repo_id).cloned();
+        let fetch_limit = given
+            .as_ref()
+            .filter(|_| !self.inner.registry.dry_run())
+            .map(|_| self.inner.config.push_timeout);
         AttachPlan {
             session_id: self.session_id.clone(),
             worktree: work_dir.join(&repo.name),
             repo,
             mode,
-            branch: calin_git::session_branch_name(&self.title, &self.session_id),
+            branch: given
+                .unwrap_or_else(|| calin_git::session_branch_name(&self.title, &self.session_id)),
+            fetch_limit,
             primary,
             start_point: self
                 .setup
@@ -2398,6 +2410,7 @@ impl Driver {
                 context: None,
                 automation_id: None,
                 attachments: Vec::new(),
+                branches: Default::default(),
             })
             .await?;
         let message = AgentMessage {
@@ -3497,6 +3510,9 @@ fn attach(plan: AttachPlan) -> Result<(SessionRepo, bool)> {
     let clone = PathBuf::from(&plan.repo.path);
     let (path, branch, base_ref, fresh) = match plan.mode {
         RepoMode::Write => {
+            if let Some(limit) = plan.fetch_limit {
+                calin_git::fetch_branch(&clone, "origin", &plan.branch, limit)?;
+            }
             let start = plan.start_point.as_deref();
             let worktree = calin_git::create_worktree(&clone, &plan.worktree, &plan.branch, start)?;
             let path = utf8(&worktree.path)?;

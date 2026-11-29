@@ -138,3 +138,100 @@ async fn the_work_lists_and_a_pull_request_answer_with_the_documented_statuses()
             .assert_error(StatusCode::BAD_REQUEST);
     }
 }
+
+#[tokio::test]
+async fn actions_answer_with_the_documented_statuses_and_a_merge_needs_its_confirmation() {
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let repo = register(&app, &git_repo(clones.path(), "api")).await;
+    let base = format!("/api/v1/repos/{}", repo.id);
+
+    let reply = post(
+        &app,
+        &format!("{base}/pull-requests/5/comments"),
+        json!({"body": "Hi"}),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text());
+    post(
+        &app,
+        &format!("{base}/issues/4/comments"),
+        json!({"body": " "}),
+    )
+    .await
+    .assert_error(StatusCode::BAD_REQUEST);
+    post(
+        &app,
+        &format!("{base}/issues/99/comments"),
+        json!({"body": "x"}),
+    )
+    .await
+    .assert_error(StatusCode::NOT_FOUND);
+    let closed = post(
+        &app,
+        &format!("{base}/issues/4/state"),
+        json!({"state": "closed"}),
+    )
+    .await;
+    assert_eq!(closed.status, StatusCode::NO_CONTENT, "{}", closed.text());
+    let asked = post(
+        &app,
+        &format!("{base}/pull-requests/5/reviewers"),
+        json!({"reviewer": "octocat"}),
+    )
+    .await;
+    assert_eq!(asked.status, StatusCode::NO_CONTENT, "{}", asked.text());
+    post(
+        &app,
+        &format!("{base}/pull-requests/5/reviewers"),
+        json!({"reviewer": "--admin"}),
+    )
+    .await
+    .assert_error(StatusCode::BAD_REQUEST);
+
+    let merge = format!("{base}/pull-requests/6/merge");
+    post(&app, &merge, json!({"method": "squash", "confirm": 6}))
+        .await
+        .assert_error(StatusCode::CONFLICT);
+    let ready = post_empty(&app, &format!("{base}/pull-requests/6/ready")).await;
+    assert_eq!(ready.status, StatusCode::NO_CONTENT, "{}", ready.text());
+    post(&app, &merge, json!({"method": "squash", "confirm": 5}))
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    post(&app, &merge, json!({"method": "squash"}))
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    post(
+        &app,
+        &merge,
+        json!({"method": "fast_forward", "confirm": 6}),
+    )
+    .await
+    .assert_error(StatusCode::BAD_REQUEST);
+    let merged = post(&app, &merge, json!({"method": "squash", "confirm": 6})).await;
+    assert_eq!(merged.status, StatusCode::NO_CONTENT, "{}", merged.text());
+
+    let sent = post(&app, &format!("{base}/pull-requests/5/send-ci"), json!({})).await;
+    assert_eq!(sent.status, StatusCode::OK, "{}", sent.text());
+    let rerun = post_empty(&app, &format!("{base}/runs/9005/rerun")).await;
+    assert_eq!(rerun.status, StatusCode::ACCEPTED, "{}", rerun.text());
+    post_empty(&app, &format!("{base}/runs/abc/rerun"))
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+
+    let started = post(
+        &app,
+        &format!("{base}/pull-requests/5/sessions"),
+        json!({"preset": "review", "permission_mode": "autonomous"}),
+    )
+    .await;
+    assert_eq!(started.status, StatusCode::CREATED, "{}", started.text());
+    post(
+        &app,
+        &format!("{base}/pull-requests/7/sessions"),
+        json!({"preset": "fix"}),
+    )
+    .await
+    .assert_error(StatusCode::CONFLICT);
+}

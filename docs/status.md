@@ -289,6 +289,10 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       repos with a repo filter, linked sessions on each row, and one issue or pull request in
       full (Markdown body and comments, checks with links, reviews, files); dry-run samples agree
       with each other
+- [x] Actions, each a guarded route and a click: comment, close or reopen an issue, mark ready,
+      ask for a review, re-run failed jobs, send failing CI to a linked or new session, start a
+      session on a pull request's own branch (review or fix), and merge only through a
+      confirmation that names the pull request and the method
 
 ## Where the design spec and the code differ
 

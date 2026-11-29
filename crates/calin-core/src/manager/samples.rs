@@ -4,11 +4,15 @@
 //! reaches a network.
 
 use calin_proto::{
-    ChangedPath, CheckState, CiCheck, CiRun, PullRequestDetail, PullRequestState, Repo,
-    ReviewState, RunState, WorkComment, WorkPullRequest, WorkReview, WorkReviewState,
+    ChangedPath, CheckState, CiCheck, CiRun, IssueDetail, IssueState, PullRequestDetail,
+    PullRequestState, Repo, ReviewState, RunState, WorkComment, WorkKind, WorkPullRequest,
+    WorkReview, WorkReviewState,
 };
 
-use calin_git::PullRequestItem;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use calin_git::{FailedJob, PullRequestItem};
 
 use crate::store::RecordedPullRequest;
 
@@ -290,4 +294,114 @@ pub(crate) fn open_items(repo: &str) -> Vec<PullRequestItem> {
             branch: Some(sample.branch.to_owned()),
         })
         .collect()
+}
+
+/// What the user did to the made-up items in dry run, so that the samples
+/// show it: comments, a draft marked ready, a merge, an issue closed or
+/// reopened, reviewers asked, runs started again. Kept in memory only.
+#[derive(Default)]
+pub(crate) struct Overlay(Mutex<OverlayState>);
+
+#[derive(Default)]
+struct OverlayState {
+    items: HashMap<(String, WorkKind, u32), Change>,
+    reruns: HashSet<(String, u64)>,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Change {
+    pub comments: Vec<WorkComment>,
+    pub pull_state: Option<PullRequestState>,
+    pub issue_state: Option<IssueState>,
+    pub reviewers: Vec<String>,
+}
+
+impl Overlay {
+    fn state(&self) -> MutexGuard<'_, OverlayState> {
+        // Each critical section is one read or one change of the maps.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn change(
+        &self,
+        repo_id: &str,
+        kind: WorkKind,
+        number: u32,
+        edit: impl FnOnce(&mut Change),
+    ) {
+        let key = (repo_id.to_owned(), kind, number);
+        edit(self.state().items.entry(key).or_default());
+    }
+
+    fn get(&self, repo_id: &str, kind: WorkKind, number: u32) -> Option<Change> {
+        let key = (repo_id.to_owned(), kind, number);
+        self.state().items.get(&key).cloned()
+    }
+
+    pub(crate) fn rerun(&self, repo_id: &str, run_id: u64) {
+        self.state().reruns.insert((repo_id.to_owned(), run_id));
+    }
+
+    pub(crate) fn on_pull(&self, pull: &mut WorkPullRequest) {
+        let change = self.get(&pull.repo_id, WorkKind::PullRequest, pull.number);
+        if let Some(state) = change.and_then(|change| change.pull_state) {
+            pull.state = state;
+        }
+    }
+
+    pub(crate) fn on_detail(&self, detail: &mut PullRequestDetail) {
+        self.on_pull(&mut detail.pull_request);
+        let pull = &detail.pull_request;
+        if let Some(change) = self.get(&pull.repo_id, WorkKind::PullRequest, pull.number) {
+            detail.comments.extend(change.comments);
+            for reviewer in change.reviewers {
+                if !detail.review_requests.contains(&reviewer) {
+                    detail.review_requests.push(reviewer);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn on_issue(&self, repo_id: &str, detail: &mut IssueDetail) {
+        if let Some(change) = self.get(repo_id, WorkKind::Issue, detail.issue.number) {
+            if let Some(state) = change.issue_state {
+                detail.issue.state = state;
+            }
+            detail.comments.extend(change.comments);
+        }
+    }
+
+    pub(crate) fn on_run(&self, run: &mut CiRun) {
+        if self.state().reruns.contains(&(run.repo_id.clone(), run.id)) {
+            run.state = RunState::Queued;
+        }
+    }
+}
+
+/// The failed jobs of a sample run, and the end of their log.
+pub(crate) fn failed_jobs(repo: &Repo, run: u64) -> Vec<FailedJob> {
+    SAMPLES
+        .iter()
+        .filter(|sample| run_id(sample.number) == run)
+        .flat_map(|sample| sample.checks.iter())
+        .filter(|(_, state)| *state == RunState::Failure)
+        .map(|(name, _)| FailedJob {
+            name: (*name).to_owned(),
+            url: Some(sample_url(repo, "actions/runs", run)),
+        })
+        .collect()
+}
+
+pub(crate) fn failed_log(jobs: &[FailedJob]) -> String {
+    jobs.iter()
+        .map(|job| {
+            let name = &job.name;
+            format!(
+                "{name}\tRun tests\t2026-01-20T09:00:00Z test parser::tests::bumps ... FAILED\n\
+                 {name}\tRun tests\t2026-01-20T09:00:01Z thread 'parser::tests::bumps' panicked: \
+                 expected 2, got 3\n{name}\tRun tests\t2026-01-20T09:00:01Z error: test failed"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }

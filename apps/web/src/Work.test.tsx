@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { App } from "./App";
 import type { Api } from "./api/http";
@@ -172,5 +173,64 @@ describe("the Work page", () => {
     const { main } = await open("/work/api/pull/zero", { getPullRequest });
     await until(() => (main().textContent ?? "").includes("names no issue or pull request"));
     expect(getPullRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe("actions on a pull request", () => {
+  const detail = (patch: Partial<WorkPullRequest> = {}): PullRequestDetail => ({
+    pull_request: pull(7, patch),
+    body: "",
+    comments: [],
+    reviews: [],
+    review_requests: [],
+    checks: [],
+    files: [],
+    additions: 0,
+    deletions: 0,
+  });
+
+  it("merges only from a dialog that names the pull request, sending the number confirmed", async () => {
+    const mergePullRequest = vi.fn<Api["mergePullRequest"]>().mockResolvedValue();
+    const getPullRequest = vi.fn<Api["getPullRequest"]>().mockResolvedValue(detail());
+    const { host, main } = await open("/work/api/pull/7", { getPullRequest, mergePullRequest });
+    await until(() => main().querySelector('[data-part="actions"]') !== null);
+    expect(mergePullRequest).not.toHaveBeenCalled();
+    await click(findByText(main(), "button", "Merge…"));
+    const dialog = find(host, '[data-part="merge-dialog"]');
+    expect(dialog.textContent).toContain("#7");
+    expect(dialog.textContent).toContain("Pull 7");
+    const rebase = find<HTMLInputElement>(dialog, 'input[value="rebase"]');
+    rebase.checked = true;
+    rebase.dispatchEvent(new Event("change", { bubbles: true }));
+    flush();
+    await click(findByText(dialog, "button", "Rebase and merge: #7"));
+    await until(() => mergePullRequest.mock.calls.length === 1);
+    expect(mergePullRequest).toHaveBeenCalledWith("api", 7, { method: "rebase", confirm: 7 });
+  });
+
+  it("offers ready for a draft, no merge, and posts a comment", async () => {
+    const getPullRequest = vi
+      .fn<Api["getPullRequest"]>()
+      .mockResolvedValue(detail({ state: "draft", checks: "passing" }));
+    const commentWork = vi.fn<Api["commentWork"]>().mockResolvedValue({
+      author: null,
+      body: "Thanks",
+      created_at: 1,
+      url: null,
+    });
+    const { main } = await open("/work/api/pull/7", { getPullRequest, commentWork });
+    await until(() => main().querySelector('[data-part="actions"]') !== null);
+    const buttons = [...main().querySelectorAll("button")].map((one) => one.textContent);
+    expect(buttons).toContain("Mark ready for review");
+    expect(buttons).not.toContain("Merge…");
+    expect(buttons).not.toContain("Send failing CI to the agent");
+    const box = find<HTMLTextAreaElement>(main(), "textarea");
+    box.value = "Thanks";
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
+    await click(findByText(main(), "button", "Comment"));
+    await until(() => commentWork.mock.calls.length === 1);
+    expect(commentWork).toHaveBeenCalledWith("api", "pull_request", 7, "Thanks");
+    await until(() => getPullRequest.mock.calls.length === 2);
   });
 });

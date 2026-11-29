@@ -124,9 +124,12 @@ impl SessionManager {
         let asked = self.asked_one(repo_id).await?;
         let mut detail = if self.inner.registry.dry_run() {
             let recorded = self.inner.store.recorded_pull_requests(repo_id).await?;
-            samples::pull_request_detail(&asked.repo, &recorded, number).ok_or_else(|| {
-                Error::Missing(format!("{} has no pull request #{number}", asked.repo.name))
-            })?
+            let mut detail = samples::pull_request_detail(&asked.repo, &recorded, number)
+                .ok_or_else(|| {
+                    Error::Missing(format!("{} has no pull request #{number}", asked.repo.name))
+                })?;
+            self.inner.overlay.on_detail(&mut detail);
+            detail
         } else {
             let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
             let found = blocking(move || {
@@ -152,7 +155,11 @@ impl SessionManager {
         let repo_id = asked.repo.id.clone();
         let mut pulls = if self.inner.registry.dry_run() {
             let recorded = self.inner.store.recorded_pull_requests(&repo_id).await?;
-            samples::pull_requests(&asked.repo, &recorded)
+            let mut pulls = samples::pull_requests(&asked.repo, &recorded);
+            pulls
+                .iter_mut()
+                .for_each(|pull| self.inner.overlay.on_pull(pull));
+            pulls
         } else {
             let github = self.inner.github.clone();
             blocking(move || {
@@ -201,7 +208,10 @@ impl SessionManager {
             .repo_pulls(asked.clone(), PullRequestStates::All)
             .await?;
         let mut runs = if self.inner.registry.dry_run() {
-            samples::runs(&asked.repo, &pulls)
+            let mut runs = samples::runs(&asked.repo, &pulls);
+            runs.iter_mut()
+                .for_each(|run| self.inner.overlay.on_run(run));
+            runs
         } else {
             let github = self.inner.github.clone();
             blocking(move || github.list_runs(&asked.dir, MAX_RUNS).map_err(from_github)).await?

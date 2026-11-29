@@ -623,6 +623,46 @@ try {
   const fullText = await page.locator("main").innerText();
   check("a pull request in full has its checks, reviews and comments", /ci \/ test/.test(fullText) && /Comments \(1\)/.test(fullText) && /Asked to review/.test(fullText));
   await work.shot("work-pull");
+
+  // Actions: a comment, a reviewer, the merge dialog, failing CI sent to an agent.
+  await page.getByLabel("Add a comment").fill("Looks good from Calin's e2e");
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  await work.bodyHas("Looks good from Calin's e2e", 10000);
+  check("a comment posted on a pull request shows on it", true);
+  await page.getByLabel("Ask for a review from").fill("octocat");
+  await page.getByRole("button", { name: "Ask for a review" }).click();
+  await work.bodyHas("Asked to review: sample-reviewer, octocat", 10000);
+  check("a reviewer asked shows on the pull request", true);
+  await page.getByRole("button", { name: "Merge…" }).click();
+  const dialog = page.locator('[data-part="merge-dialog"]');
+  await dialog.waitFor({ timeout: 5000 });
+  check("the merge dialog names the pull request", /#5/.test(await dialog.innerText()) && /bump the dependencies/.test(await dialog.innerText()));
+  await work.shot("work-merge-dialog");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  const stillOpen = (await api("GET", `/repos/${linkRepo}/pull-requests/5`)).body.pull_request.state;
+  check("cancelling the dialog merges nothing", stillOpen === "open", stillOpen);
+  const unconfirmed = await api("POST", `/repos/${linkRepo}/pull-requests/5/merge`, { method: "squash", confirm: 4 });
+  check("a merge whose confirmation names another pull request is refused", unconfirmed.status === 400);
+  await page.getByRole("button", { name: "Send failing CI to the agent" }).click();
+  await page.waitForURL(/\/s\//, { timeout: 15000 });
+  const ciSession = page.url().split("/s/")[1].split("/")[0];
+  const ciDetail = (await api("GET", `/sessions/${ciSession}`)).body;
+  check(
+    "failing CI starts a session on the pull request's branch with the failed job's log",
+    ciDetail.session.prompt.includes("ci / test") && ciDetail.session.prompt.includes("panicked"),
+    ciDetail.session.prompt.slice(0, 160),
+  );
+  await api("POST", `/sessions/${ciSession}/stop`);
+  // A draft is marked ready, then merged with its confirmation; an issue is closed.
+  const readied = await api("POST", `/repos/${linkRepo}/pull-requests/6/ready`);
+  const merged = await api("POST", `/repos/${linkRepo}/pull-requests/6/merge`, { method: "squash", confirm: 6 });
+  const sixNow = (await api("GET", `/repos/${linkRepo}/pull-requests/6`)).body.pull_request.state;
+  check("a draft marked ready and merged with its confirmation reads merged", readied.status === 204 && merged.status === 204 && sixNow === "merged", sixNow);
+  await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/issue/2`);
+  await page.getByRole("button", { name: "Close issue" }).click();
+  await page.getByRole("button", { name: "Reopen issue" }).waitFor({ timeout: 10000 });
+  check("an issue closed from its page reads closed", (await page.locator("main").innerText()).includes("Closed"));
+  await work.shot("work-issue");
   await page.goto(`${base}/s/${homeSession}`);
   await page.getByRole("button", { name: /^Pull request #1 of gamma-api/ }).first().click();
   const fullLink = await page

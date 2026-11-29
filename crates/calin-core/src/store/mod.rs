@@ -59,6 +59,9 @@ pub struct NewSession {
     pub automation_id: Option<String>,
     /// The files sent with the prompt (workspace spec, section 1).
     pub attachments: Vec<Attachment>,
+    /// By repo id: the branch to work on instead of the session's own, such
+    /// as the head branch of a pull request the session was started from.
+    pub branches: BTreeMap<String, String>,
 }
 
 /// How a child session came to be (the "Child sessions" semantics in
@@ -91,6 +94,8 @@ pub struct SessionSetup {
     pub context: Option<String>,
     /// The files sent with the prompt ([`NewSession::attachments`]).
     pub attachments: Vec<Attachment>,
+    /// [`NewSession::branches`].
+    pub branches: BTreeMap<String, String>,
 }
 
 /// A question to the user that nobody answered yet.

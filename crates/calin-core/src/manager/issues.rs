@@ -45,7 +45,8 @@ impl SessionManager {
     pub async fn issue(&self, repo_id: &str, number: u32) -> Result<IssueDetail> {
         let repo = self.issue_repo(repo_id).await?;
         if self.inner.registry.dry_run() {
-            return sample_issues(&repo.name)
+            return self
+                .sample_issues_now(&repo)
                 .into_iter()
                 .find(|detail| detail.issue.number == number)
                 .ok_or_else(|| Error::Missing(format!("{} has no issue #{number}", repo.name)));
@@ -136,12 +137,21 @@ impl SessionManager {
     async fn find_issues(&self, repo_id: &str, query: IssueQuery) -> Result<Vec<IssueDetail>> {
         let repo = self.issue_repo(repo_id).await?;
         if self.inner.registry.dry_run() {
-            return Ok(filtered_samples(&repo.name, &query));
+            return Ok(filtered_samples(self.sample_issues_now(&repo), &query));
         }
         let dir = self.github_dir(&repo).await?;
         let github = self.inner.github.clone();
         let found = blocking(move || github.list_issues(&dir, &query).map_err(from_github)).await;
         found.map_err(|err| named(err, &repo))
+    }
+
+    /// The sample issues of a dry run, with what the user did to them.
+    fn sample_issues_now(&self, repo: &Repo) -> Vec<IssueDetail> {
+        let mut issues = sample_issues(&repo.name);
+        for detail in &mut issues {
+            self.inner.overlay.on_issue(&repo.id, detail);
+        }
+        issues
     }
 
     /// A registered repo with a clone on this machine.
@@ -253,9 +263,9 @@ pub(crate) fn sample_issues(repo: &str) -> Vec<IssueDetail> {
 
 /// The samples a query would find: its state, its label, its words in the
 /// title or the body (any case), newest first.
-fn filtered_samples(repo: &str, query: &IssueQuery) -> Vec<IssueDetail> {
+fn filtered_samples(samples: Vec<IssueDetail>, query: &IssueQuery) -> Vec<IssueDetail> {
     let words = query.search.as_deref().unwrap_or_default().to_lowercase();
-    sample_issues(repo)
+    samples
         .into_iter()
         .filter(|detail| detail.issue.state == query.state)
         .filter(|detail| {
@@ -296,16 +306,22 @@ mod tests {
 
     #[test]
     fn samples_are_filtered_like_github_would() {
-        let open = filtered_samples("api", &query(IssueState::Open, None, None));
+        let open = filtered_samples(sample_issues("api"), &query(IssueState::Open, None, None));
         assert_eq!(numbers(&open), [4, 3, 2]);
-        let closed = filtered_samples("api", &query(IssueState::Closed, None, None));
+        let closed = filtered_samples(sample_issues("api"), &query(IssueState::Closed, None, None));
         assert_eq!(numbers(&closed), [1]);
-        let dark = filtered_samples("api", &query(IssueState::Open, Some("DARK theme"), None));
+        let dark = filtered_samples(
+            sample_issues("api"),
+            &query(IssueState::Open, Some("DARK theme"), None),
+        );
         assert_eq!(numbers(&dark), [3]);
-        let agent = filtered_samples("api", &query(IssueState::Open, None, Some("agent")));
+        let agent = filtered_samples(
+            sample_issues("api"),
+            &query(IssueState::Open, None, Some("agent")),
+        );
         assert_eq!(numbers(&agent), [4, 2]);
         let none = filtered_samples(
-            "api",
+            sample_issues("api"),
             &query(IssueState::Open, Some("nothing like it"), None),
         );
         assert_eq!(numbers(&none), Vec::<u32>::new());

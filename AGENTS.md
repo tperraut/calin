@@ -58,6 +58,9 @@ with the same `PATH` the Makefile exports.
 - **Dry run always works.** `CALIN_DRY_RUN=1` runs every agent on the mock runner with no login
   and no network. Tests and end-to-end checks rely on it.
 - **Nothing merges on its own.** No code path merges, force-pushes or deletes a user's branch.
+  The one exception is a merge the user clicks on a pull request page and confirms in a dialog
+  that names the pull request and the method; it never deletes the branch. No automation,
+  workflow, poller or agent tool may reach it.
 - **Every route is guarded.** In public mode every `/api` route and both WebSocket upgrades need
   a session or a device token. Routes are registered through the one list the guard test walks;
   never add a route beside it.

@@ -50,6 +50,15 @@
 //! | GET | `/work/pull-requests?repo=&state=` | | [`WorkPullRequests`] |
 //! | GET | `/work/runs?repo=` | | [`WorkRuns`] |
 //! | GET | `/repos/{id}/pull-requests/{number}` | | [`PullRequestDetail`] |
+//! | POST | `/repos/{id}/issues/{number}/comments` | [`CommentRequest`] | `201` [`WorkComment`] |
+//! | POST | `/repos/{id}/issues/{number}/state` | [`IssueStateRequest`] | `204` |
+//! | POST | `/repos/{id}/pull-requests/{number}/comments` | [`CommentRequest`] | `201` [`WorkComment`] |
+//! | POST | `/repos/{id}/pull-requests/{number}/ready` | | `204` |
+//! | POST | `/repos/{id}/pull-requests/{number}/reviewers` | [`ReviewerRequest`] | `204` |
+//! | POST | `/repos/{id}/pull-requests/{number}/merge` | [`MergeRequest`] | `204` |
+//! | POST | `/repos/{id}/pull-requests/{number}/send-ci` | [`SendCiRequest`] | [`SentCi`] |
+//! | POST | `/repos/{id}/pull-requests/{number}/sessions` | [`PullRequestSessionRequest`] | `201` [`SessionDetail`] |
+//! | POST | `/repos/{id}/runs/{run_id}/rerun` | | `202`; the failed jobs run again |
 //! | GET | `/sessions` | | `Vec<Session>`, newest first |
 //! | POST | `/sessions` | [`CreateSessionRequest`] | `201` [`SessionDetail`] |
 //! | GET | `/sessions/{id}` | | [`SessionDetail`] |

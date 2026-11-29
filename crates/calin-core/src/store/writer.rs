@@ -2,7 +2,7 @@
 //! log file. Running all appends and all subscription cuts on one thread is
 //! what makes sequence numbers gapless and replay exact without any locking.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{BufRead, BufReader, ErrorKind, Seek, SeekFrom, Write};
 use std::path::Path;
@@ -221,6 +221,8 @@ struct Meta {
     context: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<Attachment>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    branches: BTreeMap<String, String>,
 }
 
 pub(super) struct Writer {
@@ -431,6 +433,7 @@ impl Writer {
             dispatch: new.dispatch,
             context: new.context,
             attachments: new.attachments,
+            branches: new.branches,
         };
         // Disk before index, like events: a reindex must be able to find the session.
         std::fs::create_dir_all(self.home.session_dir(&id))?;
@@ -631,6 +634,7 @@ impl Writer {
                 dispatch: meta.dispatch,
                 context: meta.context,
                 attachments: meta.attachments,
+                branches: meta.branches,
             },
             None => SessionSetup::default(),
         })

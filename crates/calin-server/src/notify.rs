@@ -502,6 +502,7 @@ mod tests {
                     context: None,
                     automation_id: None,
                     attachments: Vec::new(),
+                    branches: Default::default(),
                 })
                 .await
                 .unwrap();

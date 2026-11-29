@@ -63,3 +63,36 @@ repo filter ("All repos" first) and three tabs.
 - Dry run: the sample issues, three sample pull requests (open with a failing check, draft with
   a check in progress that closes issue #3, merged and approved), one run per sample and one on
   `main`, plus the made-up pull requests the dry run's ships recorded.
+
+## 3. Actions
+
+Each action is a route and an explicit click of the user's on an issue or a pull request page.
+Nothing in Calin calls them on its own. In dry run each changes the made-up items in memory, so
+the page shows what the click did.
+
+| Action | Route | Rules |
+| --- | --- | --- |
+| Comment | `POST …/issues/{n}/comments`, `POST …/pull-requests/{n}/comments` | 1 to 65 536 characters; posted with the user's `gh` login |
+| Close or reopen an issue | `POST …/issues/{n}/state` | |
+| Mark a draft ready | `POST …/pull-requests/{n}/ready` | 409 unless it is a draft |
+| Ask for a review | `POST …/pull-requests/{n}/reviewers` | a login or `org/team`; anything else is a 400 |
+| Re-run failed jobs | `POST …/runs/{id}/rerun` | `gh run rerun --failed` |
+| Send failing CI to the agent | `POST …/pull-requests/{n}/send-ci` | below |
+| Start a session | `POST …/pull-requests/{n}/sessions` with `review` or `fix` | below; from an issue, `POST /sessions` with `issue` as before |
+| Merge | `POST …/pull-requests/{n}/merge` with a method and `confirm` | below |
+
+- **Merge.** Only from a button whose confirmation dialog names the pull request (number, title,
+  repo) and the method (merge, squash, rebase). The request carries the confirmed number, and the
+  server refuses (400) one that does not name the pull request in the path. 409 unless it is open
+  and not a draft. `gh pr merge <n> --merge|--squash|--rebase`: never `--delete-branch`,
+  `--admin` or `--auto`. No automation, workflow or poller merges.
+- **Send failing CI.** The newest failed run of the pull request's branch: its failed jobs'
+  names and the end of their log (`gh run view --log-failed`, the last 80 lines, at most 12 KB)
+  go as a message to the session named, else to the newest linked session that is not `done`,
+  else to a new session started with the `fix` preset. 409 when no run of it failed.
+- **Start a session from a pull request.** The session attaches the pull request's repo as a
+  `write` worktree on the pull request's own head branch (fetched from `origin` when the clone
+  does not have it; never forced), so shipping it updates that pull request. `review` asks the
+  agent to read and report without changing files; `fix` names the failing checks and asks it
+  to make them pass. The session is linked to the pull request. A pull request from a fork, or
+  one merged or closed, is a 409.

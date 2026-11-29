@@ -49,6 +49,14 @@ import type { SavedWorkflow } from "../gen/SavedWorkflow";
 import type { SaveWorkflowRequest } from "../gen/SaveWorkflowRequest";
 import type { WorkflowCheck } from "../gen/WorkflowCheck";
 import type { WorkflowCheckRequest } from "../gen/WorkflowCheckRequest";
+import type { CommentRequest } from "../gen/CommentRequest";
+import type { IssueStateRequest } from "../gen/IssueStateRequest";
+import type { MergeRequest } from "../gen/MergeRequest";
+import type { PullRequestSessionRequest } from "../gen/PullRequestSessionRequest";
+import type { ReviewerRequest } from "../gen/ReviewerRequest";
+import type { SendCiRequest } from "../gen/SendCiRequest";
+import type { SentCi } from "../gen/SentCi";
+import type { WorkComment } from "../gen/WorkComment";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 import type { WorkflowSource } from "../gen/WorkflowSource";
 import type { WorkIssues } from "../gen/WorkIssues";
@@ -250,6 +258,23 @@ export interface Api {
   listWorkRuns(query?: WorkQuery): Promise<WorkRuns>;
   /** One pull request in full; 404 for an unknown one. */
   getPullRequest(repoId: string, number: number): Promise<PullRequestDetail>;
+  /** Comments on an issue or a pull request with the user's `gh` login. */
+  commentWork(repoId: string, kind: WorkKind, number: number, body: string): Promise<WorkComment>;
+  setIssueState(repoId: string, number: number, state: IssueState): Promise<void>;
+  /** 409 unless it is a draft. */
+  markReady(repoId: string, number: number): Promise<void>;
+  requestReview(repoId: string, number: number, reviewer: string): Promise<void>;
+  /** Only from the confirmation dialog: `confirm` is the number the user confirmed. */
+  mergePullRequest(repoId: string, number: number, body: MergeRequest): Promise<void>;
+  rerunFailed(repoId: string, runId: number): Promise<void>;
+  /** The failing jobs and their log to a linked session, or to a new one. */
+  sendFailingCi(repoId: string, number: number, body: SendCiRequest): Promise<SentCi>;
+  /** A session on the pull request's own branch, to review it or to fix it. */
+  startFromPullRequest(
+    repoId: string,
+    number: number,
+    body: PullRequestSessionRequest,
+  ): Promise<SessionDetail>;
   /** Links between sessions and issues and pull requests, oldest first; each set field must match. */
   listLinks(query?: LinkQuery): Promise<WorkLink[]>;
   /** Links the session to an issue or a pull request; 409 when it is linked already, 400 for an unknown item. */
@@ -326,6 +351,12 @@ function queryString(params: Record<string, string | number | undefined>): strin
     value === undefined ? [] : [`${key}=${encodeURIComponent(String(value))}`],
   );
   return parts.length === 0 ? "" : `?${parts.join("&")}`;
+}
+
+/** One issue or pull request of a repo, under which its actions live. */
+function itemPath(repoId: string, kind: WorkKind, number: number): string {
+  const segment = kind === "issue" ? "issues" : "pull-requests";
+  return `${repoPath(repoId)}/${segment}/${encodeURIComponent(String(number))}`;
 }
 
 function issuesPath(repoId: string, wanted: IssueQuery = {}): string {
@@ -533,6 +564,28 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
         "GET",
         `${repoPath(repoId)}/pull-requests/${encodeURIComponent(String(number))}`,
       ),
+    commentWork: (repoId, kind, number, body) =>
+      json<WorkComment>("POST", `${itemPath(repoId, kind, number)}/comments`, {
+        body,
+      } satisfies CommentRequest),
+    setIssueState: (repoId, number, state) =>
+      empty("POST", `${itemPath(repoId, "issue", number)}/state`, {
+        state,
+      } satisfies IssueStateRequest),
+    markReady: (repoId, number) =>
+      empty("POST", `${itemPath(repoId, "pull_request", number)}/ready`),
+    requestReview: (repoId, number, reviewer) =>
+      empty("POST", `${itemPath(repoId, "pull_request", number)}/reviewers`, {
+        reviewer,
+      } satisfies ReviewerRequest),
+    mergePullRequest: (repoId, number, body) =>
+      empty("POST", `${itemPath(repoId, "pull_request", number)}/merge`, body),
+    rerunFailed: (repoId, runId) =>
+      empty("POST", `${repoPath(repoId)}/runs/${encodeURIComponent(String(runId))}/rerun`),
+    sendFailingCi: (repoId, number, body) =>
+      json<SentCi>("POST", `${itemPath(repoId, "pull_request", number)}/send-ci`, body),
+    startFromPullRequest: (repoId, number, body) =>
+      json<SessionDetail>("POST", `${itemPath(repoId, "pull_request", number)}/sessions`, body),
     listLinks: (wanted = {}) => json<WorkLink[]>("GET", `/links${queryString(wanted)}`),
     linkWork: (id, item) => json<WorkLink>("POST", `${sessionPath(id)}/links`, item),
     unlinkWork: (id, item) =>

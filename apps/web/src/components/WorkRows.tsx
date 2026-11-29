@@ -1,13 +1,15 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show, useContext } from "solid-js";
 import type { CiRun } from "../gen/CiRun";
 import type { LinkedSession } from "../gen/LinkedSession";
 import type { WorkIssue } from "../gen/WorkIssue";
 import type { WorkPullRequest } from "../gen/WorkPullRequest";
-import { checkLook, pullRequestStateLook, reviewLook } from "../lib/delivery";
+import { checkLook, pullRequestHref, pullRequestStateLook, reviewLook } from "../lib/delivery";
 import { absoluteTime, relativeTime } from "../lib/format";
+import { createRequest } from "../lib/request";
 import { sessionLook } from "../lib/status";
 import { issueStateLook, runLook, workItemPath } from "../lib/work";
 import { sessionPath } from "../panels/registry";
+import { AppContext } from "../state/app";
 import { Badge, toneText } from "./Badge";
 
 /** When it last changed, as a time element: relative on screen, absolute on hover. */
@@ -113,7 +115,9 @@ export function IssueRow(props: { item: WorkIssue; repo: string; now: number }) 
 
 /** A run: its state, workflow and title, where it ran, and the pull request of its branch. */
 export function RunRow(props: { run: CiRun; repo: string; now: number }) {
-  const safeUrl = () => (props.run.url.startsWith("https://") ? props.run.url : undefined);
+  const app = useContext(AppContext);
+  const rerun = createRequest(() => app.work.rerunFailed(props.run.repo_id, props.run.id));
+  const [rerunDone, setRerunDone] = createSignal(false);
   return (
     <li class="flex flex-col gap-1 py-2" data-part="run">
       <span class="flex min-w-0 items-baseline gap-2">
@@ -136,7 +140,7 @@ export function RunRow(props: { run: CiRun; repo: string; now: number }) {
             </a>
           )}
         </Show>
-        <Show when={safeUrl()}>
+        <Show when={pullRequestHref(props.run.url)}>
           {(url) => (
             <a
               href={url()}
@@ -150,6 +154,30 @@ export function RunRow(props: { run: CiRun; repo: string; now: number }) {
           )}
         </Show>
       </span>
+      <Show when={props.run.state === "failure"}>
+        <span class="flex flex-wrap items-center gap-2 text-xs">
+          <Show
+            when={!rerunDone()}
+            fallback={<span class="text-muted">Failed jobs asked to run again</span>}
+          >
+            <button
+              type="button"
+              class="btn px-3 text-sm"
+              disabled={rerun.busy()}
+              onClick={() => void rerun.run().then(() => setRerunDone(rerun.error() === undefined))}
+            >
+              {rerun.busy() ? "Asking…" : "Re-run failed jobs"}
+            </button>
+          </Show>
+          <Show when={rerun.error()}>
+            {(message) => (
+              <span role="alert" class="text-tone-danger">
+                {message()}
+              </span>
+            )}
+          </Show>
+        </span>
+      </Show>
       <LinkedSessionChips sessions={props.run.sessions} />
     </li>
   );

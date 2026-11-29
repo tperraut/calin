@@ -546,6 +546,15 @@ check with a link to its log, the reviews and reviewers asked, and the changed f
 request popover of a session's repo strip leads there too. In dry run the page shows made-up
 pull requests, runs and issues, plus the pull requests the dry run's own sessions "opened".
 
+On an item's page you can act on it, each with one click: comment (posted with your `gh`
+login), close or reopen an issue, start a session from an issue, mark a draft ready, ask for a
+review, start a session on the pull request's own branch to **review** it (read and report, no
+changes) or to **fix** it (shipping that session updates the same pull request), and **send
+failing CI to the agent**: the newest failed run's job names and the end of its log go to the
+linked session, or to a new fix session. Failed runs on the CI tab have **Re-run failed jobs**.
+**Merge…** opens a dialog that names the pull request and the method (squash, merge commit or
+rebase); only its button merges, and the branch is kept. Nothing else in Calin merges.
+
 ### Automations
 
 The **Automations** page starts sessions by themselves:

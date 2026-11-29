@@ -164,6 +164,29 @@ pub fn push_branch(worktree: &Path, remote: &str, branch: &str, limit: Duration)
         .map(drop)
 }
 
+/// Makes the local branch `branch` what `remote` has under that name, when
+/// there is no local branch of that name yet: a session started from a pull
+/// request works on the pull request's own branch. Never forced, and an
+/// existing local branch is left as it is. Killed after `limit`.
+/// [`Error::NotFound`] when there is no such remote.
+pub fn fetch_branch(clone: &Path, remote: &str, branch: &str, limit: Duration) -> Result<()> {
+    let dir = work_dir(clone)?;
+    if !has_remote(&dir, remote)? {
+        return Err(Error::NotFound(format!("remote {remote}")));
+    }
+    let full_ref = local_ref(branch)?;
+    if resolve_commit(&dir, &full_ref)?.is_some() {
+        return Ok(());
+    }
+    // Both sides spelled out, no `+`: a fetch that cannot force or be read as an option.
+    no_ssh_prompt(Git::write(&dir))
+        .args(["fetch", "--no-tags", remote])
+        .arg(format!("{full_ref}:{full_ref}"))
+        .exec_until(Instant::now() + limit, limit)?
+        .succeeded()
+        .map(drop)
+}
+
 /// True when `dir` has a remote called `remote`.
 pub fn has_remote(dir: &Path, remote: &str) -> Result<bool> {
     let dir = work_dir(dir)?;
@@ -453,6 +476,33 @@ mod tests {
         let url = format!("file://{}", d.remote.display());
         git(&d.worktree, &["remote", "add", "mirror", &url]);
         push_branch(&d.worktree, "mirror", BRANCH, LIMIT).unwrap();
+    }
+
+    #[test]
+    fn a_pull_requests_branch_is_fetched_once_and_never_forced() {
+        let d = delivery();
+        write(&d.worktree, "a.txt", "a\n");
+        let tip = commit(&d.worktree, "first");
+        push_branch(&d.worktree, "origin", BRANCH, LIMIT).unwrap();
+        // Another clone of the same remote, as on a machine that never had the branch.
+        let other = d.sandbox.path().join("other");
+        git(
+            d.sandbox.path(),
+            &["clone", "-q", d.remote.to_str().unwrap(), "other"],
+        );
+        fetch_branch(&other, "origin", BRANCH, LIMIT).unwrap();
+        let local = format!("refs/heads/{BRANCH}");
+        assert_eq!(git(&other, &["rev-parse", &local]), tip);
+        // A local branch that exists is left alone, whatever the remote has.
+        git(&other, &["branch", "-f", BRANCH, "HEAD"]);
+        let before = git(&other, &["rev-parse", &local]);
+        fetch_branch(&other, "origin", BRANCH, LIMIT).unwrap();
+        assert_eq!(git(&other, &["rev-parse", &local]), before);
+        assert!(matches!(
+            fetch_branch(&other, "nope", BRANCH, LIMIT),
+            Err(Error::NotFound(_))
+        ));
+        assert!(fetch_branch(&other, "origin", "-x", LIMIT).is_err());
     }
 
     #[test]

@@ -18,9 +18,11 @@ use crate::cmd::{INHERITED, collect, failure_words, work_dir};
 use crate::error::{Error, Result};
 use crate::setup::{Ended, in_own_group, kill_group, wait_until};
 
+mod actions;
 mod issues;
 mod work;
 
+pub use actions::FailedJob;
 pub use issues::{IssueQuery, PullRequestItem, on_github};
 pub use work::PullRequestStates;
 
