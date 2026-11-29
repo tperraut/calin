@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use calin_agents::{Runner, RunnerRegistry};
-use calin_git::GitHub;
+use calin_git::{GitHub, PullRequestStates};
 use calin_proto::{
     AgentMessage, AgentStatus, AttachRepoRequest, Attachment, Budget, CreateSessionRequest,
     DecisionSource, EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState,
@@ -1030,7 +1030,11 @@ impl SessionManager {
         detail: &SessionDetail,
         repo: &SessionRepo,
     ) -> Vec<PullRequest> {
-        let seen = self.inner.board.pulls(&repo.repo_id, Duration::MAX);
+        // Every state when it was read (a merge shows), else the open ones.
+        let board = &self.inner.board;
+        let seen = board
+            .pulls(&repo.repo_id, PullRequestStates::All, Duration::MAX)
+            .or_else(|| board.pulls(&repo.repo_id, PullRequestStates::Open, Duration::MAX));
         pull_requests_of(
             detail,
             repo,
