@@ -213,3 +213,81 @@ async fn a_busy_session_keeps_its_worktree_and_a_message_brings_a_deleted_one_ba
             .any(|event| matches!(event.body, EventBody::AttachmentsDeleted { .. }))
     );
 }
+
+#[tokio::test]
+async fn a_worktree_lists_the_pull_requests_linked_to_its_session_with_their_last_known_state() {
+    let session = settled().await;
+    let mut detail = session.manager.get(&session.id).await.unwrap();
+    let link = |number: u32, origin: calin_proto::LinkOrigin| calin_proto::WorkLink {
+        session_id: session.id.clone(),
+        repo_id: session.repo.repo_id.clone(),
+        kind: calin_proto::WorkKind::PullRequest,
+        number,
+        url: format!("https://github.com/o/api/pull/{number}"),
+        title: format!("linked {number}"),
+        origin,
+        branch: session.repo.branch.clone(),
+        linked_at: 5,
+    };
+    detail.links = vec![
+        link(7, calin_proto::LinkOrigin::Branch),
+        link(8, calin_proto::LinkOrigin::User),
+        // Another repo's pull request is not this worktree's.
+        calin_proto::WorkLink {
+            repo_id: "other".to_owned(),
+            ..link(9, calin_proto::LinkOrigin::User)
+        },
+    ];
+    let seen = calin_proto::WorkPullRequest {
+        repo_id: session.repo.repo_id.clone(),
+        number: 7,
+        title: "Merged upstream".to_owned(),
+        state: PullRequestState::Merged,
+        author: None,
+        updated_at: 42,
+        url: "https://github.com/o/api/pull/7".to_owned(),
+        branch: None,
+        base: None,
+        checks: CheckState::Passing,
+        review: ReviewState::Approved,
+        sessions: Vec::new(),
+    };
+    let found = pull_requests_of(&detail, &session.repo, Some(std::slice::from_ref(&seen)));
+    let summary: Vec<_> = found
+        .iter()
+        .map(|pull| {
+            (
+                pull.number,
+                pull.state,
+                pull.title.as_str(),
+                pull.session_repo_id.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (
+                7,
+                PullRequestState::Merged,
+                "Merged upstream",
+                session.repo.id.as_str()
+            ),
+            // Nothing known about it yet: open, so never "safe to delete" on a guess.
+            (
+                8,
+                PullRequestState::Open,
+                "linked 8",
+                session.repo.id.as_str()
+            ),
+        ]
+    );
+    assert_eq!(
+        (found[0].checks, found[0].updated_at),
+        (CheckState::Passing, 42)
+    );
+    assert_eq!(
+        (found[1].checks, found[1].updated_at),
+        (CheckState::None, 5)
+    );
+}

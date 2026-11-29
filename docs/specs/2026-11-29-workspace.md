@@ -75,7 +75,7 @@ every API route it needs a signed-in caller in public mode.
 
 - One by one from the transcript: `DELETE /sessions/{id}/attachments/{attachment_id}` removes the
   file and appends `attachments_deleted` (`attachment_ids`). The message stays; the transcript
-  shows the attachment as deleted.
+  shows the attachment as deleted. The trash button asks once more ("Delete?") before it deletes.
 - All of a session's, as a choice when its worktrees are cleaned up (section 2).
 
 ## 2. Worktree clean-up
@@ -91,7 +91,10 @@ and repos, newest session first. Each `WorktreeInfo` has the session (id, title,
 activity), the repo (session repo id, registry id, name), the branch, the path, the size on disk,
 the number of uncommitted paths, the number of commits no remote has (those on the branch's own
 `origin` branch, or reachable from any remote branch, do not count), and the session's pull
-requests for that repo (state, checks, review), from what the session last recorded. A repo
+requests for that repo (state, checks, review), from the links projection (github-work spec,
+section 1): those the session opened, as it last recorded them, then those linked to it by branch
+or by hand, with the state the work watcher last read, or open when it read none (so a guess
+never makes a worktree "safe to delete"). A repo
 attached `read` or `live` has no worktree and is not listed.
 
 The size is never measured on the request: the list gives the size last measured, or none
@@ -172,7 +175,7 @@ letter. Where a key fires:
 The palette (Mod+K) lists the commands that something on screen handles, then the sessions, ranked
 by a loose match of what is typed (a substring first, then letters in order).
 
-Settings → Keyboard lists every command with its key. Change records the next chord (Backspace
+Settings → Keyboard lists every command with its key. Pressing a key records the next chord (Backspace
 removes the key, Escape keeps it), a key shared by two commands is warned about (the first in the
 list runs), and Reset puts back one default or all of them. The changes are kept in this browser
 (`calin.shortcuts.v1`), like the other preferences. Each control that has a command shows its key
@@ -208,6 +211,8 @@ section 1); the editor writes those files, nothing else.
   kind, with its icon) is added and wired there; the palette alone adds a node unwired. A node is
   picked by a tap, from the row of node buttons, or with the arrows and Enter on the drawing.
   Delete or Backspace on the drawing, or Delete node in the form, removes it (never `start`).
+  On a phone the palette shows the kinds' icons (named for assistive technology) and wraps; the
+  dots are not dragged on a touch screen, where the form's selects wire a way out.
 - **Undo.** Undo and Redo (Mod+Z, Mod+Shift+Z, in the shortcut registry, section 3; buttons over
   the drawing) step through the graph's and the form's edits, up to 100. In a text field the
   field keeps the chord for its own undo. Typing in the YAML clears them: the box has its own.

@@ -38,7 +38,8 @@ use calin_proto::{
     UsageBy, WorkflowInfo, WorkflowRun, WorkflowStatus,
 };
 use calin_proto::{
-    RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo, WorktreeRef, WorktreeRefusal,
+    CheckState, PullRequestState, RemoveWorktreesRequest, RemoveWorktreesResult, ReviewState,
+    WorkKind, WorkLink, WorkPullRequest, WorktreeInfo, WorktreeRef, WorktreeRefusal,
 };
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
@@ -1016,13 +1017,25 @@ impl SessionManager {
             size_bytes: self.worktree_size(&repo.path),
             uncommitted: status.uncommitted,
             unpushed: status.unpushed,
-            pull_requests: detail
-                .pull_requests
-                .iter()
-                .filter(|pull| pull.session_repo_id == repo.id)
-                .cloned()
-                .collect(),
+            pull_requests: self.worktree_pull_requests(detail, repo),
         })
+    }
+
+    /// The pull requests of one repo of a session, from the links projection
+    /// (github-work spec, section 1): those it opened, with their recorded
+    /// state, and those linked by branch or by hand, with the state the work
+    /// watcher last read, or open while it read none (workspace spec, section 2).
+    fn worktree_pull_requests(
+        &self,
+        detail: &SessionDetail,
+        repo: &SessionRepo,
+    ) -> Vec<PullRequest> {
+        let seen = self.inner.board.pulls(&repo.repo_id, Duration::MAX);
+        pull_requests_of(
+            detail,
+            repo,
+            seen.as_ref().map(|fetched| fetched.items.as_slice()),
+        )
     }
 
     /// A worktree's size as last measured; `None` while it is unknown. Never
@@ -1934,6 +1947,53 @@ fn expired(request_id: String) -> EventBody {
         decision: PermissionDecision::Deny,
         by: DecisionSource::Expired,
         message: Some(EXPIRED_MESSAGE.to_owned()),
+    }
+}
+
+/// The pull requests of `repo` in `detail`: those recorded, then those only
+/// linked, each once, their state from `seen` (the watcher's last read).
+fn pull_requests_of(
+    detail: &SessionDetail,
+    repo: &SessionRepo,
+    seen: Option<&[WorkPullRequest]>,
+) -> Vec<PullRequest> {
+    let mut found: Vec<PullRequest> = detail
+        .pull_requests
+        .iter()
+        .filter(|pull| pull.session_repo_id == repo.id)
+        .cloned()
+        .collect();
+    let linked = detail
+        .links
+        .iter()
+        .filter(|link| link.kind == WorkKind::PullRequest && link.repo_id == repo.repo_id);
+    for link in linked {
+        if found.iter().any(|pull| pull.number == link.number) {
+            continue;
+        }
+        let now = seen.and_then(|pulls| pulls.iter().find(|pull| pull.number == link.number));
+        found.push(linked_pull_request(link, &repo.id, now));
+    }
+    found
+}
+
+/// A pull request linked to a session that the session did not open: its
+/// state as GitHub last told the watcher, or open with nothing known (so the
+/// worktree is never taken as safe to delete on a guess).
+fn linked_pull_request(
+    link: &WorkLink,
+    session_repo_id: &str,
+    seen: Option<&WorkPullRequest>,
+) -> PullRequest {
+    PullRequest {
+        session_repo_id: session_repo_id.to_owned(),
+        number: link.number,
+        url: link.url.clone(),
+        title: seen.map_or_else(|| link.title.clone(), |pull| pull.title.clone()),
+        state: seen.map_or(PullRequestState::Open, |pull| pull.state),
+        checks: seen.map_or(CheckState::None, |pull| pull.checks),
+        review: seen.map_or(ReviewState::None, |pull| pull.review),
+        updated_at: seen.map_or(link.linked_at, |pull| pull.updated_at),
     }
 }
 

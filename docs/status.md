@@ -328,6 +328,8 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       path with `Read`, in Ask mode with no permission prompt, and described it correctly; Codex
       (gpt-6-luna) described it correctly too, but how it opened the file does not show in the
       transcript (no tool item for it)
+- [x] The Worktrees page reads pull requests from the links projection (opened, by branch, by
+      hand); Open Work (Alt+W) opens `/work` (`make e2e` checks the key)
 
 ## GitHub work (2026-11-29, spec `docs/specs/2026-11-29-github-work.md`)
 
