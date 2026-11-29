@@ -51,6 +51,10 @@ describe("the files of a sent message", () => {
 
     await click(find(host, '[aria-label="Delete build.log"]'));
     flush();
+    // The first press only arms the delete.
+    expect(remove).not.toHaveBeenCalled();
+    await click(find(host, '[aria-label="Confirm: delete build.log from the server"]'));
+    flush();
     expect(remove).toHaveBeenCalledWith("A2");
     expect(host.querySelector("a[download]")).toBeNull();
     expect(host.textContent).toContain("deleted");

@@ -127,15 +127,29 @@ export function isChord(text: string): boolean {
   return true;
 }
 
-/** The key part of a chord, from the physical key, so Alt on a Mac still names the letter. */
-function keyName(event: KeyEventLike): string | undefined {
-  const code = event.code ?? "";
+const ALONE: ReadonlySet<string> = new Set([
+  "Control",
+  "Shift",
+  "Alt",
+  "Meta",
+  "OS",
+  "Dead",
+  "Unidentified",
+]);
+const PUNCTUATION: ReadonlySet<string> = new Set(["Comma", "Period", "Slash"]);
+
+/** A letter, a digit or a punctuation key, named from its physical code. */
+function codeName(code: string): string | undefined {
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit[0-9]$/.test(code)) return code.slice(5);
-  if (code === "Comma" || code === "Period" || code === "Slash") return code;
-  if (["Control", "Shift", "Alt", "Meta", "OS", "Dead", "Unidentified"].includes(event.key)) {
-    return undefined;
-  }
+  return PUNCTUATION.has(code) ? code : undefined;
+}
+
+/** The key part of a chord, from the physical key, so Alt on a Mac still names the letter. */
+function keyName(event: KeyEventLike): string | undefined {
+  const byCode = codeName(event.code ?? "");
+  if (byCode !== undefined) return byCode;
+  if (ALONE.has(event.key)) return undefined;
   if (event.key === " ") return "Space";
   return event.key.length === 1 ? event.key.toUpperCase() : event.key;
 }
@@ -153,15 +167,14 @@ export type KeyEventLike = {
 export function chordOf(event: KeyEventLike, mac: boolean): string | undefined {
   const key = keyName(event);
   if (key === undefined) return undefined;
-  const parts: string[] = [];
-  const mod = mac ? event.metaKey : event.ctrlKey;
-  if (mod) parts.push("Mod");
-  if (mac && event.ctrlKey) parts.push("Ctrl");
-  if (!mac && event.metaKey) parts.push("Meta");
-  if (event.altKey) parts.push("Alt");
-  if (event.shiftKey) parts.push("Shift");
-  parts.push(key);
-  return parts.join("+");
+  const held: [boolean, string][] = [
+    [mac ? event.metaKey : event.ctrlKey, "Mod"],
+    [mac && event.ctrlKey, "Ctrl"],
+    [!mac && event.metaKey, "Meta"],
+    [event.altKey, "Alt"],
+    [event.shiftKey, "Shift"],
+  ];
+  return [...held.filter(([down]) => down).map(([, name]) => name), key].join("+");
 }
 
 const hasModifier = (chord: string): boolean => /^(Mod|Ctrl|Meta|Alt)\+/.test(chord);
@@ -177,18 +190,27 @@ const keyWords: Record<string, string> = {
   Enter: "Enter",
 };
 
+const MODIFIER_WORDS: Record<string, string> = {
+  Mod: "Ctrl",
+  Alt: "Alt",
+  Shift: "Shift",
+  Ctrl: "Ctrl",
+  Meta: "Win",
+};
+const MAC_MODIFIERS: Record<string, string> = {
+  Mod: "⌘",
+  Alt: "⌥",
+  Shift: "⇧",
+  Ctrl: "⌃",
+  Meta: "Win",
+};
+
 /** A chord as the reader knows it: "Ctrl+K", or "⌘K" on a Mac. */
 export function keyLabel(chord: string | null, mac: boolean): string {
   if (chord === null) return "";
-  const parts = chord.split("+").map((part) => {
-    if (part === "Mod") return mac ? "⌘" : "Ctrl";
-    if (part === "Alt") return mac ? "⌥" : "Alt";
-    if (part === "Shift") return mac ? "⇧" : "Shift";
-    if (part === "Ctrl") return mac ? "⌃" : "Ctrl";
-    if (part === "Meta") return "Win";
-    return keyWords[part] ?? part;
-  });
-  return mac ? parts.join("") : parts.join("+");
+  const words = mac ? MAC_MODIFIERS : MODIFIER_WORDS;
+  const parts = chord.split("+").map((part) => words[part] ?? keyWords[part] ?? part);
+  return parts.join(mac ? "" : "+");
 }
 
 /** "Send (Ctrl+Enter)": a control's tooltip with its key, when it has one. */

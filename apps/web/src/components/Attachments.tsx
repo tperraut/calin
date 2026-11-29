@@ -54,30 +54,39 @@ export function AttachButton(props: { tray: AttachmentTray; disabled?: boolean; 
  * Handlers that add dropped and pasted files to the tray, for the element
  * that holds the message box. A paste that carries text pastes the text.
  */
+/** True for a drag that carries files, when the box takes them now. */
+const takesDrop = (event: DragEvent, enabled: () => boolean): boolean =>
+  enabled() && event.dataTransfer?.types.includes("Files") === true;
+
+/** The files a drop or a paste hands over, if the box takes them now. */
+function filesOf(event: DragEvent | ClipboardEvent, enabled: () => boolean): File[] {
+  if (!enabled()) return [];
+  if ("clipboardData" in event) return pastedFiles(event.clipboardData);
+  return takesDrop(event, enabled) ? Array.from(event.dataTransfer?.files ?? []) : [];
+}
+
 export function dropTarget(tray: AttachmentTray, enabled: () => boolean) {
   const [over, setOver] = createSignal(false);
-  const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") === true;
+  const take = (event: DragEvent | ClipboardEvent): void => {
+    const files = filesOf(event, enabled);
+    if (files.length === 0) return;
+    event.preventDefault();
+    tray.add(files);
+  };
   return {
     over,
     handlers: {
       onDragOver: (event: DragEvent) => {
-        if (!enabled() || !hasFiles(event)) return;
+        if (!takesDrop(event, enabled)) return;
         event.preventDefault();
         setOver(true);
       },
       onDragLeave: () => setOver(false),
       onDrop: (event: DragEvent) => {
         setOver(false);
-        if (!enabled() || !hasFiles(event)) return;
-        event.preventDefault();
-        tray.add(Array.from(event.dataTransfer?.files ?? []));
+        take(event);
       },
-      onPaste: (event: ClipboardEvent) => {
-        const files = enabled() ? pastedFiles(event.clipboardData) : [];
-        if (files.length === 0) return;
-        event.preventDefault();
-        tray.add(files);
-      },
+      onPaste: take,
     } satisfies JSX.HTMLAttributes<HTMLElement>,
   };
 }
@@ -143,31 +152,52 @@ export type SentFiles = {
   delete?: (attachmentId: string) => Promise<void>;
 };
 
+/** Deleting a sent file asks once more: the first press arms it, the second deletes. */
 function DeleteFile(props: { name: string; onDelete: () => Promise<void> }) {
   const [error, setError] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
+  const [armed, setArmed] = createSignal(false);
+  async function remove(): Promise<void> {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await props.onDelete();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+      setArmed(false);
+    }
+  }
   return (
     <>
-      <button
-        type="button"
-        class="btn btn-ghost shrink-0 px-2"
-        aria-label={`Delete ${props.name}`}
-        title="Delete this file from the server"
-        disabled={busy()}
-        onClick={async () => {
-          setBusy(true);
-          setError(undefined);
-          try {
-            await props.onDelete();
-          } catch (reason) {
-            setError(errorMessage(reason));
-          } finally {
-            setBusy(false);
-          }
-        }}
+      <Show
+        when={armed()}
+        fallback={
+          <button
+            type="button"
+            class="btn btn-ghost shrink-0 px-2"
+            aria-label={`Delete ${props.name}`}
+            title="Delete this file from the server"
+            onClick={() => setArmed(true)}
+          >
+            <Icon name="trash" />
+          </button>
+        }
       >
-        <Icon name="trash" />
-      </button>
+        <button
+          type="button"
+          class="btn shrink-0 gap-1.5 px-2 text-xs text-tone-danger"
+          aria-label={`Confirm: delete ${props.name} from the server`}
+          ref={(element) => queueMicrotask(() => element.focus())}
+          disabled={busy()}
+          onClick={() => void remove()}
+          onBlur={() => setArmed(busy())}
+        >
+          <Icon name="trash" />
+          Delete?
+        </button>
+      </Show>
       <Show when={error()}>
         {(message) => <span class="text-xs text-tone-danger">{message()}</span>}
       </Show>
@@ -233,7 +263,11 @@ function SentFile(props: { file: Attachment; files: SentFiles }) {
 /** The files a sent message carried. */
 export function SentAttachments(props: { attachments: readonly Attachment[]; files: SentFiles }) {
   return (
-    <ul class="mt-2 flex flex-wrap gap-1.5" aria-label="Attached files" data-part="sent-files">
+    <ul
+      class="mt-2 flex flex-wrap items-start gap-1.5"
+      aria-label="Attached files"
+      data-part="sent-files"
+    >
       <For each={props.attachments} keyed={(file) => file.id}>
         {(file) => <SentFile file={file()} files={props.files} />}
       </For>

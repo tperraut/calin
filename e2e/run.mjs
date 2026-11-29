@@ -866,6 +866,8 @@ try {
   await page.waitForSelector('[data-part="sent-files"] a[download="build.log"]');
   check("a message can be a file alone", true);
   await page.getByRole("button", { name: "Delete build.log" }).click();
+  // A second press confirms: one tap never deletes a file.
+  await page.getByRole("button", { name: "Confirm: delete build.log from the server" }).click();
   await page.waitForFunction(() =>
     [...document.querySelectorAll('[data-part="sent-files"] li')].some((li) => /build\.log/.test(li.textContent) && /deleted/.test(li.textContent)),
   );
@@ -958,6 +960,11 @@ try {
   await page.keyboard.press("Alt+J");
   await page.waitForURL(`${base}/`, { timeout: 5000 }).catch(() => {});
   check("a rebound key runs its command", new URL(page.url()).pathname === "/", page.url());
+  // Open Work (Alt+W) goes to the Work page the github stream added.
+  await page.locator("h1").first().click().catch(() => {});
+  await page.keyboard.press("Alt+W");
+  await page.waitForURL(`${base}/work`, { timeout: 5000 }).catch(() => {});
+  check("Open Work opens the Work page", new URL(page.url()).pathname === "/work", page.url());
   check("the shortcuts console is clean", keys.errors.length === 0, JSON.stringify(keys.errors).slice(0, 300));
 
   // ---- The workflow editor: a new workflow from the form, checked by the engine, YAML in sync, saved and committed.

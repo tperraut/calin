@@ -37,7 +37,13 @@ type Page = { href: string; label: string; icon: IconName; here: (path: string) 
 
 /** The app's pages besides the sessions, in the order the sidebar and the phone's bar list them. */
 const pages: readonly Page[] = [
-  { href: "/work", label: "Work", icon: "work", here: (path) => path.startsWith("/work") },
+  {
+    href: "/work",
+    label: "Work",
+    icon: "work",
+    // Not /worktrees or /workflows: only Work and its own pages.
+    here: (path) => path === "/work" || path.startsWith("/work/"),
+  },
   {
     href: "/automations",
     label: "Automations",

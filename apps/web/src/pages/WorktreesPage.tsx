@@ -99,7 +99,9 @@ function WorktreeRow(props: {
         <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           <SavedState worktree={props.worktree} />
           <span aria-hidden="true">·</span>
-          <span class="font-mono">{worktreeSize(props.worktree)}</span>
+          <span class={props.worktree.size_bytes === null ? "" : "font-mono"}>
+            {worktreeSize(props.worktree)}
+          </span>
           <span aria-hidden="true">·</span>
           <time
             datetime={new Date(props.worktree.last_activity).toISOString()}
@@ -158,7 +160,9 @@ function ConfirmRemoval(props: {
             <li class="flex flex-wrap gap-x-2">
               <span class="font-medium">{one().repo_name}</span>
               <span class="min-w-0 truncate text-muted">{one().session_title}</span>
-              <span class="font-mono text-xs text-muted">{worktreeSize(one())}</span>
+              <span class={["text-xs text-muted", one().size_bytes !== null && "font-mono"]}>
+                {worktreeSize(one())}
+              </span>
               <Show when={unsavedWords(one())}>
                 {(words) => <span class="text-tone-danger">loses {words()}</span>}
               </Show>
@@ -223,6 +227,131 @@ function Outcome(props: { result: RemoveWorktreesResult }) {
   );
 }
 
+/** True while sizes are still measured and the list was not read again too often already. */
+const rereadFor = (worktrees: readonly WorktreeInfo[], done: number): boolean =>
+  sizesPending(worktrees) && done < SIZE_REREADS;
+
+/** `set` with `key` in it or out of it. */
+export function toggled(set: ReadonlySet<string>, key: string, on: boolean): ReadonlySet<string> {
+  const next = new Set(set);
+  if (on) next.add(key);
+  else next.delete(key);
+  return next;
+}
+
+/** The repo filter, the sort and "safe to delete only". */
+function FilterBar(props: {
+  all: readonly WorktreeInfo[];
+  repo: string | undefined;
+  sort: WorktreeSort;
+  safeOnly: boolean;
+  onRepo: (repo: string | undefined) => void;
+  onSort: (sort: WorktreeSort) => void;
+  onSafeOnly: (on: boolean) => void;
+}) {
+  return (
+    <div
+      class="flex flex-wrap items-center gap-2 text-sm"
+      role="group"
+      aria-label="Filter and sort"
+    >
+      <label class="flex items-center gap-1.5">
+        <span class="whitespace-nowrap text-muted">Repo</span>
+        <select
+          class="field min-h-11 px-2"
+          value={props.repo ?? ""}
+          onChange={(event) => props.onRepo(event.currentTarget.value || undefined)}
+        >
+          <option value="">All repos</option>
+          <For each={worktreeRepos(props.all)} keyed={(one) => one.id}>
+            {(one) => <option value={one().id}>{one().name}</option>}
+          </For>
+        </select>
+      </label>
+      <label class="flex items-center gap-1.5">
+        <span class="whitespace-nowrap text-muted">Sort by</span>
+        <select
+          class="field min-h-11 px-2"
+          value={props.sort}
+          onChange={(event) => props.onSort(event.currentTarget.value as WorktreeSort)}
+        >
+          <For each={sorts}>{(one) => <option value={one.value}>{one.label}</option>}</For>
+        </select>
+      </label>
+      <label class="flex min-h-11 items-center gap-2">
+        <input
+          type="checkbox"
+          class="size-4"
+          checked={props.safeOnly}
+          onChange={(event) => props.onSafeOnly(event.currentTarget.checked)}
+        />
+        Safe to delete only
+      </label>
+    </div>
+  );
+}
+
+/** "Select all shown", and Delete with how many are chosen. */
+function SelectionBar(props: {
+  shown: number;
+  chosen: number;
+  all: boolean;
+  confirming: boolean;
+  onAll: (on: boolean) => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+      <label class="flex min-h-11 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          class="size-4"
+          checked={props.all}
+          onChange={(event) => props.onAll(event.currentTarget.checked)}
+        />
+        Select all shown ({props.shown})
+      </label>
+      <button
+        type="button"
+        class="btn"
+        disabled={props.chosen === 0 || props.confirming}
+        aria-expanded={props.confirming ? "true" : "false"}
+        onClick={() => props.onDelete()}
+      >
+        Delete {props.chosen > 0 ? counted(props.chosen, "worktree", "worktrees") : "selected"}
+      </button>
+    </div>
+  );
+}
+
+/** The worktrees shown, or why none is. */
+function WorktreeList(props: {
+  shown: readonly WorktreeInfo[];
+  now: number;
+  selected: ReadonlySet<string>;
+  onSelect: (key: string, on: boolean) => void;
+}) {
+  return (
+    <Show
+      when={props.shown.length > 0}
+      fallback={<p class="text-sm text-muted">No worktree matches.</p>}
+    >
+      <ul class="divide-y divide-line">
+        <For each={props.shown} keyed={worktreeKey}>
+          {(one) => (
+            <WorktreeRow
+              worktree={one()}
+              now={props.now}
+              selected={props.selected.has(worktreeKey(one()))}
+              onSelect={(on) => props.onSelect(worktreeKey(one()), on)}
+            />
+          )}
+        </For>
+      </ul>
+    </Show>
+  );
+}
+
 /** `/worktrees`: every worktree Calin made, with what deleting it would lose. */
 export default function WorktreesPage() {
   const app = useContext(AppContext);
@@ -244,7 +373,7 @@ export default function WorktreesPage() {
       (worktrees) => {
         setLoad({ status: "ready", worktrees });
         // Sizes are measured in the background: read again a few times until they are in.
-        if (sizesPending(worktrees) && rereads < SIZE_REREADS) {
+        if (rereadFor(worktrees, rereads)) {
           rereads += 1;
           again = setTimeout(read, SIZE_REREAD_MS);
         }
@@ -261,13 +390,7 @@ export default function WorktreesPage() {
     viewWorktrees(listOf(load()) ?? [], { repo: repo(), safeOnly: safeOnly(), sort: sort() }),
   );
   const chosen = createMemo(() => shown().filter((one) => selected().has(worktreeKey(one))));
-  const select = (key: string, on: boolean) =>
-    setSelected((current) => {
-      const next = new Set(current);
-      if (on) next.add(key);
-      else next.delete(key);
-      return next;
-    });
+  const select = (key: string, on: boolean) => setSelected((current) => toggled(current, key, on));
   const allShown = () => shown().length > 0 && chosen().length === shown().length;
 
   async function remove(discardUnsaved: boolean, deleteAttachments: boolean): Promise<void> {
@@ -323,75 +446,28 @@ export default function WorktreesPage() {
           <Match when={listOf(load())}>
             {(all) => (
               <>
-                <div
-                  class="flex flex-wrap items-center gap-2 text-sm"
-                  role="group"
-                  aria-label="Filter and sort"
-                >
-                  <label class="flex items-center gap-1.5">
-                    <span class="text-muted">Repo</span>
-                    <select
-                      class="field min-h-11 px-2"
-                      value={repo() ?? ""}
-                      onChange={(event) => setRepo(event.currentTarget.value || undefined)}
-                    >
-                      <option value="">All repos</option>
-                      <For each={worktreeRepos(all())} keyed={(one) => one.id}>
-                        {(one) => <option value={one().id}>{one().name}</option>}
-                      </For>
-                    </select>
-                  </label>
-                  <label class="flex items-center gap-1.5">
-                    <span class="text-muted">Sort by</span>
-                    <select
-                      class="field min-h-11 px-2"
-                      value={sort()}
-                      onChange={(event) => setSort(event.currentTarget.value as WorktreeSort)}
-                    >
-                      <For each={sorts}>
-                        {(one) => <option value={one.value}>{one.label}</option>}
-                      </For>
-                    </select>
-                  </label>
-                  <label class="flex min-h-11 items-center gap-2">
-                    <input
-                      type="checkbox"
-                      class="size-4"
-                      checked={safeOnly()}
-                      onChange={(event) => setSafeOnly(event.currentTarget.checked)}
-                    />
-                    Safe to delete only
-                  </label>
-                </div>
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
-                  <label class="flex min-h-11 items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      class="size-4"
-                      checked={allShown()}
-                      onChange={(event) => {
-                        const on = event.currentTarget.checked;
-                        for (const one of shown()) select(worktreeKey(one), on);
-                      }}
-                    />
-                    Select all shown ({shown().length})
-                  </label>
-                  <button
-                    type="button"
-                    class="btn"
-                    disabled={chosen().length === 0}
-                    aria-expanded={confirming() ? "true" : "false"}
-                    onClick={() => {
-                      setResult(undefined);
-                      setConfirming(true);
-                    }}
-                  >
-                    Delete{" "}
-                    {chosen().length > 0
-                      ? counted(chosen().length, "worktree", "worktrees")
-                      : "selected"}
-                  </button>
-                </div>
+                <FilterBar
+                  all={all()}
+                  repo={repo()}
+                  sort={sort()}
+                  safeOnly={safeOnly()}
+                  onRepo={setRepo}
+                  onSort={setSort}
+                  onSafeOnly={setSafeOnly}
+                />
+                <SelectionBar
+                  shown={shown().length}
+                  chosen={chosen().length}
+                  all={allShown()}
+                  confirming={confirming()}
+                  onAll={(on) => {
+                    for (const one of shown()) select(worktreeKey(one), on);
+                  }}
+                  onDelete={() => {
+                    setResult(undefined);
+                    setConfirming(true);
+                  }}
+                />
                 <Show when={confirming() && chosen().length > 0}>
                   <ConfirmRemoval
                     chosen={chosen()}
@@ -402,23 +478,12 @@ export default function WorktreesPage() {
                   />
                 </Show>
                 <Show when={result()}>{(done) => <Outcome result={done()} />}</Show>
-                <Show
-                  when={shown().length > 0}
-                  fallback={<p class="text-sm text-muted">No worktree matches.</p>}
-                >
-                  <ul class="divide-y divide-line">
-                    <For each={shown()} keyed={worktreeKey}>
-                      {(one) => (
-                        <WorktreeRow
-                          worktree={one()}
-                          now={app.now()}
-                          selected={selected().has(worktreeKey(one()))}
-                          onSelect={(on) => select(worktreeKey(one()), on)}
-                        />
-                      )}
-                    </For>
-                  </ul>
-                </Show>
+                <WorktreeList
+                  shown={shown()}
+                  now={app.now()}
+                  selected={selected()}
+                  onSelect={select}
+                />
               </>
             )}
           </Match>

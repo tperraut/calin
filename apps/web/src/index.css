@@ -187,6 +187,12 @@
 }
 
 @layer base {
+  /* Checked boxes and radios in the one accent, not the browser's blue. */
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--accent);
+  }
+
   html {
     background: var(--bg);
     color: var(--fg);

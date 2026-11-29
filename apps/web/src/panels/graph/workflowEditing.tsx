@@ -228,7 +228,9 @@ function PlusButton(props: { port: PlacedPort; at: Point; onAdd: () => void }) {
         }}
       >
         <title>Add a node after {props.port.name}</title>
-        <circle r={PLUS_RADIUS} />
+        {/* A larger, unseen target: the drawing is often shown smaller than life. */}
+        <circle class="wplushit" r={PLUS_RADIUS * 2} />
+        <circle class="wplusdot" r={PLUS_RADIUS} />
         <IconGlyph name="plus" x={-7} y={-7} size={14} />
       </g>
     </>

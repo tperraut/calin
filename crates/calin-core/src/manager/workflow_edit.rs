@@ -60,24 +60,33 @@ fn yaml_of(value: &Json, order: &[&str]) -> Yaml {
         Json::Array(items) => {
             Yaml::Sequence(items.iter().map(|item| yaml_of(item, order)).collect())
         }
-        Json::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
-            let rank = |key: &str| order.iter().position(|k| *k == key).unwrap_or(order.len());
-            keys.sort_by_key(|key| (rank(key), key.as_str()));
-            let mut out = serde_yaml_ng::Mapping::new();
-            for key in keys {
-                // Nodes and edges are lists of mappings with their own order.
-                let inner: &[&str] = match key.as_str() {
-                    "nodes" => &NODE_KEYS,
-                    "branches" => &["id", "prompt", "repos"],
-                    "edges" => &["from", "to"],
-                    _ => &[],
-                };
-                out.insert(Yaml::String(key.clone()), yaml_of(&map[key], inner));
-            }
-            Yaml::Mapping(out)
-        }
+        Json::Object(map) => mapping_of(map, order),
     }
+}
+
+/// The order of the keys inside the lists of mappings a workflow has.
+fn inner_order(key: &str) -> &'static [&'static str] {
+    match key {
+        "nodes" => &NODE_KEYS,
+        "branches" => &["id", "prompt", "repos"],
+        "edges" => &["from", "to"],
+        _ => &[],
+    }
+}
+
+/// A JSON object as a YAML mapping: the keys in `order` first, the rest by name.
+fn mapping_of(map: &serde_json::Map<String, Json>, order: &[&str]) -> Yaml {
+    let mut keys: Vec<&String> = map.keys().collect();
+    let rank = |key: &str| order.iter().position(|k| *k == key).unwrap_or(order.len());
+    keys.sort_by_key(|key| (rank(key), key.as_str()));
+    let mut out = serde_yaml_ng::Mapping::new();
+    for key in keys {
+        out.insert(
+            Yaml::String(key.clone()),
+            yaml_of(&map[key], inner_order(key)),
+        );
+    }
+    Yaml::Mapping(out)
 }
 
 /// The YAML a draft is written as.
@@ -200,6 +209,56 @@ fn read_source(home: &Path, rel: &str) -> Result<String> {
     })
 }
 
+/// Refuses a workflow the engine refuses, with each of its problems.
+fn refuse_invalid(id: &str, yaml: &str) -> Result<()> {
+    let problems = problems_of(id, yaml);
+    if problems.is_empty() {
+        return Ok(());
+    }
+    let lines: Vec<String> = problems.into_iter().map(|p| p.message).collect();
+    Err(Error::Invalid(format!(
+        "the workflow does not validate:\n{}",
+        lines.join("\n")
+    )))
+}
+
+/// Writes workflow `id` into the home repo's working tree, and with
+/// `commit` commits that file alone.
+fn write_workflow(home: &Path, id: &str, request: &SaveWorkflowRequest) -> Result<SavedWorkflow> {
+    let rel = file_of(home, id);
+    let created = std::fs::symlink_metadata(home.join(&rel)).is_err();
+    // Replacing a file takes its hash; creating one takes none.
+    let hash = if created {
+        None
+    } else {
+        Some(calin_git::read_file(home, &rel, 0)?.hash)
+    };
+    calin_git::write_file(home, &rel, &request.yaml, hash.as_deref())?;
+    let commit = if request.commit {
+        commit_workflow(home, &rel, id, created)?
+    } else {
+        None
+    };
+    Ok(SavedWorkflow {
+        id: id.to_owned(),
+        path: rel,
+        created,
+        commit,
+    })
+}
+
+/// Commits the workflow file alone, as `feat(workflows): add|update <id>`.
+fn commit_workflow(home: &Path, rel: &str, id: &str, created: bool) -> Result<Option<String>> {
+    let verb = if created { "add" } else { "update" };
+    let message = format!("feat(workflows): {verb} {id}");
+    Ok(
+        match calin_git::commit_file(home, rel, &message, COMMIT_LIMIT)? {
+            calin_git::CommitOutcome::Committed(id) => Some(id),
+            calin_git::CommitOutcome::NothingToCommit => None,
+        },
+    )
+}
+
 fn checked_id(id: &str) -> Result<()> {
     if is_workflow_id(id) {
         Ok(())
@@ -262,43 +321,9 @@ impl SessionManager {
         checked_id(id)?;
         let home = self.home_repo().await?;
         within_limit(&request.yaml)?;
-        let problems = problems_of(id, &request.yaml);
-        if !problems.is_empty() {
-            let lines: Vec<String> = problems.into_iter().map(|p| p.message).collect();
-            return Err(Error::Invalid(format!(
-                "the workflow does not validate:\n{}",
-                lines.join("\n")
-            )));
-        }
+        refuse_invalid(id, &request.yaml)?;
         let owned = id.to_owned();
-        let saved = blocking(move || {
-            let rel = file_of(&home, &owned);
-            let created = std::fs::symlink_metadata(home.join(&rel)).is_err();
-            // Replacing a file takes its hash; creating one takes none.
-            let hash = if created {
-                None
-            } else {
-                Some(calin_git::read_file(&home, &rel, 0)?.hash)
-            };
-            calin_git::write_file(&home, &rel, &request.yaml, hash.as_deref())?;
-            let commit = if request.commit {
-                let verb = if created { "add" } else { "update" };
-                let message = format!("feat(workflows): {verb} {owned}");
-                match calin_git::commit_file(&home, &rel, &message, COMMIT_LIMIT)? {
-                    calin_git::CommitOutcome::Committed(id) => Some(id),
-                    calin_git::CommitOutcome::NothingToCommit => None,
-                }
-            } else {
-                None
-            };
-            Ok(SavedWorkflow {
-                id: owned,
-                path: rel,
-                created,
-                commit,
-            })
-        })
-        .await?;
+        let saved = blocking(move || write_workflow(&home, &owned, &request)).await?;
         let home_repo = self.settings().await.home_repo;
         self.inner.workflows.reload(home_repo.as_deref()).await;
         Ok(saved)

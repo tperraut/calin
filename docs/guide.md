@@ -276,7 +276,7 @@ The agent gets the files' paths with your message and opens them with its file-r
 (Claude Code sees images and PDFs that way). It may read them in every permission mode and never
 change them. The files live in Calin's data directory, beside the session's worktrees and never
 inside one, so a commit cannot pick them up by accident. In the transcript an image shows as a
-thumbnail and anything else as a chip you can download; the trash button deletes a file from the
+thumbnail and anything else as a chip you can download; the trash button, pressed twice, deletes a file from the
 server (the message stays and says the file was deleted).
 
 ### Cleaning up worktrees
@@ -306,8 +306,9 @@ Ctrl+K (⌘K on a Mac) opens the command palette: type part of a command or of a
 press Enter. Other keys: Alt+N a new session, Ctrl+B fold the sidebar, Alt+↓ and Alt+↑ the next and
 previous session (with Shift: the next one that needs you), Alt+1 to Alt+5 the session's panels,
 Alt+M the message box, Ctrl+Enter send, Alt+Shift+S stop, Alt+A and Alt+D allow or deny the
-pending request. Every control with a key shows it in its tooltip. Settings → Keyboard lists them
-all and lets you change any of them in this browser. Keys never fire while you type unless they
+pending request, and in the workflow editor Ctrl+Z and Ctrl+Shift+Z undo and redo. Every control
+with a key shows it in its tooltip. Settings → Keyboard lists them
+all; press a key to change it, in this browser. Keys never fire while you type unless they
 have Ctrl, Alt or ⌘, and the terminal keeps the keys its shell reads.
 
 ### Interrupt, stop, continue

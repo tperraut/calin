@@ -35,11 +35,7 @@ pub fn worktree_status(
 ) -> Result<WorktreeStatus> {
     let clone = work_dir(clone)?;
     let exists = path.join(".git").exists();
-    let tip = if branch.is_empty() || branch.starts_with('-') {
-        None
-    } else {
-        resolve_commit(&clone, &format!("refs/heads/{branch}"))?
-    };
+    let tip = branch_tip(&clone, branch)?;
     let unpushed = match &tip {
         Some(tip) => unpushed(&clone, branch, tip, base)?,
         None => 0,
@@ -50,6 +46,15 @@ pub fn worktree_status(
         uncommitted: if exists { uncommitted(path)? } else { 0 },
         unpushed,
     })
+}
+
+/// The commit `branch` points at in `clone`; `None` for no such branch, or a
+/// name that is not one (empty, or an option).
+fn branch_tip(clone: &Path, branch: &str) -> Result<Option<String>> {
+    if branch.is_empty() || branch.starts_with('-') {
+        return Ok(None);
+    }
+    resolve_commit(clone, &format!("refs/heads/{branch}"))
 }
 
 /// Paths `git status` lists, renames counted once.

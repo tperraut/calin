@@ -572,6 +572,14 @@
   pointer-events: none;
 }
 
+/* A port's name stays readable where a line crosses it: a halo of the canvas's own color. */
+.graph-canvas[data-edit] .wport {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
 .wports [data-failure] .wport {
   fill: var(--tone-danger);
 }
@@ -612,18 +620,31 @@
   outline: none;
 }
 
-.wports .wplus circle {
+.wports .wplus .wplushit {
+  fill: transparent;
+}
+
+.wports .wplus .wplusdot {
   fill: var(--surface);
   stroke: var(--line-strong);
 }
 
-.wports .wplus:hover circle {
+.wports .wplus:hover .wplusdot {
   fill: var(--sunken);
 }
 
-.wports .wplus:focus-visible circle {
+.wports .wplus:focus-visible .wplusdot,
+.wports [data-waiting] .wplus .wplusdot {
+  fill: var(--accent-soft);
   stroke: var(--accent);
   stroke-width: 2;
+}
+
+/* On a touch screen a way out is wired from the form: the dots only show where they are. */
+@media (pointer: coarse) {
+  .wports .whandle {
+    pointer-events: none;
+  }
 }
 
 .wports .wdrag {

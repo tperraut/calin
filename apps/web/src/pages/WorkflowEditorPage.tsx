@@ -323,9 +323,24 @@ function NodeForm(props: {
         </fieldset>
       </Show>
       <For each={props.problems.filter((problem) => problem.node_id === props.node.id)}>
-        {(problem) => <p class="text-sm text-tone-danger">{problem.message}</p>}
+        {(problem) => (
+          <p class="text-sm text-tone-danger">
+            <EngineWords text={problem.message} />
+          </p>
+        )}
       </For>
     </section>
+  );
+}
+
+/** The engine's words, its `quoted` ids in mono without their backticks. */
+function EngineWords(props: { text: string }) {
+  return (
+    <>
+      {props.text
+        .split("`")
+        .map((part, index) => (index % 2 === 1 ? <span class="font-mono">{part}</span> : part))}
+    </>
   );
 }
 
@@ -343,64 +358,71 @@ function GraphToolbar(props: {
   onRedo: () => void;
 }) {
   return (
-    <div class="flex items-center gap-1 border-b border-line bg-surface px-1.5 py-1">
-      <div
-        role="group"
-        aria-label="Add a node"
-        data-part="node-palette"
-        class="flex min-w-0 flex-1 items-center gap-0.5 [scrollbar-width:none] overflow-x-auto lg:flex-wrap lg:overflow-visible"
-      >
-        <span class="shrink-0 px-1.5 text-xs text-muted">
-          <Show when={props.waiting} fallback="Add">
-            {(waiting) => (
-              <>
-                After <span class="font-mono">{`${waiting().from} · ${waiting().port}`}</span>:
-              </>
-            )}
-          </Show>
-        </span>
-        <For each={PALETTE}>
-          {(kind) => (
+    <div class="flex flex-col border-b border-line bg-surface">
+      <Show when={props.waiting}>
+        {(waiting) => (
+          <div
+            role="status"
+            class="flex items-center justify-between gap-2 border-b border-line bg-accent-soft px-3 text-xs"
+          >
+            <span>
+              Pick a kind: it is added after{" "}
+              <span class="font-mono">{`${waiting().from} · ${waiting().port}`}</span>
+            </span>
             <button
               type="button"
-              class="btn btn-ghost shrink-0 gap-1.5 px-2 text-sm"
-              onClick={() => props.onAdd(kind)}
+              class="btn btn-ghost shrink-0 px-2 text-sm"
+              onClick={props.onCancel}
             >
-              <Icon name={kindIconName(kind)} />
-              {kindWord(kind)}
+              Cancel
             </button>
-          )}
-        </For>
-        <Show when={props.waiting}>
-          <button
-            type="button"
-            class="btn btn-ghost shrink-0 px-2 text-sm"
-            onClick={props.onCancel}
-          >
-            Cancel
-          </button>
-        </Show>
+          </div>
+        )}
+      </Show>
+      <div class="flex items-start gap-1 px-1.5 py-1">
+        <div
+          role="group"
+          aria-label="Add a node"
+          data-part="node-palette"
+          class="flex min-w-0 flex-1 flex-wrap items-center gap-0.5"
+        >
+          <For each={PALETTE}>
+            {(kind) => (
+              <button
+                type="button"
+                class="btn btn-ghost shrink-0 gap-1.5 px-2.5 text-sm"
+                aria-label={kindWord(kind)}
+                title={`Add a node: ${kindWord(kind)}`}
+                onClick={() => props.onAdd(kind)}
+              >
+                <Icon name={kindIconName(kind)} />
+                {/* Words from a small tablet up; a phone shows the icons, named by their label. */}
+                <span class="hidden sm:inline">{kindWord(kind)}</span>
+              </button>
+            )}
+          </For>
+        </div>
+        <button
+          type="button"
+          class="btn btn-ghost shrink-0 px-0"
+          aria-label="Undo"
+          title={titleWithKey("Undo", "undo")}
+          disabled={!props.canUndo}
+          onClick={props.onUndo}
+        >
+          <Icon name="undo" />
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost shrink-0 px-0"
+          aria-label="Redo"
+          title={titleWithKey("Redo", "redo")}
+          disabled={!props.canRedo}
+          onClick={props.onRedo}
+        >
+          <Icon name="redo" />
+        </button>
       </div>
-      <button
-        type="button"
-        class="btn btn-ghost shrink-0 px-0"
-        aria-label="Undo"
-        title={titleWithKey("Undo", "undo")}
-        disabled={!props.canUndo}
-        onClick={props.onUndo}
-      >
-        <Icon name="undo" />
-      </button>
-      <button
-        type="button"
-        class="btn btn-ghost shrink-0 px-0"
-        aria-label="Redo"
-        title={titleWithKey("Redo", "redo")}
-        disabled={!props.canRedo}
-        onClick={props.onRedo}
-      >
-        <Icon name="redo" />
-      </button>
     </div>
   );
 }
@@ -419,10 +441,10 @@ function CommentsWarning(props: { onGo: () => void; onKeep: () => void }) {
       </p>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="btn" onClick={props.onGo}>
-          Change it, drop the comments
+          Edit here, drop the comments
         </button>
         <button type="button" class="btn" onClick={props.onKeep}>
-          Keep them: edit the YAML
+          Keep the comments, edit the YAML
         </button>
       </div>
     </div>
@@ -543,24 +565,45 @@ function GraphTab(props: { editor: WorkflowEditor; draft: WorkflowDraft; wide: b
 
 /** One button per node: picking from a list, by keyboard or on a phone. */
 function NodeButtons(props: { editor: WorkflowEditor; draft: WorkflowDraft }) {
+  const labelId = createUniqueId();
   return (
-    <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Nodes">
-      <For each={props.draft.nodes}>
-        {(node) => (
-          <button
-            type="button"
-            class={[
-              "btn font-mono",
-              props.editor.problems(node.id).length > 0 && "border-tone-danger",
-            ]}
-            aria-pressed={props.editor.selected() === node.id ? "true" : "false"}
-            onClick={() => props.editor.setSelected(node.id)}
-          >
-            {node.id}
-          </button>
-        )}
-      </For>
+    <div class="flex flex-col gap-1">
+      <span id={labelId} class="text-xs text-muted">
+        Nodes
+      </span>
+      <div class="flex flex-wrap items-center gap-2" role="group" aria-labelledby={labelId}>
+        <For each={props.draft.nodes}>
+          {(node) => (
+            <NodeButton
+              id={node.id}
+              problems={props.editor.problems(node.id).length}
+              picked={props.editor.selected() === node.id}
+              onPick={() => props.editor.setSelected(node.id)}
+            />
+          )}
+        </For>
+      </div>
     </div>
+  );
+}
+
+/** A node by its id; one the engine refuses something about says how many problems. */
+function NodeButton(props: { id: string; problems: number; picked: boolean; onPick: () => void }) {
+  return (
+    <button
+      type="button"
+      class={["btn gap-1.5", props.problems > 0 && "border-tone-danger"]}
+      aria-label={props.id}
+      aria-pressed={props.picked ? "true" : "false"}
+      onClick={() => props.onPick()}
+    >
+      <span class="font-mono">{props.id}</span>
+      <Show when={props.problems > 0}>
+        <span class="text-xs text-tone-danger">
+          {props.problems === 1 ? "1 problem" : `${props.problems} problems`}
+        </span>
+      </Show>
+    </button>
   );
 }
 
@@ -600,7 +643,14 @@ function Problems(props: { editor: WorkflowEditor }) {
           <For each={editor().problemList()}>
             {(problem) => (
               <li class="text-tone-danger">
-                <Show when={problem.node_id} fallback={<span>{problem.message}</span>}>
+                <Show
+                  when={problem.node_id}
+                  fallback={
+                    <span>
+                      <EngineWords text={problem.message} />
+                    </span>
+                  }
+                >
                   {(nodeId) => (
                     <button
                       type="button"
@@ -610,7 +660,7 @@ function Problems(props: { editor: WorkflowEditor }) {
                         editor().setSelected(nodeId());
                       }}
                     >
-                      {problem.message}
+                      <EngineWords text={problem.message} />
                     </button>
                   )}
                 </Show>
@@ -736,7 +786,7 @@ export default function WorkflowEditorPage() {
   );
 
   return (
-    <section class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <section class="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
       <div class="mx-auto flex w-full max-w-7xl flex-col gap-4 px-3 py-3 lg:px-4 lg:py-6">
         <header class="flex flex-wrap items-center gap-2">
           <a href="/settings" aria-label="Back to settings" class="btn btn-ghost px-0">

@@ -31,7 +31,52 @@ fn unsaved_words(status: &calin_git::WorktreeStatus) -> Option<String> {
     (!lost.is_empty()).then(|| lost.join(" and "))
 }
 
+/// True for a folder Calin made in the session's `work` folder: never a
+/// link, nor what a link there points to.
+fn own_folder(path: &Path, work: &Path) -> bool {
+    let linked = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink());
+    // The stored path is canonical; the data directory may not be.
+    let inside = path.starts_with(work)
+        || std::fs::canonicalize(work).is_ok_and(|real| path.starts_with(real));
+    !linked && inside
+}
+
+/// Puts the worktree back at `path` on `branch`, which must still exist.
+fn recreate(clone: &Path, path: &Path, branch: &str) -> Result<()> {
+    let status = calin_git::worktree_status(clone, path, branch, None)?;
+    if !status.branch_exists {
+        return Err(Error::Conflict(format!(
+            "the branch {branch} is gone: the worktree cannot come back"
+        )));
+    }
+    calin_git::create_worktree(clone, path, branch, None)?;
+    Ok(())
+}
+
 impl Driver {
+    /// Refuses while an agent may be in the worktrees: by its status, or by
+    /// a ship, a turn or a preparation at work in them whatever the status says.
+    fn refuse_if_busy(&self) -> Result<()> {
+        if matches!(
+            self.status,
+            SessionStatus::Queued
+                | SessionStatus::Preparing
+                | SessionStatus::Running
+                | SessionStatus::Waiting
+        ) {
+            return Err(Error::Conflict(format!(
+                "the session is {}: stop it or let it finish first",
+                crate::manager::status_name(self.status)
+            )));
+        }
+        if self.in_turn || self.shipping.is_some() || self.preparation.is_some() {
+            return Err(Error::Conflict(
+                "the session is working in its worktrees: wait until it is done".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
     /// The clone a repo of the session was checked out from.
     async fn clone_of(&self, repo: &SessionRepo) -> Result<PathBuf> {
         match self.inner.repos.get(&repo.repo_id).await {
@@ -51,35 +96,11 @@ impl Driver {
         session_repo_id: &str,
         discard_unsaved: bool,
     ) -> Result<()> {
-        if matches!(
-            self.status,
-            SessionStatus::Queued
-                | SessionStatus::Preparing
-                | SessionStatus::Running
-                | SessionStatus::Waiting
-        ) {
-            return Err(Error::Conflict(format!(
-                "the session is {}: stop it or let it finish first",
-                crate::manager::status_name(self.status)
-            )));
-        }
-        // A ship commits and pushes from the worktree, and a turn or a
-        // preparation works in it, whatever the status says.
-        if self.in_turn || self.shipping.is_some() || self.preparation.is_some() {
-            return Err(Error::Conflict(
-                "the session is working in its worktrees: wait until it is done".to_owned(),
-            ));
-        }
+        self.refuse_if_busy()?;
         let (repo, branch) = worktree_repo(&self.repos, session_repo_id)?;
         let (path, name) = (PathBuf::from(&repo.path), repo.name.clone());
-        // Only the folder Calin made: never what a link there points to.
-        let linked =
-            std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink());
         let work = self.inner.store.home().work_dir(&self.session_id);
-        // The stored path is canonical; the data directory may not be.
-        let own = path.starts_with(&work)
-            || std::fs::canonicalize(&work).is_ok_and(|real| path.starts_with(real));
-        if linked || !own {
+        if !own_folder(&path, &work) {
             return Err(Error::Conflict(format!(
                 "the worktree of {name} is not a folder of this session"
             )));
@@ -127,17 +148,7 @@ impl Driver {
             )));
         }
         let clone = self.clone_of(&repo).await?;
-        blocking(move || {
-            let status = calin_git::worktree_status(&clone, &path, &branch, None)?;
-            if !status.branch_exists {
-                return Err(Error::Conflict(format!(
-                    "the branch {branch} is gone: the worktree cannot come back"
-                )));
-            }
-            calin_git::create_worktree(&clone, &path, &branch, None)?;
-            Ok(())
-        })
-        .await?;
+        blocking(move || recreate(&clone, &path, &branch)).await?;
         self.record(EventBody::WorktreeRestored {
             session_repo_id: session_repo_id.to_owned(),
         })

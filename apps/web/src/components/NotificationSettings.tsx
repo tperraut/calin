@@ -190,7 +190,7 @@ function Preferences(props: { headingId: string }) {
                         <input
                           type="checkbox"
                           role="switch"
-                          class="size-5 shrink-0 accent-[var(--accent)]"
+                          class="size-5 shrink-0"
                           checked={preferences()[choice.key]}
                           disabled={saving() !== undefined}
                           aria-describedby={descriptionId}
