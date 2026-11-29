@@ -112,13 +112,14 @@ impl Driver {
         }
         self.inner.limits.lift(self.lead_runner_name());
         let Some(paused) = self.paused.take() else {
-            return self.message(GO_ON.to_owned()).await;
+            return self.message(GO_ON.to_owned(), Vec::new()).await;
         };
         let cause = match paused.cause {
             Some(cause) => cause,
             None => {
                 let draft = EventDraft::new(EventBody::UserMessage {
                     text: GO_ON.to_owned(),
+                    attachments: Vec::new(),
                 });
                 self.append(draft).await?.id.clone()
             }
