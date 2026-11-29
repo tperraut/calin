@@ -100,8 +100,8 @@ pub use branch::session_branch_name;
 pub use changes::{changes, committed_changes, committed_file_diff, file_diff};
 pub use clone::clone_repo;
 pub use delivery::{
-    CommitOutcome, commit_all, commits_ahead, current_branch, default_branch, has_remote,
-    has_unpushed_commits, is_dirty, push_branch,
+    CommitOutcome, commit_all, commit_file, commits_ahead, current_branch, default_branch,
+    has_remote, has_unpushed_commits, is_dirty, push_branch,
 };
 pub use error::{Error, Result};
 pub use files::{list_dir, read_file, write_file};

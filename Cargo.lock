@@ -285,6 +285,7 @@ dependencies = [
  "jiff",
  "rusqlite",
  "serde",
+ "serde-saphyr",
  "serde_json",
  "serde_yaml_ng",
  "tempfile",

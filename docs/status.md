@@ -138,7 +138,8 @@ Known gaps carried forward from M3:
 
 Known gaps carried forward from M4:
 
-- No editor for workflow files; they are written by hand in the home repo.
+- No editor for workflow files; they are written by hand in the home repo. (Done 2026-11-29:
+  see below.)
 - A run interrupted by a server restart is closed as failed, not resumed.
 - The loop limit travels to the web app inside the node's label ("Up to N times").
 - `question_answered` carries no comment; a gate's comment is visible only in its node outcome.
@@ -276,6 +277,9 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
 - [x] Configurable shortcuts: one registry of commands behind every key handler, a command
       palette (Ctrl+K), Settings → Keyboard to rebind with a conflict warning, keys in tooltips
       (`make e2e` covers the palette, a panel key and a rebinding)
+- [x] Workflow editor: a graph and a side form for every node type, a YAML tab in sync both
+      ways, live validation by the engine, save into the home repo with a diff first and an
+      explicit "Save and commit" of that file only (`make e2e` builds, saves and commits one)
 
 ## Where the design spec and the code differ
 

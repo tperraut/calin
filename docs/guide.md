@@ -486,6 +486,16 @@ be chosen. Calin reads the files again when they change.
 - `parallel` starts one child session per branch and waits for all of them.
 - `commit` commits in every `write` repo; `ship` opens or updates pull requests, as in section 5.
 
+### Editing workflows in the app
+
+Settings → Workflows has **New workflow**, and **Edit** and **Copy** on each file. The editor shows
+the workflow as a graph with a form for the node you pick: its fields, and where each of its ways
+out leads. Add node adds any type. The YAML tab is the file itself; both stay in sync, and the
+engine checks every change as you type (a problem names its node; tap it to go there). Review and
+save shows the change, then **Save** writes the file into the home repo, and **Save and commit**
+also commits that file alone. Calin never pushes it. Editing the graph rewrites the YAML, so
+comments in the file are lost then.
+
 ### Templates
 
 `prompt`, `command`, `message`, `question`, `title` and each branch's `prompt` may contain

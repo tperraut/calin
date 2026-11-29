@@ -775,6 +775,45 @@ try {
   check("a rebound key runs its command", new URL(page.url()).pathname === "/", page.url());
   check("the shortcuts console is clean", keys.errors.length === 0, JSON.stringify(keys.errors).slice(0, 300));
 
+  // ---- The workflow editor: a new workflow from the form, checked by the engine, YAML in sync, saved and committed.
+  const wf = await open(DESKTOP, "workflow-editor");
+  current = wf;
+  page = wf.page;
+  await page.goto(`${base}/workflows/new`);
+  await page.waitForSelector('[data-part="workflow-problems"]');
+  await page.getByLabel("File name (the id)").fill("e2e-flow");
+  await page.getByLabel("Kind of node to add").selectOption("check");
+  await page.getByRole("button", { name: "Add node" }).click();
+  await page.waitForSelector('[data-part="node-form"]');
+  // Wire the agent's done port to the new check, and the check's pass to the end.
+  await page.getByRole("group", { name: "Nodes" }).getByRole("button", { name: "work" }).click();
+  await page.locator('[data-part="node-form"] label', { hasText: /^done/ }).locator("select").selectOption("check");
+  await page.getByRole("group", { name: "Nodes" }).getByRole("button", { name: "check", exact: true }).click();
+  await page.locator('[data-part="node-form"] label', { hasText: /^pass/ }).locator("select").selectOption("done");
+  await wf.bodyHas("The engine accepts this workflow.", 10000);
+  await wf.shot("graph");
+  await page.getByRole("tab", { name: "YAML" }).click();
+  await page
+    .waitForFunction(() => document.querySelector('[data-part="workflow-yaml"]')?.value.includes("from: check.pass"), null, { timeout: 10000 })
+    .catch(() => {});
+  const yamlText = await page.locator('[data-part="workflow-yaml"]').inputValue();
+  check("the YAML follows the graph", yamlText.includes("from: work.done") && yamlText.includes("to: check"), yamlText.slice(0, 200));
+  await page.locator('[data-part="workflow-yaml"]').fill(yamlText.replace("version: 1", "version: 2"));
+  await wf.bodyHas("The engine refuses it", 10000);
+  check("the engine's errors show while typing the YAML", true);
+  await page.locator('[data-part="workflow-yaml"]').fill(yamlText);
+  await wf.bodyHas("The engine accepts this workflow.", 10000);
+  await wf.shot("yaml");
+  await page.getByRole("button", { name: "Review and save" }).click();
+  await page.waitForSelector('[data-part="workflow-review"]');
+  await page.getByRole("button", { name: "Save and commit" }).click();
+  await wf.bodyHas("and committed", 15000);
+  const listedFlows = (await api("GET", "/workflows")).body;
+  check("the saved workflow is listed and valid", listedFlows.some((w) => w.id === "e2e-flow" && w.graph), JSON.stringify(listedFlows.map((w) => w.id)));
+  const source = await api("GET", "/workflows/e2e-flow/source");
+  check("the file is in the home repo", source.status === 200 && source.body.path === ".calin/workflows/e2e-flow.yaml");
+  check("the workflow editor console is clean", wf.errors.length === 0, JSON.stringify(wf.errors).slice(0, 300));
+
   failed = env.results.some((result) => !result.ok);
 } catch (error) {
   console.log(`FAIL  the run broke: ${error.message.split("\n")[0]}`);

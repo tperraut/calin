@@ -38,6 +38,9 @@
 //! | POST | `/automations/{id}/run` | [`RunAutomationRequest`] | `201` [`AutomationRun`] |
 //! | GET | `/automations/{id}/runs` | | `Vec<AutomationRun>`, newest first, at most 50 |
 //! | GET | `/workflows` | | `Vec<WorkflowInfo>`: `quick` first, then by id |
+//! | POST | `/workflows/check` | [`WorkflowCheckRequest`] | [`WorkflowCheck`] |
+//! | GET | `/workflows/{id}/source` | | [`WorkflowSource`] |
+//! | PUT | `/workflows/{id}` | [`SaveWorkflowRequest`] | [`SavedWorkflow`] |
 //! | POST | `/attachments?name=` | the file's bytes | `201` [`Attachment`], staged |
 //! | DELETE | `/attachments/{id}` | | `204`; forgets a staged upload |
 //! | GET | `/worktrees` | | `Vec<WorktreeInfo>`, newest session first |
@@ -234,6 +237,11 @@
 //!   branch. Recreating is a 404 for an unknown session repo, and a 409 when
 //!   the repo has no worktree to recreate (not `write`, already there, or
 //!   its branch is gone).
+//! - **Editing workflows** follows `docs/specs/2026-11-29-workspace.md`,
+//!   section 4, which is part of this contract. Reading or saving needs a home
+//!   repo (409 otherwise); an id that cannot name a file, or `quick`, is a
+//!   400, and so is saving a workflow that does not validate; an absent file
+//!   is a 404. A save never pushes.
 //! - **Registering a repo**: the path must be the root of a git work tree
 //!   (400 otherwise); a name already in use is a 409. A repo attached to a
 //!   session that is not `done`, `failed` or `cancelled` cannot be deleted (409).

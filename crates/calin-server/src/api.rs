@@ -18,6 +18,9 @@ use calin_proto::{
     Settings, ShipRequest, Timeline, TreeEntry, WorkflowInfo, WorkflowRun, WriteFileRequest,
 };
 use calin_proto::{RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo};
+use calin_proto::{
+    SaveWorkflowRequest, SavedWorkflow, WorkflowCheck, WorkflowCheckRequest, WorkflowSource,
+};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -198,6 +201,28 @@ pub(crate) async fn list_repo_sets(State(state): State<AppState>) -> Json<Vec<Re
 
 pub(crate) async fn list_workflows(State(state): State<AppState>) -> Json<Vec<WorkflowInfo>> {
     Json(state.manager.workflows().await)
+}
+
+pub(crate) async fn check_workflow(
+    State(state): State<AppState>,
+    ApiJson(request): ApiJson<WorkflowCheckRequest>,
+) -> ApiResult<Json<WorkflowCheck>> {
+    Ok(Json(state.manager.check_workflow(request)?))
+}
+
+pub(crate) async fn workflow_source(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<WorkflowSource>> {
+    Ok(Json(state.manager.workflow_source(&id).await?))
+}
+
+pub(crate) async fn save_workflow(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    ApiJson(request): ApiJson<SaveWorkflowRequest>,
+) -> ApiResult<Json<SavedWorkflow>> {
+    Ok(Json(state.manager.save_workflow(&id, request).await?))
 }
 
 pub(crate) async fn register_repo(

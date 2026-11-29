@@ -160,3 +160,37 @@ list runs), and Reset puts back one default or all of them. The changes are kept
 in its tooltip.
 
 Open Work goes to `/work`, the page the "github" stream adds.
+
+## 4. Workflow editor
+
+Workflows stay files versioned in the home repo (`.calin/workflows/<id>.yaml`, workflows spec,
+section 1); the editor writes those files, nothing else.
+
+- **Where.** Settings → Workflows has New workflow, and Edit and Copy on each file. The editor
+  is `/workflows/<id>`; `/workflows/new` starts blank (start, one agent step on `{{task}}`, an
+  end) or, with `?from=<id>`, from a copy.
+- **Two views of one workflow.** The Graph tab draws the draft with the run view's layout and
+  nodes (`WorkflowView`), every node idle; a node is picked on the graph or from the row of node
+  buttons under it. The side form edits the picked node: its id (edges follow a rename), the
+  fields of its type (every type of the workflows spec, section 3: agent with prompt, fresh,
+  verdicts, runner and model; check; loop; gate; ask; parallel with its branches; commit; ship;
+  end), where each output port leads (a node, or "ends the run"), and Delete. Add node takes a
+  type. The YAML tab is the text itself.
+- **One source of truth for YAML.** The web app has no YAML of its own. `POST /workflows/check`
+  takes the YAML or the draft (the file's structure as JSON) and answers with both forms and the
+  engine's problems (`calin_workflow::parse`), each pointing at its node or edge when it has one.
+  A draft is written in the file's order (`version`, `name`, `description`, `budget_usd`,
+  `nodes`, `edges`; each node `id` and `type` first). Editing the graph rewrites the YAML, so
+  comments in the file do not survive a graph edit; editing the YAML keeps the text as typed. The
+  newest edit wins: an answer to an older text is dropped.
+- **Saving.** Review and save shows the change as a diff against the file as read (all of it for
+  a new file), then Save writes the file into the home repo's working tree and Save and commit
+  also commits that file alone (`git commit --only`, whatever else is staged), as
+  `feat(workflows): add <id>` or `feat(workflows): update <id>`. Nothing is pushed. A workflow
+  the engine refuses is not saved (400); the id is lowercase letters, digits, `-` and `_`, never
+  `quick` (400); without a home repo the editor says so and saving is a 409. A text over 1 MB
+  is a 400, YAML is read with the loader's own reader (aliases cannot blow a small text up), and
+  the file is read and written through `calin-git`'s path rules: never through a link, never
+  outside the home repo.
+- **Phone.** The list, the form and the YAML work at 360 px; the graph is drawn under them at
+  the phone's width, top to bottom.

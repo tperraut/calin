@@ -44,7 +44,12 @@ import type { Timeline } from "../gen/Timeline";
 import type { TreeEntry } from "../gen/TreeEntry";
 import type { Usage } from "../gen/Usage";
 import type { UsageBy } from "../gen/UsageBy";
+import type { SavedWorkflow } from "../gen/SavedWorkflow";
+import type { SaveWorkflowRequest } from "../gen/SaveWorkflowRequest";
+import type { WorkflowCheck } from "../gen/WorkflowCheck";
+import type { WorkflowCheckRequest } from "../gen/WorkflowCheckRequest";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
+import type { WorkflowSource } from "../gen/WorkflowSource";
 import type { WorkflowRun } from "../gen/WorkflowRun";
 import type { WorktreeInfo } from "../gen/WorktreeInfo";
 import type { WriteFileRequest } from "../gen/WriteFileRequest";
@@ -169,6 +174,12 @@ export interface Api {
   listAutomationRuns(id: string): Promise<AutomationRun[]>;
   /** The built-in `quick` first, then the home repo's workflows by id; an invalid one carries its problems. */
   listWorkflows(): Promise<WorkflowInfo[]>;
+  /** What the engine says about a workflow being edited, with its other form (workspace spec, section 4). */
+  checkWorkflow(body: WorkflowCheckRequest): Promise<WorkflowCheck>;
+  /** A workflow file of the home repo; 404 when there is none, 409 without a home repo. */
+  workflowSource(id: string): Promise<WorkflowSource>;
+  /** Writes it into the home repo, and commits that file alone when asked; 400 when it does not validate. */
+  saveWorkflow(id: string, body: SaveWorkflowRequest): Promise<SavedWorkflow>;
   /**
    * Stages a file to send with a message (workspace spec, section 1): 413 over
    * the size limit, 400 for a kind of file that is not accepted.
@@ -444,6 +455,11 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     runAutomation: (id, body) => json<AutomationRun>("POST", `${automationPath(id)}/run`, body),
     listAutomationRuns: (id) => json<AutomationRun[]>("GET", `${automationPath(id)}/runs`),
     listWorkflows: () => json<WorkflowInfo[]>("GET", "/workflows"),
+    checkWorkflow: (body) => json<WorkflowCheck>("POST", "/workflows/check", body),
+    workflowSource: (id) =>
+      json<WorkflowSource>("GET", `/workflows/${encodeURIComponent(id)}/source`),
+    saveWorkflow: (id, body) =>
+      json<SavedWorkflow>("PUT", `/workflows/${encodeURIComponent(id)}`, body),
     uploadAttachment: (name, file) =>
       http.upload<Attachment>(`/attachments${queryString({ name })}`, file),
     forgetAttachment: (id) => empty("DELETE", `/attachments/${encodeURIComponent(id)}`),

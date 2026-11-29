@@ -33,7 +33,12 @@ import type { Session } from "../gen/Session";
 import type { Settings } from "../gen/Settings";
 import type { Usage } from "../gen/Usage";
 import type { RunnerInfo } from "../gen/RunnerInfo";
+import type { SavedWorkflow } from "../gen/SavedWorkflow";
+import type { SaveWorkflowRequest } from "../gen/SaveWorkflowRequest";
+import type { WorkflowCheck } from "../gen/WorkflowCheck";
+import type { WorkflowCheckRequest } from "../gen/WorkflowCheckRequest";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
+import type { WorkflowSource } from "../gen/WorkflowSource";
 import type { WorktreeInfo } from "../gen/WorktreeInfo";
 import type { Uploads } from "../lib/attachments";
 import { signInUrl } from "../lib/auth";
@@ -194,6 +199,10 @@ export type AppState = {
   /** Stages files to send with a message (workspace spec, section 1). */
   uploads: Uploads;
   listWorktrees(): Promise<WorktreeInfo[]>;
+  checkWorkflow(request: WorkflowCheckRequest): Promise<WorkflowCheck>;
+  workflowSource(id: string): Promise<WorkflowSource>;
+  /** Saves, then reads the workflow list again so pickers see it. */
+  saveWorkflow(id: string, request: SaveWorkflowRequest): Promise<SavedWorkflow>;
   removeWorktrees(request: RemoveWorktreesRequest): Promise<RemoveWorktreesResult>;
   openSession(id: string): SessionStore;
   /** Asks again for the server, without waiting for the backoff. */
@@ -294,6 +303,8 @@ function serverCalls(api: Api) {
   return {
     listAuthSessions: () => api.listAuthSessions(),
     listWorktrees: () => api.listWorktrees(),
+    checkWorkflow: (request: WorkflowCheckRequest) => api.checkWorkflow(request),
+    workflowSource: (id: string) => api.workflowSource(id),
     removeWorktrees: (request: RemoveWorktreesRequest) => api.removeWorktrees(request),
     uploads: {
       upload: (file: File) => api.uploadAttachment(file.name, file),
@@ -765,6 +776,11 @@ export function createAppState(services: AppServices): AppState {
     loadWorkflows: () => workflows.want(),
     runnerCatalog: runners.state,
     loadRunners: () => runners.want(),
+    async saveWorkflow(id, request) {
+      const saved = await api.saveWorkflow(id, request);
+      workflows.want();
+      return saved;
+    },
     settings: settings.state,
     loadSettings() {
       settings.showLoading();

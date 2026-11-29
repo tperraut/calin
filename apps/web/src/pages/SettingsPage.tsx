@@ -606,8 +606,18 @@ function WorkflowList(props: { catalog: WorkflowCatalog; onRetry: () => void }) 
                         </Show>
                       </span>
                     </div>
-                    <Show when={one().builtin}>
-                      <p class="text-xs text-muted">Built in</p>
+                    <Show
+                      when={!one().builtin}
+                      fallback={<p class="text-xs text-muted">Built in</p>}
+                    >
+                      <div class="flex flex-wrap gap-2">
+                        <a href={`/workflows/${encodeURIComponent(one().id)}`} class="btn">
+                          Edit
+                        </a>
+                        <a href={`/workflows/new?from=${encodeURIComponent(one().id)}`} class="btn">
+                          Copy
+                        </a>
+                      </div>
                     </Show>
                     <Show when={one().problem !== null}>
                       <ul
@@ -623,6 +633,9 @@ function WorkflowList(props: { catalog: WorkflowCatalog; onRetry: () => void }) 
                 )}
               </For>
             </ul>
+            <a href="/workflows/new" class="btn self-start">
+              New workflow
+            </a>
             <p class={hint}>
               Workflows are the <span class="font-mono">.yaml</span> files in the home repo's{" "}
               <span class="font-mono">.calin/workflows</span> folder; the file name is the id.

@@ -280,6 +280,14 @@ fn api_routes() -> Vec<ApiRoute> {
             integrations::automation_runs,
         ),
         route(Get, "/workflows", SignedIn, api::list_workflows),
+        route(Post, "/workflows/check", SignedIn, api::check_workflow),
+        route(
+            Get,
+            "/workflows/{id}/source",
+            SignedIn,
+            api::workflow_source,
+        ),
+        route(Put, "/workflows/{id}", SignedIn, api::save_workflow),
         route(Post, "/attachments", SignedIn, api::upload_attachment),
         route(
             Delete,

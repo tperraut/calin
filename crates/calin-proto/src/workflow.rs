@@ -123,3 +123,73 @@ pub struct WorkflowRun {
     /// What the session tree has cost so far.
     pub cost_usd: f64,
 }
+
+/// Asks the engine about a workflow being edited (workspace spec, section 4):
+/// either its YAML or its draft, the file's structure as JSON.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WorkflowCheckRequest {
+    #[serde(default)]
+    #[ts(optional)]
+    pub yaml: Option<String>,
+    #[serde(default)]
+    #[ts(optional, type = "unknown")]
+    pub draft: Option<serde_json::Value>,
+}
+
+/// One thing the engine found wrong, pointing at what it is about.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WorkflowProblem {
+    /// The node it is about, when it is about one.
+    pub node_id: Option<String>,
+    /// The edge it is about, by its position in `edges`, when it is about one.
+    pub edge_index: Option<u32>,
+    /// 1-based line in the YAML, when known.
+    pub line: Option<u32>,
+    pub message: String,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WorkflowCheck {
+    /// The YAML: as sent, or rendered from the draft.
+    pub yaml: String,
+    /// The draft: as sent, or read from the YAML; absent when the YAML does
+    /// not parse as YAML at all.
+    #[ts(type = "unknown")]
+    pub draft: Option<serde_json::Value>,
+    /// Empty when the workflow is valid.
+    pub problems: Vec<WorkflowProblem>,
+}
+
+/// A workflow file of the home repo, as written.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WorkflowSource {
+    pub id: String,
+    /// Relative to the home repo, for example `.calin/workflows/review.yaml`.
+    pub path: String,
+    pub yaml: String,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct SaveWorkflowRequest {
+    pub yaml: String,
+    /// Also commit that file, and only it, in the home repo. Never pushed.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub commit: bool,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct SavedWorkflow {
+    pub id: String,
+    pub path: String,
+    /// The file did not exist before.
+    pub created: bool,
+    /// The commit made, when one was asked for and the file changed.
+    pub commit: Option<String>,
+}

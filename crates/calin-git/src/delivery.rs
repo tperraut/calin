@@ -64,6 +64,17 @@ fn stage_all(dir: &Path, run: &impl Fn(Git) -> Result<Done>) -> Result<bool> {
 
 /// Commits the index with git's configured identity; the new commit's id.
 fn commit_staged(dir: &Path, message: &str, run: &impl Fn(Git) -> Result<Done>) -> Result<String> {
+    commit_with(dir, message, &[], run)
+}
+
+/// Commits with git's configured identity, the index or only `paths`; the
+/// new commit's id.
+fn commit_with(
+    dir: &Path,
+    message: &str,
+    paths: &[&str],
+    run: &impl Fn(Git) -> Result<Done>,
+) -> Result<String> {
     for who in ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"] {
         let known = run(Git::read(dir)
             .args(CONFIGURED_IDENTITY_ONLY)
@@ -76,15 +87,48 @@ fn commit_staged(dir: &Path, message: &str, run: &impl Fn(Git) -> Result<Done>) 
             ));
         }
     }
+    let mut git = Git::write(dir)
+        .args(CONFIGURED_IDENTITY_ONLY)
+        .args(["commit", "--quiet"]);
+    if !paths.is_empty() {
+        git = git.literal_pathspecs().arg("--only");
+    }
     // One argument, whatever the message holds; stdin stays closed so that
     // a hook reading it ends at once instead of waiting.
-    run(Git::write(dir)
-        .args(CONFIGURED_IDENTITY_ONLY)
-        .args(["commit", "--quiet"])
-        .arg_shown_as(format!("--message={message}"), "--message=<message>"))?
-    .succeeded()?;
+    git = git.arg_shown_as(format!("--message={message}"), "--message=<message>");
+    if !paths.is_empty() {
+        git = git.arg("--").args(paths);
+    }
+    run(git)?.succeeded()?;
     resolve_commit(dir, "HEAD")?
         .ok_or_else(|| Error::NotFound("the commit that was just made".to_owned()))
+}
+
+/// Commits the file at `rel` (relative to the root of `dir`, which must be a
+/// work tree) and nothing else, whatever else is staged: what a user saved
+/// from Calin into their own checkout. Like [`commit_all`] otherwise: the
+/// machine's identity, the repo's hooks, never an amend, all within `limit`.
+pub fn commit_file(dir: &Path, rel: &str, message: &str, limit: Duration) -> Result<CommitOutcome> {
+    let dir = work_dir(dir)?;
+    let rel = crate::path::clean(rel)?.join("/");
+    if message.trim().is_empty() {
+        return Err(Error::Conflict("a commit needs a message".to_owned()));
+    }
+    let deadline = Instant::now() + limit;
+    let run = |git: Git| git.exec_until(deadline, limit);
+    run(Git::write(&dir)
+        .literal_pathspecs()
+        .args(["add", "--", &rel]))?
+    .succeeded()?;
+    let staged = run(Git::read(&dir)
+        .literal_pathspecs()
+        .args(["diff", "--cached", "--quiet", "HEAD", "--", &rel]))?;
+    match staged.status.code() {
+        Some(0) => return Ok(CommitOutcome::NothingToCommit),
+        Some(1) => {}
+        _ => return Err(staged.into_error()),
+    }
+    commit_with(&dir, message, &[rel.as_str()], &run).map(CommitOutcome::Committed)
 }
 
 /// Pushes `branch` to the branch of the same name on `remote` and makes that
@@ -665,5 +709,34 @@ mod tests {
             pid.trim()
         );
         assert_eq!(remote_tip(&d.remote, BRANCH), None);
+    }
+
+    #[test]
+    fn commit_file_commits_that_file_only() {
+        let sandbox = crate::testing::Sandbox::new();
+        let repo = sandbox.repo("home");
+        crate::testing::write(&repo, "other.txt", "staged\n");
+        crate::testing::git(&repo, &["add", "other.txt"]);
+        crate::testing::write(&repo, ".calin/workflows/x.yaml", "version: 1\n");
+        let limit = Duration::from_secs(30);
+        let CommitOutcome::Committed(id) = commit_file(
+            &repo,
+            ".calin/workflows/x.yaml",
+            "feat(workflows): add x",
+            limit,
+        )
+        .unwrap() else {
+            panic!("expected a commit");
+        };
+        let files = crate::testing::git(&repo, &["show", "--name-only", "--format=", &id]);
+        assert_eq!(files, ".calin/workflows/x.yaml");
+        // The other file is still staged, not committed.
+        let staged = crate::testing::git(&repo, &["diff", "--cached", "--name-only"]);
+        assert_eq!(staged, "other.txt");
+        assert_eq!(
+            commit_file(&repo, ".calin/workflows/x.yaml", "again", limit).unwrap(),
+            CommitOutcome::NothingToCommit
+        );
+        assert!(commit_file(&repo, "../outside", "x", limit).is_err());
     }
 }
