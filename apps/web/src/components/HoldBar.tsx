@@ -2,7 +2,7 @@ import { Show } from "solid-js";
 import type { Budget } from "../gen/Budget";
 import type { LimitWindow } from "../gen/LimitWindow";
 import type { SessionUsage } from "../gen/SessionUsage";
-import { budgetWords, usageWords } from "../lib/budget";
+import { budgetUseWords } from "../lib/budget";
 import { createRequest } from "../lib/request";
 import { momentText, windowName } from "../lib/usage";
 import { BudgetEditor } from "./BudgetEditor";
@@ -93,8 +93,9 @@ export function BudgetBar(props: {
       >
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
           <p class="min-w-0 flex-1 basis-60 text-sm">
-            <span class="font-medium">Budget reached.</span> {usageWords(props.used)} used of{" "}
-            {budgetWords(props.budget)}. The next turn waits for you; nothing is lost.
+            <span class="font-medium">Budget reached:</span>{" "}
+            <span class="font-mono">{budgetUseWords(props.budget, props.used)}</span>. The next turn
+            waits for you; nothing is lost.
           </p>
           <div class="flex flex-wrap items-center gap-2">
             <Show

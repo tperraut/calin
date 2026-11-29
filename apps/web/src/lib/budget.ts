@@ -54,6 +54,17 @@ export function budgetWords(budget: Budget | null | undefined): string {
   return parts.join(" or ");
 }
 
+/** "3.1k of 1.8k tokens, $0.0250 of $5.00": the use against each cap there is. */
+export function budgetUseWords(budget: Budget | null | undefined, used: SessionUsage): string {
+  if (!budget || isNone(budget)) return usageWords(used);
+  const parts: string[] = [];
+  if (budget.tokens !== null)
+    parts.push(`${compactCount(used.tokens)} of ${compactCount(budget.tokens)} tokens`);
+  if (budget.cost_usd !== null)
+    parts.push(`${formatCost(used.cost_usd)} of ${formatCost(budget.cost_usd)}`);
+  return parts.join(", ");
+}
+
 /** "1.2M tok · $0.40": what was used, short. */
 export const usageWords = (used: SessionUsage): string =>
   `${compactCount(used.tokens)} tok · ${formatCost(used.cost_usd)}`;

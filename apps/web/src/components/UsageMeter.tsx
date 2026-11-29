@@ -54,8 +54,8 @@ export function UsageMeter(props: {
   const window = createMemo(() => fullest(props.limits));
   const tone = () => shareTone(share());
   // Nothing used, nothing capped and no window known yet: nothing to say.
-  const shown = () =>
-    !isNone(props.budget) || props.used.tokens > 0 || props.used.cost_usd > 0 || !!window();
+  const hasUse = () => !isNone(props.budget) || props.used.tokens > 0 || props.used.cost_usd > 0;
+  const shown = () => hasUse() || !!window();
   return (
     <Show when={shown()}>
       <Popover
@@ -91,7 +91,8 @@ export function UsageMeter(props: {
                   data-part="window"
                   class={fullestWindow().refused ? "text-tone-danger" : undefined}
                 >
-                  · {shortWindow(fullestWindow().name)} {percentUsed(fullestWindow().used)}
+                  <Show when={shown() && hasUse()}>· </Show>
+                  {shortWindow(fullestWindow().name)} {percentUsed(fullestWindow().used)}
                 </span>
               )}
             </Show>
@@ -108,21 +109,6 @@ export function UsageMeter(props: {
                 <Show when={!isNone(props.budget)}> · {shareText(share())} used</Show>
               </p>
             </section>
-            <Show
-              when={props.onBudget}
-              fallback={<p class="text-xs text-muted">A child session shares its root's budget.</p>}
-            >
-              {(onBudget) => (
-                <BudgetEditor
-                  value={props.budget}
-                  clearable={true}
-                  onSave={async (budget) => {
-                    await onBudget()(budget);
-                    close();
-                  }}
-                />
-              )}
-            </Show>
             <Show when={(props.parts ?? []).length > 1}>
               <section aria-label="Use by agent and child session" class="flex flex-col gap-1.5">
                 <h3 class="font-medium">By use</h3>
@@ -148,6 +134,26 @@ export function UsageMeter(props: {
             <section aria-label="Plan limits in use" class="flex flex-col gap-2">
               <h3 class="font-medium">Plan limits</h3>
               <LimitMeters limits={props.limits} now={props.now} />
+            </section>
+            <section aria-label="Budget" class="flex flex-col gap-2 border-t border-line pt-3">
+              <h3 class="font-medium">Budget</h3>
+              <Show
+                when={props.onBudget}
+                fallback={
+                  <p class="text-xs text-muted">A child session shares its root's budget.</p>
+                }
+              >
+                {(onBudget) => (
+                  <BudgetEditor
+                    value={props.budget}
+                    clearable={true}
+                    onSave={async (budget) => {
+                      await onBudget()(budget);
+                      close();
+                    }}
+                  />
+                )}
+              </Show>
             </section>
           </div>
         )}

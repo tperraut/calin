@@ -79,7 +79,7 @@ describe("BudgetBar", () => {
         onStop={onStop}
       />
     ));
-    expect(host.textContent).toContain("Budget reached. 1.2k tok · $0.1000 used of 1k tokens.");
+    expect(host.textContent).toContain("Budget reached: 1.2k of 1k tokens.");
     expect(host.textContent).toContain("Raise it on the root session.");
     await click(findByText(host, "button", "Continue once"));
     await click(findByText(host, "button", "Stop"));

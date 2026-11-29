@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import {
   budgetFromFields,
+  budgetUseWords,
   byUse,
   budgetShare,
   budgetWords,
@@ -49,6 +50,10 @@ describe("budgets", () => {
     expect(budgetWords({ tokens: null, cost_usd: null })).toBe("none");
     expect(usageWords({ tokens: 1_234_567, cost_usd: 0.4 })).toBe("1.2M tok · $0.4000");
     expect(shareText(0.624)).toBe("62%");
+    expect(budgetUseWords({ tokens: 1800, cost_usd: 5 }, { tokens: 3100, cost_usd: 0.025 })).toBe(
+      "3.1k of 1.8k tokens, $0.0250 of $5.00",
+    );
+    expect(budgetUseWords(null, { tokens: 10, cost_usd: 0 })).toBe("10 tok · $0.00");
     expect([0.5, 0.8, 1].map(shareTone)).toEqual(["success", "attention", "danger"]);
   });
 

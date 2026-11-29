@@ -633,6 +633,7 @@ export function Composer(props: ComposerProps) {
             </Popover>
             <Popover
               label="Budget"
+              wide={true}
               triggerClass={pillClass}
               trigger={
                 <PillFace icon="usage" name="Budget">
