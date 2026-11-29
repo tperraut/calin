@@ -164,6 +164,7 @@ pub(crate) fn pull_request_detail(
             files: Vec::new(),
             additions: 0,
             deletions: 0,
+            head_sha: Some(head_sha(number)),
         });
     }
     let sample = SAMPLES.iter().find(|sample| sample.number == number)?;
@@ -203,8 +204,14 @@ pub(crate) fn pull_request_detail(
         }],
         additions: 12,
         deletions: 9,
+        head_sha: Some(head_sha(number)),
         pull_request,
     })
+}
+
+/// A made-up pull request's head commit: a full commit id, fixed per number.
+fn head_sha(number: u32) -> String {
+    format!("{:040x}", 0xca11_0000_u64 + u64::from(number))
 }
 
 /// The id of a sample's run: fixed, so a link to it never changes.

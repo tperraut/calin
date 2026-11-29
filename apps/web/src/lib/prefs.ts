@@ -181,3 +181,19 @@ export function loadSessionSort(): "needs-you" | "recent" | "budget" {
 export function saveSessionSort(sort: "needs-you" | "recent" | "budget"): void {
   write(SESSION_SORT_KEY, sort);
 }
+
+const BROWSER_KEY = "calin.browserKey.v1";
+
+/**
+ * The half of this browser's pairing secret the page keeps (GitHub work spec, section 7). Kept
+ * per origin, port included, which a cookie is not; lost with the site's data, after which the
+ * browser pairs again with a code.
+ */
+export function loadBrowserKey(): string | undefined {
+  const key = read(BROWSER_KEY);
+  return typeof key === "string" ? key : undefined;
+}
+
+export function saveBrowserKey(key: string): void {
+  write(BROWSER_KEY, key);
+}

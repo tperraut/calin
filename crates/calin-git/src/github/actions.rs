@@ -74,17 +74,32 @@ impl GitHub {
         Ok(())
     }
 
-    /// Merges pull request `number` with `method`. The head branch is kept:
-    /// no `--delete-branch`, no `--admin`, no `--auto`.
-    pub fn merge(&self, dir: &Path, number: u32, method: MergeMethod) -> Result<()> {
+    /// Merges pull request `number` with `method`, only while its head is
+    /// still `head_sha` (GitHub checks it). The head branch is kept: no
+    /// `--delete-branch`, no `--admin`, no `--auto`.
+    pub fn merge(
+        &self,
+        dir: &Path,
+        number: u32,
+        method: MergeMethod,
+        head_sha: &str,
+    ) -> Result<()> {
         let dir = on_github(dir)?;
         let flag = match method {
             MergeMethod::Merge => "--merge",
             MergeMethod::Squash => "--squash",
             MergeMethod::Rebase => "--rebase",
         };
-        let number = number.to_string();
-        self.gh(&dir, "pr merge", &["pr", "merge", &number, flag], None)?;
+        let (number, head) = (
+            number.to_string(),
+            format!("--match-head-commit={head_sha}"),
+        );
+        self.gh(
+            &dir,
+            "pr merge",
+            &["pr", "merge", &number, flag, &head],
+            None,
+        )?;
         Ok(())
     }
 

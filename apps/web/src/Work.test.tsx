@@ -13,6 +13,8 @@ import { click, find, findByText, mount, pageShown, unmountAll, until } from "./
 
 afterEach(() => unmountAll());
 
+const HEAD = "0123456789abcdef0123456789abcdef01234567";
+
 const health: Health = {
   name: "calin",
   version: "1",
@@ -188,12 +190,22 @@ describe("actions on a pull request", () => {
     files: [],
     additions: 0,
     deletions: 0,
+    head_sha: HEAD,
   });
 
-  it("merges only from a dialog that names the pull request, sending the number confirmed", async () => {
+  it("merges only from a dialog that names the pull request, with its own confirmation", async () => {
     const mergePullRequest = vi.fn<Api["mergePullRequest"]>().mockResolvedValue();
     const getPullRequest = vi.fn<Api["getPullRequest"]>().mockResolvedValue(detail());
-    const { host, main } = await open("/work/api/pull/7", { getPullRequest, mergePullRequest });
+    let asked = 0;
+    const confirm = vi.fn<Api["confirm"]>(() => {
+      asked += 1;
+      return Promise.resolve({ token: `t${asked}`, expires_at: 0 });
+    });
+    const { host, main } = await open("/work/api/pull/7", {
+      getPullRequest,
+      mergePullRequest,
+      confirm,
+    });
     await until(() => main().querySelector('[data-part="actions"]') !== null);
     expect(mergePullRequest).not.toHaveBeenCalled();
     await click(findByText(main(), "button", "Merge…"));
@@ -204,9 +216,23 @@ describe("actions on a pull request", () => {
     rebase.checked = true;
     rebase.dispatchEvent(new Event("change", { bubbles: true }));
     flush();
-    await click(findByText(dialog, "button", "Rebase and merge: #7"));
+    const confirmButton = findByText<HTMLButtonElement>(dialog, "button", "Rebase and merge: #7");
+    // Disabled until the confirmation for that method came back.
+    await until(() => !confirmButton.disabled);
+    await click(confirmButton);
     await until(() => mergePullRequest.mock.calls.length === 1);
-    expect(mergePullRequest).toHaveBeenCalledWith("api", 7, { method: "rebase", confirm: 7 });
+    // Asked when the dialog opened, then again for the method chosen; the last one is sent.
+    const merging = { action: "merge", repo_id: "api", number: 7, head_sha: HEAD } as const;
+    expect(confirm.mock.calls).toEqual([
+      [{ ...merging, method: "squash" }],
+      [{ ...merging, method: "rebase" }],
+    ]);
+    expect(mergePullRequest).toHaveBeenCalledWith(
+      "api",
+      7,
+      { method: "rebase", confirm: 7, head_sha: HEAD },
+      "t2",
+    );
   });
 
   it("offers ready for a draft, no merge, and posts a comment", async () => {

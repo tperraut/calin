@@ -140,89 +140,176 @@ async fn the_work_lists_and_a_pull_request_answer_with_the_documented_statuses()
 }
 
 #[tokio::test]
-async fn actions_answer_with_the_documented_statuses_and_a_merge_needs_its_confirmation() {
+async fn actions_answer_with_the_documented_statuses_and_each_needs_its_confirmation() {
     let dir = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();
     let app = router(state(&dir, true).await);
     let repo = register(&app, &git_repo(clones.path(), "api")).await;
-    let base = format!("/api/v1/repos/{}", repo.id);
+    let id = repo.id.clone();
+    let base = format!("/api/v1/repos/{id}");
+    let page = Page::pair(&app).await;
+    let comment = |kind: &str, number: u32| json!({"action": "comment", "repo_id": id, "kind": kind, "number": number});
 
-    let reply = post(
-        &app,
-        &format!("{base}/pull-requests/5/comments"),
-        json!({"body": "Hi"}),
-    )
-    .await;
+    let reply = page
+        .confirmed(
+            Method::POST,
+            &format!("{base}/pull-requests/5/comments"),
+            comment("pull_request", 5),
+            Some(json!({"body": "Hi"})),
+        )
+        .await;
     assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text());
-    post(
-        &app,
+    page.confirmed(
+        Method::POST,
         &format!("{base}/issues/4/comments"),
-        json!({"body": " "}),
+        comment("issue", 4),
+        Some(json!({"body": " "})),
     )
     .await
     .assert_error(StatusCode::BAD_REQUEST);
-    post(
-        &app,
+    page.confirmed(
+        Method::POST,
         &format!("{base}/issues/99/comments"),
-        json!({"body": "x"}),
+        comment("issue", 99),
+        Some(json!({"body": "x"})),
     )
     .await
     .assert_error(StatusCode::NOT_FOUND);
-    let closed = post(
-        &app,
-        &format!("{base}/issues/4/state"),
-        json!({"state": "closed"}),
-    )
-    .await;
+    let closed = page
+        .confirmed(
+            Method::POST,
+            &format!("{base}/issues/4/state"),
+            json!({"action": "issue_state", "repo_id": id, "number": 4, "state": "closed"}),
+            Some(json!({"state": "closed"})),
+        )
+        .await;
     assert_eq!(closed.status, StatusCode::NO_CONTENT, "{}", closed.text());
-    let asked = post(
-        &app,
-        &format!("{base}/pull-requests/5/reviewers"),
-        json!({"reviewer": "octocat"}),
-    )
-    .await;
+    let review = |reviewer: &str| json!({"action": "request_review", "repo_id": id, "number": 5, "reviewer": reviewer});
+    let asked = page
+        .confirmed(
+            Method::POST,
+            &format!("{base}/pull-requests/5/reviewers"),
+            review("octocat"),
+            Some(json!({"reviewer": "octocat"})),
+        )
+        .await;
     assert_eq!(asked.status, StatusCode::NO_CONTENT, "{}", asked.text());
-    post(
-        &app,
+    page.confirmed(
+        Method::POST,
         &format!("{base}/pull-requests/5/reviewers"),
-        json!({"reviewer": "--admin"}),
+        review("--admin"),
+        Some(json!({"reviewer": "--admin"})),
     )
     .await
     .assert_error(StatusCode::BAD_REQUEST);
 
     let merge = format!("{base}/pull-requests/6/merge");
-    // Without the browser's Origin, whoever asks, nothing is merged.
-    post(&app, &merge, json!({"method": "squash", "confirm": 6}))
+    let head = get(&app, &format!("{base}/pull-requests/6"))
+        .await
+        .json::<PullRequestDetail>()
+        .head_sha
+        .unwrap();
+    let merging = |method: &str, head: &str| json!({"action": "merge", "repo_id": id, "number": 6, "method": method, "head_sha": head});
+    let body = json!({"method": "squash", "confirm": 6, "head_sha": head});
+    // Without the web app's confirmation, whoever asks, nothing is merged:
+    // not even with its origin.
+    post(&app, &merge, body.clone())
         .await
         .assert_error(StatusCode::FORBIDDEN);
-    from_app(&app, &merge, json!({"method": "squash", "confirm": 6}))
+    from_app(&app, &merge, body.clone())
         .await
-        .assert_error(StatusCode::CONFLICT);
-    let ready = post_empty(&app, &format!("{base}/pull-requests/6/ready")).await;
-    assert_eq!(ready.status, StatusCode::NO_CONTENT, "{}", ready.text());
-    from_app(&app, &merge, json!({"method": "squash", "confirm": 5}))
-        .await
-        .assert_error(StatusCode::BAD_REQUEST);
-    from_app(&app, &merge, json!({"method": "squash"}))
-        .await
-        .assert_error(StatusCode::BAD_REQUEST);
-    from_app(
-        &app,
+        .assert_error(StatusCode::FORBIDDEN);
+    // A draft is not merged.
+    page.confirmed(
+        Method::POST,
         &merge,
-        json!({"method": "fast_forward", "confirm": 6}),
+        merging("squash", &head),
+        Some(body.clone()),
+    )
+    .await
+    .assert_error(StatusCode::CONFLICT);
+    let ready = page
+        .confirmed(
+            Method::POST,
+            &format!("{base}/pull-requests/6/ready"),
+            json!({"action": "mark_ready", "repo_id": id, "number": 6}),
+            None,
+        )
+        .await;
+    assert_eq!(ready.status, StatusCode::NO_CONTENT, "{}", ready.text());
+    // A confirmation for another method, or another head, does not merge.
+    for (method, sha) in [("merge", head.as_str()), ("squash", &"f".repeat(40))] {
+        page.confirmed(
+            Method::POST,
+            &merge,
+            merging(method, sha),
+            Some(body.clone()),
+        )
+        .await
+        .assert_error(StatusCode::FORBIDDEN);
+    }
+    // The head the dialog showed is no longer the pull request's.
+    let moved = "f".repeat(40);
+    page.confirmed(
+        Method::POST,
+        &merge,
+        merging("squash", &moved),
+        Some(json!({"method": "squash", "confirm": 6, "head_sha": moved})),
+    )
+    .await
+    .assert_error(StatusCode::CONFLICT);
+    // The number in the path, and a head commit, are required.
+    page.confirmed(
+        Method::POST,
+        &merge,
+        merging("squash", &head),
+        Some(json!({"method": "squash", "confirm": 5, "head_sha": head})),
     )
     .await
     .assert_error(StatusCode::BAD_REQUEST);
-    let merged = from_app(&app, &merge, json!({"method": "squash", "confirm": 6})).await;
+    for bad in [
+        json!({"method": "squash", "confirm": 6}),
+        json!({"method": "squash"}),
+        json!({"method": "fast_forward", "confirm": 6, "head_sha": head}),
+    ] {
+        page.confirmed(Method::POST, &merge, merging("squash", &head), Some(bad))
+            .await
+            .assert_error(StatusCode::BAD_REQUEST);
+    }
+    // A head that is not a commit id never reaches `gh`.
+    page.confirmed(
+        Method::POST,
+        &merge,
+        merging("squash", "HEAD"),
+        Some(json!({"method": "squash", "confirm": 6, "head_sha": "HEAD"})),
+    )
+    .await
+    .assert_error(StatusCode::BAD_REQUEST);
+    let merged = page
+        .confirmed(Method::POST, &merge, merging("squash", &head), Some(body))
+        .await;
     assert_eq!(merged.status, StatusCode::NO_CONTENT, "{}", merged.text());
 
     let sent = post(&app, &format!("{base}/pull-requests/5/send-ci"), json!({})).await;
     assert_eq!(sent.status, StatusCode::OK, "{}", sent.text());
-    let rerun = post_empty(&app, &format!("{base}/runs/9005/rerun")).await;
-    assert_eq!(rerun.status, StatusCode::ACCEPTED, "{}", rerun.text());
-    post_empty(&app, &format!("{base}/runs/abc/rerun"))
+    let rerun = format!("{base}/runs/9005/rerun");
+    post_empty(&app, &rerun)
         .await
-        .assert_error(StatusCode::BAD_REQUEST);
+        .assert_error(StatusCode::FORBIDDEN);
+    let again = json!({"action": "rerun", "repo_id": id, "run_id": 9005});
+    let reran = page.confirmed(Method::POST, &rerun, again, None).await;
+    assert_eq!(reran.status, StatusCode::ACCEPTED, "{}", reran.text());
+    let token = page
+        .token(json!({"action": "rerun", "repo_id": id, "run_id": 1}))
+        .await;
+    page.send_with(
+        Method::POST,
+        &format!("{base}/runs/abc/rerun"),
+        &token,
+        None,
+    )
+    .await
+    .assert_error(StatusCode::BAD_REQUEST);
 
     let started = post(
         &app,
@@ -286,15 +373,25 @@ async fn the_project_routes_answer_with_the_documented_statuses() {
     let clones = TempDir::new().unwrap();
     let app = router(state(&dir, true).await);
     let repo = register(&app, &git_repo(clones.path(), "api")).await;
+    let page = Page::pair(&app).await;
+    let moving = |item: &str, status: &str| json!({"action": "project_move", "item_id": item, "status_id": status});
+    let move_to = |item: String, status: String| {
+        let page = &page;
+        async move {
+            page.confirmed(
+                Method::POST,
+                &format!("/api/v1/project/items/{item}/status"),
+                moving(&item, &status),
+                Some(json!({"status_id": status})),
+            )
+            .await
+        }
+    };
     let none: ProjectView = get(&app, "/api/v1/project").await.json();
     assert!(!none.configured);
-    post(
-        &app,
-        "/api/v1/project/items/x/status",
-        json!({"status_id": "y"}),
-    )
-    .await
-    .assert_error(StatusCode::CONFLICT);
+    move_to("x".to_owned(), "y".to_owned())
+        .await
+        .assert_error(StatusCode::CONFLICT);
     send_json(
         &app,
         Method::PUT,
@@ -306,26 +403,34 @@ async fn the_project_routes_answer_with_the_documented_statuses() {
     let board = view.board.unwrap();
     let item = &board.items[0].id;
     let status = &board.statuses[2].id;
-    let moved = post(
-        &app,
-        &format!("/api/v1/project/items/{item}/status"),
-        json!({"status_id": status}),
-    )
-    .await;
-    assert_eq!(moved.status, StatusCode::NO_CONTENT, "{}", moved.text());
-    post(
-        &app,
-        "/api/v1/project/items/nope/status",
-        json!({"status_id": status}),
+    // Not without a confirmation for that item and that status.
+    let path = format!("/api/v1/project/items/{item}/status");
+    post(&app, &path, json!({"status_id": status}))
+        .await
+        .assert_error(StatusCode::FORBIDDEN);
+    let token = page.token(moving(item, "other")).await;
+    page.send_with(
+        Method::POST,
+        &path,
+        &token,
+        Some(json!({"status_id": status})),
     )
     .await
-    .assert_error(StatusCode::NOT_FOUND);
-    let added = post(
-        &app,
-        "/api/v1/project/items",
-        json!({"repo_id": repo.id, "kind": "issue", "number": 3}),
-    )
-    .await;
+    .assert_error(StatusCode::FORBIDDEN);
+    let moved = move_to(item.clone(), status.clone()).await;
+    assert_eq!(moved.status, StatusCode::NO_CONTENT, "{}", moved.text());
+    move_to("nope".to_owned(), status.clone())
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+    let item = json!({"repo_id": repo.id, "kind": "issue", "number": 3});
+    post(&app, "/api/v1/project/items", item.clone())
+        .await
+        .assert_error(StatusCode::FORBIDDEN);
+    let mut adding = item.clone();
+    adding["action"] = json!("project_add");
+    let added = page
+        .confirmed(Method::POST, "/api/v1/project/items", adding, Some(item))
+        .await;
     assert_eq!(added.status, StatusCode::NO_CONTENT, "{}", added.text());
 }
 

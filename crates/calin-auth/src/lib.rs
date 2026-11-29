@@ -145,6 +145,7 @@
 mod client_addr;
 mod clock;
 mod config;
+mod confirm;
 mod cookie;
 mod identity;
 mod json;
@@ -161,6 +162,11 @@ pub use clock::{Clock, ManualClock, SystemClock};
 pub use config::{
     AuthMode, CALLBACK_PATH, ConfigError, ConfigProblem, ENV_ALLOWED_USERS, ENV_OIDC_CLIENT_ID,
     ENV_OIDC_CLIENT_SECRET, ENV_OIDC_ISSUER, ENV_PUBLIC_URL, LoopbackHttp, PublicConfig,
+};
+pub use confirm::{
+    BROWSER_COOKIE, BROWSER_KEY_HEADER, BrowserSecret, BrowsersLoaded, CONFIRMATION_LIFETIME_SECS,
+    Confirmations, Holder, IssuedCode, IssuedToken, PAIRING_CODE_LIFETIME_SECS, PairedBrowsers,
+    Refusal,
 };
 pub use cookie::{
     DEVICE_TOKEN_PREFIX, DeviceToken, PENDING_LOGIN_COOKIE, PendingLoginRef, SESSION_COOKIE,

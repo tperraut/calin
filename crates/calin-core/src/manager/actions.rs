@@ -158,13 +158,21 @@ impl SessionManager {
                 request.confirm
             )));
         }
-        let pull = self
-            .pull_request_detail(repo_id, number)
-            .await?
-            .pull_request;
-        if pull.state != PullRequestState::Open {
+        let Some(head_sha) = request.head_sha.clone().filter(|sha| is_commit_sha(sha)) else {
+            return Err(Error::Invalid(
+                "the confirmation names no head commit, or not a commit id".to_owned(),
+            ));
+        };
+        let detail = self.pull_request_detail(repo_id, number).await?;
+        if detail.pull_request.state != PullRequestState::Open {
             return Err(Error::Conflict(format!(
                 "pull request #{number} can only be merged while it is open and not a draft"
+            )));
+        }
+        // GitHub checks it again (`--match-head-commit`): this answers sooner.
+        if detail.head_sha.as_deref() != Some(head_sha.as_str()) {
+            return Err(Error::Conflict(format!(
+                "pull request #{number} changed since the dialog opened: look at it again"
             )));
         }
         if self.inner.registry.dry_run() {
@@ -177,7 +185,7 @@ impl SessionManager {
         }
         let method: MergeMethod = request.method;
         self.on_github(repo_id, move |github, dir| {
-            github.merge(&dir, number, method)
+            github.merge(&dir, number, method, &head_sha)
         })
         .await
     }
@@ -382,6 +390,12 @@ fn shared_branch(branch: &str, base: Option<&str>, default: Option<&str>) -> Opt
         ));
     }
     None
+}
+
+/// A full commit id: 40 lowercase hex digits (SHA-1) or 64 (SHA-256). It
+/// goes to `gh` as an argument, so nothing else is let through.
+fn is_commit_sha(text: &str) -> bool {
+    matches!(text.len(), 40 | 64) && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// A GitHub login (letters, digits and inner hyphens, at most 39) or an

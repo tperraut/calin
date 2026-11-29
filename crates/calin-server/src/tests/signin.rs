@@ -21,6 +21,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::*;
 
+mod confirm;
 mod push;
 
 const START: u64 = 1_800_000_000;
@@ -579,7 +580,7 @@ fn the_route_table_is_the_contracts_table() {
     // The two exceptions to sign-in, and no third.
     let exceptions: Vec<(String, &str, Access)> = api_routes()
         .iter()
-        .filter(|route| route.access != Access::SignedIn)
+        .filter(|route| !matches!(route.access, Access::SignedIn | Access::Confirmed))
         .map(|route| (route.method.to_string(), route.path, route.access))
         .collect();
     assert_eq!(
@@ -589,6 +590,32 @@ fn the_route_table_is_the_contracts_table() {
             ("POST".to_owned(), "/mcp/{token}", Access::AgentToken),
         ]
     );
+    // The confirmed actions (GitHub work spec, section 7), spelled out: a
+    // route left out of this list by mistake fails here.
+    let confirmed: BTreeSet<(String, &str)> = api_routes()
+        .iter()
+        .filter(|route| route.access == Access::Confirmed)
+        .map(|route| (route.method.to_string(), route.path))
+        .collect();
+    let expected: BTreeSet<(String, &str)> = [
+        ("PUT", "/workflows/{id}"),
+        ("DELETE", "/attachments/{id}"),
+        ("POST", "/worktrees/remove"),
+        ("POST", "/project/items"),
+        ("POST", "/project/items/{item_id}/status"),
+        ("POST", "/repos/{id}/issues/{number}/comments"),
+        ("POST", "/repos/{id}/issues/{number}/state"),
+        ("POST", "/repos/{id}/pull-requests/{number}/comments"),
+        ("POST", "/repos/{id}/pull-requests/{number}/ready"),
+        ("POST", "/repos/{id}/pull-requests/{number}/reviewers"),
+        ("POST", "/repos/{id}/pull-requests/{number}/merge"),
+        ("POST", "/repos/{id}/runs/{run_id}/rerun"),
+        ("DELETE", "/sessions/{id}/attachments/{attachment_id}"),
+    ]
+    .into_iter()
+    .map(|(method, path)| (method.to_owned(), path))
+    .collect();
+    assert_eq!(confirmed, expected);
     // What `auth::authenticate` compares paths with.
     assert_eq!(API_HEALTH, format!("{API_ROOT}{HEALTH_ROUTE}"));
     assert_eq!(API_MCP_PREFIX, format!("{API_ROOT}{MCP_PATH}/"));
@@ -720,10 +747,20 @@ async fn with_a_session_or_a_device_token_no_route_is_a_401() {
 
         let by_session = browser.request(route.method.clone(), &path, None).await;
         assert_ne!(by_session.status, StatusCode::UNAUTHORIZED, "{what}");
-        assert_ne!(by_session.status, StatusCode::FORBIDDEN, "{what}");
+        // A confirmed action also needs its confirmation (GitHub work spec,
+        // section 7): signed in is not enough.
+        let refused = route.access == Access::Confirmed;
+        assert_eq!(
+            by_session.status == StatusCode::FORBIDDEN,
+            refused,
+            "{what}"
+        );
 
         let by_token = with_token(&public.app, route.method.clone(), &path, &token).await;
         assert_ne!(by_token.status, StatusCode::UNAUTHORIZED, "{what}");
+        if refused {
+            by_token.assert_error(StatusCode::FORBIDDEN);
+        }
         // A token never leaves a cookie behind.
         assert!(by_token.set_cookie_free(), "{what}");
     }

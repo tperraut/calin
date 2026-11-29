@@ -150,11 +150,20 @@ async fn each_action_shows_on_the_samples_and_a_merge_needs_its_confirmation() {
     let err = manager.request_review(id, 5, "--admin").await.unwrap_err();
     assert!(matches!(err, Error::Invalid(_)), "{err:?}");
 
-    // A draft cannot be merged; marked ready, it can, once confirmed.
-    let merge = |confirm: u32| MergeRequest {
+    // A draft cannot be merged; marked ready, it can, once confirmed for its
+    // head commit.
+    let head = manager
+        .pull_request_detail(id, 6)
+        .await
+        .unwrap()
+        .head_sha
+        .unwrap();
+    let merge_at = |confirm: u32, head: Option<&str>| MergeRequest {
         method: MergeMethod::Squash,
         confirm,
+        head_sha: head.map(str::to_owned),
     };
+    let merge = |confirm: u32| merge_at(confirm, Some(&head));
     let draft = manager.merge(id, 6, merge(6)).await.unwrap_err();
     assert!(matches!(draft, Error::Conflict(_)), "{draft:?}");
     manager.mark_ready(id, 6).await.unwrap();
@@ -164,6 +173,26 @@ async fn each_action_shows_on_the_samples_and_a_merge_needs_its_confirmation() {
     ));
     let wrong = manager.merge(id, 6, merge(5)).await.unwrap_err();
     assert!(matches!(wrong, Error::Invalid(_)), "{wrong:?}");
+    // No head, or not a commit id: refused before anything is asked of GitHub.
+    let upper = head.to_uppercase();
+    let short = &head[..12];
+    for bad in [
+        None,
+        Some("HEAD"),
+        Some(upper.as_str()),
+        Some(short),
+        Some("--admin"),
+    ] {
+        let err = manager.merge(id, 6, merge_at(6, bad)).await.unwrap_err();
+        assert!(matches!(err, Error::Invalid(_)), "{bad:?}: {err:?}");
+    }
+    // Another commit than the head now: the pull request moved since the dialog.
+    let moved = "f".repeat(40);
+    let err = manager
+        .merge(id, 6, merge_at(6, Some(&moved)))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::Conflict(_)), "{err:?}");
     manager.merge(id, 6, merge(6)).await.unwrap();
     let six = manager
         .pull_request_detail(id, 6)

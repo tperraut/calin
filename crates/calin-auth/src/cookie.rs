@@ -235,7 +235,7 @@ fn single_cookie<'a>(headers: impl IntoIterator<Item = &'a str>, name: &'a str) 
 }
 
 /// The [`single_cookie`] `name`, when it is shaped like a token.
-fn single_token_cookie<'a>(
+pub(crate) fn single_token_cookie<'a>(
     headers: impl IntoIterator<Item = &'a str>,
     name: &'a str,
 ) -> Option<String> {

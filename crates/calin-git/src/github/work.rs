@@ -20,7 +20,7 @@ const LIST_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headR
 /// And about one pull request in full.
 const DETAIL_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
      baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,body,comments,reviews,\
-     reviewRequests,files,additions,deletions";
+     reviewRequests,files,additions,deletions,headRefOid";
 /// And about each CI run.
 const RUN_FIELDS: &str =
     "databaseId,workflowName,displayTitle,headBranch,headSha,event,status,conclusion,url,updatedAt";
@@ -211,6 +211,9 @@ struct RawDetail {
     /// The same rollup as the summary's, kept whole for each check's name.
     #[serde(default, rename = "statusCheckRollup")]
     rollup: Option<Vec<RawRollupEntry>>,
+    /// The head commit, which a merge is bound to.
+    #[serde(default)]
+    head_ref_oid: Option<String>,
 }
 
 impl RawDetail {
@@ -248,6 +251,7 @@ impl RawDetail {
                 .collect(),
             additions: self.additions,
             deletions: self.deletions,
+            head_sha: self.head_ref_oid.filter(|sha| !sha.is_empty()),
         })
     }
 }

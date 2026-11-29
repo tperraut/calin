@@ -7,6 +7,10 @@ import type { AuthSessionInfo } from "../gen/AuthSessionInfo";
 import type { Automation } from "../gen/Automation";
 import type { AutomationRequest } from "../gen/AutomationRequest";
 import type { AutomationRun } from "../gen/AutomationRun";
+import type { BrowserKey } from "../gen/BrowserKey";
+import type { BrowserStatus } from "../gen/BrowserStatus";
+import type { ConfirmAction } from "../gen/ConfirmAction";
+import type { Confirmation } from "../gen/Confirmation";
 import type { CreateDeviceTokenRequest } from "../gen/CreateDeviceTokenRequest";
 import type { CreatedDeviceToken } from "../gen/CreatedDeviceToken";
 import type { CreateSessionRequest } from "../gen/CreateSessionRequest";
@@ -20,6 +24,7 @@ import type { Issue } from "../gen/Issue";
 import type { IssueDetail } from "../gen/IssueDetail";
 import type { IssueState } from "../gen/IssueState";
 import type { Me } from "../gen/Me";
+import type { PairingCode } from "../gen/PairingCode";
 import type { PublicHealth } from "../gen/PublicHealth";
 import type { PullRequestDetail } from "../gen/PullRequestDetail";
 import type { PushKey } from "../gen/PushKey";
@@ -73,6 +78,7 @@ import type { WorkRef } from "../gen/WorkRef";
 import type { WorkflowRun } from "../gen/WorkflowRun";
 import type { WorktreeInfo } from "../gen/WorktreeInfo";
 import type { WriteFileRequest } from "../gen/WriteFileRequest";
+import { loadBrowserKey, saveBrowserKey } from "../lib/prefs";
 
 /** Mount point of every route in `crates/calin-proto/src/api.rs`. */
 export const API_BASE = "/api/v1";
@@ -273,8 +279,16 @@ export interface Api {
   /** 409 unless it is a draft. */
   markReady(repoId: string, number: number): Promise<void>;
   requestReview(repoId: string, number: number, reviewer: string): Promise<void>;
-  /** Only from the confirmation dialog: `confirm` is the number the user confirmed. */
-  mergePullRequest(repoId: string, number: number, body: MergeRequest): Promise<void>;
+  /**
+   * Only from the confirmation dialog: `confirm` is the number the user confirmed, `token` the
+   * confirmation the dialog got for this pull request, method and head commit when it opened.
+   */
+  mergePullRequest(
+    repoId: string,
+    number: number,
+    body: MergeRequest,
+    token: string,
+  ): Promise<void>;
   rerunFailed(repoId: string, runId: number): Promise<void>;
   /** The failing jobs and their log to a linked session, or to a new one. */
   sendFailingCi(repoId: string, number: number, body: SendCiRequest): Promise<SentCi>;
@@ -294,6 +308,17 @@ export interface Api {
   moveProjectItem(itemId: string, statusId: string): Promise<void>;
   /** Adds an issue or a pull request of the catalog to the project. */
   addToProject(item: WorkRef): Promise<void>;
+  /**
+   * A single-use token for one confirmed action (GitHub work spec, section 7). Only this page
+   * gets one: a paired browser in local mode, a browser session in public mode; 403 otherwise.
+   */
+  confirm(action: ConfirmAction): Promise<Confirmation>;
+  /** Whether this browser may confirm actions, and whether it would pair as the first. */
+  getBrowser(): Promise<BrowserStatus>;
+  /** Pairs this browser: the first one without a code, any other with one; 403 otherwise. */
+  pairBrowser(code?: string): Promise<void>;
+  /** A code another browser types to pair; only a paired browser gets one. */
+  newPairingCode(): Promise<PairingCode>;
   /** Links between sessions and issues and pull requests, oldest first; each set field must match. */
   listLinks(query?: LinkQuery): Promise<WorkLink[]>;
   /** Links the session to an issue or a pull request; 409 when it is linked already, 400 for an unknown item. */
@@ -399,8 +424,18 @@ function isNoWorkflow(error: unknown): boolean {
   return error instanceof HttpError && error.status === 404 && error.fromServer;
 }
 
-function requestInit(method: Method, body: unknown): RequestInit {
-  const headers: Record<string, string> = { Accept: "application/json" };
+/** The header a confirmed action carries its token in (`calin_proto::CONFIRM_HEADER`). */
+const CONFIRM_HEADER = "x-calin-confirm";
+/** The header this browser's pairing key travels in (`calin_proto::BROWSER_KEY_HEADER`). */
+const BROWSER_KEY_HEADER = "x-calin-browser-key";
+
+type ExtraHeaders = Record<string, string>;
+
+function requestInit(method: Method, body: unknown, extra: ExtraHeaders = {}): RequestInit {
+  const headers: ExtraHeaders = { Accept: "application/json", ...extra };
+  // The page's half of the pairing secret; the cookie carries the other (spec, section 7).
+  const key = loadBrowserKey();
+  if (key !== undefined) headers[BROWSER_KEY_HEADER] = key;
   // The session cookie travels on its own (same origin): it is HttpOnly and the app never holds it.
   const init: RequestInit = { method, headers };
   if (body !== undefined) {
@@ -446,7 +481,12 @@ class Transport {
     return response;
   }
 
-  async json<T>(method: Method, path: string, body?: unknown, init?: RequestInit): Promise<T> {
+  async json<T>(
+    method: Method,
+    path: string,
+    body?: unknown,
+    init: RequestInit = requestInit(method, body),
+  ): Promise<T> {
     const response = await this.sendTo(this.base + path, method, body, init);
     try {
       // The generated types are the contract; the server is trusted to honor it.
@@ -462,8 +502,8 @@ class Transport {
     return this.json<T>("POST", path, undefined, { method: "POST", headers, body });
   }
 
-  async empty(method: Method, path: string, body?: unknown): Promise<void> {
-    await this.sendTo(this.base + path, method, body);
+  async empty(method: Method, path: string, body?: unknown, extra?: ExtraHeaders): Promise<void> {
+    await this.sendTo(this.base + path, method, body, requestInit(method, body, extra));
   }
 
   private async fetchOrUnreachable(url: string, init: RequestInit): Promise<Response> {
@@ -488,6 +528,22 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
   const json = <T>(method: Method, path: string, body?: unknown) =>
     http.json<T>(method, path, body);
   const empty = (method: Method, path: string, body?: unknown) => http.empty(method, path, body);
+  const confirm = (action: ConfirmAction) => json<Confirmation>("POST", "/confirmations", action);
+  /** A confirmed action: a fresh token for `action` unless one is given, then the request. */
+  async function confirmed<T>(
+    action: ConfirmAction,
+    method: Method,
+    path: string,
+    body?: unknown,
+    token?: string,
+  ): Promise<T> {
+    const confirmation = token ?? (await confirm(action)).token;
+    const init = requestInit(method, body, { [CONFIRM_HEADER]: confirmation });
+    const response = await http.sendTo(base + path, method, body, init);
+    // Every confirmed route answers JSON or nothing.
+    const text = await response.text();
+    return (text === "" ? undefined : JSON.parse(text)) as T;
+  }
 
   return {
     me: () => json<Me>("GET", "/me"),
@@ -542,13 +598,39 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     workflowSource: (id) =>
       json<WorkflowSource>("GET", `/workflows/${encodeURIComponent(id)}/source`),
     saveWorkflow: (id, body) =>
-      json<SavedWorkflow>("PUT", `/workflows/${encodeURIComponent(id)}`, body),
+      confirmed<SavedWorkflow>(
+        { action: "save_workflow", workflow_id: id, commit: body.commit ?? false },
+        "PUT",
+        `/workflows/${encodeURIComponent(id)}`,
+        body,
+      ),
     uploadAttachment: (name, file) =>
       http.upload<Attachment>(`/attachments${queryString({ name })}`, file),
-    forgetAttachment: (id) => empty("DELETE", `/attachments/${encodeURIComponent(id)}`),
-    deleteAttachment: (id, attachmentId) => empty("DELETE", attachmentPath(id, attachmentId)),
+    forgetAttachment: (id) =>
+      confirmed(
+        { action: "forget_attachment", attachment_id: id },
+        "DELETE",
+        `/attachments/${encodeURIComponent(id)}`,
+      ),
+    deleteAttachment: (id, attachmentId) =>
+      confirmed(
+        { action: "delete_attachment", session_id: id, attachment_id: attachmentId },
+        "DELETE",
+        attachmentPath(id, attachmentId),
+      ),
     listWorktrees: () => json<WorktreeInfo[]>("GET", "/worktrees"),
-    removeWorktrees: (body) => json<RemoveWorktreesResult>("POST", "/worktrees/remove", body),
+    removeWorktrees: (body) =>
+      confirmed<RemoveWorktreesResult>(
+        {
+          action: "remove_worktrees",
+          worktrees: body.worktrees,
+          discard_unsaved: body.discard_unsaved ?? false,
+          delete_attachments: body.delete_attachments ?? false,
+        },
+        "POST",
+        "/worktrees/remove",
+        body,
+      ),
     restoreWorktree: (id, repo) =>
       json<SessionRepo>("POST", `${sessionPath(id)}/repos/${encodeURIComponent(repo)}/worktree`),
     listSessions: () => json<Session[]>("GET", "/sessions"),
@@ -586,23 +668,42 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
         `${repoPath(repoId)}/pull-requests/${encodeURIComponent(String(number))}`,
       ),
     commentWork: (repoId, kind, number, body) =>
-      json<WorkComment>("POST", `${itemPath(repoId, kind, number)}/comments`, {
-        body,
-      } satisfies CommentRequest),
+      confirmed<WorkComment>(
+        { action: "comment", repo_id: repoId, kind, number },
+        "POST",
+        `${itemPath(repoId, kind, number)}/comments`,
+        { body } satisfies CommentRequest,
+      ),
     setIssueState: (repoId, number, state) =>
-      empty("POST", `${itemPath(repoId, "issue", number)}/state`, {
-        state,
-      } satisfies IssueStateRequest),
+      confirmed(
+        { action: "issue_state", repo_id: repoId, number, state },
+        "POST",
+        `${itemPath(repoId, "issue", number)}/state`,
+        { state } satisfies IssueStateRequest,
+      ),
     markReady: (repoId, number) =>
-      empty("POST", `${itemPath(repoId, "pull_request", number)}/ready`),
+      confirmed(
+        { action: "mark_ready", repo_id: repoId, number },
+        "POST",
+        `${itemPath(repoId, "pull_request", number)}/ready`,
+      ),
     requestReview: (repoId, number, reviewer) =>
-      empty("POST", `${itemPath(repoId, "pull_request", number)}/reviewers`, {
-        reviewer,
-      } satisfies ReviewerRequest),
-    mergePullRequest: (repoId, number, body) =>
-      empty("POST", `${itemPath(repoId, "pull_request", number)}/merge`, body),
+      confirmed(
+        { action: "request_review", repo_id: repoId, number, reviewer },
+        "POST",
+        `${itemPath(repoId, "pull_request", number)}/reviewers`,
+        { reviewer } satisfies ReviewerRequest,
+      ),
+    mergePullRequest: (repoId, number, body, token) =>
+      http.empty("POST", `${itemPath(repoId, "pull_request", number)}/merge`, body, {
+        [CONFIRM_HEADER]: token,
+      }),
     rerunFailed: (repoId, runId) =>
-      empty("POST", `${repoPath(repoId)}/runs/${encodeURIComponent(String(runId))}/rerun`),
+      confirmed(
+        { action: "rerun", repo_id: repoId, run_id: runId },
+        "POST",
+        `${repoPath(repoId)}/runs/${encodeURIComponent(String(runId))}/rerun`,
+      ),
     sendFailingCi: (repoId, number, body) =>
       json<SentCi>("POST", `${itemPath(repoId, "pull_request", number)}/send-ci`, body),
     startFromPullRequest: (repoId, number, body) =>
@@ -612,10 +713,23 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     getImpactReport: (sessionId) => json<ImpactReport>("GET", `${sessionPath(sessionId)}/report`),
     getProject: () => json<ProjectView>("GET", "/project"),
     moveProjectItem: (itemId, statusId) =>
-      empty("POST", `/project/items/${encodeURIComponent(itemId)}/status`, {
-        status_id: statusId,
-      } satisfies ProjectMoveRequest),
-    addToProject: (item) => empty("POST", "/project/items", item),
+      confirmed(
+        { action: "project_move", item_id: itemId, status_id: statusId },
+        "POST",
+        `/project/items/${encodeURIComponent(itemId)}/status`,
+        { status_id: statusId } satisfies ProjectMoveRequest,
+      ),
+    addToProject: (item) =>
+      confirmed({ action: "project_add", ...item }, "POST", "/project/items", item),
+    confirm,
+    getBrowser: () => json<BrowserStatus>("GET", "/browser"),
+    async pairBrowser(code) {
+      const body = code === undefined ? {} : { code };
+      const response = await http.sendTo(base + "/browser/pair", "POST", body);
+      // 201 with the key when it paired; 204 when this browser already was.
+      if (response.status === 201) saveBrowserKey(((await response.json()) as BrowserKey).key);
+    },
+    newPairingCode: () => json<PairingCode>("POST", "/browser/codes"),
     listLinks: (wanted = {}) => json<WorkLink[]>("GET", `/links${queryString(wanted)}`),
     linkWork: (id, item) => json<WorkLink>("POST", `${sessionPath(id)}/links`, item),
     unlinkWork: (id, item) =>

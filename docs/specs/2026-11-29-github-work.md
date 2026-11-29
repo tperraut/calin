@@ -81,14 +81,19 @@ the page shows what the click did.
 | Start a session | `POST …/pull-requests/{n}/sessions` with `review` or `fix` | below; from an issue, `POST /sessions` with `issue` as before |
 | Merge | `POST …/pull-requests/{n}/merge` with a method and `confirm` | below |
 
+- Comment, close or reopen, mark ready, ask for a review, re-run, merge and the project's moves
+  and additions are **confirmed actions** (section 7): each needs a single-use token that only
+  the web app's own page can get.
 - **Merge.** Only from a button whose confirmation dialog names the pull request (number, title,
-  repo) and the method (merge, squash, rebase). The request carries the confirmed number, and the
-  server refuses (400) one that does not name the pull request in the path. 409 unless it is open
-  and not a draft. A request without an `Origin` header is a 403: a browser always sends one, and
-  the guard checks it is the app's; a script or an agent's shell on the same machine sends none
-  unless it forges it, so this raises the bar without proving a human. `gh pr merge <n>
-  --merge|--squash|--rebase`: never `--delete-branch`, `--admin` or `--auto`. No automation,
-  workflow or poller merges, and the agents' tool endpoint has no merge.
+  repo), the method (merge, squash, rebase) and the head commit. The dialog asks for its
+  confirmation token when it opens and again when the method changes; the token is bound to the
+  pull request, the method and the head commit the dialog shows. The request carries the
+  confirmed number and head commit; the server refuses (400) one that does not name the pull
+  request in the path, and (409) one whose head commit is no longer the pull request's.
+  409 unless it is open and not a draft. `gh pr merge <n> --merge|--squash|--rebase
+  --match-head-commit=<sha>`, so GitHub itself refuses a head that moved after the click: never
+  `--delete-branch`, `--admin` or `--auto`. No automation, workflow or poller merges, and the
+  agents' tool endpoint has no merge.
 - **Send failing CI.** The newest failed run of the pull request's branch: its failed jobs'
   names and the end of their log (`gh run view --log-failed`, the last 80 lines, at most 12 KB)
   go as a message to the session named, else to the newest linked session that is not `done`,
@@ -164,3 +169,83 @@ rests on, ending with a recommendation.
   Markdown (outside input, the agents' renderer), and posts one as a pull request comment only
   on a click. Rows of the Work page name the report's session like any linked session.
 - Dry run: the prompt carries `demo: impact`, and the mock runner writes a sample report.
+
+## 7. Confirmed actions
+
+An agent runs as the user, on the user's machine, with a shell. Without more, any process there
+can call the API like the web app does: in local mode nobody signs in, and the `Origin` header a
+browser sends can be typed by anyone. A **confirmed action** is one an agent must not trigger by
+itself: it needs a **confirmation token**, which only the web app's own page can get.
+
+| Action | Route | Bound to |
+| --- | --- | --- |
+| Merge | `POST /repos/{id}/pull-requests/{n}/merge` | repo, number, method, head commit |
+| Comment as the user | `POST …/issues/{n}/comments`, `POST …/pull-requests/{n}/comments` | repo, kind, number |
+| Close or reopen an issue | `POST …/issues/{n}/state` | repo, number, the new state |
+| Mark ready | `POST …/pull-requests/{n}/ready` | repo, number |
+| Ask for a review | `POST …/pull-requests/{n}/reviewers` | repo, number, the reviewer |
+| Re-run failed jobs | `POST …/runs/{id}/rerun` | repo, run |
+| Add to or move in the project | `POST /project/items`, `POST /project/items/{id}/status` | the item, the status |
+| Remove worktrees | `POST /worktrees/remove` | the worktrees and both flags |
+| Delete an attachment | `DELETE /sessions/{id}/attachments/{a}`, `DELETE /attachments/{a}` | the attachment |
+| Save or commit a workflow | `PUT /workflows/{id}` | the workflow, commit or not |
+
+**The token.** `POST /confirmations` with the action (`ConfirmAction`) answers a token: 256
+random bits, valid 10 minutes, good for one request. The route of the action takes it in the
+`X-Calin-Confirm` header, redeems it (it is gone, whatever happens next), and compares what it
+was bound to with what the request asks; any difference is a 403. The web app asks for a token
+at the click (for the merge, when its dialog opens and when the method changes) and sends the
+action at once. The server keeps at most 16 tokens per browser and 256 in all; the oldest goes
+first.
+
+**Who gets a token.** `POST /confirmations` answers only a browser of the user's:
+
+- **Public mode**: a caller signed in with a browser session (the `HttpOnly` session cookie).
+  A device token is refused (403), on that route and on every confirmed action.
+- **Local mode**: a **paired browser**. The first browser that opens Calin pairs. Its secret
+  comes in two halves that travel apart: `calin_browser`, an `HttpOnly; SameSite=Strict;
+  Path=/api` cookie no script can read, and a **key** in the pairing answer's body, which the
+  page keeps in its own storage and sends in the `x-calin-browser-key` header. Both are needed.
+  Cookies are shared by every port of a host, so a server an agent runs on another port of
+  `127.0.0.1` could be sent the cookie; storage is scoped to the origin, port included, so it
+  never gets the key. The server keeps the hash of both in `<home>/browsers.json` (mode 0600).
+  Once one browser is paired, no other pairs without a **pairing code**: a paired browser asks
+  for one in Settings (8 characters, 10 minutes, one use; 5 wrong tries end every open code), and
+  the new browser types it in its Settings. A `browsers.json` that cannot be read pairs nobody
+  (409) until it is fixed or deleted and the server started again; it is never written over.
+  `GET /browser` says whether the browser is paired; `POST /browser/pair` pairs it (first, or with
+  a code); `POST /browser/codes` makes a code. In public mode the last two are a 409.
+- Always: `POST /confirmations`, `/browser/pair` and `/browser/codes` need an `Origin` whose
+  authority is exactly the request's `Host` (the guard alone lets any loopback origin through, for
+  the dev server), and the token, the key and the code travel in response bodies, which a page of
+  another origin cannot read (no CORS header is ever sent).
+- The tool endpoint of the agents is another route with its own token; it has no tool that
+  reaches a confirmed action, and its token is not a credential anywhere else.
+
+**What this protects against.** An agent, a script or a workflow that calls the API, with or
+without a forged `Origin` and with or without a device token, cannot comment, close, merge,
+re-run, remove or commit: it has no browser secret and no browser session. A web page of another
+site cannot either (the guard, `SameSite=Strict`, and the token it cannot read). A merge
+confirmed for one head commit cannot merge another: GitHub checks it (`--match-head-commit`).
+
+**What it does not protect against.** A process running as the user can do what the user can:
+
+- read the browser's own cookie store, or drive the user's browser profile;
+- in local mode, on a fresh Calin home with no paired browser yet, open Calin before the user
+  does and pair itself (the user's browser then says it is not paired: forget the pairing by
+  deleting `<home>/browsers.json` with the server stopped);
+- stop the server, delete `browsers.json` and start it again, or add a hash of its own to the
+  file and wait for the next restart: the user's browser stays paired, so nothing looks wrong
+  (the server logs how many browsers it read at each start);
+- send 5 wrong pairing codes in a row, again and again, so that no second browser can pair
+  (it cannot pair itself: there are 2^40 codes and at most 4 open);
+- read `gh`'s own token and call GitHub directly, which Calin never could prevent.
+
+It separates the web app from everything else on the machine that only speaks HTTP to Calin. It
+does not prove a human clicked, and nothing in a browser can.
+
+**Not confirmed, on purpose for now.** Answering a permission request or a question, sending a
+message, starting a session and shipping (`POST /sessions/{id}/ship`, which pushes and opens
+pull requests) stay ordinary routes: they are the session's own flow, and a device token's
+client may need them. A local process can therefore approve another session's pending permission
+request or ship it; whether these become confirmed actions is open.

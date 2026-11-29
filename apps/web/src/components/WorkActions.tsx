@@ -5,6 +5,7 @@ import type { MergeMethod } from "../gen/MergeMethod";
 import type { PullRequestDetail } from "../gen/PullRequestDetail";
 import type { PullRequestPreset } from "../gen/PullRequestPreset";
 import type { WorkKind } from "../gen/WorkKind";
+import { errorMessage } from "../lib/errors";
 import { createRequest, type Request } from "../lib/request";
 import { sessionPath } from "../panels/registry";
 import { AppContext } from "../state/app";
@@ -94,21 +95,12 @@ const mergeMethods: readonly { id: MergeMethod; label: string; hint: string }[] 
 ];
 
 /**
- * Merging: only here, behind a dialog that names the pull request and the
- * method. The request carries the number the user saw, and the server checks it.
+ * Merging: only here, behind a dialog that names the pull request, the method and the head
+ * commit. The dialog asks for its confirmation when it opens and when the method changes,
+ * bound to all three (GitHub work spec, section 7); the server checks each.
  */
 function MergeButton(props: { detail: PullRequestDetail; repo: string; onDone: () => void }) {
-  const app = useContext(AppContext);
-  const [method, setMethod] = createSignal<MergeMethod>("squash");
   const pull = () => props.detail.pull_request;
-  const merge = createRequest(async () => {
-    await app.work.mergePullRequest(pull().repo_id, pull().number, {
-      method: method(),
-      confirm: pull().number,
-    });
-    props.onDone();
-  });
-  const chosen = () => mergeMethods.find((one) => one.id === method())?.label ?? method();
   return (
     <Popover
       label={`Merge pull request #${pull().number}`}
@@ -116,49 +108,115 @@ function MergeButton(props: { detail: PullRequestDetail; repo: string; onDone: (
       triggerClass="btn px-3 text-sm"
     >
       {(close) => (
-        <div class="flex flex-col gap-3 p-3 text-sm" data-part="merge-dialog">
-          <p class="wrap-break-word">
-            Merge <span class="font-mono">#{pull().number}</span>{" "}
-            <span class="font-medium">{pull().title}</span> of {props.repo} into{" "}
-            <span class="font-mono">{pull().base ?? "its base"}</span>? The branch is kept.
-          </p>
-          <fieldset class="flex flex-col gap-1">
-            <legend class="mb-1 text-xs text-muted">How</legend>
-            <For each={mergeMethods}>
-              {(one) => (
-                <label class="choice flex min-h-11 items-center gap-2 px-3">
-                  <input
-                    type="radio"
-                    name="merge-method"
-                    value={one.id}
-                    checked={method() === one.id}
-                    onChange={() => setMethod(one.id)}
-                  />
-                  <span class="flex flex-col">
-                    <span>{one.label}</span>
-                    <span class="text-xs text-muted">{one.hint}</span>
-                  </span>
-                </label>
-              )}
-            </For>
-          </fieldset>
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              class="btn btn-primary px-3"
-              disabled={merge.busy()}
-              onClick={() => void merge.run().then(() => merge.error() === undefined && close())}
-            >
-              {merge.busy() ? "Merging…" : `${chosen()}: #${pull().number}`}
-            </button>
-            <button type="button" class="btn px-3" onClick={() => close()}>
-              Cancel
-            </button>
-          </div>
-          <Failure request={merge} />
-        </div>
+        <MergeDialog detail={props.detail} repo={props.repo} close={close} onDone={props.onDone} />
       )}
     </Popover>
+  );
+}
+
+function MergeDialog(props: {
+  detail: PullRequestDetail;
+  repo: string;
+  close: () => void;
+  onDone: () => void;
+}) {
+  const app = useContext(AppContext);
+  const [method, setMethod] = createSignal<MergeMethod>("squash");
+  const [token, setToken] = createSignal<string>();
+  const [refused, setRefused] = createSignal<string>();
+  const pull = () => props.detail.pull_request;
+  const head = () => props.detail.head_sha ?? undefined;
+  const ask = (chosen: MergeMethod) => {
+    setToken(undefined);
+    setRefused(undefined);
+    const head_sha = head();
+    if (head_sha === undefined) {
+      setRefused("This server does not say which commit would be merged.");
+      return;
+    }
+    const action = { action: "merge" as const, repo_id: pull().repo_id, number: pull().number };
+    app.work.confirm({ ...action, method: chosen, head_sha }).then(
+      (confirmation) => {
+        // A later choice asked again; only its answer counts.
+        if (method() === chosen) setToken(confirmation.token);
+      },
+      (error: unknown) => setRefused(errorMessage(error)),
+    );
+  };
+  onSettled(() => ask(method()));
+  const choose = (chosen: MergeMethod) => {
+    setMethod(chosen);
+    ask(chosen);
+  };
+  const merge = createRequest(async () => {
+    const confirmation = token();
+    if (confirmation === undefined) return;
+    await app.work.mergePullRequest(
+      pull().repo_id,
+      pull().number,
+      { method: method(), confirm: pull().number, head_sha: head() },
+      confirmation,
+    );
+    props.onDone();
+  });
+  const chosen = () => mergeMethods.find((one) => one.id === method())?.label ?? method();
+  return (
+    <div class="flex flex-col gap-3 p-3 text-sm" data-part="merge-dialog">
+      <p class="wrap-break-word">
+        Merge <span class="font-mono">#{pull().number}</span>{" "}
+        <span class="font-medium">{pull().title}</span> of {props.repo} into{" "}
+        <span class="font-mono">{pull().base ?? "its base"}</span>? The branch is kept.
+      </p>
+      <Show when={head()}>
+        {(sha) => (
+          <p class="text-xs text-muted">
+            Head commit <span class="font-mono">{sha().slice(0, 12)}</span>: if it changes before
+            you confirm, nothing is merged.
+          </p>
+        )}
+      </Show>
+      <fieldset class="flex flex-col gap-1">
+        <legend class="mb-1 text-xs text-muted">How</legend>
+        <For each={mergeMethods}>
+          {(one) => (
+            <label class="choice flex min-h-11 items-center gap-2 px-3">
+              <input
+                type="radio"
+                name="merge-method"
+                value={one.id}
+                checked={method() === one.id}
+                onChange={() => choose(one.id)}
+              />
+              <span class="flex flex-col">
+                <span>{one.label}</span>
+                <span class="text-xs text-muted">{one.hint}</span>
+              </span>
+            </label>
+          )}
+        </For>
+      </fieldset>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class="btn btn-primary px-3"
+          disabled={merge.busy() || token() === undefined}
+          onClick={() => void merge.run().then(() => merge.error() === undefined && props.close())}
+        >
+          {merge.busy() ? "Merging…" : `${chosen()}: #${pull().number}`}
+        </button>
+        <button type="button" class="btn px-3" onClick={() => props.close()}>
+          Cancel
+        </button>
+      </div>
+      <Show when={refused()}>
+        {(message) => (
+          <p role="alert" class="text-xs wrap-break-word text-tone-danger">
+            {message()}
+          </p>
+        )}
+      </Show>
+      <Failure request={merge} />
+    </div>
   );
 }
 

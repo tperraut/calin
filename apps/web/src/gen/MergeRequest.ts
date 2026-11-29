@@ -9,4 +9,10 @@ export type MergeRequest = { method: MergeMethod,
  * The number of the pull request the user confirmed. It must be the
  * one in the path: a merge is refused unless the confirmation names it.
  */
-confirm: number, };
+confirm: number, 
+/**
+ * The head commit the dialog showed. Required: a merge without it is
+ * refused (optional on the wire only so that an old body still parses
+ * into a clear refusal).
+ */
+head_sha?: string, };

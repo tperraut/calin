@@ -641,8 +641,21 @@ try {
   await dialog.getByRole("button", { name: "Cancel" }).click();
   const stillOpen = (await api("GET", `/repos/${linkRepo}/pull-requests/5`)).body.pull_request.state;
   check("cancelling the dialog merges nothing", stillOpen === "open", stillOpen);
-  const scripted = await api("POST", `/repos/${linkRepo}/pull-requests/5/merge`, { method: "squash", confirm: 5 });
+  // A script on this machine, even one that types the app's origin, gets no confirmation and merges nothing.
+  const headSha = (await api("GET", `/repos/${linkRepo}/pull-requests/5`)).body.head_sha;
+  const forged = { origin: base, "content-type": "application/json" };
+  const scripted = await fetch(`${base}/api/v1/repos/${linkRepo}/pull-requests/5/merge`, {
+    method: "POST",
+    headers: forged,
+    body: JSON.stringify({ method: "squash", confirm: 5, head_sha: headSha }),
+  });
   check("a merge asked by a script, not the web app, is refused", scripted.status === 403, String(scripted.status));
+  const askedByScript = await fetch(`${base}/api/v1/confirmations`, {
+    method: "POST",
+    headers: forged,
+    body: JSON.stringify({ action: "merge", repo_id: linkRepo, number: 5, method: "squash", head_sha: headSha }),
+  });
+  check("a script with a forged origin gets no confirmation", askedByScript.status === 403, String(askedByScript.status));
   await page.getByRole("button", { name: "Send failing CI to the agent" }).click();
   await page.waitForURL(/\/s\//, { timeout: 15000 });
   const ciSession = page.url().split("/s/")[1].split("/")[0];
@@ -734,6 +747,34 @@ try {
   await workPhone.shot("work-pulls");
   page = work.page;
   current = work;
+
+  // ---- Confirmed actions: a browser that is not paired cannot comment until it pairs with a code.
+  const stranger = await open(DESKTOP, "pairing", { paired: false });
+  current = stranger;
+  page = stranger.page;
+  await page.goto(`${base}/settings`);
+  await stranger.bodyHas("Not paired");
+  await stranger.shot("not-paired");
+  await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/issue/2`);
+  await page.getByLabel("Add a comment").fill("from a browser that is not paired");
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  await stranger.bodyHas("not paired", 10000);
+  const issueTwo = (await api("GET", `/repos/${linkRepo}/issues/2`)).body;
+  check("a browser that is not paired posts nothing", !JSON.stringify(issueTwo).includes("not paired"));
+  await work.page.goto(`${base}/settings`);
+  await work.page.getByRole("button", { name: "Pair another browser" }).click();
+  const code = await work.page.locator('[data-part="pairing-code"]').innerText({ timeout: 10000 });
+  await work.shot("pairing-code");
+  await page.goto(`${base}/settings`);
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair this browser" }).click();
+  await stranger.bodyHas("Paired:", 10000);
+  check("a browser pairs with a code from a paired one", true);
+  await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/issue/2`);
+  await page.getByLabel("Add a comment").fill("now paired");
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  await stranger.bodyHas("now paired", 10000);
+  check("once paired, it comments", true);
 
   // ---- Orchestration, with the mock following directives in the prompt.
   const demo = await api("POST", "/sessions", {

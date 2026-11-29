@@ -555,3 +555,50 @@ describe("SettingsPage: workflows and the queue", () => {
     expect(field.getAttribute("aria-describedby")?.split(" ")).toContain(alerts[0].id);
   });
 });
+
+describe("Settings → This browser", () => {
+  const pairing = (host: HTMLElement) => find(host, '[data-part="browser-pairing"]');
+
+  it("gives a paired browser a code for another one", async () => {
+    const newPairingCode = vi
+      .fn<Api["newPairingCode"]>()
+      .mockResolvedValue({ code: "ABCD2345", expires_at: Date.UTC(2026, 10, 29, 12) });
+    const { host } = await open({ newPairingCode });
+    expect(pairing(host).textContent).toContain("Paired");
+    await click(findByText(pairing(host), "button", "Pair another browser"));
+    await settle();
+    flush();
+    expect(find(pairing(host), '[data-part="pairing-code"]').textContent).toBe("ABCD2345");
+  });
+
+  it("pairs this browser with a code, and says why one was refused", async () => {
+    let paired = false;
+    const getBrowser = () => Promise.resolve({ public: false, paired, first: false });
+    const pairBrowser = vi.fn<Api["pairBrowser"]>((code) => {
+      if (code !== "ABCD2345")
+        return Promise.reject(new HttpError(403, "the pairing code is wrong or expired", true));
+      paired = true;
+      return Promise.resolve();
+    });
+    const { host } = await open({ getBrowser, pairBrowser });
+    expect(pairing(host).textContent).toContain("Not paired");
+    type(control(pairing(host), "Pairing code"), "WRONG");
+    await click(findByText(pairing(host), "button", "Pair this browser"));
+    await settle();
+    flush();
+    expect(pairing(host).textContent).toContain("the pairing code is wrong or expired");
+    type(control(pairing(host), "Pairing code"), "ABCD2345");
+    await click(findByText(pairing(host), "button", "Pair this browser"));
+    await settle();
+    flush();
+    expect(pairBrowser).toHaveBeenLastCalledWith("ABCD2345");
+    expect(pairing(host).textContent).toContain("Paired");
+  });
+
+  it("is not shown in public mode, where the browser session confirms", async () => {
+    const { host } = await open({
+      getBrowser: () => Promise.resolve({ public: true, paired: false, first: false }),
+    });
+    expect(host.querySelector('[data-part="browser-pairing"]')).toBeNull();
+  });
+});

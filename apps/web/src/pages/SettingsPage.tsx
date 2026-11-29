@@ -13,6 +13,7 @@ import {
 import type { JSX } from "@solidjs/web";
 import { HttpError } from "../api/http";
 import { AccessSettings, LoadFailure } from "../components/AccessSettings";
+import { BrowserPairing } from "../components/BrowserPairing";
 import { BudgetFields, capField } from "../components/BudgetEditor";
 import { FallbackSettings } from "../components/FallbackSettings";
 import { budgetFromFields } from "../lib/budget";
@@ -888,6 +889,7 @@ export default function SettingsPage() {
             Manage worktrees
           </a>
         </section>
+        <BrowserPairing />
         <KeyboardSettings />
         <InstallHint />
         <NotificationSettings />

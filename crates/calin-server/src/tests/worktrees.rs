@@ -35,7 +35,28 @@ async fn worktrees_are_listed_removed_and_recreated_through_the_api() {
         ],
         "discard_unsaved": true,
     });
-    let reply = post(&app, "/api/v1/worktrees/remove", body).await;
+    // Not without the web app's confirmation, nor with one for other worktrees.
+    post(&app, "/api/v1/worktrees/remove", body.clone())
+        .await
+        .assert_error(StatusCode::FORBIDDEN);
+    let page = Page::pair(&app).await;
+    let mut action = body.clone();
+    action["action"] = json!("remove_worktrees");
+    action["delete_attachments"] = json!(false);
+    let mut other = action.clone();
+    other["discard_unsaved"] = json!(false);
+    let token = page.token(other).await;
+    page.send_with(
+        Method::POST,
+        "/api/v1/worktrees/remove",
+        &token,
+        Some(body.clone()),
+    )
+    .await
+    .assert_error(StatusCode::FORBIDDEN);
+    let reply = page
+        .confirmed(Method::POST, "/api/v1/worktrees/remove", action, Some(body))
+        .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
     let result: RemoveWorktreesResult = reply.json();
     assert_eq!(result.removed.len(), 1);

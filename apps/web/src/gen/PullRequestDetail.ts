@@ -16,4 +16,9 @@ body: string, comments: Array<WorkComment>, reviews: Array<WorkReview>,
 /**
  * Logins and team names asked to review.
  */
-review_requests: Array<string>, checks: Array<CiCheck>, files: Array<ChangedPath>, additions: number, deletions: number, };
+review_requests: Array<string>, checks: Array<CiCheck>, files: Array<ChangedPath>, additions: number, deletions: number, 
+/**
+ * The head commit, which a merge is bound to (section 7). Absent from
+ * a server older than it.
+ */
+head_sha?: string, };

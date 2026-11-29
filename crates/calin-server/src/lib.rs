@@ -6,6 +6,7 @@ mod account;
 mod api;
 mod assets;
 mod auth;
+mod confirm;
 mod guard;
 mod headers;
 mod integrations;
@@ -37,6 +38,10 @@ const UPLOADS_AT_ONCE: usize = 4;
 
 pub use assets::Assets;
 pub use auth::{AUTH_FILE, SignIn, SignInError};
+pub use calin_auth::{BrowsersLoaded, PairedBrowsers};
+
+/// The file under the data directory that lists the paired browsers (local mode).
+pub const BROWSERS_FILE: &str = "browsers.json";
 pub use push::{PUSH_KEY_FILE, PUSH_SUBSCRIPTIONS_FILE, Push, PushError, PushSetup, vapid_subject};
 
 /// Where agents reach Calin's tools, under [`API_ROOT`]: the token of one
@@ -64,6 +69,8 @@ pub struct AppState {
     sign_in: Option<Arc<SignIn>>,
     /// Web Push, in public mode. `None` in local mode, where it does not exist.
     push: Option<Arc<Push>>,
+    /// Confirmation tokens and paired browsers (GitHub work spec, section 7).
+    confirming: confirm::Confirming,
     /// Who has which session open on an event socket.
     viewers: push::Viewers,
     /// Uploads read into memory at once; more wait their turn (workspace spec, section 1).
@@ -84,6 +91,7 @@ impl AppState {
             push: None,
             viewers: push::Viewers::default(),
             uploads: Arc::new(tokio::sync::Semaphore::new(UPLOADS_AT_ONCE)),
+            confirming: confirm::Confirming::in_memory(),
         }
     }
 
@@ -120,6 +128,13 @@ impl AppState {
         self
     }
 
+    /// The browsers paired in local mode, kept in a file (`BROWSERS_FILE`).
+    /// Without it they are kept in memory and a restart forgets them.
+    pub fn with_paired_browsers(mut self, browsers: Arc<PairedBrowsers>) -> Self {
+        self.confirming = confirm::Confirming::with_browsers(browsers);
+        self
+    }
+
     pub fn manager(&self) -> &SessionManager {
         &self.manager
     }
@@ -139,6 +154,9 @@ enum Access {
     /// The tool endpoint: its token is the credential, and it answers only
     /// to this machine.
     AgentToken,
+    /// Signed in, and a confirmation token of the web app's page: an action
+    /// an agent must not take by itself (GitHub work spec, section 7).
+    Confirmed,
 }
 
 /// The methods the API uses.
@@ -185,7 +203,7 @@ where
 /// walk the same list: a route added here is checked for sign-in, and a
 /// route cannot exist without being here.
 fn api_routes() -> Vec<ApiRoute> {
-    use Access::{AgentToken, Anyone, SignedIn};
+    use Access::{AgentToken, Anyone, Confirmed, SignedIn};
     use Verb::{Delete, Get, Post, Put};
     const SESSION: &str = "/sessions/{id}";
     const AUTOMATION: &str = "/automations/{id}";
@@ -245,6 +263,10 @@ fn api_routes() -> Vec<ApiRoute> {
             SignedIn,
             integrations::get_issue,
         ),
+        route(Post, "/confirmations", SignedIn, confirm::confirm),
+        route(Get, "/browser", SignedIn, confirm::browser_status),
+        route(Post, "/browser/pair", SignedIn, confirm::pair_browser),
+        route(Post, "/browser/codes", SignedIn, confirm::pairing_code),
         route(Get, "/usage", SignedIn, integrations::usage),
         route(Get, "/usage/limits", SignedIn, integrations::limits),
         route(Get, "/runners", SignedIn, integrations::runners),
@@ -294,26 +316,26 @@ fn api_routes() -> Vec<ApiRoute> {
             SignedIn,
             api::workflow_source,
         ),
-        route(Put, "/workflows/{id}", SignedIn, api::save_workflow),
+        route(Put, "/workflows/{id}", Confirmed, api::save_workflow),
         route(Post, "/attachments", SignedIn, api::upload_attachment),
         route(
             Delete,
             "/attachments/{id}",
-            SignedIn,
+            Confirmed,
             api::unstage_attachment,
         ),
         route(Get, "/worktrees", SignedIn, api::list_worktrees),
-        route(Post, "/worktrees/remove", SignedIn, api::remove_worktrees),
+        route(Post, "/worktrees/remove", Confirmed, api::remove_worktrees),
         route(Get, "/links", SignedIn, work::list_links),
         route(Get, "/work/issues", SignedIn, work::issues),
         route(Get, "/work/pull-requests", SignedIn, work::pull_requests),
         route(Get, "/work/runs", SignedIn, work::runs),
         route(Get, "/project", SignedIn, work::project),
-        route(Post, "/project/items", SignedIn, work::add_to_project),
+        route(Post, "/project/items", Confirmed, work::add_to_project),
         route(
             Post,
             "/project/items/{item_id}/status",
-            SignedIn,
+            Confirmed,
             work::move_project_item,
         ),
         route(
@@ -325,37 +347,37 @@ fn api_routes() -> Vec<ApiRoute> {
         route(
             Post,
             "/repos/{id}/issues/{number}/comments",
-            SignedIn,
+            Confirmed,
             work::comment_issue,
         ),
         route(
             Post,
             "/repos/{id}/issues/{number}/state",
-            SignedIn,
+            Confirmed,
             work::issue_state,
         ),
         route(
             Post,
             "/repos/{id}/pull-requests/{number}/comments",
-            SignedIn,
+            Confirmed,
             work::comment_pull_request,
         ),
         route(
             Post,
             "/repos/{id}/pull-requests/{number}/ready",
-            SignedIn,
+            Confirmed,
             work::mark_ready,
         ),
         route(
             Post,
             "/repos/{id}/pull-requests/{number}/reviewers",
-            SignedIn,
+            Confirmed,
             work::request_review,
         ),
         route(
             Post,
             "/repos/{id}/pull-requests/{number}/merge",
-            SignedIn,
+            Confirmed,
             work::merge,
         ),
         route(
@@ -373,7 +395,7 @@ fn api_routes() -> Vec<ApiRoute> {
         route(
             Post,
             "/repos/{id}/runs/{run_id}/rerun",
-            SignedIn,
+            Confirmed,
             work::rerun,
         ),
         route(
@@ -468,7 +490,12 @@ fn api_routes() -> Vec<ApiRoute> {
             api::restore_worktree,
         ),
         route(Get, SESSION_ATTACHMENT, SignedIn, api::get_attachment),
-        route(Delete, SESSION_ATTACHMENT, SignedIn, api::delete_attachment),
+        route(
+            Delete,
+            SESSION_ATTACHMENT,
+            Confirmed,
+            api::delete_attachment,
+        ),
         route(Get, "/sessions/{id}/terminals/ws", SignedIn, term::upgrade),
         route(Get, "/ws", SignedIn, ws::upgrade),
         route(Post, MCP_ROUTE, AgentToken, mcp::call),
@@ -478,15 +505,21 @@ fn api_routes() -> Vec<ApiRoute> {
 /// The whole application as a router, for `serve` and for tests that drive
 /// it without a socket.
 pub fn router(state: AppState) -> Router {
-    let (mut signed_in, mut open) = (Router::new(), Router::new());
+    use axum::middleware::from_fn;
+    let mut api = Router::new();
     for route in api_routes() {
-        match route.access {
-            Access::SignedIn => signed_in = signed_in.route(route.path, route.handler),
-            Access::Anyone | Access::AgentToken => open = open.route(route.path, route.handler),
-        }
+        // The layer added last runs first. `require_caller` is the second
+        // lock on these routes; `auth::authenticate` below is the first.
+        let handler = match route.access {
+            Access::SignedIn => route.handler.route_layer(from_fn(auth::require_caller)),
+            Access::Confirmed => route
+                .handler
+                .route_layer(from_fn(confirm::require_confirmation))
+                .route_layer(from_fn(auth::require_caller)),
+            Access::Anyone | Access::AgentToken => route.handler,
+        };
+        api = api.route(route.path, handler);
     }
-    // The second lock on these routes; `auth::authenticate` below is the first.
-    let api = open.merge(signed_in.route_layer(axum::middleware::from_fn(auth::require_caller)));
     Router::new()
         .nest(API_ROOT, api)
         // Outside `/api/v1` because a browser navigates to them. 404 in local mode.

@@ -244,6 +244,11 @@ pub struct PullRequestDetail {
     pub files: Vec<ChangedPath>,
     pub additions: u32,
     pub deletions: u32,
+    /// The head commit, which a merge is bound to (section 7). Absent from
+    /// a server older than it.
+    #[serde(default)]
+    #[ts(optional)]
+    pub head_sha: Option<String>,
 }
 
 /// How a pull request is merged. Only ever by the user's explicit click.
@@ -264,6 +269,12 @@ pub struct MergeRequest {
     /// The number of the pull request the user confirmed. It must be the
     /// one in the path: a merge is refused unless the confirmation names it.
     pub confirm: u32,
+    /// The head commit the dialog showed. Required: a merge without it is
+    /// refused (optional on the wire only so that an old body still parses
+    /// into a clear refusal).
+    #[serde(default)]
+    #[ts(optional)]
+    pub head_sha: Option<String>,
 }
 
 /// A comment to post. Markdown, 1 to 65 536 characters.

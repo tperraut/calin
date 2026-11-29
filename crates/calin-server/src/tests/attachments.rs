@@ -109,13 +109,20 @@ async fn uploads_are_judged_by_their_bytes_and_served_inert() {
     .await
     .assert_error(StatusCode::NOT_FOUND);
 
-    // Deleted one by one; the second time it is gone.
-    let deleted = delete(&app, &format!("{base}/{}", shot.id)).await;
-    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
-    get(&app, &format!("{base}/{}", shot.id))
-        .await
-        .assert_error(StatusCode::NOT_FOUND);
-    delete(&app, &format!("{base}/{}", shot.id))
+    // Deleted one by one, only with the web app's confirmation; the second
+    // time it is gone.
+    let one = format!("{base}/{}", shot.id);
+    delete(&app, &one).await.assert_error(StatusCode::FORBIDDEN);
+    let page = Page::pair(&app).await;
+    let action = json!({
+        "action": "delete_attachment", "session_id": id, "attachment_id": shot.id,
+    });
+    let deleted = page
+        .confirmed(Method::DELETE, &one, action.clone(), None)
+        .await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT, "{}", deleted.text());
+    get(&app, &one).await.assert_error(StatusCode::NOT_FOUND);
+    page.confirmed(Method::DELETE, &one, action, None)
         .await
         .assert_error(StatusCode::NOT_FOUND);
 }
@@ -130,11 +137,19 @@ async fn the_limits_and_staged_uploads() {
         .await
         .assert_error(StatusCode::PAYLOAD_TOO_LARGE);
 
-    // A staged upload can be forgotten, once.
+    // A staged upload can be forgotten, once, with the web app's confirmation.
     let note = staged(&app, "note.txt", b"hello").await;
     let path = format!("/api/v1/attachments/{}", note.id);
-    assert_eq!(delete(&app, &path).await.status, StatusCode::NO_CONTENT);
     delete(&app, &path)
+        .await
+        .assert_error(StatusCode::FORBIDDEN);
+    let page = Page::pair(&app).await;
+    let action = json!({ "action": "forget_attachment", "attachment_id": note.id });
+    let forgot = page
+        .confirmed(Method::DELETE, &path, action.clone(), None)
+        .await;
+    assert_eq!(forgot.status, StatusCode::NO_CONTENT, "{}", forgot.text());
+    page.confirmed(Method::DELETE, &path, action, None)
         .await
         .assert_error(StatusCode::NOT_FOUND);
 

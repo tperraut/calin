@@ -60,7 +60,11 @@ with the same `PATH` the Makefile exports.
 - **Nothing merges on its own.** No code path merges, force-pushes or deletes a user's branch.
   The one exception is a merge the user clicks on a pull request page and confirms in a dialog
   that names the pull request and the method; it never deletes the branch. No automation,
-  workflow, poller or agent tool may reach it.
+  workflow, poller or agent tool may reach it: it is a confirmed action.
+- **Confirmed actions need the web app's page.** A route that merges, posts as the user, closes,
+  re-runs, deletes or commits for the user is `Access::Confirmed` in the route list: it redeems a
+  single-use token bound to exactly what it does, which only a paired browser (local mode) or a
+  browser session (public mode) can get (`docs/specs/2026-11-29-github-work.md`, section 7).
 - **Every route is guarded.** In public mode every `/api` route and both WebSocket upgrades need
   a session or a device token. Routes are registered through the one list the guard test walks;
   never add a route beside it.

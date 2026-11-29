@@ -561,8 +561,27 @@ review, start a session on the pull request's own branch to **review** it (read 
 changes) or to **fix** it (shipping that session updates the same pull request), and **send
 failing CI to the agent**: the newest failed run's job names and the end of its log go to the
 linked session, or to a new fix session. Failed runs on the CI tab have **Re-run failed jobs**.
-**Merge…** opens a dialog that names the pull request and the method (squash, merge commit or
-rebase); only its button merges, and the branch is kept. Nothing else in Calin merges.
+**Merge…** opens a dialog that names the pull request, the method (squash, merge commit or
+rebase) and the head commit; only its button merges, only while the head is still that commit,
+and the branch is kept. Nothing else in Calin merges.
+
+### Actions only this browser can take
+
+An agent runs as you, on your machine, and could call Calin's API like the web app does. So
+merging, commenting, closing or reopening an issue, marking ready, asking for a review,
+re-running CI, moving project items, deleting worktrees and attachments, and saving workflow
+files each need a one-time confirmation that only the web app's own page gets, at your click.
+
+- **On your machine** (no sign-in), the first browser that opens Calin is **paired** with it.
+  Another browser shows "Not paired" in **Settings → This browser**: in a paired browser, the
+  same section has **Pair another browser**, which gives a code to type there.
+- **With sign-in**, your browser session is what counts; a device token cannot take these
+  actions.
+
+If a script or an agent opened Calin before you did on a fresh data directory, your browser says
+it is not paired: stop the server, delete `browsers.json` in the data directory, and start it
+again. This keeps everything that only speaks HTTP to Calin from acting for you; it cannot stop a
+program running as you that drives your browser or reads its cookies.
 
 Pull request and CI state stays current outside shipping: every few minutes Calin reads again
 the repos of pull requests linked to sessions that are not over, and the repos the Work page

@@ -1019,7 +1019,7 @@ fn beside(path: &Path, suffix: &str) -> PathBuf {
 
 /// Replaces the file at `path` with `bytes`, so that a reader, or a restart
 /// after a crash at any point, sees the old content or the new, never a mix.
-fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let temporary = write_temporary(path, bytes)?;
     if let Err(error) = std::fs::rename(&temporary, path) {
         let _ = std::fs::remove_file(&temporary);

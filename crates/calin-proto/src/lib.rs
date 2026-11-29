@@ -14,6 +14,7 @@
 mod api;
 mod attachment;
 mod auth;
+mod confirm;
 mod delivery;
 mod event;
 mod graph;
@@ -33,6 +34,7 @@ mod ws;
 pub use api::*;
 pub use attachment::*;
 pub use auth::*;
+pub use confirm::*;
 pub use delivery::*;
 pub use event::*;
 pub use graph::*;

@@ -26,6 +26,10 @@
 //! | GET | `/repo-sets` | | `Vec<RepoSet>`, in the home repo's order |
 //! | GET | `/repos/{id}/issues?state=&q=` | | `Vec<Issue>`, newest first, at most 50 |
 //! | GET | `/repos/{id}/issues/{number}` | | [`IssueDetail`] |
+//! | POST | `/confirmations` | [`ConfirmAction`] | `201` [`Confirmation`]; only for the web app's page |
+//! | GET | `/browser` | | [`BrowserStatus`] |
+//! | POST | `/browser/pair` | [`PairBrowserRequest`] | `201` [`BrowserKey`] and the browser cookie; `204` when already paired |
+//! | POST | `/browser/codes` | | `201` [`PairingCode`] |
 //! | GET | `/usage?from=&to=&by=` | | [`Usage`] |
 //! | GET | `/usage/limits` | | `Vec<RunnerLimits>` |
 //! | GET | `/runners` | | `Vec<RunnerInfo>`, the default first |
@@ -226,6 +230,15 @@
 //!   straight from loopback with no forwarding header, in both modes. The
 //!   session and token routes act on the caller's own identity only; an id
 //!   that belongs to someone else is a 404. In local mode they are a 409.
+//! - **Confirmed actions** follow section 7 of
+//!   `docs/specs/2026-11-29-github-work.md`: the routes it lists need a
+//!   single-use token in the `x-calin-confirm` header ([`CONFIRM_HEADER`]),
+//!   bound to the action, from `POST /confirmations`; without one, or with
+//!   one bound to something else, they are a 403. That route answers only a
+//!   browser session (public mode) or a paired browser (local mode), and only
+//!   with an `Origin`. `POST /browser/pair` and `/browser/codes` are a 409 in
+//!   public mode; a wrong or missing code, or a browser that is not paired
+//!   asking for a code, is a 403.
 //! - **Push** follows section 6 of the remote access spec, which is part of
 //!   this contract. The routes exist in public mode only (409 in local mode).
 //!   Subscribing with an endpoint that is already registered for the caller

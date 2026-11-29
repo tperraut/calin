@@ -118,9 +118,34 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
       console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  ${detail}` : ""}`);
     };
 
-    /** A fresh page at a viewport. Console errors and uncaught exceptions are collected. */
-    async function open(viewport, label) {
+    // Local mode: only a paired browser confirms merges, comments and deletions (GitHub work
+    // spec, section 7). Each context is its own browser: the first pairs, the others with a code.
+    let paired;
+    async function pair(context) {
+      // Public mode answers 401 before sign-in, and has nothing to pair after it.
+      const answer = await fetch(`${base}/api/v1/browser`);
+      if (!answer.ok || (await answer.json()).public) return;
+      let data = {};
+      if (paired !== undefined) {
+        const headers = { origin: base, "x-calin-browser-key": paired.key };
+        const code = await paired.context.request.post(`${base}/api/v1/browser/codes`, { headers });
+        data = { code: (await code.json()).code };
+      }
+      const made = await context.request.post(`${base}/api/v1/browser/pair`, { headers: { origin: base }, data });
+      if (made.status() !== 201) throw new Error(`could not pair a browser: ${made.status()}`);
+      // The cookie is in the context's jar; the key goes where the page keeps it.
+      const { key } = await made.json();
+      await context.addInitScript((value) => localStorage.setItem("calin.browserKey.v1", JSON.stringify(value)), key);
+      paired ??= { context, key };
+    }
+
+    /**
+     * A fresh page at a viewport, paired unless `paired` is false. Console errors and uncaught
+     * exceptions are collected.
+     */
+    async function open(viewport, label, { paired = true } = {}) {
       const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+      if (paired) await pair(context);
       const page = await context.newPage();
       const errors = [];
       page.on("console", (message) => {

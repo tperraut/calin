@@ -4,20 +4,20 @@
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::header::ORIGIN;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use calin_core::LinkFilter;
 use calin_core::PullRequestStates;
 use calin_proto::{
-    CommentRequest, ImpactReport, ImpactRequest, IssueState, IssueStateRequest, MergeRequest,
-    ProjectMoveRequest, ProjectView, PullRequestDetail, PullRequestSessionRequest, ReviewerRequest,
-    SendCiRequest, SentCi, SessionDetail, WorkComment, WorkIssues, WorkKind, WorkLink,
-    WorkPullRequests, WorkRef, WorkRuns,
+    CommentRequest, ConfirmAction, ImpactReport, ImpactRequest, IssueState, IssueStateRequest,
+    MergeRequest, ProjectMoveRequest, ProjectView, PullRequestDetail, PullRequestSessionRequest,
+    ReviewerRequest, SendCiRequest, SentCi, SessionDetail, WorkComment, WorkIssues, WorkKind,
+    WorkLink, WorkPullRequests, WorkRef, WorkRuns,
 };
 use serde::Deserialize;
 
 use crate::AppState;
 use crate::api::{ApiFailure, ApiJson, ApiQuery, ApiResult};
+use crate::confirm::Confirmed;
 
 #[derive(Deserialize)]
 pub(crate) struct LinksQuery {
@@ -157,41 +157,74 @@ fn bad_state(given: &str, allowed: &str) -> ApiFailure {
     )
 }
 
-/// `POST /repos/{id}/issues/{number}/comments`.
+/// `POST /repos/{id}/issues/{number}/comments`: confirmed.
 pub(crate) async fn comment_issue(
     State(state): State<AppState>,
     Path((repo_id, number)): Path<(String, String)>,
+    confirmed: Confirmed,
     ApiJson(request): ApiJson<CommentRequest>,
 ) -> ApiResult<(StatusCode, Json<WorkComment>)> {
-    let number = item_number(&number)?;
-    let comment = state
-        .manager
-        .comment(&repo_id, WorkKind::Issue, number, &request.body)
-        .await?;
-    Ok((StatusCode::CREATED, Json(comment)))
+    comment(state, repo_id, WorkKind::Issue, &number, confirmed, request).await
 }
 
-/// `POST /repos/{id}/pull-requests/{number}/comments`.
+/// `POST /repos/{id}/pull-requests/{number}/comments`: confirmed.
 pub(crate) async fn comment_pull_request(
     State(state): State<AppState>,
     Path((repo_id, number)): Path<(String, String)>,
+    confirmed: Confirmed,
     ApiJson(request): ApiJson<CommentRequest>,
 ) -> ApiResult<(StatusCode, Json<WorkComment>)> {
-    let number = item_number(&number)?;
+    comment(
+        state,
+        repo_id,
+        WorkKind::PullRequest,
+        &number,
+        confirmed,
+        request,
+    )
+    .await
+}
+
+async fn comment(
+    state: AppState,
+    repo_id: String,
+    kind: WorkKind,
+    number: &str,
+    confirmed: Confirmed,
+    request: CommentRequest,
+) -> ApiResult<(StatusCode, Json<WorkComment>)> {
+    let number = item_number(number)?;
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::Comment {
+            repo_id: repo_id.clone(),
+            kind,
+            number,
+        },
+    )?;
     let comment = state
         .manager
-        .comment(&repo_id, WorkKind::PullRequest, number, &request.body)
+        .comment(&repo_id, kind, number, &request.body)
         .await?;
     Ok((StatusCode::CREATED, Json(comment)))
 }
 
-/// `POST /repos/{id}/issues/{number}/state`.
+/// `POST /repos/{id}/issues/{number}/state`: confirmed.
 pub(crate) async fn issue_state(
     State(state): State<AppState>,
     Path((repo_id, number)): Path<(String, String)>,
+    confirmed: Confirmed,
     ApiJson(request): ApiJson<IssueStateRequest>,
 ) -> ApiResult<StatusCode> {
     let number = item_number(&number)?;
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::IssueState {
+            repo_id: repo_id.clone(),
+            number,
+            state: request.state,
+        },
+    )?;
     state
         .manager
         .set_issue_state(&repo_id, number, request.state)
@@ -199,23 +232,40 @@ pub(crate) async fn issue_state(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /repos/{id}/pull-requests/{number}/ready`.
+/// `POST /repos/{id}/pull-requests/{number}/ready`: confirmed.
 pub(crate) async fn mark_ready(
     State(state): State<AppState>,
     Path((repo_id, number)): Path<(String, String)>,
+    confirmed: Confirmed,
 ) -> ApiResult<StatusCode> {
     let number = item_number(&number)?;
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::MarkReady {
+            repo_id: repo_id.clone(),
+            number,
+        },
+    )?;
     state.manager.mark_ready(&repo_id, number).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /repos/{id}/pull-requests/{number}/reviewers`.
+/// `POST /repos/{id}/pull-requests/{number}/reviewers`: confirmed.
 pub(crate) async fn request_review(
     State(state): State<AppState>,
     Path((repo_id, number)): Path<(String, String)>,
+    confirmed: Confirmed,
     ApiJson(request): ApiJson<ReviewerRequest>,
 ) -> ApiResult<StatusCode> {
     let number = item_number(&number)?;
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::RequestReview {
+            repo_id: repo_id.clone(),
+            number,
+            reviewer: request.reviewer.clone(),
+        },
+    )?;
     state
         .manager
         .request_review(&repo_id, number, &request.reviewer)
@@ -223,32 +273,40 @@ pub(crate) async fn request_review(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /repos/{id}/pull-requests/{number}/merge`: only from the user's
-/// click, with a confirmation that names the pull request. A browser always
-/// sends `Origin` on such a request, and the guard has checked it is the
-/// app's own; a request without one (a script, an agent's shell on this
-/// machine) is refused. It raises the bar; it does not prove a human.
+/// `POST /repos/{id}/pull-requests/{number}/merge`: only from the web app's
+/// confirmation dialog, whose token is bound to the pull request, the method
+/// and the head commit it showed (section 7).
 pub(crate) async fn merge(
     State(state): State<AppState>,
     Path((repo_id, number)): Path<(String, String)>,
-    headers: HeaderMap,
+    confirmed: Confirmed,
     ApiJson(request): ApiJson<MergeRequest>,
 ) -> ApiResult<StatusCode> {
-    if !headers.contains_key(ORIGIN) {
-        return Err(ApiFailure::new(
-            StatusCode::FORBIDDEN,
-            "a merge is only taken from the web app's confirmation dialog",
-        ));
-    }
     let number = item_number(&number)?;
+    let head_sha = request.head_sha.clone().ok_or_else(|| {
+        ApiFailure::new(
+            StatusCode::BAD_REQUEST,
+            "a merge names the head commit the dialog showed",
+        )
+    })?;
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::Merge {
+            repo_id: repo_id.clone(),
+            number,
+            method: request.method,
+            head_sha,
+        },
+    )?;
     state.manager.merge(&repo_id, number, request).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /repos/{id}/runs/{run_id}/rerun`: the failed jobs again.
+/// `POST /repos/{id}/runs/{run_id}/rerun`: the failed jobs again; confirmed.
 pub(crate) async fn rerun(
     State(state): State<AppState>,
     Path((repo_id, run_id)): Path<(String, String)>,
+    confirmed: Confirmed,
 ) -> ApiResult<StatusCode> {
     let run_id = run_id
         .parse::<u64>()
@@ -260,6 +318,13 @@ pub(crate) async fn rerun(
                 format!("the run id must be a positive whole number, not {run_id:?}"),
             )
         })?;
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::Rerun {
+            repo_id: repo_id.clone(),
+            run_id,
+        },
+    )?;
     state.manager.rerun_failed(&repo_id, run_id).await?;
     Ok(StatusCode::ACCEPTED)
 }
@@ -297,21 +362,38 @@ pub(crate) async fn project(State(state): State<AppState>) -> ApiResult<Json<Pro
     Ok(Json(state.manager.project_view().await?))
 }
 
-/// `POST /project/items`: add an issue or a pull request of the catalog.
+/// `POST /project/items`: add an issue or a pull request of the catalog; confirmed.
 pub(crate) async fn add_to_project(
     State(state): State<AppState>,
+    confirmed: Confirmed,
     ApiJson(item): ApiJson<WorkRef>,
 ) -> ApiResult<StatusCode> {
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::ProjectAdd {
+            repo_id: item.repo_id.clone(),
+            kind: item.kind,
+            number: item.number,
+        },
+    )?;
     state.manager.add_to_project(item).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /project/items/{item_id}/status`.
+/// `POST /project/items/{item_id}/status`: confirmed.
 pub(crate) async fn move_project_item(
     State(state): State<AppState>,
     Path(item_id): Path<String>,
+    confirmed: Confirmed,
     ApiJson(request): ApiJson<ProjectMoveRequest>,
 ) -> ApiResult<StatusCode> {
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::ProjectMove {
+            item_id: item_id.clone(),
+            status_id: request.status_id.clone(),
+        },
+    )?;
     state
         .manager
         .move_project_item(&item_id, &request.status_id)

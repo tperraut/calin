@@ -12,6 +12,7 @@ import type { AuthSessionInfo } from "../gen/AuthSessionInfo";
 import type { Automation } from "../gen/Automation";
 import type { AutomationRequest } from "../gen/AutomationRequest";
 import type { AutomationRun } from "../gen/AutomationRun";
+import type { BrowserStatus } from "../gen/BrowserStatus";
 import type { CreatedDeviceToken } from "../gen/CreatedDeviceToken";
 import type { CreateSessionRequest } from "../gen/CreateSessionRequest";
 import type { CronPreview } from "../gen/CronPreview";
@@ -20,6 +21,7 @@ import type { Health } from "../gen/Health";
 import type { Issue } from "../gen/Issue";
 import type { IssueDetail } from "../gen/IssueDetail";
 import type { Me } from "../gen/Me";
+import type { PairingCode } from "../gen/PairingCode";
 import type { PushPreferences } from "../gen/PushPreferences";
 import type { PushSubscriptionInfo } from "../gen/PushSubscriptionInfo";
 import type { PushSubscriptionRequest } from "../gen/PushSubscriptionRequest";
@@ -132,6 +134,7 @@ export type WorkCalls = Pick<
   | "markReady"
   | "requestReview"
   | "mergePullRequest"
+  | "confirm"
   | "rerunFailed"
   | "sendFailingCi"
   | "startFromPullRequest"
@@ -161,6 +164,12 @@ export type AppState = {
   listAuthSessions(): Promise<AuthSessionInfo[]>;
   /** Ends another session; one that is already gone counts as ended. */
   revokeAuthSession(id: string): Promise<void>;
+  /** Whether this browser may confirm actions (GitHub work spec, section 7). */
+  browserStatus(): Promise<BrowserStatus>;
+  /** Pairs this browser with a code from a paired one; rejects with the server's reason. */
+  pairBrowser(code: string): Promise<void>;
+  /** A code for another browser; only a paired browser gets one. */
+  newPairingCode(): Promise<PairingCode>;
   listDeviceTokens(): Promise<DeviceTokenInfo[]>;
   /** The answer holds the secret: keep it on screen only until the user is done with it. */
   createDeviceToken(name: string): Promise<CreatedDeviceToken>;
@@ -327,6 +336,19 @@ async function reportRenewal(device: Device, api: Api): Promise<void> {
   }
 }
 
+/**
+ * Local mode: the first browser to open Calin pairs, and only a paired browser confirms an
+ * action (GitHub work spec, section 7). Others pair with a code, in Settings.
+ */
+async function pairIfFirst(api: Api): Promise<void> {
+  try {
+    const browser = await api.getBrowser();
+    if (browser.first) await api.pairBrowser();
+  } catch {
+    // Settings says whether this browser is paired, and pairs it with a code.
+  }
+}
+
 const assignLocation = (url: string): void => window.location.assign(url);
 
 /** The routes components call as they are, with no state of the app's own. */
@@ -344,6 +366,9 @@ function serverCalls(api: Api) {
     } satisfies Uploads,
     // api.rs: an unknown id is a 404, which here means it ended some other way already.
     revokeAuthSession: (id: string) => tolerating(api.revokeAuthSession(id), 404),
+    browserStatus: () => api.getBrowser(),
+    pairBrowser: (code: string) => api.pairBrowser(code),
+    newPairingCode: () => api.newPairingCode(),
     listDeviceTokens: () => api.listDeviceTokens(),
     createDeviceToken: (name: string) => api.createDeviceToken({ name }),
     revokeDeviceToken: (id: string) => api.revokeDeviceToken(id),
@@ -696,6 +721,7 @@ class AppCore {
     this.changeAuth(next);
     this.disconnect ??= this.connect();
     if (next.status === "signed_in") this.reportRenewedSubscription();
+    if (next.status === "local") void pairIfFirst(this.api);
   }
 
   /** Push exists in public mode only. */

@@ -12,7 +12,10 @@ use calin_agents::{RegistryConfig, RunnerRegistry};
 use calin_auth::{AuthMode, ConfigError, LoopbackHttp, SystemClock};
 use calin_core::{Home, ManagerConfig, SessionManager, Store, resolve_home};
 use calin_push::EndpointPolicy;
-use calin_server::{AUTH_FILE, AppState, Assets, Push, PushSetup, Server, SignIn, vapid_subject};
+use calin_server::{
+    AUTH_FILE, AppState, Assets, BROWSERS_FILE, BrowsersLoaded, PairedBrowsers, Push, PushSetup,
+    Server, SignIn, vapid_subject,
+};
 use clap::{Args, Parser, Subcommand};
 
 mod home_cmd;
@@ -142,7 +145,8 @@ impl Setup {
         let manager = SessionManager::start_with(store.clone(), registry, manager_config())
             .await
             .context("cannot recover the sessions of the previous run")?;
-        let server = Server::bind(addr, app_state(&manager, public.as_ref()))
+        let browsers = paired_browsers(&home).await?;
+        let server = Server::bind(addr, app_state(&manager, public.as_ref(), browsers))
             .await
             .with_context(|| format!("cannot listen on {addr}"))?;
         let addr = server.local_addr()?;
@@ -215,8 +219,31 @@ impl Public {
     }
 }
 
-fn app_state(manager: &SessionManager, public: Option<&Public>) -> AppState {
-    let state = AppState::new(manager.clone());
+/// The browsers paired with this server (local mode), from `<home>/browsers.json`.
+async fn paired_browsers(home: &Home) -> Result<Arc<PairedBrowsers>> {
+    let path = home.root().join(BROWSERS_FILE);
+    let (browsers, loaded) =
+        tokio::task::spawn_blocking(move || PairedBrowsers::open(path, Arc::new(SystemClock)))
+            .await
+            .context("cannot read the paired browsers")?;
+    match loaded {
+        BrowsersLoaded::Corrupt => tracing::warn!(
+            "{BROWSERS_FILE} could not be read: the next browser to open Calin pairs"
+        ),
+        BrowsersLoaded::Absent => {
+            tracing::info!("no browser is paired yet: the first to open Calin pairs");
+        }
+        BrowsersLoaded::Read { browsers } => tracing::info!(browsers, "paired browsers read"),
+    }
+    Ok(Arc::new(browsers))
+}
+
+fn app_state(
+    manager: &SessionManager,
+    public: Option<&Public>,
+    browsers: Arc<PairedBrowsers>,
+) -> AppState {
+    let state = AppState::new(manager.clone()).with_paired_browsers(browsers);
     match public {
         Some(public) => state
             .with_sign_in(public.sign_in.clone())

@@ -328,6 +328,11 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     startImpactReport: missing("startImpactReport"),
     getImpactReport: missing("getImpactReport"),
     addToProject: missing("addToProject"),
+    // A paired browser: every confirmation is given.
+    confirm: () => Promise.resolve({ token: "confirmation", expires_at: 0 }),
+    getBrowser: () => Promise.resolve({ public: false, paired: true, first: false }),
+    pairBrowser: missing("pairBrowser"),
+    newPairingCode: missing("newPairingCode"),
     listLinks: missing("listLinks"),
     linkWork: missing("linkWork"),
     unlinkWork: missing("unlinkWork"),

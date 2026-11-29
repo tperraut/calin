@@ -17,7 +17,7 @@ use calin_proto::{
     RepoSet, ResolvePermissionRequest, SendMessageRequest, Session, SessionDetail, SessionRepo,
     Settings, ShipRequest, Timeline, TreeEntry, WorkflowInfo, WorkflowRun, WriteFileRequest,
 };
-use calin_proto::{RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo};
+use calin_proto::{ConfirmAction, RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo};
 use calin_proto::{
     SaveWorkflowRequest, SavedWorkflow, WorkflowCheck, WorkflowCheckRequest, WorkflowSource,
 };
@@ -28,6 +28,7 @@ use calin_core::MAX_ATTACHMENT_BYTES;
 
 use crate::AppState;
 use crate::auth::Caller;
+use crate::confirm::Confirmed;
 
 /// An error response: a status and an [`ApiError`] body.
 #[derive(Debug)]
@@ -220,8 +221,16 @@ pub(crate) async fn workflow_source(
 pub(crate) async fn save_workflow(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    confirmed: Confirmed,
     ApiJson(request): ApiJson<SaveWorkflowRequest>,
 ) -> ApiResult<Json<SavedWorkflow>> {
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::SaveWorkflow {
+            workflow_id: id.clone(),
+            commit: request.commit,
+        },
+    )?;
     Ok(Json(state.manager.save_workflow(&id, request).await?))
 }
 
@@ -512,7 +521,14 @@ pub(crate) async fn upload_attachment(
 pub(crate) async fn unstage_attachment(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    confirmed: Confirmed,
 ) -> ApiResult<StatusCode> {
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::ForgetAttachment {
+            attachment_id: id.clone(),
+        },
+    )?;
     state.manager.unstage_attachment(&id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -574,7 +590,15 @@ fn content_disposition(inline: bool, name: &str) -> HeaderValue {
 pub(crate) async fn delete_attachment(
     State(state): State<AppState>,
     Path((session_id, attachment_id)): Path<(String, String)>,
+    confirmed: Confirmed,
 ) -> ApiResult<StatusCode> {
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::DeleteAttachment {
+            session_id: session_id.clone(),
+            attachment_id: attachment_id.clone(),
+        },
+    )?;
     state
         .manager
         .delete_attachment(&session_id, &attachment_id)
@@ -590,8 +614,17 @@ pub(crate) async fn list_worktrees(
 
 pub(crate) async fn remove_worktrees(
     State(state): State<AppState>,
+    confirmed: Confirmed,
     ApiJson(request): ApiJson<RemoveWorktreesRequest>,
 ) -> ApiResult<Json<RemoveWorktreesResult>> {
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::RemoveWorktrees {
+            worktrees: request.worktrees.clone(),
+            discard_unsaved: request.discard_unsaved,
+            delete_attachments: request.delete_attachments,
+        },
+    )?;
     Ok(Json(state.manager.remove_worktrees(request).await?))
 }
 

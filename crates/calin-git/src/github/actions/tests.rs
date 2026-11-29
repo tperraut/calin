@@ -56,7 +56,8 @@ fn each_action_is_the_one_gh_command_with_nothing_more() {
 }
 
 #[test]
-fn a_merge_keeps_the_branch_and_never_forces() {
+fn a_merge_keeps_the_branch_never_forces_and_names_its_head() {
+    const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
     let (fake, repo) = fake();
     for (method, flag) in [
         (MergeMethod::Merge, "--merge"),
@@ -64,9 +65,10 @@ fn a_merge_keeps_the_branch_and_never_forces() {
         (MergeMethod::Rebase, "--rebase"),
     ] {
         std::fs::remove_file(fake.bin.with_file_name("args-pr-merge")).ok();
-        fake.github().merge(&repo, 7, method).unwrap();
+        fake.github().merge(&repo, 7, method, SHA).unwrap();
         let args = fake.args("pr-merge");
-        assert_eq!(args, ["pr", "merge", "7", flag]);
+        let head = format!("--match-head-commit={SHA}");
+        assert_eq!(args, ["pr", "merge", "7", flag, head.as_str()]);
         for never in ["--delete-branch", "-d", "--admin", "--auto"] {
             assert!(!args.iter().any(|arg| arg == never), "{args:?}");
         }
@@ -78,7 +80,7 @@ fn a_merge_keeps_the_branch_and_never_forces() {
     );
     let err = fake
         .github()
-        .merge(&repo, 7, MergeMethod::Squash)
+        .merge(&repo, 7, MergeMethod::Squash, SHA)
         .unwrap_err();
     assert!(err.to_string().contains("not mergeable"), "{err}");
 }

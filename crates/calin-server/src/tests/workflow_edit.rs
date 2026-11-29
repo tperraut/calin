@@ -6,6 +6,38 @@ use super::*;
 
 const VALID: &str = "version: 1\nname: Try\nnodes:\n  - { id: start, type: start }\n  - { id: work, type: agent, prompt: \"{{task}}\" }\n  - { id: ok, type: end }\nedges:\n  - { from: start, to: work }\n  - { from: work.done, to: ok }\n";
 
+/// `PUT /workflows/{id}` as the web app sends it: confirmed for that
+/// workflow and that choice of committing.
+async fn save(page: &Page, id: &str, commit: bool, yaml: &str) -> Reply {
+    let action = json!({ "action": "save_workflow", "workflow_id": id, "commit": commit });
+    let body = json!({ "yaml": yaml, "commit": commit });
+    page.confirmed(
+        Method::PUT,
+        &format!("/api/v1/workflows/{id}"),
+        action,
+        Some(body),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_workflow_is_saved_only_with_the_web_apps_confirmation_for_it() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let body = json!({ "yaml": VALID, "commit": true });
+    send_json(&app, Method::PUT, "/api/v1/workflows/try", body.clone())
+        .await
+        .assert_error(StatusCode::FORBIDDEN);
+    // A confirmation to save without committing does not commit.
+    let page = Page::pair(&app).await;
+    let token = page
+        .token(json!({ "action": "save_workflow", "workflow_id": "try", "commit": false }))
+        .await;
+    page.send_with(Method::PUT, "/api/v1/workflows/try", &token, Some(body))
+        .await
+        .assert_error(StatusCode::FORBIDDEN);
+}
+
 #[tokio::test]
 async fn a_workflow_is_checked_saved_into_the_home_repo_and_committed_alone() {
     let dir = TempDir::new().unwrap();
@@ -22,15 +54,10 @@ async fn a_workflow_is_checked_saved_into_the_home_repo_and_committed_alone() {
     assert!(rendered.problems.is_empty());
 
     // No home repo: nowhere to save.
-    let save = |commit: bool, yaml: &str| json!({ "yaml": yaml, "commit": commit });
-    send_json(
-        &app,
-        Method::PUT,
-        "/api/v1/workflows/try",
-        save(false, VALID),
-    )
-    .await
-    .assert_error(StatusCode::CONFLICT);
+    let page = Page::pair(&app).await;
+    save(&page, "try", false, VALID)
+        .await
+        .assert_error(StatusCode::CONFLICT);
 
     let home = git_repo(dir.path(), "home");
     std::fs::write(home.join("other.txt"), "staged\n").unwrap();
@@ -44,33 +71,17 @@ async fn a_workflow_is_checked_saved_into_the_home_repo_and_committed_alone() {
     .await;
     assert_eq!(settings.status, StatusCode::OK, "{}", settings.text());
 
-    send_json(
-        &app,
-        Method::PUT,
-        "/api/v1/workflows/quick",
-        save(false, VALID),
-    )
-    .await
-    .assert_error(StatusCode::BAD_REQUEST);
-    send_json(
-        &app,
-        Method::PUT,
-        "/api/v1/workflows/try",
-        save(false, "version: 1\n"),
-    )
-    .await
-    .assert_error(StatusCode::BAD_REQUEST);
+    save(&page, "quick", false, VALID)
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    save(&page, "try", false, "version: 1\n")
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
     get(&app, "/api/v1/workflows/try/source")
         .await
         .assert_error(StatusCode::NOT_FOUND);
 
-    let reply = send_json(
-        &app,
-        Method::PUT,
-        "/api/v1/workflows/try",
-        save(true, VALID),
-    )
-    .await;
+    let reply = save(&page, "try", true, VALID).await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
     let saved: SavedWorkflow = reply.json();
     assert!(saved.created && saved.commit.is_some());
@@ -92,14 +103,7 @@ async fn a_workflow_is_checked_saved_into_the_home_repo_and_committed_alone() {
 
     // Saved again without a commit: written, not committed.
     let changed = VALID.replace("name: Try", "name: Tried");
-    let again: SavedWorkflow = send_json(
-        &app,
-        Method::PUT,
-        "/api/v1/workflows/try",
-        save(false, &changed),
-    )
-    .await
-    .json();
+    let again: SavedWorkflow = save(&page, "try", false, &changed).await.json();
     assert!(!again.created && again.commit.is_none());
     assert_eq!(
         git(&home, &["status", "--porcelain", "--", ".calin"]),
@@ -116,13 +120,8 @@ async fn a_workflow_is_checked_saved_into_the_home_repo_and_committed_alone() {
             .status
             .is_client_error()
     );
-    send_json(
-        &app,
-        Method::PUT,
-        "/api/v1/workflows/linked",
-        save(false, VALID),
-    )
-    .await
-    .assert_error(StatusCode::BAD_REQUEST);
+    save(&page, "linked", false, VALID)
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
     assert_eq!(std::fs::read_to_string(&outside).unwrap(), "secret\n");
 }

@@ -355,6 +355,12 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
 - [x] Impact reports: a session with a built-in prompt and the repo read only, linked to the
       pull request as `impact`; its last text is the report, shown on the pull request's page
       and posted as a comment on a click; the mock writes a sample in dry run
+- [x] Confirmed actions: merge, comment, close or reopen, mark ready, ask for a review, re-run,
+      project moves, worktree and attachment deletion and workflow saving need a single-use
+      token that only the web app's page gets (a paired browser in local mode, a browser
+      session in public mode, never a device token or the agents' tool endpoint); a merge is
+      bound to its head commit (`--match-head-commit`). Settings → This browser pairs another
+      browser with a code. `make e2e` covers a script refused and a second browser pairing.
 
 ## Where the design spec and the code differ
 

@@ -210,6 +210,99 @@ async fn delete(app: &Router, path: &str) -> Reply {
     .await
 }
 
+/// The web app's page in local mode: a paired browser, which asks for a
+/// confirmation before each confirmed action (GitHub work spec, section 7).
+struct Page {
+    app: Router,
+    /// The `HttpOnly` half of its secret.
+    cookie: String,
+    /// The half the page keeps in its own storage.
+    key: String,
+}
+
+impl Page {
+    /// Pairs as the first browser of `app`.
+    async fn pair(app: &Router) -> Self {
+        let request = json_post("/api/v1/browser/pair")
+            .header(ORIGIN, format!("http://{LOCAL}"))
+            .body(Body::from("{}"))
+            .unwrap();
+        let reply = call(app, request).await;
+        Self::from_pairing(app, &reply)
+    }
+
+    /// The page a pairing answer made.
+    fn from_pairing(app: &Router, reply: &Reply) -> Self {
+        assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text());
+        let set = reply.headers[axum::http::header::SET_COOKIE]
+            .to_str()
+            .unwrap();
+        let cookie = set.split(';').next().unwrap().to_owned();
+        let key = reply.json::<calin_proto::BrowserKey>().key;
+        Self {
+            app: app.clone(),
+            cookie,
+            key,
+        }
+    }
+
+    /// A request as the page sends it: its cookie and its origin.
+    fn request(&self, method: Method, path: &str) -> axum::http::request::Builder {
+        request(method, path)
+            .header(ORIGIN, format!("http://{LOCAL}"))
+            .header(axum::http::header::COOKIE, &self.cookie)
+            .header(calin_proto::BROWSER_KEY_HEADER, &self.key)
+    }
+
+    /// `POST /confirmations` for `action`.
+    async fn ask(&self, action: serde_json::Value) -> Reply {
+        let request = self
+            .request(Method::POST, "/api/v1/confirmations")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(action.to_string()))
+            .unwrap();
+        call(&self.app, request).await
+    }
+
+    async fn token(&self, action: serde_json::Value) -> String {
+        let reply = self.ask(action).await;
+        assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text());
+        reply.json::<calin_proto::Confirmation>().token
+    }
+
+    /// `method path` with `body`, carrying `token`.
+    async fn send_with(
+        &self,
+        method: Method,
+        path: &str,
+        token: &str,
+        body: Option<serde_json::Value>,
+    ) -> Reply {
+        let builder = self
+            .request(method, path)
+            .header(calin_proto::CONFIRM_HEADER, token);
+        let request = match body {
+            Some(body) => builder
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string())),
+            None => builder.body(Body::empty()),
+        };
+        call(&self.app, request.unwrap()).await
+    }
+
+    /// A confirmed action, as the page takes it: a token, then the request.
+    async fn confirmed(
+        &self,
+        method: Method,
+        path: &str,
+        action: serde_json::Value,
+        body: Option<serde_json::Value>,
+    ) -> Reply {
+        let token = self.token(action).await;
+        self.send_with(method, path, &token, body).await
+    }
+}
+
 /// Runs git in `dir` with a fixed identity and none of this machine's
 /// configuration; panics when it fails.
 fn git(dir: &Path, args: &[&str]) -> String {

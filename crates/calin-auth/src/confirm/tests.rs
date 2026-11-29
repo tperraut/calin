@@ -1,0 +1,379 @@
+use super::*;
+use crate::clock::ManualClock;
+
+const NOW: u64 = 1_800_000_000;
+
+fn clock() -> Arc<ManualClock> {
+    Arc::new(ManualClock::new(NOW))
+}
+
+fn browser(id: &str) -> Holder {
+    Holder(format!("browser:{id}"))
+}
+
+#[test]
+fn a_token_is_good_once_for_its_holder_and_its_action() {
+    let confirmations = Confirmations::new(clock());
+    let alice = Holder::session("a");
+    let issued = confirmations
+        .issue(alice.clone(), "merge 5".to_owned())
+        .unwrap();
+    assert!(has_token_shape(&issued.token));
+    assert_eq!(issued.expires_at, NOW + CONFIRMATION_LIFETIME_SECS);
+    assert_eq!(
+        confirmations.redeem(Some(&issued.token), &alice, "merge 5"),
+        Ok(())
+    );
+    // Used up.
+    assert_eq!(
+        confirmations.redeem(Some(&issued.token), &alice, "merge 5"),
+        Err(Refusal::Unknown)
+    );
+}
+
+#[test]
+fn every_refusal_of_a_token() {
+    let clock = clock();
+    let confirmations = Confirmations::new(clock.clone());
+    let alice = Holder::session("a");
+    let issue = || {
+        confirmations
+            .issue(alice.clone(), "merge 5".to_owned())
+            .unwrap()
+            .token
+    };
+    assert_eq!(
+        confirmations.redeem(None, &alice, "merge 5"),
+        Err(Refusal::Missing)
+    );
+    for junk in ["", "x", &"A".repeat(43), &format!("{}=", "A".repeat(42))] {
+        assert_eq!(
+            confirmations.redeem(Some(junk), &alice, "merge 5"),
+            Err(Refusal::Unknown),
+            "{junk:?}"
+        );
+    }
+    // Another browser, another action: refused, and the token is spent.
+    let token = issue();
+    assert_eq!(
+        confirmations.redeem(Some(&token), &Holder::session("b"), "merge 5"),
+        Err(Refusal::OtherHolder)
+    );
+    assert_eq!(
+        confirmations.redeem(Some(&token), &alice, "merge 5"),
+        Err(Refusal::Unknown)
+    );
+    let token = issue();
+    assert_eq!(
+        confirmations.redeem(Some(&token), &alice, "merge 6"),
+        Err(Refusal::OtherAction)
+    );
+    assert_eq!(
+        confirmations.redeem(Some(&token), &alice, "merge 5"),
+        Err(Refusal::Unknown)
+    );
+    // A session and a paired browser are not the same holder.
+    let token = issue();
+    assert_eq!(
+        confirmations.redeem(Some(&token), &browser("a"), "merge 5"),
+        Err(Refusal::OtherHolder)
+    );
+    // Good until the last second of its lifetime, not after.
+    let token = issue();
+    clock.advance(CONFIRMATION_LIFETIME_SECS - 1);
+    assert_eq!(
+        confirmations.redeem(Some(&token), &alice, "merge 5"),
+        Ok(())
+    );
+    let token = issue();
+    clock.advance(CONFIRMATION_LIFETIME_SECS);
+    assert_eq!(
+        confirmations.redeem(Some(&token), &alice, "merge 5"),
+        Err(Refusal::Expired)
+    );
+}
+
+#[test]
+fn at_most_so_many_tokens_are_kept_and_the_oldest_goes() {
+    let clock = clock();
+    let confirmations = Confirmations::new(clock.clone());
+    // One holder each, so that only the total limit applies.
+    let holder = |i: usize| Holder::session(&i.to_string());
+    let tokens: Vec<String> = (0..=MAX_TOKENS)
+        .map(|i| {
+            confirmations
+                .issue(holder(i), "x".to_owned())
+                .unwrap()
+                .token
+        })
+        .collect();
+    assert_eq!(lock(&confirmations.pending).len(), MAX_TOKENS);
+    assert_eq!(
+        confirmations.redeem(Some(&tokens[0]), &holder(0), "x"),
+        Err(Refusal::Unknown)
+    );
+    assert_eq!(
+        confirmations.redeem(Some(&tokens[1]), &holder(1), "x"),
+        Ok(())
+    );
+    // Expired tokens are dropped when the next is issued.
+    clock.advance(CONFIRMATION_LIFETIME_SECS);
+    confirmations.issue(holder(0), "x".to_owned()).unwrap();
+    assert_eq!(lock(&confirmations.pending).len(), 1);
+}
+
+fn forged(cookie: char, key: char) -> BrowserSecret {
+    BrowserSecret {
+        cookie: cookie.to_string().repeat(43),
+        key: key.to_string().repeat(43),
+    }
+}
+
+#[test]
+fn one_holder_cannot_push_out_the_tokens_of_another() {
+    let confirmations = Confirmations::new(clock());
+    let (alice, bob) = (Holder::session("a"), Holder::session("b"));
+    let bobs = confirmations.issue(bob.clone(), "x".to_owned()).unwrap();
+    let alices: Vec<String> = (0..=MAX_TOKENS_PER_HOLDER)
+        .map(|_| {
+            confirmations
+                .issue(alice.clone(), "x".to_owned())
+                .unwrap()
+                .token
+        })
+        .collect();
+    assert_eq!(confirmations.redeem(Some(&bobs.token), &bob, "x"), Ok(()));
+    // Alice's oldest went to make room for her newest.
+    assert_eq!(
+        confirmations.redeem(Some(&alices[0]), &alice, "x"),
+        Err(Refusal::Unknown)
+    );
+    assert_eq!(confirmations.redeem(Some(&alices[1]), &alice, "x"), Ok(()));
+}
+
+#[test]
+fn the_secret_is_an_http_only_strict_cookie_and_a_key_the_page_keeps() {
+    let secret = forged('A', 'K');
+    assert_eq!(
+        secret.set_cookie(),
+        format!(
+            "calin_browser={}; Path=/api; Max-Age=34560000; HttpOnly; SameSite=Strict",
+            "A".repeat(43)
+        )
+    );
+    assert_eq!(secret.key(), "K".repeat(43));
+    let key = "K".repeat(43);
+    let cookie = format!("other=1; calin_browser={}", "A".repeat(43));
+    assert_eq!(
+        BrowserSecret::from_request([cookie.as_str()], Some(&key)),
+        Some(secret)
+    );
+    // The cookie alone, as a server on another port of this host gets it: nobody.
+    assert_eq!(BrowserSecret::from_request([cookie.as_str()], None), None);
+    for bad_key in ["", "short", &format!("{key}="), &format!("{key}A")] {
+        assert_eq!(
+            BrowserSecret::from_request([cookie.as_str()], Some(bad_key)),
+            None,
+            "{bad_key}"
+        );
+    }
+    for header in [
+        "calin_browser=short",
+        "calin_browser=",
+        "calin_browserx=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "",
+    ] {
+        assert_eq!(
+            BrowserSecret::from_request([header], Some(&key)),
+            None,
+            "{header}"
+        );
+    }
+    // Two different cookies: neither.
+    let two = format!(
+        "calin_browser={}; calin_browser={}",
+        "A".repeat(43),
+        "B".repeat(43)
+    );
+    assert_eq!(
+        BrowserSecret::from_request([two.as_str()], Some(&key)),
+        None
+    );
+}
+
+#[test]
+fn the_first_browser_pairs_and_the_next_needs_a_code() {
+    let paired = PairedBrowsers::in_memory(clock());
+    assert!(paired.none_paired());
+    assert_eq!(paired.holder(None), None);
+    let first = paired.pair(None).unwrap();
+    assert!(!paired.none_paired());
+    let holder = paired.holder(Some(&first)).unwrap();
+    assert_eq!(paired.holder(Some(&first)), Some(holder.clone()));
+
+    // A second browser without a code, or with a wrong one: no.
+    assert_eq!(paired.pair(None).unwrap_err(), Refusal::AlreadyPaired);
+    assert_eq!(
+        paired.pair(Some("ABCDEFGH")).unwrap_err(),
+        Refusal::WrongCode
+    );
+    // A secret the server never issued is nobody, nor half of one.
+    assert_eq!(paired.holder(Some(&forged('A', 'K'))), None);
+    let cookie_only = BrowserSecret {
+        key: "K".repeat(43),
+        ..first.clone()
+    };
+    assert_eq!(paired.holder(Some(&cookie_only)), None);
+    let key_only = BrowserSecret {
+        cookie: "A".repeat(43),
+        ..first.clone()
+    };
+    assert_eq!(paired.holder(Some(&key_only)), None);
+    // Only a paired browser gets a code.
+    assert_eq!(paired.new_code(None).unwrap_err(), Refusal::NotPaired);
+    assert_eq!(
+        paired.new_code(Some(&forged('A', 'K'))).unwrap_err(),
+        Refusal::NotPaired
+    );
+    let code = paired.new_code(Some(&first)).unwrap();
+    assert_eq!(code.code.len(), CODE_CHARS);
+    assert!(code.code.bytes().all(|b| CODE_ALPHABET.contains(&b)));
+    assert_eq!(code.expires_at, NOW + PAIRING_CODE_LIFETIME_SECS);
+    // Typed with spaces, a dash, in lower case.
+    let typed = format!(" {}-{} ", code.code[..4].to_lowercase(), &code.code[4..]);
+    let second = paired.pair(Some(&typed)).unwrap();
+    let other = paired.holder(Some(&second)).unwrap();
+    assert_ne!(other, holder);
+    // A code works once.
+    assert_eq!(
+        paired.pair(Some(&code.code)).unwrap_err(),
+        Refusal::WrongCode
+    );
+}
+
+#[test]
+fn a_code_expires_and_wrong_codes_end_every_open_code() {
+    let clock = clock();
+    let paired = PairedBrowsers::in_memory(clock.clone());
+    let first = paired.pair(None).unwrap();
+    let late = paired.new_code(Some(&first)).unwrap();
+    clock.advance(PAIRING_CODE_LIFETIME_SECS);
+    assert_eq!(
+        paired.pair(Some(&late.code)).unwrap_err(),
+        Refusal::WrongCode
+    );
+
+    let paired = PairedBrowsers::in_memory(clock);
+    let first = paired.pair(None).unwrap();
+    let code = paired.new_code(Some(&first)).unwrap();
+    for _ in 0..MAX_CODE_FAILURES {
+        assert_eq!(
+            paired.pair(Some("WRONGWRO")).unwrap_err(),
+            Refusal::WrongCode
+        );
+    }
+    assert_eq!(
+        paired.pair(Some(&code.code)).unwrap_err(),
+        Refusal::WrongCode
+    );
+    // That last try counted too; one right code resets the count.
+    let code = paired.new_code(Some(&first)).unwrap();
+    paired.pair(Some(&code.code)).unwrap();
+    let code = paired.new_code(Some(&first)).unwrap();
+    for _ in 0..MAX_CODE_FAILURES - 1 {
+        paired.pair(Some("WRONGWRO")).unwrap_err();
+    }
+    paired.pair(Some(&code.code)).unwrap();
+    let code = paired.new_code(Some(&first)).unwrap();
+    paired.pair(Some("WRONGWRO")).unwrap_err();
+    paired.pair(Some(&code.code)).unwrap();
+}
+
+#[test]
+fn at_most_so_many_codes_are_open_and_so_many_browsers_paired() {
+    let paired = PairedBrowsers::in_memory(clock());
+    let first = paired.pair(None).unwrap();
+    let codes: Vec<IssuedCode> = (0..=MAX_CODES)
+        .map(|_| paired.new_code(Some(&first)).unwrap())
+        .collect();
+    assert_eq!(
+        paired.pair(Some(&codes[0].code)).unwrap_err(),
+        Refusal::WrongCode
+    );
+    paired.pair(Some(&codes[1].code)).unwrap();
+    while lock(&paired.state).browsers.len() < MAX_BROWSERS {
+        let code = paired.new_code(Some(&first)).unwrap();
+        paired.pair(Some(&code.code)).unwrap();
+    }
+    let code = paired.new_code(Some(&first)).unwrap();
+    assert_eq!(
+        paired.pair(Some(&code.code)).unwrap_err(),
+        Refusal::TooManyBrowsers
+    );
+}
+
+#[test]
+fn the_file_keeps_hashes_and_survives_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("browsers.json");
+    let (paired, loaded) = PairedBrowsers::open(path.clone(), clock());
+    assert_eq!(loaded, BrowsersLoaded::Absent);
+    let secret = paired.pair(None).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!text.contains(&secret.cookie), "the file holds the cookie");
+    assert!(!text.contains(&secret.key), "the file holds the key");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    let (again, loaded) = PairedBrowsers::open(path.clone(), clock());
+    assert_eq!(loaded, BrowsersLoaded::Read { browsers: 1 });
+    assert!(again.holder(Some(&secret)).is_some());
+    assert_eq!(again.pair(None).unwrap_err(), Refusal::AlreadyPaired);
+}
+
+#[test]
+fn a_corrupt_file_pairs_nobody_until_it_is_fixed_or_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("browsers.json");
+    for content in [
+        "not json",
+        "[]",
+        r#"{"browsers": [{"id": "a", "hash": "short", "paired_at": 1}]}"#,
+        r#"{"browsers": [{"id": "", "hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "paired_at": 1}]}"#,
+    ] {
+        std::fs::write(&path, content).unwrap();
+        let (paired, loaded) = PairedBrowsers::open(path.clone(), clock());
+        assert_eq!(loaded, BrowsersLoaded::Corrupt, "{content}");
+        assert!(!paired.none_paired());
+        assert_eq!(paired.pair(None).unwrap_err(), Refusal::Locked);
+        // Nothing was written over it.
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+    }
+    // A directory where the file should be: unreadable.
+    let blocked = dir.path().join("dir");
+    std::fs::create_dir(&blocked).unwrap();
+    let (_, loaded) = PairedBrowsers::open(blocked.clone(), clock());
+    assert_eq!(loaded, BrowsersLoaded::Corrupt);
+    let (paired, _) = PairedBrowsers::open(blocked, clock());
+    assert_eq!(paired.pair(None).unwrap_err(), Refusal::Locked);
+    // And a pairing that cannot be saved is not made.
+    let (paired, _) = PairedBrowsers::open(dir.path().join("no/such/dir/b.json"), clock());
+    assert_eq!(paired.pair(None).unwrap_err(), Refusal::NotSaved);
+    assert!(paired.none_paired());
+}
+
+#[test]
+fn nothing_secret_shows_in_debug() {
+    assert_eq!(format!("{:?}", forged('A', 'K')), "BrowserSecret(REDACTED)");
+    let holder = Holder::session("abc");
+    assert_eq!(format!("{holder:?}"), "Holder(REDACTED)");
+    let issued = IssuedToken {
+        token: "t".to_owned(),
+        expires_at: 1,
+    };
+    assert_eq!(format!("{issued:?}"), "IssuedToken(REDACTED)");
+}
