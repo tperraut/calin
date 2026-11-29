@@ -1,7 +1,12 @@
 import type { Settings } from "../gen/Settings";
 import { blankAsNull } from "./format";
 
-export type SettingsField = "home_repo" | "scan_roots" | "clone_root" | "max_parallel";
+export type SettingsField =
+  | "home_repo"
+  | "scan_roots"
+  | "clone_root"
+  | "max_parallel"
+  | "github_refresh_minutes";
 
 /** The field a refusal is about, and for the scan roots which one, when the message names it. */
 export type SettingsBlame = { field: SettingsField; scanRoot?: string };
@@ -11,6 +16,7 @@ const NAMED: ReadonlyArray<[RegExp, SettingsField]> = [
   [/scan[ _-]?root/, "scan_roots"],
   [/clone[ _-]?root/, "clone_root"],
   [/(max[ _-]?)?parallel|at once/, "max_parallel"],
+  [/github[ _-]?refresh|refresh/, "github_refresh_minutes"],
 ];
 
 /**
@@ -80,6 +86,8 @@ export function settingsFromForm(form: {
   defaultRunner?: string;
   /** By runner; "" for the CLI's own default. */
   defaultModels?: Readonly<Record<string, string>>;
+  /** As typed; empty for the server's default. */
+  githubRefresh?: string;
 }): Settings {
   const models: Record<string, string> = {};
   for (const [runner, model] of Object.entries(form.defaultModels ?? {})) {
@@ -97,8 +105,13 @@ export function settingsFromForm(form: {
     max_parallel: parallelOf(form.maxParallel ?? ""),
     default_runner: blankAsNull(form.defaultRunner ?? ""),
     default_models: models,
+    // Absent is the server's default, as empty means here.
+    ...withRefresh(parallelOf(form.githubRefresh ?? "")),
   };
 }
+
+const withRefresh = (minutes: number | null): Pick<Settings, "github_refresh_minutes"> =>
+  minutes === null ? {} : { github_refresh_minutes: minutes };
 
 /** The number typed, or `null` for none; a value that is not a number is the server's to refuse. */
 function parallelOf(typed: string): number | null {

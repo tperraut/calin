@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use calin_proto::{Event, IssueRef, LinkOrigin, PullRequest, WorkKind, WorkLink, WorkRef};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use super::index::{from_wire_name, query_all, wire_name};
+use super::index::{from_wire_name, pull_request_at, query_all, wire_name};
 use crate::error::Result;
 
 /// Which links to read: every field that is set must match. The default
@@ -180,16 +180,7 @@ pub(super) fn recorded_pull_requests(
         |row| {
             Ok(RecordedPullRequest {
                 session_id: row.get(0)?,
-                pull_request: PullRequest {
-                    session_repo_id: row.get(1)?,
-                    number: row.get(2)?,
-                    url: row.get(3)?,
-                    title: row.get(4)?,
-                    state: from_wire_name(row, 5)?,
-                    checks: from_wire_name(row, 6)?,
-                    review: from_wire_name(row, 7)?,
-                    updated_at: row.get(8)?,
-                },
+                pull_request: pull_request_at(row, 1)?,
                 branch: row.get(9)?,
             })
         },

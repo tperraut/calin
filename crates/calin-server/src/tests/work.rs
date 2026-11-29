@@ -3,7 +3,7 @@
 //! is never asked.
 
 use calin_proto::{
-    LinkOrigin, PullRequestDetail, WorkIssues, WorkLink, WorkPullRequests, WorkRuns,
+    LinkOrigin, PullRequestDetail, Settings, WorkIssues, WorkLink, WorkPullRequests, WorkRuns,
 };
 use serde_json::json;
 
@@ -247,4 +247,34 @@ async fn from_app(app: &Router, path: &str, body: serde_json::Value) -> Reply {
         .body(Body::from(body.to_string()))
         .unwrap();
     call(app, request).await
+}
+
+#[tokio::test]
+async fn lists_can_be_read_fresh_and_the_refresh_setting_is_bounded() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let fresh = get(&app, "/api/v1/work/runs?fresh=true").await;
+    assert_eq!(fresh.status, StatusCode::OK, "{}", fresh.text());
+    get(&app, "/api/v1/work/pull-requests?fresh=maybe")
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    let defaults: Settings = get(&app, "/api/v1/settings").await.json();
+    assert_eq!(defaults.github_refresh_minutes, Some(5));
+    let off = send_json(
+        &app,
+        Method::PUT,
+        "/api/v1/settings",
+        json!({"scan_roots": [], "github_refresh_minutes": 0}),
+    )
+    .await;
+    assert_eq!(off.status, StatusCode::OK, "{}", off.text());
+    assert_eq!(off.json::<Settings>().github_refresh_minutes, Some(0));
+    send_json(
+        &app,
+        Method::PUT,
+        "/api/v1/settings",
+        json!({"scan_roots": [], "github_refresh_minutes": 121}),
+    )
+    .await
+    .assert_error(StatusCode::BAD_REQUEST);
 }

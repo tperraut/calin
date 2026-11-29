@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Session } from "../gen/Session";
 import { absoluteTime, relativeTime, runnerLabel } from "../lib/format";
+import { briefLook } from "../lib/delivery";
 import { sessionPath } from "../panels/registry";
 import {
   childrenShownByDefault,
@@ -8,7 +9,7 @@ import {
   nestSessions,
   type SessionNode,
 } from "../state/sessionsList";
-import { SessionStatusBadge } from "./Badge";
+import { SessionStatusBadge, toneText } from "./Badge";
 import { SessionOrigin, SessionRepoChips } from "./SessionChips";
 
 function SessionLink(props: { session: Session; now: number; child: boolean }) {
@@ -49,10 +50,16 @@ function SessionLink(props: { session: Session; now: number; child: boolean }) {
           Queued: waiting for a free slot
         </span>
       </Show>
-      {/* The list knows a session's status only: `shipping` is pull requests still in play. */}
-      <Show when={props.session.status === "shipping"}>
-        <span data-part="pull-requests" class="text-xs font-medium text-tone-active">
-          Pull requests open
+      {/* Its pull requests as last recorded (GitHub work spec, section 4): kept current outside shipping too. */}
+      <Show when={props.session.pull_requests.length > 0}>
+        <span data-part="pull-requests" class="flex flex-wrap gap-x-2 text-xs font-medium">
+          <For each={props.session.pull_requests}>
+            {(pull) => (
+              <span class={toneText[briefLook(pull).tone]}>
+                <span class="font-mono">#{pull.number}</span> {briefLook(pull).label}
+              </span>
+            )}
+          </For>
         </span>
       </Show>
     </a>

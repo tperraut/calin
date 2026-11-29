@@ -193,7 +193,7 @@ impl SessionManager {
         session_id: Option<String>,
     ) -> Result<SentCi> {
         let detail = self.pull_request_detail(repo_id, number).await?;
-        let runs = self.work_runs(Some(repo_id)).await?.items;
+        let runs = self.work_runs(Some(repo_id), true).await?.items;
         let failed = runs
             .into_iter()
             .filter(|run| run.pull_request == Some(number) && run.state == RunState::Failure)

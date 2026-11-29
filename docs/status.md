@@ -293,6 +293,10 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       ask for a review, re-run failed jobs, send failing CI to a linked or new session, start a
       session on a pull request's own branch (review or fix), and merge only through a
       confirmation that names the pull request and the method
+- [x] Live state: one watcher reads pull requests and runs per repo outside shipping (linked
+      sessions and what the Work page shows), with a board, back-off and a rate-limit pause; the
+      interval in Settings; Refresh and "updated … ago" on the Work page; pull request state on
+      session rows
 
 ## Where the design spec and the code differ
 

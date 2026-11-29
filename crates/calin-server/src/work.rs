@@ -74,9 +74,12 @@ pub(crate) struct WorkQuery {
     repo: Option<String>,
     #[serde(default)]
     state: Option<String>,
+    /// `fresh=true` reads GitHub again instead of what the server kept.
+    #[serde(default)]
+    fresh: bool,
 }
 
-/// `GET /work/pull-requests?repo=&state=`: `open` (the default) or `all`.
+/// `GET /work/pull-requests?repo=&state=&fresh=`: `open` (the default) or `all`.
 pub(crate) async fn pull_requests(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<WorkQuery>,
@@ -88,7 +91,7 @@ pub(crate) async fn pull_requests(
     };
     let listed = state
         .manager
-        .work_pull_requests(query.repo.as_deref(), states)
+        .work_pull_requests(query.repo.as_deref(), states, query.fresh)
         .await?;
     Ok(Json(listed))
 }
@@ -110,12 +113,16 @@ pub(crate) async fn issues(
     Ok(Json(listed))
 }
 
-/// `GET /work/runs?repo=`.
+/// `GET /work/runs?repo=&fresh=`.
 pub(crate) async fn runs(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<WorkQuery>,
 ) -> ApiResult<Json<WorkRuns>> {
-    Ok(Json(state.manager.work_runs(query.repo.as_deref()).await?))
+    let listed = state
+        .manager
+        .work_runs(query.repo.as_deref(), query.fresh)
+        .await?;
+    Ok(Json(listed))
 }
 
 /// `GET /repos/{id}/pull-requests/{number}`.

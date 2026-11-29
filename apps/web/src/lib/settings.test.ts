@@ -155,3 +155,25 @@ describe("runner defaults", () => {
     });
   });
 });
+
+describe("the GitHub refresh setting", () => {
+  it("is sent when typed, and left to the server's default when empty", () => {
+    const form = { homeRepo: "", scanRoots: [], cloneRoot: "" };
+    expect(settingsFromForm({ ...form, githubRefresh: " 10 " }).github_refresh_minutes).toBe(10);
+    expect(settingsFromForm({ ...form, githubRefresh: "0" }).github_refresh_minutes).toBe(0);
+    expect("github_refresh_minutes" in settingsFromForm({ ...form, githubRefresh: "" })).toBe(
+      false,
+    );
+    const sent: Settings = {
+      home_repo: null,
+      scan_roots: [],
+      clone_root: null,
+      max_parallel: null,
+      default_runner: null,
+      default_models: {},
+    };
+    expect(blameSettingsField("github_refresh_minutes must be between 0 and 120", sent)).toEqual({
+      field: "github_refresh_minutes",
+    });
+  });
+});

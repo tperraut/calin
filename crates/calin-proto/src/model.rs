@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{IssueRef, SessionRepoSummary};
+use crate::{IssueRef, PullRequestBrief, SessionRepoSummary};
 
 /// Where a session is in its lifecycle. See the lifecycle diagram in the design spec.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -86,6 +86,10 @@ pub struct Session {
     // Not `repos`: `session.json` keeps the creation request's repos under that name.
     #[serde(default)]
     pub attached_repos: Vec<SessionRepoSummary>,
+    /// The pull requests the session opened, in short, as last recorded:
+    /// what a list of sessions shows. Filled in from the index.
+    #[serde(default)]
+    pub pull_requests: Vec<PullRequestBrief>,
     pub parent_session_id: Option<String>,
     /// Id of the root of the session tree; equals `id` for a root session.
     pub root_session_id: String,

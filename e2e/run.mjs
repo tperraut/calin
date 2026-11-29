@@ -675,6 +675,19 @@ try {
     .catch(() => null);
   check("the strip's pull request leads to it in full on the Work page", /^\/work\/[^/]+\/pull\/1$/.test(fullLink ?? ""), String(fullLink));
   await page.keyboard.press("Escape");
+  // Live state: session rows name their pull requests, Refresh reads again, the interval is a setting.
+  const sideText = await page.getByRole("navigation", { name: "Sessions" }).innerText();
+  check("a session row says its pull request's state", /#1 Draft/.test(sideText), sideText.slice(0, 200));
+  await page.goto(`${base}/work`);
+  await page.locator('[data-part="pull-request"]').first().waitFor({ timeout: 15000 });
+  const freshly = page.waitForRequest((request) => request.url().includes("fresh=true"), { timeout: 10000 });
+  await page.getByRole("button", { name: "Refresh" }).click();
+  check("Refresh asks GitHub again", await freshly.then(() => true, () => false));
+  check("the page says when GitHub last answered", /updated just now/.test(await page.locator("main").innerText()));
+  await page.goto(`${base}/settings`);
+  const refreshField = page.getByLabel("GitHub refresh, in minutes");
+  await refreshField.waitFor({ timeout: 10000 });
+  check("the refresh interval is a setting, 5 minutes by default", (await refreshField.inputValue()) === "5");
   check("the Work console is clean", work.errors.length === 0, JSON.stringify(work.errors).slice(0, 300));
   const workPhone = await open(PHONE, "work-phone");
   current = workPhone;

@@ -61,7 +61,7 @@ const withRoot = (roots: readonly string[], path: string): readonly string[] =>
   roots.includes(path) ? roots : [...roots, path];
 
 /** The limit as the field shows it: empty for the server's default. */
-const typedParallel = (value: number | null | undefined): string => value?.toString() ?? "";
+const typedNumber = (value: number | null | undefined): string => value?.toString() ?? "";
 
 const invalidIf = (error: string | undefined): "true" | undefined =>
   error === undefined ? undefined : "true";
@@ -205,9 +205,12 @@ function ScanRoots(props: {
   );
 }
 
-function ParallelField(props: {
+/** A whole number with its label and hint; empty for the server's default. */
+function NumberField(props: {
   id: string;
   errorId: string;
+  label: string;
+  hint: string;
   value: string;
   error: string | undefined;
   onInput: (value: string) => void;
@@ -216,7 +219,7 @@ function ParallelField(props: {
   return (
     <div class="flex flex-col gap-1.5">
       <label for={props.id} class="text-sm font-medium">
-        Sessions running at once
+        {props.label}
       </label>
       <input
         id={props.id}
@@ -231,8 +234,7 @@ function ParallelField(props: {
       />
       <FieldError id={props.errorId} message={props.error} />
       <p id={hintId()} class={hint}>
-        How many sessions may prepare or run at the same time; the others wait, queued, for a free
-        slot. Child sessions do not count. Empty for the server's default.
+        {props.hint}
       </p>
     </div>
   );
@@ -328,8 +330,9 @@ function SettingsForm(props: {
   const [homeRepo, setHomeRepo] = createSignal(() => props.stored.home_repo ?? "");
   const [scanRoots, setScanRoots] = createSignal<readonly string[]>(() => props.stored.scan_roots);
   const [cloneRoot, setCloneRoot] = createSignal(() => props.stored.clone_root ?? "");
-  const [maxParallel, setMaxParallel] = createSignal(() =>
-    typedParallel(props.stored.max_parallel),
+  const [maxParallel, setMaxParallel] = createSignal(() => typedNumber(props.stored.max_parallel));
+  const [refresh, setRefresh] = createSignal(() =>
+    typedNumber(props.stored.github_refresh_minutes),
   );
   const [defaultRunner, setDefaultRunner] = createSignal(() => props.stored.default_runner ?? "");
   const [defaultModels, setDefaultModels] = createSignal<Readonly<Record<string, string>>>(
@@ -343,6 +346,7 @@ function SettingsForm(props: {
   const rootId = createUniqueId();
   const cloneId = createUniqueId();
   const parallelId = createUniqueId();
+  const refreshId = createUniqueId();
   const errorId = createUniqueId();
 
   const errorOf = (field: SettingsBlame["field"] | undefined): string | undefined =>
@@ -370,6 +374,7 @@ function SettingsForm(props: {
       maxParallel: maxParallel(),
       defaultRunner: defaultRunner(),
       defaultModels: defaultModels(),
+      githubRefresh: refresh(),
     });
     setBusy(true);
     setFailure(undefined);
@@ -441,9 +446,11 @@ function SettingsForm(props: {
         Where a declared repo with no local clone is cloned to. Empty for the server's default.
       </PathField>
 
-      <ParallelField
+      <NumberField
         id={parallelId}
         errorId={`${errorId}-parallel`}
+        label="Sessions running at once"
+        hint="How many sessions may prepare or run at the same time; the others wait, queued, for a free slot. Child sessions do not count. Empty for the server's default."
         value={maxParallel()}
         error={errorOf("max_parallel")}
         onInput={(value) => {
@@ -462,6 +469,19 @@ function SettingsForm(props: {
         }}
         onModel={(runner, model) => {
           setDefaultModels({ ...defaultModels(), [runner]: model });
+          edited();
+        }}
+      />
+
+      <NumberField
+        id={refreshId}
+        errorId={`${errorId}-refresh`}
+        label="GitHub refresh, in minutes"
+        hint="How often pull requests and CI runs are read again from GitHub for linked sessions and the Work page, outside shipping. 0 turns it off. Empty for the server's default (5)."
+        value={refresh()}
+        error={errorOf("github_refresh_minutes")}
+        onInput={(value) => {
+          setRefresh(value);
           edited();
         }}
       />

@@ -16,6 +16,7 @@ mod links;
 mod queue;
 mod samples;
 mod unreported;
+mod watch;
 mod workflow_edit;
 mod work;
 
@@ -30,9 +31,9 @@ use calin_git::GitHub;
 use calin_proto::{
     AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CreateSessionRequest, DecisionSource,
     EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision,
-    RegisterRepoRequest, Repo, RepoMode, RepoSet, RunnerLimits, Session, SessionDetail,
-    SessionRepo, SessionStatus, Settings, ShipRequest, Timeline, Usage, UsageBy, WorkflowInfo,
-    WorkflowRun, WorkflowStatus,
+    PullRequest, RegisterRepoRequest, Repo, RepoMode, RepoSet, RunnerLimits, Session,
+    SessionDetail, SessionRepo, SessionStatus, Settings, ShipRequest, Timeline, Usage, UsageBy,
+    WorkflowInfo, WorkflowRun, WorkflowStatus,
 };
 use calin_proto::{
     RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo, WorktreeRef, WorktreeRefusal,
@@ -228,6 +229,8 @@ struct Inner {
     automations: AutomationStore,
     /// What the user did to the made-up GitHub items of a dry run.
     overlay: samples::Overlay,
+    /// What GitHub last said of each watched repo, outside shipping.
+    board: watch::WorkBoard,
     scheduler: Scheduler,
     /// Files sent with messages, and those uploaded to be sent.
     attachments: AttachmentStore,
@@ -398,6 +401,11 @@ enum Command {
     /// A child session's agents cost more than they did: a workflow run of
     /// this session has a budget to check. Nobody waits for this.
     Spent,
+    /// The watcher read the session's pull requests on GitHub outside a
+    /// look of the session's own: record the ones that changed. Nobody waits.
+    Observed {
+        observed: Vec<PullRequest>,
+    },
 }
 
 /// How a child session ended when it reported. A child that was stopped
@@ -455,6 +463,7 @@ impl SessionManager {
                 limits: LimitBoard::default(),
                 automations,
                 overlay: samples::Overlay::default(),
+                board: watch::WorkBoard::default(),
                 scheduler,
                 attachments,
             }),
@@ -1353,6 +1362,17 @@ impl SessionManager {
         self.inner.github_problem(false).await
     }
 
+    /// How long what GitHub said of a repo outside shipping is good for, and
+    /// how often the watcher reads it again. `None` when that is off: in dry
+    /// run, and when the settings say 0 minutes.
+    pub(crate) async fn refresh_interval(&self) -> Option<Duration> {
+        if self.inner.registry.dry_run() {
+            return None;
+        }
+        let minutes = self.inner.settings.get().await.github_refresh_minutes?;
+        (minutes > 0).then(|| Duration::from_secs(u64::from(minutes) * 60))
+    }
+
     /// Delivers a session that is in `review` or `shipping`: commits what is
     /// uncommitted in each `write` repo that differs from its base, pushes
     /// the session's branch and opens a pull request per repo, or updates
@@ -1725,6 +1745,8 @@ async fn watch(inner: Weak<Inner>, every: Duration) {
                 tokio::spawn(async move { manager.look_at_pull_requests(&session.id).await });
             }
         }
+        // Then the rest of GitHub's state, repo by repo (GitHub work spec, section 4).
+        manager.watch_work().await;
     }
 }
 

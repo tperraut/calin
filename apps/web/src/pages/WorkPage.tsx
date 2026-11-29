@@ -23,6 +23,9 @@ import { errorMessage } from "../lib/errors";
 import { type WorkTab, workTabFrom, workTabs } from "../lib/work";
 import { type AppState, AppContext } from "../state/app";
 
+/** How often the page reads the server's lists again while it is open. */
+const RELOAD_MS = 60_000;
+
 type Listed =
   | { tab: "pulls"; list: WorkPullRequests }
   | { tab: "issues"; list: WorkIssues }
@@ -51,15 +54,16 @@ async function fetchListed(
   tab: WorkTab,
   repo: string | undefined,
   state: string | undefined,
+  fresh: boolean,
 ): Promise<Listed> {
-  const query = { repo, state };
+  const query = { repo, state, fresh: fresh || undefined };
   switch (tab) {
     case "pulls":
       return { tab, list: await app.work.listWorkPullRequests(query) };
     case "issues":
       return { tab, list: await app.work.listWorkIssues(query) };
     case "ci":
-      return { tab, list: await app.work.listWorkRuns({ repo }) };
+      return { tab, list: await app.work.listWorkRuns({ repo, fresh: fresh || undefined }) };
   }
 }
 
@@ -105,7 +109,19 @@ export default function WorkPage() {
   // The tab whose list is on screen: a plain value, read where no signal should be tracked.
   let shownTab: WorkTab | undefined;
 
-  onSettled(() => app.loadRepos());
+  // Refresh asks GitHub again; otherwise the server answers from what its watcher keeps.
+  let freshNext = false;
+  function refresh(): void {
+    freshNext = true;
+    setAttempt((n) => n + 1);
+  }
+
+  onSettled(() => {
+    app.loadRepos();
+    // The server's board moves on by itself (GitHub work spec, section 4): read it again now and then.
+    const timer = setInterval(() => setAttempt((n) => n + 1), RELOAD_MS);
+    return () => clearInterval(timer);
+  });
 
   createEffect(
     () => [tab(), repo(), state(), attempt()] as const,
@@ -114,7 +130,9 @@ export default function WorkPage() {
       const mine = asked;
       // A refresh keeps the list on screen; another tab or filter starts afresh.
       if (shownTab !== wantedTab) setLoad({ status: "loading" });
-      fetchListed(app, wantedTab, wantedRepo, wantedState).then(
+      const fresh = freshNext;
+      freshNext = false;
+      fetchListed(app, wantedTab, wantedRepo, wantedState, fresh).then(
         (listed) => {
           if (mine !== asked) return;
           shownTab = listed.tab;
@@ -201,11 +219,7 @@ export default function WorkPage() {
             <Show when={loaded()}>
               {(listed) => <Updated at={listed().list.updated_at} now={app.now()} />}
             </Show>
-            <button
-              type="button"
-              class="btn btn-ghost gap-1.5 px-2"
-              onClick={() => setAttempt((n) => n + 1)}
-            >
+            <button type="button" class="btn btn-ghost gap-1.5 px-2" onClick={refresh}>
               <Icon name="refresh" />
               Refresh
             </button>

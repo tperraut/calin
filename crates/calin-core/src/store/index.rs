@@ -11,8 +11,8 @@ use std::path::Path;
 
 use calin_proto::{
     Agent, AgentKind, AgentMessage, AgentStatus, Event, EventBody, Item, ItemContent, NodePhase,
-    NodeRunState, PullRequest, Session, SessionRepo, SessionRepoSummary, SessionStatus,
-    WorkflowEdge, WorkflowGraph, WorkflowNodeRun, WorkflowRun, WorkflowStatus,
+    NodeRunState, PullRequest, PullRequestBrief, Session, SessionRepo, SessionRepoSummary,
+    SessionStatus, WorkflowEdge, WorkflowGraph, WorkflowNodeRun, WorkflowRun, WorkflowStatus,
 };
 use rusqlite::types::{FromSql, Type};
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
@@ -466,6 +466,10 @@ pub(super) fn session(db: &Connection, session_id: &str) -> Result<Option<Sessio
         .iter()
         .map(SessionRepoSummary::from)
         .collect();
+    session.pull_requests = pull_requests(db, session_id)?
+        .iter()
+        .map(PullRequestBrief::from)
+        .collect();
     Ok(Some(session))
 }
 
@@ -485,8 +489,26 @@ pub(super) fn sessions(db: &Connection) -> Result<Vec<Session>> {
         repo_from_row,
     )?;
     let mut by_session = summaries_by_session(&repos);
+    // And one for every session's pull requests, in the order of its repos.
+    let briefs: Vec<(String, PullRequest)> = query_all(
+        db,
+        "SELECT p.session_id, p.session_repo_id, p.number, p.url, p.title, p.state, p.checks, \
+         p.review, p.updated_at FROM pull_requests p \
+         LEFT JOIN session_repos r ON r.id = p.session_repo_id \
+         ORDER BY r.attached_seq IS NULL, r.attached_seq, p.session_repo_id",
+        [],
+        |row| Ok((row.get(0)?, pull_request_at(row, 1)?)),
+    )?;
+    let mut pulls: HashMap<String, Vec<PullRequestBrief>> = HashMap::new();
+    for (session_id, pull_request) in &briefs {
+        pulls
+            .entry(session_id.clone())
+            .or_default()
+            .push(pull_request.into());
+    }
     for session in &mut sessions {
         session.attached_repos = by_session.remove(&session.id).unwrap_or_default();
+        session.pull_requests = pulls.remove(&session.id).unwrap_or_default();
     }
     Ok(sessions)
 }
@@ -544,15 +566,21 @@ pub(super) fn pull_requests(db: &Connection, session_id: &str) -> Result<Vec<Pul
 }
 
 fn pull_request_from_row(row: &Row<'_>) -> rusqlite::Result<PullRequest> {
+    pull_request_at(row, 0)
+}
+
+/// A pull request from eight columns of a row starting at `at`: session
+/// repo, number, URL, title, state, checks, review, when.
+pub(super) fn pull_request_at(row: &Row<'_>, at: usize) -> rusqlite::Result<PullRequest> {
     Ok(PullRequest {
-        session_repo_id: row.get(0)?,
-        number: row.get(1)?,
-        url: row.get(2)?,
-        title: row.get(3)?,
-        state: from_wire_name(row, 4)?,
-        checks: from_wire_name(row, 5)?,
-        review: from_wire_name(row, 6)?,
-        updated_at: row.get(7)?,
+        session_repo_id: row.get(at)?,
+        number: row.get(at + 1)?,
+        url: row.get(at + 2)?,
+        title: row.get(at + 3)?,
+        state: from_wire_name(row, at + 4)?,
+        checks: from_wire_name(row, at + 5)?,
+        review: from_wire_name(row, at + 6)?,
+        updated_at: row.get(at + 7)?,
     })
 }
 
@@ -1725,6 +1753,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         model: row.get(15)?,
         // From `session_repos`: the callers fill it in.
         attached_repos: Vec::new(),
+        pull_requests: Vec::new(),
     })
 }
 

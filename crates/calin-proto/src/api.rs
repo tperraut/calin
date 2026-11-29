@@ -47,8 +47,8 @@
 //! | POST | `/worktrees/remove` | [`RemoveWorktreesRequest`] | [`RemoveWorktreesResult`] |
 //! | GET | `/links?session=&repo=&kind=&number=` | | `Vec<WorkLink>`, oldest first |
 //! | GET | `/work/issues?repo=&state=` | | [`WorkIssues`] |
-//! | GET | `/work/pull-requests?repo=&state=` | | [`WorkPullRequests`] |
-//! | GET | `/work/runs?repo=` | | [`WorkRuns`] |
+//! | GET | `/work/pull-requests?repo=&state=&fresh=` | | [`WorkPullRequests`] |
+//! | GET | `/work/runs?repo=&fresh=` | | [`WorkRuns`] |
 //! | GET | `/repos/{id}/pull-requests/{number}` | | [`PullRequestDetail`] |
 //! | POST | `/repos/{id}/issues/{number}/comments` | [`CommentRequest`] | `201` [`WorkComment`] |
 //! | POST | `/repos/{id}/issues/{number}/state` | [`IssueStateRequest`] | `204` |

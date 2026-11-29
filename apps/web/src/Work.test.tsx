@@ -234,3 +234,18 @@ describe("actions on a pull request", () => {
     await until(() => getPullRequest.mock.calls.length === 2);
   });
 });
+
+describe("live state", () => {
+  it("asks GitHub again on Refresh, and says when it last answered", async () => {
+    const listWorkPullRequests = vi
+      .fn<Api["listWorkPullRequests"]>()
+      .mockResolvedValue({ items: [pull(7)], problems: [], updated_at: Date.now() - 120_000 });
+    const { main } = await open("/work", { listWorkPullRequests });
+    await until(() => main().querySelector('[data-part="pull-request"]') !== null);
+    expect(main().textContent).toContain("updated 2 min ago");
+    await click(findByText(main(), "button", "Refresh"));
+    await until(() => listWorkPullRequests.mock.calls.length === 2);
+    expect(listWorkPullRequests.mock.calls[0][0]?.fresh).toBeUndefined();
+    expect(listWorkPullRequests.mock.calls[1][0]?.fresh).toBe(true);
+  });
+});

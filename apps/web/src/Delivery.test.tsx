@@ -4,7 +4,9 @@ import { App } from "./App";
 import type { Api } from "./api/http";
 import type { EventBody } from "./gen/EventBody";
 import type { Health } from "./gen/Health";
+import type { CheckState } from "./gen/CheckState";
 import type { PullRequest } from "./gen/PullRequest";
+import type { PullRequestState } from "./gen/PullRequestState";
 import type { RepoChanges } from "./gen/RepoChanges";
 import type { SessionStatus } from "./gen/SessionStatus";
 import { createAppState } from "./state/app";
@@ -674,33 +676,38 @@ describe("the statuses after review", () => {
     );
   });
 
-  it("marks the sessions that are shipping in the list, and only those", async () => {
+  it("shows each session's pull requests in its row, failing checks first, merged ones as merged", async () => {
     const { host, socket } = await openSession({ status: "shipping" });
-    for (const [id, status] of [
-      ["s1", "shipping"],
-      ["s2", "review"],
-      ["s3", "done"],
+    const brief = (number: number, state: PullRequestState, checks: CheckState) => ({
+      number,
+      state,
+      checks,
+      review: "none" as const,
+    });
+    for (const [id, status, pulls] of [
+      ["s1", "shipping", [brief(3, "open", "failing")]],
+      ["s2", "review", [brief(4, "draft", "passing"), brief(9, "open", "none")]],
+      ["s3", "done", [brief(5, "merged", "passing")]],
+      ["s4", "review", []],
     ] as const) {
       socket.emit("sessions", {
         op: "session_upserted",
-        session: makeSession(id, 1000, { title: `Session ${id}`, status }),
+        session: makeSession(id, 1000, {
+          title: `Session ${id}`,
+          status,
+          pull_requests: [...pulls],
+        }),
       });
     }
     socket.emit("sessions", { op: "subscribed", topic: "sessions", head_seq: 0 });
     flush();
-    const rows = [...find(host, 'nav[aria-label="Sessions"]').querySelectorAll("li")].map((row) => [
-      row.textContent.includes("Session s1")
-        ? "s1"
-        : row.textContent.includes("Session s2")
-          ? "s2"
-          : "s3",
-      row.querySelector('[data-part="pull-requests"]')?.textContent ?? null,
-    ]);
-    expect(rows.toSorted(([a], [b]) => String(a).localeCompare(String(b)))).toEqual([
-      ["s1", "Pull requests open"],
-      ["s2", null],
-      ["s3", null],
-    ]);
+    const row = (id: string) =>
+      findByText(host, "nav li", `Session ${id}`).querySelector('[data-part="pull-requests"]')
+        ?.textContent ?? null;
+    expect(row("s1")).toBe("#3 Checks failing");
+    expect(row("s2")).toBe("#4 Draft#9 Open");
+    expect(row("s3")).toBe("#5 Merged");
+    expect(row("s4")).toBeNull();
     expect(findByText(host, "nav li", "Session s1").textContent).toContain("Shipping");
     expect(findByText(host, "nav li", "Session s3").textContent).toContain("Done");
   });

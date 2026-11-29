@@ -12,6 +12,9 @@ use crate::repos::blocking;
 /// How many root sessions prepare or run at once when the settings do not
 /// say (the "queue" semantics in `calin-proto/src/api.rs`).
 pub(crate) const DEFAULT_MAX_PARALLEL: u32 = 4;
+/// Minutes between two reads of a repo's pull requests and runs (GitHub work spec, section 4).
+pub(crate) const DEFAULT_GITHUB_REFRESH_MINUTES: u32 = 5;
+const MAX_GITHUB_REFRESH_MINUTES: u32 = 120;
 /// The most the limit can be set to: each running session is an agent process.
 const MAX_MAX_PARALLEL: u32 = 64;
 
@@ -61,6 +64,10 @@ impl SettingsStore {
         // A file edited by hand may hold a limit `replace` would refuse.
         let limit = settings.max_parallel.unwrap_or(DEFAULT_MAX_PARALLEL);
         settings.max_parallel = Some(limit.clamp(1, MAX_MAX_PARALLEL));
+        let minutes = settings
+            .github_refresh_minutes
+            .unwrap_or(DEFAULT_GITHUB_REFRESH_MINUTES);
+        settings.github_refresh_minutes = Some(minutes.min(MAX_GITHUB_REFRESH_MINUTES));
         settings
     }
 }
@@ -94,6 +101,13 @@ fn validate(wanted: Settings) -> Result<Settings> {
             "max_parallel must be between 1 and {MAX_MAX_PARALLEL}; it is {limit}"
         )));
     }
+    if let Some(minutes) = wanted.github_refresh_minutes
+        && minutes > MAX_GITHUB_REFRESH_MINUTES
+    {
+        return Err(Error::Invalid(format!(
+            "github_refresh_minutes must be between 0 and {MAX_GITHUB_REFRESH_MINUTES}; it is {minutes}"
+        )));
+    }
     Ok(Settings {
         home_repo,
         scan_roots,
@@ -106,6 +120,7 @@ fn validate(wanted: Settings) -> Result<Settings> {
             .into_iter()
             .filter_map(|(runner, model)| Some((runner, filled(Some(model))?)))
             .collect(),
+        github_refresh_minutes: wanted.github_refresh_minutes,
     })
 }
 
@@ -196,6 +211,7 @@ mod tests {
                 scan_roots: Vec::new(),
                 clone_root: Some(text(&dir.path().join("repos"))),
                 max_parallel: Some(4),
+                github_refresh_minutes: Some(5),
                 ..Settings::default()
             }
         );
@@ -223,6 +239,7 @@ mod tests {
                 default_models: [("claude", "sonnet"), ("codex", "  ")]
                     .map(|(r, m)| (r.to_owned(), m.to_owned()))
                     .into(),
+                github_refresh_minutes: Some(10),
             })
             .await
             .unwrap();
@@ -233,6 +250,7 @@ mod tests {
             max_parallel: Some(2),
             default_runner: Some("codex".to_owned()),
             default_models: [("claude".to_owned(), "sonnet".to_owned())].into(),
+            github_refresh_minutes: Some(10),
         };
         assert_eq!(stored, expected);
         assert_eq!(store.get().await, expected);

@@ -27,7 +27,7 @@ async fn the_work_lists_agree_with_each_other_and_name_their_sessions() {
     events_until(&manager, &id, head, is_status(SessionStatus::Shipping)).await;
 
     let all = manager
-        .work_pull_requests(None, PullRequestStates::All)
+        .work_pull_requests(None, PullRequestStates::All, false)
         .await
         .unwrap();
     assert!(all.problems.is_empty(), "{:?}", all.problems);
@@ -42,7 +42,7 @@ async fn the_work_lists_agree_with_each_other_and_name_their_sessions() {
     assert_eq!(all.items[3].checks, CheckState::Failing);
 
     let open = manager
-        .work_pull_requests(Some(&api.id), PullRequestStates::Open)
+        .work_pull_requests(Some(&api.id), PullRequestStates::Open, false)
         .await
         .unwrap();
     let numbers: Vec<u32> = open.items.iter().map(|pull| pull.number).collect();
@@ -57,7 +57,7 @@ async fn the_work_lists_agree_with_each_other_and_name_their_sessions() {
     assert_eq!(four.sessions[0].origin, LinkOrigin::StartedFrom);
     assert_eq!(four.sessions[0].title, "Fix it");
 
-    let runs = manager.work_runs(None).await.unwrap();
+    let runs = manager.work_runs(None, false).await.unwrap();
     let failing = runs
         .items
         .iter()
@@ -99,16 +99,16 @@ async fn without_github_a_repo_not_on_it_is_left_out_and_one_named_is_refused() 
     let (manager, _starts) = manager_in(&dir, false).await;
     let api = registered(&manager, clones.path(), "api").await;
     let all = manager
-        .work_pull_requests(None, PullRequestStates::Open)
+        .work_pull_requests(None, PullRequestStates::Open, false)
         .await
         .unwrap();
     assert!(all.items.is_empty() && all.problems.is_empty());
     let named = manager
-        .work_pull_requests(Some(&api.id), PullRequestStates::Open)
+        .work_pull_requests(Some(&api.id), PullRequestStates::Open, false)
         .await
         .unwrap_err();
     assert!(matches!(named, Error::Conflict(_)), "{named:?}");
-    let unknown = manager.work_runs(Some("nope")).await.unwrap_err();
+    let unknown = manager.work_runs(Some("nope"), false).await.unwrap_err();
     assert!(matches!(unknown, Error::Missing(_)), "{unknown:?}");
 }
 
@@ -182,13 +182,13 @@ async fn each_action_shows_on_the_samples_and_a_merge_needs_its_confirmation() {
         .unwrap();
     assert!(closed.items.iter().any(|item| item.issue.number == 4));
 
-    let failed = manager.work_runs(Some(id)).await.unwrap().items;
+    let failed = manager.work_runs(Some(id), false).await.unwrap().items;
     let run = failed
         .iter()
         .find(|run| run.state == RunState::Failure)
         .unwrap();
     manager.rerun_failed(id, run.id).await.unwrap();
-    let again = manager.work_runs(Some(id)).await.unwrap().items;
+    let again = manager.work_runs(Some(id), false).await.unwrap().items;
     let rerun = again.iter().find(|one| one.id == run.id).unwrap();
     assert_eq!(rerun.state, RunState::Queued);
 }
@@ -257,4 +257,58 @@ async fn failing_ci_goes_to_a_new_session_on_the_branch_then_to_that_session() {
 /// once it waits for that answer, or is in review.
 fn parked(event: &Event) -> bool {
     is_status(SessionStatus::Waiting)(event) || is_status(SessionStatus::Review)(event)
+}
+
+#[tokio::test]
+async fn what_the_watcher_reads_goes_to_the_session_that_opened_it_once() {
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let (manager, _starts) = manager_in(&dir, true).await;
+    let api = registered(&manager, clones.path(), "api").await;
+    let mut wanted = request("Fix it", None);
+    wanted.repos = vec![attach(&api, None)];
+    let id = manager.create_session(wanted).await.unwrap().session.id;
+    events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+    let head = manager.get(&id).await.unwrap().session.head_seq;
+    manager.ship(&id, ShipRequest::default()).await.unwrap();
+    events_until(&manager, &id, head, is_status(SessionStatus::Shipping)).await;
+    // The user goes on with it: back in review, outside the shipping watch.
+    let head = manager.get(&id).await.unwrap().session.head_seq;
+    manager.send_message(&id, "one more thing").await.unwrap();
+    events_until(&manager, &id, head, is_status(SessionStatus::Review)).await;
+
+    let mut seen = manager
+        .work_pull_requests(Some(&api.id), PullRequestStates::All, false)
+        .await
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|pull| pull.number == 1)
+        .unwrap();
+    seen.state = PullRequestState::Open;
+    seen.checks = CheckState::Failing;
+    let head = manager.get(&id).await.unwrap().session.head_seq;
+    manager
+        .observe(&api.id, std::slice::from_ref(&seen))
+        .await
+        .unwrap();
+    let events = events_until(&manager, &id, head, |event| {
+        matches!(event.body, EventBody::PullRequestUpdated { .. })
+    })
+    .await;
+    let recorded = manager.get(&id).await.unwrap();
+    assert_eq!(recorded.pull_requests[0].checks, CheckState::Failing);
+    assert_eq!(
+        recorded.session.pull_requests[0].state,
+        PullRequestState::Open
+    );
+    assert_eq!(
+        manager.list().await.unwrap()[0].pull_requests[0].checks,
+        CheckState::Failing
+    );
+    // The same again changes nothing.
+    let head = events.last().unwrap().seq;
+    manager.observe(&api.id, &[seen]).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(manager.get(&id).await.unwrap().session.head_seq, head);
 }

@@ -31,6 +31,13 @@ pub struct Settings {
     /// is not listed uses its CLI's own default.
     #[serde(default)]
     pub default_models: BTreeMap<String, String>,
+    /// How often, in minutes, pull requests and CI runs are read again from
+    /// GitHub outside shipping, for linked sessions and the Work page. 0
+    /// turns that off. The server fills in its default (5) when absent.
+    /// Never in dry run.
+    #[serde(default)]
+    #[ts(optional)]
+    pub github_refresh_minutes: Option<u32>,
 }
 
 /// A named group of repos from the home repo's `.calin/repos.yaml`.

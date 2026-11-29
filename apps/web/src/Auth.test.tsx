@@ -245,6 +245,7 @@ describe("a session that ends", () => {
         automation_id: null,
         branch: null,
         attached_repos: [],
+        pull_requests: [],
         parent_session_id: null,
         root_session_id: "s1",
         head_seq: 0,

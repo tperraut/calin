@@ -555,6 +555,13 @@ linked session, or to a new fix session. Failed runs on the CI tab have **Re-run
 **Merge…** opens a dialog that names the pull request and the method (squash, merge commit or
 rebase); only its button merges, and the branch is kept. Nothing else in Calin merges.
 
+Pull request and CI state stays current outside shipping: every few minutes Calin reads again
+the repos of pull requests linked to sessions that are not over, and the repos the Work page
+showed lately, once per repo. **Settings → GitHub refresh, in minutes** sets how often (default
+5; 0 turns it off). The Work page says when GitHub last answered and has **Refresh** to ask
+now. When GitHub's rate limit is reached Calin waits 15 minutes; a repo that keeps failing is
+asked less and less often. Session rows show each pull request's state ("#12 Checks failing").
+
 ### Automations
 
 The **Automations** page starts sessions by themselves:

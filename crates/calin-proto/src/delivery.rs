@@ -55,6 +55,27 @@ pub struct PullRequest {
     pub updated_at: i64,
 }
 
+/// A pull request of a session in short: what a session row shows.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct PullRequestBrief {
+    pub number: u32,
+    pub state: PullRequestState,
+    pub checks: CheckState,
+    pub review: ReviewState,
+}
+
+impl From<&PullRequest> for PullRequestBrief {
+    fn from(pull_request: &PullRequest) -> Self {
+        Self {
+            number: pull_request.number,
+            state: pull_request.state,
+            checks: pull_request.checks,
+            review: pull_request.review,
+        }
+    }
+}
+
 /// Opens, or updates, the session's pull requests.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
 #[ts(export)]

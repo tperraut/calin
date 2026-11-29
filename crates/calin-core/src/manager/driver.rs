@@ -706,6 +706,10 @@ impl Driver {
                 let checked = self.check_budget().await;
                 self.or_halt(checked, "could not check the workflow's budget")
             }
+            Command::Observed { observed } => {
+                let recorded = self.record_observed(observed).await;
+                self.or_halt(recorded, "could not record the pull requests")
+            }
             Command::Message {
                 text,
                 attachments,
@@ -3224,6 +3228,15 @@ impl Driver {
 
     /// Records the pull requests that are not as they were on record.
     async fn on_polled(&mut self, observed: Vec<PullRequest>) -> Result<()> {
+        self.record_observed(observed).await?;
+        let result = self.finish_when_delivered().await;
+        self.end_polling(Ok(()));
+        result
+    }
+
+    /// Appends `pull_request_updated` for each pull request on record that
+    /// GitHub now describes differently.
+    async fn record_observed(&mut self, observed: Vec<PullRequest>) -> Result<()> {
         for now in observed {
             let on_record = self.pull_requests.iter().find(|known| {
                 known.session_repo_id == now.session_repo_id && known.number == now.number
@@ -3237,9 +3250,7 @@ impl Driver {
                 self.append(EventDraft::new(updated)).await?;
             }
         }
-        let result = self.finish_when_delivered().await;
-        self.end_polling(Ok(()));
-        result
+        Ok(())
     }
 
     /// Answers everyone who waits for the look in progress, and forgets it.

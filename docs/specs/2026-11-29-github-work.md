@@ -99,3 +99,27 @@ the page shows what the click did.
   agent to read and report without changing files; `fix` names the failing checks and asks it
   to make them pass. The session is linked to the pull request. A pull request from a fork, one
   merged or closed, or one whose head is its base or the repo's default branch, is a 409.
+
+## 4. Live state
+
+Pull request and CI state is read again outside shipping, by the manager's one watcher (the loop
+that already looks at shipping sessions), repo by repo.
+
+- **What is watched**: each repo with a pull request linked to a session that is not `done`,
+  `failed` or `cancelled` (Calin has no archive yet; those three stand for it), and each repo the
+  Work page listed in the last 10 minutes. Runs are read for the second kind only.
+- **One read per repo**: `gh pr list --state=all --limit=50` (open is cut from it) and
+  `gh run list --limit=30`. What they return is kept on a board; the Work page answers from it
+  while it is younger than the interval, and `fresh=true` (the page's Refresh) reads again.
+  `updated_at` of a list is when its oldest part was read: the page shows "updated … ago". The
+  page reads the server's lists again every minute while it is open.
+- **Interval**: `Settings.github_refresh_minutes`, 0 to 120, default 5; 0 turns the watcher and
+  the board off. Off in dry run, which never calls `gh`.
+- **Back-off**: a repo whose read fails waits the interval doubled per failure in a row, at most
+  30 minutes. When `gh` says GitHub's rate limit is reached, nothing is read for 15 minutes.
+- **Sessions**: a pull request a session opened that GitHub now describes differently goes to
+  that session's driver, which appends `pull_request_updated`, the event shipping already uses.
+  Shipping sessions keep their own per-pull-request look and are skipped here. Reading a repo's
+  pull requests also links sessions by branch (section 1).
+- **Session rows**: `Session.pull_requests` gives each pull request the session opened in short
+  (number, state, checks, review); a row shows "#12 Checks failing", "#12 Draft", "#12 Merged".

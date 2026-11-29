@@ -415,6 +415,7 @@ impl Writer {
             automation_id: new.automation_id,
             branch: None,
             attached_repos: Vec::new(),
+            pull_requests: Vec::new(),
             parent_session_id: new
                 .dispatch
                 .as_ref()
@@ -759,6 +760,7 @@ impl Writer {
             automation_id: None,
             branch: None,
             attached_repos: Vec::new(),
+            pull_requests: Vec::new(),
             parent_session_id: None,
             root_session_id: session_id.to_owned(),
             head_seq: 0,

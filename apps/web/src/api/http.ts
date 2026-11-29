@@ -103,7 +103,7 @@ export const UNREACHABLE_MESSAGE = "Cannot reach the server";
 export type IssueQuery = { state?: IssueState; q?: string };
 
 /** What the `/work` lists are asked for: one repo or every one, and a state the list knows. */
-export type WorkQuery = { repo?: string; state?: string };
+export type WorkQuery = { repo?: string; state?: string; fresh?: boolean };
 
 /** What `GET /links` is asked for; every field that is set must match. */
 export type LinkQuery = {
@@ -346,7 +346,7 @@ function inRepoPath(id: string, sessionRepoId: string, route: string, path: stri
 }
 
 /** `?a=1&b=2` from the entries that are set, each value percent-encoded; empty when none is. */
-function queryString(params: Record<string, string | number | undefined>): string {
+function queryString(params: Record<string, string | number | boolean | undefined>): string {
   const parts = Object.entries(params).flatMap(([key, value]) =>
     value === undefined ? [] : [`${key}=${encodeURIComponent(String(value))}`],
   );

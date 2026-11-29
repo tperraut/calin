@@ -37,22 +37,32 @@ impl SessionManager {
     /// The pull requests of one repo, or of every repo on GitHub, most
     /// recently updated first, each with its linked sessions. A repo that
     /// cannot answer is a problem of the list, not a failure of it.
+    ///
+    /// What GitHub said is reused while it is younger than the refresh
+    /// interval, unless `fresh` asks for it again; `updated_at` is when the
+    /// oldest part of the answer was read. The repos asked about are watched
+    /// for a while (section 4).
     pub async fn work_pull_requests(
         &self,
         repo_id: Option<&str>,
         states: PullRequestStates,
+        fresh: bool,
     ) -> Result<WorkPullRequests> {
         let (asked, mut problems) = self.asked(repo_id).await?;
+        self.watch_viewed(&asked);
         let mut items = Vec::new();
+        let mut oldest = now_ms();
         for (repo, found) in self
-            .each_repo(
-                asked,
-                move |m, a| async move { m.repo_pulls(a, states).await },
-            )
+            .each_repo(asked, move |m, a| async move {
+                m.repo_pulls(a, states, fresh).await
+            })
             .await
         {
             match found {
-                Ok(mut pulls) => items.append(&mut pulls),
+                Ok((mut pulls, at)) => {
+                    items.append(&mut pulls);
+                    oldest = oldest.min(at);
+                }
                 Err(err) => problems.push(problem(&repo, err)),
             }
         }
@@ -60,7 +70,7 @@ impl SessionManager {
         Ok(WorkPullRequests {
             items,
             problems,
-            updated_at: now_ms(),
+            updated_at: oldest,
         })
     }
 
@@ -94,15 +104,23 @@ impl SessionManager {
 
     /// The newest CI runs of one repo or of every repo on GitHub, each with
     /// the pull request of its branch and that pull request's sessions.
-    pub async fn work_runs(&self, repo_id: Option<&str>) -> Result<WorkRuns> {
+    pub async fn work_runs(&self, repo_id: Option<&str>, fresh: bool) -> Result<WorkRuns> {
         let (asked, mut problems) = self.asked(repo_id).await?;
+        self.watch_viewed(&asked);
         let mut items = Vec::new();
+        let mut oldest = now_ms();
         for (repo, found) in self
-            .each_repo(asked, |m, a| async move { m.repo_runs(a).await })
+            .each_repo(
+                asked,
+                move |m, a| async move { m.repo_runs(a, fresh).await },
+            )
             .await
         {
             match found {
-                Ok(mut runs) => items.append(&mut runs),
+                Ok((mut runs, at)) => {
+                    items.append(&mut runs);
+                    oldest = oldest.min(at);
+                }
                 Err(err) => problems.push(problem(&repo, err)),
             }
         }
@@ -110,8 +128,33 @@ impl SessionManager {
         Ok(WorkRuns {
             items,
             problems,
-            updated_at: now_ms(),
+            updated_at: oldest,
         })
+    }
+
+    /// One repo's pull requests read again from GitHub, for the watcher.
+    pub(crate) async fn work_pull_requests_fresh(
+        &self,
+        repo_id: &str,
+    ) -> Result<Vec<WorkPullRequest>> {
+        let asked = self.asked_one(repo_id).await?;
+        Ok(self
+            .repo_pulls(asked, PullRequestStates::All, true)
+            .await?
+            .0)
+    }
+
+    /// One repo's runs read again from GitHub, for the watcher.
+    pub(crate) async fn work_runs_fresh(&self, repo_id: &str) -> Result<Vec<CiRun>> {
+        let asked = self.asked_one(repo_id).await?;
+        Ok(self.repo_runs(asked, true).await?.0)
+    }
+
+    fn watch_viewed(&self, asked: &[Asked]) {
+        if !self.inner.registry.dry_run() {
+            let ids = asked.iter().map(|one| one.repo.id.clone());
+            self.inner.board.viewed(ids);
+        }
     }
 
     /// One pull request in full, with its linked sessions. `Missing` for an
@@ -147,27 +190,23 @@ impl SessionManager {
         Ok(detail)
     }
 
+    /// A repo's pull requests with their sessions, and when GitHub said so.
     async fn repo_pulls(
         &self,
         asked: Asked,
         states: PullRequestStates,
-    ) -> Result<Vec<WorkPullRequest>> {
+        fresh: bool,
+    ) -> Result<(Vec<WorkPullRequest>, i64)> {
         let repo_id = asked.repo.id.clone();
-        let mut pulls = if self.inner.registry.dry_run() {
+        let (mut pulls, at) = if self.inner.registry.dry_run() {
             let recorded = self.inner.store.recorded_pull_requests(&repo_id).await?;
             let mut pulls = samples::pull_requests(&asked.repo, &recorded);
             pulls
                 .iter_mut()
                 .for_each(|pull| self.inner.overlay.on_pull(pull));
-            pulls
+            (pulls, now_ms())
         } else {
-            let github = self.inner.github.clone();
-            blocking(move || {
-                github
-                    .list_pull_requests(&asked.dir, states, MAX_PULL_REQUESTS)
-                    .map_err(from_github)
-            })
-            .await?
+            self.github_pulls(&asked, fresh).await?
         };
         if states == PullRequestStates::Open {
             pulls.retain(|pull| pull.state.is_open());
@@ -177,7 +216,74 @@ impl SessionManager {
             self.link_seen(pull).await;
         }
         self.with_sessions(&repo_id, &mut pulls).await?;
-        Ok(pulls)
+        Ok((pulls, at))
+    }
+
+    /// Every pull request of the repo, from the board while it is fresh,
+    /// else from GitHub; a failed read is put on the board, which backs off.
+    async fn github_pulls(
+        &self,
+        asked: &Asked,
+        fresh: bool,
+    ) -> Result<(Vec<WorkPullRequest>, i64)> {
+        let interval = self.refresh_interval().await;
+        let repo_id = asked.repo.id.clone();
+        let kept = interval
+            .filter(|_| !fresh)
+            .and_then(|i| self.inner.board.pulls(&repo_id, i));
+        if let Some(kept) = kept {
+            return Ok((kept.items, kept.at_ms));
+        }
+        let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
+        let read = blocking(move || {
+            github
+                .list_pull_requests(&dir, PullRequestStates::All, MAX_PULL_REQUESTS)
+                .map_err(from_github)
+        })
+        .await;
+        self.on_board(&repo_id, interval, read, |board, items| {
+            board.store_pulls(&repo_id, items)
+        })
+    }
+
+    /// The repo's runs, the same way.
+    async fn github_runs(&self, asked: &Asked, fresh: bool) -> Result<(Vec<CiRun>, i64)> {
+        let interval = self.refresh_interval().await;
+        let repo_id = asked.repo.id.clone();
+        let kept = interval
+            .filter(|_| !fresh)
+            .and_then(|i| self.inner.board.runs(&repo_id, i));
+        if let Some(kept) = kept {
+            return Ok((kept.items, kept.at_ms));
+        }
+        let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
+        let read = blocking(move || github.list_runs(&dir, MAX_RUNS).map_err(from_github)).await;
+        self.on_board(&repo_id, interval, read, |board, items| {
+            board.store_runs(&repo_id, items)
+        })
+    }
+
+    /// Records a read on the board: what it found, or that it failed.
+    fn on_board<T: Clone>(
+        &self,
+        repo_id: &str,
+        interval: Option<std::time::Duration>,
+        read: Result<T>,
+        keep: impl FnOnce(&super::watch::WorkBoard, T),
+    ) -> Result<(T, i64)> {
+        match read {
+            Ok(items) => {
+                if interval.is_some() {
+                    keep(&self.inner.board, items.clone());
+                }
+                Ok((items, now_ms()))
+            }
+            Err(err) => {
+                let wait = interval.unwrap_or(std::time::Duration::from_secs(60));
+                self.inner.board.failed(repo_id, wait, &err.to_string());
+                Err(err)
+            }
+        }
     }
 
     async fn repo_issues(&self, asked: Asked, state: IssueState) -> Result<Vec<WorkIssue>> {
@@ -202,19 +308,18 @@ impl SessionManager {
             .collect())
     }
 
-    async fn repo_runs(&self, asked: Asked) -> Result<Vec<CiRun>> {
+    async fn repo_runs(&self, asked: Asked, fresh: bool) -> Result<(Vec<CiRun>, i64)> {
         let repo_id = asked.repo.id.clone();
-        let pulls = self
-            .repo_pulls(asked.clone(), PullRequestStates::All)
+        let (pulls, _) = self
+            .repo_pulls(asked.clone(), PullRequestStates::All, false)
             .await?;
-        let mut runs = if self.inner.registry.dry_run() {
+        let (mut runs, at) = if self.inner.registry.dry_run() {
             let mut runs = samples::runs(&asked.repo, &pulls);
             runs.iter_mut()
                 .for_each(|run| self.inner.overlay.on_run(run));
-            runs
+            (runs, now_ms())
         } else {
-            let github = self.inner.github.clone();
-            blocking(move || github.list_runs(&asked.dir, MAX_RUNS).map_err(from_github)).await?
+            self.github_runs(&asked, fresh).await?
         };
         for run in &mut runs {
             run.repo_id = repo_id.clone();
@@ -228,7 +333,7 @@ impl SessionManager {
                 run.sessions = pull.sessions.clone();
             }
         }
-        Ok(runs)
+        Ok((runs, at))
     }
 
     /// Links the sessions on a pull request's head branch. A link that

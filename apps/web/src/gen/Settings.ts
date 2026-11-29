@@ -33,4 +33,11 @@ default_runner: string | null,
  * The model of a session that names none, by runner id. A runner that
  * is not listed uses its CLI's own default.
  */
-default_models: { [key in string]: string }, };
+default_models: { [key in string]: string }, 
+/**
+ * How often, in minutes, pull requests and CI runs are read again from
+ * GitHub outside shipping, for linked sessions and the Work page. 0
+ * turns that off. The server fills in its default (5) when absent.
+ * Never in dry run.
+ */
+github_refresh_minutes?: number, };
