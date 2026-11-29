@@ -4,6 +4,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use crate::cmd::{Git, resolve_commit, work_dir};
 use crate::error::{Error, Result};
@@ -21,8 +22,6 @@ pub struct WorktreeStatus {
     /// pushed to its own remote branch, or reachable from any remote branch,
     /// do not count.
     pub unpushed: u32,
-    /// Bytes of every file under the worktree, links not followed.
-    pub size_bytes: u64,
 }
 
 /// Looks at the worktree `path` of `clone` on `branch`, which started at
@@ -50,7 +49,6 @@ pub fn worktree_status(
         branch_exists: tip.is_some(),
         uncommitted: if exists { uncommitted(path)? } else { 0 },
         unpushed,
-        size_bytes: if exists { size_of(path) } else { 0 },
     })
 }
 
@@ -93,25 +91,38 @@ fn unpushed(clone: &Path, branch: &str, tip: &str, base: Option<&str>) -> Result
     })
 }
 
-/// The bytes of every regular file under `dir`; what cannot be read counts as nothing.
-fn size_of(dir: &Path) -> u64 {
-    let mut total = 0;
+/// The bytes of every regular file under `dir`, links not followed; what
+/// cannot be read counts as nothing. `None` when the walk takes longer than
+/// `limit`: a tree that large is told as of unknown size, not waited for.
+pub fn size_within(dir: &Path, limit: Duration) -> Option<u64> {
+    let started = Instant::now();
+    let mut total: u64 = 0;
     let mut pending = vec![dir.to_path_buf()];
     while let Some(next) = pending.pop() {
         let Ok(entries) = fs::read_dir(&next) else {
             continue;
         };
+        // Checked on every entry: one folder may hold millions.
         for entry in entries.flatten() {
-            match entry.file_type() {
-                Ok(kind) if kind.is_dir() => pending.push(entry.path()),
-                Ok(kind) if kind.is_file() => {
-                    total += entry.metadata().map(|meta| meta.len()).unwrap_or(0);
-                }
-                _ => {}
+            if started.elapsed() > limit {
+                return None;
             }
+            total = total.saturating_add(entry_size(&entry, &mut pending));
         }
     }
-    total
+    Some(total)
+}
+
+/// A file's bytes; a folder is queued and counts as nothing itself.
+fn entry_size(entry: &fs::DirEntry, pending: &mut Vec<std::path::PathBuf>) -> u64 {
+    match entry.file_type() {
+        Ok(kind) if kind.is_dir() => {
+            pending.push(entry.path());
+            0
+        }
+        Ok(kind) if kind.is_file() => entry.metadata().map(|meta| meta.len()).unwrap_or(0),
+        _ => 0,
+    }
 }
 
 #[cfg(test)]
@@ -137,7 +148,10 @@ mod tests {
         let fresh = worktree_status(&clone, &path, "calin/fix", None).unwrap();
         assert!(fresh.exists && fresh.branch_exists);
         assert_eq!((fresh.uncommitted, fresh.unpushed), (0, 0));
-        assert!(fresh.size_bytes > 0);
+        let size = size_within(&path, Duration::from_secs(30)).unwrap();
+        assert!(size > 0);
+        // A walk that may take no time at all says it does not know.
+        assert_eq!(size_within(&path, Duration::ZERO), None);
 
         write(&path, "a.txt", "a\n");
         write(&path, "b/c.txt", "c\n");
@@ -158,10 +172,8 @@ mod tests {
         remove_worktree(&clone, &path).unwrap();
         let gone = worktree_status(&clone, &path, "calin/fix", None).unwrap();
         assert!(!gone.exists && gone.branch_exists);
-        assert_eq!(
-            (gone.uncommitted, gone.size_bytes, gone.unpushed),
-            (0, 0, 1)
-        );
+        assert_eq!((gone.uncommitted, gone.unpushed), (0, 1));
+        assert_eq!(size_within(&path, Duration::from_secs(30)), Some(0));
         let unknown = worktree_status(&clone, &path, "calin/none", None).unwrap();
         assert!(!unknown.branch_exists);
         assert!(

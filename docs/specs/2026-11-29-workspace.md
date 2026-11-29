@@ -48,8 +48,13 @@ allows reading it in every mode and refuses every write to it, like a repo attac
 
 Anything else is a 400 that names what is accepted. An empty file is a 400.
 
-Limits: 20 MB per file (413 above it), 10 files and 50 MB per message (400 above them). Both are
-fixed; they cover screenshots, logs and specs, and keep one upload in memory at a time cheap.
+Limits: 20 MB per file (413 above it), 10 files and 50 MB per message (400 above them). The
+uploads not yet sent share a room of 40 files and 200 MB (four full messages), across every
+browser: an upload past it is a 409 that says to send or remove some first. The server reads at
+most four uploads into memory at once; more wait their turn, and a body that takes more than two
+minutes to arrive is a 408 that gives its turn back. Staged uploads older than a day are
+removed when the server starts and before every upload. All of these are fixed; they cover
+screenshots, logs and specs, and keep uploads in memory and on disk cheap.
 
 The file name is reduced to its last path segment, characters other than letters, digits and
 `. _ - + ( ) , @` and spaces become `_`, leading dots and spaces go, it is cut to 120 characters
@@ -88,6 +93,13 @@ the number of uncommitted paths, the number of commits no remote has (those on t
 requests for that repo (state, checks, review), from what the session last recorded. A repo
 attached `read` or `live` has no worktree and is not listed.
 
+The size is never measured on the request: the list gives the size last measured, or none
+("size unknown") while a walk of the files runs in the background. A walk is started when no
+size of that worktree is fresh (younger than ten minutes), never twice at once for one worktree,
+and stops after five seconds, checked on every entry; a tree
+that takes longer stays "size unknown" until the next try. The page reads the list again a few
+times, two seconds apart, while a size is unknown, and sorts unknown sizes last.
+
 The web app's Worktrees page (`/worktrees`, linked from Settings and from the sidebar's footer)
 shows them as a table on a desk and as cards on a phone, sorted by last activity, size or repo,
 and filtered by repo and by **safe to delete**: every pull request merged or closed (a worktree
@@ -117,7 +129,12 @@ The session stays readable: its transcript, and its changes and diffs, which are
 branch in the clone (`base..branch`) while the worktree is gone and the branch exists. Its repo
 strip marks the repo "worktree deleted" with **Recreate worktree** while the branch exists:
 `POST /sessions/{id}/repos/{session_repo_id}/worktree` puts the worktree back on the same branch
-at the same path (the setup command is not run again) and appends `worktree_restored`. Sending a
+at the same path, appends `worktree_restored`, then runs the repo's setup command in it as a first
+attach does (a new worktree has no `node_modules` or `.venv`), shown as the same `setup` tool
+item; a failed setup is said and the worktree stays. The request answers once the setup is done,
+and the session takes no other command meanwhile (Stop included), for at most the setup limit
+per worktree. The setup then runs on the branch as the agent left it, its own commits included:
+the same trust as the agent's own commands in that worktree, and no approval is asked. Sending a
 message to a session recreates its missing worktrees first, the same way. The Files and Terminal
 panels need the worktree.
 

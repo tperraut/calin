@@ -32,6 +32,9 @@ use calin_core::SessionManager;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
+/// How many uploads are read at once: each holds up to 20 MB in memory.
+const UPLOADS_AT_ONCE: usize = 4;
+
 pub use assets::Assets;
 pub use auth::{AUTH_FILE, SignIn, SignInError};
 pub use push::{PUSH_KEY_FILE, PUSH_SUBSCRIPTIONS_FILE, Push, PushError, PushSetup, vapid_subject};
@@ -63,6 +66,8 @@ pub struct AppState {
     push: Option<Arc<Push>>,
     /// Who has which session open on an event socket.
     viewers: push::Viewers,
+    /// Uploads read into memory at once; more wait their turn (workspace spec, section 1).
+    uploads: Arc<tokio::sync::Semaphore>,
 }
 
 impl AppState {
@@ -78,6 +83,7 @@ impl AppState {
             sign_in: None,
             push: None,
             viewers: push::Viewers::default(),
+            uploads: Arc::new(tokio::sync::Semaphore::new(UPLOADS_AT_ONCE)),
         }
     }
 

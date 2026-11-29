@@ -3523,20 +3523,35 @@ async fn run_setup(
     results: &mpsc::Sender<Prepared>,
     cancel: &Arc<AtomicBool>,
 ) -> Option<()> {
-    let mut item = tool_item("setup", repo, &command);
+    let item = tool_item("setup", repo, &command);
     results
         .send(Prepared::SetupStarted(item.clone()))
         .await
         .ok()?;
-    let stop = Arc::clone(cancel);
-    let ran = blocking(move || Ok(calin_git::run_setup(&dir, &command, limit, &stop)?)).await;
-    let (output, failure) = setup_outcome(ran, limit);
-    finish_item(&mut item, output, failure.is_some());
-    let failure = failure.map(|how| format!("the setup command of {repo} {how}"));
+    let (item, failure) = setup_run(item, repo, dir, command, limit, Arc::clone(cancel)).await;
     results
         .send(Prepared::SetupEnded { item, failure })
         .await
         .ok()
+}
+
+/// Runs the setup command of `repo` in `dir` and ends its started `item`:
+/// the item, and how the command failed in words when it did.
+async fn setup_run(
+    mut item: Item,
+    repo: &str,
+    dir: PathBuf,
+    command: String,
+    limit: Duration,
+    stop: Arc<AtomicBool>,
+) -> (Item, Option<String>) {
+    let ran = blocking(move || Ok(calin_git::run_setup(&dir, &command, limit, &stop)?)).await;
+    let (output, failure) = setup_outcome(ran, limit);
+    finish_item(&mut item, output, failure.is_some());
+    (
+        item,
+        failure.map(|how| format!("the setup command of {repo} {how}")),
+    )
 }
 
 /// What a setup command printed, and how it failed when it did.

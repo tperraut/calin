@@ -27,6 +27,7 @@ mod title;
 mod tokens;
 mod workflows;
 mod workspace;
+mod worktree_sizes;
 
 pub use attachments::MAX_FILE_BYTES as MAX_ATTACHMENT_BYTES;
 pub use calin_git::PullRequestStates;

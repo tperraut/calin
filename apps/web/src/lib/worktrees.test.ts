@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { WorktreeInfo } from "../gen/WorktreeInfo";
 import { makePullRequest } from "../test/fakes";
-import { isSafe, unsavedWords, viewWorktrees, worktreeKey, worktreeRepos } from "./worktrees";
+import {
+  isSafe,
+  sizesPending,
+  unsavedWords,
+  viewWorktrees,
+  worktreeKey,
+  worktreeRepos,
+  worktreeSize,
+} from "./worktrees";
 
 function worktree(id: string, change: Partial<WorktreeInfo> = {}): WorktreeInfo {
   return {
@@ -52,6 +60,13 @@ describe("worktrees", () => {
       "s-old",
     ]);
     expect(keys(viewWorktrees(all, { safeOnly: false, sort: "size" }))[0]).toBe("s-old");
+    // A size not measured yet is said so, and sorts last.
+    const unknown = worktree("big", { size_bytes: null });
+    expect(keys(viewWorktrees([unknown, ...all], { safeOnly: false, sort: "size" })).at(-1)).toBe(
+      "s-big",
+    );
+    expect([worktreeSize(unknown), worktreeSize(all[0])]).toEqual(["size unknown", "99 B"]);
+    expect([sizesPending([unknown]), sizesPending(all)]).toEqual([true, false]);
     expect(keys(viewWorktrees(all, { safeOnly: false, sort: "repo" }))).toEqual([
       "s-dirty",
       "s-old",

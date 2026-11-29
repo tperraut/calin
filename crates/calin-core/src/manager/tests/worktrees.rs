@@ -80,7 +80,16 @@ async fn a_worktree_is_listed_and_removed_only_when_nothing_is_lost_or_the_user_
         ),
         (session.id.as_str(), "api", 1)
     );
-    assert!(one.size_bytes > 0);
+    // The size is measured in the background: unknown at first, then known.
+    let mut size = one.size_bytes;
+    for _ in 0..100 {
+        if size.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        size = session.manager.worktrees().await.unwrap()[0].size_bytes;
+    }
+    assert!(size.is_some_and(|bytes| bytes > 0), "{size:?}");
     assert!(one.unpushed == 0 && one.pull_requests.is_empty());
 
     // Unsaved work refuses the removal, and says what it would lose.

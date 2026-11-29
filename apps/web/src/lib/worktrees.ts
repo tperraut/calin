@@ -1,4 +1,5 @@
 import type { WorktreeInfo } from "../gen/WorktreeInfo";
+import { sizeWords } from "./attachments";
 import { isSettled } from "./delivery";
 import { compareText, counted } from "./format";
 
@@ -38,9 +39,18 @@ export const isSafe = (worktree: WorktreeInfo): boolean =>
 
 const orders: Record<WorktreeSort, (a: WorktreeInfo, b: WorktreeInfo) => number> = {
   activity: (a, b) => b.last_activity - a.last_activity,
-  size: (a, b) => b.size_bytes - a.size_bytes,
+  // Unknown sizes go last.
+  size: (a, b) => (b.size_bytes ?? -1) - (a.size_bytes ?? -1),
   repo: (a, b) => compareText(a.repo_name, b.repo_name) || b.last_activity - a.last_activity,
 };
+
+/** A worktree's size in words; "size unknown" until it was measured (workspace spec, section 2). */
+export const worktreeSize = (worktree: WorktreeInfo): string =>
+  worktree.size_bytes === null ? "size unknown" : sizeWords(worktree.size_bytes);
+
+/** True while some size is still being measured: the list is worth reading again. */
+export const sizesPending = (worktrees: readonly WorktreeInfo[]): boolean =>
+  worktrees.some((one) => one.size_bytes === null);
 
 /** The worktrees to show, filtered and sorted. */
 export function viewWorktrees(

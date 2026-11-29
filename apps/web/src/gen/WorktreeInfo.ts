@@ -14,7 +14,12 @@ last_activity: number, session_repo_id: string,
 /**
  * The registry repo's id.
  */
-repo_id: string, repo_name: string, branch: string, path: string, size_bytes: number, 
+repo_id: string, repo_name: string, branch: string, path: string, 
+/**
+ * Bytes on disk as last measured; absent while unknown: listing never
+ * waits for a walk of the files (workspace spec, section 2).
+ */
+size_bytes: number | null, 
 /**
  * Paths with staged, unstaged or untracked changes.
  */

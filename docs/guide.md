@@ -268,8 +268,9 @@ files on the box. Each file uploads at once and shows as a chip with its size; r
 ✕ before sending. A message may be files alone.
 
 Accepted: PNG, JPEG, GIF and WebP images, PDF files, and any text file (code, logs, Markdown,
-CSV, SVG and HTML count as text). At most 20 MB per file, 10 files and 50 MB per message. What a
-file is comes from its content, not its name.
+CSV, SVG and HTML count as text). At most 20 MB per file, 10 files and 50 MB per message, and
+40 files or 200 MB waiting to be sent at once (send or remove some to upload more; files left
+unsent for a day are removed). What a file is comes from its content, not its name.
 
 The agent gets the files' paths with your message and opens them with its file-reading tool
 (Claude Code sees images and PDFs that way). It may read them in every permission mode and never
@@ -284,7 +285,8 @@ Each session keeps a worktree of every repo it writes to, and they add up. **Wor
 Settings, and at the foot of the sidebar) lists every one still on disk, across all repos: the
 session (title, status, link), the repo and branch, when the session last moved, the size, how
 many files are uncommitted and how many commits no remote has, and the session's pull requests
-with their state, checks and review. Sort by last activity, size or repo; filter by repo, or to
+with their state, checks and review. A size is measured in the background and shows "size
+unknown" until it is in (a very large worktree may stay unknown). Sort by last activity, size or repo; filter by repo, or to
 the ones **safe to delete**: every pull request merged or closed, nothing uncommitted, nothing
 unpushed.
 
@@ -295,7 +297,8 @@ never deletes a branch, and a session that is running or waiting keeps its workt
 
 The session stays readable: its transcript, and its changes as committed on the branch. Its
 header says the worktree was deleted, with **Recreate worktree**; sending it a message recreates
-the worktree too. Files and Terminal need the worktree back first.
+the worktree too. A recreated worktree runs the repo's setup command again, as when it was first
+made. Files and Terminal need the worktree back first.
 
 ### Keyboard shortcuts
 

@@ -62,6 +62,7 @@ use crate::store::{
 use crate::title::default_title;
 use crate::tokens::{AgentRef, Tokens};
 use crate::workflows::WorkflowCatalog;
+use crate::worktree_sizes::{Lookup, WALK_LIMIT, shown};
 
 /// How long the setup command of a new worktree may run (the task of a
 /// dependency install, not of a build farm).
@@ -236,6 +237,8 @@ struct Inner {
     scheduler: Scheduler,
     /// Files sent with messages, and those uploaded to be sent.
     attachments: AttachmentStore,
+    /// The sizes of worktrees on disk, measured off the request path.
+    worktree_sizes: crate::worktree_sizes::SizeCache,
 }
 
 impl Inner {
@@ -457,6 +460,13 @@ impl SessionManager {
         let github = GitHub::new(&config.gh_bin).with_timeout(config.gh_timeout);
         let automations = AutomationStore::load(store.home()).await;
         let attachments = AttachmentStore::new(store.home().clone());
+        // Uploads left from before a restart never wait for the next upload to be swept.
+        let sweeper = attachments.clone();
+        blocking(move || {
+            sweeper.sweep(std::time::SystemTime::now());
+            Ok(())
+        })
+        .await?;
         // Nothing missed before the start is made up (integrations spec, section 3).
         let scheduler = Scheduler::new(config.clock.now_ms());
         let manager = Self {
@@ -481,6 +491,7 @@ impl SessionManager {
                 board: watch::WorkBoard::default(),
                 scheduler,
                 attachments,
+                worktree_sizes: crate::worktree_sizes::SizeCache::default(),
             }),
         };
         manager.recover().await?;
@@ -1002,7 +1013,7 @@ impl SessionManager {
             repo_name: repo.name.clone(),
             branch,
             path: repo.path.clone(),
-            size_bytes: status.size_bytes,
+            size_bytes: self.worktree_size(&repo.path),
             uncommitted: status.uncommitted,
             unpushed: status.unpushed,
             pull_requests: detail
@@ -1012,6 +1023,23 @@ impl SessionManager {
                 .cloned()
                 .collect(),
         })
+    }
+
+    /// A worktree's size as last measured; `None` while it is unknown. Never
+    /// waits for a walk: one is started in the background when none is fresh.
+    fn worktree_size(&self, path: &str) -> Option<u64> {
+        let lookup = self
+            .inner
+            .worktree_sizes
+            .lookup(Path::new(path), Instant::now());
+        if lookup == Lookup::Measure {
+            let (cache, path) = (self.inner.worktree_sizes.clone(), PathBuf::from(path));
+            tokio::task::spawn_blocking(move || {
+                let bytes = calin_git::size_within(&path, WALK_LIMIT);
+                cache.record(path, bytes, Instant::now());
+            });
+        }
+        shown(lookup)
     }
 
     /// Removes the worktrees asked for, each on its own: one refusal does

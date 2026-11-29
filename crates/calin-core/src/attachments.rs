@@ -3,6 +3,7 @@
 //! section 1). Blocking: callers use `spawn_blocking`.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use calin_proto::Attachment;
@@ -17,6 +18,10 @@ pub const MAX_FILE_BYTES: u64 = 20 * 1024 * 1024;
 pub const MAX_MESSAGE_BYTES: u64 = 50 * 1024 * 1024;
 /// The most files one message may carry.
 pub const MAX_MESSAGE_FILES: usize = 10;
+/// The most the uploads not yet sent may weigh together: four full messages.
+pub const MAX_STAGED_BYTES: u64 = 4 * MAX_MESSAGE_BYTES;
+/// The most uploads that may wait to be sent at once.
+pub const MAX_STAGED_FILES: usize = 4 * MAX_MESSAGE_FILES;
 /// How long an upload that was never sent is kept.
 const STAGED_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 /// The longest file name kept, in UTF-8 bytes: file systems count bytes
@@ -26,6 +31,11 @@ const TEXT_TYPE: &str = "text/plain; charset=utf-8";
 /// Said whenever a file is refused for what it is.
 const ACCEPTED: &str =
     "only images (PNG, JPEG, GIF, WebP), PDF files and text files can be attached";
+
+/// "12 MB", rounded up so a few bytes never read as nothing.
+fn megabytes(bytes: u64) -> String {
+    format!("{} MB", bytes.div_ceil(1024 * 1024))
+}
 
 /// The file name as it is stored and shown: one path segment of safe
 /// characters, its extension kept when it has to be cut.
@@ -120,15 +130,69 @@ fn not_found(id: &str) -> Error {
     Error::Missing(format!("unknown attachment {id}"))
 }
 
+/// What the uploads not yet sent hold, all of them together.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Staged {
+    pub files: usize,
+    pub bytes: u64,
+}
+
 /// Where attachments are kept on disk.
 #[derive(Clone, Debug)]
 pub struct AttachmentStore {
     home: Home,
+    /// Held while an upload is checked against the staging limits and written,
+    /// so two at once cannot both pass the same room.
+    staging: Arc<Mutex<()>>,
+    /// The most the uploads not yet sent may hold.
+    room: Staged,
 }
 
 impl AttachmentStore {
     pub fn new(home: Home) -> Self {
-        Self { home }
+        Self {
+            home,
+            staging: Arc::new(Mutex::new(())),
+            room: Staged {
+                files: MAX_STAGED_FILES,
+                bytes: MAX_STAGED_BYTES,
+            },
+        }
+    }
+
+    /// The uploads not yet sent, counted from the disk.
+    pub fn staged_total(&self) -> Staged {
+        let Ok(entries) = std::fs::read_dir(self.home.uploads_dir()) else {
+            return Staged::default();
+        };
+        entries
+            .flatten()
+            .filter_map(|entry| {
+                let id = entry.file_name().into_string().ok()?;
+                let found = is_id(&id).then(|| read_one(&entry.path(), &id).ok());
+                found.flatten()
+            })
+            .fold(Staged::default(), |total, (attachment, _)| Staged {
+                files: total.files + 1,
+                bytes: total.bytes.saturating_add(attachment.size),
+            })
+    }
+
+    /// Refuses an upload of `size` bytes that would take the uploads not yet
+    /// sent past their room ([`MAX_STAGED_FILES`], [`MAX_STAGED_BYTES`]).
+    fn check_room(&self, size: u64) -> Result<()> {
+        let now = self.staged_total();
+        if now.files >= self.room.files || now.bytes.saturating_add(size) > self.room.bytes {
+            return Err(Error::Conflict(format!(
+                "{} uploads wait to be sent ({}), and at most {} files and {} wait at once: \
+                 send them or remove some first",
+                now.files,
+                megabytes(now.bytes),
+                self.room.files,
+                megabytes(self.room.bytes)
+            )));
+        }
+        Ok(())
     }
 
     fn staged_dir(&self, id: &str) -> PathBuf {
@@ -150,7 +214,13 @@ impl AttachmentStore {
             )));
         }
         let content_type = classify(bytes)?;
+        // A lock poisoned by a panic elsewhere guards nothing broken: the disk is the state.
+        let _room = self
+            .staging
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.sweep(now);
+        self.check_room(size)?;
         let id = Ulid::generate().to_string();
         let name = sanitize_name(raw_name);
         let dir = self.staged_dir(&id);
@@ -164,8 +234,9 @@ impl AttachmentStore {
         })
     }
 
-    /// Removes the uploads staged longer than [`STAGED_FOR`]. Best effort.
-    fn sweep(&self, now: SystemTime) {
+    /// Removes the uploads staged longer than [`STAGED_FOR`]. Best effort; run
+    /// on every upload and when the server starts.
+    pub fn sweep(&self, now: SystemTime) {
         let Ok(entries) = std::fs::read_dir(self.home.uploads_dir()) else {
             return;
         };
@@ -462,6 +533,41 @@ mod tests {
             panic!("60 MB must be refused");
         };
         assert!(message.contains("50 MB"), "{message}");
+    }
+
+    #[test]
+    fn uploads_not_sent_have_a_room_of_their_own() {
+        let (_dir, mut store) = store();
+        store.room = Staged {
+            files: 3,
+            bytes: 10,
+        };
+        let now = SystemTime::now();
+        let a = store.stage("a.txt", b"aaaa", now).unwrap();
+        store.stage("b.txt", b"bbbb", now).unwrap();
+        assert_eq!(store.staged_total(), Staged { files: 2, bytes: 8 });
+        // Three bytes more would make 11: refused, and nothing is written.
+        let Err(Error::Conflict(message)) = store.stage("c.txt", b"ccc", now) else {
+            panic!("past the room in bytes must be refused");
+        };
+        assert!(
+            message.contains("2 uploads wait") && message.contains("send them"),
+            "{message}"
+        );
+        store.stage("c.txt", b"cc", now).unwrap();
+        assert!(matches!(
+            store.stage("d.txt", b"d", now),
+            Err(Error::Conflict(_))
+        ));
+        assert_eq!(store.staged_total().files, 3);
+        // Forgetting one, or sending it, makes room again.
+        store.unstage(&a.id).unwrap();
+        store.stage("d.txt", b"d", now).unwrap();
+        // Uploads a day old are swept first, so they never hold the room.
+        let later = now + STAGED_FOR + Duration::from_secs(60);
+        store.stage("e.txt", b"eeeeeeeee", later).unwrap();
+        assert_eq!(store.staged_total(), Staged { files: 1, bytes: 9 });
+        assert_eq!(megabytes(1), "1 MB");
     }
 
     #[test]

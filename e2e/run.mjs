@@ -875,14 +875,34 @@ try {
   );
   check("a deleted attachment is marked and an unknown one is a 404", gone === 404);
   await att.shot("transcript");
+  // Uploads not sent yet have a room of their own: past it, an upload is refused until some go.
+  const waiting = [];
+  let refusedUpload;
+  for (let n = 0; n < 60 && !refusedUpload; n += 1) {
+    const response = await fetch(`${base}/api/v1/attachments?name=w${n}.txt`, { method: "POST", body: `w${n}\n` });
+    if (response.status === 201) waiting.push((await response.json()).id);
+    else refusedUpload = { status: response.status, body: await response.text() };
+  }
+  check(
+    "uploads waiting to be sent are capped",
+    refusedUpload?.status === 409 && /send them or remove some/.test(refusedUpload.body),
+    JSON.stringify({ waiting: waiting.length, refusedUpload }),
+  );
+  for (const id of waiting) await api("DELETE", `/attachments/${id}`);
   check("the attachments console is clean", att.errors.filter((e) => !/404/.test(e)).length === 0, JSON.stringify(att.errors).slice(0, 300));
 
   // ---- Worktrees: listed across sessions with what they hold, deleted with a confirmation, recreated.
   const wt = await open(DESKTOP, "worktrees");
   current = wt;
   page = wt.page;
-  const listedTrees = (await api("GET", "/worktrees")).body;
+  let listedTrees = (await api("GET", "/worktrees")).body;
   check("the worktrees of every session are listed", listedTrees.length >= 2, JSON.stringify(listedTrees.map((w) => w.repo_name)));
+  // Sizes are measured in the background: the list never waits, and they come in.
+  for (let n = 0; n < 50 && listedTrees.some((w) => w.size_bytes === null); n += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    listedTrees = (await api("GET", "/worktrees")).body;
+  }
+  check("worktree sizes are measured off the request", listedTrees.every((w) => w.size_bytes > 0), JSON.stringify(listedTrees.map((w) => w.size_bytes)));
   // One with unsaved work, so the second confirmation is exercised too.
   const target = listedTrees.find((w) => w.uncommitted > 0 || w.unpushed > 0) ?? listedTrees[0];
   await page.goto(`${base}/worktrees`);

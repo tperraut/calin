@@ -106,6 +106,7 @@ impl Driver {
                 "the worktree of {name} holds {lost}"
             )));
         }
+        self.inner.worktree_sizes.forget(&path);
         blocking(move || Ok(calin_git::remove_worktree(&clone, &path)?)).await?;
         self.record(EventBody::WorktreeRemoved {
             session_repo_id: session_repo_id.to_owned(),
@@ -141,7 +142,25 @@ impl Driver {
             session_repo_id: session_repo_id.to_owned(),
         })
         .await?;
+        self.inner.worktree_sizes.forget(Path::new(&repo.path));
+        self.setup_restored(&repo).await?;
         Ok(repo)
+    }
+
+    /// A recreated worktree is a new one: the repo's setup command runs in it
+    /// again, as on a first attach (design spec, section 3), shown the same
+    /// way. A failure is said and the session goes on.
+    async fn setup_restored(&mut self, repo: &SessionRepo) -> Result<()> {
+        let registered = self.inner.repos.get(&repo.repo_id).await;
+        let Some(command) = registered.and_then(|clone| clone.setup) else {
+            return Ok(());
+        };
+        let item = tool_item("setup", &repo.name, &command);
+        self.setup_started(item.clone()).await?;
+        let (dir, limit) = (PathBuf::from(&repo.path), self.inner.config.setup_limit);
+        let stop = Arc::new(AtomicBool::new(false));
+        let (item, failure) = setup_run(item, &repo.name, dir, command, limit, stop).await;
+        self.setup_ended(item, failure).await
     }
 
     /// Recreates every worktree of the session that was deleted, before a

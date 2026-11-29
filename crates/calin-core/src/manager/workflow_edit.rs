@@ -213,8 +213,9 @@ fn checked_id(id: &str) -> Result<()> {
 
 impl SessionManager {
     /// What the engine says about a workflow being edited, with its other form.
-    pub fn check_workflow(&self, request: WorkflowCheckRequest) -> Result<WorkflowCheck> {
-        check(request)
+    /// Off the async runtime: reading and checking a 1 MB text takes a while.
+    pub async fn check_workflow(&self, request: WorkflowCheckRequest) -> Result<WorkflowCheck> {
+        blocking(move || check(request)).await
     }
 
     async fn home_repo(&self) -> Result<PathBuf> {

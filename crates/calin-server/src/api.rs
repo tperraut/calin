@@ -207,7 +207,7 @@ pub(crate) async fn check_workflow(
     State(state): State<AppState>,
     ApiJson(request): ApiJson<WorkflowCheckRequest>,
 ) -> ApiResult<Json<WorkflowCheck>> {
-    Ok(Json(state.manager.check_workflow(request)?))
+    Ok(Json(state.manager.check_workflow(request).await?))
 }
 
 pub(crate) async fn workflow_source(
@@ -449,6 +449,9 @@ pub(crate) struct NameQuery {
     name: String,
 }
 
+/// How long an upload's body may take to arrive.
+const UPLOAD_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(120);
+
 fn too_large() -> ApiFailure {
     ApiFailure::new(
         StatusCode::PAYLOAD_TOO_LARGE,
@@ -475,10 +478,27 @@ pub(crate) async fn upload_attachment(
     if declared.is_some_and(|length| length > MAX_ATTACHMENT_BYTES) {
         return Err(too_large());
     }
-    // One byte over the limit is enough to know it is over.
-    let bytes = axum::body::to_bytes(request.into_body(), limit + 1)
-        .await
-        .map_err(|_| too_large())?;
+    // Held until the bytes are on disk: a few uploads in memory at a time, whatever comes in.
+    let _turn = state.uploads.acquire().await.map_err(|_| {
+        ApiFailure::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "the server is stopping".to_owned(),
+        )
+    })?;
+    // One byte over the limit is enough to know it is over. A body that trickles in
+    // gives its turn back: a few slow clients must not hold every upload.
+    let bytes = tokio::time::timeout(
+        UPLOAD_READ_LIMIT,
+        axum::body::to_bytes(request.into_body(), limit + 1),
+    )
+    .await
+    .map_err(|_| {
+        ApiFailure::new(
+            StatusCode::REQUEST_TIMEOUT,
+            "the upload took too long to arrive".to_owned(),
+        )
+    })?
+    .map_err(|_| too_large())?;
     if bytes.len() > limit {
         return Err(too_large());
     }

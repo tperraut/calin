@@ -13,15 +13,16 @@ import { loadFailure, PageLoadFailure } from "../components/PageLoadFailure";
 import { PullRequestChip } from "../components/PullRequests";
 import type { RemoveWorktreesResult } from "../gen/RemoveWorktreesResult";
 import type { WorktreeInfo } from "../gen/WorktreeInfo";
-import { sizeWords } from "../lib/attachments";
 import { errorMessage } from "../lib/errors";
 import { absoluteTime, counted, relativeTime } from "../lib/format";
 import {
   isSafe,
+  sizesPending,
   unsavedWords,
   viewWorktrees,
   worktreeKey,
   worktreeRepos,
+  worktreeSize,
   type WorktreeSort,
 } from "../lib/worktrees";
 import { sessionPath } from "../panels/registry";
@@ -33,6 +34,10 @@ type Load =
   | { status: "loading" }
   | { status: "ready"; worktrees: readonly WorktreeInfo[] }
   | { status: "error"; message: string };
+
+/** How often, and how far apart, the list is read again while sizes are measured. */
+const SIZE_REREADS = 5;
+const SIZE_REREAD_MS = 2000;
 
 const listOf = (load: Load): readonly WorktreeInfo[] | undefined =>
   load.status === "ready" ? load.worktrees : undefined;
@@ -94,7 +99,7 @@ function WorktreeRow(props: {
         <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           <SavedState worktree={props.worktree} />
           <span aria-hidden="true">·</span>
-          <span class="font-mono">{sizeWords(props.worktree.size_bytes)}</span>
+          <span class="font-mono">{worktreeSize(props.worktree)}</span>
           <span aria-hidden="true">·</span>
           <time
             datetime={new Date(props.worktree.last_activity).toISOString()}
@@ -153,7 +158,7 @@ function ConfirmRemoval(props: {
             <li class="flex flex-wrap gap-x-2">
               <span class="font-medium">{one().repo_name}</span>
               <span class="min-w-0 truncate text-muted">{one().session_title}</span>
-              <span class="font-mono text-xs text-muted">{sizeWords(one().size_bytes)}</span>
+              <span class="font-mono text-xs text-muted">{worktreeSize(one())}</span>
               <Show when={unsavedWords(one())}>
                 {(words) => <span class="text-tone-danger">loses {words()}</span>}
               </Show>
@@ -231,14 +236,26 @@ export default function WorktreesPage() {
   const [error, setError] = createSignal<string>();
   const [result, setResult] = createSignal<RemoveWorktreesResult>();
 
+  let again: ReturnType<typeof setTimeout> | undefined;
+  let rereads = 0;
   function read(): void {
     setLoad((current) => (current.status === "ready" ? current : { status: "loading" }));
     app.listWorktrees().then(
-      (worktrees) => setLoad({ status: "ready", worktrees }),
+      (worktrees) => {
+        setLoad({ status: "ready", worktrees });
+        // Sizes are measured in the background: read again a few times until they are in.
+        if (sizesPending(worktrees) && rereads < SIZE_REREADS) {
+          rereads += 1;
+          again = setTimeout(read, SIZE_REREAD_MS);
+        }
+      },
       (reason: unknown) => setLoad({ status: "error", message: errorMessage(reason) }),
     );
   }
-  onSettled(() => read());
+  onSettled(() => {
+    read();
+    return () => clearTimeout(again);
+  });
 
   const shown = createMemo(() =>
     viewWorktrees(listOf(load()) ?? [], { repo: repo(), safeOnly: safeOnly(), sort: sort() }),

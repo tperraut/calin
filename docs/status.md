@@ -320,6 +320,10 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       undo and redo (Mod+Z / Mod+Shift+Z), cards with runner · model, command, loop limit, and
       the engine's problems on their node; a warning before a graph edit drops a file's comments
       (`make e2e` covers +, undo, redo and Fit)
+- [x] Limits: uploads waiting to be sent share a room (40 files, 200 MB; a 409 past it), at most
+      four read into memory at once, stale ones swept at start too; worktree sizes measured in
+      the background with a 5 s walk limit and cached ten minutes ("size unknown" meanwhile); a
+      recreated worktree runs the repo's setup command again (`make e2e` covers the cap and sizes)
 
 ## GitHub work (2026-11-29, spec `docs/specs/2026-11-29-github-work.md`)
 

@@ -1280,3 +1280,46 @@ async fn an_attach_mid_session_returns_after_its_setup_and_only_a_worktree_gets_
     assert_eq!(labels(&events).len(), 1);
     assert!(!Path::new(&api.path).join("where.txt").exists());
 }
+
+#[tokio::test]
+async fn a_recreated_worktree_is_set_up_again() {
+    let (fixture, _clones, api) =
+        with_setup_limit("echo again >> setup.txt", Duration::from_secs(20)).await;
+    let Fixture {
+        manager,
+        mut starts,
+        ..
+    } = fixture;
+    let mut wanted = request("set up twice", Some("puppet"));
+    wanted.repos = vec![attach(&api, Some(RepoMode::Write))];
+    let id = manager.create_session(wanted).await.unwrap().session.id;
+    let (params, io) = within(starts.recv()).await.unwrap();
+    emit(&io, RunnerOutput::TurnEnded).await;
+    events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+    let repo = manager.get(&id).await.unwrap().repos.remove(0);
+    let removed = manager
+        .remove_worktrees(calin_proto::RemoveWorktreesRequest {
+            worktrees: vec![calin_proto::WorktreeRef {
+                session_id: id.clone(),
+                session_repo_id: repo.id.clone(),
+            }],
+            discard_unsaved: true,
+            delete_attachments: false,
+        })
+        .await
+        .unwrap();
+    assert!(removed.refused.is_empty(), "{:?}", removed.refused);
+    let before = manager.get(&id).await.unwrap().session.head_seq;
+    manager.restore_worktree(&id, &repo.id).await.unwrap();
+    // A new worktree: the setup ran in it again, its output in a new item.
+    assert_eq!(
+        std::fs::read_to_string(params.cwd.join("setup.txt")).unwrap(),
+        "again\n"
+    );
+    let events = events_until(&manager, &id, before, |event| {
+        matches!(event.body, EventBody::ItemCompleted { .. })
+    })
+    .await;
+    assert!(matches!(events[0].body, EventBody::WorktreeRestored { .. }));
+    assert_eq!(setup_items(&events).len(), 2);
+}

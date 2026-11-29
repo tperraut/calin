@@ -20,8 +20,11 @@ pub struct WorktreeInfo {
     pub repo_name: String,
     pub branch: String,
     pub path: String,
-    #[ts(type = "number")]
-    pub size_bytes: u64,
+    /// Bytes on disk as last measured; absent while unknown: listing never
+    /// waits for a walk of the files (workspace spec, section 2).
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub size_bytes: Option<u64>,
     /// Paths with staged, unstaged or untracked changes.
     pub uncommitted: u32,
     /// Commits of the branch that no remote branch has.
