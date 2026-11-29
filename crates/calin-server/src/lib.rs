@@ -370,6 +370,12 @@ fn api_routes() -> Vec<ApiRoute> {
             SignedIn,
             work::rerun,
         ),
+        route(
+            Post,
+            "/repos/{id}/pull-requests/{number}/impact",
+            SignedIn,
+            work::start_impact,
+        ),
         route(Get, "/sessions", SignedIn, api::list_sessions),
         route(Post, "/sessions", SignedIn, api::create_session),
         route(Get, SESSION, SignedIn, api::get_session),
@@ -415,6 +421,7 @@ fn api_routes() -> Vec<ApiRoute> {
             api::refresh_pull_requests,
         ),
         route(Post, "/sessions/{id}/links", SignedIn, work::link),
+        route(Get, "/sessions/{id}/report", SignedIn, work::impact_report),
         route(Delete, "/sessions/{id}/links", SignedIn, work::unlink),
         route(
             Get,

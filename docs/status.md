@@ -310,6 +310,9 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       add an issue, auto-move on open and merge (off by default), the missing `project` scope
       explained with its command. Tested with a stand-in for `gh project` only: the owner's
       token has no `project` scope, so the JSON shapes are unverified.
+- [x] Impact reports: a session with a built-in prompt and the repo read only, linked to the
+      pull request as `impact`; its last text is the report, shown on the pull request's page
+      and posted as a comment on a click; the mock writes a sample in dry run
 
 ## Where the design spec and the code differ
 

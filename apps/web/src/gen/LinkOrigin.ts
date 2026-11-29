@@ -3,4 +3,4 @@
 /**
  * How a session came to be linked to an issue or a pull request.
  */
-export type LinkOrigin = "started_from" | "opened" | "branch" | "user";
+export type LinkOrigin = "started_from" | "opened" | "branch" | "user" | "impact";

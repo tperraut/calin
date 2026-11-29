@@ -30,6 +30,8 @@ pub enum LinkOrigin {
     Branch,
     /// The user linked it.
     User,
+    /// The session writes an impact report of it (section 6).
+    Impact,
 }
 
 /// A session linked to an issue or a pull request of a repo. A session has
@@ -386,4 +388,27 @@ pub struct ProjectView {
 #[ts(export)]
 pub struct ProjectMoveRequest {
     pub status_id: String,
+}
+
+/// `POST /repos/{id}/pull-requests/{number}/impact`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
+#[ts(export)]
+pub struct ImpactRequest {
+    /// `ask` when absent.
+    #[serde(default)]
+    #[ts(optional)]
+    pub permission_mode: Option<PermissionMode>,
+}
+
+/// `GET /sessions/{id}/report`: the impact report a session wrote, once it has.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct ImpactReport {
+    pub session_id: String,
+    pub repo_id: String,
+    /// The pull request it is about.
+    pub number: u32,
+    pub status: SessionStatus,
+    /// Markdown: the lead agent's last finished text. Absent until there is one.
+    pub markdown: Option<String>,
 }

@@ -562,6 +562,14 @@ showed lately, once per repo. **Settings → GitHub refresh, in minutes** sets h
 now. When GitHub's rate limit is reached Calin waits 15 minutes; a repo that keeps failing is
 asked less and less often. Session rows show each pull request's state ("#12 Checks failing").
 
+### Impact reports
+
+On a pull request's page, **Impact report** starts a session that reads the change (the repo
+attached read only) and writes a report for an architect and a product owner: what changes for
+users, which parts and people are affected, the risks, what to test, and the changed paths as
+evidence. The report shows on the pull request's page once written; **Post as a comment** puts
+it on the pull request.
+
 ### A GitHub project (optional)
 
 **Settings → GitHub project** names one project for the home repo (`owner/number` or its URL).

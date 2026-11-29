@@ -34,6 +34,7 @@ pub(super) enum Directive {
     Child,
     Note,
     Ask,
+    Impact,
 }
 
 impl Directive {
@@ -43,6 +44,7 @@ impl Directive {
             "child" => Some(Self::Child),
             "note" => Some(Self::Note),
             "ask" => Some(Self::Ask),
+            "impact" => Some(Self::Impact),
             _ => None,
         }
     }
@@ -63,6 +65,10 @@ pub(super) enum Script {
         note: bool,
     },
     Ask {
+        subject: String,
+    },
+    /// Write a sample impact report of the pull request named in the request.
+    Impact {
         subject: String,
     },
     /// A child's report arrived.
@@ -216,6 +222,7 @@ fn requested(request: &str) -> Option<Script> {
             note: true,
         },
         Directive::Ask => Script::Ask { subject },
+        Directive::Impact => Script::Impact { subject },
     })
 }
 
@@ -256,6 +263,7 @@ impl MockAgent {
             Script::Orchestrate { subject, note } => self.orchestrate(&subject, note).await,
             Script::Child { subject, note } => self.child(&subject, note).await,
             Script::Ask { subject } => self.ask_user(&subject).await,
+            Script::Impact { subject } => self.impact_report(&subject).await,
             Script::Report { title } => self.reported(title).await,
             Script::ChildNote { title } => {
                 let text = format!("Noted the update from \"{title}\".");
@@ -336,6 +344,23 @@ impl MockAgent {
         self.calin_tool("report", "Report to the parent".to_owned(), arguments)
             .await?;
         Ok(())
+    }
+
+    /// A sample impact report: the sections Calin asks for, made up.
+    async fn impact_report(&mut self, subject: &str) -> Result<(), Cut> {
+        let report = format!(
+            "## Impact report\n\n(A sample report: Calin runs in dry run.) {subject}\n\n\
+             **In one paragraph.** Users see a dark theme that follows their system setting. No \
+             public interface changes.\n\n\
+             **What changed.** The style sheet gains a dark palette; the settings page gains a \
+             theme choice.\n\n\
+             **Who is affected.** Every user of the web app; nobody who calls the API.\n\n\
+             **Risks.** Low: a color without a dark value would show unreadable text.\n\n\
+             **What to test.** Switch the system theme; open every page in both themes.\n\n\
+             **Evidence.** `Cargo.lock` (+12 −9), inferred for the rest.\n\n\
+             **Recommendation:** merge with conditions: both themes checked on a phone."
+        );
+        self.streamed(Prose::Text, &[&report]).await
     }
 
     async fn ask_user(&mut self, subject: &str) -> Result<(), Cut> {

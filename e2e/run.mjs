@@ -707,6 +707,24 @@ try {
   await page.getByText("In the project").waitFor({ timeout: 10000 });
   const board = (await api("GET", "/project")).body.board;
   check("an issue added from its page joins the project", board.items.some((item) => item.number === 3 && item.repo_id === linkRepo), JSON.stringify(board.items.map((i) => i.number)));
+
+  // An impact report: a read-only session whose last text is the report, shown on the pull request.
+  await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/pull/7`);
+  await page.getByRole("button", { name: "Impact report", exact: true }).click();
+  await page.waitForURL(/\/s\//, { timeout: 15000 });
+  const impactSession = page.url().split("/s/")[1].split("/")[0];
+  await work.bodyHas("Review", 30000);
+  const impactDetail = (await api("GET", `/sessions/${impactSession}`)).body;
+  check("an impact report session has the repo read only", impactDetail.repos[0]?.mode === "read", JSON.stringify(impactDetail.repos.map((r) => r.mode)));
+  await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/pull/7`);
+  const panel = page.locator('[data-part="impact-report"]').first();
+  await panel.getByText("What to test.").waitFor({ timeout: 15000 });
+  check("the report shows on the pull request's page", true);
+  await work.shot("work-impact");
+  await panel.getByRole("button", { name: "Post as a comment" }).click();
+  await panel.getByText("Posted on the pull request").waitFor({ timeout: 10000 });
+  const sevenComments = (await api("GET", `/repos/${linkRepo}/pull-requests/7`)).body.comments;
+  check("posting the report puts it in the pull request's comments", sevenComments.some((c) => c.body.includes("Impact report")));
   check("the Work console is clean", work.errors.length === 0, JSON.stringify(work.errors).slice(0, 300));
   const workPhone = await open(PHONE, "work-phone");
   current = workPhone;

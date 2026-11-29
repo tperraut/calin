@@ -132,6 +132,8 @@ export type WorkCalls = Pick<
   | "sendFailingCi"
   | "startFromPullRequest"
   | "getProject"
+  | "startImpactReport"
+  | "getImpactReport"
   | "moveProjectItem"
   | "addToProject"
   | "listLinks"

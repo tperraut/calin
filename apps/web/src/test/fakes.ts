@@ -323,6 +323,8 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
         command: null,
       }),
     moveProjectItem: missing("moveProjectItem"),
+    startImpactReport: missing("startImpactReport"),
+    getImpactReport: missing("getImpactReport"),
     addToProject: missing("addToProject"),
     listLinks: missing("listLinks"),
     linkWork: missing("linkWork"),

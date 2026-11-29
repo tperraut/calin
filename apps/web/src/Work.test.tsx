@@ -325,3 +325,58 @@ describe("the GitHub project", () => {
     expect(tabs).toEqual(["Pull requests", "Issues", "CI"]);
   });
 });
+
+describe("impact reports", () => {
+  it("renders the report and posts it as a comment only on a click", async () => {
+    const detail: PullRequestDetail = {
+      pull_request: pull(7, {
+        sessions: [
+          {
+            session_id: "s9",
+            title: "Impact report #7: Pull 7",
+            status: "review",
+            origin: "impact",
+          },
+        ],
+      }),
+      body: "",
+      comments: [],
+      reviews: [],
+      review_requests: [],
+      checks: [],
+      files: [],
+      additions: 0,
+      deletions: 0,
+    };
+    const getImpactReport = vi.fn<Api["getImpactReport"]>().mockResolvedValue({
+      session_id: "s9",
+      repo_id: "api",
+      number: 7,
+      status: "review",
+      markdown: "## Impact report\n\n**Risks.** Low.",
+    });
+    const commentWork = vi.fn<Api["commentWork"]>().mockResolvedValue({
+      author: null,
+      body: "x",
+      created_at: 1,
+      url: null,
+    });
+    const { main } = await open("/work/api/pull/7", {
+      getPullRequest: () => Promise.resolve(detail),
+      getImpactReport,
+      commentWork,
+    });
+    await until(() => (main().textContent ?? "").includes("Low."));
+    expect(getImpactReport).toHaveBeenCalledWith("s9");
+    expect(commentWork).not.toHaveBeenCalled();
+    await click(findByText(main(), "button", "Post as a comment"));
+    await until(() => commentWork.mock.calls.length === 1);
+    expect(commentWork).toHaveBeenCalledWith(
+      "api",
+      "pull_request",
+      7,
+      "## Impact report\n\n**Risks.** Low.",
+    );
+    expect(main().textContent).toContain("Posted on the pull request");
+  });
+});

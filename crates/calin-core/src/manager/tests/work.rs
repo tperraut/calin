@@ -368,3 +368,40 @@ async fn a_project_shows_only_once_named_and_its_items_move_and_join() {
     assert_eq!(moved.status_id.as_deref(), Some(done.as_str()));
     assert!(board.items.iter().any(|item| item.number == Some(3)));
 }
+
+#[tokio::test]
+async fn an_impact_report_is_a_read_only_session_whose_last_text_is_the_report() {
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let (manager, _starts) = manager_in(&dir, true).await;
+    let api = registered(&manager, clones.path(), "api").await;
+    let started = manager.start_impact_report(&api.id, 6, None).await.unwrap();
+    let id = started.session.id.clone();
+    assert!(started.session.title.starts_with("Impact report #6"));
+    assert!(started.session.prompt.contains("gh pr diff 6"));
+    events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+    let detail = manager.get(&id).await.unwrap();
+    assert_eq!(detail.repos[0].mode, RepoMode::Read);
+    let report = manager.impact_report(&id).await.unwrap();
+    assert_eq!(
+        (report.repo_id.as_str(), report.number),
+        (api.id.as_str(), 6)
+    );
+    assert!(report.markdown.unwrap().contains("**What to test.**"));
+    // The pull request names its impact session.
+    let six = manager.pull_request_detail(&api.id, 6).await.unwrap();
+    assert!(
+        six.pull_request
+            .sessions
+            .iter()
+            .any(|one| one.session_id == id && one.origin == LinkOrigin::Impact)
+    );
+    let plain = manager.create_session(request("x", None)).await.unwrap();
+    let missing = manager.impact_report(&plain.session.id).await.unwrap_err();
+    assert!(matches!(missing, Error::Missing(_)), "{missing:?}");
+    let unknown = manager
+        .start_impact_report(&api.id, 99, None)
+        .await
+        .unwrap_err();
+    assert!(matches!(unknown, Error::Missing(_)), "{unknown:?}");
+}

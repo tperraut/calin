@@ -13,6 +13,7 @@ import {
 } from "solid-js";
 import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
+import { ImpactReports } from "../components/ImpactReports";
 import { Markdown } from "../components/Markdown";
 import { CommentForm, IssueActions, PullRequestActions } from "../components/WorkActions";
 import { loadFailure, PageLoadFailure } from "../components/PageLoadFailure";
@@ -208,6 +209,7 @@ function PullRequestBody(props: { detail: PullRequestDetail; now: number }) {
           </For>
         </ul>
       </Section>
+      <ImpactReports detail={props.detail} />
       <Comments comments={props.detail.comments} now={props.now} />
     </>
   );

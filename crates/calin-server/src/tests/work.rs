@@ -328,3 +328,39 @@ async fn the_project_routes_answer_with_the_documented_statuses() {
     .await;
     assert_eq!(added.status, StatusCode::NO_CONTENT, "{}", added.text());
 }
+
+#[tokio::test]
+async fn an_impact_report_starts_and_is_read_with_the_documented_statuses() {
+    use calin_proto::ImpactReport;
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let repo = register(&app, &git_repo(clones.path(), "api")).await;
+    let started = post(
+        &app,
+        &format!("/api/v1/repos/{}/pull-requests/5/impact", repo.id),
+        json!({}),
+    )
+    .await;
+    assert_eq!(started.status, StatusCode::CREATED, "{}", started.text());
+    let id = started.json::<SessionDetail>().session.id;
+    wait_for(&app, &id, SessionStatus::Review).await;
+    let report: ImpactReport = get(&app, &format!("/api/v1/sessions/{id}/report"))
+        .await
+        .json();
+    assert!(report.markdown.is_some());
+    post(
+        &app,
+        &format!("/api/v1/repos/{}/pull-requests/99/impact", repo.id),
+        json!({}),
+    )
+    .await
+    .assert_error(StatusCode::NOT_FOUND);
+    let plain = create(&app, "x").await;
+    get(
+        &app,
+        &format!("/api/v1/sessions/{}/report", plain.session.id),
+    )
+    .await
+    .assert_error(StatusCode::NOT_FOUND);
+}

@@ -57,6 +57,8 @@ import type { ReviewerRequest } from "../gen/ReviewerRequest";
 import type { SendCiRequest } from "../gen/SendCiRequest";
 import type { SentCi } from "../gen/SentCi";
 import type { WorkComment } from "../gen/WorkComment";
+import type { ImpactReport } from "../gen/ImpactReport";
+import type { ImpactRequest } from "../gen/ImpactRequest";
 import type { ProjectMoveRequest } from "../gen/ProjectMoveRequest";
 import type { ProjectView } from "../gen/ProjectView";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
@@ -277,6 +279,10 @@ export interface Api {
     number: number,
     body: PullRequestSessionRequest,
   ): Promise<SessionDetail>;
+  /** Starts an impact report of a pull request: a session with the repo read only. */
+  startImpactReport(repoId: string, number: number, body: ImpactRequest): Promise<SessionDetail>;
+  /** The report an impact session wrote; `markdown` is null until it has. 404 for another session. */
+  getImpactReport(sessionId: string): Promise<ImpactReport>;
   /** The home repo's GitHub project, when the settings name one (`configured`), or why it cannot be read. */
   getProject(): Promise<ProjectView>;
   /** Moves a project item to another status; 404 for an unknown item or status. */
@@ -594,6 +600,9 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
       json<SentCi>("POST", `${itemPath(repoId, "pull_request", number)}/send-ci`, body),
     startFromPullRequest: (repoId, number, body) =>
       json<SessionDetail>("POST", `${itemPath(repoId, "pull_request", number)}/sessions`, body),
+    startImpactReport: (repoId, number, body) =>
+      json<SessionDetail>("POST", `${itemPath(repoId, "pull_request", number)}/impact`, body),
+    getImpactReport: (sessionId) => json<ImpactReport>("GET", `${sessionPath(sessionId)}/report`),
     getProject: () => json<ProjectView>("GET", "/project"),
     moveProjectItem: (itemId, statusId) =>
       empty("POST", `/project/items/${encodeURIComponent(itemId)}/status`, {

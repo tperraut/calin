@@ -9,10 +9,10 @@ use axum::http::{HeaderMap, StatusCode};
 use calin_core::LinkFilter;
 use calin_core::PullRequestStates;
 use calin_proto::{
-    CommentRequest, IssueState, IssueStateRequest, MergeRequest, ProjectMoveRequest, ProjectView,
-    PullRequestDetail, PullRequestSessionRequest, ReviewerRequest, SendCiRequest, SentCi,
-    SessionDetail, WorkComment, WorkIssues, WorkKind, WorkLink, WorkPullRequests, WorkRef,
-    WorkRuns,
+    CommentRequest, ImpactReport, ImpactRequest, IssueState, IssueStateRequest, MergeRequest,
+    ProjectMoveRequest, ProjectView, PullRequestDetail, PullRequestSessionRequest, ReviewerRequest,
+    SendCiRequest, SentCi, SessionDetail, WorkComment, WorkIssues, WorkKind, WorkLink,
+    WorkPullRequests, WorkRef, WorkRuns,
 };
 use serde::Deserialize;
 
@@ -317,4 +317,26 @@ pub(crate) async fn move_project_item(
         .move_project_item(&item_id, &request.status_id)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /repos/{id}/pull-requests/{number}/impact`: start an impact report.
+pub(crate) async fn start_impact(
+    State(state): State<AppState>,
+    Path((repo_id, number)): Path<(String, String)>,
+    ApiJson(request): ApiJson<ImpactRequest>,
+) -> ApiResult<(StatusCode, Json<SessionDetail>)> {
+    let number = item_number(&number)?;
+    let detail = state
+        .manager
+        .start_impact_report(&repo_id, number, request.permission_mode)
+        .await?;
+    Ok((StatusCode::CREATED, Json(detail)))
+}
+
+/// `GET /sessions/{id}/report`: the impact report the session wrote.
+pub(crate) async fn impact_report(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+) -> ApiResult<Json<ImpactReport>> {
+    Ok(Json(state.manager.impact_report(&session_id).await?))
 }

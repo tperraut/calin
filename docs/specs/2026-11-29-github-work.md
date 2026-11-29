@@ -144,3 +144,23 @@ that already looks at shipping sessions), repo by repo.
 - Dry run: a sample project of four columns over the first repo's samples; moves and additions
   are kept in memory.
 - The `gh project` JSON shapes were not observed for real: the owner's token lacks the scope.
+
+## 6. Impact reports
+
+An impact report of a pull request is written for an architect and a product owner, after
+cezar's `cez impact`: what changes for users and whether a public interface changes, what
+changed by area, who is affected, the risks, what to test, and the changed paths each claim
+rests on, ending with a recommendation.
+
+- `POST …/pull-requests/{n}/impact` starts an ordinary session: a built-in prompt with the pull
+  request's title, link, branches and changed paths (at most 200), the report's sections, and
+  the instruction to read the change with `gh pr diff` and change nothing. The pull request's
+  repo is attached `read`. The session is linked to the pull request with the origin `impact`.
+  The permission mode is the request's, `ask` by default.
+- The report is the lead agent's last finished text: it is stored in the session's log like any
+  text. `GET /sessions/{id}/report` returns it (null until written), with the session's status;
+  404 for a session that writes no report.
+- The pull request's page lists its impact reports (from its linked sessions), renders each as
+  Markdown (outside input, the agents' renderer), and posts one as a pull request comment only
+  on a click. Rows of the Work page name the report's session like any linked session.
+- Dry run: the prompt carries `demo: impact`, and the mock runner writes a sample report.
