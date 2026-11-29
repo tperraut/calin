@@ -641,8 +641,8 @@ try {
   await dialog.getByRole("button", { name: "Cancel" }).click();
   const stillOpen = (await api("GET", `/repos/${linkRepo}/pull-requests/5`)).body.pull_request.state;
   check("cancelling the dialog merges nothing", stillOpen === "open", stillOpen);
-  const unconfirmed = await api("POST", `/repos/${linkRepo}/pull-requests/5/merge`, { method: "squash", confirm: 4 });
-  check("a merge whose confirmation names another pull request is refused", unconfirmed.status === 400);
+  const scripted = await api("POST", `/repos/${linkRepo}/pull-requests/5/merge`, { method: "squash", confirm: 5 });
+  check("a merge asked by a script, not the web app, is refused", scripted.status === 403, String(scripted.status));
   await page.getByRole("button", { name: "Send failing CI to the agent" }).click();
   await page.waitForURL(/\/s\//, { timeout: 15000 });
   const ciSession = page.url().split("/s/")[1].split("/")[0];
@@ -654,10 +654,13 @@ try {
   );
   await api("POST", `/sessions/${ciSession}/stop`);
   // A draft is marked ready, then merged with its confirmation; an issue is closed.
-  const readied = await api("POST", `/repos/${linkRepo}/pull-requests/6/ready`);
-  const merged = await api("POST", `/repos/${linkRepo}/pull-requests/6/merge`, { method: "squash", confirm: 6 });
+  await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/pull/6`);
+  await page.getByRole("button", { name: "Mark ready for review" }).click();
+  await page.getByRole("button", { name: "Merge…" }).click();
+  await page.locator('[data-part="merge-dialog"]').getByRole("button", { name: /Squash and merge: #6/ }).click();
+  await work.bodyHas("Merged", 10000);
   const sixNow = (await api("GET", `/repos/${linkRepo}/pull-requests/6`)).body.pull_request.state;
-  check("a draft marked ready and merged with its confirmation reads merged", readied.status === 204 && merged.status === 204 && sixNow === "merged", sixNow);
+  check("a draft marked ready, then merged through its dialog, reads merged", sixNow === "merged", sixNow);
   await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/issue/2`);
   await page.getByRole("button", { name: "Close issue" }).click();
   await page.getByRole("button", { name: "Reopen issue" }).waitFor({ timeout: 10000 });

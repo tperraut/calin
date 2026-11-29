@@ -259,6 +259,10 @@ impl SessionManager {
                 pull.number
             )));
         };
+        let default = self.issue_repo(&pull.repo_id).await?.default_branch;
+        if let Some(reason) = shared_branch(&branch, pull.base.as_deref(), default.as_deref()) {
+            return Err(Error::Conflict(reason));
+        }
         if !pull.state.is_open() {
             return Err(Error::Conflict(format!(
                 "pull request #{} is merged or closed",
@@ -366,6 +370,19 @@ impl SessionManager {
     }
 }
 
+/// Why a session cannot work on `branch`: it is the base the pull request
+/// goes into, or the repo's default branch, which a session never commits
+/// to or pushes. `None` when it can.
+fn shared_branch(branch: &str, base: Option<&str>, default: Option<&str>) -> Option<String> {
+    if base == Some(branch) || default == Some(branch) {
+        return Some(format!(
+            "the pull request's branch is {branch}, which a session never works on: \
+             it is the base or the default branch"
+        ));
+    }
+    None
+}
+
 /// A GitHub login (letters, digits and inner hyphens, at most 39) or an
 /// `org/team` slug.
 fn is_reviewer(text: &str) -> bool {
@@ -463,6 +480,14 @@ fn failing_ci_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_never_works_on_the_base_or_the_default_branch() {
+        assert_eq!(shared_branch("fix/x", Some("main"), Some("main")), None);
+        assert_eq!(shared_branch("fix/x", None, None), None);
+        assert!(shared_branch("main", Some("release"), Some("main")).is_some());
+        assert!(shared_branch("release", Some("release"), Some("main")).is_some());
+    }
 
     #[test]
     fn reviewers_are_logins_or_teams() {

@@ -175,6 +175,11 @@ pub fn fetch_branch(clone: &Path, remote: &str, branch: &str, limit: Duration) -
         return Err(Error::NotFound(format!("remote {remote}")));
     }
     let full_ref = local_ref(branch)?;
+    if default_branch(&dir, remote)?.as_deref() == Some(branch) {
+        return Err(Error::Conflict(format!(
+            "{branch} is the default branch of this repository: a session never works on it"
+        )));
+    }
     if resolve_commit(&dir, &full_ref)?.is_some() {
         return Ok(());
     }
@@ -503,6 +508,10 @@ mod tests {
             Err(Error::NotFound(_))
         ));
         assert!(fetch_branch(&other, "origin", "-x", LIMIT).is_err());
+        assert!(matches!(
+            fetch_branch(&other, "origin", "main", LIMIT),
+            Err(Error::Conflict(_))
+        ));
     }
 
     #[test]

@@ -191,25 +191,29 @@ async fn actions_answer_with_the_documented_statuses_and_a_merge_needs_its_confi
     .assert_error(StatusCode::BAD_REQUEST);
 
     let merge = format!("{base}/pull-requests/6/merge");
+    // Without the browser's Origin, whoever asks, nothing is merged.
     post(&app, &merge, json!({"method": "squash", "confirm": 6}))
+        .await
+        .assert_error(StatusCode::FORBIDDEN);
+    from_app(&app, &merge, json!({"method": "squash", "confirm": 6}))
         .await
         .assert_error(StatusCode::CONFLICT);
     let ready = post_empty(&app, &format!("{base}/pull-requests/6/ready")).await;
     assert_eq!(ready.status, StatusCode::NO_CONTENT, "{}", ready.text());
-    post(&app, &merge, json!({"method": "squash", "confirm": 5}))
+    from_app(&app, &merge, json!({"method": "squash", "confirm": 5}))
         .await
         .assert_error(StatusCode::BAD_REQUEST);
-    post(&app, &merge, json!({"method": "squash"}))
+    from_app(&app, &merge, json!({"method": "squash"}))
         .await
         .assert_error(StatusCode::BAD_REQUEST);
-    post(
+    from_app(
         &app,
         &merge,
         json!({"method": "fast_forward", "confirm": 6}),
     )
     .await
     .assert_error(StatusCode::BAD_REQUEST);
-    let merged = post(&app, &merge, json!({"method": "squash", "confirm": 6})).await;
+    let merged = from_app(&app, &merge, json!({"method": "squash", "confirm": 6})).await;
     assert_eq!(merged.status, StatusCode::NO_CONTENT, "{}", merged.text());
 
     let sent = post(&app, &format!("{base}/pull-requests/5/send-ci"), json!({})).await;
@@ -234,4 +238,13 @@ async fn actions_answer_with_the_documented_statuses_and_a_merge_needs_its_confi
     )
     .await
     .assert_error(StatusCode::CONFLICT);
+}
+
+/// A POST as the web app sends it: with its own origin.
+async fn from_app(app: &Router, path: &str, body: serde_json::Value) -> Reply {
+    let request = json_post(path)
+        .header(ORIGIN, format!("http://{LOCAL}"))
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    call(app, request).await
 }

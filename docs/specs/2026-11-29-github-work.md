@@ -84,8 +84,11 @@ the page shows what the click did.
 - **Merge.** Only from a button whose confirmation dialog names the pull request (number, title,
   repo) and the method (merge, squash, rebase). The request carries the confirmed number, and the
   server refuses (400) one that does not name the pull request in the path. 409 unless it is open
-  and not a draft. `gh pr merge <n> --merge|--squash|--rebase`: never `--delete-branch`,
-  `--admin` or `--auto`. No automation, workflow or poller merges.
+  and not a draft. A request without an `Origin` header is a 403: a browser always sends one, and
+  the guard checks it is the app's; a script or an agent's shell on the same machine sends none
+  unless it forges it, so this raises the bar without proving a human. `gh pr merge <n>
+  --merge|--squash|--rebase`: never `--delete-branch`, `--admin` or `--auto`. No automation,
+  workflow or poller merges, and the agents' tool endpoint has no merge.
 - **Send failing CI.** The newest failed run of the pull request's branch: its failed jobs'
   names and the end of their log (`gh run view --log-failed`, the last 80 lines, at most 12 KB)
   go as a message to the session named, else to the newest linked session that is not `done`,
@@ -94,5 +97,5 @@ the page shows what the click did.
   `write` worktree on the pull request's own head branch (fetched from `origin` when the clone
   does not have it; never forced), so shipping it updates that pull request. `review` asks the
   agent to read and report without changing files; `fix` names the failing checks and asks it
-  to make them pass. The session is linked to the pull request. A pull request from a fork, or
-  one merged or closed, is a 409.
+  to make them pass. The session is linked to the pull request. A pull request from a fork, one
+  merged or closed, or one whose head is its base or the repo's default branch, is a 409.

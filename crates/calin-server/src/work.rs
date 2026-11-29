@@ -4,7 +4,8 @@
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::header::ORIGIN;
+use axum::http::{HeaderMap, StatusCode};
 use calin_core::LinkFilter;
 use calin_core::PullRequestStates;
 use calin_proto::{
@@ -215,12 +216,22 @@ pub(crate) async fn request_review(
 }
 
 /// `POST /repos/{id}/pull-requests/{number}/merge`: only from the user's
-/// click, with a confirmation that names the pull request.
+/// click, with a confirmation that names the pull request. A browser always
+/// sends `Origin` on such a request, and the guard has checked it is the
+/// app's own; a request without one (a script, an agent's shell on this
+/// machine) is refused. It raises the bar; it does not prove a human.
 pub(crate) async fn merge(
     State(state): State<AppState>,
     Path((repo_id, number)): Path<(String, String)>,
+    headers: HeaderMap,
     ApiJson(request): ApiJson<MergeRequest>,
 ) -> ApiResult<StatusCode> {
+    if !headers.contains_key(ORIGIN) {
+        return Err(ApiFailure::new(
+            StatusCode::FORBIDDEN,
+            "a merge is only taken from the web app's confirmation dialog",
+        ));
+    }
     let number = item_number(&number)?;
     state.manager.merge(&repo_id, number, request).await?;
     Ok(StatusCode::NO_CONTENT)
