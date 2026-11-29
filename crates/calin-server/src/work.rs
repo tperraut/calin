@@ -6,11 +6,15 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use calin_core::LinkFilter;
-use calin_proto::{WorkKind, WorkLink, WorkRef};
+use calin_core::PullRequestStates;
+use calin_proto::{
+    IssueState, PullRequestDetail, WorkIssues, WorkKind, WorkLink, WorkPullRequests, WorkRef,
+    WorkRuns,
+};
 use serde::Deserialize;
 
 use crate::AppState;
-use crate::api::{ApiJson, ApiQuery, ApiResult};
+use crate::api::{ApiFailure, ApiJson, ApiQuery, ApiResult};
 
 #[derive(Deserialize)]
 pub(crate) struct LinksQuery {
@@ -60,4 +64,85 @@ pub(crate) async fn unlink(
 ) -> ApiResult<StatusCode> {
     state.manager.unlink(&session_id, item).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct WorkQuery {
+    #[serde(default)]
+    repo: Option<String>,
+    #[serde(default)]
+    state: Option<String>,
+}
+
+/// `GET /work/pull-requests?repo=&state=`: `open` (the default) or `all`.
+pub(crate) async fn pull_requests(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<WorkQuery>,
+) -> ApiResult<Json<WorkPullRequests>> {
+    let states = match query.state.as_deref() {
+        None | Some("open") => PullRequestStates::Open,
+        Some("all") => PullRequestStates::All,
+        Some(other) => return Err(bad_state(other, "open or all")),
+    };
+    let listed = state
+        .manager
+        .work_pull_requests(query.repo.as_deref(), states)
+        .await?;
+    Ok(Json(listed))
+}
+
+/// `GET /work/issues?repo=&state=`: `open` (the default) or `closed`.
+pub(crate) async fn issues(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<WorkQuery>,
+) -> ApiResult<Json<WorkIssues>> {
+    let wanted = match query.state.as_deref() {
+        None | Some("open") => IssueState::Open,
+        Some("closed") => IssueState::Closed,
+        Some(other) => return Err(bad_state(other, "open or closed")),
+    };
+    let listed = state
+        .manager
+        .work_issues(query.repo.as_deref(), wanted)
+        .await?;
+    Ok(Json(listed))
+}
+
+/// `GET /work/runs?repo=`.
+pub(crate) async fn runs(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<WorkQuery>,
+) -> ApiResult<Json<WorkRuns>> {
+    Ok(Json(state.manager.work_runs(query.repo.as_deref()).await?))
+}
+
+/// `GET /repos/{id}/pull-requests/{number}`.
+pub(crate) async fn pull_request(
+    State(state): State<AppState>,
+    Path((repo_id, number)): Path<(String, String)>,
+) -> ApiResult<Json<PullRequestDetail>> {
+    let number = item_number(&number)?;
+    Ok(Json(
+        state.manager.pull_request_detail(&repo_id, number).await?,
+    ))
+}
+
+/// A number from the path: a positive whole number, else a 400.
+pub(crate) fn item_number(text: &str) -> ApiResult<u32> {
+    text.parse::<u32>()
+        .ok()
+        .filter(|number| *number > 0)
+        .ok_or_else(|| {
+            ApiFailure::new(
+                StatusCode::BAD_REQUEST,
+                format!("the number must be a positive whole number, not {text:?}"),
+            )
+        })
+}
+
+fn bad_state(given: &str, allowed: &str) -> ApiFailure {
+    ApiFailure::new(
+        StatusCode::BAD_REQUEST,
+        format!("state must be {allowed}, not {given:?}"),
+    )
 }

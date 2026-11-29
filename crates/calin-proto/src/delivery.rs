@@ -11,6 +11,13 @@ pub enum PullRequestState {
     Closed,
 }
 
+impl PullRequestState {
+    /// Draft or open: not merged or closed.
+    pub fn is_open(self) -> bool {
+        matches!(self, Self::Draft | Self::Open)
+    }
+}
+
 /// The combined result of a pull request's checks.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

@@ -534,6 +534,18 @@ branch (linked as soon as Calin lists that repo's pull requests), and anything y
 session's own. The session header shows the links made by hand or by branch as chips;
 `GET /api/v1/links` answers by session, repo, item or branch.
 
+### The Work page
+
+**Work** (sidebar, and the bar at the bottom of a phone) lists the pull requests, issues and CI
+runs of every repo of the catalog whose `origin` is on GitHub, or of one repo picked in its
+filter. Pull requests include those opened outside Calin. Each row says its state, repo, author,
+when it changed, its checks and review, and names the sessions linked to it; a chip opens the
+session. A repo that GitHub would not answer for is named above the list with the reason. Click a
+row for the item in full: its description and comments (shown as text, never as HTML), each
+check with a link to its log, the reviews and reviewers asked, and the changed files. The pull
+request popover of a session's repo strip leads there too. In dry run the page shows made-up
+pull requests, runs and issues, plus the pull requests the dry run's own sessions "opened".
+
 ### Automations
 
 The **Automations** page starts sessions by themselves:

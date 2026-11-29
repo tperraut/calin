@@ -7,6 +7,7 @@ use std::path::Path;
 use calin_proto::{Issue, IssueDetail, IssueState};
 use serde::Deserialize;
 
+use super::work::RawComment;
 use super::{GitHub, parse, unexpected};
 use crate::cmd::work_dir;
 use crate::error::{Error, Result};
@@ -16,6 +17,8 @@ use crate::repo::remote_url;
 const REMOTE: &str = "origin";
 /// What is asked of `gh` about an issue, in its `--json` vocabulary.
 const ISSUE_FIELDS: &str = "number,title,state,labels,author,updatedAt,url,body";
+/// And about one issue, with its conversation.
+const ISSUE_DETAIL_FIELDS: &str = "number,title,state,labels,author,updatedAt,url,body,comments";
 /// And about a pull request that may start an automation.
 const PULL_REQUEST_FIELDS: &str =
     "number,title,body,url,author,updatedAt,headRefName,isCrossRepository";
@@ -158,7 +161,7 @@ struct View {
 
 const ISSUE_VIEW: View = View {
     command: "issue",
-    fields: ISSUE_FIELDS,
+    fields: ISSUE_DETAIL_FIELDS,
     noun: "issue",
 };
 
@@ -245,6 +248,9 @@ struct RawIssue {
     updated_at: String,
     url: String,
     body: Option<String>,
+    /// Only asked for when one issue is viewed.
+    #[serde(default)]
+    comments: Vec<RawComment>,
 }
 
 #[derive(Deserialize)]
@@ -260,8 +266,8 @@ struct RawLabel {
 }
 
 #[derive(Deserialize)]
-struct RawAuthor {
-    login: String,
+pub(super) struct RawAuthor {
+    pub(super) login: String,
 }
 
 #[derive(Deserialize)]
@@ -296,6 +302,11 @@ impl RawIssue {
                 url: self.url,
             },
             body: self.body.unwrap_or_default(),
+            comments: self
+                .comments
+                .into_iter()
+                .map(|raw| raw.into_comment(what))
+                .collect::<Result<Vec<_>>>()?,
         })
     }
 }
@@ -317,7 +328,7 @@ impl RawPullRequestItem {
 }
 
 /// GitHub's RFC 3339 time, in Unix milliseconds.
-fn timestamp(what: &str, text: &str) -> Result<i64> {
+pub(super) fn timestamp(what: &str, text: &str) -> Result<i64> {
     text.parse::<jiff::Timestamp>()
         .map(jiff::Timestamp::as_millisecond)
         .map_err(|err| unexpected(what, format!("its output is not what was asked for: {err}")))

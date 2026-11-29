@@ -46,6 +46,10 @@
 //! | GET | `/worktrees` | | `Vec<WorktreeInfo>`, newest session first |
 //! | POST | `/worktrees/remove` | [`RemoveWorktreesRequest`] | [`RemoveWorktreesResult`] |
 //! | GET | `/links?session=&repo=&kind=&number=` | | `Vec<WorkLink>`, oldest first |
+//! | GET | `/work/issues?repo=&state=` | | [`WorkIssues`] |
+//! | GET | `/work/pull-requests?repo=&state=` | | [`WorkPullRequests`] |
+//! | GET | `/work/runs?repo=` | | [`WorkRuns`] |
+//! | GET | `/repos/{id}/pull-requests/{number}` | | [`PullRequestDetail`] |
 //! | GET | `/sessions` | | `Vec<Session>`, newest first |
 //! | POST | `/sessions` | [`CreateSessionRequest`] | `201` [`SessionDetail`] |
 //! | GET | `/sessions/{id}` | | [`SessionDetail`] |

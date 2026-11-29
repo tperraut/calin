@@ -2,7 +2,9 @@
 //! contract documents. Items come from the dry run's samples; GitHub itself
 //! is never asked.
 
-use calin_proto::{LinkOrigin, WorkLink};
+use calin_proto::{
+    LinkOrigin, PullRequestDetail, WorkIssues, WorkLink, WorkPullRequests, WorkRuns,
+};
 use serde_json::json;
 
 use super::*;
@@ -88,4 +90,51 @@ async fn links_are_made_listed_and_removed_with_the_documented_statuses() {
     delete(&app, &format!("{links}?repo_id=x"))
         .await
         .assert_error(StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn the_work_lists_and_a_pull_request_answer_with_the_documented_statuses() {
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let repo = register(&app, &git_repo(clones.path(), "api")).await;
+
+    let reply = get(&app, "/api/v1/work/pull-requests?state=all").await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    let pulls: WorkPullRequests = reply.json();
+    assert_eq!(pulls.items.len(), 3);
+    let open: WorkPullRequests = get(
+        &app,
+        &format!("/api/v1/work/pull-requests?repo={}", repo.id),
+    )
+    .await
+    .json();
+    assert_eq!(open.items.len(), 2);
+    let issues: WorkIssues = get(&app, "/api/v1/work/issues?state=closed").await.json();
+    assert_eq!(issues.items.len(), 1);
+    let runs: WorkRuns = get(&app, "/api/v1/work/runs").await.json();
+    assert!(!runs.items.is_empty());
+    for bad in [
+        "/api/v1/work/pull-requests?state=closed",
+        "/api/v1/work/issues?state=all",
+    ] {
+        get(&app, bad).await.assert_error(StatusCode::BAD_REQUEST);
+    }
+    get(&app, "/api/v1/work/runs?repo=nope")
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+
+    let base = format!("/api/v1/repos/{}/pull-requests", repo.id);
+    let reply = get(&app, &format!("{base}/5")).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    let detail: PullRequestDetail = reply.json();
+    assert_eq!(detail.pull_request.number, 5);
+    get(&app, &format!("{base}/99"))
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+    for bad in ["0", "abc", "-1"] {
+        get(&app, &format!("{base}/{bad}"))
+            .await
+            .assert_error(StatusCode::BAD_REQUEST);
+    }
 }

@@ -137,6 +137,7 @@ function Entries(props: StripProps & { stacked: boolean; onChosen?: () => void }
                   <PullRequestChip
                     pullRequest={pullRequest()}
                     repo={entry().repo.name}
+                    repoId={entry().repo.repo_id}
                     now={props.now}
                   />
                 )}
@@ -209,6 +210,7 @@ export function RepoStrip(props: StripProps) {
                       <PullRequestChip
                         pullRequest={pullRequest()}
                         repo={entry().repo.name}
+                        repoId={entry().repo.repo_id}
                         now={props.now}
                       />
                     )}

@@ -1409,6 +1409,7 @@ describe("App: settings and the catalog", () => {
     const bar = find(host, 'nav[aria-label="Pages"]');
     expect([...bar.querySelectorAll("a")].map((one) => one.textContent)).toEqual([
       "Sessions",
+      "Work",
       "Automations",
       "Usage",
       "Settings",
@@ -2173,12 +2174,13 @@ describe("App: the sidebar on a desk", () => {
     );
     const pages = find(aside, '[role="group"][aria-label="Pages"]');
     expect([...pages.querySelectorAll("a")].map((one) => one.textContent)).toEqual([
+      "Work",
       "Automations",
       "Usage",
       "Settings",
     ]);
     expect(findByText(pages, "a", "Usage").getAttribute("aria-current")).toBe("page");
-    expect(pages.querySelectorAll("a svg")).toHaveLength(3);
+    expect(pages.querySelectorAll("a svg")).toHaveLength(4);
     const footer = find(aside, "footer");
     expect(footer.textContent).toContain("Connecting…");
     socket.setState("open");
@@ -2211,7 +2213,7 @@ describe("App: the sidebar on a desk", () => {
       [...rail.querySelectorAll('[aria-label="Pages"] a')].map((one) =>
         one.getAttribute("aria-label"),
       ),
-    ).toEqual(["Automations", "Usage", "Settings"]);
+    ).toEqual(["Work", "Automations", "Usage", "Settings"]);
     expect(find(rail, 'a[aria-label="New session"]').getAttribute("href")).toBe("/");
     expect(JSON.parse(localStorage.getItem("calin.sidebar.v1") ?? "{}").folded).toBe(true);
 

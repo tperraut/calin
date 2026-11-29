@@ -12,6 +12,8 @@ const AutomationsPage = lazy(() => import("./pages/AutomationsPage"));
 const AutomationPage = lazy(() => import("./pages/AutomationPage"));
 const WorktreesPage = lazy(() => import("./pages/WorktreesPage"));
 const WorkflowEditorPage = lazy(() => import("./pages/WorkflowEditorPage"));
+const WorkPage = lazy(() => import("./pages/WorkPage"));
+const WorkItemPage = lazy(() => import("./pages/WorkItemPage"));
 
 export const Router = createRouter({
   routes: [
@@ -20,6 +22,8 @@ export const Router = createRouter({
     { path: "/usage", component: UsagePage },
     { path: "/worktrees", component: WorktreesPage },
     { path: "/workflows/:id", component: WorkflowEditorPage },
+    { path: "/work", component: WorkPage },
+    { path: "/work/:repo/:kind/:number", component: WorkItemPage },
     { path: "/automations", component: AutomationsPage },
     // `new` and an automation's id share the editor; the static segment wins (router scoring).
     { path: "/automations/new", component: AutomationPage },

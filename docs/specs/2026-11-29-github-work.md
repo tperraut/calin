@@ -34,3 +34,32 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
 - CI runs and project items are GitHub's own state, not links: a run belongs to a pull request by
   its head branch, a project item to an issue or pull request by its URL (sections 2 and 5).
 - `GET /links` answers the same query over HTTP; `SessionDetail.links` holds a session's links.
+
+## 2. The Work page
+
+`/work`, in the sidebar and the phone's bar: the GitHub work of every repo of the catalog, with a
+repo filter ("All repos" first) and three tabs.
+
+| Tab | Route | What a row shows |
+| --- | --- | --- |
+| Issues | `GET /work/issues?repo=&state=open\|closed` | state, repo, number, title, author, updated time, labels, linked sessions |
+| Pull requests | `GET /work/pull-requests?repo=&state=open\|all` | state (draft, open, merged, closed), repo, number, title, author, updated time, checks, review, linked sessions |
+| CI | `GET /work/runs?repo=` | state, repo, workflow, title, branch, event, updated time, the pull request of its branch and its sessions |
+
+- "Every repo" is each available repo whose `origin` is on GitHub; others are left out without a
+  word. A repo named in `repo` that is not on GitHub, or a `gh` that cannot be used, is a 409.
+  In a list of every repo, a repo that fails is a `RepoProblem` and the others still answer.
+- Pull requests include those Calin did not open. Listing a repo's pull requests links each
+  session whose branch is a pull request's head branch (section 1).
+- At most 50 pull requests and issues and 30 runs per repo; the newest first across repos.
+- A run belongs to the pull request of its head branch (the open one, else the newest).
+- `GET /repos/{id}/pull-requests/{number}` gives one pull request in full: body, comments,
+  reviews, the reviewers asked, each check with its state and an `https` link, and the changed
+  paths. `GET /repos/{id}/issues/{number}` now also carries the comments.
+- Bodies and comments are outside input. They are rendered by the same Markdown renderer as the
+  agents' text: no markup is parsed, links are `http(s)` only.
+- Detail pages: `/work/<repo id>/pull/<number>` and `/work/<repo id>/issue/<number>`. The pull
+  request popover of a session's repo strip and the link chips lead there.
+- Dry run: the sample issues, three sample pull requests (open with a failing check, draft with
+  a check in progress that closes issue #3, merged and approved), one run per sample and one on
+  `main`, plus the made-up pull requests the dry run's ships recorded.

@@ -285,6 +285,10 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
 - [x] Links: one projection ties sessions to issues and pull requests (started from, opened, by
       branch, by hand), rebuilt from the logs; `GET /links`, link and unlink routes; link chips on
       the session page
+- [x] Work page: pull requests (Calin's or not), issues and CI runs across the catalog's GitHub
+      repos with a repo filter, linked sessions on each row, and one issue or pull request in
+      full (Markdown body and comments, checks with links, reviews, files); dry-run samples agree
+      with each other
 
 ## Where the design spec and the code differ
 

@@ -1,0 +1,385 @@
+//! The Work page (GitHub work spec, section 2): issues, pull requests and CI
+//! runs across the catalog's repos, each with the sessions linked to it.
+//! Every GitHub call goes through `calin_git::GitHub`; dry run answers from
+//! `samples.rs` and asks nobody.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use calin_git::PullRequestStates;
+use calin_proto::{
+    CiRun, Issue, IssueState, LinkedSession, PullRequestDetail, Repo, RepoProblem, WorkIssue,
+    WorkIssues, WorkKind, WorkPullRequest, WorkPullRequests, WorkRuns,
+};
+use tokio::task::JoinSet;
+
+use super::SessionManager;
+use super::issues::{MAX_ISSUES, from_github, named};
+use super::links::SeenPullRequest;
+use super::samples;
+use crate::clock::now_ms;
+use crate::error::{Error, Result};
+use crate::repos::blocking;
+use crate::store::LinkFilter;
+
+/// The most pull requests and runs a repo lists.
+pub(crate) const MAX_PULL_REQUESTS: u32 = 50;
+pub(crate) const MAX_RUNS: u32 = 30;
+
+/// A repo the Work page asks about, and where its clone is.
+#[derive(Clone)]
+struct Asked {
+    repo: Repo,
+    dir: PathBuf,
+}
+
+impl SessionManager {
+    /// The pull requests of one repo, or of every repo on GitHub, most
+    /// recently updated first, each with its linked sessions. A repo that
+    /// cannot answer is a problem of the list, not a failure of it.
+    pub async fn work_pull_requests(
+        &self,
+        repo_id: Option<&str>,
+        states: PullRequestStates,
+    ) -> Result<WorkPullRequests> {
+        let (asked, mut problems) = self.asked(repo_id).await?;
+        let mut items = Vec::new();
+        for (repo, found) in self
+            .each_repo(
+                asked,
+                move |m, a| async move { m.repo_pulls(a, states).await },
+            )
+            .await
+        {
+            match found {
+                Ok(mut pulls) => items.append(&mut pulls),
+                Err(err) => problems.push(problem(&repo, err)),
+            }
+        }
+        items.sort_by_key(|item| std::cmp::Reverse(item.updated_at));
+        Ok(WorkPullRequests {
+            items,
+            problems,
+            updated_at: now_ms(),
+        })
+    }
+
+    /// The issues of one repo or of every repo on GitHub, newest first.
+    pub async fn work_issues(
+        &self,
+        repo_id: Option<&str>,
+        state: IssueState,
+    ) -> Result<WorkIssues> {
+        let (asked, mut problems) = self.asked(repo_id).await?;
+        let mut items = Vec::new();
+        for (repo, found) in self
+            .each_repo(
+                asked,
+                move |m, a| async move { m.repo_issues(a, state).await },
+            )
+            .await
+        {
+            match found {
+                Ok(mut issues) => items.append(&mut issues),
+                Err(err) => problems.push(problem(&repo, err)),
+            }
+        }
+        items.sort_by_key(|item| std::cmp::Reverse(item.issue.updated_at));
+        Ok(WorkIssues {
+            items,
+            problems,
+            updated_at: now_ms(),
+        })
+    }
+
+    /// The newest CI runs of one repo or of every repo on GitHub, each with
+    /// the pull request of its branch and that pull request's sessions.
+    pub async fn work_runs(&self, repo_id: Option<&str>) -> Result<WorkRuns> {
+        let (asked, mut problems) = self.asked(repo_id).await?;
+        let mut items = Vec::new();
+        for (repo, found) in self
+            .each_repo(asked, |m, a| async move { m.repo_runs(a).await })
+            .await
+        {
+            match found {
+                Ok(mut runs) => items.append(&mut runs),
+                Err(err) => problems.push(problem(&repo, err)),
+            }
+        }
+        items.sort_by_key(|item| std::cmp::Reverse(item.updated_at));
+        Ok(WorkRuns {
+            items,
+            problems,
+            updated_at: now_ms(),
+        })
+    }
+
+    /// One pull request in full, with its linked sessions. `Missing` for an
+    /// unknown repo or number.
+    pub async fn pull_request_detail(
+        &self,
+        repo_id: &str,
+        number: u32,
+    ) -> Result<PullRequestDetail> {
+        let asked = self.asked_one(repo_id).await?;
+        let mut detail = if self.inner.registry.dry_run() {
+            let recorded = self.inner.store.recorded_pull_requests(repo_id).await?;
+            samples::pull_request_detail(&asked.repo, &recorded, number).ok_or_else(|| {
+                Error::Missing(format!("{} has no pull request #{number}", asked.repo.name))
+            })?
+        } else {
+            let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
+            let found = blocking(move || {
+                github
+                    .pull_request_detail(&dir, number)
+                    .map_err(from_github)
+            })
+            .await;
+            found.map_err(|err| named(err, &asked.repo))?
+        };
+        detail.pull_request.repo_id = repo_id.to_owned();
+        let mut one = vec![detail.pull_request];
+        self.with_sessions(repo_id, &mut one).await?;
+        detail.pull_request = one.remove(0);
+        Ok(detail)
+    }
+
+    async fn repo_pulls(
+        &self,
+        asked: Asked,
+        states: PullRequestStates,
+    ) -> Result<Vec<WorkPullRequest>> {
+        let repo_id = asked.repo.id.clone();
+        let mut pulls = if self.inner.registry.dry_run() {
+            let recorded = self.inner.store.recorded_pull_requests(&repo_id).await?;
+            samples::pull_requests(&asked.repo, &recorded)
+        } else {
+            let github = self.inner.github.clone();
+            blocking(move || {
+                github
+                    .list_pull_requests(&asked.dir, states, MAX_PULL_REQUESTS)
+                    .map_err(from_github)
+            })
+            .await?
+        };
+        if states == PullRequestStates::Open {
+            pulls.retain(|pull| pull.state.is_open());
+        }
+        for pull in &mut pulls {
+            pull.repo_id = repo_id.clone();
+            self.link_seen(pull).await;
+        }
+        self.with_sessions(&repo_id, &mut pulls).await?;
+        Ok(pulls)
+    }
+
+    async fn repo_issues(&self, asked: Asked, state: IssueState) -> Result<Vec<WorkIssue>> {
+        let repo_id = asked.repo.id.clone();
+        let issues: Vec<Issue> = self
+            .list_issues(&repo_id, state, None)
+            .await?
+            .into_iter()
+            .take(MAX_ISSUES as usize)
+            .collect();
+        let sessions = self.sessions_by_item(&repo_id).await?;
+        Ok(issues
+            .into_iter()
+            .map(|issue| WorkIssue {
+                repo_id: repo_id.clone(),
+                sessions: sessions
+                    .get(&(WorkKind::Issue, issue.number))
+                    .cloned()
+                    .unwrap_or_default(),
+                issue,
+            })
+            .collect())
+    }
+
+    async fn repo_runs(&self, asked: Asked) -> Result<Vec<CiRun>> {
+        let repo_id = asked.repo.id.clone();
+        let pulls = self
+            .repo_pulls(asked.clone(), PullRequestStates::All)
+            .await?;
+        let mut runs = if self.inner.registry.dry_run() {
+            samples::runs(&asked.repo, &pulls)
+        } else {
+            let github = self.inner.github.clone();
+            blocking(move || github.list_runs(&asked.dir, MAX_RUNS).map_err(from_github)).await?
+        };
+        for run in &mut runs {
+            run.repo_id = repo_id.clone();
+            // The open pull request of the run's branch, else the newest one.
+            let of_branch = pulls
+                .iter()
+                .filter(|pull| pull.branch.is_some() && pull.branch == run.branch)
+                .min_by_key(|pull| (!pull.state.is_open(), std::cmp::Reverse(pull.updated_at)));
+            if let Some(pull) = of_branch {
+                run.pull_request = Some(pull.number);
+                run.sessions = pull.sessions.clone();
+            }
+        }
+        Ok(runs)
+    }
+
+    /// Links the sessions on a pull request's head branch. A link that
+    /// cannot be recorded is logged: the list still answers.
+    async fn link_seen(&self, pull: &WorkPullRequest) {
+        let Some(branch) = &pull.branch else {
+            return;
+        };
+        let seen = SeenPullRequest {
+            repo_id: pull.repo_id.clone(),
+            number: pull.number,
+            url: pull.url.clone(),
+            title: pull.title.clone(),
+            branch: branch.clone(),
+        };
+        if let Err(err) = self.link_by_branch(&seen).await {
+            tracing::warn!(repo = %pull.repo_id, number = pull.number, %err, "could not link the pull request to its sessions");
+        }
+    }
+
+    async fn with_sessions(&self, repo_id: &str, pulls: &mut [WorkPullRequest]) -> Result<()> {
+        let sessions = self.sessions_by_item(repo_id).await?;
+        for pull in pulls {
+            pull.sessions = sessions
+                .get(&(WorkKind::PullRequest, pull.number))
+                .cloned()
+                .unwrap_or_default();
+        }
+        Ok(())
+    }
+
+    /// The sessions linked to each item of a repo, oldest link first.
+    async fn sessions_by_item(
+        &self,
+        repo_id: &str,
+    ) -> Result<HashMap<(WorkKind, u32), Vec<LinkedSession>>> {
+        let filter = LinkFilter {
+            repo_id: Some(repo_id.to_owned()),
+            ..LinkFilter::default()
+        };
+        let links = self.inner.store.links(filter).await?;
+        if links.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let sessions: HashMap<String, (String, calin_proto::SessionStatus)> = self
+            .inner
+            .store
+            .sessions()
+            .await?
+            .into_iter()
+            .map(|session| (session.id, (session.title, session.status)))
+            .collect();
+        let mut by_item: HashMap<(WorkKind, u32), Vec<LinkedSession>> = HashMap::new();
+        for link in links {
+            let Some((title, status)) = sessions.get(&link.session_id) else {
+                continue;
+            };
+            by_item
+                .entry((link.kind, link.number))
+                .or_default()
+                .push(LinkedSession {
+                    session_id: link.session_id,
+                    title: title.clone(),
+                    status: *status,
+                    origin: link.origin,
+                });
+        }
+        Ok(by_item)
+    }
+
+    /// Asks each repo at once, off the runtime, and collects the answers in
+    /// the order the repos were listed.
+    async fn each_repo<T, F, Fut>(&self, asked: Vec<Asked>, ask: F) -> Vec<(Repo, Result<T>)>
+    where
+        T: Send + 'static,
+        F: Fn(SessionManager, Asked) -> Fut,
+        Fut: std::future::Future<Output = Result<T>> + Send + 'static,
+    {
+        let mut set = JoinSet::new();
+        for (index, one) in asked.iter().cloned().enumerate() {
+            let work = ask(self.clone(), one);
+            set.spawn(async move { (index, work.await) });
+        }
+        let mut answers: Vec<Option<Result<T>>> = asked.iter().map(|_| None).collect();
+        while let Some(joined) = set.join_next().await {
+            match joined {
+                Ok((index, answer)) => answers[index] = Some(answer),
+                Err(err) => tracing::error!(%err, "a repo's GitHub work could not be read"),
+            }
+        }
+        asked
+            .into_iter()
+            .zip(answers)
+            .map(|(one, answer)| {
+                let answer = answer.unwrap_or_else(|| {
+                    Err(Error::Conflict("GitHub could not be asked".to_owned()))
+                });
+                (one.repo, answer)
+            })
+            .collect()
+    }
+
+    /// The repos to ask: the one named, or every available one whose
+    /// `origin` is on GitHub (all available ones in dry run). Problems that
+    /// keep GitHub from answering at all come back as one per repo.
+    async fn asked(&self, repo_id: Option<&str>) -> Result<(Vec<Asked>, Vec<RepoProblem>)> {
+        if let Some(repo_id) = repo_id {
+            return Ok((vec![self.asked_one(repo_id).await?], Vec::new()));
+        }
+        let dry_run = self.inner.registry.dry_run();
+        let mut asked = Vec::new();
+        for repo in self.inner.repos.list().await {
+            if !repo.available || repo.path.is_empty() {
+                continue;
+            }
+            let dir = PathBuf::from(&repo.path);
+            let probe = dir.clone();
+            let on_github =
+                dry_run || blocking(move || Ok(calin_git::on_github(&probe).is_ok())).await?;
+            if on_github {
+                asked.push(Asked { repo, dir });
+            }
+        }
+        if dry_run || asked.is_empty() {
+            return Ok((asked, Vec::new()));
+        }
+        if let Some(reason) = self.inner.github_problem(true).await {
+            let problems = asked
+                .iter()
+                .map(|one| RepoProblem {
+                    repo_id: one.repo.id.clone(),
+                    name: one.repo.name.clone(),
+                    problem: format!("GitHub cannot be asked: {reason}"),
+                })
+                .collect();
+            return Ok((Vec::new(), problems));
+        }
+        Ok((asked, Vec::new()))
+    }
+
+    /// One repo: `Missing` when unknown, `Conflict` when it has no clone, is
+    /// not on GitHub, or `gh` cannot be used.
+    async fn asked_one(&self, repo_id: &str) -> Result<Asked> {
+        let repo = self.issue_repo(repo_id).await?;
+        let dir = if self.inner.registry.dry_run() {
+            PathBuf::from(&repo.path)
+        } else {
+            let dir = self.github_dir(&repo).await?;
+            let probe = dir.clone();
+            blocking(move || calin_git::on_github(&probe).map_err(from_github))
+                .await
+                .map_err(|err| named(err, &repo))?
+        };
+        Ok(Asked { repo, dir })
+    }
+}
+
+fn problem(repo: &Repo, err: Error) -> RepoProblem {
+    RepoProblem {
+        repo_id: repo.id.clone(),
+        name: repo.name.clone(),
+        problem: err.to_string(),
+    }
+}

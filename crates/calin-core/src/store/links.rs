@@ -157,6 +157,45 @@ pub(super) fn links(db: &Connection, filter: &LinkFilter) -> Result<Vec<WorkLink
     Ok(found.into_iter().map(|(_, link)| link).collect())
 }
 
+/// A pull request a session of this machine recorded, with its branch.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordedPullRequest {
+    pub session_id: String,
+    pub pull_request: PullRequest,
+    pub branch: Option<String>,
+}
+
+/// Every pull request recorded for `repo_id`, in any session, newest first.
+pub(super) fn recorded_pull_requests(
+    db: &Connection,
+    repo_id: &str,
+) -> Result<Vec<RecordedPullRequest>> {
+    query_all(
+        db,
+        "SELECT p.session_id, p.session_repo_id, p.number, p.url, p.title, p.state, p.checks, \
+         p.review, p.updated_at, r.branch FROM pull_requests p \
+         JOIN session_repos r ON r.id = p.session_repo_id WHERE r.repo_id = ?1 \
+         ORDER BY p.updated_at DESC, p.number DESC",
+        [repo_id],
+        |row| {
+            Ok(RecordedPullRequest {
+                session_id: row.get(0)?,
+                pull_request: PullRequest {
+                    session_repo_id: row.get(1)?,
+                    number: row.get(2)?,
+                    url: row.get(3)?,
+                    title: row.get(4)?,
+                    state: from_wire_name(row, 5)?,
+                    checks: from_wire_name(row, 6)?,
+                    review: from_wire_name(row, 7)?,
+                    updated_at: row.get(8)?,
+                },
+                branch: row.get(9)?,
+            })
+        },
+    )
+}
+
 /// The sessions with `branch` checked out in a worktree of `repo_id`.
 pub(super) fn sessions_on_branch(
     db: &Connection,

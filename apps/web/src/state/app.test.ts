@@ -700,7 +700,7 @@ describe("app state: reads on their way", () => {
 
   it("passes a repo's issues and one issue through from the server", async () => {
     const issues = [makeIssue(7)];
-    const issue = { issue: makeIssue(7), body: "Steps to reproduce" };
+    const issue = { issue: makeIssue(7), body: "Steps to reproduce", comments: [] };
     const listIssues = vi.fn<Api["listIssues"]>().mockResolvedValue(issues);
     const getIssue = vi.fn<Api["getIssue"]>().mockResolvedValue(issue);
     const { app } = setup({ listIssues, getIssue });

@@ -4,6 +4,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::{CheckState, Issue, PullRequestState, ReviewState, SessionStatus};
+
 /// What a link points at on GitHub.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
@@ -55,4 +57,187 @@ pub struct WorkRef {
     pub repo_id: String,
     pub kind: WorkKind,
     pub number: u32,
+}
+
+/// A CI run's or one check's state: GitHub's status and conclusion in one word.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum RunState {
+    Queued,
+    InProgress,
+    Success,
+    Failure,
+    Cancelled,
+    Skipped,
+    Neutral,
+}
+
+/// A session linked to an item, as a row of the Work page names it.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct LinkedSession {
+    pub session_id: String,
+    pub title: String,
+    pub status: SessionStatus,
+    pub origin: LinkOrigin,
+}
+
+/// A pull request of a repo, opened by Calin or not.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WorkPullRequest {
+    pub repo_id: String,
+    pub number: u32,
+    pub title: String,
+    pub state: PullRequestState,
+    pub author: Option<String>,
+    #[ts(type = "number")]
+    pub updated_at: i64,
+    pub url: String,
+    /// The head branch, when it is the repo's own (not a fork's).
+    pub branch: Option<String>,
+    pub base: Option<String>,
+    pub checks: CheckState,
+    pub review: ReviewState,
+    pub sessions: Vec<LinkedSession>,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WorkIssue {
+    pub repo_id: String,
+    pub issue: Issue,
+    pub sessions: Vec<LinkedSession>,
+}
+
+/// A GitHub Actions run of a repo.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct CiRun {
+    pub repo_id: String,
+    #[ts(type = "number")]
+    pub id: u64,
+    pub workflow: String,
+    pub title: String,
+    pub branch: Option<String>,
+    pub sha: String,
+    /// What started it: `push`, `pull_request`, `schedule`…
+    pub event: String,
+    pub state: RunState,
+    pub url: String,
+    #[ts(type = "number")]
+    pub updated_at: i64,
+    /// The pull request of its branch, when there is one.
+    pub pull_request: Option<u32>,
+    /// That pull request's sessions.
+    pub sessions: Vec<LinkedSession>,
+}
+
+/// Why a repo is missing from a list.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct RepoProblem {
+    pub repo_id: String,
+    pub name: String,
+    pub problem: String,
+}
+
+/// `GET /work/pull-requests`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WorkPullRequests {
+    pub items: Vec<WorkPullRequest>,
+    pub problems: Vec<RepoProblem>,
+    /// When GitHub was asked, in Unix milliseconds.
+    #[ts(type = "number")]
+    pub updated_at: i64,
+}
+
+/// `GET /work/issues`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WorkIssues {
+    pub items: Vec<WorkIssue>,
+    pub problems: Vec<RepoProblem>,
+    #[ts(type = "number")]
+    pub updated_at: i64,
+}
+
+/// `GET /work/runs`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WorkRuns {
+    pub items: Vec<CiRun>,
+    pub problems: Vec<RepoProblem>,
+    #[ts(type = "number")]
+    pub updated_at: i64,
+}
+
+/// A comment on an issue or a pull request. `body` is Markdown from outside.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WorkComment {
+    pub author: Option<String>,
+    pub body: String,
+    #[ts(type = "number")]
+    pub created_at: i64,
+    pub url: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum WorkReviewState {
+    Approved,
+    ChangesRequested,
+    Commented,
+    Dismissed,
+    Pending,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WorkReview {
+    pub author: Option<String>,
+    pub state: WorkReviewState,
+    pub body: String,
+    #[ts(type = "number | null")]
+    pub submitted_at: Option<i64>,
+}
+
+/// One check of a pull request's head commit.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct CiCheck {
+    pub name: String,
+    pub workflow: Option<String>,
+    pub state: RunState,
+    /// Where it can be read: an `https` URL only.
+    pub url: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct ChangedPath {
+    pub path: String,
+    pub additions: u32,
+    pub deletions: u32,
+}
+
+/// `GET /repos/{id}/pull-requests/{number}`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct PullRequestDetail {
+    pub pull_request: WorkPullRequest,
+    /// Markdown from outside.
+    pub body: String,
+    pub comments: Vec<WorkComment>,
+    pub reviews: Vec<WorkReview>,
+    /// Logins and team names asked to review.
+    pub review_requests: Vec<String>,
+    pub checks: Vec<CiCheck>,
+    pub files: Vec<ChangedPath>,
+    pub additions: u32,
+    pub deletions: u32,
 }

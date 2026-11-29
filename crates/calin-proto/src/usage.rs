@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{AttachRepoRequest, PermissionMode, SessionStatus};
+use crate::{AttachRepoRequest, PermissionMode, SessionStatus, WorkComment};
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq)]
 #[ts(export)]
@@ -108,6 +108,9 @@ pub struct IssueDetail {
     pub issue: Issue,
     /// Markdown.
     pub body: String,
+    /// Oldest first. Filled in when one issue is asked for; empty in lists.
+    #[serde(default)]
+    pub comments: Vec<WorkComment>,
 }
 
 /// The issue a session was started from.

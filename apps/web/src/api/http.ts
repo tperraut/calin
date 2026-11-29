@@ -20,6 +20,7 @@ import type { IssueDetail } from "../gen/IssueDetail";
 import type { IssueState } from "../gen/IssueState";
 import type { Me } from "../gen/Me";
 import type { PublicHealth } from "../gen/PublicHealth";
+import type { PullRequestDetail } from "../gen/PullRequestDetail";
 import type { PushKey } from "../gen/PushKey";
 import type { PushPreferences } from "../gen/PushPreferences";
 import type { PushSubscriptionInfo } from "../gen/PushSubscriptionInfo";
@@ -50,6 +51,9 @@ import type { WorkflowCheck } from "../gen/WorkflowCheck";
 import type { WorkflowCheckRequest } from "../gen/WorkflowCheckRequest";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 import type { WorkflowSource } from "../gen/WorkflowSource";
+import type { WorkIssues } from "../gen/WorkIssues";
+import type { WorkPullRequests } from "../gen/WorkPullRequests";
+import type { WorkRuns } from "../gen/WorkRuns";
 import type { WorkKind } from "../gen/WorkKind";
 import type { WorkLink } from "../gen/WorkLink";
 import type { WorkRef } from "../gen/WorkRef";
@@ -89,6 +93,9 @@ export const UNREACHABLE_MESSAGE = "Cannot reach the server";
 
 /** What `GET /repos/{id}/issues` is asked for; the server's defaults apply to what is absent. */
 export type IssueQuery = { state?: IssueState; q?: string };
+
+/** What the `/work` lists are asked for: one repo or every one, and a state the list knows. */
+export type WorkQuery = { repo?: string; state?: string };
 
 /** What `GET /links` is asked for; every field that is set must match. */
 export type LinkQuery = {
@@ -235,6 +242,14 @@ export interface Api {
   shipSession(id: string, body: ShipRequest): Promise<void>;
   /** Has the server look at the session's pull requests now; what changed arrives as events. */
   refreshPullRequests(id: string): Promise<void>;
+  /** Every GitHub repo's issues, or one repo's, newest first; a repo that failed is in `problems`. */
+  listWorkIssues(query?: WorkQuery): Promise<WorkIssues>;
+  /** Pull requests, Calin's or not; `state` is `open` (default) or `all`. */
+  listWorkPullRequests(query?: WorkQuery): Promise<WorkPullRequests>;
+  /** The newest CI runs, each with the pull request of its branch. */
+  listWorkRuns(query?: WorkQuery): Promise<WorkRuns>;
+  /** One pull request in full; 404 for an unknown one. */
+  getPullRequest(repoId: string, number: number): Promise<PullRequestDetail>;
   /** Links between sessions and issues and pull requests, oldest first; each set field must match. */
   listLinks(query?: LinkQuery): Promise<WorkLink[]>;
   /** Links the session to an issue or a pull request; 409 when it is linked already, 400 for an unknown item. */
@@ -509,6 +524,15 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     attachRepo: (id, body) => json<SessionRepo>("POST", `${sessionPath(id)}/repos`, body),
     shipSession: (id, body) => empty("POST", `${sessionPath(id)}/ship`, body),
     refreshPullRequests: (id) => empty("POST", `${sessionPath(id)}/pull-requests/refresh`),
+    listWorkIssues: (wanted = {}) => json<WorkIssues>("GET", `/work/issues${queryString(wanted)}`),
+    listWorkPullRequests: (wanted = {}) =>
+      json<WorkPullRequests>("GET", `/work/pull-requests${queryString(wanted)}`),
+    listWorkRuns: (wanted = {}) => json<WorkRuns>("GET", `/work/runs${queryString(wanted)}`),
+    getPullRequest: (repoId, number) =>
+      json<PullRequestDetail>(
+        "GET",
+        `${repoPath(repoId)}/pull-requests/${encodeURIComponent(String(number))}`,
+      ),
     listLinks: (wanted = {}) => json<WorkLink[]>("GET", `/links${queryString(wanted)}`),
     linkWork: (id, item) => json<WorkLink>("POST", `${sessionPath(id)}/links`, item),
     unlinkWork: (id, item) =>

@@ -28,7 +28,7 @@ use crate::error::{Error, Result};
 use crate::home::Home;
 
 pub(crate) use self::index::agent_ended;
-pub use self::links::LinkFilter;
+pub use self::links::{LinkFilter, RecordedPullRequest};
 pub(crate) use self::usage::{UsageQuery, resolve_range};
 
 /// Commands waiting for the writer thread. A full queue slows callers down
@@ -412,6 +412,13 @@ impl Store {
     /// and by a pull request's head branch.
     pub async fn links(&self, filter: LinkFilter) -> Result<Vec<WorkLink>> {
         self.call(|reply| Cmd::Links { filter, reply }).await
+    }
+
+    /// Every pull request any session recorded for the repo, newest first.
+    pub async fn recorded_pull_requests(&self, repo_id: &str) -> Result<Vec<RecordedPullRequest>> {
+        let repo_id = repo_id.to_owned();
+        self.call(|reply| Cmd::RecordedPullRequests { repo_id, reply })
+            .await
     }
 
     /// The sessions whose worktree of `repo_id` is on `branch`.

@@ -13,8 +13,10 @@ mod driver;
 mod issues;
 mod links;
 mod queue;
+mod samples;
 mod unreported;
 mod workflow_edit;
+mod work;
 
 use std::collections::HashMap;
 use std::future::Future;

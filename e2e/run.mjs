@@ -594,6 +594,54 @@ try {
   check("running it now starts a session and records the run", runs.length === 1 && runs[0].outcome === "started" && runs[0].cause === "manual");
   check("the M6 console is clean", m6.errors.filter((e) => !/409|400|Failed to load resource/.test(e)).length === 0, JSON.stringify(m6.errors).slice(0, 300));
 
+  // ---- GitHub work: every repo's pull requests, issues and runs, and one pull request in full.
+  const work = await open(DESKTOP, "work");
+  current = work;
+  page = work.page;
+  await page.goto(`${base}/work`);
+  await page.locator('[data-part="pull-request"]').first().waitFor({ timeout: 15000 });
+  const pullsText = await page.locator("main").innerText();
+  check("the Work page lists pull requests Calin did not open", pullsText.includes("Sample pull request: bump the dependencies"));
+  check(
+    "a pull request a session opened names that session",
+    (await page.locator('[data-part="pull-request"] [data-part="sessions"] a').count()) > 0,
+  );
+  await page.waitForTimeout(300);
+  await work.shot("work-pulls");
+  await page.getByRole("tab", { name: "CI" }).click();
+  await page.locator('[data-part="run"]').first().waitFor({ timeout: 15000 });
+  check("CI runs say which one failed", (await page.locator("main").innerText()).includes("Failed"));
+  await work.shot("work-ci");
+  await page.getByRole("tab", { name: "Issues" }).click();
+  await page.locator('[data-part="issue"]').first().waitFor({ timeout: 15000 });
+  check(
+    "the issue a session started from names that session",
+    (await page.locator('[data-part="issue"] [data-part="sessions"] a').count()) > 0,
+  );
+  await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/pull/5`);
+  await page.locator('[data-part="checks"]').waitFor({ timeout: 15000 });
+  const fullText = await page.locator("main").innerText();
+  check("a pull request in full has its checks, reviews and comments", /ci \/ test/.test(fullText) && /Comments \(1\)/.test(fullText) && /Asked to review/.test(fullText));
+  await work.shot("work-pull");
+  await page.goto(`${base}/s/${homeSession}`);
+  await page.getByRole("button", { name: /^Pull request #1 of gamma-api/ }).first().click();
+  const fullLink = await page
+    .getByRole("link", { name: "Checks, reviews and comments" })
+    .first()
+    .getAttribute("href", { timeout: 5000 })
+    .catch(() => null);
+  check("the strip's pull request leads to it in full on the Work page", /^\/work\/[^/]+\/pull\/1$/.test(fullLink ?? ""), String(fullLink));
+  await page.keyboard.press("Escape");
+  check("the Work console is clean", work.errors.length === 0, JSON.stringify(work.errors).slice(0, 300));
+  const workPhone = await open(PHONE, "work-phone");
+  current = workPhone;
+  await workPhone.page.goto(`${base}/work`);
+  await workPhone.page.locator('[data-part="pull-request"]').first().waitFor({ timeout: 15000 });
+  check("the phone's bar leads to Work", (await workPhone.page.getByRole("navigation", { name: "Pages" }).innerText()).includes("Work"));
+  await workPhone.shot("work-pulls");
+  page = work.page;
+  current = work;
+
   // ---- Orchestration, with the mock following directives in the prompt.
   const demo = await api("POST", "/sessions", {
     prompt: "Ship the health check demo: orchestrate demo: note",

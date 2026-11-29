@@ -1,0 +1,156 @@
+import { For, Show } from "solid-js";
+import type { CiRun } from "../gen/CiRun";
+import type { LinkedSession } from "../gen/LinkedSession";
+import type { WorkIssue } from "../gen/WorkIssue";
+import type { WorkPullRequest } from "../gen/WorkPullRequest";
+import { checkLook, pullRequestStateLook, reviewLook } from "../lib/delivery";
+import { absoluteTime, relativeTime } from "../lib/format";
+import { sessionLook } from "../lib/status";
+import { issueStateLook, runLook, workItemPath } from "../lib/work";
+import { sessionPath } from "../panels/registry";
+import { Badge, toneText } from "./Badge";
+
+/** When it last changed, as a time element: relative on screen, absolute on hover. */
+export function Updated(props: { at: number; now: number }) {
+  return (
+    <time datetime={new Date(props.at).toISOString()} title={absoluteTime(props.at)}>
+      updated {relativeTime(props.at, props.now)}
+    </time>
+  );
+}
+
+/** The sessions linked to an item: a chip each, with its status in a word, leading to it. */
+export function LinkedSessionChips(props: { sessions: readonly LinkedSession[] }) {
+  return (
+    <Show when={props.sessions.length > 0}>
+      <span class="flex flex-wrap items-center gap-1" data-part="sessions">
+        <For each={props.sessions} keyed={(one) => one.session_id}>
+          {(one) => (
+            <a
+              href={sessionPath(one().session_id)}
+              class="inline-flex min-h-11 max-w-56 items-center gap-1.5 rounded-full px-1 text-xs -outline-offset-2 hover:text-fg lg:min-h-0 lg:py-0.5"
+              aria-label={`Session ${one().title}: ${sessionLook(one().status).label}`}
+              title={one().title}
+            >
+              <span class="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-sunken px-2 py-0.5">
+                <span
+                  aria-hidden="true"
+                  class={[
+                    "size-1.5 shrink-0 rounded-full bg-current",
+                    toneText[sessionLook(one().status).tone],
+                  ]}
+                />
+                <span class="truncate text-fg">{one().title}</span>
+              </span>
+            </a>
+          )}
+        </For>
+      </span>
+    </Show>
+  );
+}
+
+function RowTitle(props: { href: string; number: number; title: string }) {
+  return (
+    <a
+      href={props.href}
+      class="flex min-h-11 min-w-0 items-baseline gap-2 -outline-offset-2 hover:underline lg:min-h-0"
+    >
+      <span class="shrink-0 font-mono text-sm text-muted">#{props.number}</span>
+      <span class="min-w-0 font-medium wrap-break-word">{props.title}</span>
+    </a>
+  );
+}
+
+const repoChip = "rounded-full border border-line px-2 py-0.5 text-fg";
+
+export function PullRequestRow(props: { pull: WorkPullRequest; repo: string; now: number }) {
+  const looks = () =>
+    [
+      pullRequestStateLook(props.pull.state),
+      checkLook(props.pull.checks),
+      reviewLook(props.pull.review),
+    ].filter((look) => look !== undefined);
+  return (
+    <li class="flex flex-col gap-1 py-2" data-part="pull-request">
+      <RowTitle
+        href={workItemPath(props.pull.repo_id, "pull_request", props.pull.number)}
+        number={props.pull.number}
+        title={props.pull.title}
+      />
+      <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        <For each={looks()}>{(look) => <Badge look={look} />}</For>
+        <span class={repoChip}>{props.repo}</span>
+        <Show when={props.pull.author}>{(author) => <span>{author()}</span>}</Show>
+        <Updated at={props.pull.updated_at} now={props.now} />
+      </span>
+      <LinkedSessionChips sessions={props.pull.sessions} />
+    </li>
+  );
+}
+
+export function IssueRow(props: { item: WorkIssue; repo: string; now: number }) {
+  return (
+    <li class="flex flex-col gap-1 py-2" data-part="issue">
+      <RowTitle
+        href={workItemPath(props.item.repo_id, "issue", props.item.issue.number)}
+        number={props.item.issue.number}
+        title={props.item.issue.title}
+      />
+      <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        <Badge look={issueStateLook(props.item.issue.state)} />
+        <span class={repoChip}>{props.repo}</span>
+        <For each={props.item.issue.labels}>
+          {(label) => <span class="rounded-full bg-sunken px-2 py-0.5">{label}</span>}
+        </For>
+        <Show when={props.item.issue.author}>{(author) => <span>{author()}</span>}</Show>
+        <Updated at={props.item.issue.updated_at} now={props.now} />
+      </span>
+      <LinkedSessionChips sessions={props.item.sessions} />
+    </li>
+  );
+}
+
+/** A run: its state, workflow and title, where it ran, and the pull request of its branch. */
+export function RunRow(props: { run: CiRun; repo: string; now: number }) {
+  const safeUrl = () => (props.run.url.startsWith("https://") ? props.run.url : undefined);
+  return (
+    <li class="flex flex-col gap-1 py-2" data-part="run">
+      <span class="flex min-w-0 items-baseline gap-2">
+        <span class="shrink-0 text-sm text-muted">{props.run.workflow}</span>
+        <span class="min-w-0 font-medium wrap-break-word">{props.run.title}</span>
+      </span>
+      <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        <Badge look={runLook(props.run.state)} pulse={props.run.state === "in_progress"} />
+        <span class={repoChip}>{props.repo}</span>
+        <Show when={props.run.branch}>{(branch) => <span class="font-mono">{branch()}</span>}</Show>
+        <span>{props.run.event}</span>
+        <Updated at={props.run.updated_at} now={props.now} />
+        <Show when={props.run.pull_request}>
+          {(number) => (
+            <a
+              href={workItemPath(props.run.repo_id, "pull_request", number())}
+              class="inline-flex min-h-11 items-center font-mono text-accent underline lg:min-h-0"
+            >
+              #{number()}
+            </a>
+          )}
+        </Show>
+        <Show when={safeUrl()}>
+          {(url) => (
+            <a
+              href={url()}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex min-h-11 items-center text-accent underline lg:min-h-0"
+              aria-label={`Run ${props.run.id} on GitHub (opens in a new tab)`}
+            >
+              Logs
+            </a>
+          )}
+        </Show>
+      </span>
+      <LinkedSessionChips sessions={props.run.sessions} />
+    </li>
+  );
+}

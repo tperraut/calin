@@ -1,0 +1,231 @@
+use calin_proto::{CheckState, PullRequestState, ReviewState};
+use serde_json::{Value, json};
+
+use super::super::tests::Fake;
+use super::*;
+use crate::testing::git;
+
+/// The fake `gh` and a clone whose `origin` is on GitHub, where it runs.
+fn fake() -> (Fake, std::path::PathBuf) {
+    let fake = Fake::new();
+    let repo = fake.sandbox.repo("api");
+    git(
+        &repo,
+        &["remote", "add", "origin", "https://github.com/acme/api.git"],
+    );
+    (fake, repo)
+}
+
+/// A pull request as `gh pr list` gives it, the way GitHub answered for a
+/// real repository on 2026-11-29 (fields Calin does not ask for left in).
+fn pull(overrides: Value) -> Value {
+    let mut pull = json!({
+        "author": {"id": "U1", "is_bot": false, "login": "octocat", "name": "Mona"},
+        "baseRefName": "main",
+        "headRefName": "fix/login",
+        "isCrossRepository": false,
+        "isDraft": false,
+        "number": 12,
+        "reviewDecision": "REVIEW_REQUIRED",
+        "state": "OPEN",
+        "statusCheckRollup": [
+            {"__typename": "CheckRun", "completedAt": "2026-11-28T14:20:50Z", "conclusion": "SUCCESS",
+             "detailsUrl": "https://github.com/acme/api/actions/runs/1/job/2", "name": "ci / test",
+             "startedAt": "2026-11-28T14:20:44Z", "status": "COMPLETED", "workflowName": "CI"},
+            {"__typename": "StatusContext", "context": "deploy/preview", "state": "PENDING",
+             "targetUrl": "https://preview.example.com/12"}
+        ],
+        "title": "Fix the login",
+        "updatedAt": "2026-11-28T14:22:25Z",
+        "url": "https://github.com/acme/api/pull/12",
+    });
+    for (key, value) in overrides.as_object().unwrap() {
+        pull[key] = value.clone();
+    }
+    pull
+}
+
+#[test]
+fn pull_requests_are_listed_with_their_checks_review_and_branch() {
+    let (fake, repo) = fake();
+    let listed = json!([
+        pull(
+            json!({"number": 3, "updatedAt": "2026-11-20T08:00:00Z", "isDraft": true,
+                    "statusCheckRollup": null, "reviewDecision": "", "author": null})
+        ),
+        pull(json!({})),
+        pull(
+            json!({"number": 4, "isCrossRepository": true, "state": "MERGED",
+                    "updatedAt": "2026-11-21T08:00:00Z", "reviewDecision": "APPROVED"})
+        ),
+    ]);
+    fake.set("out-pr-list", listed.to_string());
+    let items = fake
+        .github()
+        .list_pull_requests(&repo, PullRequestStates::All, 30)
+        .unwrap();
+    let order: Vec<u32> = items.iter().map(|item| item.number).collect();
+    assert_eq!(order, [12, 4, 3]);
+    let first = &items[0];
+    assert_eq!(first.state, PullRequestState::Open);
+    assert_eq!(first.checks, CheckState::Pending);
+    assert_eq!(first.review, ReviewState::None);
+    assert_eq!(first.author.as_deref(), Some("octocat"));
+    assert_eq!(first.branch.as_deref(), Some("fix/login"));
+    assert_eq!(first.base.as_deref(), Some("main"));
+    assert_eq!(first.updated_at, 1_795_875_745_000);
+    // A fork's branch is not the repository's; a merged one is merged.
+    assert_eq!(
+        (items[1].branch.as_deref(), items[1].state),
+        (None, PullRequestState::Merged)
+    );
+    assert_eq!(items[1].review, ReviewState::Approved);
+    assert_eq!(
+        (items[2].state, items[2].checks, items[2].author.as_deref()),
+        (PullRequestState::Draft, CheckState::None, None)
+    );
+    assert_eq!(
+        fake.args("pr-list"),
+        [
+            "pr",
+            "list",
+            "--state=all",
+            "--limit=30",
+            &format!("--json={LIST_FIELDS}")
+        ]
+    );
+}
+
+#[test]
+fn a_pull_request_in_full_has_each_check_review_comment_and_path() {
+    let (fake, repo) = fake();
+    let mut detail = pull(json!({}));
+    for (key, value) in json!({
+        "body": "## Why\nIt broke.",
+        "comments": [{"id": "IC_1", "author": {"login": "github-actions"}, "authorAssociation": "CONTRIBUTOR",
+                      "body": "Thanks!", "createdAt": "2026-11-28T14:20:53Z",
+                      "url": "https://github.com/acme/api/pull/12#issuecomment-1"}],
+        "reviews": [{"author": {"login": "reviewer"}, "state": "CHANGES_REQUESTED", "body": "Not yet",
+                     "submittedAt": "2026-11-28T15:00:00Z"},
+                    {"author": {"login": "bot"}, "state": "COMMENTED", "body": "", "submittedAt": ""}],
+        "reviewRequests": [{"__typename": "User", "login": "babakks"}, {"__typename": "Team", "name": "core"}],
+        "files": [{"path": "src/login.rs", "additions": 12, "deletions": 3, "changeType": "MODIFIED"}],
+        "additions": 12,
+        "deletions": 3,
+    })
+    .as_object()
+    .unwrap()
+    {
+        detail[key] = value.clone();
+    }
+    fake.set("out-pr-view", detail.to_string());
+    let got = fake.github().pull_request_detail(&repo, 12).unwrap();
+    assert_eq!(got.body, "## Why\nIt broke.");
+    assert_eq!(got.comments.len(), 1);
+    assert_eq!(got.comments[0].author.as_deref(), Some("github-actions"));
+    assert_eq!(
+        got.reviews.iter().map(|r| r.state).collect::<Vec<_>>(),
+        [
+            WorkReviewState::ChangesRequested,
+            WorkReviewState::Commented
+        ]
+    );
+    assert_eq!(got.reviews[1].submitted_at, None);
+    assert_eq!(got.review_requests, ["babakks", "core"]);
+    assert_eq!(
+        got.checks,
+        [
+            CiCheck {
+                name: "ci / test".into(),
+                workflow: Some("CI".into()),
+                state: RunState::Success,
+                url: Some("https://github.com/acme/api/actions/runs/1/job/2".into()),
+            },
+            CiCheck {
+                name: "deploy/preview".into(),
+                workflow: None,
+                state: RunState::Queued,
+                url: Some("https://preview.example.com/12".into()),
+            },
+        ]
+    );
+    assert_eq!(got.files[0].path, "src/login.rs");
+    assert_eq!((got.additions, got.deletions), (12, 3));
+    assert_eq!(
+        fake.args("pr-view"),
+        ["pr", "view", "12", &format!("--json={DETAIL_FIELDS}")]
+    );
+
+    fake.set("code-pr-view", "1");
+    fake.set(
+        "err-pr-view",
+        "GraphQL: Could not resolve to a PullRequest with the number of 99.",
+    );
+    let err = fake.github().pull_request_detail(&repo, 99).unwrap_err();
+    assert!(matches!(err, Error::NotFound(_)), "{err:?}");
+}
+
+#[test]
+fn runs_are_listed_newest_first_with_one_state() {
+    let (fake, repo) = fake();
+    let run = |id: u64, status: &str, conclusion: &str, at: &str| {
+        json!({"attempt": 1, "conclusion": conclusion, "createdAt": at, "databaseId": id,
+               "displayTitle": "Fix the login", "event": "pull_request", "headBranch": "fix/login",
+               "headSha": "aec38089", "name": "CI", "number": 7, "status": status, "updatedAt": at,
+               "url": format!("https://github.com/acme/api/actions/runs/{id}"), "workflowName": "CI"})
+    };
+    let listed = json!([
+        run(1, "completed", "failure", "2026-11-28T01:15:07Z"),
+        run(2, "in_progress", "", "2026-11-29T10:00:00Z"),
+        run(3, "completed", "success", "2026-11-28T09:00:00Z"),
+    ]);
+    fake.set("out-run-list", listed.to_string());
+    let runs = fake.github().list_runs(&repo, 20).unwrap();
+    let got: Vec<(u64, RunState)> = runs.iter().map(|run| (run.id, run.state)).collect();
+    assert_eq!(
+        got,
+        [
+            (2, RunState::InProgress),
+            (3, RunState::Success),
+            (1, RunState::Failure)
+        ]
+    );
+    assert_eq!(runs[0].branch.as_deref(), Some("fix/login"));
+    assert_eq!(runs[0].workflow, "CI");
+    assert_eq!(
+        fake.args("run-list"),
+        ["run", "list", "--limit=20", &format!("--json={RUN_FIELDS}")]
+    );
+}
+
+#[test]
+fn states_read_alike_in_either_case() {
+    assert_eq!(run_state("COMPLETED", Some("SUCCESS")), RunState::Success);
+    assert_eq!(run_state("completed", Some("timed_out")), RunState::Failure);
+    assert_eq!(
+        run_state("completed", Some("cancelled")),
+        RunState::Cancelled
+    );
+    assert_eq!(run_state("completed", Some("skipped")), RunState::Skipped);
+    assert_eq!(run_state("completed", Some("neutral")), RunState::Neutral);
+    assert_eq!(run_state("queued", None), RunState::Queued);
+    assert_eq!(run_state("PENDING", None), RunState::Queued);
+    assert_eq!(run_state("in_progress", None), RunState::InProgress);
+    // Something GitHub adds later is not over.
+    assert_eq!(
+        run_state("completed", Some("new_thing")),
+        RunState::InProgress
+    );
+}
+
+#[test]
+fn a_repository_not_on_github_is_refused_before_gh_runs() {
+    let fake = Fake::new();
+    let repo = fake.sandbox.repo("local");
+    let err = fake
+        .github()
+        .list_pull_requests(&repo, PullRequestStates::Open, 5)
+        .unwrap_err();
+    assert!(matches!(err, Error::Conflict(_)), "{err:?}");
+    assert!(fake.log().is_empty());
+}

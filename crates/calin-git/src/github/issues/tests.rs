@@ -71,6 +71,7 @@ fn issues_are_listed_with_gh_and_mapped_field_by_field() {
                     url: "https://github.com/acme/api/issues/12".into(),
                 },
                 body: "Steps:\n1. open\n2. tap".into(),
+                comments: vec![],
             },
             IssueDetail {
                 issue: Issue {
@@ -83,6 +84,7 @@ fn issues_are_listed_with_gh_and_mapped_field_by_field() {
                     url: "https://github.com/acme/api/issues/3".into(),
                 },
                 body: String::new(),
+                comments: vec![],
             },
         ]
     );
@@ -150,7 +152,12 @@ fn one_issue_is_viewed_with_its_body() {
     assert_eq!(detail.body, "Steps:\n1. open\n2. tap");
     assert_eq!(
         fake.args("issue-view"),
-        ["issue", "view", "12", &format!("--json={ISSUE_FIELDS}")]
+        [
+            "issue",
+            "view",
+            "12",
+            &format!("--json={ISSUE_DETAIL_FIELDS}")
+        ]
     );
 
     // A number that names nothing.

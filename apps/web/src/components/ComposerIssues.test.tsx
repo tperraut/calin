@@ -37,6 +37,7 @@ function setup(
     Promise.resolve({
       issue: issues.find((one) => one.number === number) ?? makeIssue(number),
       body: "The uploader gives up after **one** failure.",
+      comments: [],
     }),
   );
   const source: IssueSource | undefined =
@@ -234,7 +235,7 @@ describe("Composer: starting from an issue", () => {
     await empty.openIssues();
     await click(findByText(empty.host, "button", "Add retry to the uploader"));
     expect(empty.host.textContent).toContain("Loading the issue…");
-    pending.resolve({ issue: issues[0], body: "  \n" });
+    pending.resolve({ issue: issues[0], body: "  \n", comments: [] });
     await settle();
     flush();
     expect(empty.host.textContent).toContain("The issue has no description.");
@@ -254,12 +255,12 @@ describe("Composer: starting from an issue", () => {
     await click(findByText(host, "button", "Add retry to the uploader"));
     await openIssues();
     await click(findByText(host, "button", "Document the rate limiter"));
-    bodies.get(12)?.resolve({ issue: issues[0], body: "Text of twelve" });
+    bodies.get(12)?.resolve({ issue: issues[0], body: "Text of twelve", comments: [] });
     await settle();
     flush();
     expect(host.textContent).not.toContain("Text of twelve");
     expect(host.textContent).toContain("Loading the issue…");
-    bodies.get(15)?.resolve({ issue: issues[1], body: "Text of fifteen" });
+    bodies.get(15)?.resolve({ issue: issues[1], body: "Text of fifteen", comments: [] });
     await settle();
     flush();
     expect(host.textContent).toContain("Text of fifteen");

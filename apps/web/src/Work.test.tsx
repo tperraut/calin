@@ -1,0 +1,176 @@
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { App } from "./App";
+import type { Api } from "./api/http";
+import type { Health } from "./gen/Health";
+import type { PullRequestDetail } from "./gen/PullRequestDetail";
+import type { WorkPullRequest } from "./gen/WorkPullRequest";
+import { itemNumber, runLook, workItemPath, workPath, workTabFrom } from "./lib/work";
+import { createAppState } from "./state/app";
+import { fakeApi, FakeSocket, immediately, makeRepo } from "./test/fakes";
+import { click, find, findByText, mount, pageShown, unmountAll, until } from "./test/render";
+
+afterEach(() => unmountAll());
+
+const health: Health = {
+  name: "calin",
+  version: "1",
+  dry_run: true,
+  runners: ["mock"],
+  github_problem: null,
+};
+
+const pull = (number: number, patch: Partial<WorkPullRequest> = {}): WorkPullRequest => ({
+  repo_id: "api",
+  number,
+  title: `Pull ${number}`,
+  state: "open",
+  author: "octocat",
+  updated_at: Date.now() - 60_000,
+  url: `https://github.com/acme/api/pull/${number}`,
+  branch: `fix/${number}`,
+  base: "main",
+  checks: "failing",
+  review: "none",
+  sessions: [],
+  ...patch,
+});
+
+async function open(path: string, routes: Partial<Api> = {}) {
+  history.replaceState(null, "", path);
+  const socket = new FakeSocket();
+  const api = fakeApi({
+    health: () => Promise.resolve(health),
+    listRepos: () => Promise.resolve([makeRepo("api"), makeRepo("web")]),
+    ...routes,
+  });
+  const state = createAppState({ api, socket, schedule: immediately });
+  const host = mount(() => <App state={state} />);
+  socket.setState("open");
+  await until(() => pageShown(host));
+  return { host, main: () => find(host, "main") };
+}
+
+describe("the Work page's words and addresses", () => {
+  it("reads its tab, numbers and paths from the address", () => {
+    expect(workTabFrom("ci")).toBe("ci");
+    expect(workTabFrom("nope")).toBe("pulls");
+    expect(workTabFrom(undefined)).toBe("pulls");
+    expect(itemNumber("12")).toBe(12);
+    for (const bad of ["0", "-1", "1.5", "abc", "", undefined, "12345678901"]) {
+      expect(itemNumber(bad)).toBeUndefined();
+    }
+    expect(workItemPath("a b", "pull_request", 3)).toBe("/work/a%20b/pull/3");
+    expect(workItemPath("api", "issue", 4)).toBe("/work/api/issue/4");
+    expect(workPath("pulls", undefined)).toBe("/work");
+    expect(workPath("ci", "api")).toBe("/work?tab=ci&repo=api");
+    expect(runLook("failure")).toEqual({ label: "Failed", tone: "danger" });
+  });
+});
+
+describe("the Work page", () => {
+  it("lists pull requests across repos with their sessions, and says which repo failed", async () => {
+    const listWorkPullRequests = vi.fn<Api["listWorkPullRequests"]>().mockResolvedValue({
+      items: [
+        pull(7, {
+          sessions: [{ session_id: "s1", title: "Fix it", status: "review", origin: "branch" }],
+        }),
+        pull(3, { repo_id: "web", state: "draft", checks: "passing" }),
+      ],
+      problems: [{ repo_id: "docs", name: "docs", problem: "HTTP 502" }],
+      updated_at: Date.now(),
+    });
+    const { main } = await open("/work", { listWorkPullRequests });
+    await until(() => main().querySelectorAll('[data-part="pull-request"]').length === 2);
+    expect(listWorkPullRequests).toHaveBeenCalledWith({ repo: undefined, state: "open" });
+    const text = main().textContent ?? "";
+    expect(text).toContain("Checks failing");
+    expect(text).toContain("Draft");
+    expect(text).toContain("docs: HTTP 502");
+    const chip = findByText<HTMLAnchorElement>(main(), "a", "Fix it");
+    expect(chip.getAttribute("href")).toBe("/s/s1");
+    const title = find<HTMLAnchorElement>(main(), 'a[href="/work/api/pull/7"]');
+    expect(title.textContent).toContain("Pull 7");
+  });
+
+  it("switches to CI and to one repo through the address", async () => {
+    const listWorkRuns = vi.fn<Api["listWorkRuns"]>().mockResolvedValue({
+      items: [
+        {
+          repo_id: "api",
+          id: 9,
+          workflow: "CI",
+          title: "Fix it",
+          branch: "fix/7",
+          sha: "abc",
+          event: "pull_request",
+          state: "failure",
+          url: "javascript:alert(1)",
+          updated_at: Date.now(),
+          pull_request: 7,
+          sessions: [],
+        },
+      ],
+      problems: [],
+      updated_at: Date.now(),
+    });
+    const listWorkPullRequests = vi
+      .fn<Api["listWorkPullRequests"]>()
+      .mockResolvedValue({ items: [], problems: [], updated_at: Date.now() });
+    const { main } = await open("/work", { listWorkRuns, listWorkPullRequests });
+    await until(() => (main().textContent ?? "").includes("No pull requests here."));
+    await click(findByText(main(), "button", "CI"));
+    await until(() => main().querySelector('[data-part="run"]') !== null);
+    expect(location.search).toBe("?tab=ci");
+    expect(main().textContent).toContain("Failed");
+    // A link GitHub would never send is not made a link.
+    expect(main().querySelector('a[href^="javascript"]')).toBeNull();
+    expect(find(main(), 'a[href="/work/api/pull/7"]').textContent).toBe("#7");
+    const select = find<HTMLSelectElement>(main(), "select");
+    select.value = "api";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => listWorkRuns.mock.calls.some(([query]) => query?.repo === "api"));
+  });
+
+  it("shows a pull request in full: body as text, checks, reviews and comments", async () => {
+    const detail: PullRequestDetail = {
+      pull_request: pull(7),
+      body: "## Why\n<script>alert(1)</script> **bold**",
+      comments: [
+        { author: "reviewer", body: "Looks [good](javascript:x)", created_at: 1, url: null },
+      ],
+      reviews: [{ author: "reviewer", state: "changes_requested", body: "", submitted_at: 2 }],
+      review_requests: ["core"],
+      checks: [
+        {
+          name: "ci / test",
+          workflow: "CI",
+          state: "failure",
+          url: "https://github.com/acme/api/actions/runs/1",
+        },
+      ],
+      files: [{ path: "src/a.rs", additions: 2, deletions: 1 }],
+      additions: 2,
+      deletions: 1,
+    };
+    const getPullRequest = vi.fn<Api["getPullRequest"]>().mockResolvedValue(detail);
+    const { main } = await open("/work/api/pull/7", { getPullRequest });
+    await until(() => main().querySelector('[data-part="checks"]') !== null);
+    expect(getPullRequest).toHaveBeenCalledWith("api", 7);
+    expect(main().querySelector("script")).toBeNull();
+    expect(main().textContent).toContain("<script>alert(1)</script>");
+    expect(main().querySelector('a[href^="javascript"]')).toBeNull();
+    expect(main().textContent).toContain("Changes requested");
+    expect(main().textContent).toContain("Asked to review: core");
+    expect(main().textContent).toContain("src/a.rs");
+    expect(findByText(main(), "a", "Open on GitHub").getAttribute("href")).toBe(
+      "https://github.com/acme/api/pull/7",
+    );
+  });
+
+  it("says an address that names no item is wrong, without asking", async () => {
+    const getPullRequest = vi.fn<Api["getPullRequest"]>();
+    const { main } = await open("/work/api/pull/zero", { getPullRequest });
+    await until(() => (main().textContent ?? "").includes("names no issue or pull request"));
+    expect(getPullRequest).not.toHaveBeenCalled();
+  });
+});

@@ -29,6 +29,7 @@ mod orchestration;
 mod queue;
 mod shipping;
 mod unreported;
+mod work;
 mod workflow;
 mod worktrees;
 

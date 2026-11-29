@@ -131,6 +131,10 @@ pub(super) enum Cmd {
         branch: String,
         reply: Reply<Vec<String>>,
     },
+    RecordedPullRequests {
+        repo_id: String,
+        reply: Reply<Vec<links::RecordedPullRequest>>,
+    },
     /// Sent by the store's timer when a delayed upsert is due.
     FlushUpserts,
     Close {
@@ -357,6 +361,9 @@ impl Writer {
                     reply,
                 } => {
                     let _ = reply.send(links::sessions_on_branch(&self.db, &repo_id, &branch));
+                }
+                Cmd::RecordedPullRequests { repo_id, reply } => {
+                    let _ = reply.send(links::recorded_pull_requests(&self.db, &repo_id));
                 }
                 Cmd::FlushUpserts => self.flush_upserts(),
                 Cmd::Close { reply } => {

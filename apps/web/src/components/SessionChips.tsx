@@ -4,6 +4,7 @@ import type { Session } from "../gen/Session";
 import type { SessionRepoSummary } from "../gen/SessionRepoSummary";
 import type { WorkLink } from "../gen/WorkLink";
 import { linkWords } from "../lib/links";
+import { workItemPath } from "../lib/work";
 import { listedRepos } from "../state/sessionRepos";
 import { Icon, type IconName } from "./Icon";
 
@@ -57,7 +58,7 @@ export function SessionOrigin(props: { session: Session; class?: string }) {
 /**
  * The issues and pull requests linked by hand or by their branch, as chips
  * with the item's icon and number. The issue the session started from and
- * the pull requests it opened have their own places.
+ * the pull requests it opened have their own places. Each leads to the item on the Work page.
  */
 export function LinkChips(props: { links: readonly WorkLink[]; class?: string }) {
   const shown = () =>
@@ -68,12 +69,10 @@ export function LinkChips(props: { links: readonly WorkLink[]; class?: string })
         <For each={shown()}>
           {(link) => (
             <a
-              href={link.url}
-              target="_blank"
-              rel="noopener noreferrer"
+              href={workItemPath(link.repo_id, link.kind, link.number)}
               class={chip}
               title={linkWords(link)}
-              aria-label={`Linked ${linkWords(link)} (opens GitHub)`}
+              aria-label={`Linked ${linkWords(link)}`}
             >
               <span class="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 font-mono text-fg">
                 <Icon name={link.kind === "issue" ? "issue" : "pullRequest"} class="size-3" />#

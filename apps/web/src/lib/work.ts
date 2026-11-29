@@ -1,0 +1,73 @@
+import type { IssueState } from "../gen/IssueState";
+import type { RunState } from "../gen/RunState";
+import type { WorkKind } from "../gen/WorkKind";
+import type { WorkReviewState } from "../gen/WorkReviewState";
+import type { Look } from "./status";
+
+// The Work page's words and addresses (GitHub work spec, section 2).
+
+export type WorkTab = "issues" | "pulls" | "ci";
+
+export const workTabs: readonly { id: WorkTab; label: string }[] = [
+  { id: "pulls", label: "Pull requests" },
+  { id: "issues", label: "Issues" },
+  { id: "ci", label: "CI" },
+];
+
+/** The tab an address names; pull requests when it names none or one this build does not know. */
+export const workTabFrom = (value: unknown): WorkTab =>
+  workTabs.find((tab) => tab.id === value)?.id ?? "pulls";
+
+/** Where one issue or pull request is shown in full. */
+export function workItemPath(repoId: string, kind: WorkKind, number: number): string {
+  const segment = kind === "issue" ? "issue" : "pull";
+  return `/work/${encodeURIComponent(repoId)}/${segment}/${number}`;
+}
+
+/** `/work`, with the tab and the repo filter when they are not the defaults. */
+export function workPath(tab: WorkTab, repoId: string | undefined): string {
+  const params = new URLSearchParams();
+  if (tab !== "pulls") params.set("tab", tab);
+  if (repoId !== undefined) params.set("repo", repoId);
+  const query = params.toString();
+  return query === "" ? "/work" : `/work?${query}`;
+}
+
+const runLooks: Record<RunState, Look> = {
+  queued: { label: "Queued", tone: "neutral" },
+  in_progress: { label: "Running", tone: "active" },
+  success: { label: "Passed", tone: "success" },
+  failure: { label: "Failed", tone: "danger" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+  skipped: { label: "Skipped", tone: "neutral" },
+  neutral: { label: "Neutral", tone: "neutral" },
+};
+
+/** A run's or a check's state in a word; one a newer server sends shows under its wire name. */
+export const runLook = (state: RunState): Look =>
+  runLooks[state] ?? { label: state, tone: "neutral" };
+
+const issueLooks: Record<IssueState, Look> = {
+  open: { label: "Open", tone: "success" },
+  closed: { label: "Closed", tone: "neutral" },
+};
+
+export const issueStateLook = (state: IssueState): Look =>
+  issueLooks[state] ?? { label: state, tone: "neutral" };
+
+const reviewWords: Record<WorkReviewState, Look> = {
+  approved: { label: "Approved", tone: "success" },
+  changes_requested: { label: "Changes requested", tone: "attention" },
+  commented: { label: "Commented", tone: "neutral" },
+  dismissed: { label: "Dismissed", tone: "neutral" },
+  pending: { label: "Pending", tone: "neutral" },
+};
+
+export const workReviewLook = (state: WorkReviewState): Look =>
+  reviewWords[state] ?? { label: state, tone: "neutral" };
+
+/** A number from an address: a positive whole number, else undefined. */
+export function itemNumber(text: string | undefined): number | undefined {
+  if (text === undefined || !/^[1-9][0-9]{0,9}$/.test(text)) return undefined;
+  return Number(text);
+}

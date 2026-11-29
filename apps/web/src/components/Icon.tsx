@@ -50,6 +50,11 @@ const paths = {
   refresh: ["M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4v4.5H15"],
   external: ["M14 4h6v6", "M20 4l-9 9", "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"],
   issue: [circle(12, 12, 8.5), circle(12, 12, 1.5)],
+  /** GitHub work: a tray of things to pick up. */
+  work: [
+    "M3.5 13.5h5l1.5 2.5h4l1.5-2.5h5",
+    "M3.5 13.5 6 5.5h12l2.5 8V19a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z",
+  ],
   workflow: ["M4 4.5h5v5H4z", "M15 14.5h5v5h-5z", "M9 7h3.5a2.5 2.5 0 0 1 2.5 2.5v5"],
   runner: [
     "M3.5 5.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z",

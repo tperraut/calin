@@ -1,0 +1,388 @@
+//! A repository's pull requests, CI runs and one pull request in full, for
+//! the Work page (GitHub work spec, section 2). Linked sessions are not
+//! GitHub's to know: the lists come back with none, and the caller adds them.
+
+use std::path::Path;
+
+use calin_proto::{
+    ChangedPath, CiCheck, CiRun, PullRequestDetail, RunState, WorkComment, WorkPullRequest,
+    WorkReview, WorkReviewState,
+};
+use serde::Deserialize;
+
+use super::issues::{RawAuthor, on_github, timestamp};
+use super::{GitHub, RawCheck, RawState, check_state, parse, review_state};
+use crate::error::{Error, Result};
+
+/// What a list asks of `gh` about each pull request, in its `--json` vocabulary.
+const LIST_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
+     baseRefName,isCrossRepository,statusCheckRollup,reviewDecision";
+/// And about one pull request in full.
+const DETAIL_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
+     baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,body,comments,reviews,\
+     reviewRequests,files,additions,deletions";
+/// And about each CI run.
+const RUN_FIELDS: &str =
+    "databaseId,workflowName,displayTitle,headBranch,headSha,event,status,conclusion,url,updatedAt";
+/// `gh` says this when the number names nothing in the repository.
+const NO_SUCH_NUMBER: &str = "Could not resolve to";
+
+/// Which pull requests to list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullRequestStates {
+    Open,
+    /// Open, closed and merged, newest first.
+    All,
+}
+
+impl GitHub {
+    /// The pull requests of the repository `dir` is a clone of, forks'
+    /// included, most recently updated first.
+    pub fn list_pull_requests(
+        &self,
+        dir: &Path,
+        states: PullRequestStates,
+        limit: u32,
+    ) -> Result<Vec<WorkPullRequest>> {
+        let dir = on_github(dir)?;
+        let state = match states {
+            PullRequestStates::Open => "--state=open",
+            PullRequestStates::All => "--state=all",
+        };
+        let (limit, json) = (
+            format!("--limit={}", limit.max(1)),
+            format!("--json={LIST_FIELDS}"),
+        );
+        let ran = self.gh(&dir, "pr list", &["pr", "list", state, &limit, &json], None)?;
+        let listed: Vec<RawWorkPullRequest> = parse("pr list", &ran.stdout)?;
+        let mut items = listed
+            .into_iter()
+            .map(|raw| raw.into_work("pr list"))
+            .collect::<Result<Vec<_>>>()?;
+        items.sort_by_key(|item| std::cmp::Reverse(item.updated_at));
+        Ok(items)
+    }
+
+    /// Pull request `number` in full: body, comments, reviews, each check
+    /// and the changed paths. `NotFound` when there is none.
+    pub fn pull_request_detail(&self, dir: &Path, number: u32) -> Result<PullRequestDetail> {
+        let dir = on_github(dir)?;
+        let (reference, json) = (number.to_string(), format!("--json={DETAIL_FIELDS}"));
+        let ran = self
+            .gh(&dir, "pr view", &["pr", "view", &reference, &json], None)
+            .map_err(|err| not_found(err, number))?;
+        let raw: RawDetail = parse("pr view", &ran.stdout)?;
+        let detail = raw.into_detail()?;
+        if detail.pull_request.number != number {
+            return Err(Error::NotFound(format!("pull request #{number}")));
+        }
+        Ok(detail)
+    }
+
+    /// The newest CI runs of the repository `dir` is a clone of, newest first.
+    pub fn list_runs(&self, dir: &Path, limit: u32) -> Result<Vec<CiRun>> {
+        let dir = on_github(dir)?;
+        let (limit, json) = (
+            format!("--limit={}", limit.max(1)),
+            format!("--json={RUN_FIELDS}"),
+        );
+        let ran = self.gh(&dir, "run list", &["run", "list", &limit, &json], None)?;
+        let listed: Vec<RawRun> = parse("run list", &ran.stdout)?;
+        let mut runs = listed
+            .into_iter()
+            .map(RawRun::into_run)
+            .collect::<Result<Vec<_>>>()?;
+        runs.sort_by_key(|run| std::cmp::Reverse(run.updated_at));
+        Ok(runs)
+    }
+}
+
+fn not_found(err: Error, number: u32) -> Error {
+    match &err {
+        Error::Git { stderr, .. } if stderr.contains(NO_SUCH_NUMBER) => {
+            Error::NotFound(format!("pull request #{number}"))
+        }
+        _ => err,
+    }
+}
+
+/// One check run or commit status in the rollup, as a check of its own.
+fn ci_check(raw: RawRollupEntry) -> CiCheck {
+    let state = match raw.check.state.as_deref() {
+        // A commit status: `state` only.
+        Some(state) if !state.is_empty() => run_state(state, None),
+        _ => run_state(
+            raw.check.status.as_deref().unwrap_or_default(),
+            raw.check.conclusion.as_deref(),
+        ),
+    };
+    CiCheck {
+        name: raw.name.or(raw.context).unwrap_or_default(),
+        workflow: raw.workflow_name.filter(|name| !name.is_empty()),
+        state,
+        url: raw
+            .details_url
+            .or(raw.target_url)
+            .filter(|url| url.starts_with("https://")),
+    }
+}
+
+/// GitHub's status and conclusion, in either case, as one state. A word
+/// nobody knows yet is not an outcome: it reads as still in progress.
+pub(crate) fn run_state(status: &str, conclusion: Option<&str>) -> RunState {
+    let status = status.to_ascii_uppercase();
+    let outcome = match status.as_str() {
+        "COMPLETED" => conclusion.unwrap_or_default().to_ascii_uppercase(),
+        other => other.to_owned(),
+    };
+    match outcome.as_str() {
+        "SUCCESS" => RunState::Success,
+        "FAILURE" | "ERROR" | "TIMED_OUT" | "STARTUP_FAILURE" | "ACTION_REQUIRED" => {
+            RunState::Failure
+        }
+        "CANCELLED" => RunState::Cancelled,
+        "SKIPPED" => RunState::Skipped,
+        "NEUTRAL" | "STALE" => RunState::Neutral,
+        "QUEUED" | "PENDING" | "WAITING" | "REQUESTED" | "EXPECTED" => RunState::Queued,
+        _ => RunState::InProgress,
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawWorkPullRequest {
+    number: u32,
+    title: String,
+    state: RawState,
+    is_draft: bool,
+    author: Option<RawAuthor>,
+    updated_at: String,
+    url: String,
+    head_ref_name: String,
+    #[serde(default)]
+    base_ref_name: Option<String>,
+    is_cross_repository: bool,
+    #[serde(default)]
+    status_check_rollup: Option<Vec<RawCheck>>,
+    #[serde(default)]
+    review_decision: Option<String>,
+}
+
+impl RawWorkPullRequest {
+    fn into_work(self, what: &str) -> Result<WorkPullRequest> {
+        Ok(WorkPullRequest {
+            repo_id: String::new(),
+            number: self.number,
+            title: self.title,
+            state: self.state.with_draft(self.is_draft),
+            author: self.author.map(|author| author.login),
+            updated_at: timestamp(what, &self.updated_at)?,
+            url: self.url,
+            // A fork's branch of the same name is not one of the repository's.
+            branch: Some(self.head_ref_name)
+                .filter(|branch| !self.is_cross_repository && !branch.is_empty()),
+            base: self.base_ref_name.filter(|base| !base.is_empty()),
+            checks: check_state(&self.status_check_rollup.unwrap_or_default()),
+            review: review_state(self.review_decision.as_deref()),
+            sessions: Vec::new(),
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawDetail {
+    #[serde(flatten)]
+    summary: RawWorkPullRequest,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    comments: Vec<RawComment>,
+    #[serde(default)]
+    reviews: Vec<RawReview>,
+    #[serde(default)]
+    review_requests: Vec<RawReviewRequest>,
+    #[serde(default)]
+    files: Vec<RawFile>,
+    #[serde(default)]
+    additions: u32,
+    #[serde(default)]
+    deletions: u32,
+    /// The same rollup as the summary's, kept whole for each check's name.
+    #[serde(default, rename = "statusCheckRollup")]
+    rollup: Option<Vec<RawRollupEntry>>,
+}
+
+impl RawDetail {
+    fn into_detail(mut self) -> Result<PullRequestDetail> {
+        let rollup = self.rollup.take().unwrap_or_default();
+        let comments = self
+            .comments
+            .into_iter()
+            .map(|raw| raw.into_comment("pr view"))
+            .collect::<Result<Vec<_>>>()?;
+        let reviews = self
+            .reviews
+            .into_iter()
+            .map(RawReview::into_review)
+            .collect::<Result<Vec<_>>>()?;
+        Ok(PullRequestDetail {
+            pull_request: self.summary.into_work("pr view")?,
+            body: self.body.unwrap_or_default(),
+            comments,
+            reviews,
+            review_requests: self
+                .review_requests
+                .into_iter()
+                .filter_map(|request| request.login.or(request.name))
+                .collect(),
+            checks: rollup.into_iter().map(ci_check).collect(),
+            files: self
+                .files
+                .into_iter()
+                .map(|file| ChangedPath {
+                    path: file.path,
+                    additions: file.additions,
+                    deletions: file.deletions,
+                })
+                .collect(),
+            additions: self.additions,
+            deletions: self.deletions,
+        })
+    }
+}
+
+/// An entry of the rollup with the fields that name it and lead to it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawRollupEntry {
+    #[serde(flatten)]
+    check: RawCheck,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    context: Option<String>,
+    #[serde(default)]
+    workflow_name: Option<String>,
+    #[serde(default)]
+    details_url: Option<String>,
+    #[serde(default)]
+    target_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawComment {
+    author: Option<RawAuthor>,
+    #[serde(default)]
+    body: String,
+    created_at: String,
+    #[serde(default)]
+    url: Option<String>,
+}
+
+impl RawComment {
+    pub(crate) fn into_comment(self, what: &str) -> Result<WorkComment> {
+        Ok(WorkComment {
+            author: self.author.map(|author| author.login),
+            body: self.body,
+            created_at: timestamp(what, &self.created_at)?,
+            url: self.url.filter(|url| url.starts_with("https://")),
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawReview {
+    author: Option<RawAuthor>,
+    #[serde(default)]
+    state: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    submitted_at: Option<String>,
+}
+
+impl RawReview {
+    fn into_review(self) -> Result<WorkReview> {
+        let submitted_at = match self.submitted_at.as_deref() {
+            Some(at) if !at.is_empty() => Some(timestamp("pr view", at)?),
+            _ => None,
+        };
+        Ok(WorkReview {
+            author: self.author.map(|author| author.login),
+            state: match self.state.as_str() {
+                "APPROVED" => WorkReviewState::Approved,
+                "CHANGES_REQUESTED" => WorkReviewState::ChangesRequested,
+                "DISMISSED" => WorkReviewState::Dismissed,
+                "PENDING" => WorkReviewState::Pending,
+                _ => WorkReviewState::Commented,
+            },
+            body: self.body,
+            submitted_at,
+        })
+    }
+}
+
+/// A user (`login`) or a team (`name`).
+#[derive(Deserialize)]
+struct RawReviewRequest {
+    #[serde(default)]
+    login: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawFile {
+    path: String,
+    #[serde(default)]
+    additions: u32,
+    #[serde(default)]
+    deletions: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawRun {
+    database_id: u64,
+    #[serde(default)]
+    workflow_name: String,
+    #[serde(default)]
+    display_title: String,
+    #[serde(default)]
+    head_branch: String,
+    #[serde(default)]
+    head_sha: String,
+    #[serde(default)]
+    event: String,
+    status: String,
+    #[serde(default)]
+    conclusion: Option<String>,
+    url: String,
+    updated_at: String,
+}
+
+impl RawRun {
+    fn into_run(self) -> Result<CiRun> {
+        let conclusion = self.conclusion.filter(|word| !word.is_empty());
+        Ok(CiRun {
+            repo_id: String::new(),
+            id: self.database_id,
+            workflow: self.workflow_name,
+            title: self.display_title,
+            branch: Some(self.head_branch).filter(|branch| !branch.is_empty()),
+            sha: self.head_sha,
+            event: self.event,
+            state: run_state(&self.status, conclusion.as_deref()),
+            url: self.url,
+            updated_at: timestamp("run list", &self.updated_at)?,
+            pull_request: None,
+            sessions: Vec::new(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

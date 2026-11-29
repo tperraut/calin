@@ -116,6 +116,18 @@ export type AppServices = {
   worker?: WorkerBridge;
 };
 
+/** The calls of the Work page and of links, as the API has them. */
+export type WorkCalls = Pick<
+  Api,
+  | "listWorkIssues"
+  | "listWorkPullRequests"
+  | "listWorkRuns"
+  | "getPullRequest"
+  | "listLinks"
+  | "linkWork"
+  | "unlinkWork"
+>;
+
 /** Everything components read and do. They get it from `AppContext`, never from `src/api`. */
 export type AppState = {
   auth: Accessor<AuthState>;
@@ -184,6 +196,8 @@ export type AppState = {
   /** A repo's GitHub issues; rejects with the server's reason (a 409 when GitHub cannot be used). */
   listIssues(repoId: string, query: IssueQuery): Promise<Issue[]>;
   getIssue(repoId: string, number: number): Promise<IssueDetail>;
+  /** GitHub work across the repos and links to sessions (GitHub work spec); each rejects with the server's reason. */
+  work: WorkCalls;
   /** Totals and one breakdown over a range; rejects with the server's reason. */
   usage(query: UsageQuery): Promise<Usage>;
   listAutomations(): Promise<Automation[]>;
@@ -318,6 +332,7 @@ function serverCalls(api: Api) {
     revokeDeviceToken: (id: string) => api.revokeDeviceToken(id),
     listIssues: (repoId: string, query: IssueQuery) => api.listIssues(repoId, query),
     getIssue: (repoId: string, number: number) => api.getIssue(repoId, number),
+    work: api,
     usage: (query: UsageQuery) => api.getUsage(query),
     listAutomations: () => api.listAutomations(),
     getAutomation: (id: string) => api.getAutomation(id),

@@ -5,10 +5,11 @@
 use std::path::{Path, PathBuf};
 
 use calin_git::{IssueQuery, PullRequestItem};
-use calin_proto::{Issue, IssueDetail, IssueState, Repo};
+use calin_proto::{Issue, IssueDetail, IssueState, Repo, WorkComment};
 
 use super::SessionManager;
 use super::links::SeenPullRequest;
+use super::samples::{DAY_MS, SAMPLE_AUTHOR, SAMPLE_ROOT, SAMPLE_TIME};
 use crate::error::{Error, Result};
 use crate::repos::blocking;
 
@@ -16,13 +17,6 @@ use crate::repos::blocking;
 pub(crate) const MAX_ISSUES: u32 = 50;
 /// How many open items a trigger looks at per poll; older ones are not new.
 pub(crate) const TRIGGER_WINDOW: u32 = 100;
-
-/// Where the made-up items of a dry run pretend to be. `.invalid` never resolves.
-const SAMPLE_ROOT: &str = "https://example.invalid/";
-const SAMPLE_AUTHOR: &str = "sample-user";
-/// 2026-01-15T09:00:00Z, and a day apart from there: fixed, so samples never change.
-const SAMPLE_TIME: i64 = 1_768_467_600_000;
-const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 impl SessionManager {
     /// The repo's issues, newest first, at most 50: `state` ones whose text
@@ -151,7 +145,7 @@ impl SessionManager {
     }
 
     /// A registered repo with a clone on this machine.
-    async fn issue_repo(&self, repo_id: &str) -> Result<Repo> {
+    pub(super) async fn issue_repo(&self, repo_id: &str) -> Result<Repo> {
         let repo = self
             .inner
             .repos
@@ -168,7 +162,7 @@ impl SessionManager {
     }
 
     /// The clone to run `gh` in, once `gh` is known to work.
-    async fn github_dir(&self, repo: &Repo) -> Result<PathBuf> {
+    pub(super) async fn github_dir(&self, repo: &Repo) -> Result<PathBuf> {
         if let Some(problem) = self.inner.github_problem(true).await {
             return Err(Error::Conflict(format!(
                 "GitHub cannot be asked about {}: {problem}",
@@ -182,7 +176,7 @@ impl SessionManager {
 /// What `gh` said, in the terms of the routes: a number that names nothing
 /// is missing, and anything else that keeps GitHub from answering is a
 /// state the user can fix, never an internal error.
-fn from_github(err: calin_git::Error) -> Error {
+pub(super) fn from_github(err: calin_git::Error) -> Error {
     use calin_git::Error as Git;
     match err {
         Git::NotFound(what)
@@ -196,7 +190,7 @@ fn from_github(err: calin_git::Error) -> Error {
 }
 
 /// Says which repo an error is about.
-fn named(err: Error, repo: &Repo) -> Error {
+pub(super) fn named(err: Error, repo: &Repo) -> Error {
     match err {
         Error::Missing(what) => Error::Missing(format!("{} on {}", what, repo.name)),
         Error::Conflict(reason) => Error::Conflict(format!("{}: {reason}", repo.name)),
@@ -218,6 +212,12 @@ pub(crate) fn sample_issues(repo: &str) -> Vec<IssueDetail> {
                 url: format!("{SAMPLE_ROOT}{repo}/issues/{number}"),
             },
             body: format!("{body}\n\n(A made-up issue: Calin runs in dry run.)"),
+            comments: vec![WorkComment {
+                author: Some(SAMPLE_AUTHOR.to_owned()),
+                body: "I can see this too.".to_owned(),
+                created_at: SAMPLE_TIME + i64::from(number) * DAY_MS,
+                url: None,
+            }],
         };
     vec![
         issue(
@@ -272,17 +272,9 @@ fn filtered_samples(repo: &str, query: &IssueQuery) -> Vec<IssueDetail> {
         .collect()
 }
 
-/// The made-up open pull requests of a repo in dry run.
+/// The made-up open pull requests of a repo in dry run: the open samples.
 pub(crate) fn sample_pull_requests(repo: &str) -> Vec<PullRequestItem> {
-    vec![PullRequestItem {
-        number: 5,
-        title: "Sample pull request: bump the dependencies".to_owned(),
-        body: "(A made-up pull request: Calin runs in dry run.)".to_owned(),
-        url: format!("{SAMPLE_ROOT}{repo}/pull/5"),
-        author: Some(SAMPLE_AUTHOR.to_owned()),
-        updated_at: SAMPLE_TIME + 5 * DAY_MS,
-        branch: Some("sample/bump-dependencies".to_owned()),
-    }]
+    super::samples::open_items(repo)
 }
 
 #[cfg(test)]

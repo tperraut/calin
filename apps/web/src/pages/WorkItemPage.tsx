@@ -1,0 +1,375 @@
+import { useParams } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  onSettled,
+  Show,
+  Switch,
+  useContext,
+} from "solid-js";
+import { Badge } from "../components/Badge";
+import { Icon } from "../components/Icon";
+import { Markdown } from "../components/Markdown";
+import { loadFailure, PageLoadFailure } from "../components/PageLoadFailure";
+import { LinkedSessionChips, Updated } from "../components/WorkRows";
+import type { IssueDetail } from "../gen/IssueDetail";
+import type { LinkedSession } from "../gen/LinkedSession";
+import type { PullRequestDetail } from "../gen/PullRequestDetail";
+import type { WorkComment } from "../gen/WorkComment";
+import { checkLook, pullRequestHref, pullRequestStateLook, reviewLook } from "../lib/delivery";
+import { errorMessage } from "../lib/errors";
+import { absoluteTime, relativeTime } from "../lib/format";
+import type { Look } from "../lib/status";
+import { issueStateLook, itemNumber, runLook, workPath, workReviewLook } from "../lib/work";
+import { type AppState, AppContext } from "../state/app";
+
+/** One issue or pull request, as the page shows it. */
+type Item =
+  | { kind: "pull"; detail: PullRequestDetail }
+  | { kind: "issue"; detail: IssueDetail; sessions: LinkedSession[] };
+
+type Load =
+  | { status: "loading" }
+  | { status: "ready"; item: Item }
+  | { status: "error"; message: string };
+
+async function fetchItem(
+  app: AppState,
+  repoId: string,
+  kind: string,
+  number: number,
+): Promise<Item> {
+  if (kind === "pull") {
+    return { kind, detail: await app.work.getPullRequest(repoId, number) };
+  }
+  const [detail, links] = await Promise.all([
+    app.getIssue(repoId, number),
+    app.work.listLinks({ repo: repoId, kind: "issue", number }),
+  ]);
+  const titles = new Map(app.sessions().map((session) => [session.id, session]));
+  const sessions = links.flatMap((link): LinkedSession[] => {
+    const session = titles.get(link.session_id);
+    return session
+      ? [
+          {
+            session_id: link.session_id,
+            title: session.title,
+            status: session.status,
+            origin: link.origin,
+          },
+        ]
+      : [];
+  });
+  return { kind: "issue", detail, sessions };
+}
+
+function Section(props: { title: string; children: JSX.Element }) {
+  return (
+    <section class="flex flex-col gap-2">
+      <h2 class="text-sm font-semibold">{props.title}</h2>
+      {props.children}
+    </section>
+  );
+}
+
+function When(props: { at: number; now: number }) {
+  return (
+    <time datetime={new Date(props.at).toISOString()} title={absoluteTime(props.at)}>
+      {relativeTime(props.at, props.now)}
+    </time>
+  );
+}
+
+/** A comment from GitHub: outside input, read by the same renderer as the agents' text. */
+function Comment(props: { comment: WorkComment; now: number }) {
+  return (
+    <li class="flex flex-col gap-1 rounded-md border border-line p-3">
+      <p class="text-xs text-muted">
+        <span class="font-medium text-fg">{props.comment.author ?? "someone"}</span>{" "}
+        <When at={props.comment.created_at} now={props.now} />
+      </p>
+      <div class="text-sm">
+        <Markdown text={props.comment.body} />
+      </div>
+    </li>
+  );
+}
+
+function Comments(props: { comments: readonly WorkComment[]; now: number }) {
+  return (
+    <Section title={`Comments (${props.comments.length})`}>
+      <Show
+        when={props.comments.length > 0}
+        fallback={<p class="text-sm text-muted">No comments yet.</p>}
+      >
+        <ul class="flex flex-col gap-2">
+          <For each={props.comments}>
+            {(comment) => <Comment comment={comment} now={props.now} />}
+          </For>
+        </ul>
+      </Show>
+    </Section>
+  );
+}
+
+function Body(props: { text: string }) {
+  return (
+    <div class="rounded-md border border-line bg-surface p-3 text-sm">
+      <Show when={props.text.trim() !== ""} fallback={<p class="text-muted">No description.</p>}>
+        <Markdown text={props.text} />
+      </Show>
+    </div>
+  );
+}
+
+function PullRequestBody(props: { detail: PullRequestDetail; now: number }) {
+  return (
+    <>
+      <Body text={props.detail.body} />
+      <Section title="Checks">
+        <Show
+          when={props.detail.checks.length > 0}
+          fallback={<p class="text-sm text-muted">No checks reported.</p>}
+        >
+          <ul class="flex flex-col divide-y divide-line text-sm" data-part="checks">
+            <For each={props.detail.checks}>
+              {(check) => (
+                <li class="flex flex-wrap items-center gap-2 py-1.5">
+                  <Badge look={runLook(check.state)} pulse={check.state === "in_progress"} />
+                  <span class="min-w-0 flex-1 font-mono text-xs wrap-anywhere">
+                    {check.workflow ? `${check.workflow} › ${check.name}` : check.name}
+                  </span>
+                  <Show when={check.url && pullRequestHref(check.url)}>
+                    {(href) => (
+                      <a
+                        href={href()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex min-h-11 items-center text-xs text-accent underline lg:min-h-0"
+                        aria-label={`Details of ${check.name} (opens in a new tab)`}
+                      >
+                        Details
+                      </a>
+                    )}
+                  </Show>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+      </Section>
+      <Section title="Reviews">
+        <Show when={props.detail.review_requests.length > 0}>
+          <p class="text-sm text-muted">
+            Asked to review: {props.detail.review_requests.join(", ")}
+          </p>
+        </Show>
+        <Show
+          when={props.detail.reviews.length > 0}
+          fallback={<p class="text-sm text-muted">No reviews yet.</p>}
+        >
+          <ul class="flex flex-col gap-2">
+            <For each={props.detail.reviews}>
+              {(review) => (
+                <li class="flex flex-col gap-1 rounded-md border border-line p-3">
+                  <p class="flex flex-wrap items-center gap-2 text-xs text-muted">
+                    <span class="font-medium text-fg">{review.author ?? "someone"}</span>
+                    <Badge look={workReviewLook(review.state)} />
+                    <Show when={review.submitted_at}>
+                      {(at) => <When at={at()} now={props.now} />}
+                    </Show>
+                  </p>
+                  <Show when={review.body.trim() !== ""}>
+                    <div class="text-sm">
+                      <Markdown text={review.body} />
+                    </div>
+                  </Show>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+      </Section>
+      <Section title={`Files (+${props.detail.additions} −${props.detail.deletions})`}>
+        <ul class="flex flex-col text-xs">
+          <For each={props.detail.files}>
+            {(file) => (
+              <li class="flex gap-2 py-0.5 font-mono">
+                <span class="min-w-0 flex-1 wrap-anywhere">{file.path}</span>
+                <span class="text-tone-success">+{file.additions}</span>
+                <span class="text-tone-danger">−{file.deletions}</span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Section>
+      <Comments comments={props.detail.comments} now={props.now} />
+    </>
+  );
+}
+
+/** `/work/:repo/:kind/:number`: one issue or pull request in full, with its sessions. */
+export default function WorkItemPage() {
+  const app = useContext(AppContext);
+  const params = useParams<{ repo: string; kind: string; number: string }>();
+  const [load, setLoad] = createSignal<Load>({ status: "loading" });
+  const [attempt, setAttempt] = createSignal(0);
+  let asked = 0;
+
+  onSettled(() => app.loadRepos());
+
+  createEffect(
+    () => [params.repo, params.kind, params.number, attempt()] as const,
+    ([repoId, kind, text]) => {
+      asked += 1;
+      const mine = asked;
+      const number = itemNumber(text);
+      if (number === undefined || (kind !== "pull" && kind !== "issue")) {
+        setLoad({ status: "error", message: "This address names no issue or pull request." });
+        return;
+      }
+      setLoad({ status: "loading" });
+      fetchItem(app, repoId, kind, number).then(
+        (item) => mine === asked && setLoad({ status: "ready", item }),
+        (reason: unknown) =>
+          mine === asked && setLoad({ status: "error", message: errorMessage(reason) }),
+      );
+    },
+  );
+
+  const item = createMemo(() => {
+    const now = load();
+    return now.status === "ready" ? now.item : undefined;
+  });
+  const repoName = () => {
+    const registry = app.repos();
+    const found =
+      registry.status === "ready"
+        ? registry.repos.find((one) => one.id === params.repo)
+        : undefined;
+    return found?.name ?? params.repo;
+  };
+  const backTab = () => (params.kind === "issue" ? "issues" : "pulls");
+
+  return (
+    <section class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div class="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-3 lg:px-4 lg:py-8">
+        <a
+          href={workPath(backTab(), params.repo)}
+          class="inline-flex min-h-11 items-center gap-1 self-start text-sm text-accent underline lg:min-h-0"
+        >
+          <span aria-hidden="true">←</span> Work in {repoName()}
+        </a>
+        <Switch>
+          <Match when={loadFailure(load())}>
+            {(message) => (
+              <PageLoadFailure
+                what="This item"
+                message={message()}
+                onRetry={() => setAttempt((n) => n + 1)}
+              />
+            )}
+          </Match>
+          <Match when={load().status === "loading"}>
+            <p class="text-sm text-muted">Asking GitHub…</p>
+          </Match>
+          <Match when={item()}>
+            {(shown) => <ItemView item={shown()} repo={repoName()} now={app.now()} />}
+          </Match>
+        </Switch>
+      </div>
+    </section>
+  );
+}
+
+function ItemView(props: { item: Item; repo: string; now: number }) {
+  const head = createMemo(() => {
+    const item = props.item;
+    if (item.kind === "pull") {
+      const pull = item.detail.pull_request;
+      const looks: Look[] = [
+        pullRequestStateLook(pull.state),
+        checkLook(pull.checks),
+        reviewLook(pull.review),
+      ].filter((look) => look !== undefined);
+      return {
+        what: "Pull request",
+        number: pull.number,
+        title: pull.title,
+        url: pull.url,
+        author: pull.author,
+        updatedAt: pull.updated_at,
+        looks,
+        sessions: pull.sessions,
+        branch: pull.branch,
+      };
+    }
+    const issue = item.detail.issue;
+    return {
+      what: "Issue",
+      number: issue.number,
+      title: issue.title,
+      url: issue.url,
+      author: issue.author,
+      updatedAt: issue.updated_at,
+      looks: [issueStateLook(issue.state)],
+      sessions: item.sessions,
+      branch: null,
+    };
+  });
+  return (
+    <article class="flex flex-col gap-4" aria-label={`${head().what} #${head().number}`}>
+      <header class="flex flex-col gap-2">
+        <h1 class="text-xl font-semibold wrap-break-word">
+          <span class="font-mono text-muted">#{head().number}</span> {head().title}
+        </h1>
+        <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+          <For each={head().looks}>{(look) => <Badge look={look} />}</For>
+          <span class="rounded-full border border-line px-2 py-0.5 text-fg">{props.repo}</span>
+          <Show when={head().branch}>{(branch) => <span class="font-mono">{branch()}</span>}</Show>
+          <Show when={head().author}>{(author) => <span>{author()}</span>}</Show>
+          <Updated at={head().updatedAt} now={props.now} />
+          <Show when={pullRequestHref(head().url)}>
+            {(href) => (
+              <a
+                href={href()}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex min-h-11 items-center gap-1 text-accent underline lg:min-h-0"
+              >
+                <Icon name="external" class="size-3.5" />
+                Open on GitHub
+              </a>
+            )}
+          </Show>
+        </p>
+        <Show
+          when={head().sessions.length > 0}
+          fallback={<p class="text-xs text-muted">No session is linked to it.</p>}
+        >
+          <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span>Sessions</span>
+            <LinkedSessionChips sessions={head().sessions} />
+          </div>
+        </Show>
+      </header>
+      <Switch>
+        <Match when={props.item.kind === "pull" && props.item.detail}>
+          {(detail) => <PullRequestBody detail={detail() as PullRequestDetail} now={props.now} />}
+        </Match>
+        <Match when={props.item.kind === "issue" && (props.item.detail as IssueDetail)}>
+          {(detail) => (
+            <>
+              <Body text={detail().body} />
+              <Comments comments={detail().comments} now={props.now} />
+            </>
+          )}
+        </Match>
+      </Switch>
+    </article>
+  );
+}

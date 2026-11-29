@@ -19,8 +19,10 @@ use crate::error::{Error, Result};
 use crate::setup::{Ended, in_own_group, kill_group, wait_until};
 
 mod issues;
+mod work;
 
 pub use issues::{IssueQuery, PullRequestItem, on_github};
+pub use work::PullRequestStates;
 
 const DEFAULT_PROGRAM: &str = "gh";
 /// Generous for one API round trip, short enough that a hung `gh` does not
@@ -337,7 +339,7 @@ enum RawState {
 /// One entry of the rollup: a check run (`status`, then `conclusion` once it
 /// is completed) or a commit status (`state` only).
 #[derive(Deserialize)]
-struct RawCheck {
+pub(crate) struct RawCheck {
     #[serde(default)]
     status: Option<String>,
     #[serde(default)]
@@ -348,26 +350,36 @@ struct RawCheck {
 
 impl From<RawPullRequest> for PullRequestInfo {
     fn from(raw: RawPullRequest) -> Self {
-        let state = match (raw.state, raw.is_draft) {
-            (RawState::Merged, _) => PullRequestState::Merged,
-            (RawState::Closed, _) => PullRequestState::Closed,
-            (RawState::Open, true) => PullRequestState::Draft,
-            (RawState::Open, false) => PullRequestState::Open,
-        };
-        let review = match raw.review_decision.as_deref() {
-            Some("APPROVED") => ReviewState::Approved,
-            Some("CHANGES_REQUESTED") => ReviewState::ChangesRequested,
-            _ => ReviewState::None,
-        };
         Self {
             number: raw.number,
             url: raw.url,
             title: raw.title,
-            state,
+            state: raw.state.with_draft(raw.is_draft),
             checks: check_state(&raw.status_check_rollup.unwrap_or_default()),
-            review,
+            review: review_state(raw.review_decision.as_deref()),
             body: raw.body.unwrap_or_default(),
         }
+    }
+}
+
+impl RawState {
+    /// A draft that was closed or merged is closed or merged.
+    fn with_draft(self, draft: bool) -> PullRequestState {
+        match (self, draft) {
+            (Self::Merged, _) => PullRequestState::Merged,
+            (Self::Closed, _) => PullRequestState::Closed,
+            (Self::Open, true) => PullRequestState::Draft,
+            (Self::Open, false) => PullRequestState::Open,
+        }
+    }
+}
+
+/// `reviewDecision`: empty, null or `REVIEW_REQUIRED` decides nothing.
+fn review_state(decision: Option<&str>) -> ReviewState {
+    match decision {
+        Some("APPROVED") => ReviewState::Approved,
+        Some("CHANGES_REQUESTED") => ReviewState::ChangesRequested,
+        _ => ReviewState::None,
     }
 }
 

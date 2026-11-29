@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import { absoluteTime, relativeTime } from "../lib/format";
 import type { PullRequest } from "../gen/PullRequest";
 import { checkLook, pullRequestHref, pullRequestStateLook, reviewLook } from "../lib/delivery";
+import { workItemPath } from "../lib/work";
 import type { Look } from "../lib/status";
 import { Badge, toneText } from "./Badge";
 import { Icon } from "./Icon";
@@ -73,11 +74,27 @@ export function PullRequestLink(props: {
  * title, the way to it (or the made-up address dry run recorded), its state,
  * checks and review in words, and when Calin last saw it change.
  */
-export function PullRequestDetails(props: { pullRequest: PullRequest; repo: string; now: number }) {
+export function PullRequestDetails(props: {
+  pullRequest: PullRequest;
+  repo: string;
+  /** The catalog repo, for the way to the pull request in full on the Work page. */
+  repoId?: string;
+  now: number;
+}) {
   return (
     <div class="flex flex-col gap-2 p-3 text-sm">
       <p class="font-medium wrap-break-word">{props.pullRequest.title}</p>
       <PullRequestLink pullRequest={props.pullRequest} repo={props.repo} long={true} />
+      <Show when={props.repoId}>
+        {(repoId) => (
+          <a
+            href={workItemPath(repoId(), "pull_request", props.pullRequest.number)}
+            class="inline-flex min-h-11 items-center text-accent underline lg:min-h-0"
+          >
+            Checks, reviews and comments
+          </a>
+        )}
+      </Show>
       <Show when={pullRequestHref(props.pullRequest.url) === undefined}>
         <span class="font-mono text-xs wrap-anywhere text-muted">{props.pullRequest.url}</span>
       </Show>
@@ -109,7 +126,12 @@ export function PullRequestDetails(props: { pullRequest: PullRequest; repo: stri
  * its checks and review once reported, each a word. It opens the pull
  * request in full, with the way to it.
  */
-export function PullRequestChip(props: { pullRequest: PullRequest; repo: string; now: number }) {
+export function PullRequestChip(props: {
+  pullRequest: PullRequest;
+  repo: string;
+  repoId?: string;
+  now: number;
+}) {
   const looks = () => pullRequestLooks(props.pullRequest);
   const words = () => looks().map((look) => look.label);
   return (
@@ -135,7 +157,12 @@ export function PullRequestChip(props: { pullRequest: PullRequest; repo: string;
       }
     >
       {() => (
-        <PullRequestDetails pullRequest={props.pullRequest} repo={props.repo} now={props.now} />
+        <PullRequestDetails
+          pullRequest={props.pullRequest}
+          repo={props.repo}
+          repoId={props.repoId}
+          now={props.now}
+        />
       )}
     </Popover>
   );

@@ -1035,10 +1035,10 @@ async fn in_dry_run_schedules_fire_and_triggers_do_not_poll() {
         .unwrap();
     let missing = a
         .manager
-        .run_automation(&reviews.id, RunAutomationRequest { number: Some(6) })
+        .run_automation(&reviews.id, RunAutomationRequest { number: Some(99) })
         .await;
     assert!(
-        matches!(&missing, Err(Error::Missing(what)) if what == "api has no pull request #6"),
+        matches!(&missing, Err(Error::Missing(what)) if what == "api has no pull request #99"),
         "{missing:?}"
     );
     let run = a
