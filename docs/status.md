@@ -83,6 +83,15 @@ Known gaps carried forward from M1:
       as "not signed in"), the shapes of `statusCheckRollup` and `reviewDecision`, that
       `gh pr create` prints only the URL, repo resolution from a worktree, and drafts on plans
       that refuse them. Needs a repository the owner agrees to open test pull requests in.
+      Read-only checks on 2026-11-29 (gh 2.97.0, a private repo and two public ones): signed in,
+      `gh auth status --active` exits 0; `gh repo view` in a Calin worktree resolves its repo;
+      `statusCheckRollup` is `[]` and `reviewDecision` is `""` on a pull request without checks
+      or reviews, `CheckRun` entries carry `status`/`conclusion`/`detailsUrl`/`workflowName` and
+      `reviewDecision` can be `REVIEW_REQUIRED` (all already parsed as Calin expects); Calin's
+      Work lists, a merged pull request in full and an unknown number (404) answered correctly
+      against the private repo. Still to check with writes: `gh pr create` output, drafts,
+      comment, mark ready, close and reopen, re-run of a failed job (the test repo runs CI only
+      on `main`), merge, and `gh auth status` offline.
 
 Known gaps carried forward from M2:
 

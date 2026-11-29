@@ -229,3 +229,48 @@ fn a_repository_not_on_github_is_refused_before_gh_runs() {
     assert!(matches!(err, Error::Conflict(_)), "{err:?}");
     assert!(fake.log().is_empty());
 }
+
+/// What `gh` 2.97.0 answered for a real private repository on 2026-11-29
+/// (scrubbed: texts, names and paths replaced): a merged pull request with
+/// no checks and no review, and a push run.
+#[test]
+fn the_shapes_github_gave_on_a_real_repository_parse() {
+    let (fake, repo) = fake();
+    let merged = json!({"additions": 1985, "author": {"id": "U_1", "is_bot": false, "login": "someone",
+        "name": "Some One"}, "baseRefName": "main", "body": "(scrubbed)", "comments": [], "deletions": 406,
+        "files": [{"path": "src/page.astro", "additions": 12, "deletions": 0, "changeType": "MODIFIED"}],
+        "headRefName": "pages-copy-refresh", "isCrossRepository": false, "isDraft": false, "number": 4,
+        "reviewDecision": "", "reviewRequests": [], "reviews": [], "state": "MERGED",
+        "statusCheckRollup": [], "title": "(scrubbed)", "updatedAt": "2026-10-25T11:02:17Z",
+        "url": "https://github.com/acme/site/pull/4"});
+    fake.set("out-pr-view", merged.to_string());
+    let detail = fake.github().pull_request_detail(&repo, 4).unwrap();
+    let pull = &detail.pull_request;
+    assert_eq!(
+        (pull.state, pull.checks, pull.review),
+        (
+            PullRequestState::Merged,
+            CheckState::None,
+            ReviewState::None
+        )
+    );
+    assert_eq!(pull.branch.as_deref(), Some("pages-copy-refresh"));
+    assert!(detail.checks.is_empty() && detail.reviews.is_empty());
+    fake.set("out-pr-list", json!([merged]).to_string());
+    let listed = fake
+        .github()
+        .list_pull_requests(&repo, PullRequestStates::All, 50)
+        .unwrap();
+    assert_eq!(listed[0].number, 4);
+
+    let run = json!([{"conclusion": "success", "databaseId": 40_187_201_681_u64, "displayTitle": "(scrubbed)",
+        "event": "push", "headBranch": "main", "headSha": "33583f1e475d5ae570771a358981b23114ed611e",
+        "status": "completed", "updatedAt": "2026-10-25T11:03:51Z",
+        "url": "https://github.com/acme/site/actions/runs/40187201681", "workflowName": "deploy"}]);
+    fake.set("out-run-list", run.to_string());
+    let runs = fake.github().list_runs(&repo, 30).unwrap();
+    assert_eq!(
+        (runs[0].state, runs[0].event.as_str()),
+        (RunState::Success, "push")
+    );
+}
