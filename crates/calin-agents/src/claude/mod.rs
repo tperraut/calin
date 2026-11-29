@@ -1,19 +1,16 @@
 //! The Claude Code runner: one long-lived `claude -p` process per agent,
 //! spoken to over its stream-json protocol.
 
-mod mapper;
-mod process;
-#[cfg(all(test, unix))]
-pub(crate) mod testing;
+pub(crate) mod mapper;
 mod tools;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use calin_proto::PermissionMode;
 
+use crate::process;
 use crate::runner::{AgentHandle, Runner, RunnerError, StartParams};
 
 pub const CLAUDE_RUNNER_ID: &str = "claude";
@@ -26,9 +23,6 @@ const DEFAULT_BIN: &str = "claude";
 /// Shorter than the orchestrator's own patience with a stopping agent, so
 /// that `Exited` still reaches it.
 const DEFAULT_STOP_GRACE: Duration = Duration::from_secs(3);
-
-/// `claude --version` answers in milliseconds; anything slower is not it.
-const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClaudeConfig {
@@ -84,32 +78,7 @@ impl ClaudeRunner {
     /// The version of the CLI, or `None` when it cannot be run. Runs
     /// `claude --version` and blocks for it: a few milliseconds, at startup.
     pub fn probe(&self) -> Option<String> {
-        let mut child = Command::new(self.config.binary())
-            .arg("--version")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        let deadline = Instant::now() + PROBE_TIMEOUT;
-        loop {
-            match child.try_wait() {
-                Ok(Some(_)) => break,
-                Ok(None) if Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return None;
-                }
-            }
-        }
-        let output = child.wait_with_output().ok()?;
-        if !output.status.success() {
-            return None;
-        }
-        parse_version(&String::from_utf8_lossy(&output.stdout))
+        parse_version(&process::output_of(self.config.binary(), &["--version"])?)
     }
 }
 
@@ -134,6 +103,7 @@ impl Runner for ClaudeRunner {
             args: command_args(&self.config, &params),
             cwd: params.cwd.clone(),
             stop_grace: self.config.stop_grace,
+            tap: None,
         };
         let mapper = mapper::Mapper::new(params.cwd, format!("claude-{}", params.start_seq));
         process::spawn(launch, mapper, &params.prompt)
@@ -329,7 +299,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_probe_reports_the_version_of_a_cli_that_runs() {
-        let fake = testing::FakeClaude::new(&[]);
+        let fake = crate::testing::FakeCli::new(&[]);
         assert_eq!(
             ClaudeRunner::new(fake.config()).probe().as_deref(),
             Some("2.1.332")
@@ -338,7 +308,10 @@ mod tests {
         // Something executable that is not the CLI.
         let dir = tempfile::tempdir().unwrap();
         let other = dir.path().join("claude");
-        testing::write_executable(&other, "#!/bin/sh\necho 'usage: other [options]'\nexit 2\n");
+        crate::testing::write_executable(
+            &other,
+            "#!/bin/sh\necho 'usage: other [options]'\nexit 2\n",
+        );
         let runner = ClaudeRunner::new(ClaudeConfig {
             bin: Some(other),
             ..ClaudeConfig::default()

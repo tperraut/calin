@@ -1,0 +1,53 @@
+{"native_session":{"id":"uuid-0001","model":"gpt-6-luna"}}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0001","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"I’ll "},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"add `"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"hello"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":".txt`"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" with"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" a pa"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"tch, "},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"then "},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"remov"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"e it "},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"with "},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"the r"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"eques"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ted s"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"hell "},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"comma"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"nd."},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"I’ll add `hello.txt` with a patch, then remove it with the requested shell command."},"id":"codex-1-msg-0001","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"input":{"changes":[{"diff":"hi\n","kind":{"type":"add"},"path":"/work/hello.txt"}]},"kind":"tool","locations":["/work/hello.txt"],"name":"apply_patch","output":null,"title":"/work/hello.txt","tool_kind":"edit"},"id":"codex-1-exec-uuid-0004","status":"running"},"type":"item_started"}}
+{"access":{"files":["/work/hello.txt"],"write":true},"permission_request":{"id":"codex-1-request-0","input":{"grantRoot":null,"itemId":"exec-uuid-0004","reason":null,"startedAtMs":1795977524477,"threadId":"uuid-0001","turnId":"uuid-0002"},"item_id":"codex-1-exec-uuid-0004","title":"/work/hello.txt","tool_kind":"edit","tool_name":"apply_patch"}}
+{"event":{"item":{"content":{"input":{"changes":[{"diff":"hi\n","kind":{"type":"add"},"path":"/work/hello.txt"}]},"kind":"tool","locations":["/work/hello.txt"],"name":"apply_patch","output":null,"title":"/work/hello.txt","tool_kind":"edit"},"id":"codex-1-exec-uuid-0004","status":"declined"},"type":"item_completed"}}
+{"event":{"cost_usd":0.0,"tokens_in":14054,"tokens_out":75,"type":"usage"}}
+{"limits":[{"name":"five_hour","refused":false,"resets_at":1795995473000,"used":0.0},{"name":"seven_day","refused":false,"resets_at":1796582273000,"used":0.0}]}
+{"event":{"item":{"content":{"kind":"reasoning","text":""},"id":"codex-1-rs_00d985e3fedfe964016b0c713546fc87d29f9ec73d02cae389","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"reasoning","text":"**Edit remains blocked**"},"item_id":"codex-1-rs_00d985e3fedfe964016b0c713546fc87d29f9ec73d02cae389","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"reasoning","text":"**Edit remains blocked**"},"id":"codex-1-rs_00d985e3fedfe964016b0c713546fc87d29f9ec73d02cae389","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0002","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"The "},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"patc"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"h to"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" cre"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ate "},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"`hel"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"lo.t"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"xt` "},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"was "},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"reje"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"cted"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":", so"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" I c"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ould"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"n’t "},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"run "},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"`rm "},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"hell"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"o.tx"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"t`."},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"The patch to create `hello.txt` was rejected, so I couldn’t run `rm hello.txt`."},"id":"codex-1-msg-0002","status":"completed"},"type":"item_completed"}}
+{"event":{"cost_usd":0.0,"tokens_in":28213,"tokens_out":210,"type":"usage"}}
+{"limits":[{"name":"five_hour","refused":false,"resets_at":1795995473000,"used":0.0},{"name":"seven_day","refused":false,"resets_at":1796582273000,"used":0.0}]}
+"turn_ended"

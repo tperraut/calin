@@ -1,5 +1,6 @@
-//! Runs the CLI as a child process and connects its pipes to an [`AgentHandle`].
-//! What the lines mean is the [`Mapper`]'s business; this file only moves them.
+//! Runs an agent CLI as a child process and connects its pipes to an
+//! [`AgentHandle`]. What the lines mean is the [`Protocol`]'s business; this
+//! file only moves them.
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
@@ -16,10 +17,56 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::{Sleep, sleep, timeout};
 
-use super::mapper::Mapper;
-use crate::runner::{AgentHandle, AgentIo, Exit, RunnerError, RunnerInput, RunnerOutput};
+use calin_proto::PermissionDecision;
 
-/// Lines read ahead of the mapper. Small: a full buffer stops the reader,
+use crate::runner::{AgentHandle, AgentIo, DirGrant, Exit, RunnerError, RunnerInput, RunnerOutput};
+
+/// One CLI's line protocol: what its output lines mean and what to write to
+/// it. Implementations do no I/O, so recorded transcripts replay through them.
+pub(crate) trait Protocol: Send + 'static {
+    /// The CLI's name, for the message of an agent that died.
+    fn name(&self) -> &'static str;
+    /// The lines that start the agent; `prompt` is the first turn's text.
+    fn open(&mut self, prompt: &str) -> Vec<Value>;
+    /// What one output line means, and what to write back right away.
+    fn line(&mut self, line: &str) -> Reply;
+    /// The lines that start another turn.
+    fn user_message(&mut self, text: &str) -> Vec<Value>;
+    /// The line that answers a waiting permission request; `None` when no
+    /// request with this id is waiting.
+    fn decide(
+        &mut self,
+        request_id: &str,
+        decision: PermissionDecision,
+        message: Option<String>,
+        grants: &[DirGrant],
+    ) -> Option<Value>;
+    /// The lines that end the current turn early.
+    fn interrupt(&mut self) -> Vec<Value>;
+    /// Completes whatever is still running, for a stream that ended early.
+    fn finish(&mut self) -> Vec<RunnerOutput>;
+}
+
+/// What a [`Protocol`] made of one output line.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Reply {
+    pub outputs: Vec<RunnerOutput>,
+    /// Lines to write to the CLI at once, for example answers to its requests.
+    pub writes: Vec<Value>,
+    /// The agent cannot go on: its input is closed and this is why it ended.
+    pub fatal: Option<String>,
+}
+
+impl Reply {
+    pub(crate) fn outputs(outputs: Vec<RunnerOutput>) -> Self {
+        Self {
+            outputs,
+            ..Self::default()
+        }
+    }
+}
+
+/// Lines read ahead of the protocol. Small: a full buffer stops the reader,
 /// then the pipe fills and the CLI waits for the orchestrator to catch up.
 const LINE_BUFFER: usize = 16;
 
@@ -39,12 +86,15 @@ pub(crate) struct Launch {
     pub cwd: PathBuf,
     /// Time a stopped agent has to exit by itself.
     pub stop_grace: Duration,
+    /// Where to record both directions of the conversation, one
+    /// `{"dir": "in" | "out", "msg": ...}` per line, for a fixture.
+    pub tap: Option<PathBuf>,
 }
 
 /// Starts the CLI and the task that drives it. The first turn starts with `prompt`.
-pub(crate) fn spawn(
+pub(crate) fn spawn<P: Protocol>(
     launch: Launch,
-    mapper: Mapper,
+    protocol: P,
     prompt: &str,
 ) -> Result<AgentHandle, RunnerError> {
     let mut command = Command::new(&launch.program);
@@ -75,6 +125,13 @@ pub(crate) fn spawn(
     let stderr_tail = Arc::new(Mutex::new(Vec::new()));
     let stderr_reader = tokio::spawn(read_tail(stderr, Arc::clone(&stderr_tail)));
 
+    let tap = match &launch.tap {
+        Some(path) => Some(
+            std::fs::File::create(path)
+                .map_err(|err| RunnerError::Start(format!("{}: {err}", path.display())))?,
+        ),
+        None => None,
+    };
     let (handle, io) = AgentHandle::channel();
     let driver = Driver {
         io,
@@ -84,7 +141,9 @@ pub(crate) fn spawn(
         lines,
         stderr_tail,
         stderr_reader,
-        mapper,
+        protocol,
+        tap,
+        fatal: None,
         in_turn: false,
         queued: VecDeque::new(),
         stopping: false,
@@ -95,7 +154,7 @@ pub(crate) fn spawn(
     Ok(handle)
 }
 
-struct Driver {
+struct Driver<P> {
     io: AgentIo,
     child: Child,
     group: ProcessGroup,
@@ -104,7 +163,11 @@ struct Driver {
     lines: mpsc::Receiver<Vec<u8>>,
     stderr_tail: Arc<Mutex<Vec<u8>>>,
     stderr_reader: JoinHandle<()>,
-    mapper: Mapper,
+    protocol: P,
+    /// Records the conversation for a fixture; only the recorder sets it.
+    tap: Option<std::fs::File>,
+    /// Why the protocol gave up on the agent, when it did.
+    fatal: Option<String>,
     /// True from a user message written to the CLI until its `TurnEnded`.
     in_turn: bool,
     /// Messages that arrived mid-turn. The CLI would fold them into the
@@ -132,9 +195,12 @@ enum End {
     Detached,
 }
 
-impl Driver {
+impl<P: Protocol> Driver<P> {
     async fn run(mut self, prompt: String) {
-        self.begin_turn(&prompt).await;
+        self.in_turn = true;
+        for line in self.protocol.open(&prompt) {
+            self.write(&line).await;
+        }
         let status = match self.pump().await {
             End::Exited(status) => status,
             End::Detached => return self.abandon().await,
@@ -156,7 +222,7 @@ impl Driver {
                 return false;
             }
         }
-        for output in self.mapper.finish() {
+        for output in self.protocol.finish() {
             if self.io.outputs.send(output).await.is_err() {
                 return false;
             }
@@ -167,7 +233,13 @@ impl Driver {
     /// How the run ended: fine when it was stopped, or exited cleanly
     /// between turns; otherwise an error that quotes stderr.
     async fn exit(&mut self, status: Option<ExitStatus>) -> Exit {
-        if self.stopping || (!self.in_turn && status.is_some_and(|s| s.success())) {
+        if self.stopping {
+            return Exit::Ok;
+        }
+        if let Some(reason) = self.fatal.take() {
+            return Exit::Error(reason);
+        }
+        if !self.in_turn && status.is_some_and(|s| s.success()) {
             return Exit::Ok;
         }
         let _ = timeout(DRAIN, &mut self.stderr_reader).await;
@@ -218,12 +290,9 @@ impl Driver {
                 message,
                 grants,
             } => {
-                let response = self.mapper.permission_response_granting(
-                    &request_id,
-                    decision,
-                    message,
-                    &grants,
-                );
+                let response = self
+                    .protocol
+                    .decide(&request_id, decision, message, &grants);
                 match response {
                     Some(response) => self.write(&response).await,
                     None => {
@@ -245,13 +314,16 @@ impl Driver {
 
     async fn begin_turn(&mut self, text: &str) {
         self.in_turn = true;
-        self.write(&Mapper::user_message(text)).await;
+        for line in self.protocol.user_message(text) {
+            self.write(&line).await;
+        }
     }
 
     async fn interrupt(&mut self) {
         if self.in_turn {
-            let request = self.mapper.interrupt_request();
-            self.write(&request).await;
+            for line in self.protocol.interrupt() {
+                self.write(&line).await;
+            }
         }
     }
 
@@ -261,6 +333,7 @@ impl Driver {
         let Some(stdin) = &mut self.stdin else {
             return;
         };
+        record(&mut self.tap, "in", message);
         let mut line = message.to_string().into_bytes();
         line.push(b'\n');
         let written = async {
@@ -268,14 +341,28 @@ impl Driver {
             stdin.flush().await
         };
         if let Err(err) = written.await {
-            tracing::debug!(%err, "could not write to claude");
+            tracing::debug!(%err, cli = self.protocol.name(), "could not write to the CLI");
             self.stdin = None;
         }
     }
 
-    /// Maps one stdout line and passes on what it yields. False when nobody listens.
+    /// Maps one stdout line, writes back what it asks for and passes on what
+    /// it yields. False when nobody listens.
     async fn forward(&mut self, line: &[u8]) -> bool {
-        for output in self.mapper.line(&String::from_utf8_lossy(line)) {
+        let line = String::from_utf8_lossy(line);
+        if let Ok(message) = serde_json::from_str::<Value>(&line) {
+            record(&mut self.tap, "out", &message);
+        }
+        let reply = self.protocol.line(&line);
+        for write in &reply.writes {
+            self.write(write).await;
+        }
+        if let Some(reason) = reply.fatal {
+            self.fatal = Some(reason);
+            self.stdin = None;
+            self.escalate_after(self.stop_grace);
+        }
+        for output in reply.outputs {
             let turn_ended = output == RunnerOutput::TurnEnded;
             // The CLI can take a turn nobody asked for, when a background
             // task of its own reports back. Its events are passed on; its
@@ -323,8 +410,55 @@ impl Driver {
             return said.to_owned();
         }
         match status {
-            Some(status) => format!("claude ended unexpectedly ({status})"),
-            None => "claude ended unexpectedly".to_owned(),
+            Some(status) => format!("{} ended unexpectedly ({status})", self.protocol.name()),
+            None => format!("{} ended unexpectedly", self.protocol.name()),
+        }
+    }
+}
+
+/// A CLI's `--version` or status answer takes milliseconds; slower is not it.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// What `program args` prints on stdout when it exits successfully within
+/// a few seconds; `None` otherwise. Blocks: for probes, off the runtime.
+pub(crate) fn output_of(program: &std::path::Path, args: &[&str]) -> Option<String> {
+    use std::time::Instant;
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + PROBE_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let output = child.wait_with_output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Appends one line to the recording, when there is one. Recording is a
+/// developer tool: a failed write only stops the recording.
+fn record(tap: &mut Option<std::fs::File>, dir: &str, message: &Value) {
+    use std::io::Write;
+    if let Some(file) = tap {
+        let line = serde_json::json!({ "dir": dir, "msg": message }).to_string();
+        if writeln!(file, "{line}").is_err() {
+            *tap = None;
         }
     }
 }

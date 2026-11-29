@@ -1,0 +1,7 @@
+{
+  "files": {"notes.txt": "one\n"},
+  "turns": ["Show notes.txt with `cat notes.txt`, then change its only line from one to two with a patch. Answer in one short sentence."],
+  "model": "gpt-6-luna",
+  "permission_mode": "ask",
+  "permissions": ["allow"]
+}

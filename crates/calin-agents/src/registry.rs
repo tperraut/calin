@@ -2,11 +2,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::claude::{ClaudeConfig, ClaudeRunner};
+use crate::codex::{CodexConfig, CodexRunner};
 use crate::mock::{MockConfig, MockRunner};
 use crate::runner::Runner;
 
 /// The CLI version the Claude runner's fixtures were recorded with.
 const CLAUDE_TESTED_VERSION: &str = "2.1.332";
+/// The CLI version the Codex runner's fixtures were recorded with.
+const CODEX_TESTED_VERSION: &str = "0.172.0";
 
 /// Set to `1` to run every agent on the mock runner.
 const ENV_DRY_RUN: &str = "CALIN_DRY_RUN";
@@ -21,15 +24,19 @@ pub struct RegistryConfig {
     /// How to run Claude Code. `None` leaves the Claude runner out, which is
     /// what keeps a default registry independent of the machine it is on.
     pub claude: Option<ClaudeConfig>,
+    /// How to run Codex; `None` leaves the Codex runner out.
+    pub codex: Option<CodexConfig>,
 }
 
 impl RegistryConfig {
-    /// Reads `CALIN_DRY_RUN`, `CALIN_MOCK_DELAY_MS` and `CALIN_CLAUDE_BIN`.
+    /// Reads `CALIN_DRY_RUN`, `CALIN_MOCK_DELAY_MS`, `CALIN_CLAUDE_BIN` and
+    /// `CALIN_CODEX_BIN`.
     /// Only the binary calls this; everything else receives a config, so
     /// tests never touch the process environment.
     pub fn from_env() -> Self {
         Self {
             claude: Some(ClaudeConfig::from_env()),
+            codex: Some(CodexConfig::from_env()),
             ..Self::from_values(
                 std::env::var(ENV_DRY_RUN).ok().as_deref(),
                 std::env::var(ENV_MOCK_DELAY_MS).ok().as_deref(),
@@ -60,8 +67,9 @@ pub struct RunnerRegistry {
 
 impl RunnerRegistry {
     /// A registry holding the mock runner and, outside dry run, the Claude
-    /// runner when its CLI can be run. Claude is then the default; without
-    /// it the mock is. Probing the CLI blocks for a few milliseconds.
+    /// and Codex runners whose CLI can be run, in that order. The first one
+    /// is the default; without either the mock is. Probing a CLI blocks for
+    /// a few milliseconds.
     pub fn new(config: RegistryConfig) -> Self {
         let mock: Arc<dyn Runner> = Arc::new(MockRunner::new(config.mock));
         let mut registry = Self {
@@ -69,22 +77,23 @@ impl RunnerRegistry {
             runners: vec![Arc::clone(&mock)],
             mock,
         };
-        if let Some(claude) = config.claude.filter(|_| !config.dry_run) {
+        if config.dry_run {
+            return registry;
+        }
+        let mut found: Vec<Arc<dyn Runner>> = Vec::new();
+        if let Some(claude) = config.claude {
             let runner = ClaudeRunner::new(claude);
-            match runner.probe() {
-                Some(version) => {
-                    if version != CLAUDE_TESTED_VERSION {
-                        tracing::warn!(
-                            %version,
-                            tested = CLAUDE_TESTED_VERSION,
-                            "claude is not the version the runner was tested with"
-                        );
-                    }
-                    registry.runners.insert(0, Arc::new(runner));
-                }
-                None => tracing::info!("claude is not available; the mock runner is the default"),
+            if available("claude", runner.probe(), CLAUDE_TESTED_VERSION) {
+                found.push(Arc::new(runner));
             }
         }
+        if let Some(codex) = config.codex {
+            let runner = CodexRunner::new(codex);
+            if available("codex", runner.probe(), CODEX_TESTED_VERSION) {
+                found.push(Arc::new(runner));
+            }
+        }
+        registry.runners.splice(0..0, found);
         registry
     }
 
@@ -118,14 +127,32 @@ impl RunnerRegistry {
     }
 }
 
+/// Whether a probed CLI can be used; a version other than the recorded one
+/// only warns.
+fn available(cli: &str, version: Option<String>, tested: &str) -> bool {
+    match version {
+        Some(version) => {
+            if version != tested {
+                tracing::warn!(%version, tested, cli, "not the version the runner was tested with");
+            }
+            true
+        }
+        None => {
+            tracing::info!(cli, "not available");
+            false
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::claude::CLAUDE_RUNNER_ID;
-    #[cfg(unix)]
-    use crate::claude::testing::FakeClaude;
+    use crate::codex::CODEX_RUNNER_ID;
     use crate::mock::MOCK_RUNNER_ID;
     use crate::runner::{AgentHandle, RunnerError, StartParams};
+    #[cfg(unix)]
+    use crate::testing::FakeCli;
 
     struct Other;
 
@@ -173,7 +200,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn an_available_claude_becomes_the_default() {
-        let fake = FakeClaude::new(&[]);
+        let fake = FakeCli::new(&[]);
         let registry = RunnerRegistry::new(RegistryConfig {
             claude: Some(fake.config()),
             ..RegistryConfig::default()
@@ -186,6 +213,29 @@ mod tests {
         );
         assert_eq!(registry.resolve(Some("mock")).unwrap().id(), MOCK_RUNNER_ID);
         assert!(registry.resolve(Some("acp")).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn available_clis_come_first_claude_then_codex() {
+        let claude = FakeCli::new(&[]);
+        let codex = FakeCli::codex(&[]);
+        let registry = RunnerRegistry::new(RegistryConfig {
+            claude: Some(claude.config()),
+            codex: Some(codex.codex_config()),
+            ..RegistryConfig::default()
+        });
+        assert_eq!(
+            registry.ids(),
+            [CLAUDE_RUNNER_ID, CODEX_RUNNER_ID, MOCK_RUNNER_ID]
+        );
+
+        let registry = RunnerRegistry::new(RegistryConfig {
+            codex: Some(codex.codex_config()),
+            ..RegistryConfig::default()
+        });
+        assert_eq!(registry.ids(), [CODEX_RUNNER_ID, MOCK_RUNNER_ID]);
+        assert_eq!(registry.resolve(None).unwrap().id(), CODEX_RUNNER_ID);
     }
 
     #[test]
@@ -205,7 +255,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn dry_run_does_not_even_look_for_claude() {
-        let fake = FakeClaude::new(&[]);
+        let fake = FakeCli::new(&[]);
         let registry = RunnerRegistry::new(RegistryConfig {
             dry_run: true,
             claude: Some(fake.config()),

@@ -203,17 +203,39 @@ Interactive version: [calin-session-sequence.html](diagrams/calin-session-sequen
 
 ### Runners
 
-One interface, three implementations:
+One interface, these implementations:
 
 | Runner | Transport | Covers |
 | --- | --- | --- |
 | Claude Code | `claude -p` with `--input-format stream-json --output-format stream-json` | Claude Code, with resume, partial messages, subagents and cost |
-| ACP | Agent Client Protocol, JSON-RPC over stdio | Any agent that speaks ACP natively or through an adapter |
+| Codex | `codex app-server`, JSON-RPC 2.0 over stdio (codex-cli 0.172.0) | Codex, with resume, reasoning summaries, plans, tokens and the plan's limit windows |
+| ACP | Agent Client Protocol, JSON-RPC over stdio | Not built: Codex covers the second agent |
 | Mock | Replays recorded fixtures | Tests, end-to-end runs and demos with no login |
 
 The Claude runner passes `--add-dir` for each attached repo, `--mcp-config` for Calin's tools,
 `--permission-prompt-tool` so that permission requests appear in the UI, and `--resume` to continue.
 All of these flags exist in the installed CLI (2.1.332).
+
+The Codex runner keeps one `codex app-server` per agent. It sends `initialize`, then
+`thread/start` (or `thread/resume` to continue) in the agent's working directory with the model,
+the session briefing as `developerInstructions` and Calin's tool endpoint as the config key
+`mcp_servers.calin`, then one `turn/start` per user message. Interrupt is `turn/interrupt`; stop
+closes its input. Permission modes map to Codex's approval policy and sandbox:
+
+| Calin mode | `approvalPolicy` | Sandbox of each turn |
+| --- | --- | --- |
+| `ask` | `untrusted` | read-only |
+| `accept_edits` | `untrusted` | workspace-write over the working directory, the other attached repos and granted directories |
+| `autonomous` | `on-request` | the same workspace-write |
+
+Every approval Codex asks for (a command, a patch, extra sandbox permissions, a tool server's
+elicitation, which is how it asks before a call to one of Calin's tools) reaches Calin as a
+permission request, so the session's mode and policy decide it as they do for Claude. A patch
+names its files, so `accept_edits` allows edits inside the session's repos. Codex has no channel
+for a denial's message; the model only learns that the call was declined. Token totals come from
+`thread/tokenUsage/updated` with no cost (a ChatGPT plan has no price per call), and the plan's
+5-hour and weekly windows from `account/rateLimits/updated`. Items of another thread on the same
+connection (Codex's own subagents) are left out for now.
 
 Each runner is tested against recorded transcripts of the real CLI. This is cezar's golden-fixture
 practice and it is what keeps a runner correct when the CLI changes.

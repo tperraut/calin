@@ -1,13 +1,11 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use calin_proto::{ItemDelta, PlanStatus};
 
 use super::*;
+use crate::golden::{self, Dir, records};
 use crate::runner::ToolAccess;
-
-/// Set to `1` to rewrite the expected files from what the mapper produces now.
-const ENV_BLESS: &str = "CALIN_BLESS";
 
 /// The working directory every scrubbed fixture was recorded in.
 const FIXTURE_CWD: &str = "/work";
@@ -16,59 +14,12 @@ fn mapper() -> Mapper {
     Mapper::new(FIXTURE_CWD.into(), "claude-7".into())
 }
 
-fn fixtures_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/claude")
-}
-
-/// Every recording, as `<cli version>/<name>.jsonl`.
-fn fixtures() -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    for version in std::fs::read_dir(fixtures_dir()).unwrap() {
-        let version = version.unwrap().path();
-        if !version.is_dir() || version.file_name().unwrap() == "scenarios" {
-            continue;
-        }
-        for file in std::fs::read_dir(&version).unwrap() {
-            let file = file.unwrap().path();
-            let name = file.file_name().unwrap().to_string_lossy().into_owned();
-            if name.ends_with(".jsonl") && !name.ends_with(".expected.jsonl") {
-                found.push(file);
-            }
-        }
-    }
-    found.sort();
-    assert!(found.len() >= 12, "fixtures are missing: {found:?}");
-    found
-}
-
 fn fixture(name: &str) -> PathBuf {
-    let path = fixtures_dir().join("2.1.332").join(format!("{name}.jsonl"));
+    let path = golden::fixtures_dir("claude")
+        .join("2.1.332")
+        .join(format!("{name}.jsonl"));
     assert!(path.is_file(), "no fixture {}", path.display());
     path
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Dir {
-    /// Written to the CLI's stdin.
-    In,
-    /// Printed by the CLI.
-    Out,
-}
-
-fn records(path: &Path) -> Vec<(Dir, Value)> {
-    std::fs::read_to_string(path)
-        .unwrap()
-        .lines()
-        .map(|line| {
-            let record: Value = serde_json::from_str(line).unwrap();
-            let dir = match record["dir"].as_str() {
-                Some("in") => Dir::In,
-                Some("out") => Dir::Out,
-                other => panic!("unknown direction {other:?} in {}", path.display()),
-            };
-            (dir, record["msg"].clone())
-        })
-        .collect()
 }
 
 /// What the CLI printed, replayed through a fresh mapper, the way the runner
@@ -85,105 +36,10 @@ fn replay(path: &Path) -> Vec<RunnerOutput> {
     outputs
 }
 
-fn to_json(output: &RunnerOutput) -> Value {
-    match output {
-        RunnerOutput::Event(body) => json!({ "event": body }),
-        RunnerOutput::PermissionRequest(ask) => {
-            let access = match &ask.access {
-                ToolAccess::Files { paths, write } => json!({ "files": paths, "write": write }),
-                ToolAccess::Orchestrator => json!("orchestrator"),
-                ToolAccess::Other => json!("other"),
-            };
-            let mut line = json!({ "permission_request": ask.request, "access": access });
-            // Only when a subagent asks, so the lead's lines stay as they were.
-            if let Some(key) = &ask.subagent {
-                line["subagent"] = json!(key);
-            }
-            line
-        }
-        RunnerOutput::SubagentStarted(start) => json!({ "subagent_started": {
-            "key": start.key,
-            "parent": start.parent,
-            "role": start.role,
-            "description": start.description,
-            "item_id": start.item_id,
-        } }),
-        RunnerOutput::SubagentEvent { key, body } => {
-            json!({ "subagent_event": { "key": key, "event": body } })
-        }
-        RunnerOutput::SubagentEnded { key, ok } => {
-            json!({ "subagent_ended": { "key": key, "ok": ok } })
-        }
-        RunnerOutput::NativeSession { id, model } => {
-            json!({ "native_session": { "id": id, "model": model } })
-        }
-        RunnerOutput::Limits(windows) => json!({ "limits": windows }),
-        RunnerOutput::TurnEnded => json!("turn_ended"),
-        RunnerOutput::Exited(exit) => json!({ "exited": format!("{exit:?}") }),
-    }
-}
-
-/// One line with sorted keys, whatever order the JSON library keeps.
-fn canonical(value: &Value) -> String {
-    fn sorted(value: &Value) -> Value {
-        match value {
-            Value::Object(map) => {
-                let entries: BTreeMap<&String, Value> = map
-                    .iter()
-                    .map(|(key, value)| (key, sorted(value)))
-                    .collect();
-                Value::Object(entries.into_iter().map(|(k, v)| (k.clone(), v)).collect())
-            }
-            Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
-            other => other.clone(),
-        }
-    }
-    sorted(value).to_string()
-}
-
-fn expected_path(fixture: &Path) -> PathBuf {
-    fixture.with_extension("expected.jsonl")
-}
-
 #[test]
 fn every_fixture_maps_to_its_expected_outputs() {
-    let bless = std::env::var(ENV_BLESS).is_ok_and(|value| value == "1");
-    for path in fixtures() {
-        let produced: Vec<Value> = replay(&path).iter().map(to_json).collect();
-        let expected_path = expected_path(&path);
-        if bless {
-            let text: String = produced
-                .iter()
-                .map(|value| canonical(value) + "\n")
-                .collect();
-            std::fs::write(&expected_path, text).unwrap();
-            continue;
-        }
-        let expected: Vec<Value> = std::fs::read_to_string(&expected_path)
-            .unwrap_or_else(|err| {
-                panic!(
-                    "{}: {err}; run the tests with {ENV_BLESS}=1 to create it",
-                    expected_path.display()
-                )
-            })
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
-        for (index, (got, want)) in produced.iter().zip(&expected).enumerate() {
-            assert_eq!(
-                got,
-                want,
-                "{} differs at output {}; rerun with {ENV_BLESS}=1 if the change is intended",
-                path.display(),
-                index + 1
-            );
-        }
-        assert_eq!(
-            produced.len(),
-            expected.len(),
-            "{} yields a different number of outputs",
-            path.display()
-        );
+    for path in golden::fixtures("claude", 12) {
+        golden::check(&path, &replay(&path));
     }
 }
 
@@ -352,7 +208,7 @@ fn check_invariants(name: &str, outputs: &[RunnerOutput]) -> usize {
 
 #[test]
 fn every_fixture_keeps_the_invariants() {
-    for path in fixtures() {
+    for path in golden::fixtures("claude", 12) {
         let name = path.display().to_string();
         let outputs = replay(&path);
         let turns = check_invariants(&name, &outputs);
@@ -391,7 +247,7 @@ fn every_fixture_keeps_the_invariants() {
 /// recordings wrote and the real CLI accepted.
 #[test]
 fn the_mapper_writes_what_the_recordings_wrote() {
-    for path in fixtures() {
+    for path in golden::fixtures("claude", 12) {
         let name = path.display().to_string();
         let mut mapper = mapper();
         let mut outputs = Vec::new();

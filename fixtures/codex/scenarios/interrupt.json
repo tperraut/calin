@@ -1,0 +1,6 @@
+{
+  "turns": ["Run `sleep 20` in the shell, then say done.", "Reply with the single word ok."],
+  "model": "gpt-6-luna",
+  "permission_mode": "autonomous",
+  "interrupt_after_secs": 12
+}

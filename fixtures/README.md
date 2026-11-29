@@ -17,6 +17,10 @@ real transcript is interpreted.
 - `raw/`: unscrubbed recordings. Git-ignored. They contain local paths and
   details of the recording account and must never be committed.
 
+- `codex/<cli version>/<name>.jsonl`: Codex driven through `codex app-server`
+  by the Codex runner itself, both directions, in the same record format.
+  `codex/scenarios/<name>.json` is what was asked.
+
 ## Claude Code recordings
 
 | Recording | What it holds |
@@ -63,3 +67,28 @@ old one. Regenerate its expected file and review the difference:
 ```sh
 CALIN_BLESS=1 cargo test -p calin-agents every_fixture_maps
 ```
+
+## Codex recordings
+
+Made with codex-cli 0.172.0, model `gpt-6-luna`, on a ChatGPT plan.
+
+| Recording | What it holds |
+| --- | --- |
+| `edit-file` | `ask`: a command and a patch, each asked about and allowed; reasoning, streamed text, tokens, limit windows |
+| `deny-command` | `accept_edits`: a patch is still asked about (`untrusted`), denied, declined; the agent gives up |
+| `interrupt` | `autonomous`: `turn/interrupt` during `sleep 20`, the command fails, a second turn runs |
+| `resume` | `thread/resume` of `edit-file`'s thread in a new process; the model remembers |
+| `unknown-model` | A model the plan does not offer: the turn fails with an error |
+
+Record with the runner itself, then scrub:
+
+```sh
+cargo run -p calin-agents --example record_codex -- \
+    fixtures/codex/scenarios/<name>.json fixtures/raw/codex-<version>/<name>.jsonl
+scripts/scrub-fixture.py fixtures/raw/codex-<version>/<name>.jsonl \
+    fixtures/codex/<version>/<name>.jsonl --workdir <the "workdir" of the raw file's last line>
+```
+
+`resume` continues the raw recording of `edit-file`; record that one first. The
+golden tests replay both directions: what the runner writes must equal what was
+recorded, and what it makes of the output must equal `<name>.expected.jsonl`.

@@ -1,0 +1,6 @@
+{
+  "turns": ["Create hello.txt containing the word hi with a patch, then delete it by running `rm hello.txt` in the shell. Answer in one short sentence."],
+  "model": "gpt-6-luna",
+  "permission_mode": "accept_edits",
+  "permissions": ["deny"]
+}

@@ -6,9 +6,10 @@ use calin_proto::{
 use serde_json::json;
 
 use super::*;
-use crate::claude::testing::{FakeClaude, Step, steps_of};
+use crate::claude::mapper::Mapper;
 use crate::claude::{ClaudeConfig, ClaudeRunner};
 use crate::runner::{Runner, StartParams};
+use crate::testing::{FakeCli, Step, steps_of};
 
 /// Generous: a loaded machine must not turn a slow test into a failed one.
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -53,7 +54,7 @@ fn mapped(fixture: &Path, cwd: &Path) -> Vec<RunnerOutput> {
     outputs
 }
 
-fn params(fake: &FakeClaude, prompt: &str) -> StartParams {
+fn params(fake: &FakeCli, prompt: &str) -> StartParams {
     StartParams {
         session_id: "s1".into(),
         agent_id: "a1".into(),
@@ -64,7 +65,7 @@ fn params(fake: &FakeClaude, prompt: &str) -> StartParams {
     }
 }
 
-fn start(fake: &FakeClaude, prompt: &str) -> AgentHandle {
+fn start(fake: &FakeCli, prompt: &str) -> AgentHandle {
     start_with(fake.config(), params(fake, prompt))
 }
 
@@ -190,7 +191,7 @@ fn success() -> Step {
 #[tokio::test]
 async fn two_turns_run_in_one_process_and_a_permission_is_allowed() {
     let recording = fixture("two-turns-with-permission");
-    let fake = FakeClaude::replaying(&recording);
+    let fake = FakeCli::replaying(&recording);
     let mut handle = start(&fake, &prompt(&recording, 0));
     // Sent at once, in the middle of the first turn: it must wait its turn.
     handle.send_message(prompt(&recording, 1)).unwrap();
@@ -235,7 +236,7 @@ async fn two_turns_run_in_one_process_and_a_permission_is_allowed() {
 #[tokio::test]
 async fn a_denial_reaches_the_cli_and_the_call_is_declined() {
     let recording = fixture("deny-permission");
-    let fake = FakeClaude::replaying(&recording);
+    let fake = FakeCli::replaying(&recording);
     let mut handle = start(&fake, &prompt(&recording, 0));
     let outputs = turn(&mut handle, |handle, request| {
         handle
@@ -271,7 +272,7 @@ async fn a_denial_reaches_the_cli_and_the_call_is_declined() {
 #[tokio::test]
 async fn interrupt_ends_the_turn_and_the_process_takes_the_next_one() {
     let recording = fixture("interrupt");
-    let fake = FakeClaude::replaying(&recording);
+    let fake = FakeCli::replaying(&recording);
     let mut handle = start(&fake, &prompt(&recording, 0));
     // The fake reads the interrupt where the recording wrote it: while the
     // allowed command runs.
@@ -305,7 +306,7 @@ async fn interrupt_ends_the_turn_and_the_process_takes_the_next_one() {
 
 #[tokio::test]
 async fn the_cli_is_started_as_the_start_asks() {
-    let fake = FakeClaude::new(&[]);
+    let fake = FakeCli::new(&[]);
     let other = tempfile::tempdir().unwrap();
     let mut handle = start_with(
         fake.config(),
@@ -351,7 +352,7 @@ async fn the_cli_is_started_as_the_start_asks() {
 
 #[tokio::test]
 async fn stop_kills_the_whole_group_of_a_cli_that_will_not_exit() {
-    let fake = FakeClaude::new(&[Step::In, init(), Step::Spawn, bash_call(), Step::Hang]);
+    let fake = FakeCli::new(&[Step::In, init(), Step::Spawn, bash_call(), Step::Hang]);
     let mut handle = start_with(
         ClaudeConfig {
             stop_grace: Duration::from_millis(100),
@@ -388,7 +389,7 @@ async fn stop_kills_the_whole_group_of_a_cli_that_will_not_exit() {
 
 #[tokio::test]
 async fn dropping_the_handle_kills_the_group() {
-    let fake = FakeClaude::new(&[Step::In, Step::Spawn, init(), Step::Hang]);
+    let fake = FakeCli::new(&[Step::In, Step::Spawn, init(), Step::Hang]);
     let mut handle = start(&fake, "work");
     assert!(matches!(
         next(&mut handle).await,
@@ -402,7 +403,7 @@ async fn dropping_the_handle_kills_the_group() {
 
 #[tokio::test]
 async fn an_unexpected_exit_closes_the_items_and_reports_stderr() {
-    let fake = FakeClaude::new(&[
+    let fake = FakeCli::new(&[
         Step::In,
         init(),
         bash_call(),
@@ -421,7 +422,7 @@ async fn an_unexpected_exit_closes_the_items_and_reports_stderr() {
 
 #[tokio::test]
 async fn a_silent_death_is_described_by_its_exit_status() {
-    let fake = FakeClaude::new(&[Step::In, Step::Exit(9)]);
+    let fake = FakeCli::new(&[Step::In, Step::Exit(9)]);
     let mut handle = start(&fake, "hello");
     let (outputs, exit) = until_exit(&mut handle).await;
     assert_eq!(outputs, []);
@@ -438,7 +439,7 @@ async fn a_failed_resume_ends_the_turn_then_the_agent() {
     let said = "No conversation found with session ID: 00000000-0000-4000-8000-000000000000";
     let mut steps = steps_of(&recording);
     steps.extend([Step::Stderr(said.into()), Step::Exit(1)]);
-    let fake = FakeClaude::new(&steps);
+    let fake = FakeCli::new(&steps);
     let mut handle = start(&fake, &prompt(&recording, 0));
 
     let outputs = turn(&mut handle, no_requests).await;
@@ -460,7 +461,7 @@ async fn a_flood_on_stderr_neither_blocks_the_cli_nor_the_report() {
     let mut steps = vec![Step::In];
     steps.extend(std::iter::repeat_n(Step::Stderr(noise), 1000));
     steps.extend([init(), Step::Stderr("the last words".into()), Step::Exit(1)]);
-    let fake = FakeClaude::new(&steps);
+    let fake = FakeCli::new(&steps);
     let mut handle = start(&fake, "hello");
 
     let (outputs, exit) = until_exit(&mut handle).await;
@@ -474,7 +475,7 @@ async fn a_flood_on_stderr_neither_blocks_the_cli_nor_the_report() {
 
 #[tokio::test]
 async fn a_turn_the_cli_took_by_itself_ends_no_turn_of_ours() {
-    let fake = FakeClaude::new(&[Step::In, init(), success(), init(), success()]);
+    let fake = FakeCli::new(&[Step::In, init(), success(), init(), success()]);
     let mut handle = start(&fake, "hello");
     let first = turn(&mut handle, no_requests).await;
     assert_eq!(first.len(), 3, "conversation, usage, end: {first:?}");
@@ -490,7 +491,7 @@ async fn a_turn_the_cli_took_by_itself_ends_no_turn_of_ours() {
 
 #[tokio::test]
 async fn a_cli_that_cannot_be_started_is_a_start_error() {
-    let fake = FakeClaude::new(&[]);
+    let fake = FakeCli::new(&[]);
     let missing = ClaudeConfig {
         bin: Some("/nonexistent/calin/claude".into()),
         ..ClaudeConfig::default()

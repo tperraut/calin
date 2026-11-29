@@ -1,0 +1,552 @@
+use std::collections::HashSet;
+
+use super::*;
+use crate::golden::{self, Dir, records};
+
+/// The working directory every scrubbed fixture was recorded in.
+const FIXTURE_CWD: &str = "/work";
+
+const PREFIX: &str = "codex-1";
+
+fn fixture(name: &str) -> PathBuf {
+    let path = golden::fixtures_dir("codex")
+        .join("0.172.0")
+        .join(format!("{name}.jsonl"));
+    assert!(path.is_file(), "no fixture {}", path.display());
+    path
+}
+
+fn opening(mode: PermissionMode) -> Opening {
+    Opening {
+        cwd: FIXTURE_CWD.into(),
+        mode,
+        ..Opening::default()
+    }
+}
+
+/// How the recording was started, read back from what was written.
+fn recorded_opening(ins: &[Value]) -> Opening {
+    let thread = ins
+        .iter()
+        .find(|m| {
+            m["method"]
+                .as_str()
+                .is_some_and(|m| m.starts_with("thread/"))
+        })
+        .expect("a thread request");
+    let params = &thread["params"];
+    let mode = match (
+        params["approvalPolicy"].as_str(),
+        params["sandbox"].as_str(),
+    ) {
+        (Some("on-request"), _) => PermissionMode::Autonomous,
+        (_, Some("workspace-write")) => PermissionMode::AcceptEdits,
+        _ => PermissionMode::Ask,
+    };
+    Opening {
+        model: params["model"].as_str().map(str::to_owned),
+        resume: params["threadId"].as_str().map(str::to_owned),
+        ..opening(mode)
+    }
+}
+
+fn text_of(turn_start: &Value) -> String {
+    turn_start["params"]["input"][0]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Replays a recording the way the driver runs the protocol: the CLI's
+/// lines in order, and the orchestrator's own inputs (later turns, an
+/// interrupt, permission answers) where the recording has them. Returns the
+/// outputs and every line the protocol wrote.
+fn replay(path: &Path) -> (Vec<RunnerOutput>, Vec<Value>) {
+    let records = records(path);
+    let ins: Vec<Value> = records
+        .iter()
+        .filter(|(dir, _)| *dir == Dir::In)
+        .map(|(_, m)| m.clone())
+        .collect();
+    let mut codex = Codex::new(recorded_opening(&ins), PREFIX.into());
+    let first = ins.iter().find(|m| m["method"] == "turn/start").unwrap();
+    let mut writes = codex.open(&text_of(first));
+    let mut outputs = Vec::new();
+    let mut turns = 0;
+    for (dir, message) in records {
+        match dir {
+            Dir::Out => {
+                let reply = codex.line(&message.to_string());
+                assert_eq!(reply.fatal, None, "{}", path.display());
+                outputs.extend(reply.outputs);
+                writes.extend(reply.writes);
+            }
+            Dir::In => match message["method"].as_str() {
+                Some("turn/start") => {
+                    turns += 1;
+                    if turns > 1 {
+                        writes.extend(codex.user_message(&text_of(&message)));
+                    }
+                }
+                Some("turn/interrupt") => writes.extend(codex.interrupt()),
+                Some(_) => {}
+                None => {
+                    let id = format!("{PREFIX}-request-{}", rpc_text(&message["id"]));
+                    let decision = match message["result"]["decision"].as_str() {
+                        Some("accept") => PermissionDecision::Allow,
+                        _ => PermissionDecision::Deny,
+                    };
+                    writes.extend(codex.decide(&id, decision, None, &[]));
+                }
+            },
+        }
+    }
+    outputs.extend(codex.finish());
+    (outputs, writes)
+}
+
+/// The client version changes with every release; nothing else may.
+fn without_version(mut message: Value) -> Value {
+    if message["method"] == "initialize" {
+        message["params"]["clientInfo"]["version"] = json!("x");
+    }
+    message
+}
+
+#[test]
+fn every_fixture_maps_to_its_expected_outputs() {
+    for path in golden::fixtures("codex", 5) {
+        let (outputs, _) = replay(&path);
+        check_invariants(&path, &outputs);
+        golden::check(&path, &outputs);
+    }
+}
+
+#[test]
+fn every_fixture_writes_what_was_recorded() {
+    for path in golden::fixtures("codex", 5) {
+        let (_, writes) = replay(&path);
+        let recorded: Vec<Value> = records(&path)
+            .into_iter()
+            .filter(|(dir, _)| *dir == Dir::In)
+            .map(|(_, m)| without_version(m))
+            .collect();
+        let writes: Vec<Value> = writes.into_iter().map(without_version).collect();
+        assert_eq!(writes, recorded, "{}", path.display());
+    }
+}
+
+/// Item ids are unique, every item starts before it changes, and nothing
+/// is left open at a turn's end.
+fn check_invariants(path: &Path, outputs: &[RunnerOutput]) {
+    let mut started = HashSet::new();
+    let mut open = HashSet::new();
+    for output in outputs {
+        match output {
+            RunnerOutput::Event(EventBody::ItemStarted { item }) => {
+                assert!(
+                    started.insert(item.id.clone()),
+                    "{}: {}",
+                    path.display(),
+                    item.id
+                );
+                open.insert(item.id.clone());
+            }
+            RunnerOutput::Event(EventBody::ItemDelta { item_id, .. }) => {
+                assert!(open.contains(item_id), "{}: {item_id}", path.display());
+            }
+            RunnerOutput::Event(EventBody::ItemCompleted { item }) => {
+                assert!(open.remove(&item.id), "{}: {}", path.display(), item.id);
+            }
+            RunnerOutput::TurnEnded => {
+                assert!(
+                    open.is_empty(),
+                    "{}: open at turn end {open:?}",
+                    path.display()
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+fn outputs_of(path: &str) -> Vec<RunnerOutput> {
+    replay(&fixture(path)).0
+}
+
+#[test]
+fn the_thread_is_announced_with_its_model() {
+    let outputs = outputs_of("edit-file");
+    let RunnerOutput::NativeSession { model, .. } = &outputs[0] else {
+        panic!("{:?}", outputs[0]);
+    };
+    assert_eq!(model.as_deref(), Some("gpt-6-luna"));
+}
+
+#[test]
+fn an_approved_patch_names_its_file_and_completes_as_an_edit() {
+    let outputs = outputs_of("edit-file");
+    let ask = outputs
+        .iter()
+        .find_map(|o| match o {
+            RunnerOutput::PermissionRequest(ask) if ask.request.tool_name == "apply_patch" => {
+                Some(ask)
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        ask.access,
+        ToolAccess::Files {
+            paths: vec!["/work/notes.txt".into()],
+            write: true
+        }
+    );
+    let edit = outputs.iter().find_map(|o| match o {
+        RunnerOutput::Event(EventBody::ItemCompleted { item }) => match &item.content {
+            ItemContent::Tool {
+                tool_kind: ToolKind::Edit,
+                locations,
+                ..
+            } => Some((item.status, locations.clone())),
+            _ => None,
+        },
+        _ => None,
+    });
+    assert_eq!(
+        edit,
+        Some((ItemStatus::Completed, vec!["/work/notes.txt".to_owned()]))
+    );
+}
+
+#[test]
+fn a_denied_patch_is_declined() {
+    let outputs = outputs_of("deny-command");
+    assert!(outputs.iter().any(|o| matches!(
+        o,
+        RunnerOutput::Event(EventBody::ItemCompleted { item })
+            if item.status == ItemStatus::Declined
+    )));
+}
+
+#[test]
+fn an_interrupted_command_fails_and_the_next_turn_runs() {
+    let outputs = outputs_of("interrupt");
+    let turns = outputs
+        .iter()
+        .filter(|o| **o == RunnerOutput::TurnEnded)
+        .count();
+    assert_eq!(turns, 2);
+    assert!(outputs.iter().any(|o| matches!(
+        o,
+        RunnerOutput::Event(EventBody::ItemCompleted { item })
+            if item.status == ItemStatus::Failed
+    )));
+    assert!(
+        !outputs
+            .iter()
+            .any(|o| matches!(o, RunnerOutput::Event(EventBody::Error { .. })))
+    );
+}
+
+#[test]
+fn an_unsupported_model_is_an_error_in_the_transcript() {
+    let outputs = outputs_of("unknown-model");
+    let error = outputs.iter().find_map(|o| match o {
+        RunnerOutput::Event(EventBody::Error { message }) => Some(message.clone()),
+        _ => None,
+    });
+    assert!(error.unwrap().contains("calin-no-such-model"));
+    assert_eq!(outputs.last(), Some(&RunnerOutput::TurnEnded));
+}
+
+#[test]
+fn limit_windows_are_named_like_the_claude_ones() {
+    let snapshot = json!({
+        "primary": { "usedPercent": 42.0, "windowDurationMins": 300, "resetsAt": 1_800_000_000 },
+        "secondary": { "usedPercent": 100.0, "windowDurationMins": 10080, "resetsAt": null },
+        "rateLimitReachedType": "rate_limit_reached",
+    });
+    let windows = limit_windows(&snapshot);
+    assert_eq!(
+        windows,
+        [
+            LimitWindow {
+                name: "five_hour".into(),
+                used: 0.42,
+                resets_at: Some(1_800_000_000_000),
+                refused: false,
+            },
+            LimitWindow {
+                name: "seven_day".into(),
+                used: 1.0,
+                resets_at: None,
+                refused: true,
+            },
+        ]
+    );
+    let odd = json!({ "primary": { "usedPercent": 5.0, "windowDurationMins": 60 } });
+    assert_eq!(limit_windows(&odd)[0].name, "60_minutes");
+    assert!(limit_windows(&json!({})).is_empty());
+}
+
+/// Lines in, outputs and writes out, starting from an open thread `t1`.
+fn started(mode: PermissionMode) -> Codex {
+    let mut codex = Codex::new(opening(mode), PREFIX.into());
+    codex.open("go");
+    let mut reply = codex.line(&json!({ "id": 1, "result": {} }).to_string());
+    assert_eq!(reply.writes[1]["method"], "thread/start");
+    reply = codex.line(
+        &json!({ "id": 2, "result": { "thread": { "id": "t1" }, "model": "m" } }).to_string(),
+    );
+    assert_eq!(reply.writes[0]["method"], "turn/start");
+    codex
+}
+
+#[test]
+fn each_mode_has_its_sandbox_and_approval_policy() {
+    for (mode, policy, sandbox, turn_sandbox) in [
+        (PermissionMode::Ask, "untrusted", "read-only", "readOnly"),
+        (
+            PermissionMode::AcceptEdits,
+            "untrusted",
+            "workspace-write",
+            "workspaceWrite",
+        ),
+        (
+            PermissionMode::Autonomous,
+            "on-request",
+            "workspace-write",
+            "workspaceWrite",
+        ),
+    ] {
+        let mut codex = Codex::new(
+            Opening {
+                add_dirs: vec!["/other".into()],
+                tool_endpoint: Some("http://127.0.0.1:1/api/v1/mcp/t".into()),
+                system_prompt: Some("You run inside Calin.".into()),
+                ..opening(mode)
+            },
+            PREFIX.into(),
+        );
+        codex.open("go");
+        let reply = codex.line(&json!({ "id": 1, "result": {} }).to_string());
+        let thread = &reply.writes[1]["params"];
+        assert_eq!(thread["approvalPolicy"], policy);
+        assert_eq!(thread["sandbox"], sandbox);
+        assert_eq!(thread["developerInstructions"], "You run inside Calin.");
+        assert_eq!(
+            thread["config"]["mcp_servers.calin"]["url"],
+            "http://127.0.0.1:1/api/v1/mcp/t"
+        );
+        let reply =
+            codex.line(&json!({ "id": 2, "result": { "thread": { "id": "t1" } } }).to_string());
+        let turn = &reply.writes[0]["params"];
+        assert_eq!(turn["sandboxPolicy"]["type"], turn_sandbox);
+        if mode != PermissionMode::Ask {
+            assert_eq!(
+                turn["sandboxPolicy"]["writableRoots"],
+                json!(["/work", "/other"])
+            );
+        }
+    }
+}
+
+#[test]
+fn a_thread_that_cannot_start_ends_the_agent() {
+    let mut codex = Codex::new(
+        Opening {
+            resume: Some("gone".into()),
+            ..opening(PermissionMode::Ask)
+        },
+        PREFIX.into(),
+    );
+    codex.open("go");
+    let reply = codex.line(&json!({ "id": 1, "result": {} }).to_string());
+    assert_eq!(reply.writes[1]["method"], "thread/resume");
+    let reply = codex.line(
+        &json!({ "id": 2, "error": { "code": -32600, "message": "no rollout found for thread id gone" } })
+            .to_string(),
+    );
+    assert_eq!(
+        reply.fatal.as_deref(),
+        Some("no rollout found for thread id gone")
+    );
+    assert!(matches!(
+        &reply.outputs[0],
+        RunnerOutput::Event(EventBody::Error { .. })
+    ));
+}
+
+#[test]
+fn an_interrupt_before_the_turn_is_known_waits_for_it() {
+    let mut codex = started(PermissionMode::Ask);
+    assert!(codex.interrupt().is_empty());
+    let reply = codex.line(&json!({ "id": 3, "result": { "turn": { "id": "u1" } } }).to_string());
+    assert_eq!(reply.writes[0]["method"], "turn/interrupt");
+    assert_eq!(
+        reply.writes[0]["params"],
+        json!({ "threadId": "t1", "turnId": "u1" })
+    );
+}
+
+#[test]
+fn another_threads_messages_are_left_out() {
+    let mut codex = started(PermissionMode::Ask);
+    let foreign = json!({
+        "method": "turn/completed",
+        "params": { "threadId": "child", "turn": { "id": "x", "status": "completed" } },
+    });
+    assert!(codex.line(&foreign.to_string()).outputs.is_empty());
+    let own = json!({
+        "method": "turn/completed",
+        "params": { "threadId": "t1", "turn": { "id": "u1", "status": "failed", "error": null } },
+    });
+    let outputs = codex.line(&own.to_string()).outputs;
+    assert_eq!(
+        outputs,
+        [
+            event(EventBody::Error {
+                message: "the turn failed".into()
+            }),
+            RunnerOutput::TurnEnded
+        ]
+    );
+}
+
+#[test]
+fn permission_and_elicitation_requests_are_answered_in_their_own_shapes() {
+    let mut codex = started(PermissionMode::Ask);
+    let asked = json!({ "network": { "enabled": true }, "fileSystem": null });
+    let reply = codex.line(
+        &json!({
+            "id": 7, "method": "item/permissions/requestApproval",
+            "params": { "threadId": "t1", "itemId": "i1", "reason": "fetch", "permissions": asked },
+        })
+        .to_string(),
+    );
+    assert_eq!(reply.outputs.len(), 1);
+    let allow = codex.decide("codex-1-request-7", PermissionDecision::Allow, None, &[]);
+    assert_eq!(
+        allow,
+        Some(json!({ "id": 7, "result": { "permissions": asked, "scope": "turn" } }))
+    );
+    assert_eq!(
+        codex.decide("codex-1-request-7", PermissionDecision::Allow, None, &[]),
+        None
+    );
+
+    let reply = codex.line(
+        &json!({
+            "id": "e1", "method": "mcpServer/elicitation/request",
+            "params": { "threadId": "t1", "serverName": "calin", "mode": "form", "message": "Run dispatch?" },
+        })
+        .to_string(),
+    );
+    let RunnerOutput::PermissionRequest(ask) = &reply.outputs[0] else {
+        panic!("{:?}", reply.outputs);
+    };
+    assert_eq!(ask.access, ToolAccess::Orchestrator);
+    assert_eq!(ask.request.title, "Run dispatch?");
+    let deny = codex.decide("codex-1-request-e1", PermissionDecision::Deny, None, &[]);
+    assert_eq!(
+        deny.unwrap(),
+        json!({ "id": "e1", "result": { "action": "decline", "content": null, "_meta": null } })
+    );
+}
+
+#[test]
+fn requests_this_client_does_not_offer_are_refused() {
+    let mut codex = started(PermissionMode::Ask);
+    let reply = codex.line(
+        &json!({ "id": 9, "method": "account/chatgptAuthTokens/refresh", "params": {} })
+            .to_string(),
+    );
+    assert!(reply.outputs.is_empty());
+    assert_eq!(reply.writes[0]["id"], 9);
+    assert_eq!(reply.writes[0]["error"]["code"], METHOD_NOT_FOUND);
+}
+
+#[test]
+fn a_granted_directory_is_writable_from_the_next_turn() {
+    let mut codex = started(PermissionMode::AcceptEdits);
+    codex.line(
+        &json!({
+            "id": 4, "method": "item/commandExecution/requestApproval",
+            "params": { "threadId": "t1", "itemId": "i1", "command": "ls /else" },
+        })
+        .to_string(),
+    );
+    let grant = DirGrant {
+        dir: "/else".into(),
+        write: true,
+    };
+    let allow = codex.decide(
+        "codex-1-request-4",
+        PermissionDecision::Allow,
+        None,
+        &[grant],
+    );
+    assert_eq!(allow.unwrap()["result"]["decision"], "accept");
+    let turn = codex.user_message("again");
+    assert_eq!(
+        turn[0]["params"]["sandboxPolicy"]["writableRoots"],
+        json!(["/work", "/else"])
+    );
+}
+
+#[test]
+fn a_message_before_the_thread_exists_becomes_its_first_turn() {
+    let mut codex = Codex::new(opening(PermissionMode::Ask), PREFIX.into());
+    codex.open("first");
+    assert!(codex.user_message("instead").is_empty());
+    codex.line(&json!({ "id": 1, "result": {} }).to_string());
+    let reply = codex.line(&json!({ "id": 2, "result": { "thread": { "id": "t1" } } }).to_string());
+    assert_eq!(text_of(&reply.writes[0]), "instead");
+}
+
+#[test]
+fn reasoning_parts_are_separated_and_a_stream_cut_short_closes_its_items() {
+    let mut codex = started(PermissionMode::Ask);
+    let mut outputs = Vec::new();
+    for message in [
+        json!({ "method": "item/started", "params": { "threadId": "t1", "item": { "type": "reasoning", "id": "r", "summary": [] } } }),
+        json!({ "method": "item/reasoning/summaryTextDelta", "params": { "itemId": "r", "delta": "a" } }),
+        json!({ "method": "item/reasoning/summaryPartAdded", "params": { "itemId": "r", "summaryIndex": 1 } }),
+        json!({ "method": "item/started", "params": { "threadId": "t1", "item": { "type": "commandExecution", "id": "c", "command": "ls", "cwd": "/work" } } }),
+        json!({ "method": "turn/plan/updated", "params": { "threadId": "t1", "plan": [{ "step": "look", "status": "inProgress" }] } }),
+    ] {
+        outputs.extend(codex.line(&message.to_string()).outputs);
+    }
+    outputs.extend(codex.finish());
+    let deltas: Vec<&ItemDelta> = outputs
+        .iter()
+        .filter_map(|o| match o {
+            RunnerOutput::Event(EventBody::ItemDelta { delta, .. }) => Some(delta),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        deltas,
+        [
+            &ItemDelta::Reasoning { text: "a".into() },
+            &ItemDelta::Reasoning {
+                text: "\n\n".into()
+            }
+        ]
+    );
+    assert!(outputs.contains(&event(EventBody::PlanUpdated {
+        entries: vec![PlanEntry {
+            content: "look".into(),
+            status: PlanStatus::InProgress
+        }]
+    })));
+    let closed: Vec<ItemStatus> = outputs
+        .iter()
+        .filter_map(|o| match o {
+            RunnerOutput::Event(EventBody::ItemCompleted { item }) => Some(item.status),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(closed, [ItemStatus::Completed, ItemStatus::Failed]);
+}

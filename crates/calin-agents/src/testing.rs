@@ -1,4 +1,4 @@
-//! A stand-in for the `claude` CLI, for tests that need a real process.
+//! A stand-in for an agent CLI, for tests that need a real process.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -7,7 +7,8 @@ use std::process::{Command, Stdio};
 use serde_json::Value;
 use tempfile::TempDir;
 
-use super::ClaudeConfig;
+use crate::claude::ClaudeConfig;
+use crate::codex::CodexConfig;
 
 /// Plays the file `play` step by step. It answers `--version`, and records
 /// its process id, directory, arguments and every stdin line it reads, all
@@ -15,7 +16,7 @@ use super::ClaudeConfig;
 const SCRIPT: &str = r#"#!/bin/sh
 dir=$(dirname "$0")
 if [ "$1" = "--version" ]; then
-  echo "2.1.332 (Claude Code)"
+  cat "$dir/version"
   exit 0
 fi
 echo $$ > "$dir/pid"
@@ -59,13 +60,23 @@ impl Step {
 }
 
 /// A fake CLI in a temporary directory of its own.
-pub(crate) struct FakeClaude {
+pub(crate) struct FakeCli {
     dir: TempDir,
+    name: &'static str,
 }
 
-impl FakeClaude {
-    /// After the last step the fake reads stdin to its end and exits with 0.
+impl FakeCli {
+    /// A fake `claude`. After the last step it reads stdin to its end and exits with 0.
     pub(crate) fn new(steps: &[Step]) -> Self {
+        Self::named("claude", "2.1.332 (Claude Code)", steps)
+    }
+
+    /// A fake `codex`, like [`Self::new`].
+    pub(crate) fn codex(steps: &[Step]) -> Self {
+        Self::named("codex", "codex-cli 0.172.0", steps)
+    }
+
+    fn named(name: &'static str, version: &str, steps: &[Step]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let play: String = steps
             .iter()
@@ -82,8 +93,9 @@ impl FakeClaude {
             })
             .collect();
         std::fs::write(dir.path().join("play"), play).unwrap();
-        write_executable(&dir.path().join("claude"), SCRIPT);
-        Self { dir }
+        std::fs::write(dir.path().join("version"), format!("{version}\n")).unwrap();
+        write_executable(&dir.path().join(name), SCRIPT);
+        Self { dir, name }
     }
 
     /// The steps of a recording: print what the CLI printed, wait where it was written to.
@@ -92,7 +104,7 @@ impl FakeClaude {
     }
 
     pub(crate) fn bin(&self) -> PathBuf {
-        self.dir.path().join("claude")
+        self.dir.path().join(self.name)
     }
 
     pub(crate) fn config(&self) -> ClaudeConfig {
@@ -102,11 +114,23 @@ impl FakeClaude {
         }
     }
 
+    pub(crate) fn codex_config(&self) -> CodexConfig {
+        CodexConfig {
+            bin: Some(self.bin()),
+            ..CodexConfig::default()
+        }
+    }
+
     /// A directory an agent can work in.
     pub(crate) fn workdir(&self) -> PathBuf {
         let path = self.dir.path().join("work");
         std::fs::create_dir_all(&path).unwrap();
         path
+    }
+
+    /// Where the fake keeps the lines it read from stdin.
+    pub(crate) fn stdin_path(&self) -> PathBuf {
+        self.dir.path().join("stdin")
     }
 
     /// Every line the fake has read from stdin so far, parsed.
@@ -151,11 +175,12 @@ pub(crate) fn steps_of(fixture: &Path) -> Vec<Step> {
     std::fs::read_to_string(fixture)
         .unwrap()
         .lines()
-        .map(|line| {
+        .filter_map(|line| {
             let record: Value = serde_json::from_str(line).unwrap();
             match record["dir"].as_str() {
-                Some("in") => Step::In,
-                Some("out") => Step::out(&record["msg"]),
+                Some("in") => Some(Step::In),
+                Some("out") => Some(Step::out(&record["msg"])),
+                Some("meta") => None,
                 other => panic!("unknown direction {other:?}"),
             }
         })

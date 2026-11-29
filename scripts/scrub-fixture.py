@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn a raw Claude Code stream-json recording into a fixture that is safe to commit.
+"""Turn a raw Claude Code or Codex recording into a fixture that is safe to commit.
 
 A raw recording names the machine it was made on: home paths, session ids, the
 account's connected services, installed skills and plugins, and usage figures.
@@ -9,7 +9,8 @@ Usage:
     scripts/scrub-fixture.py RAW.jsonl OUT.jsonl --workdir /abs/path/used/as/cwd
 
 Input lines are either bare CLI output objects, or records written by
-scripts/record-claude.py: {"dir": "in" | "out", "msg": {...}}. Output lines are
+scripts/record-claude.py or the `record_codex` example of calin-agents:
+{"dir": "in" | "out", "msg": {...}}. Codex messages are JSON-RPC. Output lines are
 always {"dir": ..., "msg": ...}; a bare input line is treated as "out".
 
 The script fails, and writes nothing, if the scrubbed text still contains the
@@ -73,6 +74,21 @@ DROP_KEYS = {
     "agents",
     "analytics_disabled",
     "product_feedback_disabled",
+    # Codex: the machine's remote-control identity and the account's free resets.
+    "installationId",
+    "serverName",
+    "rateLimitResetCredits",
+}
+
+# Codex notifications about the machine or account, not the conversation.
+CODEX_DROP_METHODS = {"remoteControl/status/changed"}
+
+# Codex notifications that stream an item's text in chunks.
+CODEX_DELTA_METHODS = {
+    "item/agentMessage/delta",
+    "item/reasoning/summaryTextDelta",
+    "item/reasoning/textDelta",
+    "item/commandExecution/outputDelta",
 }
 
 # The CLI's per-user temporary directory, named after the numeric user id.
@@ -131,6 +147,13 @@ class Scrubber:
         return v
 
     def message(self, msg: dict) -> dict | None:
+        if msg.get("method") in CODEX_DROP_METHODS:
+            return None
+        result = msg.get("result")
+        if isinstance(result, dict) and "userAgent" in result:
+            # The initialize answer names the OS, the terminal and the home directory.
+            result = dict(result, userAgent="calin/0.0.0", codexHome="/home/user/.codex")
+            return self.value(dict(msg, result=result))
         kind = msg.get("type")
         subtype = msg.get("subtype")
 
@@ -188,6 +211,13 @@ def rejoin_deltas(records: list[tuple[str, dict]], scrubber: Scrubber) -> None:
             continue
         key = (msg.get("api_message_id"), msg.get("parent_tool_use_id"), event.get("index"), field)
         runs.setdefault(key, []).append((delta, field))
+
+    for direction, msg in records:
+        if direction != "out" or msg.get("method") not in CODEX_DELTA_METHODS:
+            continue
+        params = msg.get("params", {})
+        if isinstance(params.get("delta"), str):
+            runs.setdefault((msg["method"], params.get("itemId")), []).append((params, "delta"))
 
     for chunks in runs.values():
         joined = scrubber.text("".join(delta[field] for delta, field in chunks))

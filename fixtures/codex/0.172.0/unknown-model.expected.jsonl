@@ -1,0 +1,3 @@
+{"native_session":{"id":"uuid-0001","model":"calin-no-such-model"}}
+{"event":{"message":"The 'calin-no-such-model' model is not supported when using Codex with a ChatGPT account.","type":"error"}}
+"turn_ended"

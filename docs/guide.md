@@ -79,9 +79,11 @@ terminal. Then start Calin without `CALIN_DRY_RUN`:
 target/release/calin serve
 ```
 
-When `claude` is on your `PATH` (or `CALIN_CLAUDE_BIN` names it), sessions run on Claude Code;
-otherwise they run on the simulated agent. `GET /api/v1/health` lists the runners the server
-found, the default first.
+When `claude` is on your `PATH` (or `CALIN_CLAUDE_BIN` names it), sessions run on Claude Code.
+When `codex` is (or `CALIN_CODEX_BIN` names it), Codex is offered too, and is the default when
+Claude Code is missing. Without either, sessions run on the simulated agent. `GET /api/v1/health`
+lists the runners the server found, the default first. Codex runs signed in the way its own CLI
+is (`codex login`); a ChatGPT plan reports tokens and its 5-hour and weekly windows, but no cost.
 
 In the web app, pick the repos to work in (or none), write a prompt and start. Without a home repo
 you can register a clone by hand from the repo list ("Register a repo"). The next section sets up
@@ -572,6 +574,7 @@ yet; the generated Caddy file has never been checked by Caddy.
 | `CALIN_DRY_RUN=1` | Run every agent on the simulated agent. |
 | `CALIN_MOCK_DELAY_MS` | Delay between the simulated agent's chunks. Default 40. |
 | `CALIN_CLAUDE_BIN` | Path of the Claude Code CLI. Default `claude` on `PATH`. |
+| `CALIN_CODEX_BIN` | Path of the Codex CLI. Default `codex` on `PATH`. |
 | `CALIN_GH_BIN` | Path of the GitHub CLI. Default `gh` on `PATH`. Never run in dry run. |
 | `CALIN_LOG` | Log filter, for example `debug` or `calin_core=trace`. Default `info`. Logs go to stderr. |
 | `CALIN_PUBLIC_URL`, `CALIN_OIDC_ISSUER`, `CALIN_OIDC_CLIENT_ID`, `CALIN_OIDC_CLIENT_SECRET`, `CALIN_ALLOWED_USERS` | Public mode and sign-in (section 9). |

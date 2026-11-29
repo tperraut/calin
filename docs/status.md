@@ -121,7 +121,7 @@ Known gaps carried forward from M3:
 - Nothing has run on a real phone; the graph's frame rates were measured in a headless browser.
 - Timeline marks and arrow hit areas are smaller than 44 px.
 
-## M4: Workflows (done 2026-11-27, except a second agent runner)
+## M4: Workflows (done 2026-11-27; second runner 2026-11-29)
 
 - [x] Spec: `docs/specs/2026-11-27-workflows.md`
 - [x] `calin-workflow`: parsing, validation, templates and the engine, as a pure library
@@ -131,8 +131,7 @@ Known gaps carried forward from M3:
 - [x] The queue: at most `max_parallel` root sessions preparing or running
 - [x] Web: workflow select, the Workflow view with the run overlaid, gates
 - [x] `make e2e` covers a workflow run with a check, a gate and a ship step (40 checks)
-- [ ] ACP runner for one more agent. Waiting on which agent CLI to target; none besides
-      `claude` is installed here.
+- [x] A second agent runner: Codex through `codex app-server` (2026-11-29), not ACP
 - [x] A workflow run with the real Claude Code runner: the agent's first change left the repo's
       own check failing, the run looped, the agent got the failing output and fixed it, the
       check passed and the run ended in review.
@@ -222,6 +221,22 @@ Known gaps carried forward from M6:
       icons (Ctrl+B) with a status footer, a page bar on phones; the composer is a card of pills
       (`make e2e`: 61 + 14 checks)
 
+## Runners, models and budgets (2026-11-29)
+
+- [x] Codex runner over `codex app-server` (codex-cli 0.172.0): threads, turns, resume,
+      interrupt, reasoning summaries, plans, tokens, limit windows, approvals mapped to the
+      permission modes, Calin's tool endpoint as a per-thread MCP server. Five scrubbed
+      recordings in `fixtures/codex/` replay both directions. On the real CLI, through the
+      server: a Codex session called `list_repos` on the tool endpoint (Codex asked through an
+      MCP elicitation, the policy allowed it), was stopped, then continued its thread.
+
+Known gaps:
+
+- Codex's own subagents (items of another thread) are left out of the transcript.
+- A denial's message does not reach a Codex agent; it only sees the call declined.
+- `item/tool/requestUserInput` (Codex asking the user directly) is refused; agents ask through
+  `ask_user` instead.
+
 ## Where the design spec and the code differ
 
 Found while writing the user guide (2026-11-28). The code is the truth; the design spec has not
@@ -241,7 +256,6 @@ been edited for these.
 Everything in the original plan is on `main` except:
 
 - the desktop app (M5), which needs system packages installed with root;
-- a second agent runner through ACP (M4), which needs a choice of agent CLI;
 - checks against the real world: pull requests and issues on GitHub, sign-in with a real
   provider and domain, an install on a real server, the app and notifications on a real phone;
 - the polish items listed under each milestone above.

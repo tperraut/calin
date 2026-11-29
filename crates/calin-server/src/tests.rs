@@ -71,6 +71,7 @@ async fn state_on(
             delay: Duration::ZERO,
         },
         claude,
+        codex: None,
     });
     let manager = SessionManager::start_with(store, registry, config)
         .await

@@ -6,12 +6,19 @@
 //! orchestrator's job (`calin-core`).
 
 mod claude;
+mod codex;
+#[cfg(test)]
+mod golden;
 mod mock;
+mod process;
 mod prose;
 mod registry;
 mod runner;
+#[cfg(all(test, unix))]
+mod testing;
 
 pub use claude::{CLAUDE_RUNNER_ID, ClaudeConfig, ClaudeRunner};
+pub use codex::{CODEX_RUNNER_ID, CodexConfig, CodexRunner};
 pub use mock::{MOCK_RUNNER_ID, MockConfig, MockRunner};
 pub use registry::{RegistryConfig, RunnerRegistry};
 pub use runner::{

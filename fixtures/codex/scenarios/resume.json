@@ -1,0 +1,6 @@
+{
+  "resume_from": "edit-file",
+  "turns": ["Without running anything, what line did notes.txt have before your change? One word."],
+  "model": "gpt-6-luna",
+  "permission_mode": "ask"
+}

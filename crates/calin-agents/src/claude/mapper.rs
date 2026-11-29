@@ -15,6 +15,7 @@ use calin_proto::{
 use serde_json::{Value, json};
 
 use super::tools;
+use crate::process::{Protocol, Reply};
 use crate::prose::Prose;
 use crate::runner::{DirGrant, PermissionAsk, RunnerOutput, SubagentStart};
 
@@ -134,6 +135,42 @@ struct Totals {
     cost_usd: f64,
     tokens_in: u64,
     tokens_out: u64,
+}
+
+impl Protocol for Mapper {
+    fn name(&self) -> &'static str {
+        "claude"
+    }
+
+    fn open(&mut self, prompt: &str) -> Vec<Value> {
+        vec![Self::user_message(prompt)]
+    }
+
+    fn line(&mut self, line: &str) -> Reply {
+        Reply::outputs(Mapper::line(self, line))
+    }
+
+    fn user_message(&mut self, text: &str) -> Vec<Value> {
+        vec![Self::user_message(text)]
+    }
+
+    fn decide(
+        &mut self,
+        request_id: &str,
+        decision: PermissionDecision,
+        message: Option<String>,
+        grants: &[DirGrant],
+    ) -> Option<Value> {
+        self.permission_response_granting(request_id, decision, message, grants)
+    }
+
+    fn interrupt(&mut self) -> Vec<Value> {
+        vec![self.interrupt_request()]
+    }
+
+    fn finish(&mut self) -> Vec<RunnerOutput> {
+        Mapper::finish(self)
+    }
 }
 
 impl Mapper {

@@ -79,6 +79,7 @@ fn registry(dry_run: bool) -> (RunnerRegistry, Starts) {
             delay: Duration::ZERO,
         },
         claude: None,
+        codex: None,
     });
     let (starts, started) = mpsc::unbounded_channel();
     registry.register(Arc::new(Puppet { starts }));
@@ -687,6 +688,7 @@ async fn stop_mid_turn_of_a_slow_agent_is_prompt() {
             delay: Duration::from_secs(60),
         },
         claude: None,
+        codex: None,
     });
     let manager = SessionManager::start(store, registry).await.unwrap();
     let id = manager
@@ -718,6 +720,7 @@ async fn interrupt_mid_turn_of_a_slow_agent_is_prompt_and_leaves_the_session_in_
             delay: Duration::from_secs(60),
         },
         claude: None,
+        codex: None,
     });
     let manager = SessionManager::start(store, registry).await.unwrap();
     let id = manager
@@ -931,6 +934,7 @@ async fn a_runner_gone_after_a_restart_fails_the_next_turn() {
             delay: Duration::ZERO,
         },
         claude: None,
+        codex: None,
     });
     let manager = SessionManager::start_with(store, registry, config())
         .await
