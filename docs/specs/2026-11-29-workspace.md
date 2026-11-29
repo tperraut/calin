@@ -25,7 +25,8 @@ camera roll.
 4. The agent receives the message text followed by a list of the files' absolute paths, each with
    its type and size, and the instruction to open them with its file-reading tool. Claude Code's
    `Read` shows an image or a PDF to the model, so paths are the way for every runner and the
-   runner interface does not change.
+   runner interface does not change. Tried with the real CLIs: Claude Code reads an image by its
+path with `Read`; Codex describes it too, with no tool item in the transcript.
 
 ### Storage
 

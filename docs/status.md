@@ -324,6 +324,10 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       four read into memory at once, stale ones swept at start too; worktree sizes measured in
       the background with a 5 s walk limit and cached ten minutes ("size unknown" meanwhile); a
       recreated worktree runs the repo's setup command again (`make e2e` covers the cap and sizes)
+- [x] Attachments tried for real (2026-11-29): Claude Code (Haiku) opened an attached PNG by its
+      path with `Read`, in Ask mode with no permission prompt, and described it correctly; Codex
+      (gpt-6-luna) described it correctly too, but how it opened the file does not show in the
+      transcript (no tool item for it)
 
 ## GitHub work (2026-11-29, spec `docs/specs/2026-11-29-github-work.md`)
 
