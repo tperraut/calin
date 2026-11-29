@@ -347,6 +347,7 @@ edges:
 
     #[test]
     fn ids_are_file_names_and_never_quick() {
+        assert!(is_workflow_id(&"x".repeat(64)), "64 characters is the most");
         for good in ["review", "a1", "fix-and-test", "x_y"] {
             assert!(is_workflow_id(good), "{good}");
         }

@@ -554,7 +554,8 @@ mod tests {
             message.contains("2 uploads wait") && message.contains("send them"),
             "{message}"
         );
-        store.stage("c.txt", b"cc", now).unwrap();
+        store.stage("c.txt", b"c", now).unwrap();
+        // Nine bytes of ten: room for one more byte, but not for a fourth file.
         assert!(matches!(
             store.stage("d.txt", b"d", now),
             Err(Error::Conflict(_))
