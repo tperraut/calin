@@ -19,8 +19,8 @@ mod queue;
 mod samples;
 mod unreported;
 mod watch;
-mod workflow_edit;
 mod work;
+mod workflow_edit;
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;

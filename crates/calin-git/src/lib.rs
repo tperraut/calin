@@ -101,16 +101,15 @@ pub use changes::{changes, committed_changes, committed_file_diff, file_diff};
 pub use clone::clone_repo;
 pub use delivery::{
     CommitOutcome, commit_all, commit_file, commits_ahead, current_branch, default_branch,
-    fetch_branch,
-    has_remote, has_unpushed_commits, is_dirty, push_branch,
+    fetch_branch, has_remote, has_unpushed_commits, is_dirty, push_branch,
 };
 pub use error::{Error, Result};
 pub use files::{list_dir, read_file, write_file};
-pub use inventory::{WorktreeStatus, worktree_status};
 pub use github::{
     FailedJob, GitHub, IssueQuery, MISSING_SCOPE, ProjectRead, ProjectRef, PullRequestInfo,
     PullRequestItem, PullRequestStates, SCOPE_COMMAND, on_github,
 };
+pub use inventory::{WorktreeStatus, worktree_status};
 pub use path::resolve_path;
 pub use repo::{CloneInfo, head_commit, inspect_clone};
 pub use setup::{CHECK_OUTPUT_CAP, CheckEnd, CheckRun, SetupEnd, SetupRun, run_check, run_setup};
