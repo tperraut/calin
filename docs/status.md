@@ -364,6 +364,11 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
 - [x] Linking by hand in the web app (session page and issue or pull request page), linked
       issues on session rows and the repo strip, CI runs read for repos that only have linked
       sessions, and open pull requests read with `--state=open` unless every state is shown
+- [x] Quality pass on the GitHub screens: an item page with a header, one primary action, the
+      others in a menu on a phone, and panels for description, checks, reviews, files, impact
+      reports and comments; list rows that are one target; smaller web functions (complexity
+      under 10). Every `gh` write command has a golden test of its arguments, checked against
+      `gh --help` of gh 2.97.0; what GitHub answers to them is still unverified
 
 ## Where the design spec and the code differ
 

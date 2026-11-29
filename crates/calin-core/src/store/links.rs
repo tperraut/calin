@@ -239,13 +239,14 @@ fn started_from(db: &Connection, session_id: Option<&str>) -> Result<Vec<WorkLin
 }
 
 fn link_from_row(row: &Row<'_>) -> rusqlite::Result<(i64, WorkLink)> {
+    let (repo_id, kind, number) = item_from_row(row)?;
     Ok((
         row.get(9)?,
         WorkLink {
             session_id: row.get(0)?,
-            repo_id: row.get(1)?,
-            kind: from_wire_name(row, 2)?,
-            number: row.get(3)?,
+            repo_id,
+            kind,
+            number,
             url: row.get(4)?,
             title: row.get(5)?,
             origin: from_wire_name(row, 6)?,
@@ -253,4 +254,9 @@ fn link_from_row(row: &Row<'_>) -> rusqlite::Result<(i64, WorkLink)> {
             linked_at: row.get(8)?,
         },
     ))
+}
+
+/// The repo, kind and number a link row names (columns 1 to 3).
+fn item_from_row(row: &Row<'_>) -> rusqlite::Result<(String, WorkKind, u32)> {
+    Ok((row.get(1)?, from_wire_name(row, 2)?, row.get(3)?))
 }

@@ -293,16 +293,17 @@ function PullRequestBody(props: { detail: PullRequestDetail; now: number; onDone
   );
 }
 
-/** `/work/:repo/:kind/:number`: one issue or pull request in full, with its sessions. */
-export default function WorkItemPage() {
-  const app = useContext(AppContext);
-  const params = useParams<{ repo: string; kind: string; number: string }>();
+/**
+ * The item the address names, read again when the address or `attempt` changes; an answer to
+ * an address the page has left is dropped.
+ */
+function createItemLoad(
+  app: AppState,
+  params: { repo: string; kind: string; number: string },
+  attempt: () => number,
+) {
   const [load, setLoad] = createSignal<Load>({ status: "loading" });
-  const [attempt, setAttempt] = createSignal(0);
   let asked = 0;
-
-  onSettled(() => app.loadRepos());
-
   createEffect(
     () => [params.repo, params.kind, params.number, attempt()] as const,
     ([repoId, kind, text]) => {
@@ -321,6 +322,17 @@ export default function WorkItemPage() {
       );
     },
   );
+  return load;
+}
+
+/** `/work/:repo/:kind/:number`: one issue or pull request in full, with its sessions. */
+export default function WorkItemPage() {
+  const app = useContext(AppContext);
+  const params = useParams<{ repo: string; kind: string; number: string }>();
+  const [attempt, setAttempt] = createSignal(0);
+  const load = createItemLoad(app, params, attempt);
+
+  onSettled(() => app.loadRepos());
 
   const item = createMemo(() => {
     const now = load();

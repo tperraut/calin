@@ -414,8 +414,12 @@ mod tests {
         assert!(board.pulls("web", open, minute).is_some());
         assert!(board.pulls("web", all, minute).is_some());
         assert!(board.due("api", Listed::Runs, minute));
+        assert!(board.runs("api", minute).is_none());
         board.store_runs("api", Vec::new());
         assert!(!board.due("api", Listed::Runs, minute));
+        assert!(board.runs("api", minute).is_some());
+        assert!(board.runs("api", Duration::ZERO).is_none());
+        assert!(board.runs("web", minute).is_none());
     }
 
     #[test]

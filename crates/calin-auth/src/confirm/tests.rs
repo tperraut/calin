@@ -377,3 +377,18 @@ fn nothing_secret_shows_in_debug() {
     };
     assert_eq!(format!("{issued:?}"), "IssuedToken(REDACTED)");
 }
+
+#[test]
+fn after_wrong_codes_end_the_open_ones_the_count_starts_again_from_nothing() {
+    let paired = PairedBrowsers::in_memory(clock());
+    let first = paired.pair(None).unwrap();
+    for _ in 0..MAX_CODE_FAILURES {
+        paired.pair(Some("WRONGWRO")).unwrap_err();
+    }
+    // A fresh count: as many wrong tries as before less one leave a new code open.
+    let code = paired.new_code(Some(&first)).unwrap();
+    for _ in 0..MAX_CODE_FAILURES - 1 {
+        paired.pair(Some("WRONGWRO")).unwrap_err();
+    }
+    paired.pair(Some(&code.code)).unwrap();
+}

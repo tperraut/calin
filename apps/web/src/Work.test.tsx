@@ -406,3 +406,22 @@ describe("impact reports", () => {
     expect(main().textContent).toContain("Posted on the pull request");
   });
 });
+
+describe("the Work page's address", () => {
+  it("starts another tab on its default state and reads an empty repo as all", async () => {
+    const { nextSearch } = await import("./pages/WorkPage");
+    const now = { tab: "issues", repo: "api", state: "closed" };
+    expect(nextSearch(now, { tab: "ci" })).toEqual({ tab: "ci", repo: "api", state: undefined });
+    expect(nextSearch(now, { repo: "" })).toEqual({
+      tab: "issues",
+      repo: undefined,
+      state: "closed",
+    });
+    expect(nextSearch(now, { state: "open" })).toEqual({ ...now, state: "open" });
+    expect(nextSearch({}, { repo: "web" })).toEqual({
+      tab: undefined,
+      repo: "web",
+      state: undefined,
+    });
+  });
+});

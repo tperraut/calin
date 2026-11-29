@@ -80,6 +80,22 @@ fn the_board_is_read_with_its_status_options_and_items() {
         (read.items[1].kind, read.items[1].status_id.clone()),
         (None, None)
     );
+    // Each argument checked against `gh project <command> --help` of gh 2.97.0:
+    // `[<number>]` positional, `--owner`, `--format=json`, `-L/--limit`.
+    assert_eq!(
+        fake.args("project-view"),
+        ["project", "view", "3", "--owner=acme", "--format=json"]
+    );
+    assert_eq!(
+        fake.args("project-field-list"),
+        [
+            "project",
+            "field-list",
+            "3",
+            "--owner=acme",
+            "--format=json"
+        ]
+    );
     assert_eq!(
         fake.args("project-item-list"),
         [
@@ -90,6 +106,10 @@ fn the_board_is_read_with_its_status_options_and_items() {
             "--limit=200",
             "--format=json"
         ]
+    );
+    assert_eq!(
+        fake.log(),
+        ["project-view", "project-field-list", "project-item-list"]
     );
 }
 
@@ -143,4 +163,43 @@ fn a_token_without_the_project_scope_says_which_command_adds_it() {
     };
     assert!(reason.contains(MISSING_SCOPE), "{reason}");
     assert!(reason.contains(SCOPE_COMMAND), "{reason}");
+}
+
+#[test]
+fn project_one_is_a_project_and_the_status_field_is_the_one_named_so_with_options() {
+    assert_eq!(
+        ProjectRef::parse("acme/1").map(|project| project.number),
+        Some(1)
+    );
+    let fake = Fake::new();
+    fake.set(
+        "out-project-view",
+        json!({"id": "PVT_1", "number": 3, "title": "Roadmap", "url": "https://github.com/orgs/acme/projects/3"})
+            .to_string(),
+    );
+    // Another single-select field comes first; a "Status" without options is not it.
+    fake.set(
+        "out-project-field-list",
+        json!({"fields": [
+            {"id": "PVTSSF_p", "name": "Priority", "type": "ProjectV2SingleSelectField",
+             "options": [{"id": "p1", "name": "High"}]},
+            {"id": "PVTF_s", "name": "Status", "type": "ProjectV2Field"},
+            {"id": "PVTSSF_s", "name": "Status", "type": "ProjectV2SingleSelectField",
+             "options": [{"id": "o1", "name": "Todo"}]}
+        ], "totalCount": 3})
+        .to_string(),
+    );
+    fake.set(
+        "out-project-item-list",
+        json!({"items": [], "totalCount": 0}).to_string(),
+    );
+    let read = fake.github().project(&project()).unwrap();
+    assert_eq!(read.status_field.as_deref(), Some("PVTSSF_s"));
+    assert_eq!(read.statuses.len(), 1);
+
+    // A failure names the command it was.
+    fake.set("code-project-view", "1");
+    fake.set("err-project-view", "HTTP 502");
+    let err = fake.github().project(&project()).unwrap_err();
+    assert!(err.to_string().contains("project view"), "{err}");
 }

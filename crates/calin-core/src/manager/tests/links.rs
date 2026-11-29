@@ -67,6 +67,16 @@ async fn a_session_links_its_issue_what_it_opened_and_what_the_user_linked_and_a
     );
     let opened = &links[3];
     assert_eq!(opened.repo_id, api.id);
+    // What the watcher compares GitHub's answer with: the session and its pull request.
+    let recorded = manager
+        .store()
+        .recorded_pull_requests(&api.id)
+        .await
+        .unwrap();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].session_id, id);
+    assert_eq!(recorded[0].pull_request.number, 1);
+    assert_eq!(recorded[0].branch, opened.branch);
     assert!(
         opened
             .branch

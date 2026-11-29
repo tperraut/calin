@@ -52,25 +52,33 @@ const kinds: readonly { id: WorkKind; label: string }[] = [
 ];
 
 /** The form that links the session to an issue or a pull request of a repo of the catalog. */
-function LinkForm(props: { sessionId: string; defaultRepo: string | undefined }) {
+/** The repos a link can name, and the one chosen: the default until the reader picks another. */
+function createRepoChoice(defaultRepo: string | undefined) {
   const app = useContext(AppContext);
-  const [repo, setRepo] = createSignal(props.defaultRepo ?? "");
-  const [kind, setKind] = createSignal<WorkKind>("issue");
-  const [number, setNumber] = createSignal("");
-  const ids = { repo: createUniqueId(), number: createUniqueId(), hint: createUniqueId() };
+  const [repo, setRepo] = createSignal(defaultRepo ?? "");
   // The catalog is read once a screen asks for it; the session page does not otherwise.
   onSettled(() => app.loadRepos());
   const repos = () => {
     const registry = app.repos();
     return registry.status === "ready" ? registry.repos.filter((one) => one.available) : [];
   };
-  const chosenRepo = () => repo() || repos()[0]?.id || "";
+  const chosen = () => repo() || repos()[0]?.id || "";
+  return { repos, chosen, choose: setRepo };
+}
+
+/** The form that links the session to an issue or a pull request of a repo of the catalog. */
+function LinkForm(props: { sessionId: string; defaultRepo: string | undefined }) {
+  const app = useContext(AppContext);
+  const repo = createRepoChoice(props.defaultRepo);
+  const [kind, setKind] = createSignal<WorkKind>("issue");
+  const [number, setNumber] = createSignal("");
+  const ids = { repo: createUniqueId(), number: createUniqueId() };
   const link = createRequest(async () => {
     // "#12" or "12".
     const wanted = itemNumber(number().trim().replace(/^#/, ""));
     if (wanted === undefined) throw new Error("Type the number of the issue or pull request.");
     await app.work.linkWork(props.sessionId, {
-      repo_id: chosenRepo(),
+      repo_id: repo.chosen(),
       kind: kind(),
       number: wanted,
     });
@@ -89,10 +97,10 @@ function LinkForm(props: { sessionId: string; defaultRepo: string | undefined })
         <select
           id={ids.repo}
           class="field h-11 px-2 lg:h-9"
-          value={chosenRepo()}
-          onChange={(event) => setRepo(event.currentTarget.value)}
+          value={repo.chosen()}
+          onChange={(event) => repo.choose(event.currentTarget.value)}
         >
-          <For each={repos()}>{(one) => <option value={one.id}>{one.name}</option>}</For>
+          <For each={repo.repos()}>{(one) => <option value={one.id}>{one.name}</option>}</For>
         </select>
       </div>
       <fieldset class="flex flex-col gap-1">
@@ -131,7 +139,7 @@ function LinkForm(props: { sessionId: string; defaultRepo: string | undefined })
           <button
             type="submit"
             class="btn px-3"
-            disabled={link.busy() || chosenRepo() === "" || number().trim() === ""}
+            disabled={link.busy() || repo.chosen() === "" || number().trim() === ""}
           >
             {link.busy() ? "Linking…" : "Link"}
           </button>

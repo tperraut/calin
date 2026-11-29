@@ -523,27 +523,38 @@ class Transport {
 
 const browserFetch: FetchLike = (input, init) => fetch(input, init);
 
+/** A confirmed action (GitHub work spec, section 7): a fresh token for `action`, then the request. */
+async function sendConfirmed<T>(
+  http: Transport,
+  confirm: (action: ConfirmAction) => Promise<Confirmation>,
+  action: ConfirmAction,
+  method: Method,
+  url: string,
+  body?: unknown,
+): Promise<T> {
+  const { token } = await confirm(action);
+  const init = requestInit(method, body, { [CONFIRM_HEADER]: token });
+  const response = await http.sendTo(url, method, body, init);
+  // Every confirmed route answers JSON or nothing.
+  const text = await response.text();
+  return (text === "" ? undefined : JSON.parse(text)) as T;
+}
+
+/** Pairs this browser and keeps the key the answer holds: 201 when it paired, 204 when it was. */
+async function pairWith(http: Transport, base: string, code: string | undefined): Promise<void> {
+  const body = code === undefined ? {} : { code };
+  const response = await http.sendTo(base + "/browser/pair", "POST", body);
+  if (response.status === 201) saveBrowserKey(((await response.json()) as BrowserKey).key);
+}
+
 export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_BASE): Api {
   const http = new Transport(fetchFn, base);
   const json = <T>(method: Method, path: string, body?: unknown) =>
     http.json<T>(method, path, body);
   const empty = (method: Method, path: string, body?: unknown) => http.empty(method, path, body);
   const confirm = (action: ConfirmAction) => json<Confirmation>("POST", "/confirmations", action);
-  /** A confirmed action: a fresh token for `action` unless one is given, then the request. */
-  async function confirmed<T>(
-    action: ConfirmAction,
-    method: Method,
-    path: string,
-    body?: unknown,
-    token?: string,
-  ): Promise<T> {
-    const confirmation = token ?? (await confirm(action)).token;
-    const init = requestInit(method, body, { [CONFIRM_HEADER]: confirmation });
-    const response = await http.sendTo(base + path, method, body, init);
-    // Every confirmed route answers JSON or nothing.
-    const text = await response.text();
-    return (text === "" ? undefined : JSON.parse(text)) as T;
-  }
+  const confirmed = <T>(action: ConfirmAction, method: Method, path: string, body?: unknown) =>
+    sendConfirmed<T>(http, confirm, action, method, base + path, body);
 
   return {
     me: () => json<Me>("GET", "/me"),
@@ -723,12 +734,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
       confirmed({ action: "project_add", ...item }, "POST", "/project/items", item),
     confirm,
     getBrowser: () => json<BrowserStatus>("GET", "/browser"),
-    async pairBrowser(code) {
-      const body = code === undefined ? {} : { code };
-      const response = await http.sendTo(base + "/browser/pair", "POST", body);
-      // 201 with the key when it paired; 204 when this browser already was.
-      if (response.status === 201) saveBrowserKey(((await response.json()) as BrowserKey).key);
-    },
+    pairBrowser: (code) => pairWith(http, base, code),
     newPairingCode: () => json<PairingCode>("POST", "/browser/codes"),
     listLinks: (wanted = {}) => json<WorkLink[]>("GET", `/links${queryString(wanted)}`),
     linkWork: (id, item) => json<WorkLink>("POST", `${sessionPath(id)}/links`, item),

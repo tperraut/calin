@@ -16,6 +16,12 @@ fn fake() -> (Fake, std::path::PathBuf) {
     (fake, repo)
 }
 
+// The golden argument lists below were checked against `gh <command> --help` of
+// the installed gh 2.97.0 (2026-11-29): `pr comment`, `issue comment`
+// (`-F/--body-file`, `-` for standard input), `pr ready`, `pr edit
+// --add-reviewer` (a login, or `org/team`), `issue close|reopen`, `run rerun
+// --failed`, `pr merge --merge|--squash|--rebase --match-head-commit SHA`.
+// No real write was made; what GitHub answers to them is not verified.
 #[test]
 fn each_action_is_the_one_gh_command_with_nothing_more() {
     let (fake, repo) = fake();

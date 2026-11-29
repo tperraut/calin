@@ -176,6 +176,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_api_and_the_sign_in_routes_are_told_from_the_rest() {
+        for path in ["/auth", "/auth/", "/auth/login", "/auth/callback?code=x"] {
+            assert!(is_auth_path(path), "{path}");
+        }
+        for path in ["/", "/authx", "/authorize", "/api/auth", "/x/auth"] {
+            assert!(!is_auth_path(path), "{path}");
+        }
+        for path in ["/api", "/api/", "/api/v1/health"] {
+            assert!(is_api_path(path), "{path}");
+        }
+        for path in ["/", "/apix", "/x/api"] {
+            assert!(!is_api_path(path), "{path}");
+        }
+    }
+
+    #[test]
     fn loopback_hosts_are_recognized() {
         for host in [
             "localhost",

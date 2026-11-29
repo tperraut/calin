@@ -444,6 +444,19 @@ impl SessionManager {
         if let Some(repo_id) = repo_id {
             return Ok((vec![self.asked_one(repo_id).await?], Vec::new()));
         }
+        let asked = self.github_repos().await?;
+        if self.inner.registry.dry_run() || asked.is_empty() {
+            return Ok((asked, Vec::new()));
+        }
+        match self.inner.github_problem(true).await {
+            Some(reason) => Ok((Vec::new(), unanswered(&asked, &reason))),
+            None => Ok((asked, Vec::new())),
+        }
+    }
+
+    /// Every available repo with a clone whose `origin` is on GitHub; every
+    /// available one in dry run.
+    async fn github_repos(&self) -> Result<Vec<Asked>> {
         let dry_run = self.inner.registry.dry_run();
         let mut asked = Vec::new();
         for repo in self.inner.repos.list().await {
@@ -458,21 +471,7 @@ impl SessionManager {
                 asked.push(Asked { repo, dir });
             }
         }
-        if dry_run || asked.is_empty() {
-            return Ok((asked, Vec::new()));
-        }
-        if let Some(reason) = self.inner.github_problem(true).await {
-            let problems = asked
-                .iter()
-                .map(|one| RepoProblem {
-                    repo_id: one.repo.id.clone(),
-                    name: one.repo.name.clone(),
-                    problem: format!("GitHub cannot be asked: {reason}"),
-                })
-                .collect();
-            return Ok((Vec::new(), problems));
-        }
-        Ok((asked, Vec::new()))
+        Ok(asked)
     }
 
     /// One repo: `Missing` when unknown, `Conflict` when it has no clone, is
@@ -490,6 +489,18 @@ impl SessionManager {
         };
         Ok(Asked { repo, dir })
     }
+}
+
+/// Each repo, as a problem of the list: GitHub cannot be asked, for `reason`.
+fn unanswered(asked: &[Asked], reason: &str) -> Vec<RepoProblem> {
+    asked
+        .iter()
+        .map(|one| RepoProblem {
+            repo_id: one.repo.id.clone(),
+            name: one.repo.name.clone(),
+            problem: format!("GitHub cannot be asked: {reason}"),
+        })
+        .collect()
 }
 
 fn problem(repo: &Repo, err: Error) -> RepoProblem {

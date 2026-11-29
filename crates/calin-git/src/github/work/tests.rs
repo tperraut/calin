@@ -211,6 +211,24 @@ fn states_read_alike_in_either_case() {
     assert_eq!(run_state("queued", None), RunState::Queued);
     assert_eq!(run_state("PENDING", None), RunState::Queued);
     assert_eq!(run_state("in_progress", None), RunState::InProgress);
+    // Every word GitHub uses, each to its state.
+    for (word, state) in [
+        ("SUCCESS", RunState::Success),
+        ("FAILURE", RunState::Failure),
+        ("ERROR", RunState::Failure),
+        ("TIMED_OUT", RunState::Failure),
+        ("STARTUP_FAILURE", RunState::Failure),
+        ("ACTION_REQUIRED", RunState::Failure),
+        ("CANCELLED", RunState::Cancelled),
+        ("SKIPPED", RunState::Skipped),
+        ("NEUTRAL", RunState::Neutral),
+        ("STALE", RunState::Neutral),
+    ] {
+        assert_eq!(run_state("COMPLETED", Some(word)), state, "{word}");
+    }
+    for word in ["QUEUED", "PENDING", "WAITING", "REQUESTED", "EXPECTED"] {
+        assert_eq!(run_state(word, None), RunState::Queued, "{word}");
+    }
     // Something GitHub adds later is not over.
     assert_eq!(
         run_state("completed", Some("new_thing")),

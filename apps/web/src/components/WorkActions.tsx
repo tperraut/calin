@@ -181,6 +181,35 @@ function MergeButton(props: {
   );
 }
 
+/**
+ * The merge dialog's confirmation: asked for the method chosen, kept only while that method is
+ * still the one chosen. `undefined` until the server answers.
+ */
+function createMergeConfirmation(detail: () => PullRequestDetail) {
+  const app = useContext(AppContext);
+  const [token, setToken] = createSignal<string>();
+  const [refused, setRefused] = createSignal<string>();
+  let asked: MergeMethod | undefined;
+  const ask = (method: MergeMethod): void => {
+    asked = method;
+    setToken(undefined);
+    setRefused(undefined);
+    const pull = detail().pull_request;
+    const head_sha = detail().head_sha ?? undefined;
+    if (head_sha === undefined) {
+      setRefused("This server does not say which commit would be merged.");
+      return;
+    }
+    const action = { action: "merge" as const, repo_id: pull.repo_id, number: pull.number };
+    app.work.confirm({ ...action, method, head_sha }).then(
+      // A later choice asked again; only its answer counts.
+      (confirmation) => asked === method && setToken(confirmation.token),
+      (error: unknown) => setRefused(errorMessage(error)),
+    );
+  };
+  return { token, refused, ask };
+}
+
 function MergeDialog(props: {
   detail: PullRequestDetail;
   repo: string;
@@ -189,27 +218,9 @@ function MergeDialog(props: {
 }) {
   const app = useContext(AppContext);
   const [method, setMethod] = createSignal<MergeMethod>("squash");
-  const [token, setToken] = createSignal<string>();
-  const [refused, setRefused] = createSignal<string>();
+  const { token, refused, ask } = createMergeConfirmation(() => props.detail);
   const pull = () => props.detail.pull_request;
   const head = () => props.detail.head_sha ?? undefined;
-  const ask = (chosen: MergeMethod) => {
-    setToken(undefined);
-    setRefused(undefined);
-    const head_sha = head();
-    if (head_sha === undefined) {
-      setRefused("This server does not say which commit would be merged.");
-      return;
-    }
-    const action = { action: "merge" as const, repo_id: pull().repo_id, number: pull().number };
-    app.work.confirm({ ...action, method: chosen, head_sha }).then(
-      (confirmation) => {
-        // A later choice asked again; only its answer counts.
-        if (method() === chosen) setToken(confirmation.token);
-      },
-      (error: unknown) => setRefused(errorMessage(error)),
-    );
-  };
   onSettled(() => ask(method()));
   const choose = (chosen: MergeMethod) => {
     setMethod(chosen);

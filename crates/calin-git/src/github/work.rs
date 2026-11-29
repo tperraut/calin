@@ -135,18 +135,30 @@ pub(crate) fn run_state(status: &str, conclusion: Option<&str>) -> RunState {
         "COMPLETED" => conclusion.unwrap_or_default().to_ascii_uppercase(),
         other => other.to_owned(),
     };
-    match outcome.as_str() {
-        "SUCCESS" => RunState::Success,
-        "FAILURE" | "ERROR" | "TIMED_OUT" | "STARTUP_FAILURE" | "ACTION_REQUIRED" => {
-            RunState::Failure
-        }
-        "CANCELLED" => RunState::Cancelled,
-        "SKIPPED" => RunState::Skipped,
-        "NEUTRAL" | "STALE" => RunState::Neutral,
-        "QUEUED" | "PENDING" | "WAITING" | "REQUESTED" | "EXPECTED" => RunState::Queued,
-        _ => RunState::InProgress,
-    }
+    OUTCOMES
+        .iter()
+        .find(|(word, _)| *word == outcome)
+        .map_or(RunState::InProgress, |(_, state)| *state)
 }
+
+/// GitHub's words for how a run or a check ended or waits, as states.
+const OUTCOMES: [(&str, RunState); 15] = [
+    ("SUCCESS", RunState::Success),
+    ("FAILURE", RunState::Failure),
+    ("ERROR", RunState::Failure),
+    ("TIMED_OUT", RunState::Failure),
+    ("STARTUP_FAILURE", RunState::Failure),
+    ("ACTION_REQUIRED", RunState::Failure),
+    ("CANCELLED", RunState::Cancelled),
+    ("SKIPPED", RunState::Skipped),
+    ("NEUTRAL", RunState::Neutral),
+    ("STALE", RunState::Neutral),
+    ("QUEUED", RunState::Queued),
+    ("PENDING", RunState::Queued),
+    ("WAITING", RunState::Queued),
+    ("REQUESTED", RunState::Queued),
+    ("EXPECTED", RunState::Queued),
+];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

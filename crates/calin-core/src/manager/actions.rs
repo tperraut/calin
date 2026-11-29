@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use calin_git::FailedJob;
 use calin_proto::{
-    AttachRepoRequest, CreateSessionRequest, IssueState, MergeMethod, MergeRequest,
+    AttachRepoRequest, CiRun, CreateSessionRequest, IssueState, MergeMethod, MergeRequest,
     PullRequestDetail, PullRequestPreset, PullRequestSessionRequest, PullRequestState, RepoMode,
     RunState, SentCi, SessionDetail, SessionStatus, WorkComment, WorkKind,
 };
@@ -202,24 +202,12 @@ impl SessionManager {
     ) -> Result<SentCi> {
         let detail = self.pull_request_detail(repo_id, number).await?;
         let runs = self.work_runs(Some(repo_id), true).await?.items;
-        let failed = runs
-            .into_iter()
-            .filter(|run| run.pull_request == Some(number) && run.state == RunState::Failure)
-            .max_by_key(|run| run.updated_at)
-            .ok_or_else(|| {
-                Error::Conflict(format!("no CI run of pull request #{number} failed"))
-            })?;
+        let failed = newest_failure(runs, number)?;
         let (jobs, log) = self.failure_of(repo_id, failed.id).await?;
         let text = failing_ci_text(&detail, &failed.workflow, &failed.url, &jobs, &log);
         let target = match session_id {
             Some(id) => Some(self.linked_session(&detail, &id)?),
-            None => detail
-                .pull_request
-                .sessions
-                .iter()
-                .rev()
-                .find(|one| one.status != SessionStatus::Done)
-                .map(|one| one.session_id.clone()),
+            None => newest_open_session(&detail),
         };
         if let Some(id) = target {
             self.send_message(&id, &text).await?;
@@ -392,6 +380,25 @@ fn shared_branch(branch: &str, base: Option<&str>, default: Option<&str>) -> Opt
     None
 }
 
+/// The newest failed run of pull request `number`; `Conflict` when none failed.
+fn newest_failure(runs: Vec<CiRun>, number: u32) -> Result<CiRun> {
+    runs.into_iter()
+        .filter(|run| run.pull_request == Some(number) && run.state == RunState::Failure)
+        .max_by_key(|run| run.updated_at)
+        .ok_or_else(|| Error::Conflict(format!("no CI run of pull request #{number} failed")))
+}
+
+/// The newest session linked to the pull request that is not done.
+fn newest_open_session(detail: &PullRequestDetail) -> Option<String> {
+    detail
+        .pull_request
+        .sessions
+        .iter()
+        .rev()
+        .find(|one| one.status != SessionStatus::Done)
+        .map(|one| one.session_id.clone())
+}
+
 /// A full commit id: 40 lowercase hex digits (SHA-1) or 64 (SHA-256). It
 /// goes to `gh` as an argument, so nothing else is let through.
 fn is_commit_sha(text: &str) -> bool {
@@ -401,24 +408,28 @@ fn is_commit_sha(text: &str) -> bool {
 /// A GitHub login (letters, digits and inner hyphens, at most 39) or an
 /// `org/team` slug.
 fn is_reviewer(text: &str) -> bool {
-    let login = |part: &str| {
-        !part.is_empty()
-            && part.len() <= 39
-            && !part.starts_with('-')
-            && !part.ends_with('-')
-            && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-    };
     match text.split_once('/') {
-        None => login(text),
-        Some((org, team)) => {
-            login(org)
-                && !team.is_empty()
-                && team.len() <= 100
-                && team
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-        }
+        None => is_login(text),
+        Some((org, team)) => is_login(org) && is_team(team),
     }
+}
+
+/// A GitHub login: letters, digits and inner hyphens, at most 39.
+fn is_login(part: &str) -> bool {
+    !part.is_empty()
+        && part.len() <= 39
+        && !part.starts_with('-')
+        && !part.ends_with('-')
+        && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// A team's slug: letters, digits, `-`, `_` and `.`, at most 100.
+fn is_team(team: &str) -> bool {
+    !team.is_empty()
+        && team.len() <= 100
+        && team
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
 fn preset_prompt(detail: &PullRequestDetail, preset: PullRequestPreset) -> String {

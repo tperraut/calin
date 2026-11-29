@@ -18,24 +18,25 @@ import { WorkPanel } from "./WorkPanel";
 /** How often a report still being written is read again. */
 const POLL_MS = 3000;
 
-function ReportPanel(props: { session: LinkedSession; detail: PullRequestDetail }) {
+/** Whether the agent may still write the report: then it is read again. */
+const stillWriting = (report: ImpactReport): boolean =>
+  report.markdown === null || report.status === "running" || report.status === "queued";
+
+/** The report a session writes, read every `POLL_MS` until it is written and the session rests. */
+function createReport(sessionId: () => string) {
   const app = useContext(AppContext);
   const [report, setReport] = createSignal<ImpactReport>();
   const [failure, setFailure] = createSignal<string>();
-  const [posted, setPosted] = createSignal(false);
-
   onSettled(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = (): void => {
-      app.work.getImpactReport(props.session.session_id).then(
+      app.work.getImpactReport(sessionId()).then(
         (found) => {
           if (stopped) return;
           setReport(found);
           setFailure(undefined);
-          // Read again while the agent may still write.
-          if (found.markdown === null || found.status === "running" || found.status === "queued")
-            timer = setTimeout(read, POLL_MS);
+          if (stillWriting(found)) timer = setTimeout(read, POLL_MS);
         },
         (reason: unknown) => !stopped && setFailure(errorMessage(reason)),
       );
@@ -46,6 +47,13 @@ function ReportPanel(props: { session: LinkedSession; detail: PullRequestDetail 
       if (timer !== undefined) clearTimeout(timer);
     };
   });
+  return { report, failure };
+}
+
+function ReportPanel(props: { session: LinkedSession; detail: PullRequestDetail }) {
+  const app = useContext(AppContext);
+  const { report, failure } = createReport(() => props.session.session_id);
+  const [posted, setPosted] = createSignal(false);
 
   const post = createRequest(async () => {
     const markdown = report()?.markdown;

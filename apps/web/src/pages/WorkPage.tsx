@@ -1,7 +1,6 @@
 import { useSearchParams } from "@solidjs/router";
 import {
   createEffect,
-  createMemo,
   createSignal,
   createUniqueId,
   For,
@@ -17,6 +16,7 @@ import { PanelTabs, tabId, tabPanelId } from "../components/PanelTabs";
 import { ProjectColumns, ProjectProblem } from "../components/ProjectBoard";
 import { IssueRow, PullRequestRow, RunRow, Updated } from "../components/WorkRows";
 import type { ProjectView } from "../gen/ProjectView";
+import type { Repo } from "../gen/Repo";
 import type { RepoProblem } from "../gen/RepoProblem";
 import type { WorkIssues } from "../gen/WorkIssues";
 import type { WorkPullRequests } from "../gen/WorkPullRequests";
@@ -101,29 +101,69 @@ function Problems(props: { problems: readonly RepoProblem[] }) {
  * catalog, or of one, each with the sessions linked to it (GitHub work spec,
  * section 2). The tab, the repo and the state live in the address.
  */
-export default function WorkPage() {
-  const app = useContext(AppContext);
+/** What the address says the page shows: the tab, the repo, the state filter; and `pick` to change it. */
+function createWorkAddress() {
   const [search, setSearch] = useSearchParams<{ tab: string; repo: string; state: string }>();
   const tab = (): WorkTab => workTabFrom(search.tab);
-  const repo = (): string | undefined => search.repo || undefined;
   const choices = () => stateChoices[tab()];
-  const state = (): string | undefined =>
-    choices().find((one) => one.id === search.state)?.id ?? choices()[0]?.id;
-  const [load, setLoad] = createSignal<Load>({ status: "loading" });
-  const [attempt, setAttempt] = createSignal(0);
+  return {
+    tab,
+    choices,
+    repo: (): string | undefined => search.repo || undefined,
+    state: (): string | undefined =>
+      choices().find((one) => one.id === search.state)?.id ?? choices()[0]?.id,
+    pick: (next: WorkPick) => setSearch(nextSearch(search, next)),
+  };
+}
+
+type WorkSearch = { tab?: string; repo?: string; state?: string };
+type WorkPick = { tab?: WorkTab; repo?: string; state?: string };
+
+/** The address after a pick: another tab starts on its default state, an empty repo is all. Pure. */
+export function nextSearch(search: WorkSearch, next: WorkPick): WorkSearch {
+  return {
+    tab: next.tab ?? search.tab,
+    repo: next.repo === undefined ? search.repo : next.repo || undefined,
+    state: next.tab !== undefined ? undefined : (next.state ?? search.state),
+  };
+}
+
+/** The page's title and its repo filter, "All repos" first. */
+function WorkHeader(props: {
+  repos: readonly Repo[];
+  repo: string | undefined;
+  onRepo: (id: string) => void;
+}) {
   const repoSelect = createUniqueId();
+  return (
+    <header class="flex flex-wrap items-center gap-2">
+      <a href="/" aria-label="Back to sessions" class="btn btn-ghost px-0 lg:hidden">
+        <span aria-hidden="true">←</span>
+      </a>
+      <h1 class="flex-1 text-xl font-semibold">Work</h1>
+      <label for={repoSelect} class="sr-only">
+        Repo
+      </label>
+      <select
+        id={repoSelect}
+        class="field h-11 max-w-48 min-w-0 px-2 lg:h-9"
+        value={props.repo ?? ""}
+        onChange={(event) => props.onRepo(event.currentTarget.value)}
+      >
+        <option value="">All repos</option>
+        <For each={props.repos}>{(one) => <option value={one.id}>{one.name}</option>}</For>
+      </select>
+    </header>
+  );
+}
+
+export default function WorkPage() {
+  const app = useContext(AppContext);
+  const { tab, choices, repo, state, pick } = createWorkAddress();
   // Whether the settings name a project: only then is its tab offered.
   const [hasProject, setHasProject] = createSignal(false);
-  let asked = 0;
-  // The tab whose list is on screen: a plain value, read where no signal should be tracked.
-  let shownTab: WorkTab | undefined;
-
-  // Refresh asks GitHub again; otherwise the server answers from what its watcher keeps.
-  let freshNext = false;
-  function refresh(): void {
-    freshNext = true;
-    setAttempt((n) => n + 1);
-  }
+  const work = createWorkLoad(app, () => [tab(), repo(), state()] as const);
+  const tabs = () => (hasProject() || tab() === "project" ? [...workTabs, projectTab] : workTabs);
 
   onSettled(() => {
     app.loadRepos();
@@ -131,13 +171,78 @@ export default function WorkPage() {
       (view) => setHasProject(view.configured),
       () => setHasProject(false),
     );
-    // The server's board moves on by itself (GitHub work spec, section 4): read it again now and then.
-    const timer = setInterval(() => setAttempt((n) => n + 1), RELOAD_MS);
-    return () => clearInterval(timer);
   });
 
+  const repos = () => {
+    const registry = app.repos();
+    return registry.status === "ready" ? registry.repos.filter((one) => one.available) : [];
+  };
+  const repoName = (id: string): string => repos().find((one) => one.id === id)?.name ?? id;
+
+  return (
+    <section class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div class="mx-auto flex w-full max-w-4xl flex-col gap-3 px-3 py-3 lg:px-4 lg:py-8">
+        <WorkHeader repos={repos()} repo={repo()} onRepo={(id) => pick({ repo: id })} />
+
+        <div class="flex flex-wrap items-center gap-2 border-b border-line">
+          <PanelTabs
+            label="Work"
+            idBase="work"
+            tabs={tabs()}
+            active={tab()}
+            onSelect={(next) => pick({ tab: next })}
+          />
+        </div>
+
+        <div
+          role="tabpanel"
+          id={tabPanelId("work", tab())}
+          aria-labelledby={tabId("work", tab())}
+          class="flex flex-col gap-2"
+        >
+          <WorkToolbar
+            choices={choices()}
+            state={state()}
+            onState={(id) => pick({ state: id })}
+            updatedAt={work.updatedAt()}
+            now={app.now()}
+            onRefresh={work.refresh}
+          />
+          <WorkContent
+            load={work.load()}
+            repoName={repoName}
+            now={app.now()}
+            onRetry={work.retry}
+            onMoved={work.refresh}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The list the page shows, read again when `wanted` changes, every `RELOAD_MS` (the server's
+ * board moves on by itself; GitHub work spec, section 4), on Retry, and on Refresh, which asks
+ * GitHub again rather than the server's board.
+ */
+function createWorkLoad(
+  app: AppState,
+  wanted: () => readonly [WorkTab, string | undefined, string | undefined],
+) {
+  const [load, setLoad] = createSignal<Load>({ status: "loading" });
+  const [attempt, setAttempt] = createSignal(0);
+  let asked = 0;
+  // The tab whose list is on screen: a plain value, read where no signal should be tracked.
+  let shownTab: WorkTab | undefined;
+  let freshNext = false;
+  const retry = (): void => void setAttempt((n) => n + 1);
+  onSettled(() => {
+    const timer = setInterval(retry, RELOAD_MS);
+    return () => clearInterval(timer);
+  });
   createEffect(
-    () => [tab(), repo(), state(), attempt()] as const,
+    () => [...wanted(), attempt()] as const,
     ([wantedTab, wantedRepo, wantedState]) => {
       asked += 1;
       const mine = asked;
@@ -156,127 +261,103 @@ export default function WorkPage() {
       );
     },
   );
-
-  const loaded = createMemo(() => {
+  const updatedAt = () => {
     const now = load();
-    return now.status === "ready" ? now.listed : undefined;
-  });
+    return now.status === "ready" && now.listed.tab !== "project"
+      ? now.listed.list.updated_at
+      : undefined;
+  };
+  return {
+    load,
+    updatedAt,
+    retry,
+    refresh: (): void => {
+      freshNext = true;
+      retry();
+    },
+  };
+}
+
+/** The state filter of the tab, when it has one, when the list was read, and Refresh. */
+function WorkToolbar(props: {
+  choices: readonly { id: string; label: string }[];
+  state: string | undefined;
+  onState: (id: string) => void;
+  updatedAt: number | undefined;
+  now: number;
+  onRefresh: () => void;
+}) {
+  return (
+    <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
+      <Show when={props.choices.length > 0}>
+        <div role="group" aria-label="State" class="flex gap-1">
+          <For each={props.choices}>
+            {(choice) => (
+              <button
+                type="button"
+                class="btn px-3 text-sm"
+                aria-pressed={props.state === choice.id ? "true" : "false"}
+                onClick={() => props.onState(choice.id)}
+              >
+                {choice.label}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <span class="flex-1" />
+      <Show when={props.updatedAt}>{(at) => <Updated at={at()} now={props.now} />}</Show>
+      <button type="button" class="btn btn-ghost gap-1.5 px-2" onClick={() => props.onRefresh()}>
+        <Icon name="refresh" />
+        Refresh
+      </button>
+    </div>
+  );
+}
+
+/** What the tab shows: loading, the failure, the project's columns, or the list. */
+function WorkContent(props: {
+  load: Load;
+  repoName: (id: string) => string;
+  now: number;
+  onRetry: () => void;
+  onMoved: () => void;
+}) {
+  const listed = () => (props.load.status === "ready" ? props.load.listed : undefined);
   const projectView = () => {
-    const listed = loaded();
-    return listed?.tab === "project" ? listed.view : undefined;
+    const now = listed();
+    return now?.tab === "project" ? now.view : undefined;
   };
   const listedWork = () => {
-    const listed = loaded();
-    return listed && listed.tab !== "project" ? listed : undefined;
+    const now = listed();
+    return now && now.tab !== "project" ? now : undefined;
   };
-  const updatedAt = () => listedWork()?.list.updated_at;
-  const repos = () => {
-    const registry = app.repos();
-    return registry.status === "ready" ? registry.repos.filter((one) => one.available) : [];
-  };
-  const repoName = (id: string): string => repos().find((one) => one.id === id)?.name ?? id;
-  const pick = (next: { tab?: WorkTab; repo?: string; state?: string }) =>
-    setSearch({
-      tab: next.tab ?? search.tab,
-      repo: next.repo === undefined ? search.repo : next.repo || undefined,
-      state: next.tab !== undefined ? undefined : (next.state ?? search.state),
-    });
-
   return (
-    <section class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <div class="mx-auto flex w-full max-w-4xl flex-col gap-3 px-3 py-3 lg:px-4 lg:py-8">
-        <header class="flex flex-wrap items-center gap-2">
-          <a href="/" aria-label="Back to sessions" class="btn btn-ghost px-0 lg:hidden">
-            <span aria-hidden="true">←</span>
-          </a>
-          <h1 class="flex-1 text-xl font-semibold">Work</h1>
-          <label for={repoSelect} class="sr-only">
-            Repo
-          </label>
-          <select
-            id={repoSelect}
-            class="field h-11 max-w-48 min-w-0 px-2 lg:h-9"
-            value={repo() ?? ""}
-            onChange={(event) => pick({ repo: event.currentTarget.value })}
-          >
-            <option value="">All repos</option>
-            <For each={repos()}>{(one) => <option value={one.id}>{one.name}</option>}</For>
-          </select>
-        </header>
-
-        <div class="flex flex-wrap items-center gap-2 border-b border-line">
-          <PanelTabs
-            label="Work"
-            idBase="work"
-            tabs={hasProject() || tab() === "project" ? [...workTabs, projectTab] : workTabs}
-            active={tab()}
-            onSelect={(next) => pick({ tab: next })}
-          />
-        </div>
-
-        <div
-          role="tabpanel"
-          id={tabPanelId("work", tab())}
-          aria-labelledby={tabId("work", tab())}
-          class="flex flex-col gap-2"
-        >
-          <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
-            <Show when={choices().length > 0}>
-              <div role="group" aria-label="State" class="flex gap-1">
-                <For each={choices()}>
-                  {(choice) => (
-                    <button
-                      type="button"
-                      class="btn px-3 text-sm"
-                      aria-pressed={state() === choice.id ? "true" : "false"}
-                      onClick={() => pick({ state: choice.id })}
-                    >
-                      {choice.label}
-                    </button>
-                  )}
-                </For>
-              </div>
-            </Show>
-            <span class="flex-1" />
-            <Show when={updatedAt()}>{(at) => <Updated at={at()} now={app.now()} />}</Show>
-            <button type="button" class="btn btn-ghost gap-1.5 px-2" onClick={refresh}>
-              <Icon name="refresh" />
-              Refresh
-            </button>
-          </div>
-
-          <Switch>
-            <Match when={loadFailure(load())}>
-              {(message) => (
-                <PageLoadFailure
-                  what="GitHub's work"
-                  message={message()}
-                  onRetry={() => setAttempt((n) => n + 1)}
-                />
-              )}
-            </Match>
-            <Match when={load().status === "loading"}>
-              <p class="text-sm text-muted">Asking GitHub…</p>
-            </Match>
-            <Match when={projectView()}>
-              {(view) => (
-                <Show when={view().board} fallback={<ProjectProblem view={view()} />}>
-                  {(board) => <ProjectColumns board={board()} onMoved={refresh} />}
-                </Show>
-              )}
-            </Match>
-            <Match when={listedWork()}>
-              {(listed) => (
-                <>
-                  <Problems problems={listed().list.problems} />
-                  <WorkList listed={listed()} repoName={repoName} now={app.now()} />
-                </>
-              )}
-            </Match>
-          </Switch>
-        </div>
-      </div>
-    </section>
+    <Switch>
+      <Match when={loadFailure(props.load)}>
+        {(message) => (
+          <PageLoadFailure what="GitHub's work" message={message()} onRetry={props.onRetry} />
+        )}
+      </Match>
+      <Match when={props.load.status === "loading"}>
+        <p class="text-sm text-muted">Asking GitHub…</p>
+      </Match>
+      <Match when={projectView()}>
+        {(view) => (
+          <Show when={view().board} fallback={<ProjectProblem view={view()} />}>
+            {(board) => <ProjectColumns board={board()} onMoved={props.onMoved} />}
+          </Show>
+        )}
+      </Match>
+      <Match when={listedWork()}>
+        {(work) => (
+          <>
+            <Problems problems={work().list.problems} />
+            <WorkList listed={work()} repoName={props.repoName} now={props.now} />
+          </>
+        )}
+      </Match>
+    </Switch>
   );
 }
 

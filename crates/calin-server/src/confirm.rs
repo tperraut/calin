@@ -137,15 +137,33 @@ fn bound_to(action: &ConfirmAction) -> String {
 }
 
 fn refused(refusal: Refusal) -> ApiFailure {
+    let (status, message) = refusal_answer(refusal);
+    match status {
+        StatusCode::INTERNAL_SERVER_ERROR => {
+            tracing::error!(%refusal, "a confirmation could not be made");
+        }
+        _ if matches!(
+            refusal,
+            Refusal::Unknown | Refusal::OtherHolder | Refusal::OtherAction
+        ) =>
+        {
+            tracing::warn!(%refusal, "a confirmed action was refused");
+        }
+        _ => {}
+    }
+    ApiFailure::new(status, message)
+}
+
+/// What a client is told of a refusal: less than the log says.
+fn refusal_answer(refusal: Refusal) -> (StatusCode, &'static str) {
+    let forbidden = |message| (StatusCode::FORBIDDEN, message);
     match refusal {
         Refusal::Random(_) | Refusal::NotSaved => {
-            tracing::error!(%refusal, "a confirmation could not be made");
-            ApiFailure::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
+            (StatusCode::INTERNAL_SERVER_ERROR, "internal error")
         }
         Refusal::Missing => forbidden("this action needs a confirmation from the web app"),
         Refusal::Expired => forbidden("the confirmation expired: click again"),
         Refusal::Unknown | Refusal::OtherHolder | Refusal::OtherAction => {
-            tracing::warn!(%refusal, "a confirmed action was refused");
             forbidden("this confirmation is not valid for this action")
         }
         Refusal::NotPaired => {
@@ -156,7 +174,7 @@ fn refused(refusal: Refusal) -> ApiFailure {
         }
         Refusal::WrongCode => forbidden("the pairing code is wrong or expired"),
         Refusal::TooManyBrowsers => forbidden("too many browsers are paired"),
-        Refusal::Locked => ApiFailure::new(
+        Refusal::Locked => (
             StatusCode::CONFLICT,
             "the file of paired browsers (browsers.json) could not be read: \
              fix it, or delete it with the server stopped, then start the server",
@@ -283,4 +301,39 @@ pub(crate) async fn pairing_code(
             expires_at,
         }),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_client_is_told_one_word_for_every_token_that_does_not_fit() {
+        let not_valid = refusal_answer(Refusal::Unknown);
+        assert_eq!(not_valid.0, StatusCode::FORBIDDEN);
+        // Which check failed is the log's to know.
+        for refusal in [Refusal::OtherHolder, Refusal::OtherAction] {
+            assert_eq!(refusal_answer(refusal), not_valid);
+        }
+        for refusal in [
+            Refusal::Missing,
+            Refusal::Expired,
+            Refusal::NotPaired,
+            Refusal::AlreadyPaired,
+            Refusal::WrongCode,
+            Refusal::TooManyBrowsers,
+        ] {
+            assert_eq!(
+                refusal_answer(refusal).0,
+                StatusCode::FORBIDDEN,
+                "{refusal}"
+            );
+        }
+        assert_eq!(refusal_answer(Refusal::Locked).0, StatusCode::CONFLICT);
+        assert!(refusal_answer(Refusal::Locked).1.contains("browsers.json"));
+        assert_eq!(
+            refusal_answer(Refusal::NotSaved),
+            (StatusCode::INTERNAL_SERVER_ERROR, "internal error")
+        );
+    }
 }
