@@ -748,6 +748,38 @@ try {
   page = work.page;
   current = work;
 
+  // ---- Linking by hand: from a session's page, and from an issue's page; rows show the issues.
+  current = work;
+  page = work.page;
+  await page.goto(`${base}/s/${issueSession}`);
+  await page.getByRole("button", { name: /^Links: \d+$/ }).click();
+  const linksSheet = page.locator('[data-part="session-links"]');
+  await linksSheet.waitFor({ timeout: 5000 });
+  await linksSheet.getByLabel("Repo").selectOption(linkRepo);
+  await linksSheet.getByLabel("Number").fill("#3");
+  await linksSheet.getByRole("button", { name: "Link", exact: true }).click();
+  await linksSheet.getByText("linked by hand").first().waitFor({ timeout: 10000 });
+  await work.shot("session-links");
+  const linkedNow = (await api("GET", `/links?session=${issueSession}&kind=issue&number=3`)).body;
+  check("an issue is linked by hand from the session's page", linkedNow.length === 1 && linkedNow[0].origin === "user");
+  await page.keyboard.press("Escape");
+  const rowText = await page.getByRole("navigation", { name: "Sessions" }).innerText();
+  check("the session's row names the issue linked by hand", /#3/.test(rowText), rowText.slice(0, 200));
+  const stripIssue = await page.locator('[data-part="strip-issue"]').allInnerTexts();
+  check("the repo strip names the linked issues", stripIssue.some((text) => text.includes("#3")), JSON.stringify(stripIssue));
+  await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/issue/3`);
+  const itemSessions = page.locator('[data-part="item-sessions"]');
+  await itemSessions.getByText("linked by hand").waitFor({ timeout: 10000 });
+  await itemSessions.getByRole("button", { name: /^Unlink the session/ }).click();
+  await itemSessions.getByText("No session is linked to it.").waitFor({ timeout: 10000 });
+  check("a link made by hand is undone from the issue's page", (await api("GET", `/links?session=${issueSession}&kind=issue&number=3`)).body.length === 0);
+  await itemSessions.getByRole("button", { name: "Link to a session…" }).click();
+  const linkForm = page.locator('form[aria-label="Link to a session"]');
+  await linkForm.getByRole("button", { name: "Link", exact: true }).click();
+  await itemSessions.getByText("linked by hand").waitFor({ timeout: 10000 });
+  await work.shot("item-sessions");
+  check("an issue is linked to a session from its page", (await api("GET", `/links?repo=${linkRepo}&kind=issue&number=3`)).body.length === 1);
+
   // ---- Confirmed actions: a browser that is not paired cannot comment until it pairs with a code.
   const stranger = await open(DESKTOP, "pairing", { paired: false });
   current = stranger;

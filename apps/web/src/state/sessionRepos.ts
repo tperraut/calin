@@ -1,6 +1,7 @@
 import type { PullRequest } from "../gen/PullRequest";
 import type { RepoChanges } from "../gen/RepoChanges";
 import type { SessionRepo } from "../gen/SessionRepo";
+import type { WorkLink } from "../gen/WorkLink";
 
 /**
  * The repos a session touched, as the list and the session screen show them.
@@ -34,6 +35,8 @@ export type RepoStripEntry = {
   removed: number | undefined;
   files: number | undefined;
   pullRequest: PullRequest | undefined;
+  /** The issues of this repo the session is linked to: the one it started from, then by hand. */
+  issues: readonly WorkLink[];
 };
 
 /**
@@ -45,6 +48,7 @@ export function repoStrip(
   repos: readonly SessionRepo[],
   changes: readonly RepoChanges[] | undefined,
   pullRequests: readonly PullRequest[],
+  links: readonly WorkLink[] = [],
 ): RepoStripEntry[] {
   return primaryFirst(repos).map((repo) => {
     const changed = changes?.find((one) => one.session_repo_id === repo.id);
@@ -54,6 +58,7 @@ export function repoStrip(
       removed: changes === undefined ? undefined : (changed?.removed ?? 0),
       files: changes === undefined ? undefined : (changed?.files.length ?? 0),
       pullRequest: pullRequests.find((one) => one.session_repo_id === repo.id),
+      issues: links.filter((link) => link.kind === "issue" && link.repo_id === repo.repo_id),
     };
   });
 }

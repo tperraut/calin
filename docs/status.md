@@ -361,6 +361,9 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       session in public mode, never a device token or the agents' tool endpoint); a merge is
       bound to its head commit (`--match-head-commit`). Settings → This browser pairs another
       browser with a code. `make e2e` covers a script refused and a second browser pairing.
+- [x] Linking by hand in the web app (session page and issue or pull request page), linked
+      issues on session rows and the repo strip, CI runs read for repos that only have linked
+      sessions, and open pull requests read with `--state=open` unless every state is shown
 
 ## Where the design spec and the code differ
 

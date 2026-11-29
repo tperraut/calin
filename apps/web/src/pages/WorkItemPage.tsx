@@ -17,10 +17,13 @@ import { ImpactReports } from "../components/ImpactReports";
 import { Markdown } from "../components/Markdown";
 import { CommentForm, IssueActions, PullRequestActions } from "../components/WorkActions";
 import { loadFailure, PageLoadFailure } from "../components/PageLoadFailure";
-import { LinkedSessionChips, Updated } from "../components/WorkRows";
+import { Updated } from "../components/WorkRows";
+import { ItemSessionLinks } from "../components/WorkLinking";
 import type { IssueDetail } from "../gen/IssueDetail";
 import type { LinkedSession } from "../gen/LinkedSession";
 import type { PullRequestDetail } from "../gen/PullRequestDetail";
+import type { Session } from "../gen/Session";
+import type { WorkLink } from "../gen/WorkLink";
 import type { WorkComment } from "../gen/WorkComment";
 import { checkLook, pullRequestHref, pullRequestStateLook, reviewLook } from "../lib/delivery";
 import { errorMessage } from "../lib/errors";
@@ -32,7 +35,7 @@ import { type AppState, AppContext } from "../state/app";
 /** One issue or pull request, as the page shows it. */
 type Item =
   | { kind: "pull"; detail: PullRequestDetail }
-  | { kind: "issue"; detail: IssueDetail; sessions: LinkedSession[] };
+  | { kind: "issue"; detail: IssueDetail; links: WorkLink[] };
 
 type Load =
   | { status: "loading" }
@@ -52,8 +55,16 @@ async function fetchItem(
     app.getIssue(repoId, number),
     app.work.listLinks({ repo: repoId, kind: "issue", number }),
   ]);
-  const titles = new Map(app.sessions().map((session) => [session.id, session]));
-  const sessions = links.flatMap((link): LinkedSession[] => {
+  return { kind: "issue", detail, links };
+}
+
+/**
+ * An issue's linked sessions, named from the sessions list. Read where it is shown: on a fresh
+ * load the list may arrive after the issue.
+ */
+function linkedSessions(links: readonly WorkLink[], sessions: readonly Session[]): LinkedSession[] {
+  const titles = new Map(sessions.map((session) => [session.id, session]));
+  return links.flatMap((link): LinkedSession[] => {
     const session = titles.get(link.session_id);
     return session
       ? [
@@ -66,7 +77,6 @@ async function fetchItem(
         ]
       : [];
   });
-  return { kind: "issue", detail, sessions };
 }
 
 function Section(props: { title: string; children: JSX.Element }) {
@@ -304,6 +314,7 @@ function ItemView(props: {
   now: number;
   onDone: () => void;
 }) {
+  const app = useContext(AppContext);
   const head = createMemo(() => {
     const item = props.item;
     if (item.kind === "pull") {
@@ -334,7 +345,7 @@ function ItemView(props: {
       author: issue.author,
       updatedAt: issue.updated_at,
       looks: [issueStateLook(issue.state)],
-      sessions: item.sessions,
+      sessions: linkedSessions(item.links, app.sessions()),
       branch: null,
     };
   });
@@ -364,16 +375,18 @@ function ItemView(props: {
             )}
           </Show>
         </p>
-        <Show
-          when={head().sessions.length > 0}
-          fallback={<p class="text-xs text-muted">No session is linked to it.</p>}
-        >
-          <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
-            <span>Sessions</span>
-            <LinkedSessionChips sessions={head().sessions} />
-          </div>
-        </Show>
       </header>
+      <Section title="Sessions">
+        <ItemSessionLinks
+          item={{
+            repo_id: props.repoId,
+            kind: props.item.kind === "pull" ? "pull_request" : "issue",
+            number: head().number,
+          }}
+          sessions={head().sessions}
+          onChanged={props.onDone}
+        />
+      </Section>
       <Switch>
         <Match when={props.item.kind === "pull" && props.item.detail}>
           {(detail) => (

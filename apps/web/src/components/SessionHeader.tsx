@@ -24,6 +24,7 @@ import { AttachRepo } from "./AttachRepo";
 import { UsageMeter } from "./UsageMeter";
 import { SessionStatusBadge } from "./Badge";
 import { LinkChips, SessionOrigin } from "./SessionChips";
+import { SessionLinks } from "./WorkLinking";
 import { PullRequestSection } from "./PullRequestSection";
 import { RepoStrip } from "./RepoStrip";
 import { currentShipPlan, ShipAction, shipOffered } from "./ShipAction";
@@ -109,7 +110,12 @@ export function SessionHeader(props: {
   const hasPullRequests = (): boolean => props.store.delivery.pullRequests().length > 0;
   // The lines come from the list the Changes panel reads (`store.changes`), not a fetch of their own.
   const strip = createMemo(() =>
-    repoStrip(props.store.repos(), props.store.changes.list(), props.store.delivery.pullRequests()),
+    repoStrip(
+      props.store.repos(),
+      props.store.changes.list(),
+      props.store.delivery.pullRequests(),
+      props.store.links(),
+    ),
   );
   // A form left open must not come back by itself the next time the session is in review.
   createEffect(shippable, (offered) => {
@@ -162,6 +168,15 @@ export function SessionHeader(props: {
           </Show>
           <Show when={props.store.session()}>
             {(session) => <SessionDetails store={props.store} session={session()} />}
+          </Show>
+          <Show when={props.store.session()}>
+            {(session) => (
+              <SessionLinks
+                sessionId={session().id}
+                links={props.store.links()}
+                defaultRepo={props.store.repos().find((repo) => repo.primary)?.repo_id}
+              />
+            )}
           </Show>
           <Show when={props.store.session()}>
             {(session) => <SessionUse store={props.store} session={session()} />}

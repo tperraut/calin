@@ -1,3 +1,4 @@
+import type { LinkOrigin } from "../gen/LinkOrigin";
 import type { PullRequest } from "../gen/PullRequest";
 import type { Session } from "../gen/Session";
 import type { SessionRepo } from "../gen/SessionRepo";
@@ -87,3 +88,15 @@ export function linkWords(link: WorkLink): string {
   const what = link.kind === "issue" ? "Issue" : "Pull request";
   return `${what} #${link.number}: ${link.title}`;
 }
+
+/** How a link came to be, in a few words. */
+export const originWords: Record<LinkOrigin, string> = {
+  started_from: "started from it",
+  opened: "opened it",
+  branch: "on its branch",
+  user: "linked by hand",
+  impact: "impact report",
+};
+
+/** Only what the user or a branch linked can be unlinked (GitHub work spec, section 1). */
+export const canUnlink = (origin: LinkOrigin): boolean => origin === "user" || origin === "branch";

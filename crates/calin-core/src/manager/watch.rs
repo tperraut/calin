@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use calin_git::PullRequestStates;
 use calin_proto::{CiRun, PullRequest, SessionStatus, WorkKind, WorkPullRequest};
 
 use super::delivery::same;
@@ -33,8 +34,10 @@ pub(crate) struct Fetched<T> {
 
 #[derive(Default)]
 struct RepoState {
-    /// Every state: an open-only list is cut from it.
-    pulls: Option<Fetched<Vec<WorkPullRequest>>>,
+    /// The open pull requests only.
+    open: Option<Fetched<Vec<WorkPullRequest>>>,
+    /// Every state: an open-only list can be cut from it too.
+    all: Option<Fetched<Vec<WorkPullRequest>>>,
     runs: Option<Fetched<Vec<CiRun>>>,
     failures: u32,
     retry_at: Option<Instant>,
@@ -42,7 +45,8 @@ struct RepoState {
 
 #[derive(Default)]
 struct Board {
-    viewed: HashMap<String, Instant>,
+    /// Until when each repo is watched, and which pull requests its page showed.
+    viewed: HashMap<String, (Instant, PullRequestStates)>,
     repos: HashMap<String, RepoState>,
     paused_until: Option<Instant>,
 }
@@ -54,7 +58,7 @@ pub(crate) struct WorkBoard(Mutex<Board>);
 /// What a list is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Listed {
-    Pulls,
+    Pulls(PullRequestStates),
     Runs,
 }
 
@@ -64,32 +68,61 @@ impl WorkBoard {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The Work page asked about these repos: watch them for a while.
-    pub(crate) fn viewed(&self, repo_ids: impl IntoIterator<Item = String>) {
-        let until = Instant::now() + VIEWED_FOR;
+    /// The Work page asked about these repos and showed `states` of their
+    /// pull requests: watch them for a while. Every state, once asked,
+    /// stays what is watched until the watch ends.
+    pub(crate) fn viewed(
+        &self,
+        repo_ids: impl IntoIterator<Item = String>,
+        states: PullRequestStates,
+    ) {
+        let now = Instant::now();
+        let until = now + VIEWED_FOR;
         let mut board = self.board();
         for repo_id in repo_ids {
-            board.viewed.insert(repo_id, until);
+            let kept = board
+                .viewed
+                .get(&repo_id)
+                .filter(|(was, _)| *was > now)
+                .map(|(_, states)| *states);
+            let states = match kept {
+                Some(PullRequestStates::All) => PullRequestStates::All,
+                _ => states,
+            };
+            board.viewed.insert(repo_id, (until, states));
         }
     }
 
-    /// The repos the Work page asked about lately.
-    fn viewed_now(&self) -> HashSet<String> {
+    /// The repos the Work page asked about lately, with what it showed.
+    fn viewed_now(&self) -> HashMap<String, PullRequestStates> {
         let now = Instant::now();
         let mut board = self.board();
-        board.viewed.retain(|_, until| *until > now);
-        board.viewed.keys().cloned().collect()
+        board.viewed.retain(|_, (until, _)| *until > now);
+        board
+            .viewed
+            .iter()
+            .map(|(repo_id, (_, states))| (repo_id.clone(), *states))
+            .collect()
     }
 
-    /// The repo's pull requests when they are younger than `fresh`.
+    /// The repo's pull requests of `states` when a list younger than
+    /// `fresh` holds them: for open ones, the open list, else the list of
+    /// every state (the caller cuts it).
     pub(crate) fn pulls(
         &self,
         repo_id: &str,
+        states: PullRequestStates,
         fresh: Duration,
     ) -> Option<Fetched<Vec<WorkPullRequest>>> {
         let board = self.board();
-        let found = board.repos.get(repo_id)?.pulls.clone()?;
-        (found.at.elapsed() < fresh).then_some(found)
+        let state = board.repos.get(repo_id)?;
+        let young = |list: &Option<Fetched<Vec<WorkPullRequest>>>| {
+            list.clone().filter(|found| found.at.elapsed() < fresh)
+        };
+        match states {
+            PullRequestStates::All => young(&state.all),
+            PullRequestStates::Open => young(&state.open).or_else(|| young(&state.all)),
+        }
     }
 
     pub(crate) fn runs(&self, repo_id: &str, fresh: Duration) -> Option<Fetched<Vec<CiRun>>> {
@@ -98,10 +131,19 @@ impl WorkBoard {
         (found.at.elapsed() < fresh).then_some(found)
     }
 
-    pub(crate) fn store_pulls(&self, repo_id: &str, items: Vec<WorkPullRequest>) {
+    pub(crate) fn store_pulls(
+        &self,
+        repo_id: &str,
+        states: PullRequestStates,
+        items: Vec<WorkPullRequest>,
+    ) {
         let mut board = self.board();
         let state = board.repos.entry(repo_id.to_owned()).or_default();
-        state.pulls = Some(fetched(items));
+        let list = match states {
+            PullRequestStates::Open => &mut state.open,
+            PullRequestStates::All => &mut state.all,
+        };
+        *list = Some(fetched(items));
         state.failures = 0;
         state.retry_at = None;
     }
@@ -133,11 +175,17 @@ impl WorkBoard {
         if state.retry_at.is_some_and(|at| at > Instant::now()) {
             return false;
         }
-        let at = match what {
-            Listed::Pulls => state.pulls.as_ref().map(|f| f.at),
-            Listed::Runs => state.runs.as_ref().map(|f| f.at),
+        let young = |list: &Option<Fetched<Vec<WorkPullRequest>>>| {
+            list.as_ref().is_some_and(|f| f.at.elapsed() < interval)
         };
-        at.is_none_or(|at| at.elapsed() >= interval)
+        match what {
+            Listed::Pulls(PullRequestStates::All) => !young(&state.all),
+            Listed::Pulls(PullRequestStates::Open) => !young(&state.open) && !young(&state.all),
+            Listed::Runs => state
+                .runs
+                .as_ref()
+                .is_none_or(|f| f.at.elapsed() >= interval),
+        }
     }
 
     /// True while GitHub's rate limit keeps the watcher from asking.
@@ -189,16 +237,18 @@ impl SessionManager {
                 return;
             }
         };
-        let mut repos: Vec<String> = linked.union(&viewed).cloned().collect();
-        repos.sort();
-        for repo_id in repos {
+        for (repo_id, states) in watched(&linked, &viewed) {
             if self.inner.board.paused() {
                 return;
             }
-            if self.inner.board.due(&repo_id, Listed::Pulls, interval) {
-                self.watch_repo(&repo_id).await;
+            if self
+                .inner
+                .board
+                .due(&repo_id, Listed::Pulls(states), interval)
+            {
+                self.watch_repo(&repo_id, states).await;
             }
-            if viewed.contains(&repo_id) && self.inner.board.due(&repo_id, Listed::Runs, interval) {
+            if self.inner.board.due(&repo_id, Listed::Runs, interval) {
                 // Read errors are recorded on the board by the read itself.
                 let _ = self.work_runs_fresh(&repo_id).await;
             }
@@ -207,8 +257,8 @@ impl SessionManager {
         self.project_auto_move().await;
     }
 
-    async fn watch_repo(&self, repo_id: &str) {
-        match self.work_pull_requests_fresh(repo_id).await {
+    async fn watch_repo(&self, repo_id: &str, states: PullRequestStates) {
+        match self.work_pull_requests_fresh(repo_id, states).await {
             Ok(pulls) => {
                 if let Err(err) = self.observe(repo_id, &pulls).await {
                     tracing::warn!(repo = %repo_id, %err, "could not hand the pull requests to their sessions");
@@ -282,6 +332,27 @@ impl SessionManager {
     }
 }
 
+/// Each repo to watch, in order, with the pull requests to read: every
+/// state for a repo with linked sessions (a merge must be seen), else what
+/// the Work page showed.
+fn watched(
+    linked: &HashSet<String>,
+    viewed: &HashMap<String, PullRequestStates>,
+) -> Vec<(String, PullRequestStates)> {
+    let mut repos: Vec<(String, PullRequestStates)> = linked
+        .iter()
+        .map(|repo_id| (repo_id.clone(), PullRequestStates::All))
+        .chain(
+            viewed
+                .iter()
+                .filter(|(repo_id, _)| !linked.contains(*repo_id))
+                .map(|(repo_id, states)| (repo_id.clone(), *states)),
+        )
+        .collect();
+    repos.sort_by(|a, b| a.0.cmp(&b.0));
+    repos
+}
+
 fn is_over(status: SessionStatus) -> bool {
     matches!(
         status,
@@ -315,17 +386,60 @@ mod tests {
     fn a_failed_repo_waits_and_a_rate_limit_pauses_everything() {
         let board = WorkBoard::default();
         let minute = Duration::from_secs(60);
-        assert!(board.due("api", Listed::Pulls, minute));
-        board.store_pulls("api", Vec::new());
-        assert!(!board.due("api", Listed::Pulls, minute));
-        assert!(board.due("api", Listed::Pulls, Duration::ZERO));
-        assert!(board.pulls("api", minute).is_some());
+        let (open, all) = (PullRequestStates::Open, PullRequestStates::All);
+        assert!(board.due("api", Listed::Pulls(open), minute));
+        board.store_pulls("api", all, Vec::new());
+        assert!(!board.due("api", Listed::Pulls(open), minute));
+        assert!(board.due("api", Listed::Pulls(open), Duration::ZERO));
+        assert!(board.pulls("api", open, minute).is_some());
         board.failed("web", minute, "HTTP 502");
-        assert!(!board.due("web", Listed::Pulls, Duration::ZERO));
+        assert!(!board.due("web", Listed::Pulls(open), Duration::ZERO));
         assert!(!board.paused());
         board.failed("web", minute, "API rate limit exceeded");
         assert!(board.paused());
-        board.viewed(["api".to_owned()]);
-        assert_eq!(board.viewed_now(), HashSet::from(["api".to_owned()]));
+    }
+
+    #[test]
+    fn open_pull_requests_do_not_stand_for_every_state() {
+        let board = WorkBoard::default();
+        let minute = Duration::from_secs(60);
+        let (open, all) = (PullRequestStates::Open, PullRequestStates::All);
+        board.store_pulls("api", open, Vec::new());
+        assert!(board.pulls("api", open, minute).is_some());
+        assert!(board.pulls("api", all, minute).is_none());
+        assert!(!board.due("api", Listed::Pulls(open), minute));
+        assert!(board.due("api", Listed::Pulls(all), minute));
+        // A list of every state serves both.
+        board.store_pulls("web", all, Vec::new());
+        assert!(board.pulls("web", open, minute).is_some());
+        assert!(board.pulls("web", all, minute).is_some());
+        assert!(board.due("api", Listed::Runs, minute));
+        board.store_runs("api", Vec::new());
+        assert!(!board.due("api", Listed::Runs, minute));
+    }
+
+    #[test]
+    fn a_viewed_repo_keeps_every_state_once_shown_and_linked_ones_read_every_state() {
+        let board = WorkBoard::default();
+        let (open, all) = (PullRequestStates::Open, PullRequestStates::All);
+        board.viewed(["api".to_owned(), "web".to_owned()], open);
+        board.viewed(["web".to_owned()], all);
+        board.viewed(["web".to_owned()], open);
+        let viewed = board.viewed_now();
+        assert_eq!(viewed["api"], open);
+        assert_eq!(viewed["web"], all);
+        let linked = HashSet::from(["api".to_owned(), "cli".to_owned()]);
+        assert_eq!(
+            watched(&linked, &viewed),
+            [
+                ("api".to_owned(), all),
+                ("cli".to_owned(), all),
+                ("web".to_owned(), all),
+            ]
+        );
+        assert_eq!(
+            watched(&HashSet::new(), &viewed),
+            [("api".to_owned(), open), ("web".to_owned(), all)]
+        );
     }
 }

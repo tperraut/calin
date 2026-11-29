@@ -11,7 +11,7 @@ use std::path::Path;
 
 use calin_proto::{
     Agent, AgentKind, AgentMessage, AgentStatus, Budget, Event, EventBody, Item, ItemContent,
-    NodePhase, NodeRunState, PullRequest, PullRequestBrief, Session, SessionRepo,
+    LinkedIssue, NodePhase, NodeRunState, PullRequest, PullRequestBrief, Session, SessionRepo,
     SessionRepoSummary, SessionStatus, SessionUsage, WorkflowEdge, WorkflowGraph, WorkflowNodeRun,
     WorkflowRun, WorkflowStatus,
 };
@@ -479,7 +479,32 @@ pub(super) fn session(db: &Connection, session_id: &str) -> Result<Option<Sessio
         .iter()
         .map(PullRequestBrief::from)
         .collect();
+    session.linked_issues = linked_issues(db, Some(session_id))?
+        .into_iter()
+        .map(|(_, issue)| issue)
+        .collect();
     Ok(Some(session))
+}
+
+/// The issues linked by hand, of one session or of all, oldest first.
+fn linked_issues(db: &Connection, session_id: Option<&str>) -> Result<Vec<(String, LinkedIssue)>> {
+    query_all(
+        db,
+        "SELECT session_id, repo_id, number, title FROM work_links \
+         WHERE kind = 'issue' AND (?1 IS NULL OR session_id = ?1) \
+         ORDER BY linked_at, seq",
+        [session_id],
+        |row| {
+            Ok((
+                row.get(0)?,
+                LinkedIssue {
+                    repo_id: row.get(1)?,
+                    number: row.get(2)?,
+                    title: row.get(3)?,
+                },
+            ))
+        },
+    )
 }
 
 /// Every session, newest first.
@@ -515,9 +540,14 @@ pub(super) fn sessions(db: &Connection) -> Result<Vec<Session>> {
             .or_default()
             .push(pull_request.into());
     }
+    let mut issues: HashMap<String, Vec<LinkedIssue>> = HashMap::new();
+    for (session_id, issue) in linked_issues(db, None)? {
+        issues.entry(session_id).or_default().push(issue);
+    }
     for session in &mut sessions {
         session.attached_repos = by_session.remove(&session.id).unwrap_or_default();
         session.pull_requests = pulls.remove(&session.id).unwrap_or_default();
+        session.linked_issues = issues.remove(&session.id).unwrap_or_default();
     }
     Ok(sessions)
 }
@@ -1780,6 +1810,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         // From `session_repos`: the callers fill it in.
         attached_repos: Vec::new(),
         pull_requests: Vec::new(),
+        linked_issues: Vec::new(),
         budget: from_json(row, 16)?,
         usage: Some(SessionUsage {
             cost_usd: row.get(17)?,

@@ -176,4 +176,15 @@ describe("SessionList: repos", () => {
     const { host } = setup([makeSession("bare", 100)]);
     expect(find(host, 'a[href="/s/bare"]').querySelector('[aria-label="Repos"]')).toBeNull();
   });
+
+  it("names the issues a session is linked to beside its pull requests", () => {
+    const { host } = setup([
+      makeSession("s1", 1000, {
+        linked_issues: [{ repo_id: "api", number: 4, title: "Health check" }],
+      }),
+    ]);
+    const issue = find(host, '[data-part="linked-issue"]');
+    expect(issue.textContent).toContain("#4");
+    expect(issue.textContent).toContain("linked issue: Health check");
+  });
 });

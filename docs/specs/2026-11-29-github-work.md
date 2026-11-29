@@ -34,6 +34,14 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
 - CI runs and project items are GitHub's own state, not links: a run belongs to a pull request by
   its head branch, a project item to an issue or pull request by its URL (sections 2 and 5).
 - `GET /links` answers the same query over HTTP; `SessionDetail.links` holds a session's links.
+- **By hand in the web app**: the session page's **Link…** (repo, issue or pull request, number)
+  and the Work item page's **Link to a session…** (the sessions not over, newest first) make a
+  `user` link; a `user` or `branch` link chip has **Unlink**. Neither is a confirmed action: a
+  link changes nothing outside Calin.
+- `Session.linked_issues` gives each issue a session is linked to by hand (repo, number, title),
+  besides `Session.issue`, the one it started from. A session row shows them as "#4" beside its
+  pull requests' states, and the repo strip shows them on the entry of their repo. A link or an
+  unlink announces the session again at once.
 
 ## 2. The Work page
 
@@ -112,10 +120,13 @@ that already looks at shipping sessions), repo by repo.
 
 - **What is watched**: each repo with a pull request linked to a session that is not `done`,
   `failed` or `cancelled` (Calin has no archive yet; those three stand for it), and each repo the
-  Work page listed in the last 10 minutes. Runs are read for the second kind only.
-- **One read per repo**: `gh pr list --state=all --limit=50` (open is cut from it) and
-  `gh run list --limit=30`. What they return is kept on a board; the Work page answers from it
-  while it is younger than the interval, and `fresh=true` (the page's Refresh) reads again.
+  Work page listed in the last 10 minutes. Runs are read for both.
+- **Reads per repo**: `gh run list --limit=30`, and the pull requests in one of two lists kept
+  apart on a board: `gh pr list --state=open --limit=50` and `gh pr list --state=all --limit=50`.
+  Showing open pull requests reads the open list (or cuts it from a fresh list of every state);
+  only the "All" filter, the CI tab (a run's pull request may be merged) and a repo with linked
+  sessions (a merge must be seen) read every state. The Work page answers from the board while a
+  list is younger than the interval, and `fresh=true` (the page's Refresh) reads again.
   `updated_at` of a list is when its oldest part was read: the page shows "updated … ago". The
   page reads the server's lists again every minute while it is open.
 - **Interval**: `Settings.github_refresh_minutes`, 0 to 120, default 5; 0 turns the watcher and

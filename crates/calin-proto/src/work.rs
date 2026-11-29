@@ -54,6 +54,16 @@ pub struct WorkLink {
     pub linked_at: i64,
 }
 
+/// An issue a session is linked to by hand, in short: what a list of
+/// sessions shows.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct LinkedIssue {
+    pub repo_id: String,
+    pub number: u32,
+    pub title: String,
+}
+
 /// Names an issue or a pull request of a repo.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq, Hash)]
 #[ts(export)]

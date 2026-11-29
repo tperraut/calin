@@ -15,6 +15,7 @@ import {
   type SessionSort,
 } from "../state/sessionsList";
 import { SessionStatusBadge, toneText } from "./Badge";
+import { Icon } from "./Icon";
 import { SessionOrigin, SessionRepoChips } from "./SessionChips";
 
 /** A row's use when the list is ordered by it: its share of the budget, else its tokens. */
@@ -74,12 +75,26 @@ function SessionLink(props: { session: Session; now: number; child: boolean; use
         </span>
       </Show>
       {/* Its pull requests as last recorded (GitHub work spec, section 4): kept current outside shipping too. */}
-      <Show when={props.session.pull_requests.length > 0}>
+      <Show when={props.session.pull_requests.length > 0 || props.session.linked_issues.length > 0}>
         <span data-part="pull-requests" class="flex flex-wrap gap-x-2 text-xs font-medium">
           <For each={props.session.pull_requests}>
             {(pull) => (
               <span class={toneText[briefLook(pull).tone]}>
                 <span class="font-mono">#{pull.number}</span> {briefLook(pull).label}
+              </span>
+            )}
+          </For>
+          {/* Issues linked by hand; the one it started from has its own chip beside the row. */}
+          <For each={props.session.linked_issues}>
+            {(issue) => (
+              <span
+                data-part="linked-issue"
+                class="inline-flex items-center gap-0.5 text-muted"
+                title={`Issue #${issue.number}: ${issue.title}`}
+              >
+                <Icon name="issue" class="size-3" />
+                <span class="font-mono">#{issue.number}</span>
+                <span class="sr-only">, linked issue: {issue.title}</span>
               </span>
             )}
           </For>

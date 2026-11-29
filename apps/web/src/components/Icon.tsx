@@ -51,6 +51,11 @@ const paths = {
   refresh: ["M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4v4.5H15"],
   external: ["M14 4h6v6", "M20 4l-9 9", "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"],
   issue: [circle(12, 12, 8.5), circle(12, 12, 1.5)],
+  /** A link between a session and an issue or a pull request: two chain links. */
+  link: [
+    "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1",
+    "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  ],
   /** GitHub work: a tray of things to pick up. */
   work: [
     "M3.5 13.5h5l1.5 2.5h4l1.5-2.5h5",

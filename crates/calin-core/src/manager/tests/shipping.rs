@@ -1610,3 +1610,42 @@ async fn without_a_usable_gh_a_session_cannot_start_from_an_issue() {
     assert_eq!(d.manager.list().await.unwrap(), []);
     assert_eq!(d.gh.calls("api\tissue"), 0);
 }
+
+#[tokio::test]
+async fn the_work_page_asks_for_every_state_only_when_it_shows_every_state() {
+    use calin_git::PullRequestStates::{All, Open};
+    let d = delivery().await;
+    let api = d.github_repo("api").await;
+    let lists = |gh: &FakeGh| -> Vec<String> {
+        gh.log()
+            .into_iter()
+            .filter(|line| line.starts_with("api\tpr list"))
+            .map(|line| line.split(' ').nth(2).unwrap_or_default().to_owned())
+            .collect()
+    };
+    let work = &d.manager;
+    work.work_pull_requests(Some(&api.id), Open, false)
+        .await
+        .unwrap();
+    // Read once, then from the board while it is young.
+    work.work_pull_requests(Some(&api.id), Open, false)
+        .await
+        .unwrap();
+    assert_eq!(lists(&d.gh), ["--state=open"]);
+    // Every state is not cut from the open ones: it is read.
+    work.work_pull_requests(Some(&api.id), All, false)
+        .await
+        .unwrap();
+    assert_eq!(lists(&d.gh), ["--state=open", "--state=all"]);
+    // The open ones can be cut from every state, and Refresh reads again.
+    work.work_pull_requests(Some(&api.id), Open, false)
+        .await
+        .unwrap();
+    work.work_pull_requests(Some(&api.id), Open, true)
+        .await
+        .unwrap();
+    assert_eq!(
+        lists(&d.gh),
+        ["--state=open", "--state=all", "--state=open"]
+    );
+}

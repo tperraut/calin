@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { RepoChanges } from "../gen/RepoChanges";
 import type { SessionRepoSummary } from "../gen/SessionRepoSummary";
+import type { WorkLink } from "../gen/WorkLink";
 import { makePullRequest, makeSessionRepo } from "../test/fakes";
 import {
   inScope,
@@ -91,6 +92,37 @@ describe("repoStrip", () => {
     expect([api.added, api.removed, api.files]).toEqual([12, 3, 2]);
     expect(api.pullRequest?.number).toBe(7);
     expect(strip[0].pullRequest).toBeUndefined();
+  });
+
+  it("puts the issues the session is linked to on the entry of their repo", () => {
+    const link = (repo: string, kind: "issue" | "pull_request", number: number): WorkLink => ({
+      session_id: "s1",
+      repo_id: repo,
+      kind,
+      number,
+      url: `https://github.com/acme/${repo}/issues/${number}`,
+      title: `Item ${number}`,
+      origin: "user",
+      branch: null,
+      linked_at: number,
+    });
+    // `makeSessionRepo("api")` is attached from the catalog repo `repo-api`.
+    const strip = repoStrip(
+      repos,
+      undefined,
+      [],
+      [
+        link("repo-api", "issue", 4),
+        link("repo-api", "pull_request", 9),
+        link("repo-home", "issue", 2),
+        link("api", "issue", 1),
+      ],
+    );
+    const numbers = (name: string) =>
+      strip.find((one) => one.repo.name === name)?.issues.map((issue) => issue.number);
+    expect(numbers("api")).toEqual([4]);
+    expect(numbers("home")).toEqual([2]);
+    expect(numbers("web")).toEqual([]);
   });
 
   it("says nothing of lines before the changes are read, and zero for a repo they leave out", () => {

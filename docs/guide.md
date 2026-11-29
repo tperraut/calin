@@ -539,9 +539,12 @@ prompt; the issue's repo becomes the primary repo; and the pull request for that
 A session is **linked** to the issues and pull requests it works on: the issue it started from,
 the pull requests it opened, a pull request opened outside Calin whose branch is the session's
 branch (linked as soon as Calin lists that repo's pull requests), and anything you link by hand
-(`POST /api/v1/sessions/{id}/links`). A link can point at any repo of the catalog, not only the
-session's own. The session header shows the links made by hand or by branch as chips;
-`GET /api/v1/links` answers by session, repo, item or branch.
+(**Links** in the session's header: a repo, issue or pull request, and its number; or **Link to
+a session…** on the issue's or pull request's page). A link can point at any repo of the
+catalog, not only the session's own. The session header shows the links made by hand or by
+branch as chips, and **Links** lists every link with **Unlink** for those made by hand or by
+branch; a session's row and its repo strip name its linked issues ("#4"). `GET /api/v1/links`
+answers by session, repo, item or branch.
 
 ### The Work page
 

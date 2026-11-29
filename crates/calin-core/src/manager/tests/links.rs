@@ -110,7 +110,32 @@ async fn only_what_was_linked_by_hand_or_by_branch_can_be_unlinked() {
     events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
 
     let two = item(&api, WorkKind::Issue, 2);
+    let (_, mut upserts) = manager.store().subscribe_sessions().await.unwrap();
     manager.link(&id, two.clone()).await.unwrap();
+    // The session is announced at once, with the issue in short, in the
+    // list and alone; the issue it started from is not one of them.
+    let announced = loop {
+        let next = tokio::time::timeout(Duration::from_secs(5), upserts.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        if next.id == id {
+            break next;
+        }
+    };
+    let numbers = |session: &calin_proto::Session| -> Vec<u32> {
+        session
+            .linked_issues
+            .iter()
+            .map(|issue| issue.number)
+            .collect()
+    };
+    assert_eq!(numbers(&announced), [2]);
+    assert_eq!(announced.linked_issues[0].repo_id, api.id);
+    assert!(!announced.linked_issues[0].title.is_empty());
+    let listed = manager.list().await.unwrap();
+    assert_eq!(numbers(&listed[0]), [2]);
+    assert_eq!(numbers(&manager.get(&id).await.unwrap().session), [2]);
     let again = manager.link(&id, two.clone()).await.unwrap_err();
     assert!(matches!(again, Error::Conflict(_)), "{again:?}");
     // The issue it started from is linked already, and stays.
@@ -125,6 +150,7 @@ async fn only_what_was_linked_by_hand_or_by_branch_can_be_unlinked() {
     ));
 
     manager.unlink(&id, two.clone()).await.unwrap();
+    assert!(numbers(&manager.list().await.unwrap()[0]).is_empty());
     assert!(matches!(
         manager.unlink(&id, two.clone()).await,
         Err(Error::Missing(_))

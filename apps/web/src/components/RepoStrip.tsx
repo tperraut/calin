@@ -1,6 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { For, Match, Show, Switch } from "solid-js";
 import type { SessionRepo } from "../gen/SessionRepo";
+import type { WorkLink } from "../gen/WorkLink";
+import { linkWords } from "../lib/links";
+import { workItemPath } from "../lib/work";
 import { createMediaQuery, WIDE_QUERY } from "../lib/media";
 import type { RepoStripEntry } from "../state/sessionRepos";
 import { Icon } from "./Icon";
@@ -73,6 +76,26 @@ function EntryFace(props: { entry: RepoStripEntry; stacked?: boolean }) {
   );
 }
 
+/** The issues of a repo the session is linked to, as small chips leading to their page. */
+function IssueChips(props: { issues: readonly WorkLink[] }) {
+  return (
+    <For each={props.issues} keyed={(issue) => issue.number}>
+      {(issue) => (
+        <a
+          href={workItemPath(issue().repo_id, "issue", issue().number)}
+          data-part="strip-issue"
+          class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded px-1.5 font-mono text-xs text-muted -outline-offset-2 hover:bg-sunken hover:text-fg lg:min-h-0 lg:py-1"
+          title={linkWords(issue())}
+          aria-label={linkWords(issue())}
+        >
+          <Icon name="issue" class="size-3" />
+          {`#${issue().number}`}
+        </a>
+      )}
+    </For>
+  );
+}
+
 const choiceClass =
   "flex min-h-11 min-w-0 items-center gap-1.5 rounded px-2 text-sm -outline-offset-2 hover:bg-sunken aria-pressed:bg-accent-soft aria-pressed:text-fg lg:min-h-0 lg:py-1";
 
@@ -142,6 +165,7 @@ function Entries(props: StripProps & { stacked: boolean; onChosen?: () => void }
                   />
                 )}
               </Show>
+              <IssueChips issues={entry().issues} />
             </>,
           )
         }
@@ -215,6 +239,7 @@ export function RepoStrip(props: StripProps) {
                       />
                     )}
                   </Show>
+                  <IssueChips issues={entry().issues} />
                 </li>
               </ul>
             )}

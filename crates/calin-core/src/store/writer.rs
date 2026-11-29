@@ -416,6 +416,7 @@ impl Writer {
             branch: None,
             attached_repos: Vec::new(),
             pull_requests: Vec::new(),
+            linked_issues: Vec::new(),
             budget: None,
             // As the index has it before any agent ran.
             usage: Some(SessionUsage::default()),
@@ -502,7 +503,7 @@ impl Writer {
     }
 
     /// Announces the session after an event was appended: a status change
-    /// and an attached repo at once, anything else at most once per interval.
+    /// an attached repo and a link at once, anything else at most once per interval.
     fn upsert_after(&mut self, session_id: &str, body: &EventBody) {
         let Some(state) = self.logs.get_mut(session_id) else {
             return;
@@ -523,6 +524,9 @@ impl Writer {
             EventBody::RepoAttached { .. }
                 | EventBody::AgentSpawned { .. }
                 | EventBody::AgentSession { .. }
+                // A session row shows its linked issues.
+                | EventBody::WorkLinked { .. }
+                | EventBody::WorkUnlinked { .. }
         ) || due.is_none_or(|due| due <= now)
         {
             self.upsert(session_id, now);
@@ -764,6 +768,7 @@ impl Writer {
             branch: None,
             attached_repos: Vec::new(),
             pull_requests: Vec::new(),
+            linked_issues: Vec::new(),
             budget: None,
             // As the index has it before any agent ran.
             usage: Some(SessionUsage::default()),

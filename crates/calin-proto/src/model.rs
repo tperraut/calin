@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{IssueRef, PullRequestBrief, SessionRepoSummary};
+use crate::{IssueRef, LinkedIssue, PullRequestBrief, SessionRepoSummary};
 
 /// Where a session is in its lifecycle. See the lifecycle diagram in the design spec.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -90,6 +90,11 @@ pub struct Session {
     /// what a list of sessions shows. Filled in from the index.
     #[serde(default)]
     pub pull_requests: Vec<PullRequestBrief>,
+    /// The issues the session is linked to by hand (GitHub work spec,
+    /// section 1), oldest first; the one it started from is `issue`. Filled
+    /// in from the index.
+    #[serde(default)]
+    pub linked_issues: Vec<LinkedIssue>,
     pub parent_session_id: Option<String>,
     /// Id of the root of the session tree; equals `id` for a root session.
     pub root_session_id: String,
