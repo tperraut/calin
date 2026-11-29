@@ -115,6 +115,8 @@ export type SessionStore = {
   send(text: string, attachments?: string[]): Promise<void>;
   /** Deletes a file one of the session's messages carried. */
   deleteAttachment(attachmentId: string): Promise<void>;
+  /** Puts a deleted worktree back on its branch (workspace spec, section 2). */
+  restoreWorktree(sessionRepoId: string): Promise<void>;
   /** Ends the current turn; the session goes to `review`. */
   interrupt(): Promise<void>;
   stop(): Promise<void>;
@@ -798,6 +800,9 @@ export function createSessionStore(deps: SessionStoreDeps, id: string): SessionS
     send: (text, attachments = []) =>
       api.sendMessage(id, attachments.length === 0 ? { text } : { text, attachments }),
     deleteAttachment: (attachmentId) => api.deleteAttachment(id, attachmentId),
+    restoreWorktree: async (sessionRepoId) => {
+      await api.restoreWorktree(id, sessionRepoId);
+    },
     interrupt: () => api.interruptSession(id),
     stop: () => api.stopSession(id),
     resolvePermission: (requestId, decision, message) =>

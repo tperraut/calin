@@ -40,6 +40,8 @@
 //! | GET | `/workflows` | | `Vec<WorkflowInfo>`: `quick` first, then by id |
 //! | POST | `/attachments?name=` | the file's bytes | `201` [`Attachment`], staged |
 //! | DELETE | `/attachments/{id}` | | `204`; forgets a staged upload |
+//! | GET | `/worktrees` | | `Vec<WorktreeInfo>`, newest session first |
+//! | POST | `/worktrees/remove` | [`RemoveWorktreesRequest`] | [`RemoveWorktreesResult`] |
 //! | GET | `/sessions` | | `Vec<Session>`, newest first |
 //! | POST | `/sessions` | [`CreateSessionRequest`] | `201` [`SessionDetail`] |
 //! | GET | `/sessions/{id}` | | [`SessionDetail`] |
@@ -59,6 +61,7 @@
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/tree?path=` | | `Vec<TreeEntry>`, one level |
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/file?path=` | | [`FileContent`] |
 //! | PUT | `/sessions/{id}/repos/{session_repo_id}/file?path=` | [`WriteFileRequest`] | [`FileContent`] |
+//! | POST | `/sessions/{id}/repos/{session_repo_id}/worktree` | | `201` [`SessionRepo`]; recreates a deleted worktree |
 //! | GET | `/sessions/{id}/attachments/{attachment_id}` | | the file's bytes |
 //! | DELETE | `/sessions/{id}/attachments/{attachment_id}` | | `204`; appends `attachments_deleted` |
 //! | GET | `/sessions/{id}/terminals/ws` | WebSocket upgrade | see `terminal.rs` |
@@ -226,6 +229,11 @@
 //!   a file over the size limit, 400 for a message over its limits), the
 //!   sanitised name and the headers the file is served with. An id that is
 //!   not a ULID, or names no file, is a 404.
+//! - **Worktree clean-up** follows `docs/specs/2026-11-29-workspace.md`,
+//!   section 2, which is part of this contract. Removing never deletes a
+//!   branch. Recreating is a 404 for an unknown session repo, and a 409 when
+//!   the repo has no worktree to recreate (not `write`, already there, or
+//!   its branch is gone).
 //! - **Registering a repo**: the path must be the root of a git work tree
 //!   (400 otherwise); a name already in use is a 409. A repo attached to a
 //!   session that is not `done`, `failed` or `cancelled` cannot be deleted (409).

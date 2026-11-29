@@ -29,6 +29,7 @@ mod queue;
 mod shipping;
 mod unreported;
 mod workflow;
+mod worktrees;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -222,6 +223,8 @@ fn label(event: &Event) -> String {
         EventBody::AttachmentsDeleted { attachment_ids } => {
             format!("attachments_deleted:{}", attachment_ids.join(","))
         }
+        EventBody::WorktreeRemoved { .. } => "worktree_removed".to_owned(),
+        EventBody::WorktreeRestored { .. } => "worktree_restored".to_owned(),
         EventBody::Error { message } => format!("error:{message}"),
         EventBody::AgentSession { .. } => "agent_session".to_owned(),
         EventBody::RepoAttached { repo } => format!("repo_attached:{}", repo.name),

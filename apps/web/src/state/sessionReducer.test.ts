@@ -1969,3 +1969,26 @@ describe("applyEvent: workflow runs", () => {
     });
   });
 });
+
+describe("worktree clean-up", () => {
+  it("marks a repo whose worktree was deleted until it is recreated", () => {
+    const event = (seq: number, body: EventBody): Event => ({
+      id: `e${seq}`,
+      session_id: "s1",
+      seq,
+      ts: seq,
+      agent_id: null,
+      parent_id: null,
+      body,
+    });
+    const removed = applyEvents(emptySessionView, [
+      event(1, { type: "worktree_removed", session_repo_id: "r1" }),
+      event(2, { type: "worktree_removed", session_repo_id: "r2" }),
+    ]).view;
+    expect(removed.removedWorktrees).toEqual(["r1", "r2"]);
+    const back = applyEvents(removed, [
+      event(3, { type: "worktree_restored", session_repo_id: "r1" }),
+    ]).view;
+    expect(back.removedWorktrees).toEqual(["r2"]);
+  });
+});

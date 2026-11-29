@@ -704,6 +704,8 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         | EventBody::PlanUpdated { .. }
         | EventBody::Limits { .. }
         | EventBody::AttachmentsDeleted { .. }
+        | EventBody::WorktreeRemoved { .. }
+        | EventBody::WorktreeRestored { .. }
         | EventBody::Error { .. } => Ok(()),
     }
 }
@@ -1611,6 +1613,8 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::WorkflowFinished { .. } => "workflow_finished",
         EventBody::Limits { .. } => "limits",
         EventBody::AttachmentsDeleted { .. } => "attachments_deleted",
+        EventBody::WorktreeRemoved { .. } => "worktree_removed",
+        EventBody::WorktreeRestored { .. } => "worktree_restored",
         EventBody::Error { .. } => "error",
     }
 }

@@ -1,0 +1,206 @@
+//! Worktree clean-up (workspace spec, section 2): listed with what they
+//! hold, removed only when nothing would be lost or the user says so, the
+//! branch kept, the diffs read from it, and the worktree put back.
+
+use calin_proto::{RemoveWorktreesRequest, WorktreeRef};
+
+use super::*;
+
+struct Settled {
+    manager: SessionManager,
+    _dir: TempDir,
+    _clones: TempDir,
+    id: String,
+    repo: SessionRepo,
+    io: AgentIo,
+}
+
+/// A session on the puppet runner with `api` as its worktree, in review.
+async fn settled() -> Settled {
+    let Fixture {
+        manager,
+        mut starts,
+        dir,
+    } = fixture().await;
+    let clones = TempDir::new().unwrap();
+    let api = registered(&manager, clones.path(), "api").await;
+    let mut wanted = request("start", Some("puppet"));
+    wanted.repos = vec![attach(&api, Some(RepoMode::Write))];
+    let id = manager.create_session(wanted).await.unwrap().session.id;
+    let (_params, io) = within(starts.recv()).await.unwrap();
+    emit(&io, RunnerOutput::TurnEnded).await;
+    events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+    let repo = manager.get(&id).await.unwrap().repos.remove(0);
+    Settled {
+        manager,
+        _dir: dir,
+        _clones: clones,
+        id,
+        repo,
+        io,
+    }
+}
+
+impl Settled {
+    fn this(&self) -> WorktreeRef {
+        WorktreeRef {
+            session_id: self.id.clone(),
+            session_repo_id: self.repo.id.clone(),
+        }
+    }
+
+    async fn remove(&self, discard_unsaved: bool, delete_attachments: bool) -> Vec<String> {
+        let result = self
+            .manager
+            .remove_worktrees(RemoveWorktreesRequest {
+                worktrees: vec![self.this()],
+                discard_unsaved,
+                delete_attachments,
+            })
+            .await
+            .unwrap();
+        result.refused.into_iter().map(|r| r.reason).collect()
+    }
+}
+
+#[tokio::test]
+async fn a_worktree_is_listed_and_removed_only_when_nothing_is_lost_or_the_user_says_so() {
+    let session = settled().await;
+    let worktree = Path::new(&session.repo.path);
+    write_file(worktree, "notes.md", "draft\n");
+
+    let listed = session.manager.worktrees().await.unwrap();
+    assert_eq!(listed.len(), 1);
+    let one = &listed[0];
+    assert_eq!(
+        (
+            one.session_id.as_str(),
+            one.repo_name.as_str(),
+            one.uncommitted
+        ),
+        (session.id.as_str(), "api", 1)
+    );
+    assert!(one.size_bytes > 0);
+    assert!(one.unpushed == 0 && one.pull_requests.is_empty());
+
+    // Unsaved work refuses the removal, and says what it would lose.
+    let refused = session.remove(false, false).await;
+    assert_eq!(refused.len(), 1);
+    assert!(refused[0].contains("1 uncommitted paths"), "{refused:?}");
+    assert!(worktree.exists());
+
+    // Committed on the branch, then removed: the branch stays, the diff reads from it.
+    git(worktree, &["add", "-A"]);
+    git(worktree, &["commit", "-q", "-m", "notes"]);
+    let refused = session.remove(false, false).await;
+    assert!(refused[0].contains("1 unpushed commits"), "{refused:?}");
+    let before = session
+        .manager
+        .get(&session.id)
+        .await
+        .unwrap()
+        .session
+        .head_seq;
+    assert!(session.remove(true, false).await.is_empty());
+    assert!(!worktree.exists());
+    let events = events_until(&session.manager, &session.id, before, |event| {
+        matches!(event.body, EventBody::WorktreeRemoved { .. })
+    })
+    .await;
+    assert!(!events.is_empty());
+    assert!(session.manager.worktrees().await.unwrap().is_empty());
+    let changes = session.manager.changes(&session.id).await.unwrap();
+    assert_eq!(changes[0].files.len(), 1);
+    assert_eq!(changes[0].files[0].path, "notes.md");
+    let diff = session
+        .manager
+        .file_diff(&session.id, &session.repo.id, "notes.md")
+        .await
+        .unwrap();
+    assert_eq!(diff.new.as_deref(), Some("draft\n"));
+    // Twice is refused: it is gone already.
+    assert!(session.remove(true, false).await[0].contains("already gone"));
+
+    // Recreated on the same branch, with the commit in it.
+    let back = session
+        .manager
+        .restore_worktree(&session.id, &session.repo.id)
+        .await
+        .unwrap();
+    assert_eq!(back.path, session.repo.path);
+    assert_eq!(
+        std::fs::read_to_string(worktree.join("notes.md")).unwrap(),
+        "draft\n"
+    );
+    assert!(matches!(
+        session
+            .manager
+            .restore_worktree(&session.id, &session.repo.id)
+            .await,
+        Err(Error::Conflict(_))
+    ));
+}
+
+#[tokio::test]
+async fn a_busy_session_keeps_its_worktree_and_a_message_brings_a_deleted_one_back() {
+    let mut session = settled().await;
+    let worktree = PathBuf::from(&session.repo.path);
+    let staged = session
+        .manager
+        .stage_attachment("a.txt".to_owned(), b"a".to_vec())
+        .await
+        .unwrap();
+    session
+        .manager
+        .send_message_with(&session.id, "go", std::slice::from_ref(&staged.id))
+        .await
+        .unwrap();
+    within(session.io.inputs.recv()).await.unwrap();
+    // Running: refused.
+    let refused = session.remove(true, false).await;
+    assert!(refused[0].contains("running"), "{refused:?}");
+    emit(&session.io, RunnerOutput::TurnEnded).await;
+    let head = session
+        .manager
+        .get(&session.id)
+        .await
+        .unwrap()
+        .session
+        .head_seq;
+    events_until(
+        &session.manager,
+        &session.id,
+        head - 1,
+        is_status(SessionStatus::Review),
+    )
+    .await;
+
+    // Removed with the session's attachments.
+    assert!(session.remove(true, true).await.is_empty());
+    assert!(!worktree.exists());
+    assert!(
+        session
+            .manager
+            .attachments(&session.id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // The next message recreates it before the turn.
+    session
+        .manager
+        .send_message(&session.id, "again")
+        .await
+        .unwrap();
+    assert!(worktree.join(".git").exists());
+    let events = events_until(&session.manager, &session.id, 0, |event| {
+        matches!(event.body, EventBody::WorktreeRestored { .. })
+    })
+    .await;
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event.body, EventBody::AttachmentsDeleted { .. }))
+    );
+}

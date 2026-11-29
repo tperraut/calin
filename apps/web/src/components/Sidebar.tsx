@@ -142,6 +142,9 @@ function StatusFooter() {
             </a>
           )}
         </Show>
+        <a href="/worktrees" class="shrink-0 hover:text-fg">
+          Worktrees
+        </a>
         <Show when={health()?.version}>
           {(version) => <span class="shrink-0 font-mono">v{version()}</span>}
         </Show>

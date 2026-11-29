@@ -25,6 +25,48 @@ import { RepoStrip } from "./RepoStrip";
 import { currentShipPlan, ShipAction, shipOffered } from "./ShipAction";
 import { ShipForm } from "./ShipForm";
 
+/**
+ * The repos whose worktree was deleted by the clean-up (workspace spec,
+ * section 2), each with the way to put it back.
+ */
+function RemovedWorktrees(props: { store: SessionStore }) {
+  const removed = () =>
+    props.store.repos().filter((repo) => props.store.view().removedWorktrees.includes(repo.id));
+  return (
+    <For each={removed()} keyed={(repo) => repo.id}>
+      {(repo) => {
+        const restore = createRequest(() => props.store.restoreWorktree(repo().id));
+        return (
+          <div
+            class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted"
+            data-part="worktree-removed"
+          >
+            <span>
+              The worktree of <span class="font-medium text-fg">{repo().name}</span> was deleted;
+              its branch and the committed changes stay.
+            </span>
+            <button
+              type="button"
+              class="btn min-h-11 lg:min-h-8"
+              disabled={restore.busy()}
+              onClick={() => void restore.run()}
+            >
+              {restore.busy() ? "Recreating…" : "Recreate worktree"}
+            </button>
+            <Show when={restore.error()}>
+              {(message) => (
+                <span role="alert" class="text-tone-danger">
+                  {message()}
+                </span>
+              )}
+            </Show>
+          </div>
+        );
+      }}
+    </For>
+  );
+}
+
 const pendingLabel = (count: number): string =>
   count === 1 ? "1 request needs you" : `${count} requests need you`;
 
@@ -123,6 +165,7 @@ export function SessionHeader(props: {
             />
           </div>
         </div>
+        <RemovedWorktrees store={props.store} />
         <SessionFamily store={props.store} />
         {/* The one place that ships: the API opens or updates every repo's pull request at once. */}
         <Show when={shippable() || hasPullRequests()}>

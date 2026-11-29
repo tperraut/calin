@@ -71,3 +71,52 @@ every API route it needs a signed-in caller in public mode.
   file and appends `attachments_deleted` (`attachment_ids`). The message stays; the transcript
   shows the attachment as deleted.
 - All of a session's, as a choice when its worktrees are cleaned up (section 2).
+
+## 2. Worktree clean-up
+
+Every `write` repo of a session has a worktree under `sessions/<id>/work/`. Nothing reclaims them
+on its own (design spec, section 3, still lists that as future work); this page lets the user do
+it by hand, knowing what each one holds.
+
+### The list
+
+`GET /worktrees` lists every worktree Calin created that is still on disk, across all sessions
+and repos, newest session first. Each `WorktreeInfo` has the session (id, title, status, last
+activity), the repo (session repo id, registry id, name), the branch, the path, the size on disk,
+the number of uncommitted paths, the number of commits no remote has (those on the branch's own
+`origin` branch, or reachable from any remote branch, do not count), and the session's pull
+requests for that repo (state, checks, review), from what the session last recorded. A repo
+attached `read` or `live` has no worktree and is not listed.
+
+The web app's Worktrees page (`/worktrees`, linked from Settings and from the sidebar's footer)
+shows them as a table on a desk and as cards on a phone, sorted by last activity, size or repo,
+and filtered by repo and by **safe to delete**: every pull request merged or closed (a worktree
+with no pull request is not safe), nothing uncommitted and nothing unpushed.
+
+### Deleting
+
+`POST /worktrees/remove` with the worktrees to remove (`session_id`, `session_repo_id`),
+`discard_unsaved` and `delete_attachments`. For each one:
+
+- A session that is `queued`, `preparing`, `running` or `waiting` is refused: its agent may be in
+  the worktree.
+- A worktree with uncommitted paths or unpushed commits is refused unless `discard_unsaved` is
+  true. The web app asks a first confirmation that lists what is lost per worktree, and a second,
+  explicit one when any of them holds unsaved work.
+- Otherwise the worktree's folder and its git registration are removed (`calin-git` never deletes
+  the branch) and `worktree_removed` (`session_repo_id`) is appended to the session.
+- With `delete_attachments`, every attachment of each session touched is deleted too, with an
+  `attachments_deleted` event (section 1). The dialog's checkbox is off by default.
+
+The answer lists what was removed and what was refused, with the reason; one refusal does not
+stop the others.
+
+### Afterwards
+
+The session stays readable: its transcript, and its changes and diffs, which are read from the
+branch in the clone (`base..branch`) while the worktree is gone and the branch exists. Its repo
+strip marks the repo "worktree deleted" with **Recreate worktree** while the branch exists:
+`POST /sessions/{id}/repos/{session_repo_id}/worktree` puts the worktree back on the same branch
+at the same path (the setup command is not run again) and appends `worktree_restored`. Sending a
+message to a session recreates its missing worktrees first, the same way. The Files and Terminal
+panels need the worktree.

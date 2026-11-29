@@ -26,7 +26,16 @@ impl SessionManager {
             let files = match &repo.base_ref {
                 Some(base) if repo.mode != RepoMode::Read => {
                     let (dir, base) = (PathBuf::from(&repo.path), base.clone());
-                    blocking(move || Ok(calin_git::changes(&dir, &base)?)).await?
+                    match self.deleted_worktree(&repo).await {
+                        // Only what was committed is left to show.
+                        Some((clone, branch)) => {
+                            blocking(move || {
+                                Ok(calin_git::committed_changes(&clone, &base, &branch)?)
+                            })
+                            .await?
+                        }
+                        None => blocking(move || Ok(calin_git::changes(&dir, &base)?)).await?,
+                    }
                 }
                 _ => Vec::new(),
             };
@@ -51,12 +60,30 @@ impl SessionManager {
         path: &str,
     ) -> Result<FileDiff> {
         let repo = self.session_repo(session_id, session_repo_id).await?;
-        let Some(base) = repo.base_ref else {
+        let Some(base) = repo.base_ref.clone() else {
             return Err(Error::Conflict(format!(
                 "{} has no commit to compare with",
                 repo.name
             )));
         };
+        if let Some((clone, branch)) = self.deleted_worktree(&repo).await {
+            let path = path.to_owned();
+            return blocking(move || {
+                let renamed_from = calin_git::committed_changes(&clone, &base, &branch)?
+                    .into_iter()
+                    .find(|file| file.path == path)
+                    .and_then(|file| file.old_path);
+                Ok(calin_git::committed_file_diff(
+                    &clone,
+                    &base,
+                    &branch,
+                    &path,
+                    renamed_from.as_deref(),
+                    MAX_FILE_BYTES,
+                )?)
+            })
+            .await;
+        }
         let (dir, path) = (PathBuf::from(repo.path), path.to_owned());
         blocking(move || {
             // The library shows a link as git stores it, without following
@@ -172,6 +199,19 @@ impl SessionManager {
         let detail = self.get(session_id).await?;
         let home = self.store().home().clone();
         working_directory(&home.work_dir(session_id), &detail.repos).await
+    }
+
+    /// The clone and the branch of a repo whose worktree was deleted while
+    /// its branch was kept (workspace spec, section 2); `None` otherwise.
+    async fn deleted_worktree(&self, repo: &SessionRepo) -> Option<(PathBuf, String)> {
+        let branch = repo
+            .branch
+            .clone()
+            .filter(|_| repo.mode == RepoMode::Write)?;
+        if Path::new(&repo.path).exists() {
+            return None;
+        }
+        Some((self.clone_path(&repo.repo_id).await?, branch))
     }
 
     async fn session_repo(&self, session_id: &str, session_repo_id: &str) -> Result<SessionRepo> {

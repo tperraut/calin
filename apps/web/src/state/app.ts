@@ -24,6 +24,8 @@ import type { PushPreferences } from "../gen/PushPreferences";
 import type { PushSubscriptionInfo } from "../gen/PushSubscriptionInfo";
 import type { PushSubscriptionRequest } from "../gen/PushSubscriptionRequest";
 import type { RegisterRepoRequest } from "../gen/RegisterRepoRequest";
+import type { RemoveWorktreesRequest } from "../gen/RemoveWorktreesRequest";
+import type { RemoveWorktreesResult } from "../gen/RemoveWorktreesResult";
 import type { Repo } from "../gen/Repo";
 import type { RepoSet } from "../gen/RepoSet";
 import type { RunnerLimits } from "../gen/RunnerLimits";
@@ -32,6 +34,7 @@ import type { Settings } from "../gen/Settings";
 import type { Usage } from "../gen/Usage";
 import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
+import type { WorktreeInfo } from "../gen/WorktreeInfo";
 import type { Uploads } from "../lib/attachments";
 import { signInUrl } from "../lib/auth";
 import { NO_DEVICE, type Device } from "../lib/device";
@@ -190,6 +193,8 @@ export type AppState = {
   createSession(request: CreateSessionRequest): Promise<Session>;
   /** Stages files to send with a message (workspace spec, section 1). */
   uploads: Uploads;
+  listWorktrees(): Promise<WorktreeInfo[]>;
+  removeWorktrees(request: RemoveWorktreesRequest): Promise<RemoveWorktreesResult>;
   openSession(id: string): SessionStore;
   /** Asks again for the server, without waiting for the backoff. */
   retry(): void;
@@ -288,6 +293,8 @@ const assignLocation = (url: string): void => window.location.assign(url);
 function serverCalls(api: Api) {
   return {
     listAuthSessions: () => api.listAuthSessions(),
+    listWorktrees: () => api.listWorktrees(),
+    removeWorktrees: (request: RemoveWorktreesRequest) => api.removeWorktrees(request),
     uploads: {
       upload: (file: File) => api.uploadAttachment(file.name, file),
       // Gone already is what was asked for.

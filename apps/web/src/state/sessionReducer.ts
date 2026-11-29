@@ -218,6 +218,8 @@ export type SessionView = {
   readonly workflow: WorkflowRun | null;
   /** Ids of the attachments deleted since they were sent: their messages stay. */
   readonly deletedAttachments: readonly string[];
+  /** Session repos whose worktree was deleted and not put back (workspace spec, section 2). */
+  readonly removedWorktrees: readonly string[];
 };
 
 export const emptySessionView: SessionView = {
@@ -240,6 +242,7 @@ export const emptySessionView: SessionView = {
   taskStarts: {},
   workflow: null,
   deletedAttachments: [],
+  removedWorktrees: [],
 };
 
 /**
@@ -787,6 +790,14 @@ const folds: { [K in EventType]: Fold<K> } = {
       text: body.text,
       attachments: body.attachments ?? [],
     }),
+  worktree_removed: (view, _event, body) => ({
+    ...view,
+    removedWorktrees: [...view.removedWorktrees, body.session_repo_id],
+  }),
+  worktree_restored: (view, _event, body) => ({
+    ...view,
+    removedWorktrees: view.removedWorktrees.filter((id) => id !== body.session_repo_id),
+  }),
   attachments_deleted: (view, _event, body) => ({
     ...view,
     deletedAttachments: [...view.deletedAttachments, ...body.attachment_ids],

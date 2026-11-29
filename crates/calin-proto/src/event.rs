@@ -167,6 +167,15 @@ pub enum EventBody {
     AttachmentsDeleted {
         attachment_ids: Vec<String>,
     },
+    /// The worktree of this session repo was deleted (workspace spec,
+    /// section 2). Its branch stays.
+    WorktreeRemoved {
+        session_repo_id: String,
+    },
+    /// The worktree of this session repo was put back on its branch.
+    WorktreeRestored {
+        session_repo_id: String,
+    },
     /// Something went wrong that the user should see in the transcript.
     Error {
         message: String,

@@ -768,6 +768,16 @@ export default function SettingsPage() {
             <p class="text-sm text-muted">Loading settings…</p>
           </Match>
         </Switch>
+        <section aria-label="Disk" class="flex flex-col gap-2 border-t border-line pt-4 text-sm">
+          <h2 class="font-medium">Worktrees</h2>
+          <p class="text-muted">
+            See every session's worktree with its size, unsaved work and pull requests, and delete
+            the ones you no longer need.
+          </p>
+          <a href="/worktrees" class="btn self-start">
+            Manage worktrees
+          </a>
+        </section>
         <InstallHint />
         <NotificationSettings />
         {/* Local mode has nobody to sign in, and these routes answer 409 there (api.rs). */}

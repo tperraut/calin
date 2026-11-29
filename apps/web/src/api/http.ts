@@ -25,6 +25,8 @@ import type { PushPreferences } from "../gen/PushPreferences";
 import type { PushSubscriptionInfo } from "../gen/PushSubscriptionInfo";
 import type { PushSubscriptionRequest } from "../gen/PushSubscriptionRequest";
 import type { RegisterRepoRequest } from "../gen/RegisterRepoRequest";
+import type { RemoveWorktreesRequest } from "../gen/RemoveWorktreesRequest";
+import type { RemoveWorktreesResult } from "../gen/RemoveWorktreesResult";
 import type { Repo } from "../gen/Repo";
 import type { RepoChanges } from "../gen/RepoChanges";
 import type { RepoSet } from "../gen/RepoSet";
@@ -44,6 +46,7 @@ import type { Usage } from "../gen/Usage";
 import type { UsageBy } from "../gen/UsageBy";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 import type { WorkflowRun } from "../gen/WorkflowRun";
+import type { WorktreeInfo } from "../gen/WorktreeInfo";
 import type { WriteFileRequest } from "../gen/WriteFileRequest";
 
 /** Mount point of every route in `crates/calin-proto/src/api.rs`. */
@@ -175,6 +178,12 @@ export interface Api {
   forgetAttachment(id: string): Promise<void>;
   /** Deletes a file sent with one of the session's messages. */
   deleteAttachment(id: string, attachmentId: string): Promise<void>;
+  /** Every worktree still on disk, newest session first (workspace spec, section 2). */
+  listWorktrees(): Promise<WorktreeInfo[]>;
+  /** Removes worktrees one by one; what was refused says why. */
+  removeWorktrees(body: RemoveWorktreesRequest): Promise<RemoveWorktreesResult>;
+  /** Puts a deleted worktree back on its branch; 409 when it cannot. */
+  restoreWorktree(id: string, sessionRepoId: string): Promise<SessionRepo>;
   listSessions(): Promise<Session[]>;
   createSession(body: CreateSessionRequest): Promise<SessionDetail>;
   getSession(id: string): Promise<SessionDetail>;
@@ -439,6 +448,10 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
       http.upload<Attachment>(`/attachments${queryString({ name })}`, file),
     forgetAttachment: (id) => empty("DELETE", `/attachments/${encodeURIComponent(id)}`),
     deleteAttachment: (id, attachmentId) => empty("DELETE", attachmentPath(id, attachmentId)),
+    listWorktrees: () => json<WorktreeInfo[]>("GET", "/worktrees"),
+    removeWorktrees: (body) => json<RemoveWorktreesResult>("POST", "/worktrees/remove", body),
+    restoreWorktree: (id, repo) =>
+      json<SessionRepo>("POST", `${sessionPath(id)}/repos/${encodeURIComponent(repo)}/worktree`),
     listSessions: () => json<Session[]>("GET", "/sessions"),
     createSession: (body) => json<SessionDetail>("POST", "/sessions", body),
     getSession: (id) => json<SessionDetail>("GET", sessionPath(id)),

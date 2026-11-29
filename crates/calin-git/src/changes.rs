@@ -44,6 +44,62 @@ pub fn changes(dir: &Path, base: &str) -> Result<Vec<ChangedFile>> {
     Ok(files)
 }
 
+/// What the commits of `branch` changed since `base`, read in `clone`: the
+/// changes of a session whose worktree was deleted (workspace spec,
+/// section 2). Only what was committed is there to see.
+/// [`Error::NotFound`] when `base` or `branch` names no commit.
+pub fn committed_changes(clone: &Path, base: &str, branch: &str) -> Result<Vec<ChangedFile>> {
+    let clone = work_dir(clone)?;
+    let base = require_commit(&clone, base)?;
+    let tip = require_commit(&clone, &format!("refs/heads/{branch}"))?;
+    let diff = Git::read(&clone)
+        .args([
+            "diff-tree",
+            "-r",
+            "--raw",
+            "--numstat",
+            "-z",
+            "--no-abbrev",
+            "--find-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            &base,
+            &tip,
+            "--",
+        ])
+        .run()?;
+    let mut files: Vec<ChangedFile> = parse_diff(&diff)?.into_values().map(|t| t.file).collect();
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
+}
+
+/// [`file_diff`] between `base` and the tip of `branch`, read in `clone`.
+pub fn committed_file_diff(
+    clone: &Path,
+    base: &str,
+    branch: &str,
+    path: &str,
+    old_path: Option<&str>,
+    max_bytes: u64,
+) -> Result<FileDiff> {
+    let clone = work_dir(clone)?;
+    let base = require_commit(&clone, base)?;
+    let tip = require_commit(&clone, &format!("refs/heads/{branch}"))?;
+    let rel = clean(path)?.join("/");
+    let old_rel = match old_path {
+        Some(old) => clean(old)?.join("/"),
+        None => rel.clone(),
+    };
+    let old = base_side(&clone, &base, &old_rel, max_bytes)?;
+    let new = base_side(&clone, &tip, &rel, max_bytes)?;
+    if matches!((&old, &new), (Side::Absent, Side::Absent)) {
+        return Err(Error::NotFound(format!(
+            "{path} exists neither at the base nor on the branch"
+        )));
+    }
+    Ok(Side::compare(old, new, rel, old_path.map(|_| old_rel)))
+}
+
 /// The tracked paths whose content differs from `base`, by path.
 fn tracked_changes(dir: &Path, base: &str) -> Result<BTreeMap<String, Tracked>> {
     // Base against the work tree, in one pass: `--raw` gives the status of

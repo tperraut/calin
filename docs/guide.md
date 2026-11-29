@@ -277,6 +277,25 @@ inside one, so a commit cannot pick them up by accident. In the transcript an im
 thumbnail and anything else as a chip you can download; the trash button deletes a file from the
 server (the message stays and says the file was deleted).
 
+### Cleaning up worktrees
+
+Each session keeps a worktree of every repo it writes to, and they add up. **Worktrees** (in
+Settings, and at the foot of the sidebar) lists every one still on disk, across all repos: the
+session (title, status, link), the repo and branch, when the session last moved, the size, how
+many files are uncommitted and how many commits no remote has, and the session's pull requests
+with their state, checks and review. Sort by last activity, size or repo; filter by repo, or to
+the ones **safe to delete**: every pull request merged or closed, nothing uncommitted, nothing
+unpushed.
+
+Select one or several and press Delete. The confirmation lists what goes; when any of them holds
+uncommitted files or unpushed commits, a second checkbox must be ticked first. "Also delete
+attachments" (off by default) removes the files sent with those sessions' messages too. Calin
+never deletes a branch, and a session that is running or waiting keeps its worktree.
+
+The session stays readable: its transcript, and its changes as committed on the branch. Its
+header says the worktree was deleted, with **Recreate worktree**; sending it a message recreates
+the worktree too. Files and Terminal need the worktree back first.
+
 ### Interrupt, stop, continue
 
 - **Interrupt** ends the current turn; the session goes to review and you can send a new message.

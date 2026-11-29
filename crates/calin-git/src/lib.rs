@@ -87,6 +87,7 @@ mod delivery;
 mod error;
 mod files;
 mod github;
+mod inventory;
 mod path;
 mod repo;
 mod setup;
@@ -96,7 +97,7 @@ mod testing;
 mod worktree;
 
 pub use branch::session_branch_name;
-pub use changes::{changes, file_diff};
+pub use changes::{changes, committed_changes, committed_file_diff, file_diff};
 pub use clone::clone_repo;
 pub use delivery::{
     CommitOutcome, commit_all, commits_ahead, current_branch, default_branch, has_remote,
@@ -105,6 +106,7 @@ pub use delivery::{
 pub use error::{Error, Result};
 pub use files::{list_dir, read_file, write_file};
 pub use github::{GitHub, IssueQuery, PullRequestInfo, PullRequestItem, on_github};
+pub use inventory::{WorktreeStatus, worktree_status};
 pub use path::resolve_path;
 pub use repo::{CloneInfo, head_commit, inspect_clone};
 pub use setup::{CHECK_OUTPUT_CAP, CheckEnd, CheckRun, SetupEnd, SetupRun, run_check, run_setup};

@@ -26,6 +26,7 @@ mod settings;
 mod terminal;
 mod usage;
 mod workflow;
+mod worktree;
 mod ws;
 
 pub use api::*;
@@ -43,6 +44,7 @@ pub use settings::*;
 pub use terminal::*;
 pub use usage::*;
 pub use workflow::*;
+pub use worktree::*;
 pub use ws::*;
 
 /// Topic carrying [`ServerMsg::SessionUpserted`] for every session.

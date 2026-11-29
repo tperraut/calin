@@ -4,6 +4,7 @@
 
 mod handover;
 mod run;
+mod worktrees;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -709,12 +710,26 @@ impl Driver {
                 let result = self.message(text, attachments).await;
                 self.answer(reply, result)
             }
-            Command::AttachmentsDeleted { ids, reply } => {
-                let deleted = EventBody::AttachmentsDeleted {
-                    attachment_ids: ids,
-                };
-                let result = self.record(deleted).await.map(|_| ());
+            Command::Record { body, reply } => {
+                let result = self.record(body).await.map(|_| ());
                 self.answer(reply, result)
+            }
+            Command::RemoveWorktree {
+                session_repo_id,
+                discard_unsaved,
+                reply,
+            } => {
+                let result = self
+                    .remove_worktree(&session_repo_id, discard_unsaved)
+                    .await;
+                self.answer(reply, result)
+            }
+            Command::RestoreWorktree {
+                session_repo_id,
+                reply,
+            } => {
+                let result = self.restore_worktree(&session_repo_id).await;
+                self.answer_with(reply, result)
             }
             Command::Interrupt { reply } => {
                 let result = self.interrupt().await;
@@ -903,6 +918,8 @@ impl Driver {
         if !takes_messages(self.status) {
             return Err(closed(self.status));
         }
+        // A worktree deleted by the clean-up comes back for the turn.
+        self.restore_missing().await?;
         let handed = self.with_attachments(&text, &attachments);
         let message = self
             .append(EventDraft::new(EventBody::UserMessage {

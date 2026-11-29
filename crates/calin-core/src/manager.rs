@@ -16,7 +16,7 @@ mod unreported;
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
@@ -28,6 +28,9 @@ use calin_proto::{
     RegisterRepoRequest, Repo, RepoMode, RepoSet, RunnerLimits, Session, SessionDetail,
     SessionRepo, SessionStatus, Settings, ShipRequest, Timeline, Usage, UsageBy, WorkflowInfo,
     WorkflowRun, WorkflowStatus,
+};
+use calin_proto::{
+    RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo, WorktreeRef, WorktreeRefusal,
 };
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
@@ -283,10 +286,21 @@ enum Command {
         attachments: Vec<Attachment>,
         reply: Reply,
     },
-    /// Record that these attachments were deleted.
-    AttachmentsDeleted {
-        ids: Vec<String>,
+    /// Append an event that only records what happened outside the driver.
+    Record {
+        body: EventBody,
         reply: Reply,
+    },
+    /// Delete the worktree of one repo (workspace spec, section 2).
+    RemoveWorktree {
+        session_repo_id: String,
+        discard_unsaved: bool,
+        reply: Reply,
+    },
+    /// Put a deleted worktree back.
+    RestoreWorktree {
+        session_repo_id: String,
+        reply: Reply<SessionRepo>,
     },
     Interrupt {
         reply: Reply,
@@ -866,12 +880,178 @@ impl SessionManager {
             id.to_owned(),
         );
         blocking(move || store.delete(&session, &owned)).await?;
-        let ids = vec![id.to_owned()];
-        self.command(session_id, |reply| Command::AttachmentsDeleted {
-            ids,
+        self.record_deleted(session_id, vec![id.to_owned()]).await
+    }
+
+    async fn record_deleted(&self, session_id: &str, attachment_ids: Vec<String>) -> Result<()> {
+        let body = EventBody::AttachmentsDeleted { attachment_ids };
+        self.command(session_id, |reply| Command::Record { body, reply })
+            .await
+    }
+
+    /// Deletes every attachment of the session; records it when there were any.
+    async fn delete_all_attachments(&self, session_id: &str) -> Result<()> {
+        let (store, session) = (self.inner.attachments.clone(), session_id.to_owned());
+        let ids = blocking(move || {
+            let ids: Vec<String> = store.list(&session).into_iter().map(|a| a.id).collect();
+            for id in &ids {
+                store.delete(&session, id)?;
+            }
+            Ok(ids)
+        })
+        .await?;
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.record_deleted(session_id, ids).await
+    }
+
+    /// Every worktree Calin created that is still on disk, newest session
+    /// first (workspace spec, section 2).
+    pub async fn worktrees(&self) -> Result<Vec<WorktreeInfo>> {
+        let mut found = Vec::new();
+        for session in self.list().await? {
+            let detail = self.get(&session.id).await?;
+            for repo in &detail.repos {
+                if let Some(info) = self.worktree_info(&detail, repo).await {
+                    found.push(info);
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    /// One repo of a session as the clean-up page lists it, when it has a
+    /// worktree on disk.
+    async fn worktree_info(
+        &self,
+        detail: &SessionDetail,
+        repo: &SessionRepo,
+    ) -> Option<WorktreeInfo> {
+        let branch = repo
+            .branch
+            .clone()
+            .filter(|_| repo.mode == RepoMode::Write)?;
+        let clone = self.inner.repos.get(&repo.repo_id).await?;
+        let (path, wanted) = (PathBuf::from(&repo.path), branch.clone());
+        let base = repo.base_ref.clone();
+        let looked = blocking(move || {
+            Ok(calin_git::worktree_status(
+                Path::new(&clone.path),
+                &path,
+                &wanted,
+                base.as_deref(),
+            )?)
+        })
+        .await;
+        let status = match looked {
+            Ok(status) if status.exists => status,
+            Ok(_) => return None,
+            Err(err) => {
+                tracing::warn!(session = %detail.session.id, repo = %repo.name, %err, "could not look at a worktree");
+                return None;
+            }
+        };
+        Some(WorktreeInfo {
+            session_id: detail.session.id.clone(),
+            session_title: detail.session.title.clone(),
+            session_status: detail.session.status,
+            last_activity: detail.session.updated_at,
+            session_repo_id: repo.id.clone(),
+            repo_id: repo.repo_id.clone(),
+            repo_name: repo.name.clone(),
+            branch,
+            path: repo.path.clone(),
+            size_bytes: status.size_bytes,
+            uncommitted: status.uncommitted,
+            unpushed: status.unpushed,
+            pull_requests: detail
+                .pull_requests
+                .iter()
+                .filter(|pull| pull.session_repo_id == repo.id)
+                .cloned()
+                .collect(),
+        })
+    }
+
+    /// Removes the worktrees asked for, each on its own: one refusal does
+    /// not stop the others (workspace spec, section 2).
+    pub async fn remove_worktrees(
+        &self,
+        request: RemoveWorktreesRequest,
+    ) -> Result<RemoveWorktreesResult> {
+        let mut result = RemoveWorktreesResult {
+            removed: Vec::new(),
+            refused: Vec::new(),
+        };
+        for worktree in request.worktrees {
+            let outcome = self
+                .remove_worktree(&worktree, request.discard_unsaved)
+                .await;
+            match outcome {
+                Ok(()) => result.removed.push(worktree),
+                Err(err) => {
+                    let reason = if err.is_refusal() {
+                        err.to_string()
+                    } else {
+                        tracing::error!(%err, "could not remove a worktree");
+                        "internal error".to_owned()
+                    };
+                    result.refused.push(WorktreeRefusal { worktree, reason });
+                }
+            }
+        }
+        if request.delete_attachments {
+            let mut sessions: Vec<&str> = result
+                .removed
+                .iter()
+                .map(|w| w.session_id.as_str())
+                .collect();
+            sessions.sort_unstable();
+            sessions.dedup();
+            for session_id in sessions {
+                // The worktrees are gone either way: say what was removed.
+                if let Err(err) = self.delete_all_attachments(session_id).await {
+                    tracing::error!(session = %session_id, %err, "could not delete the attachments");
+                }
+            }
+        }
+        Ok(result)
+    }
+
+    async fn remove_worktree(&self, worktree: &WorktreeRef, discard_unsaved: bool) -> Result<()> {
+        self.get(&worktree.session_id).await?;
+        let session_repo_id = worktree.session_repo_id.clone();
+        self.command(&worktree.session_id, |reply| Command::RemoveWorktree {
+            session_repo_id,
+            discard_unsaved,
             reply,
         })
         .await
+    }
+
+    /// Puts a deleted worktree back on its branch.
+    pub async fn restore_worktree(
+        &self,
+        session_id: &str,
+        session_repo_id: &str,
+    ) -> Result<SessionRepo> {
+        self.get(session_id).await?;
+        let session_repo_id = session_repo_id.to_owned();
+        self.command(session_id, |reply| Command::RestoreWorktree {
+            session_repo_id,
+            reply,
+        })
+        .await
+    }
+
+    /// The clone a registered repo lives in.
+    pub(crate) async fn clone_path(&self, repo_id: &str) -> Option<PathBuf> {
+        self.inner
+            .repos
+            .get(repo_id)
+            .await
+            .map(|repo| PathBuf::from(repo.path))
     }
 
     /// Asks the agent to end its current turn. The session returns to

@@ -269,6 +269,10 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       the phone's picker), staged on upload, moved into the session's folder when sent, shown in
       the transcript, given to the agent as read-only paths, deleted one by one
       (`make e2e` covers them)
+- [x] Worktree clean-up: a Worktrees page across repos with session, branch, size, unsaved work
+      and pull requests; delete with a confirmation (a second one for unsaved work), optionally
+      with the sessions' attachments; recreate from the session or by sending it a message
+      (`make e2e` covers it). Never deletes a branch; no automatic reclaiming.
 
 ## Where the design spec and the code differ
 

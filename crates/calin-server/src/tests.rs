@@ -38,6 +38,7 @@ mod integrations;
 mod orchestration;
 mod signin;
 mod workflows;
+mod worktrees;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const LOCAL: &str = "127.0.0.1:4680";

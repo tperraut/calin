@@ -17,6 +17,7 @@ use calin_proto::{
     RepoSet, ResolvePermissionRequest, SendMessageRequest, Session, SessionDetail, SessionRepo,
     Settings, ShipRequest, Timeline, TreeEntry, WorkflowInfo, WorkflowRun, WriteFileRequest,
 };
+use calin_proto::{RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -517,6 +518,30 @@ pub(crate) async fn delete_attachment(
         .delete_attachment(&session_id, &attachment_id)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn list_worktrees(
+    State(state): State<AppState>,
+) -> ApiResult<Json<Vec<WorktreeInfo>>> {
+    Ok(Json(state.manager.worktrees().await?))
+}
+
+pub(crate) async fn remove_worktrees(
+    State(state): State<AppState>,
+    ApiJson(request): ApiJson<RemoveWorktreesRequest>,
+) -> ApiResult<Json<RemoveWorktreesResult>> {
+    Ok(Json(state.manager.remove_worktrees(request).await?))
+}
+
+pub(crate) async fn restore_worktree(
+    State(state): State<AppState>,
+    Path((session_id, session_repo_id)): Path<(String, String)>,
+) -> ApiResult<(StatusCode, Json<SessionRepo>)> {
+    let repo = state
+        .manager
+        .restore_worktree(&session_id, &session_repo_id)
+        .await?;
+    Ok((StatusCode::CREATED, Json(repo)))
 }
 
 pub(crate) async fn stop_session(

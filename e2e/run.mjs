@@ -712,6 +712,41 @@ try {
   await att.shot("transcript");
   check("the attachments console is clean", att.errors.filter((e) => !/404/.test(e)).length === 0, JSON.stringify(att.errors).slice(0, 300));
 
+  // ---- Worktrees: listed across sessions with what they hold, deleted with a confirmation, recreated.
+  const wt = await open(DESKTOP, "worktrees");
+  current = wt;
+  page = wt.page;
+  const listedTrees = (await api("GET", "/worktrees")).body;
+  check("the worktrees of every session are listed", listedTrees.length >= 2, JSON.stringify(listedTrees.map((w) => w.repo_name)));
+  // One with unsaved work, so the second confirmation is exercised too.
+  const target = listedTrees.find((w) => w.uncommitted > 0 || w.unpushed > 0) ?? listedTrees[0];
+  await page.goto(`${base}/worktrees`);
+  await wt.bodyHas("Worktrees");
+  await page.waitForSelector('[data-part="worktree"]');
+  check("the page shows one row per worktree", (await page.locator('[data-part="worktree"]').count()) === listedTrees.length);
+  await wt.shot("list");
+  await page.getByRole("checkbox", { name: `Select ${target.repo_name} of ${target.session_title}` }).first().check();
+  await page.getByRole("button", { name: /^delete 1 worktree$/i }).click();
+  await page.waitForSelector('[data-part="confirm-removal"]');
+  check("the test worktree holds unsaved work", target.uncommitted > 0 || target.unpushed > 0, JSON.stringify(target));
+  const confirmButton = page.locator('[data-part="confirm-removal"]').getByRole("button", { name: /^delete 1 worktree$/i });
+  check("unsaved work asks for a second yes", await confirmButton.isDisabled());
+  await page.getByRole("checkbox", { name: /yes, lose/i }).check();
+  await wt.shot("confirm");
+  await confirmButton.click();
+  await wt.bodyHas("Deleted 1 worktree");
+  const afterTrees = (await api("GET", "/worktrees")).body;
+  check("the deleted worktree is gone from the list", afterTrees.length === listedTrees.length - 1);
+  await page.goto(`${base}/s/${target.session_id}`);
+  await page.waitForSelector('[data-part="worktree-removed"]');
+  check("the session says its worktree was deleted", true);
+  const changesAfter = await api("GET", `/sessions/${target.session_id}/changes`);
+  check("the session's changes still read", changesAfter.status === 200);
+  await page.getByRole("button", { name: "Recreate worktree" }).first().click();
+  await page.waitForFunction(() => !document.querySelector('[data-part="worktree-removed"]'), null, { timeout: 15000 });
+  check("a deleted worktree can be recreated", (await api("GET", "/worktrees")).body.length === listedTrees.length);
+  check("the worktrees console is clean", wt.errors.length === 0, JSON.stringify(wt.errors).slice(0, 300));
+
   failed = env.results.some((result) => !result.ok);
 } catch (error) {
   console.log(`FAIL  the run broke: ${error.message.split("\n")[0]}`);
