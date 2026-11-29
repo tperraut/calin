@@ -99,6 +99,13 @@ fn validate(wanted: Settings) -> Result<Settings> {
         scan_roots,
         clone_root,
         max_parallel: wanted.max_parallel,
+        default_runner: filled(wanted.default_runner),
+        // A blank model is no default.
+        default_models: wanted
+            .default_models
+            .into_iter()
+            .filter_map(|(runner, model)| Some((runner, filled(Some(model))?)))
+            .collect(),
     })
 }
 
@@ -189,6 +196,7 @@ mod tests {
                 scan_roots: Vec::new(),
                 clone_root: Some(text(&dir.path().join("repos"))),
                 max_parallel: Some(4),
+                ..Settings::default()
             }
         );
         assert!(!home.settings_path().exists());
@@ -211,6 +219,10 @@ mod tests {
                 scan_roots: vec![text(&code), "  ".to_owned(), format!("{}/", code.display())],
                 clone_root: Some(text(&work.path().join("not/yet/there"))),
                 max_parallel: Some(2),
+                default_runner: Some(" codex ".to_owned()),
+                default_models: [("claude", "sonnet"), ("codex", "  ")]
+                    .map(|(r, m)| (r.to_owned(), m.to_owned()))
+                    .into(),
             })
             .await
             .unwrap();
@@ -219,6 +231,8 @@ mod tests {
             scan_roots: vec![text(&code)],
             clone_root: Some(text(&work.path().join("not/yet/there"))),
             max_parallel: Some(2),
+            default_runner: Some("codex".to_owned()),
+            default_models: [("claude".to_owned(), "sonnet".to_owned())].into(),
         };
         assert_eq!(stored, expected);
         assert_eq!(store.get().await, expected);
@@ -234,6 +248,7 @@ mod tests {
                 scan_roots: Vec::new(),
                 clone_root: Some("  ".to_owned()),
                 max_parallel: None,
+                ..Settings::default()
             })
             .await
             .unwrap();

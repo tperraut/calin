@@ -48,6 +48,7 @@ impl Machine {
             scan_roots: vec![text(&self.root.join("code"))],
             clone_root: Some(text(&self.root.join("clones"))),
             max_parallel: None,
+            ..Settings::default()
         }
     }
 

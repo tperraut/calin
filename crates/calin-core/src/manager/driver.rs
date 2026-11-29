@@ -2,6 +2,7 @@
 //! manager's commands, the agent's output and the results of preparing the
 //! repos, one at a time, and appends what follows from each.
 
+mod handover;
 mod run;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -247,6 +248,9 @@ pub(super) struct Driver {
     /// The root of the session's tree: the session itself unless it is a child.
     root_session_id: String,
     runner_id: String,
+    /// The runner name a workflow step moved the lead to, when one did. It
+    /// can differ from `runner_id`: in dry run every name is the mock.
+    lead_runner: Option<String>,
     permission_mode: PermissionMode,
     /// The model and the repos the session was created with.
     setup: SessionSetup,
@@ -383,6 +387,7 @@ impl Driver {
             issue: None,
             root_session_id: String::new(),
             runner_id: String::new(),
+            lead_runner: None,
             permission_mode: PermissionMode::default(),
             setup: SessionSetup::default(),
             head_seq: 0,

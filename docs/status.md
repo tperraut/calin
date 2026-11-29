@@ -236,8 +236,16 @@ Known gaps carried forward from M6:
       only those, "default" first (`make e2e`: 63 + 14 checks). Checked against the real CLIs:
       both answered in under a second.
 
+- [x] Models everywhere: each session's row and header name its runner and model, which follow
+      the lead (`sessions.model` in the index, schema 7); subagent groups name their model;
+      Settings has a default runner and a default model per runner; a workflow `agent` step
+      can name `runner` and `model` without `fresh`: another model restarts the lead on its
+      conversation, another runner hands over to a new lead in the same worktrees.
+
 Known gaps:
 
+- After a server restart a lead that was moved to another model starts again on the session's
+  first model; the runner it was moved to is kept.
 - `codex login status` is read by its exit code; how it answers when signed out was not
   observed.
 - A CLI installed after the server started is not listed until a restart.

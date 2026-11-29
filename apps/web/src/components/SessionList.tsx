@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Session } from "../gen/Session";
-import { absoluteTime, relativeTime } from "../lib/format";
+import { absoluteTime, relativeTime, runnerLabel } from "../lib/format";
 import { sessionPath } from "../panels/registry";
 import {
   childrenShownByDefault,
@@ -27,9 +27,13 @@ function SessionLink(props: { session: Session; now: number; child: boolean }) {
       <span class="flex min-w-0 items-center gap-2 text-xs text-muted">
         <SessionRepoChips repos={props.session.attached_repos} class="flex-1 overflow-hidden" />
         <span class="ml-auto flex shrink-0 items-center gap-2">
-          <Show when={props.child} fallback={<span class="font-mono">{props.session.runner}</span>}>
-            <span data-part="child">Child session</span>
+          <Show when={props.child}>
+            <span data-part="child">Child</span>
+            <span aria-hidden="true">·</span>
           </Show>
+          <span data-part="runner" class="max-w-40 truncate font-mono">
+            {runnerLabel(props.session)}
+          </span>
           <span aria-hidden="true">·</span>
           <time
             datetime={new Date(props.session.created_at).toISOString()}

@@ -15,6 +15,7 @@ use calin_workflow::{
     ParallelBranch, RunState, Workflow, extract_verdict,
 };
 
+use super::handover;
 use super::*;
 use crate::manager::ChildEnd;
 use crate::title::excerpt;
@@ -437,8 +438,12 @@ impl Driver {
                 prompt,
                 fresh: false,
                 verdicts,
-                ..
-            } => self.begin_lead(node, prompt, verdicts).await,
+                runner,
+                model,
+            } => {
+                let on = (runner, model);
+                self.begin_lead(node, prompt, verdicts, on).await
+            }
             Action::RunAgent {
                 node,
                 prompt,
@@ -519,6 +524,7 @@ impl Driver {
         node: String,
         prompt: String,
         verdicts: Vec<String>,
+        (runner, model): (Option<String>, Option<String>),
     ) -> Result<()> {
         let started = self.node_started(&node, Some(excerpt(&prompt))).await?;
         if prompt.trim().is_empty() {
@@ -538,15 +544,29 @@ impl Driver {
         self.append(EventDraft::new(shown).parent(Some(started.clone())))
             .await?;
         let notes = self.run.as_mut().map(|run| std::mem::take(&mut run.notes));
+        // Only the agent is told about the branches: the transcript keeps
+        // the node's own prompt.
+        let text = briefing::with_notes(notes.unwrap_or_default(), prompt);
+        let why = format!("workflow step `{node}`");
+        let wanted = handover::Move {
+            runner: runner.as_deref(),
+            model: model.as_deref(),
+            why: &why,
+        };
+        let text = match self.hand_over(wanted, text).await {
+            Ok(text) => text,
+            Err(Error::Conflict(reason)) => {
+                self.done(Done::new(&node, "failed", &reason));
+                return Ok(());
+            }
+            Err(err) => return Err(err),
+        };
         self.waiting(Wait::Lead {
             node,
             verdicts,
             text: None,
             captured: None,
         });
-        // Only the agent is told about the branches: the transcript keeps
-        // the node's own prompt.
-        let text = briefing::with_notes(notes.unwrap_or_default(), prompt);
         self.begin_turn(text, started).await
     }
 

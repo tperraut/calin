@@ -221,8 +221,15 @@ try {
     rowChips.join(",") === "alpha-svc,beta-web",
     JSON.stringify(rowChips),
   );
+  const rowRunner = await page
+    .locator(`a[href="/s/${sessionId}"] [data-part="runner"]`)
+    .innerText()
+    .catch(() => "");
+  check("the session's row names its runner and model", rowRunner === "mock · mock-2", JSON.stringify(rowRunner));
   await page.goto(`${sessionUrl.replace(/\/(changes|files|terminal)$/, "")}/changes`);
   await desktop.bodyHas("calin-mock-notes.md", 15000);
+  const headerRunner = await page.locator('header [data-part="runner"]').first().innerText().catch(() => "");
+  check("the session header names its runner and model", headerRunner === "mock · mock-2", JSON.stringify(headerRunner));
   await page.locator('[aria-label="Changed files"]').getByText("calin-mock-notes.md").click();
   await page.waitForSelector('[aria-label="Diff"] .cm-content', { timeout: 15000 });
   const sideBySide = await page.evaluate(
@@ -580,6 +587,21 @@ try {
   await orch.bodyHas("Review", 20000);
   check("the answer reaches the agent and the session moves on", true);
   check("the orchestration console is clean", orch.errors.length === 0, JSON.stringify(orch.errors).slice(0, 300));
+
+  // ---- Settings: the model a session gets when it names none, per runner.
+  await page.goto(`${base}/settings`);
+  const defaultModel = page.getByLabel("Default model for mock");
+  await defaultModel.waitFor({ timeout: 15000 });
+  await defaultModel.selectOption("mock-2");
+  await page.getByRole("button", { name: /^save/i }).first().click();
+  await orch.bodyHas("Saved", 10000);
+  await orch.shot("settings-defaults");
+  const plain = await api("POST", "/sessions", { prompt: "No model named", permission_mode: "autonomous", repos: [] });
+  check(
+    "a session that names no model gets the settings' default for its runner",
+    plain.body.session.model === "mock-2",
+    JSON.stringify(plain.body.session),
+  );
 
   failed = env.results.some((result) => !result.ok);
 } catch (error) {

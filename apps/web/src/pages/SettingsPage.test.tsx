@@ -24,12 +24,21 @@ import SettingsPage from "./SettingsPage";
 
 afterEach(unmountAll);
 
-const unset: Settings = { home_repo: null, scan_roots: [], clone_root: null, max_parallel: null };
+const unset: Settings = {
+  home_repo: null,
+  scan_roots: [],
+  clone_root: null,
+  max_parallel: null,
+  default_runner: null,
+  default_models: {},
+};
 const stored: Settings = {
   home_repo: "/home/me/code/notes",
   scan_roots: ["/home/me/code", "/srv/git"],
   clone_root: null,
   max_parallel: null,
+  default_runner: null,
+  default_models: {},
 };
 const home = makeRepo("notes", { home: true, path: "/home/me/code/notes" });
 const catalog: Repo[] = [
@@ -97,7 +106,13 @@ describe("SettingsPage", () => {
   it("shows the clone root the server reports", async () => {
     const { form } = await open({
       getSettings: () =>
-        Promise.resolve({ ...stored, clone_root: "/data/calin/repos", max_parallel: null }),
+        Promise.resolve({
+          ...stored,
+          clone_root: "/data/calin/repos",
+          max_parallel: null,
+          default_runner: null,
+          default_models: {},
+        }),
     });
     expect(control(form(), "Clone root").value).toBe("/data/calin/repos");
   });
@@ -123,6 +138,8 @@ describe("SettingsPage", () => {
       scan_roots: ["/srv/git", "/opt/src", "/mnt/work"],
       clone_root: "/data/clones",
       max_parallel: null,
+      default_runner: null,
+      default_models: {},
     };
     const putSettings = vi.fn<Api["putSettings"]>().mockResolvedValue(answer);
     const listRepos = vi.fn<Api["listRepos"]>().mockResolvedValue(catalog);
@@ -172,10 +189,18 @@ describe("SettingsPage", () => {
       scan_roots: [],
       clone_root: "/var/lib/calin/repos",
       max_parallel: null,
+      default_runner: null,
+      default_models: {},
     });
     const { form, roots, save } = await open({
       getSettings: () =>
-        Promise.resolve({ ...stored, clone_root: "/data/clones", max_parallel: null }),
+        Promise.resolve({
+          ...stored,
+          clone_root: "/data/clones",
+          max_parallel: null,
+          default_runner: null,
+          default_models: {},
+        }),
       putSettings,
     });
     type(control(form(), "Home repo"), "   ");
@@ -448,7 +473,8 @@ describe("SettingsPage: workflows and the queue", () => {
       .fn<Api["putSettings"]>()
       .mockImplementation((body) => Promise.resolve(body));
     const { form, save } = await open({
-      getSettings: () => Promise.resolve({ ...stored, max_parallel: 4 }),
+      getSettings: () =>
+        Promise.resolve({ ...stored, max_parallel: 4, default_runner: null, default_models: {} }),
       putSettings,
     });
     const field = control(form(), "Sessions running at once");

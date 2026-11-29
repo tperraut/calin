@@ -526,15 +526,8 @@ fn invalid_files() {
             vec!["node `a`", "every entry of `verdicts` must be a string"],
         ),
         (
-            with_node("{ id: a, type: agent, prompt: p, runner: claude }", "a"),
-            vec!["node `a`", "`runner` applies only with `fresh: true`"],
-        ),
-        (
-            with_node(
-                "{ id: a, type: agent, prompt: p, fresh: false, model: opus }",
-                "a",
-            ),
-            vec!["node `a`", "`model` applies only with `fresh: true`"],
+            with_node("{ id: a, type: agent, prompt: p, runner: \" \" }", "a"),
+            vec!["node `a`", "`runner` must not be empty"],
         ),
         (
             with_node("{ id: c, type: check, repo: api }", "c"),

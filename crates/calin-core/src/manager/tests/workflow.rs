@@ -2537,3 +2537,88 @@ async fn a_run_waits_for_a_slot_like_any_session_and_gives_it_back_at_a_gate() {
     );
     assert_eq!(status(&flow.manager, &b).await, SessionStatus::Waiting);
 }
+
+const HANDOVER: &str = r#"
+version: 1
+name: Build, then review elsewhere
+nodes:
+  - { id: start, type: start }
+  - { id: build, type: agent, prompt: "Build it." }
+  - { id: bigger, type: agent, prompt: "Polish it.", model: big }
+  - { id: review, type: agent, prompt: "Review it.", runner: mock, model: mock-2 }
+  - { id: ok, type: end }
+edges:
+  - { from: start, to: build }
+  - { from: build.done, to: bigger }
+  - { from: bigger.done, to: review }
+  - { from: review.done, to: ok }
+"#;
+
+/// The lead is told to stop, and goes.
+async fn stopped(lead: &mut Lead) {
+    let played = lead.played();
+    match within(played.io.inputs.recv()).await {
+        Some(RunnerInput::Stop) => {}
+        other => panic!("expected a stop, got {other:?}"),
+    }
+    emit(&played.io, RunnerOutput::Exited(Exit::Ok)).await;
+    lead.played = None;
+}
+
+#[tokio::test]
+async fn a_step_on_another_model_restarts_the_lead_and_one_on_another_runner_hands_over() {
+    let mut flow = flow(&[("handover", HANDOVER)]).await;
+    let id = flow.session("handover", "Make a flag", &[]).await;
+    let mut lead = Lead::default();
+    lead.prompt(&mut flow.starts).await;
+    lead.answer("Built the flag.").await;
+
+    // Same runner, another model: the lead starts again with it.
+    stopped(&mut lead).await;
+    let polish = lead.prompt(&mut flow.starts).await;
+    assert_eq!(polish, "Polish it.");
+    assert_eq!(lead.played().params.model.as_deref(), Some("big"));
+    lead.answer("Polished.").await;
+
+    // Another runner: the puppet lead is closed and the mock takes over.
+    stopped(&mut lead).await;
+    let events = flow.reviewed(&id).await;
+    let said: Vec<String> = events
+        .iter()
+        .filter_map(|event| match &event.body {
+            EventBody::ItemCompleted { item } if event.agent_id.is_none() => match &item.content {
+                ItemContent::Text { text } if text.starts_with("Handed over") => Some(text.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "Handed over to `puppet` · `big`: workflow step `bigger`.",
+            "Handed over to `mock` · `mock-2`: workflow step `review`.",
+        ]
+    );
+    let leads: Vec<(String, Option<String>)> = events
+        .iter()
+        .filter_map(|event| match &event.body {
+            EventBody::AgentSpawned { agent } if agent.role == "lead" => {
+                Some((agent.runner.clone(), agent.model.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        leads,
+        [
+            ("puppet".to_owned(), None),
+            ("mock".to_owned(), Some("mock-2".to_owned()))
+        ]
+    );
+    let detail = flow.manager.get(&id).await.unwrap();
+    assert_eq!(detail.session.runner, "mock");
+    assert_eq!(detail.session.model.as_deref(), Some("mock-2"));
+    assert_eq!(detail.agents[0].status, AgentStatus::Done);
+    assert_eq!(finish_reason(&events).0, WorkflowStatus::Success);
+}

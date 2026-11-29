@@ -44,7 +44,7 @@ describe("SessionList", () => {
       "/s/c1",
       "/s/c2",
     ]);
-    expect(nested.textContent).toContain("Child session");
+    expect(nested.textContent).toContain("Child·mock");
     expect(toggle("Ship it").getAttribute("aria-expanded")).toBe("true");
     expect(toggle("Ship it").textContent).toContain("2");
     // A session with no children has nothing to fold.

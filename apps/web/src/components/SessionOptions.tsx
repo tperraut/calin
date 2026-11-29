@@ -194,6 +194,10 @@ export function ModelField(props: {
   disabled?: boolean;
   onModel: (model: string) => void;
   class?: string;
+  /** "Model" unless said. */
+  label?: string;
+  /** What the empty choice says; "default", naming the model when the CLI says which, unless said. */
+  defaultLabel?: string;
 }) {
   const modelId = createUniqueId();
   const unlisted = (): boolean =>
@@ -201,7 +205,7 @@ export function ModelField(props: {
   return (
     <div class={["flex flex-col gap-1.5", props.class]}>
       <label for={modelId} class="text-sm font-medium">
-        Model
+        {props.label ?? "Model"}
       </label>
       <select
         id={modelId}
@@ -210,7 +214,7 @@ export function ModelField(props: {
         onChange={(event) => props.onModel(event.currentTarget.value)}
       >
         <option value="" selected={props.model === ""}>
-          {defaultModelLabel(props.models)}
+          {props.defaultLabel ?? defaultModelLabel(props.models)}
         </option>
         <For each={props.models}>
           {(model) => (

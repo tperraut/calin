@@ -7,6 +7,8 @@ const sent: Settings = {
   scan_roots: ["/home/me/code", "/srv/git"],
   clone_root: "/data/clones",
   max_parallel: null,
+  default_runner: null,
+  default_models: {},
 };
 
 describe("blameSettingsField", () => {
@@ -76,6 +78,8 @@ describe("blameSettingsField", () => {
       scan_roots: ["/code"],
       clone_root: null,
       max_parallel: null,
+      default_runner: null,
+      default_models: {},
     };
     expect(blameSettingsField("/code: permission denied", same)).toBeUndefined();
     // The rule still tells.
@@ -98,12 +102,16 @@ describe("settingsFromForm", () => {
       scan_roots: ["/code", "/srv/git"],
       clone_root: null,
       max_parallel: null,
+      default_runner: null,
+      default_models: {},
     });
     expect(settingsFromForm({ homeRepo: "", scanRoots: [], cloneRoot: " /data " })).toEqual({
       home_repo: null,
       scan_roots: [],
       clone_root: "/data",
       max_parallel: null,
+      default_runner: null,
+      default_models: {},
     });
   });
 
@@ -116,9 +124,34 @@ describe("settingsFromForm", () => {
   });
 
   it("blames the parallel limit for a 400 that names it", () => {
-    const sent: Settings = { home_repo: null, scan_roots: [], clone_root: null, max_parallel: 0 };
+    const sent: Settings = {
+      home_repo: null,
+      scan_roots: [],
+      clone_root: null,
+      max_parallel: 0,
+      default_runner: null,
+      default_models: {},
+    };
     expect(blameSettingsField("max_parallel must be between 1 and 64", sent)).toEqual({
       field: "max_parallel",
+    });
+  });
+});
+
+describe("runner defaults", () => {
+  it("sends the default runner and the models chosen, blanks as not set", () => {
+    const sent = settingsFromForm({
+      homeRepo: "",
+      scanRoots: [],
+      cloneRoot: "",
+      defaultRunner: "codex",
+      defaultModels: { claude: " sonnet ", codex: "" },
+    });
+    expect(sent.default_runner).toBe("codex");
+    expect(sent.default_models).toEqual({ claude: "sonnet" });
+    expect(settingsFromForm({ homeRepo: "", scanRoots: [], cloneRoot: "" })).toMatchObject({
+      default_runner: null,
+      default_models: {},
     });
   });
 });

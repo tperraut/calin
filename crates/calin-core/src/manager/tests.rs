@@ -9,7 +9,7 @@ use calin_agents::{
 };
 use calin_proto::{
     AgentKind, AttachRepoRequest, ChangeStatus, EntryKind, Event, FileOp, Item, ItemContent,
-    ItemStatus, PermissionMode, PermissionRequest, RepoMode, SessionRepo, ToolKind,
+    ItemStatus, PermissionMode, PermissionRequest, RepoMode, SessionRepo, Settings, ToolKind,
     WriteFileRequest,
 };
 use tempfile::TempDir;
@@ -477,6 +477,41 @@ async fn a_new_session_runs_one_turn_and_waits_for_review() {
     assert_eq!(detail.agents[0].tokens_in, 1200);
     assert_eq!(detail.agents[0].tokens_out, 350);
     assert_eq!(manager.list().await.unwrap(), [detail.session]);
+}
+
+#[tokio::test]
+async fn a_session_that_names_no_runner_or_model_takes_the_settings_defaults() {
+    let mut f = fixture().await;
+    f.manager
+        .update_settings(Settings {
+            default_runner: Some("puppet".into()),
+            default_models: [("puppet".to_owned(), "big".to_owned())].into(),
+            ..Settings::default()
+        })
+        .await
+        .unwrap();
+    let created = f.manager.create_session(request("go", None)).await.unwrap();
+    assert_eq!(created.session.runner, "puppet");
+    assert_eq!(created.session.model.as_deref(), Some("big"));
+    let (params, _io) = within(f.starts.recv()).await.unwrap();
+    assert_eq!(params.model.as_deref(), Some("big"));
+
+    // What the request names wins; a default runner the server lacks is passed over.
+    let named = request("go", Some("mock"));
+    let created = f.manager.create_session(named).await.unwrap();
+    assert_eq!(
+        (created.session.runner.as_str(), created.session.model),
+        ("mock", None)
+    );
+    f.manager
+        .update_settings(Settings {
+            default_runner: Some("gone".into()),
+            ..Settings::default()
+        })
+        .await
+        .unwrap();
+    let created = f.manager.create_session(request("go", None)).await.unwrap();
+    assert_eq!(created.session.runner, "mock");
 }
 
 #[tokio::test]

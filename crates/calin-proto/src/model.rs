@@ -59,8 +59,14 @@ pub struct Session {
     pub title: String,
     pub prompt: String,
     pub status: SessionStatus,
-    /// Runner id of the lead agent, for example `mock` or `claude`.
+    /// Runner id of the lead agent, for example `mock` or `claude`. Follows
+    /// the lead when another one takes over.
     pub runner: String,
+    /// The lead agent's model: the one its runner reported, else the one it
+    /// was started with; absent for the runner's default before it reports.
+    #[serde(default)]
+    #[ts(optional)]
+    pub model: Option<String>,
     /// How tool permission requests are answered. Absent in logs written before M1.
     #[serde(default)]
     pub permission_mode: PermissionMode,

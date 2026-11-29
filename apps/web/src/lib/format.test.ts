@@ -11,6 +11,7 @@ import {
   listInWords,
   relativeFuture,
   relativeTime,
+  runnerLabel,
 } from "./format";
 
 const SECOND = 1000;
@@ -136,5 +137,13 @@ describe("filled", () => {
     expect(filled(" \t ")).toBeUndefined();
     expect(filled("")).toBeUndefined();
     expect(filled(undefined)).toBeUndefined();
+  });
+});
+
+describe("runnerLabel", () => {
+  it("names the runner, then the model when there is one", () => {
+    expect(runnerLabel({ runner: "claude", model: "opus" })).toBe("claude · opus");
+    expect(runnerLabel({ runner: "mock", model: null })).toBe("mock");
+    expect(runnerLabel({ runner: "mock" })).toBe("mock");
   });
 });

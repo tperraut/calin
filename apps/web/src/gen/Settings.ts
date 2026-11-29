@@ -23,4 +23,14 @@ clone_root: string | null,
  * as `queued`, oldest first. The server fills in its default (4) when
  * this is absent. Child sessions do not count: they have their own limit.
  */
-max_parallel: number | null, };
+max_parallel: number | null, 
+/**
+ * The runner of a session that names none. Absent, or a runner this
+ * server does not have, leaves the server's own default.
+ */
+default_runner: string | null, 
+/**
+ * The model of a session that names none, by runner id. A runner that
+ * is not listed uses its CLI's own default.
+ */
+default_models: { [key in string]: string }, };

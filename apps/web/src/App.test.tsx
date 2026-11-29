@@ -1395,6 +1395,8 @@ describe("App: settings and the catalog", () => {
     scan_roots: ["/code"],
     clone_root: null,
     max_parallel: null,
+    default_runner: null,
+    default_models: {},
   };
   const home = makeRepo("notes", { home: true });
   const api = makeRepo("api", { declared: true });

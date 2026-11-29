@@ -280,7 +280,7 @@ impl FieldCheck<'_> {
         self.non_empty("prompt", Some(&agent.prompt));
         self.verdicts(&agent.verdicts);
         for (key, value) in [("runner", &agent.runner), ("model", &agent.model)] {
-            self.child_setting(key, value.as_deref(), agent.fresh);
+            self.agent_setting(key, value.as_deref());
         }
     }
 
@@ -305,21 +305,12 @@ impl FieldCheck<'_> {
         }
     }
 
-    /// `runner` or `model`: set only for a fresh child session.
-    fn child_setting(&mut self, key: &str, value: Option<&str>, fresh: bool) {
+    /// `runner` or `model`: with or without `fresh` (workflows spec, section 3).
+    fn agent_setting(&mut self, key: &str, value: Option<&str>) {
         let Some(value) = value else { return };
-        if self.skip(key) {
-            return;
-        }
-        let name = self.name.clone();
-        if value.trim().is_empty() {
+        if !self.skip(key) && value.trim().is_empty() {
+            let name = self.name.clone();
             self.push(key, format!("{name}: `{key}` must not be empty"));
-        }
-        if !fresh {
-            self.push(
-                key,
-                format!("{name}: `{key}` applies only with `fresh: true`"),
-            );
         }
     }
 

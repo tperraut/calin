@@ -641,8 +641,7 @@ impl SessionManager {
             .workflows
             .resolve(request.workflow.as_deref())
             .await?;
-        let runner = self.runner(request.runner.as_deref())?;
-        let model = filled(request.model.take());
+        let (runner, model) = self.runner_and_model(&mut request).await?;
         let (issue, context) = self.start_from_issue(&mut request, blank_prompt).await?;
         let title = filled(request.title.take()).unwrap_or_else(|| default_title(&request.prompt));
         // Before anything is created: every repo must exist, once.
@@ -679,6 +678,26 @@ impl SessionManager {
             reply,
         })
         .await
+    }
+
+    /// The runner and model a request names, else the settings' defaults
+    /// (a default runner this server does not have is passed over).
+    async fn runner_and_model(
+        &self,
+        request: &mut CreateSessionRequest,
+    ) -> Result<(Arc<dyn Runner>, Option<String>)> {
+        let settings = self.settings().await;
+        let named = filled(request.runner.take()).or_else(|| {
+            settings
+                .default_runner
+                .filter(|id| self.inner.registry.resolve(Some(id)).is_some())
+        });
+        let runner = self.runner(named.as_deref())?;
+        // Keyed by the name asked for: in dry run every runner is the mock.
+        let key = named.unwrap_or_else(|| runner.id().to_owned());
+        let model =
+            filled(request.model.take()).or_else(|| settings.default_models.get(&key).cloned());
+        Ok((runner, model))
     }
 
     /// The runner a request names, or the default one for a blank name.

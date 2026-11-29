@@ -9,7 +9,7 @@ import {
 } from "solid-js";
 import type { Session } from "../gen/Session";
 import type { SessionRepo } from "../gen/SessionRepo";
-import { compactCount, formatCost } from "../lib/format";
+import { compactCount, formatCost, runnerLabel } from "../lib/format";
 import { createRequest, type Request } from "../lib/request";
 import { canAttach, canInterrupt, canStop, permissionModeLook } from "../lib/status";
 import { sessionPath } from "../panels/registry";
@@ -210,7 +210,7 @@ function SessionDetails(props: { store: SessionStore; session: Session }) {
         aria-controls={detailsId}
         onClick={() => setOpen((was) => !was)}
       >
-        {mode().label} · <span class="font-mono">{props.session.runner}</span>
+        {mode().label} · <span class="font-mono">{runnerLabel(props.session)}</span>
         <span aria-hidden="true" class={["transition-transform", { "rotate-90": open() }]}>
           ▸
         </span>
@@ -222,7 +222,9 @@ function SessionDetails(props: { store: SessionStore; session: Session }) {
           open() ? "flex" : "hidden",
         ]}
       >
-        <span class="font-mono">{props.session.runner}</span>
+        <span data-part="runner" class="font-mono">
+          {runnerLabel(props.session)}
+        </span>
         <Show when={props.store.view().usage}>
           {(usage) => (
             <span class="font-mono" title="Cost and tokens used by this session's agents">

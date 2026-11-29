@@ -93,7 +93,22 @@ is a failure port too. All outputs are strings. `timeout_seconds` is 1 to 86,400
   - With `verdicts`, the agent is told to end its answer with one of them on its own line as
     `VERDICT: <word>`, and the node leaves through the port of that name. An answer without a
     recognizable verdict leaves through `failed`. `verdict` holds the word.
-  - `runner` and `model` apply only with `fresh: true`.
+  - `runner` and `model` name the runner and the model the step runs on, with or without
+    `fresh`. With `fresh: true` they are the child session's. Without it they move the session's
+    lead before the step's turn, and the lead stays there for later steps and messages:
+    - absent, or the lead's own: nothing changes;
+    - the lead's runner with another `model`: the lead keeps its conversation and continues on
+      that model (it is started again on its conversation with the new model);
+    - another `runner`: two CLIs cannot share a conversation, so the lead is closed (it stays in
+      the graph, `done`) and a new lead agent starts on that runner and model in the same
+      worktrees. Its first turn is a handoff summary (the task, the previous lead's runner and
+      model and its last message, and that the work so far is in the worktrees on the session
+      branch) followed by the step's prompt. `model` absent means that runner's default.
+    - The transcript says each move in a line of its own: "Handed over to `<runner>` ·
+      `<model>`: workflow step `<node>`."
+    - A runner the server does not have fails the node, with the reason. In dry run every runner
+      is the mock runner, but a move between runner names is still made and said, so a dry run
+      shows the same handoffs.
 - **`check`** runs shell commands in worktrees. With `command`, it runs that command in `repo`'s
   worktree (the primary repo when `repo` is absent). Without `command`, it runs each changed
   `write` repo's own `checks` from the home repo's `repos.yaml`, in the order of the session's repo

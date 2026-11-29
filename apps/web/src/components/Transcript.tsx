@@ -676,6 +676,9 @@ function SubagentGroup(props: {
         </span>
         <span class="min-w-0 truncate">
           <span class="font-medium">{props.row.agent.role}</span>
+          <Show when={props.row.agent.model}>
+            {(model) => <span class="font-mono text-xs text-muted"> {model()}</span>}
+          </Show>
           <span class="text-muted"> · {toolCallsLabel(props.row.toolCalls)} · </span>
           <span class={["font-medium", toneText[look().tone]]}>{look().label}</span>
         </span>

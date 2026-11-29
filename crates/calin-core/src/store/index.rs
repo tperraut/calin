@@ -26,7 +26,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 6;
+const SCHEMA_VERSION: i64 = 7;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -48,7 +48,9 @@ CREATE TABLE sessions (
     log_len           INTEGER NOT NULL,
     -- The issue the session was started from, as JSON; NULL for none.
     issue             TEXT,
-    automation_id     TEXT
+    automation_id     TEXT,
+    -- The lead agent's model, as it was started or reported; NULL for the runner's default.
+    model             TEXT
 ) WITHOUT ROWID;
 CREATE INDEX sessions_by_root ON sessions (root_session_id);
 CREATE INDEX sessions_by_automation ON sessions (automation_id) WHERE automation_id IS NOT NULL;
@@ -317,7 +319,7 @@ const PROJECTIONS: [&str; 15] = [
 
 const SESSION_COLUMNS: &str = "id, title, prompt, status, runner, branch, parent_session_id, \
      root_session_id, head_seq, created_at, updated_at, permission_mode, workflow, issue, \
-     automation_id";
+     automation_id, model";
 
 const AGENT_COLUMNS: &str = "id, session_id, parent_agent_id, kind, role, runner, model, status, \
      cost_usd, tokens_in, tokens_out, native_session_id";
@@ -375,8 +377,8 @@ pub(super) fn insert_session(db: &Connection, session: &Session) -> Result<()> {
     db.prepare_cached(
         "INSERT OR REPLACE INTO sessions (id, title, prompt, status, runner, branch, \
          parent_session_id, root_session_id, head_seq, created_at, updated_at, \
-         permission_mode, workflow, log_len, issue, automation_id) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0, ?14, ?15)",
+         permission_mode, workflow, log_len, issue, automation_id, model) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0, ?14, ?15, ?16)",
     )?
     .execute(params![
         session.id,
@@ -398,6 +400,7 @@ pub(super) fn insert_session(db: &Connection, session: &Session) -> Result<()> {
             .map(serde_json::to_string)
             .transpose()?,
         session.automation_id,
+        session.model,
     ])?;
     Ok(())
 }
@@ -757,6 +760,11 @@ fn index_agent_spawned(db: &Connection, event: &Event, agent: &Agent) -> Result<
     let label = subagent_label(db, event, agent)?;
     insert_agent(db, event, agent, label.as_deref())?;
     agent_state(db, event, &agent.id, Some(agent.status), None)?;
+    if is_lead(agent) {
+        // A new lead takes the session over: the list shows what runs it.
+        db.prepare_cached("UPDATE sessions SET runner = ?1, model = ?2 WHERE id = ?3")?
+            .execute(params![agent.runner, agent.model, event.session_id])?;
+    }
     open_first_turn(db, event, agent, label)
 }
 
@@ -837,7 +845,19 @@ fn index_agent_session(
         agent_id,
         event.session_id
     ])?;
+    // The lead's model, as its runner reports it, is the session's.
+    db.prepare_cached(
+        "UPDATE sessions SET model = COALESCE(?1, model) WHERE id = ?2 AND EXISTS \
+         (SELECT 1 FROM agents WHERE id = ?3 AND session_id = ?2 AND kind = 'process' \
+          AND role = 'lead' AND parent_agent_id IS NULL)",
+    )?
+    .execute(params![model, event.session_id, agent_id])?;
     Ok(())
+}
+
+/// The agent that runs a session: a process of its own, with no parent.
+fn is_lead(agent: &Agent) -> bool {
+    agent.kind == AgentKind::Process && agent.role == "lead" && agent.parent_agent_id.is_none()
 }
 
 fn index_repo_attached(db: &Connection, event: &Event, repo: &SessionRepo) -> Result<()> {
@@ -1671,6 +1691,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         workflow: row.get(12)?,
         issue: from_json(row, 13)?,
         automation_id: row.get(14)?,
+        model: row.get(15)?,
         // From `session_repos`: the callers fill it in.
         attached_repos: Vec::new(),
     })

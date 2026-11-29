@@ -76,7 +76,15 @@ export function settingsFromForm(form: {
   cloneRoot: string;
   /** As typed; empty for the server's default. The server says what it does not accept. */
   maxParallel?: string;
+  /** "" for the server's own default. */
+  defaultRunner?: string;
+  /** By runner; "" for the CLI's own default. */
+  defaultModels?: Readonly<Record<string, string>>;
 }): Settings {
+  const models: Record<string, string> = {};
+  for (const [runner, model] of Object.entries(form.defaultModels ?? {})) {
+    if (model.trim() !== "") models[runner] = model.trim();
+  }
   const roots: string[] = [];
   for (const root of form.scanRoots) {
     const path = root.trim();
@@ -87,6 +95,8 @@ export function settingsFromForm(form: {
     scan_roots: roots,
     clone_root: blankAsNull(form.cloneRoot),
     max_parallel: parallelOf(form.maxParallel ?? ""),
+    default_runner: blankAsNull(form.defaultRunner ?? ""),
+    default_models: models,
   };
 }
 

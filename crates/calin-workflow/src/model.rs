@@ -248,10 +248,10 @@ pub struct AgentNode {
     /// When non-empty, the node leaves through the port named by the agent's verdict.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub verdicts: Vec<String>,
-    /// Runner for the child session; only with `fresh`.
+    /// The runner the step runs on: the child's with `fresh`, else the lead's from now on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runner: Option<String>,
-    /// Model for the child session; only with `fresh`.
+    /// The model the step runs on, like `runner`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
 }

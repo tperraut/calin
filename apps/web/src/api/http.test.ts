@@ -231,6 +231,8 @@ describe("http api", () => {
       scan_roots: ["/code"],
       clone_root: null,
       max_parallel: null,
+      default_runner: null,
+      default_models: {},
     };
     const repos = [makeRepo("home", { home: true }), makeMissingRepo("web")];
     const sets: RepoSet[] = [{ name: "storefront", repo_ids: ["api", "web"] }];
@@ -258,7 +260,7 @@ describe("http api", () => {
       [
         "PUT",
         "/api/v1/settings",
-        '{"home_repo":"/code/home","scan_roots":["/code"],"clone_root":null,"max_parallel":null}',
+        '{"home_repo":"/code/home","scan_roots":["/code"],"clone_root":null,"max_parallel":null,"default_runner":null,"default_models":{}}',
       ],
       ["POST", "/api/v1/repos/refresh", undefined],
       ["POST", "/api/v1/repos/r%2F1/clone", undefined],
@@ -285,6 +287,8 @@ describe("http api", () => {
           scan_roots: [],
           clone_root: null,
           max_parallel: null,
+          default_runner: null,
+          default_models: {},
         }),
       ),
       await failureOf(api.cloneRepo("web")),

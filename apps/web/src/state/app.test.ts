@@ -406,6 +406,8 @@ describe("app state", () => {
       scan_roots: [],
       clone_root: null,
       max_parallel: null,
+      default_runner: null,
+      default_models: {},
     };
     const getSettings = vi
       .fn<Api["getSettings"]>()
@@ -433,12 +435,16 @@ describe("app state", () => {
       scan_roots: [],
       clone_root: null,
       max_parallel: null,
+      default_runner: null,
+      default_models: {},
     };
     const stored: Settings = {
       home_repo: "/code/home",
       scan_roots: [],
       clone_root: "/data/repos",
       max_parallel: null,
+      default_runner: null,
+      default_models: {},
     };
     const putSettings = vi.fn<Api["putSettings"]>().mockResolvedValue(stored);
     const listRepos = vi
@@ -463,6 +469,8 @@ describe("app state", () => {
       scan_roots: [],
       clone_root: null,
       max_parallel: null,
+      default_runner: null,
+      default_models: {},
     };
     const refusal = badRequest("home_repo: /nope is not the root of a git work tree");
     const listRepos = vi.fn<Api["listRepos"]>().mockResolvedValue([]);
@@ -590,6 +598,8 @@ describe("app state: workflows", () => {
       scan_roots: [],
       clone_root: null,
       max_parallel: 2,
+      default_runner: null,
+      default_models: {},
     });
     await settle();
     flush();
@@ -637,7 +647,14 @@ describe("app state: reads on their way", () => {
   });
 
   it("keeps settings read once on screen when a later read fails", async () => {
-    const stored: Settings = { home_repo: null, scan_roots: [], clone_root: null, max_parallel: 1 };
+    const stored: Settings = {
+      home_repo: null,
+      scan_roots: [],
+      clone_root: null,
+      max_parallel: 1,
+      default_runner: null,
+      default_models: {},
+    };
     const getSettings = vi
       .fn<Api["getSettings"]>()
       .mockResolvedValueOnce(stored)
@@ -656,7 +673,14 @@ describe("app state: reads on their way", () => {
   });
 
   it("reads on retry the settings that never arrived", async () => {
-    const stored: Settings = { home_repo: null, scan_roots: [], clone_root: null, max_parallel: 1 };
+    const stored: Settings = {
+      home_repo: null,
+      scan_roots: [],
+      clone_root: null,
+      max_parallel: 1,
+      default_runner: null,
+      default_models: {},
+    };
     const getSettings = vi
       .fn<Api["getSettings"]>()
       .mockRejectedValueOnce(unreachable())

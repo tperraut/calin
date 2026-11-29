@@ -33,9 +33,9 @@ pub enum Action {
         fresh: bool,
         /// Possible verdicts; empty for a plain `done`/`failed` node.
         verdicts: Vec<String>,
-        /// Child runner, only with `fresh`.
+        /// The runner of the child with `fresh`, else of the lead from now on.
         runner: Option<String>,
-        /// Child model, only with `fresh`.
+        /// The model, like `runner`.
         model: Option<String>,
     },
     /// Run a check.

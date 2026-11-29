@@ -13,7 +13,9 @@ import type { JSX } from "@solidjs/web";
 import { HttpError } from "../api/http";
 import { AccessSettings, LoadFailure } from "../components/AccessSettings";
 import { InstallHint, NotificationSettings } from "../components/NotificationSettings";
+import { ModelField } from "../components/SessionOptions";
 import type { RepoSet } from "../gen/RepoSet";
+import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { Settings } from "../gen/Settings";
 import { errorMessage } from "../lib/errors";
 import { counted } from "../lib/format";
@@ -22,7 +24,7 @@ import { onFormSubmit } from "../lib/submit";
 import { themeChoices, themeState } from "../lib/theme";
 import { blameSettingsField, settingsFromForm, type SettingsBlame } from "../lib/settings";
 import { problemLines, stepCount } from "../lib/workflow";
-import { AppContext, type RepoRegistry, type WorkflowCatalog } from "../state/app";
+import { AppContext, catalogRunners, type RepoRegistry, type WorkflowCatalog } from "../state/app";
 
 const EXAMPLE = `# <home repo>/.calin/repos.yaml
 repos:
@@ -263,13 +265,74 @@ function SaveRow(props: { error: string | undefined; saved: boolean; busy: boole
  * is shown at the field it is about (see `blameSettingsField`), or by the
  * Save button when it is about none.
  */
-function SettingsForm(props: { stored: Settings; onSave: (next: Settings) => Promise<Settings> }) {
+/** The runner and the model per runner a session starts on when it names none. */
+function RunnerDefaults(props: {
+  runners: readonly RunnerInfo[];
+  runner: string;
+  models: Readonly<Record<string, string>>;
+  onRunner: (runner: string) => void;
+  onModel: (runner: string, model: string) => void;
+}) {
+  const runnerId = createUniqueId();
+  return (
+    <fieldset class="flex flex-col gap-3">
+      <legend class="mb-1.5 text-sm font-medium">Defaults for new sessions</legend>
+      <div class="flex flex-col gap-1.5">
+        <label for={runnerId} class="text-sm font-medium">
+          Default runner
+        </label>
+        <select
+          id={runnerId}
+          class="field h-11 px-2 font-mono sm:max-w-xs"
+          onChange={(event) => props.onRunner(event.currentTarget.value)}
+        >
+          <option value="" selected={props.runner === ""}>
+            server default
+          </option>
+          <For each={props.runners}>
+            {(info) => (
+              <option value={info.id} selected={info.id === props.runner}>
+                {info.id}
+              </option>
+            )}
+          </For>
+        </select>
+      </div>
+      <For each={props.runners.filter((info) => info.models.length > 0)}>
+        {(info) => (
+          <ModelField
+            class="sm:max-w-xs"
+            label={`Default model for ${info.id}`}
+            defaultLabel="the CLI's default"
+            model={props.models[info.id] ?? ""}
+            models={info.models}
+            onModel={(model) => props.onModel(info.id, model)}
+          />
+        )}
+      </For>
+      <p class={hint}>
+        What the new-session form starts on, and what a session started any other way runs on when
+        it names no runner or model. The lists are what each runner's CLI offers.
+      </p>
+    </fieldset>
+  );
+}
+
+function SettingsForm(props: {
+  stored: Settings;
+  runners: readonly RunnerInfo[];
+  onSave: (next: Settings) => Promise<Settings>;
+}) {
   // Drafts follow the stored value: a save, or a reload, starts them over from what the server has.
   const [homeRepo, setHomeRepo] = createSignal(() => props.stored.home_repo ?? "");
   const [scanRoots, setScanRoots] = createSignal<readonly string[]>(() => props.stored.scan_roots);
   const [cloneRoot, setCloneRoot] = createSignal(() => props.stored.clone_root ?? "");
   const [maxParallel, setMaxParallel] = createSignal(() =>
     typedParallel(props.stored.max_parallel),
+  );
+  const [defaultRunner, setDefaultRunner] = createSignal(() => props.stored.default_runner ?? "");
+  const [defaultModels, setDefaultModels] = createSignal<Readonly<Record<string, string>>>(
+    () => props.stored.default_models,
   );
   const [newRoot, setNewRoot] = createSignal("");
   const [busy, setBusy] = createSignal(false);
@@ -304,6 +367,8 @@ function SettingsForm(props: { stored: Settings; onSave: (next: Settings) => Pro
       scanRoots: [...scanRoots(), newRoot()],
       cloneRoot: cloneRoot(),
       maxParallel: maxParallel(),
+      defaultRunner: defaultRunner(),
+      defaultModels: defaultModels(),
     });
     setBusy(true);
     setFailure(undefined);
@@ -382,6 +447,20 @@ function SettingsForm(props: { stored: Settings; onSave: (next: Settings) => Pro
         error={errorOf("max_parallel")}
         onInput={(value) => {
           setMaxParallel(value);
+          edited();
+        }}
+      />
+
+      <RunnerDefaults
+        runners={props.runners}
+        runner={defaultRunner()}
+        models={defaultModels()}
+        onRunner={(runner) => {
+          setDefaultRunner(runner);
+          edited();
+        }}
+        onModel={(runner, model) => {
+          setDefaultModels({ ...defaultModels(), [runner]: model });
           edited();
         }}
       />
@@ -613,6 +692,7 @@ export default function SettingsPage() {
     app.loadSettings();
     app.loadRepos();
     app.loadWorkflows();
+    app.loadRunners();
   });
 
   const stored = () => {
@@ -648,7 +728,11 @@ export default function SettingsPage() {
           <Match when={stored()}>
             {(settings) => (
               <>
-                <SettingsForm stored={settings()} onSave={(next) => app.saveSettings(next)} />
+                <SettingsForm
+                  stored={settings()}
+                  runners={catalogRunners(app.runnerCatalog())}
+                  onSave={(next) => app.saveSettings(next)}
+                />
                 <section
                   aria-labelledby={summaryId}
                   class="flex flex-col gap-3 border-t border-line pt-4"

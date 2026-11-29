@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -21,6 +23,14 @@ pub struct Settings {
     /// this is absent. Child sessions do not count: they have their own limit.
     #[serde(default)]
     pub max_parallel: Option<u32>,
+    /// The runner of a session that names none. Absent, or a runner this
+    /// server does not have, leaves the server's own default.
+    #[serde(default)]
+    pub default_runner: Option<String>,
+    /// The model of a session that names none, by runner id. A runner that
+    /// is not listed uses its CLI's own default.
+    #[serde(default)]
+    pub default_models: BTreeMap<String, String>,
 }
 
 /// A named group of repos from the home repo's `.calin/repos.yaml`.

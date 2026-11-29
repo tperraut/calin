@@ -9,9 +9,15 @@ import type { SessionStatus } from "./SessionStatus";
  */
 export type Session = { id: string, title: string, prompt: string, status: SessionStatus, 
 /**
- * Runner id of the lead agent, for example `mock` or `claude`.
+ * Runner id of the lead agent, for example `mock` or `claude`. Follows
+ * the lead when another one takes over.
  */
 runner: string, 
+/**
+ * The lead agent's model: the one its runner reported, else the one it
+ * was started with; absent for the runner's default before it reports.
+ */
+model?: string, 
 /**
  * How tool permission requests are answered. Absent in logs written before M1.
  */

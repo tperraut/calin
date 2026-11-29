@@ -197,10 +197,9 @@ fn write_line(file: &mut File, line: &[u8], offset: u64) -> std::io::Result<()> 
 /// plus the parts of the request that no event and no wire type carries.
 #[derive(Serialize, Deserialize)]
 struct Meta {
+    /// Its `model` is the one the request named: the key older files spell alike.
     #[serde(flatten)]
     session: Session,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    model: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     repos: Vec<AttachRepoRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -379,6 +378,7 @@ impl Writer {
             prompt: new.prompt,
             status: SessionStatus::Queued,
             runner: new.runner,
+            model: new.model,
             permission_mode: new.permission_mode,
             workflow: new.workflow,
             issue: new.issue,
@@ -399,7 +399,6 @@ impl Writer {
         };
         let meta = Meta {
             session,
-            model: new.model,
             repos: new.repos,
             dispatch: new.dispatch,
             context: new.context,
@@ -483,7 +482,12 @@ impl Writer {
                 state.file = None;
             }
             self.upsert(session_id, now);
-        } else if matches!(body, EventBody::RepoAttached { .. }) || due.is_none_or(|due| due <= now)
+        } else if matches!(
+            body,
+            EventBody::RepoAttached { .. }
+                | EventBody::AgentSpawned { .. }
+                | EventBody::AgentSession { .. }
+        ) || due.is_none_or(|due| due <= now)
         {
             self.upsert(session_id, now);
         } else if let Some(due) = due {
@@ -591,7 +595,7 @@ impl Writer {
             .and_then(|bytes| serde_json::from_slice::<Meta>(&bytes).ok());
         Ok(match meta {
             Some(meta) => SessionSetup {
-                model: meta.model,
+                model: meta.session.model,
                 repos: meta.repos,
                 dispatch: meta.dispatch,
                 context: meta.context,
@@ -711,6 +715,7 @@ impl Writer {
             prompt,
             status: SessionStatus::Queued,
             runner: start.runner.unwrap_or_else(|| "unknown".to_owned()),
+            model: None,
             permission_mode: Default::default(),
             // Which file it was is not in the log; the run itself still is.
             workflow: None,

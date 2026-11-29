@@ -222,6 +222,11 @@ choice: **Repos** (the repo picker), **Issues**, **Workflow**, **Runner**, **Mod
 **Permissions**. A pill shows what is chosen; Escape or a tap outside closes it. **Start**, or
 Ctrl+Enter (Cmd+Enter on a Mac), starts the session.
 
+Each session's row and header name its runner and model (`claude · opus`); a subagent's group
+in the transcript names its model. In **Settings**, "Defaults for new sessions" sets the runner
+and, per runner, the model a session gets when it names none: the composer starts there, and so
+do automations and anything else that starts a session.
+
 **Runner** offers the runners whose CLI is installed and not signed out. **Model** offers
 "default" (the runner's own choice, named when the CLI says which model that is) and the models
 that runner's CLI lists: Claude Code answers a `list_models` request, Codex its app-server's
@@ -417,7 +422,11 @@ be chosen. Calin reads the files again when they change.
 
 - `agent` gives the lead agent a turn. With `fresh: true` the prompt goes to a new child session
   that starts from the session's current commits (so commit first if the work is not committed)
-  and reports back; `runner` and `model` apply only then. With `verdicts`, the agent is told to
+  and reports back. `runner` and `model` pick what the step runs on, with or without `fresh`:
+  without it, another model of the lead's runner continues the same conversation, and another
+  runner starts a new lead in the same worktrees, handed a summary of the session so far (two
+  CLIs cannot share a conversation). The lead stays there for later steps; the transcript says
+  each move. With `verdicts`, the agent is told to
   end with `VERDICT: <word>` and the node leaves through that port, or through `failed` if there
   is none.
 - `check` with `command` runs it in `repo`'s worktree (the primary repo by default). Without

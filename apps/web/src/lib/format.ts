@@ -89,3 +89,8 @@ export function formatDuration(ms: number): string {
   const hours = Math.floor(minutes / 60);
   return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
 }
+
+/** What runs an agent or a session: its runner, then its model when one is known. */
+export function runnerLabel(who: { runner: string; model?: string | null }): string {
+  return who.model ? `${who.runner} · ${who.model}` : who.runner;
+}
