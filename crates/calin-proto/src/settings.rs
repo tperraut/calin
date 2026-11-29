@@ -38,6 +38,16 @@ pub struct Settings {
     #[serde(default)]
     #[ts(optional)]
     pub github_refresh_minutes: Option<u32>,
+    /// The one GitHub project of the home repo, as `owner/number` or its URL.
+    /// Optional: without it nothing of projects shows.
+    #[serde(default)]
+    #[ts(optional)]
+    pub github_project: Option<String>,
+    /// Move the project's items when a session's pull request opens or
+    /// merges. Off by default.
+    #[serde(default)]
+    #[ts(optional)]
+    pub project_auto_move: Option<bool>,
 }
 
 /// A named group of repos from the home repo's `.calin/repos.yaml`.

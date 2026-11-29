@@ -302,6 +302,14 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Get, "/work/issues", SignedIn, work::issues),
         route(Get, "/work/pull-requests", SignedIn, work::pull_requests),
         route(Get, "/work/runs", SignedIn, work::runs),
+        route(Get, "/project", SignedIn, work::project),
+        route(Post, "/project/items", SignedIn, work::add_to_project),
+        route(
+            Post,
+            "/project/items/{item_id}/status",
+            SignedIn,
+            work::move_project_item,
+        ),
         route(
             Get,
             "/repos/{id}/pull-requests/{number}",

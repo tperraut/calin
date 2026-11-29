@@ -108,7 +108,8 @@ pub use error::{Error, Result};
 pub use files::{list_dir, read_file, write_file};
 pub use inventory::{WorktreeStatus, worktree_status};
 pub use github::{
-    FailedJob, GitHub, IssueQuery, PullRequestInfo, PullRequestItem, PullRequestStates, on_github,
+    FailedJob, GitHub, IssueQuery, MISSING_SCOPE, ProjectRead, ProjectRef, PullRequestInfo,
+    PullRequestItem, PullRequestStates, SCOPE_COMMAND, on_github,
 };
 pub use path::resolve_path;
 pub use repo::{CloneInfo, head_commit, inspect_clone};

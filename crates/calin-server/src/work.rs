@@ -9,9 +9,10 @@ use axum::http::{HeaderMap, StatusCode};
 use calin_core::LinkFilter;
 use calin_core::PullRequestStates;
 use calin_proto::{
-    CommentRequest, IssueState, IssueStateRequest, MergeRequest, PullRequestDetail,
-    PullRequestSessionRequest, ReviewerRequest, SendCiRequest, SentCi, SessionDetail, WorkComment,
-    WorkIssues, WorkKind, WorkLink, WorkPullRequests, WorkRef, WorkRuns,
+    CommentRequest, IssueState, IssueStateRequest, MergeRequest, ProjectMoveRequest, ProjectView,
+    PullRequestDetail, PullRequestSessionRequest, ReviewerRequest, SendCiRequest, SentCi,
+    SessionDetail, WorkComment, WorkIssues, WorkKind, WorkLink, WorkPullRequests, WorkRef,
+    WorkRuns,
 };
 use serde::Deserialize;
 
@@ -289,4 +290,31 @@ pub(crate) async fn pull_request_session(
         .session_from_pull_request(&repo_id, number, request)
         .await?;
     Ok((StatusCode::CREATED, Json(detail)))
+}
+
+/// `GET /project`: the home repo's GitHub project, when the settings name one.
+pub(crate) async fn project(State(state): State<AppState>) -> ApiResult<Json<ProjectView>> {
+    Ok(Json(state.manager.project_view().await?))
+}
+
+/// `POST /project/items`: add an issue or a pull request of the catalog.
+pub(crate) async fn add_to_project(
+    State(state): State<AppState>,
+    ApiJson(item): ApiJson<WorkRef>,
+) -> ApiResult<StatusCode> {
+    state.manager.add_to_project(item).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /project/items/{item_id}/status`.
+pub(crate) async fn move_project_item(
+    State(state): State<AppState>,
+    Path(item_id): Path<String>,
+    ApiJson(request): ApiJson<ProjectMoveRequest>,
+) -> ApiResult<StatusCode> {
+    state
+        .manager
+        .move_project_item(&item_id, &request.status_id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }

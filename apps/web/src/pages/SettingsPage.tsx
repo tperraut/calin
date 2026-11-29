@@ -338,6 +338,8 @@ function SettingsForm(props: {
   const [defaultModels, setDefaultModels] = createSignal<Readonly<Record<string, string>>>(
     () => props.stored.default_models,
   );
+  const [project, setProject] = createSignal(() => props.stored.github_project ?? "");
+  const [autoMove, setAutoMove] = createSignal(() => props.stored.project_auto_move ?? false);
   const [newRoot, setNewRoot] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [saved, setSaved] = createSignal(false);
@@ -347,6 +349,7 @@ function SettingsForm(props: {
   const cloneId = createUniqueId();
   const parallelId = createUniqueId();
   const refreshId = createUniqueId();
+  const projectId = createUniqueId();
   const errorId = createUniqueId();
 
   const errorOf = (field: SettingsBlame["field"] | undefined): string | undefined =>
@@ -375,6 +378,8 @@ function SettingsForm(props: {
       defaultRunner: defaultRunner(),
       defaultModels: defaultModels(),
       githubRefresh: refresh(),
+      githubProject: project(),
+      projectAutoMove: autoMove(),
     });
     setBusy(true);
     setFailure(undefined);
@@ -472,6 +477,33 @@ function SettingsForm(props: {
           edited();
         }}
       />
+
+      <PathField
+        id={projectId}
+        errorId={`${errorId}-project`}
+        label="GitHub project (optional)"
+        placeholder="owner/number or the project's URL"
+        value={project()}
+        error={errorOf("github_project")}
+        onInput={(value) => {
+          setProject(value);
+          edited();
+        }}
+      >
+        One project for the home repo: a Project tab on the Work page shows its items by status.
+        Empty for none. Reading it needs the token's project scope.
+      </PathField>
+      <label class="flex min-h-11 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={autoMove()}
+          onChange={(event) => {
+            setAutoMove(event.currentTarget.checked);
+            edited();
+          }}
+        />
+        Move project items when a session's pull request opens or merges
+      </label>
 
       <NumberField
         id={refreshId}

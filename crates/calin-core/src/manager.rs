@@ -13,6 +13,7 @@ mod delivery;
 mod driver;
 mod issues;
 mod links;
+mod projects;
 mod queue;
 mod samples;
 mod unreported;

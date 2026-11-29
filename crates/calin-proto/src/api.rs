@@ -49,6 +49,9 @@
 //! | GET | `/work/issues?repo=&state=` | | [`WorkIssues`] |
 //! | GET | `/work/pull-requests?repo=&state=&fresh=` | | [`WorkPullRequests`] |
 //! | GET | `/work/runs?repo=&fresh=` | | [`WorkRuns`] |
+//! | GET | `/project` | | [`ProjectView`] |
+//! | POST | `/project/items` | [`WorkRef`] | `204` |
+//! | POST | `/project/items/{item_id}/status` | [`ProjectMoveRequest`] | `204` |
 //! | GET | `/repos/{id}/pull-requests/{number}` | | [`PullRequestDetail`] |
 //! | POST | `/repos/{id}/issues/{number}/comments` | [`CommentRequest`] | `201` [`WorkComment`] |
 //! | POST | `/repos/{id}/issues/{number}/state` | [`IssueStateRequest`] | `204` |

@@ -6,7 +6,8 @@ export type SettingsField =
   | "scan_roots"
   | "clone_root"
   | "max_parallel"
-  | "github_refresh_minutes";
+  | "github_refresh_minutes"
+  | "github_project";
 
 /** The field a refusal is about, and for the scan roots which one, when the message names it. */
 export type SettingsBlame = { field: SettingsField; scanRoot?: string };
@@ -17,6 +18,7 @@ const NAMED: ReadonlyArray<[RegExp, SettingsField]> = [
   [/clone[ _-]?root/, "clone_root"],
   [/(max[ _-]?)?parallel|at once/, "max_parallel"],
   [/github[ _-]?refresh|refresh/, "github_refresh_minutes"],
+  [/github[ _-]?project|project/, "github_project"],
 ];
 
 /**
@@ -88,6 +90,9 @@ export function settingsFromForm(form: {
   defaultModels?: Readonly<Record<string, string>>;
   /** As typed; empty for the server's default. */
   githubRefresh?: string;
+  /** As typed; empty for none. */
+  githubProject?: string;
+  projectAutoMove?: boolean;
 }): Settings {
   const models: Record<string, string> = {};
   for (const [runner, model] of Object.entries(form.defaultModels ?? {})) {
@@ -107,8 +112,14 @@ export function settingsFromForm(form: {
     default_models: models,
     // Absent is the server's default, as empty means here.
     ...withRefresh(parallelOf(form.githubRefresh ?? "")),
+    // A PUT replaces everything: absent is "no project" and "off".
+    ...withProject(blankAsNull(form.githubProject ?? "")),
+    ...(form.projectAutoMove === true ? { project_auto_move: true } : {}),
   };
 }
+
+const withProject = (named: string | null): Pick<Settings, "github_project"> =>
+  named === null ? {} : { github_project: named };
 
 const withRefresh = (minutes: number | null): Pick<Settings, "github_refresh_minutes"> =>
   minutes === null ? {} : { github_refresh_minutes: minutes };

@@ -123,3 +123,24 @@ that already looks at shipping sessions), repo by repo.
   pull requests also links sessions by branch (section 1).
 - **Session rows**: `Session.pull_requests` gives each pull request the session opened in short
   (number, state, checks, review); a row shows "#12 Checks failing", "#12 Draft", "#12 Merged".
+
+## 5. One GitHub project, optional
+
+- `Settings.github_project` names at most one project for the home repo, as `owner/number` or
+  the project's URL; `Settings.project_auto_move` (off by default) lets Calin move its items.
+  With no project named, nothing of this shows: `GET /project` answers `configured: false`, the
+  Work page has no Project tab, the issue page no "Add to project".
+- `GET /project` reads the project (`gh project view`, `field-list`, `item-list --limit=200`)
+  and groups its items by the single-select field named `Status`. Each item names its issue or
+  pull request, the catalog repo whose remote is its repository, and that item's sessions.
+- `POST /project/items/{id}/status` moves an item (`gh project item-edit`); `POST /project/items`
+  adds an issue or pull request of the catalog (`gh project item-add`). An unknown item or status
+  is a 404; no project named is a 409.
+- `gh project` needs the token's `project` scope. Without it the view says so and gives the
+  command to run, `gh auth refresh -s project`; Calin never runs it.
+- With auto-move on, each round of the watcher (section 4) moves an item that is a pull request
+  a session opened: to a status named like "review" (else "progress") while it is open, to one
+  named like "done" once merged; an item already there is left alone. Never in dry run.
+- Dry run: a sample project of four columns over the first repo's samples; moves and additions
+  are kept in memory.
+- The `gh project` JSON shapes were not observed for real: the owner's token lacks the scope.

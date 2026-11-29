@@ -108,6 +108,14 @@ fn validate(wanted: Settings) -> Result<Settings> {
             "github_refresh_minutes must be between 0 and {MAX_GITHUB_REFRESH_MINUTES}; it is {minutes}"
         )));
     }
+    let github_project = filled(wanted.github_project);
+    if let Some(named) = &github_project
+        && calin_git::ProjectRef::parse(named).is_none()
+    {
+        return Err(Error::Invalid(format!(
+            "github_project must be owner/number or a project URL, not {named:?}"
+        )));
+    }
     Ok(Settings {
         home_repo,
         scan_roots,
@@ -121,6 +129,8 @@ fn validate(wanted: Settings) -> Result<Settings> {
             .filter_map(|(runner, model)| Some((runner, filled(Some(model))?)))
             .collect(),
         github_refresh_minutes: wanted.github_refresh_minutes,
+        github_project,
+        project_auto_move: wanted.project_auto_move,
     })
 }
 
@@ -240,6 +250,8 @@ mod tests {
                     .map(|(r, m)| (r.to_owned(), m.to_owned()))
                     .into(),
                 github_refresh_minutes: Some(10),
+                github_project: Some(" https://github.com/orgs/acme/projects/3 ".to_owned()),
+                project_auto_move: Some(true),
             })
             .await
             .unwrap();
@@ -251,6 +263,8 @@ mod tests {
             default_runner: Some("codex".to_owned()),
             default_models: [("claude".to_owned(), "sonnet".to_owned())].into(),
             github_refresh_minutes: Some(10),
+            github_project: Some("https://github.com/orgs/acme/projects/3".to_owned()),
+            project_auto_move: Some(true),
         };
         assert_eq!(stored, expected);
         assert_eq!(store.get().await, expected);

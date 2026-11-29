@@ -203,6 +203,8 @@ impl SessionManager {
                 let _ = self.work_runs_fresh(&repo_id).await;
             }
         }
+        // With the setting on, the project follows the pull requests (section 5).
+        self.project_auto_move().await;
     }
 
     async fn watch_repo(&self, repo_id: &str) {

@@ -6,7 +6,7 @@ import type { Look } from "./status";
 
 // The Work page's words and addresses (GitHub work spec, section 2).
 
-export type WorkTab = "issues" | "pulls" | "ci";
+export type WorkTab = "issues" | "pulls" | "ci" | "project";
 
 export const workTabs: readonly { id: WorkTab; label: string }[] = [
   { id: "pulls", label: "Pull requests" },
@@ -14,9 +14,12 @@ export const workTabs: readonly { id: WorkTab; label: string }[] = [
   { id: "ci", label: "CI" },
 ];
 
+/** Shown only when the settings name a GitHub project (section 5). */
+export const projectTab: { id: WorkTab; label: string } = { id: "project", label: "Project" };
+
 /** The tab an address names; pull requests when it names none or one this build does not know. */
 export const workTabFrom = (value: unknown): WorkTab =>
-  workTabs.find((tab) => tab.id === value)?.id ?? "pulls";
+  [...workTabs, projectTab].find((tab) => tab.id === value)?.id ?? "pulls";
 
 /** Where one issue or pull request is shown in full. */
 export function workItemPath(repoId: string, kind: WorkKind, number: number): string {

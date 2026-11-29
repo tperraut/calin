@@ -177,3 +177,13 @@ describe("the GitHub refresh setting", () => {
     });
   });
 });
+
+describe("the GitHub project settings", () => {
+  it("are sent only when set: a replacement without them clears them", () => {
+    const form = { homeRepo: "", scanRoots: [], cloneRoot: "" };
+    const set = settingsFromForm({ ...form, githubProject: " acme/3 ", projectAutoMove: true });
+    expect([set.github_project, set.project_auto_move]).toEqual(["acme/3", true]);
+    const cleared = settingsFromForm({ ...form, githubProject: " ", projectAutoMove: false });
+    expect("github_project" in cleared || "project_auto_move" in cleared).toBe(false);
+  });
+});

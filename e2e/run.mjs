@@ -688,6 +688,25 @@ try {
   const refreshField = page.getByLabel("GitHub refresh, in minutes");
   await refreshField.waitFor({ timeout: 10000 });
   check("the refresh interval is a setting, 5 minutes by default", (await refreshField.inputValue()) === "5");
+  // An optional GitHub project: nothing shows until the settings name one.
+  check("without a project there is no Project tab", !(await page.goto(`${base}/work`).then(() => page.getByRole("tab", { name: "Project" }).count())));
+  const storedSettings = (await api("GET", "/settings")).body;
+  const named = await api("PUT", "/settings", { ...storedSettings, github_project: "acme/1" });
+  check("a project can be named in the settings", named.status === 200 && named.body.github_project === "acme/1");
+  await page.goto(`${base}/work?tab=project`);
+  await page.locator('[data-part="project"]').waitFor({ timeout: 15000 });
+  const todo = page.getByRole("region", { name: "Todo" });
+  const firstCard = todo.locator('[data-part="project-item"]').first();
+  const cardTitle = (await firstCard.locator("a").first().innerText()).trim();
+  await firstCard.locator("select").selectOption({ label: "Done" });
+  await page.getByRole("region", { name: "Done" }).getByText(cardTitle).waitFor({ timeout: 10000 });
+  check("a project item moves to another status", true);
+  await work.shot("work-project");
+  await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/issue/3`);
+  await page.getByRole("button", { name: "Add to project" }).click();
+  await page.getByText("In the project").waitFor({ timeout: 10000 });
+  const board = (await api("GET", "/project")).body.board;
+  check("an issue added from its page joins the project", board.items.some((item) => item.number === 3 && item.repo_id === linkRepo), JSON.stringify(board.items.map((i) => i.number)));
   check("the Work console is clean", work.errors.length === 0, JSON.stringify(work.errors).slice(0, 300));
   const workPhone = await open(PHONE, "work-phone");
   current = workPhone;

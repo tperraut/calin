@@ -40,4 +40,14 @@ default_models: { [key in string]: string },
  * turns that off. The server fills in its default (5) when absent.
  * Never in dry run.
  */
-github_refresh_minutes?: number, };
+github_refresh_minutes?: number, 
+/**
+ * The one GitHub project of the home repo, as `owner/number` or its URL.
+ * Optional: without it nothing of projects shows.
+ */
+github_project?: string, 
+/**
+ * Move the project's items when a session's pull request opens or
+ * merges. Off by default.
+ */
+project_auto_move?: boolean, };

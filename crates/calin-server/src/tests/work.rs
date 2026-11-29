@@ -278,3 +278,53 @@ async fn lists_can_be_read_fresh_and_the_refresh_setting_is_bounded() {
     .await
     .assert_error(StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn the_project_routes_answer_with_the_documented_statuses() {
+    use calin_proto::ProjectView;
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let repo = register(&app, &git_repo(clones.path(), "api")).await;
+    let none: ProjectView = get(&app, "/api/v1/project").await.json();
+    assert!(!none.configured);
+    post(
+        &app,
+        "/api/v1/project/items/x/status",
+        json!({"status_id": "y"}),
+    )
+    .await
+    .assert_error(StatusCode::CONFLICT);
+    send_json(
+        &app,
+        Method::PUT,
+        "/api/v1/settings",
+        json!({"scan_roots": [], "github_project": "acme/1"}),
+    )
+    .await;
+    let view: ProjectView = get(&app, "/api/v1/project").await.json();
+    let board = view.board.unwrap();
+    let item = &board.items[0].id;
+    let status = &board.statuses[2].id;
+    let moved = post(
+        &app,
+        &format!("/api/v1/project/items/{item}/status"),
+        json!({"status_id": status}),
+    )
+    .await;
+    assert_eq!(moved.status, StatusCode::NO_CONTENT, "{}", moved.text());
+    post(
+        &app,
+        "/api/v1/project/items/nope/status",
+        json!({"status_id": status}),
+    )
+    .await
+    .assert_error(StatusCode::NOT_FOUND);
+    let added = post(
+        &app,
+        "/api/v1/project/items",
+        json!({"repo_id": repo.id, "kind": "issue", "number": 3}),
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::NO_CONTENT, "{}", added.text());
+}

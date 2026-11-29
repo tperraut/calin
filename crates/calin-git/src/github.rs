@@ -20,10 +20,12 @@ use crate::setup::{Ended, in_own_group, kill_group, wait_until};
 
 mod actions;
 mod issues;
+mod projects;
 mod work;
 
 pub use actions::FailedJob;
 pub use issues::{IssueQuery, PullRequestItem, on_github};
+pub use projects::{MISSING_SCOPE, ProjectRead, ProjectRef, SCOPE_COMMAND};
 pub use work::PullRequestStates;
 
 const DEFAULT_PROGRAM: &str = "gh";
@@ -194,8 +196,23 @@ impl GitHub {
     /// description.
     fn gh(&self, dir: &Path, what: &str, args: &[&str], stdin: Option<&str>) -> Result<Ran> {
         let dir = work_dir(dir)?;
+        self.must_succeed(Some(&dir), what, args, stdin)
+    }
+
+    /// Like [`Self::gh`], for a command that needs no repository (`gh project`).
+    fn gh_anywhere(&self, what: &str, args: &[&str]) -> Result<String> {
+        Ok(self.must_succeed(None, what, args, None)?.stdout)
+    }
+
+    fn must_succeed(
+        &self,
+        dir: Option<&Path>,
+        what: &str,
+        args: &[&str],
+        stdin: Option<&str>,
+    ) -> Result<Ran> {
         let command = format!("{} {what}", self.program.display());
-        match self.run(Some(&dir), args, stdin) {
+        match self.run(dir, args, stdin) {
             Ok(ran) if ran.status.success() => Ok(ran),
             Ok(ran) => Err(Error::Git {
                 command,

@@ -562,6 +562,16 @@ showed lately, once per repo. **Settings → GitHub refresh, in minutes** sets h
 now. When GitHub's rate limit is reached Calin waits 15 minutes; a repo that keeps failing is
 asked less and less often. Session rows show each pull request's state ("#12 Checks failing").
 
+### A GitHub project (optional)
+
+**Settings → GitHub project** names one project for the home repo (`owner/number` or its URL).
+Without one, nothing of projects shows. With one, the Work page has a **Project** tab with its
+items in columns by status; each card leads to its issue or pull request and its sessions, and a
+menu moves it to another status. An issue's page has **Add to project**. With **Move project
+items when a session's pull request opens or merges** on, Calin moves the item of a pull request
+a session opened to the review column, then to done once merged. Reading a project needs the
+`project` scope of your `gh` login; without it the tab says to run `gh auth refresh -s project`.
+
 ### Automations
 
 The **Automations** page starts sessions by themselves:

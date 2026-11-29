@@ -4,9 +4,9 @@
 //! reaches a network.
 
 use calin_proto::{
-    ChangedPath, CheckState, CiCheck, CiRun, IssueDetail, IssueState, PullRequestDetail,
-    PullRequestState, Repo, ReviewState, RunState, WorkComment, WorkKind, WorkPullRequest,
-    WorkReview, WorkReviewState,
+    ChangedPath, CheckState, CiCheck, CiRun, IssueDetail, IssueState, ProjectBoard, ProjectItem,
+    ProjectStatus, PullRequestDetail, PullRequestState, Repo, ReviewState, RunState, WorkComment,
+    WorkKind, WorkPullRequest, WorkRef, WorkReview, WorkReviewState,
 };
 
 use std::collections::{HashMap, HashSet};
@@ -306,6 +306,10 @@ pub(crate) struct Overlay(Mutex<OverlayState>);
 struct OverlayState {
     items: HashMap<(String, WorkKind, u32), Change>,
     reruns: HashSet<(String, u64)>,
+    /// Project item id to the status it was moved to.
+    moved: HashMap<String, String>,
+    /// Items added to the project, with their URLs.
+    added: Vec<(WorkRef, String)>,
 }
 
 #[derive(Clone, Default)]
@@ -404,4 +408,128 @@ pub(crate) fn failed_log(jobs: &[FailedJob]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// The made-up project of a dry run: four columns, and items for the first
+/// available repo's sample issues and pull requests.
+pub(crate) fn project(repos: &[Repo]) -> ProjectBoard {
+    let statuses: Vec<ProjectStatus> = ["Todo", "In progress", "In review", "Done"]
+        .iter()
+        .enumerate()
+        .map(|(at, name)| ProjectStatus {
+            id: format!("sample-status-{at}"),
+            name: (*name).to_owned(),
+        })
+        .collect();
+    let mut items = Vec::new();
+    if let Some(repo) = repos
+        .iter()
+        .find(|repo| repo.available && !repo.path.is_empty())
+    {
+        let item = |kind: WorkKind, number: u32, title: &str, status: usize| ProjectItem {
+            id: format!("sample-item-{}-{number}", kind_word(kind)),
+            title: title.to_owned(),
+            status_id: Some(format!("sample-status-{status}")),
+            kind: Some(kind),
+            repository: None,
+            repo_id: Some(repo.id.clone()),
+            number: Some(number),
+            url: Some(format!(
+                "{SAMPLE_ROOT}{}/{}/{number}",
+                repo.name,
+                path_word(kind)
+            )),
+            sessions: Vec::new(),
+        };
+        items = vec![
+            item(
+                WorkKind::Issue,
+                4,
+                "Sample issue: the login button does nothing on small screens",
+                0,
+            ),
+            item(
+                WorkKind::Issue,
+                2,
+                "Sample issue: document the release steps",
+                0,
+            ),
+            item(
+                WorkKind::PullRequest,
+                6,
+                "Sample pull request: add a dark theme",
+                1,
+            ),
+            item(
+                WorkKind::PullRequest,
+                5,
+                "Sample pull request: bump the dependencies",
+                2,
+            ),
+            item(
+                WorkKind::PullRequest,
+                7,
+                "Sample pull request: fix the README typo",
+                3,
+            ),
+        ];
+    }
+    ProjectBoard {
+        title: "Sample project".to_owned(),
+        url: format!("{SAMPLE_ROOT}projects/1"),
+        statuses,
+        items,
+    }
+}
+
+fn kind_word(kind: WorkKind) -> &'static str {
+    match kind {
+        WorkKind::Issue => "issue",
+        WorkKind::PullRequest => "pull",
+    }
+}
+
+fn path_word(kind: WorkKind) -> &'static str {
+    match kind {
+        WorkKind::Issue => "issues",
+        WorkKind::PullRequest => "pull",
+    }
+}
+
+impl Overlay {
+    pub(crate) fn move_item(&self, item_id: &str, status_id: &str) {
+        self.state()
+            .moved
+            .insert(item_id.to_owned(), status_id.to_owned());
+    }
+
+    pub(crate) fn add_item(&self, item: &WorkRef, url: &str) {
+        self.state().added.push((item.clone(), url.to_owned()));
+    }
+
+    pub(crate) fn on_project(&self, board: &mut ProjectBoard) {
+        let state = self.state();
+        for (item, url) in &state.added {
+            let id = format!("sample-item-{}-{}", kind_word(item.kind), item.number);
+            if board.items.iter().any(|one| one.id == id) {
+                continue;
+            }
+            board.items.push(ProjectItem {
+                id,
+                title: format!("#{}", item.number),
+                status_id: board.statuses.first().map(|status| status.id.clone()),
+                kind: Some(item.kind),
+                repository: None,
+                repo_id: Some(item.repo_id.clone()),
+                number: Some(item.number),
+                url: Some(url.clone()),
+                sessions: Vec::new(),
+            });
+        }
+        for item in &mut board.items {
+            if let Some(status) = state.moved.get(&item.id) {
+                item.status_id = Some(status.clone());
+            }
+        }
+    }
 }

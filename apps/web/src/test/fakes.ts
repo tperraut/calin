@@ -314,6 +314,16 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     rerunFailed: missing("rerunFailed"),
     sendFailingCi: missing("sendFailingCi"),
     startFromPullRequest: missing("startFromPullRequest"),
+    getProject: () =>
+      Promise.resolve({
+        configured: false,
+        project: null,
+        board: null,
+        problem: null,
+        command: null,
+      }),
+    moveProjectItem: missing("moveProjectItem"),
+    addToProject: missing("addToProject"),
     listLinks: missing("listLinks"),
     linkWork: missing("linkWork"),
     unlinkWork: missing("unlinkWork"),

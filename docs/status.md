@@ -306,6 +306,10 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       sessions and what the Work page shows), with a board, back-off and a rate-limit pause; the
       interval in Settings; Refresh and "updated … ago" on the Work page; pull request state on
       session rows
+- [x] One optional GitHub project: named in Settings, a Project tab by status, move an item,
+      add an issue, auto-move on open and merge (off by default), the missing `project` scope
+      explained with its command. Tested with a stand-in for `gh project` only: the owner's
+      token has no `project` scope, so the JSON shapes are unverified.
 
 ## Where the design spec and the code differ
 

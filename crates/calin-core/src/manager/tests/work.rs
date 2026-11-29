@@ -312,3 +312,59 @@ async fn what_the_watcher_reads_goes_to_the_session_that_opened_it_once() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(manager.get(&id).await.unwrap().session.head_seq, head);
 }
+
+#[tokio::test]
+async fn a_project_shows_only_once_named_and_its_items_move_and_join() {
+    use calin_proto::{Settings, WorkKind, WorkRef};
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let (manager, _starts) = manager_in(&dir, true).await;
+    let api = registered(&manager, clones.path(), "api").await;
+    let none = manager.project_view().await.unwrap();
+    assert!(!none.configured && none.board.is_none());
+    assert!(matches!(
+        manager.move_project_item("x", "y").await,
+        Err(Error::Conflict(_))
+    ));
+    let bad = Settings {
+        github_project: Some("not a project".to_owned()),
+        ..Settings::default()
+    };
+    assert!(matches!(
+        manager.update_settings(bad).await,
+        Err(Error::Invalid(_))
+    ));
+    let named = Settings {
+        github_project: Some("acme/1".to_owned()),
+        ..Settings::default()
+    };
+    manager.update_settings(named).await.unwrap();
+
+    let view = manager.project_view().await.unwrap();
+    assert_eq!(view.project.as_deref(), Some("acme/1"));
+    let board = view.board.unwrap();
+    assert_eq!(board.statuses.len(), 4);
+    let five = board
+        .items
+        .iter()
+        .find(|item| item.number == Some(5))
+        .unwrap()
+        .clone();
+    assert_eq!(five.repo_id.as_deref(), Some(api.id.as_str()));
+    let done = board.statuses[3].id.clone();
+    manager.move_project_item(&five.id, &done).await.unwrap();
+    assert!(matches!(
+        manager.move_project_item(&five.id, "nope").await,
+        Err(Error::Missing(_))
+    ));
+    let three = WorkRef {
+        repo_id: api.id.clone(),
+        kind: WorkKind::Issue,
+        number: 3,
+    };
+    manager.add_to_project(three).await.unwrap();
+    let board = manager.project_view().await.unwrap().board.unwrap();
+    let moved = board.items.iter().find(|item| item.id == five.id).unwrap();
+    assert_eq!(moved.status_id.as_deref(), Some(done.as_str()));
+    assert!(board.items.iter().any(|item| item.number == Some(3)));
+}

@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { createSignal, createUniqueId, For, Show, useContext } from "solid-js";
+import { createSignal, createUniqueId, For, onSettled, Show, useContext } from "solid-js";
 import type { IssueDetail } from "../gen/IssueDetail";
 import type { MergeMethod } from "../gen/MergeMethod";
 import type { PullRequestDetail } from "../gen/PullRequestDetail";
@@ -266,6 +266,19 @@ export function IssueActions(props: { detail: IssueDetail; repoId: string; onDon
     });
     navigate(sessionPath(session.id));
   });
+  // Offered only when the settings name a project (GitHub work spec, section 5).
+  const [project, setProject] = createSignal(false);
+  const [added, setAdded] = createSignal(false);
+  onSettled(() => {
+    app.work.getProject().then(
+      (view) => setProject(view.configured),
+      () => setProject(false),
+    );
+  });
+  const add = createRequest(async () => {
+    await app.work.addToProject({ repo_id: props.repoId, kind: "issue", number: issue().number });
+    setAdded(true);
+  });
   const toggle = createRequest(async () => {
     const next = issue().state === "open" ? "closed" : "open";
     await app.work.setIssueState(props.repoId, issue().number, next);
@@ -282,9 +295,15 @@ export function IssueActions(props: { detail: IssueDetail; repoId: string; onDon
           label={issue().state === "open" ? "Close issue" : "Reopen issue"}
           busy="Saving…"
         />
+        <Show when={project()}>
+          <Show when={!added()} fallback={<span class="text-sm text-muted">In the project</span>}>
+            <ActionButton request={add} label="Add to project" busy="Adding…" />
+          </Show>
+        </Show>
       </div>
       <Failure request={start} />
       <Failure request={toggle} />
+      <Failure request={add} />
     </section>
   );
 }

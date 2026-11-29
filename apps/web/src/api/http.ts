@@ -57,6 +57,8 @@ import type { ReviewerRequest } from "../gen/ReviewerRequest";
 import type { SendCiRequest } from "../gen/SendCiRequest";
 import type { SentCi } from "../gen/SentCi";
 import type { WorkComment } from "../gen/WorkComment";
+import type { ProjectMoveRequest } from "../gen/ProjectMoveRequest";
+import type { ProjectView } from "../gen/ProjectView";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 import type { WorkflowSource } from "../gen/WorkflowSource";
 import type { WorkIssues } from "../gen/WorkIssues";
@@ -275,6 +277,12 @@ export interface Api {
     number: number,
     body: PullRequestSessionRequest,
   ): Promise<SessionDetail>;
+  /** The home repo's GitHub project, when the settings name one (`configured`), or why it cannot be read. */
+  getProject(): Promise<ProjectView>;
+  /** Moves a project item to another status; 404 for an unknown item or status. */
+  moveProjectItem(itemId: string, statusId: string): Promise<void>;
+  /** Adds an issue or a pull request of the catalog to the project. */
+  addToProject(item: WorkRef): Promise<void>;
   /** Links between sessions and issues and pull requests, oldest first; each set field must match. */
   listLinks(query?: LinkQuery): Promise<WorkLink[]>;
   /** Links the session to an issue or a pull request; 409 when it is linked already, 400 for an unknown item. */
@@ -586,6 +594,12 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
       json<SentCi>("POST", `${itemPath(repoId, "pull_request", number)}/send-ci`, body),
     startFromPullRequest: (repoId, number, body) =>
       json<SessionDetail>("POST", `${itemPath(repoId, "pull_request", number)}/sessions`, body),
+    getProject: () => json<ProjectView>("GET", "/project"),
+    moveProjectItem: (itemId, statusId) =>
+      empty("POST", `/project/items/${encodeURIComponent(itemId)}/status`, {
+        status_id: statusId,
+      } satisfies ProjectMoveRequest),
+    addToProject: (item) => empty("POST", "/project/items", item),
     listLinks: (wanted = {}) => json<WorkLink[]>("GET", `/links${queryString(wanted)}`),
     linkWork: (id, item) => json<WorkLink>("POST", `${sessionPath(id)}/links`, item),
     unlinkWork: (id, item) =>

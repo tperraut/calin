@@ -329,3 +329,61 @@ pub struct SentCi {
     #[ts(type = "number")]
     pub run_id: u64,
 }
+
+/// One status of a project: an option of its Status field, a column.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct ProjectStatus {
+    pub id: String,
+    pub name: String,
+}
+
+/// One item of the project.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct ProjectItem {
+    pub id: String,
+    pub title: String,
+    /// Its status; absent when it has none.
+    pub status_id: Option<String>,
+    /// What it is; absent for a draft note.
+    pub kind: Option<WorkKind>,
+    /// `owner/name` on GitHub.
+    pub repository: Option<String>,
+    /// The catalog repo it belongs to, when one has that remote.
+    pub repo_id: Option<String>,
+    pub number: Option<u32>,
+    pub url: Option<String>,
+    pub sessions: Vec<LinkedSession>,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct ProjectBoard {
+    pub title: String,
+    pub url: String,
+    /// In the project's order.
+    pub statuses: Vec<ProjectStatus>,
+    pub items: Vec<ProjectItem>,
+}
+
+/// `GET /project`. Nothing is set when the settings name no project.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
+#[ts(export)]
+pub struct ProjectView {
+    pub configured: bool,
+    /// `owner/number`.
+    pub project: Option<String>,
+    pub board: Option<ProjectBoard>,
+    /// Why the board could not be read.
+    pub problem: Option<String>,
+    /// The command that would fix it, for the user to run (Calin never does).
+    pub command: Option<String>,
+}
+
+/// `POST /project/items/{item_id}/status`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct ProjectMoveRequest {
+    pub status_id: String,
+}

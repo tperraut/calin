@@ -14,13 +14,15 @@ import {
 import { Icon } from "../components/Icon";
 import { loadFailure, PageLoadFailure } from "../components/PageLoadFailure";
 import { PanelTabs, tabId, tabPanelId } from "../components/PanelTabs";
+import { ProjectColumns, ProjectProblem } from "../components/ProjectBoard";
 import { IssueRow, PullRequestRow, RunRow, Updated } from "../components/WorkRows";
+import type { ProjectView } from "../gen/ProjectView";
 import type { RepoProblem } from "../gen/RepoProblem";
 import type { WorkIssues } from "../gen/WorkIssues";
 import type { WorkPullRequests } from "../gen/WorkPullRequests";
 import type { WorkRuns } from "../gen/WorkRuns";
 import { errorMessage } from "../lib/errors";
-import { type WorkTab, workTabFrom, workTabs } from "../lib/work";
+import { projectTab, type WorkTab, workTabFrom, workTabs } from "../lib/work";
 import { type AppState, AppContext } from "../state/app";
 
 /** How often the page reads the server's lists again while it is open. */
@@ -29,7 +31,8 @@ const RELOAD_MS = 60_000;
 type Listed =
   | { tab: "pulls"; list: WorkPullRequests }
   | { tab: "issues"; list: WorkIssues }
-  | { tab: "ci"; list: WorkRuns };
+  | { tab: "ci"; list: WorkRuns }
+  | { tab: "project"; view: ProjectView };
 
 type Load =
   | { status: "loading" }
@@ -47,6 +50,7 @@ const stateChoices: Record<WorkTab, readonly { id: string; label: string }[]> = 
     { id: "closed", label: "Closed" },
   ],
   ci: [],
+  project: [],
 };
 
 async function fetchListed(
@@ -64,6 +68,8 @@ async function fetchListed(
       return { tab, list: await app.work.listWorkIssues(query) };
     case "ci":
       return { tab, list: await app.work.listWorkRuns({ repo, fresh: fresh || undefined }) };
+    case "project":
+      return { tab, view: await app.work.getProject() };
   }
 }
 
@@ -71,6 +77,7 @@ const emptyWords: Record<WorkTab, string> = {
   pulls: "No pull requests here.",
   issues: "No issues here.",
   ci: "No CI runs here.",
+  project: "",
 };
 
 function Problems(props: { problems: readonly RepoProblem[] }) {
@@ -105,6 +112,8 @@ export default function WorkPage() {
   const [load, setLoad] = createSignal<Load>({ status: "loading" });
   const [attempt, setAttempt] = createSignal(0);
   const repoSelect = createUniqueId();
+  // Whether the settings name a project: only then is its tab offered.
+  const [hasProject, setHasProject] = createSignal(false);
   let asked = 0;
   // The tab whose list is on screen: a plain value, read where no signal should be tracked.
   let shownTab: WorkTab | undefined;
@@ -118,6 +127,10 @@ export default function WorkPage() {
 
   onSettled(() => {
     app.loadRepos();
+    app.work.getProject().then(
+      (view) => setHasProject(view.configured),
+      () => setHasProject(false),
+    );
     // The server's board moves on by itself (GitHub work spec, section 4): read it again now and then.
     const timer = setInterval(() => setAttempt((n) => n + 1), RELOAD_MS);
     return () => clearInterval(timer);
@@ -148,6 +161,15 @@ export default function WorkPage() {
     const now = load();
     return now.status === "ready" ? now.listed : undefined;
   });
+  const projectView = () => {
+    const listed = loaded();
+    return listed?.tab === "project" ? listed.view : undefined;
+  };
+  const listedWork = () => {
+    const listed = loaded();
+    return listed && listed.tab !== "project" ? listed : undefined;
+  };
+  const updatedAt = () => listedWork()?.list.updated_at;
   const repos = () => {
     const registry = app.repos();
     return registry.status === "ready" ? registry.repos.filter((one) => one.available) : [];
@@ -186,7 +208,7 @@ export default function WorkPage() {
           <PanelTabs
             label="Work"
             idBase="work"
-            tabs={workTabs}
+            tabs={hasProject() || tab() === "project" ? [...workTabs, projectTab] : workTabs}
             active={tab()}
             onSelect={(next) => pick({ tab: next })}
           />
@@ -216,9 +238,7 @@ export default function WorkPage() {
               </div>
             </Show>
             <span class="flex-1" />
-            <Show when={loaded()}>
-              {(listed) => <Updated at={listed().list.updated_at} now={app.now()} />}
-            </Show>
+            <Show when={updatedAt()}>{(at) => <Updated at={at()} now={app.now()} />}</Show>
             <button type="button" class="btn btn-ghost gap-1.5 px-2" onClick={refresh}>
               <Icon name="refresh" />
               Refresh
@@ -238,7 +258,14 @@ export default function WorkPage() {
             <Match when={load().status === "loading"}>
               <p class="text-sm text-muted">Asking GitHub…</p>
             </Match>
-            <Match when={loaded()}>
+            <Match when={projectView()}>
+              {(view) => (
+                <Show when={view().board} fallback={<ProjectProblem view={view()} />}>
+                  {(board) => <ProjectColumns board={board()} onMoved={refresh} />}
+                </Show>
+              )}
+            </Match>
+            <Match when={listedWork()}>
               {(listed) => (
                 <>
                   <Problems problems={listed().list.problems} />
@@ -253,7 +280,11 @@ export default function WorkPage() {
   );
 }
 
-function WorkList(props: { listed: Listed; repoName: (id: string) => string; now: number }) {
+function WorkList(props: {
+  listed: Exclude<Listed, { tab: "project" }>;
+  repoName: (id: string) => string;
+  now: number;
+}) {
   const count = () => props.listed.list.items.length;
   return (
     <Show

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { App } from "./App";
 import type { Api } from "./api/http";
 import type { Health } from "./gen/Health";
+import type { ProjectView } from "./gen/ProjectView";
 import type { PullRequestDetail } from "./gen/PullRequestDetail";
 import type { WorkPullRequest } from "./gen/WorkPullRequest";
 import { itemNumber, runLook, workItemPath, workPath, workTabFrom } from "./lib/work";
@@ -247,5 +248,80 @@ describe("live state", () => {
     await until(() => listWorkPullRequests.mock.calls.length === 2);
     expect(listWorkPullRequests.mock.calls[0][0]?.fresh).toBeUndefined();
     expect(listWorkPullRequests.mock.calls[1][0]?.fresh).toBe(true);
+  });
+});
+
+describe("the GitHub project", () => {
+  const view = (patch: Partial<ProjectView> = {}): ProjectView => ({
+    configured: true,
+    project: "acme/3",
+    board: {
+      title: "Roadmap",
+      url: "https://github.com/orgs/acme/projects/3",
+      statuses: [
+        { id: "o1", name: "Todo" },
+        { id: "o2", name: "Done" },
+      ],
+      items: [
+        {
+          id: "i1",
+          title: "Login fails",
+          status_id: "o1",
+          kind: "issue",
+          repository: "acme/api",
+          repo_id: "api",
+          number: 12,
+          url: "https://github.com/acme/api/issues/12",
+          sessions: [],
+        },
+      ],
+    },
+    problem: null,
+    command: null,
+    ...patch,
+  });
+
+  it("is a tab only once named, grouped by status, and an item moves", async () => {
+    const getProject = vi.fn<Api["getProject"]>().mockResolvedValue(view());
+    const moveProjectItem = vi.fn<Api["moveProjectItem"]>().mockResolvedValue();
+    const listWorkPullRequests = vi
+      .fn<Api["listWorkPullRequests"]>()
+      .mockResolvedValue({ items: [], problems: [], updated_at: Date.now() });
+    const { main } = await open("/work?tab=project", {
+      getProject,
+      moveProjectItem,
+      listWorkPullRequests,
+    });
+    await until(() => main().querySelector('[data-part="project"]') !== null);
+    expect(find(main(), 'section[aria-label="Todo"]').textContent).toContain("Login fails");
+    expect(find(main(), 'a[href="/work/api/issue/12"]').textContent).toContain("#12");
+    const select = find<HTMLSelectElement>(main(), '[data-part="project-item"] select');
+    select.value = "o2";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => moveProjectItem.mock.calls.length === 1);
+    expect(moveProjectItem).toHaveBeenCalledWith("i1", "o2");
+  });
+
+  it("says which command adds the missing scope, and is no tab when none is named", async () => {
+    const missing = view({
+      board: null,
+      problem: "the GitHub token lacks the `project` scope",
+      command: "gh auth refresh -s project",
+    });
+    const { main } = await open("/work?tab=project", {
+      getProject: () => Promise.resolve(missing),
+    });
+    await until(() => main().querySelector('[data-part="project-problem"]') !== null);
+    expect(find(main(), '[data-part="project-problem"] code').textContent).toBe(
+      "gh auth refresh -s project",
+    );
+    unmountAll();
+    const listWorkPullRequests = vi
+      .fn<Api["listWorkPullRequests"]>()
+      .mockResolvedValue({ items: [], problems: [], updated_at: Date.now() });
+    const plain = await open("/work", { listWorkPullRequests });
+    await until(() => (plain.main().textContent ?? "").includes("No pull requests here."));
+    const tabs = [...plain.main().querySelectorAll('[role="tab"]')].map((one) => one.textContent);
+    expect(tabs).toEqual(["Pull requests", "Issues", "CI"]);
   });
 });

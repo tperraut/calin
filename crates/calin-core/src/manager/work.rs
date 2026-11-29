@@ -366,7 +366,7 @@ impl SessionManager {
     }
 
     /// The sessions linked to each item of a repo, oldest link first.
-    async fn sessions_by_item(
+    pub(super) async fn sessions_by_item(
         &self,
         repo_id: &str,
     ) -> Result<HashMap<(WorkKind, u32), Vec<LinkedSession>>> {
