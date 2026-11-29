@@ -552,6 +552,10 @@ function SettingsForm(props: {
         error={errorOf("github_refresh_minutes")}
         onInput={(value) => {
           setRefresh(value);
+          edited();
+        }}
+      />
+
       <FallbackSettings
         runners={props.runners}
         value={fallback()}

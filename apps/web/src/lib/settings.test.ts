@@ -177,6 +177,7 @@ describe("the GitHub refresh setting", () => {
       max_parallel: null,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     };
     expect(blameSettingsField("github_refresh_minutes must be between 0 and 120", sent)).toEqual({
       field: "github_refresh_minutes",
