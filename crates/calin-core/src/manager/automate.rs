@@ -809,6 +809,7 @@ impl SessionManager {
             issue,
             repos,
             attachments: Vec::new(),
+            budget: None,
         })
     }
 

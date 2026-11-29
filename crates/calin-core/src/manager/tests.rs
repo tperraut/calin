@@ -144,6 +144,7 @@ fn request_in(mode: PermissionMode, prompt: &str, runner: Option<&str>) -> Creat
         issue: None,
         repos: Vec::new(),
         attachments: Vec::new(),
+        budget: None,
     }
 }
 
@@ -222,6 +223,7 @@ fn label(event: &Event) -> String {
         EventBody::PlanUpdated { .. } => "plan_updated".to_owned(),
         EventBody::Usage { .. } => "usage".to_owned(),
         EventBody::Limits { .. } => "limits".to_owned(),
+        EventBody::BudgetSet { .. } => "budget_set".to_owned(),
         EventBody::AttachmentsDeleted { attachment_ids } => {
             format!("attachments_deleted:{}", attachment_ids.join(","))
         }

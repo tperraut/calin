@@ -5,6 +5,7 @@ import type { CommandId } from "../lib/shortcuts";
 import { sessionIdFromPath, sessionPath } from "../panels/registry";
 import { AppContext } from "../state/app";
 import { dispatchKey, onCommand } from "../state/shortcuts";
+import { sessionSort } from "../state/sessionSort";
 import { listedOrder, needsYou, steppedSession } from "../state/sessionsList";
 
 const pages: [CommandId, string][] = [
@@ -25,7 +26,7 @@ export function GlobalCommands() {
   const location = useLocation();
 
   const step = (by: 1 | -1, wanted?: (session: Session) => boolean) => () => {
-    const order = listedOrder(app.sessions());
+    const order = listedOrder(app.sessions(), sessionSort());
     const next = steppedSession(order, sessionIdFromPath(location.pathname), by, wanted);
     if (next) navigate(sessionPath(next.id));
   };

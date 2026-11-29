@@ -1,3 +1,4 @@
+import type { Budget } from "../gen/Budget";
 import type { AnswerQuestionRequest } from "../gen/AnswerQuestionRequest";
 import type { ApiError } from "../gen/ApiError";
 import type { AttachRepoRequest } from "../gen/AttachRepoRequest";
@@ -233,6 +234,8 @@ export interface Api {
   interruptSession(id: string): Promise<void>;
   /** Runs the turn held while the lead's plan was out; 409 unless the session waits on that. */
   resumeSession(id: string): Promise<void>;
+  /** Replaces a root session's budget; 409 on a child, which shares its root's. */
+  setSessionBudget(id: string, budget: Budget): Promise<void>;
   stopSession(id: string): Promise<void>;
   resolvePermission(id: string, requestId: string, body: ResolvePermissionRequest): Promise<void>;
   /** Answers a question an agent asked; 404 for an unknown one, 409 once it is answered. */
@@ -554,6 +557,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     sendMessage: (id, body) => empty("POST", `${sessionPath(id)}/messages`, body),
     interruptSession: (id) => empty("POST", `${sessionPath(id)}/interrupt`),
     resumeSession: (id) => empty("POST", `${sessionPath(id)}/resume`),
+    setSessionBudget: (id, budget) => empty("PUT", `${sessionPath(id)}/budget`, budget),
     stopSession: (id) => empty("POST", `${sessionPath(id)}/stop`),
     resolvePermission: (id, requestId, body) =>
       empty("POST", `${sessionPath(id)}/permissions/${encodeURIComponent(requestId)}`, body),

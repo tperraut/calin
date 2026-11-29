@@ -52,6 +52,11 @@ pub struct Settings {
     /// (integrations spec, section 1). Off by default.
     #[serde(default)]
     pub fallback: Fallback,
+    /// The budget of a session that names none (integrations spec,
+    /// section 1). None when absent.
+    #[serde(default)]
+    #[ts(optional)]
+    pub default_budget: Option<crate::Budget>,
 }
 
 /// A runner and one of its models.

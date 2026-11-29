@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { onSettled, Show, useContext } from "solid-js";
 import { Composer } from "../components/Composer";
 import { sessionPath } from "../panels/registry";
-import { AppContext, catalogRunners, healthRunners } from "../state/app";
+import { AppContext, catalogRunners, healthRunners, settingsOf } from "../state/app";
 
 /** `/`: the composer. The sessions list beside (or above) it belongs to the shell. */
 export default function HomePage() {
@@ -47,6 +47,8 @@ export default function HomePage() {
               : undefined
           }
           limits={app.limits()}
+          defaultBudget={settingsOf(app.settings())?.default_budget}
+          onBudgetOpen={() => app.loadSettings()}
           now={app.now()}
           uploads={app.uploads}
           onCreate={async (request) => {

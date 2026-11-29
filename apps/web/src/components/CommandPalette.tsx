@@ -12,6 +12,7 @@ import { COMMANDS, fuzzyScore } from "../lib/shortcuts";
 import { sessionPath } from "../panels/registry";
 import { AppContext } from "../state/app";
 import { handled, keyOf, onCommand, runCommand } from "../state/shortcuts";
+import { sessionSort } from "../state/sessionSort";
 import { listedOrder } from "../state/sessionsList";
 
 type Entry = {
@@ -62,7 +63,7 @@ export function CommandPalette() {
       kind: "command",
       run: () => runCommand(command.id),
     }));
-    const sessions: Entry[] = listedOrder(app.sessions()).map((session) => ({
+    const sessions: Entry[] = listedOrder(app.sessions(), sessionSort()).map((session) => ({
       key: `s:${session.id}`,
       label: session.title,
       hint: "Session",

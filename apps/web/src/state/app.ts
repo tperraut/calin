@@ -82,6 +82,10 @@ export type SettingsState =
   | { status: "ready"; settings: Settings }
   | { status: "error"; message: string };
 
+/** The settings once they arrived; `undefined` while loading or after a failure. */
+export const settingsOf = (state: SettingsState): Settings | undefined =>
+  state.status === "ready" ? state.settings : undefined;
+
 /** The workflows a session can run, as `GET /workflows` last answered. */
 export type WorkflowCatalog =
   | { status: "loading" }

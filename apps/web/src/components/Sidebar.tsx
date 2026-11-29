@@ -28,7 +28,8 @@ import {
 import { HomeSummary, summaryParts } from "./HomeSummary";
 import { Icon, type IconName } from "./Icon";
 import { ResizeEdge } from "./ResizeEdge";
-import { SessionList } from "./SessionList";
+import { SessionList, SessionSortControl } from "./SessionList";
+import { chooseSessionSort, sessionSort } from "../state/sessionSort";
 import { AccountControls } from "./SignIn";
 import { onCommand, titleWithKey } from "../state/shortcuts";
 
@@ -64,10 +65,12 @@ function SessionsPanel() {
   return (
     <Switch>
       <Match when={app.sessions().length > 0}>
+        <SessionSortControl value={sessionSort()} onChange={chooseSessionSort} />
         <SessionList
           sessions={app.sessions()}
           now={app.now()}
           openId={sessionIdFromPath(location.pathname)}
+          sort={sessionSort()}
         />
       </Match>
       <Match when={app.sessionsError()}>

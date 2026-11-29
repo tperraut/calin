@@ -266,8 +266,21 @@ Known gaps carried forward from M6:
       real CLI: `claude -p --resume <id> --model sonnet` after a haiku turn keeps the
       conversation and answers on the new model.
 
+- [x] Session budgets and use always in view (integrations spec, section 1): a budget in tokens,
+      reported cost or both, from the composer's Budget pill or Settings' default, editable in
+      the session (`PUT /sessions/{id}/budget`, `budget_set` events, index schema 9); 80 %
+      notice, 100 % holds the next turn (raise, continue once, stop); children share the root's
+      budget. The session header shows the tree's use against the budget and the fullest plan
+      window of its runners, with a popover of details. The session list sorts by needs-you,
+      recent or budget use (remembered); agents order by use with their share
+      (`make e2e`: 113 + 14 checks).
+
 Known gaps:
 
+- The session list's use and budget shares follow the list's own updates, which a usage report
+  sends at most once per upsert interval: they can lag the session page by a few seconds.
+- Tokens are what the runners report: Claude's input tokens include cache reads, so a token
+  budget runs out faster on Claude than the same work on Codex.
 - How Claude Code and Codex say a plan is spent was read from Claude Code 2.1.332's own code and
   Codex 0.172.0's app-server schema; no recording holds one. A first real run out should be
   recorded into `fixtures/`.

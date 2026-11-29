@@ -7,6 +7,7 @@ import type {
   TerminalHandlers,
   TerminalRequest,
 } from "../api/terminal";
+import type { Budget } from "../gen/Budget";
 import type { AnswerQuestionRequest } from "../gen/AnswerQuestionRequest";
 import type { AttachRepoRequest } from "../gen/AttachRepoRequest";
 import type { Event } from "../gen/Event";
@@ -125,6 +126,8 @@ export type SessionStore = {
   interrupt(): Promise<void>;
   /** Runs the turn held while the lead's plan was out (integrations spec, section 1). */
   resume(): Promise<void>;
+  /** Replaces the root session's budget (integrations spec, section 1). */
+  setBudget(budget: Budget): Promise<void>;
   stop(): Promise<void>;
   /** Answers a pending permission request. `message` goes to the agent with a denial. */
   resolvePermission(
@@ -818,6 +821,7 @@ export function createSessionStore(deps: SessionStoreDeps, id: string): SessionS
     },
     interrupt: () => api.interruptSession(id),
     resume: () => api.resumeSession(id),
+    setBudget: (budget) => api.setSessionBudget(id, budget),
     stop: () => api.stopSession(id),
     resolvePermission: (requestId, decision, message) =>
       api.resolvePermission(id, requestId, resolution(decision, message)),

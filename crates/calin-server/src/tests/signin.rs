@@ -2034,6 +2034,7 @@ async fn in_public_mode_agents_are_still_given_the_loopback_address() {
         issue: None,
         repos: Vec::new(),
         attachments: Vec::new(),
+        budget: None,
     };
     state.manager().create_session(request).await.unwrap();
     let (params, _io) = tokio::time::timeout(TIMEOUT, starts.recv())

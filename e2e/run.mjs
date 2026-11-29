@@ -1038,6 +1038,67 @@ try {
   await lim.shot("limit-fallback");
   check("the limits console is clean", lim.errors.length === 0, JSON.stringify(lim.errors).slice(0, 300));
 
+  // ---- A session budget: the default from Settings, the meter, the notice, the hold, continue once, raise.
+  const bud = await open(DESKTOP, "budget");
+  current = bud;
+  page = bud.page;
+  await page.goto(`${base}/settings`);
+  const budgetGroup = page.getByRole("group", { name: "Default budget" });
+  await budgetGroup.waitFor({ timeout: 15000 });
+  await budgetGroup.getByLabel("Tokens").fill("1800");
+  await page.getByRole("button", { name: /^save/i }).first().click();
+  await bud.bodyHas("Saved", 10000);
+  await page.goto(`${base}/`);
+  const budgetPill = page.getByRole("button", { name: /^Budget/ });
+  await budgetPill.click();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => /1\.8k tokens/.test(document.body.innerText), null, { timeout: 10000 });
+  check("the Budget pill offers the settings' default", /1\.8k tokens/.test(await budgetPill.innerText()), await budgetPill.innerText());
+  const budgeted = await api("POST", "/sessions", { prompt: "Write the notes", permission_mode: "autonomous", repos: [] });
+  const budgetedId = budgeted.body.session.id;
+  check("a session that names no budget gets the default", budgeted.body.session.budget?.tokens === 1800, JSON.stringify(budgeted.body.session.budget));
+  check("the first turn comes to rest", (await settled(budgetedId, "review")) === "review");
+  await page.goto(`${base}/s/${budgetedId}`);
+  const meter = page.getByRole("button", { name: "Usage and limits" });
+  await meter.waitFor({ timeout: 15000 });
+  await bud.bodyHas("used 80% of its budget", 15000);
+  check("the header shows the share of the budget and the plan window", /86% of budget.*5h/.test((await meter.innerText()).replace(/\s+/g, " ")), await meter.innerText());
+  const say = async (text) => {
+    await page.fill(MESSAGE, text);
+    await page.keyboard.press("Control+Enter");
+  };
+  await say("Add a second note");
+  await page.waitForFunction(() => document.body.innerText.includes("Add a second note"), null, { timeout: 10000 });
+  check("a turn under the budget runs", (await settled(budgetedId, "review")) === "review");
+  await say("Add a third note");
+  const budgetBar = page.getByRole("region", { name: "Budget reached" });
+  await budgetBar.waitFor({ timeout: 20000 });
+  check("at 100% the next turn waits, and the session says why", (await statusOf(budgetedId)) === "waiting" && /reached its budget/.test(await page.locator(TRANSCRIPT).innerText()));
+  await bud.shot("budget-hold");
+  await budgetBar.getByRole("button", { name: "Continue once" }).click();
+  check("continue once runs that turn", (await settled(budgetedId, "review")) === "review");
+  await say("Add a fourth note");
+  await budgetBar.waitFor({ timeout: 20000 });
+  await budgetBar.getByRole("button", { name: "Raise…" }).click();
+  await page.getByRole("dialog", { name: "Raise the budget" }).getByLabel("Tokens").fill("100000");
+  await page.getByRole("dialog", { name: "Raise the budget" }).getByRole("button", { name: "Raise" }).click();
+  check("a raised budget lets the held turn run", (await settled(budgetedId, "review")) === "review");
+  check("the raise is the session's budget", (await api("GET", `/sessions/${budgetedId}`)).body.session.budget?.tokens === 100000);
+  await meter.click();
+  await page.getByRole("dialog", { name: "Usage and limits" }).waitFor({ timeout: 5000 });
+  await bud.shot("budget-popover");
+  await page.keyboard.press("Escape");
+
+  // ---- The list ordered by budget use, remembered across a reload.
+  await page.getByLabel("Order").selectOption("budget");
+  await page.waitForFunction(() => document.querySelector('[data-part="share"]') !== null, null, { timeout: 5000 });
+  await page.reload();
+  await page.getByLabel("Order").waitFor({ timeout: 10000 });
+  check("the list's order is remembered", (await page.getByLabel("Order").inputValue()) === "budget");
+  check("ordered by budget use, a row shows its share", /% of budget/.test(await page.locator('[data-part="share"]').first().innerText()));
+  await bud.shot("sessions-by-budget");
+  check("the budget console is clean", bud.errors.filter((e) => !/409/.test(e)).length === 0, JSON.stringify(bud.errors).slice(0, 300));
+
   failed = env.results.some((result) => !result.ok);
 } catch (error) {
   console.log(`FAIL  the run broke: ${error.message.split("\n")[0]}`);

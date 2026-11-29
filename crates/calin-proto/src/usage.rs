@@ -18,6 +18,49 @@ pub struct UsageTotals {
     pub sessions: u32,
 }
 
+/// A session's budget (integrations spec, section 1): a cap on tokens (in
+/// plus out), on reported cost, or both. Neither is no budget.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq)]
+#[ts(export)]
+pub struct Budget {
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub tokens: Option<u64>,
+    #[serde(default)]
+    pub cost_usd: Option<f64>,
+}
+
+impl Budget {
+    /// True when it caps nothing.
+    pub fn is_none(&self) -> bool {
+        self.tokens.is_none() && self.cost_usd.is_none()
+    }
+
+    /// How much of it `cost_usd` and `tokens` use, from 0 up: the larger of
+    /// the two shares; 0 for no budget.
+    pub fn share(&self, cost_usd: f64, tokens: u64) -> f64 {
+        let by_tokens = self
+            .tokens
+            .map_or(0.0, |cap| ratio(tokens as f64, cap as f64));
+        let by_cost = self.cost_usd.map_or(0.0, |cap| ratio(cost_usd, cap));
+        by_tokens.max(by_cost)
+    }
+}
+
+/// `used` of `cap`; a cap of 0 is used up at once.
+fn ratio(used: f64, cap: f64) -> f64 {
+    if cap <= 0.0 { 1.0 } else { used / cap }
+}
+
+/// What a session's own agents used: running totals.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq)]
+#[ts(export)]
+pub struct SessionUsage {
+    pub cost_usd: f64,
+    #[ts(type = "number")]
+    pub tokens: u64,
+}
+
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
@@ -250,4 +293,26 @@ pub struct CronPreview {
     pub next: Vec<i64>,
     /// Why the expression is not valid.
     pub problem: Option<String>,
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    #[test]
+    fn the_larger_share_of_either_cap_counts() {
+        let both = Budget {
+            tokens: Some(1_000),
+            cost_usd: Some(2.0),
+        };
+        assert_eq!(both.share(1.0, 800), 0.8);
+        assert_eq!(both.share(3.0, 100), 1.5);
+        assert_eq!(Budget::default().share(9.0, 9), 0.0);
+        assert!(Budget::default().is_none());
+        let zero = Budget {
+            tokens: Some(0),
+            cost_usd: None,
+        };
+        assert_eq!(zero.share(0.0, 0), 1.0);
+    }
 }

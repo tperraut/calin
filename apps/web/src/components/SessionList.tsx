@@ -1,18 +1,31 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import type { Session } from "../gen/Session";
 import { absoluteTime, relativeTime, runnerLabel } from "../lib/format";
 import { briefLook } from "../lib/delivery";
 import { sessionPath } from "../panels/registry";
+import { budgetShare, shareText } from "../lib/budget";
+import { compactCount } from "../lib/format";
 import {
   childrenShownByDefault,
-  needsYouFirst,
   nestSessions,
+  nodeUsage,
+  SESSION_SORTS,
+  sortNodes,
   type SessionNode,
+  type SessionSort,
 } from "../state/sessionsList";
 import { SessionStatusBadge, toneText } from "./Badge";
 import { SessionOrigin, SessionRepoChips } from "./SessionChips";
 
-function SessionLink(props: { session: Session; now: number; child: boolean }) {
+/** A row's use when the list is ordered by it: its share of the budget, else its tokens. */
+function useWords(node: SessionNode): string {
+  const used = nodeUsage(node);
+  return node.session.budget
+    ? `${shareText(budgetShare(node.session.budget, used))} of budget`
+    : `${compactCount(used.tokens)} tok`;
+}
+
+function SessionLink(props: { session: Session; now: number; child: boolean; use?: string }) {
   return (
     // The router marks the open session: aria-current on its own address, data-active
     // on its panels' as well. The focus ring is drawn inside the row because the
@@ -31,6 +44,16 @@ function SessionLink(props: { session: Session; now: number; child: boolean }) {
           <Show when={props.child}>
             <span data-part="child">Child</span>
             <span aria-hidden="true">·</span>
+          </Show>
+          <Show when={props.use}>
+            {(use) => (
+              <>
+                <span data-part="share" class="font-mono">
+                  {use()}
+                </span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
           </Show>
           <span data-part="runner" class="max-w-40 truncate font-mono">
             {runnerLabel(props.session)}
@@ -74,6 +97,7 @@ function SessionRows(props: {
   /** What the reader chose per parent; absent until they do. */
   chosen: ReadonlyMap<string, boolean>;
   onToggle: (id: string, shown: boolean) => void;
+  sort: SessionSort;
 }) {
   const shown = (node: SessionNode): boolean =>
     props.chosen.get(node.session.id) ?? childrenShownByDefault(node, props.openId);
@@ -82,7 +106,12 @@ function SessionRows(props: {
       {(node) => (
         <li>
           <div class="flex items-stretch">
-            <SessionLink session={node().session} now={props.now} child={props.child} />
+            <SessionLink
+              session={node().session}
+              now={props.now}
+              child={props.child}
+              use={props.sort === "budget" ? useWords(node()) : undefined}
+            />
             {/* Links of their own, beside the row's: links do not nest. */}
             <SessionOrigin session={node().session} />
             <Show when={node().children.length > 0}>
@@ -116,6 +145,7 @@ function SessionRows(props: {
                 child={true}
                 chosen={props.chosen}
                 onToggle={props.onToggle}
+                sort={props.sort}
               />
             </ul>
           </Show>
@@ -132,8 +162,14 @@ function SessionRows(props: {
  * are folded away once all of them are settled; the reader can always toggle.
  * `now` drives the relative times; `openId` is the session on screen, if any.
  */
-export function SessionList(props: { sessions: readonly Session[]; now: number; openId?: string }) {
-  const nodes = createMemo(() => needsYouFirst(nestSessions(props.sessions)));
+export function SessionList(props: {
+  sessions: readonly Session[];
+  now: number;
+  openId?: string;
+  sort?: SessionSort;
+}) {
+  const sort = (): SessionSort => props.sort ?? "needs-you";
+  const nodes = createMemo(() => sortNodes(nestSessions(props.sessions), sort()));
   const [chosen, setChosen] = createSignal<ReadonlyMap<string, boolean>>(new Map());
   return (
     <ul class="divide-y divide-line">
@@ -144,7 +180,36 @@ export function SessionList(props: { sessions: readonly Session[]; now: number; 
         child={false}
         chosen={chosen()}
         onToggle={(id, shown) => setChosen((all) => new Map(all).set(id, shown))}
+        sort={sort()}
       />
     </ul>
+  );
+}
+
+/** How the list is ordered, as a compact select above it. */
+export function SessionSortControl(props: {
+  value: SessionSort;
+  onChange: (sort: SessionSort) => void;
+}) {
+  const id = createUniqueId();
+  return (
+    <div class="flex items-center gap-2 border-b border-line px-3 text-xs">
+      <label for={id} class="shrink-0 text-muted">
+        Order
+      </label>
+      <select
+        id={id}
+        class="field h-11 min-w-0 flex-1 border-transparent bg-transparent px-1 lg:h-8"
+        onChange={(event) => props.onChange(event.currentTarget.value as SessionSort)}
+      >
+        <For each={SESSION_SORTS}>
+          {(sort) => (
+            <option value={sort.value} selected={sort.value === props.value}>
+              {sort.label}
+            </option>
+          )}
+        </For>
+      </select>
+    </div>
   );
 }

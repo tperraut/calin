@@ -10,7 +10,8 @@ import {
 } from "solid-js";
 import type { Session } from "../gen/Session";
 import type { SessionRepo } from "../gen/SessionRepo";
-import { compactCount, formatCost, runnerLabel } from "../lib/format";
+import { limitsOf, sessionTreeUsage } from "../lib/budget";
+import { runnerLabel } from "../lib/format";
 import { createRequest, type Request } from "../lib/request";
 import { canAttach, canInterrupt, canStop, permissionModeLook } from "../lib/status";
 import { sessionPath } from "../panels/registry";
@@ -20,6 +21,7 @@ import { repoStrip } from "../state/sessionRepos";
 import type { SessionStore } from "../state/sessionStore";
 import type { SessionTree } from "../state/sessionTree";
 import { AttachRepo } from "./AttachRepo";
+import { UsageMeter } from "./UsageMeter";
 import { SessionStatusBadge } from "./Badge";
 import { LinkChips, SessionOrigin } from "./SessionChips";
 import { PullRequestSection } from "./PullRequestSection";
@@ -150,6 +152,7 @@ export function SessionHeader(props: {
           <Show when={props.store.status()}>
             {(status) => <SessionStatusBadge status={status()} />}
           </Show>
+
           <Show when={props.store.session()}>
             {(session) => <SessionOrigin session={session()} class="-my-2.5" />}
           </Show>
@@ -159,6 +162,9 @@ export function SessionHeader(props: {
           </Show>
           <Show when={props.store.session()}>
             {(session) => <SessionDetails store={props.store} session={session()} />}
+          </Show>
+          <Show when={props.store.session()}>
+            {(session) => <SessionUse store={props.store} session={session()} />}
           </Show>
           {/* A row of its own on a desk; on a phone its one control fits beside the status. */}
           <div class="max-w-full min-w-0 lg:basis-full">
@@ -205,6 +211,41 @@ export function SessionHeader(props: {
       <HaltFailure verb="interrupt" error={interrupt.error()} />
       <HaltFailure verb="stop" error={stop.error()} />
     </>
+  );
+}
+
+/** The tree's use against its budget and the plan windows of its runners (integrations spec, section 1). */
+function SessionUse(props: { store: SessionStore; session: Session }) {
+  const app = useContext(AppContext);
+  const used = createMemo(() =>
+    sessionTreeUsage(props.store.view().usage, props.session.id, props.store.tree().sessions),
+  );
+  const parts = createMemo(() => [
+    ...props.store.view().agents.map((agent) => ({
+      label: `${agent.role} · ${agent.runner}`,
+      tokens: agent.tokens_in + agent.tokens_out,
+    })),
+    ...props.store.tree().children.map((child) => ({
+      label: `Child: ${child.title}`,
+      tokens: child.usage?.tokens ?? 0,
+    })),
+  ]);
+  const runners = createMemo(() => [
+    ...new Set([props.session.runner, ...props.store.view().agents.map((agent) => agent.runner)]),
+  ]);
+  return (
+    <UsageMeter
+      used={used()}
+      budget={props.store.view().budget ?? props.session.budget}
+      limits={limitsOf(app.limits(), runners())}
+      now={app.now()}
+      parts={parts()}
+      onBudget={
+        props.session.parent_session_id === null
+          ? (budget) => props.store.setBudget(budget)
+          : undefined
+      }
+    />
   );
 }
 
@@ -276,14 +317,6 @@ function SessionDetails(props: { store: SessionStore; session: Session }) {
         <span data-part="runner" class="font-mono">
           {runnerLabel(props.session)}
         </span>
-        <Show when={props.store.view().usage}>
-          {(usage) => (
-            <span class="font-mono" title="Cost and tokens used by this session's agents">
-              {formatCost(usage().cost_usd)} · {compactCount(usage().tokens_in)} in ·{" "}
-              {compactCount(usage().tokens_out)} out
-            </span>
-          )}
-        </Show>
         <span title={mode().hint}>
           Permissions: <span class="font-medium text-fg">{mode().label}</span>
         </span>

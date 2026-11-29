@@ -30,6 +30,7 @@ const DIFF_LAYOUT_KEY = "calin.diffLayout.v1";
 const EDITOR_WRAP_KEY = "calin.editorWrap.v1";
 export const THEME_KEY = "calin.theme.v1";
 const SHORTCUTS_KEY = "calin.shortcuts.v1";
+const SESSION_SORT_KEY = "calin.sessionSort.v1";
 
 // Storage can be missing, full or forbidden (private windows, blocked site
 // data). Every access is guarded: the app works the same, it just forgets.
@@ -169,4 +170,14 @@ export function loadShortcutOverrides(): unknown {
 
 export function saveShortcutOverrides(overrides: Record<string, string | null>): void {
   write(SHORTCUTS_KEY, overrides);
+}
+
+/** How the session list was last ordered in this browser; "needs-you" until chosen. */
+export function loadSessionSort(): "needs-you" | "recent" | "budget" {
+  const stored = read(SESSION_SORT_KEY);
+  return stored === "recent" || stored === "budget" ? stored : "needs-you";
+}
+
+export function saveSessionSort(sort: "needs-you" | "recent" | "budget"): void {
+  write(SESSION_SORT_KEY, sort);
 }

@@ -18,7 +18,7 @@ use std::time::Instant;
 
 use calin_proto::{
     AttachRepoRequest, Attachment, Event, EventBody, Graph, IssueRef, PermissionMode, Session,
-    SessionDetail, Timeline, Usage, WorkLink, WorkflowRun,
+    SessionDetail, SessionUsage, Timeline, Usage, WorkLink, WorkflowRun,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -394,8 +394,15 @@ impl Store {
     /// What every agent of the tree the session belongs to has cost so far,
     /// from the agents' own totals.
     pub async fn tree_cost(&self, session_id: &str) -> Result<f64> {
+        Ok(self.tree_usage(session_id).await?.cost_usd)
+    }
+
+    /// What every agent of the tree the session belongs to has used so far:
+    /// cost, and tokens in plus out.
+    pub async fn tree_usage(&self, session_id: &str) -> Result<SessionUsage> {
         let session_id = session_id.to_owned();
-        self.call(|reply| Cmd::TreeCost { session_id, reply }).await
+        self.call(|reply| Cmd::TreeUsage { session_id, reply })
+            .await
     }
 
     /// The highest number among the pull requests recorded for a repo, in

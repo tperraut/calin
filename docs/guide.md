@@ -624,6 +624,23 @@ the message box says which window is spent and when it resets, and **Resume** ru
 again. Calin recognizes a spent plan from what each CLI says; that reading comes from the CLIs'
 own code and schema, and has not been seen on a real spent plan yet.
 
+### Budgets and what a session uses
+
+A session may have a budget: a cap on tokens, on reported cost, or both. Set it with the
+**Budget** pill when you start a session; **Settings → Default budget** is what a session gets
+when the pill says nothing. At 80% the transcript says so; at 100% the next turn waits, and a
+bar above the message box offers **Raise…**, **Continue once** or **Stop**. Nothing is lost: a
+turn already running finishes. Child sessions share their root's budget, and a workflow's own
+`budget_usd` still applies; whichever is reached first acts.
+
+The line under a session's title always shows its use against its budget and the fullest plan
+window of the runners it runs on ("86% of budget · 5h 12%"). Tap it for the details: the tokens
+and cost of the session and its children, who used what (agents and child sessions, most first,
+each with its share), the plan's windows with their reset times, and the budget to edit. The
+session list can be ordered **Needs you first** (the default), **Recent** or **Budget use**; the
+choice is remembered in the browser. In a session, **By use** beside the agent filter orders the
+agents by the tokens they used.
+
 ## 9. Running on a server
 
 ### Public mode

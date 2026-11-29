@@ -388,6 +388,7 @@ fn api_routes() -> Vec<ApiRoute> {
         ),
         route(Post, "/sessions/{id}/stop", SignedIn, api::stop_session),
         route(Post, "/sessions/{id}/resume", SignedIn, api::resume_session),
+        route(Put, "/sessions/{id}/budget", SignedIn, api::set_budget),
         route(
             Post,
             "/sessions/{id}/permissions/{request_id}",

@@ -333,7 +333,7 @@ describe("App", () => {
     expect(main.textContent).toContain("1 of 2 done");
     expect(main.textContent).toContain("Add the route");
     expect(find(main, "header").textContent).toContain("Running");
-    expect(find(main, "header").textContent).toContain("$0.0421 · 12.3k in · 678 out");
+    expect(find(main, "header").textContent).toContain("13k tok · $0.0421");
     expect(stop.disabled).toBe(false);
     expect(box.disabled).toBe(false);
 

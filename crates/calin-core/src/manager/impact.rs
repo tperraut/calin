@@ -47,6 +47,7 @@ impl SessionManager {
                 mode: Some(RepoMode::Read),
             }],
             attachments: Vec::new(),
+            budget: None,
         };
         let created = self.create(request, None, Default::default()).await?;
         let link = WorkLink {

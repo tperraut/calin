@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use calin_proto::{
     AttachRepoRequest, Attachment, Event, EventBody, Graph, Session, SessionDetail, SessionStatus,
-    Timeline, Usage, WorkLink, WorkflowRun,
+    SessionUsage, Timeline, Usage, WorkLink, WorkflowRun,
 };
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -114,9 +114,9 @@ pub(super) enum Cmd {
         session_id: String,
         reply: Reply<Option<WorkflowRun>>,
     },
-    TreeCost {
+    TreeUsage {
         session_id: String,
-        reply: Reply<f64>,
+        reply: Reply<SessionUsage>,
     },
     Usage {
         query: UsageQuery,
@@ -348,8 +348,8 @@ impl Writer {
                 Cmd::WorkflowRun { session_id, reply } => {
                     let _ = reply.send(self.workflow_run(session_id));
                 }
-                Cmd::TreeCost { session_id, reply } => {
-                    let _ = reply.send(index::tree_cost(&self.db, &session_id));
+                Cmd::TreeUsage { session_id, reply } => {
+                    let _ = reply.send(index::tree_usage(&self.db, &session_id));
                 }
                 Cmd::Usage { query, reply } => {
                     let _ = reply.send(usage::usage(&self.db, &query));
@@ -416,6 +416,9 @@ impl Writer {
             branch: None,
             attached_repos: Vec::new(),
             pull_requests: Vec::new(),
+            budget: None,
+            // As the index has it before any agent ran.
+            usage: Some(SessionUsage::default()),
             parent_session_id: new
                 .dispatch
                 .as_ref()
@@ -761,6 +764,9 @@ impl Writer {
             branch: None,
             attached_repos: Vec::new(),
             pull_requests: Vec::new(),
+            budget: None,
+            // As the index has it before any agent ran.
+            usage: Some(SessionUsage::default()),
             parent_session_id: None,
             root_session_id: session_id.to_owned(),
             head_seq: 0,

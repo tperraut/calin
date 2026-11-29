@@ -294,6 +294,7 @@ impl SessionManager {
                 mode: Some(RepoMode::Write),
             }],
             attachments: Vec::new(),
+            budget: None,
         };
         let branches = BTreeMap::from([(pull.repo_id.clone(), branch)]);
         let created = self.create(request, None, branches).await?;

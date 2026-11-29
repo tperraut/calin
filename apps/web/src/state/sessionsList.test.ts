@@ -10,6 +10,8 @@ import {
   needsYou,
   needsYouFirst,
   nestSessions,
+  nodeUsage,
+  sortNodes,
   upsertSession,
   type SessionNode,
 } from "./sessionsList";
@@ -183,5 +185,56 @@ describe("stepping through the sessions", () => {
     const waiting = (one: Session) => one.status === "waiting";
     expect(steppedSession(order, "a", 1, waiting)?.id).toBe("b");
     expect(steppedSession(order, "b", 1, waiting)).toBeUndefined();
+  });
+});
+
+describe("sorting the list", () => {
+  const make = (id: string, extra: Partial<Session> = {}): Session =>
+    session(id, extra.created_at ?? 1000, { root_session_id: id, ...extra });
+
+  it("orders by budget use, then by tokens, children by their own use", () => {
+    const a = make("a", {
+      budget: { tokens: 1000, cost_usd: null },
+      usage: { tokens: 500, cost_usd: 0 },
+    });
+    const b = make("b", {
+      budget: { tokens: 1000, cost_usd: null },
+      usage: { tokens: 100, cost_usd: 0 },
+    });
+    const c = make("c", { usage: { tokens: 9000, cost_usd: 0 } });
+    const b1 = make("b1", {
+      parent_session_id: "b",
+      root_session_id: "b",
+      created_at: 2,
+      budget: { tokens: 1000, cost_usd: null },
+      usage: { tokens: 100, cost_usd: 0 },
+    });
+    const b2 = make("b2", {
+      parent_session_id: "b",
+      root_session_id: "b",
+      created_at: 3,
+      budget: { tokens: 1000, cost_usd: null },
+      usage: { tokens: 700, cost_usd: 0 },
+    });
+    const nodes = sortNodes(nestSessions([a, b, c, b1, b2]), "budget");
+    expect(nodes.map((node) => node.session.id)).toEqual(["b", "a", "c"]);
+    expect(nodes[0]?.children.map((node) => node.session.id)).toEqual(["b2", "b1"]);
+    expect(nodeUsage(nodes[0]!).tokens).toBe(900);
+    expect(listedOrder([a, b, c, b1, b2], "budget").map((s) => s.id)).toEqual([
+      "b",
+      "b2",
+      "b1",
+      "a",
+      "c",
+    ]);
+  });
+
+  it("orders by the latest activity", () => {
+    const old = make("old", { updated_at: 1 });
+    const fresh = make("fresh", { updated_at: 9 });
+    expect(sortNodes(nestSessions([old, fresh]), "recent").map((n) => n.session.id)).toEqual([
+      "fresh",
+      "old",
+    ]);
   });
 });

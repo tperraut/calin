@@ -169,6 +169,10 @@ pub enum EventBody {
         status: WorkflowStatus,
         reason: Option<String>,
     },
+    /// The session's budget was set or changed; neither cap is none.
+    BudgetSet {
+        budget: crate::Budget,
+    },
     /// The emitting agent's runner reported the plan's limit windows.
     Limits {
         windows: Vec<LimitWindow>,

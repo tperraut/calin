@@ -9,7 +9,10 @@ import {
   type Setter,
 } from "solid-js";
 import type { IssueQuery } from "../api/http";
+import type { Budget } from "../gen/Budget";
 import type { CreateSessionRequest } from "../gen/CreateSessionRequest";
+import { budgetWords } from "../lib/budget";
+import { BudgetEditor } from "./BudgetEditor";
 import type { Issue } from "../gen/Issue";
 import type { IssueDetail } from "../gen/IssueDetail";
 import type { LimitWindow } from "../gen/LimitWindow";
@@ -128,6 +131,8 @@ type Draft = {
   workflow: string | undefined;
   /** Ids of the staged files that go with the prompt. */
   attachments: string[];
+  /** Chosen in the Budget pill; `undefined` leaves the settings' default to the server. */
+  budget: Budget | undefined;
 };
 
 /** The request that starts a session; an issue, a runner, a model and a workflow only when there is one. */
@@ -144,6 +149,7 @@ function sessionRequest(draft: Draft): CreateSessionRequest {
   if (model !== "") request.model = model;
   if (draft.workflowsKnown && draft.workflow !== undefined) request.workflow = draft.workflow;
   if (draft.attachments.length > 0) request.attachments = draft.attachments;
+  if (draft.budget !== undefined) request.budget = draft.budget;
   return request;
 }
 
@@ -174,6 +180,10 @@ type ComposerProps = {
   issues?: IssueSource;
   /** The newest limits per runner: a window refusing requests is said above Start. */
   limits?: readonly RunnerLimits[];
+  /** The settings' default budget, which a session gets unless the pill says otherwise; absent until read. */
+  defaultBudget?: Budget | null;
+  /** The Budget pill opened: the default it shows is worth reading now. */
+  onBudgetOpen?: () => void;
   /** The app's clock, for relative and reset times. */
   now?: number;
   /** Where files picked to send with the prompt are staged; without it nothing can be attached. */
@@ -197,6 +207,9 @@ class ComposerState {
   readonly model: Accessor<string>;
   readonly setModel: Setter<string>;
   readonly setWorkflow: Setter<string | undefined>;
+  /** The Budget pill's choice; `undefined` for the settings' default. */
+  readonly budget: Accessor<Budget | undefined>;
+  readonly setBudget: Setter<Budget | undefined>;
   readonly picked: Accessor<PickedIssue | undefined>;
   readonly setPicked: Setter<PickedIssue | undefined>;
   readonly pickedWorkflow: Accessor<WorkflowInfo | undefined>;
@@ -226,6 +239,7 @@ class ComposerState {
     [this.model, this.setModel] = createSignal("");
     [this.workflow, this.setWorkflow] = createSignal<string | undefined>(initial.workflow);
     [this.picked, this.setPicked] = createSignal<PickedIssue>();
+    [this.budget, this.setBudget] = createSignal<Budget>();
     this.pickedWorkflow = createMemo(() => chosenWorkflow(this.workflow(), this.workflowList()));
     this.chosen = createMemo(() => this.attached());
     this.primary = createMemo(() => this.primaryRepo());
@@ -318,6 +332,7 @@ class ComposerState {
       workflowsKnown: this.props.workflows?.status === "ready",
       workflow: sentWorkflow(this.pickedWorkflow()),
       attachments: this.tray.ids(),
+      budget: this.budget(),
     };
   }
 
@@ -326,6 +341,7 @@ class ComposerState {
     saveComposerPrefs(this.remembered(draft));
     this.setPrompt("");
     this.setPicked(undefined);
+    this.setBudget(undefined);
     this.tray.sent();
   }
 
@@ -611,6 +627,34 @@ export function Composer(props: ComposerProps) {
                     modes={permissionModes}
                     value={state.permissionMode()}
                     onChange={state.setPermissionMode}
+                  />
+                </div>
+              )}
+            </Popover>
+            <Popover
+              label="Budget"
+              triggerClass={pillClass}
+              trigger={
+                <PillFace icon="usage" name="Budget">
+                  {state.budget() === undefined && props.defaultBudget === undefined
+                    ? "default"
+                    : budgetWords(state.budget() ?? props.defaultBudget)}
+                </PillFace>
+              }
+            >
+              {(close) => (
+                <div class="flex flex-col gap-2 p-3" ref={() => props.onBudgetOpen?.()}>
+                  <p class="text-xs text-muted">
+                    Optional. At 80% the transcript says so; at 100% the next turn waits for you.
+                  </p>
+                  <BudgetEditor
+                    value={state.budget() ?? props.defaultBudget}
+                    clearable={true}
+                    saveLabel="Set"
+                    onSave={(budget) => {
+                      state.setBudget(budget);
+                      close();
+                    }}
                   />
                 </div>
               )}

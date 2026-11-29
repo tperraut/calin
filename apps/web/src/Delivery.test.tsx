@@ -546,7 +546,7 @@ describe("pull requests on the session page", () => {
       "noopener noreferrer",
     ]);
     expect(link.getAttribute("aria-label")).toBe("Pull request #12 for api (opens in a new tab)");
-    expect(find(header, "dialog").textContent).toContain("Changes requested");
+    expect(link.closest("dialog")?.textContent).toContain("Changes requested");
 
     emit(updated("api", 12, { checks: "passing", review: "approved" }));
     expect(chips(header)[0]).toBe("api #12 Open Checks passing Approved");

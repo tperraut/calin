@@ -21,7 +21,8 @@ import { PanelTabs, tabId, tabPanelId, type Tab } from "../components/PanelTabs"
 import { PermissionBar } from "../components/PermissionBar";
 import { PlanPanel } from "../components/PlanPanel";
 import { QuestionBar } from "../components/QuestionBar";
-import { HoldBar } from "../components/HoldBar";
+import { BudgetBar, HoldBar } from "../components/HoldBar";
+import { sessionTreeUsage } from "../lib/budget";
 import { SessionHeader } from "../components/SessionHeader";
 import { SidePane } from "../components/SidePane";
 import { Transcript, type RevealRequest } from "../components/Transcript";
@@ -416,6 +417,18 @@ export function SessionScreen(props: {
               window={refusingWindow(app.limits(), store.session()?.runner)}
               now={app.now()}
               onResume={() => store.resume()}
+            />
+            <BudgetBar
+              reason={store.status() === "waiting" ? store.view().statusReason : null}
+              budget={store.view().budget ?? store.session()?.budget}
+              used={sessionTreeUsage(store.view().usage, props.id, store.tree().sessions)}
+              onRaise={
+                store.session()?.parent_session_id === null
+                  ? (budget) => store.setBudget(budget)
+                  : undefined
+              }
+              onContinue={() => store.resume()}
+              onStop={() => store.stop()}
             />
             <MessageArea
               store={store}

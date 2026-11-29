@@ -1,4 +1,6 @@
 import type { Session } from "../gen/Session";
+import type { SessionUsage } from "../gen/SessionUsage";
+import { budgetShare, treeUsage } from "../lib/budget";
 import type { SessionStatus } from "../gen/SessionStatus";
 import { isSettled } from "./sessionTree";
 
@@ -100,8 +102,51 @@ export function countSessions(sessions: readonly Session[]): SessionCounts {
   return counts;
 }
 
-/** The sessions in the order the list shows them: those needing the reader first, children under their parent. Pure. */
-export function listedOrder(sessions: readonly Session[]): Session[] {
+/** How the list orders its sessions; "needs-you" by default (integrations spec, section 1). */
+export type SessionSort = "needs-you" | "recent" | "budget";
+
+export const SESSION_SORTS: ReadonlyArray<{ value: SessionSort; label: string }> = [
+  { value: "needs-you", label: "Needs you first" },
+  { value: "recent", label: "Recent" },
+  { value: "budget", label: "Budget use" },
+];
+
+/** What a tree used: the session's own use and every child's. */
+export function nodeUsage(node: SessionNode): SessionUsage {
+  return treeUsage(node.session.usage ?? { tokens: 0, cost_usd: 0 }, node.children.map(nodeUsage));
+}
+
+/** A tree's share of its root's budget; -1 without a budget, so those come after. */
+const budgetKey = (node: SessionNode): number =>
+  node.session.budget ? budgetShare(node.session.budget, nodeUsage(node)) : -1;
+
+/** Most first by `key`, then by tokens used; the list's own order breaks ties. Pure. */
+function byKey(nodes: readonly SessionNode[], key: (node: SessionNode) => number): SessionNode[] {
+  return nodes.toSorted((a, b) => key(b) - key(a) || nodeUsage(b).tokens - nodeUsage(a).tokens);
+}
+
+/**
+ * The rows in the order `sort` asks: those needing the reader first; the
+ * latest activity first; or the largest share of budget first, children
+ * by their own use. Pure.
+ */
+export function sortNodes(nodes: readonly SessionNode[], sort: SessionSort): SessionNode[] {
+  if (sort === "recent") return byKey(nodes, (node) => node.session.updated_at);
+  if (sort === "budget") {
+    const withChildren = (node: SessionNode): SessionNode => ({
+      session: node.session,
+      children: byKey(node.children, (child) => nodeUsage(child).tokens).map(withChildren),
+    });
+    return byKey(nodes, budgetKey).map(withChildren);
+  }
+  return needsYouFirst(nodes);
+}
+
+/** The sessions in the order the list shows them, children under their parent. Pure. */
+export function listedOrder(
+  sessions: readonly Session[],
+  sort: SessionSort = "needs-you",
+): Session[] {
   const flat: Session[] = [];
   const walk = (nodes: readonly SessionNode[]): void => {
     for (const node of nodes) {
@@ -109,7 +154,7 @@ export function listedOrder(sessions: readonly Session[]): Session[] {
       walk(node.children);
     }
   };
-  walk(needsYouFirst(nestSessions(sessions)));
+  walk(sortNodes(nestSessions(sessions), sort));
   return flat;
 }
 

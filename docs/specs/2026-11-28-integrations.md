@@ -78,6 +78,34 @@ and:
   board. `POST /sessions/{id}/resume` runs the cut turn again on the current lead (a 409 unless
   the session waits on a limit or a budget). A message sent meanwhile starts a turn as usual.
 
+### Session budgets (2026-11-29)
+
+A session may have a budget: a cap on tokens (in plus out, as the runners report them), on
+reported cost, or both. None by default.
+
+- `CreateSessionRequest::budget` sets it; absent, `Settings::default_budget` applies; a budget
+  with neither cap is "none". `PUT /sessions/{id}/budget` changes it (409 on a child session:
+  children share their root's budget, so it is set there). Each setting is a `budget_set`
+  event, and `Session::budget` is the newest.
+- Use is counted over the whole tree: the root and its child sessions. `Session::usage` is each
+  session's own agents' totals; the app adds the tree's up.
+- At 80 % of either cap the transcript says so once. At 100 %, the next turn of the lead (or of
+  any child's lead) does not start: the session becomes `waiting` with the reason `budget` and
+  keeps everything. The user raises the budget (the held turns then run on their own),
+  continues once (`POST /sessions/{id}/resume`: one more turn), or stops. A turn already
+  running finishes.
+- A workflow's own `budget_usd` keeps working as before (the run ends failed). Whichever limit is
+  reached first acts.
+
+### What every session shows
+
+The session header shows at all times, on a phone too: this tree's use against its budget, and
+the limit windows of the runners its agents run on (percent used, reset time), from the same
+store as the Usage page (one `GET /usage/limits`, then `limits` events). A popover has the
+details and edits the budget. The session list sorts by "Needs you first" (default), "Recent"
+or "Budget use", remembered in the browser; the agents of a session and its child sessions can
+be ordered by use, each with its share.
+
 ## 2. Issues
 
 - `GET /api/v1/repos/{id}/issues?state=&q=` lists a repo's GitHub issues through `gh`: number,

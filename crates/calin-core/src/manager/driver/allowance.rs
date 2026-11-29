@@ -12,11 +12,21 @@ pub(super) const WAITING_FOR_RESET: &str = "limit";
 /// What a lead is told when it resumes a turn after a restart lost it.
 const GO_ON: &str = "Continue where you stopped.";
 
+/// Why a turn is held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Hold {
+    /// The lead's plan ran out and no fallback could take over.
+    Limit,
+    /// The tree's budget is spent.
+    Budget,
+}
+
 /// A turn that did not run, held for the user's word.
 pub(super) struct Paused {
     /// What the lead is handed when it runs.
     pub text: String,
     pub cause: Option<String>,
+    pub hold: Hold,
 }
 
 impl Driver {
@@ -74,13 +84,31 @@ impl Driver {
     ) -> Result<()> {
         self.in_turn = false;
         self.end_lead_turn().await?;
-        self.paused = Some(Paused { text, cause });
-        self.say(format!(
+        let paused = Paused {
+            text,
+            cause,
+            hold: Hold::Limit,
+        };
+        let line = format!(
             "{reached}. No fallback is free, so the session waits: resume it once the limit \
              has reset."
-        ))
-        .await?;
-        self.set_status(SessionStatus::Waiting, Some(WAITING_FOR_RESET.to_owned()))
+        );
+        self.hold(paused, line, WAITING_FOR_RESET).await
+    }
+
+    /// The session waits with `paused` for the user, saying why. A turn
+    /// held while another one is waits behind it.
+    pub(super) async fn hold(&mut self, paused: Paused, line: String, reason: &str) -> Result<()> {
+        if self.paused.is_some() {
+            self.pending.push_back(Queued {
+                text: paused.text,
+                event_id: paused.cause.unwrap_or_default(),
+            });
+            return Ok(());
+        }
+        self.paused = Some(paused);
+        self.say(line).await?;
+        self.set_status(SessionStatus::Waiting, Some(reason.to_owned()))
             .await
     }
 
@@ -102,17 +130,29 @@ impl Driver {
         )
     }
 
-    /// The user's word to go on: the turn that was held runs now. After a
-    /// restart nothing is held, and the lead is asked to go on.
+    /// The user's word to go on: the turn that was held runs now (for a
+    /// budget, that one turn). After a restart nothing is held, and the lead
+    /// is asked to go on.
     pub(super) async fn resume(&mut self) -> Result<()> {
         if self.status != SessionStatus::Waiting || self.waits_on_user() || self.in_turn {
             return Err(Error::Conflict(
                 "the session does not wait on a usage limit or a budget".to_owned(),
             ));
         }
-        self.inner.limits.lift(self.lead_runner_name());
+        match self.paused.as_ref().map(|paused| paused.hold) {
+            // One turn more: the budget is checked again at the next.
+            Some(Hold::Budget) => self.once = true,
+            Some(Hold::Limit) => self.inner.limits.lift(self.lead_runner_name()),
+            // A restart lost what was held: the lead is asked to go on.
+            None => return self.message(GO_ON.to_owned(), Vec::new()).await,
+        }
+        self.run_held().await
+    }
+
+    /// Runs the held turn now.
+    pub(super) async fn run_held(&mut self) -> Result<()> {
         let Some(paused) = self.paused.take() else {
-            return self.message(GO_ON.to_owned(), Vec::new()).await;
+            return Ok(());
         };
         let cause = match paused.cause {
             Some(cause) => cause,

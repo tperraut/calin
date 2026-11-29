@@ -270,6 +270,7 @@ describe("Composer", () => {
       "Runner",
       "Model",
       "Permissions",
+      "Budget",
     ]);
     const [repos, , , permissions] = pills;
     // No home repo and nothing picked yet: nothing is attached.

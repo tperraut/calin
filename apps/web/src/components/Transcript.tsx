@@ -15,6 +15,7 @@ import {
   type Setter,
 } from "solid-js";
 import type { Agent } from "../gen/Agent";
+import { byUse, shareText } from "../lib/budget";
 import type { AgentMessage } from "../gen/AgentMessage";
 import type { Attachment } from "../gen/Attachment";
 import type { Item } from "../gen/Item";
@@ -965,7 +966,16 @@ function AgentFilter(props: {
   onFilter: (agentId: string | null) => void;
 }) {
   const filterId = createUniqueId();
-  const options = createMemo(() => agentOptions(props.agents));
+  const [ordered, setOrdered] = createSignal(false);
+  const options = createMemo(() => {
+    const named = agentOptions(props.agents);
+    if (!ordered()) return named;
+    const tokens = new Map(props.agents.map((a) => [a.id, a.tokens_in + a.tokens_out]));
+    return byUse(named, (option) => tokens.get(option.id) ?? 0).map(({ item, share }) => ({
+      id: item.id,
+      label: `${item.label} · ${shareText(share)}`,
+    }));
+  });
   return (
     <div class="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 text-sm">
       <label for={filterId} class="shrink-0 text-muted">
@@ -983,6 +993,15 @@ function AgentFilter(props: {
           {(option) => <option value={option().id}>{option().label}</option>}
         </For>
       </select>
+      <button
+        type="button"
+        class="btn btn-ghost shrink-0 px-2 text-xs"
+        aria-pressed={ordered() ? "true" : "false"}
+        title="Order the agents by the tokens they used, each with its share"
+        onClick={() => setOrdered((was) => !was)}
+      >
+        By use
+      </button>
     </div>
   );
 }

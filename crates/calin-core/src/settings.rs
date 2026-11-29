@@ -132,6 +132,11 @@ fn validate(wanted: Settings) -> Result<Settings> {
         github_project,
         project_auto_move: wanted.project_auto_move,
         fallback: fallback(wanted.fallback)?,
+        default_budget: wanted
+            .default_budget
+            .map(crate::budget::validated)
+            .transpose()?
+            .flatten(),
     })
 }
 
@@ -320,6 +325,8 @@ mod tests {
                     enabled: true,
                     order: vec![pair(" codex ", Some(" gpt-6 ")), pair("claude", Some(" "))],
                 },
+                // A budget that caps nothing is none.
+                default_budget: Some(calin_proto::Budget::default()),
             })
             .await
             .unwrap();
@@ -337,6 +344,7 @@ mod tests {
                 enabled: true,
                 order: vec![pair("codex", Some("gpt-6")), pair("claude", None)],
             },
+            default_budget: None,
         };
         assert_eq!(stored, expected);
         assert_eq!(store.get().await, expected);
