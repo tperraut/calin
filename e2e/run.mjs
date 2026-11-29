@@ -980,6 +980,9 @@ try {
   check("the workflow editor console is clean", wf.errors.length === 0, JSON.stringify(wf.errors).slice(0, 300));
 
   // ---- The plan runs out: with no fallback the session waits, and resumes on a click.
+  const lim = await open(DESKTOP, "limits");
+  current = lim;
+  page = lim.page;
   const statusOf = async (id) => (await api("GET", `/sessions/${id}`)).body.session.status;
   const settled = async (id, wanted) => {
     for (let i = 0; i < 80 && (await statusOf(id)) !== wanted; i++) await new Promise((r) => setTimeout(r, 250));
@@ -992,7 +995,7 @@ try {
   await hold.waitFor({ timeout: 20000 });
   check("a lead out of its plan parks the session and says when it resets", /5-hour window is spent; it resets at/.test(await hold.innerText()), await hold.innerText());
   check("the transcript says why it waits", /reached its 5-hour limit\. No fallback is free/.test(await page.locator(TRANSCRIPT).innerText()));
-  await orch.shot("limit-wait");
+  await lim.shot("limit-wait");
   await hold.getByRole("button", { name: "Resume" }).click();
   check("resume runs the turn again and the session comes to rest", (await settled(limitedId, "review")) === "review");
 
@@ -1012,9 +1015,9 @@ try {
   await page.keyboard.press("Alt+ArrowUp");
   await page.keyboard.press("Alt+ArrowUp");
   await fallbackGroup.getByRole("button", { name: "Remove mock · default" }).click();
-  await orch.shot("settings-fallback");
+  await lim.shot("settings-fallback");
   await page.getByRole("button", { name: /^save/i }).first().click();
-  await orch.bodyHas("Saved", 10000);
+  await lim.bodyHas("Saved", 10000);
   const savedFallback = (await api("GET", "/settings")).body.fallback;
   check(
     "the fallback order is saved as arranged",
@@ -1030,10 +1033,10 @@ try {
   const handedId = handed.body.session.id;
   check("a session that ran out goes on elsewhere and comes to rest", (await settled(handedId, "review")) === "review");
   await page.goto(`${base}/s/${handedId}`);
-  await orch.bodyHas("continued on codex", 15000);
+  await lim.bodyHas("continued on codex", 15000);
   check("the transcript says the plan ran out and where it went on", /mock reached its 5-hour limit; continued on codex · gpt-6\./.test(await page.locator(TRANSCRIPT).innerText()));
-  await orch.shot("limit-fallback");
-  check("the limits console is clean", orch.errors.length === 0, JSON.stringify(orch.errors).slice(0, 300));
+  await lim.shot("limit-fallback");
+  check("the limits console is clean", lim.errors.length === 0, JSON.stringify(lim.errors).slice(0, 300));
 
   failed = env.results.some((result) => !result.ok);
 } catch (error) {
