@@ -11,6 +11,7 @@ mod automate;
 mod delivery;
 mod driver;
 mod issues;
+mod links;
 mod queue;
 mod unreported;
 mod workflow_edit;

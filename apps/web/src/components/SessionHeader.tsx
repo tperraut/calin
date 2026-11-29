@@ -21,7 +21,7 @@ import type { SessionStore } from "../state/sessionStore";
 import type { SessionTree } from "../state/sessionTree";
 import { AttachRepo } from "./AttachRepo";
 import { SessionStatusBadge } from "./Badge";
-import { SessionOrigin } from "./SessionChips";
+import { LinkChips, SessionOrigin } from "./SessionChips";
 import { PullRequestSection } from "./PullRequestSection";
 import { RepoStrip } from "./RepoStrip";
 import { currentShipPlan, ShipAction, shipOffered } from "./ShipAction";
@@ -153,6 +153,7 @@ export function SessionHeader(props: {
           <Show when={props.store.session()}>
             {(session) => <SessionOrigin session={session()} class="-my-2.5" />}
           </Show>
+          <LinkChips links={props.store.links()} class="-my-2.5" />
           <Show when={pendingCount() > 0}>
             <span class="font-medium text-tone-attention">{pendingLabel(pendingCount())}</span>
           </Show>

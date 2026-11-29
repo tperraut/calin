@@ -280,6 +280,11 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
 - [x] Workflow editor: a graph and a side form for every node type, a YAML tab in sync both
       ways, live validation by the engine, save into the home repo with a diff first and an
       explicit "Save and commit" of that file only (`make e2e` builds, saves and commits one)
+## GitHub work (2026-11-29, spec `docs/specs/2026-11-29-github-work.md`)
+
+- [x] Links: one projection ties sessions to issues and pull requests (started from, opened, by
+      branch, by hand), rebuilt from the logs; `GET /links`, link and unlink routes; link chips on
+      the session page
 
 ## Where the design spec and the code differ
 

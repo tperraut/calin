@@ -3,6 +3,7 @@ import type { Agent } from "./Agent";
 import type { PullRequest } from "./PullRequest";
 import type { Session } from "./Session";
 import type { SessionRepo } from "./SessionRepo";
+import type { WorkLink } from "./WorkLink";
 
 export type SessionDetail = { session: Session, agents: Array<Agent>, 
 /**
@@ -12,4 +13,8 @@ repos: Array<SessionRepo>,
 /**
  * The session's pull requests, in the order of `repos`.
  */
-pull_requests: Array<PullRequest>, };
+pull_requests: Array<PullRequest>, 
+/**
+ * The issues and pull requests the session is linked to, oldest link first.
+ */
+links: Array<WorkLink>, };

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use calin_proto::{
     AttachRepoRequest, Attachment, Event, EventBody, Graph, Session, SessionDetail, SessionStatus,
-    Timeline, Usage, WorkflowRun,
+    Timeline, Usage, WorkLink, WorkflowRun,
 };
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -20,8 +20,8 @@ use ulid::Ulid;
 
 use super::index::{self, Indexed};
 use super::{
-    Dispatch, EventDraft, NewSession, OpenPermission, OpenQuestion, SessionSetup, UsageQuery, log,
-    usage, views,
+    Dispatch, EventDraft, LinkFilter, NewSession, OpenPermission, OpenQuestion, SessionSetup,
+    UsageQuery, links, log, usage, views,
 };
 use crate::clock::now_ms;
 use crate::error::{Error, Result};
@@ -121,6 +121,15 @@ pub(super) enum Cmd {
     Usage {
         query: UsageQuery,
         reply: Reply<Usage>,
+    },
+    Links {
+        filter: LinkFilter,
+        reply: Reply<Vec<WorkLink>>,
+    },
+    SessionsOnBranch {
+        repo_id: String,
+        branch: String,
+        reply: Reply<Vec<String>>,
     },
     /// Sent by the store's timer when a delayed upsert is due.
     FlushUpserts,
@@ -338,6 +347,16 @@ impl Writer {
                 }
                 Cmd::Usage { query, reply } => {
                     let _ = reply.send(usage::usage(&self.db, &query));
+                }
+                Cmd::Links { filter, reply } => {
+                    let _ = reply.send(links::links(&self.db, &filter));
+                }
+                Cmd::SessionsOnBranch {
+                    repo_id,
+                    branch,
+                    reply,
+                } => {
+                    let _ = reply.send(links::sessions_on_branch(&self.db, &repo_id, &branch));
                 }
                 Cmd::FlushUpserts => self.flush_upserts(),
                 Cmd::Close { reply } => {
@@ -578,11 +597,13 @@ impl Writer {
         let agents = index::agents(&self.db, session_id)?;
         let repos = index::session_repos(&self.db, session_id)?;
         let pull_requests = index::pull_requests(&self.db, session_id)?;
+        let links = links::links(&self.db, &LinkFilter::session(session_id))?;
         Ok(SessionDetail {
             session,
             agents,
             repos,
             pull_requests,
+            links,
         })
     }
 

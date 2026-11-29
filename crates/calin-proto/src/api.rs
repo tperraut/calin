@@ -45,6 +45,7 @@
 //! | DELETE | `/attachments/{id}` | | `204`; forgets a staged upload |
 //! | GET | `/worktrees` | | `Vec<WorktreeInfo>`, newest session first |
 //! | POST | `/worktrees/remove` | [`RemoveWorktreesRequest`] | [`RemoveWorktreesResult`] |
+//! | GET | `/links?session=&repo=&kind=&number=` | | `Vec<WorkLink>`, oldest first |
 //! | GET | `/sessions` | | `Vec<Session>`, newest first |
 //! | POST | `/sessions` | [`CreateSessionRequest`] | `201` [`SessionDetail`] |
 //! | GET | `/sessions/{id}` | | [`SessionDetail`] |
@@ -59,6 +60,8 @@
 //! | POST | `/sessions/{id}/repos` | [`AttachRepoRequest`] | `201` [`SessionRepo`] |
 //! | POST | `/sessions/{id}/ship` | [`ShipRequest`] | `202`, empty body |
 //! | POST | `/sessions/{id}/pull-requests/refresh` | | `202`, empty body |
+//! | POST | `/sessions/{id}/links` | [`WorkRef`] | `201` [`WorkLink`] |
+//! | DELETE | `/sessions/{id}/links?repo_id=&kind=&number=` | | `204` |
 //! | GET | `/sessions/{id}/changes` | | `Vec<RepoChanges>`, one per attached repo |
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/diff?path=` | | [`FileDiff`] |
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/tree?path=` | | `Vec<TreeEntry>`, one level |
@@ -242,6 +245,11 @@
 //!   repo (409 otherwise); an id that cannot name a file, or `quick`, is a
 //!   400, and so is saving a workflow that does not validate; an absent file
 //!   is a 404. A save never pushes.
+//! - **Links and GitHub work** follow `docs/specs/2026-11-29-github-work.md`,
+//!   which is part of this contract. Linking an item that is already linked
+//!   is a 409; an unknown repo or item is a 400. Only links that a
+//!   `work_linked` event made can be removed (409 for the session's issue and
+//!   the pull requests it opened); an unknown link is a 404.
 //! - **Registering a repo**: the path must be the root of a git work tree
 //!   (400 otherwise); a name already in use is a 409. A repo attached to a
 //!   session that is not `done`, `failed` or `cancelled` cannot be deleted (409).
@@ -251,6 +259,7 @@ use ts_rs::TS;
 
 use crate::{
     Agent, AttachRepoRequest, FromIssue, PermissionMode, PullRequest, Session, SessionRepo,
+    WorkLink,
 };
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
@@ -336,6 +345,9 @@ pub struct SessionDetail {
     /// The session's pull requests, in the order of `repos`.
     #[serde(default)]
     pub pull_requests: Vec<PullRequest>,
+    /// The issues and pull requests the session is linked to, oldest link first.
+    #[serde(default)]
+    pub links: Vec<WorkLink>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

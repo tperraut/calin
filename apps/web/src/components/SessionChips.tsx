@@ -2,6 +2,8 @@ import { For, Show } from "solid-js";
 import type { RepoMode } from "../gen/RepoMode";
 import type { Session } from "../gen/Session";
 import type { SessionRepoSummary } from "../gen/SessionRepoSummary";
+import type { WorkLink } from "../gen/WorkLink";
+import { linkWords } from "../lib/links";
 import { listedRepos } from "../state/sessionRepos";
 import { Icon, type IconName } from "./Icon";
 
@@ -47,6 +49,39 @@ export function SessionOrigin(props: { session: Session; class?: string }) {
             </a>
           )}
         </Show>
+      </span>
+    </Show>
+  );
+}
+
+/**
+ * The issues and pull requests linked by hand or by their branch, as chips
+ * with the item's icon and number. The issue the session started from and
+ * the pull requests it opened have their own places.
+ */
+export function LinkChips(props: { links: readonly WorkLink[]; class?: string }) {
+  const shown = () =>
+    props.links.filter((link) => link.origin === "user" || link.origin === "branch");
+  return (
+    <Show when={shown().length > 0}>
+      <span class={["flex shrink-0 items-center", props.class]} data-part="links">
+        <For each={shown()}>
+          {(link) => (
+            <a
+              href={link.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              class={chip}
+              title={linkWords(link)}
+              aria-label={`Linked ${linkWords(link)} (opens GitHub)`}
+            >
+              <span class="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 font-mono text-fg">
+                <Icon name={link.kind === "issue" ? "issue" : "pullRequest"} class="size-3" />#
+                {link.number}
+              </span>
+            </a>
+          )}
+        </For>
       </span>
     </Show>
   );

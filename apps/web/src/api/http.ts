@@ -50,6 +50,9 @@ import type { WorkflowCheck } from "../gen/WorkflowCheck";
 import type { WorkflowCheckRequest } from "../gen/WorkflowCheckRequest";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 import type { WorkflowSource } from "../gen/WorkflowSource";
+import type { WorkKind } from "../gen/WorkKind";
+import type { WorkLink } from "../gen/WorkLink";
+import type { WorkRef } from "../gen/WorkRef";
 import type { WorkflowRun } from "../gen/WorkflowRun";
 import type { WorktreeInfo } from "../gen/WorktreeInfo";
 import type { WriteFileRequest } from "../gen/WriteFileRequest";
@@ -86,6 +89,15 @@ export const UNREACHABLE_MESSAGE = "Cannot reach the server";
 
 /** What `GET /repos/{id}/issues` is asked for; the server's defaults apply to what is absent. */
 export type IssueQuery = { state?: IssueState; q?: string };
+
+/** What `GET /links` is asked for; every field that is set must match. */
+export type LinkQuery = {
+  session?: string;
+  repo?: string;
+  kind?: WorkKind;
+  number?: number;
+  branch?: string;
+};
 
 /** What `GET /usage` is asked for, in Unix milliseconds; the server's defaults apply to what is absent. */
 export type UsageQuery = { from?: number; to?: number; by?: UsageBy };
@@ -223,6 +235,12 @@ export interface Api {
   shipSession(id: string, body: ShipRequest): Promise<void>;
   /** Has the server look at the session's pull requests now; what changed arrives as events. */
   refreshPullRequests(id: string): Promise<void>;
+  /** Links between sessions and issues and pull requests, oldest first; each set field must match. */
+  listLinks(query?: LinkQuery): Promise<WorkLink[]>;
+  /** Links the session to an issue or a pull request; 409 when it is linked already, 400 for an unknown item. */
+  linkWork(id: string, item: WorkRef): Promise<WorkLink>;
+  /** Removes a link made by hand or by branch; 409 for the session's issue and the pull requests it opened. */
+  unlinkWork(id: string, item: WorkRef): Promise<void>;
   /** What the session changed, one entry per attached repo. */
   getChanges(id: string): Promise<RepoChanges[]>;
   /** Both sides of one changed file. `path` is relative to the repo root (api.rs, Semantics). */
@@ -491,6 +509,13 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     attachRepo: (id, body) => json<SessionRepo>("POST", `${sessionPath(id)}/repos`, body),
     shipSession: (id, body) => empty("POST", `${sessionPath(id)}/ship`, body),
     refreshPullRequests: (id) => empty("POST", `${sessionPath(id)}/pull-requests/refresh`),
+    listLinks: (wanted = {}) => json<WorkLink[]>("GET", `/links${queryString(wanted)}`),
+    linkWork: (id, item) => json<WorkLink>("POST", `${sessionPath(id)}/links`, item),
+    unlinkWork: (id, item) =>
+      empty(
+        "DELETE",
+        `${sessionPath(id)}/links${queryString({ repo_id: item.repo_id, kind: item.kind, number: item.number })}`,
+      ),
     getChanges: (id) => json<RepoChanges[]>("GET", `${sessionPath(id)}/changes`),
     getDiff: (id, repo, path) => json<FileDiff>("GET", inRepoPath(id, repo, "diff", path)),
     listTree: (id, repo, path) => json<TreeEntry[]>("GET", inRepoPath(id, repo, "tree", path)),

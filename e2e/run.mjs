@@ -542,6 +542,30 @@ try {
     .waitFor({ timeout: 10000 })
     .then(() => true, () => false);
   check("the session page shows the issue", chip);
+
+  // Links: a pull request nobody opened from Calin, linked by hand.
+  const linkRepo = fromIssue.issue.repo_id;
+  const linked = await api("POST", `/sessions/${issueSession}/links`, {
+    repo_id: linkRepo,
+    kind: "pull_request",
+    number: 5,
+  });
+  check("a pull request can be linked to a session by hand", linked.status === 201 && linked.body.origin === "user", JSON.stringify(linked.body).slice(0, 160));
+  const twice = await api("POST", `/sessions/${issueSession}/links`, { repo_id: linkRepo, kind: "pull_request", number: 5 });
+  check("linking it twice is a conflict", twice.status === 409);
+  const sessionLinks = (await api("GET", `/links?session=${issueSession}`)).body;
+  check(
+    "the session's links are its issue, then the pull request",
+    sessionLinks.map((l) => `${l.kind}:${l.origin}`).join(",") === "issue:started_from,pull_request:user",
+    JSON.stringify(sessionLinks.map((l) => [l.kind, l.number, l.origin])),
+  );
+  const linkChip = await page
+    .getByRole("link", { name: /linked pull request #5/i })
+    .waitFor({ timeout: 10000 })
+    .then(() => true, () => false);
+  check("the session page shows the linked pull request", linkChip);
+  const unlinked = await api("DELETE", `/sessions/${issueSession}/links?repo_id=${linkRepo}&kind=pull_request&number=5`);
+  check("a link made by hand can be removed", unlinked.status === 204);
   await api("POST", `/sessions/${issueSession}/stop`);
 
   const created = await api("POST", "/automations", {

@@ -13,6 +13,7 @@ mod mcp;
 mod notify;
 mod push;
 mod term;
+mod work;
 mod ws;
 
 #[cfg(test)]
@@ -297,6 +298,7 @@ fn api_routes() -> Vec<ApiRoute> {
         ),
         route(Get, "/worktrees", SignedIn, api::list_worktrees),
         route(Post, "/worktrees/remove", SignedIn, api::remove_worktrees),
+        route(Get, "/links", SignedIn, work::list_links),
         route(Get, "/sessions", SignedIn, api::list_sessions),
         route(Post, "/sessions", SignedIn, api::create_session),
         route(Get, SESSION, SignedIn, api::get_session),
@@ -341,6 +343,8 @@ fn api_routes() -> Vec<ApiRoute> {
             SignedIn,
             api::refresh_pull_requests,
         ),
+        route(Post, "/sessions/{id}/links", SignedIn, work::link),
+        route(Delete, "/sessions/{id}/links", SignedIn, work::unlink),
         route(
             Get,
             "/sessions/{id}/changes",

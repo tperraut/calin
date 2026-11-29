@@ -525,6 +525,15 @@ one, and add instructions of your own. The agent gets the issue's title, body an
 prompt; the issue's repo becomes the primary repo; and the pull request for that repo says
 `Closes #<number>`. Other trackers are not supported.
 
+### Links to issues and pull requests
+
+A session is **linked** to the issues and pull requests it works on: the issue it started from,
+the pull requests it opened, a pull request opened outside Calin whose branch is the session's
+branch (linked as soon as Calin lists that repo's pull requests), and anything you link by hand
+(`POST /api/v1/sessions/{id}/links`). A link can point at any repo of the catalog, not only the
+session's own. The session header shows the links made by hand or by branch as chips;
+`GET /api/v1/links` answers by session, repo, item or branch.
+
 ### Automations
 
 The **Automations** page starts sessions by themselves:

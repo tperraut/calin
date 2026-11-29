@@ -28,11 +28,13 @@ import type { SessionStatus } from "../gen/SessionStatus";
 import type { ShipRequest } from "../gen/ShipRequest";
 import type { Timeline } from "../gen/Timeline";
 import type { TreeEntry } from "../gen/TreeEntry";
+import type { WorkLink } from "../gen/WorkLink";
 import type { WorkflowRun } from "../gen/WorkflowRun";
 import type { WriteFileRequest } from "../gen/WriteFileRequest";
 import { mergePullRequests, shipPlan } from "../lib/delivery";
 import { errorMessage } from "../lib/errors";
 import { filled } from "../lib/format";
+import { sessionLinks } from "../lib/links";
 import { createRefresher, type Refresher } from "../lib/refresher";
 import { coalesce, type Schedule } from "../lib/schedule";
 import { mergeRun } from "../lib/workflow";
@@ -103,6 +105,8 @@ export type SessionStore = {
   view: Accessor<SessionView>;
   /** The repo set, primary first: the REST record's, kept current by `repo_attached` events. */
   repos: Accessor<readonly SessionRepo[]>;
+  /** The issues and pull requests it is linked to, oldest link first (GitHub work spec, section 1). */
+  links: Accessor<readonly WorkLink[]>;
   /** True once the replay has caught up with the head of the log. */
   synced: Accessor<boolean>;
   /** True when the server keeps leaving the same gap; only a reload can help. */
@@ -586,6 +590,12 @@ class LiveSession {
     return mergePullRequests(seed, this.view().pullRequests, this.repos(), this.synced());
   }
 
+  /** The issues and pull requests the session is linked to, oldest link first. */
+  links(): readonly WorkLink[] {
+    const served = this.detail()?.links ?? [];
+    return sessionLinks(this.session(), this.view().links, served, this.synced());
+  }
+
   tree(): SessionTree {
     return sessionTreeOf(this.deps.sessions?.() ?? NO_SESSIONS, this.session());
   }
@@ -793,6 +803,7 @@ export function createSessionStore(deps: SessionStoreDeps, id: string): SessionS
     status: () => live.status(),
     view: live.view,
     repos: () => live.repos(),
+    links: () => live.links(),
     synced: live.synced,
     stalled: live.stalled,
     subscriptionError: live.subscriptionError,

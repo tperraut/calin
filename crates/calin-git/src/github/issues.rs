@@ -17,7 +17,8 @@ const REMOTE: &str = "origin";
 /// What is asked of `gh` about an issue, in its `--json` vocabulary.
 const ISSUE_FIELDS: &str = "number,title,state,labels,author,updatedAt,url,body";
 /// And about a pull request that may start an automation.
-const PULL_REQUEST_FIELDS: &str = "number,title,body,url,author,updatedAt";
+const PULL_REQUEST_FIELDS: &str =
+    "number,title,body,url,author,updatedAt,headRefName,isCrossRepository";
 /// `gh` says this when the number names nothing in the repository.
 const NO_SUCH_NUMBER: &str = "Could not resolve to";
 
@@ -44,6 +45,9 @@ pub struct PullRequestItem {
     pub author: Option<String>,
     /// Unix milliseconds.
     pub updated_at: i64,
+    /// The head branch, when it is a branch of the repository itself: a
+    /// fork's branch of the same name is not one of its own.
+    pub branch: Option<String>,
 }
 
 impl GitHub {
@@ -269,6 +273,11 @@ struct RawPullRequestItem {
     url: String,
     author: Option<RawAuthor>,
     updated_at: String,
+    /// Asked for, but a stand-in or an older `gh` may leave them out.
+    #[serde(default)]
+    head_ref_name: Option<String>,
+    #[serde(default)]
+    is_cross_repository: bool,
 }
 
 impl RawIssue {
@@ -300,6 +309,9 @@ impl RawPullRequestItem {
             author: self.author.map(|author| author.login),
             updated_at: timestamp(what, &self.updated_at)?,
             url: self.url,
+            branch: self
+                .head_ref_name
+                .filter(|branch| !self.is_cross_repository && !branch.is_empty()),
         })
     }
 }

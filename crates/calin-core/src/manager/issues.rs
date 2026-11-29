@@ -8,6 +8,7 @@ use calin_git::{IssueQuery, PullRequestItem};
 use calin_proto::{Issue, IssueDetail, IssueState, Repo};
 
 use super::SessionManager;
+use super::links::SeenPullRequest;
 use crate::error::{Error, Result};
 use crate::repos::blocking;
 
@@ -76,20 +77,44 @@ impl SessionManager {
         self.find_issues(repo_id, query).await
     }
 
-    /// The repo's open pull requests, newest first, for a trigger.
+    /// The repo's open pull requests, newest first, for a trigger. Each one
+    /// whose head branch is a session's branch links that session.
     pub(crate) async fn open_pull_requests(&self, repo_id: &str) -> Result<Vec<PullRequestItem>> {
         let repo = self.issue_repo(repo_id).await?;
-        if self.inner.registry.dry_run() {
-            return Ok(sample_pull_requests(&repo.name));
+        let items = if self.inner.registry.dry_run() {
+            sample_pull_requests(&repo.name)
+        } else {
+            let dir = self.github_dir(&repo).await?;
+            let github = self.inner.github.clone();
+            blocking(move || {
+                github
+                    .list_open_pull_requests(&dir, TRIGGER_WINDOW)
+                    .map_err(from_github)
+            })
+            .await?
+        };
+        for item in &items {
+            self.link_item_by_branch(repo_id, item).await;
         }
-        let dir = self.github_dir(&repo).await?;
-        let github = self.inner.github.clone();
-        blocking(move || {
-            github
-                .list_open_pull_requests(&dir, TRIGGER_WINDOW)
-                .map_err(from_github)
-        })
-        .await
+        Ok(items)
+    }
+
+    /// Links the sessions on the pull request's head branch. A link that
+    /// cannot be recorded is logged: the listing still answers.
+    async fn link_item_by_branch(&self, repo_id: &str, item: &PullRequestItem) {
+        let Some(branch) = &item.branch else {
+            return;
+        };
+        let seen = SeenPullRequest {
+            repo_id: repo_id.to_owned(),
+            number: item.number,
+            url: item.url.clone(),
+            title: item.title.clone(),
+            branch: branch.clone(),
+        };
+        if let Err(err) = self.link_by_branch(&seen).await {
+            tracing::warn!(repo = %repo_id, number = item.number, %err, "could not link the pull request to its sessions");
+        }
     }
 
     /// Pull request `number` of the repo, for a manual run of a trigger.
@@ -256,6 +281,7 @@ pub(crate) fn sample_pull_requests(repo: &str) -> Vec<PullRequestItem> {
         url: format!("{SAMPLE_ROOT}{repo}/pull/5"),
         author: Some(SAMPLE_AUTHOR.to_owned()),
         updated_at: SAMPLE_TIME + 5 * DAY_MS,
+        branch: Some("sample/bump-dependencies".to_owned()),
     }]
 }
 

@@ -24,6 +24,7 @@ mod automations;
 mod demo;
 mod issues;
 mod limits;
+mod links;
 mod orchestration;
 mod queue;
 mod shipping;
@@ -245,6 +246,8 @@ fn label(event: &Event) -> String {
         EventBody::PullRequestUpdated { pull_request } => {
             format!("pull_request_updated:{}", pull_request.url)
         }
+        EventBody::WorkLinked { link } => format!("work_linked:{}", link.url),
+        EventBody::WorkUnlinked { item } => format!("work_unlinked:{}", item.number),
         EventBody::MessageSent { message } => {
             format!(
                 "message_sent:{}",

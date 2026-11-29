@@ -19,14 +19,14 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use super::{OpenPermission, OpenQuestion};
+use super::{OpenPermission, OpenQuestion, links};
 use crate::error::Result;
 use crate::title::excerpt;
 use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 7;
+const SCHEMA_VERSION: i64 = 8;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -276,10 +276,29 @@ CREATE TABLE usage (
     PRIMARY KEY (session_id, seq)
 ) WITHOUT ROWID;
 CREATE INDEX usage_by_ts ON usage (ts);
+
+-- Issues and pull requests each session is linked to (GitHub work spec,
+-- section 1), from `work_linked`, `work_unlinked` and the pull request events.
+-- The issue a session started from is read from `sessions.issue`.
+CREATE TABLE work_links (
+    session_id TEXT NOT NULL,
+    repo_id    TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    number     INTEGER NOT NULL,
+    url        TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    origin     TEXT NOT NULL,
+    branch     TEXT,
+    linked_at  INTEGER NOT NULL,
+    seq        INTEGER NOT NULL,
+    PRIMARY KEY (session_id, repo_id, kind, number)
+) WITHOUT ROWID;
+CREATE INDEX work_links_by_item ON work_links (repo_id, kind, number);
 ";
 
 /// Every table, for dropping a database of another schema version.
-const TABLES: [&str; 16] = [
+const TABLES: [&str; 17] = [
+    "work_links",
     "usage",
     "workflow_edges",
     "workflow_nodes",
@@ -299,7 +318,8 @@ const TABLES: [&str; 16] = [
 ];
 
 /// The tables that hold what a session's events projected, keyed by `session_id`.
-const PROJECTIONS: [&str; 15] = [
+const PROJECTIONS: [&str; 16] = [
+    "work_links",
     "usage",
     "workflow_edges",
     "workflow_nodes",
@@ -664,8 +684,11 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         // Opened or updated, the event carries the whole value: the newest wins.
         EventBody::PullRequestOpened { pull_request }
         | EventBody::PullRequestUpdated { pull_request } => {
-            index_pull_request(db, event, pull_request)
+            index_pull_request(db, event, pull_request)?;
+            links::index_opened(db, event, pull_request)
         }
+        EventBody::WorkLinked { link } => links::index_linked(db, event, link),
+        EventBody::WorkUnlinked { item } => links::index_unlinked(db, event, item),
         EventBody::ItemStarted { item } => index_item_started(db, event, item),
         EventBody::ItemCompleted { item } => index_item_completed(db, event, item),
         EventBody::MessageSent { message } => index_message(db, event, message, true),
@@ -1604,6 +1627,8 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::FileChanged { .. } => "file_changed",
         EventBody::PullRequestOpened { .. } => "pull_request_opened",
         EventBody::PullRequestUpdated { .. } => "pull_request_updated",
+        EventBody::WorkLinked { .. } => "work_linked",
+        EventBody::WorkUnlinked { .. } => "work_unlinked",
         EventBody::MessageSent { .. } => "message_sent",
         EventBody::MessageReceived { .. } => "message_received",
         EventBody::QuestionAsked { .. } => "question_asked",
@@ -1620,7 +1645,7 @@ fn kind(body: &EventBody) -> &'static str {
 }
 
 /// A unit enum's wire name, so the index and the log spell statuses alike.
-fn wire_name<T: Serialize>(value: &T) -> Result<String> {
+pub(super) fn wire_name<T: Serialize>(value: &T) -> Result<String> {
     match serde_json::to_value(value)? {
         serde_json::Value::String(name) => Ok(name),
         other => Ok(other.to_string()),

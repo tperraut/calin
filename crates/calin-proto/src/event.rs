@@ -4,7 +4,7 @@ use ts_rs::TS;
 use crate::{
     Agent, AgentMessage, AgentStatus, Attachment, DecisionSource, FileOp, LimitWindow, NodePhase,
     PermissionDecision, PermissionRequest, PullRequest, Question, SessionRepo, SessionStatus,
-    WorkflowGraph, WorkflowStatus,
+    WorkLink, WorkRef, WorkflowGraph, WorkflowStatus,
 };
 
 /// One entry in a session's append-only log.
@@ -117,6 +117,17 @@ pub enum EventBody {
     /// The pull request changed: its state, checks or review. Always the full value.
     PullRequestUpdated {
         pull_request: PullRequest,
+    },
+    /// The session was linked to an issue or a pull request: by the user, or
+    /// because a pull request's head branch is the session's branch. Links
+    /// that come from `pull_request_opened` and from the session's issue are
+    /// not recorded again.
+    WorkLinked {
+        link: WorkLink,
+    },
+    /// The user removed a link that a `work_linked` event made.
+    WorkUnlinked {
+        item: WorkRef,
     },
     /// The emitting agent (or the user, when `agent_id` is absent) sent a
     /// message. Appended to the sender's session.

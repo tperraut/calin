@@ -35,8 +35,8 @@ pub use manager::{
     AgentRepo, Dispatched, DispatchedRepo, ManagerConfig, NoteOutcome, SessionManager,
 };
 pub use store::{
-    Dispatch, EventDraft, Live, LiveEnd, NewSession, OpenPermission, OpenQuestion, SessionSetup,
-    Store, Subscription,
+    Dispatch, EventDraft, LinkFilter, Live, LiveEnd, NewSession, OpenPermission, OpenQuestion,
+    SessionSetup, Store, Subscription,
 };
 pub use tokens::AgentRef;
 pub use workspace::MAX_FILE_BYTES;

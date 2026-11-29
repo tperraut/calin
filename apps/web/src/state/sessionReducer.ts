@@ -14,9 +14,11 @@ import type { PullRequest } from "../gen/PullRequest";
 import type { Question } from "../gen/Question";
 import type { SessionRepo } from "../gen/SessionRepo";
 import type { SessionStatus } from "../gen/SessionStatus";
+import type { WorkLink } from "../gen/WorkLink";
 import type { WorkflowNodeInfo } from "../gen/WorkflowNodeInfo";
 import type { WorkflowRun } from "../gen/WorkflowRun";
 import type { WorkflowStatus } from "../gen/WorkflowStatus";
+import { addLink, linkOpened, removeLink } from "../lib/links";
 import { finishRun, foldNode, isFailurePort, startRun } from "../lib/workflow";
 
 /** Running totals, in the shape of the `usage` event. */
@@ -202,6 +204,8 @@ export type SessionView = {
   readonly changesRevision: number;
   /** One per repo, as the events last described it, in the order they were first seen. */
   readonly pullRequests: readonly PullRequest[];
+  /** Links its events made: by hand, by branch, and the pull requests it opened. Not the issue it started from. */
+  readonly links: readonly WorkLink[];
   /** Oldest first. Each one also shows in the transcript, where it was asked. */
   readonly openQuestions: readonly OpenQuestion[];
   /**
@@ -237,6 +241,7 @@ export const emptySessionView: SessionView = {
   changedFiles: [],
   changesRevision: 0,
   pullRequests: [],
+  links: [],
   openQuestions: [],
   subagentCalls: {},
   taskStarts: {},
@@ -677,7 +682,8 @@ function putPullRequest(
     if (transcript.some((entry) => entry.key === key)) continue;
     transcript = [...transcript, { kind: "pull_request", key, ts: event.ts, what, pullRequest }];
   }
-  return { ...view, pullRequests, transcript };
+  const links = linkOpened(view.links, event.session_id, pullRequest, view.repos, event.ts);
+  return { ...view, pullRequests, transcript, links };
 }
 
 /** Whether a finished node's result is worth a row of its own (see `WorkflowNote`). */
@@ -827,6 +833,8 @@ const folds: { [K in EventType]: Fold<K> } = {
   pull_request_opened: (view, event, body) => putPullRequest(view, event, body.pull_request, true),
   pull_request_updated: (view, event, body) =>
     putPullRequest(view, event, body.pull_request, false),
+  work_linked: (view, _event, body) => ({ ...view, links: addLink(view.links, body.link) }),
+  work_unlinked: (view, _event, body) => ({ ...view, links: removeLink(view.links, body.item) }),
   message_sent: (view, event, body) => putMessage(view, event, body.message, "sent"),
   message_received: (view, event, body) => putMessage(view, event, body.message, "received"),
   question_asked: (view, event, body) => askQuestion(view, event, body.question),

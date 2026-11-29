@@ -45,6 +45,7 @@ export const makeDetail = (
   agents: [],
   repos,
   pull_requests: pullRequests,
+  links: [],
 });
 
 /** The pull request of the session repo `sessionRepoId`: an open one with nothing reported yet. */
@@ -300,6 +301,9 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     attachRepo: missing("attachRepo"),
     shipSession: missing("shipSession"),
     refreshPullRequests: missing("refreshPullRequests"),
+    listLinks: missing("listLinks"),
+    linkWork: missing("linkWork"),
+    unlinkWork: missing("unlinkWork"),
     getChanges: missing("getChanges"),
     getDiff: missing("getDiff"),
     listTree: missing("listTree"),

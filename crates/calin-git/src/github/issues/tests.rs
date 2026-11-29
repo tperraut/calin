@@ -287,6 +287,8 @@ fn open_pull_requests_are_listed_and_viewed() {
             "url": format!("https://github.com/acme/api/pull/{number}"),
             "author": {"login": "dependabot[bot]"},
             "updatedAt": "2026-11-20T08:30:00.250Z",
+            "headRefName": format!("bump-{number}"),
+            "isCrossRepository": number == 4,
         })
     };
     fake.set("out-pr-list", json!([pull(4), pull(9)]).to_string());
@@ -302,8 +304,11 @@ fn open_pull_requests_are_listed_and_viewed() {
             url: "https://github.com/acme/api/pull/9".into(),
             author: Some("dependabot[bot]".into()),
             updated_at: 1_795_163_400_250,
+            branch: Some("bump-9".into()),
         }
     );
+    // A fork's branch is not the repository's own.
+    assert_eq!(items[1].branch, None);
     assert_eq!(
         fake.args("pr-list"),
         [

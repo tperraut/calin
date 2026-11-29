@@ -37,6 +37,7 @@ mod demo;
 mod integrations;
 mod orchestration;
 mod signin;
+mod work;
 mod workflow_edit;
 mod workflows;
 mod worktrees;

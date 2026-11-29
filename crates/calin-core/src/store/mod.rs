@@ -3,6 +3,7 @@
 //! first, exact replay.
 
 mod index;
+mod links;
 mod log;
 mod usage;
 mod views;
@@ -17,7 +18,7 @@ use std::time::Instant;
 
 use calin_proto::{
     AttachRepoRequest, Attachment, Event, EventBody, Graph, IssueRef, PermissionMode, Session,
-    SessionDetail, Timeline, Usage, WorkflowRun,
+    SessionDetail, Timeline, Usage, WorkLink, WorkflowRun,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -27,6 +28,7 @@ use crate::error::{Error, Result};
 use crate::home::Home;
 
 pub(crate) use self::index::agent_ended;
+pub use self::links::LinkFilter;
 pub(crate) use self::usage::{UsageQuery, resolve_range};
 
 /// Commands waiting for the writer thread. A full queue slows callers down
@@ -399,6 +401,25 @@ impl Store {
         self.call(|reply| Cmd::LastPullRequestNumber {
             repo_id,
             url_prefix,
+            reply,
+        })
+        .await
+    }
+
+    /// The links between sessions and GitHub issues and pull requests that
+    /// `filter` admits, oldest first (GitHub work spec, section 1). This is
+    /// the one query of the links projection: by session, by item, by repo
+    /// and by a pull request's head branch.
+    pub async fn links(&self, filter: LinkFilter) -> Result<Vec<WorkLink>> {
+        self.call(|reply| Cmd::Links { filter, reply }).await
+    }
+
+    /// The sessions whose worktree of `repo_id` is on `branch`.
+    pub async fn sessions_on_branch(&self, repo_id: &str, branch: &str) -> Result<Vec<String>> {
+        let (repo_id, branch) = (repo_id.to_owned(), branch.to_owned());
+        self.call(|reply| Cmd::SessionsOnBranch {
+            repo_id,
+            branch,
             reply,
         })
         .await
