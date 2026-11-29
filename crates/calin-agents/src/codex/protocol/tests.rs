@@ -550,3 +550,125 @@ fn reasoning_parts_are_separated_and_a_stream_cut_short_closes_its_items() {
         .collect();
     assert_eq!(closed, [ItemStatus::Completed, ItemStatus::Failed]);
 }
+
+fn completed_content(item: Value) -> ItemContent {
+    let mut codex = started(PermissionMode::Ask);
+    let outputs = codex
+        .line(
+            &json!({ "method": "item/completed", "params": { "threadId": "t1", "item": item } })
+                .to_string(),
+        )
+        .outputs;
+    let Some(RunnerOutput::Event(EventBody::ItemCompleted { item })) = outputs.last() else {
+        panic!("{outputs:?}");
+    };
+    item.content.clone()
+}
+
+#[test]
+fn tool_server_calls_and_searches_become_tool_items() {
+    let call = completed_content(json!({
+        "type": "mcpToolCall", "id": "m1", "server": "calin", "tool": "list_repos",
+        "arguments": {}, "status": "completed",
+        "result": { "content": [{ "type": "text", "text": "Calin knows 0 repos." }] },
+    }));
+    assert_eq!(
+        call,
+        tool(
+            "mcp__calin__list_repos",
+            ToolKind::Other,
+            "list_repos".into(),
+            json!({}),
+            Some("Calin knows 0 repos.".into()),
+            vec![]
+        )
+    );
+    let failed = completed_content(json!({
+        "type": "mcpToolCall", "id": "m2", "server": "calin", "tool": "dispatch",
+        "arguments": null, "status": "failed", "error": { "message": "no such repo" }, "result": null,
+    }));
+    let ItemContent::Tool { output, .. } = failed else {
+        panic!()
+    };
+    assert_eq!(output.as_deref(), Some("no such repo"));
+    let odd = completed_content(json!({
+        "type": "mcpToolCall", "id": "m3", "server": "s", "tool": "t", "result": { "structured": 1 },
+    }));
+    let ItemContent::Tool { output, .. } = odd else {
+        panic!()
+    };
+    assert_eq!(output.as_deref(), Some(r#"{"structured":1}"#));
+
+    let search = completed_content(json!({ "type": "webSearch", "id": "w1", "query": "calin" }));
+    let ItemContent::Tool {
+        tool_kind, title, ..
+    } = search
+    else {
+        panic!()
+    };
+    assert_eq!((tool_kind, title.as_str()), (ToolKind::Fetch, "calin"));
+    let spawn =
+        completed_content(json!({ "type": "collabAgentToolCall", "id": "x1", "prompt": "look" }));
+    let ItemContent::Tool { tool_kind, .. } = spawn else {
+        panic!()
+    };
+    assert_eq!(tool_kind, ToolKind::Task);
+}
+
+#[test]
+fn a_patch_that_only_deletes_is_a_delete() {
+    let content = completed_content(json!({
+        "type": "fileChange", "id": "p1", "status": "completed",
+        "changes": [{ "path": "/work/a.txt", "kind": { "type": "delete" }, "diff": "" }],
+    }));
+    let ItemContent::Tool {
+        tool_kind,
+        locations,
+        ..
+    } = content
+    else {
+        panic!()
+    };
+    assert_eq!(
+        (tool_kind, locations),
+        (ToolKind::Delete, vec!["/work/a.txt".to_owned()])
+    );
+    assert_eq!(
+        plan_entry(&json!({ "step": "s", "status": "pending" })),
+        Some(PlanEntry {
+            content: "s".into(),
+            status: PlanStatus::Pending
+        })
+    );
+    assert_eq!(
+        plan_entry(&json!({ "step": "s", "status": "completed" }))
+            .unwrap()
+            .status,
+        PlanStatus::Completed
+    );
+}
+
+#[test]
+fn a_refused_turn_ends_it_with_the_reason() {
+    let mut codex = started(PermissionMode::Ask);
+    let reply = codex.line(&json!({ "id": 3, "error": { "message": "busy" } }).to_string());
+    assert_eq!(
+        reply.outputs,
+        [
+            event(EventBody::Error {
+                message: "busy".into()
+            }),
+            RunnerOutput::TurnEnded
+        ]
+    );
+    assert_eq!(reply.fatal, None);
+    let mut codex = Codex::new(opening(PermissionMode::Ask), PREFIX.into());
+    codex.open("go");
+    let reply = codex.line(&json!({ "id": 1, "error": {} }).to_string());
+    assert_eq!(reply.fatal.as_deref(), Some("the request failed"));
+    let mut codex = Codex::new(opening(PermissionMode::Ask), PREFIX.into());
+    codex.open("go");
+    codex.line(&json!({ "id": 1, "result": {} }).to_string());
+    let reply = codex.line(&json!({ "id": 2, "result": {} }).to_string());
+    assert_eq!(reply.fatal.as_deref(), Some("codex started no thread"));
+}

@@ -219,26 +219,13 @@ impl Codex {
         let Some(call) = message["id"].as_u64().and_then(|id| self.calls.remove(&id)) else {
             return;
         };
-        if let Some(error) = message.get("error") {
-            let text = clip(error["message"].as_str().unwrap_or("the request failed"));
-            match call {
-                Call::Initialize | Call::Thread => {
-                    reply.outputs.push(event(EventBody::Error {
-                        message: text.clone(),
-                    }));
-                    reply.fatal = Some(text);
-                }
-                Call::Turn => {
-                    reply
-                        .outputs
-                        .push(event(EventBody::Error { message: text }));
-                    reply.outputs.push(RunnerOutput::TurnEnded);
-                }
-                Call::Interrupt => {}
-            }
-            return;
+        match message.get("error") {
+            Some(error) => refused(call, error, reply),
+            None => self.answered(call, &message["result"], reply),
         }
-        let result = &message["result"];
+    }
+
+    fn answered(&mut self, call: Call, result: &Value, reply: &mut Reply) {
         match call {
             Call::Initialize => {
                 reply
@@ -247,35 +234,40 @@ impl Codex {
                 let thread = self.thread_request();
                 reply.writes.push(thread);
             }
-            Call::Thread => {
-                let Some(thread) = result["thread"]["id"].as_str().map(str::to_owned) else {
-                    let text = "codex started no thread".to_owned();
-                    reply.outputs.push(event(EventBody::Error {
-                        message: text.clone(),
-                    }));
-                    reply.fatal = Some(text);
-                    return;
-                };
-                let model = result["model"].as_str().filter(|m| !m.is_empty());
-                reply.outputs.push(RunnerOutput::NativeSession {
-                    id: thread.clone(),
-                    model: model.map(str::to_owned),
-                });
-                self.thread = Some(thread.clone());
-                if let Some(prompt) = self.prompt.take() {
-                    let turn = self.turn_request(&thread, &prompt);
-                    reply.writes.push(turn);
-                }
-            }
+            Call::Thread => self.thread_opened(result, reply),
             Call::Turn => {
-                if let Some(id) = result["turn"]["id"].as_str() {
-                    self.turn = Some(id.to_owned());
-                }
+                self.turn_named(&result["turn"]);
                 if self.interrupt_waiting {
                     reply.writes.extend(self.interrupt_request());
                 }
             }
             Call::Interrupt => {}
+        }
+    }
+
+    /// Announces the thread and sends the turn that waited for it.
+    fn thread_opened(&mut self, result: &Value, reply: &mut Reply) {
+        let Some(thread) = result["thread"]["id"].as_str().map(str::to_owned) else {
+            return give_up("codex started no thread".to_owned(), reply);
+        };
+        let model = result["model"]
+            .as_str()
+            .filter(|m| !m.is_empty())
+            .map(str::to_owned);
+        reply.outputs.push(RunnerOutput::NativeSession {
+            id: thread.clone(),
+            model,
+        });
+        self.thread = Some(thread.clone());
+        if let Some(prompt) = self.prompt.take() {
+            let turn = self.turn_request(&thread, &prompt);
+            reply.writes.push(turn);
+        }
+    }
+
+    fn turn_named(&mut self, turn: &Value) {
+        if let Some(id) = turn["id"].as_str() {
+            self.turn = Some(id.to_owned());
         }
     }
 
@@ -292,63 +284,43 @@ impl Codex {
         if self.foreign(params) {
             return;
         }
+        if let Some(make) = delta_kind(method) {
+            return self.delta(params, make, out);
+        }
+        if let Some(reported) = report(method, params) {
+            return out.extend(reported);
+        }
         match method {
-            "turn/started" => {
-                if let Some(id) = params["turn"]["id"].as_str() {
-                    self.turn = Some(id.to_owned());
-                }
-                self.turn_error = None;
-            }
             "item/started" => self.item_started(&params["item"], out),
             "item/completed" => self.item_completed(&params["item"], out),
-            "item/agentMessage/delta" => {
-                self.delta(params, |text| ItemDelta::Text { text }, out);
+            "item/reasoning/summaryPartAdded" => self.part_added(params, out),
+            _ => self.turn_event(method, params, out),
+        }
+    }
+
+    /// A turn started, failed with an error, or completed.
+    fn turn_event(&mut self, method: &str, params: &Value, out: &mut Vec<RunnerOutput>) {
+        match method {
+            "turn/started" => {
+                self.turn_named(&params["turn"]);
+                self.turn_error = None;
             }
-            "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" => {
-                self.delta(params, |text| ItemDelta::Reasoning { text }, out);
-            }
-            "item/reasoning/summaryPartAdded" => {
-                // Parts are joined by a blank line, as the completed item has them.
-                if params["summaryIndex"]
-                    .as_u64()
-                    .is_some_and(|index| index > 0)
-                {
-                    let params = json!({ "itemId": params["itemId"], "delta": "\n\n" });
-                    self.delta(&params, |text| ItemDelta::Reasoning { text }, out);
-                }
-            }
-            "item/commandExecution/outputDelta" => {
-                self.delta(params, |text| ItemDelta::Output { text }, out);
-            }
-            "turn/plan/updated" => {
-                let entries = params["plan"]
-                    .as_array()
-                    .map(|steps| steps.iter().filter_map(plan_entry).collect())
-                    .unwrap_or_default();
-                out.push(event(EventBody::PlanUpdated { entries }));
-            }
-            "thread/tokenUsage/updated" => {
-                let total = &params["tokenUsage"]["total"];
-                out.push(event(EventBody::Usage {
-                    // A ChatGPT plan has no price per call; Codex reports none.
-                    cost_usd: 0.0,
-                    tokens_in: total["inputTokens"].as_u64().unwrap_or(0),
-                    tokens_out: total["outputTokens"].as_u64().unwrap_or(0),
-                }));
-            }
-            "account/rateLimits/updated" => {
-                let windows = limit_windows(&params["rateLimits"]);
-                if !windows.is_empty() {
-                    out.push(RunnerOutput::Limits(windows));
-                }
-            }
-            "error" => {
-                if !params["willRetry"].as_bool().unwrap_or(false) {
-                    self.turn_error = error_text(&params["error"]);
-                }
+            "error" if !params["willRetry"].as_bool().unwrap_or(false) => {
+                self.turn_error = error_text(&params["error"]);
             }
             "turn/completed" => self.turn_completed(&params["turn"], out),
             _ => {}
+        }
+    }
+
+    /// Summary parts are joined by a blank line, as the completed item has them.
+    fn part_added(&mut self, params: &Value, out: &mut Vec<RunnerOutput>) {
+        if params["summaryIndex"]
+            .as_u64()
+            .is_some_and(|index| index > 0)
+        {
+            let params = json!({ "itemId": params["itemId"], "delta": "\n\n" });
+            self.delta(&params, |text| ItemDelta::Reasoning { text }, out);
         }
     }
 
@@ -426,72 +398,14 @@ impl Codex {
     /// What an item shows, or `None` for items the transcript leaves out:
     /// the user's own message, and bookkeeping.
     fn content(&self, item: &Value) -> Option<ItemContent> {
-        let text = |key: &str| item[key].as_str().unwrap_or_default().to_owned();
         Some(match item["type"].as_str()? {
-            "agentMessage" => ItemContent::Text { text: text("text") },
+            "agentMessage" => ItemContent::Text {
+                text: str_of(item, "text"),
+            },
             "reasoning" => ItemContent::Reasoning {
                 text: joined(&item["summary"]),
             },
-            "commandExecution" => tool(
-                "shell",
-                ToolKind::Execute,
-                text("command"),
-                json!({ "command": item["command"], "cwd": item["cwd"] }),
-                item["aggregatedOutput"].as_str().map(str::to_owned),
-                Vec::new(),
-            ),
-            "fileChange" => {
-                let paths = patch_paths(&self.opening.cwd, item).unwrap_or_default();
-                let kind = if !paths.is_empty() && all_deletes(item) {
-                    ToolKind::Delete
-                } else {
-                    ToolKind::Edit
-                };
-                let locations: Vec<String> =
-                    paths.iter().map(|p| p.display().to_string()).collect();
-                tool(
-                    "apply_patch",
-                    kind,
-                    locations.join(", "),
-                    json!({ "changes": item["changes"] }),
-                    None,
-                    locations,
-                )
-            }
-            "mcpToolCall" => {
-                let server = item["server"].as_str().unwrap_or_default();
-                let name = item["tool"].as_str().unwrap_or_default();
-                let output = match (&item["result"], &item["error"]) {
-                    (_, error) if !error.is_null() => Some(error_text(error).unwrap_or_default()),
-                    (result, _) if !result.is_null() => Some(mcp_result_text(result)),
-                    _ => None,
-                };
-                tool(
-                    &format!("mcp__{server}__{name}"),
-                    ToolKind::Other,
-                    name.to_owned(),
-                    item["arguments"].clone(),
-                    output,
-                    Vec::new(),
-                )
-            }
-            "webSearch" => tool(
-                "web_search",
-                ToolKind::Fetch,
-                text("query"),
-                json!({ "query": item["query"] }),
-                None,
-                Vec::new(),
-            ),
-            "collabAgentToolCall" => tool(
-                "spawn_agent",
-                ToolKind::Task,
-                text("prompt"),
-                item.clone(),
-                None,
-                Vec::new(),
-            ),
-            _ => return None,
+            other => return tool_content(other, &self.opening.cwd, item),
         })
     }
 
@@ -528,23 +442,14 @@ impl Codex {
         let rpc_id = message["id"].clone();
         let params = &message["params"];
         let method = message["method"].as_str().unwrap_or_default();
-        let kind = match method {
-            "item/commandExecution/requestApproval" => Approval::Command,
-            "item/fileChange/requestApproval" => Approval::FileChange,
-            "item/permissions/requestApproval" => {
-                Approval::Permissions(params["permissions"].clone())
-            }
-            "mcpServer/elicitation/request" => Approval::Elicitation,
-            _ => {
-                reply.writes.push(json!({
-                    "id": rpc_id,
-                    "error": { "code": METHOD_NOT_FOUND, "message": format!("calin does not handle {method}") },
-                }));
-                return;
-            }
+        let Some(kind) = approval_kind(method, params) else {
+            reply.writes.push(json!({
+                "id": rpc_id,
+                "error": { "code": METHOD_NOT_FOUND, "message": format!("calin does not handle {method}") },
+            }));
+            return;
         };
         let request_id = format!("{}-request-{}", self.id_prefix, rpc_text(&rpc_id));
-        let item_id = params["itemId"].as_str();
         let (request, access) = match &kind {
             Approval::Command => (
                 ask(
@@ -556,21 +461,7 @@ impl Codex {
                 ),
                 ToolAccess::Other,
             ),
-            Approval::FileChange => {
-                let paths = item_id
-                    .and_then(|id| self.patches.get(id))
-                    .cloned()
-                    .unwrap_or_default();
-                let title = paths
-                    .iter()
-                    .map(|p| p.display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                (
-                    ask(&request_id, "apply_patch", ToolKind::Edit, title, params),
-                    ToolAccess::Files { paths, write: true },
-                )
-            }
+            Approval::FileChange => self.patch_ask(&request_id, params),
             Approval::Permissions(_) => (
                 ask(
                     &request_id,
@@ -581,27 +472,10 @@ impl Codex {
                 ),
                 ToolAccess::Other,
             ),
-            Approval::Elicitation => {
-                let server = params["serverName"].as_str().unwrap_or_default();
-                let access = if server == TOOL_SERVER {
-                    ToolAccess::Orchestrator
-                } else {
-                    ToolAccess::Other
-                };
-                (
-                    ask(
-                        &request_id,
-                        &format!("mcp__{server}"),
-                        ToolKind::Other,
-                        str_of(params, "message"),
-                        params,
-                    ),
-                    access,
-                )
-            }
+            Approval::Elicitation => elicitation_ask(&request_id, params),
         };
         let request = PermissionRequest {
-            item_id: item_id.map(|id| self.item_id(id)),
+            item_id: params["itemId"].as_str().map(|id| self.item_id(id)),
             ..request
         };
         self.pending.insert(request_id, Pending { rpc_id, kind });
@@ -612,6 +486,20 @@ impl Codex {
                 access,
                 subagent: None,
             }));
+    }
+
+    /// A patch's request names the files its item touches.
+    fn patch_ask(&self, request_id: &str, params: &Value) -> (PermissionRequest, ToolAccess) {
+        let paths = params["itemId"]
+            .as_str()
+            .and_then(|id| self.patches.get(id))
+            .cloned()
+            .unwrap_or_default();
+        let title = listed(&paths);
+        (
+            ask(request_id, "apply_patch", ToolKind::Edit, title, params),
+            ToolAccess::Files { paths, write: true },
+        )
     }
 }
 
@@ -701,6 +589,177 @@ impl Protocol for Codex {
         self.pending.clear();
         out
     }
+}
+
+/// A request of this client that the server refused.
+fn refused(call: Call, error: &Value, reply: &mut Reply) {
+    let text = clip(error["message"].as_str().unwrap_or("the request failed"));
+    match call {
+        Call::Initialize | Call::Thread => give_up(text, reply),
+        Call::Turn => {
+            reply
+                .outputs
+                .push(event(EventBody::Error { message: text }));
+            reply.outputs.push(RunnerOutput::TurnEnded);
+        }
+        Call::Interrupt => {}
+    }
+}
+
+/// The agent cannot start: say why, and end it.
+fn give_up(text: String, reply: &mut Reply) {
+    reply.outputs.push(event(EventBody::Error {
+        message: text.clone(),
+    }));
+    reply.fatal = Some(text);
+}
+
+/// The delta a streaming notification carries, if it is one.
+fn delta_kind(method: &str) -> Option<fn(String) -> ItemDelta> {
+    Some(match method {
+        "item/agentMessage/delta" => |text| ItemDelta::Text { text },
+        "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" => {
+            |text| ItemDelta::Reasoning { text }
+        }
+        "item/commandExecution/outputDelta" => |text| ItemDelta::Output { text },
+        _ => return None,
+    })
+}
+
+/// What a notification about the whole agent reports: its plan, its tokens,
+/// the plan's limits. `None` for any other notification.
+fn report(method: &str, params: &Value) -> Option<Vec<RunnerOutput>> {
+    match method {
+        "turn/plan/updated" => {
+            let entries = params["plan"]
+                .as_array()
+                .map(|steps| steps.iter().filter_map(plan_entry).collect())
+                .unwrap_or_default();
+            Some(vec![event(EventBody::PlanUpdated { entries })])
+        }
+        "thread/tokenUsage/updated" => {
+            let total = &params["tokenUsage"]["total"];
+            Some(vec![event(EventBody::Usage {
+                // A ChatGPT plan has no price per call; Codex reports none.
+                cost_usd: 0.0,
+                tokens_in: total["inputTokens"].as_u64().unwrap_or(0),
+                tokens_out: total["outputTokens"].as_u64().unwrap_or(0),
+            })])
+        }
+        "account/rateLimits/updated" => {
+            let windows = limit_windows(&params["rateLimits"]);
+            Some(
+                (!windows.is_empty())
+                    .then_some(RunnerOutput::Limits(windows))
+                    .into_iter()
+                    .collect(),
+            )
+        }
+        _ => None,
+    }
+}
+
+fn approval_kind(method: &str, params: &Value) -> Option<Approval> {
+    Some(match method {
+        "item/commandExecution/requestApproval" => Approval::Command,
+        "item/fileChange/requestApproval" => Approval::FileChange,
+        "item/permissions/requestApproval" => Approval::Permissions(params["permissions"].clone()),
+        "mcpServer/elicitation/request" => Approval::Elicitation,
+        _ => return None,
+    })
+}
+
+/// A tool server asking before a call; Calin's own server is the orchestrator.
+fn elicitation_ask(request_id: &str, params: &Value) -> (PermissionRequest, ToolAccess) {
+    let server = params["serverName"].as_str().unwrap_or_default();
+    let access = if server == TOOL_SERVER {
+        ToolAccess::Orchestrator
+    } else {
+        ToolAccess::Other
+    };
+    let name = format!("mcp__{server}");
+    let title = str_of(params, "message");
+    (
+        ask(request_id, &name, ToolKind::Other, title, params),
+        access,
+    )
+}
+
+/// What a tool-like item shows, or `None` for an item that is not one.
+fn tool_content(kind: &str, cwd: &Path, item: &Value) -> Option<ItemContent> {
+    Some(match kind {
+        "commandExecution" => tool(
+            "shell",
+            ToolKind::Execute,
+            str_of(item, "command"),
+            json!({ "command": item["command"], "cwd": item["cwd"] }),
+            item["aggregatedOutput"].as_str().map(str::to_owned),
+            Vec::new(),
+        ),
+        "fileChange" => file_change(cwd, item),
+        "mcpToolCall" => mcp_call(item),
+        "webSearch" => tool(
+            "web_search",
+            ToolKind::Fetch,
+            str_of(item, "query"),
+            json!({ "query": item["query"] }),
+            None,
+            Vec::new(),
+        ),
+        "collabAgentToolCall" => tool(
+            "spawn_agent",
+            ToolKind::Task,
+            str_of(item, "prompt"),
+            item.clone(),
+            None,
+            Vec::new(),
+        ),
+        _ => return None,
+    })
+}
+
+fn file_change(cwd: &Path, item: &Value) -> ItemContent {
+    let paths = patch_paths(cwd, item).unwrap_or_default();
+    let kind = if !paths.is_empty() && all_deletes(item) {
+        ToolKind::Delete
+    } else {
+        ToolKind::Edit
+    };
+    let locations: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
+    tool(
+        "apply_patch",
+        kind,
+        listed(&paths),
+        json!({ "changes": item["changes"] }),
+        None,
+        locations,
+    )
+}
+
+fn mcp_call(item: &Value) -> ItemContent {
+    let server = item["server"].as_str().unwrap_or_default();
+    let name = item["tool"].as_str().unwrap_or_default();
+    let output = if !item["error"].is_null() {
+        Some(error_text(&item["error"]).unwrap_or_default())
+    } else {
+        (!item["result"].is_null()).then(|| mcp_result_text(&item["result"]))
+    };
+    tool(
+        &format!("mcp__{server}__{name}"),
+        ToolKind::Other,
+        name.to_owned(),
+        item["arguments"].clone(),
+        output,
+        Vec::new(),
+    )
+}
+
+fn listed(paths: &[PathBuf]) -> String {
+    paths
+        .iter()
+        .map(|p| p.display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Calin's `ask` waits for the user on edits too, so the sandbox lets the
