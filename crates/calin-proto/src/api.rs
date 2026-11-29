@@ -28,6 +28,7 @@
 //! | GET | `/repos/{id}/issues/{number}` | | [`IssueDetail`] |
 //! | GET | `/usage?from=&to=&by=` | | [`Usage`] |
 //! | GET | `/usage/limits` | | `Vec<RunnerLimits>` |
+//! | GET | `/runners` | | `Vec<RunnerInfo>`, the default first |
 //! | GET | `/automations` | | `Vec<Automation>`, by name |
 //! | POST | `/automations` | [`AutomationRequest`] | `201` [`Automation`] |
 //! | GET | `/automations/cron?expr=` | | [`CronPreview`] |
@@ -209,6 +210,11 @@
 //! - **Starting from an issue**: `CreateSessionRequest::issue` names it. The
 //!   issue's repo is attached as the primary repo unless `repos` already
 //!   lists it. An unknown repo or issue is a 400.
+//! - **Runners**: `GET /runners` lists the runners this server can start,
+//!   the default first, each with whether its CLI is signed in and the
+//!   models it lists. The answer is cached for a minute; a probe that fails
+//!   keeps the runner's last models and says why in `problem`. In dry run
+//!   only `mock` is listed.
 //! - **Registering a repo**: the path must be the root of a git work tree
 //!   (400 otherwise); a name already in use is a 409. A repo attached to a
 //!   session that is not `done`, `failed` or `cancelled` cannot be deleted (409).

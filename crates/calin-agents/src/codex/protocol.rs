@@ -26,6 +26,9 @@ pub(crate) const TOOL_SERVER: &str = "calin";
 /// An error shown in the transcript is a line or two, not a dump.
 const ERROR_CHARS: usize = 500;
 
+/// What stands for the tool endpoint wherever Codex would echo it.
+const REDACTED: &str = "<calin tool endpoint>";
+
 /// JSON-RPC: the method is unknown to this client.
 const METHOD_NOT_FOUND: i64 = -32601;
 
@@ -34,7 +37,7 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const WINDOW_NAMES: [(i64, &str); 2] = [(300, "five_hour"), (10_080, "seven_day")];
 
 /// How the agent starts: the parts of [`StartParams`] the protocol needs.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Opening {
     pub cwd: PathBuf,
     pub add_dirs: Vec<PathBuf>,
@@ -43,6 +46,24 @@ pub(crate) struct Opening {
     pub resume: Option<String>,
     pub tool_endpoint: Option<String>,
     pub system_prompt: Option<String>,
+}
+
+/// The endpoint holds the agent's token, which must never reach a log.
+impl std::fmt::Debug for Opening {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Opening")
+            .field("cwd", &self.cwd)
+            .field("add_dirs", &self.add_dirs)
+            .field("mode", &self.mode)
+            .field("model", &self.model)
+            .field("resume", &self.resume)
+            .field(
+                "tool_endpoint",
+                &self.tool_endpoint.as_ref().map(|_| REDACTED),
+            )
+            .field("system_prompt", &self.system_prompt)
+            .finish()
+    }
 }
 
 impl Opening {
@@ -523,7 +544,9 @@ impl Protocol for Codex {
 
     fn line(&mut self, line: &str) -> Reply {
         let mut reply = Reply::default();
-        let Ok(message) = serde_json::from_str::<Value>(line) else {
+        // Nothing Codex says can carry the endpoint's token on into the log.
+        let line = self.redact(line);
+        let Ok(message) = serde_json::from_str::<Value>(&line) else {
             return reply;
         };
         match (message.get("id"), message["method"].as_str()) {
@@ -588,6 +611,13 @@ impl Protocol for Codex {
         self.close_open(&mut out);
         self.pending.clear();
         out
+    }
+
+    fn redact(&self, text: &str) -> String {
+        match &self.opening.tool_endpoint {
+            Some(url) if !url.is_empty() => text.replace(url.as_str(), REDACTED),
+            _ => text.to_owned(),
+        }
     }
 }
 

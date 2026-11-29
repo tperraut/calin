@@ -17,6 +17,8 @@ import type { PermissionMode } from "../gen/PermissionMode";
 import type { RegisterRepoRequest } from "../gen/RegisterRepoRequest";
 import type { Repo } from "../gen/Repo";
 import type { RepoSet } from "../gen/RepoSet";
+import type { ModelInfo } from "../gen/ModelInfo";
+import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { RunnerLimits } from "../gen/RunnerLimits";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 import { errorMessage } from "../lib/errors";
@@ -40,6 +42,9 @@ import { Icon, type IconName } from "./Icon";
 import { Popover } from "./Popover";
 import {
   ModelField,
+  offeredModel,
+  runnerModels,
+  usableRunners,
   offersWorkflows,
   PermissionField,
   RunnerField,
@@ -147,6 +152,8 @@ const issueText = (body: IssueBody): string => (body.status === "ready" ? body.t
 
 type ComposerProps = {
   runners: readonly string[];
+  /** `GET /runners`: which runners can start and the models each lists. */
+  catalog?: readonly RunnerInfo[];
   registry: RepoRegistry;
   sets: readonly RepoSet[];
   /** `GET /workflows`; absent where no workflow can be chosen. */
@@ -220,7 +227,20 @@ class ComposerState {
   }
 
   selectedRunner(): string | undefined {
-    return offeredRunner(this.runner(), this.props.runners);
+    return offeredRunner(this.runner(), this.runners());
+  }
+
+  runners(): readonly string[] {
+    return usableRunners(this.props.runners, this.props.catalog);
+  }
+
+  models(): readonly ModelInfo[] {
+    return runnerModels(this.props.catalog, this.selectedRunner());
+  }
+
+  /** "" for the runner's default. */
+  selectedModel(): string {
+    return offeredModel(this.model(), this.models());
   }
 
   blocked(): boolean {
@@ -283,7 +303,7 @@ class ComposerState {
       repos: this.chosen(),
       permissionMode: this.permissionMode(),
       runner: this.selectedRunner(),
-      model: this.model(),
+      model: this.selectedModel(),
       workflowsKnown: this.props.workflows?.status === "ready",
       workflow: sentWorkflow(this.pickedWorkflow()),
     };
@@ -525,7 +545,7 @@ export function Composer(props: ComposerProps) {
               {() => (
                 <RunnerField
                   class="p-3"
-                  runners={props.runners}
+                  runners={state.runners()}
                   runner={state.selectedRunner()}
                   disabled={props.disabled}
                   onRunner={state.setRunner}
@@ -538,11 +558,19 @@ export function Composer(props: ComposerProps) {
               triggerClass={pillClass}
               trigger={
                 <PillFace icon="model" name="Model">
-                  <span class="font-mono">{state.model().trim() || "default"}</span>
+                  <span class="font-mono">{state.selectedModel() || "default"}</span>
                 </PillFace>
               }
             >
-              {() => <ModelField class="p-3" model={state.model()} onModel={state.setModel} />}
+              {() => (
+                <ModelField
+                  class="p-3"
+                  model={state.selectedModel()}
+                  models={state.models()}
+                  disabled={props.disabled}
+                  onModel={state.setModel}
+                />
+              )}
             </Popover>
             <Popover
               label="Permissions"

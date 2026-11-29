@@ -30,6 +30,7 @@ import type { RunnerLimits } from "../gen/RunnerLimits";
 import type { Session } from "../gen/Session";
 import type { Settings } from "../gen/Settings";
 import type { Usage } from "../gen/Usage";
+import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 import { signInUrl } from "../lib/auth";
 import { NO_DEVICE, type Device } from "../lib/device";
@@ -77,6 +78,16 @@ export type WorkflowCatalog =
   | { status: "loading" }
   | { status: "ready"; workflows: readonly WorkflowInfo[] }
   | { status: "error"; message: string };
+
+/** The runners and their models, as `GET /runners` last answered. */
+export type RunnerCatalog =
+  | { status: "loading" }
+  | { status: "ready"; runners: readonly RunnerInfo[] }
+  | { status: "error"; message: string };
+
+/** The runners listed; none until the list is read. */
+export const catalogRunners = (catalog: RunnerCatalog | undefined): readonly RunnerInfo[] =>
+  catalog?.status === "ready" ? catalog.runners : [];
 
 /** The workflows listed; none until the list is read. */
 export const catalogWorkflows = (catalog: WorkflowCatalog | undefined): readonly WorkflowInfo[] =>
@@ -143,6 +154,10 @@ export type AppState = {
   workflows: Accessor<WorkflowCatalog>;
   /** Reads the workflows, and again after a reconnect or a change of settings from then on. */
   loadWorkflows(): void;
+  /** Stays `loading` until a screen calls `loadRunners`. */
+  runnerCatalog: Accessor<RunnerCatalog>;
+  /** Reads the runners and their models, and again after a reconnect from then on. */
+  loadRunners(): void;
   /** Stays `loading` until a screen calls `loadSettings`. */
   settings: Accessor<SettingsState>;
   loadSettings(): void;
@@ -397,6 +412,7 @@ class AppCore {
   readonly catalog: Catalog;
   readonly settings: RemoteValue<Settings, SettingsState>;
   readonly workflows: RemoteValue<readonly WorkflowInfo[], WorkflowCatalog>;
+  readonly runners: RemoteValue<readonly RunnerInfo[], RunnerCatalog>;
   readonly health: RemoteValue<Health, HealthState>;
   readonly device: Device;
   readonly navigateListeners = new Set<(path: string) => void>();
@@ -441,6 +457,11 @@ class AppCore {
     this.workflows = new RemoteValue<readonly WorkflowInfo[], WorkflowCatalog>({
       read: () => this.api.listWorkflows(),
       ready: (workflows) => ({ status: "ready", workflows }),
+      failed: (error) => ({ status: "error", message: errorMessage(error) }),
+    });
+    this.runners = new RemoteValue<readonly RunnerInfo[], RunnerCatalog>({
+      read: () => this.api.listRunners(),
+      ready: (runners) => ({ status: "ready", runners }),
       failed: (error) => ({ status: "error", message: errorMessage(error) }),
     });
     // A health that was read once stays on screen; the connection indicator covers outages.
@@ -499,6 +520,7 @@ class AppCore {
     this.catalog.reload({ missingOnly: true });
     this.settings.refresh(false);
     this.workflows.refresh(false);
+    this.runners.refresh(false);
     if (this.sessions.error() !== undefined) this.socket.resync(TOPIC_SESSIONS, 0);
     this.socket.reconnectNow();
   }
@@ -515,6 +537,7 @@ class AppCore {
     this.catalog.forget();
     this.settings.reset();
     this.workflows.reset();
+    this.runners.reset();
     this.health.reset();
     this.limits.take([]);
   }
@@ -673,6 +696,8 @@ class AppCore {
     this.settings.refresh(false);
     // After a reconnect the home repo's files may have changed.
     this.workflows.refresh(again);
+    // And the server may be another build, its CLIs signed in or out.
+    this.runners.refresh(again);
   }
 
   /** A refused upgrade looks like any failed connection: `/me` tells, and its 401 ends the session. */
@@ -694,7 +719,7 @@ class AppCore {
 export function createAppState(services: AppServices): AppState {
   const core = new AppCore(services);
   const { api, worker } = services;
-  const { catalog, sessions, settings, workflows, health, limits } = core;
+  const { catalog, sessions, settings, workflows, runners, health, limits } = core;
   const [unsavedWork, setUnsavedWork] = createSignal<string>();
   return {
     ...serverCalls(api),
@@ -723,6 +748,8 @@ export function createAppState(services: AppServices): AppState {
     rescanRepos: () => catalog.rescan(),
     workflows: workflows.state,
     loadWorkflows: () => workflows.want(),
+    runnerCatalog: runners.state,
+    loadRunners: () => runners.want(),
     settings: settings.state,
     loadSettings() {
       settings.showLoading();

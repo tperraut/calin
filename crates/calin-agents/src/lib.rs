@@ -7,6 +7,7 @@
 
 mod claude;
 mod codex;
+mod discovery;
 #[cfg(test)]
 mod golden;
 mod mock;
@@ -22,6 +23,6 @@ pub use codex::{CODEX_RUNNER_ID, CodexConfig, CodexRunner};
 pub use mock::{MOCK_RUNNER_ID, MockConfig, MockRunner};
 pub use registry::{RegistryConfig, RunnerRegistry};
 pub use runner::{
-    AgentHandle, AgentIo, DirGrant, Exit, PermissionAsk, Runner, RunnerError, RunnerInput,
-    RunnerOutput, StartParams, SubagentStart, ToolAccess,
+    AgentHandle, AgentIo, DirGrant, Discovery, DiscoveryFuture, Exit, PermissionAsk, Runner,
+    RunnerError, RunnerInput, RunnerOutput, StartParams, SubagentStart, ToolAccess,
 };

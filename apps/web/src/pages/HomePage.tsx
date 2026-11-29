@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { onSettled, Show, useContext } from "solid-js";
 import { Composer } from "../components/Composer";
 import { sessionPath } from "../panels/registry";
-import { AppContext, healthRunners } from "../state/app";
+import { AppContext, catalogRunners, healthRunners } from "../state/app";
 
 /** `/`: the composer. The sessions list beside (or above) it belongs to the shell. */
 export default function HomePage() {
@@ -18,6 +18,7 @@ export default function HomePage() {
   onSettled(() => {
     app.loadRepos();
     app.loadWorkflows();
+    app.loadRunners();
   });
   return (
     // The page scrolls, never the card: the card is as tall as what it holds.
@@ -28,6 +29,7 @@ export default function HomePage() {
         </h1>
         <Composer
           runners={runners()}
+          catalog={catalogRunners(app.runnerCatalog())}
           registry={app.repos()}
           sets={app.repoSets()}
           workflows={app.workflows()}

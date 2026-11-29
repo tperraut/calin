@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::process;
-use crate::runner::{AgentHandle, Runner, RunnerError, StartParams};
+use crate::runner::{AgentHandle, DiscoveryFuture, Runner, RunnerError, StartParams};
 
 pub const CODEX_RUNNER_ID: &str = "codex";
 
@@ -88,6 +88,10 @@ impl Runner for CodexRunner {
 
     fn model(&self) -> Option<String> {
         self.config.model.clone()
+    }
+
+    fn discover(&self) -> DiscoveryFuture {
+        crate::discovery::codex(self.config.binary().to_owned())
     }
 
     fn start(&self, params: StartParams) -> Result<AgentHandle, RunnerError> {

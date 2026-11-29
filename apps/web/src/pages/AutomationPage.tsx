@@ -15,7 +15,12 @@ import {
 import { SessionStatusBadge } from "../components/Badge";
 import { chosenWorkflow, offeredRunner } from "../components/Composer";
 import { RepoPicker } from "../components/RepoPicker";
-import { PermissionField, RunnerOptions, WorkflowField } from "../components/SessionOptions";
+import {
+  PermissionField,
+  RunnerOptions,
+  runnerModels,
+  WorkflowField,
+} from "../components/SessionOptions";
 import type { Automation } from "../gen/Automation";
 import type { AutomationRequest } from "../gen/AutomationRequest";
 import type { AutomationRun } from "../gen/AutomationRun";
@@ -49,6 +54,7 @@ import { sentWorkflow } from "../lib/workflow";
 import { sessionPath } from "../panels/registry";
 import {
   AppContext,
+  catalogRunners,
   catalogWorkflows,
   healthRunners,
   type AppState,
@@ -538,6 +544,7 @@ function SessionFields(props: { form: AutomationForm }) {
         runners={props.form.runners()}
         runner={props.form.selectedRunner()}
         model={props.form.model()}
+        models={runnerModels(catalogRunners(app.runnerCatalog()), props.form.selectedRunner())}
         onRunner={(runner) => props.form.setRunner(runner)}
         onModel={(model) => props.form.setModel(model)}
       />
@@ -1002,6 +1009,7 @@ export default function AutomationPage() {
   onSettled(() => {
     app.loadRepos();
     app.loadWorkflows();
+    app.loadRunners();
   });
 
   return (

@@ -55,6 +55,19 @@ try {
     /alpha-svc \+1/.test(pillSays) && focusBack,
     JSON.stringify({ pillSays, focusBack }),
   );
+  // The Model pill offers what the runner lists (the mock lists two), after "default".
+  const modelPill = page.getByRole("button", { name: /^Model/ });
+  await modelPill.click();
+  const modelSelect = page.locator('dialog[aria-label="Model"] select');
+  const modelOptions = await modelSelect.evaluate((select) => [...select.options].map((o) => o.value));
+  await modelSelect.selectOption("mock-2");
+  await page.keyboard.press("Escape");
+  check(
+    "the Model pill offers the runner's models after its default",
+    JSON.stringify(modelOptions) === JSON.stringify(["", "mock-1", "mock-2"]) &&
+      (await modelPill.innerText()).includes("mock-2"),
+    JSON.stringify(modelOptions),
+  );
   await phone.shot("composer");
   await page.getByRole("button", { name: /^start$/i }).click();
   await page.waitForURL(/\/s\//, { timeout: 10000 });
@@ -75,6 +88,11 @@ try {
   check("the transcript shows the prompt", first.includes("Add a health check endpoint"));
 
   const detail = (await api("GET", `/sessions/${sessionId}`)).body;
+  check(
+    "the lead runs on the model chosen in the composer",
+    detail.agents[0]?.model === "mock-2",
+    JSON.stringify(detail.agents.map((agent) => agent.model)),
+  );
   check(
     "both repos are attached, each on the session branch",
     detail.repos.length === 2 && detail.repos.every((r) => r.branch && r.branch.startsWith("calin/")),

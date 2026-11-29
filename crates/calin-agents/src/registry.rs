@@ -1,10 +1,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use calin_proto::RunnerInfo;
+use tokio::sync::Mutex;
+use tokio::time::Instant;
+
 use crate::claude::{ClaudeConfig, ClaudeRunner};
 use crate::codex::{CodexConfig, CodexRunner};
 use crate::mock::{MockConfig, MockRunner};
-use crate::runner::Runner;
+use crate::runner::{Discovery, Runner};
 
 /// The CLI version the Claude runner's fixtures were recorded with.
 const CLAUDE_TESTED_VERSION: &str = "2.1.332";
@@ -15,6 +19,9 @@ const CODEX_TESTED_VERSION: &str = "0.172.0";
 const ENV_DRY_RUN: &str = "CALIN_DRY_RUN";
 /// Milliseconds the mock runner waits before each chunk.
 const ENV_MOCK_DELAY_MS: &str = "CALIN_MOCK_DELAY_MS";
+
+/// How long what the CLIs said about themselves is reused before asking again.
+const CATALOG_TTL: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RegistryConfig {
@@ -63,6 +70,15 @@ pub struct RunnerRegistry {
     dry_run: bool,
     mock: Arc<dyn Runner>,
     runners: Vec<Arc<dyn Runner>>,
+    /// Shared by the clones, so every caller sees one cache.
+    catalog: Arc<Mutex<Catalog>>,
+}
+
+/// The last list of runners and when it was made.
+#[derive(Default)]
+struct Catalog {
+    at: Option<Instant>,
+    list: Vec<RunnerInfo>,
 }
 
 impl RunnerRegistry {
@@ -76,6 +92,7 @@ impl RunnerRegistry {
             dry_run: config.dry_run,
             runners: vec![Arc::clone(&mock)],
             mock,
+            catalog: Arc::default(),
         };
         if config.dry_run {
             return registry;
@@ -114,6 +131,37 @@ impl RunnerRegistry {
         self.runners.iter().map(|r| r.id().to_owned()).collect()
     }
 
+    /// The runners with what their CLIs say about themselves, the default
+    /// first: only the mock in dry run. Asked at most once a minute; a
+    /// runner whose probe fails keeps its last models and says why.
+    pub async fn catalog(&self) -> Vec<RunnerInfo> {
+        let mut cache = self.catalog.lock().await;
+        if cache.at.is_some_and(|at| at.elapsed() < CATALOG_TTL) {
+            return cache.list.clone();
+        }
+        let runners = match self.dry_run {
+            true => vec![Arc::clone(&self.mock)],
+            false => self.runners.clone(),
+        };
+        // Every CLI is asked at once: a slow one does not hold up the others.
+        let probes: Vec<_> = runners
+            .iter()
+            .map(|runner| tokio::spawn(runner.discover()))
+            .collect();
+        let mut list = Vec::with_capacity(runners.len());
+        for (index, (runner, probe)) in runners.iter().zip(probes).enumerate() {
+            let found = probe.await.unwrap_or_else(|_| Discovery {
+                signed_in: None,
+                models: Err("the probe failed".to_owned()),
+            });
+            let previous = cache.list.iter().find(|info| info.id == runner.id());
+            list.push(runner_info(runner.id(), index == 0, found, previous));
+        }
+        cache.list = list.clone();
+        cache.at = Some(Instant::now());
+        list
+    }
+
     /// The runner for `id`, or the default runner when `id` is absent.
     /// `None` when the id is unknown. In dry run every id is the mock runner.
     pub fn resolve(&self, id: Option<&str>) -> Option<Arc<dyn Runner>> {
@@ -125,6 +173,50 @@ impl RunnerRegistry {
             None => self.runners.first().cloned(),
         }
     }
+}
+
+/// A runner as listed, from what its CLI just said and the last listing.
+fn runner_info(
+    id: &str,
+    default: bool,
+    found: Discovery,
+    previous: Option<&RunnerInfo>,
+) -> RunnerInfo {
+    let signed_in = found.signed_in.or(previous.and_then(|p| p.signed_in));
+    match found.models {
+        Ok(models) => RunnerInfo {
+            id: id.to_owned(),
+            default,
+            signed_in,
+            models,
+            checked_at: Some(now_ms()),
+            problem: None,
+        },
+        Err(problem) => RunnerInfo {
+            id: id.to_owned(),
+            default,
+            signed_in,
+            models: previous.map(|p| p.models.clone()).unwrap_or_default(),
+            checked_at: previous.and_then(|p| p.checked_at),
+            problem: Some(clipped(&problem)),
+        },
+    }
+}
+
+/// A probe's complaint is a line, whatever the CLI wrote.
+fn clipped(text: &str) -> String {
+    const LIMIT: usize = 200;
+    let text = text.trim();
+    match text.char_indices().nth(LIMIT) {
+        Some((cut, _)) => format!("{}…", &text[..cut]),
+        None => text.to_owned(),
+    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
 /// Whether a probed CLI can be used; a version other than the recorded one
@@ -164,6 +256,92 @@ mod tests {
         fn start(&self, _params: StartParams) -> Result<AgentHandle, RunnerError> {
             Err(RunnerError::Start("not a real runner".into()))
         }
+    }
+
+    /// Lists one model on its first probe and fails every later one.
+    struct Flaky {
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl Runner for Flaky {
+        fn id(&self) -> &str {
+            "flaky"
+        }
+
+        fn discover(&self) -> crate::runner::DiscoveryFuture {
+            let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async move {
+                Discovery {
+                    signed_in: (call == 0).then_some(true),
+                    models: match call {
+                        0 => Ok(vec![calin_proto::ModelInfo {
+                            id: "m".into(),
+                            label: "M".into(),
+                            description: String::new(),
+                            default: false,
+                        }]),
+                        _ => Err("down".into()),
+                    },
+                }
+            })
+        }
+
+        fn start(&self, _params: StartParams) -> Result<AgentHandle, RunnerError> {
+            Err(RunnerError::Start("not a real runner".into()))
+        }
+    }
+
+    #[tokio::test]
+    async fn the_catalog_lists_the_mock_and_its_models() {
+        let registry = RunnerRegistry::new(RegistryConfig::default());
+        let list = registry.catalog().await;
+        assert_eq!(list.len(), 1);
+        let mock = &list[0];
+        assert_eq!(
+            (mock.id.as_str(), mock.default, mock.signed_in),
+            ("mock", true, Some(true))
+        );
+        let models: Vec<(&str, bool)> = mock
+            .models
+            .iter()
+            .map(|m| (m.id.as_str(), m.default))
+            .collect();
+        assert_eq!(models, [("mock-1", true), ("mock-2", false)]);
+        assert!(mock.checked_at.is_some() && mock.problem.is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_probe_keeps_the_last_models_and_the_cache_holds_a_minute() {
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut registry = RunnerRegistry::new(RegistryConfig::default());
+        registry.register(Arc::new(Flaky {
+            calls: Arc::clone(&calls),
+        }));
+        let first = registry.catalog().await;
+        assert_eq!(first[1].models[0].id, "m");
+        assert_eq!(registry.catalog().await, first, "cached");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        tokio::time::advance(CATALOG_TTL).await;
+        let second = registry.catalog().await;
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        let flaky = &second[1];
+        assert_eq!(flaky.models, first[1].models);
+        assert_eq!(flaky.checked_at, first[1].checked_at);
+        assert_eq!(flaky.signed_in, Some(true));
+        assert_eq!(flaky.problem.as_deref(), Some("down"));
+        assert!(!flaky.default);
+    }
+
+    #[tokio::test]
+    async fn dry_run_lists_only_the_mock() {
+        let mut registry = RunnerRegistry::new(RegistryConfig {
+            dry_run: true,
+            ..RegistryConfig::default()
+        });
+        registry.register(Arc::new(Other));
+        let ids: Vec<String> = registry.catalog().await.into_iter().map(|r| r.id).collect();
+        assert_eq!(ids, ["mock"]);
     }
 
     #[test]

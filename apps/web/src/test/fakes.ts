@@ -9,6 +9,7 @@ import type { Repo } from "../gen/Repo";
 import type { Session } from "../gen/Session";
 import type { SessionDetail } from "../gen/SessionDetail";
 import type { SessionRepo } from "../gen/SessionRepo";
+import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 import type { DeviceSubscription, Device, Permission, PushSupport } from "../lib/device";
 import type { Schedule } from "../lib/schedule";
@@ -189,6 +190,19 @@ export class FakeSocket implements SocketClient {
 }
 
 /** The built-in workflow, as `GET /workflows` lists it. */
+/** The mock runner as `GET /runners` lists it in dry run. */
+export const mockRunnerInfo: RunnerInfo = {
+  id: "mock",
+  default: true,
+  signed_in: true,
+  models: [
+    { id: "mock-1", label: "mock-1", description: "", default: true },
+    { id: "mock-2", label: "mock-2", description: "", default: false },
+  ],
+  checked_at: 1,
+  problem: null,
+};
+
 export const quickWorkflow: WorkflowInfo = {
   id: "quick",
   name: "Quick",
@@ -252,6 +266,8 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     getUsage: missing("getUsage"),
     // No runner has reported limits unless a test says so.
     getUsageLimits: () => Promise.resolve([]),
+    // No runner catalog unless a test says so: the composer then offers what health lists.
+    listRunners: () => Promise.resolve([]),
     listAutomations: missing("listAutomations"),
     createAutomation: missing("createAutomation"),
     previewCron: missing("previewCron"),

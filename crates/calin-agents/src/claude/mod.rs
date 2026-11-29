@@ -11,7 +11,7 @@ use std::time::Duration;
 use calin_proto::PermissionMode;
 
 use crate::process;
-use crate::runner::{AgentHandle, Runner, RunnerError, StartParams};
+use crate::runner::{AgentHandle, DiscoveryFuture, Runner, RunnerError, StartParams};
 
 pub const CLAUDE_RUNNER_ID: &str = "claude";
 
@@ -89,6 +89,10 @@ impl Runner for ClaudeRunner {
 
     fn model(&self) -> Option<String> {
         self.config.model.clone()
+    }
+
+    fn discover(&self) -> DiscoveryFuture {
+        crate::discovery::claude(self.config.binary().to_owned())
     }
 
     fn start(&self, params: StartParams) -> Result<AgentHandle, RunnerError> {

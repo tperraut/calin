@@ -672,3 +672,24 @@ fn a_refused_turn_ends_it_with_the_reason() {
     let reply = codex.line(&json!({ "id": 2, "result": {} }).to_string());
     assert_eq!(reply.fatal.as_deref(), Some("codex started no thread"));
 }
+
+#[test]
+fn the_tool_endpoint_never_shows_in_debug_output_or_what_codex_says() {
+    let url = "http://127.0.0.1:4680/api/v1/mcp/secret-token";
+    let opening = Opening {
+        tool_endpoint: Some(url.into()),
+        ..opening(PermissionMode::Ask)
+    };
+    let mut codex = Codex::new(opening, PREFIX.into());
+    assert!(!format!("{codex:?}").contains("secret-token"));
+    codex.open("go");
+    let error = json!({ "id": 1, "error": { "message": format!("cannot reach {url}") } });
+    let reply = codex.line(&error.to_string());
+    let text = format!("{reply:?}");
+    assert!(!text.contains("secret-token"), "{text}");
+    assert!(text.contains(REDACTED));
+    assert_eq!(
+        codex.redact(&format!("stderr: {url}")),
+        format!("stderr: {REDACTED}")
+    );
+}

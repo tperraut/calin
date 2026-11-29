@@ -45,6 +45,11 @@ pub(crate) trait Protocol: Send + 'static {
     fn interrupt(&mut self) -> Vec<Value>;
     /// Completes whatever is still running, for a stream that ended early.
     fn finish(&mut self) -> Vec<RunnerOutput>;
+    /// `text` the CLI wrote, without the secrets it was given, before it is
+    /// shown to anyone.
+    fn redact(&self, text: &str) -> String {
+        text.to_owned()
+    }
 }
 
 /// What a [`Protocol`] made of one output line.
@@ -127,7 +132,7 @@ pub(crate) fn spawn<P: Protocol>(
 
     let tap = match &launch.tap {
         Some(path) => Some(
-            std::fs::File::create(path)
+            private_file(path)
                 .map_err(|err| RunnerError::Start(format!("{}: {err}", path.display())))?,
         ),
         None => None,
@@ -407,7 +412,7 @@ impl<P: Protocol> Driver<P> {
         let said = String::from_utf8_lossy(&tail);
         let said = said.trim();
         if !said.is_empty() {
-            return said.to_owned();
+            return self.protocol.redact(said);
         }
         match status {
             Some(status) => format!("{} ended unexpectedly ({status})", self.protocol.name()),
@@ -416,12 +421,27 @@ impl<P: Protocol> Driver<P> {
     }
 }
 
+/// A new file only its owner can read: a recording holds account details.
+fn private_file(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
+}
+
 /// A CLI's `--version` or status answer takes milliseconds; slower is not it.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// What `program args` prints on stdout when it exits successfully within
 /// a few seconds; `None` otherwise. Blocks: for probes, off the runtime.
 pub(crate) fn output_of(program: &std::path::Path, args: &[&str]) -> Option<String> {
+    status_of(program, args).and_then(|(ok, out)| ok.then_some(out))
+}
+
+/// Whether `program args` exited successfully within a few seconds, and
+/// what it printed on stdout; `None` when it could not run or hung. Blocks.
+pub(crate) fn status_of(program: &std::path::Path, args: &[&str]) -> Option<(bool, String)> {
     use std::time::Instant;
     let mut child = std::process::Command::new(program)
         .args(args)
@@ -445,10 +465,82 @@ pub(crate) fn output_of(program: &std::path::Path, args: &[&str]) -> Option<Stri
         }
     }
     let output = child.wait_with_output().ok()?;
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    Some((output.status.success(), stdout))
+}
+
+/// What a short conversation with a CLI does after one of its lines.
+pub(crate) enum Talk<T> {
+    /// Write these lines and read on.
+    Write(Vec<Value>),
+    /// The answer: the conversation is over.
+    Done(T),
+    /// Read on.
+    Wait,
+}
+
+/// Starts `program args` in `cwd`, writes `opening`, and feeds each JSON
+/// line it prints to `on_line` until that returns [`Talk::Done`]. The
+/// process is killed once the answer is in, after `limit`, or when it
+/// exits first; the error says which. For probes such as a model list.
+pub(crate) async fn converse<T>(
+    program: &std::path::Path,
+    args: &[&str],
+    cwd: &std::path::Path,
+    opening: Vec<Value>,
+    mut on_line: impl FnMut(&Value) -> Talk<T>,
+    limit: Duration,
+) -> Result<T, String> {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    #[cfg(unix)]
+    command.process_group(0);
+    let mut child = command
+        .spawn()
+        .map_err(|err| format!("{}: {err}", program.display()))?;
+    let group = ProcessGroup::of(&child);
+    let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        return Err("the CLI started without pipes".into());
+    };
+    let talk = async {
+        let mut lines = BufReader::new(stdout).lines();
+        let mut pending = opening;
+        loop {
+            for line in pending.drain(..) {
+                let text = format!("{line}\n");
+                stdin
+                    .write_all(text.as_bytes())
+                    .await
+                    .map_err(|err| format!("could not write to the CLI: {err}"))?;
+            }
+            stdin.flush().await.map_err(|err| err.to_string())?;
+            let Some(line) = lines.next_line().await.map_err(|err| err.to_string())? else {
+                return Err("the CLI exited without answering".to_owned());
+            };
+            let Ok(message) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            match on_line(&message) {
+                Talk::Write(more) => pending = more,
+                Talk::Done(answer) => return Ok(answer),
+                Talk::Wait => {}
+            }
+        }
+    };
+    let answer = timeout(limit, talk)
+        .await
+        .unwrap_or_else(|_| Err("the CLI did not answer in time".to_owned()));
+    // `group` kills what is left when it drops; the child is reaped here.
+    drop(group);
+    let _ = child.start_kill();
+    let _ = child.wait().await;
+    answer
 }
 
 /// Appends one line to the recording, when there is one. Recording is a

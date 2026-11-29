@@ -4,9 +4,17 @@ import type { CreateSessionRequest } from "../gen/CreateSessionRequest";
 import type { RegisterRepoRequest } from "../gen/RegisterRepoRequest";
 import type { Repo } from "../gen/Repo";
 import type { RepoSet } from "../gen/RepoSet";
+import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { RepoRegistry } from "../state/app";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
-import { conflict, deferred, makeMissingRepo, makeRepo, quickWorkflow } from "../test/fakes";
+import {
+  conflict,
+  deferred,
+  makeMissingRepo,
+  makeRepo,
+  mockRunnerInfo,
+  quickWorkflow,
+} from "../test/fakes";
 import { workflowInfo } from "../test/workflows";
 import {
   choose,
@@ -37,6 +45,7 @@ function setup(
     onCreate?: (request: CreateSessionRequest) => Promise<void>;
     onRegisterRepo?: (request: RegisterRepoRequest) => Promise<Repo>;
     onRemoveRepo?: (id: string) => Promise<void>;
+    catalog?: RunnerInfo[];
   } = {},
 ) {
   const [registry, setRegistry] = createSignal<RepoRegistry>(
@@ -52,6 +61,7 @@ function setup(
   const host = mount(() => (
     <Composer
       runners={["mock", "claude"]}
+      catalog={options.catalog}
       registry={registry()}
       sets={options.sets ?? []}
       onCreate={onCreate}
@@ -282,24 +292,53 @@ describe("Composer", () => {
   });
 
   it("keeps the runner and the model behind their pills, which say what is chosen", async () => {
-    const { host, start } = setup();
+    const claude: RunnerInfo = {
+      ...mockRunnerInfo,
+      id: "claude",
+      models: [
+        { id: "opus", label: "Opus 5.5", description: "", default: true },
+        { id: "sonnet", label: "Sonnet 5.5", description: "", default: false },
+      ],
+    };
+    const { host, start } = setup({
+      catalog: [{ ...mockRunnerInfo }, { ...claude, default: false }],
+    });
     const pill = (name: string) =>
       findByText<HTMLButtonElement>(host, 'button[aria-haspopup="dialog"]', name);
     expect(pill("Runner").textContent).toContain("mock");
     expect(pill("Model").textContent).toContain("default");
     expect(pill("Runner").getAttribute("aria-expanded")).toBe("false");
     await click(pill("Model"));
-    const model = control(host, "Model");
+    const model = control<HTMLSelectElement>(host, "Model");
     expect(model.closest("dialog")?.open).toBe(true);
-    expect(model.placeholder).toBe("runner default");
+    // Only what the runner's CLI lists, after its default.
+    const options = () => [...model.options].map((option) => option.textContent);
+    expect(options()).toEqual(["default (mock-1)", "mock-1", "mock-2"]);
 
     expect(await start()).not.toHaveProperty("model");
 
     choose(control<HTMLSelectElement>(host, "Runner"), "claude");
-    type(model, "  opus  ");
+    expect(options()).toEqual(["default (Opus 5.5)", "Opus 5.5 · opus", "Sonnet 5.5 · sonnet"]);
+    choose(model, "sonnet");
     expect(pill("Runner").textContent).toContain("claude");
-    expect(pill("Model").textContent).toContain("opus");
-    expect(await start()).toMatchObject({ runner: "claude", model: "opus" });
+    expect(pill("Model").textContent).toContain("sonnet");
+    expect(await start()).toMatchObject({ runner: "claude", model: "sonnet" });
+
+    // Back on a runner that does not list it, the model falls back to the default.
+    choose(control<HTMLSelectElement>(host, "Runner"), "mock");
+    expect(pill("Model").textContent).toContain("default");
+    expect(await start()).not.toHaveProperty("model");
+  });
+
+  it("offers only the runners whose CLI is not signed out", () => {
+    const { host } = setup({
+      catalog: [
+        { ...mockRunnerInfo },
+        { ...mockRunnerInfo, id: "codex", default: false, signed_in: false },
+      ],
+    });
+    const runner = control<HTMLSelectElement>(host, "Runner");
+    expect([...runner.options].map((option) => option.value)).toEqual(["mock"]);
   });
 
   it("starts the next session from the choices of the last one", async () => {

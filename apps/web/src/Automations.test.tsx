@@ -17,6 +17,7 @@ import {
   FakeSocket,
   immediately,
   makeRepo,
+  mockRunnerInfo,
   quickWorkflow,
   settle,
 } from "./test/fakes";
@@ -229,7 +230,8 @@ describe("Automation editor", () => {
     const createAutomation = vi.fn((body: AutomationRequest) =>
       Promise.resolve<Automation>({ ...makeAutomation("a9"), ...body }),
     );
-    const view = await open("/automations/new", { createAutomation });
+    const listRunners = () => Promise.resolve([mockRunnerInfo]);
+    const view = await open("/automations/new", { createAutomation, listRunners });
     type(control(view.main(), "Name"), "Weekly");
     type(control<HTMLTextAreaElement>(view.main(), "Prompt"), "Do {{date}}");
     await fill(view.main());
@@ -269,13 +271,15 @@ describe("Automation editor", () => {
       const runner = control<HTMLSelectElement>(main, "Runner");
       runner.value = "mock";
       runner.dispatchEvent(new Event("change", { bubbles: true }));
-      type(control(main, "Model"), "opus");
+      // The models arrive with the runner list.
+      await settle();
+      choose(control<HTMLSelectElement>(main, "Model"), "mock-2");
       flush();
     });
     expect(body).toMatchObject({
       enabled: true,
       trigger: { kind: "issue", repo_id: "web", label: "agent" },
-      session: { runner: "mock", model: "opus", permission_mode: "autonomous" },
+      session: { runner: "mock", model: "mock-2", permission_mode: "autonomous" },
     });
   });
 

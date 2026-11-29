@@ -10,21 +10,23 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use calin_proto::{
-    EventBody, Item, ItemContent, ItemDelta, ItemStatus, LimitWindow, PermissionDecision,
-    PermissionMode, PermissionRequest, PlanEntry, PlanStatus, ToolKind,
+    EventBody, Item, ItemContent, ItemDelta, ItemStatus, LimitWindow, ModelInfo,
+    PermissionDecision, PermissionMode, PermissionRequest, PlanEntry, PlanStatus, ToolKind,
 };
 use serde_json::json;
 use tokio::sync::mpsc::error::TryRecvError;
 
 use crate::prose::Prose;
 use crate::runner::{
-    AgentHandle, AgentIo, Exit, PermissionAsk, Runner, RunnerError, RunnerInput, RunnerOutput,
-    StartParams, SubagentStart, ToolAccess,
+    AgentHandle, AgentIo, Discovery, DiscoveryFuture, Exit, PermissionAsk, Runner, RunnerError,
+    RunnerInput, RunnerOutput, StartParams, SubagentStart, ToolAccess,
 };
 
 pub const MOCK_RUNNER_ID: &str = "mock";
 
 const MOCK_MODEL: &str = "mock-1";
+/// The other model the mock lists, so that choosing one can be tried in dry run.
+const MOCK_OTHER_MODEL: &str = "mock-2";
 
 /// The file the scripted edit appends to, relative to the working directory.
 /// A real file, so a dry run has something to show as a change and a diff.
@@ -84,6 +86,22 @@ impl Runner for MockRunner {
         Some(MOCK_MODEL.to_owned())
     }
 
+    fn discover(&self) -> DiscoveryFuture {
+        let model = |id: &str, default| ModelInfo {
+            id: id.to_owned(),
+            label: id.to_owned(),
+            description: String::new(),
+            default,
+        };
+        let models = vec![model(MOCK_MODEL, true), model(MOCK_OTHER_MODEL, false)];
+        Box::pin(async move {
+            Discovery {
+                signed_in: Some(true),
+                models: Ok(models),
+            }
+        })
+    }
+
     fn start(&self, params: StartParams) -> Result<AgentHandle, RunnerError> {
         let (handle, io) = AgentHandle::channel();
         self.spawn(params, io);
@@ -117,6 +135,7 @@ impl MockRunner {
             rpc_ids: 0,
             dispatched: Vec::new(),
             reported: Vec::new(),
+            model: params.model.unwrap_or_else(|| MOCK_MODEL.to_owned()),
         };
         tokio::spawn(agent.run(native_session, params.prompt));
     }
@@ -158,13 +177,15 @@ struct MockAgent {
     dispatched: Vec<String>,
     /// The titles of the children that reported since.
     reported: Vec<String>,
+    /// The model it was started with, which it announces and otherwise ignores.
+    model: String,
 }
 
 impl MockAgent {
     async fn run(mut self, native_session: String, prompt: String) {
         let announced = RunnerOutput::NativeSession {
             id: native_session,
-            model: Some(MOCK_MODEL.to_owned()),
+            model: Some(self.model.clone()),
         };
         if self.io.outputs.send(announced).await.is_err() {
             return;

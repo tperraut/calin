@@ -230,8 +230,17 @@ Known gaps carried forward from M6:
       server: a Codex session called `list_repos` on the tool endpoint (Codex asked through an
       MCP elicitation, the policy allowed it), was stopped, then continued its thread.
 
+- [x] Runner and model discovery: `GET /runners` lists each runner with its sign-in state and
+      the models its CLI lists (Claude Code's `list_models`, Codex's `model/list`), cached a
+      minute, the last list kept on a failed probe. The composer's Runner and Model pills offer
+      only those, "default" first (`make e2e`: 63 + 14 checks). Checked against the real CLIs:
+      both answered in under a second.
+
 Known gaps:
 
+- `codex login status` is read by its exit code; how it answers when signed out was not
+  observed.
+- A CLI installed after the server started is not listed until a restart.
 - Codex's own subagents (items of another thread) are left out of the transcript.
 - A denial's message does not reach a Codex agent; it only sees the call declined.
 - `item/tool/requestUserInput` (Codex asking the user directly) is refused; agents ask through

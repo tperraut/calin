@@ -29,6 +29,7 @@ import type { RepoChanges } from "../gen/RepoChanges";
 import type { RepoSet } from "../gen/RepoSet";
 import type { ResolvePermissionRequest } from "../gen/ResolvePermissionRequest";
 import type { RunAutomationRequest } from "../gen/RunAutomationRequest";
+import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { RunnerLimits } from "../gen/RunnerLimits";
 import type { SendMessageRequest } from "../gen/SendMessageRequest";
 import type { Session } from "../gen/Session";
@@ -145,6 +146,8 @@ export interface Api {
   getUsage(query?: UsageQuery): Promise<Usage>;
   /** The newest limit windows each runner reported; none after a restart until an agent runs. */
   getUsageLimits(): Promise<RunnerLimits[]>;
+  /** The runners and the models their CLIs list, the default first; cached a minute by the server. */
+  listRunners(): Promise<RunnerInfo[]>;
   /** By name. */
   listAutomations(): Promise<Automation[]>;
   /** 400 with the reason when it does not validate. */
@@ -392,6 +395,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
       json<IssueDetail>("GET", `${repoPath(repoId)}/issues/${encodeURIComponent(String(number))}`),
     getUsage: (wanted) => json<Usage>("GET", usagePath(wanted)),
     getUsageLimits: () => json<RunnerLimits[]>("GET", "/usage/limits"),
+    listRunners: () => json<RunnerInfo[]>("GET", "/runners"),
     listAutomations: () => json<Automation[]>("GET", "/automations"),
     createAutomation: (body) => json<Automation>("POST", "/automations", body),
     previewCron: (expr) => json<CronPreview>("GET", `/automations/cron${queryString({ expr })}`),

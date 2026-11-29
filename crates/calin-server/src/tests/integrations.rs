@@ -3,8 +3,8 @@
 //! itself is never asked.
 
 use calin_proto::{
-    Automation, AutomationOutcome, AutomationRun, CronPreview, Issue, IssueDetail, RunnerLimits,
-    Usage, UsageBy,
+    Automation, AutomationOutcome, AutomationRun, CronPreview, Issue, IssueDetail, RunnerInfo,
+    RunnerLimits, Usage, UsageBy,
 };
 
 use super::*;
@@ -147,6 +147,19 @@ async fn a_session_starts_from_an_issue_or_is_refused() {
     post(&s.app, "/api/v1/sessions", json!({ "prompt": " " }))
         .await
         .assert_error(StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn runners_are_listed_with_their_models() {
+    let s = served(true).await;
+    let reply = get(&s.app, "/api/v1/runners").await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    let runners: Vec<RunnerInfo> = reply.json();
+    let ids: Vec<&str> = runners.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, ["mock"]);
+    assert!(runners[0].default);
+    let models: Vec<&str> = runners[0].models.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(models, ["mock-1", "mock-2"]);
 }
 
 #[tokio::test]

@@ -515,3 +515,61 @@ async fn a_cli_that_cannot_be_started_is_a_start_error() {
         "{error}"
     );
 }
+
+#[tokio::test]
+async fn a_short_conversation_ends_with_its_answer_or_says_why_not() {
+    // Echoes each line it reads with "seen", until stdin closes.
+    let script = r#"while IFS= read -r line; do printf '{"seen":%s}\n' "$line"; done"#;
+    let sh = Path::new("/bin/sh");
+    let cwd = std::env::temp_dir();
+    let mut asked = 0;
+    let answer = converse(
+        sh,
+        &["-c", script],
+        &cwd,
+        vec![json!(1)],
+        |line| {
+            asked += 1;
+            match line["seen"].as_i64() {
+                Some(1) => Talk::Write(vec![json!(2)]),
+                Some(2) => Talk::Done("two"),
+                _ => Talk::Wait,
+            }
+        },
+        TIMEOUT,
+    )
+    .await;
+    assert_eq!(answer, Ok("two"));
+    assert_eq!(asked, 2);
+
+    let silent = converse(
+        sh,
+        &["-c", "sleep 5"],
+        &cwd,
+        vec![],
+        |_| Talk::Done(()),
+        Duration::from_millis(100),
+    )
+    .await;
+    assert_eq!(silent, Err("the CLI did not answer in time".to_owned()));
+    let gone = converse(
+        sh,
+        &["-c", "exit 0"],
+        &cwd,
+        vec![],
+        |_| Talk::Done(()),
+        TIMEOUT,
+    )
+    .await;
+    assert_eq!(gone, Err("the CLI exited without answering".to_owned()));
+    let missing = converse(
+        Path::new("/nonexistent/calin"),
+        &[],
+        &cwd,
+        vec![],
+        |_| Talk::Done(()),
+        TIMEOUT,
+    )
+    .await;
+    assert!(missing.unwrap_err().starts_with("/nonexistent/calin"));
+}

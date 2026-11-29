@@ -222,6 +222,12 @@ choice: **Repos** (the repo picker), **Issues**, **Workflow**, **Runner**, **Mod
 **Permissions**. A pill shows what is chosen; Escape or a tap outside closes it. **Start**, or
 Ctrl+Enter (Cmd+Enter on a Mac), starts the session.
 
+**Runner** offers the runners whose CLI is installed and not signed out. **Model** offers
+"default" (the runner's own choice, named when the CLI says which model that is) and the models
+that runner's CLI lists: Claude Code answers a `list_models` request, Codex its app-server's
+`model/list`. The server asks each CLI at most once a minute; when a CLI cannot be asked, the last
+list stays.
+
 With a home repo set, the new-session form starts with the home repo selected, first, in `live`
 mode, so a session starts where you would start Claude by hand. Pick a different mode or primary
 repo when you want one.
@@ -617,8 +623,7 @@ outside use yet.
 What is not there:
 
 - No desktop app.
-- One agent runner: Claude Code. A second one, through the Agent Client Protocol, waits on a
-  choice of agent.
+- Two agent runners: Claude Code and Codex. The Agent Client Protocol is not used.
 - No editor for workflow files; GitHub is the only issue tracker.
 
 What has not been tried for real:

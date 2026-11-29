@@ -1,11 +1,38 @@
 import { createUniqueId, For, Show } from "solid-js";
+import type { ModelInfo } from "../gen/ModelInfo";
 import type { PermissionMode } from "../gen/PermissionMode";
+import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 import { permissionModeLook } from "../lib/status";
 import { dollars, isUsable, QUICK_WORKFLOW, shapeSummary } from "../lib/workflow";
 
 // The controls that say how a session runs, shared by the new-session form and
 // the automation editor so both offer the same choices in the same words.
+
+/** The runners a session can start on: those not known to be signed out, else what health lists. */
+export function usableRunners(
+  runners: readonly string[],
+  catalog: readonly RunnerInfo[] | undefined,
+): readonly string[] {
+  if (catalog === undefined || catalog.length === 0) return runners;
+  return catalog.filter((info) => info.signed_in !== false).map((info) => info.id);
+}
+
+/** The models a runner's CLI lists; none until the catalog is read. */
+export const runnerModels = (
+  catalog: readonly RunnerInfo[] | undefined,
+  runner: string | undefined,
+): readonly ModelInfo[] => catalog?.find((info) => info.id === runner)?.models ?? [];
+
+/** The model sent: the chosen one while the runner lists it, else "" for the runner's default. */
+export const offeredModel = (wanted: string, models: readonly ModelInfo[]): string =>
+  models.some((model) => model.id === wanted) ? wanted : "";
+
+/** What the default choice says: the model it stands for, when the CLI says which. */
+export function defaultModelLabel(models: readonly ModelInfo[]): string {
+  const model = models.find((one) => one.default);
+  return model === undefined ? "default" : `default (${model.label})`;
+}
 
 /** True when there is a workflow besides the built-in one: only then is the choice worth a control. */
 export const offersWorkflows = (workflows: readonly WorkflowInfo[]): boolean =>
@@ -156,29 +183,48 @@ export function RunnerField(props: {
   );
 }
 
-/** The model, free text: empty leaves it to the runner. */
+/**
+ * The model select: the runner's default, then what its CLI lists. A model
+ * chosen earlier that the CLI no longer lists stays as an option of its own.
+ */
 export function ModelField(props: {
+  /** "" for the runner's default. */
   model: string;
+  models: readonly ModelInfo[];
+  disabled?: boolean;
   onModel: (model: string) => void;
   class?: string;
 }) {
   const modelId = createUniqueId();
+  const unlisted = (): boolean =>
+    props.model !== "" && !props.models.some((model) => model.id === props.model);
   return (
     <div class={["flex flex-col gap-1.5", props.class]}>
       <label for={modelId} class="text-sm font-medium">
         Model
       </label>
-      <input
+      <select
         id={modelId}
-        type="text"
-        class="field h-11 px-3 font-mono"
-        placeholder="runner default"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck={false}
-        value={props.model}
-        onInput={(event) => props.onModel(event.currentTarget.value)}
-      />
+        class="field h-11 px-2 font-mono"
+        disabled={props.disabled === true}
+        onChange={(event) => props.onModel(event.currentTarget.value)}
+      >
+        <option value="" selected={props.model === ""}>
+          {defaultModelLabel(props.models)}
+        </option>
+        <For each={props.models}>
+          {(model) => (
+            <option value={model.id} selected={model.id === props.model}>
+              {model.label === model.id ? model.id : `${model.label} · ${model.id}`}
+            </option>
+          )}
+        </For>
+        <Show when={unlisted()}>
+          <option value={props.model} selected={true}>
+            {props.model}
+          </option>
+        </Show>
+      </select>
     </div>
   );
 }
@@ -189,6 +235,8 @@ export function RunnerOptions(props: {
   /** The runner in use: the chosen one, or the server's default. */
   runner: string | undefined;
   model: string;
+  /** What the runner's CLI lists. */
+  models: readonly ModelInfo[];
   disabled?: boolean;
   onRunner: (runner: string) => void;
   onModel: (model: string) => void;
@@ -212,7 +260,7 @@ export function RunnerOptions(props: {
           disabled={props.disabled}
           onRunner={props.onRunner}
         />
-        <ModelField model={props.model} onModel={props.onModel} />
+        <ModelField model={props.model} models={props.models} onModel={props.onModel} />
       </div>
     </details>
   );

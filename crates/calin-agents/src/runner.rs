@@ -1,6 +1,11 @@
 use std::path::PathBuf;
 
-use calin_proto::{EventBody, LimitWindow, PermissionDecision, PermissionMode, PermissionRequest};
+use std::future::Future;
+use std::pin::Pin;
+
+use calin_proto::{
+    EventBody, LimitWindow, ModelInfo, PermissionDecision, PermissionMode, PermissionRequest,
+};
 use tokio::sync::mpsc;
 
 /// Outputs buffered between an agent and the orchestrator. Small on purpose:
@@ -283,11 +288,33 @@ pub trait Runner: Send + Sync + 'static {
         None
     }
 
+    /// What the runner's CLI says about itself: whether it is signed in and
+    /// which models it offers. Runs the CLI briefly; the registry caches it.
+    fn discover(&self) -> DiscoveryFuture {
+        Box::pin(async {
+            Discovery {
+                signed_in: None,
+                models: Ok(Vec::new()),
+            }
+        })
+    }
+
     /// Starts an agent. Must be called inside a tokio runtime: implementations
     /// spawn the task (and the child process, if any) that feeds the handle.
     /// Slow setup belongs in that task, not here.
     fn start(&self, params: StartParams) -> Result<AgentHandle, RunnerError>;
 }
+
+/// What a runner's CLI said about itself.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Discovery {
+    /// `None` when the CLI could not tell.
+    pub signed_in: Option<bool>,
+    /// The models it lists, or why it could not list them.
+    pub models: Result<Vec<ModelInfo>, String>,
+}
+
+pub type DiscoveryFuture = Pin<Box<dyn Future<Output = Discovery> + Send>>;
 
 /// The orchestrator's end of a running agent. Dropping it ends the agent.
 #[derive(Debug)]

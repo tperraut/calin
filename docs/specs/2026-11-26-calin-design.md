@@ -237,6 +237,12 @@ for a denial's message; the model only learns that the call was declined. Token 
 5-hour and weekly windows from `account/rateLimits/updated`. Items of another thread on the same
 connection (Codex's own subagents) are left out for now.
 
+Each runner also says what its CLI offers: whether it is signed in (`claude auth status`,
+`codex login status`) and its models (Claude's `list_models` control request in headless mode
+with `--safe-mode`; Codex's `model/list` on an app-server). `GET /runners` serves that list,
+cached for a minute; a failed probe keeps the last models. The new-session form offers only
+those runners and models, with "default", the runner's own choice, always first.
+
 Each runner is tested against recorded transcripts of the real CLI. This is cezar's golden-fixture
 practice and it is what keeps a runner correct when the CLI changes.
 
