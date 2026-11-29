@@ -552,6 +552,7 @@ impl Driver {
             runner: runner.as_deref(),
             model: model.as_deref(),
             why: &why,
+            said: None,
         };
         let text = match self.hand_over(wanted, text).await {
             Ok(text) => text,

@@ -20,6 +20,7 @@ const paths = {
   trash: ["M4.5 7h15", "M9.5 7V4.5h5V7", "M6.5 7l1 13h9l1-13", "M10 11v5.5", "M14 11v5.5"],
   check: ["M5 12.5l4.5 4.5L19 7"],
   chevronDown: ["M6 9.5l6 6 6-6"],
+  chevronUp: ["M6 14.5l6-6 6 6"],
   chevronRight: ["M9.5 6l6 6-6 6"],
   menu: ["M4 7h16", "M4 12h16", "M4 17h16"],
   /** The primary repo: the one the session started from. */

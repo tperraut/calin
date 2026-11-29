@@ -64,6 +64,7 @@ A few words in the prompt make the simulated agent do more:
 | `demo: orchestrate` | Dispatches two child sessions, tells you so, answers each child's report and then sums up. |
 | `demo: orchestrate demo: note` | The same, and the second child also sends its parent a note before reporting. |
 | `demo: ask` | Asks you a question with two suggested answers, then repeats your answer. |
+| `demo: limit` | Starts on the work, then runs out of its plan's 5-hour window: the session goes on with the fallback in Settings, or waits for you to resume it. Once per agent, so the resumed turn works. |
 
 Start a session with `demo: orchestrate` and open the **Graph** panel to see the tree grow.
 
@@ -607,6 +608,21 @@ and the agent plan's limit windows with their reset times ("5-hour window: 62% u
 is what the agent CLI reports; on a subscription it is an estimate, not a bill. Limits are known
 only after an agent has run since the server started. The home page shows a summary line: what
 needs you, what is running, and the limit closest to full.
+
+### When a plan runs out
+
+When the lead agent's plan runs out in the middle of a turn (Claude's 5-hour or weekly window,
+Codex's usage limit), Calin does not lose the turn. In **Settings → Fallback at the plan limit**,
+switch the fallback on and list runner and model pairs in the order to try them (the arrows, or
+Alt+Up and Alt+Down on a row, reorder them). The first pair whose runner is installed, signed in
+and not out itself takes the turn over in the same worktrees, handed a summary, and the
+transcript says so: "`claude` reached its 5-hour limit; continued on `codex` · `gpt-6`." This
+works in plain sessions and in workflow steps.
+
+With the fallback off (the default), empty, or with no pair left, the session waits: a bar above
+the message box says which window is spent and when it resets, and **Resume** runs the turn
+again. Calin recognizes a spent plan from what each CLI says; that reading comes from the CLIs'
+own code and schema, and has not been seen on a real spent plan yet.
 
 ## 9. Running on a server
 

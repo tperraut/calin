@@ -161,10 +161,23 @@ pub enum RunnerOutput {
     /// whole process like `Usage`. Sent whenever the CLI reports them; the
     /// orchestrator decides what is worth recording.
     Limits(Vec<LimitWindow>),
+    /// The plan's allowance is spent: the turn that ends next could not
+    /// finish its work. Sent before that turn's `TurnEnded`. A throttle that
+    /// the CLI retries is not this (integrations spec, section 1).
+    LimitReached(LimitReached),
     /// The agent answered the current user message and waits for the next one.
     TurnEnded,
     /// The agent is gone. Always the last output.
     Exited(Exit),
+}
+
+/// Which of the plan's windows ran out, as far as the CLI said.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LimitReached {
+    /// The window's name as in [`LimitWindow::name`], when known.
+    pub window: Option<String>,
+    /// When it resets, in Unix milliseconds, when known.
+    pub resets_at: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

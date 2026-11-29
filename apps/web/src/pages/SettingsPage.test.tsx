@@ -31,6 +31,7 @@ const unset: Settings = {
   max_parallel: null,
   default_runner: null,
   default_models: {},
+  fallback: { enabled: false, order: [] },
 };
 const stored: Settings = {
   home_repo: "/home/me/code/notes",
@@ -39,6 +40,7 @@ const stored: Settings = {
   max_parallel: null,
   default_runner: null,
   default_models: {},
+  fallback: { enabled: false, order: [] },
 };
 const home = makeRepo("notes", { home: true, path: "/home/me/code/notes" });
 const catalog: Repo[] = [
@@ -112,6 +114,7 @@ describe("SettingsPage", () => {
           max_parallel: null,
           default_runner: null,
           default_models: {},
+          fallback: { enabled: false, order: [] },
         }),
     });
     expect(control(form(), "Clone root").value).toBe("/data/calin/repos");
@@ -140,6 +143,7 @@ describe("SettingsPage", () => {
       max_parallel: null,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     };
     const putSettings = vi.fn<Api["putSettings"]>().mockResolvedValue(answer);
     const listRepos = vi.fn<Api["listRepos"]>().mockResolvedValue(catalog);
@@ -191,6 +195,7 @@ describe("SettingsPage", () => {
       max_parallel: null,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     });
     const { form, roots, save } = await open({
       getSettings: () =>
@@ -200,6 +205,7 @@ describe("SettingsPage", () => {
           max_parallel: null,
           default_runner: null,
           default_models: {},
+          fallback: { enabled: false, order: [] },
         }),
       putSettings,
     });
@@ -474,7 +480,13 @@ describe("SettingsPage: workflows and the queue", () => {
       .mockImplementation((body) => Promise.resolve(body));
     const { form, save } = await open({
       getSettings: () =>
-        Promise.resolve({ ...stored, max_parallel: 4, default_runner: null, default_models: {} }),
+        Promise.resolve({
+          ...stored,
+          max_parallel: 4,
+          default_runner: null,
+          default_models: {},
+          fallback: { enabled: false, order: [] },
+        }),
       putSettings,
     });
     const field = control(form(), "Sessions running at once");

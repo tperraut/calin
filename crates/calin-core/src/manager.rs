@@ -317,6 +317,10 @@ enum Command {
     Interrupt {
         reply: Reply,
     },
+    /// Run the turn held for a usage limit or a budget.
+    Resume {
+        reply: Reply,
+    },
     Stop {
         /// Stopped because an ancestor is: its report would go to an agent
         /// that is going away, so none is sent.
@@ -1085,6 +1089,20 @@ impl SessionManager {
             return Err(no_turn(status));
         }
         self.command(session_id, |reply| Command::Interrupt { reply })
+            .await
+    }
+
+    /// Runs the turn the session holds because its lead's allowance ran out
+    /// (integrations spec, section 1). 409 unless it waits on that.
+    pub async fn resume(&self, session_id: &str) -> Result<()> {
+        let status = self.get(session_id).await?.session.status;
+        if status != SessionStatus::Waiting {
+            return Err(Error::Conflict(format!(
+                "the session is {}: only a waiting session resumes",
+                status_name(status)
+            )));
+        }
+        self.command(session_id, |reply| Command::Resume { reply })
             .await
     }
 

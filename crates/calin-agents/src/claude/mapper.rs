@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use super::tools;
 use crate::process::{Protocol, Reply};
 use crate::prose::Prose;
-use crate::runner::{DirGrant, PermissionAsk, RunnerOutput, SubagentStart};
+use crate::runner::{DirGrant, LimitReached, PermissionAsk, RunnerOutput, SubagentStart};
 
 /// Told to the agent with a denial that carries no message of its own.
 const DEFAULT_DENIAL: &str = "The user denied this request.";
@@ -54,6 +54,8 @@ pub(crate) struct Mapper {
     totals: Totals,
     /// The error already shown in this turn, so the result does not repeat it.
     turn_error: Option<String>,
+    /// The window the newest `rate_limit_event` of this turn said refuses.
+    refused: Option<LimitWindow>,
     /// The agent's task list, which the CLI reports one change at a time.
     tasks: tools::TaskList,
 }
@@ -190,6 +192,7 @@ impl Mapper {
             denied: HashSet::new(),
             totals: Totals::default(),
             turn_error: None,
+            refused: None,
             tasks: tools::TaskList::default(),
         }
     }
@@ -220,7 +223,7 @@ impl Mapper {
             Some("control_request") => self.control_request(message, &mut out),
             Some("control_cancel_request") => self.cancel_request(message),
             Some("result") => self.result(message, &mut out),
-            Some("rate_limit_event") => rate_limits(message, &mut out),
+            Some("rate_limit_event") => self.rate_limits(message, &mut out),
             _ => {}
         }
         out
@@ -750,8 +753,11 @@ impl Mapper {
         // An interrupted turn reports itself as an error, but it is what was asked for.
         let aborted = str_field(message, "terminal_reason")
             .is_some_and(|reason| reason.starts_with("aborted"));
+        let refused = self.refused.take();
         if failed && !aborted {
-            self.error(&failure(message, subtype), out);
+            let text = failure(message, subtype);
+            self.error(&text, out);
+            out.extend(spent(refused, &text).map(RunnerOutput::LimitReached));
         }
         self.turn_error = None;
         out.push(RunnerOutput::TurnEnded);
@@ -976,16 +982,73 @@ impl Block {
     }
 }
 
-/// A `rate_limit_event`: the plan's windows (integrations spec, section 1).
-/// `unifiedWindows` holds every window by name; without it, the event only
-/// describes the window it is about, at its top level. Nothing comes of an
-/// event that describes no window.
-fn rate_limits(message: &Value, out: &mut Vec<RunnerOutput>) {
+impl Mapper {
+    /// A `rate_limit_event`: the plan's windows (integrations spec, section 1).
+    /// The refusing one is kept for the end of the turn.
+    fn rate_limits(&mut self, message: &Value, out: &mut Vec<RunnerOutput>) {
+        let windows = rate_limit_windows(message);
+        if windows.is_empty() {
+            return;
+        }
+        self.refused = windows.iter().find(|window| window.refused).cloned();
+        out.push(RunnerOutput::Limits(windows));
+    }
+}
+
+/// Whether a failed turn ran out of the plan's allowance, and which window
+/// did (integrations spec, section 1): a window refused during the turn, or
+/// the CLI's own words for it. ⚠️ Read from the CLI's code (2.1.332), never
+/// recorded: no plan was exhausted to observe it.
+fn spent(refused: Option<LimitWindow>, text: &str) -> Option<LimitReached> {
+    let said = limit_text(text);
+    if refused.is_none() && said.is_none() {
+        return None;
+    }
+    let said = said.unwrap_or_default();
+    Some(LimitReached {
+        window: refused.as_ref().map(|w| w.name.clone()).or(said.window),
+        resets_at: refused.and_then(|w| w.resets_at).or(said.resets_at),
+    })
+}
+
+/// "You've hit your session limit · resets 3pm", or the older
+/// "Claude AI usage limit reached|<epoch seconds>". "Rate limited" is a
+/// throttle the CLI retries, not this.
+fn limit_text(text: &str) -> Option<LimitReached> {
+    let lower = text.to_lowercase();
+    if let Some(at) = lower.find("usage limit reached") {
+        let seconds = lower[at..]
+            .split_once('|')
+            .and_then(|(_, rest)| rest.trim().split(|c: char| !c.is_ascii_digit()).next())
+            .and_then(|digits| digits.parse::<f64>().ok());
+        return Some(LimitReached {
+            window: None,
+            resets_at: seconds.and_then(|s| epoch_ms(&json!(s))),
+        });
+    }
+    let (_, rest) = lower.split_once("hit your ")?;
+    let (kind, _) = rest.split_once("limit")?;
+    let window = match kind.trim() {
+        "session" | "5-hour" => Some("five_hour"),
+        "weekly" => Some("seven_day"),
+        "" | "usage" | "monthly" | "opus" | "sonnet" => None,
+        _ => return None,
+    };
+    Some(LimitReached {
+        window: window.map(str::to_owned),
+        resets_at: None,
+    })
+}
+
+/// The windows of a `rate_limit_event`. `unifiedWindows` holds every
+/// window by name; without it, the event only describes the window it is
+/// about, at its top level.
+fn rate_limit_windows(message: &Value) -> Vec<LimitWindow> {
     let Some(info) = message
         .get("rate_limit_info")
         .filter(|info| info.is_object())
     else {
-        return;
+        return Vec::new();
     };
     let mut windows: Vec<LimitWindow> = info
         .get("unifiedWindows")
@@ -999,9 +1062,15 @@ fn rate_limits(message: &Value, out: &mut Vec<RunnerOutput>) {
     {
         windows.extend(limit_window(name, info));
     }
-    if !windows.is_empty() {
-        out.push(RunnerOutput::Limits(windows));
+    // The top level speaks for the window it names, whatever that one says.
+    let top_refuses =
+        str_field(info, "status").is_some_and(|status| !status.starts_with("allowed"));
+    if top_refuses && let Some(name) = str_field(info, "rateLimitType") {
+        for window in windows.iter_mut().filter(|window| window.name == name) {
+            window.refused = true;
+        }
     }
+    windows
 }
 
 /// One window. `utilization` is the share used, from 0 to 1; a window that

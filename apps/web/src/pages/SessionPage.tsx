@@ -21,6 +21,7 @@ import { PanelTabs, tabId, tabPanelId, type Tab } from "../components/PanelTabs"
 import { PermissionBar } from "../components/PermissionBar";
 import { PlanPanel } from "../components/PlanPanel";
 import { QuestionBar } from "../components/QuestionBar";
+import { HoldBar } from "../components/HoldBar";
 import { SessionHeader } from "../components/SessionHeader";
 import { SidePane } from "../components/SidePane";
 import { Transcript, type RevealRequest } from "../components/Transcript";
@@ -43,6 +44,7 @@ import {
   type SidePanelId,
 } from "../panels/registry";
 import { AppContext } from "../state/app";
+import { refusingWindow } from "../state/limits";
 import { inScope, scopeOf } from "../state/sessionRepos";
 import { createPermissionAnswers } from "../state/permissionAnswers";
 import type {
@@ -407,6 +409,13 @@ export function SessionScreen(props: {
                 store.answerQuestion(questionId, answer, comment)
               }
               compact={transcriptHidden()}
+            />
+            <HoldBar
+              reason={store.status() === "waiting" ? store.view().statusReason : null}
+              runner={store.session()?.runner ?? ""}
+              window={refusingWindow(app.limits(), store.session()?.runner)}
+              now={app.now()}
+              onResume={() => store.resume()}
             />
             <MessageArea
               store={store}

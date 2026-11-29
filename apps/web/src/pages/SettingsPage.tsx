@@ -13,6 +13,7 @@ import {
 import type { JSX } from "@solidjs/web";
 import { HttpError } from "../api/http";
 import { AccessSettings, LoadFailure } from "../components/AccessSettings";
+import { FallbackSettings } from "../components/FallbackSettings";
 import { InstallHint, NotificationSettings } from "../components/NotificationSettings";
 import { ModelField } from "../components/SessionOptions";
 import type { RepoSet } from "../gen/RepoSet";
@@ -340,6 +341,7 @@ function SettingsForm(props: {
   );
   const [project, setProject] = createSignal(() => props.stored.github_project ?? "");
   const [autoMove, setAutoMove] = createSignal(() => props.stored.project_auto_move ?? false);
+  const [fallback, setFallback] = createSignal(() => props.stored.fallback);
   const [newRoot, setNewRoot] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [saved, setSaved] = createSignal(false);
@@ -380,6 +382,7 @@ function SettingsForm(props: {
       githubRefresh: refresh(),
       githubProject: project(),
       projectAutoMove: autoMove(),
+      fallback: fallback(),
     });
     setBusy(true);
     setFailure(undefined);
@@ -514,6 +517,11 @@ function SettingsForm(props: {
         error={errorOf("github_refresh_minutes")}
         onInput={(value) => {
           setRefresh(value);
+      <FallbackSettings
+        runners={props.runners}
+        value={fallback()}
+        onChange={(next) => {
+          setFallback(next);
           edited();
         }}
       />

@@ -1397,6 +1397,7 @@ describe("App: settings and the catalog", () => {
     max_parallel: null,
     default_runner: null,
     default_models: {},
+    fallback: { enabled: false, order: [] },
   };
   const home = makeRepo("notes", { home: true });
   const api = makeRepo("api", { declared: true });

@@ -8,12 +8,23 @@ pub(super) struct Move<'a> {
     pub runner: Option<&'a str>,
     pub model: Option<&'a str>,
     pub why: &'a str,
+    /// The transcript's line in place of "Handed over to …", when the move
+    /// says it in its own words.
+    pub said: Option<String>,
+}
+
+impl Move<'_> {
+    fn line(&self, runner: &str) -> String {
+        self.said
+            .clone()
+            .unwrap_or_else(|| handed_over(runner, self.model, self.why))
+    }
 }
 
 impl Driver {
     /// The runner name the lead runs under: the one a move named, else the
     /// session's runner.
-    fn lead_runner_name(&self) -> &str {
+    pub(super) fn lead_runner_name(&self) -> &str {
         self.lead_runner.as_deref().unwrap_or(&self.runner_id)
     }
 
@@ -40,8 +51,7 @@ impl Driver {
             self.stop_agent().await?;
             self.drop_agent();
             self.setup.model = Some(model.to_owned());
-            self.say(handed_over(&named, Some(model), wanted.why))
-                .await?;
+            self.say(wanted.line(&named)).await?;
         }
         Ok(text)
     }
@@ -79,8 +89,7 @@ impl Driver {
         if first {
             return Ok(text);
         }
-        self.say(handed_over(&named, wanted.model, wanted.why))
-            .await?;
+        self.say(wanted.line(&named)).await?;
         Ok(handoff(
             &self.task(),
             &before,

@@ -69,7 +69,75 @@ impl LimitBoard {
     pub(crate) fn newest(&self) -> Vec<RunnerLimits> {
         self.state().newest.values().cloned().collect()
     }
+
+    /// Records that `runner`'s allowance ran out in `window` (a name, when
+    /// the runner said which): that window refuses until `resets_at`. A
+    /// window the runner never reported is added. Returns the runner's
+    /// windows as they now stand, to log.
+    pub(crate) fn refuse(
+        &self,
+        runner: &str,
+        window: Option<&str>,
+        resets_at: Option<i64>,
+        now: i64,
+    ) -> Vec<LimitWindow> {
+        let name = window.unwrap_or(UNNAMED_WINDOW);
+        // A reset already past says nothing true: the window refuses until lifted.
+        let resets_at = resets_at.filter(|at| *at > now);
+        let mut state = self.state();
+        let report = state
+            .newest
+            .entry(runner.to_owned())
+            .or_insert_with(|| RunnerLimits {
+                runner: runner.to_owned(),
+                windows: Vec::new(),
+                reported_at: now,
+            });
+        report.reported_at = now;
+        let spent = LimitWindow {
+            name: name.to_owned(),
+            used: 1.0,
+            resets_at,
+            refused: true,
+        };
+        match report.windows.iter_mut().find(|w| w.name == name) {
+            Some(held) => {
+                held.used = 1.0;
+                held.refused = true;
+                held.resets_at = resets_at.or(held.resets_at);
+            }
+            None => report.windows.push(spent),
+        }
+        report.windows.clone()
+    }
+
+    /// The window of `runner` that refuses requests at `now`, if one does:
+    /// the one that resets last. A refusal with no reset time holds until a
+    /// newer report says otherwise.
+    pub(crate) fn refusing(&self, runner: &str, now: i64) -> Option<LimitWindow> {
+        let state = self.state();
+        let report = state.newest.get(runner)?;
+        report
+            .windows
+            .iter()
+            .filter(|w| w.refused && w.resets_at.is_none_or(|at| at > now))
+            .max_by_key(|w| w.resets_at.unwrap_or(i64::MAX))
+            .cloned()
+    }
+
+    /// The user says `runner` may be asked again: its refusals are lifted
+    /// until it reports otherwise.
+    pub(crate) fn lift(&self, runner: &str) {
+        if let Some(report) = self.state().newest.get_mut(runner) {
+            for window in &mut report.windows {
+                window.refused = false;
+            }
+        }
+    }
 }
+
+/// The name of a window that ran out when the runner did not say which.
+const UNNAMED_WINDOW: &str = "plan";
 
 /// At most once a minute per agent, unless a used share moved by more than
 /// a point, a window refuses or stops refusing, or a window came or went.
@@ -180,5 +248,37 @@ mod tests {
         board.report("mock", "s1", "a1", &windows, 0);
         board.report("mock", "s2", "a2", &windows, FORGET_AFTER_MS + 1);
         assert_eq!(board.state().logged.len(), 1);
+    }
+
+    #[test]
+    fn a_spent_window_refuses_until_it_resets_or_is_lifted() {
+        let board = LimitBoard::default();
+        assert_eq!(board.refusing("claude", 0), None);
+        board.report("claude", "s1", "a1", &[window("five_hour", 0.9, false)], 10);
+        assert_eq!(board.refusing("claude", 20), None);
+        // The window the runner named; its reset time when it said one.
+        let windows = board.refuse("claude", Some("five_hour"), Some(5_000), 20);
+        let spent = LimitWindow {
+            name: "five_hour".into(),
+            used: 1.0,
+            resets_at: Some(5_000),
+            refused: true,
+        };
+        assert_eq!(windows, std::slice::from_ref(&spent));
+        assert_eq!(board.refusing("claude", 4_999), Some(spent));
+        assert_eq!(board.refusing("claude", 5_000), None);
+        assert_eq!(board.refusing("codex", 20), None);
+        // A window nobody named, with no reset time, refuses until lifted.
+        let windows = board.refuse("codex", None, None, 30);
+        assert_eq!(windows[0].name, "plan");
+        assert!(board.refusing("codex", i64::MAX - 1).is_some());
+        board.lift("codex");
+        assert_eq!(board.refusing("codex", 40), None);
+        // A reset time already past refuses until lifted: no ping-pong between two runners.
+        board.refuse("codex", Some("five_hour"), Some(1), 60);
+        assert!(board.refusing("codex", 70).is_some());
+        // A known window keeps its reset time when the runner gave none.
+        board.refuse("claude", Some("five_hour"), None, 50);
+        assert_eq!(board.refusing("claude", 60).unwrap().resets_at, Some(5_000));
     }
 }

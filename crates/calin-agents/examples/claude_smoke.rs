@@ -107,6 +107,7 @@ fn describe(output: &RunnerOutput) -> String {
             Ok(json) => format!("limits {json}"),
             Err(err) => format!("limits that do not serialize: {err}"),
         },
+        RunnerOutput::LimitReached(hit) => format!("limit_reached {hit:?}"),
         RunnerOutput::TurnEnded => "turn_ended".to_owned(),
         RunnerOutput::Exited(exit) => format!("exited {exit:?}"),
     };

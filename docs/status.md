@@ -257,8 +257,21 @@ Known gaps carried forward from M6:
       mock answers a workflow's verdict request, so a dry run plays both roles
       (`make e2e` runs the starter as written).
 
+- [x] Fallback at the plan limit (integrations spec, section 1): runners say when the plan's
+      allowance is spent (`LimitReached`); Settings holds an ordered list of runner and model
+      pairs behind a switch, off by default; the session goes on with the first usable pair
+      through the handoff, in plain sessions and workflow steps, or waits with the reset time
+      and resumes on a click (`POST /sessions/{id}/resume`). The mock runs out on `demo: limit`
+      (`make e2e` covers the wait, the resume, the settings and the handoff). Checked on the
+      real CLI: `claude -p --resume <id> --model sonnet` after a haiku turn keeps the
+      conversation and answers on the new model.
+
 Known gaps:
 
+- How Claude Code and Codex say a plan is spent was read from Claude Code 2.1.332's own code and
+  Codex 0.172.0's app-server schema; no recording holds one. A first real run out should be
+  recorded into `fixtures/`.
+- A turn held for a limit is lost on a server restart; Resume then asks the lead to go on.
 - In `cross-review` each move to the other runner starts a new agent, so the implementer that
   fixes after a review is not the one that implemented: it works from the handoff summary.
 - After a server restart a lead that was moved to another model starts again on the session's

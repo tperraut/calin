@@ -80,6 +80,7 @@ notes, reports and questions in the graph and timeline without using any plan:
 | `demo: orchestrate` | Dispatches two child sessions, tells you so, answers each child's report and then sums up. |
 | `demo: orchestrate demo: note` | The same, and the second child also sends its parent a note before reporting. |
 | `demo: ask` | Asks you a question with two suggested answers, then repeats your answer. |
+| `demo: limit` | Starts on the work, then runs out of its plan's 5-hour window: the session goes on with the fallback in Settings, or waits for you to resume it. Once per agent, so the resumed turn works. |
 
 A child session receives `demo: child` (or `demo: note`) in its brief: it changes a notes file and
 reports back.

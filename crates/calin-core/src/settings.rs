@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use calin_proto::Settings;
+use calin_proto::{Fallback, RunnerModel, Settings};
 
 use crate::error::{Error, Result};
 use crate::home::Home;
@@ -131,6 +131,42 @@ fn validate(wanted: Settings) -> Result<Settings> {
         github_refresh_minutes: wanted.github_refresh_minutes,
         github_project,
         project_auto_move: wanted.project_auto_move,
+        fallback: fallback(wanted.fallback)?,
+    })
+}
+
+/// At most this many pairs: more would never all be tried in a day.
+const MAX_FALLBACK_PAIRS: usize = 8;
+
+/// Each pair names a runner, once; a blank model is the runner's default.
+fn fallback(wanted: Fallback) -> Result<Fallback> {
+    if wanted.order.len() > MAX_FALLBACK_PAIRS {
+        return Err(Error::Invalid(format!(
+            "fallback.order holds at most {MAX_FALLBACK_PAIRS} pairs"
+        )));
+    }
+    let mut order: Vec<RunnerModel> = Vec::new();
+    for pair in wanted.order {
+        let Some(runner) = filled(Some(pair.runner)) else {
+            return Err(Error::Invalid(
+                "every fallback pair names a runner".to_owned(),
+            ));
+        };
+        let pair = RunnerModel {
+            runner,
+            model: filled(pair.model),
+        };
+        if order.contains(&pair) {
+            return Err(Error::Invalid(format!(
+                "the fallback pair {} is listed twice",
+                pair.runner
+            )));
+        }
+        order.push(pair);
+    }
+    Ok(Fallback {
+        enabled: wanted.enabled,
+        order,
     })
 }
 
@@ -209,6 +245,34 @@ mod tests {
         path.to_str().unwrap().to_owned()
     }
 
+    fn pair(runner: &str, model: Option<&str>) -> RunnerModel {
+        RunnerModel {
+            runner: runner.to_owned(),
+            model: model.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_fallback_pair_names_a_runner_once_and_there_are_few() {
+        let order = |pairs: Vec<RunnerModel>| Fallback {
+            enabled: true,
+            order: pairs,
+        };
+        let refused = |wanted: Fallback| match fallback(wanted) {
+            Err(Error::Invalid(reason)) => reason,
+            other => panic!("{other:?}"),
+        };
+        assert!(refused(order(vec![pair(" ", None)])).contains("names a runner"));
+        assert!(
+            refused(order(vec![pair("codex", None), pair(" codex", Some(""))]))
+                .contains("listed twice")
+        );
+        assert!(refused(order(vec![pair("codex", None); 9])).contains("at most 8"));
+        // The same runner with two models is two pairs.
+        let two = order(vec![pair("codex", Some("a")), pair("codex", Some("b"))]);
+        assert_eq!(fallback(two.clone()).unwrap(), two);
+    }
+
     #[tokio::test]
     async fn defaults_fill_in_the_clone_root_and_nothing_is_written_until_asked() {
         let dir = TempDir::new().unwrap();
@@ -252,6 +316,10 @@ mod tests {
                 github_refresh_minutes: Some(10),
                 github_project: Some(" https://github.com/orgs/acme/projects/3 ".to_owned()),
                 project_auto_move: Some(true),
+                fallback: Fallback {
+                    enabled: true,
+                    order: vec![pair(" codex ", Some(" gpt-6 ")), pair("claude", Some(" "))],
+                },
             })
             .await
             .unwrap();
@@ -265,6 +333,10 @@ mod tests {
             github_refresh_minutes: Some(10),
             github_project: Some("https://github.com/orgs/acme/projects/3".to_owned()),
             project_auto_move: Some(true),
+            fallback: Fallback {
+                enabled: true,
+                order: vec![pair("codex", Some("gpt-6")), pair("claude", None)],
+            },
         };
         assert_eq!(stored, expected);
         assert_eq!(store.get().await, expected);

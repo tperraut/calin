@@ -231,6 +231,8 @@ export interface Api {
   getSession(id: string): Promise<SessionDetail>;
   sendMessage(id: string, body: SendMessageRequest): Promise<void>;
   interruptSession(id: string): Promise<void>;
+  /** Runs the turn held while the lead's plan was out; 409 unless the session waits on that. */
+  resumeSession(id: string): Promise<void>;
   stopSession(id: string): Promise<void>;
   resolvePermission(id: string, requestId: string, body: ResolvePermissionRequest): Promise<void>;
   /** Answers a question an agent asked; 404 for an unknown one, 409 once it is answered. */
@@ -551,6 +553,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     getSession: (id) => json<SessionDetail>("GET", sessionPath(id)),
     sendMessage: (id, body) => empty("POST", `${sessionPath(id)}/messages`, body),
     interruptSession: (id) => empty("POST", `${sessionPath(id)}/interrupt`),
+    resumeSession: (id) => empty("POST", `${sessionPath(id)}/resume`),
     stopSession: (id) => empty("POST", `${sessionPath(id)}/stop`),
     resolvePermission: (id, requestId, body) =>
       empty("POST", `${sessionPath(id)}/permissions/${encodeURIComponent(requestId)}`, body),

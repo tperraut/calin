@@ -108,6 +108,8 @@ is a failure port too. All outputs are strings. `timeout_seconds` is 1 to 86,400
       no summary and no line in the transcript.
     - The transcript says each move in a line of its own: "Handed over to `<runner>` ·
       `<model>`: workflow step `<node>`."
+    - When the lead's plan allowance runs out during a step, the fallback of the integrations
+      spec, section 1, moves it the same way and the step's turn runs again there.
     - A runner the server does not have fails the node, with the reason. In dry run every runner
       is the mock runner, but a move between runner names is still made and said, so a dry run
       shows the same handoffs.

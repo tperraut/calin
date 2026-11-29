@@ -1,8 +1,9 @@
 //! The mock's demo directives: words in a prompt (`demo: orchestrate`,
 //! `demo: child`, `demo: note`, `demo: ask`) that make it use Calin's tool
 //! endpoint the way a real agent would, so a dry run can show child
-//! sessions, notes, reports and questions. Without a directive the mock
-//! plays its fixed turn.
+//! sessions, notes, reports and questions; and `demo: limit`, which runs
+//! out of the plan's allowance. Without a directive the mock plays its
+//! fixed turn.
 
 use std::ops::Range;
 
@@ -21,6 +22,10 @@ const BRIEF: &str = "[Calin] Brief from the session that dispatched you";
 const REPORT: &str = "[Calin] Report from child session \"";
 const CHILD_NOTE: &str = "[Calin] Note from child session \"";
 const ANSWER: &str = "[Calin] The user answered: ";
+/// How `calin-core` opens a handoff to a new lead: one that took over from
+/// an agent that ran out does not run out again, so a dry run shows one
+/// fallback.
+const HANDOFF: &str = "You take over this session from another agent";
 
 /// The prefix the real CLI gives the tools of the server named `calin`.
 const TOOL_PREFIX: &str = "mcp__calin__";
@@ -35,6 +40,7 @@ pub(super) enum Directive {
     Note,
     Ask,
     Impact,
+    Limit,
 }
 
 impl Directive {
@@ -45,6 +51,7 @@ impl Directive {
             "note" => Some(Self::Note),
             "ask" => Some(Self::Ask),
             "impact" => Some(Self::Impact),
+            "limit" => Some(Self::Limit),
             _ => None,
         }
     }
@@ -71,6 +78,8 @@ pub(super) enum Script {
     Impact {
         subject: String,
     },
+    /// Run out of the plan's allowance mid-turn.
+    Limit,
     /// A child's report arrived.
     Report {
         title: String,
@@ -179,7 +188,10 @@ fn subject(text: &str) -> String {
 /// answer only ever reaches an agent that used the tools, and a brief's
 /// header names the parent's title, which may hold directives of its own.
 pub(super) fn script(text: &str) -> Option<Script> {
-    delivered(text).or_else(|| requested(request_in(text)))
+    let handoff = text.starts_with(HANDOFF);
+    delivered(text)
+        .or_else(|| requested(request_in(text)))
+        .filter(|script| !(handoff && *script == Script::Limit))
 }
 
 /// A report, a note or an answer that Calin delivered.
@@ -223,6 +235,7 @@ fn requested(request: &str) -> Option<Script> {
         },
         Directive::Ask => Script::Ask { subject },
         Directive::Impact => Script::Impact { subject },
+        Directive::Limit => Script::Limit,
     })
 }
 
@@ -264,6 +277,7 @@ impl MockAgent {
             Script::Child { subject, note } => self.child(&subject, note).await,
             Script::Ask { subject } => self.ask_user(&subject).await,
             Script::Impact { subject } => self.impact_report(&subject).await,
+            Script::Limit => self.run_out().await,
             Script::Report { title } => self.reported(title).await,
             Script::ChildNote { title } => {
                 let text = format!("Noted the update from \"{title}\".");

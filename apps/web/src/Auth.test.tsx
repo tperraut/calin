@@ -24,6 +24,7 @@ const settings: Settings = {
   max_parallel: null,
   default_runner: null,
   default_models: {},
+  fallback: { enabled: false, order: [] },
 };
 const localMe: Me = { mode: "local", identity: null, device_token: false };
 const publicMe: Me = { mode: "public", identity: "ada@example.org", device_token: false };

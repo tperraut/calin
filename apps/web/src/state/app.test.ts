@@ -408,6 +408,7 @@ describe("app state", () => {
       max_parallel: null,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     };
     const getSettings = vi
       .fn<Api["getSettings"]>()
@@ -437,6 +438,7 @@ describe("app state", () => {
       max_parallel: null,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     };
     const stored: Settings = {
       home_repo: "/code/home",
@@ -445,6 +447,7 @@ describe("app state", () => {
       max_parallel: null,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     };
     const putSettings = vi.fn<Api["putSettings"]>().mockResolvedValue(stored);
     const listRepos = vi
@@ -471,6 +474,7 @@ describe("app state", () => {
       max_parallel: null,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     };
     const refusal = badRequest("home_repo: /nope is not the root of a git work tree");
     const listRepos = vi.fn<Api["listRepos"]>().mockResolvedValue([]);
@@ -600,6 +604,7 @@ describe("app state: workflows", () => {
       max_parallel: 2,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     });
     await settle();
     flush();
@@ -654,6 +659,7 @@ describe("app state: reads on their way", () => {
       max_parallel: 1,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     };
     const getSettings = vi
       .fn<Api["getSettings"]>()
@@ -680,6 +686,7 @@ describe("app state: reads on their way", () => {
       max_parallel: 1,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     };
     const getSettings = vi
       .fn<Api["getSettings"]>()

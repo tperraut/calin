@@ -280,6 +280,14 @@ pub(crate) async fn interrupt_session(
     Ok(StatusCode::ACCEPTED)
 }
 
+pub(crate) async fn resume_session(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+) -> ApiResult<StatusCode> {
+    state.manager.resume(&session_id).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
 pub(crate) async fn resolve_permission(
     State(state): State<AppState>,
     Path((session_id, request_id)): Path<(String, String)>,

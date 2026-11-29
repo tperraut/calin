@@ -95,6 +95,9 @@ pub(crate) fn to_json(output: &RunnerOutput) -> Value {
             json!({ "native_session": { "id": id, "model": model } })
         }
         RunnerOutput::Limits(windows) => json!({ "limits": windows }),
+        RunnerOutput::LimitReached(hit) => {
+            json!({ "limit_reached": { "window": hit.window, "resets_at": hit.resets_at } })
+        }
         RunnerOutput::TurnEnded => json!("turn_ended"),
         RunnerOutput::Exited(exit) => json!({ "exited": format!("{exit:?}") }),
     }

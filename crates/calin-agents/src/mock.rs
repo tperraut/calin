@@ -18,8 +18,8 @@ use tokio::sync::mpsc::error::TryRecvError;
 
 use crate::prose::Prose;
 use crate::runner::{
-    AgentHandle, AgentIo, Discovery, DiscoveryFuture, Exit, PermissionAsk, Runner, RunnerError,
-    RunnerInput, RunnerOutput, StartParams, SubagentStart, ToolAccess,
+    AgentHandle, AgentIo, Discovery, DiscoveryFuture, Exit, LimitReached, PermissionAsk, Runner,
+    RunnerError, RunnerInput, RunnerOutput, StartParams, SubagentStart, ToolAccess,
 };
 
 pub const MOCK_RUNNER_ID: &str = "mock";
@@ -124,6 +124,7 @@ impl MockRunner {
             edited: Some(params.cwd.join(EDITED_FILE)).filter(|path| path.is_absolute()),
             items: 0,
             turns: 0,
+            ran_out: false,
             open: None,
             inside: None,
             calling: None,
@@ -160,6 +161,8 @@ struct MockAgent {
     edited: Option<PathBuf>,
     items: u64,
     turns: u64,
+    /// `demo: limit` ran out once: the plan has reset by the next time.
+    ran_out: bool,
     /// The item being streamed, as far as it got. Completed when the turn is cut short.
     open: Option<Item>,
     /// The key of the subagent that is at work: what is emitted is its own.
@@ -255,7 +258,8 @@ impl MockAgent {
 
     async fn turn(&mut self, user_text: &str) -> Result<(), Cut> {
         self.turns += 1;
-        if let Some(script) = demo::script(user_text) {
+        let script = demo::script(user_text);
+        if let Some(script) = script.filter(|s| *s != demo::Script::Limit || !self.ran_out) {
             return self.demo(script).await;
         }
         let quote = quote(user_text);
@@ -336,6 +340,30 @@ impl MockAgent {
         )
         .await?;
         self.plan(3).await
+    }
+
+    /// `demo: limit`: starts on the work, then the plan's five-hour window
+    /// runs out, the way the Claude CLI says it (integrations spec, section 1).
+    async fn run_out(&mut self) -> Result<(), Cut> {
+        self.streamed(
+            Prose::Text,
+            &["Starting on it: ", "reading the code first."],
+        )
+        .await?;
+        let mut window = mock_window(self.turns, now_ms());
+        window.used = 1.0;
+        window.refused = true;
+        let hit = LimitReached {
+            window: Some(window.name.clone()),
+            resets_at: window.resets_at,
+        };
+        self.ran_out = true;
+        self.send(RunnerOutput::Limits(vec![window])).await?;
+        self.emit(EventBody::Error {
+            message: "You've hit your session limit.".to_owned(),
+        })
+        .await?;
+        self.send(RunnerOutput::LimitReached(hit)).await
     }
 
     async fn report_usage(&mut self) -> Result<(), Cut> {

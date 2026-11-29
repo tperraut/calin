@@ -18,7 +18,7 @@ use calin_proto::{
 use serde_json::{Value, json};
 
 use crate::process::{Protocol, Reply};
-use crate::runner::{DirGrant, PermissionAsk, RunnerOutput, StartParams, ToolAccess};
+use crate::runner::{DirGrant, LimitReached, PermissionAsk, RunnerOutput, StartParams, ToolAccess};
 
 /// The name the orchestrator's tool server gets in the thread's config.
 pub(crate) const TOOL_SERVER: &str = "calin";
@@ -129,6 +129,10 @@ pub(crate) struct Codex {
     pending: HashMap<String, Pending>,
     /// The last error the server reported for this turn without retrying.
     turn_error: Option<String>,
+    /// That error said the plan's allowance is spent.
+    turn_spent: bool,
+    /// The newest rate-limit snapshot's windows.
+    windows: Vec<LimitWindow>,
     /// Directories opened with an allow, writable from the next turn on.
     granted: Vec<PathBuf>,
 }
@@ -148,6 +152,8 @@ impl Codex {
             patches: HashMap::new(),
             pending: HashMap::new(),
             turn_error: None,
+            turn_spent: false,
+            windows: Vec::new(),
             granted: Vec::new(),
         }
     }
@@ -309,6 +315,7 @@ impl Codex {
             return self.delta(params, make, out);
         }
         if let Some(reported) = report(method, params) {
+            self.remember_windows(&reported);
             return out.extend(reported);
         }
         match method {
@@ -325,9 +332,11 @@ impl Codex {
             "turn/started" => {
                 self.turn_named(&params["turn"]);
                 self.turn_error = None;
+                self.turn_spent = false;
             }
             "error" if !params["willRetry"].as_bool().unwrap_or(false) => {
                 self.turn_error = error_text(&params["error"]);
+                self.turn_spent = spent(&params["error"]);
             }
             "turn/completed" => self.turn_completed(&params["turn"], out),
             _ => {}
@@ -440,9 +449,33 @@ impl Codex {
                 .or_else(|| self.turn_error.take())
                 .unwrap_or_else(|| "the turn failed".to_owned());
             out.push(event(EventBody::Error { message }));
+            if spent(&turn["error"]) || self.turn_spent {
+                out.push(RunnerOutput::LimitReached(self.full_window()));
+            }
         }
         self.turn_error = None;
+        self.turn_spent = false;
         out.push(RunnerOutput::TurnEnded);
+    }
+
+    /// Keeps the newest snapshot's windows, to say which one ran out.
+    fn remember_windows(&mut self, reported: &[RunnerOutput]) {
+        if let Some(RunnerOutput::Limits(windows)) = reported.first() {
+            self.windows.clone_from(windows);
+        }
+    }
+
+    /// The window that ran out: the newest snapshot's fullest one.
+    fn full_window(&self) -> LimitReached {
+        let full = self
+            .windows
+            .iter()
+            .filter(|window| window.used >= 1.0 || window.refused)
+            .max_by_key(|window| window.resets_at.unwrap_or(i64::MAX));
+        LimitReached {
+            window: full.map(|window| window.name.clone()),
+            resets_at: full.and_then(|window| window.resets_at),
+        }
     }
 
     /// Completes every open item: a tool call cut short failed, text keeps
@@ -944,6 +977,13 @@ fn mcp_result_text(result: &Value) -> String {
     } else {
         text
     }
+}
+
+/// A turn error that says the plan's allowance is spent. `rateLimitExceeded`
+/// is a throttle, not this. ⚠️ From the app-server schema (0.172.0) only:
+/// no recording holds one.
+fn spent(error: &Value) -> bool {
+    error["codexErrorInfo"].as_str() == Some("usageLimitExceeded")
 }
 
 fn error_text(error: &Value) -> Option<String> {

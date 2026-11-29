@@ -693,3 +693,65 @@ fn the_tool_endpoint_never_shows_in_debug_output_or_what_codex_says() {
         format!("stderr: {REDACTED}")
     );
 }
+
+#[test]
+fn a_turn_that_fails_on_the_usage_limit_says_which_window_ran_out() {
+    let mut codex = started(PermissionMode::Ask);
+    let send = |codex: &mut Codex, message: Value| codex.line(&message.to_string()).outputs;
+    send(
+        &mut codex,
+        json!({ "method": "account/rateLimits/updated", "params": { "rateLimits": {
+            "primary": { "usedPercent": 100, "windowDurationMins": 300, "resetsAt": 1_800_000_000 },
+            "secondary": { "usedPercent": 40, "windowDurationMins": 10080, "resetsAt": 1_800_500_000 },
+            "rateLimitReachedType": "rate_limit_reached",
+        }}}),
+    );
+    send(
+        &mut codex,
+        json!({ "method": "turn/started", "params": { "threadId": "t1", "turn": { "id": "u1" } } }),
+    );
+    let error = json!({ "message": "You've hit your usage limit.", "codexErrorInfo": "usageLimitExceeded" });
+    let retried = json!({ "threadId": "t1", "turnId": "u1", "willRetry": true, "error": { "message": "x", "codexErrorInfo": "usageLimitExceeded" } });
+    assert!(send(&mut codex, json!({ "method": "error", "params": retried })).is_empty());
+    send(
+        &mut codex,
+        json!({ "method": "error", "params": { "threadId": "t1", "turnId": "u1", "willRetry": false, "error": error } }),
+    );
+    let outputs = send(
+        &mut codex,
+        json!({ "method": "turn/completed", "params": { "threadId": "t1", "turn": { "id": "u1", "status": "failed", "error": null } } }),
+    );
+    assert_eq!(
+        outputs,
+        [
+            event(EventBody::Error {
+                message: "You've hit your usage limit.".into()
+            }),
+            RunnerOutput::LimitReached(LimitReached {
+                window: Some("five_hour".into()),
+                resets_at: Some(1_800_000_000_000),
+            }),
+            RunnerOutput::TurnEnded
+        ]
+    );
+    // A throttle fails the turn and nothing more.
+    let throttled = json!({ "method": "turn/completed", "params": { "threadId": "t1", "turn": {
+        "id": "u2", "status": "failed",
+        "error": { "message": "slow down", "codexErrorInfo": "rateLimitExceeded" },
+    }}});
+    let outputs = send(&mut codex, throttled);
+    assert!(
+        !outputs
+            .iter()
+            .any(|o| matches!(o, RunnerOutput::LimitReached(_)))
+    );
+    // Said in the turn's own error, with no snapshot that is full.
+    let mut fresh = started(PermissionMode::Ask);
+    let outputs = send(
+        &mut fresh,
+        json!({ "method": "turn/completed", "params": { "threadId": "t1", "turn": {
+            "id": "u1", "status": "failed", "error": error,
+        }}}),
+    );
+    assert!(outputs.contains(&RunnerOutput::LimitReached(LimitReached::default())));
+}

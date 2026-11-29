@@ -724,3 +724,44 @@ async fn an_unknown_directive_plays_the_fixed_turn() {
     assert_eq!(check_turn(&collect_turn(&mut handle).await).len(), 8);
     assert!(endpoint.calls().is_empty());
 }
+
+#[tokio::test]
+async fn limit_runs_out_of_the_five_hour_window_but_not_after_a_handoff() {
+    assert_eq!(script("Fix it\n\ndemo: limit"), Some(Script::Limit));
+    let handoff = "You take over this session from another agent (mock). …\n\nFix it demo: limit";
+    assert_eq!(script(handoff), None);
+
+    let mut started = start_with(None, PermissionMode::Autonomous, "Fix it demo: limit");
+    let mut outputs = Vec::new();
+    loop {
+        match started.handle.next_output().await.unwrap() {
+            RunnerOutput::TurnEnded => break,
+            output => outputs.push(output),
+        }
+    }
+    let refused = outputs.iter().find_map(|output| match output {
+        RunnerOutput::Limits(windows) => windows.first().cloned(),
+        _ => None,
+    });
+    let refused = refused.expect("a refused window");
+    assert!(refused.refused && refused.used == 1.0);
+    let hit = outputs.last().unwrap();
+    assert_eq!(
+        *hit,
+        RunnerOutput::LimitReached(LimitReached {
+            window: Some("five_hour".into()),
+            resets_at: refused.resets_at,
+        })
+    );
+    // The next turn works as usual, even on the same words: the plan reset.
+    started.handle.send_message("Fix it demo: limit").unwrap();
+    let mut ran_out = false;
+    loop {
+        match started.handle.next_output().await.unwrap() {
+            RunnerOutput::TurnEnded => break,
+            RunnerOutput::LimitReached(_) => ran_out = true,
+            _ => {}
+        }
+    }
+    assert!(!ran_out);
+}

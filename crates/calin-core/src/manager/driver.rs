@@ -2,6 +2,7 @@
 //! manager's commands, the agent's output and the results of preparing the
 //! repos, one at a time, and appends what follows from each.
 
+mod allowance;
 mod handover;
 mod run;
 mod worktrees;
@@ -14,8 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use calin_agents::{
-    AgentHandle, DirGrant, Exit, PermissionAsk, Runner, RunnerOutput, StartParams, SubagentStart,
-    ToolAccess,
+    AgentHandle, DirGrant, Exit, LimitReached, PermissionAsk, Runner, RunnerOutput, StartParams,
+    SubagentStart, ToolAccess,
 };
 use calin_proto::{
     Agent, AgentKind, AgentMessage, AgentStatus, AttachRepoRequest, Attachment, DecisionSource,
@@ -27,6 +28,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::Sleep;
 use ulid::Ulid;
 
+use self::allowance::Paused;
 use self::run::{Abort, Run, Worked, next_worked};
 use super::delivery::{self, ShipPlan, Shipped};
 use super::queue::Slot;
@@ -325,6 +327,12 @@ pub(super) struct Driver {
     /// A workflow run just ended well: the inputs that waited for the lead
     /// start a turn once the step that ended it is over.
     flush_pending: bool,
+    /// What the lead's current turn was started with, before any handoff.
+    turn_text: Option<String>,
+    /// The runner said the current turn ran out of the plan's allowance.
+    limit_hit: Option<LimitReached>,
+    /// The turn that waits for the user's word to run.
+    paused: Option<Paused>,
 }
 
 async fn next_granted(parked: &mut Option<Parked>) -> bool {
@@ -426,6 +434,9 @@ impl Driver {
             workflow_children: HashSet::new(),
             reserved_lead: None,
             flush_pending: false,
+            turn_text: None,
+            limit_hit: None,
+            paused: None,
         }
     }
 
@@ -743,6 +754,10 @@ impl Driver {
                 let result = self.interrupt().await;
                 self.answer(reply, result)
             }
+            Command::Resume { reply } => {
+                let result = self.resume().await;
+                self.answer(reply, result)
+            }
             Command::Stop { cascade, reply } => {
                 let result = self.stop(cascade).await;
                 self.answer(reply, result)
@@ -823,6 +838,10 @@ impl Driver {
             Some(RunnerOutput::PermissionRequest(ask)) => self.permission_requested(ask).await,
             Some(RunnerOutput::NativeSession { id, model }) => self.native_session(id, model).await,
             Some(RunnerOutput::Limits(windows)) => self.limits(windows).await,
+            Some(RunnerOutput::LimitReached(hit)) => {
+                self.limit_hit = Some(hit);
+                Ok(())
+            }
             Some(RunnerOutput::TurnEnded) => self.turn_ended().await,
             Some(RunnerOutput::Exited(Exit::Ok)) => self.agent_exited().await,
             Some(RunnerOutput::Exited(Exit::Error(message))) => self.fail(message).await,
@@ -1356,9 +1375,11 @@ impl Driver {
         }
         self.cause = Some(cause);
         self.interrupted = false;
+        self.paused = None;
         self.resume_status().await?;
         // What the agent is handed, which may say more than the user wrote.
         let text = briefing::with_notes(std::mem::take(&mut self.notes), text);
+        self.turn_text = Some(text.clone());
         // What the repos hold now is not this turn's doing: neither what was
         // there when the agent starts, nor what the user changed in a
         // terminal or another editor since its last turn.
@@ -1530,6 +1551,11 @@ impl Driver {
         self.held.clear();
         self.turn_items.clear();
         let interrupted = std::mem::take(&mut self.interrupted);
+        // Asked to stop, it stops: running out on the way changes nothing.
+        if let Some(hit) = self.limit_hit.take().filter(|_| !interrupted) {
+            // Boxed: moving the lead waits for it to stop, which reads its output.
+            return Box::pin(self.ran_out(hit)).await;
+        }
         self.capture_lead(interrupted);
         // An interrupted turn holds what waits until the next message.
         if interrupted || self.pending.is_empty() {
@@ -1584,6 +1610,7 @@ impl Driver {
         self.set_agent_status(AgentStatus::Running).await?;
         self.resume_status().await?;
         let text = briefing::with_notes(std::mem::take(&mut self.notes), next.text);
+        self.turn_text = Some(text.clone());
         let sent = self
             .handle
             .as_ref()

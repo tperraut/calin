@@ -9,6 +9,7 @@ const sent: Settings = {
   max_parallel: null,
   default_runner: null,
   default_models: {},
+  fallback: { enabled: false, order: [] },
 };
 
 describe("blameSettingsField", () => {
@@ -80,6 +81,7 @@ describe("blameSettingsField", () => {
       max_parallel: null,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     };
     expect(blameSettingsField("/code: permission denied", same)).toBeUndefined();
     // The rule still tells.
@@ -104,6 +106,7 @@ describe("settingsFromForm", () => {
       max_parallel: null,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     });
     expect(settingsFromForm({ homeRepo: "", scanRoots: [], cloneRoot: " /data " })).toEqual({
       home_repo: null,
@@ -112,6 +115,7 @@ describe("settingsFromForm", () => {
       max_parallel: null,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     });
   });
 
@@ -131,6 +135,7 @@ describe("settingsFromForm", () => {
       max_parallel: 0,
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     };
     expect(blameSettingsField("max_parallel must be between 1 and 64", sent)).toEqual({
       field: "max_parallel",
@@ -152,6 +157,7 @@ describe("runner defaults", () => {
     expect(settingsFromForm({ homeRepo: "", scanRoots: [], cloneRoot: "" })).toMatchObject({
       default_runner: null,
       default_models: {},
+      fallback: { enabled: false, order: [] },
     });
   });
 });

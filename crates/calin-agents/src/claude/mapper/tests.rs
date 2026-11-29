@@ -183,6 +183,7 @@ fn check_invariants(name: &str, outputs: &[RunnerOutput]) -> usize {
             }
             (RunnerOutput::Exited(_), _) => panic!("{name}: a mapper never reports an exit"),
             (RunnerOutput::NativeSession { .. }, _) => {}
+            (RunnerOutput::LimitReached(_), _) => panic!("{name}: no recording ran out"),
             (RunnerOutput::Limits(windows), _) => {
                 assert!(!windows.is_empty(), "{name}: limits without a window");
                 for window in windows {
@@ -2349,4 +2350,92 @@ fn a_rate_limit_event_without_unified_windows_describes_its_own() {
             vec![window("five_hour", 0.0, None)],
         ]
     );
+}
+
+fn limit_reached(outputs: &[RunnerOutput]) -> Vec<LimitReached> {
+    outputs
+        .iter()
+        .filter_map(|output| match output {
+            RunnerOutput::LimitReached(hit) => Some(hit.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn failed_result(text: &str) -> Value {
+    json!({ "type": "result", "subtype": "success", "is_error": true, "result": text })
+}
+
+#[test]
+fn a_failed_turn_after_a_refused_window_ran_out_of_the_allowance() {
+    let mut mapper = mapper();
+    let outputs = feed(
+        &mut mapper,
+        &[
+            json!({ "type": "rate_limit_event", "rate_limit_info": {
+                "status": "rejected", "rateLimitType": "five_hour",
+                "unifiedWindows": {
+                    "five_hour": { "status": "allowed", "utilization": 1.0, "resetsAt": 1_764_000_000 },
+                    "seven_day": { "status": "allowed", "utilization": 0.3 },
+                },
+            }}),
+            failed_result("You've hit your session limit · resets 3pm (Europe/Paris)"),
+        ],
+    );
+    // The top level's refusal speaks for the window it names.
+    assert!(limits(&outputs)[0][0].refused);
+    assert!(!limits(&outputs)[0][1].refused);
+    assert_eq!(
+        limit_reached(&outputs),
+        [LimitReached {
+            window: Some("five_hour".into()),
+            resets_at: Some(1_764_000_000_000),
+        }]
+    );
+    // Said before the turn ends, after the error that shows it.
+    let at = |wanted: fn(&RunnerOutput) -> bool| outputs.iter().position(wanted).unwrap();
+    assert!(
+        at(|o| matches!(o, RunnerOutput::LimitReached(_))) < at(|o| *o == RunnerOutput::TurnEnded)
+    );
+    assert_eq!(
+        errors(&outputs),
+        ["You've hit your session limit · resets 3pm (Europe/Paris)"]
+    );
+}
+
+#[test]
+fn the_clis_words_alone_say_the_allowance_ran_out() {
+    let reached = |text: &str| limit_reached(&feed(&mut mapper(), &[failed_result(text)]));
+    let hit = |window: Option<&str>, resets_at: Option<i64>| LimitReached {
+        window: window.map(str::to_owned),
+        resets_at,
+    };
+    assert_eq!(
+        reached("Claude AI usage limit reached|1764000000"),
+        [hit(None, Some(1_764_000_000_000))]
+    );
+    assert_eq!(
+        reached("You've hit your weekly limit · resets Dec 2"),
+        [hit(Some("seven_day"), None)]
+    );
+    assert_eq!(
+        reached("You've hit your limit · resets 5pm"),
+        [hit(None, None)]
+    );
+    // A throttle, or any other failure, is not exhaustion.
+    assert!(reached("API Error: rate limited, retrying").is_empty());
+    assert!(reached("You've hit your head on the limit of the context").is_empty());
+    assert!(reached("Prompt is too long").is_empty());
+    // A refused window from an earlier turn does not carry over.
+    let mut mapper = mapper();
+    feed(
+        &mut mapper,
+        &[
+            json!({ "type": "rate_limit_event", "rate_limit_info": {
+                "unifiedWindows": { "five_hour": { "status": "rejected", "utilization": 1.0 } },
+            }}),
+            json!({ "type": "result", "subtype": "success", "is_error": false }),
+        ],
+    );
+    assert!(limit_reached(&feed(&mut mapper, &[failed_result("Overloaded")])).is_empty());
 }

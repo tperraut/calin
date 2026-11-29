@@ -2622,3 +2622,164 @@ async fn a_step_on_another_model_restarts_the_lead_and_one_on_another_runner_han
     assert_eq!(detail.agents[0].status, AgentStatus::Done);
     assert_eq!(finish_reason(&events).0, WorkflowStatus::Success);
 }
+
+// --- The plan's allowance runs out (integrations spec, section 1) ---
+
+fn ran_out() -> RunnerOutput {
+    RunnerOutput::LimitReached(calin_agents::LimitReached {
+        window: Some("five_hour".into()),
+        resets_at: Some(4_102_444_800_000),
+    })
+}
+
+/// The orchestrator's own lines in the transcript.
+fn said_by_calin(events: &[Event]) -> Vec<String> {
+    events
+        .iter()
+        .filter_map(|event| match &event.body {
+            EventBody::ItemCompleted { item } if event.agent_id.is_none() => match &item.content {
+                ItemContent::Text { text } if text.starts_with('`') => Some(text.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+async fn fallback(flow: &Flow, order: &[(&str, Option<&str>)]) {
+    let mut settings = flow.manager.settings().await;
+    settings.fallback = calin_proto::Fallback {
+        enabled: true,
+        order: order
+            .iter()
+            .map(|(runner, model)| calin_proto::RunnerModel {
+                runner: (*runner).to_owned(),
+                model: model.map(str::to_owned),
+            })
+            .collect(),
+    };
+    flow.manager.update_settings(settings).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_lead_that_runs_out_hands_its_turn_to_the_first_usable_pair() {
+    let flow = flow(&[]).await;
+    fallback(
+        &flow,
+        &[
+            ("puppet", Some("other")),
+            ("nosuch", None),
+            ("mock", Some("mock-2")),
+        ],
+    )
+    .await;
+    let mut starts = flow.starts;
+    let id = flow
+        .manager
+        .create_session(request("Make a flag", Some("puppet")))
+        .await
+        .unwrap()
+        .session
+        .id;
+    let mut lead = Lead::default();
+    assert_eq!(lead.prompt(&mut starts).await, "Make a flag");
+    lead.say("Starting.").await;
+    emit(&lead.played().io, ran_out()).await;
+    emit(&lead.played().io, RunnerOutput::TurnEnded).await;
+    stopped(&mut lead).await;
+
+    let events = events_until(&flow.manager, &id, 0, is_status(SessionStatus::Review)).await;
+    assert_eq!(
+        said_by_calin(&events),
+        ["`puppet` reached its 5-hour limit; continued on `mock` · `mock-2`."]
+    );
+    let detail = flow.manager.get(&id).await.unwrap();
+    assert_eq!(detail.session.runner, "mock");
+    assert_eq!(detail.session.model.as_deref(), Some("mock-2"));
+    assert_eq!(detail.agents[0].status, AgentStatus::Done);
+    // The spent window is on the board for the next session to skip.
+    let board = flow.manager.limits();
+    let puppet = board.iter().find(|r| r.runner == "puppet").unwrap();
+    assert!(puppet.windows[0].refused);
+    assert_eq!(puppet.windows[0].resets_at, Some(4_102_444_800_000));
+}
+
+#[tokio::test]
+async fn with_no_fallback_left_the_session_waits_and_resumes_the_same_turn() {
+    let flow = flow(&[]).await;
+    // Fallback on, but the only pair is the spent runner.
+    fallback(&flow, &[("puppet", None)]).await;
+    let mut starts = flow.starts;
+    let id = flow
+        .manager
+        .create_session(request("Make a flag", Some("puppet")))
+        .await
+        .unwrap()
+        .session
+        .id;
+    let mut lead = Lead::default();
+    lead.prompt(&mut starts).await;
+    // Not waiting: a resume is refused.
+    assert!(matches!(
+        flow.manager.resume(&id).await,
+        Err(Error::Conflict(_))
+    ));
+    emit(&lead.played().io, ran_out()).await;
+    emit(&lead.played().io, RunnerOutput::TurnEnded).await;
+    let waiting = events_until(&flow.manager, &id, 0, is_status(SessionStatus::Waiting)).await;
+    match &waiting.last().unwrap().body {
+        EventBody::SessionStatus { reason, .. } => assert_eq!(reason.as_deref(), Some("limit")),
+        _ => unreachable!(),
+    }
+    assert_eq!(
+        said_by_calin(&waiting),
+        [
+            "`puppet` reached its 5-hour limit. No fallback is free, so the session waits: resume \
+          it once the limit has reset."
+        ]
+    );
+    // The lead rests, alive; the user's word runs the same turn again.
+    flow.manager.resume(&id).await.unwrap();
+    assert_eq!(lead.prompt(&mut starts).await, "Make a flag");
+    assert!(flow.manager.limits()[0].windows.iter().all(|w| !w.refused));
+    lead.answer("Done.").await;
+    let after = waiting.last().unwrap().seq;
+    events_until(&flow.manager, &id, after, is_status(SessionStatus::Review)).await;
+}
+
+const LIMITED: &str = r#"
+version: 1
+name: Build
+nodes:
+  - { id: start, type: start }
+  - { id: build, type: agent, prompt: "Build it." }
+  - { id: ok, type: end }
+edges:
+  - { from: start, to: build }
+  - { from: build.done, to: ok }
+"#;
+
+#[tokio::test]
+async fn a_workflow_step_that_runs_out_goes_on_with_the_new_lead() {
+    let mut flow = flow(&[("limited", LIMITED)]).await;
+    fallback(&flow, &[("mock", None)]).await;
+    let id = flow.session("limited", "Make a flag", &[]).await;
+    let mut lead = Lead::default();
+    assert_eq!(lead.prompt(&mut flow.starts).await, "Build it.");
+    emit(&lead.played().io, ran_out()).await;
+    emit(&lead.played().io, RunnerOutput::TurnEnded).await;
+    stopped(&mut lead).await;
+    let events = flow.reviewed(&id).await;
+    assert_eq!(
+        said_by_calin(&events),
+        ["`puppet` reached its 5-hour limit; continued on `mock`."]
+    );
+    // The node took the new lead's answer, not the cut turn's.
+    let (port, outcome) = finished(&events, "build");
+    assert_eq!(port.as_deref(), Some("done"));
+    assert!(
+        outcome.as_deref().unwrap().starts_with("Done."),
+        "{outcome:?}"
+    );
+    assert_eq!(finish_reason(&events).0, WorkflowStatus::Success);
+}

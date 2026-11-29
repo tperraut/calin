@@ -49,6 +49,35 @@ When a window is refusing requests the app says so wherever sessions are started
 time. Cost is what the agent CLI reports; on a subscription plan it is an estimate of value used,
 not a bill, and the page says so.
 
+### When the allowance runs out (2026-11-29)
+
+A runner tells the orchestrator that the lead's turn ended because the plan's allowance is spent
+(`LimitReached`, sent before that turn's end, with the window and its reset time when known). How
+each CLI says it:
+
+| Runner | Signal | Checked against |
+| --- | --- | --- |
+| Claude Code | a failed `result` after a `rate_limit_event` whose status (or a window's) is `rejected`, or whose text says "hit your … limit" or "usage limit reached" (`…\|<epoch seconds>` gives the reset) | the CLI's own code (2.1.332); no recording |
+| Codex | a `failed` turn, or an `error` it will not retry, whose `codexErrorInfo` is `usageLimitExceeded`; the window is the last snapshot's full one | the app-server schema (0.172.0); no recording |
+| mock | `demo: limit` in the turn's text, once per agent and never in a handoff | `make e2e` |
+
+A throttle (`rateLimitExceeded`, "rate limited") is not exhaustion and never moves a session.
+
+Then the window is marked refused on the board of `GET /usage/limits` (and logged as `limits`),
+and:
+
+- **Fallback**, when `Settings::fallback` is on and lists pairs: the first pair, in the user's
+  order, whose runner is not the exhausted one, is installed, is not known to be signed out, and
+  has no refused window on the board, takes over. The lead moves there through the handoff of
+  the workflows spec, section 3 (a new lead in the same worktrees, handed a summary), and the
+  cut turn's text is its first task. The transcript says "`claude` reached its 5-hour limit;
+  continued on `codex` · `<model>`." It applies to plain sessions and to workflow `agent` steps,
+  whose node goes on with the new lead.
+- **Waiting**, when fallback is off, empty, or no pair is left: the session becomes `waiting`
+  with the reason `limit`, the transcript says why, and the app shows the reset time from the
+  board. `POST /sessions/{id}/resume` runs the cut turn again on the current lead (a 409 unless
+  the session waits on a limit or a budget). A message sent meanwhile starts a turn as usual.
+
 ## 2. Issues
 
 - `GET /api/v1/repos/{id}/issues?state=&q=` lists a repo's GitHub issues through `gh`: number,

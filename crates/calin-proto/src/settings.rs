@@ -48,6 +48,31 @@ pub struct Settings {
     #[serde(default)]
     #[ts(optional)]
     pub project_auto_move: Option<bool>,
+    /// Where a session goes on when its lead's plan allowance runs out
+    /// (integrations spec, section 1). Off by default.
+    #[serde(default)]
+    pub fallback: Fallback,
+}
+
+/// A runner and one of its models.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq, Eq)]
+#[ts(export)]
+pub struct RunnerModel {
+    pub runner: String,
+    /// The runner's own default when absent.
+    #[serde(default)]
+    pub model: Option<String>,
+}
+
+/// The runners and models a session may continue on, in the user's order.
+/// Off, or an empty order, means a session that runs out waits instead.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq, Eq)]
+#[ts(export)]
+pub struct Fallback {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub order: Vec<RunnerModel>,
 }
 
 /// A named group of repos from the home repo's `.calin/repos.yaml`.

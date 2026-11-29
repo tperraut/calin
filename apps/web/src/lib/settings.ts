@@ -1,3 +1,4 @@
+import type { Fallback } from "../gen/Fallback";
 import type { Settings } from "../gen/Settings";
 import { blankAsNull } from "./format";
 
@@ -93,6 +94,8 @@ export function settingsFromForm(form: {
   /** As typed; empty for none. */
   githubProject?: string;
   projectAutoMove?: boolean;
+  /** Off with no pair when absent. */
+  fallback?: Fallback;
 }): Settings {
   const models: Record<string, string> = {};
   for (const [runner, model] of Object.entries(form.defaultModels ?? {})) {
@@ -115,6 +118,7 @@ export function settingsFromForm(form: {
     // A PUT replaces everything: absent is "no project" and "off".
     ...withProject(blankAsNull(form.githubProject ?? "")),
     ...(form.projectAutoMove === true ? { project_auto_move: true } : {}),
+    fallback: form.fallback ?? { enabled: false, order: [] },
   };
 }
 
