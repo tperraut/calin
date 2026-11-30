@@ -39,17 +39,6 @@ export const checkLook = (checks: CheckState): Look | undefined =>
 export const reviewLook = (review: ReviewState): Look | undefined =>
   review === "none" ? undefined : lookup(reviewLooks, review);
 
-/**
- * A pull request in one word for a session row: failing checks or changes
- * asked for while it is open, else its state.
- */
-export function briefLook(pull: Pick<PullRequest, "state" | "checks" | "review">): Look {
-  const open = pull.state === "open" || pull.state === "draft";
-  if (open && pull.checks === "failing") return lookup(checkLooks, "failing");
-  if (open && pull.review === "changes_requested") return lookup(reviewLooks, "changes_requested");
-  return pullRequestStateLook(pull.state);
-}
-
 /** Merged or closed: nothing more is expected of the pull request. */
 export const isSettled = (pullRequest: PullRequest): boolean =>
   pullRequest.state === "merged" || pullRequest.state === "closed";

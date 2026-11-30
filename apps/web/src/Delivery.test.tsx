@@ -676,7 +676,7 @@ describe("the statuses after review", () => {
     );
   });
 
-  it("shows each session's pull requests in its row, failing checks first, merged ones as merged", async () => {
+  it("shows each session's pull requests as one chip, named and colored by the most urgent state", async () => {
     const { host, socket } = await openSession({ status: "shipping" });
     const brief = (number: number, state: PullRequestState, checks: CheckState) => ({
       number,
@@ -701,13 +701,20 @@ describe("the statuses after review", () => {
     }
     socket.emit("sessions", { op: "subscribed", topic: "sessions", head_seq: 0 });
     flush();
-    const row = (id: string) =>
-      findByText(host, "nav li", `Session ${id}`).querySelector('[data-part="pull-requests"]')
-        ?.textContent ?? null;
-    expect(row("s1")).toBe("#3 Checks failing");
-    expect(row("s2")).toBe("#4 Draft#9 Open");
-    expect(row("s3")).toBe("#5 Merged");
-    expect(row("s4")).toBeNull();
+    // One chip per row: the count, named with the most urgent state, in that state's tone.
+    const chip = (id: string) => {
+      const button = findByText(host, "nav li", `Session ${id}`).querySelector<HTMLElement>(
+        'button[aria-haspopup="dialog"]:has([data-part="pulls-chip"])',
+      );
+      const mark = button?.querySelector<HTMLElement>('[data-part="pulls-chip"]');
+      return button
+        ? [button.getAttribute("aria-label"), mark?.textContent, mark?.dataset.tone]
+        : null;
+    };
+    expect(chip("s1")).toEqual(["1 pull request, checks failing", "1", "danger"]);
+    expect(chip("s2")).toEqual(["2 pull requests, 1 open, 1 draft", "2", "neutral"]);
+    expect(chip("s3")).toEqual(["1 pull request, merged", "1", "success"]);
+    expect(chip("s4")).toBeNull();
     expect(findByText(host, "nav li", "Session s1").textContent).toContain("Shipping");
     expect(findByText(host, "nav li", "Session s3").textContent).toContain("Done");
   });

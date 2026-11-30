@@ -77,6 +77,7 @@ function SessionsPanel() {
           now={app.now()}
           openId={sessionIdFromPath(location.pathname)}
           sort={sessionSort()}
+          loadPullRequests={(id) => app.work.sessionPullRequests(id)}
         />
       </Match>
       <Match when={app.sessionsError()}>

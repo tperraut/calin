@@ -360,6 +360,16 @@ entry in the strip then shows its pull request in short; select it for the pull 
 and the link to it. Beside the action, one line sums the pull requests up, and **Refresh** asks the
 server to look at them now (it also looks on its own while the session is `shipping`).
 
+In the sessions list, a row whose session (or a session it dispatched) opened pull requests shows
+a chip with the pull request icon and their count, each counted once. Its color is the most urgent
+state: red with a dot when checks fail on one still open, amber with a dot when changes were
+requested, gray while any is open or a draft, green when all are merged. Rest the pointer on it,
+reach it with Tab, or click it (tap it on a phone) for the card: each pull request with its title,
+state, `owner/repo`, number and the lines it adds and removes, open ones first. An entry opens it
+on the Work page; the small arrow opens it on GitHub. Escape or a click elsewhere closes the card.
+The lines show once the server has listed the repo's pull requests (the Work page or its watcher);
+pull requests linked by branch or by hand are not on the chip.
+
 A repo that fails is reported and the others carry on. The session is then `shipping`: Calin
 watches each pull request's state, checks and review, and **Send back to the agent** hands a
 failure back to the agent. When every pull request is merged or closed, the session is `done` and

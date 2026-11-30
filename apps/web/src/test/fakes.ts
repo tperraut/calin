@@ -337,6 +337,7 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     listLinks: missing("listLinks"),
     linkWork: missing("linkWork"),
     unlinkWork: missing("unlinkWork"),
+    sessionPullRequests: missing("sessionPullRequests"),
     getChanges: missing("getChanges"),
     getDiff: missing("getDiff"),
     listTree: missing("listTree"),

@@ -146,6 +146,7 @@ export type WorkCalls = Pick<
   | "listLinks"
   | "linkWork"
   | "unlinkWork"
+  | "sessionPullRequests"
 >;
 
 /** Everything components read and do. They get it from `AppContext`, never from `src/api`. */

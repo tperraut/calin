@@ -70,6 +70,7 @@ import type { ProjectView } from "../gen/ProjectView";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 import type { WorkflowSource } from "../gen/WorkflowSource";
 import type { WorkIssues } from "../gen/WorkIssues";
+import type { WorkPullRequest } from "../gen/WorkPullRequest";
 import type { WorkPullRequests } from "../gen/WorkPullRequests";
 import type { WorkRuns } from "../gen/WorkRuns";
 import type { WorkKind } from "../gen/WorkKind";
@@ -325,6 +326,8 @@ export interface Api {
   linkWork(id: string, item: WorkRef): Promise<WorkLink>;
   /** Removes a link made by hand or by branch; 409 for the session's issue and the pull requests it opened. */
   unlinkWork(id: string, item: WorkRef): Promise<void>;
+  /** What the session and the sessions it dispatched opened, each once, for its row's card; 404 for an unknown session. */
+  sessionPullRequests(id: string): Promise<WorkPullRequest[]>;
   /** What the session changed, one entry per attached repo. */
   getChanges(id: string): Promise<RepoChanges[]>;
   /** Both sides of one changed file. `path` is relative to the repo root (api.rs, Semantics). */
@@ -743,6 +746,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
         "DELETE",
         `${sessionPath(id)}/links${queryString({ repo_id: item.repo_id, kind: item.kind, number: item.number })}`,
       ),
+    sessionPullRequests: (id) => json<WorkPullRequest[]>("GET", `${sessionPath(id)}/pull-requests`),
     getChanges: (id) => json<RepoChanges[]>("GET", `${sessionPath(id)}/changes`),
     getDiff: (id, repo, path) => json<FileDiff>("GET", inRepoPath(id, repo, "diff", path)),
     listTree: (id, repo, path) => json<TreeEntry[]>("GET", inRepoPath(id, repo, "tree", path)),

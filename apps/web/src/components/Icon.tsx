@@ -48,6 +48,33 @@ const paths = {
     "M17.5 16.5V10a3 3 0 0 0-3-3H11",
     "M13.5 4.5 11 7l2.5 2.5",
   ],
+  /** A draft pull request: the open one with its target still dotted. */
+  pullRequestDraft: [
+    circle(6.5, 5.5, 2),
+    circle(6.5, 18.5, 2),
+    circle(17.5, 18.5, 2),
+    "M6.5 7.5v9",
+    "M17.5 8v.01",
+    "M17.5 12v.01",
+  ],
+  /** A merged pull request: its branch joined back. */
+  merged: [
+    circle(6.5, 5.5, 2),
+    circle(6.5, 18.5, 2),
+    circle(17.5, 13, 2),
+    "M6.5 7.5v9",
+    "M6.5 7.5c0 3.5 3 5.5 9 5.5",
+  ],
+  /** A pull request closed without a merge. */
+  pullRequestClosed: [
+    circle(6.5, 5.5, 2),
+    circle(6.5, 18.5, 2),
+    circle(17.5, 18.5, 2),
+    "M6.5 7.5v9",
+    "M17.5 11.5v5",
+    "M15 4.5l5 5",
+    "M20 4.5l-5 5",
+  ],
   refresh: ["M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4v4.5H15"],
   external: ["M14 4h6v6", "M20 4l-9 9", "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"],
   issue: [circle(12, 12, 8.5), circle(12, 12, 1.5)],

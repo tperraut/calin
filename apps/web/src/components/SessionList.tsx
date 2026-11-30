@@ -1,7 +1,6 @@
 import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import type { Session } from "../gen/Session";
 import { absoluteTime, relativeTime, runnerLabel } from "../lib/format";
-import { briefLook } from "../lib/delivery";
 import { sessionPath } from "../panels/registry";
 import { budgetShare, shareText } from "../lib/budget";
 import { compactCount } from "../lib/format";
@@ -14,9 +13,10 @@ import {
   type SessionNode,
   type SessionSort,
 } from "../state/sessionsList";
-import { SessionStatusBadge, toneText } from "./Badge";
+import { SessionStatusBadge } from "./Badge";
 import { Icon } from "./Icon";
 import { SessionOrigin, SessionRepoChips } from "./SessionChips";
+import { SessionPullsChip, type LoadPullRequests } from "./SessionPullRequests";
 
 /** A row's use when the list is ordered by it: its share of the budget, else its tokens. */
 function useWords(node: SessionNode): string {
@@ -74,16 +74,9 @@ function SessionLink(props: { session: Session; now: number; child: boolean; use
           Queued: waiting for a free slot
         </span>
       </Show>
-      {/* Its pull requests as last recorded (GitHub work spec, section 4): kept current outside shipping too. */}
-      <Show when={props.session.pull_requests.length > 0 || props.session.linked_issues.length > 0}>
-        <span data-part="pull-requests" class="flex flex-wrap gap-x-2 text-xs font-medium">
-          <For each={props.session.pull_requests}>
-            {(pull) => (
-              <span class={toneText[briefLook(pull).tone]}>
-                <span class="font-mono">#{pull.number}</span> {briefLook(pull).label}
-              </span>
-            )}
-          </For>
+      {/* Its pull requests are the chip beside the row (GitHub work spec, section 4). */}
+      <Show when={props.session.linked_issues.length > 0}>
+        <span data-part="linked-issues" class="flex flex-wrap gap-x-2 text-xs font-medium">
           {/* Issues linked by hand; the one it started from has its own chip beside the row. */}
           <For each={props.session.linked_issues}>
             {(issue) => (
@@ -113,6 +106,7 @@ function SessionRows(props: {
   chosen: ReadonlyMap<string, boolean>;
   onToggle: (id: string, shown: boolean) => void;
   sort: SessionSort;
+  loadPullRequests?: LoadPullRequests;
 }) {
   const shown = (node: SessionNode): boolean =>
     props.chosen.get(node.session.id) ?? childrenShownByDefault(node, props.openId);
@@ -129,6 +123,7 @@ function SessionRows(props: {
             />
             {/* Links of their own, beside the row's: links do not nest. */}
             <SessionOrigin session={node().session} />
+            <SessionPullsChip node={node()} load={props.loadPullRequests} />
             <Show when={node().children.length > 0}>
               <button
                 type="button"
@@ -161,6 +156,7 @@ function SessionRows(props: {
                 chosen={props.chosen}
                 onToggle={props.onToggle}
                 sort={props.sort}
+                loadPullRequests={props.loadPullRequests}
               />
             </ul>
           </Show>
@@ -182,6 +178,8 @@ export function SessionList(props: {
   now: number;
   openId?: string;
   sort?: SessionSort;
+  /** Reads the pull requests a row's chip lists; without it the chip only counts them. */
+  loadPullRequests?: LoadPullRequests;
 }) {
   const sort = (): SessionSort => props.sort ?? "needs-you";
   const nodes = createMemo(() => sortNodes(nestSessions(props.sessions), sort()));
@@ -196,6 +194,7 @@ export function SessionList(props: {
         chosen={chosen()}
         onToggle={(id, shown) => setChosen((all) => new Map(all).set(id, shown))}
         sort={sort()}
+        loadPullRequests={props.loadPullRequests}
       />
     </ul>
   );

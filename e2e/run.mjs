@@ -618,6 +618,24 @@ try {
     "the issue a session started from names that session",
     (await page.locator('[data-part="issue"] [data-part="sessions"] a').count()) > 0,
   );
+  // A session row's pull request chip: resting on it opens its card; an entry leads to the Work page.
+  const rowChip = page.locator(`li:has(> div > a[href="/s/${homeSession}"]) > div button:has([data-part="pulls-chip"])`);
+  check("a session row that shipped names its pull requests on a chip", (await rowChip.getAttribute("aria-label")) === "1 pull request, 1 draft");
+  await rowChip.hover();
+  const pullCard = page.locator('[data-part="pull-entries"]');
+  await pullCard.waitFor({ timeout: 10000 });
+  check("a card opened by the pointer leaves the focus where it was", await page.evaluate(() => !document.activeElement?.closest("dialog")));
+  const cardText = await pullCard.innerText();
+  check(
+    "the card lists the pull request with its state, repo, number and lines",
+    /Draft/.test(cardText) && cardText.includes("sample-org/gamma-api") && cardText.includes("#1") && /\+\d+ −\d+/.test(cardText),
+    cardText.replace(/\s+/g, " ").slice(0, 160),
+  );
+  await work.shot("pull-request-card");
+  await pullCard.locator('[data-part="pull-entry"] a').first().click();
+  await page.waitForURL(/\/work\/[^/]+\/pull\/1$/, { timeout: 10000 });
+  await page.locator("main h1").first().waitFor({ timeout: 15000 });
+  check("an entry of the card opens the pull request's Work page", (await page.locator("main").innerText()).includes("#1"));
   await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/pull/5`);
   await page.locator('[data-part="checks"]').waitFor({ timeout: 15000 });
   const fullText = await page.locator("main").innerText();
@@ -689,8 +707,11 @@ try {
   check("the strip's pull request leads to it in full on the Work page", /^\/work\/[^/]+\/pull\/1$/.test(fullLink ?? ""), String(fullLink));
   await page.keyboard.press("Escape");
   // Live state: session rows name their pull requests, Refresh reads again, the interval is a setting.
-  const sideText = await page.getByRole("navigation", { name: "Sessions" }).innerText();
-  check("a session row says its pull request's state", /#1 Draft/.test(sideText), sideText.slice(0, 200));
+  const sideChips = await page
+    .getByRole("navigation", { name: "Sessions" })
+    .locator('button:has([data-part="pulls-chip"])')
+    .evaluateAll((chips) => chips.map((chip) => chip.getAttribute("aria-label")));
+  check("a session row says its pull requests' state", sideChips.includes("1 pull request, 1 draft"), JSON.stringify(sideChips));
   await page.goto(`${base}/work`);
   await page.locator('[data-part="pull-request"]').first().waitFor({ timeout: 15000 });
   const freshly = page.waitForRequest((request) => request.url().includes("fresh=true"), { timeout: 10000 });

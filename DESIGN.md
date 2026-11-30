@@ -333,8 +333,13 @@ name, or a word beside it does. A glyph or an emoji never stands in for one.
 
 A row of the sessions list: the title and the status badge, then the repos the session touched as
 chips on Fill (primary first, an eye for read only and a pencil for edited in place, "+N" naming the
-rest in its title), the runner and the age on the right. The queue and pull-request notes take a
-line of their own, under, so the repos keep their room.
+rest in its title), the runner and the age on the right. The queue note and the linked issues take
+a line of their own, under, so the repos keep their room. Beside the row, like the issue it started
+from, a pull request chip: the icon and the count in the tone of the most urgent state, a dot when
+it needs the reader, its name saying both ("5 pull requests, checks failing"). It opens the card:
+one entry per pull request, the title on the first line, then the state with its icon and word,
+one short word for checks or review ("CI failing", "Changes asked"), `owner/repo` in mono (the part
+that gives way), `#number`, and `+added −removed` in Success and Danger on the right.
 
 ### Repo strip
 
@@ -357,7 +362,10 @@ same entries as a sheet.
 A button that opens a small modal dialog (`Popover.tsx`): on a desk a Surface panel under its
 button with a hairline and a shadow (it floats), on a phone a sheet along the bottom over a dimmed
 page. A header names it and has Close; the focus goes to its first control, stays inside, and
-returns to the button on Escape, Close or a tap outside.
+returns to the button on Escape, Close or a tap outside. A popover that previews (the pull request
+card) also opens on a desk when the pointer rests on its button or the keyboard reaches it: not
+modal, the focus left where it is, open while the pointer is over the button or the panel, closed
+by Escape, a click elsewhere or the focus leaving; a click makes it the usual modal one.
 
 ### Composer
 

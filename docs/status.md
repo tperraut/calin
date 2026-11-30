@@ -369,6 +369,11 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       reports and comments; list rows that are one target; smaller web functions (complexity
       under 10). Every `gh` write command has a golden test of its arguments, checked against
       `gh --help` of gh 2.97.0; what GitHub answers to them is still unverified
+- [x] Pull request card on session rows: one chip per row (count of the tree's pull requests,
+      colored by the most urgent state) opens a card on hover, keyboard focus or click (a sheet on
+      a phone) with each pull request's title, state, `owner/repo`, number and lines;
+      `GET /sessions/{id}/pull-requests`; `gh pr list` asks for `additions,deletions` (`make e2e`
+      covers the chip, the card and an entry leading to the Work page)
 
 ## Where the design spec and the code differ
 
