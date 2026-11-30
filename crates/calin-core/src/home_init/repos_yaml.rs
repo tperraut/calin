@@ -333,7 +333,14 @@ pub(crate) fn add_to_file(home: &Path, repos: &[Found], roots: &[PathBuf]) -> Re
         calin_git::write_file(home, REPOS_FILE, &render(&named, roots), None)?;
         return Ok(named.into_iter().map(|repo| repo.name).collect());
     };
-    let text = existing.text.ok_or_else(|| {
+    let (after_text, named) = added_text(existing.text, repos)?;
+    calin_git::write_file(home, REPOS_FILE, &after_text, Some(&existing.hash))?;
+    Ok(named.into_iter().map(|repo| repo.name).collect())
+}
+
+/// The file's new text with `repos` added, and the names they took.
+fn added_text(text: Option<String>, repos: &[Found]) -> Result<(String, Vec<Found>)> {
+    let text = text.ok_or_else(|| {
         Error::Conflict(format!("{REPOS_FILE} is not a text file Calin can add to."))
     })?;
     let before = declared::parse(&text).map_err(|err| {
@@ -342,8 +349,7 @@ pub(crate) fn add_to_file(home: &Path, repos: &[Found], roots: &[PathBuf]) -> Re
     let named = renamed(repos, &before.repos);
     let after_text = with_entries(&text, &named)?;
     check_kept(&before.repos, &after_text, &named)?;
-    calin_git::write_file(home, REPOS_FILE, &after_text, Some(&existing.hash))?;
-    Ok(named.into_iter().map(|repo| repo.name).collect())
+    Ok((after_text, named))
 }
 
 /// `repos`, each under a name neither `declared` nor an earlier one has.
@@ -385,20 +391,7 @@ fn with_entries(text: &str, repos: &[Found]) -> Result<String> {
              one entry per line only. Rewrite it as one entry per line, then add again."
         )));
     }
-    // The block runs until the next line that starts at the left margin with
-    // something other than a comment; its entries end at its last indented line.
-    let end = lines[start + 1..]
-        .iter()
-        .position(|line| line.starts_with(|c: char| !c.is_whitespace() && c != '#'))
-        .map_or(lines.len(), |at| start + 1 + at);
-    let last = (start + 1..end)
-        .rev()
-        .find(|&at| lines[at].starts_with([' ', '\t']) && !lines[at].trim().is_empty())
-        .unwrap_or(start);
-    let indent = (start + 1..end)
-        .map(|at| lines[at])
-        .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
-        .map_or("  ", |line| &line[..line.len() - line.trim_start().len()]);
+    let (last, indent) = block_end(&lines, start);
     let mut out = String::new();
     for line in &lines[..=last] {
         out.push_str(line);
@@ -413,6 +406,26 @@ fn with_entries(text: &str, repos: &[Found]) -> Result<String> {
         out.pop();
     }
     Ok(out)
+}
+
+/// The last line of the `repos:` block that starts at `start`, and the
+/// indentation of its entries. The block runs until the next line that
+/// starts at the left margin with something other than a comment; its
+/// entries end at its last indented line.
+fn block_end<'a>(lines: &[&'a str], start: usize) -> (usize, &'a str) {
+    let end = lines[start + 1..]
+        .iter()
+        .position(|line| line.starts_with(|c: char| !c.is_whitespace() && c != '#'))
+        .map_or(lines.len(), |at| start + 1 + at);
+    let last = (start + 1..end)
+        .rev()
+        .find(|&at| lines[at].starts_with([' ', '\t']) && !lines[at].trim().is_empty())
+        .unwrap_or(start);
+    let indent = (start + 1..end)
+        .map(|at| lines[at])
+        .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+        .map_or("  ", |line| &line[..line.len() - line.trim_start().len()]);
+    (last, indent)
 }
 
 /// A top-level `repos:` key.

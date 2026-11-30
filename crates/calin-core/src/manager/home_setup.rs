@@ -92,21 +92,7 @@ impl SessionManager {
         let folder = PathBuf::from(&request.folder);
         let wanted = request.paths;
         let at = home.clone();
-        let (root, added) = blocking(move || {
-            let (root, found, _) = scanned(&folder, Some(&at))?;
-            let declared = declared_repos(Some(&at));
-            let chosen = chosen(found, &wanted)?
-                .into_iter()
-                .filter(|repo| !home_init::is_declared(repo, &declared))
-                .collect::<Vec<_>>();
-            let added = if chosen.is_empty() {
-                Vec::new()
-            } else {
-                home_init::add_to_file(&at, &chosen, std::slice::from_ref(&root))?
-            };
-            Ok((root, added))
-        })
-        .await?;
+        let (root, added) = blocking(move || add_found(&at, &folder, &wanted)).await?;
         let root = text(&root);
         // Saving re-reads the home repo's list and rescans.
         self.modify_settings(|settings| {
@@ -164,6 +150,22 @@ impl SessionManager {
                 Error::Conflict("no home repo is set: set one up in Settings first".to_owned())
             })
     }
+}
+
+/// Blocking. Scans `folder` again and adds the clones at `wanted` that the
+/// home repo does not declare yet; the folder, resolved, and the names added.
+fn add_found(home: &Path, folder: &Path, wanted: &[String]) -> Result<(PathBuf, Vec<String>)> {
+    let (root, found, _) = scanned(folder, Some(home))?;
+    let declared = declared_repos(Some(home));
+    let chosen: Vec<Found> = chosen(found, wanted)?
+        .into_iter()
+        .filter(|repo| !home_init::is_declared(repo, &declared))
+        .collect();
+    if chosen.is_empty() {
+        return Ok((root, Vec::new()));
+    }
+    let added = home_init::add_to_file(home, &chosen, std::slice::from_ref(&root))?;
+    Ok((root, added))
 }
 
 /// Blocking. `folder`, resolved, and the clones directly under it.

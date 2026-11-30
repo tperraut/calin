@@ -22,37 +22,43 @@ const MAX_READ: usize = 10 * MAX_FOLDERS;
 /// to a folder is listed as a folder; hidden folders only with `hidden`.
 pub fn list_folders(path: Option<&Path>, hidden: bool) -> Result<FolderListing> {
     let home = user_home();
-    let wanted = match path {
-        Some(path) => absolute(path)?,
-        None => home.clone(),
-    };
+    let folder = resolved(path.map_or_else(|| Ok(home.clone()), absolute)?)?;
+    let (folders, truncated) = sub_folders(&folder, hidden)?;
+    Ok(FolderListing {
+        path: text(&folder),
+        parent: folder.parent().map(text),
+        home: text(&home),
+        git: holds_git(&folder),
+        folders,
+        truncated,
+    })
+}
+
+/// `wanted`, links and `..` resolved, when it is a folder.
+fn resolved(wanted: PathBuf) -> Result<PathBuf> {
     let folder = fs::canonicalize(&wanted).map_err(|err| match err.kind() {
         ErrorKind::NotFound => Error::Missing(format!("{} does not exist.", wanted.display())),
         _ => io_sentence(&err, "read", &wanted),
     })?;
-    if !folder.is_dir() {
-        return Err(Error::Invalid(format!(
+    if folder.is_dir() {
+        Ok(folder)
+    } else {
+        Err(Error::Invalid(format!(
             "{} is a file, not a folder.",
             folder.display()
-        )));
+        )))
     }
-    let entries = fs::read_dir(&folder).map_err(|err| io_sentence(&err, "read", &folder))?;
+}
+
+/// The sub-folders by name, at most [`MAX_FOLDERS`], and whether there were more.
+fn sub_folders(folder: &Path, hidden: bool) -> Result<(Vec<FolderEntry>, bool)> {
+    let entries = fs::read_dir(folder).map_err(|err| io_sentence(&err, "read", folder))?;
     // A folder with millions of entries, or a slow mount, is read only so far.
     let mut read = 0;
     let mut folders: Vec<FolderEntry> = entries
         .take(MAX_READ)
         .inspect(|_| read += 1)
-        .filter_map(|entry| entry.ok())
-        .filter_map(|entry| {
-            let name = entry.file_name().to_str()?.to_owned();
-            let shown = hidden || !name.starts_with('.');
-            // `metadata` follows a link: a link to a folder is a folder.
-            let is_folder = shown && fs::metadata(entry.path()).is_ok_and(|meta| meta.is_dir());
-            is_folder.then(|| FolderEntry {
-                git: holds_git(&entry.path()),
-                name,
-            })
-        })
+        .filter_map(|entry| folder_entry(&entry.ok()?, hidden))
         .collect();
     folders.sort_by(|a, b| {
         a.name
@@ -62,13 +68,18 @@ pub fn list_folders(path: Option<&Path>, hidden: bool) -> Result<FolderListing> 
     });
     let truncated = folders.len() > MAX_FOLDERS || read == MAX_READ;
     folders.truncate(MAX_FOLDERS);
-    Ok(FolderListing {
-        path: text(&folder),
-        parent: folder.parent().map(text),
-        home: text(&home),
-        git: holds_git(&folder),
-        folders,
-        truncated,
+    Ok((folders, truncated))
+}
+
+/// The entry, when it is a folder to show.
+fn folder_entry(entry: &fs::DirEntry, hidden: bool) -> Option<FolderEntry> {
+    let name = entry.file_name().to_str()?.to_owned();
+    let shown = hidden || !name.starts_with('.');
+    // `metadata` follows a link: a link to a folder is a folder.
+    let is_folder = shown && fs::metadata(entry.path()).is_ok_and(|meta| meta.is_dir());
+    is_folder.then(|| FolderEntry {
+        git: holds_git(&entry.path()),
+        name,
     })
 }
 

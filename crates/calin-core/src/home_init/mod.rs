@@ -115,6 +115,13 @@ impl Item {
     }
 }
 
+/// The existing folder `dir`, canonical, once no link takes a scaffold path out of it.
+fn checked(dir: &Path) -> Result<PathBuf> {
+    let dir = fs::canonicalize(dir).map_err(|err| io_sentence(&err, "read", dir))?;
+    check_inside(&dir)?;
+    Ok(dir)
+}
+
 /// Refuses the folder when a link would take one of the scaffold's paths out of it.
 fn check_inside(dir: &Path) -> Result<()> {
     items("").iter().try_for_each(|item| item.check_inside(dir))
@@ -168,28 +175,28 @@ fn readme_first(items: Vec<Item>, root: &Path) -> Result<Vec<Item>> {
 pub fn plan(dir: &Path) -> Result<Plan> {
     let dir = absolute(dir)?;
     let before = Before::look(&dir)?;
-    let dir = if before.exists {
-        fs::canonicalize(&dir).map_err(|err| io_sentence(&err, "read", &dir))?
-    } else {
-        dir
-    };
-    if before.exists {
-        check_inside(&dir)?;
-    }
-    let mut plan = Plan {
+    let dir = if before.exists { checked(&dir)? } else { dir };
+    let (create, keep) = create_and_keep(&dir)?;
+    Ok(Plan {
+        dir,
         exists: before.exists,
         git_init: !before.is_repo,
-        ..Plan::default()
-    };
+        create,
+        keep,
+    })
+}
+
+/// What the scaffold would create in `dir`, and what is there already.
+fn create_and_keep(dir: &Path) -> Result<(Vec<String>, Vec<String>)> {
+    let (mut create, mut keep) = (Vec::new(), Vec::new());
     // A README the folder has is said first, as it is looked for first.
-    for item in readme_first(items(""), &dir)? {
-        match item.present(&dir)? {
-            Some(kept) => plan.keep.push(kept),
-            None => plan.create.push(item.created()),
+    for item in readme_first(items(""), dir)? {
+        match item.present(dir)? {
+            Some(kept) => keep.push(kept),
+            None => create.push(item.created()),
         }
     }
-    plan.dir = dir;
-    Ok(plan)
+    Ok((create, keep))
 }
 
 /// Blocking. Scaffolds the home repo `options.dir`, which must be absolute.
@@ -319,21 +326,22 @@ fn write_scaffold(repos_text: &str, report: &mut Report) -> Result<()> {
             report.kept.push(kept);
             continue;
         }
-        match item {
-            Item::File(file) => write_new(&root, &file, report)?,
-            Item::Readme => write_new(&root, &File::new("README.md", README), report)?,
-            Item::Folder(folder) => {
-                let path = root.join(folder);
-                fs::create_dir(&path).map_err(|err| io_sentence(&err, "create", &path))?;
-                write_new(
-                    root.as_path(),
-                    &File::new(&format!("{folder}/.gitkeep"), ""),
-                    report,
-                )?;
-            }
-        }
+        write_item(&root, item, report)?;
     }
     Ok(())
+}
+
+/// Writes one item that is not there yet.
+fn write_item(root: &Path, item: Item, report: &mut Report) -> Result<()> {
+    match item {
+        Item::File(file) => write_new(root, &file, report),
+        Item::Readme => write_new(root, &File::new("README.md", README), report),
+        Item::Folder(folder) => {
+            let path = root.join(folder);
+            fs::create_dir(&path).map_err(|err| io_sentence(&err, "create", &path))?;
+            write_new(root, &File::new(&format!("{folder}/.gitkeep"), ""), report)
+        }
+    }
 }
 
 /// Writes the file unless something is already at its path, which is then
