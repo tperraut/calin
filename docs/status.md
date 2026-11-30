@@ -315,6 +315,11 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
 - [x] Configurable shortcuts: one registry of commands behind every key handler, a command
       palette (Ctrl+K), Settings → Keyboard to rebind with a conflict warning, keys in tooltips
       (`make e2e` covers the palette, a panel key and a rebinding)
+- [x] Shortcuts with Option on a Mac (2026-11-30): a key is named by the plain letter the layout
+      prints, or by its physical key when Option typed another character ("π" for Option+P) or
+      a dead key; ⌥ in every label and in the fallback rows' hint. Unit tests with synthetic Mac
+      events; not tried on a real Mac. Also fixes AZERTY, where code-first matching named the key
+      marked A as Q.
 - [x] Workflow editor: a graph and a side form for every node type, a YAML tab in sync both
       ways, live validation by the engine, save into the home repo with a diff first and an
       explicit "Save and commit" of that file only (`make e2e` builds, saves and commits one)

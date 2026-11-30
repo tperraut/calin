@@ -41,7 +41,35 @@ describe("chords", () => {
     );
   });
 
+  it("are read on a Mac with Option, whatever character Option types", () => {
+    // What Safari and Chrome on macOS send for Option+P, Option+Shift+P, Option+1, Option+,.
+    expect(chordOf(press("π", "KeyP", { altKey: true }), true)).toBe("Alt+P");
+    expect(chordOf(press("∏", "KeyP", { altKey: true, shiftKey: true }), true)).toBe("Alt+Shift+P");
+    expect(chordOf(press("¡", "Digit1", { altKey: true }), true)).toBe("Alt+1");
+    expect(chordOf(press("≤", "Comma", { altKey: true }), true)).toBe("Alt+Comma");
+    // Option+E and Option+N start an accent: a dead key, still named by its place.
+    expect(chordOf(press("Dead", "KeyE", { altKey: true }), true)).toBe("Alt+E");
+    // The defaults fire: Option+N is New session, Option+A allows.
+    const defaults = bindingsOf({});
+    expect(commandFor(chordOf(press("Dead", "KeyN", { altKey: true }), true) ?? "", defaults)).toBe(
+      "new-session",
+    );
+    expect(commandFor(chordOf(press("å", "KeyA", { altKey: true }), true) ?? "", defaults)).toBe(
+      "allow-permission",
+    );
+  });
+
+  it("follow the layout when it prints a plain letter: the key marked A is A on AZERTY", () => {
+    // AZERTY: the key marked A sits where QWERTY has Q, and digits need Shift.
+    expect(chordOf(press("a", "KeyQ", { altKey: true }), false)).toBe("Alt+A");
+    expect(chordOf(press("&", "Digit1", { altKey: true }), false)).toBe("Alt+1");
+    expect(chordOf(press(",", "KeyM", { altKey: true }), false)).toBe("Alt+Comma");
+  });
+
   it("are spelled as the reader knows them", () => {
+    expect(keyLabel("Alt+P", true)).toBe("⌥P");
+    expect(keyLabel("Alt+Shift+ArrowUp", true)).toBe("⌥⇧↑");
+    expect(keyLabel("Alt+P", false)).toBe("Alt+P");
     expect(keyLabel("Mod+K", false)).toBe("Ctrl+K");
     expect(keyLabel("Mod+K", true)).toBe("⌘K");
     expect(keyLabel("Alt+Shift+ArrowDown", false)).toBe("Alt+Shift+↓");

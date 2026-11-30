@@ -145,8 +145,21 @@ function codeName(code: string): string | undefined {
   return PUNCTUATION.has(code) ? code : undefined;
 }
 
-/** The key part of a chord, from the physical key, so Alt on a Mac still names the letter. */
+const PUNCTUATION_KEYS: Readonly<Record<string, string>> = {
+  ",": "Comma",
+  ".": "Period",
+  "/": "Slash",
+};
+
+/**
+ * The key part of a chord. The letter the layout prints, when it is a plain one, so the key
+ * marked A is "A" on AZERTY too; the physical key when a modifier turned it into another
+ * character, as Option does on a Mac (Option+P is "π"), or into a dead key.
+ */
 function keyName(event: KeyEventLike): string | undefined {
+  if (/^[a-zA-Z0-9]$/.test(event.key)) return event.key.toUpperCase();
+  const punctuation = PUNCTUATION_KEYS[event.key];
+  if (punctuation !== undefined) return punctuation;
   const byCode = codeName(event.code ?? "");
   if (byCode !== undefined) return byCode;
   if (ALONE.has(event.key)) return undefined;

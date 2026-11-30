@@ -3,6 +3,8 @@ import type { Fallback } from "../gen/Fallback";
 import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { RunnerModel } from "../gen/RunnerModel";
 import { arrowStep, movedPair, pairLabel, withPair } from "../lib/fallback";
+import { keyLabel } from "../lib/shortcuts";
+import { onMac } from "../state/sidebar";
 import { Icon, type IconName } from "./Icon";
 import { ModelField } from "./SessionOptions";
 
@@ -90,7 +92,8 @@ export function FallbackSettings(props: {
           </For>
         </ol>
         <p id={keysHint} class={hint}>
-          Tried top first. Alt+Up and Alt+Down move the row you are on.
+          Tried top first. {keyLabel("Alt+ArrowUp", onMac())} and{" "}
+          {keyLabel("Alt+ArrowDown", onMac())} move the row you are on.
         </p>
       </Show>
       <AddPair

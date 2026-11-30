@@ -91,3 +91,18 @@ describe("the shortcut dispatcher", () => {
     undo();
   });
 });
+
+describe("on a Mac", () => {
+  it("runs an Option shortcut whatever character Option types, and labels it ⌥", () => {
+    const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    const open = vi.fn();
+    const undo = onCommand("open-work", open);
+    // Option+W types "∑" on a US Mac keyboard.
+    const event = keydown(document.body, { key: "∑", code: "KeyW", altKey: true });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+    expect(titleWithKey("Open Work", "open-work")).toBe("Open Work (⌥W)");
+    undo();
+    platform.mockRestore();
+  });
+});

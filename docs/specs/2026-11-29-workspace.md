@@ -164,8 +164,11 @@ while it is on screen, and the newest registration wins.
 | Work, Automations, Usage, Settings | Alt+W, Alt+Shift+A, Alt+U, Alt+, |
 | Undo / redo (the workflow editor, section 4) | Mod+Z / Mod+Shift+Z |
 
-`Mod` is Ctrl, or ⌘ on a Mac. Keys are read from the physical key, so ⌥ on a Mac still names the
-letter. Where a key fires:
+`Mod` is Ctrl, or ⌘ on a Mac, and `Alt` is ⌥ Option there: labels, the palette and Settings say ⌥.
+A key is named by the letter the layout prints when it is a plain letter, digit, `,`, `.` or `/`
+(the key marked A is A on AZERTY too), and by the physical key otherwise: Option on a Mac types
+another character (Option+P is "π", Option+E a dead key), so Option+P still names P. Recording a
+key in Settings reads it the same way. Where a key fires:
 
 - In a field or an editor, only chords with Ctrl, Alt or ⌘: a bare key is typing.
 - In the terminal, never what the shell reads: Ctrl or Alt without Shift. ⌘ chords, and Ctrl or

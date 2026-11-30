@@ -311,7 +311,8 @@ Ctrl+K (⌘K on a Mac) opens the command palette: type part of a command or of a
 press Enter. Other keys: Alt+N a new session, Ctrl+B fold the sidebar, Alt+↓ and Alt+↑ the next and
 previous session (with Shift: the next one that needs you), Alt+1 to Alt+5 the session's panels,
 Alt+M the message box, Ctrl+Enter send, Alt+Shift+S stop, Alt+A and Alt+D allow or deny the
-pending request, and in the workflow editor Ctrl+Z and Ctrl+Shift+Z undo and redo. Every control
+pending request, and in the workflow editor Ctrl+Z and Ctrl+Shift+Z undo and redo. On a Mac, Alt
+is the ⌥ Option key and Ctrl is ⌘, and Calin shows them that way. Every control
 with a key shows it in its tooltip. Settings → Keyboard lists them
 all; press a key to change it, in this browser. Keys never fire while you type unless they
 have Ctrl, Alt or ⌘, and the terminal keeps the keys its shell reads.

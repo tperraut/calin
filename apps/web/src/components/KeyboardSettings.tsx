@@ -117,8 +117,8 @@ export function KeyboardSettings() {
       </div>
       <p class="text-sm text-muted">
         Press a key to change it, then the new keys; Backspace removes the key, Escape keeps it.
-        Keys without Ctrl, Alt or ⌘ never fire while you type, and the terminal keeps the ones its
-        shell reads.
+        Keys without {onMac() ? "⌘, ⌥ or ⌃" : "Ctrl or Alt"} never fire while you type, and the
+        terminal keeps the ones its shell reads.
       </p>
       <ul class="divide-y divide-line text-sm" data-part="keyboard">
         <For each={COMMANDS} keyed={(command) => command.id}>
