@@ -365,7 +365,12 @@ export function Sidebar() {
               </div>
             </div>
           </Show>
-          <HomeSummary sessions={app.sessions()} limits={app.limits()} window={!wide()} />
+          {/* An archived session needs nobody: it is over (workspace spec, section 5). */}
+          <HomeSummary
+            sessions={listedSessions(app.sessions(), "sessions")}
+            limits={app.limits()}
+            window={!wide()}
+          />
           <nav
             aria-label="Sessions"
             class="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:border-t lg:border-line"

@@ -2175,9 +2175,11 @@ describe("App: archived sessions in their own tab", () => {
     const { host, listSessions } = await start("/usage", { setArchived });
     listSessions(
       makeSession("live", 1000, { status: "review" }),
-      makeSession("old", 2000, { status: "done", archived: true }),
+      makeSession("old", 2000, { status: "review", archived: true }),
     );
     const nav = find(host, 'nav[aria-label="Sessions"]');
+    // An archived session in review needs nobody.
+    expect(find(host, 'aside[aria-label="Sidebar"]').textContent).toContain("1 needs you");
     const tabs = () => [...nav.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
     expect(tabs().map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([
       ["Sessions", "true"],

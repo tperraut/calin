@@ -266,9 +266,14 @@ function FoundRow(props: {
               <span class="text-xs">already in the list</span>
             </Show>
           </span>
-          <span class="font-mono text-xs wrap-anywhere text-muted">
-            {props.url ?? "no origin remote: found by its folder name"}
-          </span>
+          <Show
+            when={props.url}
+            fallback={
+              <span class="text-xs text-muted">No origin remote: found by its folder name</span>
+            }
+          >
+            {(url) => <span class="font-mono text-xs wrap-anywhere text-muted">{url()}</span>}
+          </Show>
         </span>
       </label>
     </li>
