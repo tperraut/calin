@@ -159,8 +159,9 @@ or failed: the repo, the time since it started, and the last lines it printed (l
 screen readers). A failed one keeps the notice, with the log and **Retry**:
 `POST /sessions/{id}/repos/{session_repo_id}/setup` runs the repo's setup command again in the
 worktree, as a recreate does (the same blocking, the same item), and answers 204 once it ended,
-whether it passed or not; 409 when the worktree is gone or the repo has no setup command. A
-setup that passes clears the notice.
+whether it passed or not; 409 when the worktree is gone, the repo has no setup command, the
+session is not settled (its agent works: the Retry would hold it up, Stop included), or another
+Retry of the session is on its way. A setup that passes clears the notice.
 
 ## 3. Keyboard shortcuts
 

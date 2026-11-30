@@ -48,9 +48,13 @@ export function setupNotices(transcript: readonly TranscriptEntry[]): SetupNotic
   return [...latest.values()].filter((notice) => notice !== undefined);
 }
 
+/** How much of the end of a log the last lines are looked for in: a long setup prints megabytes. */
+const TAIL_WINDOW = 16 * 1024;
+
 /** The last `count` lines of `log` that hold something. */
 export function lastLines(log: string, count = TAIL_LINES): string {
   return log
+    .slice(-TAIL_WINDOW)
     .split("\n")
     .filter((line) => line.trim() !== "")
     .slice(-count)

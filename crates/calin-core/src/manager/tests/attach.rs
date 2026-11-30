@@ -1339,6 +1339,9 @@ async fn a_recreated_worktree_shows_its_setup_as_it_runs_and_a_failed_one_runs_a
     wanted.repos = vec![attach(&api, Some(RepoMode::Write))];
     let id = manager.create_session(wanted).await.unwrap().session.id;
     let (params, io) = within(starts.recv()).await.unwrap();
+    // While the agent works, a Retry would hold up the session, Stop included.
+    let busy = manager.rerun_setup(&id, "any").await.unwrap_err();
+    assert!(matches!(busy, Error::Conflict(_)), "{busy:?}");
     emit(&io, RunnerOutput::TurnEnded).await;
     events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
     let repo = manager.get(&id).await.unwrap().repos.remove(0);
@@ -1392,4 +1395,14 @@ async fn a_recreated_worktree_shows_its_setup_as_it_runs_and_a_failed_one_runs_a
     // Without a setup command there is nothing to run again.
     let plain = manager.rerun_setup(&id, "nope").await.unwrap_err();
     assert!(matches!(plain, Error::Missing(_)), "{plain:?}");
+}
+
+#[test]
+fn one_setup_retry_of_a_session_at_a_time() {
+    let set = std::sync::Mutex::default();
+    let first = crate::manager::Retrying::start(&set, "s1").unwrap();
+    assert!(crate::manager::Retrying::start(&set, "s1").is_none());
+    assert!(crate::manager::Retrying::start(&set, "s2").is_some());
+    drop(first);
+    assert!(crate::manager::Retrying::start(&set, "s1").is_some());
 }

@@ -241,6 +241,9 @@ struct Inner {
     attachments: AttachmentStore,
     /// The sizes of worktrees on disk, measured off the request path.
     worktree_sizes: crate::worktree_sizes::SizeCache,
+    /// Sessions with a setup Retry on its way: one at a time, so that
+    /// Retries never pile up in front of a Stop.
+    retrying: Mutex<std::collections::HashSet<String>>,
 }
 
 impl Inner {
@@ -498,6 +501,7 @@ impl SessionManager {
                 scheduler,
                 attachments,
                 worktree_sizes: crate::worktree_sizes::SizeCache::default(),
+                retrying: Mutex::default(),
             }),
         };
         manager.recover().await?;
@@ -1133,8 +1137,21 @@ impl SessionManager {
     }
 
     /// Runs a repo's setup command again in the session's worktree of it.
+    /// Refused while the session's agent works (the session would wait on
+    /// it, Stop included) and while another Retry of the session is on its
+    /// way (workspace spec, section 2).
     pub async fn rerun_setup(&self, session_id: &str, session_repo_id: &str) -> Result<()> {
-        self.get(session_id).await?;
+        let status = self.get(session_id).await?.session.status;
+        if !status.is_settled() {
+            return Err(Error::Conflict(
+                "the session is at work: retry the setup once its turn ended".to_owned(),
+            ));
+        }
+        let Some(_retry) = Retrying::start(&self.inner.retrying, session_id) else {
+            return Err(Error::Conflict(
+                "a setup of this session is already running again".to_owned(),
+            ));
+        };
         let session_repo_id = session_repo_id.to_owned();
         self.command(session_id, |reply| Command::RerunSetup {
             session_repo_id,
@@ -2020,6 +2037,36 @@ fn unanswered(question_id: String) -> EventBody {
         question_id,
         answer: String::new(),
         by: DecisionSource::Expired,
+    }
+}
+
+/// A session's setup Retry on its way; the session is free for another one
+/// when this is dropped, whatever the Retry's outcome.
+struct Retrying<'a> {
+    set: &'a Mutex<std::collections::HashSet<String>>,
+    session_id: String,
+}
+
+impl<'a> Retrying<'a> {
+    fn start(set: &'a Mutex<std::collections::HashSet<String>>, session_id: &str) -> Option<Self> {
+        // One insert or one remove per critical section.
+        let fresh = set
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(session_id.to_owned());
+        fresh.then(|| Self {
+            set,
+            session_id: session_id.to_owned(),
+        })
+    }
+}
+
+impl Drop for Retrying<'_> {
+    fn drop(&mut self) {
+        self.set
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.session_id);
     }
 }
 

@@ -60,3 +60,10 @@ describe("setup progress", () => {
     expect(lastLines("")).toBe("");
   });
 });
+
+describe("a long setup log", () => {
+  it("is read from its end only", () => {
+    const long = `${"x".repeat(100_000)}\nlast line\n`;
+    expect(lastLines(long, 1)).toBe("last line");
+  });
+});
