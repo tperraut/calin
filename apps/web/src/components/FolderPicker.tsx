@@ -85,7 +85,7 @@ export function FolderPicker(props: {
       {/* Not a form: the picker sits inside the Settings form, and forms do not nest. */}
       <div class="flex gap-2">
         <label for={typedId} class="sr-only">
-          Folder path
+          Go to folder
         </label>
         <input
           id={typedId}

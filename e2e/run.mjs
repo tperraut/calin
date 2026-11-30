@@ -380,7 +380,7 @@ try {
       ].join("\n"),
       // The starter `calin home init` writes, as it is.
       ".calin/workflows/cross-review.yaml": readFileSync(
-        new URL("../crates/calin-cli/src/home_init/files/cross-review.yaml", import.meta.url),
+        new URL("../crates/calin-core/src/home_init/files/cross-review.yaml", import.meta.url),
         "utf8",
       ),
       "README.md": "# home\n",
@@ -1453,9 +1453,9 @@ try {
   // ---- First run from the web app: set up a home repo, then add the repos of a folder (workspace spec, section 6).
   const settingsNow = (await api("GET", "/settings")).body;
   await api("PUT", "/settings", { ...settingsNow, home_repo: null });
-  const first = await open(DESKTOP, "first-run");
-  current = first;
-  page = first.page;
+  const firstRun = await open(DESKTOP, "first-run");
+  current = firstRun;
+  page = firstRun.page;
   await page.goto(`${base}/`);
   await page.waitForSelector('[data-part="home-first-run"]', { timeout: 10000 });
   check("the home page says there is no home repo", true);
@@ -1479,8 +1479,8 @@ try {
   await repo("delta-cli", { "README.md": "# delta\n" }, { under: "more" });
   await page.locator('[data-part="add-repos"]').getByRole("button", { name: "Browse…" }).click();
   const picker = page.getByRole("region", { name: "Choose the folder to scan" });
-  await picker.getByLabel("Folder path").fill(`${env.scratch}/more`);
-  await picker.getByLabel("Folder path").press("Enter");
+  await picker.getByLabel("Go to folder").fill(`${env.scratch}/more`);
+  await picker.getByLabel("Go to folder").press("Enter");
   await picker.getByRole("button", { name: /^gamma-lib/ }).waitFor({ timeout: 10000 });
   check("the picker marks the clones", (await picker.innerText()).includes("git repo"));
   await picker.getByRole("button", { name: "Scan this folder" }).click();
@@ -1489,9 +1489,10 @@ try {
   const ticked = await found.getByRole("checkbox").evaluateAll((boxes) => boxes.map((box) => box.checked));
   check("both clones are found and ticked", JSON.stringify(ticked) === "[true,true]", JSON.stringify(ticked));
   await page.getByRole("button", { name: "Add 2 repos to the home repo" }).click();
-  await page.locator('[data-part="home-uncommitted"]').waitFor({ timeout: 10000 });
-  const listed = readFileSync(`${freshHome}/.calin/repos.yaml`, "utf8");
-  check("they are added to repos.yaml, not committed", /gamma-lib:/.test(listed) && /delta-cli:/.test(listed));
+  await page.getByRole("status").filter({ hasText: "Added" }).waitFor({ timeout: 10000 });
+  check("Settings says repos.yaml is not committed", await page.locator('[data-part="home-uncommitted"]').isVisible());
+  const reposFile = readFileSync(`${freshHome}/.calin/repos.yaml`, "utf8");
+  check("they are added to repos.yaml, not committed", /gamma-lib:/.test(reposFile) && /delta-cli:/.test(reposFile));
   await page.locator('[data-part="home-uncommitted"]').getByRole("button", { name: "Commit" }).click();
   await page.locator('[data-part="home-uncommitted"]').waitFor({ state: "detached", timeout: 10000 });
   check("Commit commits repos.yaml alone", runGit(freshHome, "log", "-1", "--format=%s").trim() === "chore(home): add repos");
@@ -1505,7 +1506,7 @@ try {
   );
   check("the added repos are offered in the Repos pill", inPicker.every(Boolean), JSON.stringify(inPicker));
   await page.keyboard.press("Escape");
-  check("the first-run console is clean", first.errors.length === 0, JSON.stringify(first.errors).slice(0, 300));
+  check("the first-run console is clean", firstRun.errors.length === 0, JSON.stringify(firstRun.errors).slice(0, 300));
 
   failed = env.results.some((result) => !result.ok);
 } catch (error) {

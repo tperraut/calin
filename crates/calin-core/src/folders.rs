@@ -13,6 +13,8 @@ use crate::home_init::{absolute, io_sentence};
 
 /// The most folders one answer lists; a folder with more says it was cut.
 pub const MAX_FOLDERS: usize = 1000;
+/// The most entries read from one folder, files included.
+const MAX_READ: usize = 10 * MAX_FOLDERS;
 
 /// Blocking. The sub-folders of `path` (the user's home when absent), by
 /// name. `path` must be absolute; it is resolved, links and `..` included,
@@ -35,7 +37,11 @@ pub fn list_folders(path: Option<&Path>, hidden: bool) -> Result<FolderListing> 
         )));
     }
     let entries = fs::read_dir(&folder).map_err(|err| io_sentence(&err, "read", &folder))?;
+    // A folder with millions of entries, or a slow mount, is read only so far.
+    let mut read = 0;
     let mut folders: Vec<FolderEntry> = entries
+        .take(MAX_READ)
+        .inspect(|_| read += 1)
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| {
             let name = entry.file_name().to_str()?.to_owned();
@@ -54,7 +60,7 @@ pub fn list_folders(path: Option<&Path>, hidden: bool) -> Result<FolderListing> 
             .cmp(&b.name.to_lowercase())
             .then_with(|| a.name.cmp(&b.name))
     });
-    let truncated = folders.len() > MAX_FOLDERS;
+    let truncated = folders.len() > MAX_FOLDERS || read == MAX_READ;
     folders.truncate(MAX_FOLDERS);
     Ok(FolderListing {
         path: text(&folder),

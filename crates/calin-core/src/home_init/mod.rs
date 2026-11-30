@@ -98,6 +98,13 @@ impl Item {
         })
     }
 
+    /// Refuses a path that a link takes out of `root`: nothing is ever
+    /// written outside the folder chosen (calin-git's path rule).
+    fn check_inside(&self, root: &Path) -> Result<()> {
+        calin_git::resolve_path(root, &self.created())?;
+        Ok(())
+    }
+
     /// The path it creates.
     fn created(&self) -> String {
         match self {
@@ -106,6 +113,11 @@ impl Item {
             Self::Readme => "README.md".to_owned(),
         }
     }
+}
+
+/// Refuses the folder when a link would take one of the scaffold's paths out of it.
+fn check_inside(dir: &Path) -> Result<()> {
+    items("").iter().try_for_each(|item| item.check_inside(dir))
 }
 
 /// Something is at `path`, a link included.
@@ -161,6 +173,9 @@ pub fn plan(dir: &Path) -> Result<Plan> {
     } else {
         dir
     };
+    if before.exists {
+        check_inside(&dir)?;
+    }
     let mut plan = Plan {
         exists: before.exists,
         git_init: !before.is_repo,
@@ -182,6 +197,10 @@ pub fn init(options: &Options) -> Result<Report> {
     let dir = absolute(&options.dir)?;
     let before = Before::look(&dir)?;
     let scan_roots = scan_roots(&options.scan)?;
+    // Checked before anything is written: `git init` included.
+    if before.exists {
+        check_inside(&dir)?;
+    }
     let (root, initialized) = prepare(&dir, before)?;
     let mut report = Report {
         root,

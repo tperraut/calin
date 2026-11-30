@@ -340,7 +340,9 @@ and the scan live in `calin-core` (`home_init`), `git init` in `calin-git`.
   do, writing nothing: whether the folder exists, whether `git init` runs, the files it creates
   and those it keeps. `POST /home/init {path}` does it (the same guarantees: it never
   overwrites a file and never commits; `repos.yaml` is the commented example), then saves the
-  folder as the home repo and answers the new settings. The home page says when no home repo
+  folder as the home repo and answers the new settings. A folder where a link would take one of
+  the scaffold's paths outside it (`scripts` linked elsewhere) is refused by both, before anything
+  is written, through `calin-git`'s path rule. The home page says when no home repo
   is set and links to the set-up in Settings.
 - **Add repos from a folder.** `POST /home/scan {path}` lists the git clones directly under
   the folder, as `calin home init --scan` finds them (hidden folders, `.worktrees` among them,
@@ -353,7 +355,9 @@ and the scan live in `calin-core` (`home_init`), `git init` in `calin-git`.
   block, at its indentation; nothing else in the file changes, comments included. A file that
   lists its repos on the `repos:` line itself (`repos: { a: … }`) is refused, as is a result
   that would not declare every repo the file declared before: nothing is lost, or nothing is
-  written. A missing file is written as `calin home init` writes it.
+  written. A missing file is written as `calin home init` writes it. Text from the disk (a path,
+  a folder name) goes into a comment only with its line breaks replaced, so a folder name cannot
+  add a key such as `setup:`; the guess at `setup` and `checks` reads only small regular files.
 - **Commit, separately.** Nothing above commits. `GET /home/status` says whether
   `.calin/repos.yaml` has uncommitted changes; Settings shows it with **Commit**, which commits
   that file alone as `chore(home): add repos` (`POST /home/commit`).

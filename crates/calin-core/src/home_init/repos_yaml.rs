@@ -186,7 +186,7 @@ fn make_target(dir: &Path) -> Option<(&'static str, &'static str)> {
     ["Makefile", "makefile", "GNUmakefile"]
         .into_iter()
         .find_map(|makefile| {
-            let text = fs::read_to_string(dir.join(makefile)).ok()?;
+            let text = read_small(&dir.join(makefile))?;
             ["check", "test"]
                 .into_iter()
                 .find(|target| has_make_target(&text, target))
@@ -211,7 +211,7 @@ fn has_make_target(text: &str, target: &str) -> bool {
 /// The install and test commands of a Node project whose `package.json` has
 /// a real `test` script, for the package manager its lockfile names.
 fn node_commands(dir: &Path) -> Option<(&'static str, &'static str)> {
-    let text = fs::read_to_string(dir.join("package.json")).ok()?;
+    let text = read_small(&dir.join("package.json"))?;
     let manifest: serde_json::Value = serde_json::from_str(&text).ok()?;
     let test = manifest.get("scripts")?.get("test")?.as_str()?;
     // What `npm init` writes: a script that only fails.
@@ -235,6 +235,33 @@ const NODE_MANAGERS: [(&[&str], (&str, &str)); 4] = [
     (&["package-lock.json"], ("npm ci", "npm test")),
 ];
 const NPM_WITHOUT_LOCKFILE: (&str, &str) = ("npm install", "npm test");
+
+/// The most of a file a guess reads: far more than any Makefile or `package.json`.
+const MAX_GUESS_FILE: u64 = 256 * 1024;
+
+/// The text of a small regular file. A link, a pipe or a device (`/dev/zero`
+/// planted in a scanned folder) is never opened, and a large file is not read.
+fn read_small(path: &Path) -> Option<String> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_GUESS_FILE {
+        return None;
+    }
+    fs::read_to_string(path).ok()
+}
+
+/// Disk text (a path, a folder name) as it may stand in a comment: a line
+/// break would end the comment and start a key, such as a `setup:` command.
+fn in_comment(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '\u{85}' | '\u{2028}' | '\u{2029}') {
+                '?'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
 
 /// A scalar as YAML: plain when that cannot be misread, double-quoted
 /// otherwise. A JSON string is a valid YAML double-quoted scalar.
@@ -491,8 +518,9 @@ fn render_repo(out: &mut String, repo: &Found) {
     if let Some(folder) = &repo.renamed_from {
         let _ = writeln!(
             out,
-            "    # {}: renamed because an earlier repo is named {folder}.",
-            repo.path.display()
+            "    # {}: renamed because an earlier repo is named {}.",
+            in_comment(&repo.path.display().to_string()),
+            in_comment(folder)
         );
     }
     match (&repo.url, &repo.renamed_from) {
@@ -530,7 +558,11 @@ fn render_guess(out: &mut String, guess: &Guess) {
     }
 }
 
+/// The roots, for a comment.
 fn list(roots: &[PathBuf]) -> String {
-    let roots: Vec<String> = roots.iter().map(|r| r.display().to_string()).collect();
+    let roots: Vec<String> = roots
+        .iter()
+        .map(|r| in_comment(&r.display().to_string()))
+        .collect();
     roots.join(", ")
 }

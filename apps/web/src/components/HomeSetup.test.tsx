@@ -90,7 +90,7 @@ describe("FolderPicker", () => {
       />
     ));
     await settle();
-    type(control(host, "Folder path"), "/nowhere");
+    type(control(host, "Go to folder"), "/nowhere");
     await click(findByText(host, "button", "Go"));
     await settle();
     expect(find(host, '[role="alert"]').textContent).toBe("/nowhere does not exist.");
