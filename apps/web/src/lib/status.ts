@@ -143,6 +143,8 @@ const messageable: readonly SessionStatus[] = [
 const shippable: readonly SessionStatus[] = ["review", "shipping"];
 const resumable: readonly SessionStatus[] = ["failed", "cancelled"];
 const attachable: readonly SessionStatus[] = ["running", "waiting", "review"];
+// Not settled (`SessionStatus::is_settled`): an agent runs, or will once the user answers.
+const writing: readonly SessionStatus[] = ["queued", "preparing", "running", "waiting"];
 
 const among = (list: readonly SessionStatus[], status: SessionStatus | undefined): boolean =>
   status !== undefined && list.includes(status);
@@ -157,6 +159,9 @@ export const canMessage = (status: SessionStatus | undefined): boolean =>
 
 /** True while a repo can be attached to the session (api.rs, "Attaching mid-session"). */
 export const canAttach = (status: SessionStatus | undefined): boolean => among(attachable, status);
+
+/** True while an agent of the session may still write to its worktrees. */
+export const agentMayWrite = (status: SessionStatus | undefined): boolean => among(writing, status);
 
 /** True while the session's pull requests can be opened or updated (api.rs, "Shipping"). */
 export const canShip = (status: SessionStatus | undefined): boolean => among(shippable, status);

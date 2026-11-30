@@ -22,6 +22,8 @@ pub struct WorktreeStatus {
     /// pushed to its own remote branch, or reachable from any remote branch,
     /// do not count.
     pub unpushed: u32,
+    /// The branch has its own branch on `origin`.
+    pub upstream: bool,
 }
 
 /// Looks at the worktree `path` of `clone` on `branch`, which started at
@@ -36,8 +38,12 @@ pub fn worktree_status(
     let clone = work_dir(clone)?;
     let exists = path.join(".git").exists();
     let tip = branch_tip(&clone, branch)?;
+    let pushed = match &tip {
+        Some(_) => resolve_commit(&clone, &format!("refs/remotes/origin/{branch}"))?,
+        None => None,
+    };
     let unpushed = match &tip {
-        Some(tip) => unpushed(&clone, branch, tip, base)?,
+        Some(tip) => unpushed(&clone, tip, pushed.as_deref(), base)?,
         None => 0,
     };
     Ok(WorktreeStatus {
@@ -45,6 +51,7 @@ pub fn worktree_status(
         branch_exists: tip.is_some(),
         uncommitted: if exists { uncommitted(path)? } else { 0 },
         unpushed,
+        upstream: pushed.is_some(),
     })
 }
 
@@ -73,10 +80,11 @@ fn uncommitted(dir: &Path) -> Result<u32> {
     Ok(u32::try_from(entries).unwrap_or(u32::MAX))
 }
 
-fn unpushed(clone: &Path, branch: &str, tip: &str, base: Option<&str>) -> Result<u32> {
-    let tracking = format!("refs/remotes/origin/{branch}");
-    let mut range: Vec<String> = match resolve_commit(clone, &tracking)? {
-        Some(pushed) => vec![tip.to_owned(), "--not".to_owned(), pushed],
+/// Commits of `tip` that no remote has: none on its own `origin` branch
+/// (`pushed`), or, without one, on any remote branch.
+fn unpushed(clone: &Path, tip: &str, pushed: Option<&str>, base: Option<&str>) -> Result<u32> {
+    let mut range: Vec<String> = match pushed {
+        Some(pushed) => vec![tip.to_owned(), "--not".to_owned(), pushed.to_owned()],
         None => vec![tip.to_owned(), "--not".to_owned(), "--remotes".to_owned()],
     };
     if let Some(base) = base
@@ -167,12 +175,14 @@ mod tests {
         commit_all(&path, "one more");
         let committed = worktree_status(&clone, &path, "calin/fix", None).unwrap();
         assert_eq!((committed.uncommitted, committed.unpushed), (0, 2));
+        assert!(!fresh.upstream && !committed.upstream);
 
         git(&path, &["push", "-q", "origin", "calin/fix"]);
         write(&path, "e.txt", "e\n");
         commit_all(&path, "after the push");
         let pushed = worktree_status(&clone, &path, "calin/fix", None).unwrap();
         assert_eq!(pushed.unpushed, 1);
+        assert!(pushed.upstream, "the branch has its own branch on origin");
 
         remove_worktree(&clone, &path).unwrap();
         let gone = worktree_status(&clone, &path, "calin/fix", None).unwrap();

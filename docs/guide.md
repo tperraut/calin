@@ -292,8 +292,9 @@ session (title, status, link), the repo and branch, when the session last moved,
 many files are uncommitted and how many commits no remote has, and the session's pull requests
 with their state, checks and review. A size is measured in the background and shows "size
 unknown" until it is in (a very large worktree may stay unknown). Sort by last activity, size or repo; filter by repo, or to
-the ones **safe to delete**: every pull request merged or closed, nothing uncommitted, nothing
-unpushed.
+the ones **safe to delete**: nothing uncommitted, nothing unpushed, no session still running on
+it, and either every pull request merged or closed or, with no pull request, the branch pushed to
+its own branch on the remote.
 
 Select one or several and press Delete. The confirmation lists what goes; when any of them holds
 uncommitted files or unpushed commits, a second checkbox must be ticked first. "Also delete

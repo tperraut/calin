@@ -338,6 +338,10 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       transcript (no tool item for it)
 - [x] The Worktrees page reads pull requests from the links projection (opened, by branch, by
       hand); Open Work (Alt+W) opens `/work` (`make e2e` checks the key)
+- [x] "Safe to delete" without a pull request (2026-11-30): nothing unsaved, no live session, and
+      the branch on `origin` as its own branch (`WorktreeInfo.upstream`); one `isSafe` for both
+      kinds, which now also refuses a worktree whose session may still write (`make e2e` pushes
+      a branch and sees its row turn safe)
 
 ## GitHub work (2026-11-29, spec `docs/specs/2026-11-29-github-work.md`)
 

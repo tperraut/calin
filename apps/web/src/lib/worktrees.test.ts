@@ -25,6 +25,7 @@ function worktree(id: string, change: Partial<WorktreeInfo> = {}): WorktreeInfo 
     size_bytes: 10,
     uncommitted: 0,
     unpushed: 0,
+    upstream: true,
     pull_requests: [makePullRequest(`r-${id}`, 1, { state: "merged" })],
     ...change,
   };
@@ -33,11 +34,30 @@ function worktree(id: string, change: Partial<WorktreeInfo> = {}): WorktreeInfo 
 describe("worktrees", () => {
   it("are safe to delete only with every pull request settled and nothing unsaved", () => {
     expect(isSafe(worktree("a"))).toBe(true);
-    expect(isSafe(worktree("b", { pull_requests: [] }))).toBe(false);
     const open = makePullRequest("r-c", 2);
     expect(isSafe(worktree("c", { pull_requests: [open] }))).toBe(false);
     expect(isSafe(worktree("d", { uncommitted: 1 }))).toBe(false);
     expect(isSafe(worktree("e", { unpushed: 2 }))).toBe(false);
+  });
+
+  it("are safe to delete without a pull request once the branch is pushed and nothing is unsaved", () => {
+    const none = { pull_requests: [] };
+    expect(isSafe(worktree("a", none))).toBe(true);
+    // No branch of its own on the remote: the work may be meant to go somewhere still.
+    expect(isSafe(worktree("b", { ...none, upstream: false }))).toBe(false);
+    expect(isSafe(worktree("c", { ...none, uncommitted: 1 }))).toBe(false);
+    expect(isSafe(worktree("d", { ...none, unpushed: 1 }))).toBe(false);
+    // With a pull request, whether the branch is pushed is the pull request's business.
+    expect(isSafe(worktree("e", { upstream: false }))).toBe(true);
+  });
+
+  it("are never safe to delete while a session may still write there", () => {
+    for (const status of ["queued", "preparing", "running", "waiting"] as const) {
+      expect(isSafe(worktree("a", { session_status: status }))).toBe(false);
+      expect(isSafe(worktree("b", { session_status: status, pull_requests: [] }))).toBe(false);
+    }
+    for (const status of ["review", "shipping", "done", "failed", "cancelled"] as const)
+      expect(isSafe(worktree("c", { session_status: status }))).toBe(true);
   });
 
   it("say what deleting one would lose", () => {

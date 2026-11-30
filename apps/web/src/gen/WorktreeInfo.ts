@@ -29,6 +29,11 @@ uncommitted: number,
  */
 unpushed: number, 
 /**
+ * The branch has its own branch on `origin`: without a pull request,
+ * what makes a worktree safe to delete (workspace spec, section 2).
+ */
+upstream: boolean, 
+/**
  * The session's pull requests for this repo, as last recorded.
  */
 pull_requests: Array<PullRequest>, };

@@ -1018,6 +1018,7 @@ impl SessionManager {
             size_bytes: self.worktree_size(&repo.path),
             uncommitted: status.uncommitted,
             unpushed: status.unpushed,
+            upstream: status.upstream,
             pull_requests: self.worktree_pull_requests(detail, repo),
         })
     }

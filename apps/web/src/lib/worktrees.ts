@@ -1,6 +1,7 @@
 import type { WorktreeInfo } from "../gen/WorktreeInfo";
 import { sizeWords } from "./attachments";
 import { isSettled } from "./delivery";
+import { agentMayWrite } from "./status";
 import { compareText, counted } from "./format";
 
 // The Worktrees page: workspace spec, section 2. Pure.
@@ -29,13 +30,14 @@ export function unsavedWords(worktree: WorktreeInfo): string | undefined {
 }
 
 /**
- * Safe to delete: every pull request merged or closed (none at all is not
- * safe: the work went nowhere yet), nothing uncommitted, nothing unpushed.
+ * Safe to delete (workspace spec, section 2): nothing uncommitted or unpushed, no session that
+ * may still write there, and every pull request merged or closed, or, with none, the branch on
+ * the remote as a branch of its own.
  */
 export const isSafe = (worktree: WorktreeInfo): boolean =>
-  worktree.pull_requests.length > 0 &&
-  worktree.pull_requests.every(isSettled) &&
-  unsavedWords(worktree) === undefined;
+  unsavedWords(worktree) === undefined &&
+  !agentMayWrite(worktree.session_status) &&
+  (worktree.pull_requests.length > 0 ? worktree.pull_requests.every(isSettled) : worktree.upstream);
 
 const orders: Record<WorktreeSort, (a: WorktreeInfo, b: WorktreeInfo) => number> = {
   activity: (a, b) => b.last_activity - a.last_activity,

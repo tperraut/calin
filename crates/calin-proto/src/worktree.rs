@@ -29,6 +29,10 @@ pub struct WorktreeInfo {
     pub uncommitted: u32,
     /// Commits of the branch that no remote branch has.
     pub unpushed: u32,
+    /// The branch has its own branch on `origin`: without a pull request,
+    /// what makes a worktree safe to delete (workspace spec, section 2).
+    #[serde(default)]
+    pub upstream: bool,
     /// The session's pull requests for this repo, as last recorded.
     pub pull_requests: Vec<PullRequest>,
 }

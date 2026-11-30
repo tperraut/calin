@@ -13,6 +13,24 @@ import { chromium } from "playwright-core";
 export const PHONE = { width: 390, height: 844 };
 export const DESKTOP = { width: 1440, height: 900 };
 
+/** Runs git in `cwd` with a fixed identity and none of this machine's configuration. */
+export function runGit(cwd, ...args) {
+  const result = spawnSync("git", args, {
+    cwd,
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_SYSTEM: "/dev/null",
+      GIT_AUTHOR_NAME: "e2e",
+      GIT_AUTHOR_EMAIL: "e2e@example.invalid",
+      GIT_COMMITTER_NAME: "e2e",
+      GIT_COMMITTER_EMAIL: "e2e@example.invalid",
+    },
+  });
+  if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
+  return String(result.stdout);
+}
+
 function freePort() {
   return new Promise((resolve, reject) => {
     const server = createServer();
@@ -192,21 +210,7 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
         mkdirSync(join(dir, file, ".."), { recursive: true });
         writeFileSync(join(dir, file), content);
       }
-      const git = (...args) => {
-        const result = spawnSync("git", args, {
-          cwd: dir,
-          env: {
-            ...process.env,
-            GIT_CONFIG_GLOBAL: "/dev/null",
-            GIT_CONFIG_SYSTEM: "/dev/null",
-            GIT_AUTHOR_NAME: "e2e",
-            GIT_AUTHOR_EMAIL: "e2e@example.invalid",
-            GIT_COMMITTER_NAME: "e2e",
-            GIT_COMMITTER_EMAIL: "e2e@example.invalid",
-          },
-        });
-        if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
-      };
+      const git = (...args) => runGit(dir, ...args);
       git("init", "-q", "-b", "main");
       git("add", "-A");
       git("commit", "-q", "-m", "initial");

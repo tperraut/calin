@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { DESKTOP, NoBrowser, PHONE, start } from "./harness.mjs";
+import { DESKTOP, NoBrowser, PHONE, runGit, start } from "./harness.mjs";
 
 const binary = resolve(process.argv[2] ?? "../target/debug/calin");
 const shots = resolve(process.argv[3] ?? "./shots");
@@ -1073,12 +1073,28 @@ try {
     listedTrees = (await api("GET", "/worktrees")).body;
   }
   check("worktree sizes are measured off the request", listedTrees.every((w) => w.size_bytes > 0), JSON.stringify(listedTrees.map((w) => w.size_bytes)));
+  // Without a pull request, a worktree is safe to delete once its branch is on the remote as a
+  // branch of its own, nothing is unsaved and no agent runs there (workspace spec, section 2).
+  const live = ["queued", "preparing", "running", "waiting"];
+  const plainTree = listedTrees.find(
+    (w) => w.pull_requests.length === 0 && w.uncommitted === 0 && !live.includes(w.session_status),
+  );
+  check("a worktree without a pull request is listed", plainTree !== undefined);
+  check("without its branch on the remote it is not safe", plainTree && !plainTree.upstream);
+  const bare = resolve(env.scratch, "remotes", `${plainTree.repo_name}.git`);
+  runGit(env.scratch, "init", "-q", "--bare", bare);
+  runGit(plainTree.path, "remote", "add", "origin", bare);
+  runGit(plainTree.path, "push", "-q", "origin", plainTree.branch);
+  const pushedTree = (await api("GET", "/worktrees")).body.find((w) => w.path === plainTree.path);
+  check("once pushed, its branch has an upstream and nothing unpushed", pushedTree.upstream && pushedTree.unpushed === 0, JSON.stringify(pushedTree));
   // One with unsaved work, so the second confirmation is exercised too.
-  const target = listedTrees.find((w) => w.uncommitted > 0 || w.unpushed > 0) ?? listedTrees[0];
+  const target = listedTrees.find((w) => w !== plainTree && (w.uncommitted > 0 || w.unpushed > 0)) ?? listedTrees[0];
   await page.goto(`${base}/worktrees`);
   await wt.bodyHas("Worktrees");
   await page.waitForSelector('[data-part="worktree"]');
   check("the page shows one row per worktree", (await page.locator('[data-part="worktree"]').count()) === listedTrees.length);
+  const safeRow = page.locator('[data-part="worktree"]', { hasText: plainTree.session_title }).filter({ hasText: "Safe to delete" });
+  check("the pushed worktree without a pull request is safe to delete", (await safeRow.count()) >= 1);
   await wt.shot("list");
   await page.getByRole("checkbox", { name: `Select ${target.repo_name} of ${target.session_title}` }).first().check();
   await page.getByRole("button", { name: /^delete 1 worktree$/i }).click();

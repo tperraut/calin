@@ -90,7 +90,8 @@ it by hand, knowing what each one holds.
 and repos, newest session first. Each `WorktreeInfo` has the session (id, title, status, last
 activity), the repo (session repo id, registry id, name), the branch, the path, the size on disk,
 the number of uncommitted paths, the number of commits no remote has (those on the branch's own
-`origin` branch, or reachable from any remote branch, do not count), and the session's pull
+`origin` branch, or reachable from any remote branch, do not count), whether that own `origin`
+branch exists (`upstream`), and the session's pull
 requests for that repo (state, checks, review), from the links projection (github-work spec,
 section 1): those the session opened, as it last recorded them, then those linked to it by branch
 or by hand, with the state the work watcher last read, or open when it read none (so a guess
@@ -106,8 +107,15 @@ times, two seconds apart, while a size is unknown, and sorts unknown sizes last.
 
 The web app's Worktrees page (`/worktrees`, linked from Settings and from the sidebar's footer)
 shows them as a table on a desk and as cards on a phone, sorted by last activity, size or repo,
-and filtered by repo and by **safe to delete**: every pull request merged or closed (a worktree
-with no pull request is not safe), nothing uncommitted and nothing unpushed.
+and filtered by repo and by **safe to delete**, one rule (`isSafe` in `lib/worktrees.ts`) for both
+kinds of worktree:
+
+- nothing uncommitted, nothing unpushed, and no live session on it (queued, preparing, running
+  or waiting: its agent may still write there);
+- with pull requests: every one merged or closed;
+- with none (decided 2026-11-30): the branch has its own branch on `origin`
+  (`WorktreeInfo.upstream`). No upstream is not safe, even with no new commit: nothing says the
+  work was meant to go nowhere.
 
 ### Deleting
 
