@@ -2,15 +2,18 @@
 # The toolchains live in the home directory, so put them on PATH here
 # instead of relying on the caller's shell profile.
 SHELL := /bin/bash
-export PATH := $(HOME)/.cargo/bin:$(HOME)/.local/share/vite-plus/bin:$(PATH)
+export PATH := $(HOME)/.cargo/bin:$(HOME)/.local/share/vite-plus/bin:$(HOME)/.vite-plus/bin:$(PATH)
 
 WEB := apps/web
 GEN := $(WEB)/src/gen
 
-.PHONY: help check check-rust check-web gen gen-check fmt build dev-server dev-web install e2e
+.PHONY: help setup check check-rust check-web gen gen-check fmt build dev-server dev-web install e2e
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
+
+setup: ## install the toolchains (Rust, Vite+) and the web dependencies on a new machine
+	@scripts/setup.sh
 
 install: ## install web dependencies
 	cd $(WEB) && vp install

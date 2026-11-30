@@ -29,11 +29,13 @@ script that links your skills into `~/.claude`. It never overwrites a file and n
 
 ## Development
 
-You need Rust (the version in `rust-toolchain.toml`) and [Vite+](https://viteplus.dev), which
+You need git, curl and a C compiler. `make setup` installs the rest for your user: Rust (the
+version in `rust-toolchain.toml`) and [Vite+](https://viteplus.dev), which
 brings its own Node and Bun.
 
 ```sh
-make install     # web dependencies
+make setup       # once per machine: Rust, Vite+ and the web dependencies
+make install     # web dependencies only
 make check       # the validation gate
 make dev-server  # server with the mock agent on 127.0.0.1:4680
 make dev-web     # web dev server
