@@ -2,8 +2,7 @@ import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import type { Session } from "../gen/Session";
 import { absoluteTime, relativeTime, runnerLabel } from "../lib/format";
 import { sessionPath } from "../panels/registry";
-import { budgetShare, shareText } from "../lib/budget";
-import { compactCount } from "../lib/format";
+import { costWords } from "../lib/sessionUse";
 import {
   childrenShownByDefault,
   nestSessions,
@@ -18,13 +17,8 @@ import { Icon } from "./Icon";
 import { SessionOrigin, SessionRepoChips } from "./SessionChips";
 import { SessionPullsChip, type LoadPullRequests } from "./SessionPullRequests";
 
-/** A row's use when the list is ordered by it: its share of the budget, else its tokens. */
-function useWords(node: SessionNode): string {
-  const used = nodeUsage(node);
-  return node.session.budget
-    ? `${shareText(budgetShare(node.session.budget, used))} of budget`
-    : `${compactCount(used.tokens)} tok`;
-}
+/** A row's estimated cost when the list is ordered by it, or its tokens when none was reported. */
+const useWords = (node: SessionNode): string => costWords(nodeUsage(node)) ?? "nothing yet";
 
 function SessionLink(props: { session: Session; now: number; child: boolean; use?: string }) {
   return (
@@ -119,7 +113,7 @@ function SessionRows(props: {
               session={node().session}
               now={props.now}
               child={props.child}
-              use={props.sort === "budget" ? useWords(node()) : undefined}
+              use={props.sort === "cost" ? useWords(node()) : undefined}
             />
             {/* Links of their own, beside the row's: links do not nest. */}
             <SessionOrigin session={node().session} />

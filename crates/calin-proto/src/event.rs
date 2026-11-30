@@ -169,10 +169,6 @@ pub enum EventBody {
         status: WorkflowStatus,
         reason: Option<String>,
     },
-    /// The session's budget was set or changed; neither cap is none.
-    BudgetSet {
-        budget: crate::Budget,
-    },
     /// The emitting agent's runner reported the plan's limit windows.
     Limits {
         windows: Vec<LimitWindow>,
@@ -195,6 +191,12 @@ pub enum EventBody {
     Error {
         message: String,
     },
+    /// An event of a type this build does not know, such as `budget_set` of
+    /// the session budgets removed on 2026-11-30 (integrations spec, section
+    /// 1): a log is never rewritten, so old types still parse, and every
+    /// reader skips this one.
+    #[serde(other)]
+    Ignored,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
@@ -286,4 +288,22 @@ pub enum PlanStatus {
 pub struct PlanEntry {
     pub content: String,
     pub status: PlanStatus,
+}
+
+#[cfg(test)]
+mod old_logs {
+    use super::*;
+
+    #[test]
+    fn an_event_of_a_type_this_build_does_not_know_parses_as_ignored() {
+        // A line of a log written while session budgets existed.
+        let line = r#"{"type":"budget_set","budget":{"tokens":1000,"cost_usd":null}}"#;
+        let body: EventBody = serde_json::from_str(line).unwrap();
+        assert_eq!(body, EventBody::Ignored);
+        let line = r#"{"type":"from_a_later_build"}"#;
+        assert_eq!(
+            serde_json::from_str::<EventBody>(line).unwrap(),
+            EventBody::Ignored
+        );
+    }
 }

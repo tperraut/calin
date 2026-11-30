@@ -76,35 +76,43 @@ and:
 - **Waiting**, when fallback is off, empty, or no pair is left: the session becomes `waiting`
   with the reason `limit`, the transcript says why, and the app shows the reset time from the
   board. `POST /sessions/{id}/resume` runs the cut turn again on the current lead (a 409 unless
-  the session waits on a limit or a budget). A message sent meanwhile starts a turn as usual.
+  the session waits on a limit). A message sent meanwhile starts a turn as usual.
 
-### Session budgets (2026-11-29)
+### No session budgets (2026-11-30)
 
-A session may have a budget: a cap on tokens (in plus out, as the runners report them), on
-reported cost, or both. None by default.
+Session budgets (a cap on a tree's tokens or cost, with a notice at 80 % and a hold at 100 %)
+were built on 2026-11-29 and removed on 2026-11-30: what the user wanted was to see, at any time,
+the estimated cost and the plan use, not a cap. Gone: `CreateSessionRequest::budget`,
+`Settings::default_budget`, `Session::budget`, `PUT /sessions/{id}/budget`, the `budget` wait
+reason, the Budget pill and editor, and the order by budget use. What stays of the past:
 
-- `CreateSessionRequest::budget` sets it; absent, `Settings::default_budget` applies; a budget
-  with neither cap is "none". `PUT /sessions/{id}/budget` changes it (409 on a child session:
-  children share their root's budget, so it is set there). Each setting is a `budget_set`
-  event, and `Session::budget` is the newest.
-- Use is counted over the whole tree: the root and its child sessions. `Session::usage` is each
-  session's own agents' totals; the app adds the tree's up.
-- At 80 % of either cap the transcript says so once. At 100 %, the next turn of the lead (or of
-  any child's lead) does not start: the session becomes `waiting` with the reason `budget` and
-  keeps everything. The user raises the budget (the held turns then run on their own),
-  continues once (`POST /sessions/{id}/resume`: one more turn), or stops. A turn already
-  running finishes.
-- A workflow's own `budget_usd` keeps working as before (the run ends failed). Whichever limit is
-  reached first acts.
+- **Old logs.** A `budget_set` event in an existing log still parses, as `ignored`, which every
+  reader skips: events are append-only and a log is never rewritten. Any event type this build
+  does not know parses the same way.
+- **Old data.** The index drops its `sessions.budget` column: its schema version goes from 9 to
+  10, so an old data directory's index is dropped and rebuilt from the logs at the first start,
+  as for every schema change. Old `settings.json` files with `default_budget`, and requests that
+  still send `budget`, are read with the field ignored.
+- **A workflow's own `budget_usd`** (workflows spec) is a different, older feature and stays: the
+  run ends failed when it is spent.
 
 ### What every session shows
 
-The session header shows at all times, on a phone too: this tree's use against its budget, and
-the limit windows of the runners its agents run on (percent used, reset time), from the same
-store as the Usage page (one `GET /usage/limits`, then `limits` events). A popover has the
-details and edits the budget. The session list sorts by "Needs you first" (default), "Recent"
-or "Budget use", remembered in the browser; the agents of a session and its child sessions can
-be ordered by use, each with its share.
+The session header shows at all times, on a phone too, in one line that opens the details:
+
+- **the estimated cost** of the session's tree (the root and its child sessions), as the runners
+  report it, prefixed "≈" and titled "Estimated cost": on a subscription plan it is a value, not a
+  bill. A runner that reports tokens and no cost (Codex: a ChatGPT plan has no price per call)
+  shows its tokens instead, never "$0.00";
+- **the 5-hour and the weekly plan use** (`five_hour` and `seven_day` windows) of the runners its
+  agents run on, the fuller of each kind when several runners report one, from the same store as
+  the Usage page (one `GET /usage/limits`, then `limits` events). A window no runner reported yet
+  is left out, not shown as zero: the mock runner of dry run reports only the 5-hour window.
+
+The details list the use by agent and child session and every window of every runner with its
+reset time. The session list sorts by "Needs you first" (default), "Recent" or "Cost" (estimated
+cost of the session's tree, highest first), remembered in the browser; the agents of a session and
+its child sessions can be ordered by cost the same way.
 
 ## 2. Issues
 

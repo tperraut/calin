@@ -689,22 +689,23 @@ the message box says which window is spent and when it resets, and **Resume** ru
 again. Calin recognizes a spent plan from what each CLI says; that reading comes from the CLIs'
 own code and schema, and has not been seen on a real spent plan yet.
 
-### Budgets and what a session uses
+### What a session costs, and your plan's use
 
-A session may have a budget: a cap on tokens, on reported cost, or both. Set it with the
-**Budget** pill when you start a session; **Settings → Default budget** is what a session gets
-when the pill says nothing. At 80% the transcript says so; at 100% the next turn waits, and a
-bar above the message box offers **Raise…**, **Continue once** or **Stop**. Nothing is lost: a
-turn already running finishes. Child sessions share their root's budget, and a workflow's own
-`budget_usd` still applies; whichever is reached first acts.
+There is no budget to set: a session runs until its work is done or you stop it. What you see,
+at any time, on the line under a session's title (on a phone too), is:
 
-The line under a session's title always shows its use against its budget and the fullest plan
-window of the runners it runs on ("86% of budget · 5h 12%"). Tap it for the details: the tokens
-and cost of the session and its children, who used what (agents and child sessions, most first,
-each with its share), the plan's windows with their reset times, and the budget to edit. The
-session list can be ordered **Needs you first** (the default), **Recent** or **Budget use**; the
-choice is remembered in the browser. In a session, **By use** beside the agent filter orders the
-agents by the tokens they used.
+- its **estimated cost** ("≈ $0.42"), the session and its child sessions together, as the
+  runners report it. On a subscription plan it is a value, not a bill. Codex reports no cost on
+  a ChatGPT plan, so a Codex session shows its tokens instead;
+- your plan's **5-hour** and **weekly** use ("5h 12% · 7d 3%") for the runners the session uses,
+  the fuller one when several report a window. A window no runner has reported yet is not shown.
+
+Tap the line for the details: the tokens and cost of the session and its children, who cost what
+(agents and child sessions, highest first), and every plan window with its reset time. The
+session list can be ordered **Needs you first** (the default), **Recent** or **Cost** (highest
+first); the choice is remembered in the browser. In a session, **By cost** beside the agent
+filter orders the agents the same way. A workflow file's own `budget_usd` still ends its run
+when the session tree costs more.
 
 ## 9. Running on a server
 

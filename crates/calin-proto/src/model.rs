@@ -112,10 +112,6 @@ pub struct Session {
     /// Unix time in milliseconds.
     #[ts(type = "number")]
     pub updated_at: i64,
-    /// The newest `budget_set`; absent for none. A child's is its root's.
-    #[serde(default)]
-    #[ts(optional)]
-    pub budget: Option<crate::Budget>,
     /// What this session's own agents used so far.
     #[serde(default)]
     #[ts(optional)]

@@ -14,9 +14,7 @@ import type { JSX } from "@solidjs/web";
 import { HttpError } from "../api/http";
 import { AccessSettings, LoadFailure } from "../components/AccessSettings";
 import { BrowserPairing } from "../components/BrowserPairing";
-import { BudgetFields, capField } from "../components/BudgetEditor";
 import { FallbackSettings } from "../components/FallbackSettings";
-import { budgetFromFields } from "../lib/budget";
 import { InstallHint, NotificationSettings } from "../components/NotificationSettings";
 import { ModelField } from "../components/SessionOptions";
 import type { RepoSet } from "../gen/RepoSet";
@@ -351,12 +349,6 @@ function SettingsForm(props: {
   const [project, setProject] = createSignal(() => props.stored.github_project ?? "");
   const [autoMove, setAutoMove] = createSignal(() => props.stored.project_auto_move ?? false);
   const [fallback, setFallback] = createSignal(() => props.stored.fallback);
-  const [budgetTokens, setBudgetTokens] = createSignal(() =>
-    capField(props.stored.default_budget?.tokens),
-  );
-  const [budgetCost, setBudgetCost] = createSignal(() =>
-    capField(props.stored.default_budget?.cost_usd),
-  );
   const [newRoot, setNewRoot] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [saved, setSaved] = createSignal(false);
@@ -398,7 +390,6 @@ function SettingsForm(props: {
       githubProject: project(),
       projectAutoMove: autoMove(),
       fallback: fallback(),
-      defaultBudget: budgetFromFields(budgetTokens(), budgetCost()),
     });
     setBusy(true);
     setFailure(undefined);
@@ -496,26 +487,6 @@ function SettingsForm(props: {
           edited();
         }}
       />
-
-      <fieldset class="flex flex-col gap-1.5">
-        <legend class="mb-1.5 text-sm font-medium">Default budget</legend>
-        <BudgetFields
-          tokens={budgetTokens()}
-          cost={budgetCost()}
-          onTokens={(value) => {
-            setBudgetTokens(value);
-            edited();
-          }}
-          onCost={(value) => {
-            setBudgetCost(value);
-            edited();
-          }}
-        />
-        <p class={hint}>
-          What a new session gets unless its Budget pill says otherwise: at 80% the transcript says
-          so, at 100% the next turn waits for you. Child sessions share it. Empty for none.
-        </p>
-      </fieldset>
 
       <PathField
         id={projectId}

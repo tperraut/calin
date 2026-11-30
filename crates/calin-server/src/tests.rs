@@ -1087,7 +1087,6 @@ async fn new_session(state: &AppState, prompt: &str) -> String {
         issue: None,
         repos: Vec::new(),
         attachments: Vec::new(),
-        budget: None,
     };
     let detail = state.manager().create_session(request).await.unwrap();
     detail.session.id

@@ -10,10 +10,10 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use calin_proto::{
-    Agent, AgentKind, AgentMessage, AgentStatus, Budget, Event, EventBody, Item, ItemContent,
-    LinkOrigin, LinkedIssue, NodePhase, NodeRunState, PullRequest, PullRequestBrief, Session,
-    SessionRepo, SessionRepoSummary, SessionStatus, SessionUsage, WorkKind, WorkLink, WorkRef,
-    WorkflowEdge, WorkflowGraph, WorkflowNodeRun, WorkflowRun, WorkflowStatus,
+    Agent, AgentKind, AgentMessage, AgentStatus, Event, EventBody, Item, ItemContent, LinkOrigin,
+    LinkedIssue, NodePhase, NodeRunState, PullRequest, PullRequestBrief, Session, SessionRepo,
+    SessionRepoSummary, SessionStatus, SessionUsage, WorkKind, WorkLink, WorkRef, WorkflowEdge,
+    WorkflowGraph, WorkflowNodeRun, WorkflowRun, WorkflowStatus,
 };
 use rusqlite::types::{FromSql, Type};
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
@@ -28,7 +28,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 9;
+const SCHEMA_VERSION: i64 = 10;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -52,9 +52,7 @@ CREATE TABLE sessions (
     issue             TEXT,
     automation_id     TEXT,
     -- The lead agent's model, as it was started or reported; NULL for the runner's default.
-    model             TEXT,
-    -- The newest `budget_set`, as JSON; NULL for none.
-    budget            TEXT
+    model             TEXT
 ) WITHOUT ROWID;
 CREATE INDEX sessions_by_root ON sessions (root_session_id);
 CREATE INDEX sessions_by_automation ON sessions (automation_id) WHERE automation_id IS NOT NULL;
@@ -341,12 +339,10 @@ const PROJECTIONS: [&str; 16] = [
     "agents",
 ];
 
-/// The budget is the root's, which a child shares; the usage is the
-/// session's own agents' (integrations spec, section 1).
+/// The usage is the session's own agents' (integrations spec, section 1).
 const SESSION_COLUMNS: &str = "id, title, prompt, status, runner, branch, parent_session_id, \
      root_session_id, head_seq, created_at, updated_at, permission_mode, workflow, issue, \
      automation_id, model, \
-     (SELECT r.budget FROM sessions r WHERE r.id = sessions.root_session_id), \
      (SELECT COALESCE(SUM(a.cost_usd), 0.0) FROM agents a WHERE a.session_id = sessions.id), \
      (SELECT COALESCE(SUM(a.tokens_in + a.tokens_out), 0) FROM agents a \
       WHERE a.session_id = sessions.id)";
@@ -801,7 +797,6 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         EventBody::WorkflowFinished { status, reason } => {
             index_workflow_finished(db, event, *status, reason.as_deref())
         }
-        EventBody::BudgetSet { budget } => index_budget(db, event, budget),
         EventBody::UserMessage { .. }
         | EventBody::ItemDelta { .. }
         | EventBody::PlanUpdated { .. }
@@ -809,18 +804,9 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         | EventBody::AttachmentsDeleted { .. }
         | EventBody::WorktreeRemoved { .. }
         | EventBody::WorktreeRestored { .. }
-        | EventBody::Error { .. } => Ok(()),
+        | EventBody::Error { .. }
+        | EventBody::Ignored => Ok(()),
     }
-}
-
-/// The newest budget is the session's; none is stored as NULL.
-fn index_budget(db: &Connection, event: &Event, budget: &Budget) -> Result<()> {
-    let json = (!budget.is_none())
-        .then(|| serde_json::to_string(budget))
-        .transpose()?;
-    db.prepare_cached("UPDATE sessions SET budget = ?1 WHERE id = ?2")?
-        .execute(params![json, event.session_id])?;
-    Ok(())
 }
 
 fn index_session_status(
@@ -1732,7 +1718,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::WorkflowNode { .. } => "workflow_node",
         EventBody::WorkflowFinished { .. } => "workflow_finished",
         EventBody::Limits { .. } => "limits",
-        EventBody::BudgetSet { .. } => "budget_set",
+        EventBody::Ignored => "ignored",
         EventBody::AttachmentsDeleted { .. } => "attachments_deleted",
         EventBody::WorktreeRemoved { .. } => "worktree_removed",
         EventBody::WorktreeRestored { .. } => "worktree_restored",
@@ -1824,10 +1810,9 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         pull_requests: Vec::new(),
         linked_issues: Vec::new(),
         linked_pull_requests: Vec::new(),
-        budget: from_json(row, 16)?,
         usage: Some(SessionUsage {
-            cost_usd: row.get(17)?,
-            tokens: uint(row, 18)?,
+            cost_usd: row.get(16)?,
+            tokens: uint(row, 17)?,
         }),
     })
 }

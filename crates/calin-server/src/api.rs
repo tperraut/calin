@@ -297,15 +297,6 @@ pub(crate) async fn resume_session(
     Ok(StatusCode::ACCEPTED)
 }
 
-pub(crate) async fn set_budget(
-    State(state): State<AppState>,
-    Path(session_id): Path<String>,
-    ApiJson(budget): ApiJson<calin_proto::Budget>,
-) -> ApiResult<StatusCode> {
-    state.manager.set_budget(&session_id, budget).await?;
-    Ok(StatusCode::ACCEPTED)
-}
-
 pub(crate) async fn resolve_permission(
     State(state): State<AppState>,
     Path((session_id, request_id)): Path<(String, String)>,

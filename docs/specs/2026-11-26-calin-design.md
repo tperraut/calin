@@ -391,7 +391,7 @@ part of the first network-reachable milestone, not a later addition.
 | Skills as Markdown | Kept, read from the home repo | M1 |
 | Task dispatch to child tasks | Kept, and drawn in the graph | M3 |
 | Workflows as YAML graphs, mixed agents per step | Kept, with per-repo checks | M4 |
-| Queue, parallel limit, budgets | Kept | M4 |
+| Queue, parallel limit, budgets | Kept; session budgets removed 2026-11-30 (integrations spec, section 1) | M4 |
 | Autonomous mode | Kept | M4 |
 | Server install on a VPS | Kept | M5 |
 | Responsive phone UI | Kept, as a PWA with push | M5 |

@@ -277,13 +277,20 @@ Known gaps carried forward from M6:
       window of its runners, with a popover of details. The session list sorts by needs-you,
       recent or budget use (remembered); agents order by use with their share
       (`make e2e`: 113 + 14 checks).
+- [x] Session budgets removed (2026-11-30): no Budget pill, default budget, `PUT
+      /sessions/{id}/budget`, 80 % notice or 100 % hold. In their place every session's header
+      shows its estimated cost ("≈ $…", tokens when the runner reports no cost) and the 5-hour and
+      weekly plan use of its runners; the list and the agents order by cost. Old `budget_set`
+      events parse as `ignored`; index schema 10 rebuilds the index without its budget column.
+      A workflow's own `budget_usd` stays.
 
 Known gaps:
 
-- The session list's use and budget shares follow the list's own updates, which a usage report
-  sends at most once per upsert interval: they can lag the session page by a few seconds.
-- Tokens are what the runners report: Claude's input tokens include cache reads, so a token
-  budget runs out faster on Claude than the same work on Codex.
+- The session list's costs follow the list's own updates, which a usage report sends at most
+  once per upsert interval: they can lag the session page by a few seconds.
+- Codex on a ChatGPT plan reports tokens and no cost: its sessions show tokens, and order after
+  every session with a cost.
+- The mock runner of dry run reports only the 5-hour window, so dry run never shows a weekly one.
 - How Claude Code and Codex say a plan is spent was read from Claude Code 2.1.332's own code and
   Codex 0.172.0's app-server schema; no recording holds one. A first real run out should be
   recorded into `fixtures/`.
@@ -404,8 +411,8 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       number: `Session.linked_pull_requests` from `Store::links`; the card marks them in the Links
       panel's words and says "State not read yet" until the watcher has listed one (`make e2e`
       links #5 by hand from the Links panel, sees the count go to 2 and back on unlink)
-- [x] Paired-browser routes: the 13 routes that make an agent act (start, message, permission,
-      question, resume, budget, ship, automations, send CI, pull request and impact sessions)
+- [x] Paired-browser routes: the 12 routes that make an agent act (start, message, permission,
+      question, resume, ship, automations, send CI, pull request and impact sessions)
       and both WebSockets are `Access::Paired`: in local mode only a paired browser, with no
       token and no dialog (the sockets take the key as a subprotocol); public mode unchanged.
       Closes a hole: any page on a loopback port could open the terminal socket. `make e2e`

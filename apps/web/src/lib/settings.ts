@@ -1,6 +1,4 @@
-import type { Budget } from "../gen/Budget";
 import type { Fallback } from "../gen/Fallback";
-import { isNone } from "./budget";
 import type { Settings } from "../gen/Settings";
 import { blankAsNull } from "./format";
 
@@ -98,8 +96,6 @@ export function settingsFromForm(form: {
   projectAutoMove?: boolean;
   /** Off with no pair when absent. */
   fallback?: Fallback;
-  /** None when absent; a budget with no cap is none too. */
-  defaultBudget?: Budget;
 }): Settings {
   const models: Record<string, string> = {};
   for (const [runner, model] of Object.entries(form.defaultModels ?? {})) {
@@ -123,7 +119,6 @@ export function settingsFromForm(form: {
     ...withProject(blankAsNull(form.githubProject ?? "")),
     ...(form.projectAutoMove === true ? { project_auto_move: true } : {}),
     fallback: form.fallback ?? { enabled: false, order: [] },
-    default_budget: isNone(form.defaultBudget) ? undefined : form.defaultBudget,
   };
 }
 

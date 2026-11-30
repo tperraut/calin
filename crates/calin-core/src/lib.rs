@@ -10,7 +10,6 @@
 mod attachments;
 mod automations;
 mod briefing;
-mod budget;
 mod clock;
 mod error;
 mod home;

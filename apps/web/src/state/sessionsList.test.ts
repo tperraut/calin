@@ -192,35 +192,29 @@ describe("sorting the list", () => {
   const make = (id: string, extra: Partial<Session> = {}): Session =>
     session(id, extra.created_at ?? 1000, { root_session_id: id, ...extra });
 
-  it("orders by budget use, then by tokens, children by their own use", () => {
-    const a = make("a", {
-      budget: { tokens: 1000, cost_usd: null },
-      usage: { tokens: 500, cost_usd: 0 },
-    });
-    const b = make("b", {
-      budget: { tokens: 1000, cost_usd: null },
-      usage: { tokens: 100, cost_usd: 0 },
-    });
+  it("orders by estimated cost, highest first, tokens breaking ties, children by their own", () => {
+    const a = make("a", { usage: { tokens: 500, cost_usd: 1 } });
+    const b = make("b", { usage: { tokens: 100, cost_usd: 0.5 } });
+    // A runner that reports no cost: tokens order it among the others without a cost.
     const c = make("c", { usage: { tokens: 9000, cost_usd: 0 } });
     const b1 = make("b1", {
       parent_session_id: "b",
       root_session_id: "b",
       created_at: 2,
-      budget: { tokens: 1000, cost_usd: null },
-      usage: { tokens: 100, cost_usd: 0 },
+      usage: { tokens: 100, cost_usd: 0.2 },
     });
     const b2 = make("b2", {
       parent_session_id: "b",
       root_session_id: "b",
       created_at: 3,
-      budget: { tokens: 1000, cost_usd: null },
-      usage: { tokens: 700, cost_usd: 0 },
+      usage: { tokens: 700, cost_usd: 0.9 },
     });
-    const nodes = sortNodes(nestSessions([a, b, c, b1, b2]), "budget");
+    const nodes = sortNodes(nestSessions([a, b, c, b1, b2]), "cost");
+    // b's tree costs 1.6, a's 1, c's nothing.
     expect(nodes.map((node) => node.session.id)).toEqual(["b", "a", "c"]);
     expect(nodes[0]?.children.map((node) => node.session.id)).toEqual(["b2", "b1"]);
     expect(nodeUsage(nodes[0]!).tokens).toBe(900);
-    expect(listedOrder([a, b, c, b1, b2], "budget").map((s) => s.id)).toEqual([
+    expect(listedOrder([a, b, c, b1, b2], "cost").map((s) => s.id)).toEqual([
       "b",
       "b2",
       "b1",

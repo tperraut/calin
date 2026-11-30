@@ -173,12 +173,14 @@ export function saveShortcutOverrides(overrides: Record<string, string | null>):
 }
 
 /** How the session list was last ordered in this browser; "needs-you" until chosen. */
-export function loadSessionSort(): "needs-you" | "recent" | "budget" {
+export function loadSessionSort(): "needs-you" | "recent" | "cost" {
   const stored = read(SESSION_SORT_KEY);
-  return stored === "recent" || stored === "budget" ? stored : "needs-you";
+  // "budget" ordered by budget use, which became the order by cost on 2026-11-30.
+  if (stored === "budget") return "cost";
+  return stored === "recent" || stored === "cost" ? stored : "needs-you";
 }
 
-export function saveSessionSort(sort: "needs-you" | "recent" | "budget"): void {
+export function saveSessionSort(sort: "needs-you" | "recent" | "cost"): void {
   write(SESSION_SORT_KEY, sort);
 }
 

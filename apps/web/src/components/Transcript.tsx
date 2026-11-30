@@ -15,7 +15,7 @@ import {
   type Setter,
 } from "solid-js";
 import type { Agent } from "../gen/Agent";
-import { byUse, shareText } from "../lib/budget";
+import { agentUsage, byCost, costWords } from "../lib/sessionUse";
 import type { AgentMessage } from "../gen/AgentMessage";
 import type { Attachment } from "../gen/Attachment";
 import type { Item } from "../gen/Item";
@@ -970,10 +970,11 @@ function AgentFilter(props: {
   const options = createMemo(() => {
     const named = agentOptions(props.agents);
     if (!ordered()) return named;
-    const tokens = new Map(props.agents.map((a) => [a.id, a.tokens_in + a.tokens_out]));
-    return byUse(named, (option) => tokens.get(option.id) ?? 0).map(({ item, share }) => ({
-      id: item.id,
-      label: `${item.label} · ${shareText(share)}`,
+    const used = new Map(props.agents.map((agent) => [agent.id, agentUsage(agent)]));
+    const of = (id: string) => used.get(id) ?? { tokens: 0, cost_usd: 0 };
+    return byCost(named, (option) => of(option.id)).map((option) => ({
+      id: option.id,
+      label: `${option.label} · ${costWords(of(option.id)) ?? "nothing yet"}`,
     }));
   });
   return (
@@ -997,10 +998,10 @@ function AgentFilter(props: {
         type="button"
         class="btn btn-ghost shrink-0 px-2 text-xs"
         aria-pressed={ordered() ? "true" : "false"}
-        title="Order the agents by the tokens they used, each with its share"
+        title="Order the agents by estimated cost, highest first"
         onClick={() => setOrdered((was) => !was)}
       >
-        By use
+        By cost
       </button>
     </div>
   );

@@ -132,11 +132,6 @@ fn validate(wanted: Settings) -> Result<Settings> {
         github_project,
         project_auto_move: wanted.project_auto_move,
         fallback: fallback(wanted.fallback)?,
-        default_budget: wanted
-            .default_budget
-            .map(crate::budget::validated)
-            .transpose()?
-            .flatten(),
     })
 }
 
@@ -325,8 +320,6 @@ mod tests {
                     enabled: true,
                     order: vec![pair(" codex ", Some(" gpt-6 ")), pair("claude", Some(" "))],
                 },
-                // A budget that caps nothing is none.
-                default_budget: Some(calin_proto::Budget::default()),
             })
             .await
             .unwrap();
@@ -344,7 +337,6 @@ mod tests {
                 enabled: true,
                 order: vec![pair("codex", Some("gpt-6")), pair("claude", None)],
             },
-            default_budget: None,
         };
         assert_eq!(stored, expected);
         assert_eq!(store.get().await, expected);
@@ -460,6 +452,10 @@ mod tests {
         std::fs::write(&path, "{\"scan_roots\": [], \"later\": true}").unwrap();
         let store = SettingsStore::load(&home).await;
         assert_eq!(store.get().await, defaults);
+        // So are those of an older one: the default budget, gone on 2026-11-30.
+        let old = "{\"scan_roots\": [], \"default_budget\": {\"tokens\": 5, \"cost_usd\": null}}";
+        std::fs::write(&path, old).unwrap();
+        assert_eq!(SettingsStore::load(&home).await.get().await, defaults);
         std::fs::write(&path, "garbage").unwrap();
         store.replace(Settings::default()).await.unwrap();
         assert_eq!(SettingsStore::load(&home).await.get().await, defaults);

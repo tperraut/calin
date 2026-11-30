@@ -1,89 +1,68 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { click, find, findByText, mount, type, unmountAll } from "../test/render";
-import { BudgetBar } from "./HoldBar";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { click, find, mount, unmountAll } from "../test/render";
 import { UsageMeter } from "./UsageMeter";
 
 afterEach(unmountAll);
 
+const window = (name: string, used: number) => ({ name, used, resets_at: null, refused: false });
 const limits = [
   {
     runner: "claude",
-    windows: [{ name: "five_hour", used: 0.42, resets_at: null, refused: false }],
+    windows: [window("five_hour", 0.42), window("seven_day", 0.07)],
     reported_at: 1,
   },
 ];
 
 describe("UsageMeter", () => {
-  it("says the share of the budget and the fullest window in one line", () => {
+  it("says the estimated cost, then the 5-hour and the weekly use, in one line", () => {
     const host = mount(() => (
-      <UsageMeter
-        used={{ tokens: 1_500, cost_usd: 0.2 }}
-        budget={{ tokens: 2_000, cost_usd: null }}
-        limits={limits}
-        now={0}
-      />
+      <UsageMeter used={{ tokens: 1_500, cost_usd: 2.5 }} limits={limits} now={0} />
     ));
-    expect(find(host, '[data-part="use"]').textContent).toBe("75% of budget");
-    expect(find(host, '[data-part="window"]').textContent).toContain("5h 42%");
+    const cost = find(host, '[data-part="cost"]');
+    expect(cost.textContent).toBe("≈ $2.50");
+    expect(cost.getAttribute("title")).toContain("Estimated cost");
+    const windows = [...host.querySelectorAll('[data-part="window"]')].map(
+      (one) => one.textContent,
+    );
+    expect(windows).toEqual(["· 5h 42%", "· 7d 7%"]);
+    expect(host.textContent).not.toMatch(/budget/i);
   });
 
-  it("says the use without a budget, and nothing at all before anything is known", () => {
+  it("says tokens when no cost was reported, leaves out unknown windows, and nothing before anything is known", () => {
     const host = mount(() => (
       <>
-        <UsageMeter used={{ tokens: 12_000, cost_usd: 0.5 }} budget={null} limits={[]} now={0} />
-        <UsageMeter used={{ tokens: 0, cost_usd: 0 }} budget={null} limits={[]} now={0} />
+        <UsageMeter
+          used={{ tokens: 12_000, cost_usd: 0 }}
+          limits={[{ runner: "mock", windows: [window("five_hour", 0.2)], reported_at: 1 }]}
+          now={0}
+        />
+        <UsageMeter used={{ tokens: 0, cost_usd: 0 }} limits={[]} now={0} />
       </>
     ));
-    expect(host.querySelectorAll('[data-part="use"]')).toHaveLength(1);
-    expect(find(host, '[data-part="use"]').textContent).toBe("12k tok · $0.5000");
+    expect(host.querySelectorAll('[data-part="cost"]')).toHaveLength(1);
+    expect(find(host, '[data-part="cost"]').textContent).toBe("12k tok");
+    expect(host.querySelectorAll('[data-part="window"]')).toHaveLength(1);
   });
 
-  it("edits the budget and lists who used it, most first", async () => {
-    const onBudget = vi.fn(() => Promise.resolve());
+  it("lists who used it, highest cost first, and every window in its details", async () => {
     const host = mount(() => (
       <UsageMeter
         used={{ tokens: 1_500, cost_usd: 0.2 }}
-        budget={{ tokens: 2_000, cost_usd: null }}
         limits={limits}
         now={0}
-        onBudget={onBudget}
         parts={[
-          { label: "lead · claude", tokens: 500 },
-          { label: "Child: tests", tokens: 1_000 },
+          { label: "lead · claude", used: { tokens: 500, cost_usd: 0.05 } },
+          { label: "Child: tests", used: { tokens: 1_000, cost_usd: 0.15 } },
         ]}
       />
     ));
-    await click(find(host, 'button[aria-label="Usage and limits"]'));
+    await click(find(host, 'button[aria-label="Cost and plan use"]'));
     const dialog = find(host, "dialog");
-    const rows = [...dialog.querySelectorAll('[aria-label="Use by agent and child session"] li')];
+    const rows = [...dialog.querySelectorAll('[aria-label="Cost by agent and child session"] li')];
     expect(rows.map((row) => row.textContent)).toEqual([
-      "Child: tests1k tok67%",
-      "lead · claude500 tok33%",
+      "Child: tests1k tok≈ $0.1500",
+      "lead · claude500 tok≈ $0.0500",
     ]);
-    type(find<HTMLInputElement>(dialog, "input"), "5000");
-    await click(findByText(dialog, "button", "Save"));
-    expect(onBudget).toHaveBeenCalledWith({ tokens: 5000, cost_usd: null });
-  });
-});
-
-describe("BudgetBar", () => {
-  it("offers to raise, continue once or stop while the budget holds the next turn", async () => {
-    const onContinue = vi.fn(() => Promise.resolve());
-    const onStop = vi.fn(() => Promise.resolve());
-    const host = mount(() => (
-      <BudgetBar
-        reason="budget"
-        budget={{ tokens: 1_000, cost_usd: null }}
-        used={{ tokens: 1_200, cost_usd: 0.1 }}
-        onContinue={onContinue}
-        onStop={onStop}
-      />
-    ));
-    expect(host.textContent).toContain("Budget reached: 1.2k of 1k tokens.");
-    expect(host.textContent).toContain("Raise it on the root session.");
-    await click(findByText(host, "button", "Continue once"));
-    await click(findByText(host, "button", "Stop"));
-    expect(onContinue).toHaveBeenCalledOnce();
-    expect(onStop).toHaveBeenCalledOnce();
+    expect(dialog.querySelectorAll('[data-part="meter"]')).toHaveLength(2);
   });
 });

@@ -1,6 +1,6 @@
 import type { Session } from "../gen/Session";
 import type { SessionUsage } from "../gen/SessionUsage";
-import { budgetShare, treeUsage } from "../lib/budget";
+import { byCost, treeUsage } from "../lib/sessionUse";
 import type { SessionStatus } from "../gen/SessionStatus";
 import { isSettled } from "./sessionTree";
 
@@ -103,12 +103,12 @@ export function countSessions(sessions: readonly Session[]): SessionCounts {
 }
 
 /** How the list orders its sessions; "needs-you" by default (integrations spec, section 1). */
-export type SessionSort = "needs-you" | "recent" | "budget";
+export type SessionSort = "needs-you" | "recent" | "cost";
 
 export const SESSION_SORTS: ReadonlyArray<{ value: SessionSort; label: string }> = [
   { value: "needs-you", label: "Needs you first" },
   { value: "recent", label: "Recent" },
-  { value: "budget", label: "Budget use" },
+  { value: "cost", label: "Cost" },
 ];
 
 /** What a tree used: the session's own use and every child's. */
@@ -116,29 +116,28 @@ export function nodeUsage(node: SessionNode): SessionUsage {
   return treeUsage(node.session.usage ?? { tokens: 0, cost_usd: 0 }, node.children.map(nodeUsage));
 }
 
-/** A tree's share of its root's budget; -1 without a budget, so those come after. */
-const budgetKey = (node: SessionNode): number =>
-  node.session.budget ? budgetShare(node.session.budget, nodeUsage(node)) : -1;
+/** Latest first, then by tokens used; the list's own order breaks ties. Pure. */
+const byLatest = (nodes: readonly SessionNode[]): SessionNode[] =>
+  nodes.toSorted(
+    (a, b) =>
+      b.session.updated_at - a.session.updated_at || nodeUsage(b).tokens - nodeUsage(a).tokens,
+  );
 
-/** Most first by `key`, then by tokens used; the list's own order breaks ties. Pure. */
-function byKey(nodes: readonly SessionNode[], key: (node: SessionNode) => number): SessionNode[] {
-  return nodes.toSorted((a, b) => key(b) - key(a) || nodeUsage(b).tokens - nodeUsage(a).tokens);
+/** The trees by estimated cost, highest first, and the children of each the same way. */
+function byTreeCost(nodes: readonly SessionNode[]): SessionNode[] {
+  return byCost(nodes, nodeUsage).map((node) => ({
+    session: node.session,
+    children: byTreeCost(node.children),
+  }));
 }
 
 /**
- * The rows in the order `sort` asks: those needing the reader first; the
- * latest activity first; or the largest share of budget first, children
- * by their own use. Pure.
+ * The rows in the order `sort` asks: those needing the reader first; the latest activity first;
+ * or the highest estimated cost first, children by their own. Pure.
  */
 export function sortNodes(nodes: readonly SessionNode[], sort: SessionSort): SessionNode[] {
-  if (sort === "recent") return byKey(nodes, (node) => node.session.updated_at);
-  if (sort === "budget") {
-    const withChildren = (node: SessionNode): SessionNode => ({
-      session: node.session,
-      children: byKey(node.children, (child) => nodeUsage(child).tokens).map(withChildren),
-    });
-    return byKey(nodes, budgetKey).map(withChildren);
-  }
+  if (sort === "recent") return byLatest(nodes);
+  if (sort === "cost") return byTreeCost(nodes);
   return needsYouFirst(nodes);
 }
 

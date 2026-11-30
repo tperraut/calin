@@ -333,7 +333,8 @@ describe("App", () => {
     expect(main.textContent).toContain("1 of 2 done");
     expect(main.textContent).toContain("Add the route");
     expect(find(main, "header").textContent).toContain("Running");
-    expect(find(main, "header").textContent).toContain("13k tok · $0.0421");
+    // The estimated cost, always in the header (integrations spec, section 1).
+    expect(find(main, "header").textContent).toContain("≈ $0.0421");
     expect(stop.disabled).toBe(false);
     expect(box.disabled).toBe(false);
 

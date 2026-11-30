@@ -242,7 +242,6 @@ mod tests {
             head_seq: 0,
             created_at: 0,
             updated_at: 0,
-            budget: None,
             usage: None,
         }
     }

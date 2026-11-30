@@ -32,11 +32,11 @@ use std::time::{Duration, Instant};
 use calin_agents::{Runner, RunnerRegistry};
 use calin_git::GitHub;
 use calin_proto::{
-    AgentMessage, AgentStatus, AttachRepoRequest, Attachment, Budget, CreateSessionRequest,
-    DecisionSource, EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState,
-    PermissionDecision, PullRequest, RegisterRepoRequest, Repo, RepoMode, RepoSet, RunnerLimits,
-    Session, SessionDetail, SessionRepo, SessionStatus, Settings, ShipRequest, Timeline, Usage,
-    UsageBy, WorkflowInfo, WorkflowRun, WorkflowStatus,
+    AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CreateSessionRequest, DecisionSource,
+    EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision,
+    PullRequest, RegisterRepoRequest, Repo, RepoMode, RepoSet, RunnerLimits, Session,
+    SessionDetail, SessionRepo, SessionStatus, Settings, ShipRequest, Timeline, Usage, UsageBy,
+    WorkflowInfo, WorkflowRun, WorkflowStatus,
 };
 use calin_proto::{
     CheckState, PullRequestState, RemoveWorktreesRequest, RemoveWorktreesResult, ReviewState,
@@ -298,8 +298,6 @@ enum Command {
         /// The workflow the session runs once its repos are ready; `None`
         /// for the built-in `quick` behavior.
         workflow: Option<Box<calin_workflow::Workflow>>,
-        /// The session's budget, recorded with its prompt.
-        budget: Option<Budget>,
         reply: Reply<SessionDetail>,
     },
     Message {
@@ -331,17 +329,10 @@ enum Command {
     Interrupt {
         reply: Reply,
     },
-    /// Run the turn held for a usage limit or a budget.
+    /// Run the turn held for a usage limit.
     Resume {
         reply: Reply,
     },
-    /// Replace the session's budget; turns held for it run if it allows.
-    SetBudget {
-        budget: Option<Budget>,
-        reply: Reply,
-    },
-    /// The root's budget changed: a turn held for it may run now.
-    BudgetChanged,
     Stop {
         /// Stopped because an ancestor is: its report would go to an agent
         /// that is going away, so none is sent.
@@ -730,10 +721,6 @@ impl SessionManager {
         let (issue, context) = self.start_from_issue(&mut request, blank_prompt).await?;
         let title = filled(request.title.take()).unwrap_or_else(|| default_title(&request.prompt));
         let attachments = self.staged(&request.attachments).await?;
-        let budget = match request.budget {
-            Some(wanted) => crate::budget::validated(wanted)?,
-            None => self.settings().await.default_budget,
-        };
         // Before anything is created: every repo must exist, once.
         let reservation = self
             .inner
@@ -771,7 +758,6 @@ impl SessionManager {
             reservation,
             brief: None,
             workflow: workflow.map(Box::new),
-            budget,
             reply,
         })
         .await
@@ -1193,29 +1179,6 @@ impl SessionManager {
         }
         self.command(session_id, |reply| Command::Resume { reply })
             .await
-    }
-
-    /// Replaces a root session's budget (integrations spec, section 1); its
-    /// children share it, and those that wait on it check it again.
-    pub async fn set_budget(&self, session_id: &str, wanted: Budget) -> Result<()> {
-        let budget = crate::budget::validated(wanted)?;
-        let session = self.get(session_id).await?.session;
-        if session.parent_session_id.is_some() {
-            return Err(Error::Conflict(
-                "a child session shares its root's budget: change it there".to_owned(),
-            ));
-        }
-        if session.status == SessionStatus::Done {
-            return Err(Error::Conflict("the session is done".to_owned()));
-        }
-        self.command(session_id, |reply| Command::SetBudget { budget, reply })
-            .await?;
-        for child in self.descendants(session_id).await? {
-            if child.status == SessionStatus::Waiting {
-                self.post(&child.id, Command::BudgetChanged);
-            }
-        }
-        Ok(())
     }
 
     /// Ends the session's agent and cancels the session, after doing the

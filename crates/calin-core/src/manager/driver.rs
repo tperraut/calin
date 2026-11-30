@@ -3,7 +3,6 @@
 //! repos, one at a time, and appends what follows from each.
 
 mod allowance;
-mod budget;
 mod handover;
 mod run;
 mod worktrees;
@@ -334,12 +333,6 @@ pub(super) struct Driver {
     limit_hit: Option<LimitReached>,
     /// The turn that waits for the user's word to run.
     paused: Option<Paused>,
-    /// The budget to record with the prompt, until the session starts.
-    start_budget: Option<calin_proto::Budget>,
-    /// The 80 % notice of the budget was given.
-    budget_noticed: bool,
-    /// The user allowed one turn past the spent budget.
-    once: bool,
 }
 
 async fn next_granted(parked: &mut Option<Parked>) -> bool {
@@ -444,9 +437,6 @@ impl Driver {
             turn_text: None,
             limit_hit: None,
             paused: None,
-            start_budget: None,
-            budget_noticed: false,
-            once: false,
         }
     }
 
@@ -660,12 +650,10 @@ impl Driver {
                 reservation,
                 brief,
                 workflow,
-                budget,
                 reply,
             } => {
                 self.runner = Some(runner);
                 self.workflow = workflow;
-                self.start_budget = budget;
                 self.start(reservation, brief, reply).await
             }
             Command::Dispatch {
@@ -727,14 +715,6 @@ impl Driver {
             }
             Command::Spent => {
                 let checked = self.spent().await;
-                self.or_halt(checked, "could not check the budget")
-            }
-            Command::SetBudget { budget, reply } => {
-                let result = self.set_budget(budget).await;
-                self.answer(reply, result)
-            }
-            Command::BudgetChanged => {
-                let checked = self.budget_changed().await;
                 self.or_halt(checked, "could not check the budget")
             }
             Command::Observed { observed } => {
@@ -904,10 +884,6 @@ impl Driver {
                 }),
             };
             let message = self.append(prompt).await?;
-            if let Some(budget) = self.start_budget.take() {
-                self.append(EventDraft::new(EventBody::BudgetSet { budget }))
-                    .await?;
-            }
             let detail = self.inner.store.session(&self.session_id).await?;
             Ok::<_, Error>((message.id.clone(), detail))
         }
@@ -1395,9 +1371,6 @@ impl Driver {
 
     /// Starts a turn on `text`, starting the agent first if it is not running.
     async fn begin_turn(&mut self, text: String, cause: String) -> Result<()> {
-        if let Some(spent) = self.spent_now().await? {
-            return self.hold_for_budget(text, cause, spent).await;
-        }
         // A turn that starts while another is held: the held one runs next.
         if let Some(held) = self.paused.take() {
             self.pending.push_front(Queued {
@@ -1609,11 +1582,6 @@ impl Driver {
         let Some(next) = self.pending.pop_front() else {
             return self.rest_after_turn().await;
         };
-        if let Some(spent) = self.spent_now().await? {
-            self.in_turn = false;
-            self.end_lead_turn().await?;
-            return self.hold_for_budget(next.text, next.event_id, spent).await;
-        }
         self.next_turn(next).await
     }
 
@@ -2341,8 +2309,7 @@ impl Driver {
             self.manager()
                 .post(&dispatch.parent_session_id, Command::Spent);
         }
-        self.check_budget().await?;
-        self.notice_budget().await
+        self.check_budget().await
     }
 
     /// The agent started a subagent inside its process: it becomes an agent
@@ -2516,8 +2483,6 @@ impl Driver {
                 reservation,
                 brief: Some((message, sent)),
                 workflow: None,
-                // A child shares its root's budget.
-                budget: None,
                 reply,
             })
             .await?;

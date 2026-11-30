@@ -76,7 +76,6 @@
 //! | POST | `/sessions/{id}/interrupt` | | `202`, empty body |
 //! | POST | `/sessions/{id}/stop` | | `202`, empty body |
 //! | POST | `/sessions/{id}/resume` | | `202`, empty body |
-//! | PUT | `/sessions/{id}/budget` | [`Budget`] | `202`, empty body |
 //! | POST | `/sessions/{id}/permissions/{request_id}` | [`ResolvePermissionRequest`] | `202`, empty body |
 //! | POST | `/sessions/{id}/questions/{question_id}` | [`AnswerQuestionRequest`] | `202`, empty body |
 //! | GET | `/sessions/{id}/graph?at=` | | [`Graph`] of the session's whole tree |
@@ -286,12 +285,8 @@
 //!   `work_linked` event made can be removed (409 for the session's issue and
 //!   the pull requests it opened); an unknown link is a 404.
 //! - **Resume** runs the turn a session holds because its lead's plan
-//!   allowance ran out, or because its budget is spent (`waiting` with the
-//!   reason `limit` or `budget`; integrations spec, section 1): for a
-//!   budget, one turn more. 409 unless the session waits on one of those.
-//! - **Budget**: `PUT` replaces the session's budget; turns held for it run
-//!   when it is no longer spent. A child session shares its root's budget:
-//!   409. A negative cost is a 400.
+//!   allowance ran out (`waiting` with the reason `limit`; integrations
+//!   spec, section 1). 409 unless the session waits on it.
 //! - **Registering a repo**: the path must be the root of a git work tree
 //!   (400 otherwise); a name already in use is a 409. A repo attached to a
 //!   session that is not `done`, `failed` or `cancelled` cannot be deleted (409).
@@ -300,7 +295,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::{
-    Agent, AttachRepoRequest, Budget, FromIssue, PermissionMode, PullRequest, Session, SessionRepo,
+    Agent, AttachRepoRequest, FromIssue, PermissionMode, PullRequest, Session, SessionRepo,
     WorkLink,
 };
 
@@ -362,11 +357,6 @@ pub struct CreateSessionRequest {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<String>>")]
     pub attachments: Vec<String>,
-    /// The session's budget. `Settings::default_budget` when absent; a
-    /// budget with neither cap is none (integrations spec, section 1).
-    #[serde(default)]
-    #[ts(optional)]
-    pub budget: Option<Budget>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

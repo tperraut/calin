@@ -300,7 +300,6 @@ answer a question or start a session.
 | `POST /sessions/{id}/permissions/{request_id}` | lets an agent run a tool it asked for |
 | `POST /sessions/{id}/questions/{question_id}` | answers for the user |
 | `POST /sessions/{id}/resume` | starts an ended agent again |
-| `PUT /sessions/{id}/budget` | wakes a session held at its budget |
 | `POST /sessions/{id}/ship` | pushes and opens pull requests |
 | `POST /automations`, `PUT /automations/{id}` | schedules agents to start later |
 | `POST /automations/{id}/run` | starts an automation's agent now |

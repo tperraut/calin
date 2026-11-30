@@ -1,5 +1,4 @@
 import type { Agent } from "../gen/Agent";
-import type { Budget } from "../gen/Budget";
 import type { Attachment } from "../gen/Attachment";
 import type { AgentMessage } from "../gen/AgentMessage";
 import type { DecisionSource } from "../gen/DecisionSource";
@@ -192,8 +191,6 @@ export type SessionView = {
   readonly agents: readonly Agent[];
   /** Sum of the latest totals of every agent that reported usage. */
   readonly usage: Usage | null;
-  /** The newest `budget_set` of this session's log; a child's is in its root's. */
-  readonly budget: Budget | null;
   readonly usageByAgent: Readonly<Record<string, Usage>>;
   readonly transcript: readonly TranscriptEntry[];
   readonly plan: readonly PlanEntry[];
@@ -236,7 +233,6 @@ export const emptySessionView: SessionView = {
   turnStarted: false,
   agents: [],
   usage: null,
-  budget: null,
   usageByAgent: {},
   transcript: [],
   plan: [],
@@ -848,7 +844,7 @@ const folds: { [K in EventType]: Fold<K> } = {
   workflow_finished: finishWorkflow,
   // Not a transcript row: the store hands it to the app (integrations spec, section 1).
   limits: (view) => view,
-  budget_set: (view, _event, body) => ({ ...view, budget: body.budget }),
+  ignored: (view) => view,
   error: (view, event, body) =>
     appendRow(view, {
       kind: "error",

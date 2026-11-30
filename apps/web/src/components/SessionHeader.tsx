@@ -10,7 +10,7 @@ import {
 } from "solid-js";
 import type { Session } from "../gen/Session";
 import type { SessionRepo } from "../gen/SessionRepo";
-import { limitsOf, sessionTreeUsage } from "../lib/budget";
+import { agentUsage, limitsOf, sessionTreeUsage } from "../lib/sessionUse";
 import { runnerLabel } from "../lib/format";
 import { createRequest, type Request } from "../lib/request";
 import { canAttach, canInterrupt, canStop, permissionModeLook } from "../lib/status";
@@ -231,7 +231,7 @@ export function SessionHeader(props: {
   );
 }
 
-/** The tree's use against its budget and the plan windows of its runners (integrations spec, section 1). */
+/** The tree's estimated cost and the plan windows of its runners (integrations spec, section 1). */
 function SessionUse(props: { store: SessionStore; session: Session }) {
   const app = useContext(AppContext);
   const used = createMemo(() =>
@@ -240,11 +240,11 @@ function SessionUse(props: { store: SessionStore; session: Session }) {
   const parts = createMemo(() => [
     ...props.store.view().agents.map((agent) => ({
       label: `${agent.role} · ${agent.runner}`,
-      tokens: agent.tokens_in + agent.tokens_out,
+      used: agentUsage(agent),
     })),
     ...props.store.tree().children.map((child) => ({
       label: `Child: ${child.title}`,
-      tokens: child.usage?.tokens ?? 0,
+      used: child.usage ?? { tokens: 0, cost_usd: 0 },
     })),
   ]);
   const runners = createMemo(() => [
@@ -253,15 +253,9 @@ function SessionUse(props: { store: SessionStore; session: Session }) {
   return (
     <UsageMeter
       used={used()}
-      budget={props.store.view().budget ?? props.session.budget}
       limits={limitsOf(app.limits(), runners())}
       now={app.now()}
       parts={parts()}
-      onBudget={
-        props.session.parent_session_id === null
-          ? (budget) => props.store.setBudget(budget)
-          : undefined
-      }
     />
   );
 }
