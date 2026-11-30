@@ -276,6 +276,11 @@ pub struct PullRequestDetail {
     #[serde(default)]
     #[ts(optional)]
     pub head_sha: Option<String>,
+    /// The merge methods its repository allows, in the order merge commit,
+    /// squash, rebase; empty when they could not be read (section 3).
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<MergeMethod>>")]
+    pub allowed_merge_methods: Vec<MergeMethod>,
 }
 
 /// How a pull request is merged. Only ever by the user's explicit click.

@@ -105,6 +105,13 @@ the page shows what the click did.
   --match-head-commit=<sha>`, so GitHub itself refuses a head that moved after the click: never
   `--delete-branch`, `--admin` or `--auto`. No automation, workflow or poller merges, and the
   agents' tool endpoint has no merge.
+- **Which method is preselected** (2026-11-30): **merge commit**. `PullRequestDetail::
+  allowed_merge_methods` lists what the repository allows (`gh repo view
+  --json=mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed`, read with the pull request;
+  empty when it could not be read, which offers every method). When merge commits are not
+  allowed, the first allowed method of merge commit, squash, rebase is preselected and the dialog
+  says why ("This repo does not allow merge commits"). Every method stays selectable: GitHub
+  refuses one the repo does not allow, and the dialog shows its answer. Dry run allows all three.
 - **Send failing CI.** The newest failed run of the pull request's branch: its failed jobs'
   names and the end of their log (`gh run view --log-failed`, the last 80 lines, at most 12 KB)
   go as a message to the session named, else to the newest linked session that is not `done`,

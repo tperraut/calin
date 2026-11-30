@@ -209,6 +209,34 @@ fn a_pull_request_in_full_has_each_check_review_comment_and_path() {
 }
 
 #[test]
+fn the_merge_methods_a_repository_allows_are_read_in_calins_order() {
+    let (fake, repo) = fake();
+    // The shape `gh repo view --json` gives (gh 2.97.0); values made up.
+    fake.set(
+        "out-repo-view",
+        json!({"mergeCommitAllowed": false, "rebaseMergeAllowed": true, "squashMergeAllowed": true}).to_string(),
+    );
+    let got = fake.github().merge_methods(&repo).unwrap();
+    assert_eq!(got, [MergeMethod::Squash, MergeMethod::Rebase]);
+    assert_eq!(
+        fake.args("repo-view"),
+        [
+            "repo",
+            "view",
+            "--json=mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed"
+        ]
+    );
+    fake.set(
+        "out-repo-view",
+        json!({"mergeCommitAllowed": true}).to_string(),
+    );
+    assert_eq!(
+        fake.github().merge_methods(&repo).unwrap(),
+        [MergeMethod::Merge]
+    );
+}
+
+#[test]
 fn runs_are_listed_newest_first_with_one_state() {
     let (fake, repo) = fake();
     let run = |id: u64, status: &str, conclusion: &str, at: &str| {

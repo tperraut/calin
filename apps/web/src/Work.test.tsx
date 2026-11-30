@@ -221,10 +221,11 @@ describe("actions on a pull request", () => {
     await until(() => !confirmButton.disabled);
     await click(confirmButton);
     await until(() => mergePullRequest.mock.calls.length === 1);
-    // Asked when the dialog opened, then again for the method chosen; the last one is sent.
+    // Asked when the dialog opened, for the merge commit it preselects, then again for the method
+    // chosen; the last one is sent.
     const merging = { action: "merge", repo_id: "api", number: 7, head_sha: HEAD } as const;
     expect(confirm.mock.calls).toEqual([
-      [{ ...merging, method: "squash" }],
+      [{ ...merging, method: "merge" }],
       [{ ...merging, method: "rebase" }],
     ]);
     expect(mergePullRequest).toHaveBeenCalledWith(

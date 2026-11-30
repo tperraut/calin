@@ -1,6 +1,14 @@
 import type { JSX } from "@solidjs/web";
 import { useNavigate } from "@solidjs/router";
-import { createSignal, createUniqueId, For, onSettled, Show, useContext } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  onSettled,
+  Show,
+  useContext,
+} from "solid-js";
 import type { IssueDetail } from "../gen/IssueDetail";
 import type { MergeMethod } from "../gen/MergeMethod";
 import type { PullRequestDetail } from "../gen/PullRequestDetail";
@@ -10,6 +18,7 @@ import { errorMessage } from "../lib/errors";
 import { createMediaQuery, WIDE_QUERY } from "../lib/media";
 import { createRequest, type Request } from "../lib/request";
 import { onFormSubmit } from "../lib/submit";
+import { preselectedMethod } from "../lib/work";
 import { sessionPath } from "../panels/registry";
 import { AppContext } from "../state/app";
 import { Icon } from "./Icon";
@@ -150,8 +159,8 @@ export function CommentForm(props: {
 }
 
 const mergeMethods: readonly { id: MergeMethod; label: string; hint: string }[] = [
-  { id: "squash", label: "Squash and merge", hint: "One commit on the base branch" },
   { id: "merge", label: "Create a merge commit", hint: "Every commit, and a merge commit" },
+  { id: "squash", label: "Squash and merge", hint: "One commit on the base branch" },
   { id: "rebase", label: "Rebase and merge", hint: "Every commit, replayed on the base" },
 ];
 
@@ -217,7 +226,8 @@ function MergeDialog(props: {
   onDone: () => void;
 }) {
   const app = useContext(AppContext);
-  const [method, setMethod] = createSignal<MergeMethod>("squash");
+  const preselected = createMemo(() => preselectedMethod(props.detail.allowed_merge_methods));
+  const [method, setMethod] = createSignal<MergeMethod>(() => preselected().method);
   const { token, refused, ask } = createMergeConfirmation(() => props.detail);
   const pull = () => props.detail.pull_request;
   const head = () => props.detail.head_sha ?? undefined;
@@ -259,6 +269,14 @@ function MergeDialog(props: {
       </div>
       <fieldset class="flex flex-col gap-1.5">
         <legend class="mb-1 text-xs font-medium text-muted">Method</legend>
+        <Show when={preselected().why}>
+          {(why) => (
+            <p class="text-xs text-muted" data-part="method-why">
+              {why()} {mergeMethods.find((one) => one.id === preselected().method)?.label} is
+              chosen.
+            </p>
+          )}
+        </Show>
         <For each={mergeMethods}>
           {(one) => (
             <label class="choice flex min-h-11 items-center gap-3 px-3 py-1.5">

@@ -5,8 +5,8 @@
 use std::path::Path;
 
 use calin_proto::{
-    ChangedPath, CiCheck, CiRun, PullRequestDetail, RunState, WorkComment, WorkPullRequest,
-    WorkReview, WorkReviewState,
+    ChangedPath, CiCheck, CiRun, MergeMethod, PullRequestDetail, RunState, WorkComment,
+    WorkPullRequest, WorkReview, WorkReviewState,
 };
 use serde::Deserialize;
 
@@ -17,6 +17,21 @@ use crate::error::{Error, Result};
 /// What a list asks of `gh` about each pull request, in its `--json` vocabulary.
 const LIST_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
      baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions";
+/// What `gh repo view` is asked for the merge methods the repository allows.
+const MERGE_FIELDS: &str = "mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed";
+
+/// Which merge methods a repository allows, as `gh repo view` says.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawMergeMethods {
+    #[serde(default)]
+    merge_commit_allowed: bool,
+    #[serde(default)]
+    rebase_merge_allowed: bool,
+    #[serde(default)]
+    squash_merge_allowed: bool,
+}
+
 /// And about one pull request in full.
 const DETAIL_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
      baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,body,comments,reviews,\
@@ -77,6 +92,23 @@ impl GitHub {
             return Err(Error::NotFound(format!("pull request #{number}")));
         }
         Ok(detail)
+    }
+
+    /// The merge methods the repository `dir` is a clone of allows, in the
+    /// order merge commit, squash, rebase (GitHub work spec, section 3).
+    pub fn merge_methods(&self, dir: &Path) -> Result<Vec<MergeMethod>> {
+        let dir = on_github(dir)?;
+        let json = format!("--json={MERGE_FIELDS}");
+        let ran = self.gh(&dir, "repo view", &["repo", "view", &json], None)?;
+        let raw: RawMergeMethods = parse("repo view", &ran.stdout)?;
+        Ok([
+            (raw.merge_commit_allowed, MergeMethod::Merge),
+            (raw.squash_merge_allowed, MergeMethod::Squash),
+            (raw.rebase_merge_allowed, MergeMethod::Rebase),
+        ]
+        .into_iter()
+        .filter_map(|(allowed, method)| allowed.then_some(method))
+        .collect())
     }
 
     /// The newest CI runs of the repository `dir` is a clone of, newest first.
@@ -283,6 +315,8 @@ impl RawDetail {
                 })
                 .collect(),
             head_sha: self.head_ref_oid.filter(|sha| !sha.is_empty()),
+            // Read with the repository's own call (`merge_methods`).
+            allowed_merge_methods: Vec::new(),
         })
     }
 }

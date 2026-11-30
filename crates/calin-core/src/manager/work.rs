@@ -189,6 +189,23 @@ impl SessionManager {
         Ok(detail)
     }
 
+    /// A pull request as its page shows it: in full, with the merge methods
+    /// its repository allows (GitHub work spec, section 3). Methods that
+    /// could not be read are none, which offers every one.
+    pub async fn pull_request_page(&self, repo_id: &str, number: u32) -> Result<PullRequestDetail> {
+        let mut detail = self.pull_request_detail(repo_id, number).await?;
+        if !self.inner.registry.dry_run() {
+            let asked = self.asked_one(repo_id).await?;
+            let (github, dir) = (self.inner.github.clone(), asked.dir);
+            let methods = blocking(move || github.merge_methods(&dir).map_err(from_github)).await;
+            detail.allowed_merge_methods = methods.unwrap_or_else(|err| {
+                tracing::warn!(repo = %asked.repo.name, %err, "the merge methods could not be read");
+                Vec::new()
+            });
+        }
+        Ok(detail)
+    }
+
     /// A repo's pull requests with their sessions, and when GitHub said so.
     async fn repo_pulls(
         &self,

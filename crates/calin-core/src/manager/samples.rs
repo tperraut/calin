@@ -193,6 +193,7 @@ pub(crate) fn pull_request_detail(
             additions,
             deletions,
             head_sha: Some(head_sha(number)),
+            allowed_merge_methods: ALL_METHODS.to_vec(),
         });
     }
     let sample = SAMPLES.iter().find(|sample| sample.number == number)?;
@@ -233,11 +234,19 @@ pub(crate) fn pull_request_detail(
         additions: sample.file.1,
         deletions: sample.file.2,
         head_sha: Some(head_sha(number)),
+        allowed_merge_methods: ALL_METHODS.to_vec(),
         pull_request,
     })
 }
 
 /// A made-up pull request's head commit: a full commit id, fixed per number.
+/// Dry run's made-up repos allow every merge method (GitHub work spec, section 3).
+const ALL_METHODS: [calin_proto::MergeMethod; 3] = [
+    calin_proto::MergeMethod::Merge,
+    calin_proto::MergeMethod::Squash,
+    calin_proto::MergeMethod::Rebase,
+];
+
 fn head_sha(number: u32) -> String {
     format!("{:040x}", 0xca11_0000_u64 + u64::from(number))
 }

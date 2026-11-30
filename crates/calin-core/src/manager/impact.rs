@@ -192,6 +192,7 @@ mod tests {
             review_requests: Vec::new(),
             checks: Vec::new(),
             head_sha: None,
+            allowed_merge_methods: Vec::new(),
             files: (0..205)
                 .map(|n| ChangedPath {
                     path: format!("src/f{n}.rs"),

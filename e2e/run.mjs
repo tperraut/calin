@@ -717,7 +717,11 @@ try {
   await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/pull/6`);
   await page.getByRole("button", { name: "Mark ready for review" }).click();
   await page.getByRole("button", { name: "Merge…" }).click();
-  await page.locator('[data-part="merge-dialog"]').getByRole("button", { name: /Squash and merge: #6/ }).click();
+  const mergeDialog = page.locator('[data-part="merge-dialog"]');
+  await mergeDialog.waitFor({ timeout: 5000 });
+  check("the merge dialog preselects a merge commit", await mergeDialog.locator('input[value="merge"]').isChecked());
+  await work.shot("merge-dialog");
+  await mergeDialog.getByRole("button", { name: /Create a merge commit: #6/ }).click();
   await work.bodyHas("Merged", 10000);
   const sixNow = (await api("GET", `/repos/${linkRepo}/pull-requests/6`)).body.pull_request.state;
   check("a draft marked ready, then merged through its dialog, reads merged", sixNow === "merged", sixNow);

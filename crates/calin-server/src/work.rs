@@ -144,7 +144,7 @@ pub(crate) async fn pull_request(
 ) -> ApiResult<Json<PullRequestDetail>> {
     let number = item_number(&number)?;
     Ok(Json(
-        state.manager.pull_request_detail(&repo_id, number).await?,
+        state.manager.pull_request_page(&repo_id, number).await?,
     ))
 }
 
