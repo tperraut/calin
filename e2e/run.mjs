@@ -1366,6 +1366,24 @@ try {
   await use.shot("sessions-by-cost");
   check("the cost console is clean", use.errors.filter((e) => !/40[59]/.test(e)).length === 0, JSON.stringify(use.errors).slice(0, 300));
 
+  // ---- Archiving: out of the list, whole by its address, back with Unarchive (workspace spec, section 5).
+  await page.goto(`${base}/s/${costlyId}`);
+  const rowLink = `nav[aria-label="Sessions"] a[href="/s/${costlyId}"]`;
+  await page.waitForSelector(rowLink, { timeout: 10000 });
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page.waitForSelector('[data-part="archived-note"]', { timeout: 10000 });
+  await page.waitForFunction((sel) => document.querySelector(sel) === null, rowLink, { timeout: 10000 });
+  check("an archived session leaves the list and takes no message", (await page.locator(MESSAGE).count()) === 0);
+  check("a script cannot unarchive it", (await api("POST", `/sessions/${costlyId}/unarchive`, undefined, { stranger: true })).status === 403);
+  await page.getByLabel(/Show archived/).check();
+  await page.waitForSelector(`a[href="/s/${costlyId}"] [data-part="archived"]`, { timeout: 10000 });
+  check("Show archived lists it again, marked", true);
+  await use.shot("sessions-archived");
+  await page.getByRole("button", { name: "Unarchive" }).click();
+  await page.waitForSelector(MESSAGE, { timeout: 10000 });
+  check("Unarchive gives the message box back", !(await api("GET", `/sessions/${costlyId}`)).body.session.archived);
+  await page.getByLabel(/Show archived/).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+
   failed = env.results.some((result) => !result.ok);
 } catch (error) {
   console.log(`FAIL  the run broke: ${error.message.split("\n")[0]}`);

@@ -28,7 +28,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 10;
+const SCHEMA_VERSION: i64 = 11;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -52,7 +52,9 @@ CREATE TABLE sessions (
     issue             TEXT,
     automation_id     TEXT,
     -- The lead agent's model, as it was started or reported; NULL for the runner's default.
-    model             TEXT
+    model             TEXT,
+    -- The newest `session_archived`: 1 when archived (workspace spec, section 5).
+    archived          INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 CREATE INDEX sessions_by_root ON sessions (root_session_id);
 CREATE INDEX sessions_by_automation ON sessions (automation_id) WHERE automation_id IS NOT NULL;
@@ -342,7 +344,7 @@ const PROJECTIONS: [&str; 16] = [
 /// The usage is the session's own agents' (integrations spec, section 1).
 const SESSION_COLUMNS: &str = "id, title, prompt, status, runner, branch, parent_session_id, \
      root_session_id, head_seq, created_at, updated_at, permission_mode, workflow, issue, \
-     automation_id, model, \
+     automation_id, model, archived, \
      (SELECT COALESCE(SUM(a.cost_usd), 0.0) FROM agents a WHERE a.session_id = sessions.id), \
      (SELECT COALESCE(SUM(a.tokens_in + a.tokens_out), 0) FROM agents a \
       WHERE a.session_id = sessions.id)";
@@ -796,6 +798,11 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         } => index_node_finished(db, event, node_id, port.as_deref(), outcome.as_deref()),
         EventBody::WorkflowFinished { status, reason } => {
             index_workflow_finished(db, event, *status, reason.as_deref())
+        }
+        EventBody::SessionArchived { archived } => {
+            db.prepare_cached("UPDATE sessions SET archived = ?1 WHERE id = ?2")?
+                .execute(params![archived, event.session_id])?;
+            Ok(())
         }
         EventBody::UserMessage { .. }
         | EventBody::ItemDelta { .. }
@@ -1718,6 +1725,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::WorkflowNode { .. } => "workflow_node",
         EventBody::WorkflowFinished { .. } => "workflow_finished",
         EventBody::Limits { .. } => "limits",
+        EventBody::SessionArchived { .. } => "session_archived",
         EventBody::Ignored => "ignored",
         EventBody::AttachmentsDeleted { .. } => "attachments_deleted",
         EventBody::WorktreeRemoved { .. } => "worktree_removed",
@@ -1805,14 +1813,15 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         issue: from_json(row, 13)?,
         automation_id: row.get(14)?,
         model: row.get(15)?,
+        archived: row.get(16)?,
         // From `session_repos`: the callers fill it in.
         attached_repos: Vec::new(),
         pull_requests: Vec::new(),
         linked_issues: Vec::new(),
         linked_pull_requests: Vec::new(),
         usage: Some(SessionUsage {
-            cost_usd: row.get(16)?,
-            tokens: uint(row, 17)?,
+            cost_usd: row.get(17)?,
+            tokens: uint(row, 18)?,
         }),
     })
 }

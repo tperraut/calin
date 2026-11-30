@@ -13,7 +13,7 @@ import type { SessionRepo } from "../gen/SessionRepo";
 import { agentUsage, limitsOf, sessionTreeUsage } from "../lib/sessionUse";
 import { runnerLabel } from "../lib/format";
 import { createRequest, type Request } from "../lib/request";
-import { canAttach, canInterrupt, canStop, permissionModeLook } from "../lib/status";
+import { agentMayWrite, canAttach, canInterrupt, canStop, permissionModeLook } from "../lib/status";
 import { sessionPath } from "../panels/registry";
 import { AppContext } from "../state/app";
 import { onCommand, titleWithKey } from "../state/shortcuts";
@@ -97,6 +97,17 @@ export function SessionHeader(props: {
   const [attaching, setAttaching] = createSignal(false);
   const stop = createRequest(() => props.store.stop());
   const interrupt = createRequest(() => props.store.interrupt());
+  const archive = createRequest(() => props.store.setArchived(true));
+  // Over, and not archived yet (workspace spec, section 5).
+  const archivable = (): boolean => {
+    const status = props.store.status();
+    return (
+      status !== null &&
+      status !== undefined &&
+      !agentMayWrite(status) &&
+      props.store.session()?.archived !== true
+    );
+  };
   onSettled(() =>
     onCommand("stop-agent", () => {
       if (canStop(props.store.status())) void stop.run();
@@ -138,6 +149,14 @@ export function SessionHeader(props: {
           </a>
           <h1 class="min-w-0 flex-1 truncate font-semibold">{title()}</h1>
           {/* Shown only while they can act: a dead button costs a phone's title its room. */}
+          <HaltButton
+            request={archive}
+            offered={archivable()}
+            label="Archive"
+            busyLabel="Archiving…"
+            title="Take the session out of the list; it stays whole, and comes back with Unarchive"
+            class="btn btn-ghost px-2.5"
+          />
           <HaltButton
             request={interrupt}
             offered={canInterrupt(props.store.status())}
@@ -227,6 +246,7 @@ export function SessionHeader(props: {
       </Show>
       <HaltFailure verb="interrupt" error={interrupt.error()} />
       <HaltFailure verb="stop" error={stop.error()} />
+      <HaltFailure verb="archive" error={archive.error()} />
     </>
   );
 }

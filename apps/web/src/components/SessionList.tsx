@@ -36,6 +36,10 @@ function SessionLink(props: { session: Session; now: number; child: boolean; use
       <span class="flex min-w-0 items-center gap-2 text-xs text-muted">
         <SessionRepoChips repos={props.session.attached_repos} class="flex-1 overflow-hidden" />
         <span class="ml-auto flex shrink-0 items-center gap-2">
+          <Show when={props.session.archived === true}>
+            <span data-part="archived">Archived</span>
+            <span aria-hidden="true">·</span>
+          </Show>
           <Show when={props.child}>
             <span data-part="child">Child</span>
             <span aria-hidden="true">·</span>

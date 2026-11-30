@@ -83,4 +83,9 @@ updated_at: number,
 /**
  * What this session's own agents used so far.
  */
-usage?: SessionUsage, };
+usage?: SessionUsage, 
+/**
+ * Archived by the user: out of the list, whole, reachable by its
+ * address (workspace spec, section 5). False when absent.
+ */
+archived?: boolean, };

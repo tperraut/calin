@@ -349,6 +349,10 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       the branch on `origin` as its own branch (`WorktreeInfo.upstream`); one `isSafe` for both
       kinds, which now also refuses a worktree whose session may still write (`make e2e` pushes
       a branch and sees its row turn safe)
+- [x] Archived sessions (2026-11-30): `POST /sessions/{id}/archive` and `/unarchive` (paired-browser
+      routes), a `session_archived` event, `Session::archived` (index schema 11); the list hides
+      them unless **Show archived**; an archived session takes no message and offers Unarchive
+      (`make e2e` archives, lists, unarchives).
 - [x] Worktrees inside their repo (2026-11-30): `<repo>/.worktrees/<title slug>-<session id>`,
       `/.worktrees/` added once to the repo's `info/exclude`; one path builder refuses anything
       but a plain name; a read-only checkout fails the attach with a message naming the folder.

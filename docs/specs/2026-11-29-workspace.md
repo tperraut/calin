@@ -297,3 +297,22 @@ section 1); the editor writes those files, nothing else.
   outside the home repo.
 - **Phone.** The list, the form and the YAML work at 360 px; the graph is drawn top to bottom at
   the phone's width, above the node buttons and the form, and its nodes are picked by a tap.
+
+## 5. Archived sessions (2026-11-30)
+
+A session that is over can be **archived**: it leaves the session list but stays whole, reachable
+by its address and from every link to it, and can be unarchived at any time.
+
+- `POST /sessions/{id}/archive` and `POST /sessions/{id}/unarchive` answer 204. Both are
+  paired-browser routes (GitHub work spec, section 7.1): archiving hides an agent's work from the
+  user, so a local process must not do it. Archiving a session whose agent may still act
+  (`queued`, `preparing`, `running` or `waiting`) is a 409; archiving an archived session, or
+  unarchiving one that is not, changes nothing and answers 204.
+- Each is a `session_archived` event (`archived: true` or `false`) in the session's log; the
+  index keeps the newest as `Session::archived` (optional on the wire, false when absent; index
+  schema 11). Nothing else changes: worktrees, branches and links stay.
+- An archived session takes no message and no resume (409 "unarchive it first"); its page shows
+  the transcript, and in place of the message box a line that says it is archived, with
+  **Unarchive**. The session header has **Archive** while the session is settled.
+- The session list hides archived sessions, and the children of an archived root with it;
+  **Show archived** at its foot, remembered in the browser, shows them again, marked "Archived".

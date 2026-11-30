@@ -127,6 +127,8 @@ export type SessionStore = {
   interrupt(): Promise<void>;
   /** Runs the turn held while the lead's plan was out (integrations spec, section 1). */
   resume(): Promise<void>;
+  /** Archives the session, or brings it back (workspace spec, section 5). */
+  setArchived(archived: boolean): Promise<void>;
   stop(): Promise<void>;
   /** Answers a pending permission request. `message` goes to the agent with a denial. */
   resolvePermission(
@@ -821,6 +823,7 @@ export function createSessionStore(deps: SessionStoreDeps, id: string): SessionS
     retrySetup: (sessionRepoId) => api.rerunSetup(id, sessionRepoId),
     interrupt: () => api.interruptSession(id),
     resume: () => api.resumeSession(id),
+    setArchived: (archived) => api.setArchived(id, archived),
     stop: () => api.stopSession(id),
     resolvePermission: (requestId, decision, message) =>
       api.resolvePermission(id, requestId, resolution(decision, message)),

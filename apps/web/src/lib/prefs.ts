@@ -184,6 +184,15 @@ export function saveSessionSort(sort: "needs-you" | "recent" | "cost"): void {
   write(SESSION_SORT_KEY, sort);
 }
 
+const SHOW_ARCHIVED_KEY = "calin.showArchived.v1";
+
+/** Whether the session list shows archived sessions (workspace spec, section 5); no by default. */
+export const loadShowArchived = (): boolean => read(SHOW_ARCHIVED_KEY) === true;
+
+export function saveShowArchived(shown: boolean): void {
+  write(SHOW_ARCHIVED_KEY, shown);
+}
+
 const BROWSER_KEY = "calin.browserKey.v1";
 
 /**

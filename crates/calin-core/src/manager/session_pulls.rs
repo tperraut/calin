@@ -243,6 +243,7 @@ mod tests {
             created_at: 0,
             updated_at: 0,
             usage: None,
+            archived: false,
         }
     }
 

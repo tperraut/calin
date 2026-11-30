@@ -116,6 +116,11 @@ pub struct Session {
     #[serde(default)]
     #[ts(optional)]
     pub usage: Option<crate::SessionUsage>,
+    /// Archived by the user: out of the list, whole, reachable by its
+    /// address (workspace spec, section 5). False when absent.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub archived: bool,
 }
 
 /// How an agent exists: its own process, or a subagent reported by a parent process.

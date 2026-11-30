@@ -420,6 +420,7 @@ impl Writer {
             linked_pull_requests: Vec::new(),
             // As the index has it before any agent ran.
             usage: Some(SessionUsage::default()),
+            archived: false,
             parent_session_id: new
                 .dispatch
                 .as_ref()
@@ -772,6 +773,7 @@ impl Writer {
             linked_pull_requests: Vec::new(),
             // As the index has it before any agent ran.
             usage: Some(SessionUsage::default()),
+            archived: false,
             parent_session_id: None,
             root_session_id: session_id.to_owned(),
             head_seq: 0,

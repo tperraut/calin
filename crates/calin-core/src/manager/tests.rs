@@ -230,6 +230,7 @@ fn label(event: &Event) -> String {
         EventBody::PlanUpdated { .. } => "plan_updated".to_owned(),
         EventBody::Usage { .. } => "usage".to_owned(),
         EventBody::Limits { .. } => "limits".to_owned(),
+        EventBody::SessionArchived { archived } => format!("session_archived:{archived}"),
         EventBody::Ignored => "ignored".to_owned(),
         EventBody::AttachmentsDeleted { attachment_ids } => {
             format!("attachments_deleted:{}", attachment_ids.join(","))

@@ -53,6 +53,7 @@ import type {
   SessionView,
   TranscriptEntry,
 } from "../state/sessionReducer";
+import { createRequest } from "../lib/request";
 import type { SessionLoad, SessionStore } from "../state/sessionStore";
 
 const ANNOUNCED_CHARS = 300;
@@ -545,15 +546,52 @@ function MessageArea(props: {
           {doneNoteOf(props.store.delivery.pullRequests().length > 0)}
         </p>
       </Show>
-      <MessageBox
-        enabled={canMessage(props.store.status())}
-        closedHint={closedHint(props.store.status())}
-        resumes={resumesOnMessage(props.store.status())}
-        prefill={props.prefill}
-        shown={!props.hidden}
-        uploads={props.uploads}
-        onSend={(text, attachments) => props.store.send(text, attachments)}
-      />
+      <Show
+        when={props.store.session()?.archived === true}
+        fallback={
+          <MessageBox
+            enabled={canMessage(props.store.status())}
+            closedHint={closedHint(props.store.status())}
+            resumes={resumesOnMessage(props.store.status())}
+            prefill={props.prefill}
+            shown={!props.hidden}
+            uploads={props.uploads}
+            onSend={(text, attachments) => props.store.send(text, attachments)}
+          />
+        }
+      >
+        <ArchivedNote store={props.store} />
+      </Show>
+    </div>
+  );
+}
+
+/** In place of the message box of an archived session: read it, or bring it back (workspace spec, section 5). */
+function ArchivedNote(props: { store: SessionStore }) {
+  const unarchive = createRequest(() => props.store.setArchived(false));
+  return (
+    <div
+      data-part="archived-note"
+      class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line bg-sunken px-3 py-2 text-sm"
+    >
+      <p class="min-w-0 flex-1 basis-60">
+        This session is archived: it takes no message. Unarchive it to go on.
+      </p>
+      <button
+        type="button"
+        class="btn"
+        disabled={unarchive.busy()}
+        onClick={() => void unarchive.run()}
+      >
+        {unarchive.busy() ? "Unarchiving…" : "Unarchive"}
+      </button>
+      <Show when={unarchive.error()}>
+        {(message) => (
+          <p role="alert" class="w-full text-tone-danger">
+            {message()}
+          </p>
+        )}
+      </Show>
     </div>
   );
 }

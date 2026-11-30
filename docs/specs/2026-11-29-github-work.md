@@ -313,6 +313,7 @@ answer a question or start a session.
 | `POST /repos/{id}/pull-requests/{number}/sessions` | starts an agent on a pull request |
 | `POST /repos/{id}/pull-requests/{number}/send-ci` | gives an agent the failing checks as an instruction |
 | `POST /repos/{id}/pull-requests/{number}/impact` | starts an impact-report agent |
+| `POST /sessions/{id}/archive`, `POST /sessions/{id}/unarchive` | hides an agent's work from the user, or brings it back (workspace spec, section 5) |
 | `GET /ws` | the event socket: every session's transcript, as it happens |
 | `GET /sessions/{id}/terminals/ws` | a shell, as the user |
 

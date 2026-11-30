@@ -76,6 +76,8 @@
 //! | POST | `/sessions/{id}/interrupt` | | `202`, empty body |
 //! | POST | `/sessions/{id}/stop` | | `202`, empty body |
 //! | POST | `/sessions/{id}/resume` | | `202`, empty body |
+//! | POST | `/sessions/{id}/archive` | | `204`; 409 while its agent may still act |
+//! | POST | `/sessions/{id}/unarchive` | | `204` |
 //! | POST | `/sessions/{id}/permissions/{request_id}` | [`ResolvePermissionRequest`] | `202`, empty body |
 //! | POST | `/sessions/{id}/questions/{question_id}` | [`AnswerQuestionRequest`] | `202`, empty body |
 //! | GET | `/sessions/{id}/graph?at=` | | [`Graph`] of the session's whole tree |

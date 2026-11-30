@@ -29,7 +29,13 @@ import { HomeSummary, summaryParts } from "./HomeSummary";
 import { Icon, type IconName } from "./Icon";
 import { ResizeEdge } from "./ResizeEdge";
 import { SessionList, SessionSortControl } from "./SessionList";
-import { chooseSessionSort, sessionSort } from "../state/sessionSort";
+import {
+  archivedShown,
+  chooseSessionSort,
+  sessionSort,
+  showArchivedSessions,
+} from "../state/sessionSort";
+import { listedSessions } from "../state/sessionsList";
 import { AccountControls } from "./SignIn";
 import { onCommand, titleWithKey } from "../state/shortcuts";
 
@@ -73,12 +79,22 @@ function SessionsPanel() {
       <Match when={app.sessions().length > 0}>
         <SessionSortControl value={sessionSort()} onChange={chooseSessionSort} />
         <SessionList
-          sessions={app.sessions()}
+          sessions={listedSessions(app.sessions(), archivedShown())}
           now={app.now()}
           openId={sessionIdFromPath(location.pathname)}
           sort={sessionSort()}
           loadPullRequests={(id) => app.work.sessionPullRequests(id)}
         />
+        <Show when={app.sessions().some((one) => one.archived === true)}>
+          <label class="flex min-h-11 items-center gap-2 border-t border-line px-3 text-xs text-muted lg:min-h-8">
+            <input
+              type="checkbox"
+              checked={archivedShown()}
+              onChange={(event) => showArchivedSessions(event.currentTarget.checked)}
+            />
+            Show archived ({app.sessions().filter((one) => one.archived === true).length})
+          </label>
+        </Show>
       </Match>
       <Match when={app.sessionsError()}>
         {(message) => (

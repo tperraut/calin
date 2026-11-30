@@ -283,6 +283,14 @@ change them. The files live in Calin's data directory, never inside a worktree, 
 thumbnail and anything else as a chip you can download; the trash button, pressed twice, deletes a file from the
 server (the message stays and says the file was deleted).
 
+### Archiving a session
+
+When a session is over (in review, shipping, done, failed or cancelled), **Archive** in its header
+takes it out of the session list. Nothing is deleted: its transcript, worktrees, branches and
+links stay, and its address and every link to it still open it. An archived session takes no
+message; its page says so and offers **Unarchive**. **Show archived**, at the foot of the list,
+lists archived sessions again, marked "Archived"; the choice is remembered in this browser.
+
 ### Cleaning up worktrees
 
 Each session keeps a worktree of every repo it writes to, and they add up. **Worktrees** (in

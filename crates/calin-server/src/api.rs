@@ -297,6 +297,24 @@ pub(crate) async fn resume_session(
     Ok(StatusCode::ACCEPTED)
 }
 
+/// `POST /sessions/{id}/archive` (workspace spec, section 5).
+pub(crate) async fn archive_session(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+) -> ApiResult<StatusCode> {
+    state.manager.set_archived(&session_id, true).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /sessions/{id}/unarchive`.
+pub(crate) async fn unarchive_session(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+) -> ApiResult<StatusCode> {
+    state.manager.set_archived(&session_id, false).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub(crate) async fn resolve_permission(
     State(state): State<AppState>,
     Path((session_id, request_id)): Path<(String, String)>,

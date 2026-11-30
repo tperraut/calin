@@ -176,3 +176,17 @@ export function steppedSession(
   }
   return undefined;
 }
+
+/**
+ * The sessions the list shows: without the archived ones, and without the sessions of an
+ * archived root, unless `showArchived` (workspace spec, section 5). Pure.
+ */
+export function listedSessions(sessions: readonly Session[], showArchived: boolean): Session[] {
+  if (showArchived) return [...sessions];
+  const archivedRoots = new Set(
+    sessions
+      .filter((one) => one.archived === true && one.id === one.root_session_id)
+      .map((one) => one.id),
+  );
+  return sessions.filter((one) => one.archived !== true && !archivedRoots.has(one.root_session_id));
+}

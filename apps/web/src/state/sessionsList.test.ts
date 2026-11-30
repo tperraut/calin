@@ -3,6 +3,7 @@ import type { Session } from "../gen/Session";
 import { makeSession as session } from "../test/fakes";
 import {
   listedOrder,
+  listedSessions,
   steppedSession,
   childrenShownByDefault,
   countSessions,
@@ -230,5 +231,16 @@ describe("sorting the list", () => {
       "fresh",
       "old",
     ]);
+  });
+});
+
+describe("archived sessions", () => {
+  it("leave the list with their children unless shown", () => {
+    const root = session("r", 1, { root_session_id: "r", archived: true });
+    const child = session("c", 2, { root_session_id: "r", parent_session_id: "r" });
+    const other = session("o", 3, { root_session_id: "o" });
+    const lone = session("l", 4, { root_session_id: "o", parent_session_id: "o", archived: true });
+    expect(listedSessions([root, child, other, lone], false).map((s) => s.id)).toEqual(["o"]);
+    expect(listedSessions([root, child, other, lone], true)).toHaveLength(4);
   });
 });

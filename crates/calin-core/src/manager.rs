@@ -850,7 +850,13 @@ impl SessionManager {
         if text.trim().is_empty() && attachment_ids.is_empty() {
             return Err(Error::Invalid("the message must not be blank".to_owned()));
         }
-        let status = self.get(session_id).await?.session.status;
+        let session = self.get(session_id).await?.session;
+        if session.archived {
+            return Err(Error::Conflict(
+                "the session is archived: unarchive it first".to_owned(),
+            ));
+        }
+        let status = session.status;
         if !takes_messages(status) {
             return Err(closed(status));
         }
@@ -1179,6 +1185,28 @@ impl SessionManager {
         }
         self.command(session_id, |reply| Command::Resume { reply })
             .await
+    }
+
+    /// Archives the session, or unarchives it (workspace spec, section 5):
+    /// a `session_archived` event. Archiving one whose agent may still act
+    /// is a `Conflict`; asking for what already is changes nothing.
+    pub async fn set_archived(&self, session_id: &str, archived: bool) -> Result<()> {
+        let session = self.get(session_id).await?.session;
+        if session.archived == archived {
+            return Ok(());
+        }
+        if archived && !session.status.is_settled() {
+            return Err(Error::Conflict(format!(
+                "the session is {}: stop it or let it finish before archiving it",
+                status_name(session.status)
+            )));
+        }
+        let event = EventBody::SessionArchived { archived };
+        self.inner
+            .store
+            .append(session_id, EventDraft::new(event))
+            .await?;
+        Ok(())
     }
 
     /// Ends the session's agent and cancels the session, after doing the

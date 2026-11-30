@@ -242,6 +242,8 @@ export interface Api {
   interruptSession(id: string): Promise<void>;
   /** Runs the turn held while the lead's plan was out; 409 unless the session waits on that. */
   resumeSession(id: string): Promise<void>;
+  /** Archives a settled session, or brings it back (workspace spec, section 5). */
+  setArchived(id: string, archived: boolean): Promise<void>;
   stopSession(id: string): Promise<void>;
   resolvePermission(id: string, requestId: string, body: ResolvePermissionRequest): Promise<void>;
   /** Answers a question an agent asked; 404 for an unknown one, 409 once it is answered. */
@@ -654,6 +656,8 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     sendMessage: (id, body) => empty("POST", `${sessionPath(id)}/messages`, body),
     interruptSession: (id) => empty("POST", `${sessionPath(id)}/interrupt`),
     resumeSession: (id) => empty("POST", `${sessionPath(id)}/resume`),
+    setArchived: (id, archived) =>
+      empty("POST", `${sessionPath(id)}/${archived ? "archive" : "unarchive"}`),
     stopSession: (id) => empty("POST", `${sessionPath(id)}/stop`),
     resolvePermission: (id, requestId, body) =>
       empty("POST", `${sessionPath(id)}/permissions/${encodeURIComponent(requestId)}`, body),

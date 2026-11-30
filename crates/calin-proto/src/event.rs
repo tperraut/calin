@@ -187,6 +187,11 @@ pub enum EventBody {
     WorktreeRestored {
         session_repo_id: String,
     },
+    /// The user archived the session, or unarchived it (workspace spec,
+    /// section 5).
+    SessionArchived {
+        archived: bool,
+    },
     /// Something went wrong that the user should see in the transcript.
     Error {
         message: String,

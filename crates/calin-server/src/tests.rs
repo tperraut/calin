@@ -2590,3 +2590,58 @@ async fn a_terminal_for_something_unknown_is_refused_before_the_upgrade() {
     );
     serving.abort();
 }
+
+#[tokio::test]
+async fn a_settled_session_is_archived_takes_no_message_and_comes_back() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let id = create(&app, "archive me").await.session.id;
+    wait_for(&app, &id, SessionStatus::Review).await;
+    let archive = format!("/api/v1/sessions/{id}/archive");
+    assert_eq!(
+        post_empty(&app, &archive).await.status,
+        StatusCode::NO_CONTENT
+    );
+    // Twice is the same as once.
+    assert_eq!(
+        post_empty(&app, &archive).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let listed: Vec<Session> = get(&app, "/api/v1/sessions").await.json();
+    assert!(listed.iter().any(|one| one.id == id && one.archived));
+    post(
+        &app,
+        &format!("/api/v1/sessions/{id}/messages"),
+        json!({ "text": "again" }),
+    )
+    .await
+    .assert_error(StatusCode::CONFLICT);
+    let unarchive = format!("/api/v1/sessions/{id}/unarchive");
+    assert_eq!(
+        post_empty(&app, &unarchive).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let detail: SessionDetail = get(&app, &format!("/api/v1/sessions/{id}")).await.json();
+    assert!(!detail.session.archived);
+    // A stranger to this machine's paired browser archives nothing (section 7.1).
+    let refused = call(
+        &app,
+        as_stranger(request(Method::POST, &archive).body(Body::empty()).unwrap()),
+    )
+    .await;
+    refused.assert_error(StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_session_whose_agent_may_still_act_is_not_archived() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let asking = create_with(&app, json!({ "prompt": "go", "permission_mode": "ask" }))
+        .await
+        .session
+        .id;
+    wait_for(&app, &asking, SessionStatus::Waiting).await;
+    post_empty(&app, &format!("/api/v1/sessions/{asking}/archive"))
+        .await
+        .assert_error(StatusCode::CONFLICT);
+}

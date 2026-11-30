@@ -420,6 +420,13 @@ fn api_routes() -> Vec<ApiRoute> {
         ),
         route(Post, "/sessions/{id}/stop", SignedIn, api::stop_session),
         route(Post, "/sessions/{id}/resume", Paired, api::resume_session),
+        route(Post, "/sessions/{id}/archive", Paired, api::archive_session),
+        route(
+            Post,
+            "/sessions/{id}/unarchive",
+            Paired,
+            api::unarchive_session,
+        ),
         route(
             Post,
             "/sessions/{id}/permissions/{request_id}",
