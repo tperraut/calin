@@ -14,11 +14,10 @@ impl SessionManager {
     /// The pull requests of the session and of the sessions under it, the
     /// session's own first. `NotFound` for an unknown session.
     pub async fn session_pull_requests(&self, session_id: &str) -> Result<Vec<WorkPullRequest>> {
-        self.get(session_id).await?;
-        let sessions = self.inner.store.sessions().await?;
+        let root = self.get(session_id).await?.session;
         let mut found: Vec<WorkPullRequest> = Vec::new();
         let mut seen: HashMap<String, Vec<WorkPullRequest>> = HashMap::new();
-        for session in tree_of(&sessions, session_id) {
+        for session in std::iter::once(root).chain(self.descendants(session_id).await?) {
             let detail = self.get(&session.id).await?;
             for pull in &detail.pull_requests {
                 let Some(repo) = detail
@@ -33,7 +32,7 @@ impl SessionManager {
                     seen.insert(repo.repo_id.clone(), listed);
                 }
                 let listed = seen.get(&repo.repo_id).map(Vec::as_slice);
-                add(&mut found, session, &repo.repo_id, pull, listed);
+                add(&mut found, &session, &repo.repo_id, pull, listed);
             }
         }
         Ok(found)
@@ -59,23 +58,6 @@ impl SessionManager {
             Vec::new()
         })
     }
-}
-
-/// The session `root_id` and every session under it, the root first, then
-/// each generation in the order `sessions` lists them. Empty for an unknown id.
-pub(super) fn tree_of<'a>(sessions: &'a [Session], root_id: &str) -> Vec<&'a Session> {
-    let mut tree: Vec<&Session> = sessions.iter().filter(|s| s.id == root_id).collect();
-    let mut next = 0;
-    while next < tree.len() {
-        let parent = tree[next].id.as_str();
-        tree.extend(
-            sessions
-                .iter()
-                .filter(|s| s.parent_session_id.as_deref() == Some(parent)),
-        );
-        next += 1;
-    }
-    tree
 }
 
 /// Adds what `session` recorded of a pull request: a new entry, or one more
@@ -179,30 +161,6 @@ mod tests {
             review: ReviewState::None,
             updated_at: 5,
         }
-    }
-
-    #[test]
-    fn a_tree_is_its_root_then_each_generation() {
-        let child = |id: &str, parent: &str| Session {
-            parent_session_id: Some(parent.into()),
-            ..session_named(id)
-        };
-        let sessions = [
-            child("c2", "root"),
-            session_named("other"),
-            child("g1", "c1"),
-            session_named("root"),
-            child("c1", "root"),
-        ];
-        let ids = |root: &str| -> Vec<String> {
-            tree_of(&sessions, root)
-                .iter()
-                .map(|s| s.id.clone())
-                .collect()
-        };
-        assert_eq!(ids("root"), ["root", "c2", "c1", "g1"]);
-        assert_eq!(ids("c1"), ["c1", "g1"]);
-        assert!(ids("nobody").is_empty());
     }
 
     #[test]

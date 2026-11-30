@@ -1825,3 +1825,48 @@ async fn a_child_can_be_dispatched_on_another_runner_and_model() {
     let refused = within(unknown).await.unwrap_err().to_string();
     assert!(refused.contains("unknown runner acp"), "{refused}");
 }
+
+#[tokio::test]
+async fn a_sessions_pull_requests_hold_what_the_sessions_it_dispatched_opened() {
+    let mut tree = tree().await;
+    let child = tree.dispatch("Child").await;
+    let manager = &tree.manager;
+    let open = |session_id: String, number: u32| async move {
+        let repo = manager.get(&session_id).await.unwrap().repos[0].clone();
+        let pull_request = calin_proto::PullRequest {
+            session_repo_id: repo.id,
+            number,
+            url: format!("https://github.com/acme/api/pull/{number}"),
+            title: format!("Pull request {number}"),
+            state: calin_proto::PullRequestState::Open,
+            checks: calin_proto::CheckState::None,
+            review: calin_proto::ReviewState::None,
+            updated_at: 1,
+        };
+        let opened = EventBody::PullRequestOpened { pull_request };
+        let draft = crate::store::EventDraft::new(opened);
+        manager
+            .inner
+            .store
+            .append(&session_id, draft)
+            .await
+            .unwrap();
+    };
+    open(tree.root.id.clone(), 1).await;
+    open(child.id.clone(), 2).await;
+
+    let of = |session_id: String| async move {
+        let found = manager.session_pull_requests(&session_id).await.unwrap();
+        found
+            .iter()
+            .map(|one| (one.number, one.sessions[0].session_id.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        of(tree.root.id.clone()).await,
+        [(1, tree.root.id.clone()), (2, child.id.clone())]
+    );
+    assert_eq!(of(child.id.clone()).await, [(2, child.id.clone())]);
+    let unknown = manager.session_pull_requests("nobody").await.unwrap_err();
+    assert!(matches!(unknown, Error::NotFound(_)), "{unknown:?}");
+}
