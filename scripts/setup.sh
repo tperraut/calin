@@ -38,8 +38,11 @@ else
   say "install  rustup"
   curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain none
 fi
-# Reads rust-toolchain.toml and installs that version with its components.
-rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install
+# Install the version pinned in rust-toolchain.toml by name: this works with or without
+# a default toolchain. The Makefile names the same version for every Rust command.
+RUSTUP_TOOLCHAIN="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+export RUSTUP_TOOLCHAIN
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt --component clippy --no-self-update
 say "ok       $(cargo --version)"
 
 if have vp; then

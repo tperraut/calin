@@ -4,6 +4,10 @@
 SHELL := /bin/bash
 export PATH := $(HOME)/.cargo/bin:$(HOME)/.local/share/vite-plus/bin:$(HOME)/.vite-plus/bin:$(PATH)
 
+# Every Rust command uses the version pinned in rust-toolchain.toml, whatever folder
+# rustc is started from and whether or not rustup has a default toolchain.
+export RUSTUP_TOOLCHAIN := $(shell sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+
 WEB := apps/web
 GEN := $(WEB)/src/gen
 
