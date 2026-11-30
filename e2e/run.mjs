@@ -255,6 +255,21 @@ try {
   const railed = await sidebar.getByRole("link", { name: "New session" }).isVisible().catch(() => false);
   const sessionsHidden = (await sidebar.locator('nav[aria-label="Sessions"]').count()) === 0;
   const railWidth = await sidebar.evaluate((element) => element.getBoundingClientRect().width).catch(() => 0);
+  // On the rail the logo sits on the icons' axis, in a box of their size.
+  const railAxis = await sidebar.evaluate((aside) => {
+    const centre = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, w: r.width, h: r.height };
+    };
+    const brand = aside.querySelector('a[href="/"]:has(img)');
+    const page = aside.querySelector('[role="group"][aria-label="Pages"] a');
+    return { logo: centre(brand.querySelector("img")), box: centre(brand), icon: centre(page.querySelector("svg")), link: centre(page) };
+  });
+  check(
+    "the folded sidebar's logo is centred on the icons' axis, in a box of their size",
+    Math.abs(railAxis.logo.x - railAxis.icon.x) < 1 && Math.abs(railAxis.box.h - railAxis.link.h) < 1,
+    JSON.stringify(railAxis),
+  );
   await page.locator('[aria-label="Transcript"]').first().click({ position: { x: 5, y: 5 } }).catch(() => {});
   await page.keyboard.press("Control+b");
   const unfolded = await sidebar.locator('nav[aria-label="Sessions"]').isVisible().catch(() => false);

@@ -221,12 +221,15 @@ function FoldButton(props: { folded: boolean; controls: string; onToggle: () => 
   );
 }
 
-/** The brand: the app's own icon and name, leading home. */
+/** The brand: the app's own icon and name, leading home; on the rail, centred like its icons. */
 function Brand(props: { folded: boolean }) {
   return (
     <a
       href="/"
-      class="flex min-h-11 min-w-11 items-center gap-2 text-base font-semibold"
+      class={[
+        "flex min-h-11 min-w-11 items-center gap-2 text-base font-semibold",
+        { "justify-center": props.folded },
+      ]}
       aria-label={props.folded ? "Calin, home" : undefined}
     >
       <img src="/favicon.svg" alt="" class="size-5" />
