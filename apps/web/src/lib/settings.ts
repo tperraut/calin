@@ -1,4 +1,5 @@
 import type { Fallback } from "../gen/Fallback";
+import type { PermissionMode } from "../gen/PermissionMode";
 import type { Settings } from "../gen/Settings";
 import { blankAsNull } from "./format";
 
@@ -89,6 +90,8 @@ export function settingsFromForm(form: {
   defaultRunner?: string;
   /** By runner; "" for the CLI's own default. */
   defaultModels?: Readonly<Record<string, string>>;
+  /** Absent for the server's default. */
+  defaultPermissionMode?: PermissionMode;
   /** As typed; empty for the server's default. */
   githubRefresh?: string;
   /** As typed; empty for none. */
@@ -113,6 +116,9 @@ export function settingsFromForm(form: {
     max_parallel: parallelOf(form.maxParallel ?? ""),
     default_runner: blankAsNull(form.defaultRunner ?? ""),
     default_models: models,
+    ...(form.defaultPermissionMode === undefined
+      ? {}
+      : { default_permission_mode: form.defaultPermissionMode }),
     // Absent is the server's default, as empty means here.
     ...withRefresh(parallelOf(form.githubRefresh ?? "")),
     // A PUT replaces everything: absent is "no project" and "off".

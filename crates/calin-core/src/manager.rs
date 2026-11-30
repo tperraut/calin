@@ -56,7 +56,7 @@ use crate::clock::{SharedClock, TimeZone, now_ms};
 use crate::error::{Error, Result};
 use crate::limits::LimitBoard;
 use crate::repos::{RepoRegistry, Reservation, blocking};
-use crate::settings::{DEFAULT_MAX_PARALLEL, SettingsStore, filled};
+use crate::settings::{DEFAULT_MAX_PARALLEL, SettingsStore, default_permission_mode, filled};
 use crate::store::{
     EventDraft, NewSession, OpenPermission, OpenQuestion, Store, UsageQuery, agent_ended,
     resolve_range,
@@ -721,6 +721,10 @@ impl SessionManager {
         let (issue, context) = self.start_from_issue(&mut request, blank_prompt).await?;
         let title = filled(request.title.take()).unwrap_or_else(|| default_title(&request.prompt));
         let attachments = self.staged(&request.attachments).await?;
+        let permission_mode = match request.permission_mode {
+            Some(named) => named,
+            None => default_permission_mode(&self.settings().await),
+        };
         // Before anything is created: every repo must exist, once.
         let reservation = self
             .inner
@@ -735,7 +739,7 @@ impl SessionManager {
                 prompt: request.prompt,
                 // The runner that actually runs, which in dry run is the mock.
                 runner: runner.id().to_owned(),
-                permission_mode: request.permission_mode.unwrap_or_default(),
+                permission_mode,
                 workflow: workflow.as_ref().map(|workflow| workflow.id().to_owned()),
                 model,
                 repos: request.repos,

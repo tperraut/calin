@@ -29,6 +29,7 @@ import {
   unmountAll,
 } from "../test/render";
 import type { RepoChoice } from "../lib/prefs";
+import type { PermissionMode } from "../gen/PermissionMode";
 import { Composer } from "./Composer";
 import { RepoPicker } from "./RepoPicker";
 
@@ -46,6 +47,7 @@ function setup(
     onRegisterRepo?: (request: RegisterRepoRequest) => Promise<Repo>;
     onRemoveRepo?: (id: string) => Promise<void>;
     catalog?: RunnerInfo[];
+    defaultPermissionMode?: PermissionMode;
   } = {},
 ) {
   const [registry, setRegistry] = createSignal<RepoRegistry>(
@@ -69,6 +71,7 @@ function setup(
       onRemoveRepo={onRemoveRepo}
       onCloneRepo={onCloneRepo}
       onRetryRepos={onRetryRepos}
+      defaultPermissionMode={options.defaultPermissionMode}
     />
   ));
   const rows = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>("section ul > li")];
@@ -103,16 +106,33 @@ function setup(
 }
 
 describe("Composer", () => {
-  it("starts with no repo, asking for every permission, on the default runner", async () => {
+  it("starts with no repo, on the default permissions and the default runner", async () => {
     const { host, start } = setup();
     expect(host.textContent).toContain("No repo selected: the agent works in an empty folder.");
 
+    // No mode is sent: the server applies Settings → Default permissions.
     expect(await start("  Fix the login  ")).toEqual({
       prompt: "Fix the login",
-      permission_mode: "ask",
       repos: [],
       runner: "mock",
     });
+  });
+
+  it("shows the Settings default on the Permissions pill, and sends only what the reader picks", async () => {
+    const { host, start } = setup({ defaultPermissionMode: "autonomous" });
+    const pill = findByText(host, "button", "Autonomous");
+    expect(pill.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(control(host, "Autonomous").checked).toBe(true);
+    expect((await start()).permission_mode).toBeUndefined();
+    unmountAll();
+
+    // A pick is not remembered: the next session starts on the default again.
+    const next = setup({ defaultPermissionMode: "autonomous" });
+    await click(control(next.host, "Ask"));
+    expect((await next.start()).permission_mode).toBe("ask");
+    unmountAll();
+    const third = setup({ defaultPermissionMode: "autonomous" });
+    expect(control(third.host, "Autonomous").checked).toBe(true);
   });
 
   it("attaches the chosen repos in the order chosen, the first as primary", async () => {
@@ -243,8 +263,9 @@ describe("Composer", () => {
   it("offers three permission modes with what each one means, Ask first", async () => {
     const { host, start } = setup();
     const modes = [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    // The default is not known yet: none is checked.
     expect(modes.map((mode) => [mode.value, mode.checked])).toEqual([
-      ["ask", true],
+      ["ask", false],
       ["accept_edits", false],
       ["autonomous", false],
     ]);
@@ -252,7 +273,7 @@ describe("Composer", () => {
     expect(fieldset.textContent).toContain("Every tool call waits for you.");
     expect(fieldset.textContent).toContain("File edits are allowed, commands wait.");
     expect(fieldset.textContent).toContain(
-      "Nothing waits. On Codex: full access to this machine as you, network included.",
+      "Nothing waits. On Claude Code: every tool call is allowed and recorded, except a write to a read-only repo. On Codex: full access to this machine as you, network included.",
     );
 
     await click(control(host, "Autonomous"));
@@ -276,7 +297,8 @@ describe("Composer", () => {
     const [repos, , , permissions] = pills;
     // No home repo and nothing picked yet: nothing is attached.
     expect(repos.textContent).toContain("none");
-    expect(permissions.textContent).toContain("Ask");
+    // The settings have not said which mode is the default yet.
+    expect(permissions.textContent).toContain("Default");
 
     // Keyboard: the pill opens its dialog with the focus inside, Escape gives it back.
     await click(permissions);
@@ -358,8 +380,9 @@ describe("Composer", () => {
     expect(second.repoRow("web").textContent).toContain("Primary");
     expect(find<HTMLSelectElement>(second.repoRow("api"), "select").value).toBe("live");
     expect(control(second.repoRow("docs"), "docs").checked).toBe(false);
-    expect(control(second.host, "Accept edits").checked).toBe(true);
-    expect(await second.start()).toEqual(sent);
+    // The permissions are not carried over: Settings → Default permissions is.
+    expect(control(second.host, "Accept edits").checked).toBe(false);
+    expect(await second.start()).toEqual({ ...sent, permission_mode: undefined });
   });
 
   it("does not remember a session that was refused", async () => {
@@ -389,7 +412,6 @@ describe("Composer", () => {
     expect(repoRow("web").textContent).toContain("Primary");
     expect(await start()).toEqual({
       prompt: "Fix the login",
-      permission_mode: "autonomous",
       repos: [{ repo_id: "web", mode: "live" }],
       runner: "mock",
     });
@@ -414,7 +436,6 @@ describe("Composer", () => {
     const { start } = setup();
     expect(await start()).toEqual({
       prompt: "Fix the login",
-      permission_mode: "ask",
       repos: [],
       runner: "mock",
     });
@@ -695,7 +716,7 @@ describe("Composer: the catalog", () => {
     expect((await start()).repos).toEqual([{ repo_id: "notes", mode: "live" }]);
   });
 
-  it("keeps the mode and the runner of a session started before there was a home repo, not its repos", async () => {
+  it("keeps the runner of a session started before there was a home repo, not its repos or mode", async () => {
     localStorage.setItem(
       "calin.composer.v1",
       JSON.stringify({
@@ -707,7 +728,6 @@ describe("Composer: the catalog", () => {
     const { start } = setup({ repos: catalog });
     expect(await start()).toEqual({
       prompt: "Fix the login",
-      permission_mode: "accept_edits",
       repos: [{ repo_id: "notes", mode: "live" }],
       runner: "claude",
     });

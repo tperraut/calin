@@ -27,6 +27,13 @@ const SETUP = (scratch) =>
   `echo "preparing delta-web"; sleep "\$(cat ${scratch}/setup-sleep 2>/dev/null || echo 0)"; ` +
   `echo "installing"; if [ -e ${scratch}/break-setup ]; then echo "setup is broken on purpose"; exit 1; fi`;
 
+/** Sets the composer's Permissions pill to Ask, for a session whose requests the scenario answers. */
+async function askFirst(page) {
+  await page.getByRole("button", { name: /^Permissions/ }).click();
+  await page.locator('dialog[aria-label="Permissions"]').getByRole("radio", { name: /^Ask/ }).check();
+  await page.keyboard.press("Escape");
+}
+
 let failed = false;
 let current;
 try {
@@ -73,6 +80,10 @@ try {
       (await modelPill.innerText()).includes("mock-2"),
     JSON.stringify(modelOptions),
   );
+  // A new session is Autonomous unless Settings say otherwise; this one asks, to answer requests.
+  const permissionsPill = page.getByRole("button", { name: /^Permissions/ });
+  check("the Permissions pill starts on Autonomous", (await permissionsPill.innerText()).includes("Autonomous"));
+  await askFirst(page);
   await phone.shot("composer");
   await page.getByRole("button", { name: /^start$/i }).click();
   await page.waitForURL(/\/s\//, { timeout: 10000 });
@@ -215,6 +226,8 @@ try {
   // ---- Stop, with a request still open.
   await page.goto(`${base}/`);
   await page.fill(PROMPT, "Refactor the billing module");
+  await askFirst(page);
+  await page.focus(PROMPT);
   await page.keyboard.press("Control+Enter");
   await page.waitForURL(/\/s\//);
   await phone.bodyHas("Allow this?");
@@ -385,6 +398,8 @@ try {
   await page.fill('input[placeholder="/home/you/code/home"]', home.path);
   await page.fill('input[placeholder="/home/you/code"]', `${env.scratch}/code`);
   await page.keyboard.press("Enter");
+  // From here on, sessions that name no mode ask: what the rest of this scenario answers.
+  await page.getByRole("group", { name: "Default permissions" }).getByRole("radio", { name: /^Ask/ }).check();
   await page.getByRole("button", { name: /^save/i }).click();
   let catalog = [];
   for (let i = 0; i < 40; i++) {
@@ -431,6 +446,10 @@ try {
   await page.waitForSelector(PROMPT);
   await page.fill(PROMPT, "Tidy the notes");
   await page.waitForTimeout(500);
+  check(
+    "the Permissions pill starts on the default chosen in Settings",
+    (await page.getByRole("button", { name: /^Permissions/ }).innerText()).includes("Ask"),
+  );
   await m2.shot("composer");
   await page.getByRole("button", { name: /^start$/i }).click();
   await page.waitForURL(/\/s\//, { timeout: 10000 });

@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use calin_proto::{Fallback, RunnerModel, Settings};
+use calin_proto::{Fallback, PermissionMode, RunnerModel, Settings};
 
 use crate::error::{Error, Result};
 use crate::home::Home;
@@ -68,8 +68,17 @@ impl SettingsStore {
             .github_refresh_minutes
             .unwrap_or(DEFAULT_GITHUB_REFRESH_MINUTES);
         settings.github_refresh_minutes = Some(minutes.min(MAX_GITHUB_REFRESH_MINUTES));
+        settings.default_permission_mode = Some(default_permission_mode(&settings));
         settings
     }
+}
+
+/// The permission mode of a session that names none: what the settings say,
+/// else autonomous, which is what a user who installed an agent orchestrator expects.
+pub(crate) fn default_permission_mode(settings: &Settings) -> PermissionMode {
+    settings
+        .default_permission_mode
+        .unwrap_or(PermissionMode::Autonomous)
 }
 
 fn read(path: &Path) -> Settings {
@@ -128,6 +137,7 @@ fn validate(wanted: Settings) -> Result<Settings> {
             .into_iter()
             .filter_map(|(runner, model)| Some((runner, filled(Some(model))?)))
             .collect(),
+        default_permission_mode: wanted.default_permission_mode,
         github_refresh_minutes: wanted.github_refresh_minutes,
         github_project,
         project_auto_move: wanted.project_auto_move,
@@ -286,6 +296,7 @@ mod tests {
                 clone_root: Some(text(&dir.path().join("repos"))),
                 max_parallel: Some(4),
                 github_refresh_minutes: Some(5),
+                default_permission_mode: Some(PermissionMode::Autonomous),
                 ..Settings::default()
             }
         );
@@ -313,6 +324,7 @@ mod tests {
                 default_models: [("claude", "sonnet"), ("codex", "  ")]
                     .map(|(r, m)| (r.to_owned(), m.to_owned()))
                     .into(),
+                default_permission_mode: Some(PermissionMode::AcceptEdits),
                 github_refresh_minutes: Some(10),
                 github_project: Some(" https://github.com/orgs/acme/projects/3 ".to_owned()),
                 project_auto_move: Some(true),
@@ -330,6 +342,7 @@ mod tests {
             max_parallel: Some(2),
             default_runner: Some("codex".to_owned()),
             default_models: [("claude".to_owned(), "sonnet".to_owned())].into(),
+            default_permission_mode: Some(PermissionMode::AcceptEdits),
             github_refresh_minutes: Some(10),
             github_project: Some("https://github.com/orgs/acme/projects/3".to_owned()),
             project_auto_move: Some(true),

@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::PermissionMode;
+
 /// Machine-local settings, stored in the data directory.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
 #[ts(export)]
@@ -31,6 +33,12 @@ pub struct Settings {
     /// is not listed uses its CLI's own default.
     #[serde(default)]
     pub default_models: BTreeMap<String, String>,
+    /// The permission mode of a session that names none, however it starts
+    /// (composer, automation, pull request or impact session, API). The server
+    /// fills in its default (`autonomous`) when this is absent.
+    #[serde(default)]
+    #[ts(optional)]
+    pub default_permission_mode: Option<PermissionMode>,
     /// How often, in minutes, pull requests and CI runs are read again from
     /// GitHub outside shipping, for linked sessions and the Work page. 0
     /// turns that off. The server fills in its default (5) when absent.

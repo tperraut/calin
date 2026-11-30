@@ -500,6 +500,23 @@ describe("SettingsPage: workflows and the queue", () => {
     expect(putSettings.mock.calls[1][0].max_parallel).toBeNull();
   });
 
+  it("shows and saves the default permissions of new sessions, each with what it means", async () => {
+    const putSettings = vi
+      .fn<Api["putSettings"]>()
+      .mockImplementation((body) => Promise.resolve(body));
+    const { form, save } = await open({
+      getSettings: () => Promise.resolve({ ...stored, default_permission_mode: "autonomous" }),
+      putSettings,
+    });
+    const group = findByText(form(), "legend", "Default permissions").parentElement;
+    if (!group) throw new Error("no Default permissions group");
+    expect(control(group, "Autonomous").checked).toBe(true);
+    expect(group.textContent).toContain("On Codex: full access to this machine as you");
+    await click(control(group, "Accept edits"));
+    await save();
+    expect(putSettings.mock.calls[0][0].default_permission_mode).toBe("accept_edits");
+  });
+
   it("says it is reading the workflows until they arrive", async () => {
     const pending = deferred<Awaited<ReturnType<Api["listWorkflows"]>>>();
     const { host } = await open({ listWorkflows: () => pending.promise });

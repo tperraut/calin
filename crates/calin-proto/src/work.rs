@@ -346,7 +346,7 @@ pub enum PullRequestPreset {
 #[ts(export)]
 pub struct PullRequestSessionRequest {
     pub preset: PullRequestPreset,
-    /// `ask` when absent.
+    /// The settings' default permission mode when absent.
     #[serde(default)]
     #[ts(optional)]
     pub permission_mode: Option<PermissionMode>,
@@ -437,7 +437,7 @@ pub struct ProjectMoveRequest {
 #[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
 #[ts(export)]
 pub struct ImpactRequest {
-    /// `ask` when absent.
+    /// The settings' default permission mode when absent.
     #[serde(default)]
     #[ts(optional)]
     pub permission_mode: Option<PermissionMode>,

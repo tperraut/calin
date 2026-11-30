@@ -105,6 +105,10 @@ try {
   // The live socket works with the cookie: a session streams to the page.
   await page.goto(`${base}/`);
   await page.fill('textarea[placeholder="Describe what the agent should do"]', "Check the socket");
+  // New sessions are Autonomous by default; this one asks, so a request streams to the page.
+  await page.getByRole("button", { name: /^Permissions/ }).click();
+  await page.locator('dialog[aria-label="Permissions"]').getByRole("radio", { name: /^Ask/ }).check();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^start$/i }).click();
   await page.waitForURL(/\/s\//, { timeout: 10000 });
   await phone.bodyHas("Allow this?", 20000);

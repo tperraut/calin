@@ -7,6 +7,6 @@ import type { PullRequestPreset } from "./PullRequestPreset";
  */
 export type PullRequestSessionRequest = { preset: PullRequestPreset, 
 /**
- * `ask` when absent.
+ * The settings' default permission mode when absent.
  */
 permission_mode?: PermissionMode, };

@@ -254,7 +254,6 @@ describe("App", () => {
 
     expect(createSession).toHaveBeenCalledWith({
       prompt: "Tidy the README\nand keep it short",
-      permission_mode: "ask",
       repos: [],
       runner: "claude",
     });
@@ -587,7 +586,6 @@ describe("App", () => {
 
     expect(createSession).toHaveBeenCalledWith({
       prompt: "Rename the endpoint",
-      permission_mode: "ask",
       repos: [
         { repo_id: "api", mode: "write" },
         { repo_id: "web", mode: "write" },
@@ -1418,7 +1416,8 @@ describe("App: settings and the catalog", () => {
     ]);
     const link = findByText<HTMLAnchorElement>(bar, "a", "Settings");
     expect(link.getAttribute("href")).toBe("/settings");
-    expect(getSettings).not.toHaveBeenCalled();
+    // The composer reads them for Default permissions.
+    expect(getSettings).toHaveBeenCalledTimes(1);
 
     await click(link);
     await vi.waitFor(() => expect(location.pathname).toBe("/settings"));
@@ -1439,7 +1438,7 @@ describe("App: settings and the catalog", () => {
 
   it("opens the settings at their own address, beside the sessions on a wide screen", async () => {
     const { host } = await start("/settings", { getSettings: () => Promise.resolve(stored) });
-    expect(find(host, "main").textContent).toContain("Scan roots");
+    await vi.waitFor(() => expect(find(host, "main").textContent).toContain("Scan roots"));
     expect(find(host, "aside").textContent).toContain("Calin");
     expect(
       findByText<HTMLAnchorElement>(find(host, "aside"), "a", "Settings").getAttribute(
@@ -1470,7 +1469,6 @@ describe("App: settings and the catalog", () => {
     await click(findByText(main, "button", "Start"));
     expect(createSession).toHaveBeenCalledWith({
       prompt: "Rename the endpoint",
-      permission_mode: "ask",
       repos: [
         { repo_id: "notes", mode: "live" },
         { repo_id: "api", mode: "write" },

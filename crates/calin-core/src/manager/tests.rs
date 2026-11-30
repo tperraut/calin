@@ -537,6 +537,34 @@ async fn a_session_that_names_no_runner_or_model_takes_the_settings_defaults() {
 }
 
 #[tokio::test]
+async fn a_session_that_names_no_permission_mode_takes_the_settings_default() {
+    let mut f = fixture().await;
+    let unnamed = || CreateSessionRequest {
+        permission_mode: None,
+        ..request("go", Some("puppet"))
+    };
+    // Unset, the default is autonomous.
+    let created = f.manager.create_session(unnamed()).await.unwrap();
+    assert_eq!(created.session.permission_mode, PermissionMode::Autonomous);
+    let (params, _io) = within(f.starts.recv()).await.unwrap();
+    assert_eq!(params.permission_mode, PermissionMode::Autonomous);
+
+    f.manager
+        .update_settings(Settings {
+            default_permission_mode: Some(PermissionMode::Ask),
+            ..Settings::default()
+        })
+        .await
+        .unwrap();
+    let created = f.manager.create_session(unnamed()).await.unwrap();
+    assert_eq!(created.session.permission_mode, PermissionMode::Ask);
+    // What the request names wins.
+    let named = request_in(PermissionMode::AcceptEdits, "go", None);
+    let created = f.manager.create_session(named).await.unwrap();
+    assert_eq!(created.session.permission_mode, PermissionMode::AcceptEdits);
+}
+
+#[tokio::test]
 async fn a_message_in_review_runs_another_turn() {
     let Fixture {
         manager, dir: _dir, ..

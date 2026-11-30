@@ -16,13 +16,15 @@ import { AccessSettings, LoadFailure } from "../components/AccessSettings";
 import { BrowserPairing } from "../components/BrowserPairing";
 import { FallbackSettings } from "../components/FallbackSettings";
 import { InstallHint, NotificationSettings } from "../components/NotificationSettings";
-import { ModelField } from "../components/SessionOptions";
+import { ModelField, PermissionField } from "../components/SessionOptions";
+import type { PermissionMode } from "../gen/PermissionMode";
 import type { RepoSet } from "../gen/RepoSet";
 import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { Settings } from "../gen/Settings";
 import { errorMessage } from "../lib/errors";
 import { counted } from "../lib/format";
 import { createRequest } from "../lib/request";
+import { permissionModes } from "../lib/status";
 import { onFormSubmit } from "../lib/submit";
 import { themeChoices, themeState } from "../lib/theme";
 import { blameSettingsField, settingsFromForm, type SettingsBlame } from "../lib/settings";
@@ -276,13 +278,15 @@ function SaveRow(props: { error: string | undefined; saved: boolean; busy: boole
  * is shown at the field it is about (see `blameSettingsField`), or by the
  * Save button when it is about none.
  */
-/** The runner and the model per runner a session starts on when it names none. */
+/** The runner, the model per runner and the permissions a session starts on when it names none. */
 function RunnerDefaults(props: {
   runners: readonly RunnerInfo[];
   runner: string;
   models: Readonly<Record<string, string>>;
+  permissionMode: PermissionMode | undefined;
   onRunner: (runner: string) => void;
   onModel: (runner: string, model: string) => void;
+  onPermissionMode: (mode: PermissionMode) => void;
 }) {
   const runnerId = createUniqueId();
   return (
@@ -321,9 +325,16 @@ function RunnerDefaults(props: {
           />
         )}
       </For>
+      <PermissionField
+        legend="Default permissions"
+        modes={permissionModes}
+        value={props.permissionMode}
+        onChange={(mode) => props.onPermissionMode(mode)}
+      />
       <p class={hint}>
-        What the new-session form starts on, and what a session started any other way runs on when
-        it names no runner or model. The lists are what each runner's CLI offers.
+        What the new-session form starts on, and what a session started any other way (an
+        automation, a pull request or impact session, the API) runs with when it names no runner,
+        model or permissions. The lists are what each runner's CLI offers.
       </p>
     </fieldset>
   );
@@ -346,6 +357,7 @@ function SettingsForm(props: {
   const [defaultModels, setDefaultModels] = createSignal<Readonly<Record<string, string>>>(
     () => props.stored.default_models,
   );
+  const [defaultMode, setDefaultMode] = createSignal(() => props.stored.default_permission_mode);
   const [project, setProject] = createSignal(() => props.stored.github_project ?? "");
   const [autoMove, setAutoMove] = createSignal(() => props.stored.project_auto_move ?? false);
   const [fallback, setFallback] = createSignal(() => props.stored.fallback);
@@ -386,6 +398,7 @@ function SettingsForm(props: {
       maxParallel: maxParallel(),
       defaultRunner: defaultRunner(),
       defaultModels: defaultModels(),
+      defaultPermissionMode: defaultMode(),
       githubRefresh: refresh(),
       githubProject: project(),
       projectAutoMove: autoMove(),
@@ -478,6 +491,11 @@ function SettingsForm(props: {
         runners={props.runners}
         runner={defaultRunner()}
         models={defaultModels()}
+        permissionMode={defaultMode()}
+        onPermissionMode={(mode) => {
+          setDefaultMode(mode);
+          edited();
+        }}
         onRunner={(runner) => {
           setDefaultRunner(runner);
           edited();

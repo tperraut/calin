@@ -108,6 +108,7 @@ async fn settings_have_defaults_and_are_replaced_whole() {
             home_repo: None,
             scan_roots: Vec::new(),
             clone_root: Some(data.path().join("repos").to_str().unwrap().to_owned()),
+            default_permission_mode: Some(PermissionMode::Autonomous),
             max_parallel: Some(4),
             github_refresh_minutes: Some(5),
             ..Settings::default()

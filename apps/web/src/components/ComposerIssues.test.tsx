@@ -313,7 +313,6 @@ describe("Composer: starting from an issue", () => {
     const request = await start("Plain task");
     expect(request).toEqual({
       prompt: "Plain task",
-      permission_mode: "ask",
       repos: [{ repo_id: "notes", mode: "live" }],
       runner: "claude",
     });

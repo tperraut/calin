@@ -227,7 +227,11 @@ Ctrl+Enter (Cmd+Enter on a Mac), starts the session.
 Each session's row and header name its runner and model (`claude · opus`); a subagent's group
 in the transcript names its model. In **Settings**, "Defaults for new sessions" sets the runner
 and, per runner, the model a session gets when it names none: the composer starts there, and so
-do automations and anything else that starts a session.
+do automations and anything else that starts a session. "Default permissions" there is the
+permission mode a new session starts with, Autonomous unless you change it; the Permissions pill
+starts on it every time (a pick applies to that session only). A pull request, impact or
+CI session and a session started through the API without a mode get it too; an automation keeps
+the mode saved with it, and a child session the mode of its parent.
 
 **Runner** offers the runners whose CLI is installed and not signed out. **Model** offers
 "default" (the runner's own choice, named when the CLI says which model that is) and the models

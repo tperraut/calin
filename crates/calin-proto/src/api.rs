@@ -336,7 +336,8 @@ pub struct CreateSessionRequest {
     #[serde(default)]
     #[ts(optional)]
     pub model: Option<String>,
-    /// `ask` when absent.
+    /// The settings' `default_permission_mode` when absent (`autonomous`
+    /// unless changed).
     #[serde(default)]
     #[ts(optional)]
     pub permission_mode: Option<PermissionMode>,

@@ -23,7 +23,8 @@ runner?: string,
  */
 model?: string, 
 /**
- * `ask` when absent.
+ * The settings' `default_permission_mode` when absent (`autonomous`
+ * unless changed).
  */
 permission_mode?: PermissionMode, 
 /**

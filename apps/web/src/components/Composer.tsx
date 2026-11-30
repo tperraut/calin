@@ -114,13 +114,18 @@ export function chosenWorkflow(
 export const offeredRunner = (wanted: string, runners: readonly string[]): string | undefined =>
   runners.includes(wanted) ? wanted : runners[0];
 
+/** The Permissions pill's word; "Default" until the settings say which mode that is. */
+const modeLabel = (mode: PermissionMode | undefined): string =>
+  mode === undefined ? "Default" : permissionModeLook(mode).label;
+
 /** What the form holds when Start is pressed. */
 type Draft = {
   /** Trimmed. */
   prompt: string;
   issue: PickedIssue | undefined;
   repos: readonly RepoChoice[];
-  permissionMode: PermissionMode;
+  /** Absent: the reader left the Settings default, which the server applies. */
+  permissionMode: PermissionMode | undefined;
   runner: string | undefined;
   model: string;
   /** Whether the workflow list was read: without it nothing can be checked, so none is sent. */
@@ -134,11 +139,11 @@ type Draft = {
 function sessionRequest(draft: Draft): CreateSessionRequest {
   const request: CreateSessionRequest = {
     prompt: draft.prompt,
-    permission_mode: draft.permissionMode,
     repos: draft.repos.map((choice) => ({ repo_id: choice.repoId, mode: choice.mode })),
   };
   if (draft.issue)
     request.issue = { repo_id: draft.issue.repoId, number: draft.issue.issue.number };
+  if (draft.permissionMode !== undefined) request.permission_mode = draft.permissionMode;
   if (draft.runner !== undefined) request.runner = draft.runner;
   const model = draft.model.trim();
   if (model !== "") request.model = model;
@@ -178,6 +183,8 @@ type ComposerProps = {
   now?: number;
   /** Where files picked to send with the prompt are staged; without it nothing can be attached. */
   uploads?: Uploads;
+  /** Settings → Default permissions; absent while the settings load. */
+  defaultPermissionMode?: PermissionMode;
 };
 
 /**
@@ -191,8 +198,9 @@ class ComposerState {
   readonly setPrompt: Setter<string>;
   // `undefined` until the reader picks: nothing is remembered, so the default applies.
   readonly setChoices: Setter<readonly RepoChoice[] | undefined>;
-  readonly permissionMode: Accessor<PermissionMode>;
-  readonly setPermissionMode: Setter<PermissionMode>;
+  /** What the Permissions pill shows: the reader's pick, else the Settings default once known. */
+  readonly permissionMode: Accessor<PermissionMode | undefined>;
+  readonly setPermissionMode: Setter<PermissionMode | undefined>;
   readonly setRunner: Setter<string>;
   readonly model: Accessor<string>;
   readonly setModel: Setter<string>;
@@ -208,6 +216,7 @@ class ComposerState {
   /** The files to send with the prompt. */
   readonly tray: AttachmentTray;
   private readonly choices: Accessor<readonly RepoChoice[] | undefined>;
+  private readonly pickedMode: Accessor<PermissionMode | undefined>;
   private readonly runner: Accessor<string>;
   private readonly workflow: Accessor<string | undefined>;
   private readonly props: ComposerProps;
@@ -219,9 +228,9 @@ class ComposerState {
     [this.choices, this.setChoices] = createSignal<readonly RepoChoice[] | undefined>(
       initial.repos,
     );
-    [this.permissionMode, this.setPermissionMode] = createSignal<PermissionMode>(
-      initial.permissionMode,
-    );
+    // Not remembered between sessions: each starts on the Settings default until the reader picks.
+    [this.pickedMode, this.setPermissionMode] = createSignal<PermissionMode>();
+    this.permissionMode = () => this.pickedMode() ?? this.props.defaultPermissionMode;
     [this.runner, this.setRunner] = createSignal(initial.runner ?? "");
     [this.model, this.setModel] = createSignal("");
     [this.workflow, this.setWorkflow] = createSignal<string | undefined>(initial.workflow);
@@ -312,7 +321,7 @@ class ComposerState {
       prompt: this.prompt().trim(),
       issue: this.picked(),
       repos: this.chosen(),
-      permissionMode: this.permissionMode(),
+      permissionMode: this.pickedMode(),
       runner: this.selectedRunner(),
       model: this.selectedModel(),
       workflowsKnown: this.props.workflows?.status === "ready",
@@ -334,7 +343,6 @@ class ComposerState {
     const repos = this.props.registry.status === "ready" ? draft.repos : this.choices();
     return {
       repos: repos?.slice(),
-      permissionMode: draft.permissionMode,
       runner: draft.runner,
       // Without a list, nothing could be checked; the last choice is kept for the next visit.
       workflow: draft.workflowsKnown ? draft.workflow : this.workflow(),
@@ -601,7 +609,7 @@ export function Composer(props: ComposerProps) {
               triggerClass={pillClass}
               trigger={
                 <PillFace icon="shield" name="Permissions">
-                  {permissionModeLook(state.permissionMode()).label}
+                  {modeLabel(state.permissionMode())}
                 </PillFace>
               }
             >

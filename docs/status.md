@@ -447,6 +447,14 @@ From a first try on a second machine (a Mac).
       prompt under 4 s). Not checked on macOS: a zsh with heavy start-up files, and whether
       `poll(2)` on a pty (broken on some macOS versions) makes the output thread spin
 
+- [x] Default permissions: a new session is Autonomous unless Settings → "Defaults for new
+      sessions" → "Default permissions" says Ask or Accept edits
+      (`Settings.default_permission_mode`, filled in as `autonomous` by the server). Applied in
+      the one place a session is created (`create`) to every request that names no mode: the
+      composer (its pill starts on the default each time and no longer remembers the last
+      pick), pull request, impact and CI sessions, the API. Automations keep their saved mode,
+      children their parent's. `make e2e` checks the pill's default and the Settings choice
+
 ## Where the design spec and the code differ
 
 Found while writing the user guide (2026-11-28). The code is the truth; the design spec has not

@@ -588,8 +588,8 @@ async fn sessions_are_created_listed_and_fetched() {
     assert_eq!(second.session.title, "Named");
     // Dry run: whatever was asked for runs on the mock runner.
     assert_eq!(second.session.runner, "mock");
-    // `ask` is the mode of a request that names none.
-    assert_eq!(second.session.permission_mode, PermissionMode::Ask);
+    // A request that names no mode gets the settings' default: autonomous.
+    assert_eq!(second.session.permission_mode, PermissionMode::Autonomous);
 
     let listed: Vec<Session> = get(&app, "/api/v1/sessions").await.json();
     let ids: Vec<&str> = listed.iter().map(|session| session.id.as_str()).collect();
@@ -2081,10 +2081,13 @@ async fn permission_requests_are_answered_through_the_api() {
     let state = state(&dir, true).await;
     let app = router(state.clone());
     // `ask` is the default mode: the mock asks before its command.
-    let id = create_with(&app, json!({ "prompt": "ask me" }))
-        .await
-        .session
-        .id;
+    let id = create_with(
+        &app,
+        json!({ "prompt": "ask me", "permission_mode": "ask" }),
+    )
+    .await
+    .session
+    .id;
     let events = events_until(&state, &id, is_waiting).await;
     let [request] = pending_requests(&events).try_into().expect("one request");
     let detail = wait_for(&app, &id, SessionStatus::Waiting).await;
@@ -2163,10 +2166,13 @@ async fn interrupt_ends_the_turn_and_is_refused_without_one() {
     let dir = TempDir::new().unwrap();
     let state = state(&dir, true).await;
     let app = router(state.clone());
-    let id = create_with(&app, json!({ "prompt": "interrupt me" }))
-        .await
-        .session
-        .id;
+    let id = create_with(
+        &app,
+        json!({ "prompt": "interrupt me", "permission_mode": "ask" }),
+    )
+    .await
+    .session
+    .id;
     let interrupt = format!("/api/v1/sessions/{id}/interrupt");
     let events = events_until(&state, &id, is_waiting).await;
     let [request] = pending_requests(&events).try_into().expect("one request");

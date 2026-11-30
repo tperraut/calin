@@ -1,6 +1,5 @@
-import type { PermissionMode } from "../gen/PermissionMode";
 import type { RepoMode } from "../gen/RepoMode";
-import { permissionModes, repoModeFrom } from "./status";
+import { repoModeFrom } from "./status";
 import type { ThemeChoice } from "./theme";
 
 export type RepoChoice = { repoId: string; mode: RepoMode };
@@ -12,14 +11,13 @@ export type ComposerPrefs = {
    * started here: the composer's own default applies (the home repo, if any).
    */
   repos?: RepoChoice[];
-  permissionMode: PermissionMode;
   /** Absent until a runner was used: the server's default applies. */
   runner?: string;
   /** The workflow id last started with; absent for the built-in `quick`. */
   workflow?: string;
 };
 
-export const defaultComposerPrefs = (): ComposerPrefs => ({ permissionMode: "ask" });
+export const defaultComposerPrefs = (): ComposerPrefs => ({});
 
 const COMPOSER_KEY = "calin.composer.v2";
 // Written before there was a home repo: its repo list is not a choice made against one, so it is not read.
@@ -74,11 +72,12 @@ function storedRepos(values: readonly unknown[]): RepoChoice[] {
 const filledString = (value: unknown): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
-/** The fields every version stored: the permission mode, the runner and the workflow. */
+/**
+ * The fields every version stored: the runner and the workflow. A stored permission mode is
+ * no longer read: a session starts on Settings → Default permissions.
+ */
 function storedChoices(stored: Record<string, unknown>): ComposerPrefs {
   const prefs = defaultComposerPrefs();
-  const mode = permissionModes.find((one) => one === stored.permissionMode);
-  if (mode) prefs.permissionMode = mode;
   const runner = filledString(stored.runner);
   if (runner !== undefined) prefs.runner = runner;
   const workflow = filledString(stored.workflow);

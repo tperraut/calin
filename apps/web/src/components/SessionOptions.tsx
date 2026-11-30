@@ -104,9 +104,12 @@ export function WorkflowField(props: {
 /** One radio per permission mode, each with what it means. `note` says why some are missing. */
 export function PermissionField(props: {
   modes: readonly PermissionMode[];
-  value: PermissionMode;
+  /** None is checked while it is not known. */
+  value: PermissionMode | undefined;
   onChange: (mode: PermissionMode) => void;
   note?: string;
+  /** "Permissions" when absent. */
+  legend?: string;
   /** Lets a form focus the first radio, as when the server refused the mode. */
   ref?: (element: HTMLInputElement) => void;
 }) {
@@ -117,7 +120,7 @@ export function PermissionField(props: {
       class="flex flex-col gap-1.5"
       aria-describedby={props.note === undefined ? undefined : noteId}
     >
-      <legend class="mb-1.5 text-sm font-medium">Permissions</legend>
+      <legend class="mb-1.5 text-sm font-medium">{props.legend ?? "Permissions"}</legend>
       <Show when={props.note}>
         {(note) => (
           <p id={noteId} class="text-xs text-muted">

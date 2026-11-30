@@ -79,11 +79,11 @@ const permissionModeLooks: Record<PermissionMode, ModeLook> = {
   accept_edits: { label: "Accept edits", hint: "File edits are allowed, commands wait." },
   autonomous: {
     label: "Autonomous",
-    hint: "Nothing waits. On Codex: full access to this machine as you, network included.",
+    hint: "Nothing waits. On Claude Code: every tool call is allowed and recorded, except a write to a read-only repo. On Codex: full access to this machine as you, network included.",
   },
 };
 
-/** In the order the composer offers them; the first is the default (api.rs). */
+/** In the order the composer and Settings offer them; the server's default is Autonomous (settings.rs). */
 export const permissionModes: readonly PermissionMode[] = ["ask", "accept_edits", "autonomous"];
 
 export const permissionModeLook = (mode: PermissionMode): ModeLook =>

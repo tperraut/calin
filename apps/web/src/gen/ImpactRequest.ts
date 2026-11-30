@@ -6,6 +6,6 @@ import type { PermissionMode } from "./PermissionMode";
  */
 export type ImpactRequest = { 
 /**
- * `ask` when absent.
+ * The settings' default permission mode when absent.
  */
 permission_mode?: PermissionMode, };
