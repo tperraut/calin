@@ -68,6 +68,7 @@
 //! | POST | `/repos/{id}/runs/{run_id}/rerun` | | `202`; the failed jobs run again |
 //! | POST | `/repos/{id}/pull-requests/{number}/impact` | [`ImpactRequest`] | `201` [`SessionDetail`] |
 //! | GET | `/sessions/{id}/report` | | [`ImpactReport`]; 404 unless the session writes one |
+//! | GET | `/sessions/{id}/pull-requests` | | `Vec<WorkPullRequest>`: what the session and those it dispatched opened, each once |
 //! | GET | `/sessions` | | `Vec<Session>`, newest first |
 //! | POST | `/sessions` | [`CreateSessionRequest`] | `201` [`SessionDetail`] |
 //! | GET | `/sessions/{id}` | | [`SessionDetail`] |

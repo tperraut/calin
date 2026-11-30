@@ -198,12 +198,7 @@ impl SessionManager {
     ) -> Result<(Vec<WorkPullRequest>, i64)> {
         let repo_id = asked.repo.id.clone();
         let (mut pulls, at) = if self.inner.registry.dry_run() {
-            let recorded = self.inner.store.recorded_pull_requests(&repo_id).await?;
-            let mut pulls = samples::pull_requests(&asked.repo, &recorded);
-            pulls
-                .iter_mut()
-                .for_each(|pull| self.inner.overlay.on_pull(pull));
-            (pulls, now_ms())
+            (self.sample_pulls(&asked.repo).await?, now_ms())
         } else {
             self.github_pulls(&asked, states, fresh).await?
         };
@@ -216,6 +211,16 @@ impl SessionManager {
         }
         self.with_sessions(&repo_id, &mut pulls).await?;
         Ok((pulls, at))
+    }
+
+    /// The repo's made-up pull requests in dry run, with what was done to them here.
+    pub(super) async fn sample_pulls(&self, repo: &Repo) -> Result<Vec<WorkPullRequest>> {
+        let recorded = self.inner.store.recorded_pull_requests(&repo.id).await?;
+        let mut pulls = samples::pull_requests(repo, &recorded);
+        pulls
+            .iter_mut()
+            .for_each(|pull| self.inner.overlay.on_pull(pull));
+        Ok(pulls)
     }
 
     /// The repo's pull requests of `states` (or more: the caller cuts),

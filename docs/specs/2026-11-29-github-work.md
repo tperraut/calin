@@ -51,7 +51,7 @@ repo filter ("All repos" first) and three tabs.
 | Tab | Route | What a row shows |
 | --- | --- | --- |
 | Issues | `GET /work/issues?repo=&state=open\|closed` | state, repo, number, title, author, updated time, labels, linked sessions |
-| Pull requests | `GET /work/pull-requests?repo=&state=open\|all` | state (draft, open, merged, closed), repo, number, title, author, updated time, checks, review, linked sessions |
+| Pull requests | `GET /work/pull-requests?repo=&state=open\|all` | state (draft, open, merged, closed), repo, number, title, author, updated time, checks, review, linked sessions; each also carries `owner/repo` and its added and removed lines |
 | CI | `GET /work/runs?repo=` | state, repo, workflow, title, branch, event, updated time, the pull request of its branch and its sessions |
 
 - "Every repo" is each available repo whose `origin` is on GitHub; others are left out without a
@@ -138,7 +138,22 @@ that already looks at shipping sessions), repo by repo.
   Shipping sessions keep their own per-pull-request look and are skipped here. Reading a repo's
   pull requests also links sessions by branch (section 1).
 - **Session rows**: `Session.pull_requests` gives each pull request the session opened in short
-  (number, state, checks, review); a row shows "#12 Checks failing", "#12 Draft", "#12 Merged".
+  (repo, number, state, checks, review). A row with any shows one chip: the pull request icon and
+  the count of the pull requests of the session and of the sessions it dispatched, each once (by
+  repo and number). The chip's color is the most urgent state: checks failing (danger), changes
+  requested (attention), any open or draft (neutral), all merged (success), else neutral; a dot
+  marks the first two, and its name says the count and the state ("5 pull requests, checks
+  failing"). Pull requests linked by branch or by hand are not counted: their state is only in
+  the watcher's memory, not in the stored list.
+- **The card**: hovering the chip (after a short delay), focusing it with the keyboard, or
+  clicking it opens a card (the shared popover; a sheet on a phone). It lists the same pull
+  requests, open first (failing checks first), then drafts, merged, closed: the title; the state
+  with its icon, and checks and review when known; `owner/repo`; `#number`; `+added −removed`.
+  An entry leads to its Work page; a small link opens it on GitHub. The entries come from
+  `GET /sessions/{id}/pull-requests` when the card opens: what each session recorded, with
+  `owner/repo` and the lines from the watcher's last list (`gh pr list` asks for `additions` and
+  `deletions`; no extra call), or the samples in dry run. Lines are absent until the watcher has
+  read the repo.
 
 ## 5. One GitHub project, optional
 

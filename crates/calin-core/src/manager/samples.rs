@@ -19,6 +19,7 @@ use crate::store::RecordedPullRequest;
 /// Where the made-up items pretend to be. `.invalid` never resolves.
 pub(crate) const SAMPLE_ROOT: &str = "https://example.invalid/";
 pub(crate) const SAMPLE_AUTHOR: &str = "sample-user";
+const SAMPLE_OWNER: &str = "sample-org";
 /// 2026-01-15T09:00:00Z, and a day apart from there: fixed, so samples never change.
 pub(crate) const SAMPLE_TIME: i64 = 1_768_467_600_000;
 pub(crate) const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -33,6 +34,8 @@ struct Sample {
     /// Each check's name and state.
     checks: &'static [(&'static str, RunState)],
     body: &'static str,
+    /// The one file it changes, with the lines added and removed.
+    file: (&'static str, u32, u32),
 }
 
 const SAMPLES: [Sample; 3] = [
@@ -47,6 +50,7 @@ const SAMPLES: [Sample; 3] = [
             ("ci / lint", RunState::Success),
         ],
         body: "Bumps every dependency to its newest version.",
+        file: ("Cargo.lock", 214, 187),
     },
     Sample {
         number: 6,
@@ -59,6 +63,7 @@ const SAMPLES: [Sample; 3] = [
             ("ci / lint", RunState::Success),
         ],
         body: "Follows the system setting.\n\nCloses #3",
+        file: ("src/theme.css", 342, 25),
     },
     Sample {
         number: 7,
@@ -71,11 +76,23 @@ const SAMPLES: [Sample; 3] = [
             ("ci / lint", RunState::Success),
         ],
         body: "\"teh\" should read \"the\".\n\nCloses #1",
+        file: ("README.md", 1, 1),
     },
 ];
 
 fn sample_url(repo: &Repo, what: &str, number: u64) -> String {
     format!("{SAMPLE_ROOT}{}/{what}/{number}", repo.name)
+}
+
+/// The made-up `owner/repo` of a repo's samples.
+fn sample_repository(repo: &Repo) -> String {
+    format!("{SAMPLE_OWNER}/{}", repo.name)
+}
+
+/// The lines a pull request a dry-run ship recorded pretends to change:
+/// fixed per number, so the list and the page agree.
+fn recorded_lines(number: u32) -> (u32, u32) {
+    (12 + number * 37 % 300, 3 + number * 11 % 60)
 }
 
 /// The combined state of a list of checks, as GitHub rolls them up.
@@ -108,11 +125,15 @@ fn summary(repo: &Repo, sample: &Sample) -> WorkPullRequest {
         checks: rolled_up(sample.checks),
         review: sample.review,
         sessions: Vec::new(),
+        repository: Some(sample_repository(repo)),
+        additions: Some(sample.file.1),
+        deletions: Some(sample.file.2),
     }
 }
 
 fn recorded_summary(repo: &Repo, recorded: &RecordedPullRequest) -> WorkPullRequest {
     let pull_request = &recorded.pull_request;
+    let (additions, deletions) = recorded_lines(pull_request.number);
     WorkPullRequest {
         repo_id: repo.id.clone(),
         number: pull_request.number,
@@ -126,6 +147,9 @@ fn recorded_summary(repo: &Repo, recorded: &RecordedPullRequest) -> WorkPullRequ
         checks: pull_request.checks,
         review: pull_request.review,
         sessions: Vec::new(),
+        repository: Some(sample_repository(repo)),
+        additions: Some(additions),
+        deletions: Some(deletions),
     }
 }
 
@@ -154,6 +178,7 @@ pub(crate) fn pull_request_detail(
         .iter()
         .find(|one| one.pull_request.number == number)
     {
+        let (additions, deletions) = recorded_lines(number);
         return Some(PullRequestDetail {
             pull_request: recorded_summary(repo, one),
             body: "(Opened by a Calin session in dry run: nothing was pushed.)".to_owned(),
@@ -162,8 +187,8 @@ pub(crate) fn pull_request_detail(
             review_requests: Vec::new(),
             checks: Vec::new(),
             files: Vec::new(),
-            additions: 0,
-            deletions: 0,
+            additions,
+            deletions,
             head_sha: Some(head_sha(number)),
         });
     }
@@ -198,12 +223,12 @@ pub(crate) fn pull_request_detail(
         },
         checks: checks(repo, sample),
         files: vec![ChangedPath {
-            path: "Cargo.lock".to_owned(),
-            additions: 12,
-            deletions: 9,
+            path: sample.file.0.to_owned(),
+            additions: sample.file.1,
+            deletions: sample.file.2,
         }],
-        additions: 12,
-        deletions: 9,
+        additions: sample.file.1,
+        deletions: sample.file.2,
         head_sha: Some(head_sha(number)),
         pull_request,
     })

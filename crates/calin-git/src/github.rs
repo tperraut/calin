@@ -26,7 +26,7 @@ mod work;
 pub use actions::FailedJob;
 pub use issues::{IssueQuery, PullRequestItem, on_github};
 pub use projects::{MISSING_SCOPE, ProjectRead, ProjectRef, SCOPE_COMMAND};
-pub use work::PullRequestStates;
+pub use work::{PullRequestStates, repository_of};
 
 const DEFAULT_PROGRAM: &str = "gh";
 /// Generous for one API round trip, short enough that a hung `gh` does not

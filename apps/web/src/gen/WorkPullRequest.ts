@@ -11,4 +11,12 @@ export type WorkPullRequest = { repo_id: string, number: number, title: string, 
 /**
  * The head branch, when it is the repo's own (not a fork's).
  */
-branch: string | null, base: string | null, checks: CheckState, review: ReviewState, sessions: Array<LinkedSession>, };
+branch: string | null, base: string | null, checks: CheckState, review: ReviewState, sessions: Array<LinkedSession>, 
+/**
+ * `owner/repo` on GitHub, when known.
+ */
+repository?: string, 
+/**
+ * Lines added and removed, as GitHub last listed them; absent until read.
+ */
+additions?: number, deletions?: number, };

@@ -452,6 +452,12 @@ fn api_routes() -> Vec<ApiRoute> {
         ),
         route(Post, "/sessions/{id}/links", SignedIn, work::link),
         route(Get, "/sessions/{id}/report", SignedIn, work::impact_report),
+        route(
+            Get,
+            "/sessions/{id}/pull-requests",
+            SignedIn,
+            work::session_pull_requests,
+        ),
         route(Delete, "/sessions/{id}/links", SignedIn, work::unlink),
         route(
             Get,

@@ -251,6 +251,9 @@ async fn a_worktree_lists_the_pull_requests_linked_to_its_session_with_their_las
         checks: CheckState::Passing,
         review: ReviewState::Approved,
         sessions: Vec::new(),
+        repository: None,
+        additions: None,
+        deletions: None,
     };
     let found = pull_requests_of(&detail, &session.repo, Some(std::slice::from_ref(&seen)));
     let summary: Vec<_> = found

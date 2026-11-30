@@ -6,4 +6,9 @@ import type { ReviewState } from "./ReviewState";
 /**
  * A pull request of a session in short: what a session row shows.
  */
-export type PullRequestBrief = { number: number, state: PullRequestState, checks: CheckState, review: ReviewState, };
+export type PullRequestBrief = { 
+/**
+ * The catalog repo it belongs to, which tells apart two pull requests
+ * of one number; absent when the repo of the record is unknown.
+ */
+repo_id?: string, number: number, state: PullRequestState, checks: CheckState, review: ReviewState, };

@@ -475,9 +475,9 @@ pub(super) fn session(db: &Connection, session_id: &str) -> Result<Option<Sessio
         .iter()
         .map(SessionRepoSummary::from)
         .collect();
-    session.pull_requests = pull_requests(db, session_id)?
-        .iter()
-        .map(PullRequestBrief::from)
+    session.pull_requests = briefs(db, Some(session_id))?
+        .into_iter()
+        .map(|(_, brief)| brief)
         .collect();
     session.linked_issues = linked_issues(db, Some(session_id))?
         .into_iter()
@@ -523,22 +523,10 @@ pub(super) fn sessions(db: &Connection) -> Result<Vec<Session>> {
         repo_from_row,
     )?;
     let mut by_session = summaries_by_session(&repos);
-    // And one for every session's pull requests, in the order of its repos.
-    let briefs: Vec<(String, PullRequest)> = query_all(
-        db,
-        "SELECT p.session_id, p.session_repo_id, p.number, p.url, p.title, p.state, p.checks, \
-         p.review, p.updated_at FROM pull_requests p \
-         LEFT JOIN session_repos r ON r.id = p.session_repo_id \
-         ORDER BY r.attached_seq IS NULL, r.attached_seq, p.session_repo_id",
-        [],
-        |row| Ok((row.get(0)?, pull_request_at(row, 1)?)),
-    )?;
+    // And one for every session's pull requests.
     let mut pulls: HashMap<String, Vec<PullRequestBrief>> = HashMap::new();
-    for (session_id, pull_request) in &briefs {
-        pulls
-            .entry(session_id.clone())
-            .or_default()
-            .push(pull_request.into());
+    for (session_id, brief) in briefs(db, None)? {
+        pulls.entry(session_id).or_default().push(brief);
     }
     let mut issues: HashMap<String, Vec<LinkedIssue>> = HashMap::new();
     for (session_id, issue) in linked_issues(db, None)? {
@@ -550,6 +538,27 @@ pub(super) fn sessions(db: &Connection) -> Result<Vec<Session>> {
         session.linked_issues = issues.remove(&session.id).unwrap_or_default();
     }
     Ok(sessions)
+}
+
+/// The pull requests of one session or of all, in short, each with its
+/// session and in the order of that session's repos.
+fn briefs(db: &Connection, session_id: Option<&str>) -> Result<Vec<(String, PullRequestBrief)>> {
+    query_all(
+        db,
+        "SELECT p.session_id, p.session_repo_id, p.number, p.url, p.title, p.state, p.checks, \
+         p.review, p.updated_at, r.repo_id FROM pull_requests p \
+         LEFT JOIN session_repos r ON r.id = p.session_repo_id \
+         WHERE (?1 IS NULL OR p.session_id = ?1) \
+         ORDER BY r.attached_seq IS NULL, r.attached_seq, p.session_repo_id",
+        [session_id],
+        |row| {
+            let brief = PullRequestBrief {
+                repo_id: row.get(9)?,
+                ..PullRequestBrief::from(&pull_request_at(row, 1)?)
+            };
+            Ok((row.get(0)?, brief))
+        },
+    )
 }
 
 /// Each session's repos in short, keeping the order they come in.

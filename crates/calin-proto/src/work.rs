@@ -115,6 +115,17 @@ pub struct WorkPullRequest {
     pub checks: CheckState,
     pub review: ReviewState,
     pub sessions: Vec<LinkedSession>,
+    /// `owner/repo` on GitHub, when known.
+    #[serde(default)]
+    #[ts(optional)]
+    pub repository: Option<String>,
+    /// Lines added and removed, as GitHub last listed them; absent until read.
+    #[serde(default)]
+    #[ts(optional)]
+    pub additions: Option<u32>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub deletions: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

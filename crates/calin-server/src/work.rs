@@ -11,7 +11,7 @@ use calin_proto::{
     CommentRequest, ConfirmAction, ImpactReport, ImpactRequest, IssueState, IssueStateRequest,
     MergeRequest, ProjectMoveRequest, ProjectView, PullRequestDetail, PullRequestSessionRequest,
     ReviewerRequest, SendCiRequest, SentCi, SessionDetail, WorkComment, WorkIssues, WorkKind,
-    WorkLink, WorkPullRequests, WorkRef, WorkRuns,
+    WorkLink, WorkPullRequest, WorkPullRequests, WorkRef, WorkRuns,
 };
 use serde::Deserialize;
 
@@ -57,6 +57,17 @@ pub(crate) async fn link(
 ) -> ApiResult<(StatusCode, Json<WorkLink>)> {
     let link = state.manager.link(&session_id, item).await?;
     Ok((StatusCode::CREATED, Json(link)))
+}
+
+/// `GET /sessions/{id}/pull-requests`: what the session and those it
+/// dispatched opened, each once, for the card of its row.
+pub(crate) async fn session_pull_requests(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+) -> ApiResult<Json<Vec<WorkPullRequest>>> {
+    Ok(Json(
+        state.manager.session_pull_requests(&session_id).await?,
+    ))
 }
 
 /// `DELETE /sessions/{id}/links?repo_id=&kind=&number=`.

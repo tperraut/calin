@@ -18,8 +18,12 @@ fn fake() -> (Fake, std::path::PathBuf) {
 
 /// A pull request as `gh pr list` gives it, the way GitHub answered for a
 /// real repository on 2026-11-29 (fields Calin does not ask for left in).
+/// `additions` and `deletions` are the shape `gh pr list --json` names them
+/// in (gh 2.97.0); their values are made up.
 fn pull(overrides: Value) -> Value {
     let mut pull = json!({
+        "additions": 40,
+        "deletions": 7,
         "author": {"id": "U1", "is_bot": false, "login": "octocat", "name": "Mona"},
         "baseRefName": "main",
         "headRefName": "fix/login",
@@ -74,6 +78,8 @@ fn pull_requests_are_listed_with_their_checks_review_and_branch() {
     assert_eq!(first.branch.as_deref(), Some("fix/login"));
     assert_eq!(first.base.as_deref(), Some("main"));
     assert_eq!(first.updated_at, 1_795_875_745_000);
+    assert_eq!(first.repository.as_deref(), Some("acme/api"));
+    assert_eq!((first.additions, first.deletions), (Some(40), Some(7)));
     // A fork's branch is not the repository's; a merged one is merged.
     assert_eq!(
         (items[1].branch.as_deref(), items[1].state),
@@ -91,9 +97,46 @@ fn pull_requests_are_listed_with_their_checks_review_and_branch() {
             "list",
             "--state=all",
             "--limit=30",
-            &format!("--json={LIST_FIELDS}")
+            "--json=number,title,state,isDraft,author,updatedAt,url,headRefName,baseRefName,\
+             isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions",
         ]
     );
+}
+
+#[test]
+fn lines_an_older_gh_leaves_out_are_unknown_not_zero() {
+    let (fake, repo) = fake();
+    let mut bare = pull(json!({}));
+    bare.as_object_mut().unwrap().remove("additions");
+    bare.as_object_mut().unwrap().remove("deletions");
+    fake.set("out-pr-list", json!([bare]).to_string());
+    let items = fake
+        .github()
+        .list_pull_requests(&repo, PullRequestStates::Open, 30)
+        .unwrap();
+    assert_eq!((items[0].additions, items[0].deletions), (None, None));
+}
+
+#[test]
+fn the_repository_is_read_from_a_pull_request_address() {
+    let of = |url: &str| repository_of(url);
+    assert_eq!(
+        of("https://github.com/acme/api/pull/12").as_deref(),
+        Some("acme/api")
+    );
+    assert_eq!(
+        of("https://ghe.example.com/acme/web/pull/3/files").as_deref(),
+        Some("acme/web")
+    );
+    for other in [
+        "https://example.invalid/api/pull/5",
+        "https://github.com/acme/api/issues/12",
+        "https://github.com/acme/api/pull/x",
+        "https://github.com//api/pull/1",
+        "not a url",
+    ] {
+        assert_eq!(of(other), None, "{other}");
+    }
 }
 
 #[test]

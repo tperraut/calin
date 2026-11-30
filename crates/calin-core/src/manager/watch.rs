@@ -125,6 +125,13 @@ impl WorkBoard {
         }
     }
 
+    /// The repo's pull requests as last read, whatever their age: every
+    /// state when that list was read (a merge shows), else the open ones.
+    pub(crate) fn last_pulls(&self, repo_id: &str) -> Option<Fetched<Vec<WorkPullRequest>>> {
+        self.pulls(repo_id, PullRequestStates::All, Duration::MAX)
+            .or_else(|| self.pulls(repo_id, PullRequestStates::Open, Duration::MAX))
+    }
+
     pub(crate) fn runs(&self, repo_id: &str, fresh: Duration) -> Option<Fetched<Vec<CiRun>>> {
         let board = self.board();
         let found = board.repos.get(repo_id)?.runs.clone()?;

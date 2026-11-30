@@ -145,6 +145,42 @@ async fn shipping_and_refreshing_answer_with_the_documented_statuses() {
     assert_eq!(on_wire["checks"], "none");
     assert_eq!(on_wire["review"], "none");
     assert!(on_wire["updated_at"].is_i64());
+    // The row's brief names the repo; the card has it in full, lines and `owner/repo` made up.
+    let listed: Vec<Session> = get(app, "/api/v1/sessions").await.json();
+    let row = listed.iter().find(|s| s.id == ws.session_id).unwrap();
+    assert_eq!(
+        row.pull_requests[0].repo_id.as_deref(),
+        Some(api.repo_id.as_str())
+    );
+    let reply = get(app, &format!("{session}/pull-requests")).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    let card: Vec<calin_proto::WorkPullRequest> = reply.json();
+    let summary: Vec<_> = card
+        .iter()
+        .map(|one| {
+            (
+                one.number,
+                one.title.as_str(),
+                one.state,
+                one.repository.as_deref(),
+                one.additions.is_some() && one.deletions.is_some(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [(
+            1,
+            "Add the note",
+            PullRequestState::Draft,
+            Some("sample-org/api"),
+            true
+        )]
+    );
+    assert_eq!(card[0].sessions[0].session_id, ws.session_id);
+    get(app, &format!("{unknown}/pull-requests"))
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
     let is_shipping = |event: &Event| {
         matches!(
             event.body,

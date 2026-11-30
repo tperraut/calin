@@ -16,7 +16,7 @@ use crate::error::{Error, Result};
 
 /// What a list asks of `gh` about each pull request, in its `--json` vocabulary.
 const LIST_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
-     baseRefName,isCrossRepository,statusCheckRollup,reviewDecision";
+     baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions";
 /// And about one pull request in full.
 const DETAIL_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
      baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,body,comments,reviews,\
@@ -94,6 +94,20 @@ impl GitHub {
             .collect::<Result<Vec<_>>>()?;
         runs.sort_by_key(|run| std::cmp::Reverse(run.updated_at));
         Ok(runs)
+    }
+}
+
+/// `owner/repo` of a pull request's address (`https://<host>/<owner>/<repo>/pull/<n>`), or
+/// `None` for an address of another shape.
+pub fn repository_of(url: &str) -> Option<String> {
+    let path = url.split_once("://")?.1.split_once('/')?.1;
+    match path.split('/').collect::<Vec<_>>()[..] {
+        [owner, repo, "pull", number, ..]
+            if !owner.is_empty() && !repo.is_empty() && number.parse::<u32>().is_ok() =>
+        {
+            Some(format!("{owner}/{repo}"))
+        }
+        _ => None,
     }
 }
 
@@ -178,6 +192,10 @@ struct RawWorkPullRequest {
     status_check_rollup: Option<Vec<RawCheck>>,
     #[serde(default)]
     review_decision: Option<String>,
+    #[serde(default)]
+    additions: Option<u32>,
+    #[serde(default)]
+    deletions: Option<u32>,
 }
 
 impl RawWorkPullRequest {
@@ -189,7 +207,6 @@ impl RawWorkPullRequest {
             state: self.state.with_draft(self.is_draft),
             author: self.author.map(|author| author.login),
             updated_at: timestamp(what, &self.updated_at)?,
-            url: self.url,
             // A fork's branch of the same name is not one of the repository's.
             branch: Some(self.head_ref_name)
                 .filter(|branch| !self.is_cross_repository && !branch.is_empty()),
@@ -197,6 +214,10 @@ impl RawWorkPullRequest {
             checks: check_state(&self.status_check_rollup.unwrap_or_default()),
             review: review_state(self.review_decision.as_deref()),
             sessions: Vec::new(),
+            repository: repository_of(&self.url),
+            url: self.url,
+            additions: self.additions,
+            deletions: self.deletions,
         })
     }
 }
@@ -216,10 +237,6 @@ struct RawDetail {
     review_requests: Vec<RawReviewRequest>,
     #[serde(default)]
     files: Vec<RawFile>,
-    #[serde(default)]
-    additions: u32,
-    #[serde(default)]
-    deletions: u32,
     /// The same rollup as the summary's, kept whole for each check's name.
     #[serde(default, rename = "statusCheckRollup")]
     rollup: Option<Vec<RawRollupEntry>>,
@@ -241,8 +258,11 @@ impl RawDetail {
             .into_iter()
             .map(RawReview::into_review)
             .collect::<Result<Vec<_>>>()?;
+        let pull_request = self.summary.into_work("pr view")?;
         Ok(PullRequestDetail {
-            pull_request: self.summary.into_work("pr view")?,
+            additions: pull_request.additions.unwrap_or_default(),
+            deletions: pull_request.deletions.unwrap_or_default(),
+            pull_request,
             body: self.body.unwrap_or_default(),
             comments,
             reviews,
@@ -261,8 +281,6 @@ impl RawDetail {
                     deletions: file.deletions,
                 })
                 .collect(),
-            additions: self.additions,
-            deletions: self.deletions,
             head_sha: self.head_ref_oid.filter(|sha| !sha.is_empty()),
         })
     }

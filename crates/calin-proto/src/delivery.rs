@@ -59,6 +59,11 @@ pub struct PullRequest {
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
 pub struct PullRequestBrief {
+    /// The catalog repo it belongs to, which tells apart two pull requests
+    /// of one number; absent when the repo of the record is unknown.
+    #[serde(default)]
+    #[ts(optional)]
+    pub repo_id: Option<String>,
     pub number: u32,
     pub state: PullRequestState,
     pub checks: CheckState,
@@ -68,6 +73,7 @@ pub struct PullRequestBrief {
 impl From<&PullRequest> for PullRequestBrief {
     fn from(pull_request: &PullRequest) -> Self {
         Self {
+            repo_id: None,
             number: pull_request.number,
             state: pull_request.state,
             checks: pull_request.checks,
