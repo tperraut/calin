@@ -193,6 +193,18 @@ export function saveShowArchived(shown: boolean): void {
   write(SHOW_ARCHIVED_KEY, shown);
 }
 
+const AFTER_MERGE_KEY = "calin.afterMerge.v1";
+
+/** The sessions whose after-merge offer was dismissed in this browser (GitHub work spec, section 3). */
+export function loadAfterMergeDismissed(): string[] {
+  const stored = read(AFTER_MERGE_KEY);
+  return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
+}
+
+export function saveAfterMergeDismissed(ids: readonly string[]): void {
+  write(AFTER_MERGE_KEY, ids);
+}
+
 const BROWSER_KEY = "calin.browserKey.v1";
 
 /**

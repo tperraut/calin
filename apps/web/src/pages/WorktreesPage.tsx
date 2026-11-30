@@ -1,3 +1,6 @@
+import { AfterMergeOffer } from "../components/AfterMergeOffer";
+import { afterMergeOffer, type AfterMergeOffer as Offer } from "../lib/afterMerge";
+import { afterMergeDismissed } from "../state/afterMerge";
 import {
   createMemo,
   createSignal,
@@ -330,6 +333,9 @@ function WorktreeList(props: {
   now: number;
   selected: ReadonlySet<string>;
   onSelect: (key: string, on: boolean) => void;
+  /** The after-merge offer shown under a row: the first of its session's. */
+  offerAt?: (worktree: WorktreeInfo) => Offer | undefined;
+  onOffered?: () => void;
 }) {
   return (
     <Show
@@ -339,12 +345,25 @@ function WorktreeList(props: {
       <ul class="divide-y divide-line">
         <For each={props.shown} keyed={worktreeKey}>
           {(one) => (
-            <WorktreeRow
-              worktree={one()}
-              now={props.now}
-              selected={props.selected.has(worktreeKey(one()))}
-              onSelect={(on) => props.onSelect(worktreeKey(one()), on)}
-            />
+            <>
+              <WorktreeRow
+                worktree={one()}
+                now={props.now}
+                selected={props.selected.has(worktreeKey(one()))}
+                onSelect={(on) => props.onSelect(worktreeKey(one()), on)}
+              />
+              <Show when={props.offerAt?.(one())}>
+                {(offer) => (
+                  <li class="py-2">
+                    <AfterMergeOffer
+                      offer={offer()}
+                      title={one().session_title}
+                      onDone={props.onOffered}
+                    />
+                  </li>
+                )}
+              </Show>
+            </>
           )}
         </For>
       </ul>
@@ -390,6 +409,27 @@ export default function WorktreesPage() {
     viewWorktrees(listOf(load()) ?? [], { repo: repo(), safeOnly: safeOnly(), sort: sort() }),
   );
   const chosen = createMemo(() => shown().filter((one) => selected().has(worktreeKey(one))));
+  // After a merge the poll saw: under the first shown row of each session (GitHub work spec, 3).
+  const offers = createMemo(() => {
+    const all = listOf(load()) ?? [];
+    const firsts = new Map<string, string>();
+    for (const one of shown())
+      if (!firsts.has(one.session_id)) firsts.set(one.session_id, worktreeKey(one));
+    const byKey = new Map<string, Offer>();
+    for (const [sessionId, key] of firsts) {
+      const tree = all.find((one) => one.session_id === sessionId);
+      const listed = app.sessions().find((one) => one.id === sessionId);
+      const session = listed ?? {
+        id: sessionId,
+        status: tree?.session_status ?? "done",
+        pull_requests: [],
+      };
+      const offer = afterMergeOffer(session, all, afterMergeDismissed());
+      if (offer) byKey.set(key, offer);
+    }
+    return byKey;
+  });
+  const offerAt = (one: WorktreeInfo): Offer | undefined => offers().get(worktreeKey(one));
   const select = (key: string, on: boolean) => setSelected((current) => toggled(current, key, on));
   const allShown = () => shown().length > 0 && chosen().length === shown().length;
 
@@ -483,6 +523,8 @@ export default function WorktreesPage() {
                   now={app.now()}
                   selected={selected()}
                   onSelect={select}
+                  offerAt={offerAt}
+                  onOffered={read}
                 />
               </>
             )}

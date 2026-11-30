@@ -28,6 +28,10 @@ import { SessionLinks } from "./WorkLinking";
 import { PullRequestSection } from "./PullRequestSection";
 import { RepoStrip } from "./RepoStrip";
 import { SetupNotices } from "./SetupNotices";
+import { AfterMergeOffer } from "./AfterMergeOffer";
+import type { WorktreeInfo } from "../gen/WorktreeInfo";
+import { afterMergeOffer } from "../lib/afterMerge";
+import { afterMergeDismissed } from "../state/afterMerge";
 import { currentShipPlan, ShipAction, shipOffered } from "./ShipAction";
 import { ShipForm } from "./ShipForm";
 
@@ -216,6 +220,7 @@ export function SessionHeader(props: {
         </div>
         <RemovedWorktrees store={props.store} />
         <SetupNotices store={props.store} />
+        <SessionAfterMerge store={props.store} />
         <SessionFamily store={props.store} />
         {/* The one place that ships: the API opens or updates every repo's pull request at once. */}
         <Show when={shippable() || hasPullRequests()}>
@@ -409,4 +414,35 @@ function ChildChips(props: { tree: SessionTree }) {
       </For>
     </ul>
   );
+}
+
+/**
+ * Once the session's pull requests are merged or closed: delete its worktrees, archive it
+ * (GitHub work spec, section 3, "After a merge"). The worktrees are read only for a session
+ * that has pull requests, and again when their states change.
+ */
+function SessionAfterMerge(props: { store: SessionStore }) {
+  const app = useContext(AppContext);
+  const [trees, setTrees] = createSignal<WorktreeInfo[]>([]);
+  const read = (): void => {
+    app.listWorktrees().then(setTrees, () => setTrees([]));
+  };
+  createEffect(
+    () => {
+      const session = props.store.session();
+      if (!session) return "";
+      const pulls = session.pull_requests.map((pull) => pull.state).join();
+      return session.linked_pull_requests.length > 0 || pulls !== ""
+        ? `${pulls}|${session.archived}`
+        : "";
+    },
+    (key) => {
+      if (key !== "") read();
+    },
+  );
+  const offer = createMemo(() => {
+    const session = props.store.session();
+    return session ? afterMergeOffer(session, trees(), afterMergeDismissed()) : undefined;
+  });
+  return <Show when={offer()}>{(one) => <AfterMergeOffer offer={one()} onDone={read} />}</Show>;
 }

@@ -1,3 +1,4 @@
+import { PullRequestAfterMerge } from "../components/AfterMergeOffer";
 import { useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import {
@@ -488,11 +489,14 @@ function ItemView(props: {
         <Switch>
           <Match when={props.item.kind === "pull" && props.item.detail}>
             {(detail) => (
-              <PullRequestActions
-                detail={detail() as PullRequestDetail}
-                repo={props.repo}
-                onDone={props.onDone}
-              />
+              <>
+                <PullRequestActions
+                  detail={detail() as PullRequestDetail}
+                  repo={props.repo}
+                  onDone={props.onDone}
+                />
+                <PullRequestAfterMerge detail={detail() as PullRequestDetail} />
+              </>
             )}
           </Match>
           <Match when={props.item.kind === "issue" && (props.item.detail as IssueDetail)}>

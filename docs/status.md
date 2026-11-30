@@ -349,6 +349,11 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       the branch on `origin` as its own branch (`WorktreeInfo.upstream`); one `isSafe` for both
       kinds, which now also refuses a worktree whose session may still write (`make e2e` pushes
       a branch and sees its row turn safe)
+- [x] After a merge (2026-11-30): the merge dialog preselects a merge commit (or the first method
+      the repo allows, read with `gh repo view`, and says why); once a session's pull requests
+      are all merged or closed, Calin proposes deleting its worktrees and archiving it, each
+      ticked only when safe, on the pull request's page, the session's page and the Worktrees
+      page; Not now is remembered in the browser (`make e2e` merges #6 and acts on the offer).
 - [x] Archived sessions (2026-11-30): `POST /sessions/{id}/archive` and `/unarchive` (paired-browser
       routes), a `session_archived` event, `Session::archived` (index schema 11); the list hides
       them unless **Show archived**; an archived session takes no message and offers Unarchive

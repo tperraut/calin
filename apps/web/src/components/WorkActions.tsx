@@ -7,6 +7,7 @@ import {
   For,
   onSettled,
   Show,
+  untrack,
   useContext,
 } from "solid-js";
 import type { IssueDetail } from "../gen/IssueDetail";
@@ -227,7 +228,8 @@ function MergeDialog(props: {
 }) {
   const app = useContext(AppContext);
   const preselected = createMemo(() => preselectedMethod(props.detail.allowed_merge_methods));
-  const [method, setMethod] = createSignal<MergeMethod>(() => preselected().method);
+  // Seeded once: a refreshed detail must never change the method the reader picked.
+  const [method, setMethod] = createSignal<MergeMethod>(untrack(() => preselected().method));
   const { token, refused, ask } = createMergeConfirmation(() => props.detail);
   const pull = () => props.detail.pull_request;
   const head = () => props.detail.head_sha ?? undefined;

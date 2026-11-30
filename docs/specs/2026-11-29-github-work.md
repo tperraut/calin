@@ -105,6 +105,21 @@ the page shows what the click did.
   --match-head-commit=<sha>`, so GitHub itself refuses a head that moved after the click: never
   `--delete-branch`, `--admin` or `--auto`. No automation, workflow or poller merges, and the
   agents' tool endpoint has no merge.
+- **After a merge** (2026-11-30), Calin **proposes**, and never does on its own, two independent
+  choices for a session whose pull requests are all merged or closed, at least one merged:
+  **Delete the worktree** (every worktree of the session still on disk) and **Archive the
+  session** (workspace spec, section 5). Each is ticked by default only when it is safe: deleting
+  when every worktree passes "safe to delete" (workspace spec, section 2) and no agent of the
+  session may act; archiving when no agent may act. Otherwise it is unticked, with the reason
+  beside it. **Do it** deletes through the confirmed `POST /worktrees/remove` (its own token, the
+  branches kept, nothing unsaved discarded) and archives through `POST /sessions/{id}/archive`;
+  **Not now** dismisses the offer for that session, remembered in this browser
+  (`calin.afterMerge.v1`). The offer shows in the merge dialog once the merge from Calin is done,
+  for each session linked to the pull request; on the session's page, under its header; and on
+  the Worktrees page, on the session's rows, when the merge was seen by the poll. The pull
+  requests counted are those the session opened and those linked to it, with their last-known
+  state (`WorktreeInfo::pull_requests`). Nothing is offered when nothing is left to do: no
+  worktree on disk and the session already archived.
 - **Which method is preselected** (2026-11-30): **merge commit**. `PullRequestDetail::
   allowed_merge_methods` lists what the repository allows (`gh repo view
   --json=mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed`, read with the pull request;

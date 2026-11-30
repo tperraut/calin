@@ -245,6 +245,8 @@ export type AppState = {
   /** Saves, then reads the workflow list again so pickers see it. */
   saveWorkflow(id: string, request: SaveWorkflowRequest): Promise<SavedWorkflow>;
   removeWorktrees(request: RemoveWorktreesRequest): Promise<RemoveWorktreesResult>;
+  /** Archives a session, or brings it back (workspace spec, section 5). */
+  setArchived(sessionId: string, archived: boolean): Promise<void>;
   openSession(id: string): SessionStore;
   /** Asks again for the server, without waiting for the backoff. */
   retry(): void;
@@ -363,6 +365,7 @@ function serverCalls(api: Api) {
     checkWorkflow: (request: WorkflowCheckRequest) => api.checkWorkflow(request),
     workflowSource: (id: string) => api.workflowSource(id),
     removeWorktrees: (request: RemoveWorktreesRequest) => api.removeWorktrees(request),
+    setArchived: (sessionId: string, archived: boolean) => api.setArchived(sessionId, archived),
     uploads: {
       upload: (file: File) => api.uploadAttachment(file.name, file),
       // Gone already is what was asked for.

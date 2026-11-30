@@ -602,6 +602,14 @@ linked session, or to a new fix session. Failed runs on the CI tab have **Re-run
 **Merge…** opens a dialog that names the pull request, the method (squash, merge commit or
 rebase) and the head commit; only its button merges, only while the head is still that commit,
 and the branch is kept. Nothing else in Calin merges.
+The dialog preselects **Create a merge commit**, or, when the repo does not allow merge commits,
+the first method it allows, and says why. Once a pull request is merged (from Calin, or seen by
+the refresh), Calin proposes for each session linked to it, when all of that session's pull
+requests are merged or closed: **Delete the worktree** and **Archive the session**. Each is
+ticked only when it is safe (nothing unsaved, nothing still running), and says why otherwise.
+Nothing happens until you press **Do it**; **Not now** hides the offer for that session in this
+browser. The offer shows on the pull request's page, on the session's page and on the
+Worktrees page.
 
 ### Actions only this browser can take
 

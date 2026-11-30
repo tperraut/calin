@@ -713,6 +713,14 @@ try {
     ciDetail.session.prompt.slice(0, 160),
   );
   await api("POST", `/sessions/${ciSession}/stop`);
+  // A session with a worktree in the repo, linked to #6: the after-merge offer is for it.
+  const offerSession = (
+    await api("POST", "/sessions", { prompt: "Tidy what #6 brings", permission_mode: "autonomous", repos: [{ repo_id: linkRepo }] })
+  ).body.session.id;
+  for (let i = 0; i < 80 && (await api("GET", `/sessions/${offerSession}`)).body.session.status !== "review"; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  await api("POST", `/sessions/${offerSession}/links`, { repo_id: linkRepo, kind: "pull_request", number: 6 });
   // A draft is marked ready, then merged with its confirmation; an issue is closed.
   await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/pull/6`);
   await page.getByRole("button", { name: "Mark ready for review" }).click();
@@ -725,6 +733,20 @@ try {
   await work.bodyHas("Merged", 10000);
   const sixNow = (await api("GET", `/repos/${linkRepo}/pull-requests/6`)).body.pull_request.state;
   check("a draft marked ready, then merged through its dialog, reads merged", sixNow === "merged", sixNow);
+  // Right after the merge, Calin proposes; it does nothing on its own (GitHub work spec, section 3).
+  const offer = page.locator('[data-part="after-merge"]');
+  await offer.waitFor({ timeout: 15000 });
+  const offerText = await offer.innerText();
+  check("after a merge, Calin proposes deleting the worktree and archiving the session", /Delete the 1 worktree/.test(offerText) && /Archive the session/.test(offerText), offerText);
+  check("a worktree with unsaved work is not ticked, and the offer says why", !(await offer.getByLabel(/Delete the/).isChecked()) && /uncommitted/.test(offerText));
+  check("archiving a settled session is ticked", await offer.getByLabel("Archive the session").isChecked());
+  check("nothing was done before the click", !(await api("GET", `/sessions/${offerSession}`)).body.session.archived);
+  await work.shot("after-merge-offer");
+  await offer.getByRole("button", { name: "Do it" }).click();
+  await offer.getByText("Archived the session.").waitFor({ timeout: 10000 });
+  const offerTrees = (await api("GET", "/worktrees")).body.filter((w) => w.session_id === offerSession);
+  check("Do it archives the session and keeps the unticked worktree", (await api("GET", `/sessions/${offerSession}`)).body.session.archived && offerTrees.length === 1);
+  await api("POST", `/sessions/${offerSession}/unarchive`);
   await page.goto(`${base}/work/${encodeURIComponent(linkRepo)}/issue/2`);
   await page.getByRole("button", { name: "Close issue" }).click();
   await page.getByRole("button", { name: "Reopen issue" }).waitFor({ timeout: 10000 });
