@@ -1176,7 +1176,13 @@ impl SessionManager {
     /// Runs the turn the session holds because its lead's allowance ran out
     /// (integrations spec, section 1). 409 unless it waits on that.
     pub async fn resume(&self, session_id: &str) -> Result<()> {
-        let status = self.get(session_id).await?.session.status;
+        let session = self.get(session_id).await?.session;
+        if session.archived {
+            return Err(Error::Conflict(
+                "the session is archived: unarchive it first".to_owned(),
+            ));
+        }
+        let status = session.status;
         if status != SessionStatus::Waiting {
             return Err(Error::Conflict(format!(
                 "the session is {}: only a waiting session resumes",
@@ -1199,6 +1205,21 @@ impl SessionManager {
             return Err(Error::Conflict(format!(
                 "the session is {}: stop it or let it finish before archiving it",
                 status_name(session.status)
+            )));
+        }
+        // A child still at work would report into the archived session and
+        // wake it out of sight: the whole tree must be over.
+        if archived
+            && let Some(busy) = self
+                .descendants(session_id)
+                .await?
+                .into_iter()
+                .find(|child| !child.status.is_settled())
+        {
+            return Err(Error::Conflict(format!(
+                "its child session \"{}\" is {}: let it finish before archiving",
+                busy.title,
+                status_name(busy.status)
             )));
         }
         let event = EventBody::SessionArchived { archived };

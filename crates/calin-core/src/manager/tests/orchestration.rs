@@ -1870,3 +1870,23 @@ async fn a_sessions_pull_requests_hold_what_the_sessions_it_dispatched_opened() 
     let unknown = manager.session_pull_requests("nobody").await.unwrap_err();
     assert!(matches!(unknown, Error::NotFound(_)), "{unknown:?}");
 }
+
+#[tokio::test]
+async fn a_session_whose_child_is_still_at_work_is_not_archived() {
+    let mut tree = tree().await;
+    let manager = tree.manager.clone();
+    let root_id = tree.root.id.clone();
+    let child = tree.dispatch("Still going").await;
+    until_label(&manager, &child.id, 0, "agent_spawned").await;
+    let died = RunnerOutput::Exited(Exit::Error("gone".to_owned()));
+    emit(&tree.root.io, died).await;
+    until_label(&manager, &root_id, 0, "session_status:failed").await;
+    // The root is over, its child is not: it would report into a session out of sight.
+    let refused = manager.set_archived(&root_id, true).await.unwrap_err();
+    assert!(matches!(refused, Error::Conflict(_)), "{refused:?}");
+    emit(&child.io, RunnerOutput::TurnEnded).await;
+    until_label(&manager, &child.id, 0, "session_status:review").await;
+    manager.set_archived(&root_id, true).await.unwrap();
+    let archived = manager.resume(&root_id).await.unwrap_err();
+    assert!(matches!(archived, Error::Conflict(_)), "{archived:?}");
+}

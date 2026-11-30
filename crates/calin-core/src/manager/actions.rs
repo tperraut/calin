@@ -26,6 +26,21 @@ const MAX_COMMENT_CHARS: usize = 65_536;
 const DRY_RUN_AUTHOR: &str = "you";
 
 impl SessionManager {
+    /// The first of `ids` that is not archived (workspace spec, section 5): an
+    /// archived session takes no message, so failing CI goes elsewhere.
+    async fn newest_unarchived(&self, ids: Vec<String>) -> Option<String> {
+        for id in ids {
+            if self
+                .get(&id)
+                .await
+                .is_ok_and(|detail| !detail.session.archived)
+            {
+                return Some(id);
+            }
+        }
+        None
+    }
+
     /// Comments on an issue or a pull request. `Invalid` for a blank or
     /// too long body.
     pub async fn comment(
@@ -207,7 +222,7 @@ impl SessionManager {
         let text = failing_ci_text(&detail, &failed.workflow, &failed.url, &jobs, &log);
         let target = match session_id {
             Some(id) => Some(self.linked_session(&detail, &id)?),
-            None => newest_open_session(&detail),
+            None => self.newest_unarchived(newest_open_sessions(&detail)).await,
         };
         if let Some(id) = target {
             self.send_message(&id, &text).await?;
@@ -387,15 +402,16 @@ fn newest_failure(runs: Vec<CiRun>, number: u32) -> Result<CiRun> {
         .ok_or_else(|| Error::Conflict(format!("no CI run of pull request #{number} failed")))
 }
 
-/// The newest session linked to the pull request that is not done.
-fn newest_open_session(detail: &PullRequestDetail) -> Option<String> {
+/// The sessions linked to the pull request that are not done, newest first.
+fn newest_open_sessions(detail: &PullRequestDetail) -> Vec<String> {
     detail
         .pull_request
         .sessions
         .iter()
         .rev()
-        .find(|one| one.status != SessionStatus::Done)
+        .filter(|one| one.status != SessionStatus::Done)
         .map(|one| one.session_id.clone())
+        .collect()
 }
 
 /// A full commit id: 40 lowercase hex digits (SHA-1) or 64 (SHA-256). It
