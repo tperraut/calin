@@ -18,6 +18,10 @@ colors:
   tone-danger: "#f87171"
   attention-soft: "#292418"
   danger-soft: "#311c1c"
+  pr-open: "#3fb950"
+  pr-draft: "#9198a1"
+  pr-merged: "#ab7df8"
+  pr-closed: "#f85149"
   bg-light: "#fafafa"
   surface-light: "#ffffff"
   sunken-light: "#f2f2f2"
@@ -34,6 +38,10 @@ colors:
   tone-danger-light: "#b91c1c"
   attention-soft-light: "#fef6e0"
   danger-soft-light: "#fdeeee"
+  pr-open-light: "#1a7f37"
+  pr-draft-light: "#59636e"
+  pr-merged-light: "#8250df"
+  pr-closed-light: "#d1242f"
 typography:
   title:
     fontFamily: "Inter Variable, system-ui, sans-serif"
@@ -128,7 +136,7 @@ choice is applied before the first paint.
 **Key Characteristics:**
 
 - Pure neutral grays from `#0d0d0d` up, one violet accent, three status tones that always come
-  with a word.
+  with a word, and GitHub's own colors for the four states of a pull request.
 - Hairline borders and tonal steps (bg, surface, sunken) instead of shadows.
 - Inter for prose and UI, JetBrains Mono for anything the machine wrote; both served by Calin
   itself.
@@ -174,6 +182,25 @@ are the only other hues; each is lifted in dark and deepened in light until it k
   actions. Red `#f87171` / `#b91c1c`.
 - **Active** is the accent; **Neutral** is Pencil.
 
+### Pull request states
+
+The one exception to a single violet and three tones, decided by the user: a pull request's
+state reads in GitHub's own colors, so it looks as it does on GitHub. The values are Primer's
+(`@primer/primitives` 11.10, `fgColor-open`, `-draft`, `-done`, `-closed`), dark / light:
+
+- **Open** (`pr-open`): green, `#3fb950` / `#1a7f37`.
+- **Draft** (`pr-draft`): gray, `#9198a1` / `#59636e`.
+- **Merged** (`pr-merged`): purple, `#ab7df8` / `#8250df`.
+- **Closed** (`pr-closed`): red, `#f85149` / `#d1242f`.
+
+Each keeps 4.5:1 on Room, Surface and Fill in both themes (the lowest, merged on light Fill, is
+4.5:1). They color a state's icon and word only, through the one component that says a state
+(`apps/web/src/components/PullRequestState.tsx`): GitHub's icon for the state (open, draft, merge,
+closed), then the word. They are never a fill, a border or a button: the merged purple is a small
+icon and label, so it is not taken for the violet of the primary action, which stays the only
+violet fill. Checks and review stay in the status tones (failing in Danger, changes requested in
+Attention, passing and approved in Success); issue states keep the tones too.
+
 Panel-scoped tokens extend these: editor and diff colors and the syntax palette
 (`apps/web/src/panels/editor/editor.css`), the ANSI palette
 (`apps/web/src/panels/terminal/terminal.css`) and the timeline's series colors
@@ -203,7 +230,8 @@ steps down, text is near-black, and each tone is deepened until it keeps 4.5:1 o
 **The Two Values Rule.** A color token without a light value is a bug.
 
 **The One Violet Rule.** Violet marks where the user acts; the tones mark status. Nothing is
-colored for decoration, and no second accent comes in.
+colored for decoration, and no second accent comes in. GitHub's pull request state colors are
+the one exception, and only for a state's icon and word (above).
 
 **The Word Beside The Dot Rule.** A status is a dot and a word, never color alone.
 
@@ -335,8 +363,10 @@ A row of the sessions list: the title and the status badge, then the repos the s
 chips on Fill (primary first, an eye for read only and a pencil for edited in place, "+N" naming the
 rest in its title), the runner and the age on the right. The queue note and the linked issues take
 a line of their own, under, so the repos keep their room. Beside the row, like the issue it started
-from, a pull request chip: the icon and the count in the tone of the most urgent state, a dot when
-it needs the reader, its name saying both ("5 pull requests, checks failing"). It opens the card:
+from, a pull request chip: the icon and the count in GitHub's color of the most urgent state (open while
+any is open, draft when all in play are drafts, merged or closed when all are; Pencil when they
+are over in mixed states), a dot in Danger for failing checks or in Attention for requested
+changes, its name saying both ("5 pull requests, checks failing"). It opens the card:
 one entry per pull request, the title on the first line, then the state with its icon and word,
 one short word for checks or review ("CI failing", "Changes asked"), `owner/repo` in mono (the part
 that gives way), `#number`, and `+added −removed` in Success and Danger on the right.
@@ -346,7 +376,7 @@ that gives way), `#number`, and `+added −removed` in Success and Danger on the
 Under the session's title: one entry per repo, in a 6 px hairline box. An entry is a button that
 scopes the Changes, Files and Terminal panels to that repo (kept in the address as `?repo=<name>`):
 a home icon for the primary repo, the name, the mode mark, the branch in mono, `+added −removed`,
-and beside the button the pull request in short (icon, number, state word, checks dot and word).
+and beside the button the pull request in short (state icon, number, state word, checks word).
 The pull request chip is a button: it opens the pull request in full (title, the link
 to it, state, checks and review as badges, when it last changed). Under the strip, one delivery
 row holds the only action that ships (Open or Update pull requests: the server ships every
@@ -390,7 +420,7 @@ messages sit on `accent-soft`.
 
 - **Do** take every color from a token, with a dark and a light value.
 - **Do** keep text at 4.5:1 or more on its surface in both themes, and field edges at 3:1.
-- **Do** pair every status color with its word.
+- **Do** pair every status color with its word, and every pull request state with its icon and word.
 - **Do** keep targets at 44 px and form text at 16 px on touch screens.
 - **Do** use mono for machine-made strings and Inter for everything else.
 
@@ -398,6 +428,7 @@ messages sit on `accent-soft`.
 
 - **Don't** hard-code a color in a component, an SVG attribute or a JavaScript theme object.
 - **Don't** add a second accent, gradients, glows, or shadows on things at rest.
+- **Don't** fill anything with a pull request state color: the merged purple is an icon and a word.
 - **Don't** fetch fonts or scripts from a third party: the CSP allows the app's origin only.
 - **Don't** use cezar's logo, name or brand face (Chakra Petch).
 - **Don't** animate without a state change behind it, and honor reduced motion.

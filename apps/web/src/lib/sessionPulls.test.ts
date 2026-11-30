@@ -59,48 +59,57 @@ describe("treePulls", () => {
 });
 
 describe("chipLook", () => {
-  it("says failing checks on an open or draft one first, in the danger tone with a dot", () => {
+  it("says failing checks on an open or draft one first, with a danger dot", () => {
     const pulls = [brief("a", 1, "merged"), brief("a", 2, "draft", "failing"), brief("a", 3)];
-    expect(chipLook(pulls)).toEqual({ tone: "danger", label: "checks failing", dot: true });
+    expect(chipLook(pulls)).toEqual({ state: "open", label: "checks failing", need: "danger" });
   });
 
   it("ignores failing checks on a pull request that is over", () => {
     const pulls = [brief("a", 1, "merged", "failing"), brief("a", 2, "closed", "failing")];
-    expect(chipLook(pulls).tone).not.toBe("danger");
+    expect(chipLook(pulls).need).toBeUndefined();
   });
 
-  it("says requested changes next, in the attention tone with a dot", () => {
+  it("says requested changes next, with an attention dot", () => {
     const pulls = [brief("a", 1, "open", "passing", "changes_requested"), brief("a", 2)];
-    expect(chipLook(pulls)).toEqual({ tone: "attention", label: "changes requested", dot: true });
+    expect(chipLook(pulls)).toEqual({
+      state: "open",
+      label: "changes requested",
+      need: "attention",
+    });
   });
 
-  it("is neutral while any is open or a draft", () => {
+  it("takes the open color while any is open, the draft one when all in play are drafts", () => {
     expect(chipLook([brief("a", 1, "merged"), brief("a", 2, "draft")])).toEqual({
-      tone: "neutral",
+      state: "draft",
       label: "1 draft",
-      dot: false,
+      need: undefined,
     });
     expect(chipLook([brief("a", 1), brief("a", 2, "open", "pending")]).label).toBe("2 open");
     const mixed = [brief("a", 1), brief("a", 2, "draft"), brief("a", 3, "draft")];
-    expect(chipLook(mixed).label).toBe("1 open, 2 drafts");
+    expect(chipLook(mixed)).toEqual({ state: "open", label: "1 open, 2 drafts", need: undefined });
+    expect(chipLook([brief("a", 2, "draft", "failing")]).state).toBe("draft");
   });
 
-  it("takes the merged tone when every one is merged", () => {
+  it("takes the merged color when every one is merged", () => {
     expect(chipLook([brief("a", 1, "merged"), brief("b", 1, "merged")])).toEqual({
-      tone: "success",
+      state: "merged",
       label: "all merged",
-      dot: false,
+      need: undefined,
     });
     expect(chipLook([brief("a", 1, "merged")]).label).toBe("merged");
   });
 
-  it("is neutral when they are over but not all merged", () => {
+  it("takes the closed color when every one is closed, none when they are over in mixed states", () => {
     expect(chipLook([brief("a", 1, "merged"), brief("a", 2, "closed")])).toEqual({
-      tone: "neutral",
+      state: undefined,
       label: "1 merged, 1 closed",
-      dot: false,
+      need: undefined,
     });
-    expect(chipLook([brief("a", 2, "closed")]).label).toBe("closed");
+    expect(chipLook([brief("a", 2, "closed")])).toEqual({
+      state: "closed",
+      label: "closed",
+      need: undefined,
+    });
   });
 });
 

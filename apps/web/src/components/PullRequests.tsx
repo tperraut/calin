@@ -1,20 +1,12 @@
 import { For, Show } from "solid-js";
 import { absoluteTime, relativeTime } from "../lib/format";
 import type { PullRequest } from "../gen/PullRequest";
-import { checkLook, pullRequestHref, pullRequestStateLook, reviewLook } from "../lib/delivery";
+import { checksAndReviewLooks, pullRequestHref, pullRequestStateLabel } from "../lib/delivery";
 import { workItemPath } from "../lib/work";
-import type { Look } from "../lib/status";
-import { Badge, toneText } from "./Badge";
+import { toneText } from "./Badge";
 import { Icon } from "./Icon";
 import { Popover } from "./Popover";
-
-/** State, then checks and review when something was reported: each one a word, never a color alone. */
-export const pullRequestLooks = (pullRequest: PullRequest): Look[] =>
-  [
-    pullRequestStateLook(pullRequest.state),
-    checkLook(pullRequest.checks),
-    reviewLook(pullRequest.review),
-  ].filter((look) => look !== undefined);
+import { PullRequestBadges, pullStateClass, pullStateIcon } from "./PullRequestState";
 
 /**
  * A pull request's number, leading to it in a new tab. One that dry run made
@@ -99,14 +91,7 @@ export function PullRequestDetails(props: {
         <span class="font-mono text-xs wrap-anywhere text-muted">{props.pullRequest.url}</span>
       </Show>
       <span data-part="looks" class="flex flex-wrap gap-1">
-        <For each={pullRequestLooks(props.pullRequest)}>
-          {(look) => (
-            <>
-              {" "}
-              <Badge look={look} />
-            </>
-          )}
-        </For>
+        <PullRequestBadges pull={props.pullRequest} />
       </span>
       <p class="text-xs text-muted">
         Updated{" "}
@@ -132,8 +117,11 @@ export function PullRequestChip(props: {
   repoId?: string;
   now: number;
 }) {
-  const looks = () => pullRequestLooks(props.pullRequest);
-  const words = () => looks().map((look) => look.label);
+  const looks = () => checksAndReviewLooks(props.pullRequest);
+  const words = () => [
+    pullRequestStateLabel(props.pullRequest.state),
+    ...looks().map((look) => look.label),
+  ];
   return (
     <Popover
       label={`Pull request of ${props.repo}`}
@@ -141,9 +129,15 @@ export function PullRequestChip(props: {
       triggerClass="flex min-h-11 shrink-0 items-center gap-1.5 rounded px-1.5 text-xs whitespace-nowrap -outline-offset-2 hover:bg-sunken lg:min-h-0 lg:py-1"
       trigger={
         <>
-          <Icon name="pullRequest" class={`size-3.5 ${toneText[looks()[0].tone]}`} />
+          <Icon
+            name={pullStateIcon(props.pullRequest.state)}
+            class={`size-3.5 ${pullStateClass(props.pullRequest.state)}`}
+          />
           <span data-part="chip-text" class="flex items-center gap-1.5">
-            <span class="font-mono text-fg">#{props.pullRequest.number}</span>
+            <span class="font-mono text-fg">#{props.pullRequest.number}</span>{" "}
+            <span class={["font-medium", pullStateClass(props.pullRequest.state)]}>
+              {pullRequestStateLabel(props.pullRequest.state)}
+            </span>
             <For each={looks()}>
               {(look) => (
                 <>

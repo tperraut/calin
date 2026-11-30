@@ -25,12 +25,13 @@ export function treePulls(node: SessionNode): PullRequestBrief[] {
   return [...found.values()];
 }
 
-/** What the chip shows of its pull requests: the most urgent state, as a tone and words. */
+/** What the chip shows of its pull requests: the state whose color it takes, and the words. */
 export type ChipLook = {
-  tone: Tone;
+  /** GitHub's color of this state (DESIGN.md "Pull request states"); none, Pencil, when they are over in mixed states. */
+  state: PullRequestState | undefined;
   label: string;
-  /** A mark beside the count, so what needs the reader does not rest on color alone. */
-  dot: boolean;
+  /** What needs the reader, as a dot in its tone beside the count, so it does not rest on color alone. */
+  need: Extract<Tone, "danger" | "attention"> | undefined;
 };
 
 const isOpen = (pull: { state: PullRequestState }): boolean =>
@@ -57,22 +58,31 @@ function overLabel(pulls: readonly PullRequestBrief[]): string {
   return `${merged} merged, ${pulls.length - merged} closed`;
 }
 
+/** The color of pull requests that are all over: merged or closed when they agree. */
+function overState(pulls: readonly PullRequestBrief[]): PullRequestState | undefined {
+  const merged = count(pulls, "merged");
+  if (merged === pulls.length) return "merged";
+  return merged === 0 ? "closed" : undefined;
+}
+
 /**
- * The most urgent state of `pulls`: failing checks on one still open (danger),
- * then changes requested (attention), then any open or draft (neutral), then
- * all merged (success), else neutral.
+ * The most urgent state of `pulls`. Any still in play: open (a draft when all
+ * are drafts), with a danger dot for failing checks, else an attention dot for
+ * requested changes. All over: merged or closed when they agree.
  */
 export function chipLook(pulls: readonly PullRequestBrief[]): ChipLook {
   const open = pulls.filter(isOpen);
+  if (open.length === 0) {
+    return { state: overState(pulls), label: overLabel(pulls), need: undefined };
+  }
+  const state = open.some((pull) => pull.state === "open") ? "open" : "draft";
   if (open.some((pull) => pull.checks === "failing")) {
-    return { tone: "danger", label: "checks failing", dot: true };
+    return { state, label: "checks failing", need: "danger" };
   }
   if (open.some((pull) => pull.review === "changes_requested")) {
-    return { tone: "attention", label: "changes requested", dot: true };
+    return { state, label: "changes requested", need: "attention" };
   }
-  if (open.length > 0) return { tone: "neutral", label: inPlayLabel(open), dot: false };
-  const allMerged = count(pulls, "merged") === pulls.length;
-  return { tone: allMerged ? "success" : "neutral", label: overLabel(pulls), dot: false };
+  return { state, label: inPlayLabel(open), need: undefined };
 }
 
 /** The chip's accessible name: "5 pull requests, checks failing". */

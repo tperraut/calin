@@ -361,9 +361,10 @@ and the link to it. Beside the action, one line sums the pull requests up, and *
 server to look at them now (it also looks on its own while the session is `shipping`).
 
 In the sessions list, a row whose session (or a session it dispatched) opened pull requests shows
-a chip with the pull request icon and their count, each counted once. Its color is the most urgent
-state: red with a dot when checks fail on one still open, amber with a dot when changes were
-requested, gray while any is open or a draft, green when all are merged. Rest the pointer on it,
+a chip with the pull request icon and their count, each counted once. It takes GitHub's color of
+the most urgent state: green while any is open, gray when all still in play are drafts, purple
+when all are merged, red when all are closed. A red dot beside the count means checks fail on
+one still open, an amber dot that changes were requested. Rest the pointer on it,
 reach it with Tab, or click it (tap it on a phone) for the card: each pull request with its title,
 state, `owner/repo`, number and the lines it adds and removes, open ones first. An entry opens it
 on the Work page; the small arrow opens it on GitHub. Escape or a click elsewhere closes the card.

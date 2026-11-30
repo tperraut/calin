@@ -701,19 +701,26 @@ describe("the statuses after review", () => {
     }
     socket.emit("sessions", { op: "subscribed", topic: "sessions", head_seq: 0 });
     flush();
-    // One chip per row: the count, named with the most urgent state, in that state's tone.
+    // One chip per row: the count, named with the most urgent state, in GitHub's color of the
+    // state, a dot for what needs the reader.
     const chip = (id: string) => {
       const button = findByText(host, "nav li", `Session ${id}`).querySelector<HTMLElement>(
         'button[aria-haspopup="dialog"]:has([data-part="pulls-chip"])',
       );
       const mark = button?.querySelector<HTMLElement>('[data-part="pulls-chip"]');
       return button
-        ? [button.getAttribute("aria-label"), mark?.textContent, mark?.dataset.tone]
+        ? [
+            button.getAttribute("aria-label"),
+            mark?.textContent,
+            mark?.dataset.state,
+            mark?.dataset.need,
+            button.className.includes(`text-pr-${mark?.dataset.state}`),
+          ]
         : null;
     };
-    expect(chip("s1")).toEqual(["1 pull request, checks failing", "1", "danger"]);
-    expect(chip("s2")).toEqual(["2 pull requests, 1 open, 1 draft", "2", "neutral"]);
-    expect(chip("s3")).toEqual(["1 pull request, merged", "1", "success"]);
+    expect(chip("s1")).toEqual(["1 pull request, checks failing", "1", "open", "danger", true]);
+    expect(chip("s2")).toEqual(["2 pull requests, 1 open, 1 draft", "2", "open", undefined, true]);
+    expect(chip("s3")).toEqual(["1 pull request, merged", "1", "merged", undefined, true]);
     expect(chip("s4")).toBeNull();
     expect(findByText(host, "nav li", "Session s1").textContent).toContain("Shipping");
     expect(findByText(host, "nav li", "Session s3").textContent).toContain("Done");

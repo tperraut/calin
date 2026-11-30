@@ -374,6 +374,10 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       a phone) with each pull request's title, state, `owner/repo`, number and lines;
       `GET /sessions/{id}/pull-requests`; `gh pr list` asks for `additions,deletions` (`make e2e`
       covers the chip, the card and an entry leading to the Work page)
+- [x] Pull request states in GitHub's colors (Primer's open, draft, done, closed; DESIGN.md
+      "Pull request states"), each with its icon, from one component (`PullRequestState.tsx`)
+      everywhere a state shows: the row chip and its card, the Work page's rows and pull request
+      page, the repo strip and its popover, the Worktrees page
 
 ## Where the design spec and the code differ
 

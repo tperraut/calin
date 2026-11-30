@@ -1,7 +1,6 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
-import type { PullRequestState } from "../gen/PullRequestState";
 import type { WorkPullRequest } from "../gen/WorkPullRequest";
-import { checkLook, pullRequestHref, pullRequestStateLook, reviewLook } from "../lib/delivery";
+import { checkLook, pullRequestHref, reviewLook } from "../lib/delivery";
 import { errorMessage } from "../lib/errors";
 import { counted } from "../lib/format";
 import { cardOrder, chipLook, chipName, treePulls } from "../lib/sessionPulls";
@@ -9,22 +8,19 @@ import type { Look } from "../lib/status";
 import { workItemPath } from "../lib/work";
 import type { SessionNode } from "../state/sessionsList";
 import { toneText } from "./Badge";
-import { Icon, type IconName } from "./Icon";
+import { Icon } from "./Icon";
 import { Popover } from "./Popover";
+import { PullStateMark, pullStateClass } from "./PullRequestState";
 
 /** Reads a session's pull requests in full: `GET /sessions/{id}/pull-requests`. */
 export type LoadPullRequests = (sessionId: string) => Promise<WorkPullRequest[]>;
 
-const stateIcons: Record<PullRequestState, IconName> = {
-  open: "pullRequest",
-  draft: "pullRequestDraft",
-  merged: "merged",
-  closed: "pullRequestClosed",
-};
+const needDot = { danger: "bg-tone-danger", attention: "bg-tone-attention" } as const;
 
 /**
  * The pull requests of a session row's tree as one chip, the icon and the
- * count in the color of the most urgent state (GitHub work spec, section 4).
+ * count in GitHub's color of the most urgent state, a dot for what needs the
+ * reader (GitHub work spec, section 4).
  * Resting on it, reaching it with the keyboard or clicking it opens the card.
  */
 export function SessionPullsChip(props: { node: SessionNode; load?: LoadPullRequests }) {
@@ -48,14 +44,21 @@ export function SessionPullsChip(props: { node: SessionNode; load?: LoadPullRequ
         title={chipName(pulls())}
         triggerClass={[
           "flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 px-2 text-xs font-medium -outline-offset-2 hover:bg-sunken aria-expanded:bg-sunken",
-          toneText[look().tone],
+          pullStateClass(look().state),
         ].join(" ")}
         trigger={
-          <span data-part="pulls-chip" data-tone={look().tone} class="flex items-center gap-1">
+          <span
+            data-part="pulls-chip"
+            data-state={look().state ?? "mixed"}
+            data-need={look().need}
+            class="flex items-center gap-1"
+          >
             <Icon name="pullRequest" class="size-3.5" />
             <span class="font-mono tabular-nums">{pulls().length}</span>
-            <Show when={look().dot}>
-              <span aria-hidden="true" class="size-1.5 rounded-full bg-current" />
+            <Show when={look().need}>
+              {(need) => (
+                <span aria-hidden="true" class={`size-1.5 rounded-full ${needDot[need()]}`} />
+              )}
             </Show>
           </span>
         }
@@ -141,13 +144,9 @@ function extraLook(pull: WorkPullRequest): Look | undefined {
  * It never shrinks: the words stay whole and `owner/repo` gives way instead.
  */
 function StateLine(props: { pull: WorkPullRequest }) {
-  const state = () => pullRequestStateLook(props.pull.state);
   return (
     <span class="flex shrink-0 items-center gap-1.5">
-      <span class={["inline-flex shrink-0 items-center gap-1 font-medium", toneText[state().tone]]}>
-        <Icon name={stateIcons[props.pull.state] ?? "pullRequest"} class="size-3.5" />
-        {state().label}
-      </span>
+      <PullStateMark state={props.pull.state} />
       <Show when={extraLook(props.pull)}>
         {(look) => (
           <span class={["inline-flex items-center gap-1", toneText[look().tone]]}>

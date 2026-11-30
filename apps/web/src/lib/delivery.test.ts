@@ -8,7 +8,8 @@ import {
   mergePullRequests,
   needsAttention,
   pullRequestHref,
-  pullRequestStateLook,
+  pullRequestStateLabel,
+  checksAndReviewLooks,
   repoNames,
   reviewLook,
   rollUp,
@@ -211,11 +212,20 @@ describe("pull request helpers", () => {
   });
 
   it("shows a state, a check result or a review a newer server may send under its wire name", () => {
-    expect(pullRequestStateLook("queued" as PullRequest["state"]).label).toBe("queued");
+    expect(pullRequestStateLabel("queued" as PullRequest["state"])).toBe("queued");
+    expect(pullRequestStateLabel("merged")).toBe("Merged");
     expect(checkLook("skipped" as PullRequest["checks"])?.label).toBe("skipped");
     expect(reviewLook("dismissed" as PullRequest["review"])?.label).toBe("dismissed");
     expect(checkLook("none")).toBeUndefined();
     expect(reviewLook("none")).toBeUndefined();
+  });
+
+  it("says checks, then review, and leaves out what was not reported", () => {
+    const labels = (checks: PullRequest["checks"], review: PullRequest["review"]) =>
+      checksAndReviewLooks({ checks, review }).map((look) => look.label);
+    expect(labels("failing", "changes_requested")).toEqual(["Checks failing", "Changes requested"]);
+    expect(labels("none", "approved")).toEqual(["Approved"]);
+    expect(labels("none", "none")).toEqual([]);
   });
 
   it("needs the reader only while the pull request is in play", () => {

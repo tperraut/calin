@@ -3,7 +3,7 @@ import type { CiRun } from "../gen/CiRun";
 import type { LinkedSession } from "../gen/LinkedSession";
 import type { WorkIssue } from "../gen/WorkIssue";
 import type { WorkPullRequest } from "../gen/WorkPullRequest";
-import { checkLook, pullRequestHref, pullRequestStateLook, reviewLook } from "../lib/delivery";
+import { pullRequestHref } from "../lib/delivery";
 import { absoluteTime, relativeTime } from "../lib/format";
 import { createRequest } from "../lib/request";
 import { sessionLook } from "../lib/status";
@@ -11,6 +11,7 @@ import { issueStateLook, runLook, workItemPath } from "../lib/work";
 import { sessionPath } from "../panels/registry";
 import { AppContext } from "../state/app";
 import { Badge, toneText } from "./Badge";
+import { PullRequestBadges } from "./PullRequestState";
 
 /** When it last changed, as a time element: relative on screen, absolute on hover. */
 export function Updated(props: { at: number; now: number }) {
@@ -84,12 +85,6 @@ function Byline(props: { author: string | null; at: number; now: number }) {
 }
 
 export function PullRequestRow(props: { pull: WorkPullRequest; repo: string; now: number }) {
-  const looks = () =>
-    [
-      pullRequestStateLook(props.pull.state),
-      checkLook(props.pull.checks),
-      reviewLook(props.pull.review),
-    ].filter((look) => look !== undefined);
   return (
     <li class={rowClass} data-part="pull-request">
       <RowTitle
@@ -98,7 +93,7 @@ export function PullRequestRow(props: { pull: WorkPullRequest; repo: string; now
         title={props.pull.title}
       />
       <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        <For each={looks()}>{(look) => <Badge look={look} />}</For>
+        <PullRequestBadges pull={props.pull} />
         <span class={repoChip}>{props.repo}</span>
         <Byline author={props.pull.author} at={props.pull.updated_at} now={props.now} />
       </span>

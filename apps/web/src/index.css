@@ -87,6 +87,16 @@
   --tone-danger: #f87171;
   --danger-soft: #311c1c;
   --attention-soft: #292418;
+
+  /*
+   * Pull request states in GitHub's own colors (Primer's fgColor-open, -draft, -done and
+   * -closed), so a state reads as it does on GitHub. Text and icons only, never a fill:
+   * the merged violet must not pass for the action violet (DESIGN.md "Pull request states").
+   */
+  --pr-open: #3fb950;
+  --pr-draft: #9198a1;
+  --pr-merged: #ab7df8;
+  --pr-closed: #f85149;
 }
 
 /* Native controls and scrollbars follow `color-scheme`. */
@@ -113,6 +123,11 @@
   --tone-danger: #b91c1c;
   --danger-soft: #fdeeee;
   --attention-soft: #fef6e0;
+
+  --pr-open: #1a7f37;
+  --pr-draft: #59636e;
+  --pr-merged: #8250df;
+  --pr-closed: #d1242f;
 }
 
 /*
@@ -171,6 +186,10 @@
   --color-tone-danger: var(--tone-danger);
   --color-danger-soft: var(--danger-soft);
   --color-attention-soft: var(--attention-soft);
+  --color-pr-open: var(--pr-open);
+  --color-pr-draft: var(--pr-draft);
+  --color-pr-merged: var(--pr-merged);
+  --color-pr-closed: var(--pr-closed);
 
   --font-sans: var(--sans);
   --font-mono: var(--mono);

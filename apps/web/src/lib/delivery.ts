@@ -8,11 +8,12 @@ import { counted, filesLabel, listInWords } from "./format";
 import type { Look } from "./status";
 
 // Keyed by the generated unions, so a value added to the contract fails the type-check here.
-const stateLooks: Record<PullRequestState, Look> = {
-  draft: { label: "Draft", tone: "neutral" },
-  open: { label: "Open", tone: "active" },
-  merged: { label: "Merged", tone: "success" },
-  closed: { label: "Closed", tone: "neutral" },
+// A state's color is GitHub's, not a tone: components/PullRequestState.tsx.
+const stateLabels: Record<PullRequestState, string> = {
+  draft: "Draft",
+  open: "Open",
+  merged: "Merged",
+  closed: "Closed",
 };
 
 // `none` is not in these two: nothing reported shows as nothing.
@@ -31,13 +32,19 @@ const reviewLooks: Record<Exclude<ReviewState, "none">, Look> = {
 const lookup = (table: Record<string, Look>, key: string): Look =>
   table[key] ?? { label: key, tone: "neutral" };
 
-export const pullRequestStateLook = (state: PullRequestState): Look => lookup(stateLooks, state);
+/** A pull request's state in a word; one a newer server sends keeps its wire name. */
+export const pullRequestStateLabel = (state: PullRequestState): string =>
+  (stateLabels as Record<string, string | undefined>)[state] ?? state;
 
 export const checkLook = (checks: CheckState): Look | undefined =>
   checks === "none" ? undefined : lookup(checkLooks, checks);
 
 export const reviewLook = (review: ReviewState): Look | undefined =>
   review === "none" ? undefined : lookup(reviewLooks, review);
+
+/** What a pull request reported besides its state: checks, then review, each a word in its tone. */
+export const checksAndReviewLooks = (pull: { checks: CheckState; review: ReviewState }): Look[] =>
+  [checkLook(pull.checks), reviewLook(pull.review)].filter((look) => look !== undefined);
 
 /** Merged or closed: nothing more is expected of the pull request. */
 export const isSettled = (pullRequest: PullRequest): boolean =>

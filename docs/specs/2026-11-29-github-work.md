@@ -140,10 +140,11 @@ that already looks at shipping sessions), repo by repo.
 - **Session rows**: `Session.pull_requests` gives each pull request the session opened in short
   (repo, number, state, checks, review). A row with any shows one chip: the pull request icon and
   the count of the pull requests of the session and of the sessions it dispatched, each once (by
-  repo and number). The chip's color is the most urgent state: checks failing (danger), changes
-  requested (attention), any open or draft (neutral), all merged (success), else neutral; a dot
-  marks the first two, and its name says the count and the state ("5 pull requests, checks
-  failing"). Pull requests linked by branch or by hand are not counted: their state is only in
+  repo and number). The chip takes GitHub's color of the most urgent state (DESIGN.md "Pull
+  request states"): open while any is open, draft when all in play are drafts, merged or closed
+  when all are, else Pencil. A dot beside the count marks what needs the reader: Danger for
+  failing checks on one in play, else Attention for requested changes. Its name says the count
+  and the state ("5 pull requests, checks failing"). Pull requests linked by branch or by hand are not counted: their state is only in
   the watcher's memory, not in the stored list.
 - **The card**: hovering the chip (after a short delay), focusing it with the keyboard, or
   clicking it opens a card (the shared popover; a sheet on a phone). It lists the same pull
