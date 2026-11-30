@@ -17,7 +17,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use calin_core::{Live, Store};
-use calin_proto::{ClientMsg, ServerMsg, TOPIC_SESSIONS, parse_session_topic};
+use calin_proto::{ClientMsg, SOCKET_PROTOCOL, ServerMsg, TOPIC_SESSIONS, parse_session_topic};
 use futures_util::stream::SplitSink;
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc;
@@ -45,6 +45,7 @@ pub(crate) async fn upgrade(
 ) -> Response {
     match upgrade {
         Ok(upgrade) => upgrade
+            .protocols([SOCKET_PROTOCOL])
             .max_message_size(MAX_CLIENT_FRAME)
             .on_upgrade(move |socket| serve(socket, state, caller)),
         Err(rejection) => {

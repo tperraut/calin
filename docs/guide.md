@@ -600,6 +600,13 @@ files each need a one-time confirmation that only the web app's own page gets, a
 - **With sign-in**, your browser session is what counts; a device token cannot take these
   actions.
 
+What makes an agent act (starting a session, sending a message, answering a permission request
+or a question, resuming, shipping, sending failing CI, and creating or running an automation)
+also needs a paired browser on your machine, but **no confirmation**: nothing to click, and a
+session in Autonomous mode keeps running without asking. A browser that is not paired is told
+so when it tries; pair it as above. With sign-in, a browser session or a device token is enough.
+Automations, workflows and an agent's own sub-agents start inside the server and need nothing.
+
 If a script or an agent opened Calin before you did on a fresh data directory, your browser says
 it is not paired: stop the server, delete `browsers.json` in the data directory, and start it
 again. This keeps everything that only speaks HTTP to Calin from acting for you; it cannot stop a

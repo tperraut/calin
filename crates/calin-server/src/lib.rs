@@ -157,6 +157,10 @@ enum Access {
     /// Signed in, and a confirmation token of the web app's page: an action
     /// an agent must not take by itself (GitHub work spec, section 7).
     Confirmed,
+    /// Signed in, and in local mode a paired browser, with nothing to
+    /// confirm: a route that makes an agent act, and the two sockets, which
+    /// show every session and give a shell (GitHub work spec, 7.1).
+    Paired,
 }
 
 /// The methods the API uses.
@@ -203,7 +207,7 @@ where
 /// walk the same list: a route added here is checked for sign-in, and a
 /// route cannot exist without being here.
 fn api_routes() -> Vec<ApiRoute> {
-    use Access::{AgentToken, Anyone, Confirmed, SignedIn};
+    use Access::{AgentToken, Anyone, Confirmed, Paired, SignedIn};
     use Verb::{Delete, Get, Post, Put};
     const SESSION: &str = "/sessions/{id}";
     const AUTOMATION: &str = "/automations/{id}";
@@ -279,7 +283,7 @@ fn api_routes() -> Vec<ApiRoute> {
         route(
             Post,
             "/automations",
-            SignedIn,
+            Paired,
             integrations::create_automation,
         ),
         route(
@@ -289,7 +293,7 @@ fn api_routes() -> Vec<ApiRoute> {
             integrations::cron_preview,
         ),
         route(Get, AUTOMATION, SignedIn, integrations::get_automation),
-        route(Put, AUTOMATION, SignedIn, integrations::update_automation),
+        route(Put, AUTOMATION, Paired, integrations::update_automation),
         route(
             Delete,
             AUTOMATION,
@@ -299,7 +303,7 @@ fn api_routes() -> Vec<ApiRoute> {
         route(
             Post,
             "/automations/{id}/run",
-            SignedIn,
+            Paired,
             integrations::run_automation,
         ),
         route(
@@ -383,13 +387,13 @@ fn api_routes() -> Vec<ApiRoute> {
         route(
             Post,
             "/repos/{id}/pull-requests/{number}/send-ci",
-            SignedIn,
+            Paired,
             work::send_ci,
         ),
         route(
             Post,
             "/repos/{id}/pull-requests/{number}/sessions",
-            SignedIn,
+            Paired,
             work::pull_request_session,
         ),
         route(
@@ -401,13 +405,13 @@ fn api_routes() -> Vec<ApiRoute> {
         route(
             Post,
             "/repos/{id}/pull-requests/{number}/impact",
-            SignedIn,
+            Paired,
             work::start_impact,
         ),
         route(Get, "/sessions", SignedIn, api::list_sessions),
-        route(Post, "/sessions", SignedIn, api::create_session),
+        route(Post, "/sessions", Paired, api::create_session),
         route(Get, SESSION, SignedIn, api::get_session),
-        route(Post, "/sessions/{id}/messages", SignedIn, api::send_message),
+        route(Post, "/sessions/{id}/messages", Paired, api::send_message),
         route(
             Post,
             "/sessions/{id}/interrupt",
@@ -415,18 +419,18 @@ fn api_routes() -> Vec<ApiRoute> {
             api::interrupt_session,
         ),
         route(Post, "/sessions/{id}/stop", SignedIn, api::stop_session),
-        route(Post, "/sessions/{id}/resume", SignedIn, api::resume_session),
-        route(Put, "/sessions/{id}/budget", SignedIn, api::set_budget),
+        route(Post, "/sessions/{id}/resume", Paired, api::resume_session),
+        route(Put, "/sessions/{id}/budget", Paired, api::set_budget),
         route(
             Post,
             "/sessions/{id}/permissions/{request_id}",
-            SignedIn,
+            Paired,
             api::resolve_permission,
         ),
         route(
             Post,
             "/sessions/{id}/questions/{question_id}",
-            SignedIn,
+            Paired,
             api::answer_question,
         ),
         route(Get, "/sessions/{id}/graph", SignedIn, api::session_graph),
@@ -443,7 +447,7 @@ fn api_routes() -> Vec<ApiRoute> {
             api::session_workflow,
         ),
         route(Post, "/sessions/{id}/repos", SignedIn, api::attach_repo),
-        route(Post, "/sessions/{id}/ship", SignedIn, api::ship_session),
+        route(Post, "/sessions/{id}/ship", Paired, api::ship_session),
         route(
             Post,
             "/sessions/{id}/pull-requests/refresh",
@@ -502,8 +506,8 @@ fn api_routes() -> Vec<ApiRoute> {
             Confirmed,
             api::delete_attachment,
         ),
-        route(Get, "/sessions/{id}/terminals/ws", SignedIn, term::upgrade),
-        route(Get, "/ws", SignedIn, ws::upgrade),
+        route(Get, "/sessions/{id}/terminals/ws", Paired, term::upgrade),
+        route(Get, "/ws", Paired, ws::upgrade),
         route(Post, MCP_ROUTE, AgentToken, mcp::call),
     ]
 }
@@ -511,7 +515,7 @@ fn api_routes() -> Vec<ApiRoute> {
 /// The whole application as a router, for `serve` and for tests that drive
 /// it without a socket.
 pub fn router(state: AppState) -> Router {
-    use axum::middleware::from_fn;
+    use axum::middleware::{from_fn, from_fn_with_state};
     let mut api = Router::new();
     for route in api_routes() {
         // The layer added last runs first. `require_caller` is the second
@@ -521,6 +525,13 @@ pub fn router(state: AppState) -> Router {
             Access::Confirmed => route
                 .handler
                 .route_layer(from_fn(confirm::require_confirmation))
+                .route_layer(from_fn(auth::require_caller)),
+            Access::Paired => route
+                .handler
+                .route_layer(from_fn_with_state(
+                    state.clone(),
+                    confirm::require_paired_browser,
+                ))
                 .route_layer(from_fn(auth::require_caller)),
             Access::Anyone | Access::AgentToken => route.handler,
         };

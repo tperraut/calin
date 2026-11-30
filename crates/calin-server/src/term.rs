@@ -16,7 +16,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use calin_proto::{TermClientMsg, TermServerMsg};
+use calin_proto::{SOCKET_PROTOCOL, TermClientMsg, TermServerMsg};
 use calin_term::{Terminal, TerminalConfig};
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
@@ -136,6 +136,7 @@ pub(crate) async fn upgrade(
     // finishes its upgrade drops the slot with the callback.
     let slot = state.terminals.acquire(&session_id);
     upgrade
+        .protocols([SOCKET_PROTOCOL])
         .max_message_size(MAX_CLIENT_FRAME)
         .on_upgrade(move |socket| serve(socket, state, caller, session_id, config, slot))
 }

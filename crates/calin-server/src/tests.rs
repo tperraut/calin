@@ -5,16 +5,19 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, HOST, ORIGIN};
+use axum::http::header::{
+    AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HOST, ORIGIN, SEC_WEBSOCKET_PROTOCOL,
+};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use calin_agents::{ClaudeConfig, MockConfig, RegistryConfig, RunnerRegistry};
+use calin_auth::BROWSER_KEY_HEADER as BROWSER_KEY;
 use calin_core::{EventDraft, Home, MAX_FILE_BYTES, ManagerConfig, SessionManager, Store};
 use calin_proto::{
     AgentKind, ApiError, ChangeStatus, ClientMsg, CreateSessionRequest, DecisionSource, EntryKind,
     Event, EventBody, FileContent, FileDiff, FileOp, Health, PermissionDecision, PermissionMode,
-    PermissionRequest, Repo, RepoChanges, RepoMode, ServerMsg, Session, SessionDetail,
-    SessionRepoSummary, SessionStatus, TOPIC_SESSIONS, TermClientMsg, TermServerMsg, TreeEntry,
-    session_topic,
+    PermissionRequest, Repo, RepoChanges, RepoMode, SOCKET_KEY_PREFIX, SOCKET_PROTOCOL, ServerMsg,
+    Session, SessionDetail, SessionRepoSummary, SessionStatus, TOPIC_SESSIONS, TermClientMsg,
+    TermServerMsg, TreeEntry, session_topic,
 };
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::BodyExt;
@@ -83,6 +86,48 @@ async fn state_on(
     AppState::new(manager)
         .with_assets(Assets::empty())
         .with_terminal_command("/bin/sh", [] as [&str; 0])
+        .with_paired_browsers(paired_test_browser())
+}
+
+thread_local! {
+    /// The cookie and key of the browser the test's state paired: `call`
+    /// sends them on a request that carries no credential of its own, as the
+    /// web app does on every request (GitHub work spec, section 7.1).
+    static TEST_BROWSER: std::cell::RefCell<Option<(String, String)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Paired browsers in memory, with one already paired: the test's own.
+fn paired_test_browser() -> Arc<PairedBrowsers> {
+    let browsers = no_paired_browser();
+    let secret = browsers.pair(None).unwrap();
+    let set_cookie = secret.set_cookie();
+    let cookie = set_cookie.split(';').next().unwrap().to_owned();
+    TEST_BROWSER.set(Some((cookie, secret.key().to_owned())));
+    browsers
+}
+
+/// A state in dry run whose paired browsers are `browsers`, and no browser
+/// that `call` adds: for the tests of pairing itself.
+async fn state_with_browsers(dir: &TempDir, browsers: Arc<PairedBrowsers>) -> AppState {
+    let state = state(dir, true).await.with_paired_browsers(browsers);
+    TEST_BROWSER.set(None);
+    state
+}
+
+/// No browser paired yet.
+fn no_paired_browser() -> Arc<PairedBrowsers> {
+    Arc::new(PairedBrowsers::in_memory(Arc::new(calin_auth::SystemClock)))
+}
+
+/// Marks a request as a stranger's: `call` adds no paired browser to it.
+#[derive(Clone, Copy)]
+struct Stranger;
+
+/// `request` as a process that is not the user's browser sends it.
+fn as_stranger(mut request: Request<Body>) -> Request<Body> {
+    request.extensions_mut().insert(Stranger);
+    request
 }
 
 /// The defaults, except that the GitHub CLI is one that does not exist: no
@@ -147,6 +192,18 @@ async fn call(app: &Router, mut request: Request<Body>) -> Reply {
         .is_none()
     {
         request.extensions_mut().insert(ConnectInfo(PEER));
+    }
+    let headers = request.headers();
+    let bare = [COOKIE.as_str(), AUTHORIZATION.as_str(), BROWSER_KEY]
+        .iter()
+        .all(|name| !headers.contains_key(*name));
+    if bare
+        && request.extensions().get::<Stranger>().is_none()
+        && let Some((cookie, key)) = TEST_BROWSER.with_borrow(Clone::clone)
+    {
+        let headers = request.headers_mut();
+        headers.insert(COOKIE, cookie.parse().unwrap());
+        headers.insert(BROWSER_KEY, key.parse().unwrap());
     }
     let response = app.clone().oneshot(request).await.unwrap();
     let (parts, body) = response.into_parts();
@@ -221,14 +278,16 @@ struct Page {
 }
 
 impl Page {
-    /// Pairs as the first browser of `app`.
+    /// The first browser of `app`: the one the test's state paired.
     async fn pair(app: &Router) -> Self {
-        let request = json_post("/api/v1/browser/pair")
-            .header(ORIGIN, format!("http://{LOCAL}"))
-            .body(Body::from("{}"))
-            .unwrap();
-        let reply = call(app, request).await;
-        Self::from_pairing(app, &reply)
+        let (cookie, key) = TEST_BROWSER
+            .with_borrow(Clone::clone)
+            .expect("the test's state pairs a browser");
+        Self {
+            app: app.clone(),
+            cookie,
+            key,
+        }
     }
 
     /// The page a pairing answer made.
@@ -244,6 +303,15 @@ impl Page {
             cookie,
             key,
         }
+    }
+
+    /// Pairs over HTTP as the first browser of `app`.
+    async fn pair_first(app: &Router) -> Self {
+        let request = json_post("/api/v1/browser/pair")
+            .header(ORIGIN, format!("http://{LOCAL}"))
+            .body(Body::from("{}"))
+            .unwrap();
+        Self::from_pairing(app, &call(app, request).await)
     }
 
     /// A request as the page sends it: its cookie and its origin.
@@ -908,8 +976,22 @@ async fn start(dir: &TempDir) -> Running {
     }
 }
 
+/// A handshake to `url` as the test's paired browser opens it: its cookie,
+/// and its key among the subprotocols (GitHub work spec, 7.1).
+fn paired_socket(url: &str) -> axum::http::Request<()> {
+    let mut request = url.into_client_request().unwrap();
+    if let Some((cookie, key)) = TEST_BROWSER.with_borrow(Clone::clone) {
+        let protocols = format!("{SOCKET_PROTOCOL}, {SOCKET_KEY_PREFIX}{key}");
+        let headers = request.headers_mut();
+        headers.insert(COOKIE, cookie.parse().unwrap());
+        headers.insert(SEC_WEBSOCKET_PROTOCOL, protocols.parse().unwrap());
+    }
+    request
+}
+
 async fn connect(addr: SocketAddr) -> Client {
-    let (client, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/api/v1/ws"))
+    let url = format!("ws://{addr}/api/v1/ws");
+    let (client, _) = tokio_tungstenite::connect_async(paired_socket(&url))
         .await
         .unwrap();
     client
@@ -1328,26 +1410,39 @@ async fn bad_frames_get_an_error_and_the_socket_stays_open() {
 async fn the_websocket_handshake_is_guarded_by_origin() {
     let dir = TempDir::new().unwrap();
     let running = start(&dir).await;
-    let handshake = |origin: &'static str| {
-        let mut request = format!("ws://{}/api/v1/ws", running.addr)
-            .into_client_request()
-            .unwrap();
+    let url = format!("ws://{}/api/v1/ws", running.addr);
+    let handshake = |origin: &'static str, paired: bool| {
+        let mut request = if paired {
+            paired_socket(&url)
+        } else {
+            url.as_str().into_client_request().unwrap()
+        };
         request
             .headers_mut()
             .insert(ORIGIN, origin.parse().unwrap());
         tokio_tungstenite::connect_async(request)
     };
-    let (mut client, _) = handshake("http://localhost:5173").await.unwrap();
+    // The dev server's page, which is the paired browser's.
+    let (mut client, response) = handshake("http://localhost:5173", true).await.unwrap();
+    assert_eq!(response.headers()[SEC_WEBSOCKET_PROTOCOL], SOCKET_PROTOCOL);
     send(&mut client, &ClientMsg::Ping).await;
     assert_eq!(next(&mut client).await, ServerMsg::Pong);
 
-    let refused = handshake("https://evil.example").await.unwrap_err();
-    match refused {
-        tokio_tungstenite::tungstenite::Error::Http(response) => {
-            assert_eq!(response.status(), StatusCode::FORBIDDEN);
-        }
-        other => panic!("expected a refused handshake, got {other:?}"),
-    }
+    let refused = |result: Result<_, tokio_tungstenite::tungstenite::Error>| match result {
+        Err(tokio_tungstenite::tungstenite::Error::Http(response)) => response.status(),
+        Ok(_) => panic!("the handshake was accepted"),
+        Err(other) => panic!("expected a refused handshake, got {other:?}"),
+    };
+    assert_eq!(
+        refused(handshake("https://evil.example", true).await),
+        StatusCode::FORBIDDEN
+    );
+    // Any other page on a loopback port: no key, so it reads no session
+    // (GitHub work spec, 7.1).
+    assert_eq!(
+        refused(handshake("http://localhost:5173", false).await),
+        StatusCode::FORBIDDEN
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2131,7 +2226,8 @@ fn terminal_url(addr: SocketAddr, session_id: &str, query: &str) -> String {
 }
 
 async fn open_terminal(addr: SocketAddr, session_id: &str, query: &str) -> Client {
-    let (client, _) = tokio_tungstenite::connect_async(terminal_url(addr, session_id, query))
+    let url = terminal_url(addr, session_id, query);
+    let (client, _) = tokio_tungstenite::connect_async(paired_socket(&url))
         .await
         .unwrap();
     client
@@ -2139,7 +2235,8 @@ async fn open_terminal(addr: SocketAddr, session_id: &str, query: &str) -> Clien
 
 /// The status a terminal handshake is refused with.
 async fn refused_terminal(addr: SocketAddr, session_id: &str, query: &str) -> StatusCode {
-    match tokio_tungstenite::connect_async(terminal_url(addr, session_id, query)).await {
+    let url = terminal_url(addr, session_id, query);
+    match tokio_tungstenite::connect_async(paired_socket(&url)).await {
         Err(tokio_tungstenite::tungstenite::Error::Http(response)) => response.status(),
         Ok(_) => panic!("the handshake was accepted"),
         Err(other) => panic!("expected a refused handshake, got {other:?}"),
@@ -2427,6 +2524,20 @@ async fn a_terminal_for_something_unknown_is_refused_before_the_upgrade() {
     request
         .headers_mut()
         .insert(ORIGIN, "https://evil.example".parse().unwrap());
+    match tokio_tungstenite::connect_async(request).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+        other => panic!("expected a refused handshake, got {:?}", other.map(|_| ())),
+    }
+    // Nor a page on another loopback port, which the guard lets through:
+    // without the paired browser's key there is no shell (spec 7.1).
+    let mut request = terminal_url(running.addr, id, "")
+        .into_client_request()
+        .unwrap();
+    request
+        .headers_mut()
+        .insert(ORIGIN, "http://localhost:5173".parse().unwrap());
     match tokio_tungstenite::connect_async(request).await {
         Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
             assert_eq!(response.status(), StatusCode::FORBIDDEN);

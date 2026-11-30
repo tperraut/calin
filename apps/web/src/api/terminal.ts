@@ -1,6 +1,6 @@
 import type { TermClientMsg } from "../gen/TermClientMsg";
 import type { TermServerMsg } from "../gen/TermServerMsg";
-import { parseOpFrame, socketUrl } from "./frames";
+import { parseOpFrame, socketProtocols, socketUrl } from "./frames";
 
 /** Raw terminal bytes, as a binary frame carries them. */
 export type TerminalBytes = Uint8Array<ArrayBuffer>;
@@ -52,7 +52,7 @@ export interface TerminalClient {
 export type OpenTerminal = (request: TerminalRequest, handlers: TerminalHandlers) => TerminalClient;
 
 export interface TerminalOptions {
-  WebSocket?: new (url: string) => TerminalSocketLike;
+  WebSocket?: new (url: string, protocols?: string[]) => TerminalSocketLike;
   /** Defaults to the page's own. */
   location?: Pick<Location, "protocol" | "host">;
 }
@@ -148,7 +148,8 @@ class TerminalConnection implements TerminalClient {
 export function createTerminalOpener(options: TerminalOptions = {}): OpenTerminal {
   return (request, handlers) => {
     const WebSocketImpl = options.WebSocket ?? WebSocket;
-    const socket = new WebSocketImpl(terminalUrl(options.location ?? location, request));
+    const url = terminalUrl(options.location ?? location, request);
+    const socket = new WebSocketImpl(url, socketProtocols());
     return new TerminalConnection(socket, handlers);
   };
 }

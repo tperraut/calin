@@ -341,12 +341,15 @@ async function reportRenewal(device: Device, api: Api): Promise<void> {
  * Local mode: the first browser to open Calin pairs, and only a paired browser confirms an
  * action (GitHub work spec, section 7). Others pair with a code, in Settings.
  */
-async function pairIfFirst(api: Api): Promise<void> {
+async function pairIfFirst(api: Api): Promise<boolean> {
   try {
     const browser = await api.getBrowser();
-    if (browser.first) await api.pairBrowser();
+    if (!browser.first) return false;
+    await api.pairBrowser();
+    return true;
   } catch {
     // Settings says whether this browser is paired, and pairs it with a code.
+    return false;
   }
 }
 
@@ -368,7 +371,6 @@ function serverCalls(api: Api) {
     // api.rs: an unknown id is a 404, which here means it ended some other way already.
     revokeAuthSession: (id: string) => tolerating(api.revokeAuthSession(id), 404),
     browserStatus: () => api.getBrowser(),
-    pairBrowser: (code: string) => api.pairBrowser(code),
     newPairingCode: () => api.newPairingCode(),
     listDeviceTokens: () => api.listDeviceTokens(),
     createDeviceToken: (name: string) => api.createDeviceToken({ name }),
@@ -722,7 +724,12 @@ class AppCore {
     this.changeAuth(next);
     this.disconnect ??= this.connect();
     if (next.status === "signed_in") this.reportRenewedSubscription();
-    if (next.status === "local") void pairIfFirst(this.api);
+    // The socket offers this browser's key, which the first pairing gives: try again with it
+    // rather than sit out the backoff (spec 7.1).
+    if (next.status === "local")
+      void pairIfFirst(this.api).then((paired) => {
+        if (paired && this.running) this.socket.reconnectNow();
+      });
   }
 
   /** Push exists in public mode only. */
@@ -808,6 +815,11 @@ export function createAppState(services: AppServices): AppState {
   const [unsavedWork, setUnsavedWork] = createSignal<string>();
   return {
     ...serverCalls(api),
+    // Paired now: the socket that was refused without a key tries again with it (spec 7.1).
+    async pairBrowser(code: string) {
+      await api.pairBrowser(code);
+      services.socket.reconnectNow();
+    },
     auth: core.auth,
     identity: () => identityOf(core.auth()),
     signIn: () => core.signIn(),

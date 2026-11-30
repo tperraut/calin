@@ -116,7 +116,7 @@ impl RequestedHost<'_> {
     }
 }
 
-fn is_websocket_upgrade(headers: &HeaderMap) -> bool {
+pub(crate) fn is_websocket_upgrade(headers: &HeaderMap) -> bool {
     headers
         .get(UPGRADE)
         .and_then(|value| value.to_str().ok())

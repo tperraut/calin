@@ -16,9 +16,11 @@ class FakeWebSocket implements TerminalSocketLike {
   readonly sent: Array<string | Uint8Array> = [];
   closed = 0;
   readonly url: string;
+  readonly protocols: string[] | undefined;
 
-  constructor(url: string) {
+  constructor(url: string, protocols?: string[]) {
     this.url = url;
+    this.protocols = protocols;
     FakeWebSocket.instances.push(this);
   }
 
@@ -72,6 +74,8 @@ describe("terminal client", () => {
       "ws://calin.test:4680/api/v1/sessions/s%201/terminals/ws?cols=132&rows=43",
     );
     expect(socket.binaryType).toBe("arraybuffer");
+    // Not paired in this test: nothing to offer (GitHub work spec, 7.1).
+    expect(socket.protocols).toEqual([]);
 
     const url = new URL(
       terminalUrl(

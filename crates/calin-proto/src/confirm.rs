@@ -10,6 +10,12 @@ use crate::{IssueState, MergeMethod, WorkKind, WorktreeRef};
 pub const CONFIRM_HEADER: &str = "x-calin-confirm";
 /// The header a paired browser's page sends its key in (local mode).
 pub const BROWSER_KEY_HEADER: &str = "x-calin-browser-key";
+/// The subprotocol the server answers on both WebSockets. A browser cannot
+/// set a header on a handshake, so it offers this one and
+/// [`SOCKET_KEY_PREFIX`] followed by its key (GitHub work spec, 7.1).
+pub const SOCKET_PROTOCOL: &str = "calin";
+/// The prefix of the subprotocol that carries a paired browser's key.
+pub const SOCKET_KEY_PREFIX: &str = "calin-browser-key.";
 
 /// What a confirmation token is bound to: one action on one thing. The
 /// route of the action builds the same value from its request and refuses

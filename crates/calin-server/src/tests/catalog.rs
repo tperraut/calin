@@ -156,7 +156,9 @@ async fn state_reopened(dir: &TempDir) -> AppState {
     let manager = SessionManager::start_with(store, registry, config())
         .await
         .unwrap();
-    AppState::new(manager).with_assets(Assets::empty())
+    AppState::new(manager)
+        .with_assets(Assets::empty())
+        .with_paired_browsers(paired_test_browser())
 }
 
 #[tokio::test]
@@ -608,7 +610,10 @@ pub(super) async fn capturing_state(dir: &TempDir) -> (AppState, Starts) {
     let manager = SessionManager::start_with(store, registry, config())
         .await
         .unwrap();
-    (AppState::new(manager).with_assets(Assets::empty()), started)
+    let state = AppState::new(manager)
+        .with_assets(Assets::empty())
+        .with_paired_browsers(paired_test_browser());
+    (state, started)
 }
 
 /// A session whose agent the test plays, with `api` attached, and the

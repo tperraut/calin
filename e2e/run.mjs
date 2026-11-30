@@ -78,6 +78,14 @@ try {
   await phone.bodyHas("Allow this?");
   check("a permission request parks the session", (await page.textContent("body")).includes("Waiting"));
   await phone.shot("permission");
+  // A process on this machine that is not the paired browser cannot answer it, nor start or steer
+  // an agent (GitHub work spec, section 7.1); the paired page below answers with no dialog.
+  const byScript = [
+    await api("POST", `/sessions/${sessionId}/permissions/any`, { decision: "allow" }, { stranger: true }),
+    await api("POST", "/sessions", { prompt: "from a script", repos: [] }, { stranger: true }),
+    await api("POST", `/sessions/${sessionId}/messages`, { text: "from a script" }, { stranger: true }),
+  ].map((reply) => reply.status);
+  check("a script that is not the paired browser makes no agent act", byScript.every((s) => s === 403), byScript.join(","));
   await allow().click();
   // The mock asks once for its command and once for its edit.
   await page.waitForTimeout(600);

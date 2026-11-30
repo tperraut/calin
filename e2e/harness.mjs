@@ -160,11 +160,20 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
       return { page, errors, shot, bodyHas };
     }
 
-    /** Calls the server's REST API directly, for setup and for verifying what the UI did. */
-    async function api(method, path, body) {
+    /**
+     * Calls the server's REST API directly, for setup and for verifying what the UI did. It sends
+     * the first browser's two halves, as the web app does: a route that makes an agent act needs a
+     * paired browser (GitHub work spec, section 7.1). `{ stranger: true }` sends neither.
+     */
+    async function api(method, path, body, { stranger = false } = {}) {
+      const headers = body === undefined ? {} : { "content-type": "application/json" };
+      if (!stranger && paired !== undefined) {
+        headers.cookie = paired.cookie;
+        headers["x-calin-browser-key"] = paired.key;
+      }
       const response = await fetch(`${base}/api/v1${path}`, {
         method,
-        headers: body === undefined ? {} : { "content-type": "application/json" },
+        headers,
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       const text = await response.text();

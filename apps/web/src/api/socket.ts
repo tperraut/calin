@@ -1,6 +1,6 @@
 import type { ClientMsg } from "../gen/ClientMsg";
 import type { ServerMsg } from "../gen/ServerMsg";
-import { parseOpFrame, socketUrl } from "./frames";
+import { parseOpFrame, socketProtocols, socketUrl } from "./frames";
 
 // Topic names mirror `TOPIC_SESSIONS` and `session_topic` in calin-proto/src/lib.rs.
 export const TOPIC_SESSIONS = "sessions";
@@ -35,7 +35,7 @@ export interface WebSocketLike {
 export interface SocketOptions {
   /** Defaults to `/api/v1/ws` on the page's origin. */
   url?: string;
-  WebSocket?: new (url: string) => WebSocketLike;
+  WebSocket?: new (url: string, protocols?: string[]) => WebSocketLike;
   pingIntervalMs?: number;
   pongTimeoutMs?: number;
   backoffBaseMs?: number;
@@ -281,7 +281,9 @@ class EventSocket implements SocketClient {
     this.reconnectTimer = undefined;
     if (this.closed) return;
     const WebSocketImpl = this.options.WebSocket ?? WebSocket;
-    const socket = new WebSocketImpl(this.options.url ?? defaultSocketUrl(location));
+    const url = this.options.url ?? defaultSocketUrl(location);
+    // Read at each attempt: the first one may come before this browser paired.
+    const socket = new WebSocketImpl(url, socketProtocols());
     this.ws = socket;
     socket.onopen = () => this.opened();
     socket.onmessage = (event) => this.received(event);

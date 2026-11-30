@@ -22,6 +22,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use super::*;
 
 mod confirm;
+use confirm::PAIRED_ROUTES;
 mod push;
 
 const START: u64 = 1_800_000_000;
@@ -580,7 +581,12 @@ fn the_route_table_is_the_contracts_table() {
     // The two exceptions to sign-in, and no third.
     let exceptions: Vec<(String, &str, Access)> = api_routes()
         .iter()
-        .filter(|route| !matches!(route.access, Access::SignedIn | Access::Confirmed))
+        .filter(|route| {
+            !matches!(
+                route.access,
+                Access::SignedIn | Access::Confirmed | Access::Paired
+            )
+        })
         .map(|route| (route.method.to_string(), route.path, route.access))
         .collect();
     assert_eq!(
@@ -616,6 +622,17 @@ fn the_route_table_is_the_contracts_table() {
     .map(|(method, path)| (method.to_owned(), path))
     .collect();
     assert_eq!(confirmed, expected);
+    // The routes that make an agent act (section 7.1), spelled out too.
+    let paired: BTreeSet<(String, &str)> = api_routes()
+        .iter()
+        .filter(|route| route.access == Access::Paired)
+        .map(|route| (route.method.to_string(), route.path))
+        .collect();
+    let expected: BTreeSet<(String, &str)> = PAIRED_ROUTES
+        .iter()
+        .map(|(method, path)| ((*method).to_owned(), *path))
+        .collect();
+    assert_eq!(paired, expected);
     // What `auth::authenticate` compares paths with.
     assert_eq!(API_HEALTH, format!("{API_ROOT}{HEALTH_ROUTE}"));
     assert_eq!(API_MCP_PREFIX, format!("{API_ROOT}{MCP_PATH}/"));

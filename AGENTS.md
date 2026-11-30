@@ -65,6 +65,11 @@ with the same `PATH` the Makefile exports.
   re-runs, deletes or commits for the user is `Access::Confirmed` in the route list: it redeems a
   single-use token bound to exactly what it does, which only a paired browser (local mode) or a
   browser session (public mode) can get (`docs/specs/2026-11-29-github-work.md`, section 7).
+- **Routes that make an agent act need a paired browser.** Starting a session, sending a message,
+  answering a permission request or a question, resuming, shipping, and starting or scheduling
+  an automation are `Access::Paired`, and so are both WebSockets: in local mode only a paired
+  browser gets through, with no token and no dialog (same spec, section 7.1). Server-side starts
+  call the manager, not HTTP.
 - **Every route is guarded.** In public mode every `/api` route and both WebSocket upgrades need
   a session or a device token. Routes are registered through the one list the guard test walks;
   never add a route beside it.

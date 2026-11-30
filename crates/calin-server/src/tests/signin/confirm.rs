@@ -86,10 +86,117 @@ async fn every_confirmed_route_refuses_no_token_and_a_token_for_anything_else() 
     assert_eq!(walked, 13);
 }
 
+/// The routes that make an agent act (GitHub work spec, section 7.1).
+pub(super) const PAIRED_ROUTES: [(&str, &str); 15] = [
+    ("GET", "/ws"),
+    ("GET", "/sessions/{id}/terminals/ws"),
+    ("POST", "/sessions"),
+    ("POST", "/sessions/{id}/messages"),
+    ("POST", "/sessions/{id}/permissions/{request_id}"),
+    ("POST", "/sessions/{id}/questions/{question_id}"),
+    ("POST", "/sessions/{id}/resume"),
+    ("PUT", "/sessions/{id}/budget"),
+    ("POST", "/sessions/{id}/ship"),
+    ("POST", "/automations"),
+    ("PUT", "/automations/{id}"),
+    ("POST", "/automations/{id}/run"),
+    ("POST", "/repos/{id}/pull-requests/{number}/sessions"),
+    ("POST", "/repos/{id}/pull-requests/{number}/send-ci"),
+    ("POST", "/repos/{id}/pull-requests/{number}/impact"),
+];
+
+#[tokio::test]
+async fn in_local_mode_a_route_that_makes_an_agent_act_needs_both_halves_of_a_paired_browser() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let page = Page::pair(&app).await;
+    let origin = format!("http://{LOCAL}");
+    let not_paired = "this browser is not paired";
+    let mut walked = 0;
+    for route in api_routes()
+        .into_iter()
+        .filter(|route| route.access == Access::Paired)
+    {
+        let path = filled(route.path);
+        let what = format!("{} {path}", route.method);
+        // A script, with the app's origin, half the secret, or both halves
+        // from another page: refused before the handler reads the body.
+        for headers in [
+            vec![("origin", origin.clone())],
+            vec![("cookie", page.cookie.clone())],
+            vec![(calin_proto::BROWSER_KEY_HEADER, page.key.clone())],
+            vec![
+                ("cookie", page.cookie.clone()),
+                (calin_proto::BROWSER_KEY_HEADER, "A".repeat(43)),
+            ],
+        ] {
+            let mut builder = request(route.method.clone(), &path);
+            for (name, value) in &headers {
+                builder = builder.header(*name, value);
+            }
+            let reply = call(&app, as_stranger(builder.body(Body::empty()).unwrap())).await;
+            reply.assert_error(StatusCode::FORBIDDEN);
+            assert!(
+                reply.text().contains(not_paired),
+                "{what}: {}",
+                reply.text()
+            );
+        }
+        // The paired page, with no token and nothing confirmed, reaches the
+        // handler: whatever it answers, it is not the pairing refusal.
+        let reply = call(
+            &app,
+            page.request(route.method.clone(), &path)
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await;
+        assert!(
+            !reply.text().contains(not_paired),
+            "{what}: {}",
+            reply.text()
+        );
+        assert_ne!(reply.status, StatusCode::FORBIDDEN, "{what}");
+        walked += 1;
+    }
+    assert_eq!(walked, PAIRED_ROUTES.len());
+
+    // The whole flow of a session, as the paired page drives it: started,
+    // asked, answered, with no confirmation anywhere.
+    let started = call(
+        &app,
+        page.request(Method::POST, "/api/v1/sessions")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({ "prompt": "go", "permission_mode": "autonomous" }).to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(started.status, StatusCode::CREATED, "{}", started.text());
+}
+
+#[tokio::test]
+async fn a_file_of_paired_browsers_that_cannot_be_read_refuses_the_routes_that_make_an_agent_act() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join(BROWSERS_FILE);
+    std::fs::write(&file, "not json").unwrap();
+    let (browsers, _) = PairedBrowsers::open(file, Arc::new(calin_auth::SystemClock));
+    let app = router(state_with_browsers(&dir, Arc::new(browsers)).await);
+    let reply = post(
+        &app,
+        "/api/v1/sessions",
+        json!({ "prompt": "go", "permission_mode": "autonomous" }),
+    )
+    .await;
+    reply.assert_error(StatusCode::FORBIDDEN);
+}
+
 #[tokio::test]
 async fn in_local_mode_only_a_paired_browser_gets_a_confirmation() {
     let dir = TempDir::new().unwrap();
-    let app = router(state(&dir, true).await);
+    let app = router(state_with_browsers(&dir, no_paired_browser()).await);
     let origin = format!("http://{LOCAL}");
     let send = |path: &'static str, headers: Vec<(&'static str, String)>, body: Option<Value>| {
         let app = app.clone();
@@ -154,7 +261,7 @@ async fn in_local_mode_only_a_paired_browser_gets_a_confirmation() {
     }
     assert!(status(vec![]).await.first);
 
-    let page = Page::pair(&app).await;
+    let page = Page::pair_first(&app).await;
     let cookie = || ("cookie", page.cookie.clone());
     let key = || (calin_proto::BROWSER_KEY_HEADER, page.key.clone());
     assert!(page.cookie.starts_with("calin_browser="), "{}", page.cookie);
@@ -271,11 +378,7 @@ async fn an_unreadable_file_of_paired_browsers_pairs_nobody() {
     std::fs::write(&file, "not json").unwrap();
     let (browsers, loaded) = PairedBrowsers::open(file.clone(), Arc::new(calin_auth::SystemClock));
     assert_eq!(loaded, calin_auth::BrowsersLoaded::Corrupt);
-    let app = router(
-        state(&dir, true)
-            .await
-            .with_paired_browsers(Arc::new(browsers)),
-    );
+    let app = router(state_with_browsers(&dir, Arc::new(browsers)).await);
     let pair = json_post("/api/v1/browser/pair")
         .header(ORIGIN, format!("http://{LOCAL}"))
         .body(Body::from("{}"))

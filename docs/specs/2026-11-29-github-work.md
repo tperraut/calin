@@ -282,8 +282,63 @@ confirmed for one head commit cannot merge another: GitHub checks it (`--match-h
 It separates the web app from everything else on the machine that only speaks HTTP to Calin. It
 does not prove a human clicked, and nothing in a browser can.
 
-**Not confirmed, on purpose for now.** Answering a permission request or a question, sending a
-message, starting a session and shipping (`POST /sessions/{id}/ship`, which pushes and opens
-pull requests) stay ordinary routes: they are the session's own flow, and a device token's
-client may need them. A local process can therefore approve another session's pending permission
-request or ship it; whether these become confirmed actions is open.
+### 7.1 Paired-browser routes
+
+A route that makes an agent act is **paired-only** (`Access::Paired` in the route list): in
+local mode it is accepted only from a paired browser, with the same two halves as above (the
+`calin_browser` cookie and the `x-calin-browser-key` header). There is **no token and no
+dialog**: the web app already sends both halves on every request, so nothing changes for the
+user once the browser is paired, and a session in Autonomous mode keeps running with no prompt.
+In public mode these routes need what every route needs, a browser session or a device token:
+a device token is a credential the user made on purpose for a client, and that client may
+answer a question or start a session.
+
+| Route | Why it is paired-only |
+| --- | --- |
+| `POST /sessions` | starts an agent |
+| `POST /sessions/{id}/messages` | gives an agent its next instruction |
+| `POST /sessions/{id}/permissions/{request_id}` | lets an agent run a tool it asked for |
+| `POST /sessions/{id}/questions/{question_id}` | answers for the user |
+| `POST /sessions/{id}/resume` | starts an ended agent again |
+| `PUT /sessions/{id}/budget` | wakes a session held at its budget |
+| `POST /sessions/{id}/ship` | pushes and opens pull requests |
+| `POST /automations`, `PUT /automations/{id}` | schedules agents to start later |
+| `POST /automations/{id}/run` | starts an automation's agent now |
+| `POST /repos/{id}/pull-requests/{number}/sessions` | starts an agent on a pull request |
+| `POST /repos/{id}/pull-requests/{number}/send-ci` | gives an agent the failing checks as an instruction |
+| `POST /repos/{id}/pull-requests/{number}/impact` | starts an impact-report agent |
+| `GET /ws` | the event socket: every session's transcript, as it happens |
+| `GET /sessions/{id}/terminals/ws` | a shell, as the user |
+
+Routes that change state without making an agent act stay `SignedIn`: stopping or interrupting
+an agent (it stops, it does not act), settings, the repo catalog, links, uploads, attaching a
+repo to a session, saving a file in a worktree and recreating a worktree (each is what a process
+of the user's can already do to the files), and deleting an automation (nothing starts).
+
+- **Refusal**: 403 "this browser is not paired with Calin: pair it in Settings, This browser",
+  the same answer a confirmed action gives. A `browsers.json` that cannot be read refuses these
+  routes too, until it is fixed.
+- **Dry run** changes nothing here, as for confirmed actions: pairing is local and needs no
+  network and no login, and the web app pairs the first browser by itself.
+- **Server-side starts** do not go through HTTP and are not affected: an automation's schedule,
+  a workflow's steps, an agent's own `dispatch` tool, the fallback to another runner and the
+  plan-limit resume call the session manager directly.
+- **Scripts**: a script that drives Calin over HTTP in local mode must pair like a browser
+  (`POST /browser/pair` with a code from Settings, then send the cookie and the key). The e2e
+  harness does this.
+- **The sockets** take the key another way: a browser cannot set a header on a WebSocket
+  handshake, so the page offers two subprotocols, `calin` and `calin-browser-key.<key>`, and the
+  server answers `calin`. A script on a page cannot set a `Sec-` header itself, so only the page
+  that holds the key sends it.
+- **Cross-site requests.** For HTTP routes they were covered already: the guard refuses an
+  `Origin` that is not loopback, `SameSite=Strict` keeps the cookie off other sites, a page on
+  another loopback port gets the cookie but can never read the key, and a request that adds the
+  key header needs a CORS preflight, which Calin never answers. The **sockets were not**: the
+  guard lets every loopback origin through (for the dev server), and a WebSocket has no CORS, so
+  before 2026-11-30 any page on a loopback port (an agent's dev server, say) could open the
+  terminal socket and get a shell, or read every transcript. Both upgrades now need the key.
+- **A browser that is not paired** gets no live updates: its event socket is refused until it
+  pairs with a code, and then reconnects at once.
+
+What this still does not protect against is the list above: a process running as the user can
+read the browser's storage or drive its profile.

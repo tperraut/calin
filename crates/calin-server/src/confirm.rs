@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{FromRequestParts, Request, State};
-use axum::http::header::{COOKIE, HOST, ORIGIN, SET_COOKIE};
+use axum::http::header::{COOKIE, HOST, ORIGIN, SEC_WEBSOCKET_PROTOCOL, SET_COOKIE};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
@@ -19,12 +19,13 @@ use calin_auth::{
 };
 use calin_proto::{
     BrowserKey, BrowserStatus, CONFIRM_HEADER, ConfirmAction, Confirmation, PairBrowserRequest,
-    PairingCode,
+    PairingCode, SOCKET_KEY_PREFIX,
 };
 
 use crate::AppState;
 use crate::api::{ApiFailure, ApiJson, ApiResult};
 use crate::auth::{Caller, header_values};
+use crate::guard::is_websocket_upgrade;
 
 /// What the server keeps for confirmed actions.
 #[derive(Clone)]
@@ -54,8 +55,22 @@ fn forbidden(message: &str) -> ApiFailure {
 fn browser_secret(headers: &HeaderMap) -> Option<BrowserSecret> {
     let key = headers
         .get(BROWSER_KEY_HEADER)
-        .and_then(|value| value.to_str().ok());
+        .and_then(|value| value.to_str().ok())
+        .or_else(|| socket_key(headers));
     BrowserSecret::from_request(header_values(headers, COOKIE), key)
+}
+
+/// A WebSocket handshake's key: one of its subprotocols, as a browser can
+/// set no header there (GitHub work spec, 7.1). A script cannot set a
+/// `Sec-` header on a page's request, so this is the page's own.
+fn socket_key(headers: &HeaderMap) -> Option<&str> {
+    if !is_websocket_upgrade(headers) {
+        return None;
+    }
+    header_values(headers, SEC_WEBSOCKET_PROTOCOL)
+        .into_iter()
+        .flat_map(|value| value.split(','))
+        .find_map(|protocol| protocol.trim().strip_prefix(SOCKET_KEY_PREFIX))
 }
 
 /// The routes that hand out a token, a code or a pairing answer only the web
@@ -87,17 +102,35 @@ fn holder(state: &AppState, caller: Option<&Caller>, headers: &HeaderMap) -> Api
                 "a device token cannot confirm this action: it is taken from the web app only",
             )),
         },
-        Some(Caller::Local) => state
-            .confirming
-            .browsers
-            .holder(browser_secret(headers).as_ref())
-            .ok_or_else(|| {
-                forbidden(
-                    "this browser is not paired with Calin: pair it in Settings, This browser",
-                )
-            }),
+        Some(Caller::Local) => paired_browser(state, headers),
         Some(Caller::Anonymous) | None => Err(forbidden("sign-in is required")),
     }
+}
+
+/// Local mode: the paired browser a request comes from, by both halves of
+/// its secret.
+fn paired_browser(state: &AppState, headers: &HeaderMap) -> ApiResult<Holder> {
+    state
+        .confirming
+        .browsers
+        .holder(browser_secret(headers).as_ref())
+        .ok_or_else(|| refused(Refusal::NotPaired))
+}
+
+/// The lock on a route that makes an agent act (GitHub work spec, section
+/// 7.1): in local mode only a paired browser gets through, with no token
+/// and nothing to click; in public mode signing in is enough.
+pub(crate) async fn require_paired_browser(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if matches!(request.extensions().get::<Caller>(), Some(Caller::Local))
+        && let Err(refusal) = paired_browser(&state, request.headers())
+    {
+        return refusal.into_response();
+    }
+    next.run(request).await
 }
 
 /// `POST /confirmations`: a single-use token for `action`, to the web app's

@@ -387,6 +387,12 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       number: `Session.linked_pull_requests` from `Store::links`; the card marks them in the Links
       panel's words and says "State not read yet" until the watcher has listed one (`make e2e`
       links #5 by hand from the Links panel, sees the count go to 2 and back on unlink)
+- [x] Paired-browser routes: the 13 routes that make an agent act (start, message, permission,
+      question, resume, budget, ship, automations, send CI, pull request and impact sessions)
+      and both WebSockets are `Access::Paired`: in local mode only a paired browser, with no
+      token and no dialog (the sockets take the key as a subprotocol); public mode unchanged.
+      Closes a hole: any page on a loopback port could open the terminal socket. `make e2e`
+      covers a script refused on three routes.
 
 ## Where the design spec and the code differ
 
