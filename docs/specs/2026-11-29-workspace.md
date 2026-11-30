@@ -80,9 +80,45 @@ every API route it needs a signed-in caller in public mode.
 
 ## 2. Worktree clean-up
 
-Every `write` repo of a session has a worktree under `sessions/<id>/work/`. Nothing reclaims them
-on its own (design spec, section 3, still lists that as future work); this page lets the user do
-it by hand, knowing what each one holds.
+Every `write` repo of a session has a worktree. Nothing reclaims them on its own (design spec,
+section 3, still lists that as future work); this page lets the user do it by hand, knowing what
+each one holds.
+
+### Where a worktree lives (2026-11-30)
+
+The worktree of repo R for a session is created **inside R's main checkout**, at
+`<R>/.worktrees/<folder>`, where `<folder>` is the title's slug (as in the branch name) and the
+whole session id, lowercased (`add-a-health-check-01kb2m5s7q9zc4x8hvtpa3dwen`). One folder per
+session and repo: two sessions never share one, even when their branch names collide (then the
+second is refused because the branch is checked out elsewhere, as before).
+
+- **Never committed.** When Calin first creates a worktree in a checkout, it adds `/.worktrees/`
+  to that checkout's `info/exclude` (local to the clone, never the tracked `.gitignore`), once:
+  the folder is never untracked, never listed as a change, and shows as ignored in the Files
+  panel of a session that attaches the main checkout itself.
+- **Never a repo of its own.** Repo discovery (`scan_roots`) and `calin home init --scan` stop at
+  a folder that holds `.git`, so they never reach `.worktrees/` inside a checkout.
+- **Safe names.** `<folder>` is made only of `a-z`, `0-9` and `-` (the branch slug), and the path
+  is built by one function (`calin_git::session_worktree_path`) that refuses anything else: a
+  title or a branch cannot reach outside `.worktrees/`.
+- **A checkout that cannot hold it** (read-only, or `.worktrees` cannot be created): the attach
+  fails with a message that names the folder; Calin never falls back to another place.
+- **A `.worktrees` the repo holds itself** (a committed link or a file) is refused the same way:
+  worktrees are only made in a real folder, so a link cannot send them outside the repo.
+- **Deleting** checks that the folder is this session's: in the repo's `.worktrees/`, only a
+  folder whose name ends with this session's id; in the data directory, only under the session's
+  own `work/` folder. Never a link.
+- **A session that attaches a repo `live`** (its main checkout, edited in place) can write in that
+  checkout, `.worktrees/` included: the other sessions' worktrees of that repo are within its
+  reach, which they were not in the data directory. Codex's writable roots cannot leave out a
+  folder, so this is a known limit of `live` (decided 2026-11-30, open for the user).
+- **Worktrees made before this change** stay where they are, under `sessions/<id>/work/<repo>` of
+  the data directory: the stored path is the truth, nothing is moved. The Worktrees page lists
+  both, deleting accepts both, and recreating puts a worktree back at its stored path.
+- Everything that uses a worktree reads its stored path: the agent's working directory and
+  additional directories (Claude and Codex), the setup command, the checks, the terminal and
+  "safe to delete". Attachments stay in the data directory (`sessions/<id>/attachments/`), and
+  `sessions/<id>/work/` remains the working directory of a session with no repo.
 
 ### The list
 

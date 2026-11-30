@@ -111,7 +111,11 @@ One Rust process contains everything. It runs on the VPS, or inside the desktop 
   sessions/<id>/
     events.ndjson              the session's event log
     session.json               what the session was created with
-    work/api/  work/web/  ...  one worktree per attached repo
+    work/                      the working directory of a session with no repo; before
+                               2026-11-30, its worktrees (work/api/, work/web/)
+
+<repo>/.worktrees/<slug>-<session id>/ a session's worktree of that repo, kept out of git by the
+                               repo's info/exclude (2026-11-29-workspace.md, section 2)
     attachments/<id>/<name>    files sent with messages (2026-11-29-workspace.md, section 1)
 
 <home repo>/.calin/            versioned with your other configuration
@@ -153,7 +157,8 @@ clone it finds under the scan roots.
 ### Repo set
 
 - A session has a repo set: one `session_repo` row per attached repo. The home repo is one of them.
-- Each attached repo gets a worktree inside the session folder. The home repo is the exception:
+- Each attached repo gets a worktree inside the repo itself, at `<repo>/.worktrees/<slug>-<session id>`
+  (workspace spec, section 2; before 2026-11-30, inside the session folder). The home repo is the exception:
   it is attached as the live checkout unless the session asks for a worktree of it. The branch name is stored once on
   the session and used in every repo, so related branches are easy to find.
 - The agent's working directory is the home repo, so a session starts where you would start

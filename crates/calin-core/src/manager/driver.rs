@@ -105,8 +105,9 @@ struct AttachPlan {
     session_id: String,
     repo: Repo,
     mode: RepoMode,
-    /// Where the worktree of a `write` repo goes.
-    worktree: PathBuf,
+    /// The folder of the worktree of a `write` repo, in the repo's own
+    /// `.worktrees/` (workspace spec, section 2).
+    folder: String,
     branch: String,
     primary: bool,
     /// The commit a new branch starts at; the clone's `HEAD` when `None`.
@@ -1155,7 +1156,6 @@ impl Driver {
 
     /// How to make `repo` ready for this session.
     fn plan(&self, repo: Repo, mode: RepoMode, primary: bool) -> AttachPlan {
-        let work_dir = self.inner.store.home().work_dir(&self.session_id);
         let repo_id = repo.id.clone();
         // A session started from a pull request works on its head branch.
         let given = self.setup.branches.get(&repo_id).cloned();
@@ -1165,7 +1165,7 @@ impl Driver {
             .map(|_| self.inner.config.push_timeout);
         AttachPlan {
             session_id: self.session_id.clone(),
-            worktree: work_dir.join(&repo.name),
+            folder: calin_git::session_folder_name(&self.title, &self.session_id),
             repo,
             mode,
             branch: given
@@ -3596,7 +3596,10 @@ fn attach(plan: AttachPlan) -> Result<(SessionRepo, bool)> {
                 calin_git::fetch_branch(&clone, "origin", &plan.branch, limit)?;
             }
             let start = plan.start_point.as_deref();
-            let worktree = calin_git::create_worktree(&clone, &plan.worktree, &plan.branch, start)?;
+            // Inside the repo, kept out of git (workspace spec, section 2).
+            let target = calin_git::session_worktree_path(&clone, &plan.folder)?;
+            calin_git::prepare_worktrees_dir(&clone)?;
+            let worktree = calin_git::create_worktree(&clone, &target, &plan.branch, start)?;
             let path = utf8(&worktree.path)?;
             let fresh = worktree.outcome != calin_git::WorktreeOutcome::AlreadyPresent;
             (path, Some(worktree.branch), Some(worktree.base_ref), fresh)

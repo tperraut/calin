@@ -170,7 +170,7 @@ try {
     .waitForFunction(() => document.querySelector(".xterm")?.textContent.includes("calin-42"), null, { timeout: 15000 })
     .then(() => true, () => false);
   check("the terminal runs a command", printed);
-  const inWorktree = await page.evaluate(() => document.querySelector(".xterm")?.textContent.includes("work/alpha-svc"));
+  const inWorktree = await page.evaluate(() => document.querySelector(".xterm")?.textContent.includes("alpha-svc/.worktrees/"));
   check("the shell starts in the repo's worktree", inWorktree);
   await phone.shot("terminal");
 
@@ -1073,6 +1073,16 @@ try {
   page = wt.page;
   let listedTrees = (await api("GET", "/worktrees")).body;
   check("the worktrees of every session are listed", listedTrees.length >= 2, JSON.stringify(listedTrees.map((w) => w.repo_name)));
+  // Each lives in its repo's own `.worktrees/`, which the repo's git never sees (workspace spec, section 2).
+  const catalogNow = (await api("GET", "/repos")).body;
+  const inRepo = listedTrees.every((w) => {
+    const clone = catalogNow.find((r) => r.id === w.repo_id)?.path;
+    const prefix = `${clone}/.worktrees/`;
+    return clone !== undefined && w.path.startsWith(prefix) && !w.path.slice(prefix.length).includes("/");
+  });
+  check("a session's worktree lives in its repo's .worktrees folder", inRepo, JSON.stringify(listedTrees.map((w) => w.path)));
+  const someClone = catalogNow.find((r) => r.id === listedTrees[0].repo_id).path;
+  check("the repo's own git never lists .worktrees", !runGit(someClone, "status", "--porcelain", "--untracked-files=all").includes(".worktrees"));
   // Sizes are measured in the background: the list never waits, and they come in.
   for (let n = 0; n < 50 && listedTrees.some((w) => w.size_bytes === null); n += 1) {
     await new Promise((resolve) => setTimeout(resolve, 100));

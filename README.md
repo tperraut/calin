@@ -54,7 +54,7 @@ devices, run it behind a reverse proxy with sign-in: see [Running on a server](#
 
 | Variable | Effect |
 | --- | --- |
-| `CALIN_HOME` | Data directory. Default `~/.calin`. `calin serve --home <dir>` overrides it. |
+| `CALIN_HOME` | Data directory. Default `~/.calin`. `calin serve --home <dir>` overrides it. A session's worktrees are not in it: each lives in its repo, at `<repo>/.worktrees/`, which Calin adds to that repo's `.git/info/exclude`. |
 | `CALIN_DRY_RUN=1` | Run every agent on the built-in mock runner. |
 | `CALIN_MOCK_DELAY_MS` | Delay between the mock runner's chunks. Default 40. |
 | `CALIN_CLAUDE_BIN` | Path of the Claude Code CLI. Default `claude` on `PATH`. When it runs, `claude` is the default runner; without it sessions run on the mock runner. |

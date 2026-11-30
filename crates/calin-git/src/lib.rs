@@ -96,7 +96,7 @@ mod state;
 mod testing;
 mod worktree;
 
-pub use branch::session_branch_name;
+pub use branch::{session_branch_name, session_folder_name, session_folder_suffix};
 pub use changes::{changes, committed_changes, committed_file_diff, file_diff};
 pub use clone::clone_repo;
 pub use delivery::{
@@ -117,4 +117,7 @@ pub use setup::{
     run_setup_live,
 };
 pub use state::{FileState, file_states};
-pub use worktree::{Worktree, WorktreeOutcome, create_worktree, remove_worktree};
+pub use worktree::{
+    WORKTREES_DIR, Worktree, WorktreeOutcome, create_worktree, in_worktrees_dir,
+    prepare_worktrees_dir, remove_worktree, session_worktree_path,
+};

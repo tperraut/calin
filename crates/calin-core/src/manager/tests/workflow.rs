@@ -2113,7 +2113,7 @@ nodes:
   - { id: start, type: start }
   - { id: slow, type: check, command: "echo begun; sleep 30; echo never", timeout_seconds: 1 }
   - { id: loud, type: check, command: "i=0; while [ $i -lt 9000 ]; do echo line-$i; i=$((i+1)); done; exit 4" }
-  - { id: where, type: check, command: "basename $(pwd); cat marker.txt", repo: web }
+  - { id: where, type: check, command: "basename $(dirname $(dirname $(pwd))); cat marker.txt", repo: web }
   - { id: nowhere, type: check, command: "true", repo: gone }
   - id: tell
     type: agent
@@ -2161,7 +2161,7 @@ async fn a_check_has_a_time_limit_a_capped_output_and_a_repo_to_run_in() {
     assert_eq!(
         ran[2],
         (
-            "basename $(pwd); cat marker.txt".to_owned(),
+            "basename $(dirname $(dirname $(pwd))); cat marker.txt".to_owned(),
             ItemStatus::Completed,
             "web\nin web\n".to_owned()
         )

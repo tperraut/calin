@@ -279,8 +279,7 @@ unsent for a day are removed). What a file is comes from its content, not its na
 
 The agent gets the files' paths with your message and opens them with its file-reading tool
 (Claude Code sees images and PDFs that way). It may read them in every permission mode and never
-change them. The files live in Calin's data directory, beside the session's worktrees and never
-inside one, so a commit cannot pick them up by accident. In the transcript an image shows as a
+change them. The files live in Calin's data directory, never inside a worktree, so a commit cannot pick them up by accident. In the transcript an image shows as a
 thumbnail and anything else as a chip you can download; the trash button, pressed twice, deletes a file from the
 server (the message stays and says the file was deleted).
 
@@ -832,10 +831,16 @@ you registered by hand, automations and sign-in state:
   sessions/<id>/
     events.ndjson            the session's event log, append-only
     session.json             what the session was created with
-    work/                    the session's worktrees, one folder per repo name
+    work/                    working directory of a session with no repo; worktrees made
+                             before 2026-11-30 (one folder per repo name)
     attachments/<id>/<name>  files sent with the session's messages
   uploads/                   files picked but not sent yet; removed after a day
 ```
+
+A session's worktree of a repo lives in that repo, at `<repo>/.worktrees/<title slug>-<session
+id>`, so it sits beside the code it changes. Calin adds `/.worktrees/` to the repo's own
+`.git/info/exclude` the first time (never to the tracked `.gitignore`), so git never lists it.
+If the repo's checkout is read-only, attaching it fails and says so.
 
 ### The API
 

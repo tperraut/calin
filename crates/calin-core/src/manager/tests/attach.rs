@@ -174,7 +174,7 @@ async fn a_repo_attached_by_the_user_is_ready_at_once_and_the_agent_is_told_with
     let attached = session.attach(&web, None).await.unwrap();
     let detail = session.manager.get(&session.id).await.unwrap();
     let branch = detail.session.branch.clone().unwrap();
-    let worktree = session.params.cwd.parent().unwrap().join("web");
+    let worktree = worktree_in(&web, &detail.session.title, &session.id);
     assert_eq!(
         attached,
         SessionRepo {
@@ -389,8 +389,16 @@ async fn an_attach_whose_worktree_cannot_be_made_fails_alone_and_the_next_goes_o
     let docs = session.repo("docs").await;
     let before = session.head_seq().await;
     // Something that is not a worktree is where web's would go.
-    let work_dir = Home::new(session._dir.path()).work_dir(&session.id);
-    std::fs::write(work_dir.join("web"), "in the way").unwrap();
+    let title = session
+        .manager
+        .get(&session.id)
+        .await
+        .unwrap()
+        .session
+        .title;
+    let target = worktree_in(&web, &title, &session.id);
+    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+    std::fs::write(&target, "in the way").unwrap();
 
     let failed = session.attach(&web, None).await;
     assert!(failed.is_err(), "{failed:?}");
@@ -935,10 +943,8 @@ async fn a_session_started_without_repos_keeps_its_working_directory_when_one_is
         .await
         .unwrap();
     assert!(!attached.primary);
-    assert_eq!(
-        Path::new(&attached.path),
-        work_dir.join("web").canonicalize().unwrap()
-    );
+    let title = manager.get(&id).await.unwrap().session.title;
+    assert_eq!(Path::new(&attached.path), worktree_in(&web, &title, &id));
 
     // A restart must find the conversation where it was left.
     emit(&io, RunnerOutput::TurnEnded).await;

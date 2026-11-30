@@ -155,6 +155,14 @@ fn attach(repo: &Repo, mode: Option<RepoMode>) -> AttachRepoRequest {
 }
 
 /// A clone `parent/name` with one commit, registered under its folder name.
+/// Where a session's worktree of `repo` is made: in the repo's own
+/// `.worktrees/` (workspace spec, section 2), canonical as stored.
+fn worktree_in(repo: &Repo, manager_title: &str, session_id: &str) -> PathBuf {
+    let folder = calin_git::session_folder_name(manager_title, session_id);
+    let path = calin_git::session_worktree_path(Path::new(&repo.path), &folder).unwrap();
+    std::fs::canonicalize(&path).unwrap_or(path)
+}
+
 async fn registered(manager: &SessionManager, parent: &Path, name: &str) -> Repo {
     let path = git_repo(parent, name);
     manager
@@ -1431,7 +1439,7 @@ async fn a_session_with_two_repos_gets_a_worktree_a_branch_and_its_directories()
     let Fixture {
         manager,
         mut starts,
-        dir,
+        dir: _dir,
     } = fixture().await;
     let clones = TempDir::new().unwrap();
     let api = registered(&manager, clones.path(), "api").await;
@@ -1476,7 +1484,7 @@ async fn a_session_with_two_repos_gets_a_worktree_a_branch_and_its_directories()
     }
 
     let branch = calin_git::session_branch_name("Fix the login bug", &id);
-    let worktree = std::fs::canonicalize(Home::new(dir.path()).work_dir(&id).join("api")).unwrap();
+    let worktree = worktree_in(&api, "Fix the login bug", &id);
     let detail = manager.get(&id).await.unwrap();
     assert_eq!(detail.session.branch.as_deref(), Some(branch.as_str()));
     let [first, second] = detail.repos.as_slice() else {
@@ -1561,7 +1569,7 @@ async fn a_repo_that_cannot_be_prepared_fails_the_session_and_a_message_tries_ag
     let Fixture {
         manager,
         mut starts,
-        dir,
+        dir: _dir,
     } = fixture().await;
     let clones = TempDir::new().unwrap();
     let api = registered(&manager, clones.path(), "api").await;
@@ -1626,9 +1634,9 @@ async fn a_repo_that_cannot_be_prepared_fails_the_session_and_a_message_tries_ag
             "agent_spawned",
         ]
     );
-    let work = std::fs::canonicalize(Home::new(dir.path()).work_dir(&id)).unwrap();
-    assert_eq!(params.cwd, work.join("api"));
-    assert_eq!(params.add_dirs, [work.join("web")]);
+    let title = manager.get(&id).await.unwrap().session.title;
+    assert_eq!(params.cwd, worktree_in(&api, &title, &id));
+    assert_eq!(params.add_dirs, [worktree_in(&web, &title, &id)]);
     // No agent had seen the prompt, so this one gets it with the message.
     assert_eq!(params.prompt, "the prompt\n\ntry again");
     assert_eq!(params.resume, None);

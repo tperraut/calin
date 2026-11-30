@@ -349,6 +349,12 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       the branch on `origin` as its own branch (`WorktreeInfo.upstream`); one `isSafe` for both
       kinds, which now also refuses a worktree whose session may still write (`make e2e` pushes
       a branch and sees its row turn safe)
+- [x] Worktrees inside their repo (2026-11-30): `<repo>/.worktrees/<title slug>-<session id>`,
+      `/.worktrees/` added once to the repo's `info/exclude`; one path builder refuses anything
+      but a plain name; a read-only checkout fails the attach with a message naming the folder.
+      Worktrees made before stay in `sessions/<id>/work/` and keep working (listed, deleted,
+      recreated where they were). `make e2e` checks every worktree's place and a clean
+      `git status` in the repo.
 - [x] Setup progress when a worktree is recreated (2026-11-30): still blocking, but the setup's
       output reaches its item live (`output` deltas, at most two a second), and a notice above
       the transcript names the repo, counts the time and shows the last lines; a failed setup

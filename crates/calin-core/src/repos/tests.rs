@@ -750,3 +750,16 @@ async fn a_repo_reports_cloning_while_its_clone_runs_and_takes_no_second_one() {
     // A rescan in the meantime changes nothing about it.
     assert!(named(&machine.rescan().await, "api").cloning);
 }
+
+#[test]
+fn a_scan_never_finds_the_session_worktrees_inside_a_checkout() {
+    let repos = TempDir::new().unwrap();
+    let cocon = git_repo(repos.path(), "cocon");
+    // A session's worktree where Calin makes it (workspace spec, section 2).
+    let path = calin_git::session_worktree_path(&cocon, "fix-a3dwen").unwrap();
+    calin_git::prepare_worktrees_dir(&cocon).unwrap();
+    calin_git::create_worktree(&cocon, &path, "calin/fix-a3dwen", None).unwrap();
+    let found = super::scan::scan(&[repos.path().to_path_buf()]);
+    let names: Vec<&str> = found.iter().map(|one| one.name.as_str()).collect();
+    assert_eq!(names, ["cocon"]);
+}

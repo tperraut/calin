@@ -1,4 +1,4 @@
-//! The name of a session's branch.
+//! The name of a session's branch, and of its worktree folders.
 
 const PREFIX: &str = "calin/";
 const MAX_SLUG: usize = 40;
@@ -12,6 +12,27 @@ const ID_CHARS: usize = 6;
 /// A title with nothing usable gives `session`. Only letters and digits of the
 /// id are used, so the result is a valid ref name whatever the input.
 pub fn session_branch_name(title: &str, session_id: &str) -> String {
+    let id = id_chars(session_id);
+    with_suffix(
+        &format!("{PREFIX}{}", slug(title)),
+        &id[id.len().saturating_sub(ID_CHARS)..],
+    )
+}
+
+/// The folder of the session's worktree inside a repo's `.worktrees/`
+/// (workspace spec, section 2): `<slug>-<the whole id, lowercased>`, only
+/// `a-z`, `0-9` and `-`. The whole id, not six characters of it: two
+/// sessions never share a folder, even when their branch names collide.
+pub fn session_folder_name(title: &str, session_id: &str) -> String {
+    with_suffix(&slug(title), &id_chars(session_id))
+}
+
+/// The end of the session's folder names: `-<the whole id, lowercased>`.
+pub fn session_folder_suffix(session_id: &str) -> String {
+    with_suffix("", &id_chars(session_id))
+}
+
+fn slug(title: &str) -> String {
     let mut slug = String::with_capacity(MAX_SLUG);
     for c in title.chars() {
         if slug.len() == MAX_SLUG {
@@ -23,22 +44,26 @@ pub fn session_branch_name(title: &str, session_id: &str) -> String {
             slug.push('-');
         }
     }
-    let slug = match slug.trim_end_matches('-') {
-        "" => "session",
-        slug => slug,
-    };
+    match slug.trim_end_matches('-') {
+        "" => "session".to_owned(),
+        slug => slug.to_owned(),
+    }
+}
 
-    let id: Vec<char> = session_id
+/// The id's letters and digits, lowercased.
+fn id_chars(session_id: &str) -> String {
+    session_id
         .chars()
         .filter(char::is_ascii_alphanumeric)
         .map(|c| c.to_ascii_lowercase())
-        .collect();
-    let suffix: String = id[id.len().saturating_sub(ID_CHARS)..].iter().collect();
+        .collect()
+}
 
+fn with_suffix(base: &str, suffix: &str) -> String {
     if suffix.is_empty() {
-        format!("{PREFIX}{slug}")
+        base.to_owned()
     } else {
-        format!("{PREFIX}{slug}-{suffix}")
+        format!("{base}-{suffix}")
     }
 }
 
@@ -48,6 +73,25 @@ mod tests {
     use crate::testing::{Sandbox, git_ok};
 
     const ID: &str = "01KB2M5S7Q9ZC4X8HVTPA3DWEN";
+
+    #[test]
+    fn a_folder_name_holds_the_whole_id_so_two_sessions_never_share_one() {
+        assert_eq!(
+            session_folder_name("Fix the login bug", ID),
+            "fix-the-login-bug-01kb2m5s7q9zc4x8hvtpa3dwen"
+        );
+        // Same title, same last six characters: same branch name, two folders.
+        let other = "01KB2M5S7Q9ZC4X8HVTPA3DWEN".replace("01KB", "01KC");
+        assert_eq!(
+            session_branch_name("x", ID),
+            session_branch_name("x", &other)
+        );
+        assert_ne!(
+            session_folder_name("x", ID),
+            session_folder_name("x", &other)
+        );
+        assert!(session_folder_name("x", ID).ends_with(&session_folder_suffix(ID)));
+    }
 
     #[test]
     fn slugs() {

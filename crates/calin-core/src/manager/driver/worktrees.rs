@@ -31,14 +31,25 @@ fn unsaved_words(status: &calin_git::WorktreeStatus) -> Option<String> {
     (!lost.is_empty()).then(|| lost.join(" and "))
 }
 
-/// True for a folder Calin made in the session's `work` folder: never a
+/// True for a folder Calin made for the session: in the repo's own
+/// `.worktrees/`, or, for one made before 2026-11-30, in the session's
+/// `work` folder of the data directory (workspace spec, section 2). Never a
 /// link, nor what a link there points to.
-fn own_folder(path: &Path, work: &Path) -> bool {
+fn own_folder(path: &Path, work: &Path, clone: &Path, session_id: &str) -> bool {
     let linked = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink());
-    // The stored path is canonical; the data directory may not be.
-    let inside = path.starts_with(work)
-        || std::fs::canonicalize(work).is_ok_and(|real| path.starts_with(real));
-    !linked && inside
+    // The stored path is canonical; the data directory and the clone may not be.
+    let real = |dir: &Path| std::fs::canonicalize(dir).ok();
+    let in_work = path.starts_with(work) || real(work).is_some_and(|real| path.starts_with(real));
+    // In the repo's `.worktrees/`, only a folder named for this session.
+    let suffix = calin_git::session_folder_suffix(session_id);
+    let named = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| !suffix.is_empty() && name.ends_with(&suffix));
+    let in_repo = named
+        && (calin_git::in_worktrees_dir(clone, path)
+            || real(clone).is_some_and(|real| calin_git::in_worktrees_dir(&real, path)));
+    !linked && (in_work || in_repo)
 }
 
 /// Puts the worktree back at `path` on `branch`, which must still exist.
@@ -48,6 +59,13 @@ fn recreate(clone: &Path, path: &Path, branch: &str) -> Result<()> {
         return Err(Error::Conflict(format!(
             "the branch {branch} is gone: the worktree cannot come back"
         )));
+    }
+    // Its `.worktrees/` may have gone with it; one made before 2026-11-30
+    // comes back in the data directory, where it was.
+    if calin_git::in_worktrees_dir(clone, path)
+        || std::fs::canonicalize(clone).is_ok_and(|real| calin_git::in_worktrees_dir(&real, path))
+    {
+        calin_git::prepare_worktrees_dir(clone)?;
     }
     calin_git::create_worktree(clone, path, branch, None)?;
     Ok(())
@@ -100,13 +118,13 @@ impl Driver {
         let (repo, branch) = worktree_repo(&self.repos, session_repo_id)?;
         let (path, name) = (PathBuf::from(&repo.path), repo.name.clone());
         let work = self.inner.store.home().work_dir(&self.session_id);
-        if !own_folder(&path, &work) {
+        let base = repo.base_ref.clone();
+        let clone = self.clone_of(repo).await?;
+        if !own_folder(&path, &work, &clone, &self.session_id) {
             return Err(Error::Conflict(format!(
                 "the worktree of {name} is not a folder of this session"
             )));
         }
-        let base = repo.base_ref.clone();
-        let clone = self.clone_of(repo).await?;
         let (inspect_clone, inspect_path) = (clone.clone(), path.clone());
         let status = blocking(move || {
             Ok(calin_git::worktree_status(
@@ -264,6 +282,44 @@ impl LiveTail {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_owns_its_folder_in_the_repo_and_one_made_before_in_the_data_directory() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (work, clone) = (
+            dir.path().join("sessions/s1/work"),
+            dir.path().join("cocon"),
+        );
+        let new = clone.join(".worktrees/fix-s1");
+        let old = work.join("cocon");
+        for path in [&new, &old] {
+            std::fs::create_dir_all(path).unwrap();
+            assert!(own_folder(path, &work, &clone, "s1"), "{}", path.display());
+        }
+        // Not Calin's: the checkout itself, a folder nested deeper, elsewhere.
+        // Another session's folder in the same repo is not this one's.
+        let theirs = clone.join(".worktrees/fix-s2");
+        std::fs::create_dir_all(&theirs).unwrap();
+        for path in [
+            clone.clone(),
+            new.join("src"),
+            theirs,
+            dir.path().join("elsewhere"),
+        ] {
+            assert!(
+                !own_folder(&path, &work, &clone, "s1"),
+                "{}",
+                path.display()
+            );
+        }
+        // A link there is never followed to what it points to.
+        #[cfg(unix)]
+        {
+            let link = clone.join(".worktrees/linked");
+            std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+            assert!(!own_folder(&link, &work, &clone, "s1"));
+        }
+    }
 
     #[test]
     fn a_live_tail_keeps_the_end_of_what_came_and_empties_when_taken() {

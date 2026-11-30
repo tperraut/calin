@@ -33,6 +33,97 @@ pub struct Worktree {
     pub outcome: WorktreeOutcome,
 }
 
+/// The folder of a repo's main checkout that holds the worktrees of Calin's
+/// sessions (workspace spec, section 2, "Where a worktree lives").
+pub const WORKTREES_DIR: &str = ".worktrees";
+
+/// The line of `info/exclude` that keeps [`WORKTREES_DIR`] out of git.
+const EXCLUDED: &str = "/.worktrees/";
+
+/// Where a session's worktree of `clone` lives: `<clone>/.worktrees/<folder>`.
+/// `folder` is one plain name ([`crate::session_folder_name`] makes one):
+/// anything that could leave `.worktrees/` (a separator, `..`, a leading
+/// dot, an empty name) is refused.
+pub fn session_worktree_path(clone: &Path, folder: &str) -> Result<PathBuf> {
+    let plain = !folder.is_empty()
+        && folder
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && !folder.starts_with('-');
+    if !plain {
+        return Err(Error::InvalidPath {
+            path: folder.to_owned(),
+            reason: "not a plain folder name for a worktree".to_owned(),
+        });
+    }
+    Ok(clone.join(WORKTREES_DIR).join(folder))
+}
+
+/// True when `path` is a session's folder in `clone`'s `.worktrees/`.
+pub fn in_worktrees_dir(clone: &Path, path: &Path) -> bool {
+    path.parent() == Some(clone.join(WORKTREES_DIR).as_path())
+        && path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| session_worktree_path(clone, name).is_ok())
+}
+
+/// Makes `<clone>/.worktrees` and keeps it out of git: `/.worktrees/` is
+/// added to the clone's `info/exclude` (never the tracked `.gitignore`) when
+/// it is not there yet. A checkout that cannot hold the folder is an error
+/// that names it: nothing falls back to another place.
+pub fn prepare_worktrees_dir(clone: &Path) -> Result<()> {
+    let clone = work_dir(clone)?;
+    let dir = clone.join(WORKTREES_DIR);
+    // A `.worktrees` the repo itself holds (a committed link, a file) would
+    // put worktrees wherever it points: only a real folder, or none yet.
+    match fs::symlink_metadata(&dir) {
+        Ok(meta) if !meta.file_type().is_dir() => {
+            return Err(Error::Conflict(format!(
+                "{} is not a folder (a link or a file): Calin keeps worktrees only in a real \
+                 folder there; remove it to go on",
+                dir.display()
+            )));
+        }
+        _ => {}
+    }
+    fs::create_dir_all(&dir).map_err(|source| Error::Io {
+        context: format!(
+            "creating {} for the session's worktrees (is the checkout read-only?)",
+            dir.display()
+        ),
+        source,
+    })?;
+    let exclude = Git::read(&clone)
+        .args(["rev-parse", "--git-path", "info/exclude"])
+        .text()?;
+    let exclude = clone.join(exclude.trim());
+    let current = match fs::read_to_string(&exclude) {
+        Ok(text) => text,
+        Err(err) if err.kind() == ErrorKind::NotFound => String::new(),
+        Err(err) => return Err(Error::io(&exclude, err)),
+    };
+    let listed = current.lines().any(|line| {
+        matches!(
+            line.trim(),
+            EXCLUDED | ".worktrees/" | ".worktrees" | "/.worktrees"
+        )
+    });
+    if listed {
+        return Ok(());
+    }
+    if let Some(info) = exclude.parent() {
+        fs::create_dir_all(info).map_err(|err| Error::io(info, err))?;
+    }
+    let separator = if current.is_empty() || current.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    let text = format!("{current}{separator}# Calin's session worktrees\n{EXCLUDED}\n");
+    fs::write(&exclude, text).map_err(|err| Error::io(&exclude, err))
+}
+
 /// Makes `path` a worktree of `clone` on `branch`.
 ///
 /// - A new branch is created at `start_point` (any revision; the clone's
@@ -337,6 +428,97 @@ mod tests {
                 &format!("refs/heads/{branch}"),
             ],
         )
+    }
+
+    #[test]
+    fn a_session_worktree_path_never_leaves_the_worktrees_folder() {
+        let clone = Path::new("/code/cocon");
+        let made = session_worktree_path(clone, "fix-the-bug-a3dwen").unwrap();
+        assert_eq!(
+            made,
+            PathBuf::from("/code/cocon/.worktrees/fix-the-bug-a3dwen")
+        );
+        assert!(in_worktrees_dir(clone, &made));
+        for bad in [
+            "", "..", ".", "../x", "a/b", "a\\b", ".hidden", "-x", "x y", "é",
+        ] {
+            assert!(session_worktree_path(clone, bad).is_err(), "{bad:?}");
+        }
+        // Every name a session title can give is a plain one.
+        for title in ["../../etc", "a/b\\c", ".x", "", "  -- "] {
+            let folder = crate::session_folder_name(title, "01KB2M5S7Q9ZC4X8HVTPA3DWEN");
+            assert!(
+                session_worktree_path(clone, &folder).is_ok(),
+                "{title:?} gave {folder:?}"
+            );
+        }
+        assert!(!in_worktrees_dir(
+            clone,
+            Path::new("/code/cocon/.worktrees/a/b")
+        ));
+        assert!(!in_worktrees_dir(
+            clone,
+            Path::new("/code/cocon/.worktrees/..")
+        ));
+        assert!(!in_worktrees_dir(
+            clone,
+            Path::new("/data/sessions/s1/work/cocon")
+        ));
+    }
+
+    #[test]
+    fn the_worktrees_folder_is_made_once_kept_out_of_git_and_never_tracked() {
+        let sandbox = Sandbox::new();
+        let repo = sandbox.repo("repo");
+        let path = session_worktree_path(&repo, "fix-a3dwen").unwrap();
+        prepare_worktrees_dir(&repo).unwrap();
+        // Idempotent: the line is written once.
+        prepare_worktrees_dir(&repo).unwrap();
+        let exclude = fs::read_to_string(repo.join(".git/info/exclude")).unwrap();
+        assert_eq!(exclude.matches("/.worktrees/").count(), 1, "{exclude}");
+        create_worktree(&repo, &path, "calin/fix-a3dwen", None).unwrap();
+        // The main checkout does not see it, and the tracked .gitignore is untouched.
+        assert_eq!(
+            git(&repo, &["status", "--porcelain", "--untracked-files=all"]),
+            ""
+        );
+        assert!(!repo.join(".gitignore").exists());
+        assert!(path.join(".git").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_worktrees_link_committed_in_the_repo_is_refused() {
+        let sandbox = Sandbox::new();
+        let repo = sandbox.repo("repo");
+        let outside = sandbox.dir("outside");
+        std::os::unix::fs::symlink(&outside, repo.join(WORKTREES_DIR)).unwrap();
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-q", "-m", "a link"]);
+        let refused = prepare_worktrees_dir(&repo).unwrap_err();
+        assert!(refused.to_string().contains("not a folder"), "{refused}");
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+        // A file there is refused the same way.
+        fs::remove_file(repo.join(WORKTREES_DIR)).unwrap();
+        fs::write(repo.join(WORKTREES_DIR), "x").unwrap();
+        assert!(prepare_worktrees_dir(&repo).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_checkout_that_cannot_hold_the_folder_says_so() {
+        use std::os::unix::fs::PermissionsExt;
+        let sandbox = Sandbox::new();
+        let repo = sandbox.repo("repo");
+        let mode = fs::metadata(&repo).unwrap().permissions().mode();
+        fs::set_permissions(&repo, fs::Permissions::from_mode(0o555)).unwrap();
+        let refused = prepare_worktrees_dir(&repo);
+        fs::set_permissions(&repo, fs::Permissions::from_mode(mode)).unwrap();
+        // Root may write anywhere; the refusal is only checked when it happened.
+        if let Err(err) = refused {
+            assert!(err.to_string().contains(".worktrees"), "{err}");
+            assert!(err.to_string().contains("read-only"), "{err}");
+        }
     }
 
     #[test]
