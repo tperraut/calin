@@ -1,5 +1,7 @@
 import { lazy, type Accessor, type Component } from "solid-js";
 import type { SessionStore } from "../state/sessionStore";
+import { loadTerminalModule } from "./terminal/load";
+import { TerminalLoading } from "./terminal/Starting";
 
 /** A file of one of the session's repos; `path` is relative to the repo root. */
 export type FileTarget = { sessionRepoId: string; path: string };
@@ -58,19 +60,32 @@ export type SidePanel = {
   id: SidePanelId;
   label: string;
   component: Component<PanelProps>;
+  /** Shown while the panel's code loads; a plain "Loading…" when absent. */
+  fallback?: Component<PanelProps>;
+  /** Fetches what the panel needs ahead of its first showing, when the page is idle. */
+  warm?: () => void;
 };
 
 /**
  * The panels beside the transcript, in tab order. To add one: write its
  * component as the default export of a module in this folder, add its id to
  * `SidePanelId` and an entry here. Each is its own chunk, fetched the first
- * time it is shown, so an editor or a terminal costs nothing until it is opened;
- * from then on `PanelHost` keeps it alive for as long as the session is open.
+ * time it is shown, or earlier when it has `warm` and the page is idle; from then
+ * on `PanelHost` keeps it alive for as long as the session is open.
  */
+const terminalPanel = lazy(() => import("./TerminalPanel"));
+
 export const sidePanels: readonly SidePanel[] = [
   { id: "changes", label: "Changes", component: lazy(() => import("./ChangesPanel")) },
   { id: "files", label: "Files", component: lazy(() => import("./FilesPanel")) },
-  { id: "terminal", label: "Terminal", component: lazy(() => import("./TerminalPanel")) },
+  {
+    id: "terminal",
+    label: "Terminal",
+    component: terminalPanel,
+    fallback: TerminalLoading,
+    // xterm.js is the largest chunk: fetched and parsed on the click, it came before the socket.
+    warm: () => void Promise.all([terminalPanel.preload(), loadTerminalModule()]).catch(() => {}),
+  },
   { id: "graph", label: "Graph", component: lazy(() => import("./GraphPanel")) },
 ];
 

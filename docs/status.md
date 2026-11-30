@@ -433,6 +433,20 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       Closes a hole: any page on a loopback port could open the terminal socket. `make e2e`
       covers a script refused on three routes.
 
+## First-use feedback (2026-11-30)
+
+From a first try on a second machine (a Mac).
+
+- [x] Terminal tab: the panel's code and xterm.js are fetched and parsed when the session page is
+      idle, so a click goes straight to the socket; the empty terminal and "Starting a shell…"
+      show at once (a loading frame outside the panel's chunk) and stay until the shell's first
+      output, not the socket's opening, with a note when start-up files take over 1.5 s.
+      Measured on Linux with bash, release build, 6 cold runs: click to prompt 211-274 ms
+      before, 170-209 ms after; with a shell that takes 1.5 s to start, the indicator used to
+      vanish at 150 ms over a blank terminal. `make e2e` has a timing budget (panel under 1.5 s,
+      prompt under 4 s). Not checked on macOS: a zsh with heavy start-up files, and whether
+      `poll(2)` on a pty (broken on some macOS versions) makes the output thread spin
+
 ## Where the design spec and the code differ
 
 Found while writing the user guide (2026-11-28). The code is the truth; the design spec has not

@@ -1,5 +1,5 @@
 import { useBeforeLeave } from "@solidjs/router";
-import { createMemo, Errored, For, Loading, Show } from "solid-js";
+import { createMemo, Errored, For, Loading, onSettled, Show, type Component } from "solid-js";
 import { errorMessage } from "../lib/errors";
 import type { SessionStore } from "../state/sessionStore";
 import {
@@ -9,6 +9,7 @@ import {
   type FileTarget,
   type PanelId,
   type PanelLinks,
+  type PanelProps,
   type SidePanel,
   type SidePanelId,
 } from "./registry";
@@ -39,6 +40,11 @@ export function leaveQuestion(
   return `${unsaved} Leave this session and lose them?`;
 }
 
+/** Safari has no idle callback: a fixed delay after the session opens stands in. */
+const WARM_WITHIN_MS = 2000;
+
+const PanelLoading: Component<PanelProps> = () => <p class="p-3 text-sm text-muted">Loading…</p>;
+
 function KeptPanel(props: {
   definition: SidePanel;
   store: SessionStore;
@@ -46,6 +52,8 @@ function KeptPanel(props: {
   links: PanelLinks;
   scope: string | undefined;
 }) {
+  // A definition is fixed for the life of its panel.
+  const Fallback = props.definition.fallback ?? PanelLoading;
   return (
     // Hidden, not unmounted: an editor keeps its unsaved text and a terminal its shell.
     <div hidden={!props.active} class="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -63,7 +71,16 @@ function KeptPanel(props: {
           </div>
         )}
       >
-        <Loading fallback={<p class="p-3 text-sm text-muted">Loading…</p>}>
+        <Loading
+          fallback={
+            <Fallback
+              store={props.store}
+              active={props.active}
+              links={props.links}
+              scope={props.scope}
+            />
+          }
+        >
           <props.definition.component
             store={props.store}
             active={props.active}
@@ -121,6 +138,19 @@ export function PanelHost(props: {
     showAgent: (agentId) => props.onShowAgent(agentId),
     showItem: (itemId) => props.onShowItem(itemId),
   };
+
+  // Warm what a panel needs once the session is on screen and the page has nothing better to do.
+  onSettled(() => {
+    const warm = (): void => {
+      for (const panel of sidePanels) panel.warm?.();
+    };
+    if (typeof requestIdleCallback === "function") {
+      const handle = requestIdleCallback(warm, { timeout: WARM_WITHIN_MS });
+      return () => cancelIdleCallback(handle);
+    }
+    const timer = setTimeout(warm, WARM_WITHIN_MS);
+    return () => clearTimeout(timer);
+  });
 
   const home = sessionPath(props.store.id);
   useBeforeLeave((leave) => {

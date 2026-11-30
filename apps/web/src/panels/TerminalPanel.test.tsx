@@ -22,7 +22,9 @@ import {
 } from "../test/render";
 import { act, openWorkspace, type Workspace } from "../test/workspace";
 import { loadTerminalModule } from "./terminal/load";
+import { SLOW_SHELL_MS } from "./terminal/TerminalTab";
 import TerminalPanel from "./TerminalPanel";
+import { sidePanels } from "./registry";
 
 vi.mock("./terminal/xterm", async () => ({
   default: (await import("../test/fakeTerminal")).fakeTerminalModule,
@@ -93,6 +95,21 @@ afterEach(() => {
 });
 
 describe("TerminalPanel", () => {
+  it("is an empty terminal already starting while its code loads, unless it will ask where", async () => {
+    const Fallback = sidePanels.find((panel) => panel.id === "terminal")?.fallback;
+    if (!Fallback) throw new Error("the terminal has no loading fallback");
+    const one = await openWorkspace({ repos: [makeSessionRepo("api", { primary: true })] });
+    const single = mount(() => <Fallback store={one.store} active={true} links={one.links} />);
+    await act();
+    expect(single.querySelector('[role="status"]')?.textContent).toBe("Starting a shell…");
+    const two = await openWorkspace({
+      repos: [makeSessionRepo("api", { primary: true }), makeSessionRepo("web")],
+    });
+    const several = mount(() => <Fallback store={two.store} active={true} links={two.links} />);
+    await act();
+    expect(several.querySelector('[role="status"]')).toBeNull();
+  });
+
   it("starts a shell in the session's one repo as soon as the panel opens, at the fitted size", async () => {
     const { host, shells } = await open();
     expect(shells).toHaveLength(1);
@@ -104,9 +121,27 @@ describe("TerminalPanel", () => {
     });
     expect(tabs(host)).toEqual(["api 1"]);
     expect(host.textContent).toContain("Starting a shell…");
+    // The socket is open before the shell has run its start-up files: still starting.
     shells[0].handlers.onOpen?.();
     await act();
+    expect(host.textContent).toContain("Starting a shell…");
+    shells[0].handlers.onData(bytes("api $ "));
+    await act();
     expect(host.textContent).not.toContain("Starting a shell…");
+  });
+
+  it("says that a shell slow to print its prompt is still running its start-up files", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { host, shells } = await open();
+    shells[0].handlers.onOpen?.();
+    await act();
+    expect(host.textContent).not.toContain("start-up files");
+    vi.advanceTimersByTime(SLOW_SHELL_MS);
+    await act();
+    expect(host.textContent).toContain("Starting a shell… Its start-up files are still running.");
+    shells[0].handlers.onData(bytes("% "));
+    await act();
+    expect(host.textContent).not.toContain("Starting a shell");
   });
 
   it("starts the shell at 80 by 24 when the grid is not laid out yet", async () => {

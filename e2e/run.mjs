@@ -159,10 +159,22 @@ try {
   await phone.shot("editor");
 
   // ---- Terminal: a real shell in the worktree.
+  const clicked = Date.now();
   await tab(/terminal/i).click();
   // With several repos the panel asks where to start; the primary repo is preselected.
-  await page.getByRole("button", { name: /^start$/i }).click();
-  await page.waitForSelector(".xterm", { timeout: 15000 });
+  const startButton = page.getByRole("button", { name: /^start$/i });
+  await startButton.waitFor();
+  const panelMs = Date.now() - clicked;
+  await startButton.click();
+  const started = Date.now();
+  await page.waitForFunction(() => document.querySelector(".xterm-rows")?.textContent.trim(), null, { timeout: 15000 });
+  const promptMs = Date.now() - started;
+  // Generous budgets: a slow machine must not flake, a regression to seconds must fail.
+  check(
+    "the terminal answers the click at once and prints a prompt soon after",
+    panelMs < 1500 && promptMs < 4000,
+    `${panelMs} ms to the panel, ${promptMs} ms to the prompt`,
+  );
   await page.locator(".xterm").first().click();
   await page.waitForTimeout(800);
   await page.keyboard.type("echo calin-$((6*7)) && pwd\n");

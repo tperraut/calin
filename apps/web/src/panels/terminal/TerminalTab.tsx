@@ -12,6 +12,7 @@ import { errorMessage } from "../../lib/errors";
 import type { SessionWorkspace } from "../../state/sessionStore";
 import { controlCode, keysAfterCtrl, keysBeforeCtrl, type ExtraKey } from "./keys";
 import { loadTerminalModule } from "./load";
+import { ShellStarting } from "./Starting";
 import {
   DEFAULT_SIZE,
   TERMINAL_FONT,
@@ -22,7 +23,10 @@ import {
 } from "./types";
 
 const RESIZE_DELAY_MS = 120;
+/** A shell quiet for this long after it was started is running heavy start-up files (a zsh framework, nvm). */
+export const SLOW_SHELL_MS = 1500;
 
+/** `connecting` lasts until the shell's first output: an open socket is not yet a prompt. */
 export type ShellPhase =
   | { kind: "connecting" }
   | { kind: "open" }
@@ -63,8 +67,14 @@ type OpenShell = (size: TerminalSize, handlers: TerminalHandlers) => TerminalCli
 class ShellBinding {
   readonly phase: Accessor<ShellPhase>;
   readonly ctrl: Accessor<boolean>;
+  /** Still connecting after `SLOW_SHELL_MS`. */
+  readonly slow: Accessor<boolean>;
   private readonly setPhase: Setter<ShellPhase>;
   private readonly setCtrl: Setter<boolean>;
+  private readonly setSlow: Setter<boolean>;
+  private slowTimer: ReturnType<typeof setTimeout> | undefined;
+  // Read on every chunk of output, so it is kept beside its signal.
+  private connecting = true;
   private readonly open: OpenShell;
   private readonly onPhase: (phase: ShellPhase) => void;
   private view: TerminalView | undefined;
@@ -80,6 +90,7 @@ class ShellBinding {
     this.onPhase = onPhase;
     [this.phase, this.setPhase] = createSignal<ShellPhase>({ kind: "connecting" });
     [this.ctrl, this.setCtrl] = createSignal(false);
+    [this.slow, this.setSlow] = createSignal(false);
   }
 
   ended(): TerminalEnd | undefined {
@@ -103,6 +114,7 @@ class ShellBinding {
   /** Closes the socket, which kills the shell, and drops the view. */
   dispose(): void {
     this.disposed = true;
+    clearTimeout(this.slowTimer);
     this.unwatch();
     this.client?.close();
     this.client = undefined;
@@ -176,8 +188,19 @@ class ShellBinding {
   }
 
   private report(next: ShellPhase): void {
+    clearTimeout(this.slowTimer);
+    this.setSlow(false);
+    this.connecting = next.kind === "connecting";
+    if (this.connecting) {
+      this.slowTimer = setTimeout(() => this.setSlow(true), SLOW_SHELL_MS);
+    }
     this.setPhase(next);
     this.onPhase(next);
+  }
+
+  private received(bytes: Uint8Array): void {
+    if (this.connecting) this.report({ kind: "open" });
+    this.view?.write(bytes);
   }
 
   private armCtrl(armed: boolean): void {
@@ -189,8 +212,7 @@ class ShellBinding {
     this.client?.close();
     this.report({ kind: "connecting" });
     const opened = this.open(this.size, {
-      onOpen: () => this.report({ kind: "open" }),
-      onData: (bytes) => this.view?.write(bytes),
+      onData: (bytes) => this.received(bytes),
       onEnd: (end) => this.closed(opened, end),
     });
     this.client = opened;
@@ -380,15 +402,9 @@ export function TerminalTab(props: {
           </p>
         )}
       </Show>
-      {/* Over the terminal, not above it: a line that comes and goes would resize the grid each time. */}
       <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <Show when={shell.phase().kind === "connecting"}>
-          <p
-            role="status"
-            class="absolute top-1 right-3 z-10 rounded border border-line bg-bg px-2 py-0.5 text-xs text-muted"
-          >
-            Starting a shell…
-          </p>
+          <ShellStarting slow={shell.slow()} />
         </Show>
         <div
           ref={(element) => (scroller = element)}

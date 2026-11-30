@@ -355,7 +355,9 @@ Beside the transcript a session has these panels:
 - **Files**: a file tree with one root per attached repo, and an editor. Saving writes into the
   worktree and is recorded in the log as your change. A `read` repo cannot be written.
 - **Terminal**: shells in the session's repos, several at a time (up to eight per session). The
-  variable `CALIN_SESSION_ID` tells a program which session it runs in.
+  variable `CALIN_SESSION_ID` tells a program which session it runs in. The shell is your
+  `$SHELL`, run interactively, so its start-up files run first: "Starting a shell…" stays until
+  it prints its prompt, and says so when they take longer than a second and a half.
 - **Graph**: the session graph, the timeline, and the workflow run; see sections 6 and 7.
 
 ## 5. Reviewing and shipping
