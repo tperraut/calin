@@ -356,7 +356,7 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       page; Not now is remembered in the browser (`make e2e` merges #6 and acts on the offer).
 - [x] Archived sessions (2026-11-30): `POST /sessions/{id}/archive` and `/unarchive` (paired-browser
       routes), a `session_archived` event, `Session::archived` (index schema 11); the list hides
-      them unless **Show archived**; an archived session takes no message and offers Unarchive
+      them unless **Show archived** (now a tab, below); an archived session takes no message and offers Unarchive
       (`make e2e` archives, lists, unarchives).
 - [x] Worktrees inside their repo (2026-11-30): `<repo>/.worktrees/<title slug>-<session id>`,
       `/.worktrees/` added once to the repo's `info/exclude`; one path builder refuses anything
@@ -454,6 +454,13 @@ From a first try on a second machine (a Mac).
       composer (its pill starts on the default each time and no longer remembers the last
       pick), pull request, impact and CI sessions, the API. Automations keep their saved mode,
       children their parent's. `make e2e` checks the pill's default and the Settings choice
+
+- [x] Archived sessions in their own tab: **Sessions** and **Archived** (with a count) at the
+      top of the session list, replacing the "Show archived" box; Order applies to both; the tab
+      is remembered in the browser; each archived row has an **Unarchive** button (44 px on a
+      phone, keyboard reachable); the session page keeps its own. Archive was already in the
+      header of any session that is over (workspace spec, section 5). `make e2e` archives,
+      finds the session under Archived, unarchives it from its row by keyboard and from its page
 
 ## Where the design spec and the code differ
 

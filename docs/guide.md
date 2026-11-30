@@ -292,8 +292,10 @@ server (the message stays and says the file was deleted).
 When a session is over (in review, shipping, done, failed or cancelled), **Archive** in its header
 takes it out of the session list. Nothing is deleted: its transcript, worktrees, branches and
 links stay, and its address and every link to it still open it. An archived session takes no
-message; its page says so and offers **Unarchive**. **Show archived**, at the foot of the list,
-lists archived sessions again, marked "Archived"; the choice is remembered in this browser.
+message; its page says so and offers **Unarchive**. The session list has two tabs at its top:
+**Sessions**, and **Archived** with the number of archived sessions. Each archived row has its own
+**Unarchive** button. The tab you chose is remembered in this browser, and **Order** applies to
+both.
 
 ### Cleaning up worktrees
 

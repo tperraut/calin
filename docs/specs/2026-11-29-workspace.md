@@ -314,5 +314,10 @@ by its address and from every link to it, and can be unarchived at any time.
 - An archived session takes no message and no resume (409 "unarchive it first"); its page shows
   the transcript, and in place of the message box a line that says it is archived, with
   **Unarchive**. The session header has **Archive** while the session is settled.
-- The session list hides archived sessions, and the children of an archived root with it;
-  **Show archived** at its foot, remembered in the browser, shows them again, marked "Archived".
+- The session list has two tabs at its top, **Sessions** and **Archived** (with the count of
+  archived sessions when there is one); the **Order** control applies to both, and the tab is
+  remembered in the browser. **Sessions** hides archived sessions, and the children of an
+  archived root with them; **Archived** lists exactly those, each marked "Archived". An
+  archived row has its own **Unarchive** button beside the row's link (a 44 px target on a
+  phone, reachable by keyboard); a child that is listed only because its root is archived has
+  none: unarchiving the root brings it back. (2026-11-30, replacing a "Show archived" box.)

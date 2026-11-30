@@ -2,6 +2,7 @@ import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import type { Session } from "../gen/Session";
 import { absoluteTime, relativeTime, runnerLabel } from "../lib/format";
 import { sessionPath } from "../panels/registry";
+import { createRequest } from "../lib/request";
 import { costWords } from "../lib/sessionUse";
 import {
   childrenShownByDefault,
@@ -16,6 +17,26 @@ import { SessionStatusBadge } from "./Badge";
 import { Icon } from "./Icon";
 import { SessionOrigin, SessionRepoChips } from "./SessionChips";
 import { SessionPullsChip, type LoadPullRequests } from "./SessionPullRequests";
+
+/** Brings an archived session back into the list, from its own row (workspace spec, section 5). */
+export type Unarchive = (sessionId: string) => Promise<void>;
+
+/** Beside an archived row's link, since links do not nest; says so when the server refuses. */
+function UnarchiveButton(props: { session: Session; unarchive: Unarchive }) {
+  const request = createRequest(() => props.unarchive(props.session.id));
+  return (
+    <button
+      type="button"
+      class="flex min-h-11 shrink-0 items-center justify-center border-l border-line px-3 text-xs font-medium -outline-offset-2 hover:bg-sunken"
+      aria-label={`Unarchive ${props.session.title}`}
+      title={request.error() ?? "Bring this session back into the list"}
+      disabled={request.busy()}
+      onClick={() => void request.run()}
+    >
+      {request.busy() ? "Unarchiving…" : request.error() ? "Retry" : "Unarchive"}
+    </button>
+  );
+}
 
 /** A row's estimated cost when the list is ordered by it, or its tokens when none was reported. */
 const useWords = (node: SessionNode): string => costWords(nodeUsage(node)) ?? "nothing yet";
@@ -107,6 +128,7 @@ function SessionRows(props: {
   onToggle: (id: string, shown: boolean) => void;
   sort: SessionSort;
   loadPullRequests?: LoadPullRequests;
+  onUnarchive?: Unarchive;
 }) {
   const shown = (node: SessionNode): boolean =>
     props.chosen.get(node.session.id) ?? childrenShownByDefault(node, props.openId);
@@ -124,6 +146,9 @@ function SessionRows(props: {
             {/* Links of their own, beside the row's: links do not nest. */}
             <SessionOrigin session={node().session} />
             <SessionPullsChip node={node()} load={props.loadPullRequests} />
+            <Show when={node().session.archived === true && props.onUnarchive}>
+              {(unarchive) => <UnarchiveButton session={node().session} unarchive={unarchive()} />}
+            </Show>
             <Show when={node().children.length > 0}>
               <button
                 type="button"
@@ -157,6 +182,7 @@ function SessionRows(props: {
                 onToggle={props.onToggle}
                 sort={props.sort}
                 loadPullRequests={props.loadPullRequests}
+                onUnarchive={props.onUnarchive}
               />
             </ul>
           </Show>
@@ -180,6 +206,8 @@ export function SessionList(props: {
   sort?: SessionSort;
   /** Reads the pull requests a row's chip lists; without it the chip only counts them. */
   loadPullRequests?: LoadPullRequests;
+  /** Gives each archived row an Unarchive button. */
+  onUnarchive?: Unarchive;
 }) {
   const sort = (): SessionSort => props.sort ?? "needs-you";
   const nodes = createMemo(() => sortNodes(nestSessions(props.sessions), sort()));
@@ -195,6 +223,7 @@ export function SessionList(props: {
         onToggle={(id, shown) => setChosen((all) => new Map(all).set(id, shown))}
         sort={sort()}
         loadPullRequests={props.loadPullRequests}
+        onUnarchive={props.onUnarchive}
       />
     </ul>
   );

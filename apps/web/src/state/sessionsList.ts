@@ -177,16 +177,24 @@ export function steppedSession(
   return undefined;
 }
 
+/** The two tabs of the session list (workspace spec, section 5). */
+export type SessionsTab = "sessions" | "archived";
+
 /**
- * The sessions the list shows: without the archived ones, and without the sessions of an
- * archived root, unless `showArchived` (workspace spec, section 5). Pure.
+ * The sessions a tab of the list shows: Sessions leaves out the archived ones and the sessions
+ * of an archived root; Archived lists exactly those (workspace spec, section 5). Pure.
  */
-export function listedSessions(sessions: readonly Session[], showArchived: boolean): Session[] {
-  if (showArchived) return [...sessions];
+export function listedSessions(sessions: readonly Session[], tab: SessionsTab): Session[] {
   const archivedRoots = new Set(
     sessions
       .filter((one) => one.archived === true && one.id === one.root_session_id)
       .map((one) => one.id),
   );
-  return sessions.filter((one) => one.archived !== true && !archivedRoots.has(one.root_session_id));
+  const archived = (one: Session): boolean =>
+    one.archived === true || archivedRoots.has(one.root_session_id);
+  return sessions.filter((one) => archived(one) === (tab === "archived"));
 }
+
+/** How many sessions are archived themselves: the Archived tab's count. */
+export const countArchived = (sessions: readonly Session[]): number =>
+  sessions.filter((one) => one.archived === true).length;

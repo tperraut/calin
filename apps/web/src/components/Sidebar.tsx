@@ -30,12 +30,13 @@ import { Icon, type IconName } from "./Icon";
 import { ResizeEdge } from "./ResizeEdge";
 import { SessionList, SessionSortControl } from "./SessionList";
 import {
-  archivedShown,
   chooseSessionSort,
+  chooseSessionsTab,
   sessionSort,
-  showArchivedSessions,
+  sessionsTab,
 } from "../state/sessionSort";
-import { listedSessions } from "../state/sessionsList";
+import { countArchived, listedSessions, type SessionsTab } from "../state/sessionsList";
+import { PanelTabs, tabId, tabPanelId, type Tab } from "./PanelTabs";
 import { AccountControls } from "./SignIn";
 import { onCommand, titleWithKey } from "../state/shortcuts";
 
@@ -70,31 +71,58 @@ const sessionsPage: Page = {
 /** `aria-current` of a link to the page on screen. */
 const currentIf = (here: boolean): "page" | undefined => (here ? "page" : undefined);
 
+const LIST_TABS = "session-lists";
+
+/** Sessions, then Archived with its count when there is one (workspace spec, section 5). */
+const listTabs = (archived: number): Tab<SessionsTab>[] => [
+  { id: "sessions", label: "Sessions" },
+  archived > 0
+    ? { id: "archived", label: "Archived", badge: String(archived) }
+    : { id: "archived", label: "Archived" },
+];
+
+const emptyTabWords: Record<SessionsTab, string> = {
+  sessions: "Every session is archived. The Archived tab lists them.",
+  archived: "No archived session. A session that is over can be archived from its header.",
+};
+
 /** The sessions, or why there are none yet. */
 function SessionsPanel() {
   const app = useContext(AppContext);
   const location = useLocation();
+  const listed = createMemo(() => listedSessions(app.sessions(), sessionsTab()));
   return (
     <Switch>
       <Match when={app.sessions().length > 0}>
-        <SessionSortControl value={sessionSort()} onChange={chooseSessionSort} />
-        <SessionList
-          sessions={listedSessions(app.sessions(), archivedShown())}
-          now={app.now()}
-          openId={sessionIdFromPath(location.pathname)}
-          sort={sessionSort()}
-          loadPullRequests={(id) => app.work.sessionPullRequests(id)}
-        />
-        <Show when={app.sessions().some((one) => one.archived === true)}>
-          <label class="flex min-h-11 items-center gap-2 border-t border-line px-3 text-xs text-muted lg:min-h-8">
-            <input
-              type="checkbox"
-              checked={archivedShown()}
-              onChange={(event) => showArchivedSessions(event.currentTarget.checked)}
+        <div class="flex border-b border-line">
+          <PanelTabs
+            label="Session lists"
+            idBase={LIST_TABS}
+            tabs={listTabs(countArchived(app.sessions()))}
+            active={sessionsTab()}
+            onSelect={chooseSessionsTab}
+          />
+        </div>
+        <div
+          role="tabpanel"
+          id={tabPanelId(LIST_TABS, sessionsTab())}
+          aria-labelledby={tabId(LIST_TABS, sessionsTab())}
+        >
+          <SessionSortControl value={sessionSort()} onChange={chooseSessionSort} />
+          <Show
+            when={listed().length > 0}
+            fallback={<p class="p-3 text-sm text-muted">{emptyTabWords[sessionsTab()]}</p>}
+          >
+            <SessionList
+              sessions={listed()}
+              now={app.now()}
+              openId={sessionIdFromPath(location.pathname)}
+              sort={sessionSort()}
+              loadPullRequests={(id) => app.work.sessionPullRequests(id)}
+              onUnarchive={(id) => app.setArchived(id, false)}
             />
-            Show archived ({app.sessions().filter((one) => one.archived === true).length})
-          </label>
-        </Show>
+          </Show>
+        </div>
       </Match>
       <Match when={app.sessionsError()}>
         {(message) => (

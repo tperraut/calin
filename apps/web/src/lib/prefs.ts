@@ -183,13 +183,14 @@ export function saveSessionSort(sort: "needs-you" | "recent" | "cost"): void {
   write(SESSION_SORT_KEY, sort);
 }
 
-const SHOW_ARCHIVED_KEY = "calin.showArchived.v1";
+const SESSIONS_TAB_KEY = "calin.sessionsTab.v1";
 
-/** Whether the session list shows archived sessions (workspace spec, section 5); no by default. */
-export const loadShowArchived = (): boolean => read(SHOW_ARCHIVED_KEY) === true;
+/** The session list's tab last chosen in this browser (workspace spec, section 5); Sessions by default. */
+export const loadSessionsTab = (): "sessions" | "archived" =>
+  read(SESSIONS_TAB_KEY) === "archived" ? "archived" : "sessions";
 
-export function saveShowArchived(shown: boolean): void {
-  write(SHOW_ARCHIVED_KEY, shown);
+export function saveSessionsTab(tab: "sessions" | "archived"): void {
+  write(SESSIONS_TAB_KEY, tab);
 }
 
 const AFTER_MERGE_KEY = "calin.afterMerge.v1";

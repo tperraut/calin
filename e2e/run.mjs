@@ -1428,14 +1428,27 @@ try {
   await page.waitForFunction((sel) => document.querySelector(sel) === null, rowLink, { timeout: 10000 });
   check("an archived session leaves the list and takes no message", (await page.locator(MESSAGE).count()) === 0);
   check("a script cannot unarchive it", (await api("POST", `/sessions/${costlyId}/unarchive`, undefined, { stranger: true })).status === 403);
-  await page.getByLabel(/Show archived/).check();
+  const listTabs = page.getByRole("tablist", { name: "Session lists" });
+  check("the Archived tab counts it", /Archived\s*1/.test(await listTabs.getByRole("tab", { name: /^Archived/ }).innerText()));
+  await listTabs.getByRole("tab", { name: /^Archived/ }).click();
   await page.waitForSelector(`a[href="/s/${costlyId}"] [data-part="archived"]`, { timeout: 10000 });
-  check("Show archived lists it again, marked", true);
+  check("the Archived tab lists it, marked", true);
   await use.shot("sessions-archived");
-  await page.getByRole("button", { name: "Unarchive" }).click();
+  // Unarchive from its row, by keyboard: the row's button is a tab stop of its own.
+  const rowUnarchive = page.locator(`nav[aria-label="Sessions"] button[aria-label^="Unarchive"]`).first();
+  await rowUnarchive.focus();
+  await page.keyboard.press("Enter");
   await page.waitForSelector(MESSAGE, { timeout: 10000 });
-  check("Unarchive gives the message box back", !(await api("GET", `/sessions/${costlyId}`)).body.session.archived);
-  await page.getByLabel(/Show archived/).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+  check("Unarchive from the row gives the message box back", !(await api("GET", `/sessions/${costlyId}`)).body.session.archived);
+  await listTabs.getByRole("tab", { name: /^Sessions/ }).click();
+  await page.waitForSelector(rowLink, { timeout: 10000 });
+  check("the session is back under Sessions", true);
+  // The session page's own Unarchive still works.
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page.waitForSelector('[data-part="archived-note"]', { timeout: 10000 });
+  await page.getByRole("button", { name: "Unarchive", exact: true }).click();
+  await page.waitForSelector(MESSAGE, { timeout: 10000 });
+  check("Unarchive on the session page still works", !(await api("GET", `/sessions/${costlyId}`)).body.session.archived);
 
   failed = env.results.some((result) => !result.ok);
 } catch (error) {

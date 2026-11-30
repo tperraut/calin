@@ -2156,6 +2156,50 @@ describe("App: a tool call, its permission and its files", () => {
   });
 });
 
+describe("App: archived sessions in their own tab", () => {
+  it("lists archived sessions under Archived, each with its Unarchive, and remembers the tab", async () => {
+    const setArchived = vi.fn<Api["setArchived"]>().mockResolvedValue(undefined);
+    const { host, listSessions } = await start("/usage", { setArchived });
+    listSessions(
+      makeSession("live", 1000, { status: "review" }),
+      makeSession("old", 2000, { status: "done", archived: true }),
+    );
+    const nav = find(host, 'nav[aria-label="Sessions"]');
+    const tabs = () => [...nav.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    expect(tabs().map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([
+      ["Sessions", "true"],
+      ["Archived1", "false"],
+    ]);
+    const rows = () =>
+      [...nav.querySelectorAll("a[href^='/s/']")].map((a) => a.getAttribute("href"));
+    expect(rows()).toEqual(["/s/live"]);
+    expect(nav.querySelector('button[aria-label^="Unarchive"]')).toBeNull();
+
+    await click(tabs()[1]);
+    expect(rows()).toEqual(["/s/old"]);
+    expect(nav.querySelector('[role="tabpanel"]')?.getAttribute("aria-labelledby")).toBe(
+      tabs()[1].id,
+    );
+    // The Order control is there for both tabs.
+    expect(control(nav, "Order")).toBeTruthy();
+    expect(localStorage.getItem("calin.sessionsTab.v1")).toBe('"archived"');
+
+    await click(find(nav, 'button[aria-label="Unarchive Session old"]'));
+    expect(setArchived).toHaveBeenCalledWith("old", false);
+    await click(tabs()[0]);
+  });
+
+  it("says so when a tab has nothing, and shows no count without an archived session", async () => {
+    const { host, listSessions } = await start("/usage");
+    listSessions(makeSession("live", 1000, { status: "review" }));
+    const nav = find(host, 'nav[aria-label="Sessions"]');
+    const archived = findByText<HTMLButtonElement>(nav, "button", "Archived");
+    await click(archived);
+    expect(nav.textContent).toContain("No archived session.");
+    await click(findByText<HTMLButtonElement>(nav, "button", "Sessions"));
+  });
+});
+
 describe("App: the sidebar on a desk", () => {
   const sidebar = (host: HTMLElement) => find(host, 'aside[aria-label="Sidebar"]');
   const foldButton = (host: HTMLElement) =>

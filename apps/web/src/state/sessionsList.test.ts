@@ -4,6 +4,7 @@ import { makeSession as session } from "../test/fakes";
 import {
   listedOrder,
   listedSessions,
+  countArchived,
   steppedSession,
   childrenShownByDefault,
   countSessions,
@@ -235,12 +236,14 @@ describe("sorting the list", () => {
 });
 
 describe("archived sessions", () => {
-  it("leave the list with their children unless shown", () => {
+  it("leave the Sessions tab with their children, and are what the Archived tab lists", () => {
     const root = session("r", 1, { root_session_id: "r", archived: true });
     const child = session("c", 2, { root_session_id: "r", parent_session_id: "r" });
     const other = session("o", 3, { root_session_id: "o" });
     const lone = session("l", 4, { root_session_id: "o", parent_session_id: "o", archived: true });
-    expect(listedSessions([root, child, other, lone], false).map((s) => s.id)).toEqual(["o"]);
-    expect(listedSessions([root, child, other, lone], true)).toHaveLength(4);
+    const all = [root, child, other, lone];
+    expect(ids(listedSessions(all, "sessions"))).toEqual(["o"]);
+    expect(ids(listedSessions(all, "archived"))).toEqual(["r", "c", "l"]);
+    expect(countArchived(all)).toBe(2);
   });
 });
