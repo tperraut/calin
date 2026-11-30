@@ -40,19 +40,21 @@ function SessionLink(props: { session: Session; now: number; child: boolean; use
             <span data-part="child">Child</span>
             <span aria-hidden="true">·</span>
           </Show>
-          <Show when={props.use}>
+          {/* Ordered by cost, the cost takes the runner's place: the repos keep their room. */}
+          <Show
+            when={props.use}
+            fallback={
+              <span data-part="runner" class="max-w-40 truncate font-mono">
+                {runnerLabel(props.session)}
+              </span>
+            }
+          >
             {(use) => (
-              <>
-                <span data-part="share" class="font-mono">
-                  {use()}
-                </span>
-                <span aria-hidden="true">·</span>
-              </>
+              <span data-part="share" class="font-mono">
+                {use()}
+              </span>
             )}
           </Show>
-          <span data-part="runner" class="max-w-40 truncate font-mono">
-            {runnerLabel(props.session)}
-          </span>
           <span aria-hidden="true">·</span>
           <time
             datetime={new Date(props.session.created_at).toISOString()}
