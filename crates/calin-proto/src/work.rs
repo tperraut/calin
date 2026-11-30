@@ -126,6 +126,12 @@ pub struct WorkPullRequest {
     #[serde(default)]
     #[ts(optional)]
     pub deletions: Option<u32>,
+    /// True for a pull request linked to a session that no list has shown
+    /// yet (`GET /sessions/{id}/pull-requests`): its state, checks and review
+    /// are not known, and the title is the link's.
+    #[serde(default)]
+    #[ts(optional)]
+    pub unread: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

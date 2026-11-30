@@ -417,6 +417,7 @@ impl Writer {
             attached_repos: Vec::new(),
             pull_requests: Vec::new(),
             linked_issues: Vec::new(),
+            linked_pull_requests: Vec::new(),
             budget: None,
             // As the index has it before any agent ran.
             usage: Some(SessionUsage::default()),
@@ -769,6 +770,7 @@ impl Writer {
             attached_repos: Vec::new(),
             pull_requests: Vec::new(),
             linked_issues: Vec::new(),
+            linked_pull_requests: Vec::new(),
             budget: None,
             // As the index has it before any agent ran.
             usage: Some(SessionUsage::default()),

@@ -2,6 +2,7 @@ import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import type { WorkPullRequest } from "../gen/WorkPullRequest";
 import { checkLook, pullRequestHref, reviewLook } from "../lib/delivery";
 import { errorMessage } from "../lib/errors";
+import { originWords } from "../lib/links";
 import { counted } from "../lib/format";
 import { cardOrder, chipLook, chipName, treePulls } from "../lib/sessionPulls";
 import type { Look } from "../lib/status";
@@ -134,7 +135,7 @@ const shortWords: Record<string, string> = {
  * checks, else its review, else its checks. One word, so the line keeps to one row.
  */
 function extraLook(pull: WorkPullRequest): Look | undefined {
-  if (pull.state !== "open" && pull.state !== "draft") return undefined;
+  if (pull.unread === true || (pull.state !== "open" && pull.state !== "draft")) return undefined;
   if (pull.checks === "failing") return checkLook(pull.checks);
   return reviewLook(pull.review) ?? checkLook(pull.checks);
 }
@@ -146,7 +147,12 @@ function extraLook(pull: WorkPullRequest): Look | undefined {
 function StateLine(props: { pull: WorkPullRequest }) {
   return (
     <span class="flex shrink-0 items-center gap-1.5">
-      <PullStateMark state={props.pull.state} />
+      <Show
+        when={props.pull.unread !== true}
+        fallback={<span data-part="unread">State not read yet</span>}
+      >
+        <PullStateMark state={props.pull.state} />
+      </Show>
       <Show when={extraLook(props.pull)}>
         {(look) => (
           <span class={["inline-flex items-center gap-1", toneText[look().tone]]}>
@@ -157,6 +163,16 @@ function StateLine(props: { pull: WorkPullRequest }) {
       </Show>
     </span>
   );
+}
+
+/**
+ * How a pull request the tree did not open is linked, in the Links panel's
+ * words ("linked by hand"); nothing for one it opened.
+ */
+function linkedWords(pull: WorkPullRequest): string | undefined {
+  const first = pull.sessions[0];
+  if (first === undefined || pull.sessions.some((one) => one.origin === "opened")) return undefined;
+  return originWords[first.origin];
 }
 
 /** One pull request: the title, then its state, `owner/repo`, number and lines; it leads to its Work page. */
@@ -172,8 +188,17 @@ function PullRequestEntry(props: { pull: WorkPullRequest }) {
         href={workItemPath(props.pull.repo_id, "pull_request", props.pull.number)}
         class="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 px-3 py-2 -outline-offset-2 hover:bg-sunken"
       >
-        <span class="truncate text-sm font-medium" title={props.pull.title}>
-          {props.pull.title}
+        <span class="flex min-w-0 items-baseline gap-2">
+          <span class="truncate text-sm font-medium" title={props.pull.title}>
+            {props.pull.title}
+          </span>
+          <Show when={linkedWords(props.pull)}>
+            {(words) => (
+              <span data-part="linked" class="ml-auto shrink-0 text-xs text-muted">
+                {words()}
+              </span>
+            )}
+          </Show>
         </span>
         <span class="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted">
           <StateLine pull={props.pull} />

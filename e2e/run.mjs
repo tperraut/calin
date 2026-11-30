@@ -801,6 +801,57 @@ try {
   await work.shot("item-sessions");
   check("an issue is linked to a session from its page", (await api("GET", `/links?repo=${linkRepo}&kind=issue&number=3`)).body.length === 1);
 
+  // A pull request linked by hand joins the session row's chip and its card; unlinking takes it off.
+  await page.goto(`${base}/s/${homeSession}`);
+  const homeChip = page
+    .getByRole("navigation", { name: "Sessions" })
+    .locator(`li:has(> div > a[href="/s/${homeSession}"]) > div button:has([data-part="pulls-chip"])`);
+  const chipLabel = () => homeChip.getAttribute("aria-label", { timeout: 5000 }).catch(() => null);
+  const chipBefore = await chipLabel();
+  const waitForChip = (label) =>
+    page
+      .waitForFunction(
+        ([id, wanted]) =>
+          [...document.querySelectorAll('nav[aria-label="Sessions"] li')]
+            .find((li) => li.querySelector(`:scope > div > a[href="/s/${id}"]`))
+            ?.querySelector('button:has([data-part="pulls-chip"])')
+            ?.getAttribute("aria-label") === wanted,
+        [homeSession, label],
+        { timeout: 10000 },
+      )
+      .then(() => true, () => false);
+  await page.getByRole("button", { name: /^Links: \d+$|^Link an issue or a pull request$/ }).click();
+  const homeLinks = page.locator('[data-part="session-links"]');
+  await homeLinks.waitFor({ timeout: 5000 });
+  await homeLinks.getByLabel("Repo").selectOption(linkRepo);
+  await homeLinks.getByRole("radio", { name: "Pull request" }).check();
+  await homeLinks.getByLabel("Number").fill("5");
+  await homeLinks.getByRole("button", { name: "Link", exact: true }).click();
+  await homeLinks.getByText("linked by hand").first().waitFor({ timeout: 10000 });
+  await page.keyboard.press("Escape");
+  const counted = await waitForChip("2 pull requests, 1 draft, 1 linked");
+  check(
+    "a pull request linked by hand is counted on the session row's chip",
+    chipBefore === "1 pull request, 1 draft" && counted,
+    `${chipBefore} -> ${await chipLabel()}`,
+  );
+  await homeChip.hover();
+  const homeCard = page.locator('[data-part="pull-entries"]');
+  await homeCard.locator('[data-part="linked"]').first().waitFor({ timeout: 10000 });
+  const homeCardText = await homeCard.innerText();
+  check(
+    "the card lists the linked pull request, marked as linked by hand",
+    homeCardText.includes("#5") && homeCardText.includes("linked by hand") && homeCardText.includes("#1"),
+    homeCardText.replace(/\s+/g, " ").slice(0, 200),
+  );
+  await page.mouse.move(700, 10);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Links: \d+$/ }).click();
+  await homeLinks.getByRole("button", { name: /^Unlink Pull request #5/ }).click();
+  await homeLinks.getByText("linked by hand").waitFor({ state: "detached", timeout: 10000 });
+  await page.keyboard.press("Escape");
+  check("unlinking it by hand takes it off the chip", await waitForChip("1 pull request, 1 draft"), String(await chipLabel()));
+
   // ---- Confirmed actions: a browser that is not paired cannot comment until it pairs with a code.
   const stranger = await open(DESKTOP, "pairing", { paired: false });
   current = stranger;

@@ -7,6 +7,7 @@ import type { PullRequestBrief } from "./PullRequestBrief";
 import type { SessionRepoSummary } from "./SessionRepoSummary";
 import type { SessionStatus } from "./SessionStatus";
 import type { SessionUsage } from "./SessionUsage";
+import type { WorkRef } from "./WorkRef";
 
 /**
  * A unit of work started by the user (or dispatched by an agent).
@@ -57,7 +58,13 @@ pull_requests: Array<PullRequestBrief>,
  * section 1), oldest first; the one it started from is `issue`. Filled
  * in from the index.
  */
-linked_issues: Array<LinkedIssue>, parent_session_id: string | null, 
+linked_issues: Array<LinkedIssue>, 
+/**
+ * The pull requests the session is linked to and did not open: by hand,
+ * by branch, or for an impact report (GitHub work spec, section 4),
+ * oldest first. Their state is not stored. Filled in from the index.
+ */
+linked_pull_requests: Array<WorkRef>, parent_session_id: string | null, 
 /**
  * Id of the root of the session tree; equals `id` for a root session.
  */

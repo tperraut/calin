@@ -360,16 +360,21 @@ entry in the strip then shows its pull request in short; select it for the pull 
 and the link to it. Beside the action, one line sums the pull requests up, and **Refresh** asks the
 server to look at them now (it also looks on its own while the session is `shipping`).
 
-In the sessions list, a row whose session (or a session it dispatched) opened pull requests shows
-a chip with the pull request icon and their count, each counted once. It takes GitHub's color of
-the most urgent state: green while any is open, gray when all still in play are drafts, purple
-when all are merged, red when all are closed. A red dot beside the count means checks fail on
-one still open, an amber dot that changes were requested. Rest the pointer on it,
-reach it with Tab, or click it (tap it on a phone) for the card: each pull request with its title,
-state, `owner/repo`, number and the lines it adds and removes, open ones first. An entry opens it
-on the Work page; the small arrow opens it on GitHub. Escape or a click elsewhere closes the card.
-The lines show once the server has listed the repo's pull requests (the Work page or its watcher);
-pull requests linked by branch or by hand are not on the chip.
+In the sessions list, a row whose session (or a session it dispatched) has pull requests shows a
+chip with the pull request icon and their count, each counted once: the ones they opened and the
+ones in their Links panel (linked by hand, on their branch, or for an impact report). It takes
+GitHub's color of the most urgent state: green while any is open, gray when all still in play are
+drafts, purple when all are merged, red when all are closed. A red dot beside the count means
+checks fail on one still open, an amber dot that changes were requested. Calin keeps no state for
+a linked pull request, so the chip only counts it ("1 open, 1 linked") and stays plain gray when
+none of the others is in play. Rest the pointer on it, reach it with Tab, or click it (tap it on a
+phone) for the card: each pull request with its title, state, `owner/repo`, number and the lines
+it adds and removes, open ones first; one the session did not open says how it is linked, as the
+Links panel does ("linked by hand"). An entry opens it on the Work page; the small arrow opens it
+on GitHub. Escape or a click elsewhere closes the card. The lines, and a linked pull request's
+state, show once the server has listed the repo's pull requests (the Work page or its watcher);
+until then a linked one says "State not read yet". Unlink it in the Links panel and it leaves the
+chip.
 
 A repo that fails is reported and the others carry on. The session is then `shipping`: Calin
 watches each pull request's state, checks and review, and **Send back to the agent** hands a

@@ -19,4 +19,10 @@ repository?: string,
 /**
  * Lines added and removed, as GitHub last listed them; absent until read.
  */
-additions?: number, deletions?: number, };
+additions?: number, deletions?: number, 
+/**
+ * True for a pull request linked to a session that no list has shown
+ * yet (`GET /sessions/{id}/pull-requests`): its state, checks and review
+ * are not known, and the title is the link's.
+ */
+unread?: boolean, };

@@ -218,6 +218,7 @@ impl RawWorkPullRequest {
             url: self.url,
             additions: self.additions,
             deletions: self.deletions,
+            unread: None,
         })
     }
 }

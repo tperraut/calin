@@ -1,5 +1,6 @@
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import type { LinkedSession } from "../gen/LinkedSession";
 import type { PullRequestBrief } from "../gen/PullRequestBrief";
 import type { Session } from "../gen/Session";
 import type { WorkPullRequest } from "../gen/WorkPullRequest";
@@ -170,6 +171,46 @@ describe("the pull request chip of a session row", () => {
     load.mockImplementation(() => Promise.resolve(card));
     await click(findByText<HTMLButtonElement>(dialog(), "button", "Try again"));
     await until(() => dialog().querySelectorAll('[data-part="pull-entry"]').length === 4);
+  });
+
+  it("counts and lists what the tree is linked to, marked in the Links panel's words", async () => {
+    const linkedBy = (origin: LinkedSession["origin"]): LinkedSession[] => [
+      { session_id: "solo", title: "Solo", status: "review", origin },
+    ];
+    const load = vi.fn<(id: string) => Promise<WorkPullRequest[]>>(() =>
+      Promise.resolve([
+        entry("api", 1, { title: "Opened one", sessions: linkedBy("opened") }),
+        entry("api", 5, { title: "Hand one", state: "closed", sessions: linkedBy("user") }),
+        entry("web", 8, { title: "Unread one", unread: true, sessions: linkedBy("branch") }),
+      ]),
+    );
+    const solo = makeSession("solo", 1000, {
+      pull_requests: [brief("api", 1)],
+      linked_pull_requests: [
+        { repo_id: "api", kind: "pull_request", number: 5 },
+        { repo_id: "web", kind: "pull_request", number: 8 },
+        // Opened and linked: counted once.
+        { repo_id: "api", kind: "pull_request", number: 1 },
+      ],
+    });
+    const host = mount(() => (
+      <SessionList sessions={[solo]} now={10_000} loadPullRequests={load} />
+    ));
+    const chip = find<HTMLButtonElement>(host, 'button:has([data-part="pulls-chip"])');
+    expect(chip.getAttribute("aria-label")).toBe("3 pull requests, 1 open, 2 linked");
+    await click(chip);
+    const dialog = find<HTMLDialogElement>(host, `dialog#${chip.getAttribute("aria-controls")}`);
+    await until(() => dialog.querySelectorAll('[data-part="pull-entry"]').length === 3);
+    const marks = [...dialog.querySelectorAll('[data-part="pull-entry"]')].map((one) => [
+      one.querySelector('[data-part="linked"]')?.textContent,
+      one.querySelector("[data-pull-state]")?.textContent ??
+        one.querySelector('[data-part="unread"]')?.textContent,
+    ]);
+    expect(marks).toEqual([
+      [undefined, "Open"],
+      ["linked by hand", "Closed"],
+      ["on its branch", "State not read yet"],
+    ]);
   });
 
   it("is absent from a row whose tree opened none", () => {

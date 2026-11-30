@@ -185,6 +185,7 @@ mod tests {
                 repository: None,
                 additions: None,
                 deletions: None,
+                unread: None,
             },
             body: String::new(),
             comments: Vec::new(),

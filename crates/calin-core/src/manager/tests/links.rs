@@ -178,6 +178,60 @@ async fn only_what_was_linked_by_hand_or_by_branch_can_be_unlinked() {
 }
 
 #[tokio::test]
+async fn a_pull_request_linked_by_hand_is_on_the_row_and_its_card_until_it_is_unlinked() {
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let (manager, _starts) = manager_in(&dir, true).await;
+    let api = registered(&manager, clones.path(), "api").await;
+    let mut wanted = request("Fix it", None);
+    wanted.repos = vec![attach(&api, None)];
+    let id = manager.create_session(wanted).await.unwrap().session.id;
+    events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+    // The mock left a note in the repo: shipping opens a made-up pull request, #1.
+    let head = manager.get(&id).await.unwrap().session.head_seq;
+    manager.ship(&id, ShipRequest::default()).await.unwrap();
+    events_until(&manager, &id, head, is_status(SessionStatus::Shipping)).await;
+
+    let five = item(&api, WorkKind::PullRequest, 5);
+    let (_, mut upserts) = manager.store().subscribe_sessions().await.unwrap();
+    manager.link(&id, five.clone()).await.unwrap();
+    // Announced at once with the pull request in short, beside the one it opened.
+    let announced = loop {
+        let next = tokio::time::timeout(Duration::from_secs(5), upserts.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        if next.id == id && !next.linked_pull_requests.is_empty() {
+            break next;
+        }
+    };
+    assert_eq!(announced.linked_pull_requests, std::slice::from_ref(&five));
+    assert_eq!(announced.pull_requests.len(), 1);
+    assert!(announced.linked_issues.is_empty());
+    let listed = manager.list().await.unwrap();
+    assert_eq!(listed[0].linked_pull_requests, std::slice::from_ref(&five));
+
+    // The card: what it opened and what it is linked to, each once, the
+    // linked one as the samples say (dry run's list), named as linked by hand.
+    let card = manager.session_pull_requests(&id).await.unwrap();
+    let summary: Vec<_> = card
+        .iter()
+        .map(|one| (one.number, one.sessions[0].origin, one.unread))
+        .collect();
+    assert_eq!(
+        summary,
+        [(1, LinkOrigin::Opened, None), (5, LinkOrigin::User, None)]
+    );
+    assert!(!card[1].title.is_empty());
+
+    manager.unlink(&id, five).await.unwrap();
+    let after = manager.get(&id).await.unwrap().session;
+    assert!(after.linked_pull_requests.is_empty());
+    let card = manager.session_pull_requests(&id).await.unwrap();
+    assert_eq!(card.iter().map(|one| one.number).collect::<Vec<_>>(), [1]);
+}
+
+#[tokio::test]
 async fn an_unknown_session_repo_or_item_is_refused() {
     let dir = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();

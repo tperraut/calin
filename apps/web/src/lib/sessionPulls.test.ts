@@ -6,7 +6,7 @@ import type { ReviewState } from "../gen/ReviewState";
 import type { Session } from "../gen/Session";
 import type { SessionNode } from "../state/sessionsList";
 import { makeSession } from "../test/fakes";
-import { cardOrder, chipLook, chipName, treePulls } from "./sessionPulls";
+import { cardOrder, chipLook, chipName, treePulls, type TreePull } from "./sessionPulls";
 
 const brief = (
   repo: string | undefined,
@@ -20,10 +20,21 @@ const node = (
   id: string,
   pulls: PullRequestBrief[],
   children: SessionNode[] = [],
+  linked: [string, number][] = [],
 ): SessionNode => ({
-  session: { ...makeSession(id), pull_requests: pulls } satisfies Session,
+  session: {
+    ...makeSession(id),
+    pull_requests: pulls,
+    linked_pull_requests: linked.map(([repo_id, number]) => ({
+      repo_id,
+      kind: "pull_request",
+      number,
+    })),
+  } satisfies Session,
   children,
 });
+
+const linkedOne = (repo: string, number: number): TreePull => ({ repo_id: repo, number });
 
 describe("treePulls", () => {
   it("counts a session's pull requests and those of the sessions under it, each once", () => {
@@ -51,6 +62,25 @@ describe("treePulls", () => {
   it("keeps two pull requests of one number apart when their repo is unknown", () => {
     const tree = node("root", [brief(undefined, 3)], [node("child", [brief(undefined, 3)])]);
     expect(treePulls(tree)).toHaveLength(2);
+  });
+
+  it("adds what the tree is linked to, after what it opened, a record winning over a link", () => {
+    const tree = node(
+      "root",
+      [brief("api", 1, "merged")],
+      [node("child", [brief("api", 2)], [], [["web", 7]])],
+      [
+        ["api", 2],
+        ["api", 5],
+      ],
+    );
+    const pulls = treePulls(tree);
+    expect(pulls.map((one) => `${one.repo_id}#${one.number}:${one.state ?? "linked"}`)).toEqual([
+      "api#1:merged",
+      "api#2:open",
+      "api#5:linked",
+      "web#7:linked",
+    ]);
   });
 
   it("is empty for a session tree that opened none", () => {
@@ -113,6 +143,37 @@ describe("chipLook", () => {
   });
 });
 
+describe("chipLook with linked pull requests, whose state is not stored", () => {
+  it("counts them as linked and keeps the color of one known in play", () => {
+    expect(chipLook([brief("a", 1), brief("a", 2, "draft"), linkedOne("a", 3)])).toEqual({
+      state: "open",
+      label: "1 open, 1 draft, 1 linked",
+      need: undefined,
+    });
+  });
+
+  it("is Pencil when none known is in play: a linked one may be", () => {
+    expect(chipLook([brief("a", 1, "merged"), linkedOne("a", 3)])).toEqual({
+      state: undefined,
+      label: "1 merged, 1 linked",
+      need: undefined,
+    });
+    expect(chipLook([linkedOne("a", 3), linkedOne("b", 3)])).toEqual({
+      state: undefined,
+      label: "2 linked",
+      need: undefined,
+    });
+  });
+
+  it("still says what needs the reader first", () => {
+    expect(chipLook([brief("a", 1, "open", "failing"), linkedOne("a", 3)])).toEqual({
+      state: "open",
+      label: "checks failing",
+      need: "danger",
+    });
+  });
+});
+
 describe("chipName", () => {
   it("says the count and the state in words", () => {
     expect(chipName([brief("a", 1), brief("a", 2, "open", "failing")])).toBe(
@@ -134,6 +195,15 @@ describe("cardOrder", () => {
       { number: 7, state: "open", checks: "pending", updated_at: 3 },
     ] as const;
     expect(cardOrder(entries).map((one) => one.number)).toEqual([6, 4, 7, 3, 5, 2, 1]);
+  });
+
+  it("puts those whose state is not read yet last", () => {
+    const entries = [
+      { number: 1, state: "open", checks: "none", updated_at: 9, unread: true },
+      { number: 2, state: "closed", checks: "none", updated_at: 1 },
+      { number: 3, state: "open", checks: "none", updated_at: 1 },
+    ] as const;
+    expect(cardOrder(entries).map((one) => one.number)).toEqual([3, 2, 1]);
   });
 
   it("leaves the list it was given as it was", () => {

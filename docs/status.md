@@ -378,6 +378,11 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       "Pull request states"), each with its icon, from one component (`PullRequestState.tsx`)
       everywhere a state shows: the row chip and its card, the Work page's rows and pull request
       page, the repo strip and its popover, the Worktrees page
+- [x] The row chip and its card also count the pull requests a session tree is linked to (by
+      hand, by branch, for an impact report: what the Links panel shows), each once by repo and
+      number: `Session.linked_pull_requests` from `Store::links`; the card marks them in the Links
+      panel's words and says "State not read yet" until the watcher has listed one (`make e2e`
+      links #5 by hand from the Links panel, sees the count go to 2 and back on unlink)
 
 ## Where the design spec and the code differ
 

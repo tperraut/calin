@@ -40,8 +40,11 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
   link changes nothing outside Calin.
 - `Session.linked_issues` gives each issue a session is linked to by hand (repo, number, title),
   besides `Session.issue`, the one it started from. A session row shows them as "#4" beside its
-  pull requests' states, and the repo strip shows them on the entry of their repo. A link or an
-  unlink announces the session again at once.
+  pull requests' states, and the repo strip shows them on the entry of their repo.
+  `Session.linked_pull_requests` names each pull request the session is linked to and did not
+  open (by hand, by branch, or for an impact report), for its row's chip (section 4). Both come
+  from `Store::links`, without the links that have their own fields. A link or an unlink
+  announces the session again at once.
 
 ## 2. The Work page
 
@@ -138,23 +141,31 @@ that already looks at shipping sessions), repo by repo.
   Shipping sessions keep their own per-pull-request look and are skipped here. Reading a repo's
   pull requests also links sessions by branch (section 1).
 - **Session rows**: `Session.pull_requests` gives each pull request the session opened in short
-  (repo, number, state, checks, review). A row with any shows one chip: the pull request icon and
-  the count of the pull requests of the session and of the sessions it dispatched, each once (by
-  repo and number). The chip takes GitHub's color of the most urgent state (DESIGN.md "Pull
-  request states"): open while any is open, draft when all in play are drafts, merged or closed
-  when all are, else Pencil. A dot beside the count marks what needs the reader: Danger for
-  failing checks on one in play, else Attention for requested changes. Its name says the count
-  and the state ("5 pull requests, checks failing"). Pull requests linked by branch or by hand are not counted: their state is only in
-  the watcher's memory, not in the stored list.
+  (repo, number, state, checks, review). A row with any pull request, opened or linked, shows one
+  chip: the pull request icon and the count of the pull requests of the session and of the
+  sessions it dispatched, each once (by repo and number): the ones they opened and the ones in
+  their `linked_pull_requests` (the same pull requests as their Links panels). The chip takes
+  GitHub's color of the most urgent state (DESIGN.md "Pull request states"): open while any is
+  open, draft when all in play are drafts, merged or closed when all are, else Pencil. A dot
+  beside the count marks what needs the reader: Danger for failing checks on one in play, else
+  Attention for requested changes. Its name says the count and the state ("5 pull requests,
+  checks failing"). A linked pull request's state is not stored (only the watcher holds it, in
+  memory), so on the chip it only counts: "2 open, 1 linked", and Pencil when none of the others
+  is in play.
 - **The card**: hovering the chip (after a short delay), focusing it with the keyboard, or
   clicking it opens a card (the shared popover; a sheet on a phone). It lists the same pull
   requests, open first (failing checks first), then drafts, merged, closed: the title; the state
-  with its icon, and checks and review when known; `owner/repo`; `#number`; `+added −removed`.
-  An entry leads to its Work page; a small link opens it on GitHub. The entries come from
-  `GET /sessions/{id}/pull-requests` when the card opens: what each session recorded, with
-  `owner/repo` and the lines from the watcher's last list (`gh pr list` asks for `additions` and
-  `deletions`; no extra call), or the samples in dry run. Lines are absent until the watcher has
-  read the repo.
+  with its icon, and checks and review when known; `owner/repo`; `#number`; `+added −removed`;
+  and for one the session did not open, how it is linked, in the Links panel's words ("linked by
+  hand", "on its branch", "impact report"). An entry leads to its Work page; a small link opens
+  it on GitHub. The entries come from `GET /sessions/{id}/pull-requests` when the card opens:
+  what each session recorded of the ones it opened, and for each pull request link of the tree
+  (`Store::links`, by session and kind) what the watcher's last list says of it, with
+  `owner/repo` and the lines from that list (`gh pr list` asks for `additions` and `deletions`;
+  no extra call), or the samples in dry run. Lines are absent until the watcher has read the
+  repo; a linked pull request no list has shown yet is `unread`, with the link's title and "not
+  read yet" for its state. The route never asks GitHub: the card must open at once. It answers
+  for any session the caller may read, like `GET /sessions/{id}`.
 
 ## 5. One GitHub project, optional
 

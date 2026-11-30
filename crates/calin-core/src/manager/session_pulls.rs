@@ -1,23 +1,35 @@
 //! A session's pull requests in full, for the card of its row (GitHub work
-//! spec, section 4): what it and the sessions it dispatched opened, each
-//! once, as recorded, with `owner/repo` and the lines from what the watcher
-//! last read. Never asks GitHub: the row's card must open at once.
+//! spec, section 4): what it and the sessions it dispatched opened or are
+//! linked to, each once, as recorded, with `owner/repo` and the lines from
+//! what the watcher last read. Never asks GitHub: the row's card must open
+//! at once.
 
 use std::collections::HashMap;
 
-use calin_proto::{LinkOrigin, LinkedSession, PullRequest, Session, WorkPullRequest};
+use calin_proto::{
+    CheckState, LinkOrigin, LinkedSession, PullRequest, PullRequestState, ReviewState, Session,
+    WorkKind, WorkLink, WorkPullRequest,
+};
 
 use super::SessionManager;
 use crate::error::Result;
+use crate::store::LinkFilter;
+
+/// What the watcher last listed of each repo's pull requests, read once per repo.
+type Lists = HashMap<String, Vec<WorkPullRequest>>;
 
 impl SessionManager {
-    /// The pull requests of the session and of the sessions under it, the
+    /// The pull requests of the session and of the sessions under it: the
+    /// ones they opened, then the ones they are otherwise linked to, the
     /// session's own first. `NotFound` for an unknown session.
     pub async fn session_pull_requests(&self, session_id: &str) -> Result<Vec<WorkPullRequest>> {
         let root = self.get(session_id).await?.session;
+        let tree: Vec<Session> = std::iter::once(root)
+            .chain(self.descendants(session_id).await?)
+            .collect();
         let mut found: Vec<WorkPullRequest> = Vec::new();
-        let mut seen: HashMap<String, Vec<WorkPullRequest>> = HashMap::new();
-        for session in std::iter::once(root).chain(self.descendants(session_id).await?) {
+        let mut lists = Lists::new();
+        for session in &tree {
             let detail = self.get(&session.id).await?;
             for pull in &detail.pull_requests {
                 let Some(repo) = detail
@@ -27,15 +39,33 @@ impl SessionManager {
                 else {
                     continue;
                 };
-                if !seen.contains_key(&repo.repo_id) {
-                    let listed = self.seen_pulls(&repo.repo_id).await;
-                    seen.insert(repo.repo_id.clone(), listed);
+                let listed = self.listed(&mut lists, &repo.repo_id).await;
+                add(&mut found, session, &repo.repo_id, pull, listed);
+            }
+        }
+        for session in &tree {
+            let filter = LinkFilter {
+                kind: Some(WorkKind::PullRequest),
+                ..LinkFilter::session(&session.id)
+            };
+            for link in self.links(filter).await? {
+                // What it opened is its record, above.
+                if link.origin != LinkOrigin::Opened {
+                    let listed = self.listed(&mut lists, &link.repo_id).await;
+                    add_linked(&mut found, session, &link, listed);
                 }
-                let listed = seen.get(&repo.repo_id).map(Vec::as_slice);
-                add(&mut found, &session, &repo.repo_id, pull, listed);
             }
         }
         Ok(found)
+    }
+
+    /// The repo's pull requests as last listed, read once per call.
+    async fn listed<'a>(&self, lists: &'a mut Lists, repo_id: &str) -> &'a [WorkPullRequest] {
+        if !lists.contains_key(repo_id) {
+            let listed = self.seen_pulls(repo_id).await;
+            lists.insert(repo_id.to_owned(), listed);
+        }
+        lists.get(repo_id).map(Vec::as_slice).unwrap_or_default()
     }
 
     /// What is known of a repo's pull requests without asking GitHub: the
@@ -60,33 +90,98 @@ impl SessionManager {
     }
 }
 
-/// Adds what `session` recorded of a pull request: a new entry, or one more
-/// session on the entry of the same repo and number.
+/// `session` as an entry names it, with how it is linked.
+fn by(session: &Session, origin: LinkOrigin) -> LinkedSession {
+    LinkedSession {
+        session_id: session.id.clone(),
+        title: session.title.clone(),
+        status: session.status,
+        origin,
+    }
+}
+
+/// One more session on the entry of the same repo and number, else a new entry.
+fn add_to(
+    found: &mut Vec<WorkPullRequest>,
+    (repo_id, number): (&str, u32),
+    session: LinkedSession,
+    new: impl FnOnce(LinkedSession) -> WorkPullRequest,
+) {
+    match found
+        .iter_mut()
+        .find(|known| known.repo_id == repo_id && known.number == number)
+    {
+        Some(known) => known.sessions.push(session),
+        None => found.push(new(session)),
+    }
+}
+
+/// Adds what `session` recorded of a pull request it opened.
 fn add(
     found: &mut Vec<WorkPullRequest>,
     session: &Session,
     repo_id: &str,
     pull: &PullRequest,
-    listed: Option<&[WorkPullRequest]>,
+    listed: &[WorkPullRequest],
 ) {
-    let opened = LinkedSession {
-        session_id: session.id.clone(),
-        title: session.title.clone(),
-        status: session.status,
-        origin: LinkOrigin::Opened,
-    };
-    if let Some(known) = found
-        .iter_mut()
-        .find(|known| known.repo_id == repo_id && known.number == pull.number)
-    {
-        known.sessions.push(opened);
-        return;
-    }
     let seen = listed
-        .unwrap_or_default()
         .iter()
         .find(|one| one.number == pull.number && one.url == pull.url);
-    found.push(entry(repo_id, pull, seen, opened));
+    let opened = by(session, LinkOrigin::Opened);
+    add_to(found, (repo_id, pull.number), opened, |opened| {
+        entry(repo_id, pull, seen, opened)
+    });
+}
+
+/// Adds a pull request `session` is linked to and did not open.
+fn add_linked(
+    found: &mut Vec<WorkPullRequest>,
+    session: &Session,
+    link: &WorkLink,
+    listed: &[WorkPullRequest],
+) {
+    let seen = listed.iter().find(|one| one.number == link.number);
+    let linked = by(session, link.origin);
+    add_to(found, (&link.repo_id, link.number), linked, |linked| {
+        linked_entry(link, seen, linked)
+    });
+}
+
+/// A linked pull request as the card shows it: as last listed, else what
+/// the link knows, `unread`: its state is not stored anywhere.
+fn linked_entry(
+    link: &WorkLink,
+    seen: Option<&WorkPullRequest>,
+    linked: LinkedSession,
+) -> WorkPullRequest {
+    if let Some(seen) = seen {
+        return WorkPullRequest {
+            sessions: vec![linked],
+            repository: seen
+                .repository
+                .clone()
+                .or_else(|| calin_git::repository_of(&seen.url)),
+            ..seen.clone()
+        };
+    }
+    WorkPullRequest {
+        repo_id: link.repo_id.clone(),
+        number: link.number,
+        title: link.title.clone(),
+        state: PullRequestState::Open,
+        author: None,
+        updated_at: link.linked_at,
+        url: link.url.clone(),
+        branch: link.branch.clone(),
+        base: None,
+        checks: CheckState::None,
+        review: ReviewState::None,
+        sessions: vec![linked],
+        repository: calin_git::repository_of(&link.url),
+        additions: None,
+        deletions: None,
+        unread: Some(true),
+    }
 }
 
 /// A recorded pull request as the card shows it. What the session recorded
@@ -115,12 +210,13 @@ pub(super) fn entry(
             .or_else(|| calin_git::repository_of(&pull.url)),
         additions: seen.and_then(|one| one.additions),
         deletions: seen.and_then(|one| one.deletions),
+        unread: None,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use calin_proto::{CheckState, PullRequestState, ReviewState, SessionStatus};
+    use calin_proto::SessionStatus;
 
     use super::*;
 
@@ -140,6 +236,7 @@ mod tests {
             attached_repos: Vec::new(),
             pull_requests: Vec::new(),
             linked_issues: Vec::new(),
+            linked_pull_requests: Vec::new(),
             parent_session_id: None,
             root_session_id: id.into(),
             head_seq: 0,
@@ -197,16 +294,16 @@ mod tests {
         let other = "https://github.com/acme/web/pull/12";
         let mut found = Vec::new();
         let (root, child) = (session_named("root"), session_named("child"));
-        add(&mut found, &root, "api", &pull(12, url), None);
-        add(&mut found, &child, "api", &pull(12, url), None);
-        add(&mut found, &child, "web", &pull(12, other), None);
+        add(&mut found, &root, "api", &pull(12, url), &[]);
+        add(&mut found, &child, "api", &pull(12, url), &[]);
+        add(&mut found, &child, "web", &pull(12, other), &[]);
         // A listed pull request of the same number but another address is not this one.
         let stranger = WorkPullRequest {
             additions: Some(1),
             url: "https://github.com/fork/api/pull/3".into(),
             ..entry("api", &pull(3, url), None, opened("x"))
         };
-        add(&mut found, &root, "api", &pull(3, url), Some(&[stranger]));
+        add(&mut found, &root, "api", &pull(3, url), &[stranger]);
         let summary: Vec<_> = found
             .iter()
             .map(|one| {
@@ -228,6 +325,84 @@ mod tests {
         );
         assert_eq!(found[0].sessions[1].session_id, "child");
         assert_eq!(found[0].sessions[0].status, SessionStatus::Queued);
+    }
+
+    fn link(number: u32, origin: LinkOrigin) -> WorkLink {
+        WorkLink {
+            session_id: "root".into(),
+            repo_id: "api".into(),
+            kind: WorkKind::PullRequest,
+            number,
+            url: format!("https://github.com/acme/api/pull/{number}"),
+            title: format!("Linked #{number}"),
+            origin,
+            branch: None,
+            linked_at: 7,
+        }
+    }
+
+    #[test]
+    fn a_linked_pull_request_is_as_last_listed_and_names_how_it_is_linked() {
+        let listed = WorkPullRequest {
+            state: PullRequestState::Merged,
+            title: "As listed".into(),
+            additions: Some(3),
+            sessions: vec![opened("someone else")],
+            ..entry(
+                "api",
+                &pull(5, "https://github.com/acme/api/pull/5"),
+                None,
+                opened("x"),
+            )
+        };
+        let mut found = Vec::new();
+        let root = session_named("root");
+        add_linked(&mut found, &root, &link(5, LinkOrigin::User), &[listed]);
+        let got = &found[0];
+        assert_eq!(
+            (got.state, got.title.as_str(), got.additions, got.unread),
+            (PullRequestState::Merged, "As listed", Some(3), None)
+        );
+        // Only this tree's sessions, with how each is linked.
+        let sessions: Vec<_> = got
+            .sessions
+            .iter()
+            .map(|one| (one.session_id.as_str(), one.origin))
+            .collect();
+        assert_eq!(sessions, [("root", LinkOrigin::User)]);
+        assert_eq!(got.repository.as_deref(), Some("acme/api"));
+    }
+
+    #[test]
+    fn a_linked_pull_request_no_list_has_shown_is_unread_with_the_links_words() {
+        let mut found = Vec::new();
+        let root = session_named("root");
+        add_linked(&mut found, &root, &link(8, LinkOrigin::Branch), &[]);
+        let got = &found[0];
+        assert_eq!(got.unread, Some(true));
+        assert_eq!((got.title.as_str(), got.number), ("Linked #8", 8));
+        assert_eq!(
+            (got.checks, got.review, got.additions),
+            (CheckState::None, ReviewState::None, None)
+        );
+        assert_eq!(got.repository.as_deref(), Some("acme/api"));
+    }
+
+    #[test]
+    fn a_pull_request_one_session_opened_and_another_linked_is_one_entry() {
+        let url = "https://github.com/acme/api/pull/12";
+        let mut found = Vec::new();
+        let (root, child) = (session_named("root"), session_named("child"));
+        add(&mut found, &child, "api", &pull(12, url), &[]);
+        add_linked(&mut found, &root, &link(12, LinkOrigin::User), &[]);
+        assert_eq!(found.len(), 1);
+        // The record of the session that opened it wins: it is not unread.
+        assert_eq!(
+            (found[0].title.as_str(), found[0].unread),
+            ("Recorded #12", None)
+        );
+        let origins: Vec<_> = found[0].sessions.iter().map(|one| one.origin).collect();
+        assert_eq!(origins, [LinkOrigin::Opened, LinkOrigin::User]);
     }
 
     fn opened(session_id: &str) -> LinkedSession {

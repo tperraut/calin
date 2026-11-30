@@ -11,16 +11,17 @@ use std::path::Path;
 
 use calin_proto::{
     Agent, AgentKind, AgentMessage, AgentStatus, Budget, Event, EventBody, Item, ItemContent,
-    LinkedIssue, NodePhase, NodeRunState, PullRequest, PullRequestBrief, Session, SessionRepo,
-    SessionRepoSummary, SessionStatus, SessionUsage, WorkflowEdge, WorkflowGraph, WorkflowNodeRun,
-    WorkflowRun, WorkflowStatus,
+    LinkOrigin, LinkedIssue, NodePhase, NodeRunState, PullRequest, PullRequestBrief, Session,
+    SessionRepo, SessionRepoSummary, SessionStatus, SessionUsage, WorkKind, WorkLink, WorkRef,
+    WorkflowEdge, WorkflowGraph, WorkflowNodeRun, WorkflowRun, WorkflowStatus,
 };
 use rusqlite::types::{FromSql, Type};
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use super::{OpenPermission, OpenQuestion, links};
+use super::links::{self, LinkFilter};
+use super::{OpenPermission, OpenQuestion};
 use crate::error::Result;
 use crate::title::excerpt;
 use crate::workflows::loop_max;
@@ -479,32 +480,30 @@ pub(super) fn session(db: &Connection, session_id: &str) -> Result<Option<Sessio
         .into_iter()
         .map(|(_, brief)| brief)
         .collect();
-    session.linked_issues = linked_issues(db, Some(session_id))?
-        .into_iter()
-        .map(|(_, issue)| issue)
-        .collect();
+    let filter = LinkFilter::session(session_id);
+    fill_linked(&mut session, links::links(db, &filter)?);
     Ok(Some(session))
 }
 
-/// The issues linked by hand, of one session or of all, oldest first.
-fn linked_issues(db: &Connection, session_id: Option<&str>) -> Result<Vec<(String, LinkedIssue)>> {
-    query_all(
-        db,
-        "SELECT session_id, repo_id, number, title FROM work_links \
-         WHERE kind = 'issue' AND (?1 IS NULL OR session_id = ?1) \
-         ORDER BY linked_at, seq",
-        [session_id],
-        |row| {
-            Ok((
-                row.get(0)?,
-                LinkedIssue {
-                    repo_id: row.get(1)?,
-                    number: row.get(2)?,
-                    title: row.get(3)?,
-                },
-            ))
-        },
-    )
+/// The session's links in short, as a list of sessions shows them: the
+/// issues and the pull requests it is linked to, without the issue it
+/// started from and the pull requests it opened, which have their own fields.
+fn fill_linked(session: &mut Session, links: impl IntoIterator<Item = WorkLink>) {
+    for link in links {
+        match (link.kind, link.origin) {
+            (_, LinkOrigin::StartedFrom | LinkOrigin::Opened) => {}
+            (WorkKind::Issue, _) => session.linked_issues.push(LinkedIssue {
+                repo_id: link.repo_id,
+                number: link.number,
+                title: link.title,
+            }),
+            (WorkKind::PullRequest, _) => session.linked_pull_requests.push(WorkRef {
+                repo_id: link.repo_id,
+                kind: link.kind,
+                number: link.number,
+            }),
+        }
+    }
 }
 
 /// Every session, newest first.
@@ -528,14 +527,18 @@ pub(super) fn sessions(db: &Connection) -> Result<Vec<Session>> {
     for (session_id, brief) in briefs(db, None)? {
         pulls.entry(session_id).or_default().push(brief);
     }
-    let mut issues: HashMap<String, Vec<LinkedIssue>> = HashMap::new();
-    for (session_id, issue) in linked_issues(db, None)? {
-        issues.entry(session_id).or_default().push(issue);
+    // And one for every session's links.
+    let mut linked: HashMap<String, Vec<WorkLink>> = HashMap::new();
+    for link in links::links(db, &LinkFilter::default())? {
+        linked
+            .entry(link.session_id.clone())
+            .or_default()
+            .push(link);
     }
     for session in &mut sessions {
         session.attached_repos = by_session.remove(&session.id).unwrap_or_default();
         session.pull_requests = pulls.remove(&session.id).unwrap_or_default();
-        session.linked_issues = issues.remove(&session.id).unwrap_or_default();
+        fill_linked(session, linked.remove(&session.id).unwrap_or_default());
     }
     Ok(sessions)
 }
@@ -1820,6 +1823,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         attached_repos: Vec::new(),
         pull_requests: Vec::new(),
         linked_issues: Vec::new(),
+        linked_pull_requests: Vec::new(),
         budget: from_json(row, 16)?,
         usage: Some(SessionUsage {
             cost_usd: row.get(17)?,

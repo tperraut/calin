@@ -128,6 +128,7 @@ fn summary(repo: &Repo, sample: &Sample) -> WorkPullRequest {
         repository: Some(sample_repository(repo)),
         additions: Some(sample.file.1),
         deletions: Some(sample.file.2),
+        unread: None,
     }
 }
 
@@ -150,6 +151,7 @@ fn recorded_summary(repo: &Repo, recorded: &RecordedPullRequest) -> WorkPullRequ
         repository: Some(sample_repository(repo)),
         additions: Some(additions),
         deletions: Some(deletions),
+        unread: None,
     }
 }
 
