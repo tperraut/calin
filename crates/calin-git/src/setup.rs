@@ -61,13 +61,39 @@ pub fn run_setup(
     limit: Duration,
     cancel: &AtomicBool,
 ) -> Result<SetupRun> {
+    setup(dir, command, limit, cancel, None)
+}
+
+/// What the command writes, as it writes it: each piece read from its
+/// output, on the thread that reads it.
+pub type LiveOutput = Box<dyn FnMut(&[u8]) + Send>;
+
+/// [`run_setup`], also handing `live` what the command writes while it runs
+/// (workspace spec, section 2: setup progress).
+pub fn run_setup_live(
+    dir: &Path,
+    command: &str,
+    limit: Duration,
+    cancel: &AtomicBool,
+    live: LiveOutput,
+) -> Result<SetupRun> {
+    setup(dir, command, limit, cancel, Some(live))
+}
+
+fn setup(
+    dir: &Path,
+    command: &str,
+    limit: Duration,
+    cancel: &AtomicBool,
+    live: Option<LiveOutput>,
+) -> Result<SetupRun> {
     let (output, ended) = run(
         dir,
         command,
         limit,
         cancel,
         (OUTPUT_CAP, true),
-        "the setup command",
+        ("the setup command", live),
     )?;
     let end = match ended {
         Ended::Exited(status) if status.success() => SetupEnd::Succeeded,
@@ -119,7 +145,7 @@ pub fn run_check(
         limit,
         cancel,
         (CHECK_OUTPUT_CAP, false),
-        "the check command",
+        ("the check command", None),
     )?;
     let end = match ended {
         Ended::Exited(status) => CheckEnd::Exited(status.code()),
@@ -185,7 +211,7 @@ fn run(
     limit: Duration,
     cancel: &AtomicBool,
     (cap, noted): (usize, bool),
-    what: &str,
+    (what, live): (&str, Option<LiveOutput>),
 ) -> Result<(String, Ended)> {
     let dir = work_dir(dir)?;
     let failed = |source| Error::Io {
@@ -194,7 +220,7 @@ fn run(
     };
     let (reader, mut child) = spawn_shell(&dir, command).map_err(failed)?;
     let tail = Arc::new(Mutex::new(Tail::new(cap)));
-    let drained = drain(reader, Arc::clone(&tail));
+    let drained = drain(reader, Arc::clone(&tail), live);
     let end = wait_until(&mut child, Instant::now() + limit, POLL, Some(cancel)).map_err(failed)?;
     // What the command left running may still hold the pipe; kill the group
     // even after a clean exit, then take what was written.
@@ -230,14 +256,23 @@ fn spawn_shell(dir: &Path, command: &str) -> std::io::Result<(PipeReader, Child)
 
 /// Reads the pipe into `tail` on a thread of its own, until its end. The
 /// receiver hears when that came.
-fn drain(mut reader: PipeReader, tail: Arc<Mutex<Tail>>) -> mpsc::Receiver<()> {
+fn drain(
+    mut reader: PipeReader,
+    tail: Arc<Mutex<Tail>>,
+    mut live: Option<LiveOutput>,
+) -> mpsc::Receiver<()> {
     let (finished, drained) = mpsc::channel();
     thread::spawn(move || {
         let mut chunk = [0u8; 8192];
         loop {
             match reader.read(&mut chunk) {
                 Ok(0) | Err(_) => break,
-                Ok(n) => lock(&tail).push(&chunk[..n]),
+                Ok(n) => {
+                    lock(&tail).push(&chunk[..n]);
+                    if let Some(live) = live.as_mut() {
+                        live(&chunk[..n]);
+                    }
+                }
             }
         }
         // Nobody listens when the drain was given up.
@@ -326,6 +361,24 @@ mod tests {
 
     fn run(dir: &Path, command: &str) -> SetupRun {
         run_setup(dir, command, LIMIT, &AtomicBool::new(false)).unwrap()
+    }
+
+    #[test]
+    fn live_output_hears_what_the_command_writes_while_it_runs() {
+        let sandbox = Sandbox::new();
+        let dir = sandbox.dir("work");
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&heard);
+        let live: LiveOutput = Box::new(move |bytes| lock_bytes(&sink).extend_from_slice(bytes));
+        let command = "echo first; sleep 0.3; echo second >&2; exit 3";
+        let ran = run_setup_live(&dir, command, LIMIT, &AtomicBool::new(false), live).unwrap();
+        assert_eq!(ran.end, SetupEnd::Failed("exit status: 3".to_owned()));
+        assert_eq!(ran.output, "first\nsecond\n");
+        assert_eq!(*lock_bytes(&heard), b"first\nsecond\n");
+    }
+
+    fn lock_bytes(bytes: &Mutex<Vec<u8>>) -> std::sync::MutexGuard<'_, Vec<u8>> {
+        bytes.lock().unwrap()
     }
 
     #[test]
@@ -447,7 +500,7 @@ mod tests {
 
         let (reader, mut writer) = std::io::pipe().unwrap();
         let tail = Arc::new(Mutex::new(Tail::new(OUTPUT_CAP)));
-        let drained = drain(reader, Arc::clone(&tail));
+        let drained = drain(reader, Arc::clone(&tail), None);
         writer.write_all(b"all of it").unwrap();
         drop(writer);
         // Far more than the end of a closed pipe takes to arrive.

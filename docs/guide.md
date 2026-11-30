@@ -304,7 +304,9 @@ never deletes a branch, and a session that is running or waiting keeps its workt
 The session stays readable: its transcript, and its changes as committed on the branch. Its
 header says the worktree was deleted, with **Recreate worktree**; sending it a message recreates
 the worktree too. A recreated worktree runs the repo's setup command again, as when it was first
-made. Files and Terminal need the worktree back first.
+made: the session waits for it, and a notice above the transcript says which repo is being set
+up, for how long, and the last lines the command printed. When the setup fails, the notice
+stays with the log and a **Retry** button. Files and Terminal need the worktree back first.
 
 ### Keyboard shortcuts
 

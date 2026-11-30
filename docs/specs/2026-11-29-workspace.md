@@ -150,6 +150,18 @@ the same trust as the agent's own commands in that worktree, and no approval is 
 message to a session recreates its missing worktrees first, the same way. The Files and Terminal
 panels need the worktree.
 
+**Setup progress** (2026-11-30). Recreating stays blocking, but is never silent. While the
+setup of a recreated worktree runs, what it prints reaches the `setup` item as
+`item_delta` `output` events, at most two a second, each with what came since the last one
+(its last 8 KiB when more came); the completed item still carries the whole tail (64 KiB). The
+session header shows a notice above the transcript for each repo whose latest setup is running
+or failed: the repo, the time since it started, and the last lines it printed (live, polite to
+screen readers). A failed one keeps the notice, with the log and **Retry**:
+`POST /sessions/{id}/repos/{session_repo_id}/setup` runs the repo's setup command again in the
+worktree, as a recreate does (the same blocking, the same item), and answers 204 once it ended,
+whether it passed or not; 409 when the worktree is gone or the repo has no setup command. A
+setup that passes clears the notice.
+
 ## 3. Keyboard shortcuts
 
 One registry of commands (`apps/web/src/lib/shortcuts.ts`): an id, a label, a default key and a

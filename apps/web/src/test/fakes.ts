@@ -286,6 +286,7 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     listWorktrees: missing("listWorktrees"),
     removeWorktrees: missing("removeWorktrees"),
     restoreWorktree: missing("restoreWorktree"),
+    rerunSetup: missing("rerunSetup"),
     checkWorkflow: missing("checkWorkflow"),
     workflowSource: missing("workflowSource"),
     saveWorkflow: missing("saveWorkflow"),

@@ -234,6 +234,8 @@ export interface Api {
   removeWorktrees(body: RemoveWorktreesRequest): Promise<RemoveWorktreesResult>;
   /** Puts a deleted worktree back on its branch; 409 when it cannot. */
   restoreWorktree(id: string, sessionRepoId: string): Promise<SessionRepo>;
+  /** Runs the repo's setup command again in its worktree: the Retry of a failed setup. */
+  rerunSetup(id: string, sessionRepoId: string): Promise<void>;
   listSessions(): Promise<Session[]>;
   createSession(body: CreateSessionRequest): Promise<SessionDetail>;
   getSession(id: string): Promise<SessionDetail>;
@@ -647,6 +649,8 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
       ),
     restoreWorktree: (id, repo) =>
       json<SessionRepo>("POST", `${sessionPath(id)}/repos/${encodeURIComponent(repo)}/worktree`),
+    rerunSetup: (id, repo) =>
+      empty("POST", `${sessionPath(id)}/repos/${encodeURIComponent(repo)}/setup`),
     listSessions: () => json<Session[]>("GET", "/sessions"),
     createSession: (body) => json<SessionDetail>("POST", "/sessions", body),
     getSession: (id) => json<SessionDetail>("GET", sessionPath(id)),

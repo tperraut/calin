@@ -166,12 +166,56 @@ impl Driver {
         let Some(command) = registered.and_then(|clone| clone.setup) else {
             return Ok(());
         };
+        self.setup_with_progress(repo, command).await
+    }
+
+    /// Runs `command` as the setup of `repo`, blocking the session, with what
+    /// it prints recorded as it comes (workspace spec, section 2: setup
+    /// progress).
+    async fn setup_with_progress(&mut self, repo: &SessionRepo, command: String) -> Result<()> {
         let item = tool_item("setup", &repo.name, &command);
         self.setup_started(item.clone()).await?;
         let (dir, limit) = (PathBuf::from(&repo.path), self.inner.config.setup_limit);
         let stop = Arc::new(AtomicBool::new(false));
-        let (item, failure) = setup_run(item, &repo.name, dir, command, limit, stop).await;
+        let (live, mut heard) = mpsc::unbounded_channel();
+        let item_id = item.id.clone();
+        let run = setup_run(item, &repo.name, dir, command, limit, stop, Some(live));
+        tokio::pin!(run);
+        let mut tick = tokio::time::interval(LIVE_EVERY);
+        let mut pending = LiveTail::default();
+        let (item, failure) = loop {
+            tokio::select! {
+                ended = &mut run => break ended,
+                Some(bytes) = heard.recv() => pending.push(&bytes),
+                _ = tick.tick(), if !pending.is_empty() => {
+                    let delta = calin_proto::ItemDelta::Output { text: pending.take() };
+                    let item_id = item_id.clone();
+                    self.record(EventBody::ItemDelta { item_id, delta }).await?;
+                }
+            }
+        };
         self.setup_ended(item, failure).await
+    }
+
+    /// Runs the setup command of a repo again in its worktree: the Retry of
+    /// a setup that failed (workspace spec, section 2).
+    pub(super) async fn rerun_setup(&mut self, session_repo_id: &str) -> Result<()> {
+        let (repo, _) = worktree_repo(&self.repos, session_repo_id)?;
+        let repo = repo.clone();
+        if !Path::new(&repo.path).join(".git").exists() {
+            return Err(Error::Conflict(format!(
+                "the worktree of {} is gone: recreate it first",
+                repo.name
+            )));
+        }
+        let registered = self.inner.repos.get(&repo.repo_id).await;
+        let Some(command) = registered.and_then(|clone| clone.setup) else {
+            return Err(Error::Conflict(format!(
+                "{} has no setup command",
+                repo.name
+            )));
+        };
+        self.setup_with_progress(&repo, command).await
     }
 
     /// Recreates every worktree of the session that was deleted, before a
@@ -188,5 +232,48 @@ impl Driver {
             self.restore_worktree(&id).await?;
         }
         Ok(())
+    }
+}
+
+/// How often what a setup printed is recorded while it runs.
+const LIVE_EVERY: Duration = Duration::from_millis(500);
+/// The most one of those records carries: the end of what came.
+const LIVE_CAP: usize = 8 * 1024;
+
+/// What a running setup printed since it was last recorded, its last
+/// [`LIVE_CAP`] bytes.
+#[derive(Default)]
+struct LiveTail(Vec<u8>);
+
+impl LiveTail {
+    fn push(&mut self, bytes: &[u8]) {
+        self.0.extend_from_slice(bytes);
+        let over = self.0.len().saturating_sub(LIVE_CAP);
+        self.0.drain(..over);
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn take(&mut self) -> String {
+        String::from_utf8_lossy(&std::mem::take(&mut self.0)).into_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_live_tail_keeps_the_end_of_what_came_and_empties_when_taken() {
+        let mut tail = LiveTail::default();
+        assert!(tail.is_empty());
+        tail.push(b"one\n");
+        tail.push(&vec![b'x'; LIVE_CAP]);
+        let text = tail.take();
+        assert_eq!(text.len(), LIVE_CAP);
+        assert!(text.bytes().all(|b| b == b'x'));
+        assert!(tail.is_empty());
     }
 }

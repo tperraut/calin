@@ -9,7 +9,7 @@ import {
   Switch,
   type Accessor,
 } from "solid-js";
-import { createWidth } from "../lib/media";
+import { createClock, createWidth } from "../lib/media";
 import type { SessionStore } from "../state/sessionStore";
 import { treeRevision } from "../state/sessionTree";
 import { createOrchestrationData, type OrchestrationData } from "./graph/data";
@@ -381,18 +381,6 @@ function createTabVisible(): Accessor<boolean> {
     return () => document.removeEventListener("visibilitychange", onVisibility);
   });
   return visible;
-}
-
-/** The time, moved on every second while the panel shows: open spans grow with the clock. */
-function createClock(active: () => boolean): Accessor<number> {
-  const [now, setNow] = createSignal(Date.now());
-  onSettled(() => {
-    const clock = setInterval(() => {
-      if (active() && document.visibilityState === "visible") setNow(Date.now());
-    }, 1000);
-    return () => clearInterval(clock);
-  });
-  return now;
 }
 
 /**

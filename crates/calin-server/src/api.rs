@@ -639,6 +639,18 @@ pub(crate) async fn restore_worktree(
     Ok((StatusCode::CREATED, Json(repo)))
 }
 
+/// The Retry of a setup that failed: answers once it ran again.
+pub(crate) async fn rerun_setup(
+    State(state): State<AppState>,
+    Path((session_id, session_repo_id)): Path<(String, String)>,
+) -> ApiResult<StatusCode> {
+    state
+        .manager
+        .rerun_setup(&session_id, &session_repo_id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub(crate) async fn stop_session(
     State(state): State<AppState>,
     Path(session_id): Path<String>,

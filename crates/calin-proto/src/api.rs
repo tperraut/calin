@@ -93,6 +93,7 @@
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/file?path=` | | [`FileContent`] |
 //! | PUT | `/sessions/{id}/repos/{session_repo_id}/file?path=` | [`WriteFileRequest`] | [`FileContent`] |
 //! | POST | `/sessions/{id}/repos/{session_repo_id}/worktree` | | `201` [`SessionRepo`]; recreates a deleted worktree |
+//! | POST | `/sessions/{id}/repos/{session_repo_id}/setup` | | `204` once the repo's setup command ran again in its worktree, passed or not |
 //! | GET | `/sessions/{id}/attachments/{attachment_id}` | | the file's bytes |
 //! | DELETE | `/sessions/{id}/attachments/{attachment_id}` | | `204`; appends `attachments_deleted` |
 //! | GET | `/sessions/{id}/terminals/ws` | WebSocket upgrade | see `terminal.rs` |

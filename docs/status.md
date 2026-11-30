@@ -342,6 +342,11 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       the branch on `origin` as its own branch (`WorktreeInfo.upstream`); one `isSafe` for both
       kinds, which now also refuses a worktree whose session may still write (`make e2e` pushes
       a branch and sees its row turn safe)
+- [x] Setup progress when a worktree is recreated (2026-11-30): still blocking, but the setup's
+      output reaches its item live (`output` deltas, at most two a second), and a notice above
+      the transcript names the repo, counts the time and shows the last lines; a failed setup
+      keeps the notice with its log and Retry (`POST /sessions/{id}/repos/{rid}/setup`).
+      `make e2e` watches one run, fail, and pass on Retry. A first attach's setup is not live yet.
 
 ## GitHub work (2026-11-29, spec `docs/specs/2026-11-29-github-work.md`)
 

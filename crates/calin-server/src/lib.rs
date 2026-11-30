@@ -499,6 +499,12 @@ fn api_routes() -> Vec<ApiRoute> {
             SignedIn,
             api::restore_worktree,
         ),
+        route(
+            Post,
+            "/sessions/{id}/repos/{session_repo_id}/setup",
+            SignedIn,
+            api::rerun_setup,
+        ),
         route(Get, SESSION_ATTACHMENT, SignedIn, api::get_attachment),
         route(
             Delete,

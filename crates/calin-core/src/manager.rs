@@ -321,6 +321,10 @@ enum Command {
         session_repo_id: String,
         reply: Reply<SessionRepo>,
     },
+    RerunSetup {
+        session_repo_id: String,
+        reply: Reply,
+    },
     Interrupt {
         reply: Reply,
     },
@@ -1122,6 +1126,17 @@ impl SessionManager {
         self.get(session_id).await?;
         let session_repo_id = session_repo_id.to_owned();
         self.command(session_id, |reply| Command::RestoreWorktree {
+            session_repo_id,
+            reply,
+        })
+        .await
+    }
+
+    /// Runs a repo's setup command again in the session's worktree of it.
+    pub async fn rerun_setup(&self, session_id: &str, session_repo_id: &str) -> Result<()> {
+        self.get(session_id).await?;
+        let session_repo_id = session_repo_id.to_owned();
+        self.command(session_id, |reply| Command::RerunSetup {
             session_repo_id,
             reply,
         })

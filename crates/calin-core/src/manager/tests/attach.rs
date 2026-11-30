@@ -1323,3 +1323,73 @@ async fn a_recreated_worktree_is_set_up_again() {
     assert!(matches!(events[0].body, EventBody::WorktreeRestored { .. }));
     assert_eq!(setup_items(&events).len(), 2);
 }
+
+#[tokio::test]
+async fn a_recreated_worktree_shows_its_setup_as_it_runs_and_a_failed_one_runs_again() {
+    // Prints, waits longer than a live record's interval, prints, and fails
+    // until the marker exists.
+    let setup = "echo installing; sleep 1; echo done; test -e ok";
+    let (fixture, _clones, api) = with_setup_limit(setup, Duration::from_secs(20)).await;
+    let Fixture {
+        manager,
+        mut starts,
+        ..
+    } = fixture;
+    let mut wanted = request("set up live", Some("puppet"));
+    wanted.repos = vec![attach(&api, Some(RepoMode::Write))];
+    let id = manager.create_session(wanted).await.unwrap().session.id;
+    let (params, io) = within(starts.recv()).await.unwrap();
+    emit(&io, RunnerOutput::TurnEnded).await;
+    events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+    let repo = manager.get(&id).await.unwrap().repos.remove(0);
+    let gone = calin_proto::WorktreeRef {
+        session_id: id.clone(),
+        session_repo_id: repo.id.clone(),
+    };
+    manager
+        .remove_worktrees(calin_proto::RemoveWorktreesRequest {
+            worktrees: vec![gone],
+            discard_unsaved: true,
+            delete_attachments: false,
+        })
+        .await
+        .unwrap();
+    let before = manager.get(&id).await.unwrap().session.head_seq;
+    manager.restore_worktree(&id, &repo.id).await.unwrap();
+    // A failed setup is said after its item ends.
+    let events = events_until(&manager, &id, before, |event| {
+        matches!(event.body, EventBody::Error { .. })
+    })
+    .await;
+    assert!(
+        setup_items(&events)
+            .iter()
+            .any(|item| item.status == ItemStatus::Failed)
+    );
+    // What it printed before it ended reached the item while it ran.
+    let live: String = events
+        .iter()
+        .filter_map(|event| match &event.body {
+            EventBody::ItemDelta {
+                delta: calin_proto::ItemDelta::Output { text },
+                ..
+            } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(live.starts_with("installing\n"), "{live:?}");
+
+    // Retry, once what it needs is there: it runs again and passes.
+    std::fs::write(params.cwd.join("ok"), "").unwrap();
+    let before = manager.get(&id).await.unwrap().session.head_seq;
+    manager.rerun_setup(&id, &repo.id).await.unwrap();
+    let events = events_until(&manager, &id, before, |event| {
+        matches!(event.body, EventBody::ItemCompleted { .. })
+    })
+    .await;
+    let ended = setup_items(&events);
+    assert_eq!(ended.last().unwrap().status, ItemStatus::Completed);
+    // Without a setup command there is nothing to run again.
+    let plain = manager.rerun_setup(&id, "nope").await.unwrap_err();
+    assert!(matches!(plain, Error::Missing(_)), "{plain:?}");
+}

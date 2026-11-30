@@ -27,6 +27,7 @@ import { LinkChips, SessionOrigin } from "./SessionChips";
 import { SessionLinks } from "./WorkLinking";
 import { PullRequestSection } from "./PullRequestSection";
 import { RepoStrip } from "./RepoStrip";
+import { SetupNotices } from "./SetupNotices";
 import { currentShipPlan, ShipAction, shipOffered } from "./ShipAction";
 import { ShipForm } from "./ShipForm";
 
@@ -195,6 +196,7 @@ export function SessionHeader(props: {
           </div>
         </div>
         <RemovedWorktrees store={props.store} />
+        <SetupNotices store={props.store} />
         <SessionFamily store={props.store} />
         {/* The one place that ships: the API opens or updates every repo's pull request at once. */}
         <Show when={shippable() || hasPullRequests()}>

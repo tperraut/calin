@@ -112,6 +112,9 @@ pub use github::{
 pub use inventory::{WorktreeStatus, size_within, worktree_status};
 pub use path::resolve_path;
 pub use repo::{CloneInfo, head_commit, inspect_clone};
-pub use setup::{CHECK_OUTPUT_CAP, CheckEnd, CheckRun, SetupEnd, SetupRun, run_check, run_setup};
+pub use setup::{
+    CHECK_OUTPUT_CAP, CheckEnd, CheckRun, LiveOutput, SetupEnd, SetupRun, run_check, run_setup,
+    run_setup_live,
+};
 pub use state::{FileState, file_states};
 pub use worktree::{Worktree, WorktreeOutcome, create_worktree, remove_worktree};

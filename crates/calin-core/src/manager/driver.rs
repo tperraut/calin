@@ -770,6 +770,13 @@ impl Driver {
                 let result = self.restore_worktree(&session_repo_id).await;
                 self.answer_with(reply, result)
             }
+            Command::RerunSetup {
+                session_repo_id,
+                reply,
+            } => {
+                let result = self.rerun_setup(&session_repo_id).await;
+                self.answer_with(reply, result)
+            }
             Command::Interrupt { reply } => {
                 let result = self.interrupt().await;
                 self.answer(reply, result)
@@ -3528,7 +3535,8 @@ async fn run_setup(
         .send(Prepared::SetupStarted(item.clone()))
         .await
         .ok()?;
-    let (item, failure) = setup_run(item, repo, dir, command, limit, Arc::clone(cancel)).await;
+    let (item, failure) =
+        setup_run(item, repo, dir, command, limit, Arc::clone(cancel), None).await;
     results
         .send(Prepared::SetupEnded { item, failure })
         .await
@@ -3536,7 +3544,8 @@ async fn run_setup(
 }
 
 /// Runs the setup command of `repo` in `dir` and ends its started `item`:
-/// the item, and how the command failed in words when it did.
+/// the item, and how the command failed in words when it did. `live` hears
+/// what the command prints as it prints it.
 async fn setup_run(
     mut item: Item,
     repo: &str,
@@ -3544,8 +3553,22 @@ async fn setup_run(
     command: String,
     limit: Duration,
     stop: Arc<AtomicBool>,
+    live: Option<mpsc::UnboundedSender<Vec<u8>>>,
 ) -> (Item, Option<String>) {
-    let ran = blocking(move || Ok(calin_git::run_setup(&dir, &command, limit, &stop)?)).await;
+    let ran = blocking(move || {
+        let ran = match live {
+            Some(live) => {
+                // Nobody listens once the setup ended; nothing is lost then.
+                let hear: calin_git::LiveOutput = Box::new(move |bytes| {
+                    let _ = live.send(bytes.to_vec());
+                });
+                calin_git::run_setup_live(&dir, &command, limit, &stop, hear)
+            }
+            None => calin_git::run_setup(&dir, &command, limit, &stop),
+        };
+        Ok(ran?)
+    })
+    .await;
     let (output, failure) = setup_outcome(ran, limit);
     finish_item(&mut item, output, failure.is_some());
     (

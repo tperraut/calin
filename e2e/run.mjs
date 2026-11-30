@@ -1,7 +1,7 @@
 // Usage: node run.mjs <path to calin binary> [screenshot dir]
 // Exit codes: 0 every check passed, 1 a check failed or the run broke, 2 no browser available.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, runGit, start } from "./harness.mjs";
 
@@ -22,6 +22,10 @@ try {
 const PROMPT = 'textarea[placeholder="Describe what the agent should do"]';
 const MESSAGE = 'textarea[placeholder="Message the agent"]';
 const TRANSCRIPT = '[aria-label="Transcript"]';
+/** The setup command of delta-web: as slow as `<scratch>/setup-sleep` says, failing while `break-setup` is there. */
+const SETUP = (scratch) =>
+  `echo "preparing delta-web"; sleep "\$(cat ${scratch}/setup-sleep 2>/dev/null || echo 0)"; ` +
+  `echo "installing"; if [ -e ${scratch}/break-setup ]; then echo "setup is broken on purpose"; exit 1; fi`;
 
 let failed = false;
 let current;
@@ -323,7 +327,9 @@ try {
   const home = await repo(
     "home-base",
     {
-      ".calin/repos.yaml": "repos:\n  gamma-api: {}\n  delta-web: {}\nsets:\n  pair: [gamma-api, delta-web]\n",
+      // delta-web's setup takes as long as `setup-sleep` says and fails while `break-setup` exists:
+      // the worktrees section below watches it run, fail and pass on Retry.
+      ".calin/repos.yaml": `repos:\n  gamma-api: {}\n  delta-web: { setup: ${JSON.stringify(SETUP(env.scratch))} }\nsets:\n  pair: [gamma-api, delta-web]\n`,
       ".calin/workflows/implement.yaml": [
         "version: 1",
         "name: Implement and ship",
@@ -1116,6 +1122,41 @@ try {
   await page.getByRole("button", { name: "Recreate worktree" }).first().click();
   await page.waitForFunction(() => !document.querySelector('[data-part="worktree-removed"]'), null, { timeout: 15000 });
   check("a deleted worktree can be recreated", (await api("GET", "/worktrees")).body.length === listedTrees.length);
+
+  // Setup progress: delta-web's worktree is recreated while the page watches. Its setup runs a few
+  // seconds (repo, time, last lines), fails (log, Retry), then passes on Retry (workspace spec, section 2).
+  const deltaTree = listedTrees.find((w) => w.repo_name === "delta-web" && w !== target);
+  check("a delta-web worktree is there to recreate", deltaTree !== undefined);
+  const deltaClone = (await api("GET", "/repos")).body.find((r) => r.name === "delta-web").path;
+  writeFileSync(`${env.scratch}/setup-sleep`, "4");
+  writeFileSync(`${env.scratch}/break-setup`, "");
+  runGit(deltaClone, "worktree", "remove", "--force", deltaTree.path);
+  await page.goto(`${base}/s/${deltaTree.session_id}`);
+  await page.waitForSelector(TRANSCRIPT);
+  const recreating = api("POST", `/sessions/${deltaTree.session_id}/repos/${deltaTree.session_repo_id}/worktree`);
+  const progress = page.locator('[data-part="setup-progress"][data-state="running"]');
+  await progress.waitFor({ timeout: 15000 });
+  await page.waitForFunction(
+    () => document.querySelector('[data-part="setup-tail"]')?.textContent?.includes("preparing delta-web"),
+    null,
+    { timeout: 10000 },
+  );
+  check("a running setup names its repo and shows what it printed", (await progress.innerText()).includes("delta-web"));
+  await page.waitForTimeout(1500);
+  const elapsed = await page.locator('[data-part="setup-elapsed"]').innerText();
+  check("a running setup counts its time", /\d s$/.test(elapsed) && elapsed !== "0 s", elapsed);
+  await wt.shot("setup-running");
+  const failedSetup = page.locator('[data-part="setup-progress"][data-state="failed"]');
+  await failedSetup.waitFor({ timeout: 20000 });
+  check("a recreate answers once its setup ended", (await recreating).status === 201);
+  await failedSetup.getByText("Log").click();
+  check("a failed setup keeps its log", (await failedSetup.innerText()).includes("setup is broken on purpose"));
+  await wt.shot("setup-failed");
+  rmSync(`${env.scratch}/break-setup`);
+  writeFileSync(`${env.scratch}/setup-sleep`, "0");
+  await failedSetup.getByRole("button", { name: "Retry" }).click();
+  await page.waitForFunction(() => !document.querySelector('[data-part="setup-progress"]'), null, { timeout: 20000 });
+  check("Retry runs the setup again and a pass clears the notice", true);
   check("the worktrees console is clean", wt.errors.length === 0, JSON.stringify(wt.errors).slice(0, 300));
 
   // ---- Shortcuts: the command palette, a panel key, and a key rebound in Settings.

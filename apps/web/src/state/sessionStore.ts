@@ -122,6 +122,8 @@ export type SessionStore = {
   deleteAttachment(attachmentId: string): Promise<void>;
   /** Puts a deleted worktree back on its branch (workspace spec, section 2). */
   restoreWorktree(sessionRepoId: string): Promise<void>;
+  /** Runs a repo's setup again in its worktree (workspace spec, section 2). */
+  retrySetup(sessionRepoId: string): Promise<void>;
   /** Ends the current turn; the session goes to `review`. */
   interrupt(): Promise<void>;
   /** Runs the turn held while the lead's plan was out (integrations spec, section 1). */
@@ -819,6 +821,7 @@ export function createSessionStore(deps: SessionStoreDeps, id: string): SessionS
     restoreWorktree: async (sessionRepoId) => {
       await api.restoreWorktree(id, sessionRepoId);
     },
+    retrySetup: (sessionRepoId) => api.rerunSetup(id, sessionRepoId),
     interrupt: () => api.interruptSession(id),
     resume: () => api.resumeSession(id),
     setBudget: (budget) => api.setSessionBudget(id, budget),

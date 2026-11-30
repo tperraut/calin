@@ -36,3 +36,18 @@ export function createWidth(element: () => HTMLElement | undefined): Accessor<nu
   });
   return width;
 }
+
+/**
+ * The time, moved on every second while `active` and the page shows: what counts the time
+ * since something started (an open span, a setup running).
+ */
+export function createClock(active: () => boolean): Accessor<number> {
+  const [now, setNow] = createSignal(Date.now());
+  onSettled(() => {
+    const clock = setInterval(() => {
+      if (active() && document.visibilityState === "visible") setNow(Date.now());
+    }, 1000);
+    return () => clearInterval(clock);
+  });
+  return now;
+}
