@@ -8,7 +8,10 @@ import {
 } from "../api/socket";
 import type { OpenTerminal } from "../api/terminal";
 import type { WorkerMessage } from "../sw/protocol";
+import type { AddedRepos } from "../gen/AddedRepos";
+import type { AddReposRequest } from "../gen/AddReposRequest";
 import type { AuthSessionInfo } from "../gen/AuthSessionInfo";
+import type { HomeSetup } from "../gen/HomeSetup";
 import type { Automation } from "../gen/Automation";
 import type { AutomationRequest } from "../gen/AutomationRequest";
 import type { AutomationRun } from "../gen/AutomationRun";
@@ -122,6 +125,17 @@ export type AppServices = {
   worker?: WorkerBridge;
 };
 
+/** Setting up the home repo and adding repos from a folder (workspace spec, section 6). */
+export type HomeCalls = Pick<
+  Api,
+  "listFolders" | "previewHome" | "scanFolder" | "homeStatus" | "commitHomeRepos"
+> & {
+  /** Sets the home repo up; the settings, repos and workflows follow. */
+  setUp(path: string): Promise<HomeSetup>;
+  /** Adds the repos; the settings and the repo list follow. */
+  addRepos(request: AddReposRequest): Promise<AddedRepos>;
+};
+
 /** The calls of the Work page and of links, as the API has them. */
 export type WorkCalls = Pick<
   Api,
@@ -211,6 +225,7 @@ export type AppState = {
   loadSettings(): void;
   /** Replaces the settings. Rejects with the server's reason; the repos follow a change. */
   saveSettings(settings: Settings): Promise<Settings>;
+  home: HomeCalls;
   /** A clock that ticks once a minute, for relative times. */
   now: Accessor<number>;
   /**
@@ -571,13 +586,38 @@ class AppCore {
 
   async saveSettings(next: Settings): Promise<Settings> {
     const stored = await this.api.putSettings(next);
+    this.settingsChanged(stored);
+    return stored;
+  }
+
+  /** The server saved new settings by itself, as setting up the home repo does. */
+  settingsChanged(stored: Settings): void {
     this.settings.take(stored);
     // api.rs: a change re-reads the home repo and rescans, so the repo list is another one now.
     this.catalog.invalidate();
     // The workflows live in the home repo, which may be another one now.
     this.workflows.refresh(true);
-    return stored;
   }
+
+  readonly home: HomeCalls = {
+    listFolders: (path, hidden) => this.api.listFolders(path, hidden),
+    previewHome: (path) => this.api.previewHome(path),
+    scanFolder: (path) => this.api.scanFolder(path),
+    homeStatus: () => this.api.homeStatus(),
+    commitHomeRepos: () => this.api.commitHomeRepos(),
+    setUp: async (path) => {
+      const done = await this.api.setUpHome(path);
+      this.settingsChanged(done.settings);
+      return done;
+    },
+    addRepos: async (request) => {
+      const added = await this.api.addRepos(request);
+      // The server added a scan root and rescanned: both lists are other ones now.
+      this.settings.read();
+      this.catalog.invalidate();
+      return added;
+    },
+  };
 
   openSession(id: string): SessionStore {
     const sessions = this.sessions.list;
@@ -861,6 +901,7 @@ export function createAppState(services: AppServices): AppState {
       settings.want();
     },
     saveSettings: (next) => core.saveSettings(next),
+    home: core.home,
     now: core.now,
     limits: limits.list,
     loadLimits: () => limits.load(),

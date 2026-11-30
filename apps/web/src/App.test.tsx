@@ -1402,6 +1402,19 @@ describe("App: settings and the catalog", () => {
   const api = makeRepo("api", { declared: true });
   const web = makeMissingRepo("web");
 
+  it("says on the home page when no home repo is set, and leads to its set-up", async () => {
+    const { host } = await start("/", {
+      getSettings: () => Promise.resolve({ ...stored, home_repo: null }),
+    });
+    await vi.waitFor(() => find(host, '[data-part="home-first-run"]'));
+    const link = findByText<HTMLAnchorElement>(host, "a", "Set up a home repo");
+    expect(link.getAttribute("href")).toBe("/settings#home-repo");
+    unmountAll();
+    const set = await start("/", { getSettings: () => Promise.resolve(stored) });
+    await act();
+    expect(set.host.querySelector('[data-part="home-first-run"]')).toBeNull();
+  });
+
   it("reaches the settings from the bar at the bottom of a phone, and comes back", async () => {
     setViewportWidth(PHONE);
     const getSettings = vi.fn<Api["getSettings"]>().mockResolvedValue(stored);

@@ -15,6 +15,8 @@ import { HttpError } from "../api/http";
 import { AccessSettings, LoadFailure } from "../components/AccessSettings";
 import { BrowserPairing } from "../components/BrowserPairing";
 import { FallbackSettings } from "../components/FallbackSettings";
+import { BrowsablePath, type ListFolders } from "../components/FolderPicker";
+import { AddReposFlow, HOME_SETUP_ANCHOR, HomeSetupFlow } from "../components/HomeSetup";
 import { InstallHint, NotificationSettings } from "../components/NotificationSettings";
 import { ModelField, PermissionField } from "../components/SessionOptions";
 import type { PermissionMode } from "../gen/PermissionMode";
@@ -93,7 +95,10 @@ function FieldError(props: { id: string; message: string | undefined }) {
   );
 }
 
-/** A path on the server, typed in full, with its refusal and its hint. */
+/** Picks a folder of the server for a field: the picker's name and how it reads folders. */
+type Browse = { list: ListFolders; pickerLabel: string };
+
+/** A path on the server, typed in full or picked with Browse…, with its refusal and its hint. */
 function PathField(props: {
   id: string;
   errorId: string;
@@ -102,26 +107,42 @@ function PathField(props: {
   value: string;
   error: string | undefined;
   onInput: (value: string) => void;
+  /** Adds Browse… beside the field. */
+  browse?: Browse;
   children: JSX.Element;
 }) {
+  const input = () => (
+    <input
+      id={props.id}
+      type="text"
+      class="field h-11 w-full min-w-0 px-3 font-mono"
+      placeholder={props.placeholder}
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck={false}
+      value={props.value}
+      aria-invalid={invalidIf(props.error)}
+      aria-describedby={describedIf(props.error, props.errorId)}
+      onInput={(event) => props.onInput(event.currentTarget.value)}
+    />
+  );
   return (
     <div class="flex flex-col gap-1.5">
       <label for={props.id} class="text-sm font-medium">
         {props.label}
       </label>
-      <input
-        id={props.id}
-        type="text"
-        class="field h-11 px-3 font-mono"
-        placeholder={props.placeholder}
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck={false}
-        value={props.value}
-        aria-invalid={invalidIf(props.error)}
-        aria-describedby={describedIf(props.error, props.errorId)}
-        onInput={(event) => props.onInput(event.currentTarget.value)}
-      />
+      <Show when={props.browse} fallback={input()}>
+        {(browse) => (
+          <BrowsablePath
+            value={props.value}
+            list={browse().list}
+            pickerLabel={browse().pickerLabel}
+            onPick={(path) => props.onInput(path)}
+          >
+            {input()}
+          </BrowsablePath>
+        )}
+      </Show>
       <FieldError id={props.errorId} message={props.error} />
       <p class={hint}>{props.children}</p>
     </div>
@@ -139,7 +160,10 @@ function ScanRoots(props: {
   errorId: string;
   onNewRoot: (value: string) => void;
   onAdd: () => void;
+  /** A folder picked with Browse…, added at once. */
+  onPick: (root: string) => void;
   onRemove: (root: string) => void;
+  list: ListFolders;
 }) {
   return (
     <fieldset class="flex flex-col gap-1.5">
@@ -174,10 +198,16 @@ function ScanRoots(props: {
           </For>
         </ul>
       </Show>
-      <div class="flex gap-2">
-        <label for={props.inputId} class="sr-only">
-          Add a scan root
-        </label>
+      <label for={props.inputId} class="sr-only">
+        Add a scan root
+      </label>
+      <BrowsablePath
+        value={props.newRoot}
+        list={props.list}
+        pickerLabel="Choose a scan root"
+        selectLabel="Add this folder"
+        onPick={(root) => props.onPick(root)}
+      >
         <input
           id={props.inputId}
           type="text"
@@ -205,7 +235,7 @@ function ScanRoots(props: {
         >
           Add
         </button>
-      </div>
+      </BrowsablePath>
       <FieldError id={props.errorId} message={props.error} />
       <p class={hint}>
         Folders searched for local clones of the repos the home repo declares, matched by their git
@@ -344,6 +374,8 @@ function SettingsForm(props: {
   stored: Settings;
   runners: readonly RunnerInfo[];
   onSave: (next: Settings) => Promise<Settings>;
+  /** Reads the server's folders for Browse… */
+  listFolders: ListFolders;
 }) {
   // Drafts follow the stored value: a save, or a reload, starts them over from what the server has.
   const [homeRepo, setHomeRepo] = createSignal(() => props.stored.home_repo ?? "");
@@ -433,6 +465,7 @@ function SettingsForm(props: {
         placeholder="/home/you/code/home"
         value={homeRepo()}
         error={errorOf("home_repo")}
+        browse={{ list: props.listFolders, pickerLabel: "Choose the home repo" }}
         onInput={(value) => {
           setHomeRepo(value);
           edited();
@@ -453,6 +486,11 @@ function SettingsForm(props: {
           edited();
         }}
         onAdd={addRoot}
+        list={props.listFolders}
+        onPick={(root) => {
+          setScanRoots(withRoot(scanRoots(), root));
+          edited();
+        }}
         onRemove={(root) => {
           setScanRoots(scanRoots().filter((one) => one !== root));
           edited();
@@ -466,6 +504,7 @@ function SettingsForm(props: {
         placeholder="Server default: <data dir>/repos"
         value={cloneRoot()}
         error={errorOf("clone_root")}
+        browse={{ list: props.listFolders, pickerLabel: "Choose the clone root" }}
         onInput={(value) => {
           setCloneRoot(value);
           edited();
@@ -742,8 +781,8 @@ function HomeRepoExplained() {
       <p class="text-sm">
         A home repo is the git repo you start every session from. It lists your other repos by name
         in <span class="font-mono">.calin/repos.yaml</span>, optionally grouped into sets, so a
-        session can attach the ones its task touches. Set its path above once the file exists; a
-        minimal one looks like this:
+        session can attach the ones its task touches. Set one up below, or type the path of one you
+        have above; a minimal list looks like this:
       </p>
       <pre
         tabindex="0"
@@ -832,23 +871,44 @@ export default function SettingsPage() {
                   stored={settings()}
                   runners={catalogRunners(app.runnerCatalog())}
                   onSave={(next) => app.saveSettings(next)}
+                  listFolders={app.home.listFolders}
                 />
                 <section
+                  id={HOME_SETUP_ANCHOR}
                   aria-labelledby={summaryId}
-                  class="flex flex-col gap-3 border-t border-line pt-4"
+                  class="flex scroll-mt-4 flex-col gap-3 border-t border-line pt-4"
                 >
                   <h2 id={summaryId} class="text-sm font-medium">
                     Home repo catalog
                   </h2>
-                  <Show when={settings().home_repo} fallback={<HomeRepoExplained />}>
+                  <Show
+                    when={settings().home_repo}
+                    fallback={
+                      <>
+                        <HomeRepoExplained />
+                        <HomeSetupFlow home={app.home} />
+                        <div class="flex flex-col gap-1 border-t border-line pt-3">
+                          <h3 class="text-sm font-medium">Add repos from a folder</h3>
+                          <p class="text-sm text-muted">
+                            Set up a home repo first: the repos found are added to its list.
+                          </p>
+                        </div>
+                      </>
+                    }
+                  >
                     {(homeRepo) => (
-                      <HomeRepoSummary
-                        homeRepo={homeRepo()}
-                        registry={app.repos()}
-                        sets={app.repoSets()}
-                        onRescan={() => app.rescanRepos()}
-                        onRetry={() => app.loadRepos()}
-                      />
+                      <>
+                        <HomeRepoSummary
+                          homeRepo={homeRepo()}
+                          registry={app.repos()}
+                          sets={app.repoSets()}
+                          onRescan={() => app.rescanRepos()}
+                          onRetry={() => app.loadRepos()}
+                        />
+                        <div class="border-t border-line pt-3">
+                          <AddReposFlow home={app.home} homeRepo={homeRepo()} />
+                        </div>
+                      </>
                     )}
                   </Show>
                 </section>

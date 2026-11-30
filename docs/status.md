@@ -462,6 +462,17 @@ From a first try on a second machine (a Mac).
       header of any session that is over (workspace spec, section 5). `make e2e` archives,
       finds the session under Archived, unarchives it from its row by keyboard and from its page
 
+- [x] Home repo and repos from the web app (workspace spec, section 6): `calin home init`'s
+      scaffold and scan moved from the CLI into `calin-core` (`home_init`), with `git init` in
+      `calin-git`, so the CLI and the routes share one implementation. A folder picker
+      (`GET /folders`, paired browsers only; Browse… beside Home repo, Scan roots and Clone
+      root); **Set up a home repo** with a preview of what is written (`POST /home/preview`,
+      `/home/init`); **Add repos from a folder** (`POST /home/scan`, `/home/repos`) that inserts
+      entries into `repos.yaml` without touching the rest and adds the scan root; **Commit** of
+      that file alone (`POST /home/commit`, a confirmed action). The home page says when no home
+      repo is set. `make e2e` sets up a home repo in a temporary folder, adds two clones through
+      the picker, commits and finds them in the Repos pill
+
 ## Where the design spec and the code differ
 
 Found while writing the user guide (2026-11-28). The code is the truth; the design spec has not

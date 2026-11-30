@@ -1,11 +1,14 @@
-//! `calin home init`: thin glue over the `home_init` module.
+//! `calin home init`: thin glue over `calin_core::home_init`, which the web
+//! app's set-up uses too.
 
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};
 use clap::{Args, Subcommand};
 
-use crate::home_init::{self, Options};
+use calin_core::home_init::{self, Options};
+
+use crate::absolute;
 
 #[derive(Subcommand)]
 pub enum HomeCommand {
@@ -29,10 +32,14 @@ pub struct InitArgs {
 pub async fn run(command: HomeCommand, server: &str) -> Result<()> {
     match command {
         HomeCommand::Init(args) => {
+            // The core takes absolute paths only: these are read against the current directory.
             let options = Options {
-                dir: args.dir,
-                scan: args.scan,
-                git: "git".into(),
+                dir: absolute(&args.dir)?,
+                scan: args
+                    .scan
+                    .iter()
+                    .map(|dir| absolute(dir))
+                    .collect::<Result<_>>()?,
             };
             // git and the file system block.
             let report = tokio::task::spawn_blocking(move || home_init::init(&options))

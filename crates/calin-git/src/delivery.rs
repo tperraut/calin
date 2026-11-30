@@ -122,7 +122,8 @@ pub fn commit_file(dir: &Path, rel: &str, message: &str, limit: Duration) -> Res
     .succeeded()?;
     let staged = run(Git::read(&dir)
         .literal_pathspecs()
-        .args(["diff", "--cached", "--quiet", "HEAD", "--", &rel]))?;
+        // No commit named: against `HEAD`, or the empty tree in a repo with no commit yet.
+        .args(["diff", "--cached", "--quiet", "--", &rel]))?;
     match staged.status.code() {
         Some(0) => return Ok(CommitOutcome::NothingToCommit),
         Some(1) => {}
@@ -797,5 +798,22 @@ mod tests {
             CommitOutcome::NothingToCommit
         );
         assert!(commit_file(&repo, "../outside", "x", limit).is_err());
+    }
+
+    #[test]
+    fn commit_file_makes_the_first_commit_of_a_new_repository() {
+        let sandbox = crate::testing::Sandbox::new();
+        let repo = sandbox.path().join("fresh");
+        std::fs::create_dir(&repo).unwrap();
+        crate::init_repository(&repo).unwrap();
+        crate::testing::write(&repo, ".calin/repos.yaml", "repos:\n");
+        crate::testing::write(&repo, "README.md", "left alone\n");
+        let limit = Duration::from_secs(30);
+        let outcome = commit_file(&repo, ".calin/repos.yaml", "chore(home): add repos", limit);
+        let Ok(CommitOutcome::Committed(id)) = outcome else {
+            panic!("expected a commit, got {outcome:?}");
+        };
+        let files = crate::testing::git(&repo, &["show", "--name-only", "--format=", &id]);
+        assert_eq!(files, ".calin/repos.yaml");
     }
 }

@@ -9,6 +9,7 @@ mod auth;
 mod confirm;
 mod guard;
 mod headers;
+mod home;
 mod integrations;
 mod mcp;
 mod notify;
@@ -255,6 +256,15 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Post, "/repos/{id}/clone", SignedIn, api::clone_repo),
         route(Delete, "/repos/{id}", SignedIn, api::remove_repo),
         route(Get, "/repo-sets", SignedIn, api::list_repo_sets),
+        // Workspace spec, section 6: listing and scanning folders would be an
+        // oracle on this machine, so only a paired browser may.
+        route(Get, "/folders", Paired, home::list_folders),
+        route(Post, "/home/preview", Paired, home::preview),
+        route(Post, "/home/init", Paired, home::set_up),
+        route(Post, "/home/scan", Paired, home::scan),
+        route(Post, "/home/repos", Paired, home::add_repos),
+        route(Get, "/home/status", SignedIn, home::status),
+        route(Post, "/home/commit", Confirmed, home::commit),
         route(
             Get,
             "/repos/{id}/issues",

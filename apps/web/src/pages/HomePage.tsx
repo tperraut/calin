@@ -1,6 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { onSettled, Show, useContext } from "solid-js";
 import { Composer } from "../components/Composer";
+import { HOME_SETUP_ANCHOR } from "../components/HomeSetup";
 import { sessionPath } from "../panels/registry";
 import { AppContext, catalogRunners, healthRunners, settingsOf } from "../state/app";
 
@@ -28,6 +29,24 @@ export default function HomePage() {
         <h1 class="sr-only text-center text-xl font-semibold lg:not-sr-only">
           What should the agent work on?
         </h1>
+        {/* First run: without a home repo a session can attach only what was registered by hand. */}
+        <Show when={settingsOf(app.settings())?.home_repo === null}>
+          <div
+            data-part="home-first-run"
+            class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-line bg-sunken px-3 py-2.5"
+          >
+            <p class="min-w-0 flex-1 basis-64 text-sm">
+              <span class="font-medium">No home repo yet.</span>{" "}
+              <span class="text-muted">
+                It lists the repos sessions can attach and holds your workflows. Set one up and add
+                the repos of a folder in a few clicks.
+              </span>
+            </p>
+            <a href={`/settings#${HOME_SETUP_ANCHOR}`} class="btn shrink-0">
+              Set up a home repo
+            </a>
+          </div>
+        </Show>
         <Composer
           runners={runners()}
           catalog={catalogRunners(app.runnerCatalog())}

@@ -102,7 +102,31 @@ The home repo is one git repository that every session starts from. It holds:
 Calin itself keeps only runtime state. What is in the home repo is your configuration, versioned
 like any other code.
 
-### Create one
+### Create one from the web app
+
+On a first run the home page says that no home repo is set, with **Set up a home repo**. It leads
+to **Settings → Home repo catalog**:
+
+1. **Set up a home repo.** Type the folder's full path, or **Browse…** the server's folders (a
+   folder holding `.git` is marked "git repo"; **Show hidden folders** lists dot-folders too). A
+   folder that does not exist yet is created. **Show what will be written** lists what Calin will
+   do there (create the folder, `git init`, the files below) and what is already there and kept.
+   **Set up the home repo here** does it and saves the folder as the home repo. It is the same
+   scaffold as `calin home init` below: nothing is overwritten and nothing is committed.
+2. **Add repos from a folder.** Pick a folder (**Browse…** then **Scan this folder**, or type it
+   and **Scan**). Calin lists the git repos directly in it, with their `origin` URL, all ticked
+   except those the list has already. **Add N repos to the home repo** inserts them into
+   `.calin/repos.yaml` after the repos it lists (comments and everything else in the file stay as
+   they are; a name already taken becomes `name-2`) and adds the folder to the scan roots, so the
+   repos show in the Repos pill at once. A file that lists its repos on the `repos:` line itself
+   is refused, and nothing is written.
+3. **Commit.** Nothing above commits. While `.calin/repos.yaml` has uncommitted changes, Settings
+   says so beside **Commit**, which commits that file alone as `chore(home): add repos`.
+
+**Browse…** also sits beside the Home repo, Scan roots and Clone root fields. Only a paired
+browser can list or scan folders.
+
+### Create one from a shell
 
 ```sh
 calin home init ~/code/home --scan ~/code
@@ -133,7 +157,8 @@ repository.
 
 ### Point Calin at it
 
-Commit first, then open **Settings** in the web app:
+The web app's set-up does this itself. After `calin home init`, commit first, then open
+**Settings** in the web app:
 
 - **Home repo**: the absolute path of the repository.
 - **Scan roots**: the folders that hold your clones, for example `~/code` spelled out in full.

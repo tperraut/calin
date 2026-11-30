@@ -115,6 +115,27 @@ pub fn head_commit(dir: &Path) -> Result<String> {
         .ok_or_else(|| Error::Conflict(format!("{} has no commits yet", dir.display())))
 }
 
+/// Checks that `git` can be started, before anything is written that would need it.
+pub fn git_version() -> Result<String> {
+    let done = Git::read(Path::new("/"))
+        .arg("--version")
+        .exec()?
+        .succeeded()?;
+    Ok(String::from_utf8_lossy(&done.stdout).trim().to_owned())
+}
+
+/// Makes the existing folder `dir` a git repository on `main`, with no
+/// commit. A folder that is one already is left as it is: git re-initializes
+/// nothing that matters, but this is never asked of one.
+pub fn init_repository(dir: &Path) -> Result<()> {
+    let dir = work_dir(dir)?;
+    Git::write(&dir)
+        .args(["init", "--quiet", "-b", "main", "."])
+        .exec()?
+        .succeeded()?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,6 +146,18 @@ mod tests {
             Err(Error::NotARepository { reason, .. }) => reason,
             other => panic!("{} should be refused, got {other:?}", path.display()),
         }
+    }
+
+    #[test]
+    fn a_folder_becomes_a_repository_on_main_with_no_commit() {
+        let sandbox = Sandbox::new();
+        let dir = sandbox.path().join("fresh");
+        fs::create_dir(&dir).unwrap();
+        init_repository(&dir).unwrap();
+        let info = inspect_clone(&dir).unwrap();
+        assert_eq!(info.head, None);
+        assert_eq!(info.branch.as_deref(), Some("main"));
+        assert!(git_version().unwrap().starts_with("git version"));
     }
 
     #[test]

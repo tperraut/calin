@@ -7,7 +7,11 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use crate::error::{Error, Result};
+use crate::repos::declared::{self, Declared};
+use crate::repos::url;
+
+use super::{REPOS_FILE, io_sentence};
 
 /// A clone found directly under a scan directory.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,7 +52,7 @@ pub fn scan(roots: &[PathBuf], home: &Path, notes: &mut Vec<String>) -> Result<V
 
 /// The folders directly under `root`, by name, leaving out hidden ones.
 fn folders(root: &Path, notes: &mut Vec<String>) -> Result<Vec<(String, PathBuf)>> {
-    let entries = fs::read_dir(root).with_context(|| format!("cannot read {}", root.display()))?;
+    let entries = fs::read_dir(root).map_err(|err| io_sentence(&err, "read", root))?;
     let mut folders: Vec<(String, PathBuf)> = Vec::new();
     for entry in entries.filter_map(|entry| entry.ok()) {
         // The entry's own type: a link to a folder is not followed.
@@ -90,7 +94,8 @@ fn add_clone(folder: &str, path: PathBuf, found: &mut Vec<Found>, notes: &mut Ve
             return;
         }
     };
-    let (name, renamed_from) = unique_name(folder, found);
+    let (name, renamed_from) =
+        unique_name(folder, |name| found.iter().any(|known| known.name == name));
     found.push(Found {
         guess: guess(&path),
         url: clone.remote_url.as_deref().map(without_secret),
@@ -100,9 +105,8 @@ fn add_clone(folder: &str, path: PathBuf, found: &mut Vec<Found>, notes: &mut Ve
     });
 }
 
-/// The folder name, or `<folder>-2`, `-3`... when an earlier clone has it.
-fn unique_name(folder: &str, found: &[Found]) -> (String, Option<String>) {
-    let taken = |name: &str| found.iter().any(|known| known.name == name);
+/// The folder name, or `<folder>-2`, `-3`... when an earlier repo has it.
+fn unique_name(folder: &str, taken: impl Fn(&str) -> bool) -> (String, Option<String>) {
     if !taken(folder) {
         return (folder.to_owned(), None);
     }
@@ -269,6 +273,162 @@ const HEADER: &str = "\
 #   checks: shell commands that validate a change, run in order by a
 #           workflow's `check` step, for example [\"cargo test\", \"cargo clippy\"]
 ";
+
+/// Whether the file declares the clone already: by its URL, or, for a
+/// declared repo with no URL, by the folder name it is found by.
+pub fn is_declared(found: &Found, declared: &[Declared]) -> bool {
+    let key = found.url.as_deref().map(url::key);
+    let folder = found.path.file_name().and_then(|name| name.to_str());
+    declared.iter().any(|repo| match &repo.url {
+        Some(declared_url) => key.as_deref() == Some(url::key(declared_url).as_str()),
+        None => folder == Some(repo.name.as_str()),
+    })
+}
+
+/// The longest file read: far beyond any list of repos.
+const MAX_FILE: u64 = 1024 * 1024;
+
+/// Blocking. Adds `repos` to the home repo's `repos.yaml` after the repos it
+/// declares, under names no other repo has, and returns those names. The
+/// file's text is kept as it is, comments included: the entries are
+/// inserted, nothing else changes, and the result must declare every repo
+/// it declared before or nothing is written. A missing file is created as
+/// `calin home init` writes it. Written through `calin-git`'s path rules,
+/// so never through a link and never outside the home repo.
+pub(crate) fn add_to_file(home: &Path, repos: &[Found], roots: &[PathBuf]) -> Result<Vec<String>> {
+    let existing = match calin_git::read_file(home, REPOS_FILE, MAX_FILE) {
+        Ok(file) => Some(file),
+        Err(calin_git::Error::NotFound(_)) => None,
+        Err(err) => return Err(err.into()),
+    };
+    let Some(existing) = existing else {
+        let named = renamed(repos, &[]);
+        calin_git::write_file(home, REPOS_FILE, &render(&named, roots), None)?;
+        return Ok(named.into_iter().map(|repo| repo.name).collect());
+    };
+    let text = existing.text.ok_or_else(|| {
+        Error::Conflict(format!("{REPOS_FILE} is not a text file Calin can add to."))
+    })?;
+    let before = declared::parse(&text).map_err(|err| {
+        Error::Conflict(format!("{REPOS_FILE} does not parse: {err}. Fix it first."))
+    })?;
+    let named = renamed(repos, &before.repos);
+    let after_text = with_entries(&text, &named)?;
+    check_kept(&before.repos, &after_text, &named)?;
+    calin_git::write_file(home, REPOS_FILE, &after_text, Some(&existing.hash))?;
+    Ok(named.into_iter().map(|repo| repo.name).collect())
+}
+
+/// `repos`, each under a name neither `declared` nor an earlier one has.
+fn renamed(repos: &[Found], declared: &[Declared]) -> Vec<Found> {
+    let mut named: Vec<Found> = Vec::new();
+    for repo in repos {
+        let folder = repo.name.clone();
+        let (name, renamed_from) = unique_name(&folder, |name| {
+            declared.iter().any(|known| known.name == name)
+                || named.iter().any(|known| known.name == name)
+        });
+        named.push(Found {
+            name,
+            renamed_from: renamed_from.or_else(|| repo.renamed_from.clone()),
+            ..repo.clone()
+        });
+    }
+    named
+}
+
+/// `text` with the entries of `repos` after the last line of its `repos:`
+/// block, at the indentation the block uses; a `repos:` block at the end
+/// when it has none.
+fn with_entries(text: &str, repos: &[Found]) -> Result<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(start) = lines.iter().position(|line| is_repos_key(line)) else {
+        let mut out = text.to_owned();
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str("\nrepos:\n");
+        out.push_str(&entries(repos, "  "));
+        return Ok(out);
+    };
+    let value = lines[start]["repos:".len()..].trim();
+    if !(value.is_empty() || value.starts_with('#')) {
+        return Err(Error::Conflict(format!(
+            "{REPOS_FILE} lists its repos on the `repos:` line itself ({value}); Calin adds \
+             one entry per line only. Rewrite it as one entry per line, then add again."
+        )));
+    }
+    // The block runs until the next line that starts at the left margin with
+    // something other than a comment; its entries end at its last indented line.
+    let end = lines[start + 1..]
+        .iter()
+        .position(|line| line.starts_with(|c: char| !c.is_whitespace() && c != '#'))
+        .map_or(lines.len(), |at| start + 1 + at);
+    let last = (start + 1..end)
+        .rev()
+        .find(|&at| lines[at].starts_with([' ', '\t']) && !lines[at].trim().is_empty())
+        .unwrap_or(start);
+    let indent = (start + 1..end)
+        .map(|at| lines[at])
+        .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+        .map_or("  ", |line| &line[..line.len() - line.trim_start().len()]);
+    let mut out = String::new();
+    for line in &lines[..=last] {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.push_str(&entries(repos, indent));
+    for line in &lines[last + 1..] {
+        out.push_str(line);
+        out.push('\n');
+    }
+    if !text.ends_with('\n') && last + 1 < lines.len() {
+        out.pop();
+    }
+    Ok(out)
+}
+
+/// A top-level `repos:` key.
+fn is_repos_key(line: &str) -> bool {
+    line.strip_prefix("repos:")
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '\t', '#']))
+}
+
+/// The entries as [`render`] writes them, one level in at `indent`.
+fn entries(repos: &[Found], indent: &str) -> String {
+    let mut text = String::new();
+    for repo in repos {
+        render_repo(&mut text, repo);
+    }
+    text.lines()
+        .map(|line| {
+            let spaces = line.len() - line.trim_start().len();
+            format!("{}{}\n", indent.repeat(spaces / 2), line.trim_start())
+        })
+        .collect()
+}
+
+/// Refuses a new text that does not declare, unchanged, every repo the old
+/// one did, and each added one.
+fn check_kept(before: &[Declared], after_text: &str, added: &[Found]) -> Result<()> {
+    let refused = |why: &str| {
+        Error::Conflict(format!(
+            "Calin could not add to {REPOS_FILE} without changing it ({why}); nothing was \
+             written. Add the repos by hand."
+        ))
+    };
+    let after = declared::parse(after_text).map_err(|err| refused(&err))?;
+    if !before.iter().all(|repo| after.repos.contains(repo)) {
+        return Err(refused("a repo it declares would change"));
+    }
+    if !added
+        .iter()
+        .all(|repo| after.repos.iter().any(|known| known.name == repo.name))
+    {
+        return Err(refused("an added repo would not be read"));
+    }
+    Ok(())
+}
 
 /// The file's text.
 pub fn render(found: &[Found], roots: &[PathBuf]) -> String {

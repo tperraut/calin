@@ -11,7 +11,7 @@ use super::check_name;
 use crate::settings::filled;
 
 /// The file's path inside the home repo.
-pub(crate) const HOME_FILE: &str = ".calin/repos.yaml";
+pub const HOME_FILE: &str = ".calin/repos.yaml";
 
 /// A repo the home repo declares.
 #[derive(Clone, Debug, PartialEq, Eq)]

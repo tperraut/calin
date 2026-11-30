@@ -1,38 +1,36 @@
-//! `calin home init`: scaffolds a home repo (design spec, sections 3 and 13).
+//! Scaffolding a home repo (design spec, sections 3 and 13), for `calin home
+//! init` and for the web app's set-up (workspace spec, section 6).
 //!
 //! It writes files and never overwrites one: what already exists is kept,
-//! byte for byte, so running it twice is safe. It runs `git init` only in a
-//! folder that is not a repository yet, and never commits.
+//! byte for byte, so running it twice is safe. It runs `git init` (through
+//! `calin-git`) only in a folder that is not a repository yet, and never commits.
 
 mod repos_yaml;
 
-use std::ffi::OsString;
 use std::fs;
 use std::io::{ErrorKind, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
-use anyhow::{Context as _, Result, anyhow, bail};
+pub use repos_yaml::{Found, Guess, scan};
 
-pub use repos_yaml::Found;
+pub(crate) use repos_yaml::{add_to_file, is_declared};
 
-use crate::absolute;
+use crate::error::{Error, Result};
+pub use crate::repos::HOME_FILE as REPOS_FILE;
 
-const REPOS_FILE: &str = ".calin/repos.yaml";
-const LINK_SCRIPT: &str = "scripts/link-claude.sh";
+/// The script that links the home repo's skills into `~/.claude`.
+pub const LINK_SCRIPT: &str = "scripts/link-claude.sh";
 
-/// What the command was asked to do.
+/// What to scaffold.
 pub struct Options {
-    /// Where the home repo is, or will be. Relative to the current directory.
+    /// Where the home repo is, or will be. Absolute.
     pub dir: PathBuf,
     /// Directories whose direct subfolders are looked at for clones.
     pub scan: Vec<PathBuf>,
-    /// The git program.
-    pub git: OsString,
 }
 
-/// What the command did.
+/// What the scaffold did.
 #[derive(Debug, Default)]
 pub struct Report {
     /// The home repo, canonical.
@@ -48,6 +46,20 @@ pub struct Report {
     pub repos: Vec<Found>,
     /// Things worth saying that are not errors.
     pub notes: Vec<String>,
+}
+
+/// What [`init`] would do to a folder, without a scan: nothing is written.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Plan {
+    /// As given, or canonical when it exists.
+    pub dir: PathBuf,
+    pub exists: bool,
+    /// `git init` would run: the folder is not a repository yet.
+    pub git_init: bool,
+    /// Paths relative to `dir`, in the order they would be written.
+    pub create: Vec<String>,
+    /// What is there already and would be kept, byte for byte.
+    pub keep: Vec<String>,
 }
 
 /// One file of the scaffold.
@@ -67,12 +79,110 @@ impl File {
     }
 }
 
-/// Blocking. Scaffolds the home repo `options.dir`.
+/// One thing the scaffold puts in place, in the order it does.
+enum Item {
+    File(File),
+    /// An empty folder, with a `.gitkeep` so git keeps it.
+    Folder(&'static str),
+    /// A README, unless the folder has one in any case or extension.
+    Readme,
+}
+
+impl Item {
+    /// What is in its place already, as the report names it.
+    fn present(&self, root: &Path) -> Result<Option<String>> {
+        Ok(match self {
+            Self::File(file) => there(&root.join(&file.path)).then(|| file.path.clone()),
+            Self::Folder(folder) => there(&root.join(folder)).then(|| format!("{folder}/")),
+            Self::Readme => existing_readme(root)?,
+        })
+    }
+
+    /// The path it creates.
+    fn created(&self) -> String {
+        match self {
+            Self::File(file) => file.path.clone(),
+            Self::Folder(folder) => format!("{folder}/.gitkeep"),
+            Self::Readme => "README.md".to_owned(),
+        }
+    }
+}
+
+/// Something is at `path`, a link included.
+fn there(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+/// The scaffold, with `repos_text` as the repo list.
+fn items(repos_text: &str) -> Vec<Item> {
+    vec![
+        Item::File(File::new(REPOS_FILE, repos_text)),
+        Item::File(File::new(
+            ".calin/workflows/implement-and-check.yaml",
+            IMPLEMENT_AND_CHECK,
+        )),
+        Item::File(File::new(
+            ".calin/workflows/implement-review-ship.yaml",
+            IMPLEMENT_REVIEW_SHIP,
+        )),
+        Item::File(File::new(
+            ".calin/workflows/cross-review.yaml",
+            CROSS_REVIEW,
+        )),
+        Item::File(File {
+            executable: true,
+            ..File::new(LINK_SCRIPT, LINK_CLAUDE)
+        }),
+        Item::Readme,
+        Item::Folder("skills"),
+        Item::Folder("agents"),
+        Item::Folder("commands"),
+    ]
+}
+
+/// The items with the README first when the folder has one, so that it is
+/// reported kept before anything else; a new README is written in its place.
+fn readme_first(items: Vec<Item>, root: &Path) -> Result<Vec<Item>> {
+    if existing_readme(root)?.is_none() {
+        return Ok(items);
+    }
+    let (readme, rest): (Vec<Item>, Vec<Item>) = items
+        .into_iter()
+        .partition(|item| matches!(item, Item::Readme));
+    Ok(readme.into_iter().chain(rest).collect())
+}
+
+/// Blocking. What [`init`] would write in `dir` with no scan. `dir` must be absolute.
+pub fn plan(dir: &Path) -> Result<Plan> {
+    let dir = absolute(dir)?;
+    let before = Before::look(&dir)?;
+    let dir = if before.exists {
+        fs::canonicalize(&dir).map_err(|err| io_sentence(&err, "read", &dir))?
+    } else {
+        dir
+    };
+    let mut plan = Plan {
+        exists: before.exists,
+        git_init: !before.is_repo,
+        ..Plan::default()
+    };
+    // A README the folder has is said first, as it is looked for first.
+    for item in readme_first(items(""), &dir)? {
+        match item.present(&dir)? {
+            Some(kept) => plan.keep.push(kept),
+            None => plan.create.push(item.created()),
+        }
+    }
+    plan.dir = dir;
+    Ok(plan)
+}
+
+/// Blocking. Scaffolds the home repo `options.dir`, which must be absolute.
 pub fn init(options: &Options) -> Result<Report> {
     let dir = absolute(&options.dir)?;
     let before = Before::look(&dir)?;
     let scan_roots = scan_roots(&options.scan)?;
-    let (root, initialized) = prepare(&dir, before, !scan_roots.is_empty(), &options.git)?;
+    let (root, initialized) = prepare(&dir, before)?;
     let mut report = Report {
         root,
         initialized,
@@ -82,6 +192,19 @@ pub fn init(options: &Options) -> Result<Report> {
     let repos_text = repos_text(&mut report, before.has_repos_file)?;
     write_scaffold(&repos_text, &mut report)?;
     Ok(report)
+}
+
+/// A path from outside must be absolute: there is no current directory to
+/// read it against (the CLI makes its argument absolute first).
+pub(crate) fn absolute(path: &Path) -> Result<PathBuf> {
+    if path.is_absolute() {
+        Ok(path.to_path_buf())
+    } else {
+        Err(Error::Invalid(format!(
+            "{} is not an absolute path.",
+            path.display()
+        )))
+    }
 }
 
 /// What is at the home repo's path before anything is written.
@@ -95,24 +218,22 @@ struct Before {
 impl Before {
     fn look(dir: &Path) -> Result<Self> {
         let exists = folder_exists(dir)?;
-        let has = |path: &str| exists && fs::symlink_metadata(dir.join(path)).is_ok();
+        let has = |path: &str| exists && there(&dir.join(path));
         Ok(Self {
             exists,
             is_repo: has(".git"),
             has_repos_file: has(REPOS_FILE),
         })
     }
-
-    /// git runs to make the repo, or to read the clones a scan finds.
-    fn needs_git(self, scan: bool) -> bool {
-        !self.is_repo || (scan && !self.has_repos_file)
-    }
 }
 
 /// False when nothing is at `dir`; an error when a file is.
 fn folder_exists(dir: &Path) -> Result<bool> {
     match fs::metadata(dir) {
-        Ok(meta) if !meta.is_dir() => bail!("{} is a file, not a directory.", dir.display()),
+        Ok(meta) if !meta.is_dir() => Err(Error::Invalid(format!(
+            "{} is a file, not a directory.",
+            dir.display()
+        ))),
         Ok(_) => Ok(true),
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
         Err(err) => Err(io_sentence(&err, "read", dir)),
@@ -128,10 +249,10 @@ fn scan_roots(scan: &[PathBuf]) -> Result<Vec<PathBuf>> {
             .ok()
             .filter(|real| real.is_dir())
             .ok_or_else(|| {
-                anyhow!(
+                Error::Invalid(format!(
                     "The scan directory {} does not exist or is not a directory.",
                     path.display()
-                )
+                ))
             })?;
         if !scan_roots.contains(&real) {
             scan_roots.push(real);
@@ -142,17 +263,16 @@ fn scan_roots(scan: &[PathBuf]) -> Result<Vec<PathBuf>> {
 
 /// Makes `dir` a git repo if it is not one. Returns it canonical, and
 /// whether `git init` ran.
-fn prepare(dir: &Path, before: Before, scan: bool, git: &OsString) -> Result<(PathBuf, bool)> {
-    // Everything that can be refused is checked before anything is written.
-    if before.needs_git(scan) {
-        check_git(git)?;
-    }
+fn prepare(dir: &Path, before: Before) -> Result<(PathBuf, bool)> {
+    // Everything that can be refused is checked before anything is written:
+    // git reads the clones a scan finds as well as making the repo.
+    check_git()?;
     if !before.exists {
         fs::create_dir_all(dir).map_err(|err| io_sentence(&err, "create", dir))?;
     }
     let root = fs::canonicalize(dir).map_err(|err| io_sentence(&err, "read", dir))?;
     if !before.is_repo {
-        git_init(git, &root)?;
+        calin_git::init_repository(&root)?;
     }
     Ok((root, !before.is_repo))
 }
@@ -175,45 +295,26 @@ fn repos_text(report: &mut Report, has_repos_file: bool) -> Result<String> {
 /// Writes every file and folder of the scaffold that is not there yet.
 fn write_scaffold(repos_text: &str, report: &mut Report) -> Result<()> {
     let root = report.root.clone();
-    let mut files = vec![
-        File::new(REPOS_FILE, repos_text),
-        File::new(
-            ".calin/workflows/implement-and-check.yaml",
-            IMPLEMENT_AND_CHECK,
-        ),
-        File::new(
-            ".calin/workflows/implement-review-ship.yaml",
-            IMPLEMENT_REVIEW_SHIP,
-        ),
-        File::new(".calin/workflows/cross-review.yaml", CROSS_REVIEW),
-        File {
-            executable: true,
-            ..File::new(LINK_SCRIPT, LINK_CLAUDE)
-        },
-    ];
-    match existing_readme(&root)? {
-        Some(name) => report.kept.push(name),
-        None => files.push(File::new("README.md", README)),
-    }
-    for file in &files {
-        write_new(&root, file, report)?;
-    }
-    for folder in ["skills", "agents", "commands"] {
-        write_folder(&root, folder, report)?;
+    for item in readme_first(items(repos_text), &root)? {
+        if let Some(kept) = item.present(&root)? {
+            report.kept.push(kept);
+            continue;
+        }
+        match item {
+            Item::File(file) => write_new(&root, &file, report)?,
+            Item::Readme => write_new(&root, &File::new("README.md", README), report)?,
+            Item::Folder(folder) => {
+                let path = root.join(folder);
+                fs::create_dir(&path).map_err(|err| io_sentence(&err, "create", &path))?;
+                write_new(
+                    root.as_path(),
+                    &File::new(&format!("{folder}/.gitkeep"), ""),
+                    report,
+                )?;
+            }
+        }
     }
     Ok(())
-}
-
-/// An empty folder, with a `.gitkeep` so git keeps it, unless something is
-/// already at its path.
-fn write_folder(root: &Path, folder: &str, report: &mut Report) -> Result<()> {
-    let path = root.join(folder);
-    if fs::symlink_metadata(&path).is_ok() {
-        report.kept.push(format!("{folder}/"));
-        return Ok(());
-    }
-    fs::create_dir(&path).map_err(|err| io_sentence(&err, "create", &path))?;
-    write_new(root, &File::new(&format!("{folder}/.gitkeep"), ""), report)
 }
 
 /// Writes the file unless something is already at its path, which is then
@@ -243,9 +344,14 @@ fn write_new(root: &Path, file: &File, report: &mut Report) -> Result<()> {
     Ok(())
 }
 
-/// The name of a README the folder already has, in any case or extension.
+/// The name of a README the folder already has, in any case or extension;
+/// none when the folder is not there.
 fn existing_readme(root: &Path) -> Result<Option<String>> {
-    let entries = fs::read_dir(root).map_err(|err| io_sentence(&err, "read", root))?;
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(io_sentence(&err, "read", root)),
+    };
     let mut names: Vec<String> = entries
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| entry.file_name().to_str().map(str::to_owned))
@@ -255,45 +361,27 @@ fn existing_readme(root: &Path) -> Result<Option<String>> {
     Ok(names.into_iter().next())
 }
 
-fn check_git(git: &OsString) -> Result<()> {
-    match Command::new(git).arg("--version").output() {
-        Ok(output) if output.status.success() => Ok(()),
-        Ok(_) => bail!(
-            "{} --version failed; check your git installation.",
-            git.to_string_lossy()
-        ),
-        Err(err) if err.kind() == ErrorKind::NotFound => {
-            bail!("git was not found. Install git, or put it on PATH, and run this again.")
+fn check_git() -> Result<()> {
+    match calin_git::git_version() {
+        Ok(_) => Ok(()),
+        Err(calin_git::Error::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
+            Err(Error::Conflict(
+                "git was not found. Install git, or put it on PATH, and run this again.".to_owned(),
+            ))
         }
-        Err(err) => bail!("git cannot be run: {err}."),
+        Err(err) => Err(Error::Conflict(format!("git cannot be run: {err}."))),
     }
-}
-
-fn git_init(git: &OsString, root: &Path) -> Result<()> {
-    let output = Command::new(git)
-        .args(["init", "--quiet", "-b", "main"])
-        .arg(root)
-        .output()
-        .context("git cannot be run")?;
-    if !output.status.success() {
-        bail!(
-            "git init failed in {}: {}",
-            root.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        );
-    }
-    Ok(())
 }
 
 /// An I/O error as a plain sentence: "Cannot create /x: permission denied."
-fn io_sentence(err: &std::io::Error, verb: &str, path: &Path) -> anyhow::Error {
+pub(crate) fn io_sentence(err: &std::io::Error, verb: &str, path: &Path) -> Error {
     let reason = match err.kind() {
         ErrorKind::PermissionDenied => "permission denied".to_owned(),
         ErrorKind::NotADirectory => "a part of the path is a file, not a directory".to_owned(),
         ErrorKind::ReadOnlyFilesystem => "the file system is read-only".to_owned(),
         _ => err.to_string(),
     };
-    anyhow!("Cannot {verb} {}: {reason}.", path.display())
+    Error::Conflict(format!("Cannot {verb} {}: {reason}.", path.display()))
 }
 
 /// The text printed after a run: what was written and what to do next.

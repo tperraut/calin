@@ -66,18 +66,32 @@ fn branch_tip(clone: &Path, branch: &str) -> Result<Option<String>> {
 
 /// Paths `git status` lists, renames counted once.
 fn uncommitted(dir: &Path) -> Result<u32> {
-    let dir = work_dir(dir)?;
-    let status = Git::read(&dir)
-        .args([
-            "status",
-            "--porcelain",
-            "-z",
-            "--no-renames",
-            "--untracked-files=all",
-        ])
-        .run()?;
-    let entries = status.split(|b| *b == 0).filter(|e| !e.is_empty()).count();
+    let entries = status_entries(dir, None)?;
     Ok(u32::try_from(entries).unwrap_or(u32::MAX))
+}
+
+/// Whether the file at `rel` (relative to the root of the work tree `dir`)
+/// has staged, unstaged or untracked changes.
+pub fn has_uncommitted(dir: &Path, rel: &str) -> Result<bool> {
+    let rel = crate::path::clean(rel)?.join("/");
+    Ok(status_entries(dir, Some(&rel))? > 0)
+}
+
+/// How many paths `git status` lists, under `pathspec` when given.
+fn status_entries(dir: &Path, pathspec: Option<&str>) -> Result<usize> {
+    let dir = work_dir(dir)?;
+    let mut git = Git::read(&dir).literal_pathspecs().args([
+        "status",
+        "--porcelain",
+        "-z",
+        "--no-renames",
+        "--untracked-files=all",
+    ]);
+    if let Some(pathspec) = pathspec {
+        git = git.arg("--").arg(pathspec);
+    }
+    let status = git.run()?;
+    Ok(status.split(|b| *b == 0).filter(|e| !e.is_empty()).count())
 }
 
 /// Commits of `tip` that no remote has: none on its own `origin` branch
@@ -143,6 +157,23 @@ mod tests {
     use super::*;
     use crate::testing::{Sandbox, commit_all, git, write};
     use crate::{committed_changes, committed_file_diff, create_worktree, remove_worktree};
+
+    #[test]
+    fn one_file_is_told_uncommitted_whatever_else_is() {
+        let sandbox = Sandbox::new();
+        let repo = sandbox.repo("home");
+        let file = ".calin/repos.yaml";
+        assert!(!has_uncommitted(&repo, file).unwrap());
+        write(&repo, "other.txt", "x");
+        assert!(!has_uncommitted(&repo, file).unwrap());
+        write(&repo, file, "repos:\n");
+        assert!(has_uncommitted(&repo, file).unwrap());
+        commit_all(&repo, "add");
+        assert!(!has_uncommitted(&repo, file).unwrap());
+        write(&repo, file, "repos:\n  api: {}\n");
+        assert!(has_uncommitted(&repo, file).unwrap());
+        assert!(has_uncommitted(&repo, "../x").is_err());
+    }
 
     #[test]
     fn a_worktree_is_counted_until_it_is_gone_and_its_branch_stays() {

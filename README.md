@@ -16,15 +16,20 @@ graph and sign-in work; nothing has been run on a real server or a real phone ye
 
 ## Getting started
 
+Build and start Calin (see [Running it](#running-it)), then open <http://127.0.0.1:4680>. On a
+first run the home page offers **Set up a home repo**: the repository every session starts from,
+with your repo list and workflows. In **Settings**, pick or create its folder, see exactly what
+will be written, confirm; then pick a folder that holds your clones and add the ones you want.
+Calin never overwrites a file and never commits for you: **Commit** is a separate button.
+
 The [user guide](docs/guide.md) covers running Calin, sessions, workflows and running it on a
-server. To set up a home repo (the repository every session starts from, with your repo list and
-workflows):
+server. The same set-up from a shell:
 
 ```sh
 calin home init ~/code/home --scan ~/code
 ```
 
-It writes `.calin/repos.yaml` from the clones it finds, two starter workflows, a README and a
+It writes `.calin/repos.yaml` from the clones it finds, starter workflows, a README and a
 script that links your skills into `~/.claude`. It never overwrites a file and never commits.
 
 ## Development

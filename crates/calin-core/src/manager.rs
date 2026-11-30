@@ -11,6 +11,7 @@ mod actions;
 mod automate;
 mod delivery;
 mod driver;
+mod home_setup;
 mod impact;
 mod issues;
 mod links;
@@ -530,6 +531,19 @@ impl SessionManager {
     /// between 1 and 64; nothing is changed then.
     pub async fn update_settings(&self, settings: Settings) -> Result<Settings> {
         let stored = self.inner.settings.replace(settings).await?;
+        self.settings_changed(stored).await
+    }
+
+    /// [`Self::update_settings`] with one change to what is stored.
+    pub(crate) async fn modify_settings(
+        &self,
+        change: impl FnOnce(&mut Settings),
+    ) -> Result<Settings> {
+        let stored = self.inner.settings.modify(change).await?;
+        self.settings_changed(stored).await
+    }
+
+    async fn settings_changed(&self, stored: Settings) -> Result<Settings> {
         let limit = stored.max_parallel.unwrap_or(DEFAULT_MAX_PARALLEL);
         self.inner.queue.set_limit(limit);
         let home = stored.home_repo.as_deref();

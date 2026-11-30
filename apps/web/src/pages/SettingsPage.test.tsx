@@ -318,9 +318,11 @@ describe("SettingsPage", () => {
       ["Sets", "storefront (2 repos)solo (1 repo)"],
     ]);
     expect(summary().querySelector('[role="alert"]')).toBeNull();
-    // Read-only: the only thing to press is Rescan.
+    // The summary itself is read-only: Rescan, then the flow that adds repos from a folder.
     expect([...summary().querySelectorAll("button")].map((one) => one.textContent)).toEqual([
       "Rescan",
+      "Browse…",
+      "Scan",
     ]);
   });
 

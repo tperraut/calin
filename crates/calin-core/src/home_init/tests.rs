@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
-use std::process::Output;
+use std::process::{Command, Output};
 
 use serde::Deserialize;
 use tempfile::TempDir;
@@ -72,7 +72,6 @@ fn options(dir: &Path, scan: &[&Path]) -> Options {
     Options {
         dir: dir.to_path_buf(),
         scan: scan.iter().map(|path| path.to_path_buf()).collect(),
-        git: "git".into(),
     }
 }
 
@@ -578,13 +577,10 @@ fn errors_are_plain_sentences() {
         "{error}"
     );
 
-    let error = init(&Options {
-        git: parent.path().join("no-such-git").into_os_string(),
-        ..options(&parent.path().join("h2"), &[])
-    })
-    .unwrap_err()
-    .to_string();
-    assert!(error.starts_with("git was not found."), "{error}");
+    let error = init(&options(Path::new("relative/home"), &[]))
+        .unwrap_err()
+        .to_string();
+    assert!(error.ends_with("is not an absolute path."), "{error}");
 
     let locked = parent.path().join("locked");
     fs::create_dir(&locked).unwrap();
@@ -598,98 +594,6 @@ fn errors_are_plain_sentences() {
         assert!(error.starts_with("Cannot create "), "{error}");
     }
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-}
-
-#[test]
-fn the_summary_lists_the_next_steps_in_order() {
-    let parent = TempDir::new().unwrap();
-    let dir = parent.path().join("it's home");
-    let report = init(&options(&dir, &[])).unwrap();
-    let text = summary(&report, "http://127.0.0.1:4680");
-    let steps = [
-        "Initialized a git repository",
-        "Created:",
-        "  .calin/repos.yaml (a commented example)",
-        "Next steps:",
-        "1. Review .calin/repos.yaml",
-        "git add .calin scripts README.md skills agents commands",
-        "3. Start Calin",
-        "curl -X PUT http://127.0.0.1:4680/api/v1/settings",
-        "4. Optionally",
-        "scripts/link-claude.sh --dry-run",
-    ];
-    let mut from = 0;
-    for step in steps {
-        let at = text[from..]
-            .find(step)
-            .unwrap_or_else(|| panic!("{step:?} missing or out of order in:\n{text}"));
-        from += at + step.len();
-    }
-    // The quote in the path survives the shell.
-    assert!(text.contains(r"it'\''s home"), "{text}");
-    // With no scan root given, the request names a placeholder, never an
-    // empty list that would wipe the roots already set.
-    assert!(
-        text.contains(r#""scan_roots":["/path/to/your/clones"]"#),
-        "{text}"
-    );
-}
-
-// The link script, run with `sh` in a made-up HOME.
-
-struct Linking {
-    _dir: TempDir,
-    home_repo: PathBuf,
-    user_home: PathBuf,
-}
-
-impl Linking {
-    fn new() -> Self {
-        let dir = TempDir::new().unwrap();
-        let home_repo = dir.path().join("home");
-        init(&options(&home_repo, &[])).unwrap();
-        let home_repo = fs::canonicalize(home_repo).unwrap();
-        let user_home = dir.path().join("user");
-        fs::create_dir(&user_home).unwrap();
-        Self {
-            _dir: dir,
-            home_repo,
-            user_home,
-        }
-    }
-
-    fn config(&self) -> PathBuf {
-        self.user_home.join(".claude")
-    }
-
-    fn run(&self, args: &[&str], config_dir: Option<&Path>) -> Output {
-        let mut command = Command::new("sh");
-        command
-            .arg(self.home_repo.join(LINK_SCRIPT))
-            .args(args)
-            .env("HOME", &self.user_home)
-            .env_remove("CLAUDE_CONFIG_DIR")
-            .current_dir(&self.user_home);
-        if let Some(dir) = config_dir {
-            command.env("CLAUDE_CONFIG_DIR", dir);
-        }
-        command.output().unwrap()
-    }
-
-    fn lines(&self, args: &[&str]) -> Vec<String> {
-        let output = self.run(args, None);
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert!(output.stderr.is_empty());
-        String::from_utf8(output.stdout)
-            .unwrap()
-            .lines()
-            .map(str::to_owned)
-            .collect()
-    }
 }
 
 #[test]
@@ -891,6 +795,191 @@ fn found(name: &str) -> Found {
 }
 
 #[test]
+fn folders_that_cannot_be_described_are_skipped_with_a_note() {
+    let parent = TempDir::new().unwrap();
+    let code = parent.path().join("code");
+    clone_at(&code.join("api"), None);
+    fs::create_dir_all(code.join("broken")).unwrap();
+    fs::write(code.join("broken/.git"), "gitdir: /nowhere\n").unwrap();
+    fs::create_dir(code.join(OsStr::from_bytes(b"bad\xff"))).unwrap();
+    let code = fs::canonicalize(&code).unwrap();
+    let mut notes = Vec::new();
+    let found = repos_yaml::scan(
+        std::slice::from_ref(&code),
+        &parent.path().join("home"),
+        &mut notes,
+    )
+    .unwrap();
+    let names: Vec<&str> = found.iter().map(|repo| repo.name.as_str()).collect();
+    assert_eq!(names, ["api"]);
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.ends_with("its name is not valid UTF-8")),
+        "{notes:?}"
+    );
+    let broken = format!("skipped {}: ", code.join("broken").display());
+    assert!(
+        notes.iter().any(|note| note.starts_with(&broken)),
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn the_list_says_why_a_repo_has_no_url_and_what_was_guessed() {
+    let empty = repos_yaml::render(&[], &[PathBuf::from("/code"), PathBuf::from("/more")]);
+    assert!(
+        empty.contains("#\n# No git clone was found directly under /code, /more.\n"),
+        "{empty}"
+    );
+    let mut api = found("api");
+    api.url = Some("git@example.com:you/api.git".to_owned());
+    api.guess = Guess {
+        from: vec!["Cargo.toml".to_owned()],
+        setup: Some("cargo fetch".to_owned()),
+        checks: vec!["cargo test".to_owned()],
+    };
+    let mut renamed = found("api-2");
+    renamed.renamed_from = Some("api".to_owned());
+    renamed.guess = Guess {
+        from: vec!["pytest.ini".to_owned()],
+        setup: None,
+        checks: vec!["pytest".to_owned()],
+    };
+    let mut web = found("web");
+    web.guess = Guess {
+        from: vec!["go.mod".to_owned()],
+        setup: Some("go mod download".to_owned()),
+        checks: Vec::new(),
+    };
+    let text = repos_yaml::render(
+        &[api, renamed, web, found("docs")],
+        &[PathBuf::from("/code")],
+    );
+    let body = text.split_once("\nrepos:\n").unwrap().1;
+    assert_eq!(
+        body,
+        r#"  api:
+    url: "git@example.com:you/api.git"
+    # Guessed from Cargo.toml:
+    # setup: "cargo fetch"
+    # checks: ["cargo test"]
+  api-2:
+    # /code/api-2: renamed because an earlier repo is named api.
+    # It has no origin remote either, and a repo without `url:` is found
+    # by a folder of its own name: add a `url:` or rename the folder.
+    # Guessed from pytest.ini:
+    # checks: ["pytest"]
+  web:
+    # No origin remote: found by its folder name under a scan root.
+    # Add `url:` to find it by its remote instead.
+    # Guessed from go.mod:
+    # setup: "go mod download"
+  docs:
+    # No origin remote: found by its folder name under a scan root.
+    # Add `url:` to find it by its remote instead.
+
+# Named sets attach several repos in one step:
+# sets:
+#   main: [api, api-2, web]
+"#
+    );
+}
+
+#[test]
+fn the_summary_lists_the_next_steps_in_order() {
+    let parent = TempDir::new().unwrap();
+    let dir = parent.path().join("it's home");
+    let report = init(&options(&dir, &[])).unwrap();
+    let text = summary(&report, "http://127.0.0.1:4680");
+    let steps = [
+        "Initialized a git repository",
+        "Created:",
+        "  .calin/repos.yaml (a commented example)",
+        "Next steps:",
+        "1. Review .calin/repos.yaml",
+        "git add .calin scripts README.md skills agents commands",
+        "3. Start Calin",
+        "curl -X PUT http://127.0.0.1:4680/api/v1/settings",
+        "4. Optionally",
+        "scripts/link-claude.sh --dry-run",
+    ];
+    let mut from = 0;
+    for step in steps {
+        let at = text[from..]
+            .find(step)
+            .unwrap_or_else(|| panic!("{step:?} missing or out of order in:\n{text}"));
+        from += at + step.len();
+    }
+    // The quote in the path survives the shell.
+    assert!(text.contains(r"it'\''s home"), "{text}");
+    // With no scan root given, the request names a placeholder, never an
+    // empty list that would wipe the roots already set.
+    assert!(
+        text.contains(r#""scan_roots":["/path/to/your/clones"]"#),
+        "{text}"
+    );
+}
+
+// The link script, run with `sh` in a made-up HOME.
+
+struct Linking {
+    _dir: TempDir,
+    home_repo: PathBuf,
+    user_home: PathBuf,
+}
+
+impl Linking {
+    fn new() -> Self {
+        let dir = TempDir::new().unwrap();
+        let home_repo = dir.path().join("home");
+        init(&options(&home_repo, &[])).unwrap();
+        let home_repo = fs::canonicalize(home_repo).unwrap();
+        let user_home = dir.path().join("user");
+        fs::create_dir(&user_home).unwrap();
+        Self {
+            _dir: dir,
+            home_repo,
+            user_home,
+        }
+    }
+
+    fn config(&self) -> PathBuf {
+        self.user_home.join(".claude")
+    }
+
+    fn run(&self, args: &[&str], config_dir: Option<&Path>) -> Output {
+        let mut command = Command::new("sh");
+        command
+            .arg(self.home_repo.join(LINK_SCRIPT))
+            .args(args)
+            .env("HOME", &self.user_home)
+            .env_remove("CLAUDE_CONFIG_DIR")
+            .current_dir(&self.user_home);
+        if let Some(dir) = config_dir {
+            command.env("CLAUDE_CONFIG_DIR", dir);
+        }
+        command.output().unwrap()
+    }
+
+    fn lines(&self, args: &[&str]) -> Vec<String> {
+        let output = self.run(args, None);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stderr.is_empty());
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+#[test]
 fn the_summary_says_how_many_repos_the_list_holds() {
     let note = |scan: &[&str], repos: &[&str]| {
         let report = Report {
@@ -986,94 +1075,146 @@ Next steps:
 }
 
 #[test]
-fn folders_that_cannot_be_described_are_skipped_with_a_note() {
+fn the_plan_names_what_init_would_write_and_writes_nothing() {
     let parent = TempDir::new().unwrap();
-    let code = parent.path().join("code");
-    clone_at(&code.join("api"), None);
-    fs::create_dir_all(code.join("broken")).unwrap();
-    fs::write(code.join("broken/.git"), "gitdir: /nowhere\n").unwrap();
-    fs::create_dir(code.join(OsStr::from_bytes(b"bad\xff"))).unwrap();
-    let code = fs::canonicalize(&code).unwrap();
-    let mut notes = Vec::new();
-    let found = repos_yaml::scan(
-        std::slice::from_ref(&code),
-        &parent.path().join("home"),
-        &mut notes,
+    let dir = parent.path().join("home");
+    let fresh = plan(&dir).unwrap();
+    assert!(!fresh.exists && fresh.git_init);
+    assert_eq!(fresh.create, ALL);
+    assert!(fresh.keep.is_empty());
+    assert!(!dir.exists(), "a plan writes nothing");
+
+    let report = init(&options(&dir, &[])).unwrap();
+    assert_eq!(report.created, ALL);
+    let again = plan(&dir).unwrap();
+    assert!(again.exists && !again.git_init);
+    assert!(again.create.is_empty());
+    assert_eq!(again.keep.len(), ALL.len());
+    assert!(plan(Path::new("relative")).is_err());
+}
+
+fn with_url(name: &str, url: &str) -> Found {
+    Found {
+        url: Some(url.to_owned()),
+        ..found(name)
+    }
+}
+
+/// A home repo whose `repos.yaml` holds `text`.
+fn home_with(text: &str) -> (TempDir, PathBuf) {
+    let parent = TempDir::new().unwrap();
+    let home = parent.path().join("home");
+    clone_at(&home, None);
+    fs::create_dir_all(home.join(".calin")).unwrap();
+    fs::write(home.join(REPOS_FILE), text).unwrap();
+    (parent, home)
+}
+
+#[test]
+fn added_repos_go_after_the_declared_ones_and_nothing_else_changes() {
+    let text = "# my repos\nrepos:\n  api: { url: \"git@x:me/api.git\" } # the API\n\n  # docs later\n\n# sets:\n#   main: [api]\nsets:\n  main: [api]\n";
+    let (_parent, home) = home_with(text);
+    let added = add_to_file(
+        &home,
+        &[
+            with_url("api", "git@x:me/api2.git"),
+            with_url("web", "https://x/me/web.git"),
+        ],
+        &[],
     )
     .unwrap();
-    let names: Vec<&str> = found.iter().map(|repo| repo.name.as_str()).collect();
-    assert_eq!(names, ["api"]);
-    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert_eq!(added, ["api-2", "web"]);
+    let after = read(&home, REPOS_FILE);
+    // Everything up to the last line of the block, and from the next key on, as it was.
+    assert!(after.starts_with("# my repos\nrepos:\n  api: { url: \"git@x:me/api.git\" } # the API\n\n  # docs later\n  api-2:\n"), "{after}");
     assert!(
-        notes
-            .iter()
-            .any(|note| note.ends_with("its name is not valid UTF-8")),
-        "{notes:?}"
+        after.ends_with("\n\n# sets:\n#   main: [api]\nsets:\n  main: [api]\n"),
+        "{after}"
     );
-    let broken = format!("skipped {}: ", code.join("broken").display());
+    let names: Vec<String> = declared(&after).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(names, ["api", "api-2", "web"]);
     assert!(
-        notes.iter().any(|note| note.starts_with(&broken)),
-        "{notes:?}"
+        after.contains("    url: \"https://x/me/web.git\"\n"),
+        "{after}"
     );
 }
 
 #[test]
-fn the_list_says_why_a_repo_has_no_url_and_what_was_guessed() {
-    let empty = repos_yaml::render(&[], &[PathBuf::from("/code"), PathBuf::from("/more")]);
+fn added_repos_take_the_indentation_of_the_file_and_fill_the_example() {
+    let (_parent, home) = home_with("repos:\n    api:\n        url: \"git@x:me/api.git\"\n");
+    add_to_file(&home, &[with_url("web", "git@x:me/web.git")], &[]).unwrap();
+    let after = read(&home, REPOS_FILE);
     assert!(
-        empty.contains("#\n# No git clone was found directly under /code, /more.\n"),
-        "{empty}"
+        after.ends_with("    web:\n        url: \"git@x:me/web.git\"\n"),
+        "{after}"
     );
-    let mut api = found("api");
-    api.url = Some("git@example.com:you/api.git".to_owned());
-    api.guess = Guess {
-        from: vec!["Cargo.toml".to_owned()],
-        setup: Some("cargo fetch".to_owned()),
-        checks: vec!["cargo test".to_owned()],
-    };
-    let mut renamed = found("api-2");
-    renamed.renamed_from = Some("api".to_owned());
-    renamed.guess = Guess {
-        from: vec!["pytest.ini".to_owned()],
-        setup: None,
-        checks: vec!["pytest".to_owned()],
-    };
-    let mut web = found("web");
-    web.guess = Guess {
-        from: vec!["go.mod".to_owned()],
-        setup: Some("go mod download".to_owned()),
-        checks: Vec::new(),
-    };
-    let text = repos_yaml::render(
-        &[api, renamed, web, found("docs")],
-        &[PathBuf::from("/code")],
-    );
-    let body = text.split_once("\nrepos:\n").unwrap().1;
-    assert_eq!(
-        body,
-        r#"  api:
-    url: "git@example.com:you/api.git"
-    # Guessed from Cargo.toml:
-    # setup: "cargo fetch"
-    # checks: ["cargo test"]
-  api-2:
-    # /code/api-2: renamed because an earlier repo is named api.
-    # It has no origin remote either, and a repo without `url:` is found
-    # by a folder of its own name: add a `url:` or rename the folder.
-    # Guessed from pytest.ini:
-    # checks: ["pytest"]
-  web:
-    # No origin remote: found by its folder name under a scan root.
-    # Add `url:` to find it by its remote instead.
-    # Guessed from go.mod:
-    # setup: "go mod download"
-  docs:
-    # No origin remote: found by its folder name under a scan root.
-    # Add `url:` to find it by its remote instead.
+    assert_eq!(declared(&after).len(), 2);
 
-# Named sets attach several repos in one step:
-# sets:
-#   main: [api, api-2, web]
-"#
+    // The commented example `calin home init` writes: the entries follow it, inside the block.
+    let parent = TempDir::new().unwrap();
+    let fresh = parent.path().join("fresh");
+    init(&options(&fresh, &[])).unwrap();
+    add_to_file(&fresh, &[with_url("web", "git@x:me/web.git")], &[]).unwrap();
+    let after = read(&fresh, REPOS_FILE);
+    let entry = after.find("  web:\n").unwrap();
+    assert!(entry < after.find("# Named sets").unwrap(), "{after}");
+    assert!(after.find("# web: {").unwrap() < entry, "{after}");
+    assert_eq!(declared(&after).len(), 1);
+}
+
+#[test]
+fn a_file_that_cannot_be_added_to_is_left_as_it_was() {
+    for text in ["repos: { api: { url: x } }\n", "repos:\n  api: [\n"] {
+        let (_parent, home) = home_with(text);
+        let error = add_to_file(&home, &[found("web")], &[])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(REPOS_FILE), "{error}");
+        assert_eq!(read(&home, REPOS_FILE), text);
+    }
+    // A link in its place is never written through.
+    let (parent, home) = home_with("repos:\n");
+    let elsewhere = parent.path().join("elsewhere.yaml");
+    fs::write(&elsewhere, "repos:\n").unwrap();
+    fs::remove_file(home.join(REPOS_FILE)).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, home.join(REPOS_FILE)).unwrap();
+    assert!(add_to_file(&home, &[found("web")], &[]).is_err());
+    assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "repos:\n");
+}
+
+#[test]
+fn a_missing_list_or_block_is_written_as_init_writes_it() {
+    let (_parent, home) = home_with("# nothing yet\n");
+    add_to_file(&home, &[found("web")], &[]).unwrap();
+    let after = read(&home, REPOS_FILE);
+    assert!(
+        after.starts_with("# nothing yet\n\nrepos:\n  web:\n"),
+        "{after}"
     );
+    fs::remove_file(home.join(REPOS_FILE)).unwrap();
+    add_to_file(&home, &[found("web")], &[PathBuf::from("/code")]).unwrap();
+    assert_eq!(
+        read(&home, REPOS_FILE),
+        repos_yaml::render(&[found("web")], &[PathBuf::from("/code")])
+    );
+}
+
+#[test]
+fn a_clone_is_declared_by_its_url_or_else_its_folder_name() {
+    let declared = crate::repos::declared::parse(
+        "repos:\n  api: { url: \"https://github.com/me/api.git\" }\n  notes: {}\n",
+    )
+    .unwrap()
+    .repos;
+    assert!(is_declared(
+        &with_url("other", "git@github.com:me/api.git"),
+        &declared
+    ));
+    assert!(is_declared(&found("notes"), &declared));
+    // The catalog finds a repo declared without a URL by its folder, remote or not.
+    assert!(is_declared(
+        &with_url("notes", "git@github.com:me/notes.git"),
+        &declared
+    ));
+    assert!(!is_declared(&found("web"), &declared));
 }

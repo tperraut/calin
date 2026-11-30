@@ -80,6 +80,8 @@ pub enum ConfirmAction {
         workflow_id: String,
         commit: bool,
     },
+    /// Commits the home repo's `.calin/repos.yaml` alone (workspace spec, section 6).
+    CommitHomeRepos {},
 }
 
 /// `POST /confirmations`: a token for one request of the action asked.

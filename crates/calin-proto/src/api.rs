@@ -23,6 +23,13 @@
 //! | POST | `/repos/refresh` | | `Vec<Repo>`, after re-reading the home repo and rescanning |
 //! | POST | `/repos/{id}/clone` | | `202`; the repo reports `cloning` until it is `available` |
 //! | DELETE | `/repos/{id}` | | `204`; removes the registry entry only |
+//! | GET | `/folders?path=&hidden=` | | [`FolderListing`]; the user's home without `path` |
+//! | POST | `/home/preview` | [`FolderRequest`] | [`HomeSetupPlan`]; writes nothing |
+//! | POST | `/home/init` | [`FolderRequest`] | [`HomeSetup`]; the folder is then the home repo |
+//! | POST | `/home/scan` | [`FolderRequest`] | [`FolderScan`] |
+//! | POST | `/home/repos` | [`AddReposRequest`] | [`AddedRepos`] |
+//! | GET | `/home/status` | | [`HomeStatus`] |
+//! | POST | `/home/commit` | | [`HomeCommit`]: commits `.calin/repos.yaml` alone |
 //! | GET | `/repo-sets` | | `Vec<RepoSet>`, in the home repo's order |
 //! | GET | `/repos/{id}/issues?state=&q=` | | `Vec<Issue>`, newest first, at most 50 |
 //! | GET | `/repos/{id}/issues/{number}` | | [`IssueDetail`] |

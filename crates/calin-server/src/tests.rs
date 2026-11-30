@@ -37,6 +37,7 @@ mod attachments;
 mod catalog;
 mod delivery;
 mod demo;
+mod home;
 mod integrations;
 mod orchestration;
 mod signin;

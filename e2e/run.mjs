@@ -1,7 +1,7 @@
 // Usage: node run.mjs <path to calin binary> [screenshot dir]
 // Exit codes: 0 every check passed, 1 a check failed or the run broke, 2 no browser available.
 
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, runGit, start } from "./harness.mjs";
 
@@ -1449,6 +1449,63 @@ try {
   await page.getByRole("button", { name: "Unarchive", exact: true }).click();
   await page.waitForSelector(MESSAGE, { timeout: 10000 });
   check("Unarchive on the session page still works", !(await api("GET", `/sessions/${costlyId}`)).body.session.archived);
+
+  // ---- First run from the web app: set up a home repo, then add the repos of a folder (workspace spec, section 6).
+  const settingsNow = (await api("GET", "/settings")).body;
+  await api("PUT", "/settings", { ...settingsNow, home_repo: null });
+  const first = await open(DESKTOP, "first-run");
+  current = first;
+  page = first.page;
+  await page.goto(`${base}/`);
+  await page.waitForSelector('[data-part="home-first-run"]', { timeout: 10000 });
+  check("the home page says there is no home repo", true);
+  await page.getByRole("link", { name: "Set up a home repo" }).click();
+  await page.waitForURL(/\/settings#home-repo$/);
+  const freshHome = `${env.scratch}/fresh-home`;
+  await page.getByLabel("Folder", { exact: true }).fill(freshHome);
+  await page.getByRole("button", { name: "Show what will be written" }).click();
+  const plan = page.locator('[data-part="home-plan"]');
+  await plan.waitFor({ timeout: 10000 });
+  const planText = await plan.innerText();
+  check(
+    "the set-up says what it will write before writing it",
+    planText.includes(".calin/repos.yaml") && planText.includes("git init") && !existsSync(freshHome),
+  );
+  await page.getByRole("button", { name: "Set up the home repo here" }).click();
+  await page.locator('[data-part="add-repos"]').waitFor({ timeout: 10000 });
+  check("the folder is now the home repo", (await api("GET", "/settings")).body.home_repo?.endsWith("fresh-home"));
+  // A folder with two clones, found through the folder picker.
+  await repo("gamma-lib", { "README.md": "# gamma\n" }, { under: "more" });
+  await repo("delta-cli", { "README.md": "# delta\n" }, { under: "more" });
+  await page.locator('[data-part="add-repos"]').getByRole("button", { name: "Browse…" }).click();
+  const picker = page.getByRole("region", { name: "Choose the folder to scan" });
+  await picker.getByLabel("Folder path").fill(`${env.scratch}/more`);
+  await picker.getByLabel("Folder path").press("Enter");
+  await picker.getByRole("button", { name: /^gamma-lib/ }).waitFor({ timeout: 10000 });
+  check("the picker marks the clones", (await picker.innerText()).includes("git repo"));
+  await picker.getByRole("button", { name: "Scan this folder" }).click();
+  const found = page.getByRole("list", { name: "Repos found" });
+  await found.waitFor({ timeout: 10000 });
+  const ticked = await found.getByRole("checkbox").evaluateAll((boxes) => boxes.map((box) => box.checked));
+  check("both clones are found and ticked", JSON.stringify(ticked) === "[true,true]", JSON.stringify(ticked));
+  await page.getByRole("button", { name: "Add 2 repos to the home repo" }).click();
+  await page.locator('[data-part="home-uncommitted"]').waitFor({ timeout: 10000 });
+  const listed = readFileSync(`${freshHome}/.calin/repos.yaml`, "utf8");
+  check("they are added to repos.yaml, not committed", /gamma-lib:/.test(listed) && /delta-cli:/.test(listed));
+  await page.locator('[data-part="home-uncommitted"]').getByRole("button", { name: "Commit" }).click();
+  await page.locator('[data-part="home-uncommitted"]').waitFor({ state: "detached", timeout: 10000 });
+  check("Commit commits repos.yaml alone", runGit(freshHome, "log", "-1", "--format=%s").trim() === "chore(home): add repos");
+  await page.goto(`${base}/`);
+  await page.waitForSelector(PROMPT);
+  await page.getByRole("button", { name: /^Repos/ }).click();
+  const inPicker = await Promise.all(
+    ["gamma-lib", "delta-cli"].map((name) =>
+      page.getByRole("checkbox", { name: new RegExp(name) }).waitFor({ timeout: 10000 }).then(() => true, () => false),
+    ),
+  );
+  check("the added repos are offered in the Repos pill", inPicker.every(Boolean), JSON.stringify(inPicker));
+  await page.keyboard.press("Escape");
+  check("the first-run console is clean", first.errors.length === 0, JSON.stringify(first.errors).slice(0, 300));
 
   failed = env.results.some((result) => !result.ok);
 } catch (error) {

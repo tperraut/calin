@@ -8,9 +8,9 @@
 //! the registered repos it keeps the id of every declared repo and of the
 //! home repo, so that an id means the same repo after a restart or a rescan.
 
-mod declared;
+pub(crate) mod declared;
 mod scan;
-mod url;
+pub(crate) mod url;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -20,7 +20,8 @@ use calin_proto::{Repo, RepoSet, Settings};
 use serde::{Deserialize, Serialize};
 use ulid::Ulid;
 
-use self::declared::{Declared, HOME_FILE};
+use self::declared::Declared;
+pub use self::declared::HOME_FILE;
 use self::scan::Found;
 use crate::error::{Error, Result};
 use crate::json_file;
@@ -670,7 +671,7 @@ fn read_catalog(settings: &Settings) -> Catalog {
     catalog
 }
 
-fn read_home_file(home: &Path) -> std::result::Result<declared::HomeFile, String> {
+pub(crate) fn read_home_file(home: &Path) -> std::result::Result<declared::HomeFile, String> {
     let path = home.join(HOME_FILE);
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,

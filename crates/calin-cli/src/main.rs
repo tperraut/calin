@@ -19,7 +19,6 @@ use calin_server::{
 use clap::{Args, Parser, Subcommand};
 
 mod home_cmd;
-mod home_init;
 mod server_cmd;
 use tracing_subscriber::EnvFilter;
 

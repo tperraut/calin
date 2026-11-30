@@ -78,6 +78,14 @@ import type { WorkRef } from "../gen/WorkRef";
 import type { WorkflowRun } from "../gen/WorkflowRun";
 import type { WorktreeInfo } from "../gen/WorktreeInfo";
 import type { WriteFileRequest } from "../gen/WriteFileRequest";
+import type { AddedRepos } from "../gen/AddedRepos";
+import type { AddReposRequest } from "../gen/AddReposRequest";
+import type { FolderListing } from "../gen/FolderListing";
+import type { FolderScan } from "../gen/FolderScan";
+import type { HomeCommit } from "../gen/HomeCommit";
+import type { HomeSetup } from "../gen/HomeSetup";
+import type { HomeSetupPlan } from "../gen/HomeSetupPlan";
+import type { HomeStatus } from "../gen/HomeStatus";
 import { loadBrowserKey, saveBrowserKey } from "../lib/prefs";
 
 /** Mount point of every route in `crates/calin-proto/src/api.rs`. */
@@ -171,6 +179,19 @@ export interface Api {
   getSettings(): Promise<Settings>;
   /** Replaces the stored settings; answers with them as stored. 400 names what is wrong. */
   putSettings(body: Settings): Promise<Settings>;
+  /** The sub-folders of `path` on the server's machine, or of the user's home (workspace spec, section 6). */
+  listFolders(path: string | undefined, hidden: boolean): Promise<FolderListing>;
+  /** What setting up a home repo in `path` would write; writes nothing. */
+  previewHome(path: string): Promise<HomeSetupPlan>;
+  /** Scaffolds the home repo, never overwriting, never committing, then saves it in the settings. */
+  setUpHome(path: string): Promise<HomeSetup>;
+  /** The git clones directly under `path`, and which the home repo declares. */
+  scanFolder(path: string): Promise<FolderScan>;
+  /** Adds clones to the home repo's `repos.yaml` and the folder to the scan roots; never commits. */
+  addRepos(body: AddReposRequest): Promise<AddedRepos>;
+  homeStatus(): Promise<HomeStatus>;
+  /** Commits `.calin/repos.yaml` alone, as `chore(home): add repos`: a confirmed action. */
+  commitHomeRepos(): Promise<HomeCommit>;
   /** Hand-registered repos and those the home repo declares: the home repo first, then by name. */
   listRepos(): Promise<Repo[]>;
   registerRepo(body: RegisterRepoRequest): Promise<Repo>;
@@ -591,6 +612,15 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     listRepos: () => json<Repo[]>("GET", "/repos"),
     registerRepo: (body) => json<Repo>("POST", "/repos", body),
     refreshRepos: () => json<Repo[]>("POST", "/repos/refresh"),
+    listFolders: (path, hidden) =>
+      json<FolderListing>("GET", `/folders${queryString({ path, hidden: hidden || undefined })}`),
+    previewHome: (path) => json<HomeSetupPlan>("POST", "/home/preview", { path }),
+    setUpHome: (path) => json<HomeSetup>("POST", "/home/init", { path }),
+    scanFolder: (path) => json<FolderScan>("POST", "/home/scan", { path }),
+    addRepos: (body) => json<AddedRepos>("POST", "/home/repos", body),
+    homeStatus: () => json<HomeStatus>("GET", "/home/status"),
+    commitHomeRepos: () =>
+      confirmed<HomeCommit>({ action: "commit_home_repos" }, "POST", "/home/commit"),
     cloneRepo: (id) => empty("POST", `${repoPath(id)}/clone`),
     removeRepo: (id) => empty("DELETE", repoPath(id)),
     listRepoSets: () => json<RepoSet[]>("GET", "/repo-sets"),

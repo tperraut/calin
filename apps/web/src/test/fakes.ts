@@ -259,6 +259,13 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     listRepos: missing("listRepos"),
     registerRepo: missing("registerRepo"),
     refreshRepos: missing("refreshRepos"),
+    listFolders: missing("listFolders"),
+    previewHome: missing("previewHome"),
+    setUpHome: missing("setUpHome"),
+    scanFolder: missing("scanFolder"),
+    addRepos: missing("addRepos"),
+    homeStatus: missing("homeStatus"),
+    commitHomeRepos: missing("commitHomeRepos"),
     cloneRepo: missing("cloneRepo"),
     removeRepo: missing("removeRepo"),
     // Sets are a convenience on top of the repo list: none unless a test says so.

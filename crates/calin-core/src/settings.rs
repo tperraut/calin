@@ -57,6 +57,19 @@ impl SettingsStore {
         Ok(self.effective(settings))
     }
 
+    /// [`Self::replace`] with what `change` makes of the stored settings
+    /// (not the defaults filled in), in one step: no other change comes between.
+    pub(crate) async fn modify(&self, change: impl FnOnce(&mut Settings)) -> Result<Settings> {
+        let mut current = self.current.lock().await;
+        let mut wanted = current.clone();
+        change(&mut wanted);
+        let settings = blocking(move || validate(wanted)).await?;
+        let (path, stored) = (self.path.clone(), settings.clone());
+        blocking(move || json_file::write(&path, &stored)).await?;
+        *current = settings.clone();
+        Ok(self.effective(settings))
+    }
+
     fn effective(&self, mut settings: Settings) -> Settings {
         if settings.clone_root.is_none() {
             settings.clone_root = Some(self.default_clone_root.to_string_lossy().into_owned());

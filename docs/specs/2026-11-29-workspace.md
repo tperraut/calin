@@ -321,3 +321,46 @@ by its address and from every link to it, and can be unarchived at any time.
   archived row has its own **Unarchive** button beside the row's link (a 44 px target on a
   phone, reachable by keyboard); a child that is listed only because its root is archived has
   none: unarchiving the root brings it back. (2026-11-30, replacing a "Show archived" box.)
+
+## 6. Home repo and repos from the web app (2026-11-30)
+
+A first run needs no shell: the home repo is set up, and the repos found in a folder are added
+to it, from Settings. One implementation serves the web app and `calin home init`: the scaffold
+and the scan live in `calin-core` (`home_init`), `git init` in `calin-git`.
+
+- **Folder picker.** `GET /folders?path=&hidden=` lists the sub-folders of `path` on the
+  server's machine: names only, each marked when it holds `.git`, sorted, at most 1000
+  (`truncated` beyond). No `path` starts at the user's home. `path` must be absolute (400);
+  it is resolved (`..` and links) before it is read and the answer names the resolved path and
+  its parent. A link to a folder is listed as a folder. Hidden folders only with
+  `hidden=true`. Files are never listed and nothing is ever read from one. Missing is a 404,
+  unreadable a 409. One picker component (breadcrumb, list, a typed path, "Select this
+  folder") serves Home repo, Scan roots and Clone root in Settings, and both flows below.
+- **Set up a home repo.** `POST /home/preview {path}` says what `calin home init <path>` would
+  do, writing nothing: whether the folder exists, whether `git init` runs, the files it creates
+  and those it keeps. `POST /home/init {path}` does it (the same guarantees: it never
+  overwrites a file and never commits; `repos.yaml` is the commented example), then saves the
+  folder as the home repo and answers the new settings. The home page says when no home repo
+  is set and links to the set-up in Settings.
+- **Add repos from a folder.** `POST /home/scan {path}` lists the git clones directly under
+  the folder, as `calin home init --scan` finds them (hidden folders, `.worktrees` among them,
+  and the home repo itself are skipped), with name, URL and whether the home repo declares it
+  already (same URL, or, without one, same folder name). `POST /home/repos {folder, paths}`
+  scans again, adds the clones at `paths` that are not declared to `.calin/repos.yaml` (under
+  a name no repo has: `api-2` beside `api`), adds `folder` to the scan roots, and rescans.
+  It needs a home repo (409); the web app leads to the set-up first.
+- **What the file keeps.** The entries are inserted after the last line of the `repos:`
+  block, at its indentation; nothing else in the file changes, comments included. A file that
+  lists its repos on the `repos:` line itself (`repos: { a: … }`) is refused, as is a result
+  that would not declare every repo the file declared before: nothing is lost, or nothing is
+  written. A missing file is written as `calin home init` writes it.
+- **Commit, separately.** Nothing above commits. `GET /home/status` says whether
+  `.calin/repos.yaml` has uncommitted changes; Settings shows it with **Commit**, which commits
+  that file alone as `chore(home): add repos` (`POST /home/commit`).
+- **Access.** Every route above is `Paired` except `GET /home/status` (`SignedIn`: it says one
+  yes or no about a file the settings already name) and `POST /home/commit` (`Confirmed`, as
+  every commit for the user is). Listing folders and scanning them would be an oracle on the
+  machine for any page or process on a loopback port, so they need the paired browser too.
+  Set-up and adding repos create files outside the data directory, but overwrite nothing,
+  never commit and are undone by deleting what they made, so they are `Paired`, not
+  `Confirmed`: the page's own confirm step shows exactly what will be written.

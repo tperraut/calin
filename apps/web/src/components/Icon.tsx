@@ -24,6 +24,8 @@ const paths = {
   chevronRight: ["M9.5 6l6 6-6 6"],
   menu: ["M4 7h16", "M4 12h16", "M4 17h16"],
   /** The primary repo: the one the session started from. */
+  folder: ["M3.5 7V18a1 1 0 0 0 1 1h15a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1h-8l-2-2.5h-5a1 1 0 0 0-1 1z"],
+  up: ["M12 19V5", "M6 11l6-6 6 6"],
   home: ["M4.5 10.5 12 4.5l7.5 6V19a1 1 0 0 1-1 1H15v-5.5H9V20H5.5a1 1 0 0 1-1-1z"],
   /** A repo attached read only. */
   eye: ["M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z", circle(12, 12, 3)],

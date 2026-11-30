@@ -109,9 +109,9 @@ pub use github::{
     FailedJob, GitHub, IssueQuery, MISSING_SCOPE, ProjectRead, ProjectRef, PullRequestInfo,
     PullRequestItem, PullRequestStates, SCOPE_COMMAND, on_github, repository_of,
 };
-pub use inventory::{WorktreeStatus, size_within, worktree_status};
+pub use inventory::{WorktreeStatus, has_uncommitted, size_within, worktree_status};
 pub use path::resolve_path;
-pub use repo::{CloneInfo, head_commit, inspect_clone};
+pub use repo::{CloneInfo, git_version, head_commit, init_repository, inspect_clone};
 pub use setup::{
     CHECK_OUTPUT_CAP, CheckEnd, CheckRun, LiveOutput, SetupEnd, SetupRun, run_check, run_setup,
     run_setup_live,

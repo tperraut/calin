@@ -617,6 +617,7 @@ fn the_route_table_is_the_contracts_table() {
         ("POST", "/repos/{id}/pull-requests/{number}/merge"),
         ("POST", "/repos/{id}/runs/{run_id}/rerun"),
         ("DELETE", "/sessions/{id}/attachments/{attachment_id}"),
+        ("POST", "/home/commit"),
     ]
     .into_iter()
     .map(|(method, path)| (method.to_owned(), path))
