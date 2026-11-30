@@ -111,7 +111,7 @@ async fn the_work_lists_and_a_pull_request_answer_with_the_documented_statuses()
     .json();
     assert_eq!(open.items.len(), 2);
     let issues: WorkIssues = get(&app, "/api/v1/work/issues?state=closed").await.json();
-    assert_eq!(issues.items.len(), 1);
+    assert_eq!(issues.items.len(), 2);
     let runs: WorkRuns = get(&app, "/api/v1/work/runs").await.json();
     assert!(!runs.items.is_empty());
     for bad in [

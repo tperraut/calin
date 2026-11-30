@@ -131,6 +131,15 @@ pub enum IssueState {
     Closed,
 }
 
+/// Why a closed issue was closed, as GitHub says (`stateReason`).
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum IssueStateReason {
+    Completed,
+    NotPlanned,
+}
+
 /// A GitHub issue of a repo, as listed.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
@@ -138,6 +147,10 @@ pub struct Issue {
     pub number: u32,
     pub title: String,
     pub state: IssueState,
+    /// Why it was closed; absent while open, and when GitHub did not say.
+    #[serde(default)]
+    #[ts(optional)]
+    pub state_reason: Option<IssueStateReason>,
     pub labels: Vec<String>,
     pub author: Option<String>,
     #[ts(type = "number")]

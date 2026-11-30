@@ -7,11 +7,11 @@ import { pullRequestHref } from "../lib/delivery";
 import { absoluteTime, relativeTime } from "../lib/format";
 import { createRequest } from "../lib/request";
 import { sessionLook } from "../lib/status";
-import { issueStateLook, runLook, workItemPath } from "../lib/work";
+import { runLook, workItemPath } from "../lib/work";
 import { sessionPath } from "../panels/registry";
 import { AppContext } from "../state/app";
 import { Badge, toneText } from "./Badge";
-import { PullRequestBadges } from "./PullRequestState";
+import { issueStateLook, PullRequestBadges, StateBadge } from "./WorkState";
 
 /** When it last changed, as a time element: relative on screen, absolute on hover. */
 export function Updated(props: { at: number; now: number }) {
@@ -111,7 +111,7 @@ export function IssueRow(props: { item: WorkIssue; repo: string; now: number }) 
         title={props.item.issue.title}
       />
       <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        <Badge look={issueStateLook(props.item.issue.state)} />
+        <StateBadge look={issueStateLook(props.item.issue)} />
         <span class={repoChip}>{props.repo}</span>
         <For each={props.item.issue.labels}>
           {(label) => <span class="rounded-full bg-sunken px-2 py-0.5">{label}</span>}

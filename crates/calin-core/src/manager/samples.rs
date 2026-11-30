@@ -4,9 +4,10 @@
 //! reaches a network.
 
 use calin_proto::{
-    ChangedPath, CheckState, CiCheck, CiRun, IssueDetail, IssueState, ProjectBoard, ProjectItem,
-    ProjectStatus, PullRequestDetail, PullRequestState, Repo, ReviewState, RunState, WorkComment,
-    WorkKind, WorkPullRequest, WorkRef, WorkReview, WorkReviewState,
+    ChangedPath, CheckState, CiCheck, CiRun, IssueDetail, IssueState, IssueStateReason,
+    ProjectBoard, ProjectItem, ProjectStatus, PullRequestDetail, PullRequestState, Repo,
+    ReviewState, RunState, WorkComment, WorkKind, WorkPullRequest, WorkRef, WorkReview,
+    WorkReviewState,
 };
 
 use std::collections::{HashMap, HashSet};
@@ -404,6 +405,9 @@ impl Overlay {
         if let Some(change) = self.get(repo_id, WorkKind::Issue, detail.issue.number) {
             if let Some(state) = change.issue_state {
                 detail.issue.state = state;
+                // Calin closes without `--reason`, which GitHub takes as completed.
+                detail.issue.state_reason =
+                    (state == IssueState::Closed).then_some(IssueStateReason::Completed);
             }
             detail.comments.extend(change.comments);
         }

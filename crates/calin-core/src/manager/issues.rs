@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use calin_git::{IssueQuery, PullRequestItem};
-use calin_proto::{Issue, IssueDetail, IssueState, Repo, WorkComment};
+use calin_proto::{Issue, IssueDetail, IssueState, IssueStateReason, Repo, WorkComment};
 
 use super::SessionManager;
 use super::links::SeenPullRequest;
@@ -210,51 +210,67 @@ pub(super) fn named(err: Error, repo: &Repo) -> Error {
 
 /// The made-up issues of a repo in dry run. Their titles say what they are.
 pub(crate) fn sample_issues(repo: &str) -> Vec<IssueDetail> {
-    let issue =
-        |number: u32, title: &str, state: IssueState, labels: &[&str], body: &str| IssueDetail {
-            issue: Issue {
-                number,
-                title: format!("Sample issue: {title}"),
-                state,
-                labels: labels.iter().map(|label| (*label).to_owned()).collect(),
-                author: Some(SAMPLE_AUTHOR.to_owned()),
-                updated_at: SAMPLE_TIME + i64::from(number) * DAY_MS,
-                url: format!("{SAMPLE_ROOT}{repo}/issues/{number}"),
+    // `closed`: why it was closed; open when none.
+    let issue = |number: u32,
+                 title: &str,
+                 closed: Option<IssueStateReason>,
+                 labels: &[&str],
+                 body: &str| IssueDetail {
+        issue: Issue {
+            number,
+            title: format!("Sample issue: {title}"),
+            state: if closed.is_some() {
+                IssueState::Closed
+            } else {
+                IssueState::Open
             },
-            body: format!("{body}\n\n(A made-up issue: Calin runs in dry run.)"),
-            comments: vec![WorkComment {
-                author: Some(SAMPLE_AUTHOR.to_owned()),
-                body: "I can see this too.".to_owned(),
-                created_at: SAMPLE_TIME + i64::from(number) * DAY_MS,
-                url: None,
-            }],
-        };
+            state_reason: closed,
+            labels: labels.iter().map(|label| (*label).to_owned()).collect(),
+            author: Some(SAMPLE_AUTHOR.to_owned()),
+            updated_at: SAMPLE_TIME + i64::from(number) * DAY_MS,
+            url: format!("{SAMPLE_ROOT}{repo}/issues/{number}"),
+        },
+        body: format!("{body}\n\n(A made-up issue: Calin runs in dry run.)"),
+        comments: vec![WorkComment {
+            author: Some(SAMPLE_AUTHOR.to_owned()),
+            body: "I can see this too.".to_owned(),
+            created_at: SAMPLE_TIME + i64::from(number) * DAY_MS,
+            url: None,
+        }],
+    };
     vec![
+        issue(
+            5,
+            "support Internet Explorer 11",
+            Some(IssueStateReason::NotPlanned),
+            &["enhancement"],
+            "Make the app work in Internet Explorer 11.",
+        ),
         issue(
             4,
             "the login button does nothing on small screens",
-            IssueState::Open,
+            None,
             &["bug", "agent"],
             "Tapping **Log in** at 360 px wide does nothing.",
         ),
         issue(
             3,
             "add a dark theme",
-            IssueState::Open,
+            None,
             &["enhancement"],
             "Follow the system setting.",
         ),
         issue(
             2,
             "document the release steps",
-            IssueState::Open,
+            None,
             &["docs", "agent"],
             "Write down how a release is cut.",
         ),
         issue(
             1,
             "fix the typo in the README",
-            IssueState::Closed,
+            Some(IssueStateReason::Completed),
             &["docs"],
             "\"teh\" should read \"the\".",
         ),
@@ -309,7 +325,7 @@ mod tests {
         let open = filtered_samples(sample_issues("api"), &query(IssueState::Open, None, None));
         assert_eq!(numbers(&open), [4, 3, 2]);
         let closed = filtered_samples(sample_issues("api"), &query(IssueState::Closed, None, None));
-        assert_eq!(numbers(&closed), [1]);
+        assert_eq!(numbers(&closed), [5, 1]);
         let dark = filtered_samples(
             sample_issues("api"),
             &query(IssueState::Open, Some("DARK theme"), None),

@@ -568,7 +568,10 @@ answers by session, repo, item or branch.
 runs of every repo of the catalog whose `origin` is on GitHub, or of one repo picked in its
 filter. Pull requests include those opened outside Calin. Each row says its state, repo, author,
 when it changed, its checks and review, and names the sessions linked to it; a chip opens the
-session. A repo that GitHub would not answer for is named above the list with the reason. Click a
+session. States look as on GitHub, an icon and a word in GitHub's color: a pull request open in
+green, draft in gray, merged in purple, closed in red; an issue open in green, closed as completed
+in purple, closed as not planned in gray (a closed issue whose reason GitHub did not give reads
+as completed). A repo that GitHub would not answer for is named above the list with the reason. Click a
 row for the item in full: its description and comments (shown as text, never as HTML), each
 check with a link to its log, the reviews and reviewers asked, and the changed files. The pull
 request popover of a session's repo strip leads there too. In dry run the page shows made-up

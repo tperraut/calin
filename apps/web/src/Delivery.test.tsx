@@ -714,13 +714,31 @@ describe("the statuses after review", () => {
             mark?.textContent,
             mark?.dataset.state,
             mark?.dataset.need,
-            button.className.includes(`text-pr-${mark?.dataset.state}`),
+            [...button.classList].find((name) => name.startsWith("text-state-")),
           ]
         : null;
     };
-    expect(chip("s1")).toEqual(["1 pull request, checks failing", "1", "open", "danger", true]);
-    expect(chip("s2")).toEqual(["2 pull requests, 1 open, 1 draft", "2", "open", undefined, true]);
-    expect(chip("s3")).toEqual(["1 pull request, merged", "1", "merged", undefined, true]);
+    expect(chip("s1")).toEqual([
+      "1 pull request, checks failing",
+      "1",
+      "open",
+      "danger",
+      "text-state-open",
+    ]);
+    expect(chip("s2")).toEqual([
+      "2 pull requests, 1 open, 1 draft",
+      "2",
+      "open",
+      undefined,
+      "text-state-open",
+    ]);
+    expect(chip("s3")).toEqual([
+      "1 pull request, merged",
+      "1",
+      "merged",
+      undefined,
+      "text-state-done",
+    ]);
     expect(chip("s4")).toBeNull();
     expect(findByText(host, "nav li", "Session s1").textContent).toContain("Shipping");
     expect(findByText(host, "nav li", "Session s3").textContent).toContain("Done");

@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use calin_proto::{Issue, IssueDetail, IssueState};
+use calin_proto::{Issue, IssueDetail, IssueState, IssueStateReason};
 use serde::Deserialize;
 
 use super::work::RawComment;
@@ -16,9 +16,10 @@ use crate::repo::remote_url;
 /// The remote whose host decides whether a repository is on GitHub.
 const REMOTE: &str = "origin";
 /// What is asked of `gh` about an issue, in its `--json` vocabulary.
-const ISSUE_FIELDS: &str = "number,title,state,labels,author,updatedAt,url,body";
+const ISSUE_FIELDS: &str = "number,title,state,stateReason,labels,author,updatedAt,url,body";
 /// And about one issue, with its conversation.
-const ISSUE_DETAIL_FIELDS: &str = "number,title,state,labels,author,updatedAt,url,body,comments";
+const ISSUE_DETAIL_FIELDS: &str =
+    "number,title,state,stateReason,labels,author,updatedAt,url,body,comments";
 /// And about a pull request that may start an automation.
 const PULL_REQUEST_FIELDS: &str =
     "number,title,body,url,author,updatedAt,headRefName,isCrossRepository";
@@ -243,6 +244,10 @@ struct RawIssue {
     number: u32,
     title: String,
     state: RawIssueState,
+    /// `COMPLETED`, `NOT_PLANNED`, `REOPENED` or empty; an older `gh` or a
+    /// stand-in may leave it out.
+    #[serde(default)]
+    state_reason: Option<String>,
     labels: Vec<RawLabel>,
     author: Option<RawAuthor>,
     updated_at: String,
@@ -295,6 +300,11 @@ impl RawIssue {
                 state: match self.state {
                     RawIssueState::Open => IssueState::Open,
                     RawIssueState::Closed => IssueState::Closed,
+                },
+                state_reason: match self.state_reason.as_deref() {
+                    Some("COMPLETED") => Some(IssueStateReason::Completed),
+                    Some("NOT_PLANNED") => Some(IssueStateReason::NotPlanned),
+                    _ => None,
                 },
                 labels: self.labels.into_iter().map(|label| label.name).collect(),
                 author: self.author.map(|author| author.login),

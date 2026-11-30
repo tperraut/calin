@@ -11,7 +11,7 @@ import type { SessionNode } from "../state/sessionsList";
 import { toneText } from "./Badge";
 import { Icon } from "./Icon";
 import { Popover } from "./Popover";
-import { PullStateMark, pullStateClass } from "./PullRequestState";
+import { pullStateLook, StateMark, stateClass } from "./WorkState";
 
 /** Reads a session's pull requests in full: `GET /sessions/{id}/pull-requests`. */
 export type LoadPullRequests = (sessionId: string) => Promise<WorkPullRequest[]>;
@@ -27,6 +27,10 @@ const needDot = { danger: "bg-tone-danger", attention: "bg-tone-attention" } as 
 export function SessionPullsChip(props: { node: SessionNode; load?: LoadPullRequests }) {
   const pulls = createMemo(() => treePulls(props.node));
   const look = () => chipLook(pulls());
+  const chipColor = () => {
+    const state = look().state;
+    return state === undefined ? undefined : pullStateLook(state).color;
+  };
   const [entries, setEntries] = createSignal<readonly WorkPullRequest[]>();
   const [failure, setFailure] = createSignal<string>();
   function load(): void {
@@ -45,7 +49,7 @@ export function SessionPullsChip(props: { node: SessionNode; load?: LoadPullRequ
         title={chipName(pulls())}
         triggerClass={[
           "flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 px-2 text-xs font-medium -outline-offset-2 hover:bg-sunken aria-expanded:bg-sunken",
-          pullStateClass(look().state),
+          stateClass(chipColor()),
         ].join(" ")}
         trigger={
           <span
@@ -151,7 +155,7 @@ function StateLine(props: { pull: WorkPullRequest }) {
         when={props.pull.unread !== true}
         fallback={<span data-part="unread">State not read yet</span>}
       >
-        <PullStateMark state={props.pull.state} />
+        <StateMark look={pullStateLook(props.pull.state)} />
       </Show>
       <Show when={extraLook(props.pull)}>
         {(look) => (

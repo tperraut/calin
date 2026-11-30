@@ -65,6 +65,7 @@ fn issues_are_listed_with_gh_and_mapped_field_by_field() {
                     number: 12,
                     title: "Login fails on mobile".into(),
                     state: IssueState::Open,
+                    state_reason: None,
                     labels: vec!["bug".into()],
                     author: Some("octocat".into()),
                     updated_at: 1_795_163_400_000,
@@ -78,6 +79,7 @@ fn issues_are_listed_with_gh_and_mapped_field_by_field() {
                     number: 3,
                     title: "Login fails on mobile".into(),
                     state: IssueState::Open,
+                    state_reason: None,
                     labels: vec![],
                     author: None,
                     updated_at: 1_795_163_400_000,
@@ -95,7 +97,7 @@ fn issues_are_listed_with_gh_and_mapped_field_by_field() {
             "list",
             "--state=open",
             "--limit=50",
-            &format!("--json={ISSUE_FIELDS}"),
+            "--json=number,title,state,stateReason,labels,author,updatedAt,url,body",
         ]
     );
     // Run in the clone, without prompts.
@@ -141,14 +143,49 @@ fn the_state_the_search_and_the_label_are_passed_as_flags() {
 }
 
 #[test]
+fn why_an_issue_was_closed_is_read_from_its_state_reason() {
+    let (fake, repo) = fake();
+    let reasons = ["COMPLETED", "NOT_PLANNED", "REOPENED", "", "SOMETHING_NEW"];
+    let mut listed: Vec<Value> = reasons
+        .iter()
+        .map(|reason| issue(json!({"state": "CLOSED", "stateReason": reason})))
+        .collect();
+    // An older `gh` leaves it out.
+    listed.push(issue(json!({"state": "CLOSED"})));
+    fake.set("out-issue-list", Value::from(listed).to_string());
+    let read: Vec<_> = fake
+        .github()
+        .list_issues(&repo, &query())
+        .unwrap()
+        .into_iter()
+        .map(|detail| detail.issue.state_reason)
+        .collect();
+    assert_eq!(
+        read,
+        [
+            Some(IssueStateReason::Completed),
+            Some(IssueStateReason::NotPlanned),
+            None,
+            None,
+            None,
+            None
+        ]
+    );
+}
+
+#[test]
 fn one_issue_is_viewed_with_its_body() {
     let (fake, repo) = fake();
     fake.set(
         "out-issue-view",
-        issue(json!({"state": "CLOSED"})).to_string(),
+        issue(json!({"state": "CLOSED", "stateReason": "NOT_PLANNED"})).to_string(),
     );
     let detail = fake.github().issue(&repo, 12).unwrap();
     assert_eq!(detail.issue.state, IssueState::Closed);
+    assert_eq!(
+        detail.issue.state_reason,
+        Some(IssueStateReason::NotPlanned)
+    );
     assert_eq!(detail.body, "Steps:\n1. open\n2. tap");
     assert_eq!(
         fake.args("issue-view"),
@@ -156,7 +193,7 @@ fn one_issue_is_viewed_with_its_body() {
             "issue",
             "view",
             "12",
-            &format!("--json={ISSUE_DETAIL_FIELDS}")
+            "--json=number,title,state,stateReason,labels,author,updatedAt,url,body,comments",
         ]
     );
 

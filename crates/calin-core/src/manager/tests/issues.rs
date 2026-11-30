@@ -31,7 +31,7 @@ async fn a_dry_run_lists_and_shows_sample_issues() {
         .list_issues(&api.id, IssueState::Closed, None)
         .await
         .unwrap();
-    assert_eq!(closed.len(), 1);
+    assert_eq!(closed.len(), 2);
     let found = manager
         .list_issues(&api.id, IssueState::Open, Some("dark".to_owned()))
         .await

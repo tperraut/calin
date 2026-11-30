@@ -45,7 +45,15 @@ async fn issues_are_listed_and_shown_with_the_documented_statuses() {
     let open: Vec<Issue> = reply.json();
     assert_eq!(open.iter().map(|i| i.number).collect::<Vec<_>>(), [4, 3, 2]);
     let closed: Vec<Issue> = get(&s.app, &format!("{base}?state=closed")).await.json();
-    assert_eq!(closed.len(), 1);
+    // Closed as not planned (#5) and as completed (#1), as `gh` says why.
+    let reasons: Vec<_> = closed.iter().map(|i| (i.number, i.state_reason)).collect();
+    assert_eq!(
+        reasons,
+        [
+            (5, Some(calin_proto::IssueStateReason::NotPlanned)),
+            (1, Some(calin_proto::IssueStateReason::Completed))
+        ]
+    );
     let found: Vec<Issue> = get(&s.app, &format!("{base}?state=open&q=dark%20theme"))
         .await
         .json();

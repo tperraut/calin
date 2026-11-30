@@ -390,6 +390,7 @@ mod tests {
                 number: 12,
                 title: "Login fails".into(),
                 state: calin_proto::IssueState::Open,
+                state_reason: None,
                 labels: vec![],
                 author: None,
                 updated_at: 0,

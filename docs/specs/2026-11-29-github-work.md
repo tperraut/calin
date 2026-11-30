@@ -53,7 +53,7 @@ repo filter ("All repos" first) and three tabs.
 
 | Tab | Route | What a row shows |
 | --- | --- | --- |
-| Issues | `GET /work/issues?repo=&state=open\|closed` | state, repo, number, title, author, updated time, labels, linked sessions |
+| Issues | `GET /work/issues?repo=&state=open\|closed` | state (open; closed as completed or as not planned, from `gh`'s `stateReason`), repo, number, title, author, updated time, labels, linked sessions |
 | Pull requests | `GET /work/pull-requests?repo=&state=open\|all` | state (draft, open, merged, closed), repo, number, title, author, updated time, checks, review, linked sessions; each also carries `owner/repo` and its added and removed lines |
 | CI | `GET /work/runs?repo=` | state, repo, workflow, title, branch, event, updated time, the pull request of its branch and its sessions |
 
@@ -145,7 +145,7 @@ that already looks at shipping sessions), repo by repo.
   chip: the pull request icon and the count of the pull requests of the session and of the
   sessions it dispatched, each once (by repo and number): the ones they opened and the ones in
   their `linked_pull_requests` (the same pull requests as their Links panels). The chip takes
-  GitHub's color of the most urgent state (DESIGN.md "Pull request states"): open while any is
+  GitHub's color of the most urgent state (DESIGN.md "GitHub states"): open while any is
   open, draft when all in play are drafts, merged or closed when all are, else Pencil. A dot
   beside the count marks what needs the reader: Danger for failing checks on one in play, else
   Attention for requested changes. Its name says the count and the state ("5 pull requests,

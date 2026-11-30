@@ -209,7 +209,12 @@ async fn each_action_shows_on_the_samples_and_a_merge_needs_its_confirmation() {
         .work_issues(Some(id), IssueState::Closed)
         .await
         .unwrap();
-    assert!(closed.items.iter().any(|item| item.issue.number == 4));
+    let four = closed.items.iter().find(|item| item.issue.number == 4);
+    // Closed without a reason is closed as completed, as GitHub does.
+    assert_eq!(
+        four.map(|item| item.issue.state_reason),
+        Some(Some(calin_proto::IssueStateReason::Completed))
+    );
 
     let failed = manager.work_runs(Some(id), false).await.unwrap().items;
     let run = failed

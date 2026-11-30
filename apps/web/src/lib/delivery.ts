@@ -8,13 +8,7 @@ import { counted, filesLabel, listInWords } from "./format";
 import type { Look } from "./status";
 
 // Keyed by the generated unions, so a value added to the contract fails the type-check here.
-// A state's color is GitHub's, not a tone: components/PullRequestState.tsx.
-const stateLabels: Record<PullRequestState, string> = {
-  draft: "Draft",
-  open: "Open",
-  merged: "Merged",
-  closed: "Closed",
-};
+// A pull request's state is said by components/WorkState.tsx, in GitHub's colors.
 
 // `none` is not in these two: nothing reported shows as nothing.
 const checkLooks: Record<Exclude<CheckState, "none">, Look> = {
@@ -31,10 +25,6 @@ const reviewLooks: Record<Exclude<ReviewState, "none">, Look> = {
 // A value a newer server may send is shown under its wire name instead of breaking the screen.
 const lookup = (table: Record<string, Look>, key: string): Look =>
   table[key] ?? { label: key, tone: "neutral" };
-
-/** A pull request's state in a word; one a newer server sends keeps its wire name. */
-export const pullRequestStateLabel = (state: PullRequestState): string =>
-  (stateLabels as Record<string, string | undefined>)[state] ?? state;
 
 export const checkLook = (checks: CheckState): Look | undefined =>
   checks === "none" ? undefined : lookup(checkLooks, checks);

@@ -15,7 +15,7 @@ import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import { ImpactReports } from "../components/ImpactReports";
 import { Markdown } from "../components/Markdown";
-import { PullStateBadge } from "../components/PullRequestState";
+import { issueStateLook, pullStateLook, StateBadge } from "../components/WorkState";
 import { Lines } from "../components/Lines";
 import {
   CommentForm,
@@ -37,7 +37,7 @@ import type { WorkComment } from "../gen/WorkComment";
 import { checksAndReviewLooks, pullRequestHref } from "../lib/delivery";
 import { errorMessage } from "../lib/errors";
 import { absoluteTime, relativeTime } from "../lib/format";
-import { issueStateLook, itemNumber, runLook, workPath, workReviewLook } from "../lib/work";
+import { itemNumber, runLook, workPath, workReviewLook } from "../lib/work";
 import { type AppState, AppContext } from "../state/app";
 
 /** One issue or pull request, as the page shows it. */
@@ -401,7 +401,7 @@ function ItemView(props: {
       const pull = item.detail.pull_request;
       return {
         what: "Pull request",
-        state: pull.state,
+        state: pullStateLook(pull.state),
         number: pull.number,
         title: pull.title,
         url: pull.url,
@@ -416,13 +416,13 @@ function ItemView(props: {
     const issue = item.detail.issue;
     return {
       what: "Issue",
-      state: undefined,
+      state: issueStateLook(issue),
       number: issue.number,
       title: issue.title,
       url: issue.url,
       author: issue.author,
       updatedAt: issue.updated_at,
-      looks: [issueStateLook(issue.state)],
+      looks: [],
       sessions: linkedSessions(item.links, app.sessions()),
       branch: null,
       base: null,
@@ -460,7 +460,7 @@ function ItemView(props: {
         </h1>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
           <span class="flex flex-wrap items-center gap-1.5">
-            <Show when={head().state}>{(state) => <PullStateBadge state={state()} />}</Show>
+            <StateBadge look={head().state} />
             <For each={head().looks}>{(look) => <Badge look={look} />}</For>
           </span>
           <Show when={head().branch}>

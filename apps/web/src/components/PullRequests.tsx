@@ -1,12 +1,12 @@
 import { For, Show } from "solid-js";
 import { absoluteTime, relativeTime } from "../lib/format";
 import type { PullRequest } from "../gen/PullRequest";
-import { checksAndReviewLooks, pullRequestHref, pullRequestStateLabel } from "../lib/delivery";
+import { checksAndReviewLooks, pullRequestHref } from "../lib/delivery";
 import { workItemPath } from "../lib/work";
 import { toneText } from "./Badge";
 import { Icon } from "./Icon";
 import { Popover } from "./Popover";
-import { PullRequestBadges, pullStateClass, pullStateIcon } from "./PullRequestState";
+import { PullRequestBadges, pullStateLook, stateClass } from "./WorkState";
 
 /**
  * A pull request's number, leading to it in a new tab. One that dry run made
@@ -118,10 +118,8 @@ export function PullRequestChip(props: {
   now: number;
 }) {
   const looks = () => checksAndReviewLooks(props.pullRequest);
-  const words = () => [
-    pullRequestStateLabel(props.pullRequest.state),
-    ...looks().map((look) => look.label),
-  ];
+  const state = () => pullStateLook(props.pullRequest.state);
+  const words = () => [state().label, ...looks().map((look) => look.label)];
   return (
     <Popover
       label={`Pull request of ${props.repo}`}
@@ -129,15 +127,10 @@ export function PullRequestChip(props: {
       triggerClass="flex min-h-11 shrink-0 items-center gap-1.5 rounded px-1.5 text-xs whitespace-nowrap -outline-offset-2 hover:bg-sunken lg:min-h-0 lg:py-1"
       trigger={
         <>
-          <Icon
-            name={pullStateIcon(props.pullRequest.state)}
-            class={`size-3.5 ${pullStateClass(props.pullRequest.state)}`}
-          />
+          <Icon name={state().icon} class={`size-3.5 ${stateClass(state().color)}`} />
           <span data-part="chip-text" class="flex items-center gap-1.5">
             <span class="font-mono text-fg">#{props.pullRequest.number}</span>{" "}
-            <span class={["font-medium", pullStateClass(props.pullRequest.state)]}>
-              {pullRequestStateLabel(props.pullRequest.state)}
-            </span>
+            <span class={["font-medium", stateClass(state().color)]}>{state().label}</span>
             <For each={looks()}>
               {(look) => (
                 <>

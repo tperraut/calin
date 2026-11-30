@@ -8,7 +8,6 @@ import {
   mergePullRequests,
   needsAttention,
   pullRequestHref,
-  pullRequestStateLabel,
   checksAndReviewLooks,
   repoNames,
   reviewLook,
@@ -211,9 +210,7 @@ describe("pull request helpers", () => {
     expect(pullRequestHref("not a url")).toBeUndefined();
   });
 
-  it("shows a state, a check result or a review a newer server may send under its wire name", () => {
-    expect(pullRequestStateLabel("queued" as PullRequest["state"])).toBe("queued");
-    expect(pullRequestStateLabel("merged")).toBe("Merged");
+  it("shows a check result or a review a newer server may send under its wire name", () => {
     expect(checkLook("skipped" as PullRequest["checks"])?.label).toBe("skipped");
     expect(reviewLook("dismissed" as PullRequest["review"])?.label).toBe("dismissed");
     expect(checkLook("none")).toBeUndefined();

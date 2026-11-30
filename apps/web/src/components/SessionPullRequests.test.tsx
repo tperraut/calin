@@ -203,7 +203,7 @@ describe("the pull request chip of a session row", () => {
     await until(() => dialog.querySelectorAll('[data-part="pull-entry"]').length === 3);
     const marks = [...dialog.querySelectorAll('[data-part="pull-entry"]')].map((one) => [
       one.querySelector('[data-part="linked"]')?.textContent,
-      one.querySelector("[data-pull-state]")?.textContent ??
+      one.querySelector("[data-state]")?.textContent ??
         one.querySelector('[data-part="unread"]')?.textContent,
     ]);
     expect(marks).toEqual([

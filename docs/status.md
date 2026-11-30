@@ -375,9 +375,13 @@ Spec: `docs/specs/2026-11-29-workspace.md`.
       `GET /sessions/{id}/pull-requests`; `gh pr list` asks for `additions,deletions` (`make e2e`
       covers the chip, the card and an entry leading to the Work page)
 - [x] Pull request states in GitHub's colors (Primer's open, draft, done, closed; DESIGN.md
-      "Pull request states"), each with its icon, from one component (`PullRequestState.tsx`)
+      "GitHub states"), each with its icon, from one component (`WorkState.tsx`)
       everywhere a state shows: the row chip and its card, the Work page's rows and pull request
       page, the repo strip and its popover, the Worktrees page
+- [x] Issue states in GitHub's colors and icons from the same component: open (green,
+      issue-opened), closed as completed (purple, issue-closed), closed as not planned (gray,
+      skip); `Issue.state_reason` from `gh`'s `stateReason` (golden test of both read commands);
+      a closed issue with no known reason reads as completed. Dry run has a not-planned sample (#5)
 - [x] The row chip and its card also count the pull requests a session tree is linked to (by
       hand, by branch, for an impact report: what the Links panel shows), each once by repo and
       number: `Session.linked_pull_requests` from `Store::links`; the card marks them in the Links

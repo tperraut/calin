@@ -1,4 +1,3 @@
-import type { IssueState } from "../gen/IssueState";
 import type { RunState } from "../gen/RunState";
 import type { WorkKind } from "../gen/WorkKind";
 import type { WorkReviewState } from "../gen/WorkReviewState";
@@ -49,14 +48,6 @@ const runLooks: Record<RunState, Look> = {
 /** A run's or a check's state in a word; one a newer server sends shows under its wire name. */
 export const runLook = (state: RunState): Look =>
   runLooks[state] ?? { label: state, tone: "neutral" };
-
-const issueLooks: Record<IssueState, Look> = {
-  open: { label: "Open", tone: "success" },
-  closed: { label: "Closed", tone: "neutral" },
-};
-
-export const issueStateLook = (state: IssueState): Look =>
-  issueLooks[state] ?? { label: state, tone: "neutral" };
 
 const reviewWords: Record<WorkReviewState, Look> = {
   approved: { label: "Approved", tone: "success" },

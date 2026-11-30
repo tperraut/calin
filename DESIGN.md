@@ -18,10 +18,10 @@ colors:
   tone-danger: "#f87171"
   attention-soft: "#292418"
   danger-soft: "#311c1c"
-  pr-open: "#3fb950"
-  pr-draft: "#9198a1"
-  pr-merged: "#ab7df8"
-  pr-closed: "#f85149"
+  state-open: "#3fb950"
+  state-neutral: "#9198a1"
+  state-done: "#ab7df8"
+  state-closed: "#f85149"
   bg-light: "#fafafa"
   surface-light: "#ffffff"
   sunken-light: "#f2f2f2"
@@ -38,10 +38,10 @@ colors:
   tone-danger-light: "#b91c1c"
   attention-soft-light: "#fef6e0"
   danger-soft-light: "#fdeeee"
-  pr-open-light: "#1a7f37"
-  pr-draft-light: "#59636e"
-  pr-merged-light: "#8250df"
-  pr-closed-light: "#d1242f"
+  state-open-light: "#1a7f37"
+  state-neutral-light: "#59636e"
+  state-done-light: "#8250df"
+  state-closed-light: "#d1242f"
 typography:
   title:
     fontFamily: "Inter Variable, system-ui, sans-serif"
@@ -136,7 +136,7 @@ choice is applied before the first paint.
 **Key Characteristics:**
 
 - Pure neutral grays from `#0d0d0d` up, one violet accent, three status tones that always come
-  with a word, and GitHub's own colors for the four states of a pull request.
+  with a word, and GitHub's own colors for the states of pull requests and issues.
 - Hairline borders and tonal steps (bg, surface, sunken) instead of shadows.
 - Inter for prose and UI, JetBrains Mono for anything the machine wrote; both served by Calin
   itself.
@@ -182,24 +182,28 @@ are the only other hues; each is lifted in dark and deepened in light until it k
   actions. Red `#f87171` / `#b91c1c`.
 - **Active** is the accent; **Neutral** is Pencil.
 
-### Pull request states
+### GitHub states
 
-The one exception to a single violet and three tones, decided by the user: a pull request's
-state reads in GitHub's own colors, so it looks as it does on GitHub. The values are Primer's
-(`@primer/primitives` 11.10, `fgColor-open`, `-draft`, `-done`, `-closed`), dark / light:
+The one exception to a single violet and three tones, decided by the user: the state of a pull
+request or an issue reads in GitHub's own colors and icons, so it looks as it does on GitHub. The
+values are Primer's (`@primer/primitives` 11.10: `fgColor-open`, `-neutral`, `-done`,
+`-closed`), dark / light:
 
-- **Open** (`pr-open`): green, `#3fb950` / `#1a7f37`.
-- **Draft** (`pr-draft`): gray, `#9198a1` / `#59636e`.
-- **Merged** (`pr-merged`): purple, `#ab7df8` / `#8250df`.
-- **Closed** (`pr-closed`): red, `#f85149` / `#d1242f`.
+- **Open** (`state-open`): green, `#3fb950` / `#1a7f37`. An open pull request (git-pull-request
+  icon) or issue (issue-opened).
+- **Neutral** (`state-neutral`): gray, `#9198a1` / `#59636e`. A draft pull request
+  (git-pull-request-draft), an issue closed as not planned (skip).
+- **Done** (`state-done`): purple, `#ab7df8` / `#8250df`. A merged pull request (git-merge), an
+  issue closed as completed (issue-closed), and a closed issue whose reason is not known.
+- **Closed** (`state-closed`): red, `#f85149` / `#d1242f`. A pull request closed without a merge
+  (git-pull-request-closed).
 
-Each keeps 4.5:1 on Room, Surface and Fill in both themes (the lowest, merged on light Fill, is
+Each keeps 4.5:1 on Room, Surface and Fill in both themes (the lowest, done on light Fill, is
 4.5:1). They color a state's icon and word only, through the one component that says a state
-(`apps/web/src/components/PullRequestState.tsx`): GitHub's icon for the state (open, draft, merge,
-closed), then the word. They are never a fill, a border or a button: the merged purple is a small
-icon and label, so it is not taken for the violet of the primary action, which stays the only
-violet fill. Checks and review stay in the status tones (failing in Danger, changes requested in
-Attention, passing and approved in Success); issue states keep the tones too.
+(`apps/web/src/components/WorkState.tsx`): the icon, then the word. They are never a fill, a
+border or a button: the done purple is a small icon and label, so it is not taken for the violet
+of the primary action, which stays the only violet fill. Checks, review and CI runs stay in the
+status tones (failing in Danger, changes requested in Attention, passing and approved in Success).
 
 Panel-scoped tokens extend these: editor and diff colors and the syntax palette
 (`apps/web/src/panels/editor/editor.css`), the ANSI palette
@@ -230,8 +234,8 @@ steps down, text is near-black, and each tone is deepened until it keeps 4.5:1 o
 **The Two Values Rule.** A color token without a light value is a bug.
 
 **The One Violet Rule.** Violet marks where the user acts; the tones mark status. Nothing is
-colored for decoration, and no second accent comes in. GitHub's pull request state colors are
-the one exception, and only for a state's icon and word (above).
+colored for decoration, and no second accent comes in. GitHub's state colors for pull requests
+and issues are the one exception, and only for a state's icon and word (above).
 
 **The Word Beside The Dot Rule.** A status is a dot and a word, never color alone.
 
@@ -420,7 +424,7 @@ messages sit on `accent-soft`.
 
 - **Do** take every color from a token, with a dark and a light value.
 - **Do** keep text at 4.5:1 or more on its surface in both themes, and field edges at 3:1.
-- **Do** pair every status color with its word, and every pull request state with its icon and word.
+- **Do** pair every status color with its word, and every GitHub state with its icon and word.
 - **Do** keep targets at 44 px and form text at 16 px on touch screens.
 - **Do** use mono for machine-made strings and Inter for everything else.
 
@@ -428,7 +432,7 @@ messages sit on `accent-soft`.
 
 - **Don't** hard-code a color in a component, an SVG attribute or a JavaScript theme object.
 - **Don't** add a second accent, gradients, glows, or shadows on things at rest.
-- **Don't** fill anything with a pull request state color: the merged purple is an icon and a word.
+- **Don't** fill anything with a GitHub state color: the done purple is an icon and a word.
 - **Don't** fetch fonts or scripts from a third party: the CSP allows the app's origin only.
 - **Don't** use cezar's logo, name or brand face (Chakra Petch).
 - **Don't** animate without a state change behind it, and honor reduced motion.
