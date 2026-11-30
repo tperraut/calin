@@ -239,6 +239,9 @@ Known gaps carried forward from M6:
       recordings in `fixtures/codex/` replay both directions. On the real CLI, through the
       server: a Codex session called `list_repos` on the tool endpoint (Codex asked through an
       MCP elicitation, the policy allowed it), was stopped, then continued its thread.
+- [x] Codex in Autonomous never asks (2026-11-30): approval policy `never`, no sandbox
+      (`danger-full-access`, network included); Ask and Accept edits unchanged. The `interrupt`
+      recording was made again with the real CLI in that mode: it ran `sleep 20` unasked.
 
 - [x] Runner and model discovery: `GET /runners` lists each runner with its sign-in state and
       the models its CLI lists (Claude Code's `list_models`, Codex's `model/list`), cached a

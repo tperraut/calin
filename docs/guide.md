@@ -248,7 +248,12 @@ same in every repo, so related branches are easy to find.
 | --- | --- |
 | Ask | Every tool call. |
 | Accept edits | Commands; file edits inside the session's repos are allowed. |
-| Autonomous | Nothing. Every request is still recorded. |
+| Autonomous | Nothing. On Claude, every request is still recorded. On Codex, see below. |
+
+**Autonomous on Codex is full access to the machine as you.** Codex runs with no sandbox, network
+included, and never asks: it can read, change or delete anything your user can, outside the
+session's repos too. Ask and Accept edits keep Codex in its sandbox (read only, or writes inside
+the session's repos) and send every request to Calin.
 
 A request that waits shows as a card on its tool call; the session is `waiting` until you allow
 or deny it.

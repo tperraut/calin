@@ -77,7 +77,10 @@ export type ModeLook = { label: string; hint: string };
 const permissionModeLooks: Record<PermissionMode, ModeLook> = {
   ask: { label: "Ask", hint: "Every tool call waits for you." },
   accept_edits: { label: "Accept edits", hint: "File edits are allowed, commands wait." },
-  autonomous: { label: "Autonomous", hint: "Nothing waits, everything is still recorded." },
+  autonomous: {
+    label: "Autonomous",
+    hint: "Nothing waits. On Codex: full access to this machine as you, network included.",
+  },
 };
 
 /** In the order the composer offers them; the first is the default (api.rs). */

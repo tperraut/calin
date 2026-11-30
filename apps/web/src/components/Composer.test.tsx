@@ -251,7 +251,9 @@ describe("Composer", () => {
     const fieldset = find(host, "fieldset");
     expect(fieldset.textContent).toContain("Every tool call waits for you.");
     expect(fieldset.textContent).toContain("File edits are allowed, commands wait.");
-    expect(fieldset.textContent).toContain("Nothing waits, everything is still recorded.");
+    expect(fieldset.textContent).toContain(
+      "Nothing waits. On Codex: full access to this machine as you, network included.",
+    );
 
     await click(control(host, "Autonomous"));
     expect((await start()).permission_mode).toBe("autonomous");

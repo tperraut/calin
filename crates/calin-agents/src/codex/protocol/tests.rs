@@ -39,7 +39,7 @@ fn recorded_opening(ins: &[Value]) -> Opening {
         params["approvalPolicy"].as_str(),
         params["sandbox"].as_str(),
     ) {
-        (Some("on-request"), _) => PermissionMode::Autonomous,
+        (Some("never"), _) => PermissionMode::Autonomous,
         (_, Some("workspace-write")) => PermissionMode::AcceptEdits,
         _ => PermissionMode::Ask,
     };
@@ -313,11 +313,12 @@ fn each_mode_has_its_sandbox_and_approval_policy() {
             "workspace-write",
             "workspaceWrite",
         ),
+        // Autonomous: the whole machine, network included, and never a question.
         (
             PermissionMode::Autonomous,
-            "on-request",
-            "workspace-write",
-            "workspaceWrite",
+            "never",
+            "danger-full-access",
+            "dangerFullAccess",
         ),
     ] {
         let mut codex = Codex::new(
@@ -343,11 +344,13 @@ fn each_mode_has_its_sandbox_and_approval_policy() {
             codex.line(&json!({ "id": 2, "result": { "thread": { "id": "t1" } } }).to_string());
         let turn = &reply.writes[0]["params"];
         assert_eq!(turn["sandboxPolicy"]["type"], turn_sandbox);
-        if mode != PermissionMode::Ask {
+        if mode == PermissionMode::AcceptEdits {
             assert_eq!(
                 turn["sandboxPolicy"]["writableRoots"],
                 json!(["/work", "/other"])
             );
+        } else {
+            assert!(turn["sandboxPolicy"].get("writableRoots").is_none());
         }
     }
 }

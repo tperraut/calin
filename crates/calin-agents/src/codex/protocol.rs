@@ -205,11 +205,13 @@ impl Codex {
     }
 
     /// The sandbox of each turn: the session's directories are writable
-    /// unless every edit has to be asked about.
+    /// unless every edit has to be asked about; none at all in `autonomous`.
     fn sandbox_policy(&self) -> Value {
         let o = &self.opening;
-        if o.mode == PermissionMode::Ask {
-            return json!({ "type": "readOnly", "networkAccess": true });
+        match o.mode {
+            PermissionMode::Ask => return json!({ "type": "readOnly", "networkAccess": true }),
+            PermissionMode::Autonomous => return json!({ "type": "dangerFullAccess" }),
+            PermissionMode::AcceptEdits => {}
         }
         let roots: Vec<&PathBuf> = std::iter::once(&o.cwd)
             .chain(&o.add_dirs)
@@ -826,22 +828,24 @@ fn listed(paths: &[PathBuf]) -> String {
 }
 
 /// Calin's `ask` waits for the user on edits too, so the sandbox lets the
-/// agent write nothing and every write becomes a request.
+/// agent write nothing and every write becomes a request. `autonomous` is
+/// the whole machine as the user, network included (design spec, Codex).
 fn sandbox_mode(mode: PermissionMode) -> &'static str {
     match mode {
         PermissionMode::Ask => "read-only",
-        PermissionMode::AcceptEdits | PermissionMode::Autonomous => "workspace-write",
+        PermissionMode::AcceptEdits => "workspace-write",
+        PermissionMode::Autonomous => "danger-full-access",
     }
 }
 
 /// `untrusted` asks about every command Codex does not know to be harmless,
-/// which is what `ask` and `accept_edits` want; `autonomous` lets the model
-/// run in its sandbox and asks only when it wants out of it. Every request
-/// still reaches the orchestrator, which allows it by policy and records it.
+/// which is what `ask` and `accept_edits` want; every request reaches the
+/// orchestrator, which decides it by policy and records it. `autonomous`
+/// never asks: the user chose not to validate any step.
 fn approval_policy(mode: PermissionMode) -> &'static str {
     match mode {
         PermissionMode::Ask | PermissionMode::AcceptEdits => "untrusted",
-        PermissionMode::Autonomous => "on-request",
+        PermissionMode::Autonomous => "never",
     }
 }
 

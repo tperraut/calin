@@ -227,7 +227,12 @@ closes its input. Permission modes map to Codex's approval policy and sandbox:
 | --- | --- | --- |
 | `ask` | `untrusted` | read-only |
 | `accept_edits` | `untrusted` | workspace-write over the working directory, the other attached repos and granted directories |
-| `autonomous` | `on-request` | the same workspace-write |
+| `autonomous` | `never` | none: `danger-full-access` on the thread, `dangerFullAccess` on each turn |
+
+Autonomous on Codex is full access to the machine as the user, network included, and Codex never
+asks: the user chose not to validate any step (decided 2026-11-30). The names are those of the
+0.172.0 app-server schema (`codex app-server generate-json-schema`), and the `interrupt` fixture
+was recorded with them.
 
 Every approval Codex asks for (a command, a patch, extra sandbox permissions, a tool server's
 elicitation, which is how it asks before a call to one of Calin's tools) reaches Calin as a
