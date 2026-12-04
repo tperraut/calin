@@ -1,0 +1,77 @@
+import type { Session } from "@calin/client/gen/Session";
+import { For, Show, useContext } from "solid-js";
+import { taskStateOf } from "../model/task";
+import { Chip } from "../ui/Chip";
+import { IconButton } from "../ui/IconButton";
+import { StateIcon } from "../ui/StateIcon";
+import { href, taskHref } from "./address";
+import { AppDataContext } from "./data";
+import { useAddress } from "./useAddress";
+
+/** The desk's top bar: name and version, New task, the open tasks as tabs, Search. */
+export function TopBar() {
+  const { health, sessions, ui } = useContext(AppDataContext);
+  const address = useAddress();
+  // An open tab whose task is gone or archived closes by itself.
+  const open = () =>
+    ui
+      .openTasks()
+      .map((id) => sessions.get(id))
+      .filter((session): session is Session => session !== undefined && session.archived !== true);
+  const current = () => {
+    const here = address();
+    return here.view === "task" ? here.task : undefined;
+  };
+  return (
+    <header class="flex min-h-9 flex-none items-stretch border-b border-line bg-panel">
+      <div class="flex w-70 flex-none items-center gap-2 border-r border-line px-4 text-[length:var(--t-title)] font-semibold">
+        <a href={href({ view: "inbox" })} class="text-text hover:text-text">
+          Calin
+        </a>
+        <Show when={health()}>
+          {(known) => (
+            <span class="font-code text-mono font-normal text-muted">v{known().version}</span>
+          )}
+        </Show>
+        <span class="flex-1" />
+        <Show when={health()?.dry_run}>
+          <Chip>dry run</Chip>
+        </Show>
+        <IconButton
+          icon="newTask"
+          label="New task"
+          shortcut="ALT N"
+          variant="boxed"
+          href={href({ view: "new" })}
+        />
+      </div>
+      <nav aria-label="Open tasks" class="flex min-w-0 overflow-x-auto">
+        <For each={open()}>
+          {(session) => (
+            <a
+              href={taskHref(session.id, "flow", address())}
+              aria-current={current() === session.id ? "page" : undefined}
+              class={[
+                "flex flex-none items-center gap-2 border-r border-line px-4 py-2 whitespace-nowrap",
+                current() === session.id
+                  ? "bg-window text-text hover:text-text"
+                  : "text-muted hover:text-text",
+              ]}
+            >
+              <StateIcon state={taskStateOf(session)} size={14} />
+              {session.title}
+            </a>
+          )}
+        </For>
+      </nav>
+      <span class="flex-1" />
+      <IconButton
+        icon="search"
+        label="Search"
+        shortcut="CTRL K"
+        href={href({ view: "search" })}
+        class="rounded-none px-4 py-2"
+      />
+    </header>
+  );
+}

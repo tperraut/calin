@@ -1,0 +1,57 @@
+import type { Api } from "@calin/client/api/http";
+import { pairIfFirst } from "@calin/client/api/pairing";
+import type { SocketClient } from "@calin/client/api/socket";
+import type { Health } from "@calin/client/gen/Health";
+import { createContext, createSignal, type Accessor } from "solid-js";
+import { createSessions, type SessionsStore } from "./sessions";
+import { createUiStore, type UiStore } from "./ui";
+import { createUsage, type UsageStore } from "./usage";
+
+/** What every screen reads: the server's data and this browser's screen state. */
+export type AppData = {
+  api: Api;
+  sessions: SessionsStore;
+  usage: UsageStore;
+  ui: UiStore;
+  /** The server's name, version and mode, once read. */
+  health: Accessor<Health | undefined>;
+  /** How many scheduled tasks (automations) exist, once read. */
+  scheduled: Accessor<number | undefined>;
+  /** Starts reading and following the server; the returned function stops. */
+  start(): () => void;
+};
+
+export const AppDataContext = createContext<AppData>();
+
+export function createAppData(api: Api, socket: SocketClient): AppData {
+  const sessions = createSessions(api, socket);
+  const usage = createUsage(api);
+  const [health, setHealth] = createSignal<Health | undefined>();
+  const [scheduled, setScheduled] = createSignal<number | undefined>();
+  return {
+    api,
+    sessions,
+    usage,
+    ui: createUiStore(),
+    health,
+    scheduled,
+    start() {
+      api.health().then(setHealth, () => undefined);
+      api.listAutomations().then(
+        (automations) => setScheduled(automations.length),
+        () => undefined,
+      );
+      // The socket offers this browser's pairing key, which the first pairing gives (spec 7.1).
+      void pairIfFirst(api).then((paired) => {
+        if (paired) socket.reconnectNow();
+      });
+      const stopSessions = sessions.start();
+      const stopUsage = usage.start();
+      return () => {
+        stopSessions();
+        stopUsage();
+        socket.close();
+      };
+    },
+  };
+}

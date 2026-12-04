@@ -31,6 +31,20 @@ describe("IconButton", () => {
     expect(find(host, "button").getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("keeps its tooltip but does not act when disabled", () => {
+    const onClick = vi.fn();
+    const host = mount(() => (
+      <IconButton icon="pin" label="Pin to the top" disabled onClick={onClick} />
+    ));
+    const button = find(host, "button");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    button.click();
+    expect(onClick).not.toHaveBeenCalled();
+    button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    flush();
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Pin to the top");
+  });
+
   it("is 44 px at least on a phone", () => {
     const host = mount(() => <IconButton icon="archive" label="Archive" />);
     expect(find(host, "button").className).toContain("min-h-11 min-w-11");

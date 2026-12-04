@@ -473,6 +473,34 @@ From a first try on a second machine (a Mac).
       repo is set. `make e2e` sets up a home repo in a temporary folder, adds two clones through
       the picker, commits and finds them in the Repos pill
 
+## Redesign: the new web app (2026-12-04)
+
+The owner validated a new design (`docs/design/redesign/`). A new app is built in `apps/app`,
+lot by lot, beside `apps/web`, which the binary keeps serving until the switch.
+
+- [x] Shared client: the wire types, the REST and WebSocket clients and their test builders moved
+      to `packages/client`, imported by both apps as `@calin/client/*`; `make gen` writes there
+- [x] `apps/app` scaffold in `make check` (check, tests, build) and `make dev-app` (port 5174)
+- [x] Design tokens as CSS variables, Inter and JetBrains Mono self-hosted, Material Symbols icons
+      (outlined 400, bundled SVG paths, one map), base components with tests, `/dev/components`
+- [x] The shell: desk layout (top bar, left panel, centre, right panel, status bar) and phone
+      layout (top bar with Back, bottom bar), switched at 1024 px
+- [x] An address for every view (`docs/guide.md`, section 12), one store for folds, hidden panels
+      and open task tabs, a folder per screen under `src/features/` with a placeholder naming its lot
+- [x] Current tasks on real data: `GET /sessions`, live through the socket, grouped (needs you,
+      in progress, done, archived), archive and unarchive, the status bar's counts, today's cost
+      and the 5-hour and 7-day use. Checked against `make dev-server` in a headless browser
+
+Known gaps of the new app:
+
+- No pin and no reason for a wait on the wire yet: a waiting task shows a question and the pin
+  button says it is not available (`src/model/pins.ts`, `src/model/task.ts`).
+- No sign-in screen for public mode, and no way to pair a second browser with a code: a browser
+  that is not the first paired reads the list but gets no live updates and cannot archive.
+- Doctor has no route: its status-bar icon shows no warning count.
+- No light theme yet; every colour is a token so one can be added.
+- The repo and pull request counts on a task row do nothing yet: the hover card is another lot's.
+
 ## Where the design spec and the code differ
 
 Found while writing the user guide (2026-11-28). The code is the truth; the design spec has not

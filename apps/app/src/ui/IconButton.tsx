@@ -51,7 +51,10 @@ export function IconButton(props: IconButtonProps) {
     "relative inline-flex min-h-11 min-w-11 flex-none items-center justify-center gap-1 select-none text-small [-webkit-touch-callout:none] desk:min-h-0 desk:min-w-0",
     VARIANT[props.variant ?? "plain"],
     { "text-accent hover:text-accent": props.pressed === true },
-    { "text-disabled hover:bg-transparent hover:text-disabled": props.disabled === true },
+    {
+      "cursor-default text-disabled hover:bg-transparent hover:text-disabled":
+        props.disabled === true,
+    },
     props.class,
   ];
   const keys = () => props.shortcut?.replace(/ /g, "+");
@@ -72,8 +75,11 @@ export function IconButton(props: IconButtonProps) {
             aria-label={props.label}
             aria-keyshortcuts={keys()}
             aria-pressed={props.pressed === undefined ? undefined : ariaBool(props.pressed)}
-            disabled={props.disabled}
-            onClick={(event) => props.onClick?.(event)}
+            // Not the native attribute: a disabled control gets no pointer events, so no tooltip.
+            aria-disabled={props.disabled === true ? "true" : undefined}
+            onClick={(event) => {
+              if (props.disabled !== true) props.onClick?.(event);
+            }}
           >
             {content()}
           </button>

@@ -930,3 +930,108 @@ Rough edges you may meet:
 - The usage range starts at your browser's midnight while days are the server's.
 - Log lines survive a crash of the process, not a power cut.
 - Timeline marks and some arrow targets are smaller than a comfortable touch target.
+
+## 12. The new web app (in progress)
+
+A new web app is being built in `apps/app` from the validated redesign
+(`docs/design/redesign/`). The binary still serves the old app (`apps/web`); the new one runs
+beside it during development only.
+
+### Run it
+
+```bash
+make dev-server   # the server with the mock runner, on 127.0.0.1:4680
+make dev-app      # the new app on http://localhost:5174, /api proxied to the server
+```
+
+In local mode the first browser that opens Calin is paired; the new app pairs itself when it is
+that first browser. A browser that is not paired still reads the task list, but gets no live
+updates and cannot archive. `make check` checks, tests and builds the new app too.
+
+The layout follows the window: 1024 px wide and more is the desk (top bar, left panel, centre,
+right panel, status bar); below, the phone (one column, a top bar with Back, a bottom bar with
+Inbox, GitHub, New task, Search and Settings). Both serve the same addresses and the same data.
+
+### Addresses
+
+Everything the user looks at is in the address, so Back and Forward return exactly there, and an
+address can be shared. Defaults are left out, so one view has one address.
+
+| Address | View |
+| --- | --- |
+| `/` | Inbox: the task list on a phone, a welcome in the centre on a desk |
+| `/tasks/{task}` | A task, on its Flow tool |
+| `/tasks/{task}/{tool}` | A task's tool: `flow`, `changes`, `ship`, `terminal`, `editor`, `artifacts` |
+| `?agent={agent}` | On a task's Flow: the agent whose conversation is open |
+| `?panel={tab}` | On a task: the right panel's tab, `info` (default), `changes`, `files`, `agents` |
+| `/github/{list}` | GitHub: `issues`, `pulls`, `deployments` |
+| `?preview={owner}/{repo}/{number}` | On GitHub: the issue or pull request previewed |
+| `/new` | New task |
+| `/archived` | Every archived task |
+| `/setup` | Set up Calin on this machine |
+| `/search` | Search (also CTRL K) |
+| `/settings` | The settings menu |
+| `/settings/{page}` | A settings page: `projects`, `agents`, `worktrees`, `behaviour`, `scheduled`, `connectors`, `doctor`, `appearance`, `shortcuts` |
+| `/dev/components` | Every base component in every state, for visual checks |
+
+Only `apps/app/src/app/address.ts` builds and reads these. What this browser remembers instead
+of the address (folded sections, hidden panels, tasks open as tabs) is one store kept in local
+storage under `calin.app.ui.v1`.
+
+Keys: ALT N new task, CTRL K search, ALT E left panel, ALT A right panel, and on a task ALT C
+Changes, ALT S Ship, ALT T Terminal. Keys are matched by their physical place, so they work on
+every keyboard layout.
+
+### Where each screen lives
+
+Each screen is in its own folder under `apps/app/src/features/`, with one entry file
+(`index.tsx`) that the shell imports: `tasks`, `flow`, `changes`, `ship`, `terminal`, `editor`,
+`artifacts`, `details` (right panel Info and Files), `github`, `newtask`, `archived`, `setup`,
+`search`, `settings`, `dev`. A screen not built yet shows a dashed placeholder that names its lot.
+To fill one, replace the placeholder in that folder's entry file and keep its exported names;
+nothing outside the folder changes. Shared parts: `src/ui/` (base components and the icon map),
+`src/model/` (what a session means as a task), `src/app/` (the shell, the addresses, the data).
+
+### Task states
+
+`apps/app/src/model/task.ts` is the one place that turns a session into a task's state and
+group. Until the server says why a session waits, a waiting session shows a question.
+
+| Session status | State | Group |
+| --- | --- | --- |
+| `queued`, `preparing`, `running`, `shipping` | Working | In progress |
+| `waiting` | Question (Permission, Error when the server gives the reason) | Needs you |
+| `review` | To review | Needs you |
+| `failed` | Error | Needs you |
+| `done`, `cancelled` | Done | Done |
+| archived (any status) | its state | Archived |
+
+Pinned comes first once the server stores pins; until then the pin button says it is not
+available yet (`apps/app/src/model/pins.ts`).
+
+### Icons
+
+Every icon is a Material Symbols icon (outlined, weight 400), bundled as an SVG path from the
+`@material-symbols/svg-400` package, through one `Icon` component. `src/ui/icons.ts` maps each
+meaning to its Material name; a screen names the meaning. Zed and VS Code keep their own marks.
+
+| Meaning | Material Symbols | Meaning | Material Symbols |
+| --- | --- | --- | --- |
+| Question | `help` | Repo | `book_2` |
+| Permission | `lock` | Pull request, GitHub | `pull_request` |
+| Error | `cancel` | Pin | `keep` |
+| To review | `visibility` | Archive | `archive` |
+| Working | `play_circle` | Unarchive | `unarchive` |
+| Done | `check_circle` | Folded, unfolded | `arrow_right`, `arrow_drop_down` |
+| New task, zoom in | `add` | Open externally | `open_in_new` |
+| Search | `search` | Flow | `account_tree` |
+| Inbox | `inbox` | Changes | `difference` |
+| Settings | `tune` | Ship | `upload` |
+| Left panel | `left_panel_close` | Terminal | `terminal` |
+| Right panel | `right_panel_close` | Editor | `code` |
+| Scheduled tasks | `schedule` | Artifacts | `draft` |
+| Doctor | `monitor_heart` | Attach a file | `attach_file` |
+| Back | `arrow_back` | Send | `arrow_upward` |
+| Permissions | `verified_user` | Zoom out | `remove` |
+| Fit | `fit_screen` | Copy | `content_copy` |
+| Close | `close` | Zed, VS Code | their own marks |
