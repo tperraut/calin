@@ -39,6 +39,19 @@
   --color-gh-draft: var(--c-gh-draft);
   --color-gh-merged: var(--c-gh-merged);
   --color-gh-closed: var(--c-gh-closed);
+  --color-diff-added: var(--c-diff-added);
+  --color-diff-removed: var(--c-diff-removed);
+  --color-diff-added-bg: var(--c-diff-added-bg);
+  --color-diff-removed-bg: var(--c-diff-removed-bg);
+  --color-code-keyword: var(--c-code-keyword);
+  --color-code-string: var(--c-code-string);
+  --color-code-number: var(--c-code-number);
+  --color-code-type: var(--c-code-type);
+  --color-code-function: var(--c-code-function);
+  --color-code-parameter: var(--c-code-parameter);
+  --color-code-local: var(--c-code-local);
+  --color-code-comment: var(--c-code-comment);
+  --color-code-default: var(--c-code-default);
   --color-transparent: transparent;
   --color-current: currentColor;
 

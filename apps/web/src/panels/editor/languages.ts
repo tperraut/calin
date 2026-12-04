@@ -1,5 +1,6 @@
 import { StreamLanguage, type StreamParser } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
+import { languageOf, type LanguageId } from "@calin/client/languages";
 
 type Loader = () => Promise<Extension>;
 
@@ -24,67 +25,38 @@ const json: Loader = () => import("@codemirror/lang-json").then((m) => m.json())
 const markdown: Loader = () => import("@codemirror/lang-markdown").then((m) => m.markdown());
 const html: Loader = () => import("@codemirror/lang-html").then((m) => m.html());
 
-// Each grammar is its own chunk, fetched the first time a file of that type is shown.
-const byExtension: Record<string, Loader> = {
-  ts: javascript({ typescript: true }),
-  mts: javascript({ typescript: true }),
-  cts: javascript({ typescript: true }),
+// Each grammar is its own chunk, fetched the first time a file of that type is shown. Which
+// grammar a file takes is shared with the new app (@calin/client/languages).
+const loaders: Record<LanguageId, Loader> = {
+  typescript: javascript({ typescript: true }),
   tsx: javascript({ typescript: true, jsx: true }),
-  js: javascript({}),
-  mjs: javascript({}),
-  cjs: javascript({}),
+  javascript: javascript({}),
   jsx: javascript({ jsx: true }),
   json,
-  jsonc: json,
-  md: markdown,
   markdown,
-  rs: () => import("@codemirror/lang-rust").then((m) => m.rust()),
+  rust: () => import("@codemirror/lang-rust").then((m) => m.rust()),
   html,
-  htm: html,
   css: () => import("@codemirror/lang-css").then((m) => m.css()),
-  py: () => import("@codemirror/lang-python").then((m) => m.python()),
-  pyi: () => import("@codemirror/lang-python").then((m) => m.python()),
+  python: () => import("@codemirror/lang-python").then((m) => m.python()),
   yaml,
-  yml: yaml,
   toml,
-  sh: shell,
-  bash: shell,
-  zsh: shell,
+  shell,
   go: legacy(() => import("@codemirror/legacy-modes/mode/go").then((m) => m.go)),
   c: legacy(() => clike().then((m) => m.c)),
-  h: legacy(() => clike().then((m) => m.c)),
   cpp: legacy(() => clike().then((m) => m.cpp)),
-  hpp: legacy(() => clike().then((m) => m.cpp)),
-  cc: legacy(() => clike().then((m) => m.cpp)),
   java: legacy(() => clike().then((m) => m.java)),
-  kt: legacy(() => clike().then((m) => m.kotlin)),
+  kotlin: legacy(() => clike().then((m) => m.kotlin)),
   sql: legacy(() => import("@codemirror/legacy-modes/mode/sql").then((m) => m.standardSQL)),
-  rb: legacy(() => import("@codemirror/legacy-modes/mode/ruby").then((m) => m.ruby)),
+  ruby: legacy(() => import("@codemirror/legacy-modes/mode/ruby").then((m) => m.ruby)),
   xml,
-  svg: xml,
   diff,
-  patch: diff,
-};
-
-// Files known by their whole name rather than an extension.
-const byName: Record<string, Loader> = {
   dockerfile: legacy(() =>
     import("@codemirror/legacy-modes/mode/dockerfile").then((m) => m.dockerFile),
   ),
-  "cargo.lock": toml,
-  ".bashrc": shell,
-  ".zshrc": shell,
-  ".profile": shell,
-  ".envrc": shell,
 };
 
 /** The grammar for a file, by its name; `undefined` means plain text. */
 export function languageFor(path: string): Loader | undefined {
-  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
-  const named = Object.hasOwn(byName, name) ? byName[name] : undefined;
-  if (named) return named;
-  const dot = name.lastIndexOf(".");
-  if (dot <= 0) return undefined;
-  const extension = name.slice(dot + 1);
-  return Object.hasOwn(byExtension, extension) ? byExtension[extension] : undefined;
+  const id = languageOf(path);
+  return id === undefined ? undefined : loaders[id];
 }

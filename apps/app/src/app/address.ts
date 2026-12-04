@@ -68,7 +68,17 @@ export const SETTINGS_LABEL: Readonly<Record<SettingsPage, string>> = {
 /** Where the user is: what the URL says, checked. */
 export type Address =
   | { view: "inbox" }
-  | { view: "task"; task: string; tool: Tool; agent?: string; panel: Panel }
+  | {
+      view: "task";
+      task: string;
+      tool: Tool;
+      agent?: string;
+      panel: Panel;
+      /** On Changes and Editor: the open file, `<repo name>/<path in the repo>`. */
+      file?: string;
+      /** On Terminal: the worktree, by its repo name. */
+      repo?: string;
+    }
   | { view: "github"; list: GithubList; preview?: string }
   | { view: "new" }
   | { view: "archived" }
@@ -99,7 +109,8 @@ export function href(address: Address): string {
     case "task": {
       const tool = address.tool === "flow" ? "" : `/${address.tool}`;
       const panel = address.panel === "info" ? undefined : address.panel;
-      return `/tasks/${segment(address.task)}${tool}${query({ agent: address.agent, panel })}`;
+      const extra = { agent: address.agent, panel, file: address.file, repo: address.repo };
+      return `/tasks/${segment(address.task)}${tool}${query(extra)}`;
     }
     case "github":
       return `/github/${address.list}${query({ preview: address.preview })}`;
@@ -112,7 +123,10 @@ export function href(address: Address): string {
   }
 }
 
-/** A task's address, keeping the panel and agent of `from` when it is the same task. */
+/**
+ * A task's address, keeping the panel and agent of `from` when it is the same task. The Changes
+ * tool opens with the right panel on its Changes tab: the list of files beside the diff.
+ */
 export function taskHref(task: string, tool: Tool = "flow", from?: Address): string {
   const same = from?.view === "task" && from.task === task ? from : undefined;
   return href({
@@ -120,7 +134,7 @@ export function taskHref(task: string, tool: Tool = "flow", from?: Address): str
     task,
     tool,
     agent: tool === "flow" ? same?.agent : undefined,
-    panel: same?.panel ?? "info",
+    panel: tool === "changes" ? "changes" : (same?.panel ?? "info"),
   });
 }
 
@@ -150,6 +164,8 @@ export function parseAddress(pathname: string, search: string): Address {
       tool,
       agent: optional("agent"),
       panel: isOneOf(PANELS, panel) ? panel : "info",
+      file: optional("file"),
+      repo: optional("repo"),
     };
   }
   if (first === "github" && parts.length === 2 && isOneOf(GITHUB_LISTS, second)) {

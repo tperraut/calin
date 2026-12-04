@@ -964,6 +964,8 @@ address can be shared. Defaults are left out, so one view has one address.
 | `/tasks/{task}/{tool}` | A task's tool: `flow`, `changes`, `ship`, `terminal`, `editor`, `artifacts` |
 | `?agent={agent}` | On a task's Flow: the agent whose conversation is open |
 | `?panel={tab}` | On a task: the right panel's tab, `info` (default), `changes`, `files`, `agents` |
+| `?file={repo}/{path}` | On a task's Changes or Editor: the open file, by repo name and path in the repo |
+| `?repo={repo}` | On a task's Terminal: the worktree the shell runs in, by repo name |
 | `/github/{list}` | GitHub: `issues`, `pulls`, `deployments` |
 | `?preview={owner}/{repo}/{number}` | On GitHub: the issue or pull request previewed |
 | `/new` | New task |

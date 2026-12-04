@@ -67,7 +67,33 @@ describe("addresses", () => {
   it("keeps the panel and agent when moving inside one task", () => {
     const here: Address = { view: "task", task: "s1", tool: "flow", agent: "a7", panel: "files" };
     expect(taskHref("s1", "flow", here)).toBe("/tasks/s1?agent=a7&panel=files");
-    expect(taskHref("s1", "changes", here)).toBe("/tasks/s1/changes?panel=files");
+    expect(taskHref("s1", "ship", here)).toBe("/tasks/s1/ship?panel=files");
     expect(taskHref("s2", "flow", here)).toBe("/tasks/s2");
+  });
+
+  it("opens the Changes tool with the right panel on its Changes tab", () => {
+    const here: Address = { view: "task", task: "s1", tool: "flow", panel: "files" };
+    expect(taskHref("s1", "changes", here)).toBe("/tasks/s1/changes?panel=changes");
+    expect(taskHref("s2", "changes")).toBe("/tasks/s2/changes?panel=changes");
+  });
+
+  it("keeps the open file and the worktree in the address", () => {
+    const file: Address = {
+      view: "task",
+      task: "s1",
+      tool: "changes",
+      panel: "changes",
+      file: "api/src/main.rs",
+    };
+    expect(href(file)).toBe("/tasks/s1/changes?panel=changes&file=api%2Fsrc%2Fmain.rs");
+    expect(read(href(file))).toEqual(file);
+    const shell: Address = {
+      view: "task",
+      task: "s1",
+      tool: "terminal",
+      panel: "info",
+      repo: "web",
+    };
+    expect(read(href(shell))).toEqual(shell);
   });
 });

@@ -27,9 +27,9 @@ describe("keyAction", () => {
     expect(keyAction(press("KeyA", { alt: true }), inbox)).toEqual({ toggle: "right" });
   });
 
-  it("opens a task's tools on ALT C, S and T, keeping its panel", () => {
+  it("opens a task's tools on ALT C, S and T, keeping its panel (Changes shows its list)", () => {
     expect(keyAction(press("KeyC", { alt: true }), task)).toEqual({
-      go: "/tasks/s1/changes?panel=files",
+      go: "/tasks/s1/changes?panel=changes",
     });
     expect(keyAction(press("KeyT", { alt: true }), task)).toEqual({
       go: "/tasks/s1/terminal?panel=files",

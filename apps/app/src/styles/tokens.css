@@ -39,6 +39,12 @@
   --c-gh-merged: #ab7df8;
   --c-gh-closed: #f85149;
 
+  /* Diffs: added and removed lines, their background and their sign */
+  --c-diff-added: #56d364;
+  --c-diff-removed: #f85149;
+  --c-diff-added-bg: #2ea04326;
+  --c-diff-removed-bg: #f8514926;
+
   /* Code: the GapStyle palette */
   --c-code-keyword: #f92672;
   --c-code-string: #e6db74;

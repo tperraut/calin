@@ -1,0 +1,303 @@
+import { useNavigate } from "@solidjs/router";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { href } from "../../app/address";
+import { AppDataContext } from "../../app/data";
+import { FormFactorContext } from "../../app/formFactor";
+import { useAddress } from "../../app/useAddress";
+import { Button } from "../../ui/Button";
+import { changedFiles, fileParam, readFileParam, type FileTarget } from "./changes";
+import { ChangesPanel } from "./ChangesPanel";
+import { DiffLines } from "./DiffLines";
+import type { FileDiffView } from "./fileDiff";
+import { LineCounts } from "./LineCounts";
+import { anchorOf, type LineAnchor } from "./lineDiff";
+import { createReview, reviewMessage, reviewTargets, type ReviewTarget } from "./review";
+import { sessionVersion, useTaskChanges } from "./useTaskChanges";
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const commentsLabel = (count: number): string =>
+  count === 1 ? "Send 1 comment" : `Send ${count} comments`;
+
+/**
+ * The Changes tool: one file's diff at full width (the right panel lists the files), where a
+ * line takes a comment. The comments of the whole task wait in this browser until they are
+ * sent, all at once, to one agent of the task.
+ */
+export function ChangesTool(props: { task: string }) {
+  const { api, sessions, ui } = useContext(AppDataContext);
+  const { desk } = useContext(FormFactorContext);
+  const address = useAddress();
+  const navigate = useNavigate();
+  const changes = useTaskChanges(() => props.task);
+  const review = createMemo(() => createReview(props.task));
+
+  const repos = () =>
+    (changes.list() ?? []).map((repo) => ({ id: repo.session_repo_id, name: repo.name }));
+  const fileParamHere = () => {
+    const here = address();
+    return here.view === "task" ? here.file : undefined;
+  };
+  const target = createMemo(() => readFileParam(fileParamHere(), repos()), {
+    equals: (a: FileTarget | undefined, b: FileTarget | undefined) =>
+      a?.sessionRepoId === b?.sessionRepoId && a?.path === b?.path,
+  });
+  const changed = () =>
+    changedFiles(changes.list() ?? []).find(
+      (entry) =>
+        entry.target.sessionRepoId === target()?.sessionRepoId &&
+        entry.target.path === target()?.path,
+    )?.file;
+  const openFile = (task: string, file: FileTarget, replace = false) =>
+    navigate(
+      href({
+        view: "task",
+        task,
+        tool: "changes",
+        panel: "changes",
+        file: fileParam(file),
+      }),
+      { replace },
+    );
+
+  // Opening the tool on a desk shows the right panel on its Changes tab, the list of files.
+  onSettled(() => {
+    if (!desk()) return;
+    if (ui.isHidden("right")) ui.togglePanel("right");
+    const here = address();
+    if (here.view === "task" && here.panel !== "changes")
+      navigate(href({ ...here, panel: "changes" }), { replace: true });
+  });
+  // On a desk the centre always shows a file: the first one until the user picks another.
+  createEffect(
+    () =>
+      desk() && fileParamHere() === undefined
+        ? { task: props.task, target: changedFiles(changes.list() ?? [])[0]?.target }
+        : undefined,
+    (first) => {
+      if (first?.target !== undefined) openFile(first.task, first.target, true);
+    },
+  );
+
+  // The diff of the open file, read again when the session moves.
+  const [view, setView] = createSignal<FileDiffView | undefined>();
+  const [problem, setProblem] = createSignal<string | undefined>();
+  createEffect(
+    () => [target(), props.task, sessionVersion(sessions.get(props.task))] as const,
+    ([file, task]) => {
+      let current = true;
+      if (file === undefined) return;
+      import("./fileDiff")
+        .then(({ loadFileDiff }) => loadFileDiff(api, task, file))
+        .then(
+          (loaded) => {
+            if (!current) return;
+            setView(loaded);
+            setProblem(undefined);
+          },
+          (error: unknown) => {
+            if (current) setProblem(messageOf(error));
+          },
+        );
+      return () => {
+        current = false;
+      };
+    },
+  );
+
+  // Commenting.
+  const [editing, setEditing] = createSignal<LineAnchor | undefined>();
+  createEffect(target, () => setEditing(undefined));
+  const fileComments = () =>
+    review()
+      .comments()
+      .filter((c) => c.repo === target()?.repo && c.path === target()?.path);
+
+  // Sending.
+  const targets = () => reviewTargets(props.task, sessions.list());
+  const chosen = (): ReviewTarget | undefined => {
+    const stored = targets().find((t) => t.session === review().target());
+    return stored ?? targets().find((t) => t.ready);
+  };
+  const [sending, setSending] = createSignal(false);
+  const [sent, setSent] = createSignal<string | undefined>();
+  const [sendProblem, setSendProblem] = createSignal<string | undefined>();
+  const unsent = () => review().unsent().length;
+  const sendLabel = () => {
+    if (sending()) return "Sending…";
+    if (unsent() > 0) return commentsLabel(unsent());
+    const last = sent();
+    return last === undefined ? "No comment to send" : `Sent to ${last}`;
+  };
+  const send = () => {
+    const to = chosen();
+    const comments = review().unsent();
+    if (to === undefined || comments.length === 0 || sending()) return;
+    setSending(true);
+    setSendProblem(undefined);
+    api.sendMessage(to.session, { text: reviewMessage(comments) }).then(
+      () => {
+        review().markSent(
+          comments.map((c) => c.id),
+          to.name,
+        );
+        setSent(to.name);
+        setSending(false);
+      },
+      (error: unknown) => {
+        setSendProblem(`Could not send to ${to.name}: ${messageOf(error)}`);
+        setSending(false);
+      },
+    );
+  };
+
+  const SendTo = () => (
+    <>
+      {/* On a phone one agent needs no choice: the button says where the comments go. */}
+      <Show when={targets().length > (desk() ? 0 : 1)}>
+        <span class="text-muted">Send to</span>
+        <For each={targets()}>
+          {(option) => (
+            <Button
+              selected={chosen()?.session === option.session}
+              disabled={!option.ready}
+              onClick={() => review().setTarget(option.session)}
+              class="max-w-60 truncate"
+            >
+              {option.name}
+            </Button>
+          )}
+        </For>
+      </Show>
+      <Button
+        variant="primary"
+        disabled={sending() || unsent() === 0 || chosen()?.ready !== true}
+        onClick={send}
+      >
+        {sendLabel()}
+      </Button>
+    </>
+  );
+
+  const Problems = () => (
+    <For each={[changes.problem(), problem(), sendProblem()].filter((p) => p !== undefined)}>
+      {(text) => (
+        <p role="alert" class="m-0 px-4 py-2 text-small text-error">
+          {text}
+        </p>
+      )}
+    </For>
+  );
+
+  const Diff = () => (
+    <Show
+      when={target() === undefined ? undefined : view()}
+      fallback={
+        <p class="m-0 px-4 py-3 text-muted">
+          {changes.list() !== undefined && changedFiles(changes.list() ?? []).length === 0
+            ? "No change yet."
+            : "Loading…"}
+        </p>
+      }
+    >
+      {(shown) => (
+        <Show
+          when={
+            shown().kind === "lines"
+              ? (shown() as Extract<FileDiffView, { kind: "lines" }>)
+              : undefined
+          }
+          fallback={
+            <p class="m-0 px-4 py-3 text-muted">
+              {(shown() as Extract<FileDiffView, { kind: "note" }>).text}
+            </p>
+          }
+        >
+          {(lines) => (
+            <DiffLines
+              rows={lines().rows}
+              old={lines().old}
+              new={lines().new}
+              comments={fileComments()}
+              editing={editing()}
+              compact={!desk()}
+              onPick={(line) => setEditing(anchorOf(line))}
+              onCancel={() => setEditing(undefined)}
+              onSave={(line, text) => {
+                const file = target();
+                if (file === undefined) return;
+                review().write(
+                  { repo: file.repo, path: file.path, code: line.text, ...anchorOf(line) },
+                  text,
+                );
+                setSent(undefined);
+                setEditing(undefined);
+              }}
+              onDelete={(comment) => {
+                review().remove(comment.id);
+                setEditing(undefined);
+              }}
+            />
+          )}
+        </Show>
+      )}
+    </Show>
+  );
+
+  const hint = () =>
+    desk()
+      ? "Select a line to comment on it. Your comments stay here until you send them, all at once, to one agent."
+      : "Tap a line to comment on it. Send all your comments at once.";
+
+  return (
+    <Show
+      when={desk()}
+      fallback={
+        <div class="flex min-h-full flex-col">
+          <Problems />
+          <Show when={target()} fallback={<ChangesPanel task={props.task} />}>
+            {(file) => (
+              <>
+                <div class="flex flex-wrap items-center gap-2 px-4 py-2">
+                  <span class="min-w-0 flex-1 font-code text-mono break-all">
+                    {file().repo}/{file().path}
+                  </span>
+                  <Show when={changed()}>
+                    {(entry) => <LineCounts added={entry().added} removed={entry().removed} />}
+                  </Show>
+                </div>
+                <div class="pb-2">
+                  <Diff />
+                </div>
+                <ChangesPanel task={props.task} />
+              </>
+            )}
+          </Show>
+          <Show when={target() !== undefined || unsent() > 0}>
+            <div class="sticky bottom-0 mt-auto flex flex-col gap-2 border-t border-line bg-panel px-3 py-2">
+              <span class="text-small text-muted">{hint()}</span>
+              <div class="flex flex-wrap items-center gap-2 [&>button:last-child]:w-full">
+                <SendTo />
+              </div>
+            </div>
+          </Show>
+        </div>
+      }
+    >
+      <div class="flex h-full min-h-0 flex-col">
+        <div class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+          <span class="min-w-0 flex-1 truncate font-code text-mono" title={target()?.path}>
+            {target() === undefined ? "" : `${target()?.repo}/${target()?.path}`}
+          </span>
+          <SendTo />
+        </div>
+        <Problems />
+        <div class="min-h-0 flex-1 overflow-y-auto py-2">
+          <Diff />
+        </div>
+        <p class="m-0 border-t border-line px-4 py-2 text-muted">{hint()}</p>
+      </div>
+    </Show>
+  );
+}

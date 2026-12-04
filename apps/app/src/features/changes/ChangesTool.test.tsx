@@ -1,0 +1,163 @@
+import type { FileDiff } from "@calin/client/gen/FileDiff";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
+import { makeSession } from "@calin/client/testing/fixtures";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { mountApp, PHONE, until } from "../../test/app";
+import { find, settle } from "../../test/render";
+import { reviewKey } from "./review";
+
+const changes = (): RepoChanges[] => [
+  {
+    session_repo_id: "r1",
+    name: "api",
+    branch: "calin/pdf",
+    base_ref: "abc",
+    added: 2,
+    removed: 1,
+    files: [
+      {
+        path: "src/main.rs",
+        old_path: null,
+        status: "modified",
+        added: 2,
+        removed: 1,
+        binary: false,
+      },
+    ],
+  },
+];
+
+const diff = (): FileDiff => ({
+  path: "src/main.rs",
+  old_path: null,
+  old: "fn main() {\n    todo!()\n}\n",
+  new: "fn main() {\n    let rows = 1;\n    run(rows);\n}\n",
+  binary: false,
+  too_large: false,
+});
+
+const team = () => [
+  makeSession("t1", 1000, { title: "Export invoices", status: "running" }),
+  makeSession("c1", 2000, {
+    title: "coder api",
+    status: "running",
+    parent_session_id: "t1",
+    root_session_id: "t1",
+  }),
+];
+
+const FILE_URL = "/tasks/t1/changes?panel=changes&file=api%2Fsrc%2Fmain.rs";
+
+const lineButton = (host: HTMLElement, text: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>("main button")].find((button) =>
+    button.textContent?.includes(text),
+  ) as HTMLButtonElement;
+
+const buttonNamed = (host: HTMLElement, name: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+    (button) => button.textContent === name,
+  ) as HTMLButtonElement;
+
+async function comment(host: HTMLElement, line: string, text: string) {
+  lineButton(host, line).click();
+  await settle();
+  const box = find<HTMLTextAreaElement>(host, 'textarea[aria-label="Comment on this line"]');
+  box.value = text;
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  await settle();
+  buttonNamed(host, "Add comment").click();
+  await settle();
+}
+
+describe("the Changes tool", () => {
+  it("shows the open file's diff, coloured by kind of line", async () => {
+    const { host } = await mountApp(FILE_URL, {
+      sessions: team(),
+      api: { getChanges: () => Promise.resolve(changes()), getDiff: () => Promise.resolve(diff()) },
+    });
+    await until(() => lineButton(host, "let rows") !== undefined);
+    expect(lineButton(host, "let rows").className).toContain("bg-diff-added-bg");
+    expect(lineButton(host, "todo!()").className).toContain("bg-diff-removed-bg");
+    expect(find(host, "main").textContent).toContain("api/src/main.rs");
+  });
+
+  it("opens the first changed file when none is named", async () => {
+    const getDiff = vi.fn(() => Promise.resolve(diff()));
+    await mountApp("/tasks/t1/changes", {
+      sessions: team(),
+      api: { getChanges: () => Promise.resolve(changes()), getDiff },
+    });
+    await until(() => window.location.search.includes("file="));
+    expect(window.location.search).toBe("?panel=changes&file=api%2Fsrc%2Fmain.rs");
+    await until(() => getDiff.mock.calls.length > 0);
+    expect(getDiff).toHaveBeenCalledWith("t1", "r1", "src/main.rs");
+  });
+
+  it("collects line comments and sends them all at once to the chosen agent", async () => {
+    const sendMessage = vi.fn(() => Promise.resolve());
+    const { host } = await mountApp(FILE_URL, {
+      sessions: team(),
+      api: {
+        getChanges: () => Promise.resolve(changes()),
+        getDiff: () => Promise.resolve(diff()),
+        sendMessage,
+      },
+    });
+    await until(() => lineButton(host, "let rows") !== undefined);
+    await comment(host, "let rows", "Name it row_count.");
+    await comment(host, "todo!()", "Keep the todo for the PDF export.");
+    expect(find(host, "main").textContent).toContain("You · not sent yet");
+
+    buttonNamed(host, "coder api").click();
+    await settle();
+    buttonNamed(host, "Send 2 comments").click();
+    await settle();
+
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    const [session, body] = sendMessage.mock.calls[0] as unknown as [string, { text: string }];
+    expect(session).toBe("c1");
+    expect(body.text).toBe(
+      [
+        "Review of the changes: 2 comments. Please address each one.",
+        "",
+        "1. api/src/main.rs, line 2:",
+        "   >     let rows = 1;",
+        "   Name it row_count.",
+        "",
+        "2. api/src/main.rs, line 2 (removed):",
+        "   >     todo!()",
+        "   Keep the todo for the PDF export.",
+      ].join("\n"),
+    );
+    expect(buttonNamed(host, "Sent to coder api").disabled).toBe(true);
+    expect(find(host, "main").textContent).toContain("You · sent to coder api");
+  });
+
+  it("keeps unsent comments in this browser across a reload", async () => {
+    const api = {
+      getChanges: () => Promise.resolve(changes()),
+      getDiff: () => Promise.resolve(diff()),
+    };
+    const first = await mountApp(FILE_URL, { sessions: team(), api });
+    await until(() => lineButton(first.host, "let rows") !== undefined);
+    await comment(first.host, "let rows", "Name it row_count.");
+    expect(localStorage.getItem(reviewKey("t1"))).toContain("row_count");
+
+    const again = await mountApp(FILE_URL, { sessions: team(), api });
+    await until(() => find(again.host, "main").textContent?.includes("row_count") === true);
+    expect(buttonNamed(again.host, "Send 1 comment")).toBeDefined();
+  });
+
+  it("on a phone, lists the files first, then shows a file with one send button", async () => {
+    const { host } = await mountApp("/tasks/t1/changes", {
+      sessions: team(),
+      width: PHONE,
+      api: { getChanges: () => Promise.resolve(changes()), getDiff: () => Promise.resolve(diff()) },
+    });
+    await until(() => host.querySelector('main section[aria-label="api"] a') !== null);
+    expect(window.location.search).toBe("");
+    find<HTMLAnchorElement>(host, 'main section[aria-label="api"] a').click();
+    await until(() => lineButton(host, "let rows") !== undefined);
+    expect(buttonNamed(host, "No comment to send").disabled).toBe(true);
+  });
+});
