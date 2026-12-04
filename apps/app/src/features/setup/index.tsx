@@ -1,21 +1,25 @@
 // Setting up Calin on this machine (`/setup`): home repo, repos, Doctor. The same content is the
 // desk's centre when nothing is set up yet (`FirstRun`).
-import { Show, useContext } from "solid-js";
+import { onSettled, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { Button } from "../../ui/Button";
 import { Card, Field, Page } from "../../ui/Form";
 import { AddReposStep } from "./AddReposStep";
 import { HomeRepoStep } from "./HomeRepoStep";
-import { doctorWarnings, useMachine, type Machine } from "./machine";
+import { doctorOf } from "../settings/doctor";
+import { useMachine, type Machine } from "./machine";
 import { RepoList } from "./RepoList";
 
 export { needsSetup, useMachine } from "./machine";
 
 /** The three steps: home repo, repos, Doctor. */
 function Steps(props: { machine: Machine }) {
-  const { health } = useContext(AppDataContext);
-  const warnings = () => doctorWarnings(health(), props.machine.runners());
+  const { api } = useContext(AppDataContext);
+  // Doctor's own count, the one the Doctor page shows.
+  const doctor = doctorOf(api);
+  onSettled(() => void doctor.run());
+  const warnings = () => doctor.warnings() ?? 0;
   return (
     <Card>
       <Field label="1 · Home repo" hint="It keeps the list of repos, the agents and the rules.">

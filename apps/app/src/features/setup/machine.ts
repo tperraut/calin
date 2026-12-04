@@ -62,22 +62,6 @@ export function useMachine(): Machine {
   return machine;
 }
 
-/**
- * How many things Doctor would flag, from what the server reports (`GET /health`, `/runners`):
- * GitHub that cannot be used, and a coding tool that failed its probe or is not signed in.
- * The server has no Doctor route; Doctor's own page may check more.
- */
-export function doctorWarnings(
-  health: Health | undefined,
-  runners: readonly RunnerInfo[] | undefined,
-): number {
-  const github = health?.github_problem == null ? 0 : 1;
-  const tools = realRunners(runners ?? [], health).filter(
-    (runner) => runner.problem !== null || runner.signed_in === false,
-  );
-  return github + tools.length;
-}
-
 /** Whether Calin has nothing to work with yet: no repo added, or no coding tool. */
 export function needsSetup(machine: Machine, health: Health | undefined): boolean {
   const repos = machine.repos();

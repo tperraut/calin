@@ -47,7 +47,7 @@ describe("the set-up page", () => {
     expect(find(host, 'a[href="/settings/doctor"]').textContent).toBe("Open Doctor");
   });
 
-  it("counts what Doctor would flag from what the server reports", async () => {
+  it("shows Doctor's own count of what needs the user", async () => {
     const { host } = await mountApp("/setup", {
       api: api({
         health: () =>
@@ -62,7 +62,8 @@ describe("the set-up page", () => {
           Promise.resolve([{ ...makeRunner("claude", ["opus"], true), signed_in: false }]),
       }),
     });
-    await until(() => main(host).textContent?.includes("2 warnings") === true);
+    await until(() => /\d warnings/.test(main(host).textContent ?? ""));
+    expect(main(host).textContent).toContain("3 warnings");
   });
 
   it("sets up a home repo: pick a folder, read the plan, confirm", async () => {
