@@ -11,6 +11,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+use calin_proto::TeamMember;
 use calin_proto::{
     AnswerQuestionRequest, ApiError, AttachRepoRequest, Attachment, CreateSessionRequest,
     FileContent, FileDiff, Graph, Health, PublicHealth, RegisterRepoRequest, Repo, RepoChanges,
@@ -305,6 +306,14 @@ pub(crate) async fn archive_session(
 ) -> ApiResult<StatusCode> {
     state.manager.set_archived(&session_id, true).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /sessions/{id}/team`.
+pub(crate) async fn session_team(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+) -> ApiResult<Json<Vec<TeamMember>>> {
+    Ok(Json(state.manager.team(&session_id).await?))
 }
 
 /// `PUT /sessions/{id}/effort`.

@@ -20,7 +20,7 @@ use std::time::Instant;
 
 use calin_proto::{
     AttachRepoRequest, Attachment, Event, EventBody, Graph, IssueRef, PermissionMode, Session,
-    SessionDetail, SessionUsage, Timeline, Usage, WorkLink, WorkflowRun,
+    SessionDetail, SessionUsage, TeamMember, Timeline, Usage, WorkLink, WorkflowRun,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -415,6 +415,13 @@ impl Store {
 
     /// What every agent of the tree the session belongs to has used so far:
     /// cost, and tokens in plus out.
+    /// Every session of the tree `session_id` belongs to, each with its
+    /// lead: the root first, then by creation. `NotFound` for an unknown session.
+    pub async fn team(&self, session_id: &str) -> Result<Vec<TeamMember>> {
+        let session_id = session_id.to_owned();
+        self.call(|reply| Cmd::Team { session_id, reply }).await
+    }
+
     pub async fn tree_usage(&self, session_id: &str) -> Result<SessionUsage> {
         let session_id = session_id.to_owned();
         self.call(|reply| Cmd::TreeUsage { session_id, reply })

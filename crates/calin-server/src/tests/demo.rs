@@ -4,7 +4,7 @@
 
 use calin_proto::{
     Attention, EdgeKind, Graph, ItemContent, ItemStatus, MessageKind, NodeKind, SessionDetail,
-    StepState,
+    StepState, TeamMember,
 };
 
 use super::*;
@@ -488,5 +488,43 @@ async fn demo_steps_declares_steps_that_the_root_serves() {
     );
     assert!(detail.steps[0].spent_ms.is_some());
     assert!(detail.steps[2].spent_ms.is_none());
+    let _ = running.stop.send(());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_team_lists_every_agent_of_the_tree_in_one_read() {
+    let dir = TempDir::new().unwrap();
+    let (running, app) = served(&dir).await;
+    let lead = create(&app, "Ship the health check demo: orchestrate")
+        .await
+        .session
+        .id;
+    check_finished_tree(&running, &app, &lead).await;
+    let children = children(&app, &lead).await;
+    // Asked of a child, the answer is the same: the whole team.
+    for asked in [lead.as_str(), children[0].id.as_str()] {
+        let team: Vec<TeamMember> = get(&app, &format!("/api/v1/sessions/{asked}/team"))
+            .await
+            .json();
+        let ids: Vec<&str> = team.iter().map(|m| m.session_id.as_str()).collect();
+        assert_eq!(ids[0], lead);
+        assert_eq!(ids.len(), 3);
+        let root = &team[0];
+        assert_eq!(root.role.as_deref(), Some("planner"));
+        assert_eq!(root.runner, "mock");
+        assert_eq!(root.state, Attention::Review);
+        // Two briefs out, two reports in, and its note to the user.
+        assert_eq!(root.message_count, 5);
+        assert!(root.agent_id.is_some());
+        for member in &team[1..] {
+            assert_eq!(member.role, None);
+            assert_eq!(member.state, Attention::Review);
+            assert_eq!(member.message_count, 2);
+            assert!(member.name.contains(": part "));
+        }
+    }
+    get(&app, "/api/v1/sessions/01ARZ3NDEKTSV4RRFFQ69G5FAV/team")
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
     let _ = running.stop.send(());
 }

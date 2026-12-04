@@ -15,6 +15,7 @@ use calin_proto::{
     SessionRepo, SessionRepoSummary, SessionStatus, SessionUsage, WorkKind, WorkLink, WorkRef,
     WorkflowEdge, WorkflowGraph, WorkflowNodeRun, WorkflowRun, WorkflowStatus,
 };
+use calin_proto::{Attention, TeamMember};
 use rusqlite::types::{FromSql, Type};
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::Serialize;
@@ -639,6 +640,63 @@ fn summaries_by_session(repos: &[SessionRepo]) -> HashMap<String, Vec<SessionRep
             .push(repo.into());
     }
     by_session
+}
+
+/// The team of the tree `session_id` belongs to (`Store::team`); `None`
+/// for an unknown session.
+pub(super) fn team(db: &Connection, session_id: &str) -> Result<Option<Vec<TeamMember>>> {
+    let root: Option<String> = db
+        .prepare_cached("SELECT root_session_id FROM sessions WHERE id = ?1")?
+        .query_row([session_id], |row| row.get(0))
+        .optional()?;
+    let Some(root) = root else {
+        return Ok(None);
+    };
+    let sessions = query_all(
+        db,
+        &format!(
+            "SELECT {SESSION_COLUMNS} FROM sessions WHERE root_session_id = ?1 \
+             ORDER BY id != ?1, created_at, id"
+        ),
+        [&root],
+        session_from_row,
+    )?;
+    let mut team = Vec::with_capacity(sessions.len());
+    for session in sessions {
+        let lead = agents(db, &session.id)?
+            .into_iter()
+            .rev()
+            .find(|agent| agent.kind == AgentKind::Process);
+        let message_count: u32 = match &lead {
+            Some(lead) => db
+                .prepare_cached(
+                    "SELECT COUNT(*) FROM messages WHERE sent = 1 \
+                     AND (from_agent_id = ?1 OR to_agent_id = ?1)",
+                )?
+                .query_row([&lead.id], |row| row.get(0))?,
+            None => 0,
+        };
+        let usage = session.usage.unwrap_or_default();
+        team.push(TeamMember {
+            agent_id: lead.as_ref().map(|lead| lead.id.clone()),
+            name: session.title,
+            role: session.role,
+            runner: lead
+                .as_ref()
+                .map_or(session.runner, |lead| lead.runner.clone()),
+            model: lead
+                .as_ref()
+                .and_then(|lead| lead.model.clone())
+                .or(session.model),
+            effort: session.effort,
+            state: session.attention.unwrap_or(Attention::Working),
+            message_count,
+            cost_usd: usage.cost_usd,
+            tokens: usage.tokens,
+            session_id: session.id,
+        });
+    }
+    Ok(Some(team))
 }
 
 /// The agents of a session in the order they were spawned.

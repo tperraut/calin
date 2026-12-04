@@ -453,6 +453,7 @@ fn api_routes() -> Vec<ApiRoute> {
             api::answer_question,
         ),
         route(Get, "/sessions/{id}/graph", SignedIn, api::session_graph),
+        route(Get, "/sessions/{id}/team", SignedIn, api::session_team),
         route(
             Get,
             "/sessions/{id}/timeline",

@@ -72,6 +72,31 @@ pub struct AnswerQuestionRequest {
     pub comment: Option<String>,
 }
 
+/// One agent of a team, as `GET /sessions/{id}/team` lists it: a session of
+/// the tree and its lead agent.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct TeamMember {
+    pub session_id: String,
+    /// The session's lead agent; absent before it started.
+    pub agent_id: Option<String>,
+    /// The session's title: what the agent was asked to do.
+    pub name: String,
+    /// The role from the settings it was started in, if any.
+    pub role: Option<String>,
+    pub runner: String,
+    pub model: Option<String>,
+    pub effort: Option<crate::Effort>,
+    /// The session's own state (not its team's).
+    pub state: crate::Attention,
+    /// The messages its lead sent or received: briefs, notes, questions, reports.
+    pub message_count: u32,
+    /// What the session's agents (its lead and their subagents) reported spending.
+    pub cost_usd: f64,
+    #[ts(type = "number")]
+    pub tokens: u64,
+}
+
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]

@@ -497,6 +497,11 @@ them in order with when each one started and finished and the time spent in each
 step is known by its title: renaming it starts its timing again. A child session cannot declare
 steps. In dry run, `demo: steps` makes the mock declare three steps and work through two.
 
+**The team** (`GET /sessions/{id}/team`, from any session of the tree): one row per session of
+the tree, the root first, with its lead agent's id, the session's title as the agent's name, its
+role, runner, model and effort, its own state (the one-word attention above, not the team's), how
+many messages its lead sent or received, and what its agents spent (cost and tokens).
+
 **Roles.** Settings hold a list of roles, each with a name, an optional runner, model and effort,
 and instructions that are added to the agent's system prompt. A new install has four: **planner**,
 **coder**, **reviewer** and **tester** (`GET /settings` shows them; save the list to change it, an

@@ -542,6 +542,9 @@ The server side of the validated redesign (`docs/design/redesign/`): a task is a
 - [x] Steps set by the planner: the `set_steps` tool (root sessions only), a `steps_set` event,
       `SessionDetail.steps` with each step's start, finish and time spent, kept per title
       (index schema 16); the mock plays `demo: steps`
+- [x] Team summary: `GET /sessions/{id}/team` lists every session of the tree with its lead
+      (agent id, name, role, runner, model, effort, own state, message count, cost, tokens),
+      the root first
 
 ## Where the design spec and the code differ
 

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use calin_proto::{
     AttachRepoRequest, Attachment, Event, EventBody, Graph, Session, SessionDetail, SessionStatus,
-    SessionUsage, Timeline, Usage, WorkLink, WorkflowRun,
+    SessionUsage, TeamMember, Timeline, Usage, WorkLink, WorkflowRun,
 };
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -114,6 +114,10 @@ pub(super) enum Cmd {
     WorkflowRun {
         session_id: String,
         reply: Reply<Option<WorkflowRun>>,
+    },
+    Team {
+        session_id: String,
+        reply: Reply<Vec<TeamMember>>,
     },
     TreeUsage {
         session_id: String,
@@ -351,6 +355,11 @@ impl Writer {
                 }
                 Cmd::WorkflowRun { session_id, reply } => {
                     let _ = reply.send(self.workflow_run(session_id));
+                }
+                Cmd::Team { session_id, reply } => {
+                    let team = index::team(&self.db, &session_id);
+                    let found = team.and_then(|team| team.ok_or(Error::NotFound(session_id)));
+                    let _ = reply.send(found);
                 }
                 Cmd::TreeUsage { session_id, reply } => {
                     let _ = reply.send(index::tree_usage(&self.db, &session_id));

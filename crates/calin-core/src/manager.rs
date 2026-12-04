@@ -32,6 +32,7 @@ use std::time::{Duration, Instant};
 
 use calin_agents::{Runner, RunnerRegistry};
 use calin_git::GitHub;
+use calin_proto::TeamMember;
 use calin_proto::{
     AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CreateSessionRequest, DecisionSource,
     Effort, EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision,
@@ -1589,6 +1590,12 @@ impl SessionManager {
     /// `at` (Unix milliseconds) or as it is now.
     pub async fn graph(&self, session_id: &str, at: Option<i64>) -> Result<Graph> {
         self.inner.store.graph(session_id, at).await
+    }
+
+    /// Every agent of the team the session belongs to: each session of its
+    /// tree with its lead, the root first.
+    pub async fn team(&self, session_id: &str) -> Result<Vec<TeamMember>> {
+        self.inner.store.team(session_id).await
     }
 
     /// The timeline of the whole tree the session belongs to.

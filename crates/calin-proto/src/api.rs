@@ -91,6 +91,7 @@
 //! | POST | `/sessions/{id}/permissions/{request_id}` | [`ResolvePermissionRequest`] | `202`, empty body |
 //! | POST | `/sessions/{id}/questions/{question_id}` | [`AnswerQuestionRequest`] | `202`, empty body |
 //! | GET | `/sessions/{id}/graph?at=` | | [`Graph`] of the session's whole tree |
+//! | GET | `/sessions/{id}/team` | | `Vec<TeamMember>`: every session of the tree with its lead, the root first, then by creation |
 //! | GET | `/sessions/{id}/timeline` | | [`Timeline`] of the session's whole tree |
 //! | GET | `/sessions/{id}/workflow` | | [`WorkflowRun`]; 404 when the session runs no workflow |
 //! | POST | `/sessions/{id}/repos` | [`AttachRepoRequest`] | `201` [`SessionRepo`] |
