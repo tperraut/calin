@@ -549,6 +549,15 @@ The server side of the validated redesign (`docs/design/redesign/`): a task is a
       of the same tool name in that session by policy (index schema 17), and tells the CLI
       `allow` one call at a time instead of using Claude Code's or Codex's own session rules, so
       every call stays recorded
+- [x] Small routes for the settings pages: `PUT /sessions/{id}/title` (a `session_renamed`
+      event); `POST /sessions/{id}/resume` takes an optional runner and model and also resumes a
+      failed or stopped session; `Settings.worktree_retention` (keep the last N finished,
+      reclaim idle after N days, delete archived after N days; 0 = no limit) is stored and
+      validated only, no job reclaims anything
+- [ ] Editing a repo's set-up command and checks from the app: not done. They live in the home
+      repo's `.calin/repos.yaml`, a file the user writes by hand, and they are shell commands
+      Calin runs: it needs a decision on where an edit goes (the file, or a machine-local
+      override) and a confirmed action
 
 ## Where the design spec and the code differ
 

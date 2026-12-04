@@ -3,6 +3,7 @@ import type { Effort } from "./Effort";
 import type { Fallback } from "./Fallback";
 import type { PermissionMode } from "./PermissionMode";
 import type { Role } from "./Role";
+import type { WorktreeRetention } from "./WorktreeRetention";
 
 /**
  * Machine-local settings, stored in the data directory.
@@ -73,6 +74,11 @@ project_auto_move?: boolean,
  * tester) when this is absent; an empty list means no roles.
  */
 roles?: Array<Role>, 
+/**
+ * How long worktrees and archived sessions are kept. Stored only: no
+ * job reclaims anything yet. Absent means no limit at all.
+ */
+worktree_retention?: WorktreeRetention, 
 /**
  * Where a session goes on when its lead's plan allowance runs out
  * (integrations spec, section 1). Off by default.

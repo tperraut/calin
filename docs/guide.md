@@ -351,13 +351,29 @@ message; its page says so and offers **Unarchive**. The session list has two tab
 **Unarchive** button. The tab you chose is remembered in this browser, and **Order** applies to
 both.
 
+### Renaming a session
+
+`PUT /sessions/{id}/title` renames a session (one line, at most 200 characters): a
+`session_renamed` event, shown in the list at once. The agents' branch names stay as they were.
+
 ### Pinning a session
 
 **Pin** keeps a session at the top of the task list, whatever its state; **Unpin** puts it back
 in its group (`POST /sessions/{id}/pin` and `/unpin`). A pin is stored with the session (a
 `session_pinned` event), so every browser sees it. Pinning works in any state, archived included.
 
+### Resuming on another runner
+
+A session that waits for a plan limit to reset, failed or was stopped can go on with a runner and
+model you choose: `POST /sessions/{id}/resume` with `{ "runner": "codex", "model": "gpt-6" }`.
+Another runner starts a new lead in the same worktrees, handed a summary of the session so far;
+the same runner keeps its conversation. Without a runner, resume only runs a turn held for a limit.
+
 ### Cleaning up worktrees
+
+Settings store how long worktrees and archived sessions should be kept (`worktree_retention`:
+`keep_finished`, `idle_days`, `archived_days`; 0 means no limit). **Nothing acts on them yet**:
+no job reclaims worktrees or deletes sessions.
 
 Each session keeps a worktree of every repo it writes to, and they add up. **Worktrees** (in
 Settings, and at the foot of the sidebar) lists every one still on disk, across all repos: the

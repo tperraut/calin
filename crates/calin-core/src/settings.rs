@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use calin_proto::{Fallback, PermissionMode, Role, RunnerModel, Settings};
+use calin_proto::{Fallback, PermissionMode, Role, RunnerModel, Settings, WorktreeRetention};
 
 use crate::error::{Error, Result};
 use crate::home::Home;
@@ -158,7 +158,28 @@ fn validate(wanted: Settings) -> Result<Settings> {
         project_auto_move: wanted.project_auto_move,
         fallback: fallback(wanted.fallback)?,
         roles: wanted.roles.map(checked_roles).transpose()?,
+        worktree_retention: wanted
+            .worktree_retention
+            .map(checked_retention)
+            .transpose()?,
     })
+}
+
+/// No retention limit may be larger than this.
+const MAX_RETENTION: u32 = 100_000;
+
+fn checked_retention(retention: WorktreeRetention) -> Result<WorktreeRetention> {
+    let values = [
+        retention.keep_finished,
+        retention.idle_days,
+        retention.archived_days,
+    ];
+    if values.iter().any(|value| *value > MAX_RETENTION) {
+        return Err(Error::Invalid(format!(
+            "worktree_retention values must be between 0 and {MAX_RETENTION}"
+        )));
+    }
+    Ok(retention)
 }
 
 /// The role a new session's lead takes when its request names none.
@@ -398,6 +419,11 @@ mod tests {
             ..role("long")
         };
         assert!(roles(vec![long]).contains("longer than"));
+        let huge = WorktreeRetention {
+            idle_days: MAX_RETENTION + 1,
+            ..WorktreeRetention::default()
+        };
+        assert!(checked_retention(huge).is_err());
         let option = Role {
             model: Some("--dangerously".to_owned()),
             ..role("sly")
@@ -460,6 +486,11 @@ mod tests {
                     effort: None,
                     instructions: " Be blunt. ".to_owned(),
                 }]),
+                worktree_retention: Some(WorktreeRetention {
+                    keep_finished: 5,
+                    idle_days: 0,
+                    archived_days: 30,
+                }),
                 default_permission_mode: Some(PermissionMode::AcceptEdits),
                 github_refresh_minutes: Some(10),
                 github_project: Some(" https://github.com/orgs/acme/projects/3 ".to_owned()),
@@ -486,6 +517,11 @@ mod tests {
                 effort: None,
                 instructions: "Be blunt.".to_owned(),
             }]),
+            worktree_retention: Some(WorktreeRetention {
+                keep_finished: 5,
+                idle_days: 0,
+                archived_days: 30,
+            }),
             default_permission_mode: Some(PermissionMode::AcceptEdits),
             github_refresh_minutes: Some(10),
             github_project: Some("https://github.com/orgs/acme/projects/3".to_owned()),

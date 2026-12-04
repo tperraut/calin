@@ -558,6 +558,7 @@ impl Writer {
                 // The list's tabs and groups follow these.
                 | EventBody::SessionArchived { .. }
                 | EventBody::SessionPinned { .. }
+                | EventBody::SessionRenamed { .. }
         ) || due.is_none_or(|due| due <= now)
         {
             self.upsert(session_id, now);

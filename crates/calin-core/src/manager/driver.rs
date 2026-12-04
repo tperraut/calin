@@ -778,6 +778,14 @@ impl Driver {
                 let result = self.interrupt().await;
                 self.answer(reply, result)
             }
+            Command::ResumeOn {
+                runner,
+                model,
+                reply,
+            } => {
+                let result = self.resume_on(runner, model).await;
+                self.answer(reply, result)
+            }
             Command::Resume { reply } => {
                 let result = self.resume().await;
                 self.answer(reply, result)

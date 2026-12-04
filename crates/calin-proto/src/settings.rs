@@ -68,6 +68,11 @@ pub struct Settings {
     #[serde(default)]
     #[ts(optional)]
     pub roles: Option<Vec<Role>>,
+    /// How long worktrees and archived sessions are kept. Stored only: no
+    /// job reclaims anything yet. Absent means no limit at all.
+    #[serde(default)]
+    #[ts(optional)]
+    pub worktree_retention: Option<WorktreeRetention>,
     /// Where a session goes on when its lead's plan allowance runs out
     /// (integrations spec, section 1). Off by default.
     #[serde(default)]
@@ -95,6 +100,21 @@ pub struct Role {
     /// Added to the agent's system prompt.
     #[serde(default)]
     pub instructions: String,
+}
+
+/// Limits on what is kept on disk; 0 means no limit.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq, Eq)]
+#[ts(export)]
+pub struct WorktreeRetention {
+    /// Keep the worktrees of at most this many finished sessions.
+    #[serde(default)]
+    pub keep_finished: u32,
+    /// Reclaim a worktree nobody used for this many days.
+    #[serde(default)]
+    pub idle_days: u32,
+    /// Delete an archived session after this many days.
+    #[serde(default)]
+    pub archived_days: u32,
 }
 
 /// A runner and one of its models.

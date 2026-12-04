@@ -966,6 +966,11 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
             Ok(())
         }
         EventBody::StepsSet { steps } => super::steps::index_steps_set(db, event, steps),
+        EventBody::SessionRenamed { title } => {
+            db.prepare_cached("UPDATE sessions SET title = ?1 WHERE id = ?2")?
+                .execute(params![title, event.session_id])?;
+            Ok(())
+        }
         EventBody::SessionPinned { pinned } => {
             db.prepare_cached("UPDATE sessions SET pinned = ?1 WHERE id = ?2")?
                 .execute(params![pinned, event.session_id])?;
@@ -1899,6 +1904,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::Limits { .. } => "limits",
         EventBody::SessionArchived { .. } => "session_archived",
         EventBody::SessionPinned { .. } => "session_pinned",
+        EventBody::SessionRenamed { .. } => "session_renamed",
         EventBody::StepsSet { .. } => "steps_set",
         EventBody::EffortChanged { .. } => "effort_changed",
         EventBody::Ignored => "ignored",

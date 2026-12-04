@@ -11,7 +11,6 @@ use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use calin_proto::TeamMember;
 use calin_proto::{
     AnswerQuestionRequest, ApiError, AttachRepoRequest, Attachment, CreateSessionRequest,
     FileContent, FileDiff, Graph, Health, PublicHealth, RegisterRepoRequest, Repo, RepoChanges,
@@ -20,6 +19,7 @@ use calin_proto::{
     WriteFileRequest,
 };
 use calin_proto::{ConfirmAction, RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo};
+use calin_proto::{RenameSessionRequest, ResumeRequest, TeamMember};
 use calin_proto::{
     SaveWorkflowRequest, SavedWorkflow, WorkflowCheck, WorkflowCheckRequest, WorkflowSource,
 };
@@ -294,9 +294,27 @@ pub(crate) async fn interrupt_session(
 pub(crate) async fn resume_session(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
+    body: axum::body::Bytes,
 ) -> ApiResult<StatusCode> {
-    state.manager.resume(&session_id).await?;
+    // The body is optional: none at all is the plain resume.
+    let request: ResumeRequest = match body.iter().all(u8::is_ascii_whitespace) {
+        true => ResumeRequest::default(),
+        false => serde_json::from_slice(&body).map_err(|err| {
+            ApiFailure::new(StatusCode::BAD_REQUEST, format!("invalid body: {err}"))
+        })?,
+    };
+    state.manager.resume_on(&session_id, request).await?;
     Ok(StatusCode::ACCEPTED)
+}
+
+/// `PUT /sessions/{id}/title`.
+pub(crate) async fn rename_session(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+    ApiJson(request): ApiJson<RenameSessionRequest>,
+) -> ApiResult<StatusCode> {
+    state.manager.rename(&session_id, &request.title).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /sessions/{id}/archive` (workspace spec, section 5).

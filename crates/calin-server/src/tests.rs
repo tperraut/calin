@@ -2734,3 +2734,63 @@ async fn a_request_allowed_for_the_session_is_recorded_as_such() {
     assert_eq!(tools, std::slice::from_ref(&request.tool_name));
     let _ = running.stop.send(());
 }
+
+#[tokio::test]
+async fn a_session_is_renamed_with_one_line() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let id = create(&app, "rename me").await.session.id;
+    let path = format!("/api/v1/sessions/{id}/title");
+    let reply = send_json(
+        &app,
+        Method::PUT,
+        &path,
+        json!({ "title": " Export as PDF " }),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.text());
+    let listed: Vec<Session> = get(&app, "/api/v1/sessions").await.json();
+    assert!(
+        listed
+            .iter()
+            .any(|one| one.id == id && one.title == "Export as PDF")
+    );
+    for title in ["  ", "two\nlines"] {
+        send_json(&app, Method::PUT, &path, json!({ "title": title }))
+            .await
+            .assert_error(StatusCode::BAD_REQUEST);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stopped_session_resumes_on_a_runner_of_the_users_choice() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let id = create(&app, "resume me").await.session.id;
+    wait_for(&app, &id, SessionStatus::Review).await;
+    post_empty(&app, &format!("/api/v1/sessions/{id}/stop")).await;
+    wait_for(&app, &id, SessionStatus::Cancelled).await;
+    let path = format!("/api/v1/sessions/{id}/resume");
+    // Without a runner it only runs a turn held for a limit.
+    post_empty(&app, &path)
+        .await
+        .assert_error(StatusCode::CONFLICT);
+    post(&app, &path, json!({}))
+        .await
+        .assert_error(StatusCode::CONFLICT);
+    send_json(&app, Method::POST, &path, json!("not an object"))
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    // Another runner: a new lead goes on in the same session (in dry run
+    // every runner is the mock).
+    let reply = post(&app, &path, json!({ "runner": "codex", "model": "gpt-6" })).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.text());
+    let detail = wait_for(&app, &id, SessionStatus::Review).await;
+    let leads: Vec<&calin_proto::Agent> = detail
+        .agents
+        .iter()
+        .filter(|agent| agent.role == "lead")
+        .collect();
+    assert_eq!(leads.len(), 2, "{:?}", detail.agents);
+    assert_eq!(leads[1].model.as_deref(), Some("gpt-6"));
+}

@@ -32,7 +32,6 @@ use std::time::{Duration, Instant};
 
 use calin_agents::{Runner, RunnerRegistry};
 use calin_git::GitHub;
-use calin_proto::TeamMember;
 use calin_proto::{
     AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CreateSessionRequest, DecisionSource,
     Effort, EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision,
@@ -44,6 +43,7 @@ use calin_proto::{
     CheckState, PullRequestState, RemoveWorktreesRequest, RemoveWorktreesResult, ReviewState,
     WorkKind, WorkLink, WorkPullRequest, WorktreeInfo, WorktreeRef, WorktreeRefusal,
 };
+use calin_proto::{ResumeRequest, TeamMember};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
@@ -349,6 +349,12 @@ enum Command {
     /// The lead's effort from its next message.
     SetEffort {
         effort: Option<Effort>,
+        reply: Reply,
+    },
+    /// Go on with a lead on this runner and model.
+    ResumeOn {
+        runner: String,
+        model: Option<String>,
         reply: Reply,
     },
     /// Run the turn held for a usage limit.
@@ -1236,6 +1242,44 @@ impl SessionManager {
             .await
     }
 
+    /// [`Self::resume`], or with a runner named, goes on with a lead on that
+    /// runner (and model): from the turn held for a limit, or after the
+    /// session failed or was stopped. A new runner gets a new lead in the
+    /// same worktrees, handed a summary; the same runner keeps its
+    /// conversation. `Conflict` in any other state and for a runner this
+    /// server does not have, `Invalid` for a model that cannot be one.
+    pub async fn resume_on(&self, session_id: &str, request: ResumeRequest) -> Result<()> {
+        let Some(runner) = filled(request.runner) else {
+            return self.resume(session_id).await;
+        };
+        let model = filled(request.model);
+        if let Some(model) = &model {
+            check_model(model)?;
+        }
+        let session = self.get(session_id).await?.session;
+        if session.archived {
+            return Err(Error::Conflict(
+                "the session is archived: unarchive it first".to_owned(),
+            ));
+        }
+        let status = session.status;
+        if !matches!(
+            status,
+            SessionStatus::Waiting | SessionStatus::Failed | SessionStatus::Cancelled
+        ) {
+            return Err(Error::Conflict(format!(
+                "the session is {}: only a waiting, failed or stopped session resumes",
+                status_name(status)
+            )));
+        }
+        self.command(session_id, |reply| Command::ResumeOn {
+            runner,
+            model,
+            reply,
+        })
+        .await
+    }
+
     /// Runs the turn the session holds because its lead's allowance ran out
     /// (integrations spec, section 1). 409 unless it waits on that.
     pub async fn resume(&self, session_id: &str) -> Result<()> {
@@ -1305,6 +1349,29 @@ impl SessionManager {
         }
         self.command(session_id, |reply| Command::SetEffort { effort, reply })
             .await
+    }
+
+    /// Renames the session: a `session_renamed` event. `Invalid` unless the
+    /// title is one line, not blank, at most 200 characters.
+    pub async fn rename(&self, session_id: &str, title: &str) -> Result<()> {
+        let title = title.trim();
+        if title.is_empty() || title.contains(['\n', '\r']) || title.chars().count() > 200 {
+            return Err(Error::Invalid(
+                "the title must be one line of at most 200 characters".to_owned(),
+            ));
+        }
+        let session = self.get(session_id).await?.session;
+        if session.title == title {
+            return Ok(());
+        }
+        let event = EventBody::SessionRenamed {
+            title: title.to_owned(),
+        };
+        self.inner
+            .store
+            .append(session_id, EventDraft::new(event))
+            .await?;
+        Ok(())
     }
 
     /// Pins the session to the top of the task list, or unpins it: a

@@ -132,6 +132,43 @@ impl Driver {
         self.run_held().await
     }
 
+    /// Goes on with a lead on `runner`: the turn held for a limit, or after
+    /// a failure or a stop, a turn that asks the lead to go on.
+    pub(super) async fn resume_on(&mut self, runner: String, model: Option<String>) -> Result<()> {
+        let held = self.status == SessionStatus::Waiting && !self.waits_on_user() && !self.in_turn;
+        let stopped = matches!(
+            self.status,
+            SessionStatus::Failed | SessionStatus::Cancelled
+        );
+        if !held && !stopped {
+            return Err(Error::Conflict(
+                "the session neither waits on a usage limit nor is over".to_owned(),
+            ));
+        }
+        let (text, cause) = match self.paused.take() {
+            Some(paused) => (paused.text, paused.cause),
+            None => (GO_ON.to_owned(), None),
+        };
+        let cause = match cause {
+            Some(cause) => cause,
+            None => {
+                let draft = EventDraft::new(EventBody::UserMessage {
+                    text: GO_ON.to_owned(),
+                    attachments: Vec::new(),
+                });
+                self.append(draft).await?.id.clone()
+            }
+        };
+        let wanted = handover::Move {
+            runner: Some(&runner),
+            model: model.as_deref(),
+            why: "resumed by the user",
+            said: None,
+        };
+        let handed = self.hand_over(wanted, text).await?;
+        self.begin_turn(handed, cause).await
+    }
+
     /// Runs the held turn now.
     pub(super) async fn run_held(&mut self) -> Result<()> {
         let Some(paused) = self.paused.take() else {

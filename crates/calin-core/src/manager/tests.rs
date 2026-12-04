@@ -239,6 +239,7 @@ fn label(event: &Event) -> String {
         EventBody::SessionPinned { pinned } => format!("session_pinned:{pinned}"),
         EventBody::EffortChanged { effort } => format!("effort_changed:{effort:?}"),
         EventBody::StepsSet { steps } => format!("steps_set:{}", steps.len()),
+        EventBody::SessionRenamed { title } => format!("session_renamed:{title}"),
         EventBody::Ignored => "ignored".to_owned(),
         EventBody::AttachmentsDeleted { attachment_ids } => {
             format!("attachments_deleted:{}", attachment_ids.join(","))

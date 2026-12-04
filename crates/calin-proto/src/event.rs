@@ -203,6 +203,10 @@ pub enum EventBody {
     StepsSet {
         steps: Vec<Step>,
     },
+    /// The user renamed the session.
+    SessionRenamed {
+        title: String,
+    },
     /// The user pinned the session to the top of the task list, or unpinned it.
     SessionPinned {
         pinned: bool,

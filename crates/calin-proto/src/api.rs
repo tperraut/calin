@@ -82,7 +82,8 @@
 //! | POST | `/sessions/{id}/messages` | [`SendMessageRequest`] | `202`, empty body |
 //! | POST | `/sessions/{id}/interrupt` | | `202`, empty body |
 //! | POST | `/sessions/{id}/stop` | | `202`, empty body |
-//! | POST | `/sessions/{id}/resume` | | `202`, empty body |
+//! | POST | `/sessions/{id}/resume` | optional [`ResumeRequest`] | `202`, empty body |
+//! | PUT | `/sessions/{id}/title` | [`RenameSessionRequest`] | `204`; appends `session_renamed` |
 //! | POST | `/sessions/{id}/archive` | | `204`; 409 while its agent may still act |
 //! | POST | `/sessions/{id}/unarchive` | | `204` |
 //! | PUT | `/sessions/{id}/effort` | [`SetEffortRequest`] | `204`; the lead's effort from its next message |
@@ -325,7 +326,13 @@
 //!   is a 400, or a tool error that lists the roles.
 //! - **Resume** runs the turn a session holds because its lead's plan
 //!   allowance ran out (`waiting` with the reason `limit`; integrations
-//!   spec, section 1). 409 unless the session waits on it.
+//!   spec, section 1). 409 unless the session waits on it. With a
+//!   [`ResumeRequest`] that names a runner it also goes on after a failure
+//!   or a stop: another runner gets a new lead handed a summary, the same
+//!   runner keeps its conversation; 409 in any other state or for a runner
+//!   this server does not have.
+//! - **Renaming**: a title that is blank, not one line or longer than 200
+//!   characters is a 400.
 //! - **Registering a repo**: the path must be the root of a git work tree
 //!   (400 otherwise); a name already in use is a 409. A repo attached to a
 //!   session that is not `done`, `failed` or `cancelled` cannot be deleted (409).
@@ -409,6 +416,29 @@ pub struct CreateSessionRequest {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<String>>")]
     pub attachments: Vec<String>,
+}
+
+/// `PUT /sessions/{id}/title`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct RenameSessionRequest {
+    /// One line, not blank, at most 200 characters.
+    pub title: String,
+}
+
+/// `POST /sessions/{id}/resume`, whose body is optional: without a runner
+/// it runs the turn held for a usage limit.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
+#[ts(export)]
+pub struct ResumeRequest {
+    /// Go on with a new lead on this runner, handed a summary, in the same
+    /// worktrees; the same runner keeps its conversation.
+    #[serde(default)]
+    #[ts(optional)]
+    pub runner: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub model: Option<String>,
 }
 
 /// `PUT /sessions/{id}/effort`: the lead's effort from its next message.
