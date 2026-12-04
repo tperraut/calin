@@ -1,3 +1,5 @@
+import { counted, trimZero } from "@calin/client/words";
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -26,10 +28,6 @@ export function absoluteTime(ts: number): string {
   return new Date(ts).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-function trimZero(value: string): string {
-  return value.endsWith(".0") ? value.slice(0, -2) : value;
-}
-
 /** 950 → "950", 1234 → "1.2k", 2500000 → "2.5M". */
 export function compactCount(count: number): string {
   if (count < 1000) return String(count);
@@ -37,9 +35,7 @@ export function compactCount(count: number): string {
   return `${trimZero((count / 1_000_000).toFixed(1))}M`;
 }
 
-/** "1 repo", "3 repos": the count with the word that goes with it. */
-export const counted = (count: number, one: string, many: string): string =>
-  `${count} ${count === 1 ? one : many}`;
+export { counted, formatDuration } from "@calin/client/words";
 
 export const filesLabel = (count: number): string => counted(count, "file", "files");
 
@@ -74,20 +70,6 @@ export function clockTime(ts: number): string {
     second: "2-digit",
     hour12: false,
   });
-}
-
-/** 850 → "0.9 s", 12_400 → "12 s", 95_000 → "1 min 35 s", 3_720_000 → "1 h 2 min". */
-export function formatDuration(ms: number): string {
-  const total = Math.max(0, ms);
-  // Rounded in tenths first: toFixed alone reads 0.85 (0.8499… as a float) as 0.8.
-  if (total < 10_000) return `${trimZero((Math.round(total / 100) / 10).toFixed(1))} s`;
-  const seconds = Math.round(total / 1000);
-  if (seconds < 60) return `${seconds} s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60)
-    return seconds % 60 === 0 ? `${minutes} min` : `${minutes} min ${seconds % 60} s`;
-  const hours = Math.floor(minutes / 60);
-  return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
 }
 
 /** What runs an agent or a session: its runner, then its model when one is known. */

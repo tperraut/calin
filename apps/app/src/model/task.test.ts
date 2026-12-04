@@ -9,6 +9,7 @@ import {
   listTasks,
   pullRequestCount,
   repoLines,
+  stateOfAttention,
   taskGroupOf,
   taskStateOf,
 } from "./task";
@@ -49,6 +50,21 @@ describe("a session's attention as a task", () => {
       withStatus("b", "done", { pinned: true, updated_at: 1 }),
     ]);
     expect(list.groups.map((entry) => entry.group)).toEqual(["pinned", "needs-you"]);
+  });
+});
+
+describe("an agent's state", () => {
+  it.each<[Attention, string]>([
+    ["question", "question"],
+    ["permission", "permission"],
+    ["limit", "error"],
+    ["error", "error"],
+    ["review", "review"],
+    ["working", "working"],
+    ["done", "done"],
+    ["stopped", "done"],
+  ])("%s shows as %s", (attention, state) => {
+    expect(stateOfAttention(attention)).toBe(state);
   });
 });
 

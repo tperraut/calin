@@ -1,0 +1,146 @@
+import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
+import { describe, expect, it } from "vite-plus/test";
+import { boxGap } from "./layout";
+import { flowScene, pillSize } from "./scene";
+import {
+  flowModel,
+  foldUserTraffic,
+  linkKindOf,
+  NO_TRAFFIC,
+  runsOn,
+  USER,
+  type FlowModel,
+  type UserTraffic,
+} from "./team";
+
+const team = () => [
+  makeTeamMember("s1", {
+    agent_id: "a1",
+    name: "Ship the health check",
+    role: "planner",
+    state: "working",
+    message_count: 4,
+  }),
+  makeTeamMember("s2", { agent_id: "a2", name: "API: add /health", state: "review" }),
+  makeTeamMember("s3", { agent_id: "a3", name: "Web: status badge", state: "limit" }),
+];
+
+describe("the kind of a link", () => {
+  const above = (upper: string, lower: string) => upper === "p" && lower === "c";
+  it.each([
+    ["dispatched", "p", "c", "prompt"],
+    ["report", "c", "p", "report"],
+    ["question", "c", "p", "question"],
+    ["message", "c", "p", "report"],
+    ["message", "c", USER, "report"],
+    ["message", "p", "c", "prompt"],
+    ["message", "c", "d", "prompt"],
+    ["spawned", "p", "c", undefined],
+    ["changed", "p", "repo:api", undefined],
+  ] as const)("a %s edge from %s to %s is a %s", (kind, from, to, expected) => {
+    expect(linkKindOf({ kind, from, to }, above)).toBe(expected);
+  });
+});
+
+describe("the team model", () => {
+  it("has one agent per session, the root's in the centre, named by role or by its task", () => {
+    const model = flowModel(makeGraph(), team());
+    expect(model.agents.map((agent) => [agent.id, agent.name, agent.centre, agent.state])).toEqual([
+      ["session:s1", "planner", true, "working"],
+      ["session:s2", "API: add /health", false, "review"],
+      ["session:s3", "Web: status badge", false, "error"],
+    ]);
+    expect(model.agents[0]).toMatchObject({ agentId: "a1", messages: 4, subagents: 2 });
+    expect(model.agents[2].subagents).toBe(1);
+  });
+
+  it("turns the graph's edges into prompts, reports and questions with their counts", () => {
+    const model = flowModel(makeGraph(), team());
+    expect(model.links).toEqual(
+      expect.arrayContaining([
+        { from: "session:s1", to: "session:s2", kind: "prompt", count: 2 },
+        { from: "session:s1", to: "session:s3", kind: "prompt", count: 1 },
+        { from: "session:s2", to: "session:s1", kind: "report", count: 3 },
+      ]),
+    );
+    expect(model.links).toHaveLength(3);
+  });
+
+  it("adds what the user sent each agent and what each one asked the user", () => {
+    const traffic: Record<string, UserTraffic> = {
+      s1: { prompts: 2, questions: 1 },
+      s3: { prompts: 0, questions: 2 },
+    };
+    const model = flowModel(makeGraph(), team(), (id) => traffic[id] ?? NO_TRAFFIC);
+    expect(model.links).toEqual(
+      expect.arrayContaining([
+        { from: USER, to: "session:s1", kind: "prompt", count: 2 },
+        { from: "session:s1", to: USER, kind: "question", count: 1 },
+        { from: "session:s3", to: USER, kind: "question", count: 2 },
+      ]),
+    );
+  });
+
+  it("counts user messages and questions from the events", () => {
+    let traffic = NO_TRAFFIC;
+    traffic = foldUserTraffic(traffic, { type: "user_message", text: "Go" });
+    traffic = foldUserTraffic(traffic, {
+      type: "question_asked",
+      question: { id: "q1", text: "Which?", options: [], gate: false },
+    });
+    traffic = foldUserTraffic(traffic, { type: "agent_status", status: "idle" });
+    expect(traffic).toEqual({ prompts: 1, questions: 1 });
+  });
+
+  it("says what an agent runs on", () => {
+    expect(runsOn({ runner: "claude", model: "opus", effort: "high" })).toBe(
+      "Claude Code · opus · effort high",
+    );
+    expect(runsOn({ runner: "mock", model: undefined, effort: undefined })).toBe("mock");
+  });
+});
+
+describe("the scene", () => {
+  const teamOf = (size: number): FlowModel => {
+    const agents = Array.from({ length: size }, (_, index) => ({
+      ...flowModel(makeGraph(), team()).agents[0],
+      id: `session:s${index}`,
+      sessionId: `s${index}`,
+      centre: index === 0,
+      index,
+    }));
+    const links = agents.slice(1).flatMap((agent) => [
+      { from: agents[0].id, to: agent.id, kind: "prompt" as const, count: 2 },
+      { from: agent.id, to: agents[0].id, kind: "report" as const, count: 1 },
+    ]);
+    return {
+      agents,
+      links: [...links, { from: USER, to: agents[0].id, kind: "prompt", count: 1 }],
+    };
+  };
+
+  it.each([2, 12])("with %i agents, no box of counts covers a node", (size) => {
+    const scene = flowScene(teamOf(size), () => undefined);
+    expect(scene.boxes.size).toBe(size + 1);
+    for (const pill of scene.pills) {
+      const box = { ...pill.at, ...pillSize(pill.counts.length) };
+      for (const node of scene.boxes.values()) expect(boxGap(box, node)).toBeGreaterThan(0);
+    }
+  });
+
+  it("draws both ways of a pair side by side, each with its arrow, and one box of counts", () => {
+    const scene = flowScene(teamOf(2), () => undefined);
+    const pair = scene.links.filter((link) => link.kind !== "prompt" || link.key.includes("s1"));
+    expect(pair).toHaveLength(2);
+    expect(pair[0].curve.a).not.toEqual(pair[1].curve.b);
+    const pill = scene.pills.find((one) => one.counts.length === 2);
+    expect(pill?.counts.map((count) => [count.kind, count.count])).toEqual([
+      ["prompt", 2],
+      ["report", 1],
+    ]);
+  });
+
+  it("is empty until the team has its planner", () => {
+    expect(flowScene({ agents: [], links: [] }, () => undefined).boxes.size).toBe(0);
+  });
+});

@@ -344,6 +344,35 @@ describe("http api", () => {
     ]);
   });
 
+  it("reads a team, renames a task, sets an effort and resumes on another runner", async () => {
+    const { api, fetchFn } = setup((_input, init) =>
+      Promise.resolve(
+        init?.method === "GET"
+          ? json([])
+          : new Response(null, { status: init?.method === "POST" ? 202 : 204 }),
+      ),
+    );
+
+    await expect(api.getTeam("s 1")).resolves.toEqual([]);
+    await expect(api.renameSession("s 1", "New title")).resolves.toBeUndefined();
+    await expect(api.setEffort("s 1", "xhigh")).resolves.toBeUndefined();
+    await expect(api.setEffort("s 1", null)).resolves.toBeUndefined();
+    await expect(api.resumeSession("s 1")).resolves.toBeUndefined();
+    await expect(
+      api.resumeSession("s 1", { runner: "codex", model: "gpt-6" }),
+    ).resolves.toBeUndefined();
+
+    const calls = fetchFn.mock.calls.map(([input, init]) => [init?.method, input, init?.body]);
+    expect(calls).toEqual([
+      ["GET", "/api/v1/sessions/s%201/team", undefined],
+      ["PUT", "/api/v1/sessions/s%201/title", '{"title":"New title"}'],
+      ["PUT", "/api/v1/sessions/s%201/effort", '{"effort":"xhigh"}'],
+      ["PUT", "/api/v1/sessions/s%201/effort", '{"effort":null}'],
+      ["POST", "/api/v1/sessions/s%201/resume", undefined],
+      ["POST", "/api/v1/sessions/s%201/resume", '{"runner":"codex","model":"gpt-6"}'],
+    ]);
+  });
+
   it("answers a question and reads the graph and the timeline of a session's tree", async () => {
     const graph = makeGraph();
     const timeline = makeTimeline();

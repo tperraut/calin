@@ -33,6 +33,12 @@
   --c-state-working: #66d9ef;
   --c-state-done: #56d364;
 
+  /* The agents of a team, one colour each after the planner's accent (Main.dc.html's Flow) */
+  --c-agent-1: #db6d28;
+  --c-agent-2: #db61a2;
+  --c-agent-3: #ab7df8;
+  --c-agent-4: #39c5cf;
+  --c-agent-5: #a6e22e;
   /* Pull request and issue states keep GitHub's colours */
   --c-gh-open: #56d364;
   --c-gh-draft: #9198a1;

@@ -17,6 +17,7 @@ import type { CronPreview } from "../gen/CronPreview";
 import type { DeviceTokenInfo } from "../gen/DeviceTokenInfo";
 import type { FileContent } from "../gen/FileContent";
 import type { FileDiff } from "../gen/FileDiff";
+import type { Effort } from "../gen/Effort";
 import type { Graph } from "../gen/Graph";
 import type { Health } from "../gen/Health";
 import type { Issue } from "../gen/Issue";
@@ -37,6 +38,7 @@ import type { Repo } from "../gen/Repo";
 import type { RepoChanges } from "../gen/RepoChanges";
 import type { RepoSet } from "../gen/RepoSet";
 import type { ResolvePermissionRequest } from "../gen/ResolvePermissionRequest";
+import type { ResumeRequest } from "../gen/ResumeRequest";
 import type { RunAutomationRequest } from "../gen/RunAutomationRequest";
 import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { RunnerLimits } from "../gen/RunnerLimits";
@@ -46,6 +48,7 @@ import type { SessionDetail } from "../gen/SessionDetail";
 import type { SessionRepo } from "../gen/SessionRepo";
 import type { Settings } from "../gen/Settings";
 import type { ShipRequest } from "../gen/ShipRequest";
+import type { TeamMember } from "../gen/TeamMember";
 import type { Timeline } from "../gen/Timeline";
 import type { TreeEntry } from "../gen/TreeEntry";
 import type { Usage } from "../gen/Usage";
@@ -261,8 +264,15 @@ export interface Api {
   getSession(id: string): Promise<SessionDetail>;
   sendMessage(id: string, body: SendMessageRequest): Promise<void>;
   interruptSession(id: string): Promise<void>;
-  /** Runs the turn held while the lead's plan was out; 409 unless the session waits on that. */
-  resumeSession(id: string): Promise<void>;
+  /**
+   * Runs the turn held while the lead's plan was out, or goes on after a failure or a stop;
+   * with a runner, a new lead on it takes over in the same worktrees.
+   */
+  resumeSession(id: string, body?: ResumeRequest): Promise<void>;
+  /** Renames the task: one line, not blank, at most 200 characters. */
+  renameSession(id: string, title: string): Promise<void>;
+  /** The lead's effort from its next message; `null` goes back to the runner's default. */
+  setEffort(id: string, effort: Effort | null): Promise<void>;
   /** Archives a settled session, or brings it back (workspace spec, section 5). */
   setArchived(id: string, archived: boolean): Promise<void>;
   /** Pins a task to the top of the list, or unpins it; any signed-in browser may. */
@@ -276,6 +286,8 @@ export interface Api {
    * session's whole tree. `at` (Unix milliseconds) asks for it as it was then.
    */
   getGraph(id: string, at?: number): Promise<Graph>;
+  /** Every session of the tree with its lead, the root first. */
+  getTeam(id: string): Promise<TeamMember[]>;
   /** Every agent's activity over time, for the session's whole tree. */
   getTimeline(id: string): Promise<Timeline>;
   /** The session's workflow run; `null` when it runs none (the server's 404). */
@@ -687,7 +699,9 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     getSession: (id) => json<SessionDetail>("GET", sessionPath(id)),
     sendMessage: (id, body) => empty("POST", `${sessionPath(id)}/messages`, body),
     interruptSession: (id) => empty("POST", `${sessionPath(id)}/interrupt`),
-    resumeSession: (id) => empty("POST", `${sessionPath(id)}/resume`),
+    resumeSession: (id, body) => empty("POST", `${sessionPath(id)}/resume`, body),
+    renameSession: (id, title) => empty("PUT", `${sessionPath(id)}/title`, { title }),
+    setEffort: (id, effort) => empty("PUT", `${sessionPath(id)}/effort`, { effort }),
     setArchived: (id, archived) =>
       empty("POST", `${sessionPath(id)}/${archived ? "archive" : "unarchive"}`),
     setPinned: (id, pinned) => empty("POST", `${sessionPath(id)}/${pinned ? "pin" : "unpin"}`),
@@ -697,6 +711,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     answerQuestion: (id, questionId, body) =>
       empty("POST", `${sessionPath(id)}/questions/${encodeURIComponent(questionId)}`, body),
     getGraph: (id, at) => json<Graph>("GET", graphPath(id, at)),
+    getTeam: (id) => json<TeamMember[]>("GET", `${sessionPath(id)}/team`),
     getTimeline: (id) => json<Timeline>("GET", `${sessionPath(id)}/timeline`),
     async getWorkflow(id) {
       try {

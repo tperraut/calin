@@ -5,6 +5,7 @@ import type { EdgeKind } from "../gen/EdgeKind";
 import type { Graph } from "../gen/Graph";
 import type { GraphEdge } from "../gen/GraphEdge";
 import type { GraphNode } from "../gen/GraphNode";
+import type { TeamMember } from "../gen/TeamMember";
 import type { Timeline } from "../gen/Timeline";
 import type { TimelineSpan } from "../gen/TimelineSpan";
 
@@ -97,6 +98,24 @@ export function makeEdge(
     count: 1,
     last_ts: 5000,
     label: null,
+    ...patch,
+  };
+}
+
+/** One agent of a team, as `GET /sessions/{id}/team` lists it. */
+export function makeTeamMember(sessionId: string, patch: Partial<TeamMember> = {}): TeamMember {
+  return {
+    session_id: sessionId,
+    agent_id: null,
+    name: `Session ${sessionId}`,
+    role: null,
+    runner: "mock",
+    model: null,
+    effort: null,
+    state: "working",
+    message_count: 0,
+    cost_usd: 0,
+    tokens: 0,
     ...patch,
   };
 }
