@@ -37,7 +37,11 @@ export function FolderBrowser(props: {
     const here = listing();
     if (here === undefined) return undefined;
     if (props.create !== true) return here.path;
-    return name().trim() === "" ? undefined : inFolder(here.path, name());
+    // One folder name: a path or a dot-dot would reach outside the folder shown.
+    const named = name().trim();
+    return named === "" || named === ".." || named.includes("/")
+      ? undefined
+      : inFolder(here.path, named);
   };
 
   return (
