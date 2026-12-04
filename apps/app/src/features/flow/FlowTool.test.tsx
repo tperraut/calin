@@ -81,6 +81,10 @@ describe("the Flow tool", () => {
     });
     await until(() => host.querySelectorAll("[data-node]").length === 4);
     expect(text(host)).toContain("Drag to move, pinch to zoom.");
+    // No right panel on a phone: the team and the task's info follow the graph.
+    await until(() => host.querySelector('section[aria-label="Agent sessions"]') !== null);
+    for (const title of ["Steps", "To do", "Pull requests", "Issue", "Artifacts"])
+      expect(host.querySelector(`section[aria-label="${title}"]`)).not.toBeNull();
   });
 
   it("opens an agent's conversation, live from its session's events, and writes to it", async () => {

@@ -11,6 +11,9 @@ import { FlowGraph, LINK_LOOK } from "./FlowGraph";
 import { LINK_KINDS, type FlowModel } from "./team";
 import { useTeam } from "./useTeam";
 
+import { AgentList } from "../details/AgentsPanel";
+import { InfoPanel } from "../details/InfoPanel";
+
 export { AgentsPanel } from "../details/AgentsPanel";
 export { TaskEffort, TaskTitle } from "./TaskHeader";
 
@@ -104,6 +107,13 @@ export function FlowTool(props: { task: string }) {
             narrow={!desk()}
             class="h-120 flex-none desk:h-auto desk:min-h-80 desk:flex-1"
           />
+        </Show>
+        {/* A phone has no right panel: the team and the task's info follow the graph. */}
+        <Show when={!desk()}>
+          <div class="py-1">
+            <AgentList task={props.task} team={team} />
+          </div>
+          <InfoPanel task={props.task} />
         </Show>
       </div>
     </Show>
