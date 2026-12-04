@@ -505,10 +505,17 @@ lot by lot, beside `apps/web`, which the binary keeps serving until the switch.
 - [x] Search (`/search`, CTRL K): tasks, pull requests and issues from data the app already
       has, plus actions; arrow keys, Enter opens the result's address, Esc goes back
 
+- [x] Current tasks on the team model: state from `Session.attention`, Pinned from
+      `Session.pinned` (`POST /sessions/{id}/pin`, `/unpin`), a card beside each row with the
+      repos, pull requests and editor buttons (phone: under the row)
+- [x] New task (`/new`): one box, planner as tool, model and effort from `GET /runners` and the
+      settings' defaults, the linked issue read only when its link is in the text, attachments,
+      `?text=` fills and never starts
+- [x] Archived tasks (`/archived`) with Unarchive; set-up (`/setup`: home repo, repos by scan,
+      Doctor, repos read-only) shown in the desk's centre while no repo or tool is there
+
 Known gaps of the new app:
 
-- No pin and no reason for a wait on the wire yet: a waiting task shows a question and the pin
-  button says it is not available (`src/model/pins.ts`, `src/model/task.ts`).
 - No sign-in screen for public mode, and no way to pair a second browser with a code: a browser
   that is not the first paired reads the list but gets no live updates and cannot archive.
 - Doctor has no route of its own: its page and the status bar's warning count are built from
@@ -519,7 +526,12 @@ Known gaps of the new app:
   them. Scheduled tasks can be made on a schedule only (issue and pull request triggers are
   listed, not created). Keys cannot be changed yet.
 - No light theme yet; every colour is a token so one can be added.
-- The repo and pull request counts on a task row do nothing yet: the hover card is another lot's.
+- The Zed and VS Code buttons of a task's card are greyed with their reason: the server has no
+  route that opens an editor (`src/model/externalEditor.ts`).
+- The set-up command and checks of a repo are shown read-only; no route edits them
+  (`.calin/repos.yaml`). The "Setting up N worktrees" view of the prototype is not built: the server
+  reports no worktree set-up progress except `POST .../setup` to run it again.
+- A task's first pull request opened by the task has a state; a linked one has none stored.
 - No deployment model on the server: the Deployed column, the Deploy step and the Deployments tab
   say "not available yet" (`src/model/deployments.ts`). No merge order either: Ship merges in the
   order the server lists the task's pull requests (`mergeOrder` in `features/ship/model.ts`).
