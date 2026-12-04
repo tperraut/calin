@@ -1,17 +1,8 @@
 // Settings, Behaviour: what a new task does by default, and how often Calin reads GitHub.
 import { Show } from "solid-js";
-import {
-  Card,
-  Check,
-  Choice,
-  Field,
-  NumberInput,
-  Page,
-  SaveBar,
-  TextInput,
-  WhenLoaded,
-} from "./controls";
-import { PERMISSIONS } from "./model";
+import { Card, Choice, Field, Page } from "../../ui/Form";
+import { Check, NumberInput, SaveBar, TextInput, WhenLoaded } from "./controls";
+import { PERMISSIONS } from "../../model/choices";
 import { useSettingsStore } from "./store";
 
 /** `/settings/behaviour`. */

@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
+import { messageOf } from "../../app/errors";
 import { FormFactorContext } from "../../app/formFactor";
 import { useAddress } from "../../app/useAddress";
 import { Button } from "../../ui/Button";
@@ -14,9 +15,6 @@ import { anchorOf, type LineAnchor } from "./lineDiff";
 import { createReview, reviewMessage, reviewTargets, type ReviewTarget } from "./review";
 import { sessionVersion } from "../../app/sessionDetail";
 import { useTaskChanges } from "./useTaskChanges";
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 const commentsLabel = (count: number): string =>
   count === 1 ? "Send 1 comment" : `Send ${count} comments`;

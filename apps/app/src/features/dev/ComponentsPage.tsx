@@ -1,5 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal, For } from "solid-js";
+import { TOOLS } from "../../app/address";
+import { SEND_KEYS } from "../../app/keys";
+import { TOOL_LOOK } from "../../app/tools";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
@@ -84,7 +87,7 @@ export default function ComponentsPage() {
           <IconButton icon="attach" label="Attach a file" variant="large" />
         </Labelled>
         <Labelled label="primary">
-          <IconButton icon="send" label="Send" shortcut="CTRL ENTER" variant="primary" />
+          <IconButton icon="send" label="Send" shortcut={SEND_KEYS} variant="primary" />
         </Labelled>
         <Labelled label="pressed">
           <IconButton icon="pin" label="Unpin" pressed />
@@ -190,24 +193,7 @@ export default function ComponentsPage() {
           <Tabs
             label="Icon tabs"
             selected="flow"
-            items={[
-              {
-                id: "flow",
-                label: "Flow",
-                icon: "flow",
-                tooltip: "Flow: the agents and their messages",
-              },
-              { id: "changes", label: "Changes", icon: "changes", tooltip: "Changes · ALT C" },
-              {
-                id: "ship",
-                label: "Ship",
-                icon: "ship",
-                tooltip: "Ship: ready, review, merge, deploy · ALT S",
-              },
-              { id: "terminal", label: "Terminal", icon: "terminal", tooltip: "Terminal · ALT T" },
-              { id: "editor", label: "Editor", icon: "editor" },
-              { id: "artifacts", label: "Artifacts", icon: "artifacts" },
-            ]}
+            items={TOOLS.map((id) => ({ id, ...TOOL_LOOK[id] }))}
           />
         </div>
       </Sample>

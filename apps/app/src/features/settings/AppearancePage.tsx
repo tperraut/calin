@@ -3,7 +3,8 @@
 import { For } from "solid-js";
 import { StateIcon } from "../../ui/StateIcon";
 import { STATE_LOOK, type TaskState } from "../../ui/states";
-import { Card, Choice, Field, Note, Page } from "./controls";
+import { Card, Choice, Field, Page } from "../../ui/Form";
+import { Note } from "./controls";
 
 const STATES = Object.keys(STATE_LOOK) as TaskState[];
 

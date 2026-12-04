@@ -4,6 +4,7 @@ import { sizeWords } from "@calin/client/sizes";
 import { createSignal, For, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
+import { messageOf } from "../../app/errors";
 import { useSessionDetail } from "../../app/sessionDetail";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -12,9 +13,6 @@ import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { useTaskAttachments } from "./attachments";
 import { OpenIn } from "./OpenIn";
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 /** A worktree as the user knows it: from its repo's name, not from the root of the disk. */
 export function worktreeLabel(repo: Pick<SessionRepo, "name" | "path">): string {

@@ -1,7 +1,8 @@
 // Settings, Shortcuts: the table the key handler reads (`SHORTCUTS` in app/keys.ts), so what this
 // page lists is what the keys do.
 import { SHORTCUTS, keysOf } from "../../app/keys";
-import { Note, Page, Table } from "./controls";
+import { Page } from "../../ui/Form";
+import { Note, Table } from "./controls";
 
 /** `/settings/shortcuts`. */
 export function ShortcutsPage() {

@@ -10,8 +10,10 @@ import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { formatCost, formatPercent } from "../../app/usage";
 import { agoOf } from "../github/model";
-import { Card, Choice, Note, Page, Table } from "./controls";
-import { resetsIn, runnerLabel, windowLabel } from "./model";
+import { runnerLabel } from "../../model/choices";
+import { Card, Choice, Page } from "../../ui/Form";
+import { Note, Table } from "./controls";
+import { resetsIn, windowLabel } from "./model";
 
 const DAY = 24 * 60 * 60 * 1000;
 const PERIODS = [

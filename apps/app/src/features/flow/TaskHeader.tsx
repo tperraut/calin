@@ -6,6 +6,7 @@ import { createEffect, createMemo, createSignal, For, Show, useContext } from "s
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { sessionVersion } from "../../app/sessionDetail";
+import { EFFORTS } from "../../model/choices";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { Popover } from "../../ui/Popover";
@@ -116,8 +117,6 @@ export function TaskTitle(props: { task: string; title: string | undefined; fall
   );
 }
 
-export const EFFORTS: readonly Effort[] = ["low", "medium", "high", "xhigh"];
-
 /** The agent of a team whose effort the header shows: the one opened, else the planner. */
 export function memberOf(
   team: readonly TeamMember[],
@@ -198,8 +197,12 @@ export function TaskEffort(props: { task: string; agent: string | undefined }) {
             <div role="group" aria-label="Effort" class="flex flex-col gap-1">
               <For each={EFFORTS}>
                 {(level) => (
-                  <Button size="small" selected={effort() === level} onClick={() => pick(level)}>
-                    {level}
+                  <Button
+                    size="small"
+                    selected={effort() === level.value}
+                    onClick={() => pick(level.value)}
+                  >
+                    {level.label}
                   </Button>
                 )}
               </For>

@@ -7,7 +7,7 @@ import type { Health } from "@calin/client/gen/Health";
 import type { Repo } from "@calin/client/gen/Repo";
 import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
 import { createSignal } from "solid-js";
-import { runnerLabel } from "./model";
+import { runnerLabel } from "../../model/choices";
 
 /** ok is a tick, warning a question mark, error a cross; unknown is a check nobody ran. */
 export type CheckLevel = "ok" | "warning" | "error" | "unknown";

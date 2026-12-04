@@ -10,7 +10,8 @@ import { taskStateOf } from "../model/task";
 import { Chip } from "../ui/Chip";
 import { STATE_LOOK } from "../ui/states";
 import { Tabs } from "../ui/Tabs";
-import { taskHref, TOOL_LOOK, TOOLS, type Tool } from "./address";
+import { taskHref, TOOLS, type Tool } from "./address";
+import { TOOL_LOOK } from "./tools";
 import { AppDataContext } from "./data";
 import { useAddress } from "./useAddress";
 

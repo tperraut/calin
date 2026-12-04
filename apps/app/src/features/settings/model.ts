@@ -1,37 +1,14 @@
 // What the settings pages say and the small rules behind them. Pure; the pages only draw it.
-import type { Effort } from "@calin/client/gen/Effort";
-import type { PermissionMode } from "@calin/client/gen/PermissionMode";
 import type { Role } from "@calin/client/gen/Role";
 import type { RunnerModel } from "@calin/client/gen/RunnerModel";
 import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import type { WorktreeRetention } from "@calin/client/gen/WorktreeRetention";
-
-const RUNNER_NAMES: Readonly<Record<string, string>> = { claude: "Claude Code", codex: "Codex" };
-
-/** A runner as the user knows it: "Claude Code", else its id. */
-export const runnerLabel = (id: string): string => RUNNER_NAMES[id] ?? id;
+import { runnerLabel } from "../../model/choices";
 
 /** A runner and model pair as one line: "Codex · gpt-6", or the runner alone for its own default. */
 export const pairLabel = (pair: RunnerModel): string =>
   pair.model === null ? runnerLabel(pair.runner) : `${runnerLabel(pair.runner)} · ${pair.model}`;
-
-export const EFFORTS: readonly { value: Effort; label: string }[] = [
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
-  { value: "xhigh", label: "Extra high" },
-];
-
-export const PERMISSIONS: readonly { value: PermissionMode; label: string; hint: string }[] = [
-  { value: "ask", label: "Ask", hint: "Every tool call waits for you." },
-  {
-    value: "accept_edits",
-    label: "Accept edits",
-    hint: "Commands wait for you; file edits inside the repos are allowed.",
-  },
-  { value: "autonomous", label: "Autonomous", hint: "Nothing waits for you." },
-];
 
 /** A change of one value of a record: `undefined` removes the key (the CLI's own default). */
 export function withEntry<V>(

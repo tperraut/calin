@@ -9,14 +9,14 @@ import { createEffect, createMemo, createSignal, For, Show, useContext } from "s
 import { href, taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
+import { SEND_KEYS } from "../../app/keys";
 import { useAddress } from "../../app/useAddress";
 import { EFFORTS, PERMISSIONS, runnerLabel } from "../../model/choices";
 import { Button } from "../../ui/Button";
-import { Chip } from "../../ui/Chip";
 import { Failure } from "../../ui/Failure";
 import { Card, Choice, Field, Page } from "../../ui/Form";
 import { IconButton } from "../../ui/IconButton";
-import { ISSUE_LOOK } from "../github/model";
+import { StateChip } from "../github/Chips";
 import { realRunners, useMachine, workRepos } from "../setup/machine";
 import { issueLinkIn, repoOfLink, sameLink, type IssueLink } from "./issueLink";
 import { firstPlanner, plannerSummary, startRequest, withRunner, type Planner } from "./planner";
@@ -65,9 +65,7 @@ function LinkedIssue(props: { label: string; number: number; view: IssueView | u
             <>
               <span class="font-code text-mono text-muted">{found().repo.name}</span>
               <span class="min-w-0 flex-1">{found().detail.issue.title}</span>
-              <Chip color={ISSUE_LOOK[found().detail.issue.state].color}>
-                {ISSUE_LOOK[found().detail.issue.state].label}
-              </Chip>
+              <StateChip state={found().detail.issue.state} />
               <span class="text-muted">#{props.number}</span>
             </>
           )}
@@ -379,7 +377,7 @@ export function NewTaskPage() {
         <Button href={href({ view: "inbox" })} class="hidden desk:inline-flex">
           Cancel
         </Button>
-        <span class="hidden text-small text-muted desk:inline">CTRL ENTER</span>
+        <span class="hidden text-small text-muted desk:inline">{SEND_KEYS}</span>
         <Button
           variant="primary"
           class="w-full desk:w-auto"

@@ -2,13 +2,11 @@ import type { Session } from "@calin/client/gen/Session";
 import type { SessionDetail } from "@calin/client/gen/SessionDetail";
 import { createEffect, createSignal, useContext, type Accessor } from "solid-js";
 import { AppDataContext } from "./data";
+import { messageOf } from "./errors";
 
 /** What moves when a session may have changed: its status and its newest event. */
 export const sessionVersion = (session: Session | undefined): string =>
   session === undefined ? "" : `${session.status}:${session.head_seq}:${session.updated_at}`;
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 /**
  * A task's session in full (`GET /sessions/{id}`): its repos and worktrees, its agents. Read

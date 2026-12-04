@@ -5,7 +5,8 @@ import { createSignal, onSettled, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
-import { Card, Check, Field, Note, Page } from "./controls";
+import { Card, Field, Page } from "../../ui/Form";
+import { Check, Note } from "./controls";
 import type { Notice } from "./store";
 
 const EVENTS: readonly { key: keyof PushPreferences; label: string }[] = [

@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { IconButton } from "../../ui/IconButton";
-import { StateIcon } from "../../ui/StateIcon";
+import { StateIcon, StateLabel } from "../../ui/StateIcon";
 import { STATE_LOOK } from "../../ui/states";
 import { counted } from "@calin/client/words";
 import {
@@ -55,7 +55,7 @@ function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
         <span class="line-clamp-2 text-muted">{props.agent.title}</span>
       </Show>
       <span class="text-muted">{runsOn(props.agent)}</span>
-      <span style={{ color: look().color }}>{look().label}</span>
+      <StateLabel state={props.agent.state} />
       <span class="text-muted">
         {counted(props.agent.messages, "message", "messages")} ·{" "}
         {counted(props.agent.toolCalls, "tool call", "tool calls")}

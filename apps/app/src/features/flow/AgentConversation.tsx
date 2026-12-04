@@ -1,10 +1,11 @@
 import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
+import { SEND_KEYS } from "../../app/keys";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
-import { STATE_LOOK } from "../../ui/states";
+import { StateIcon, StateLabel } from "../../ui/StateIcon";
 import { Blocks, Card, type Names } from "./Blocks";
 import { conversationOf } from "./conversation";
 import { NotPaired, PermissionCard, QuestionCard, ResumeCard, stopOf } from "./NeedsYou";
@@ -213,11 +214,8 @@ export function AgentConversation(props: {
         <Show when={member()}>
           {(agent) => (
             <span class="flex items-center gap-2 text-small text-muted">
-              <span
-                class="inline-block size-2 rounded-full"
-                style={{ background: STATE_LOOK[agent().state].color }}
-              />
-              {STATE_LOOK[agent().state].label}
+              <StateIcon state={agent().state} />
+              <StateLabel state={agent().state} />
             </span>
           )}
         </Show>
@@ -254,7 +252,7 @@ export function AgentConversation(props: {
             <IconButton
               icon="send"
               label="Send"
-              shortcut="CTRL Enter"
+              shortcut={SEND_KEYS}
               variant="primary"
               tooltipPlacement="above"
               disabled={draft().trim() === "" || sending()}

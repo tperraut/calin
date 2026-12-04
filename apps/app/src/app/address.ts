@@ -1,22 +1,10 @@
 // Every view of the app has an address (docs/guide.md, "Addresses of the new app"). What the
 // user looks at — view, task, tool, agent, right-panel tab, preview — is in the URL, so back
 // and forward return exactly where they were. Paths are built and read only here.
-import type { IconName } from "../ui/icons";
 
 /** The tools of a task, in the order of their tabs. */
 export const TOOLS = ["flow", "changes", "ship", "terminal", "editor", "artifacts"] as const;
 export type Tool = (typeof TOOLS)[number];
-
-/** How each tool tab looks: its name, icon and tooltip (with its key, when it has one). */
-export const TOOL_LOOK: Readonly<Record<Tool, { label: string; icon: IconName; tooltip: string }>> =
-  {
-    flow: { label: "Flow", icon: "flow", tooltip: "Flow: the agents and their messages" },
-    changes: { label: "Changes", icon: "changes", tooltip: "Changes · ALT C" },
-    ship: { label: "Ship", icon: "ship", tooltip: "Ship: ready, review, merge, deploy · ALT S" },
-    terminal: { label: "Terminal", icon: "terminal", tooltip: "Terminal · ALT T" },
-    editor: { label: "Editor", icon: "editor", tooltip: "Editor" },
-    artifacts: { label: "Artifacts", icon: "artifacts", tooltip: "Artifacts" },
-  };
 
 /** The tabs of the right panel. */
 export const PANELS = ["info", "changes", "files", "agents"] as const;

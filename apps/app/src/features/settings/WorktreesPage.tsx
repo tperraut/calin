@@ -7,7 +7,8 @@ import { taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { agoOf } from "../github/model";
-import { Card, Field, Note, NumberInput, Page, SaveBar, WhenLoaded } from "./controls";
+import { Card, Field, Page } from "../../ui/Form";
+import { Note, NumberInput, SaveBar, WhenLoaded } from "./controls";
 import { retentionOf, sizeOf, worktreeState, type WorktreeState } from "./model";
 import { useSettingsStore } from "./store";
 

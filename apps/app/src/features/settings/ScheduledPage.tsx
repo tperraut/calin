@@ -11,8 +11,9 @@ import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { agoOf } from "../github/model";
-import { Card, Choice, Field, Note, Page, Table, TextArea, TextInput } from "./controls";
-import { PERMISSIONS } from "./model";
+import { Card, Choice, Field, Page } from "../../ui/Form";
+import { Note, Table, TextArea, TextInput } from "./controls";
+import { PERMISSIONS } from "../../model/choices";
 
 const RUN_COLOR = {
   started: "var(--c-state-done)",

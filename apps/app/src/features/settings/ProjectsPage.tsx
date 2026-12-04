@@ -6,7 +6,8 @@ import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
-import { Card, Field, Note, Page, Table, WhenLoaded } from "./controls";
+import { Card, Field, Page } from "../../ui/Form";
+import { Note, Table, WhenLoaded } from "./controls";
 import { useSettingsStore } from "./store";
 
 const mono = "font-code text-mono";

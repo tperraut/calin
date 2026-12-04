@@ -2,6 +2,7 @@ import type { Api } from "@calin/client/api/http";
 import type { ChangedFile } from "@calin/client/gen/ChangedFile";
 import type { RepoChanges } from "@calin/client/gen/RepoChanges";
 import { createEffect, createSignal, type Accessor } from "solid-js";
+import { messageOf } from "../../app/errors";
 
 /** A file of a task: its repo (the session repo) and its path in that repo. */
 export type FileTarget = { sessionRepoId: string; repo: string; path: string };
@@ -51,9 +52,6 @@ export function taskTotals(changes: readonly RepoChanges[]): { added: number; re
   }
   return { added, removed };
 }
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 export type TaskChanges = {
   /** Undefined until the first answer. */

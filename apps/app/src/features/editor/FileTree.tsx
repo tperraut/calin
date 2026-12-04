@@ -3,6 +3,7 @@ import type { ChangeStatus } from "@calin/client/gen/ChangeStatus";
 import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import type { TreeEntry } from "@calin/client/gen/TreeEntry";
 import { createEffect, createSignal, For, Show } from "solid-js";
+import { messageOf } from "../../app/errors";
 import { Icon } from "../../ui/Icon";
 
 /** The letter and colour of a changed file, as the tree marks it. */
@@ -17,9 +18,6 @@ const MARK: Readonly<Record<ChangeStatus, { letter: string; color: string }>> = 
 export const dirKey = (repo: string, path: string): string => `${repo}\n${path}`;
 
 type Listing = readonly TreeEntry[] | "loading" | { problem: string };
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 export type FileTreeProps = {
   task: string;

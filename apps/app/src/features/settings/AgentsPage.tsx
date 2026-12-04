@@ -7,19 +7,10 @@ import type { RunnerModel } from "@calin/client/gen/RunnerModel";
 import { createSignal, For, onSettled, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { Button } from "../../ui/Button";
-import {
-  Card,
-  Check,
-  Choice,
-  Field,
-  Note,
-  Page,
-  SaveBar,
-  TextArea,
-  TextInput,
-  WhenLoaded,
-} from "./controls";
-import { EFFORTS, moved, newRole, pairLabel, runnerLabel, samePair, withEntry } from "./model";
+import { EFFORTS, runnerLabel } from "../../model/choices";
+import { Card, Choice, Field, Page } from "../../ui/Form";
+import { Check, Note, SaveBar, TextArea, TextInput, WhenLoaded } from "./controls";
+import { moved, newRole, pairLabel, samePair, withEntry } from "./model";
 import { useSettingsStore, type SettingsStore } from "./store";
 
 /** The runners this server has, with their models. Empty until the server answers. */

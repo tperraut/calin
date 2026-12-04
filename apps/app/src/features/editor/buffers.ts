@@ -2,6 +2,7 @@ import { HttpError, type Api } from "@calin/client/api/http";
 import type { FileContent } from "@calin/client/gen/FileContent";
 import { sizeWords } from "@calin/client/sizes";
 import { createSignal } from "solid-js";
+import { messageOf } from "../../app/errors";
 import type { FileTarget } from "../changes/changes";
 
 /** What stands between an open file and the file on disk. */
@@ -31,9 +32,6 @@ export const bufferKey = (target: Pick<FileTarget, "sessionRepoId" | "path">): s
 
 export const isDirty = (buffer: Buffer): boolean =>
   buffer.load === "text" && buffer.text !== buffer.saved;
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 /** Why a file cannot be edited here, from what the server sent. */
 function loadOf(content: FileContent): Buffer["load"] {

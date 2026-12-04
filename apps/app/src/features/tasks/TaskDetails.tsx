@@ -14,7 +14,8 @@ import { CiTag } from "../../ui/CiTag";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon } from "../../ui/StateIcon";
 import { OpenIn } from "../details/OpenIn";
-import { PULL_LOOK, previewParam } from "../github/model";
+import { StateChip } from "../github/Chips";
+import { previewParam } from "../github/model";
 import { workStoreOf } from "../github/work";
 
 /** The editor buttons of a line: a desk can open the repo's worktree, a phone cannot. */
@@ -50,9 +51,7 @@ function PullRow(props: { repoId: string; pull?: PullLine; desk: boolean }) {
           <span class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <span class="text-muted">#{pull().number}</span>
             <Show when={pull().state} fallback={<span class="text-muted">linked</span>}>
-              {(state) => (
-                <span style={{ color: PULL_LOOK[state()].color }}>{PULL_LOOK[state()].label}</span>
-              )}
+              {(state) => <StateChip plain state={state()} />}
             </Show>
             <Show when={pull().checks}>{(checks) => <CiTag state={checks()} />}</Show>
           </span>

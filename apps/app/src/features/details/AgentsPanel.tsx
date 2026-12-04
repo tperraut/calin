@@ -7,8 +7,7 @@ import { formatCost } from "../../app/usage";
 import { useAddress } from "../../app/useAddress";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
-import { StateIcon } from "../../ui/StateIcon";
-import { STATE_LOOK } from "../../ui/states";
+import { StateIcon, StateLabel } from "../../ui/StateIcon";
 import { agentColor, runsOn, type FlowAgent } from "../flow/team";
 import { useTeam, type TeamData } from "../flow/useTeam";
 
@@ -79,9 +78,7 @@ export function AgentList(props: { task: string; team: TeamData }) {
                 />
                 <span class="min-w-0 flex-1 font-medium break-words">{agent.name}</span>
                 <StateIcon state={agent.state} />
-                <span class="flex-none text-small" style={{ color: STATE_LOOK[agent.state].color }}>
-                  {STATE_LOOK[agent.state].label}
-                </span>
+                <StateLabel state={agent.state} class="flex-none text-small" />
               </span>
               <Show when={agent.role !== undefined}>
                 <span class="pl-4 text-small break-words text-muted">{agent.title}</span>

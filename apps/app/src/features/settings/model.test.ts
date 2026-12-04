@@ -1,12 +1,12 @@
 import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import { makePullRequest } from "@calin/client/testing/fixtures";
 import { describe, expect, it } from "vite-plus/test";
+import { runnerLabel } from "../../model/choices";
 import {
   moved,
   pairLabel,
   resetsIn,
   retentionOf,
-  runnerLabel,
   sizeOf,
   windowLabel,
   withEntry,

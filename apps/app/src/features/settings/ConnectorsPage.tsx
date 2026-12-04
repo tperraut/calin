@@ -1,6 +1,7 @@
 // Settings, Connectors. The redesign has not designed connectors (docs/design/redesign/README.md,
 // "Not designed yet") and the server has none, so this page says so and shows no rows.
-import { Card, Note, Page } from "./controls";
+import { Card, Page } from "../../ui/Form";
+import { Note } from "./controls";
 
 /** `/settings/connectors`. */
 export function ConnectorsPage() {

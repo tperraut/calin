@@ -5,7 +5,7 @@ import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { StateIcon } from "../../ui/StateIcon";
 import { agoOf } from "../github/model";
-import { Card, Page } from "./controls";
+import { Card, Page } from "../../ui/Form";
 import { doctorOf, type Check, type CheckLevel } from "./doctor";
 
 const LEVEL_STATE = { ok: "done", warning: "question", error: "error" } as const;

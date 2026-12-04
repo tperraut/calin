@@ -12,3 +12,12 @@ export function StateIcon(props: { state: TaskState; size?: number; class?: stri
     </span>
   );
 }
+
+/** A task's state as its word in its colour. */
+export function StateLabel(props: { state: TaskState; class?: string }) {
+  return (
+    <span class={props.class} style={{ color: STATE_LOOK[props.state].color }}>
+      {STATE_LOOK[props.state].label}
+    </span>
+  );
+}

@@ -11,7 +11,7 @@ import { Section } from "../../ui/Section";
 import { RepoName, StateChip, TaskLink } from "./Chips";
 import { Cell, Grid, GridRow } from "./Grid";
 import { ListNote } from "./PullRequestsList";
-import { PULL_LOOK, linkedPulls, previewParam } from "./model";
+import { linkedPulls, previewParam } from "./model";
 import type { WorkStore } from "./work";
 
 const COLUMNS = "48px minmax(0,1fr) 72px 104px 176px 216px 136px";
@@ -60,9 +60,7 @@ function LinkedPull(props: { pull: WorkPullRequest; work: WorkStore }) {
       >
         {props.work.repoName(props.pull)} #{props.pull.number}
       </a>
-      <span style={{ color: PULL_LOOK[props.pull.state].color }}>
-        {PULL_LOOK[props.pull.state].label}
-      </span>
+      <StateChip plain state={props.pull.state} />
       <CiTag compact state={props.pull.checks} />
     </span>
   );

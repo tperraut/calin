@@ -9,18 +9,25 @@ import { taskStateOf } from "../../model/task";
 import type { CheckState } from "@calin/client/gen/CheckState";
 import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
-import { STATE_LOOK } from "../../ui/states";
+import { StateLabel } from "../../ui/StateIcon";
 import { Tooltip } from "../../ui/Tooltip";
 import { DEPLOYMENTS_UNAVAILABLE, deployedOf } from "../../model/deployments";
 import { ISSUE_LOOK, PULL_LOOK, firstTask } from "./model";
 
-/** A pull request's or an issue's state, in GitHub's colour. */
-export function StateChip(props: { state: PullRequestState | IssueState }) {
+/**
+ * A pull request's or an issue's state, in GitHub's colour: a chip, or with `plain` its word
+ * alone where a chip would crowd a line (a card, a table cell).
+ */
+export function StateChip(props: { state: PullRequestState | IssueState; plain?: boolean }) {
   const look = () =>
     props.state === "open" || props.state === "closed"
       ? ISSUE_LOOK[props.state]
       : PULL_LOOK[props.state];
-  return <Chip color={look().color}>{look().label}</Chip>;
+  return (
+    <Show when={props.plain === true} fallback={<Chip color={look().color}>{look().label}</Chip>}>
+      <span style={{ color: look().color }}>{look().label}</span>
+    </Show>
+  );
 }
 
 /** The repo's short name, in code type. */
@@ -52,14 +59,7 @@ export function TaskLink(props: { sessions: readonly LinkedSession[]; showState?
               </Show>
             </a>
             <Show when={props.showState === true ? known() : undefined}>
-              {(session) => (
-                <span
-                  class="text-small"
-                  style={{ color: STATE_LOOK[taskStateOf(session())].color }}
-                >
-                  {STATE_LOOK[taskStateOf(session())].label}
-                </span>
-              )}
+              {(session) => <StateLabel state={taskStateOf(session())} class="text-small" />}
             </Show>
           </span>
         );

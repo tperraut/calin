@@ -107,3 +107,6 @@ export function keyAction(
   );
   return shortcut?.run(address);
 }
+
+/** Sends a message or starts a task from a text box; not in the table because it is not a shortcut of the app's own. */
+export const SEND_KEYS = "CTRL ENTER";

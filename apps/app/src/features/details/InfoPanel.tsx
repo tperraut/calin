@@ -6,11 +6,11 @@ import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { sessionVersion, useSessionDetail } from "../../app/sessionDetail";
 import { CiTag } from "../../ui/CiTag";
-import { Chip } from "../../ui/Chip";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { useSessionView } from "../flow/useSessionView";
-import { ownerRepoOf, previewParam, PULL_LOOK, repoKeyOf } from "../github/model";
+import { StateChip } from "../github/Chips";
+import { ownerRepoOf, previewParam, repoKeyOf } from "../github/model";
 import {
   artifactsOf,
   currentStep,
@@ -34,7 +34,6 @@ function Dot(props: { color: string; hollow?: boolean }) {
 }
 
 function PullItem(props: { pull: WorkPullRequest }) {
-  const look = () => PULL_LOOK[props.pull.state];
   return (
     <a
       href={href({
@@ -49,7 +48,7 @@ function PullItem(props: { pull: WorkPullRequest }) {
         <span class="flex-none text-muted">#{props.pull.number}</span>
       </span>
       <span class="flex flex-wrap gap-2">
-        <Chip color={look().color}>{look().label}</Chip>
+        <StateChip state={props.pull.state} />
         <CiTag state={props.pull.checks} />
       </span>
     </a>
