@@ -92,6 +92,14 @@ describe("Worktrees", () => {
 });
 
 describe("Agents", () => {
+  it("says a role with no runner and no effort uses the task's own, never 'null'", async () => {
+    const api = server({ getSettings: () => Promise.resolve(settings()) });
+    const { host } = await mountApp("/settings/agents", { api });
+    await until(() => host.textContent?.includes("planner") === true);
+    expect(host.textContent).toContain("The task's own runner");
+    expect(host.textContent).not.toContain("null");
+  });
+
   it("edits a role's instructions and keeps them in the saved settings", async () => {
     const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
     const { host } = await mountApp("/settings/agents", { api: server({ putSettings }) });
