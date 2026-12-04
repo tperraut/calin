@@ -104,18 +104,25 @@ export const failingName = (checks: readonly CiCheck[]): string | undefined =>
 export const isFailing = (state: CheckState): boolean => state === "failing";
 
 /**
- * The runs of a pull request that failed: CI is re-run by run, and a run knows its branch, and
- * its pull request when GitHub could tell.
+ * The runs of a pull request that failed: CI is re-run by run. A run names its pull request when
+ * GitHub could tell; else it counts only when a pull request started it, from this branch and not
+ * from the repo's base branch (a fork's head may carry that name), so a deploy or a nightly run
+ * of the base is never re-run by mistake.
  */
 export function failedRunsOf(
   runs: readonly CiRun[],
-  pull: Pick<WorkPullRequest, "repo_id" | "number" | "branch">,
+  pull: Pick<WorkPullRequest, "repo_id" | "number" | "branch" | "base">,
 ): CiRun[] {
   return runs.filter(
     (run) =>
       run.repo_id === pull.repo_id &&
       run.state === "failure" &&
-      (run.pull_request === pull.number || (pull.branch !== null && run.branch === pull.branch)),
+      (run.pull_request === pull.number ||
+        (run.pull_request === null &&
+          run.event === "pull_request" &&
+          pull.branch !== null &&
+          run.branch === pull.branch &&
+          run.branch !== pull.base)),
   );
 }
 

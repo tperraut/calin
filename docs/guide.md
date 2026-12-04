@@ -1012,6 +1012,25 @@ group. Until the server says why a session waits, a waiting session shows a ques
 Pinned comes first once the server stores pins; until then the pin button says it is not
 available yet (`apps/app/src/model/pins.ts`).
 
+### GitHub and Ship
+
+`/github/pulls` and `/github/issues` list the open pull requests and issues of every repo
+(`GET /work/pull-requests`, `/work/issues`, read again every 30 s while the page is open). A title
+opens the preview in the address (`?preview={owner}/{repo}/{number}`; the repo is its catalog id
+when the server names no `owner/repo`): body, comments, a box to comment, and for a pull request
+its checks with Re-run CI, which re-runs the failed runs of its branch and stays greyed ("Re-run
+asked") until its checks or its failed runs change. An issue's "Start a task" opens
+`/new?text={issue link}`. Comments and bodies are shown as plain text. Deployments is an empty
+state: the server has no deployment data (`apps/app/src/model/deployments.ts`).
+
+The Ship tool (`/tasks/{task}/ship`) reads `GET /sessions/{id}/pull-requests` and each pull
+request in full, and offers one next action at a time: mark the drafts ready, ask a second review
+(a person already named on the pull requests, or a typed login or `org/team`), merge, then delete
+the worktrees and archive the task. A step that cannot be done says why (CI failing or running, a
+review pending, changes requested) and has no button. A merge opens a dialog that names each pull
+request in order with the method and the head commit; each merge then carries its own
+confirmation, and the first failure stops the rest. Nothing runs without a click.
+
 ### Icons
 
 Every icon is a Material Symbols icon (outlined, weight 400), bundled as an SVG path from the

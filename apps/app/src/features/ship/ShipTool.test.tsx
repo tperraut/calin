@@ -281,6 +281,43 @@ describe("the Ship tool", () => {
     );
   });
 
+  it("opens the merge dialog only if the task is still ready to merge when it is read again", async () => {
+    const server = task([pull("api", 412, { review: "approved" })]);
+    const { host } = await mountApp(open().path, { sessions: [session], api: server.api });
+    await until(() => button(host, "Merge the pull request") !== undefined);
+    // CI starts failing between the page's last read and the click.
+    server.state.pulls = [pull("api", 412, { review: "approved", checks: "failing" })];
+    button(host, "Merge the pull request")?.click();
+    await until(() => text(host).includes("Fix the CI before merging"));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("forgets the first task when the tool shows another one", async () => {
+    const other = makeSession("s2", 1000, { title: "Other task", status: "review" });
+    const first = task([pull("api", 412, { state: "draft" })]);
+    const second = [pull("web", 9, { state: "draft", checks: "failing" })];
+    const api: Partial<Api> = {
+      ...first.api,
+      sessionPullRequests: (id) => Promise.resolve(id === "s1" ? first.state.pulls : second),
+      getPullRequest: (repo, number) =>
+        Promise.resolve(
+          makePullDetail(
+            [...first.state.pulls, ...second].find(
+              (one) => one.repo_id === repo && one.number === number,
+            ) ?? second[0],
+          ),
+        ),
+      getSession: (id) => Promise.resolve(makeDetail(id === "s1" ? session : other, repos)),
+    };
+    const { host } = await mountApp("/tasks/s1/ship", { sessions: [session, other], api });
+    await until(() => button(host, "Mark 1 pull request ready") !== undefined);
+    window.history.pushState(null, "", "/tasks/s2/ship");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await until(() => text(host).includes("CI is failing on web #9"));
+    expect(button(host, /Mark .* ready/)).toBeUndefined();
+    expect(text(find(host, 'section[aria-label="Next"]'))).not.toContain("api");
+  });
+
   it("says there is nothing to ship without a pull request", async () => {
     const { api } = task([]);
     const { host } = await mountApp(open().path, { sessions: [session], api });

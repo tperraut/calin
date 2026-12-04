@@ -241,6 +241,22 @@ export function Preview(props: {
   const [loadError, setLoadError] = createSignal<string | undefined>();
   let generation = 0;
 
+  /**
+   * Whether the checks are no longer what they were when Re-run CI was asked (`wait`): the checks
+   * differ, or the runs that failed are not failing any more (a run starts again before its
+   * checks are listed again).
+   */
+  const checksChanged = async (wait: string, detail: PullRequestDetail): Promise<boolean> => {
+    if (wait !== checksSignature(detail.checks)) return true;
+    try {
+      const pull = detail.pull_request;
+      const runs = await api.listWorkRuns({ repo: pull.repo_id });
+      return failedRunsOf(runs.items, pull).length === 0;
+    } catch {
+      return false;
+    }
+  };
+
   /** What is asked for now: read in a tracking scope, then handed to `load`. */
   const target = () => ({ list: props.list, named: ref(), repo: repoId() });
 
@@ -255,7 +271,7 @@ export function Preview(props: {
         setPull(detail);
         // The checks changed since Re-run CI was asked: the wait is over.
         const wait = props.work.rerunAskedAt(repo, named.number);
-        if (wait !== undefined && wait !== checksSignature(detail.checks)) {
+        if (wait !== undefined && (await checksChanged(wait, detail))) {
           props.work.setRerunAsked(repo, named.number, undefined);
           void props.work.refresh();
         }

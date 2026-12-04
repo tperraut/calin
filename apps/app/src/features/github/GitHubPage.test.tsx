@@ -260,6 +260,31 @@ describe("the preview", () => {
     vi.useRealTimers();
   });
 
+  it("offers Re-run CI again when the failed run is running again, though its checks are not listed anew", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    let runs = [makeCiRun("web", 55, { branch: "fix/77" })];
+    const { host } = await mountApp("/github/pulls?preview=acme%2Fweb%2F77", {
+      api: detail({
+        rerunFailed: () => Promise.resolve(),
+        listWorkRuns: () => Promise.resolve({ items: runs, problems: [], updated_at: 1 }),
+      }),
+    });
+    const button = () =>
+      [...host.querySelectorAll<HTMLButtonElement>("aside button")].find((one) =>
+        /Re-run/.test(one.textContent ?? ""),
+      );
+    await until(() => button()?.textContent === "Re-run CI");
+    button()?.click();
+    await until(() => button()?.textContent === "Re-run asked");
+    vi.advanceTimersByTime(RERUN_POLL_MS);
+    await settle();
+    expect(button()?.textContent).toBe("Re-run asked");
+    runs = [makeCiRun("web", 55, { branch: "fix/77", state: "in_progress" })];
+    vi.advanceTimersByTime(RERUN_POLL_MS);
+    await until(() => button()?.textContent === "Re-run CI");
+    vi.useRealTimers();
+  });
+
   it("says the preview is gone when the address names nothing", async () => {
     const { host } = await mountApp("/github/pulls?preview=nonsense", { api: lists() });
     await until(() => text(host).includes("Nothing to preview."));

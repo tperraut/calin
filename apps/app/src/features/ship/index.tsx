@@ -189,15 +189,6 @@ function ReviewerPicker(props: {
 export function ShipTool(props: { task: string }) {
   const { api, sessions } = useContext(AppDataContext);
   const ship = createShip(api, () => props.task);
-  createEffect(
-    () => props.task,
-    (id) => {
-      void ship.load(id);
-      const timer = setInterval(() => void ship.load(id), SHIP_REFRESH_MS);
-      return () => clearInterval(timer);
-    },
-  );
-
   const [skipReview, setSkipReview] = createSignal(false);
   const [picked, setPicked] = createSignal<string | undefined>();
   const [typed, setTyped] = createSignal("");
@@ -206,6 +197,24 @@ export function ShipTool(props: { task: string }) {
   // read again (merged ones leave the list to merge).
   const [batch, setBatch] = createSignal<{ pulls: ShipPull[]; method: MergeMethod } | undefined>();
   const [deleting, setDeleting] = createSignal(false);
+
+  // Another task in the same tool: nothing of the first one stays, neither its pull requests nor
+  // what the user chose for it.
+  createEffect(
+    () => props.task,
+    (id) => {
+      ship.reset();
+      setSkipReview(false);
+      setPicked(undefined);
+      setTyped("");
+      setMethod(undefined);
+      setBatch(undefined);
+      setDeleting(false);
+      void ship.load(id);
+      const timer = setInterval(() => void ship.load(id), SHIP_REFRESH_MS);
+      return () => clearInterval(timer);
+    },
+  );
 
   const list = () => ship.pulls() ?? [];
   const plan = createMemo(() =>
@@ -313,9 +322,25 @@ export function ShipTool(props: { task: string }) {
                 variant="primary"
                 disabled={ship.busy()}
                 onClick={() => {
-                  void ship
-                    .load(props.task)
-                    .then(() => setBatch({ pulls: order(), method: chosenMethod() }));
+                  // Read again first: the dialog opens only if the task is still ready to merge.
+                  void ship.load(props.task).then((fresh) => {
+                    if (fresh === undefined) return;
+                    const now = planOf(fresh, {
+                      skipReview: skipReview(),
+                      repoName: ship.repoName,
+                    });
+                    if (now.action !== "merge") return;
+                    const pulls = mergeOrder(fresh);
+                    const wanted = method();
+                    const allowedNow = allowedMethods(pulls);
+                    setBatch({
+                      pulls,
+                      method:
+                        wanted !== undefined && allowedNow.includes(wanted)
+                          ? wanted
+                          : defaultMethod(allowedNow),
+                    });
+                  });
                 }}
               >
                 {order().length === 1

@@ -87,17 +87,28 @@ describe("CI", () => {
     expect(checksSignature(before)).toBe(checksSignature([makeCiCheck("e2e", "failure")]));
   });
 
-  it("re-runs the failed runs of the branch of this repo only", () => {
-    const pull = makeWorkPull("api", 7, { branch: "fix/7" });
+  it("re-runs the failed runs of this pull request in this repo only", () => {
+    const pull = makeWorkPull("api", 7, { branch: "fix/7", base: "main" });
     const runs = [
       makeCiRun("api", 1),
       makeCiRun("api", 2, { state: "success" }),
       makeCiRun("web", 3),
-      makeCiRun("api", 4, { branch: "main", pull_request: 7 }),
-      makeCiRun("api", 5, { branch: "main" }),
+      makeCiRun("api", 4, { branch: "other", pull_request: 7 }),
+      makeCiRun("api", 5, { branch: "other" }),
+      makeCiRun("api", 6, { event: "schedule" }),
+      makeCiRun("api", 8, { pull_request: 9 }),
     ];
     expect(failedRunsOf(runs, pull).map((run) => run.id)).toEqual([1, 4]);
     expect(failedRunsOf(runs, { ...pull, branch: null }).map((run) => run.id)).toEqual([4]);
+  });
+
+  it("never re-runs a run of the base branch, whatever the pull request's branch is called", () => {
+    const fork = makeWorkPull("api", 7, { branch: "main", base: "main" });
+    const runs = [
+      makeCiRun("api", 1, { branch: "main", event: "push" }),
+      makeCiRun("api", 2, { branch: "main" }),
+    ];
+    expect(failedRunsOf(runs, fork)).toEqual([]);
   });
 });
 

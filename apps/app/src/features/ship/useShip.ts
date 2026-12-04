@@ -46,7 +46,8 @@ export function createShip(api: ShipApi, task: Accessor<string>) {
     detail()?.repos.find((repo) => repo.repo_id === pull.repo_id)?.name ??
     shortRepo(repoKeyOf(pull));
 
-  async function load(id: string): Promise<void> {
+  /** Reads the task's pull requests; resolves to them, or `undefined` when the read failed. */
+  async function load(id: string): Promise<readonly ShipPull[] | undefined> {
     const mine = ++generation;
     try {
       const list = await api.sessionPullRequests(id);
@@ -62,14 +63,18 @@ export function createShip(api: ShipApi, task: Accessor<string>) {
         }),
       );
       const session = await api.getSession(id);
-      if (mine !== generation) return;
-      setPulls(
-        full.map((one) => ({ pull: one.detail?.pull_request ?? one.pull, detail: one.detail })),
-      );
+      if (mine !== generation) return undefined;
+      const shown = full.map((one) => ({
+        pull: one.detail?.pull_request ?? one.pull,
+        detail: one.detail,
+      }));
+      setPulls(shown);
       setDetail(session);
       setError(undefined);
+      return shown;
     } catch (failure) {
       if (mine === generation) setError(messageOf(failure));
+      return undefined;
     }
   }
 
@@ -105,6 +110,15 @@ export function createShip(api: ShipApi, task: Accessor<string>) {
     progress,
     repoName,
     load,
+    /** Forgets everything of the task shown: the tool now shows another one. */
+    reset(): void {
+      generation += 1;
+      setPulls(undefined);
+      setDetail(undefined);
+      setError(undefined);
+      setProblem(undefined);
+      setProgress(new Map());
+    },
     /** Marks the drafts ready, one after the other; the first that fails stops the rest. */
     markReady: (drafts: readonly WorkPullRequest[]) =>
       act(async () => {
