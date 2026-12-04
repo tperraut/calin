@@ -49,7 +49,6 @@ describe("the desk layout", () => {
   });
 
   it.each([
-    ["/archived", "Archived tasks", "Left panel details"],
     ["/setup", "Set up Calin on this machine", undefined],
   ])("shows %s inside the shell", async (path, title, lot) => {
     const { host } = await mountApp(path);

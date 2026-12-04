@@ -10,15 +10,19 @@ export function Page(props: {
   title: string;
   lead?: string;
   actions?: JSX.Element;
-  /** A form: 880 px wide at most, instead of 960 px. */
-  narrow?: boolean;
+  /** 960 px at most (default); `narrow` is a form's 880 px, `full` the whole centre (a table). */
+  width?: "narrow" | "full";
   children: JSX.Element;
 }) {
   return (
     <div
       class={[
         "flex w-full flex-col gap-4 p-4 desk:p-6",
-        props.narrow === true ? "max-w-220" : "max-w-240",
+        props.width === "narrow"
+          ? "max-w-220"
+          : props.width === "full"
+            ? "max-w-none"
+            : "max-w-240",
       ]}
     >
       <div class="flex flex-wrap items-center gap-3">

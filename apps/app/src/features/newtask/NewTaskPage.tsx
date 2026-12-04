@@ -211,7 +211,7 @@ export function NewTaskPage() {
   const pick = (next: Partial<Planner>) => setChosen((now) => ({ ...(now ?? planner()), ...next }));
 
   return (
-    <Page title="New task" narrow>
+    <Page title="New task" width="narrow">
       <div
         class={[
           "flex flex-col gap-3 rounded-box border bg-card px-4 py-3 focus-within:border-accent",

@@ -1137,6 +1137,15 @@ Starting needs the paired browser; the server's refusal is shown under the form.
 are staged with `POST /attachments` and named in the request. After the start, the app opens the
 task.
 
+### Archived tasks
+
+`/archived` lists every archived task, newest first: its repos, when it last changed (`updated_at`;
+the server keeps no archive date), its first pull request, and Unarchive. A row stays, greyed,
+until the page is left. Archiving and unarchiving are paired-browser routes: from a browser that is
+not paired the server's refusal ("this browser is not paired with Calin: pair it in Settings, This
+browser") is shown under the list, on the left panel and on this page alike. The server also
+refuses (409) to archive a task whose agent may still act.
+
 ### Icons
 
 Every icon is a Material Symbols icon (outlined, weight 400), bundled as an SVG path from the
