@@ -421,6 +421,7 @@ impl Writer {
             // As the index has it before any agent ran.
             usage: Some(SessionUsage::default()),
             archived: false,
+            attention: None,
             parent_session_id: new
                 .dispatch
                 .as_ref()
@@ -445,8 +446,10 @@ impl Writer {
         std::fs::create_dir_all(self.home.session_dir(&id))?;
         std::fs::write(self.home.meta_path(&id), serde_json::to_vec(&meta)?)?;
         File::create(self.home.log_path(&id))?;
-        let session = meta.session;
+        let mut session = meta.session;
         index::insert_session(&self.db, &session)?;
+        // Queued, with nothing open: as the index reads it from now on.
+        session.attention = Some(calin_proto::Attention::Working);
         let mut state = LogState::new(Indexed {
             head_seq: 0,
             log_len: 0,
@@ -544,8 +547,19 @@ impl Writer {
             state.upserted = Some(now);
             state.stale = false;
         }
-        if let Ok(Some(session)) = index::session(&self.db, session_id) {
-            let _ = self.upserts.send(session);
+        let Ok(Some(session)) = index::session(&self.db, session_id) else {
+            return;
+        };
+        // A root's attention covers its children: it may have changed too.
+        let root = session
+            .parent_session_id
+            .as_ref()
+            .map(|_| session.root_session_id.clone());
+        let _ = self.upserts.send(session);
+        if let Some(root) = root
+            && let Ok(Some(root)) = index::session(&self.db, &root)
+        {
+            let _ = self.upserts.send(root);
         }
     }
 
@@ -774,6 +788,7 @@ impl Writer {
             // As the index has it before any agent ran.
             usage: Some(SessionUsage::default()),
             archived: false,
+            attention: None,
             parent_session_id: None,
             root_session_id: session_id.to_owned(),
             head_seq: 0,

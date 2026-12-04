@@ -3,9 +3,10 @@ use std::io::Write;
 use std::time::Duration;
 
 use calin_proto::{
-    Agent, AgentKind, AgentStatus, AttachRepoRequest, CheckState, DecisionSource, Event, EventBody,
-    FileOp, PermissionDecision, PermissionMode, PermissionRequest, PullRequest, PullRequestState,
-    RepoMode, ReviewState, SessionRepo, SessionRepoSummary, SessionStatus, ToolKind,
+    Agent, AgentKind, AgentStatus, AttachRepoRequest, Attention, CheckState, DecisionSource, Event,
+    EventBody, FileOp, PermissionDecision, PermissionMode, PermissionRequest, PullRequest,
+    PullRequestState, RepoMode, ReviewState, SessionRepo, SessionRepoSummary, SessionStatus,
+    ToolKind,
 };
 use tempfile::TempDir;
 use tokio::task::JoinSet;
@@ -349,6 +350,58 @@ async fn session_upserts_follow_creation_and_status_changes() {
     assert_eq!(upserted.id, first.id);
     assert_eq!(upserted.status, SessionStatus::Running);
     assert_eq!(upserted.head_seq, 2);
+}
+
+#[tokio::test]
+async fn a_child_that_waits_on_the_user_announces_its_root_too() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let root = store.create_session(new_session("root")).await.unwrap();
+    store
+        .append(&root.id, status(SessionStatus::Review))
+        .await
+        .unwrap();
+    let child = NewSession {
+        dispatch: Some(Dispatch {
+            parent_session_id: root.id.clone(),
+            root_session_id: root.id.clone(),
+            agent_id: "a1".to_owned(),
+            lead_agent_id: "a2".to_owned(),
+            message_id: "m1".to_owned(),
+            start_points: Default::default(),
+        }),
+        ..new_session("child")
+    };
+    let child = store.create_session(child).await.unwrap();
+    let (_, mut updates) = store.subscribe_sessions().await.unwrap();
+    let waiting = EventBody::SessionStatus {
+        status: SessionStatus::Waiting,
+        reason: Some("limit".to_owned()),
+    };
+    store
+        .append(&child.id, EventDraft::new(waiting))
+        .await
+        .unwrap();
+    let first = updates.recv().await.unwrap();
+    assert_eq!(
+        (first.id, first.attention),
+        (child.id.clone(), Some(Attention::Limit))
+    );
+    let second = updates.recv().await.unwrap();
+    assert_eq!(
+        (second.id, second.attention),
+        (root.id.clone(), Some(Attention::Limit))
+    );
+    // The root's own is still review: the team view is what changed.
+    assert_eq!(second.status, SessionStatus::Review);
+
+    store
+        .append(&child.id, status(SessionStatus::Review))
+        .await
+        .unwrap();
+    updates.recv().await.unwrap();
+    let root_now = updates.recv().await.unwrap();
+    assert_eq!(root_now.attention, Some(Attention::Review));
 }
 
 fn summary(repo: &SessionRepo) -> SessionRepoSummary {

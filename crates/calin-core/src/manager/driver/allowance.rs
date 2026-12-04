@@ -7,8 +7,7 @@ use calin_proto::{RunnerInfo, RunnerModel};
 
 use super::*;
 
-/// The reason of `waiting` while the lead's allowance is spent.
-pub(super) const WAITING_FOR_RESET: &str = "limit";
+use crate::store::attention::WAITING_FOR_RESET;
 /// What a lead is told when it resumes a turn after a restart lost it.
 const GO_ON: &str = "Continue where you stopped.";
 

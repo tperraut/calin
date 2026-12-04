@@ -2,7 +2,9 @@
 //! real tool endpoint, served on a loopback socket: the dry run a person
 //! would try in the web app.
 
-use calin_proto::{EdgeKind, Graph, ItemContent, ItemStatus, MessageKind, NodeKind};
+use calin_proto::{
+    Attention, EdgeKind, Graph, ItemContent, ItemStatus, MessageKind, NodeKind, SessionDetail,
+};
 
 use super::*;
 
@@ -256,6 +258,12 @@ async fn in_ask_mode_calins_own_tools_are_allowed_by_policy() {
         let events = events_until(&running.state, &child.id, is_waiting).await;
         let [edit] = pending_requests(&events).try_into().expect("one request");
         assert_eq!(edit.tool_name, "Edit");
+        // The root's row says its team waits on the user, whatever the lead does.
+        let root: SessionDetail = get(&app, &format!("/api/v1/sessions/{lead}")).await.json();
+        assert_eq!(root.session.attention, Some(Attention::Permission));
+        let listed: Vec<Session> = get(&app, "/api/v1/sessions").await.json();
+        let row = listed.iter().find(|session| session.id == lead).unwrap();
+        assert_eq!(row.attention, Some(Attention::Permission));
         let path = format!("/api/v1/sessions/{}/permissions/{}", child.id, edit.id);
         let reply = post(&app, &path, json!({ "decision": "allow" })).await;
         assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.text());

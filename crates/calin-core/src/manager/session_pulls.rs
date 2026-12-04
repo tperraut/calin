@@ -244,6 +244,7 @@ mod tests {
             updated_at: 0,
             usage: None,
             archived: false,
+            attention: None,
         }
     }
 

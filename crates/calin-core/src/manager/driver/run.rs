@@ -21,8 +21,7 @@ use crate::manager::ChildEnd;
 use crate::title::excerpt;
 use crate::workflows;
 
-/// The reason of `waiting` at a workflow gate.
-const WAITING_AT_GATE: &str = "gate";
+use crate::store::attention::WAITING_AT_GATE;
 /// The two answers a gate takes (the "gate" semantics in `calin-proto/src/api.rs`).
 const APPROVE: &str = "approve";
 const REJECT: &str = "reject";

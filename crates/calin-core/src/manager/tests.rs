@@ -20,6 +20,7 @@ use crate::testing::{git, git_repo, write_file};
 
 mod attach;
 mod attachments;
+mod attention;
 mod automations;
 mod demo;
 mod issues;

@@ -20,6 +20,7 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use super::attention;
 use super::links::{self, LinkFilter};
 use super::{OpenPermission, OpenQuestion};
 use crate::error::Result;
@@ -28,7 +29,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 11;
+const SCHEMA_VERSION: i64 = 12;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -54,7 +55,9 @@ CREATE TABLE sessions (
     -- The lead agent's model, as it was started or reported; NULL for the runner's default.
     model             TEXT,
     -- The newest `session_archived`: 1 when archived (workspace spec, section 5).
-    archived          INTEGER NOT NULL DEFAULT 0
+    archived          INTEGER NOT NULL DEFAULT 0,
+    -- The reason of the newest `session_status` when it is `waiting`; NULL otherwise.
+    wait_reason       TEXT
 ) WITHOUT ROWID;
 CREATE INDEX sessions_by_root ON sessions (root_session_id);
 CREATE INDEX sessions_by_automation ON sessions (automation_id) WHERE automation_id IS NOT NULL;
@@ -347,7 +350,10 @@ const SESSION_COLUMNS: &str = "id, title, prompt, status, runner, branch, parent
      automation_id, model, archived, \
      (SELECT COALESCE(SUM(a.cost_usd), 0.0) FROM agents a WHERE a.session_id = sessions.id), \
      (SELECT COALESCE(SUM(a.tokens_in + a.tokens_out), 0) FROM agents a \
-      WHERE a.session_id = sessions.id)";
+      WHERE a.session_id = sessions.id), \
+     wait_reason, \
+     EXISTS (SELECT 1 FROM questions q WHERE q.session_id = sessions.id AND q.answered = 0), \
+     EXISTS (SELECT 1 FROM permissions p WHERE p.session_id = sessions.id AND p.resolved = 0)";
 
 const AGENT_COLUMNS: &str = "id, session_id, parent_agent_id, kind, role, runner, model, status, \
      cost_usd, tokens_in, tokens_out, native_session_id";
@@ -480,7 +486,26 @@ pub(super) fn session(db: &Connection, session_id: &str) -> Result<Option<Sessio
         .collect();
     let filter = LinkFilter::session(session_id);
     fill_linked(&mut session, links::links(db, &filter)?);
+    if session.parent_session_id.is_none() {
+        let children = query_all(
+            db,
+            &format!(
+                "SELECT {SESSION_COLUMNS} FROM sessions WHERE root_session_id = ?1 AND id != ?1"
+            ),
+            [session_id],
+            session_from_row,
+        )?;
+        cover_team(&mut session, children.iter());
+    }
     Ok(Some(session))
+}
+
+/// A root session's attention over its team (`attention::team`).
+fn cover_team<'a>(root: &mut Session, children: impl Iterator<Item = &'a Session>) {
+    if let Some(own) = root.attention {
+        let team = attention::team(own, children.filter_map(|child| child.attention));
+        root.attention = Some(team);
+    }
 }
 
 /// The session's links in short, as a list of sessions shows them: the
@@ -537,6 +562,19 @@ pub(super) fn sessions(db: &Connection) -> Result<Vec<Session>> {
         session.attached_repos = by_session.remove(&session.id).unwrap_or_default();
         session.pull_requests = pulls.remove(&session.id).unwrap_or_default();
         fill_linked(session, linked.remove(&session.id).unwrap_or_default());
+    }
+    // Each root over its team, from the children's own attention.
+    let mut children: HashMap<String, Vec<Session>> = HashMap::new();
+    for session in sessions.iter().filter(|s| s.parent_session_id.is_some()) {
+        let team = children.entry(session.root_session_id.clone()).or_default();
+        team.push(session.clone());
+    }
+    for session in sessions
+        .iter_mut()
+        .filter(|s| s.parent_session_id.is_none())
+    {
+        let team = children.get(&session.id).map(Vec::as_slice).unwrap_or(&[]);
+        cover_team(session, team.iter());
     }
     Ok(sessions)
 }
@@ -823,6 +861,9 @@ fn index_session_status(
     reason: Option<&str>,
 ) -> Result<()> {
     record_session_status(db, event, status)?;
+    let wait_reason = reason.filter(|_| status == SessionStatus::Waiting);
+    db.prepare_cached("UPDATE sessions SET wait_reason = ?1 WHERE id = ?2")?
+        .execute(params![wait_reason, event.session_id])?;
     // Whatever the session moved to, it is no longer the waiting it was in.
     db.prepare_cached(
         "UPDATE spans SET end_ts = ?1 \
@@ -858,9 +899,9 @@ fn open_wait(db: &Connection, event: &Event, reason: Option<&str>) -> Result<()>
 
 fn waiting_title(reason: Option<&str>) -> &'static str {
     match reason {
-        Some("permission") => "Waiting for permission",
-        Some("question") => "Waiting for an answer",
-        Some("gate") => "Waiting at a gate",
+        Some(attention::WAITING_FOR_PERMISSION) => "Waiting for permission",
+        Some(attention::WAITING_FOR_ANSWER) => "Waiting for an answer",
+        Some(attention::WAITING_AT_GATE) => "Waiting at a gate",
         _ => "Waiting",
     }
 }
@@ -1823,6 +1864,14 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
             cost_usd: row.get(17)?,
             tokens: uint(row, 18)?,
         }),
+        attention: Some(attention::own(
+            from_wire_name(row, 3)?,
+            row.get::<_, Option<String>>(19)?.as_deref(),
+            attention::Open {
+                question: row.get(20)?,
+                permission: row.get(21)?,
+            },
+        )),
     })
 }
 

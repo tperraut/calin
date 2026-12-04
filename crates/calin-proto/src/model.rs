@@ -37,6 +37,33 @@ impl SessionStatus {
     }
 }
 
+/// What a session's row tells the user at a glance: whether it needs them
+/// and why, without reading its events. `SessionStatus::Waiting` says only
+/// that it waits; this says on what.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Attention {
+    /// An agent asked the user a question, or a workflow gate waits.
+    Question,
+    /// An agent waits for the user's permission to use a tool.
+    Permission,
+    /// The runner's plan allowance ran out: the session waits for its reset
+    /// or for a resume on another runner.
+    Limit,
+    /// The session failed.
+    Error,
+    /// The agents are done; the user reads the result (`review`), or its
+    /// pull requests are open (`shipping`).
+    Review,
+    /// Queued, preparing or running.
+    Working,
+    /// Every pull request merged or closed.
+    Done,
+    /// Stopped by the user (`cancelled`).
+    Stopped,
+}
+
 /// Who answers when an agent asks to use a tool.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -121,6 +148,13 @@ pub struct Session {
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
     pub archived: bool,
+    /// Why the session needs the user, or what it does. For a root session
+    /// it covers its whole team: a child that waits on the user (question,
+    /// permission, limit) or still works shows here. Filled in from the
+    /// index; absent in session files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub attention: Option<Attention>,
 }
 
 /// How an agent exists: its own process, or a subagent reported by a parent process.

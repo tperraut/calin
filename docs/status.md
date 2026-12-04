@@ -512,6 +512,15 @@ Known gaps of the new app:
 - Ship asks a second review from a person already named on the pull requests, or typed: the
   server's `/reviewers` takes a login or `org/team` only, so no model or agent can be asked yet.
 
+## Team model for the redesign (2026-12-04)
+
+The server side of the validated redesign (`docs/design/redesign/`): a task is a team of agents.
+
+- [x] Why a session waits: `Session.attention` (question, permission, limit, error, review,
+      working, done, stopped), from the index (the newest waiting reason, open questions and
+      permission requests); a root session covers its team, and a child's change re-announces
+      its root on the sessions topic (index schema 12)
+
 ## Where the design spec and the code differ
 
 Found while writing the user guide (2026-11-28). The code is the truth; the design spec has not

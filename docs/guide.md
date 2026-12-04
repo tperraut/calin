@@ -230,6 +230,16 @@ In the sessions list each row names the repos its session touched, the primary o
 marks a repo attached read only and a pencil one edited in place, and "+N" stands for the repos
 that do not fit (pointing at it names them).
 
+### Why a session waits
+
+Every session says what it needs from you in one word (`attention` on each session the API
+returns): **question** (an agent asked you something, or a workflow gate waits), **permission**
+(an agent waits for your permission to use a tool), **limit** (the runner's plan ran out),
+**error** (the session failed), **review** (the agents are done, or its pull requests are open),
+**working**, **done**, or **stopped**. A session that started child sessions speaks for its whole
+team: when one of its children waits on you, or still works, its row says so even while its own
+lead rests. A child that failed or finished reports to the agent that started it, not to you.
+
 ### The repo set and the three modes
 
 When you start a session you choose its repos. The first one is the **primary** repo: it is the

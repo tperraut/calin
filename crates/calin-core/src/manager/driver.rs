@@ -43,6 +43,7 @@ use crate::clock::now_ms;
 use crate::error::{Error, Result};
 use crate::policy::{self, Target, Verdict};
 use crate::repos::{Reservation, blocking};
+use crate::store::attention::{WAITING_FOR_ANSWER, WAITING_FOR_PERMISSION};
 use crate::store::{Dispatch, EventDraft, NewSession, OpenQuestion, SessionSetup, agent_ended};
 use crate::tokens::{AgentRef, Token};
 use crate::workspace::{locate, primary, working_directory};
@@ -51,10 +52,6 @@ use crate::workspace::{locate, primary, working_directory};
 /// take to end before the session is cancelled without it.
 const STOP_GRACE: Duration = Duration::from_secs(5);
 pub(super) const LEAD_ROLE: &str = "lead";
-/// The reason of `waiting` while a permission request is open.
-const WAITING_FOR_PERMISSION: &str = "permission";
-/// The reason of `waiting` once an agent asked the user a question.
-const WAITING_FOR_ANSWER: &str = "question";
 /// The body of a child's report when its agent said nothing at all.
 const NO_REPORT: &str = "(The child session ended its turn without a report.)";
 /// The reason of `queued` while every slot is taken (the "queue" semantics
