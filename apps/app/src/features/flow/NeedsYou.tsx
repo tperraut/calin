@@ -2,6 +2,7 @@
 // question with its answers, a permission with its three decisions, a stop with its ways to
 // resume. Each acts through its own route; those routes need a paired browser.
 import type { PermissionDecision } from "@calin/client/gen/PermissionDecision";
+import type { PermissionRequest } from "@calin/client/gen/PermissionRequest";
 import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
 import type { QuestionOutcome, SessionView } from "@calin/client/sessionView";
 import type { JSX } from "@solidjs/web";
@@ -176,6 +177,24 @@ export function QuestionCard(props: {
   );
 }
 
+/**
+ * Everything a permission request would run, as the decision covers it: a command in full (a
+ * request's title is only its first line, cut), else the whole input.
+ */
+export function requestedInput(request: PermissionRequest): string {
+  const input = request.input as unknown;
+  if (typeof input === "object" && input !== null && !Array.isArray(input)) {
+    const command = (input as Record<string, unknown>).command;
+    if (typeof command === "string" && Object.keys(input).length === 1) return command;
+  }
+  const empty =
+    input === null ||
+    input === undefined ||
+    (typeof input === "object" && Object.keys(input).length === 0);
+  if (empty) return request.title;
+  return JSON.stringify(input, null, 2);
+}
+
 const DECISIONS: readonly { decision: PermissionDecision; label: string }[] = [
   { decision: "allow", label: "Allow once" },
   { decision: "allow_session", label: "Allow for this session" },
@@ -210,8 +229,12 @@ export function PermissionCard(props: {
     >
       <Asking state="permission" title={`Needs you · permission asked by ${props.askedBy}`}>
         <span>Use {props.block.request.tool_name}:</span>
-        <pre class="m-0 overflow-x-auto rounded-box border border-line bg-panel px-4 py-3 font-code text-mono whitespace-pre-wrap text-code-default">
-          {props.block.request.title}
+        <pre
+          tabindex="0"
+          aria-label="What the agent asks to run"
+          class="m-0 max-h-80 overflow-auto rounded-box border border-line bg-panel px-4 py-3 font-code text-mono whitespace-pre-wrap text-code-default"
+        >
+          {requestedInput(props.block.request)}
         </pre>
         <div class="mt-2 flex flex-col gap-2 desk:flex-row desk:flex-wrap">
           <For each={DECISIONS}>

@@ -1072,7 +1072,7 @@ every keyboard layout.
 
 Each screen is in its own folder under `apps/app/src/features/`, with one entry file
 (`index.tsx`) that the shell imports: `tasks`, `flow`, `changes`, `ship`, `terminal`, `editor`,
-`artifacts`, `details` (right panel Info and Files), `github`, `newtask`, `archived`, `setup`,
+`artifacts`, `details` (right panel Info, Files and Agents), `github`, `newtask`, `archived`, `setup`,
 `search`, `settings`, `dev`. A screen not built yet shows a dashed placeholder that names its lot.
 To fill one, replace the placeholder in that folder's entry file and keep its exported names;
 nothing outside the folder changes. Shared parts: `src/ui/` (base components and the icon map),
@@ -1104,6 +1104,33 @@ opens to the right of the row after the pointer rests on it, and the repo and pu
 hold it open; on a phone the counts open the same content under the row, with "Open" and without
 the editor buttons. The editor buttons stay greyed with their reason until the server can open an
 editor (`apps/app/src/model/externalEditor.ts`).
+
+### Flow, agents and the task's info
+
+The Flow tool (`/tasks/{task}`) draws the task's team from `GET /sessions/{id}/graph` and
+`/team`: the planner (the root session's lead) in the centre, You and every other session's lead
+around it. A node shows the agent's role and task, runner, model and effort, its state, and its
+message and tool-call counts. Links are of three kinds, each with its count: prompt (a dispatch,
+a note down the tree, a message from You), report (a report, a note up the tree or to You),
+question (an agent asking another agent, or You). Drag to move, scroll or pinch to zoom toward
+the pointer, `+` `−` `0` on the focused graph; the star takes the shape that fits the room. The
+graph is read again when an agent of the team does something.
+
+A node, or a row of the right panel's Agents tab, opens that agent's conversation
+(`?agent={agent}`): its prompts and messages to and from the other agents, its text, each run of
+tool calls on one line that opens to the calls and their results, its subagents folded. A
+question, a permission request and a stop (an error, a stop, a usage limit) wait in place with
+their buttons; a stop resumes on the same runner or on another runner and model. The box at the
+bottom writes to the agent through `POST /sessions/{id}/messages`, which reaches a session's
+lead: a subagent cannot be written to, and says so. Answering, writing and resuming need a
+paired browser. The task header renames the task (click its title) and changes the effort of the
+agent open (or the planner's) from its next message.
+
+The right panel's Info tab lists the steps the planner declared with their time, the lead's
+to-do list, the pull requests repo by repo with their state and CI, and the linked issues.
+Artifacts says "not available yet": the server keeps none
+(`apps/app/src/features/details/info.ts`, `artifactsOf`). On a phone, the Flow page shows the
+Agents list and the Info sections under the graph.
 
 ### GitHub and Ship
 

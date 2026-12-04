@@ -431,6 +431,26 @@ describe("socket client", () => {
     expect(first).toEqual([1, 2]);
   });
 
+  it("drops what the left feed still sends until the replay it asked for starts", () => {
+    const client = connect();
+    const seen: number[] = [];
+    client.subscribe("session:s1", (msg) => {
+      if (msg.op === "event") seen.push(msg.event.seq);
+    });
+    latest().accept();
+    latest().push({ op: "subscribed", topic: "session:s1", head_seq: 0 });
+    latest().push({ op: "event", topic: "session:s1", event: sessionEvent(1) });
+
+    client.resync("session:s1", 0);
+    // Already on the wire from the feed that was left: the replay brings it again.
+    latest().push({ op: "event", topic: "session:s1", event: sessionEvent(2) });
+    latest().push({ op: "subscribed", topic: "session:s1", head_seq: 2 });
+    latest().push({ op: "event", topic: "session:s1", event: sessionEvent(1) });
+    latest().push({ op: "event", topic: "session:s1", event: sessionEvent(2) });
+
+    expect(seen).toEqual([1, 1, 2]);
+  });
+
   it("resyncs a topic by leaving and rejoining from the given seq", () => {
     const client = connect();
     client.subscribe("session:s1", () => {});

@@ -49,6 +49,25 @@ describe("the task header", () => {
     expect(renameSession).toHaveBeenCalledWith("s1", "Ship /health");
   });
 
+  it("cancels a rename on Escape, even when the field's removal blurs it", async () => {
+    const renameSession = vi.fn(() => Promise.resolve());
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { ...api, renameSession },
+    });
+    await until(() => host.querySelector('[aria-label$="Rename the task"]') !== null);
+    host.querySelector<HTMLButtonElement>('[aria-label$="Rename the task"]')!.click();
+    await until(() => host.querySelector('[aria-label="Title of the task"]') !== null);
+    const field = host.querySelector<HTMLInputElement>('[aria-label="Title of the task"]')!;
+    field.value = "Something else";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    field.dispatchEvent(new FocusEvent("blur"));
+    await until(() => host.querySelector('[aria-label="Title of the task"]') === null);
+    expect(renameSession).not.toHaveBeenCalled();
+  });
+
   it("changes the effort of the agent opened, from its next message", async () => {
     const setEffort = vi.fn(() => Promise.resolve());
     const { host } = await mountApp("/tasks/s1?agent=a2", {

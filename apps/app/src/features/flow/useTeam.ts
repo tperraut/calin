@@ -1,7 +1,14 @@
 import { sessionTopic } from "@calin/client/api/socket";
 import type { Graph } from "@calin/client/gen/Graph";
 import type { TeamMember } from "@calin/client/gen/TeamMember";
-import { createEffect, createMemo, createSignal, useContext, type Accessor } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onSettled,
+  useContext,
+  type Accessor,
+} from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { sessionVersion } from "../../app/sessionDetail";
@@ -64,44 +71,57 @@ export function useTeam(task: Accessor<string>): TeamData {
   );
 
   // One subscription per session of the team: its events count the user's links and say when
-  // to read the graph again.
+  // to read the graph again. A session that stays in the team keeps its subscription; only a new
+  // one replays its log.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const reload = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => setAsk((n) => n + 1), RELOAD_DELAY_MS);
+  };
+  const follow = (id: string) => {
+    let seen = 0;
+    let head = Infinity;
+    let counted = NO_TRAFFIC;
+    return socket.subscribe(
+      sessionTopic(id),
+      (msg) => {
+        if (msg.op === "subscribed") head = msg.head_seq;
+        if (msg.op !== "event" || msg.event.seq <= seen) return;
+        seen = msg.event.seq;
+        const next = foldUserTraffic(counted, msg.event.body);
+        if (next !== counted) {
+          counted = next;
+          setTraffic((all) => ({ ...all, [id]: next }));
+        }
+        // What the replay brings is already in the graph just read.
+        if (msg.event.seq > head) reload();
+      },
+      () => (seen === 0 ? undefined : seen),
+    );
+  };
+  const followed = new Map<string, () => void>();
   const members = createMemo(() =>
     team()
       .map((member) => member.session_id)
       .join(" "),
   );
   createEffect(members, (joined) => {
-    const ids = joined === "" ? [] : joined.split(" ");
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const reload = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => setAsk((n) => n + 1), RELOAD_DELAY_MS);
-    };
-    const stops = ids.map((id) => {
-      let seen = 0;
-      let head = Infinity;
-      let counted = NO_TRAFFIC;
-      return socket.subscribe(
-        sessionTopic(id),
-        (msg) => {
-          if (msg.op === "subscribed") head = msg.head_seq;
-          if (msg.op !== "event" || msg.event.seq <= seen) return;
-          seen = msg.event.seq;
-          const next = foldUserTraffic(counted, msg.event.body);
-          if (next !== counted) {
-            counted = next;
-            setTraffic((all) => ({ ...all, [id]: next }));
-          }
-          // What the replay brings is already in the graph just read.
-          if (msg.event.seq > head) reload();
-        },
-        () => (seen === 0 ? undefined : seen),
-      );
-    });
-    return () => {
-      clearTimeout(timer);
-      for (const stop of stops) stop();
-    };
+    const ids = new Set(joined === "" ? [] : joined.split(" "));
+    for (const [id, stop] of followed)
+      if (!ids.has(id)) {
+        stop();
+        followed.delete(id);
+      }
+    for (const id of ids) if (!followed.has(id)) followed.set(id, follow(id));
+  });
+  // A new task starts from nothing: its sessions are other sessions.
+  createEffect(task, () => {
+    setTraffic({});
+  });
+  onSettled(() => () => {
+    clearTimeout(timer);
+    for (const stop of followed.values()) stop();
+    followed.clear();
   });
 
   const model = createMemo(() => {

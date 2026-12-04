@@ -123,6 +123,9 @@ class EventSocket implements SocketClient {
   // How far each topic's feed went: where its last `subscribe` started, and the newest event
   // delivered. A subscriber that joins later and needs older events asks for them again.
   private readonly reached = new Map<string, number>();
+  // Resyncs whose `subscribed` has not come back yet: events in between belong to the feed that
+  // was left, and the replay brings them again, so they are dropped.
+  private readonly awaiting = new Map<string, number>();
   private readonly stateListeners = new Set<(state: ConnectionState) => void>();
   private readonly refusedListeners = new Set<() => void>();
 
@@ -164,7 +167,15 @@ class EventSocket implements SocketClient {
     if (!this.topics.has(topic)) return;
     // Leaving first makes the server start one clean replay instead of two feeds.
     if (!this.refused.has(topic)) this.send({ op: "unsubscribe", topic });
+    if (this.current === "open") this.awaiting.set(topic, (this.awaiting.get(topic) ?? 0) + 1);
     this.subscribeFrom(topic, afterSeq);
+  }
+
+  /** A `subscribed` or a refusal answered one resync of `topic`. */
+  private answered(topic: string): void {
+    const waiting = (this.awaiting.get(topic) ?? 0) - 1;
+    if (waiting > 0) this.awaiting.set(topic, waiting);
+    else this.awaiting.delete(topic);
   }
 
   private subscribeFrom(topic: string, afterSeq: number | undefined): void {
@@ -203,6 +214,7 @@ class EventSocket implements SocketClient {
     if (!current?.delete(subscriber) || current.size > 0) return;
     this.topics.delete(topic);
     this.reached.delete(topic);
+    this.awaiting.delete(topic);
     if (!this.refused.delete(topic)) this.send({ op: "unsubscribe", topic });
   }
 
@@ -260,9 +272,11 @@ class EventSocket implements SocketClient {
     switch (msg.op) {
       case "subscribed":
         this.refused.delete(msg.topic);
+        this.answered(msg.topic);
         this.deliver(msg.topic, msg);
         break;
       case "event":
+        if (this.awaiting.has(msg.topic)) break;
         if (this.topics.has(msg.topic))
           this.reached.set(msg.topic, Math.max(this.reached.get(msg.topic) ?? 0, msg.event.seq));
         this.deliver(msg.topic, msg);
@@ -288,6 +302,7 @@ class EventSocket implements SocketClient {
     // A topic everyone has left since asking: the refusal concerns nobody anymore.
     if (!this.topics.has(msg.topic)) return;
     this.refused.add(msg.topic);
+    this.answered(msg.topic);
     this.deliver(msg.topic, { op: "error", message: msg.message, topic: msg.topic });
   }
 
@@ -307,8 +322,9 @@ class EventSocket implements SocketClient {
 
   private opened(): void {
     this.attempt = 0;
-    // A new connection, possibly to a server that now knows the topic.
+    // A new connection, possibly to a server that now knows the topic; no old feed is left.
     this.refused.clear();
+    this.awaiting.clear();
     this.setState("open");
     for (const [topic, subscribers] of this.topics) {
       this.subscribeFrom(topic, cursorOf(subscribers));

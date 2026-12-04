@@ -29,7 +29,9 @@ export function TaskTitle(props: { task: string; title: string | undefined; fall
   const [draft, setDraft] = createSignal("");
   const [saving, setSaving] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>();
+  let cancelled = false;
   const start = () => {
+    cancelled = false;
     setDraft(props.title ?? "");
     setProblem(undefined);
     setEditing(true);
@@ -92,10 +94,13 @@ export function TaskTitle(props: { task: string; title: string | undefined; fall
           disabled={saving()}
           onInput={(event) => setDraft(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") setEditing(false);
+            if (event.key !== "Escape") return;
+            // Removing the field may blur it: the blur must not save what Escape left.
+            cancelled = true;
+            setEditing(false);
           }}
           onBlur={() => {
-            if (!saving()) save();
+            if (!saving() && !cancelled) save();
           }}
           class="min-h-11 min-w-0 rounded-box border border-accent bg-window px-2 text-title font-semibold text-text desk:min-h-8"
         />
