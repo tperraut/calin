@@ -1,0 +1,112 @@
+import { HttpError, type Api } from "@calin/client/api/http";
+import type { FileContent } from "@calin/client/gen/FileContent";
+import type { TreeEntry } from "@calin/client/gen/TreeEntry";
+import { makeDetail, makeSession, makeSessionRepo } from "@calin/client/testing/fixtures";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { mountApp, until } from "../../test/app";
+import { find, settle } from "../../test/render";
+import type { EditorOptions } from "./codemirror";
+import { CHANGED_ON_DISK } from "./buffers";
+
+// CodeMirror measures text to lay out, which happy-dom cannot: a stand-in keeps what it is given.
+const editors: { options: EditorOptions; text: string }[] = [];
+vi.mock("./codemirror", () => ({
+  createEditor: (_parent: HTMLElement, options: EditorOptions) => {
+    const editor = { options, text: options.text };
+    editors.push(editor);
+    return {
+      setText: (text: string) => {
+        editor.text = text;
+      },
+      focus: () => undefined,
+      destroy: () => undefined,
+    };
+  },
+}));
+
+const entry = (path: string, kind: TreeEntry["kind"] = "file"): TreeEntry => ({
+  name: path.slice(path.lastIndexOf("/") + 1),
+  path,
+  kind,
+  size: kind === "file" ? 10 : null,
+  ignored: false,
+});
+
+const content = (text: string, hash: string): FileContent => ({
+  path: "src/main.rs",
+  text,
+  binary: false,
+  too_large: false,
+  size: text.length,
+  hash,
+});
+
+const button = (host: HTMLElement, name: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>("main button")].find(
+    (element) => element.textContent === name,
+  ) as HTMLButtonElement;
+
+async function mountEditor(options: { api: Partial<Api> }) {
+  editors.length = 0;
+  return mountApp("/tasks/t1/editor?file=api%2Fsrc%2Fmain.rs", {
+    sessions: [makeSession("t1")],
+    api: options.api,
+  });
+}
+
+const routes = (writeFile: () => Promise<FileContent>) => ({
+  api: {
+    getSession: () =>
+      Promise.resolve(makeDetail(makeSession("t1"), [makeSessionRepo("r1", { name: "api" })])),
+    getChanges: () => Promise.resolve([]),
+    listTree: (_id: string, _repo: string, path: string) =>
+      Promise.resolve(path === "" ? [entry("src", "dir")] : [entry("src/main.rs")]),
+    readFile: vi.fn(() => Promise.resolve(content("fn main() {}\n", "h1"))),
+    writeFile: vi.fn(writeFile),
+  },
+});
+
+describe("the Editor tool", () => {
+  it("shows the tree with the open file's folders open, and the file in a tab", async () => {
+    const { host } = await mountEditor(routes(() => Promise.resolve(content("", "h2"))));
+    await until(() => editors.length === 1);
+    expect(editors[0].options.path).toBe("src/main.rs");
+    expect(editors[0].text).toBe("fn main() {}\n");
+    expect(
+      find(host, 'nav[aria-label="Files of the task"] [aria-current="true"]').textContent,
+    ).toBe("main.rs");
+    expect(find(host, '[role="tablist"][aria-label="Open files"]').textContent).toBe("main.rs");
+    expect(find(host, "main").textContent).toContain("Saved");
+  });
+
+  it("saves with the hash the text started from", async () => {
+    const r = routes(() => Promise.resolve(content("fn main() { run() }\n", "h2")));
+    const { host } = await mountEditor(r);
+    await until(() => editors.length === 1);
+    editors[0].options.onChange("fn main() { run() }\n");
+    await settle();
+    expect(find(host, "main").textContent).toContain("Not saved");
+    button(host, "Save").click();
+    await settle();
+    expect(r.api.writeFile).toHaveBeenCalledWith("t1", "r1", "src/main.rs", {
+      text: "fn main() { run() }\n",
+      expected_hash: "h1",
+    });
+    expect(find(host, "main").textContent).toContain("Saved");
+  });
+
+  it("says clearly when the file changed on disk, and reloads it on demand", async () => {
+    const r = routes(() => Promise.reject(new HttpError(409, "the file changed on disk", true)));
+    const { host } = await mountEditor(r);
+    await until(() => editors.length === 1);
+    editors[0].options.onChange("mine\n");
+    editors[0].options.onSave();
+    await settle();
+    expect(find(host, 'main [role="alert"]').textContent).toContain(CHANGED_ON_DISK);
+    r.api.readFile.mockImplementation(() => Promise.resolve(content("theirs\n", "h3")));
+    button(host, "Reload from disk").click();
+    await settle();
+    expect(editors.at(-1)?.text).toBe("theirs\n");
+    expect(host.querySelector('main [role="alert"]')).toBeNull();
+  });
+});
