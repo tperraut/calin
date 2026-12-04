@@ -246,7 +246,7 @@ fn payload(kind: PushKind, title: &str, body: &str, session_id: &str) -> PushPay
         kind,
         title: title.to_owned(),
         body: body.to_owned(),
-        path: format!("/s/{session_id}"),
+        path: format!("/tasks/{session_id}"),
         session_id: Some(session_id.to_owned()),
     }
 }

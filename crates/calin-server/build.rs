@@ -1,4 +1,4 @@
-//! Embeds the built web app (`apps/web/dist`) into the binary.
+//! Embeds the built web app (`apps/app/dist`) into the binary.
 //!
 //! Generates a table of `include_bytes!` entries, one per file. A missing or
 //! empty `dist` gives an empty table, so the crate builds before the web app
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     let manifest_dir = PathBuf::from(env("CARGO_MANIFEST_DIR"));
-    let dist = manifest_dir.join("../../apps/web/dist");
+    let dist = manifest_dir.join("../../apps/app/dist");
     // While `dist` is missing cargo reruns this script on every build, which
     // is how the first `vp build` gets noticed.
     println!("cargo:rerun-if-changed={}", dist.display());

@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use crate::AppState;
 use crate::api::ApiFailure;
 
-/// `apps/web/dist` as it was when this crate was compiled, sorted by path.
+/// `apps/app/dist` as it was when this crate was compiled, sorted by path.
 static EMBEDDED: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/web_assets.rs"));
 
 const INDEX: &str = "index.html";
@@ -38,7 +38,7 @@ pub struct Assets {
 }
 
 impl Assets {
-    /// The web app built into this binary. Empty when `apps/web/dist` did
+    /// The web app built into this binary. Empty when `apps/app/dist` did
     /// not exist at compile time.
     pub const fn embedded() -> Self {
         Self { files: EMBEDDED }

@@ -8,8 +8,9 @@ export PATH := $(HOME)/.cargo/bin:$(HOME)/.local/share/vite-plus/bin:$(HOME)/.vi
 # rustc is started from and whether or not rustup has a default toolchain.
 export RUSTUP_TOOLCHAIN := $(shell sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
 
+# The old web app, still checked until it is removed; the binary no longer serves it.
 WEB := apps/web
-# The new web app (docs/design/redesign), built and checked beside apps/web until it replaces it.
+# The web app the binary serves (docs/design/redesign).
 APP := apps/app
 # The wire types and the API client, shared by both web apps.
 CLIENT := packages/client
@@ -60,20 +61,20 @@ fmt: ## format everything
 	cd $(APP) && vp fmt
 
 build: ## release build: web app first, then the binary that embeds it
-	cd $(WEB) && vp build
+	cd $(APP) && vp build
 	cargo build --release -p calin-cli
 
 dev-server: ## run the server with the mock runner on 127.0.0.1:4680
 	CALIN_DRY_RUN=1 cargo run -p calin-cli -- serve
 
-dev-web: ## run the web dev server, proxying /api to the server
+dev-web: ## run the old web app's dev server, proxying /api to the server
 	cd $(WEB) && vp dev
 
-dev-app: ## run the new web app's dev server on port 5174, proxying /api to the server
+dev-app: ## run the web app's dev server on port 5174, proxying /api to the server
 	cd $(APP) && vp dev
 
 e2e: ## browser end-to-end checks against the built binary with the mock runner (needs a Chromium-family browser)
-	cd $(WEB) && vp build
+	cd $(APP) && vp build
 	cargo build -q -p calin-cli
 	cargo build -q -p calin-auth --features test-provider --example test-provider
 	cd e2e && vp install && node run.mjs ../target/debug/calin \

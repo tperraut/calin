@@ -94,7 +94,8 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
         // already gone
       }
     }
-    rmSync(scratch, { recursive: true, force: true });
+    // The server may still write while it stops: retry what it fills meanwhile.
+    rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
 
   try {

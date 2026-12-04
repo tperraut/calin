@@ -205,7 +205,7 @@ impl Watcher {
                 kind,
                 title,
                 body,
-                path: format!("/s/{}", session.id),
+                path: format!("/tasks/{}", session.id),
                 session_id: Some(session.id.clone()),
             },
         };

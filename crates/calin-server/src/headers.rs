@@ -14,31 +14,32 @@ use crate::AppState;
 use crate::guard::{PublicSite, is_api_path, is_auth_path, is_loopback_authority};
 
 /// What the web app really loads, and nothing else. Checked against the
-/// built app (`apps/web/dist`): it references no other origin, has no
+/// built app (`apps/app/dist`): it references no other origin, has no
 /// inline script, and uses neither `eval` nor workers from `blob:`.
 ///
 /// - `script-src 'self'`: the bundles under `/assets`.
-/// - `style-src 'self' 'unsafe-inline'`: the stylesheets, plus the `<style>`
-///   elements and `style` attributes the terminal (xterm) and the editor
-///   (CodeMirror) create at run time.
+/// - `style-src 'self' 'unsafe-inline'`: the stylesheets, plus the `style`
+///   attributes the app sets (state colours, the graph's positions) and the
+///   `<style>` elements the terminal (xterm) and the editor (CodeMirror)
+///   create at run time.
 /// - `img-src` and `font-src` with `data:`: the bundler inlines small files
-///   as `data:` URLs, and the editor's own CSS holds one. `img-src` also
-///   takes `blob:`: the message box previews an image picked to attach
-///   before it is sent.
+///   as `data:` URLs (the fonts are self-hosted under `/assets`), and the
+///   editor's own CSS holds one. No `blob:`: the app previews no picked file.
 /// - `connect-src 'self'` and the page's own WebSocket origin (added per
 ///   request): the REST API and the two sockets. Not every browser reads
 ///   `'self'` as covering `ws:`.
 /// - `manifest-src` and `worker-src 'self'`: the installable app of the
-///   remote-access spec, section 6.
+///   remote-access spec, section 6, and the `/sw.js` that retires the old
+///   app's service worker.
 /// - `form-action 'self'`: no form posts to the provider.
 const CSP_BEFORE_SOCKET: &str = "default-src 'none'; script-src 'self'; \
-    style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; \
     connect-src 'self'";
 const CSP_AFTER_SOCKET: &str = "; manifest-src 'self'; worker-src 'self'; \
     frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 /// The policy when the request's Host is not one the server knows.
 const CSP_WITHOUT_SOCKET: &str = "default-src 'none'; script-src 'self'; \
-    style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; \
     connect-src 'self'; manifest-src 'self'; worker-src 'self'; \
     frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
@@ -174,7 +175,7 @@ mod tests {
         assert_eq!(
             policy.to_str().unwrap(),
             "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
-             img-src 'self' data: blob:; font-src 'self' data:; \
+             img-src 'self' data:; font-src 'self' data:; \
              connect-src 'self' wss://calin.example.com; manifest-src 'self'; \
              worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         );

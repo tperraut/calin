@@ -18,9 +18,9 @@ Everything goes through `make`, which puts the toolchains on `PATH` itself. Do n
 | `make gen` | Regenerate `packages/client/src/gen/` from `crates/calin-proto` |
 | `make fmt` | Format Rust and web code |
 | `make dev-server` | Server with the mock runner on `127.0.0.1:4680` |
-| `make dev-web` | Vite dev server, proxying `/api` to the server |
-| `make dev-app` | The new web app's dev server on port 5174, proxying `/api` to the server |
-| `make build` | Web app, then the release binary that embeds it |
+| `make dev-web` | The old web app's dev server, proxying `/api` to the server |
+| `make dev-app` | The web app's dev server on port 5174, proxying `/api` to the server |
+| `make build` | Web app (`apps/app`), then the release binary that embeds it |
 | `make e2e` | Drives the built binary in a headless browser: the mock runner in local mode, then sign-in in public mode against a stand-in provider. Exit 2 means no browser was found, which is not a pass. |
 
 `make check` must pass before any commit. If you need a narrower loop, run the underlying command
@@ -42,8 +42,8 @@ with the same `PATH` the Makefile exports.
 | `crates/calin-server` | axum routes, the WebSocket, static assets | Routes live under `/api/v1` and match the table in `calin-proto/src/api.rs` exactly. Handlers stay thin and call `calin-core`. |
 | `crates/calin-cli` | The `calin` binary | Argument parsing and wiring only. |
 | `packages/client` | The wire types (`src/gen/`), the REST and WebSocket clients (`src/api/`) and their test builders (`src/testing/`), shared by the web apps as `@calin/client/*` | No UI code and no app state. Both apps import it through a path alias; it is never built on its own. |
-| `apps/web` | The SolidJS app the binary serves today | See "Web app" below. Being replaced by `apps/app`; not a reference for look or layout. |
-| `apps/app` | The new SolidJS app (`docs/design/redesign/` is its source of truth); not served by the binary yet | Same rules as `apps/web`. Each screen lives in its own folder under `src/features/`; see `docs/guide.md` for its addresses. |
+| `apps/web` | The old SolidJS app, no longer served; removed once nothing imports it | Not a reference for look or layout. |
+| `apps/app` | The SolidJS app the binary serves (`docs/design/redesign/` is its source of truth) | See "Web app" below. Each screen lives in its own folder under `src/features/`; see `docs/guide.md` for its addresses. |
 | `e2e` | Browser end-to-end scenarios and their harness | Runs against the real binary in dry run. A change to a user-visible flow updates its scenario in the same commit. |
 | `docs/specs` | Dated design specs and diagrams | A feature that changes behavior starts or updates a spec. |
 | `fixtures` | Recorded agent transcripts | Never edited by hand; re-record instead. |

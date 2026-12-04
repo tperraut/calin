@@ -67,12 +67,17 @@ try {
   const phone = await open(PHONE, "signin");
   current = phone;
   const page = phone.page;
-  // Expected refusals show up as console errors; anything else is a real one.
-  const realErrors = () => phone.errors.filter((e) => !/401|Failed to load resource/.test(e));
+  // Expected refusals show up as console errors; anything else is a real one. Before it knows
+  // nobody is signed in, the page has asked once: the API answers 401, the socket refuses.
+  const realErrors = () =>
+    phone.errors.filter((e) => !/401|Failed to load resource|WebSocket .* HTTP Authentication failed/.test(e));
 
   await page.goto(`${base}/settings`);
   await page.getByRole("button", { name: /^sign in$/i }).waitFor({ timeout: 15000 });
-  check("a stranger sees the sign-in screen, not the app", !(await page.textContent("body")).includes("Scan roots"));
+  check(
+    "a stranger sees the sign-in screen, not the app",
+    (await page.getByRole("navigation").count()) === 0 && (await page.locator("header").count()) === 0,
+  );
   await phone.shot("screen");
   await page.getByRole("button", { name: /^sign in$/i }).click();
   await page.waitForURL(`${base}/settings`, { timeout: 20000 });
@@ -88,30 +93,32 @@ try {
     JSON.stringify(session && { httpOnly: session.httpOnly, secure: session.secure, sameSite: session.sameSite }),
   );
   check("scripts cannot read the session cookie", !(await page.evaluate(() => document.cookie)).includes("calin_session"));
+  // The page may load only what the app needs, and talk only to its own origin.
+  const policy = (await fetch(`${base}/settings`)).headers.get("content-security-policy") ?? "";
+  check(
+    "the app's page carries its policy, with the socket of its own origin only",
+    policy.includes("script-src 'self';") && policy.includes(`connect-src 'self' ws://${new URL(base).host};`),
+    policy,
+  );
 
-  // A device token, shown once, works without cookies.
-  await page.getByLabel("New token").fill("e2e laptop");
-  await page.getByRole("button", { name: /^create token$/i }).click();
-  const box = page.getByRole("region", { name: "New device token" });
-  await box.waitFor({ timeout: 10000 });
-  const token = ((await box.innerText()).match(/calin_[A-Za-z0-9_-]+/) ?? [])[0];
-  check("a new device token is shown", Boolean(token));
+  // A device token (the app has no page for them yet: asked as the signed-in browser) works without cookies.
+  const created = await page.evaluate(() =>
+    fetch("/api/v1/tokens", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "e2e laptop" }) }).then((r) => r.json()),
+  );
+  const token = created.token;
+  check("the signed-in browser can create a device token", /^calin_[A-Za-z0-9_-]+$/.test(token ?? ""));
   const viaToken = await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${token}` } }).then((r) => r.json());
   check("the device token authenticates without a cookie", viaToken.identity === USER && viaToken.device_token === true);
-  await box.getByRole("button", { name: /^done$/i }).click();
-  check("the secret is gone after Done", !(await page.textContent("body")).includes(token));
-  await phone.shot("access");
+  await phone.shot("account");
 
-  // The live socket works with the cookie: a session streams to the page.
-  await page.goto(`${base}/`);
-  await page.fill('textarea[placeholder="Describe what the agent should do"]', "Check the socket");
-  // New sessions are Autonomous by default; this one asks, so a request streams to the page.
-  await page.getByRole("button", { name: /^Permissions/ }).click();
-  await page.locator('dialog[aria-label="Permissions"]').getByRole("radio", { name: /^Ask/ }).check();
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: /^start$/i }).click();
-  await page.waitForURL(/\/s\//, { timeout: 10000 });
-  await phone.bodyHas("Allow this?", 20000);
+  // The live socket works with the cookie: a task's state streams to the page.
+  await page.goto(`${base}/new`);
+  await page.getByRole("textbox", { name: "What should be done" }).fill("Check the socket");
+  // This one asks, so a request streams to the page.
+  await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Ask", exact: true }).click();
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.waitForURL(/\/tasks\//, { timeout: 10000 });
+  await page.getByRole("img", { name: "Permission", exact: true }).first().waitFor({ timeout: 20000 });
   check("events stream to a signed-in browser", true);
 
   // Signing out ends it, for the cookie and for the page.

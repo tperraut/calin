@@ -47,15 +47,10 @@ Open <http://127.0.0.1:4680>. In dry run every agent is a built-in simulated age
 no login, no network. It streams text, asks for a permission, shows a plan, and appends to a file
 called `calin-mock-notes.md` in its working directory, so the Changes panel has something to show.
 
-The app is dark or light as your device is. **Settings → Theme** chooses System (the default),
-Light or Dark; the choice is kept in this browser. The theme button at the foot of the sidebar
-steps through the same three.
-
-On a wide screen the sidebar holds **New session**, the pages (Automations, Usage, Settings), the
-sessions and a status line (connection, dry run, the plan's window, the version). Drag its edge to
-resize it, or fold it to a rail of icons with its button or **Ctrl+B** (**Cmd+B** on a Mac; inside
-the terminal Ctrl+B stays the shell's). Both are remembered in this browser. On a phone the
-sessions list is the home screen and the pages are in the bar at the bottom.
+The app is dark. On a wide screen it has a top bar, a left panel with GitHub and the current
+tasks, the task in the centre, a right panel and a status bar; on a phone it is one column with a
+bar at the bottom. Section 12 describes each screen and its address. Sections 3 to 11 describe
+what Calin does; some of them still name controls of the previous app.
 
 A few words in the prompt make the simulated agent do more:
 
@@ -1011,18 +1006,24 @@ Rough edges you may meet:
 - Log lines survive a crash of the process, not a power cut.
 - Timeline marks and some arrow targets are smaller than a comfortable touch target.
 
-## 12. The new web app (in progress)
+## 12. The web app
 
-A new web app is being built in `apps/app` from the validated redesign
-(`docs/design/redesign/`). The binary still serves the old app (`apps/web`); the new one runs
-beside it during development only.
+The web app is `apps/app`, built from the validated redesign (`docs/design/redesign/`). `make
+build` builds it and embeds it in the binary, which serves it on every address that is not an API
+or sign-in route.
 
 ### Run it
 
 ```bash
-make dev-server   # the server with the mock runner, on 127.0.0.1:4680
-make dev-app      # the new app on http://localhost:5174, /api proxied to the server
+make build && CALIN_DRY_RUN=1 target/release/calin serve   # the app at http://127.0.0.1:4680
+make dev-server   # or, while changing the app: the server with the mock runner, on 127.0.0.1:4680
+make dev-app      # and the app on http://localhost:5174, /api proxied to the server
 ```
+
+In public mode, a browser that is not signed in sees only the sign-in screen; Sign in returns to
+the address that was asked for. The settings menu names who is signed in and has Sign out. Device
+tokens and the browser's sign-in sessions have no page in the app yet (`/api/v1/tokens` and
+`/api/v1/auth/sessions` work).
 
 In local mode the first browser that opens Calin is paired; the new app pairs itself when it is
 that first browser. A browser that is not paired still reads the task list, but gets no live

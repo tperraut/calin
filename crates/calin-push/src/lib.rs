@@ -58,7 +58,7 @@
 //!             kind: PushKind::Waiting,
 //!             title: "Fix the login bug".into(),
 //!             body: "Claude asks to run a command".into(),
-//!             path: "/s/0193".into(),
+//!             path: "/tasks/0193".into(),
 //!             session_id: Some("0193".into()),
 //!         },
 //!     )

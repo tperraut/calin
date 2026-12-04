@@ -94,7 +94,7 @@ pub struct PushPayload {
     pub title: String,
     /// One line saying why the user is needed.
     pub body: String,
-    /// The path to open, for example `/s/<id>`.
+    /// The path to open, for example `/tasks/<id>`.
     pub path: String,
     /// Absent for a test.
     pub session_id: Option<String>,

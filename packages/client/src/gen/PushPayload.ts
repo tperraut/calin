@@ -14,7 +14,7 @@ title: string,
  */
 body: string, 
 /**
- * The path to open, for example `/s/<id>`.
+ * The path to open, for example `/tasks/<id>`.
  */
 path: string, 
 /**

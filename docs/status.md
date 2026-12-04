@@ -516,8 +516,8 @@ lot by lot, beside `apps/web`, which the binary keeps serving until the switch.
 
 Known gaps of the new app:
 
-- No sign-in screen for public mode, and no way to pair a second browser with a code: a browser
-  that is not the first paired reads the list but gets no live updates and cannot archive.
+- No way to pair a second browser with a code: a browser that is not the first paired reads the
+  list but cannot act. No page for device tokens or the browser's sign-in sessions.
 - Doctor has no route of its own: its page and the status bar's warning count are built from
   `/health`, `/runners`, `/repos` and `/browser` (`features/settings/doctor.ts`); git, the
   terminal and GitHub projects are listed as "not checked yet" (`unreportedChecks`).
@@ -537,6 +537,29 @@ Known gaps of the new app:
   order the server lists the task's pull requests (`mergeOrder` in `features/ship/model.ts`).
 - Ship asks a second review from a person already named on the pull requests, or typed: the
   server's `/reviewers` takes a login or `org/team` only, so no model or agent can be asked yet.
+
+## The switch to the new app (2026-12-05)
+
+- [x] The binary serves `apps/app` (`crates/calin-server/build.rs`); `make build` and `make e2e`
+      build it. The Content-Security-Policy was checked against its build: no other origin, no
+      inline script, no `eval`, no worker; `img-src` no longer takes `blob:`
+- [x] Sign-in screen in public mode (`src/app/auth.ts`, `SignIn.tsx`), Sign out on the settings
+      menu; favicon, manifest and icons; a `sw.js` that retires the old app's service worker
+- [x] Push notifications open `/tasks/{id}` (was the old app's `/s/{id}`)
+- [x] The socket client keeps the replay a resync asks for (the server sends it before
+      `subscribed`): opening an agent from the graph showed "Reading the conversation…" for good
+- [x] `make e2e` drives the new app: tasks, permissions, questions, changes and a line comment,
+      the editor and its conflict, a terminal, GitHub and its preview, Ship up to the merge dialog,
+      pin, archive, settings, search, Back and Forward, the paired-browser guards, phone passes,
+      then sign-in in public mode
+- Not in the new app, though the server has the routes (no design yet): stopping or
+  interrupting a task; subscribing a browser to push notifications; pairing a second browser
+  with a code; device tokens and sign-in sessions; opening a task's pull requests by hand (the
+  Ship tool says "from Changes", which has no such action); attaching a repo to a task;
+  registering or removing a repo by path; deleting a scheduled task and its run history;
+  recreating a deleted worktree and re-running a set-up; closing an issue; sending failing CI to
+  an agent; the timeline; workflows and their editor; impact reports; the GitHub project board;
+  linking issues and pull requests by hand; deleting an attachment; the light theme
 
 ## Team model for the redesign (2026-12-04)
 

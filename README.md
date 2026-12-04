@@ -43,7 +43,7 @@ make setup       # once per machine: Rust, Vite+ and the web dependencies
 make install     # web dependencies only
 make check       # the validation gate
 make dev-server  # server with the mock agent on 127.0.0.1:4680
-make dev-web     # web dev server
+make dev-app     # web app dev server on port 5174, proxying /api to the server
 ```
 
 `make help` lists every target. [AGENTS.md](AGENTS.md) describes the layout and the rules.
@@ -111,8 +111,8 @@ service user and are not sandboxed. If you use a reverse proxy other than Caddy,
 `Host` header and set `X-Forwarded-For`; a proxy that does neither makes outside requests look
 local. The design is in [docs/specs/2026-11-27-remote-access.md](docs/specs/2026-11-27-remote-access.md).
 
-Once it is served from its domain, the web app can be added to a phone's home screen and can send
-notifications when a session needs you (Settings → Notifications).
+Once it is served from its domain, the web app can be added to a phone's home screen. The server
+can send notifications when a task needs you, but the app cannot subscribe a browser to them yet.
 
 ## License
 
