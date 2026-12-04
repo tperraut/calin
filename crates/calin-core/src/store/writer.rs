@@ -421,6 +421,7 @@ impl Writer {
             // As the index has it before any agent ran.
             usage: Some(SessionUsage::default()),
             archived: false,
+            pinned: false,
             attention: None,
             parent_session_id: new
                 .dispatch
@@ -531,6 +532,9 @@ impl Writer {
                 // A session row shows its linked issues.
                 | EventBody::WorkLinked { .. }
                 | EventBody::WorkUnlinked { .. }
+                // The list's tabs and groups follow these.
+                | EventBody::SessionArchived { .. }
+                | EventBody::SessionPinned { .. }
         ) || due.is_none_or(|due| due <= now)
         {
             self.upsert(session_id, now);
@@ -788,6 +792,7 @@ impl Writer {
             // As the index has it before any agent ran.
             usage: Some(SessionUsage::default()),
             archived: false,
+            pinned: false,
             attention: None,
             parent_session_id: None,
             root_session_id: session_id.to_owned(),

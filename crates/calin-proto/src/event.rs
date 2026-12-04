@@ -192,6 +192,10 @@ pub enum EventBody {
     SessionArchived {
         archived: bool,
     },
+    /// The user pinned the session to the top of the task list, or unpinned it.
+    SessionPinned {
+        pinned: bool,
+    },
     /// Something went wrong that the user should see in the transcript.
     Error {
         message: String,

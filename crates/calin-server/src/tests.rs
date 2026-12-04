@@ -2652,3 +2652,35 @@ async fn a_session_whose_agent_may_still_act_is_not_archived() {
         .await
         .assert_error(StatusCode::CONFLICT);
 }
+
+#[tokio::test]
+async fn a_session_is_pinned_in_any_state_once_and_unpinned() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let id = create(&app, "pin me").await.session.id;
+    let pin = format!("/api/v1/sessions/{id}/pin");
+    // While it works, and twice is the same as once.
+    for _ in 0..2 {
+        assert_eq!(post_empty(&app, &pin).await.status, StatusCode::NO_CONTENT);
+    }
+    let listed: Vec<Session> = get(&app, "/api/v1/sessions").await.json();
+    assert!(listed.iter().any(|one| one.id == id && one.pinned));
+    let detail = wait_for(&app, &id, SessionStatus::Review).await;
+    assert!(detail.session.pinned);
+    let events = detail.session.head_seq;
+    let unpin = format!("/api/v1/sessions/{id}/unpin");
+    assert_eq!(
+        post_empty(&app, &unpin).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let detail: SessionDetail = get(&app, &format!("/api/v1/sessions/{id}")).await.json();
+    assert!(!detail.session.pinned);
+    assert_eq!(
+        detail.session.head_seq,
+        events + 1,
+        "one session_pinned event"
+    );
+    post_empty(&app, "/api/v1/sessions/01ARZ3NDEKTSV4RRFFQ69G5FAV/pin")
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+}

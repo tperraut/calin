@@ -29,7 +29,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 12;
+const SCHEMA_VERSION: i64 = 13;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -57,7 +57,9 @@ CREATE TABLE sessions (
     -- The newest `session_archived`: 1 when archived (workspace spec, section 5).
     archived          INTEGER NOT NULL DEFAULT 0,
     -- The reason of the newest `session_status` when it is `waiting`; NULL otherwise.
-    wait_reason       TEXT
+    wait_reason       TEXT,
+    -- The newest `session_pinned`: 1 when pinned.
+    pinned            INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 CREATE INDEX sessions_by_root ON sessions (root_session_id);
 CREATE INDEX sessions_by_automation ON sessions (automation_id) WHERE automation_id IS NOT NULL;
@@ -353,7 +355,8 @@ const SESSION_COLUMNS: &str = "id, title, prompt, status, runner, branch, parent
       WHERE a.session_id = sessions.id), \
      wait_reason, \
      EXISTS (SELECT 1 FROM questions q WHERE q.session_id = sessions.id AND q.answered = 0), \
-     EXISTS (SELECT 1 FROM permissions p WHERE p.session_id = sessions.id AND p.resolved = 0)";
+     EXISTS (SELECT 1 FROM permissions p WHERE p.session_id = sessions.id AND p.resolved = 0), \
+     pinned";
 
 const AGENT_COLUMNS: &str = "id, session_id, parent_agent_id, kind, role, runner, model, status, \
      cost_usd, tokens_in, tokens_out, native_session_id";
@@ -840,6 +843,11 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         EventBody::SessionArchived { archived } => {
             db.prepare_cached("UPDATE sessions SET archived = ?1 WHERE id = ?2")?
                 .execute(params![archived, event.session_id])?;
+            Ok(())
+        }
+        EventBody::SessionPinned { pinned } => {
+            db.prepare_cached("UPDATE sessions SET pinned = ?1 WHERE id = ?2")?
+                .execute(params![pinned, event.session_id])?;
             Ok(())
         }
         EventBody::UserMessage { .. }
@@ -1767,6 +1775,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::WorkflowFinished { .. } => "workflow_finished",
         EventBody::Limits { .. } => "limits",
         EventBody::SessionArchived { .. } => "session_archived",
+        EventBody::SessionPinned { .. } => "session_pinned",
         EventBody::Ignored => "ignored",
         EventBody::AttachmentsDeleted { .. } => "attachments_deleted",
         EventBody::WorktreeRemoved { .. } => "worktree_removed",
@@ -1855,6 +1864,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         automation_id: row.get(14)?,
         model: row.get(15)?,
         archived: row.get(16)?,
+        pinned: row.get(22)?,
         // From `session_repos`: the callers fill it in.
         attached_repos: Vec::new(),
         pull_requests: Vec::new(),

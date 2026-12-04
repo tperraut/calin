@@ -91,6 +91,10 @@ usage?: SessionUsage,
  */
 archived?: boolean, 
 /**
+ * Pinned by the user to the top of the task list. False when absent.
+ */
+pinned?: boolean, 
+/**
  * Why the session needs the user, or what it does. For a root session
  * it covers its whole team: a child that waits on the user (question,
  * permission, limit) or still works shows here. Filled in from the

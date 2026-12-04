@@ -148,6 +148,10 @@ pub struct Session {
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
     pub archived: bool,
+    /// Pinned by the user to the top of the task list. False when absent.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub pinned: bool,
     /// Why the session needs the user, or what it does. For a root session
     /// it covers its whole team: a child that waits on the user (question,
     /// permission, limit) or still works shows here. Filled in from the

@@ -437,6 +437,8 @@ fn api_routes() -> Vec<ApiRoute> {
             Paired,
             api::unarchive_session,
         ),
+        route(Post, "/sessions/{id}/pin", SignedIn, api::pin_session),
+        route(Post, "/sessions/{id}/unpin", SignedIn, api::unpin_session),
         route(
             Post,
             "/sessions/{id}/permissions/{request_id}",

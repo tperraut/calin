@@ -520,6 +520,8 @@ The server side of the validated redesign (`docs/design/redesign/`): a task is a
       working, done, stopped), from the index (the newest waiting reason, open questions and
       permission requests); a root session covers its team, and a child's change re-announces
       its root on the sessions topic (index schema 12)
+- [x] Pin: `Session.pinned`, `POST /sessions/{id}/pin` and `/unpin`, a `session_pinned` event
+      (index schema 13); pinning and archiving are announced on the sessions topic at once
 
 ## Where the design spec and the code differ
 

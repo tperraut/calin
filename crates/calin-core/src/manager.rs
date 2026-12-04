@@ -1248,6 +1248,18 @@ impl SessionManager {
         Ok(())
     }
 
+    /// Pins the session to the top of the task list, or unpins it: a
+    /// `session_pinned` event. Any state, archived included; asking for
+    /// what already is changes nothing.
+    pub async fn set_pinned(&self, session_id: &str, pinned: bool) -> Result<()> {
+        if self.get(session_id).await?.session.pinned == pinned {
+            return Ok(());
+        }
+        let event = EventDraft::new(EventBody::SessionPinned { pinned });
+        self.inner.store.append(session_id, event).await?;
+        Ok(())
+    }
+
     /// Ends the session's agent and cancels the session, after doing the
     /// same to every session dispatched from it that is still at work.
     pub async fn stop(&self, session_id: &str) -> Result<()> {

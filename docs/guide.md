@@ -332,6 +332,12 @@ message; its page says so and offers **Unarchive**. The session list has two tab
 **Unarchive** button. The tab you chose is remembered in this browser, and **Order** applies to
 both.
 
+### Pinning a session
+
+**Pin** keeps a session at the top of the task list, whatever its state; **Unpin** puts it back
+in its group (`POST /sessions/{id}/pin` and `/unpin`). A pin is stored with the session (a
+`session_pinned` event), so every browser sees it. Pinning works in any state, archived included.
+
 ### Cleaning up worktrees
 
 Each session keeps a worktree of every repo it writes to, and they add up. **Worktrees** (in

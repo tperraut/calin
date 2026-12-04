@@ -802,6 +802,7 @@ const folds: { [K in EventType]: Fold<K> } = {
   }),
   // The session record carries it: the list and the header read `Session::archived`.
   session_archived: (view) => view,
+  session_pinned: (view) => view,
   worktree_restored: (view, _event, body) => ({
     ...view,
     removedWorktrees: view.removedWorktrees.filter((id) => id !== body.session_repo_id),

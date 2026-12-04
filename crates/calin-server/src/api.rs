@@ -306,6 +306,24 @@ pub(crate) async fn archive_session(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `POST /sessions/{id}/pin`.
+pub(crate) async fn pin_session(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+) -> ApiResult<StatusCode> {
+    state.manager.set_pinned(&session_id, true).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /sessions/{id}/unpin`.
+pub(crate) async fn unpin_session(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+) -> ApiResult<StatusCode> {
+    state.manager.set_pinned(&session_id, false).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// `POST /sessions/{id}/unarchive`.
 pub(crate) async fn unarchive_session(
     State(state): State<AppState>,
