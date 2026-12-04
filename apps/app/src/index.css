@@ -58,6 +58,10 @@
   --text-small--line-height: var(--lh-small);
   --text-body: var(--t-body);
   --text-body--line-height: var(--lh-body);
+  --text-button: var(--t-button);
+  --text-button--line-height: var(--lh-body);
+  --text-button-small: var(--t-button-small);
+  --text-button-small--line-height: var(--lh-body);
   --text-mono: var(--t-mono);
   --text-mono--line-height: var(--lh-body);
   --text-title: var(--t-title);

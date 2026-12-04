@@ -1,0 +1,88 @@
+import { ariaBool } from "./aria";
+import type { JSX } from "@solidjs/web";
+import { Show } from "solid-js";
+import { Icon } from "./Icon";
+import type { IconName } from "./icons";
+import { Tooltip } from "./Tooltip";
+
+export type IconButtonProps = {
+  icon: IconName;
+  /** What the button does: its accessible name and its tooltip. */
+  label: string;
+  /** Shown after the label in the tooltip, as written there: "ALT N". */
+  shortcut?: string;
+  /** A tooltip other than "label · shortcut", when the label alone says too little. */
+  tooltip?: string;
+  /**
+   * plain: icon only (status bar, rows). boxed: outlined (New task, editors).
+   * large: outlined with more room (composer). primary: filled with the accent (Send).
+   */
+  variant?: "plain" | "boxed" | "large" | "primary";
+  /** A link to an address of the app instead of an action. */
+  href?: string;
+  onClick?: (event: MouseEvent) => void;
+  disabled?: boolean;
+  /** A toggle that is on (a pinned task): accent colour, and `aria-pressed`. */
+  pressed?: boolean;
+  /** Icon size in px; 16 by default. */
+  size?: number;
+  tooltipPlacement?: "below" | "above";
+  class?: string;
+  /** After the icon: a count. */
+  children?: JSX.Element;
+};
+
+const VARIANT = {
+  plain: "rounded-small p-1 text-muted hover:bg-selected hover:text-text",
+  boxed: "rounded-small border border-line p-1 text-text hover:bg-selected desk:min-w-6",
+  large: "rounded-box border border-line p-2 text-muted hover:bg-selected hover:text-text",
+  primary: "rounded-box border border-accent bg-accent p-2 text-on-accent",
+} as const;
+
+/**
+ * A button that shows an icon, always with a tooltip (Tooltip.tsx) and an accessible name.
+ * At least 44 px square on a phone; as small as its padding allows on a desk.
+ */
+export function IconButton(props: IconButtonProps) {
+  const tip = () =>
+    props.tooltip ??
+    (props.shortcut === undefined ? props.label : `${props.label} · ${props.shortcut}`);
+  const classes = () => [
+    "relative inline-flex min-h-11 min-w-11 flex-none items-center justify-center gap-1 select-none text-small [-webkit-touch-callout:none] desk:min-h-0 desk:min-w-0",
+    VARIANT[props.variant ?? "plain"],
+    { "text-accent hover:text-accent": props.pressed === true },
+    { "text-disabled hover:bg-transparent hover:text-disabled": props.disabled === true },
+    props.class,
+  ];
+  const keys = () => props.shortcut?.replace(/ /g, "+");
+  const content = () => (
+    <>
+      <Icon name={props.icon} size={props.size ?? 16} />
+      {props.children}
+    </>
+  );
+  return (
+    <Tooltip text={tip()} placement={props.tooltipPlacement}>
+      <Show
+        when={props.href !== undefined && props.disabled !== true}
+        fallback={
+          <button
+            type="button"
+            class={classes()}
+            aria-label={props.label}
+            aria-keyshortcuts={keys()}
+            aria-pressed={props.pressed === undefined ? undefined : ariaBool(props.pressed)}
+            disabled={props.disabled}
+            onClick={(event) => props.onClick?.(event)}
+          >
+            {content()}
+          </button>
+        }
+      >
+        <a href={props.href} class={classes()} aria-label={props.label} aria-keyshortcuts={keys()}>
+          {content()}
+        </a>
+      </Show>
+    </Tooltip>
+  );
+}

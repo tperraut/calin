@@ -57,6 +57,8 @@
   --t-label: 12px; /* chips, tooltips */
   --t-small: 13px; /* second lines, counts */
   --t-body: 15px;
+  --t-button: 14px;
+  --t-button-small: 13px;
   --t-mono: 13px;
   --t-title: 16px;
   --t-heading: 20px;
@@ -75,6 +77,8 @@
     --t-label: 11px;
     --t-small: 12px;
     --t-body: 13px;
+    --t-button: 12px;
+    --t-button-small: 11px;
     --t-mono: 12px;
     --r-chip: 10px;
   }

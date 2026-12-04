@@ -1,0 +1,21 @@
+/** The six states a task can show (README "Colours"): one icon and one colour each, everywhere. */
+export type TaskState = "question" | "permission" | "error" | "review" | "working" | "done";
+
+export const TASK_STATES: readonly TaskState[] = [
+  "question",
+  "permission",
+  "error",
+  "review",
+  "working",
+  "done",
+];
+
+/** What a state is called, and its colour token. */
+export const STATE_LOOK: Readonly<Record<TaskState, { label: string; color: string }>> = {
+  question: { label: "Question", color: "var(--c-state-question)" },
+  permission: { label: "Permission", color: "var(--c-state-permission)" },
+  error: { label: "Error", color: "var(--c-state-error)" },
+  review: { label: "To review", color: "var(--c-state-review)" },
+  working: { label: "Working", color: "var(--c-state-working)" },
+  done: { label: "Done", color: "var(--c-state-done)" },
+};

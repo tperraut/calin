@@ -1,0 +1,47 @@
+import { flush } from "solid-js";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { find, mount } from "../test/render";
+import { IconButton } from "./IconButton";
+
+describe("IconButton", () => {
+  it("has an accessible name, its shortcut and a tooltip that says both", () => {
+    const onClick = vi.fn();
+    const host = mount(() => (
+      <IconButton icon="newTask" label="New task" shortcut="ALT N" onClick={onClick} />
+    ));
+    const button = find(host, "button");
+    expect(button.getAttribute("aria-label")).toBe("New task");
+    expect(button.getAttribute("aria-keyshortcuts")).toBe("ALT+N");
+    button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    flush();
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("New task · ALT N");
+    button.click();
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("is a link when it opens an address", () => {
+    const host = mount(() => <IconButton icon="search" label="Search" href="/search" />);
+    const link = find<HTMLAnchorElement>(host, "a");
+    expect(link.getAttribute("href")).toBe("/search");
+    expect(link.getAttribute("aria-label")).toBe("Search");
+  });
+
+  it("says when it is pressed", () => {
+    const host = mount(() => <IconButton icon="pin" label="Unpin" pressed />);
+    expect(find(host, "button").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("is 44 px at least on a phone", () => {
+    const host = mount(() => <IconButton icon="archive" label="Archive" />);
+    expect(find(host, "button").className).toContain("min-h-11 min-w-11");
+  });
+
+  it("shows a count after its icon", () => {
+    const host = mount(() => (
+      <IconButton icon="repo" label="Repos" tooltip="Repos and worktrees">
+        3
+      </IconButton>
+    ));
+    expect(find(host, "button").textContent).toBe("3");
+  });
+});

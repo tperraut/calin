@@ -1,9 +1,9 @@
 /* @refresh reload */
 import { render } from "@solidjs/web";
 import "./index.css";
-import { App } from "./app/App";
+import { Router } from "./app/router";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
 
-render(() => <App />, root);
+render(() => <Router>{(props) => props.children}</Router>, root);
