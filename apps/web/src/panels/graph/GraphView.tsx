@@ -101,6 +101,7 @@ const arrowheads: Record<
   spawned: { d: "M0,0.5L8,4L0,7.5z", size: 7, refX: 7, color: "var(--muted)" },
   dispatched: { d: "M0,0.5L8,4L0,7.5z", size: 9, refX: 7, color: "var(--fg)" },
   message: { d: "M1,1L7,4L1,7", size: 8, refX: 7, color: "var(--tone-active)", open: true },
+  question: { d: "M1,1L7,4L1,7", size: 8, refX: 7, color: "var(--tone-attention)", open: true },
   report: { d: "M0,4L4,0.5L8,4L4,7.5z", size: 10, refX: 8, color: "var(--tone-success)" },
   changed: { d: "M4,1a3,3 0 1,0 0.01,0z", size: 9, refX: 7, color: "var(--tone-attention)" },
 };

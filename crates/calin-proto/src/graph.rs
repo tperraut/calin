@@ -40,6 +40,9 @@ pub enum MessageKind {
     Note,
     /// A child session's result, delivered to the agent that dispatched it.
     Report,
+    /// A question from one agent to another of the same team; the answer
+    /// comes back as a note.
+    Question,
 }
 
 /// A question an agent put to the user. The session waits until it is answered.
@@ -102,6 +105,15 @@ pub struct GraphNode {
     pub repo_id: Option<String>,
     /// For repo nodes: the strongest mode any session attached it with.
     pub repo_mode: Option<RepoMode>,
+    /// For agent nodes: the messages it sent or received by then (briefs,
+    /// notes, questions, reports).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub message_count: Option<u32>,
+    /// For agent nodes: the tool calls it started by then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tool_call_count: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -118,6 +130,8 @@ pub enum EdgeKind {
     Report,
     /// An agent, or the user, changed files in a repo.
     Changed,
+    /// Questions from one agent to another, in this direction.
+    Question,
 }
 
 /// A relation between two nodes. All events of one kind in one direction

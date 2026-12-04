@@ -482,8 +482,11 @@ Agents talk to Calin through a tool endpoint it serves on loopback, scoped to th
   dispatch.
 - **Reports** (`report`): when a child reaches review or fails, its report (or its last text) and
   its branch names go back to the agent that dispatched it.
-- **Notes** (`send_message`): a note to the parent, to a child, or to you. A note to an agent
-  becomes its next input; a note to you only appears in the transcript.
+- **Notes and questions** (`send_message`): a note to the parent, to any other session of the
+  same team (a child, a sibling, the root, by id), or to you. A note to an agent becomes its next
+  input; a note to you only appears in the transcript. With `question`, a message to another
+  agent is a question (`question` messages), which that agent answers with a note; questions to
+  you go through `ask_user`.
 - **Questions** (`ask_user`): the session becomes `waiting` and shows the question, with
   suggested answers if the agent gave some. Your answer is the agent's next input.
 
@@ -499,8 +502,11 @@ name (`Session.role`, `Agent.team_role`); `Agent.role` stays `lead` for a sessio
 Subagents that Claude Code runs inside its own process are shown as agents of their own too.
 Child sessions appear in the session list, nested under their parent.
 
-The **Graph** panel draws agents, repos and you as nodes, with edges for spawned, messaged and
-changed. Selecting a node filters the transcript to that agent. A scrubber replays the session
+The **Graph** panel draws agents, repos and you as nodes, with edges for spawned, messaged,
+questions and changed; each agent node carries how many messages it sent or received and how
+many tool calls it started (`message_count`, `tool_call_count` in `GET /sessions/{id}/graph`).
+In dry run, `demo: question` with `demo: orchestrate` makes the second child ask the lead a
+question. Selecting a node filters the transcript to that agent. A scrubber replays the session
 from its log. **Timeline** shows one lane per agent, with turns and tool calls as spans and
 messages as arrows between lanes. Both cover the whole tree of the session.
 

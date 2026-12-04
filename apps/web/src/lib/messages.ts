@@ -31,12 +31,14 @@ const sentWords: Record<MessageKind, string> = {
   dispatch: "Dispatched child session",
   note: "Note to",
   report: "Report to",
+  question: "Question to",
 };
 
 const receivedWords: Record<MessageKind, string> = {
   dispatch: "Brief from",
   note: "Note from",
   report: "Report from",
+  question: "Question from",
 };
 
 /**

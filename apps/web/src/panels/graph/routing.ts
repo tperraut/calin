@@ -96,6 +96,7 @@ const AGENT_ROW = 52;
 
 const kindRank: Readonly<Record<OverlayEdge["kind"], number>> = {
   message: 0,
+  question: 0,
   report: 1,
   changed: 2,
   dispatched: 3,

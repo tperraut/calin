@@ -1098,7 +1098,7 @@ async fn notes_go_to_the_parent_to_a_child_and_to_the_user() {
     until_label(&manager, &other.id, 0, "agent_spawned").await;
     let note = |from: &AgentRef, to: &str, text: &'static str| {
         let (manager, from, to) = (manager.clone(), from.clone(), to.to_owned());
-        async move { within(manager.agent_send_message(&from, &to, text)).await }
+        async move { within(manager.agent_send_message(&from, &to, text, false)).await }
     };
 
     // Down: to a child that is busy, so it waits for the child's turn to end.
@@ -1176,7 +1176,7 @@ async fn notes_go_to_the_parent_to_a_child_and_to_the_user() {
     let orphan = refused(note(&lead, "parent", "hi").await);
     assert!(orphan.contains("has no parent"), "{orphan}");
     let stranger = refused(note(&lead, "01ARZ3NDEKTSV4RRFFQ69G5FAV", "hi").await);
-    assert!(stranger.contains("is not `parent`, `user` or the id of a child session"));
+    assert!(stranger.contains("is not `parent`, `user` or the id of a session of your team"));
     assert!(
         stranger.contains(&format!("{} (\"Write the docs\")", child.id)),
         "{stranger}"
@@ -1185,14 +1185,13 @@ async fn notes_go_to_the_parent_to_a_child_and_to_the_user() {
         stranger.contains(&format!("{} (\"Other\")", other.id)),
         "{stranger}"
     );
-    // Not a sibling, not its own parent by id, not itself.
-    for to in [&other.id, &root_id, &child.id] {
-        let said = refused(note(&child.agent, to, "hi").await);
-        assert!(
-            said.contains("This session has no child sessions."),
-            "{said}"
-        );
-    }
+    // Not itself: its team is everyone else.
+    let said = refused(note(&child.agent, &child.id, "hi").await);
+    assert!(said.contains(&format!("{root_id} (\"start\")")), "{said}");
+    assert!(
+        said.contains(&format!("{} (\"Other\")", other.id)),
+        "{said}"
+    );
     for (to, text) in [("user", " "), (" ", "hi")] {
         assert!(matches!(
             note(&lead, to, text).await,
@@ -1898,4 +1897,79 @@ async fn a_session_whose_child_is_still_at_work_is_not_archived() {
     manager.set_archived(&root_id, true).await.unwrap();
     let archived = manager.resume(&root_id).await.unwrap_err();
     assert!(matches!(archived, Error::Conflict(_)), "{archived:?}");
+}
+
+#[tokio::test]
+async fn siblings_write_to_each_other_and_ask_questions() {
+    let mut tree = tree().await;
+    let manager = tree.manager.clone();
+    let root_id = tree.root.id.clone();
+    let mut a = tree.dispatch("Part A").await;
+    let mut b = tree.dispatch("Part B").await;
+    let mut root = tree.root;
+    until_label(&manager, &a.id, 0, "agent_spawned").await;
+    until_label(&manager, &b.id, 0, "agent_spawned").await;
+
+    // A question from one sibling to the other, by id.
+    let before = head(&manager, &b.id).await;
+    let asked = manager.agent_send_message(&a.agent, &b.id, "Which port?", true);
+    assert_eq!(within(asked).await.unwrap(), NoteOutcome::Delivered);
+    let got = until_label(&manager, &b.id, before, "message_received:question").await;
+    let message = received(&got)[0].1;
+    assert_eq!(message.kind, MessageKind::Question);
+    assert_eq!(message.to_agent_id.as_ref(), Some(&b.agent.agent_id));
+    emit(&b.io, RunnerOutput::TurnEnded).await;
+    assert_eq!(
+        input(&mut b).await,
+        format!(
+            "[Calin] Question from \"Part A\" (session {}) of your team. Answer it with \
+             send_message to `{}`.\n\nWhich port?",
+            a.id, a.id
+        )
+    );
+    // The answer, as a note back, and a note to the root by its id.
+    let answered = manager.agent_send_message(&b.agent, &a.id, "4680.", false);
+    assert_eq!(within(answered).await.unwrap(), NoteOutcome::Delivered);
+    emit(&a.io, RunnerOutput::TurnEnded).await;
+    assert_eq!(
+        input(&mut a).await,
+        format!(
+            "[Calin] Note from \"Part B\" (session {}) of your team\n\n4680.",
+            b.id
+        )
+    );
+    let up = manager.agent_send_message(&a.agent, &root_id, "Done soon.", false);
+    assert_eq!(within(up).await.unwrap(), NoteOutcome::Delivered);
+    emit(&root.io, RunnerOutput::TurnEnded).await;
+    assert!(
+        input(&mut root)
+            .await
+            .ends_with("of your team\n\nDone soon.")
+    );
+    // Questions to the user go through ask_user.
+    let refused = manager.agent_send_message(&a.agent, "user", "Why?", true);
+    assert!(matches!(within(refused).await, Err(Error::Invalid(_))));
+
+    // The graph has the question as its own edge, and counts per agent.
+    let graph = manager.graph(&root_id, None).await.unwrap();
+    let node_of = |session: &str| {
+        graph
+            .nodes
+            .iter()
+            .find(|node| node.session_id.as_deref() == Some(session))
+            .unwrap()
+            .clone()
+    };
+    let (node_a, node_b) = (node_of(&a.id), node_of(&b.id));
+    let question = graph
+        .edges
+        .iter()
+        .find(|edge| edge.kind == EdgeKind::Question)
+        .expect("a question edge");
+    assert_eq!((&question.from, &question.to), (&node_a.id, &node_b.id));
+    assert_eq!(question.label.as_deref(), Some("Which port?"));
+    // A: its brief, the question, the answer and its note to the root.
+    assert_eq!(node_a.message_count, Some(4));
+    assert_eq!(node_a.tool_call_count, Some(0));
+    assert_eq!(node_of(&root_id).message_count, Some(3));
 }

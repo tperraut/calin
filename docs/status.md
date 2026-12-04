@@ -535,6 +535,10 @@ The server side of the validated redesign (`docs/design/redesign/`): a task is a
       `Session.role` and `Agent.team_role` (index schema 15). `Agent.role` keeps meaning
       `lead` or a subagent type, because the lead is found by it in the code, the logs and
       `make e2e`
+- [x] Messages between siblings and question links: `send_message` reaches any session of the
+      same tree by id, and takes `question` (`MessageKind::Question`); the graph has
+      `EdgeKind::Question` and per agent node `message_count` and `tool_call_count`; the mock
+      plays `demo: question`
 
 ## Where the design spec and the code differ
 

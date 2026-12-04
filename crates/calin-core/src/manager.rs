@@ -203,7 +203,9 @@ pub enum NoteOutcome {
 pub(crate) enum NoteTarget {
     User,
     Parent,
-    Child(String),
+    /// Another session of the same team (same root), by id: a child, a
+    /// sibling, the root.
+    Session(String),
 }
 
 /// A repo as an agent sees it through Calin's tools.
@@ -396,10 +398,11 @@ enum Command {
         with: driver::ChildWith,
         reply: Reply<Dispatched>,
     },
-    /// Send a note for the agent.
+    /// Send a note, or a question, for the agent.
     Note {
         agent_id: String,
         to: NoteTarget,
+        kind: MessageKind,
         text: String,
         reply: Reply<NoteOutcome>,
     },
@@ -1439,15 +1442,17 @@ impl SessionManager {
         .await
     }
 
-    /// Sends a note for the agent: to `parent` (the agent that dispatched
-    /// its session), to `user`, or to a child session by id. `Invalid` for a
-    /// blank text, `Missing` for a recipient that does not exist for this
-    /// agent.
+    /// Sends a note, or with `question` a question, for the agent: to
+    /// `parent` (the agent that dispatched its session), to `user` (a note
+    /// only: questions to the user go through `ask_user`), or to another
+    /// session of its team by id. `Invalid` for a blank text, `Missing` for
+    /// a recipient that is not in the agent's team.
     pub async fn agent_send_message(
         &self,
         agent: &AgentRef,
         to: &str,
         text: &str,
+        question: bool,
     ) -> Result<NoteOutcome> {
         if text.trim().is_empty() {
             return Err(Error::Invalid("the message must not be blank".to_owned()));
@@ -1455,18 +1460,29 @@ impl SessionManager {
         let to = match to.trim() {
             "" => {
                 return Err(Error::Invalid(
-                    "the recipient must be `parent`, `user` or the id of a child session"
+                    "the recipient must be `parent`, `user` or the id of a session of your team"
+                        .to_owned(),
+                ));
+            }
+            "user" if question => {
+                return Err(Error::Invalid(
+                    "a question to the user goes through ask_user, which waits for the answer"
                         .to_owned(),
                 ));
             }
             "user" => NoteTarget::User,
             "parent" => NoteTarget::Parent,
-            id => NoteTarget::Child(id.to_owned()),
+            id => NoteTarget::Session(id.to_owned()),
+        };
+        let kind = match question {
+            true => MessageKind::Question,
+            false => MessageKind::Note,
         };
         let (agent_id, text) = (agent.agent_id.clone(), text.trim().to_owned());
         self.command(&agent.session_id, |reply| Command::Note {
             agent_id,
             to,
+            kind,
             text,
             reply,
         })

@@ -225,6 +225,20 @@ pub(crate) fn note_from_parent(title: &str, body: &str) -> String {
     format!("[Calin] Note from the session that dispatched you (\"{title}\")\n\n{body}")
 }
 
+/// A note from another session of the team that is neither its parent nor
+/// its child, as the agent receives it.
+pub(crate) fn note_from_team(title: &str, session_id: &str, body: &str) -> String {
+    format!("[Calin] Note from \"{title}\" (session {session_id}) of your team\n\n{body}")
+}
+
+/// A question from another agent of the team, as the agent receives it.
+pub(crate) fn question_from(title: &str, session_id: &str, body: &str) -> String {
+    format!(
+        "[Calin] Question from \"{title}\" (session {session_id}) of your team. Answer it \
+         with send_message to `{session_id}`.\n\n{body}"
+    )
+}
+
 /// The user's answer to a question, as the agent that asked receives it.
 pub(crate) fn answer_text(answer: &str) -> String {
     format!("[Calin] The user answered: {answer}")

@@ -38,4 +38,13 @@ repo_id: string | null,
 /**
  * For repo nodes: the strongest mode any session attached it with.
  */
-repo_mode: RepoMode | null, };
+repo_mode: RepoMode | null, 
+/**
+ * For agent nodes: the messages it sent or received by then (briefs,
+ * notes, questions, reports).
+ */
+message_count?: number, 
+/**
+ * For agent nodes: the tool calls it started by then.
+ */
+tool_call_count?: number, };

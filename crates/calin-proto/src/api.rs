@@ -202,9 +202,12 @@
 //!   dispatch (both are tool errors). Stopping a session stops its running
 //!   descendants. Children appear in `GET /sessions` like any session.
 //! - **Notes.** `send_message` on the tool endpoint sends a `note` to the
-//!   parent session's agent, to a child session's agent, or to the user. A
-//!   note to an agent is delivered as its next input; a note to the user only
-//!   appears in the transcript.
+//!   parent session's agent, to the agent of any other session of the same
+//!   tree (same root: a child, a sibling, the root) by id, or to the user.
+//!   With `question: true` it is a `question` message to another agent (a
+//!   400-like tool error for `user`). A message to an agent is delivered as
+//!   its next input; a note to the user only appears in the transcript. A
+//!   recipient outside the tree is a tool error that lists the tree's sessions.
 //! - **Questions.** `ask_user` records `question_asked` and the session
 //!   becomes `waiting`. The tool call returns at once, telling the agent to
 //!   end its turn. The user's answer (`question_answered`) is delivered as the
@@ -213,8 +216,8 @@
 //! - **The tool endpoint** therefore also offers `dispatch` (`title`, `brief`,
 //!   optional `repos`, optional `runner`, `model` and `effort`: the child's, else the
 //!   parent's runner, and the parent's model only on the parent's runner; an
-//!   unknown runner is a tool error), `send_message` (`to`: `parent`, `user` or a child
-//!   session id; `text`), `report` (`summary`) and `ask_user` (`question`,
+//!   unknown runner is a tool error), `send_message` (`to`: `parent`, `user` or the id
+//!   of a session of the tree; `text`; optional `question`), `report` (`summary`) and `ask_user` (`question`,
 //!   optional `options`).
 //! - **Graph and timeline** cover the whole tree of the session asked for.
 //!   `at` (Unix milliseconds) asks for the graph as it was at that moment:

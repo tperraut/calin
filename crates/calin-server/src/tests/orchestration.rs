@@ -204,7 +204,7 @@ async fn the_orchestration_tools_say_what_is_wrong_in_words_a_model_can_act_on()
     let stranger = json!({ "to": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "text": "hi" });
     let text = refused(lead.tool("send_message", stranger).await);
     assert!(
-        text.contains("is not `parent`, `user` or the id of a child session"),
+        text.contains("is not `parent`, `user` or the id of a session of your team"),
         "{text}"
     );
     assert!(

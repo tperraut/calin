@@ -281,21 +281,29 @@ fn tools() -> Value {
         },
         {
             "name": SEND_MESSAGE,
-            "description": "Send a note to another participant: `parent` (the agent that \
-                dispatched this session, when it is a child session), the id of a child \
-                session you dispatched, or `user`. A note to an agent is delivered as its \
-                next input and may start a turn there. A note to the user only shows in the \
-                transcript and does not wait for an answer: use ask_user for a question. A \
-                child's final result goes through report, not through this.",
+            "description": "Send a note, or a question, to another participant: `parent` \
+                (the agent that dispatched this session, when it is a child session), the id \
+                of any other session of your team (a child you dispatched, a sibling \
+                dispatched by the same parent, or the root session), or `user`. A message to \
+                an agent is delivered as its next input and may start a turn there; with \
+                `question` it is marked as a question, which that agent answers with \
+                send_message to you. A note to the user only shows in the transcript and \
+                does not wait for an answer: use ask_user to ask the user. A child's final \
+                result goes through report, not through this.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "to": {
                         "type": "string",
-                        "description": "`parent`, `user`, or the id of a child session as \
-                            dispatch returned it.",
+                        "description": "`parent`, `user`, or the id of a session of your team \
+                            (as dispatch returned it, or as a message from it names it).",
                     },
-                    "text": { "type": "string", "description": "The note." },
+                    "text": { "type": "string", "description": "The note or the question." },
+                    "question": {
+                        "type": "boolean",
+                        "description": "True for a question to another agent, which it \
+                            answers with send_message. Not for `user`.",
+                    },
                 },
                 "required": ["to", "text"],
                 "additionalProperties": false,
@@ -601,7 +609,15 @@ async fn send_message(
 ) -> Result<String, String> {
     let to = text_argument(arguments, SEND_MESSAGE, "to")?;
     let text = text_argument(arguments, SEND_MESSAGE, "text")?;
-    let sent = state.manager.agent_send_message(agent, to, text).await;
+    let question = match arguments.get("question") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(question)) => *question,
+        Some(_) => return Err("`question` must be true or false.".to_owned()),
+    };
+    let sent = state
+        .manager
+        .agent_send_message(agent, to, text, question)
+        .await;
     Ok(match sent.map_err(failure)? {
         NoteOutcome::Shown => "Noted for the user. It shows in the transcript; the user is not \
             asked to answer. Use ask_user when you need an answer."

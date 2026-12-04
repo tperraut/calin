@@ -403,3 +403,65 @@ async fn demo_note_sends_a_note_from_a_child_to_the_lead() {
     wait_for(&app, &lead, SessionStatus::Review).await;
     let _ = running.stop.send(());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn demo_question_asks_the_lead_and_the_graph_shows_it() {
+    let dir = TempDir::new().unwrap();
+    let (running, app) = served(&dir).await;
+    let lead = create(
+        &app,
+        "Ship the health check demo: orchestrate demo: question",
+    )
+    .await
+    .session
+    .id;
+    let asked_in = |event: &Event| {
+        matches!(
+            &event.body,
+            EventBody::ItemCompleted { item } if matches!(
+                &item.content,
+                ItemContent::Text { text } if text.starts_with("Got the question from")
+            )
+        )
+    };
+    let events = events_until(&running.state, &lead, asked_in).await;
+    let children = children(&app, &lead).await;
+    let part_b = &children[1];
+    let questions: Vec<&str> = events
+        .iter()
+        .filter_map(|event| match &event.body {
+            EventBody::MessageReceived { message }
+                if message.kind == MessageKind::Question
+                    && message.from_session_id == part_b.id =>
+            {
+                Some(message.body.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        questions,
+        ["Should the new line go at the top of the notes file or the bottom?"]
+    );
+    let graph: Graph = get(&app, &format!("/api/v1/sessions/{lead}/graph"))
+        .await
+        .json();
+    assert!(
+        graph
+            .edges
+            .iter()
+            .any(|edge| edge.kind == EdgeKind::Question),
+        "{:?}",
+        graph.edges
+    );
+    let b_node = graph
+        .nodes
+        .iter()
+        .find(|node| node.session_id.as_deref() == Some(part_b.id.as_str()))
+        .unwrap();
+    // Its brief and its question at least; its edit and its tool calls.
+    assert!(b_node.message_count.unwrap() >= 2, "{b_node:?}");
+    assert!(b_node.tool_call_count.unwrap() >= 2, "{b_node:?}");
+    wait_for(&app, &lead, SessionStatus::Review).await;
+    let _ = running.stop.send(());
+}

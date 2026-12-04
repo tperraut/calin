@@ -7,7 +7,7 @@ use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-use super::super::demo::{Directive, Script, directives, script};
+use super::super::demo::{Directive, Extra, Script, directives, script};
 use super::*;
 
 const PATH: &str = "/api/v1/mcp/agent-token";
@@ -255,14 +255,29 @@ fn what_calin_hands_an_agent_is_recognized_before_any_directive() {
         script("Ship the health check demo: orchestrate"),
         Some(Script::Orchestrate {
             subject: "Ship the health check".into(),
-            note: false
+            extra: Extra::None
         })
     );
     assert_eq!(
         script("Two parts demo: note demo: orchestrate"),
         Some(Script::Orchestrate {
             subject: "Two parts".into(),
-            note: true
+            extra: Extra::Note
+        })
+    );
+    assert_eq!(
+        script("Two parts demo: question demo: orchestrate"),
+        Some(Script::Orchestrate {
+            subject: "Two parts".into(),
+            extra: Extra::Question
+        })
+    );
+    let asked = "[Calin] Question from \"Two parts: part B\" (session 01X) of your team. \
+                 Answer it with send_message to `01X`.\n\nTop or bottom? demo: ask";
+    assert_eq!(
+        script(asked),
+        Some(Script::Question {
+            title: "Two parts: part B".into()
         })
     );
     // A brief's header names the parent, whose title holds its own directive.
@@ -273,7 +288,7 @@ fn what_calin_hands_an_agent_is_recognized_before_any_directive() {
         script(brief),
         Some(Script::Child {
             subject: "Part A of \"Ship it\": add a line.".into(),
-            note: false
+            extra: Extra::None
         })
     );
     let report = "[Calin] Report from child session \"Ship it: part A\" (review)\n\n\

@@ -684,10 +684,11 @@ impl Driver {
             Command::Note {
                 agent_id,
                 to,
+                kind,
                 text,
                 reply,
             } => {
-                let result = self.note(agent_id, to, text).await;
+                let result = self.note(agent_id, to, kind, text).await;
                 self.answer_with(reply, result)
             }
             Command::Report { summary, reply } => {
@@ -2625,6 +2626,7 @@ impl Driver {
         &mut self,
         agent_id: String,
         to: NoteTarget,
+        kind: MessageKind,
         text: String,
     ) -> Result<NoteOutcome> {
         let store = self.inner.store.clone();
@@ -2632,10 +2634,10 @@ impl Driver {
             session: to_session,
             agent: to_agent,
             handed: delivery,
-        } = self.note_route(&to, &text).await?;
+        } = self.note_route(&to, kind, &text).await?;
         let message = AgentMessage {
             id: Ulid::generate().to_string(),
-            kind: MessageKind::Note,
+            kind,
             from_session_id: self.session_id.clone(),
             from_agent_id: Some(agent_id.clone()),
             to_session_id: to_session.clone(),
@@ -2673,7 +2675,12 @@ impl Driver {
     }
 
     /// Where a note to `to` goes.
-    async fn note_route(&self, to: &NoteTarget, text: &str) -> Result<NoteRoute> {
+    async fn note_route(
+        &self,
+        to: &NoteTarget,
+        kind: MessageKind,
+        text: &str,
+    ) -> Result<NoteRoute> {
         match to {
             NoteTarget::User => Ok(NoteRoute {
                 session: self.session_id.clone(),
@@ -2688,49 +2695,68 @@ impl Driver {
                             .to_owned(),
                     ));
                 };
-                let handed = briefing::note_from_child(&self.title, &self.session_id, text);
+                let handed = match kind {
+                    MessageKind::Question => {
+                        briefing::question_from(&self.title, &self.session_id, text)
+                    }
+                    _ => briefing::note_from_child(&self.title, &self.session_id, text),
+                };
                 Ok(NoteRoute {
                     session: dispatch.parent_session_id.clone(),
                     agent: Some(dispatch.agent_id.clone()),
                     handed: Some(handed),
                 })
             }
-            NoteTarget::Child(child_id) => self.child_route(child_id, text).await,
+            NoteTarget::Session(id) => self.team_route(id, kind, text).await,
         }
     }
 
-    /// Where a note to the child session `child_id` goes; refused, with
-    /// the children there are, when it is no child of this session.
-    async fn child_route(&self, child_id: &str, text: &str) -> Result<NoteRoute> {
+    /// Where a message to the session `id` of the same team goes: a child,
+    /// a sibling or the root. Refused, with the team's sessions, otherwise.
+    async fn team_route(&self, id: &str, kind: MessageKind, text: &str) -> Result<NoteRoute> {
         let sessions = self.inner.store.sessions().await?;
-        let mine = |session: &&calin_proto::Session| {
-            session.parent_session_id.as_deref() == Some(&self.session_id)
+        let team = |session: &&calin_proto::Session| {
+            session.root_session_id == self.root_session_id && session.id != self.session_id
         };
-        if !sessions
+        let Some(target) = sessions
             .iter()
-            .filter(mine)
-            .any(|session| session.id == child_id)
-        {
-            let children: Vec<String> = sessions
+            .filter(team)
+            .find(|session| session.id == id)
+        else {
+            let members: Vec<String> = sessions
                 .iter()
                 .rev()
-                .filter(mine)
+                .filter(team)
                 .map(|session| format!("{} (\"{}\")", session.id, session.title))
                 .collect();
-            let children = match children.is_empty() {
-                true => "This session has no child sessions.".to_owned(),
-                false => format!("Its child sessions: {}.", children.join(", ")),
+            let members = match members.is_empty() {
+                true => "Your team has no other session.".to_owned(),
+                false => format!("The other sessions of your team: {}.", members.join(", ")),
             };
             return Err(Error::Missing(format!(
-                "{child_id} is not `parent`, `user` or the id of a child session of \
-                 this session. {children}"
+                "{id} is not `parent`, `user` or the id of a session of your team. {members}"
             )));
-        }
-        let lead = self.inner.store.setup(child_id).await?.dispatch;
+        };
+        let agent = match self.inner.store.setup(id).await?.dispatch {
+            Some(dispatch) => Some(dispatch.lead_agent_id),
+            // The root: its lead, as on record.
+            None => {
+                let agents = self.inner.store.session(id).await?.agents;
+                let lead = agents.into_iter().rev().find(|a| a.role == LEAD_ROLE);
+                lead.map(|agent| agent.id)
+            }
+        };
+        let handed = match kind {
+            MessageKind::Question => briefing::question_from(&self.title, &self.session_id, text),
+            _ if target.parent_session_id.as_deref() == Some(&self.session_id) => {
+                briefing::note_from_parent(&self.title, text)
+            }
+            _ => briefing::note_from_team(&self.title, &self.session_id, text),
+        };
         Ok(NoteRoute {
-            session: child_id.to_owned(),
-            agent: lead.map(|dispatch| dispatch.lead_agent_id),
-            handed: Some(briefing::note_from_parent(&self.title, text)),
+            session: id.to_owned(),
+            agent,
+            handed: Some(handed),
         })
     }
 

@@ -1,5 +1,5 @@
 //! The mock's demo directives: words in a prompt (`demo: orchestrate`,
-//! `demo: child`, `demo: note`, `demo: ask`) that make it use Calin's tool
+//! `demo: child`, `demo: note`, `demo: question`, `demo: ask`) that make it use Calin's tool
 //! endpoint the way a real agent would, so a dry run can show child
 //! sessions, notes, reports and questions; and `demo: limit`, which runs
 //! out of the plan's allowance. Without a directive the mock plays its
@@ -21,6 +21,7 @@ use crate::runner::ToolAccess;
 const BRIEF: &str = "[Calin] Brief from the session that dispatched you";
 const REPORT: &str = "[Calin] Report from child session \"";
 const CHILD_NOTE: &str = "[Calin] Note from child session \"";
+const QUESTION: &str = "[Calin] Question from \"";
 const ANSWER: &str = "[Calin] The user answered: ";
 /// How `calin-core` opens a handoff to a new lead: one that took over from
 /// an agent that ran out does not run out again, so a dry run shows one
@@ -38,9 +39,20 @@ pub(super) enum Directive {
     Orchestrate,
     Child,
     Note,
+    Question,
     Ask,
     Impact,
     Limit,
+}
+
+/// What a child does besides its edit and its report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Extra {
+    None,
+    /// A note to the parent.
+    Note,
+    /// A question to the parent.
+    Question,
 }
 
 impl Directive {
@@ -49,6 +61,7 @@ impl Directive {
             "orchestrate" => Some(Self::Orchestrate),
             "child" => Some(Self::Child),
             "note" => Some(Self::Note),
+            "question" => Some(Self::Question),
             "ask" => Some(Self::Ask),
             "impact" => Some(Self::Impact),
             "limit" => Some(Self::Limit),
@@ -60,16 +73,17 @@ impl Directive {
 /// What a turn plays instead of the fixed script.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Script {
-    /// Dispatch two children and tell the user. With `note`, the second
-    /// child is asked to send a note before it reports.
+    /// Dispatch two children and tell the user. With an extra, the second
+    /// child is asked to send a note or a question before it reports.
     Orchestrate {
         subject: String,
-        note: bool,
+        extra: Extra,
     },
-    /// Edit the notes file, optionally send a note to the parent, report.
+    /// Edit the notes file, optionally send a note or a question to the
+    /// parent, report.
     Child {
         subject: String,
-        note: bool,
+        extra: Extra,
     },
     Ask {
         subject: String,
@@ -86,6 +100,10 @@ pub(super) enum Script {
     },
     /// A child's note arrived.
     ChildNote {
+        title: String,
+    },
+    /// Another agent's question arrived.
+    Question {
         title: String,
     },
     /// The user answered the question.
@@ -202,6 +220,9 @@ fn delivered(text: &str) -> Option<Script> {
     if let Some(title) = quoted_after(text, CHILD_NOTE) {
         return Some(Script::ChildNote { title });
     }
+    if let Some(title) = quoted_after(text, QUESTION) {
+        return Some(Script::Question { title });
+    }
     let at = text.find(ANSWER)?;
     let answer = text[at + ANSWER.len()..].trim().to_owned();
     Some(Script::Answer { answer })
@@ -220,19 +241,20 @@ fn request_in(text: &str) -> &str {
 fn requested(request: &str) -> Option<Script> {
     let found = directives(request);
     let subject = subject(request);
+    let extra = if found.contains(&Directive::Question) {
+        Extra::Question
+    } else if found.contains(&Directive::Note) {
+        Extra::Note
+    } else {
+        Extra::None
+    };
     if found.contains(&Directive::Orchestrate) {
-        let note = found.contains(&Directive::Note);
-        return Some(Script::Orchestrate { subject, note });
+        return Some(Script::Orchestrate { subject, extra });
     }
     found.first().map(|directive| match directive {
-        Directive::Child | Directive::Orchestrate => Script::Child {
-            subject,
-            note: false,
-        },
-        Directive::Note => Script::Child {
-            subject,
-            note: true,
-        },
+        Directive::Child | Directive::Orchestrate | Directive::Note | Directive::Question => {
+            Script::Child { subject, extra }
+        }
         Directive::Ask => Script::Ask { subject },
         Directive::Impact => Script::Impact { subject },
         Directive::Limit => Script::Limit,
@@ -273,14 +295,21 @@ impl MockAgent {
             return self.streamed(Prose::Text, &[&text]).await;
         }
         match script {
-            Script::Orchestrate { subject, note } => self.orchestrate(&subject, note).await,
-            Script::Child { subject, note } => self.child(&subject, note).await,
+            Script::Orchestrate { subject, extra } => self.orchestrate(&subject, extra).await,
+            Script::Child { subject, extra } => self.child(&subject, extra).await,
             Script::Ask { subject } => self.ask_user(&subject).await,
             Script::Impact { subject } => self.impact_report(&subject).await,
             Script::Limit => self.run_out().await,
             Script::Report { title } => self.reported(title).await,
             Script::ChildNote { title } => {
                 let text = format!("Noted the update from \"{title}\".");
+                self.streamed(Prose::Text, &[&text]).await
+            }
+            Script::Question { title } => {
+                let text = format!(
+                    "Got the question from \"{title}\". A real agent would answer it with \
+                     send_message."
+                );
                 self.streamed(Prose::Text, &[&text]).await
             }
             Script::Answer { answer } => {
@@ -293,7 +322,7 @@ impl MockAgent {
         }
     }
 
-    async fn orchestrate(&mut self, subject: &str, note: bool) -> Result<(), Cut> {
+    async fn orchestrate(&mut self, subject: &str, extra: Extra) -> Result<(), Cut> {
         self.streamed(
             Prose::Text,
             &[
@@ -307,7 +336,14 @@ impl MockAgent {
         let words = title_words(subject);
         let parts = [
             ("A", "demo: child"),
-            ("B", if note { "demo: note" } else { "demo: child" }),
+            (
+                "B",
+                match extra {
+                    Extra::None => "demo: child",
+                    Extra::Note => "demo: note",
+                    Extra::Question => "demo: question",
+                },
+            ),
         ];
         let mut titles = Vec::new();
         for (part, directive) in parts {
@@ -343,13 +379,22 @@ impl MockAgent {
         Ok(())
     }
 
-    async fn child(&mut self, subject: &str, note: bool) -> Result<(), Cut> {
+    async fn child(&mut self, subject: &str, extra: Extra) -> Result<(), Cut> {
         self.edit_notes(subject).await?;
-        if note {
-            let text = "Half way: the notes file has its new line. The report follows.";
-            let arguments = json!({ "to": "parent", "text": text });
-            self.calin_tool("send_message", "Note to the parent".to_owned(), arguments)
-                .await?;
+        match extra {
+            Extra::None => {}
+            Extra::Note => {
+                let text = "Half way: the notes file has its new line. The report follows.";
+                let arguments = json!({ "to": "parent", "text": text });
+                self.calin_tool("send_message", "Note to the parent".to_owned(), arguments)
+                    .await?;
+            }
+            Extra::Question => {
+                let text = "Should the new line go at the top of the notes file or the bottom?";
+                let arguments = json!({ "to": "parent", "text": text, "question": true });
+                let shown = "Question to the parent".to_owned();
+                self.calin_tool("send_message", shown, arguments).await?;
+            }
         }
         let summary = format!(
             "Added a line to calin-mock-notes.md; nothing is committed. The brief was: {subject}"

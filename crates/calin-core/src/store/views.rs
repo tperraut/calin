@@ -407,6 +407,7 @@ fn edge_name(kind: EdgeKind) -> &'static str {
         EdgeKind::Message => "message",
         EdgeKind::Report => "report",
         EdgeKind::Changed => "changed",
+        EdgeKind::Question => "question",
     }
 }
 
@@ -415,6 +416,7 @@ fn message_edge(kind: MessageKind) -> EdgeKind {
         MessageKind::Dispatch => EdgeKind::Dispatched,
         MessageKind::Note => EdgeKind::Message,
         MessageKind::Report => EdgeKind::Report,
+        MessageKind::Question => EdgeKind::Question,
     }
 }
 
@@ -440,10 +442,11 @@ pub(super) fn graph(db: &Connection, session_id: &str, at: Option<i64>) -> Resul
     let messages = sent_messages(db, &tree, at)?;
     let ordered = spawn_order(&tree, agents, &messages);
     let statuses = session_statuses(db, &tree, at)?;
+    let counts = Counts::of(db, &tree, at, &messages)?;
 
     let mut edges = Edges::default();
     let mut nodes = vec![user_node()];
-    nodes.extend(agent_nodes(&tree, &ordered, &statuses, &mut edges));
+    nodes.extend(agent_nodes(&tree, &ordered, &statuses, &counts, &mut edges));
     nodes.extend(repo_nodes(db, &tree, at)?);
 
     // An edge needs both its ends: a message to an agent that had not
@@ -494,6 +497,8 @@ fn user_node() -> GraphNode {
         session_title: None,
         repo_id: None,
         repo_mode: None,
+        message_count: None,
+        tool_call_count: None,
     }
 }
 
@@ -502,6 +507,7 @@ fn agent_nodes(
     tree: &Tree,
     ordered: &[Ordered],
     statuses: &HashMap<&str, SessionStatus>,
+    counts: &Counts,
     edges: &mut Edges,
 ) -> Vec<GraphNode> {
     let titles: HashMap<&str, &str> = tree
@@ -537,9 +543,52 @@ fn agent_nodes(
             session_title: lead.then(|| title.map(str::to_owned)).flatten(),
             repo_id: None,
             repo_mode: None,
+            message_count: Some(counts.messages(&agent.agent.id)),
+            tool_call_count: Some(counts.tool_calls(&agent.agent.id)),
         });
     }
     nodes
+}
+
+/// What each agent of the tree said and did by a moment, for its node.
+struct Counts {
+    messages: HashMap<String, u32>,
+    tool_calls: HashMap<String, u32>,
+}
+
+impl Counts {
+    /// Messages each agent sent or received, and tool calls it started, by `at`.
+    fn of(db: &Connection, tree: &Tree, at: i64, messages: &[Sent]) -> Result<Self> {
+        let mut by_agent: HashMap<String, u32> = HashMap::new();
+        for message in messages {
+            let ends = [&message.from_agent_id, &message.to_agent_id];
+            // A message to oneself counts once.
+            let ends: HashSet<&String> = ends.into_iter().flatten().collect();
+            for agent in ends {
+                *by_agent.entry(agent.clone()).or_default() += 1;
+            }
+        }
+        let calls = per_session(
+            db,
+            tree,
+            "SELECT agent_id, COUNT(*) FROM spans WHERE session_id = ?1 AND kind = 'tool' \
+             AND start_ts <= ?2 GROUP BY agent_id",
+            at,
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?)),
+        )?;
+        Ok(Self {
+            messages: by_agent,
+            tool_calls: calls.into_iter().collect(),
+        })
+    }
+
+    fn messages(&self, agent_id: &str) -> u32 {
+        self.messages.get(agent_id).copied().unwrap_or(0)
+    }
+
+    fn tool_calls(&self, agent_id: &str) -> u32 {
+        self.tool_calls.get(agent_id).copied().unwrap_or(0)
+    }
 }
 
 /// A lead is named after its session, any other agent after what it was
@@ -583,6 +632,8 @@ fn repo_nodes(db: &Connection, tree: &Tree, at: i64) -> Result<Vec<GraphNode>> {
             session_title: None,
             repo_id: Some(repo_id),
             repo_mode: Some(mode),
+            message_count: None,
+            tool_call_count: None,
         })
         .collect();
     nodes.sort_by(|a, b| (&a.label, &a.id).cmp(&(&b.label, &b.id)));

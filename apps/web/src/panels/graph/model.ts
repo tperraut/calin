@@ -172,6 +172,7 @@ const kindWords: Record<EdgeKind, string> = {
   message: "Notes",
   report: "Report",
   changed: "Changed files",
+  question: "Questions",
 };
 
 /** An edge's kind in words. */
@@ -192,6 +193,7 @@ const sentences: Readonly<Record<EdgeKind | "link", Sentence>> = {
   message: (from, to, count) => `${from} sent ${times(count, "note", "notes")} to ${to}`,
   report: (from, to, count) => `${from} sent ${times(count, "report", "reports")} to ${to}`,
   changed: (from, to, count) => `${from} changed ${times(count, "file", "files")} in ${to}`,
+  question: (from, to, count) => `${from} asked ${to} ${times(count, "question", "questions")}`,
   link: (from, to) => `${from} started ${to}`,
 };
 
