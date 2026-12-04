@@ -33,7 +33,9 @@ function WorktreeRow(props: { worktree: WorktreeInfo }) {
       </div>
       <div class="font-code text-small break-all text-muted">{props.worktree.path}</div>
       <div class="flex flex-wrap gap-x-3 text-small text-muted">
-        <a href={taskHref(props.worktree.session_id)}>{props.worktree.session_title}</a>
+        <a href={taskHref(props.worktree.session_id)} class="min-w-0 wrap-anywhere">
+          {props.worktree.session_title}
+        </a>
         <span>{agoOf(props.worktree.last_activity)}</span>
         <span>{sizeOf(props.worktree.size_bytes)}</span>
         <Show when={props.worktree.uncommitted > 0}>

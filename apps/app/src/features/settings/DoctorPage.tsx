@@ -37,7 +37,7 @@ function CheckRow(props: { check: Check }) {
           : undefined,
       ]}
     >
-      <span class="pt-0.5">
+      <span class="flex h-5 items-center">
         <LevelIcon level={props.check.level} />
       </span>
       <div class="min-w-0 flex-1">

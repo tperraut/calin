@@ -91,14 +91,14 @@ export function ArchivedPage() {
                     COLUMNS,
                   ]}
                 >
-                  <span class="flex items-baseline gap-2 desk:contents">
-                    <span role="cell" class="font-code text-mono text-muted desk:w-auto">
+                  <span class="flex flex-wrap items-baseline gap-x-2 desk:contents">
+                    <span role="cell" class="flex-none font-code text-mono text-muted desk:w-auto">
                       {repoNames(session)}
                     </span>
                     <a
                       role="cell"
                       href={taskHref(session.id)}
-                      class="min-w-0 text-text hover:text-text"
+                      class="min-w-0 text-text wrap-anywhere hover:text-text"
                     >
                       {session.title}
                     </a>

@@ -24,13 +24,15 @@ function Found(props: {
           props.repo.declared ? "text-muted" : "cursor-pointer hover:bg-selected",
         ]}
       >
-        <input
-          type="checkbox"
-          class="mt-0.5 size-5 flex-none accent-accent desk:size-4"
-          checked={props.ticked}
-          disabled={props.repo.declared}
-          onChange={(event) => props.onTick(event.currentTarget.checked)}
-        />
+        <span class="flex h-5 flex-none items-center">
+          <input
+            type="checkbox"
+            class="size-5 accent-accent desk:size-4"
+            checked={props.ticked}
+            disabled={props.repo.declared}
+            onChange={(event) => props.onTick(event.currentTarget.checked)}
+          />
+        </span>
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="flex flex-wrap items-baseline gap-x-2">
             <span class="font-medium">{props.repo.name}</span>

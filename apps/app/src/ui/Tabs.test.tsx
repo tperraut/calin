@@ -68,3 +68,12 @@ describe("Tabs", () => {
     expect(document.activeElement).toBe(tabs[0]);
   });
 });
+
+describe("Tabs in a narrow box", () => {
+  it("wraps its tabs to a second row instead of running past the edge", () => {
+    const host = mount(() => (
+      <Tabs label="Task details" selected="info" items={[{ id: "info", label: "Info" }]} />
+    ));
+    expect(find(host, '[role="tablist"]').className).toContain("flex-wrap");
+  });
+});
