@@ -29,7 +29,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 14;
+const SCHEMA_VERSION: i64 = 15;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -61,7 +61,9 @@ CREATE TABLE sessions (
     -- The newest `session_pinned`: 1 when pinned.
     pinned            INTEGER NOT NULL DEFAULT 0,
     -- The lead's effort, as created or last changed; NULL for the runner's default.
-    effort            TEXT
+    effort            TEXT,
+    -- The lead's role from the settings, if it has one.
+    role              TEXT
 ) WITHOUT ROWID;
 CREATE INDEX sessions_by_root ON sessions (root_session_id);
 CREATE INDEX sessions_by_automation ON sessions (automation_id) WHERE automation_id IS NOT NULL;
@@ -84,7 +86,9 @@ CREATE TABLE agents (
     -- What a subagent was asked to do: the title of the tool call that started it.
     label           TEXT,
     -- A lead's effort, as started or last changed.
-    effort          TEXT
+    effort          TEXT,
+    -- A lead's role from the settings.
+    team_role       TEXT
 ) WITHOUT ROWID;
 CREATE INDEX agents_by_session ON agents (session_id, spawned_seq);
 
@@ -360,10 +364,10 @@ const SESSION_COLUMNS: &str = "id, title, prompt, status, runner, branch, parent
      wait_reason, \
      EXISTS (SELECT 1 FROM questions q WHERE q.session_id = sessions.id AND q.answered = 0), \
      EXISTS (SELECT 1 FROM permissions p WHERE p.session_id = sessions.id AND p.resolved = 0), \
-     pinned, effort";
+     pinned, effort, role";
 
 const AGENT_COLUMNS: &str = "id, session_id, parent_agent_id, kind, role, runner, model, status, \
-     cost_usd, tokens_in, tokens_out, native_session_id, effort";
+     cost_usd, tokens_in, tokens_out, native_session_id, effort, team_role";
 
 const REPO_COLUMNS: &str =
     "id, session_id, repo_id, name, mode, path, branch, base_ref, is_primary";
@@ -418,8 +422,9 @@ pub(super) fn insert_session(db: &Connection, session: &Session) -> Result<()> {
     db.prepare_cached(
         "INSERT OR REPLACE INTO sessions (id, title, prompt, status, runner, branch, \
          parent_session_id, root_session_id, head_seq, created_at, updated_at, \
-         permission_mode, workflow, log_len, issue, automation_id, model, effort) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0, ?14, ?15, ?16, ?17)",
+         permission_mode, workflow, log_len, issue, automation_id, model, effort, role) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0, ?14, ?15, ?16, ?17, \
+         ?18)",
     )?
     .execute(params![
         session.id,
@@ -443,6 +448,7 @@ pub(super) fn insert_session(db: &Connection, session: &Session) -> Result<()> {
         session.automation_id,
         session.model,
         session.effort.map(Effort::as_str),
+        session.role,
     ])?;
     Ok(())
 }
@@ -953,8 +959,8 @@ fn insert_agent(db: &Connection, event: &Event, agent: &Agent, label: Option<&st
     db.prepare_cached(
         "INSERT OR REPLACE INTO agents (id, session_id, parent_agent_id, kind, role, \
          runner, model, status, cost_usd, tokens_in, tokens_out, spawned_seq, \
-         native_session_id, spawned_ts, label, effort) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+         native_session_id, spawned_ts, label, effort, team_role) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
     )?
     .execute(params![
         agent.id,
@@ -973,6 +979,7 @@ fn insert_agent(db: &Connection, event: &Event, agent: &Agent, label: Option<&st
         event.ts,
         label,
         agent.effort.map(Effort::as_str),
+        agent.team_role,
     ])?;
     Ok(())
 }
@@ -1881,6 +1888,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         archived: row.get(16)?,
         pinned: row.get(22)?,
         effort: from_optional_wire_name(row, 23)?,
+        role: row.get(24)?,
         // From `session_repos`: the callers fill it in.
         attached_repos: Vec::new(),
         pull_requests: Vec::new(),
@@ -1927,6 +1935,7 @@ pub(super) fn agent_from_row(row: &Row<'_>) -> rusqlite::Result<Agent> {
         tokens_out: uint(row, 10)?,
         native_session_id: row.get(11)?,
         effort: from_optional_wire_name(row, 12)?,
+        team_role: row.get(13)?,
     })
 }
 

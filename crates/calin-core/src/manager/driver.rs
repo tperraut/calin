@@ -215,6 +215,9 @@ pub(super) struct ChildWith {
     pub runner: Option<String>,
     pub model: Option<String>,
     pub effort: Option<Effort>,
+    /// The child lead's role and its instructions.
+    pub role: Option<String>,
+    pub instructions: Option<String>,
     /// The event that caused the dispatch; the running `dispatch` tool
     /// call when `None`.
     pub cause: Option<String>,
@@ -1546,7 +1549,11 @@ impl Driver {
         let child = self.setup.dispatch.as_ref().map(|_| ChildOf {
             parent_title: parent_title.as_deref().unwrap_or_default(),
         });
-        briefing::system_prompt(&self.repos, cwd, tools, child)
+        let mut text = briefing::system_prompt(&self.repos, cwd, tools, child);
+        if let (Some(role), Some(instructions)) = (&self.setup.role, &self.setup.instructions) {
+            text.push_str(&briefing::role(role, instructions));
+        }
+        text
     }
 
     /// The lead that just started runs again, or, at its first start, is
@@ -1563,6 +1570,7 @@ impl Driver {
             parent_agent_id: None,
             kind: AgentKind::Process,
             effort: self.setup.effort,
+            team_role: self.setup.role.clone(),
             role: LEAD_ROLE.to_owned(),
             runner: runner.id().to_owned(),
             model: model.clone(),
@@ -2358,6 +2366,7 @@ impl Driver {
             parent_agent_id: Some(parent_agent),
             kind: AgentKind::Subagent,
             effort: None,
+            team_role: None,
             role: start.role,
             runner: self.runner_id.clone(),
             // It runs in its parent's process; the totals stay there too.
@@ -2478,6 +2487,8 @@ impl Driver {
                 effort: with
                     .effort
                     .or_else(|| same.then_some(self.setup.effort).flatten()),
+                role: with.role,
+                instructions: with.instructions,
                 repos,
                 dispatch: Some(link.clone()),
                 // A child's work is its parent's: the parent's pull request closes the issue.

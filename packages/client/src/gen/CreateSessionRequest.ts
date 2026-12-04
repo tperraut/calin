@@ -29,6 +29,13 @@ model?: string,
  */
 effort?: Effort, 
 /**
+ * The lead's role, from `Settings::roles`: its runner, model, effort
+ * and instructions are the defaults that `runner`, `model` and
+ * `effort` override. `planner` when absent and that role exists; an
+ * unknown name is a 400.
+ */
+role?: string, 
+/**
  * The settings' `default_permission_mode` when absent (`autonomous`
  * unless changed).
  */

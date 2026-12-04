@@ -105,6 +105,11 @@ pub(crate) fn system_prompt(
     text
 }
 
+/// The role the agent was started in, from the settings.
+pub(crate) fn role(name: &str, instructions: &str) -> String {
+    format!("\n## Your role: {name}\n\n{instructions}\n")
+}
+
 /// What only a child session's agent needs to know.
 fn child_briefing(child: &ChildOf<'_>, tools: bool) -> String {
     let mut text = format!(

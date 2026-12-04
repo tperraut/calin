@@ -493,6 +493,8 @@ mod tests {
                     title: "Fix the login bug".to_owned(),
                     prompt: "fix it".to_owned(),
                     effort: None,
+                    role: None,
+                    instructions: None,
                     runner: "mock".to_owned(),
                     permission_mode: PermissionMode::Ask,
                     workflow: None,

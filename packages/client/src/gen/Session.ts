@@ -30,6 +30,10 @@ model?: string,
  */
 effort?: Effort, 
 /**
+ * The role its lead was started in (`Settings::roles`), when it has one.
+ */
+role?: string, 
+/**
  * How tool permission requests are answered. Absent in logs written before M1.
  */
 permission_mode: PermissionMode, 

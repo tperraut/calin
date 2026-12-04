@@ -673,6 +673,8 @@ impl Driver {
                     runner: brief.runner,
                     model: brief.model,
                     effort: None,
+                    role: None,
+                    instructions: None,
                     cause: Some(started.clone()),
                 };
                 let (title, prompt) = (brief.title, brief.prompt.trim().to_owned());

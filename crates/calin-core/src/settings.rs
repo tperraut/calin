@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use calin_proto::{Fallback, PermissionMode, RunnerModel, Settings};
+use calin_proto::{Fallback, PermissionMode, Role, RunnerModel, Settings};
 
 use crate::error::{Error, Result};
 use crate::home::Home;
@@ -82,6 +82,7 @@ impl SettingsStore {
             .unwrap_or(DEFAULT_GITHUB_REFRESH_MINUTES);
         settings.github_refresh_minutes = Some(minutes.min(MAX_GITHUB_REFRESH_MINUTES));
         settings.default_permission_mode = Some(default_permission_mode(&settings));
+        settings.roles = Some(roles(&settings));
         settings
     }
 }
@@ -156,7 +157,95 @@ fn validate(wanted: Settings) -> Result<Settings> {
         github_project,
         project_auto_move: wanted.project_auto_move,
         fallback: fallback(wanted.fallback)?,
+        roles: wanted.roles.map(checked_roles).transpose()?,
     })
+}
+
+/// The role a new session's lead takes when its request names none.
+pub(crate) const PLANNER: &str = "planner";
+/// At most this many roles, and this long a role's instructions.
+const MAX_ROLES: usize = 32;
+const MAX_INSTRUCTIONS: usize = 16 * 1024;
+
+/// The roles in effect: the stored ones, else the four seeded ones.
+pub(crate) fn roles(settings: &Settings) -> Vec<Role> {
+    settings.roles.clone().unwrap_or_else(seeded_roles)
+}
+
+/// The four roles a new install starts with.
+fn seeded_roles() -> Vec<Role> {
+    let role = |name: &str, instructions: &str| Role {
+        name: name.to_owned(),
+        runner: None,
+        model: None,
+        effort: None,
+        instructions: instructions.to_owned(),
+    };
+    vec![
+        role(
+            PLANNER,
+            "You lead this task. Plan it first, in a few steps, and declare them with \
+             set_steps when that tool is there. Hand the independent parts to child sessions \
+             with dispatch and a role (coder, reviewer, tester), each with a brief that \
+             stands on its own. Merge their branches, check the result, and keep the steps \
+             up to date until the task is done.",
+        ),
+        role(
+            "coder",
+            "You implement the change you are given. Keep the diff small, follow the \
+             repository's conventions, run its tests, commit your work, then report what \
+             you changed and how you checked it.",
+        ),
+        role(
+            "reviewer",
+            "You review a change. Read the diff against what it must do. Report only what \
+             must change before it can ship, each with its file and line, most important \
+             first. Do not edit the code.",
+        ),
+        role(
+            "tester",
+            "You test a change. Write or run the tests that show whether it works, edge \
+             cases included. Report what passes and what fails, with the command that \
+             shows each failure.",
+        ),
+    ]
+}
+
+/// Names one line, unique and not blank; instructions within bounds; a
+/// model that cannot read as a CLI option.
+fn checked_roles(roles: Vec<Role>) -> Result<Vec<Role>> {
+    if roles.len() > MAX_ROLES {
+        return Err(Error::Invalid(format!("at most {MAX_ROLES} roles")));
+    }
+    let mut checked: Vec<Role> = Vec::with_capacity(roles.len());
+    for role in roles {
+        let name = role.name.trim().to_owned();
+        if name.is_empty() || name.contains(['\n', '\r']) || name.chars().count() > 64 {
+            return Err(Error::Invalid(
+                "a role's name must be one line of at most 64 characters".to_owned(),
+            ));
+        }
+        if checked.iter().any(|other| other.name == name) {
+            return Err(Error::Invalid(format!("the role {name} is listed twice")));
+        }
+        if role.instructions.len() > MAX_INSTRUCTIONS {
+            return Err(Error::Invalid(format!(
+                "the instructions of the role {name} are longer than {MAX_INSTRUCTIONS} bytes"
+            )));
+        }
+        let model = filled(role.model);
+        if let Some(model) = &model {
+            crate::manager::check_model(model)?;
+        }
+        checked.push(Role {
+            name,
+            runner: filled(role.runner),
+            model,
+            effort: role.effort,
+            instructions: role.instructions.trim().to_owned(),
+        });
+    }
+    Ok(checked)
 }
 
 /// At most this many pairs: more would never all be tried in a day.
@@ -264,7 +353,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{git_repo, write_file};
-    use calin_proto::Effort;
+    use calin_proto::{Effort, Role};
 
     fn text(path: &Path) -> String {
         path.to_str().unwrap().to_owned()
@@ -293,6 +382,27 @@ mod tests {
                 .contains("listed twice")
         );
         assert!(refused(order(vec![pair("codex", None); 9])).contains("at most 8"));
+        let role = |name: &str| Role {
+            name: name.to_owned(),
+            runner: None,
+            model: None,
+            effort: None,
+            instructions: String::new(),
+        };
+        let roles = |list: Vec<Role>| checked_roles(list).unwrap_err().to_string();
+        assert!(roles(vec![role("a"), role(" a ")]).contains("listed twice"));
+        assert!(roles(vec![role("  ")]).contains("one line"));
+        assert!(roles(vec![role("two\nlines")]).contains("one line"));
+        let long = Role {
+            instructions: "x".repeat(MAX_INSTRUCTIONS + 1),
+            ..role("long")
+        };
+        assert!(roles(vec![long]).contains("longer than"));
+        let option = Role {
+            model: Some("--dangerously".to_owned()),
+            ..role("sly")
+        };
+        assert!(checked_roles(vec![option]).is_err());
         // The same runner with two models is two pairs.
         let two = order(vec![pair("codex", Some("a")), pair("codex", Some("b"))]);
         assert_eq!(fallback(two.clone()).unwrap(), two);
@@ -312,9 +422,12 @@ mod tests {
                 max_parallel: Some(4),
                 github_refresh_minutes: Some(5),
                 default_permission_mode: Some(PermissionMode::Autonomous),
+                roles: Some(seeded_roles()),
                 ..Settings::default()
             }
         );
+        let names: Vec<String> = seeded_roles().into_iter().map(|role| role.name).collect();
+        assert_eq!(names, ["planner", "coder", "reviewer", "tester"]);
         assert!(!home.settings_path().exists());
     }
 
@@ -340,6 +453,13 @@ mod tests {
                     .map(|(r, m)| (r.to_owned(), m.to_owned()))
                     .into(),
                 default_efforts: [("claude".to_owned(), Effort::Xhigh)].into(),
+                roles: Some(vec![Role {
+                    name: " critic ".to_owned(),
+                    runner: Some(" ".to_owned()),
+                    model: Some(" opus ".to_owned()),
+                    effort: None,
+                    instructions: " Be blunt. ".to_owned(),
+                }]),
                 default_permission_mode: Some(PermissionMode::AcceptEdits),
                 github_refresh_minutes: Some(10),
                 github_project: Some(" https://github.com/orgs/acme/projects/3 ".to_owned()),
@@ -359,6 +479,13 @@ mod tests {
             default_runner: Some("codex".to_owned()),
             default_models: [("claude".to_owned(), "sonnet".to_owned())].into(),
             default_efforts: [("claude".to_owned(), Effort::Xhigh)].into(),
+            roles: Some(vec![Role {
+                name: "critic".to_owned(),
+                runner: None,
+                model: Some("opus".to_owned()),
+                effort: None,
+                instructions: "Be blunt.".to_owned(),
+            }]),
             default_permission_mode: Some(PermissionMode::AcceptEdits),
             github_refresh_minutes: Some(10),
             github_project: Some("https://github.com/orgs/acme/projects/3".to_owned()),

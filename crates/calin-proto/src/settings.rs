@@ -61,10 +61,40 @@ pub struct Settings {
     #[serde(default)]
     #[ts(optional)]
     pub project_auto_move: Option<bool>,
+    /// The roles an agent can be started in: the lead of a new session
+    /// (`planner` unless the request names another) and the children it
+    /// dispatches. The server fills in four (planner, coder, reviewer,
+    /// tester) when this is absent; an empty list means no roles.
+    #[serde(default)]
+    #[ts(optional)]
+    pub roles: Option<Vec<Role>>,
     /// Where a session goes on when its lead's plan allowance runs out
     /// (integrations spec, section 1). Off by default.
     #[serde(default)]
     pub fallback: Fallback,
+}
+
+/// What an agent started in a role runs on and is told. Each absent field
+/// leaves the choice to what the request names, else the settings' defaults.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct Role {
+    /// Unique, one line, for example `reviewer`.
+    pub name: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub runner: Option<String>,
+    /// Applies only when the agent runs on the role's runner.
+    #[serde(default)]
+    #[ts(optional)]
+    pub model: Option<String>,
+    /// Applies only when the agent runs on the role's runner.
+    #[serde(default)]
+    #[ts(optional)]
+    pub effort: Option<Effort>,
+    /// Added to the agent's system prompt.
+    #[serde(default)]
+    pub instructions: String,
 }
 
 /// A runner and one of its models.

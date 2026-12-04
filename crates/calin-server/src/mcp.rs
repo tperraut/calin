@@ -249,6 +249,13 @@ fn tools() -> Value {
                             subset of the repositories attached to your session in write \
                             mode. All of those when omitted.",
                     },
+                    "role": {
+                        "type": "string",
+                        "description": "The child's role from Calin's settings, for example \
+                            `coder`, `reviewer` or `tester`: it gives the child the role's \
+                            instructions, and its runner, model and effort unless you name \
+                            them here. An unknown role is refused with the list of roles.",
+                    },
                     "runner": {
                         "type": "string",
                         "description": "The agent CLI the child runs on, for example `claude` \
@@ -519,6 +526,7 @@ async fn dispatch(state: &AppState, agent: &AgentRef, arguments: &Value) -> Resu
         runner: optional_text(arguments, "runner"),
         model: optional_text(arguments, "model"),
         effort: effort_argument(arguments)?,
+        role: optional_text(arguments, "role"),
     };
     let dispatched = state
         .manager

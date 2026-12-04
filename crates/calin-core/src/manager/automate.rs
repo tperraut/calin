@@ -805,6 +805,7 @@ impl SessionManager {
             runner: stored.session.runner.clone(),
             model: stored.session.model.clone(),
             effort: None,
+            role: None,
             permission_mode: Some(stored.session.permission_mode),
             workflow: stored.session.workflow.clone(),
             issue,

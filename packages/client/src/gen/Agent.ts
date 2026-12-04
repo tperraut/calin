@@ -12,9 +12,15 @@ export type Agent = { id: string, session_id: string,
  */
 parent_agent_id: string | null, kind: AgentKind, 
 /**
- * Free-form role: `lead`, `worker`, `reviewer`, or a subagent type name.
+ * How the agent takes part: `lead` for a session's lead, or a
+ * subagent's type name. The team role is `team_role`.
  */
-role: string, runner: string, model: string | null, 
+role: string, 
+/**
+ * For a session's lead: the role from `Settings::roles` it was started
+ * in (`planner`, `coder`…), when it has one.
+ */
+team_role?: string, runner: string, model: string | null, 
 /**
  * For a session's lead: its effort, as it was started or last changed;
  * absent for the runner's default. Absent for a subagent.

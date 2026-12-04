@@ -47,12 +47,12 @@ type Reply<T> = oneshot::Sender<Result<T>>;
 
 pub(super) enum Cmd {
     CreateSession {
-        new: NewSession,
+        new: Box<NewSession>,
         reply: Reply<Session>,
     },
     Append {
         session_id: String,
-        draft: EventDraft,
+        draft: Box<EventDraft>,
         reply: Reply<Arc<Event>>,
     },
     Cut {
@@ -223,6 +223,9 @@ struct Meta {
     attachments: Vec<Attachment>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     branches: BTreeMap<String, String>,
+    /// The instructions of the lead's role, as they were at creation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    instructions: Option<String>,
 }
 
 pub(super) struct Writer {
@@ -265,14 +268,14 @@ impl Writer {
         while let Some(cmd) = commands.blocking_recv() {
             match cmd {
                 Cmd::CreateSession { new, reply } => {
-                    let _ = reply.send(self.create_session(new));
+                    let _ = reply.send(self.create_session(*new));
                 }
                 Cmd::Append {
                     session_id,
                     draft,
                     reply,
                 } => {
-                    let _ = reply.send(self.append(&session_id, draft));
+                    let _ = reply.send(self.append(&session_id, *draft));
                 }
                 Cmd::Cut {
                     session_id,
@@ -410,6 +413,7 @@ impl Writer {
             runner: new.runner,
             model: new.model,
             effort: new.effort,
+            role: new.role,
             permission_mode: new.permission_mode,
             workflow: new.workflow,
             issue: new.issue,
@@ -443,6 +447,7 @@ impl Writer {
             context: new.context,
             attachments: new.attachments,
             branches: new.branches,
+            instructions: new.instructions,
         };
         // Disk before index, like events: a reindex must be able to find the session.
         std::fs::create_dir_all(self.home.session_dir(&id))?;
@@ -659,6 +664,8 @@ impl Writer {
             Some(meta) => SessionSetup {
                 model: meta.session.model,
                 effort: meta.session.effort,
+                role: meta.session.role,
+                instructions: meta.instructions,
                 repos: meta.repos,
                 dispatch: meta.dispatch,
                 context: meta.context,
@@ -782,6 +789,7 @@ impl Writer {
             runner: start.runner.unwrap_or_else(|| "unknown".to_owned()),
             model: None,
             effort: None,
+            role: None,
             permission_mode: Default::default(),
             // Which file it was is not in the log; the run itself still is.
             workflow: None,

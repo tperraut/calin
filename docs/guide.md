@@ -487,6 +487,15 @@ Agents talk to Calin through a tool endpoint it serves on loopback, scoped to th
 - **Questions** (`ask_user`): the session becomes `waiting` and shows the question, with
   suggested answers if the agent gave some. Your answer is the agent's next input.
 
+**Roles.** Settings hold a list of roles, each with a name, an optional runner, model and effort,
+and instructions that are added to the agent's system prompt. A new install has four: **planner**,
+**coder**, **reviewer** and **tester** (`GET /settings` shows them; save the list to change it, an
+empty list means no roles). The lead of a new session is the planner unless the request names
+another role (`role` in `POST /sessions`). `dispatch` takes a `role` too. A role's runner, model
+and effort are defaults: what the request or the `dispatch` call names wins, and a role's model
+and effort apply only on the role's own runner. Each session and its lead agent carry the role
+name (`Session.role`, `Agent.team_role`); `Agent.role` stays `lead` for a session's lead.
+
 Subagents that Claude Code runs inside its own process are shown as agents of their own too.
 Child sessions appear in the session list, nested under their parent.
 

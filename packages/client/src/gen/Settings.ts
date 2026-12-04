@@ -2,6 +2,7 @@
 import type { Effort } from "./Effort";
 import type { Fallback } from "./Fallback";
 import type { PermissionMode } from "./PermissionMode";
+import type { Role } from "./Role";
 
 /**
  * Machine-local settings, stored in the data directory.
@@ -65,6 +66,13 @@ github_project?: string,
  * merges. Off by default.
  */
 project_auto_move?: boolean, 
+/**
+ * The roles an agent can be started in: the lead of a new session
+ * (`planner` unless the request names another) and the children it
+ * dispatches. The server fills in four (planner, coder, reviewer,
+ * tester) when this is absent; an empty list means no roles.
+ */
+roles?: Array<Role>, 
 /**
  * Where a session goes on when its lead's plan allowance runs out
  * (integrations spec, section 1). Off by default.

@@ -49,6 +49,9 @@ pub struct NewSession {
     pub model: Option<String>,
     /// The lead's effort, if one was asked for or is the default.
     pub effort: Option<calin_proto::Effort>,
+    /// The lead's role (`Settings::roles`) and its instructions, if it has one.
+    pub role: Option<String>,
+    pub instructions: Option<String>,
     /// The repos the request asked for, in order.
     pub repos: Vec<AttachRepoRequest>,
     /// Set for a child session: who dispatched it, and from where.
@@ -93,6 +96,9 @@ pub struct SessionSetup {
     pub model: Option<String>,
     /// The lead's effort as created; the driver takes the index's newer one.
     pub effort: Option<calin_proto::Effort>,
+    /// The lead's role and its instructions, as at creation.
+    pub role: Option<String>,
+    pub instructions: Option<String>,
     pub repos: Vec<AttachRepoRequest>,
     pub dispatch: Option<Dispatch>,
     /// What the agent is handed after the prompt ([`NewSession::context`]).
@@ -237,7 +243,11 @@ impl Store {
     }
 
     pub async fn create_session(&self, new: NewSession) -> Result<Session> {
-        self.call(|reply| Cmd::CreateSession { new, reply }).await
+        self.call(|reply| Cmd::CreateSession {
+            new: Box::new(new),
+            reply,
+        })
+        .await
     }
 
     /// Appends an event to the session's log, then indexes it, then hands it
@@ -246,7 +256,7 @@ impl Store {
         let session_id = session_id.to_owned();
         self.call(|reply| Cmd::Append {
             session_id,
-            draft,
+            draft: Box::new(draft),
             reply,
         })
         .await

@@ -286,6 +286,7 @@ impl SessionManager {
         }
         let request = CreateSessionRequest {
             effort: None,
+            role: None,
             prompt,
             title: Some(format!(
                 "{} #{}: {}",

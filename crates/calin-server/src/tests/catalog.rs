@@ -99,7 +99,16 @@ async fn settings_have_defaults_and_are_replaced_whole() {
     let app = router(first.clone());
     let reply = get(&app, "/api/v1/settings").await;
     assert_eq!(reply.status, StatusCode::OK);
-    let defaults: Settings = reply.json();
+    let mut defaults: Settings = reply.json();
+    // Four roles are seeded when none are stored.
+    let roles: Vec<String> = defaults
+        .roles
+        .take()
+        .unwrap()
+        .into_iter()
+        .map(|r| r.name)
+        .collect();
+    assert_eq!(roles, ["planner", "coder", "reviewer", "tester"]);
     // The clone root is always filled in: the data directory's `repos`. So
     // is the session limit.
     assert_eq!(
@@ -143,7 +152,9 @@ async fn settings_have_defaults_and_are_replaced_whole() {
     assert_eq!(partial.home_repo, None);
     assert_eq!(partial.clone_root, defaults.clone_root);
     let reply = put(&again, "/api/v1/settings", json!({})).await;
-    assert_eq!(reply.json::<Settings>(), defaults);
+    let mut emptied = reply.json::<Settings>();
+    assert!(emptied.roles.take().is_some_and(|roles| roles.len() == 4));
+    assert_eq!(emptied, defaults);
 }
 
 /// The same data directory in a second manager, as after a restart. The

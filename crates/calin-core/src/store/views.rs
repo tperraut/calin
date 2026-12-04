@@ -154,7 +154,7 @@ fn agents(db: &Connection, tree: &Tree, until: i64) -> Result<Vec<TreeAgent>> {
         tree,
         "SELECT a.id, a.session_id, a.parent_agent_id, a.kind, a.role, a.runner, a.model, \
          a.status, a.cost_usd, a.tokens_in, a.tokens_out, a.native_session_id, a.effort, \
-         a.spawned_ts, a.label, e.id FROM agents a \
+         a.team_role, a.spawned_ts, a.label, e.id FROM agents a \
          LEFT JOIN events e ON e.session_id = a.session_id AND e.seq = a.spawned_seq \
          WHERE a.session_id = ?1 AND a.spawned_ts <= ?2 ORDER BY a.spawned_seq, a.id",
         until,
@@ -165,9 +165,9 @@ fn agents(db: &Connection, tree: &Tree, until: i64) -> Result<Vec<TreeAgent>> {
 fn tree_agent_from_row(row: &Row<'_>) -> rusqlite::Result<TreeAgent> {
     Ok(TreeAgent {
         agent: agent_from_row(row)?,
-        spawned_ts: row.get(13)?,
-        label: row.get(14)?,
-        spawned_event: row.get::<_, Option<String>>(15)?.unwrap_or_default(),
+        spawned_ts: row.get(14)?,
+        label: row.get(15)?,
+        spawned_event: row.get::<_, Option<String>>(16)?.unwrap_or_default(),
     })
 }
 

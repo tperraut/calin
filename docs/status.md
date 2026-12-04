@@ -529,6 +529,12 @@ The server side of the validated redesign (`docs/design/redesign/`): a task is a
       change restarts the lead on its conversation before its next turn; Codex gets `effort` on
       every `turn/start` (its 0.172.0 schema: "for this turn and subsequent turns"). Not tried
       against the real CLIs yet: only argument and protocol tests
+- [x] Roles: `Settings.roles` (name, runner, model, effort, instructions), seeded with planner,
+      coder, reviewer and tester; a new lead is the planner unless `CreateSessionRequest.role`
+      names another; `dispatch` takes `role`; instructions go into the system prompt;
+      `Session.role` and `Agent.team_role` (index schema 15). `Agent.role` keeps meaning
+      `lead` or a subagent type, because the lead is found by it in the code, the logs and
+      `make e2e`
 
 ## Where the design spec and the code differ
 

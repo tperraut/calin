@@ -29,6 +29,7 @@ mod limits;
 mod links;
 mod orchestration;
 mod queue;
+mod roles;
 mod shipping;
 mod unreported;
 mod work;
@@ -142,6 +143,7 @@ fn request_in(mode: PermissionMode, prompt: &str, runner: Option<&str>) -> Creat
         runner: runner.map(str::to_owned),
         model: None,
         effort: None,
+        role: None,
         permission_mode: Some(mode),
         workflow: None,
         issue: None,

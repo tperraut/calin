@@ -35,7 +35,7 @@ use calin_git::GitHub;
 use calin_proto::{
     AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CreateSessionRequest, DecisionSource,
     Effort, EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision,
-    PullRequest, RegisterRepoRequest, Repo, RepoMode, RepoSet, RunnerLimits, Session,
+    PullRequest, RegisterRepoRequest, Repo, RepoMode, RepoSet, Role, RunnerLimits, Session,
     SessionDetail, SessionRepo, SessionStatus, Settings, ShipRequest, Timeline, Usage, UsageBy,
     WorkflowInfo, WorkflowRun, WorkflowStatus,
 };
@@ -57,7 +57,7 @@ use crate::clock::{SharedClock, TimeZone, now_ms};
 use crate::error::{Error, Result};
 use crate::limits::LimitBoard;
 use crate::repos::{RepoRegistry, Reservation, blocking};
-use crate::settings::{DEFAULT_MAX_PARALLEL, SettingsStore, default_permission_mode, filled};
+use crate::settings::{self, DEFAULT_MAX_PARALLEL, SettingsStore, default_permission_mode, filled};
 use crate::store::{
     EventDraft, NewSession, OpenPermission, OpenQuestion, Store, UsageQuery, agent_ended,
     resolve_range,
@@ -172,6 +172,9 @@ pub struct ChildSpec {
     pub runner: Option<String>,
     pub model: Option<String>,
     pub effort: Option<Effort>,
+    /// A role from `Settings::roles`: its runner, model, effort and
+    /// instructions are the defaults the fields above override.
+    pub role: Option<String>,
 }
 
 /// One repo of a child session, as it was when the child was dispatched.
@@ -745,6 +748,11 @@ impl SessionManager {
             .workflows
             .resolve(request.workflow.as_deref())
             .await?;
+        let role = self.lead_role(request.role.take()).await?;
+        if let Some(role) = &role {
+            let (runner, model) = (&mut request.runner, &mut request.model);
+            apply_role(role, runner, model, &mut request.effort);
+        }
         let (runner, model, effort) = self.runner_and_model(&mut request).await?;
         let (issue, context) = self.start_from_issue(&mut request, blank_prompt).await?;
         let title = filled(request.title.take()).unwrap_or_else(|| default_title(&request.prompt));
@@ -771,6 +779,8 @@ impl SessionManager {
                 workflow: workflow.as_ref().map(|workflow| workflow.id().to_owned()),
                 model,
                 effort,
+                role: role.as_ref().map(|role| role.name.clone()),
+                instructions: role.and_then(|role| filled(Some(role.instructions))),
                 repos: request.repos,
                 dispatch: None,
                 issue,
@@ -794,6 +804,18 @@ impl SessionManager {
             reply,
         })
         .await
+    }
+
+    /// The role a lead is started in: the one named, else the planner when
+    /// the settings have one. `Invalid` for a name no role has.
+    async fn lead_role(&self, named: Option<String>) -> Result<Option<Role>> {
+        let roles = settings::roles(&self.settings().await);
+        match filled(named) {
+            Some(name) => find_role(&roles, &name).map(Some),
+            None => Ok(roles
+                .into_iter()
+                .find(|role| role.name == settings::PLANNER)),
+        }
     }
 
     /// The runner, model and effort a request names, else the settings'
@@ -1373,10 +1395,18 @@ impl SessionManager {
         spec: ChildSpec,
     ) -> Result<Dispatched> {
         let ChildSpec {
-            runner,
-            model,
-            effort,
+            mut runner,
+            mut model,
+            mut effort,
+            role,
         } = spec;
+        let role = match filled(role) {
+            Some(name) => Some(find_role(&settings::roles(&self.settings().await), &name)?),
+            None => None,
+        };
+        if let Some(role) = &role {
+            apply_role(role, &mut runner, &mut model, &mut effort);
+        }
         let (title, brief) = (title.trim().to_owned(), brief.trim().to_owned());
         if title.is_empty() || title.contains(['\n', '\r']) {
             return Err(Error::Invalid(
@@ -1400,6 +1430,8 @@ impl SessionManager {
                 runner: filled(runner),
                 model,
                 effort,
+                role: role.as_ref().map(|role| role.name.clone()),
+                instructions: role.and_then(|role| filled(Some(role.instructions))),
                 cause: None,
             },
             reply,
@@ -2155,6 +2187,39 @@ impl Drop for Retrying<'_> {
 
 #[cfg(test)]
 mod tests;
+
+/// The role called `name`. `Invalid`, naming the roles there are, otherwise.
+fn find_role(roles: &[Role], name: &str) -> Result<Role> {
+    let found = roles.iter().find(|role| role.name == name).cloned();
+    found.ok_or_else(|| {
+        let names: Vec<&str> = roles.iter().map(|role| role.name.as_str()).collect();
+        Error::Invalid(format!(
+            "no role is named {name}; the roles are: {}",
+            names.join(", ")
+        ))
+    })
+}
+
+/// A role's runner, model and effort fill in what is not named. Its model
+/// and effort go only with its own runner: they mean nothing to another.
+fn apply_role(
+    role: &Role,
+    runner: &mut Option<String>,
+    model: &mut Option<String>,
+    effort: &mut Option<Effort>,
+) {
+    if filled(runner.clone()).is_none() {
+        runner.clone_from(&role.runner);
+    }
+    if role.runner.is_none() || *runner == role.runner {
+        if filled(model.clone()).is_none() {
+            model.clone_from(&role.model);
+        }
+        if effort.is_none() {
+            *effort = role.effort;
+        }
+    }
+}
 
 /// A model name reaches a CLI's command line: letters, digits and `.-_:/[]`
 /// only, and never a leading `-` that could read as an option.

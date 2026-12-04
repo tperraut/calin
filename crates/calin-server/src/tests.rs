@@ -1080,6 +1080,7 @@ async fn read_session(
 async fn new_session(state: &AppState, prompt: &str) -> String {
     let request = CreateSessionRequest {
         effort: None,
+        role: None,
         prompt: prompt.to_owned(),
         title: None,
         runner: None,

@@ -302,6 +302,13 @@
 //!   records `effort_changed` and applies from the lead's next message: a
 //!   running agent is stopped between turns and started again on its own
 //!   conversation with the new effort. 409 for an archived session.
+//! - **Roles** come from `Settings::roles` (four are seeded when it is
+//!   absent). A new session's lead takes `CreateSessionRequest::role`, else
+//!   `planner` when that role exists; `dispatch` takes an optional `role`.
+//!   The role's runner, model and effort fill in what the request does not
+//!   name (its model and effort only on its own runner), and its
+//!   instructions are added to the agent's system prompt. An unknown role
+//!   is a 400, or a tool error that lists the roles.
 //! - **Resume** runs the turn a session holds because its lead's plan
 //!   allowance ran out (`waiting` with the reason `limit`; integrations
 //!   spec, section 1). 409 unless the session waits on it.
@@ -357,6 +364,13 @@ pub struct CreateSessionRequest {
     #[serde(default)]
     #[ts(optional)]
     pub effort: Option<Effort>,
+    /// The lead's role, from `Settings::roles`: its runner, model, effort
+    /// and instructions are the defaults that `runner`, `model` and
+    /// `effort` override. `planner` when absent and that role exists; an
+    /// unknown name is a 400.
+    #[serde(default)]
+    #[ts(optional)]
+    pub role: Option<String>,
     /// The settings' `default_permission_mode` when absent (`autonomous`
     /// unless changed).
     #[serde(default)]

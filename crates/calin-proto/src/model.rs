@@ -123,6 +123,10 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub effort: Option<Effort>,
+    /// The role its lead was started in (`Settings::roles`), when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub role: Option<String>,
     /// How tool permission requests are answered. Absent in logs written before M1.
     #[serde(default)]
     pub permission_mode: PermissionMode,
@@ -221,8 +225,14 @@ pub struct Agent {
     /// The agent that spawned this one, if any.
     pub parent_agent_id: Option<String>,
     pub kind: AgentKind,
-    /// Free-form role: `lead`, `worker`, `reviewer`, or a subagent type name.
+    /// How the agent takes part: `lead` for a session's lead, or a
+    /// subagent's type name. The team role is `team_role`.
     pub role: String,
+    /// For a session's lead: the role from `Settings::roles` it was started
+    /// in (`planner`, `coder`…), when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub team_role: Option<String>,
     pub runner: String,
     pub model: Option<String>,
     /// For a session's lead: its effort, as it was started or last changed;

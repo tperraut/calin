@@ -246,6 +246,7 @@ mod tests {
             archived: false,
             pinned: false,
             effort: None,
+            role: None,
             attention: None,
         }
     }
