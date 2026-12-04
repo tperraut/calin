@@ -476,7 +476,7 @@ From a first try on a second machine (a Mac).
 ## Redesign: the new web app (2026-12-04)
 
 The owner validated a new design (`docs/design/redesign/`). A new app is built in `apps/app`,
-lot by lot, beside `apps/web`, which the binary keeps serving until the switch.
+lot by lot, beside the old `apps/web`, which the binary served until the switch (below).
 
 - [x] Shared client: the wire types, the REST and WebSocket clients and their test builders moved
       to `packages/client`, imported by both apps as `@calin/client/*`; `make gen` writes there
@@ -545,16 +545,22 @@ Known gaps of the new app:
       inline script, no `eval`, no worker; `img-src` no longer takes `blob:`
 - [x] Sign-in screen in public mode (`src/app/auth.ts`, `SignIn.tsx`), Sign out on the settings
       menu; favicon, manifest and icons; a `sw.js` that retires the old app's service worker
-- [x] Push notifications open `/tasks/{id}` (was the old app's `/s/{id}`)
+- [x] Push notifications open `/tasks/{id}` (was the old app's `/s/{id}`). A browser subscribed
+      from the old app loses its worker at the switch, so its notifications stop; the server drops
+      its subscription once the push service refuses it
 - [x] The socket client keeps the replay a resync asks for (the server sends it before
       `subscribed`): opening an agent from the graph showed "Reading the conversation…" for good
 - [x] `make e2e` drives the new app: tasks, permissions, questions, changes and a line comment,
       the editor and its conflict, a terminal, GitHub and its preview, Ship up to the merge dialog,
       pin, archive, settings, search, Back and Forward, the paired-browser guards, phone passes,
       then sign-in in public mode
+- [x] The old app (`apps/web`) and the old `DESIGN.md` are removed: `docs/design/redesign/` is
+      the source of truth. Of its 1782 tests, 5 moved with what they test (the sign-in address to
+      `packages/client`, the manifest checks to `apps/app`) and 1777 went with its screens
 - Not in the new app, though the server has the routes (no design yet): stopping or
   interrupting a task; subscribing a browser to push notifications; pairing a second browser
-  with a code; device tokens and sign-in sessions; opening a task's pull requests by hand (the
+  with a code; listing and revoking device tokens and other sign-in sessions (security review:
+  in public mode a lost device can then be cut off only through the API or the allow-list); opening a task's pull requests by hand (the
   Ship tool says "from Changes", which has no such action); attaching a repo to a task;
   registering or removing a repo by path; deleting a scheduled task and its run history;
   recreating a deleted worktree and re-running a set-up; closing an issue; sending failing CI to

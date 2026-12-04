@@ -86,10 +86,10 @@ Three things set it apart from cezar, the tool that inspired it, and are the rea
 
 ## Brand Commitments
 
-- Name: Calin. No logo beyond the existing icons in `apps/web/public/`.
+- Name: Calin. No logo beyond the existing icons in `apps/app/public/`.
 - Look: close to cezar's (owner's decision, 2026-11-28): dark first, near-black, dense, Inter and
   JetBrains Mono, one accent; the light theme stays available. Only the general visual system is
-  taken: never cezar's name, logo or brand face. DESIGN.md holds the system.
+  taken: never cezar's name, logo or brand face. `docs/design/redesign/` holds the system.
 - Voice: plain, factual, short sentences; says what happened and what the user can do. Errors name
   the cause. *(inferred from the existing copy and the docs' style)*
 - Honest about state: the UI says "Dry run: agents are simulated" and that cost on a subscription

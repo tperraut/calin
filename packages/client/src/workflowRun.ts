@@ -1,5 +1,5 @@
 // How a workflow run moves as its events arrive (workflows spec, section 6): pure folds that the
-// session view and both apps share.
+// session view uses.
 import type { EventBody } from "./gen/EventBody";
 import type { WorkflowEdge } from "./gen/WorkflowEdge";
 import type { WorkflowGraph } from "./gen/WorkflowGraph";

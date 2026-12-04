@@ -14,11 +14,10 @@ Everything goes through `make`, which puts the toolchains on `PATH` itself. Do n
 
 | Command | What it does |
 | --- | --- |
-| `make check` | The validation gate: Rust format, clippy, tests, generated-type drift, shared client check and tests, then check, tests and build of each web app |
+| `make check` | The validation gate: Rust format, clippy, tests, generated-type drift, shared client check and tests, then check, tests and build of the web app |
 | `make gen` | Regenerate `packages/client/src/gen/` from `crates/calin-proto` |
 | `make fmt` | Format Rust and web code |
 | `make dev-server` | Server with the mock runner on `127.0.0.1:4680` |
-| `make dev-web` | The old web app's dev server, proxying `/api` to the server |
 | `make dev-app` | The web app's dev server on port 5174, proxying `/api` to the server |
 | `make build` | Web app (`apps/app`), then the release binary that embeds it |
 | `make e2e` | Drives the built binary in a headless browser: the mock runner in local mode, then sign-in in public mode against a stand-in provider. Exit 2 means no browser was found, which is not a pass. |
@@ -41,8 +40,7 @@ with the same `PATH` the Makefile exports.
 | `crates/calin-agents` | The runner interface and its implementations (`mock`, later `claude`, `acp`) | Nothing runner-specific leaks past the interface. Every runner emits `calin_proto::EventBody` only. A runner is tested against recorded fixtures in `fixtures/`. |
 | `crates/calin-server` | axum routes, the WebSocket, static assets | Routes live under `/api/v1` and match the table in `calin-proto/src/api.rs` exactly. Handlers stay thin and call `calin-core`. |
 | `crates/calin-cli` | The `calin` binary | Argument parsing and wiring only. |
-| `packages/client` | The wire types (`src/gen/`), the REST and WebSocket clients (`src/api/`) and their test builders (`src/testing/`), shared by the web apps as `@calin/client/*` | No UI code and no app state. Both apps import it through a path alias; it is never built on its own. |
-| `apps/web` | The old SolidJS app, no longer served; removed once nothing imports it | Not a reference for look or layout. |
+| `packages/client` | The wire types (`src/gen/`), the REST and WebSocket clients (`src/api/`) and their test builders (`src/testing/`), imported by the web app as `@calin/client/*` | No UI code and no app state. The app imports it through a path alias; it is never built on its own. |
 | `apps/app` | The SolidJS app the binary serves (`docs/design/redesign/` is its source of truth) | See "Web app" below. Each screen lives in its own folder under `src/features/`; see `docs/guide.md` for its addresses. |
 | `e2e` | Browser end-to-end scenarios and their harness | Runs against the real binary in dry run. A change to a user-visible flow updates its scenario in the same commit. |
 | `docs/specs` | Dated design specs and diagrams | A feature that changes behavior starts or updates a spec. |
@@ -93,7 +91,7 @@ with the same `PATH` the Makefile exports.
 
 - **This is Solid 2**, not Solid 1.x: `solid-js@2`, `@solidjs/web`, `@solidjs/vite-plugin`. Much
   of what models remember is the 1.x API. Before using a Solid API, confirm it exists in the
-  installed package's types and docs under `apps/web/node_modules/`.
+  installed package's types and docs under `apps/app/node_modules/`.
 - Solid is not React. Components run once. Do not destructure props, do not early-return on
   reactive state, read signals where the value is used, and use Solid's control-flow components
   for conditionals and lists.
@@ -106,12 +104,11 @@ with the same `PATH` the Makefile exports.
 - All server state arrives over REST and the one event WebSocket. Each open terminal has its own
   socket. Both kinds are opened only from `@calin/client/api/`; components do not call `fetch` or open
   sockets themselves.
-- Phone first: every screen must work at 360 px wide, with touch targets of at least 44 px. Size
-  targets with `min-h-11` / `.btn`: they follow the spacing unit, so they tighten to about 36 px on
-  a desk with a mouse (DESIGN.md "Layout"). Never hard-code a length in rem or px beside them.
-  The theme is System (the default, following the device), Light or Dark, chosen in Settings and
-  applied before the first paint by `public/theme.js`. Dark is the designed theme; every color
-  token has a light value too (DESIGN.md "Themes").
+- Look and behaviour come from `docs/design/redesign/` (its README and the two prototypes): the
+  colours are tokens in `src/styles/tokens.css`, the icons Material Symbols through `src/ui/Icon`.
+- Every screen works at desk width and at 390 px; below 1024 px the phone layout applies. Touch
+  targets are at least 44 px on a phone (`min-h-11`), paddings and margins multiples of 4 px, and
+  a phone page never scrolls sideways. The app has the dark theme only.
 
 ## Comments and prose
 

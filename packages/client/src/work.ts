@@ -1,4 +1,4 @@
-// Logic about GitHub work that both web apps share.
+// Logic about GitHub work, kept apart from the screens that show it.
 import type { MergeMethod } from "./gen/MergeMethod";
 
 /** Merge commit first: the method a merge dialog preselects (GitHub work spec, section 3). */

@@ -2,7 +2,7 @@
 //!
 //! This crate is the single source of truth for everything that crosses the
 //! network: REST bodies, WebSocket frames and session events. The TypeScript
-//! twins in `apps/web/src/gen/` are generated from these definitions by
+//! twins in `packages/client/src/gen/` are generated from these definitions by
 //! `make gen` and must never be edited by hand.
 //!
 //! Rules:

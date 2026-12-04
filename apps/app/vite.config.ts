@@ -3,7 +3,7 @@ import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, lazyPlugins } from "vite-plus";
 
-// The wire types and the API client, shared with apps/web (tsconfig.app.json names the same path).
+// The wire types and the API client (tsconfig.app.json names the same path).
 const client = fileURLToPath(new URL("../../packages/client/src", import.meta.url));
 // `make dev-server` listens on 4680; CALIN_DEV_API points the proxy at another server.
 const api = process.env.CALIN_DEV_API ?? "http://127.0.0.1:4680";
@@ -21,7 +21,6 @@ export default defineConfig({
   resolve: { alias: { "@calin/client": client } },
   plugins: lazyPlugins(() => [solid(), tailwindcss()]),
   server: {
-    // apps/web's dev server keeps 5173; both can run at once.
     port: 5174,
     fs: { allow: [".", client] },
     proxy: {

@@ -1,4 +1,4 @@
-// Numbers in words, shared by both apps.
+// Numbers in words.
 
 /** "1.0" → "1", "1.5" → "1.5". */
 export function trimZero(value: string): string {
