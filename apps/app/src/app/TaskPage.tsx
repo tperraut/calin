@@ -71,7 +71,8 @@ export function TaskPage() {
           }))}
         />
       </div>
-      <div class="min-h-0 flex-1 overflow-y-auto">
+      {/* On a phone the page itself scrolls, so a tool's sticky bar sticks to the screen. */}
+      <div class="min-h-0 flex-1 desk:overflow-y-auto">
         <Dynamic component={TOOL_VIEW[tool()]} task={task()} />
       </div>
     </div>
