@@ -1,0 +1,1131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calin, desktop prototype</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
+<style>
+body{margin:0}
+.r{font-family:Inter,system-ui,sans-serif;font-size:13px;line-height:20px;color:#f0f6fc;background:#161b22;box-sizing:border-box}
+.r *{box-sizing:border-box}
+:where(.r) button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+:where(.r) a{color:#4493f8;text-decoration:none}
+:where(.r) a:hover{color:#79b8ff}
+.r button:focus-visible,.r a:focus-visible,.r input:focus-visible,.r textarea:focus-visible{outline:2px solid #4493f8;outline-offset:-2px}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px}
+.mu{color:#9198a1}
+.sec{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#9198a1;padding:8px 12px;line-height:1;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#161b22}
+.sec,.sec.mono{font-size:10px}
+.sec span{line-height:1}
+.sec:hover{color:#f0f6fc}
+.box{margin:4px 8px;border:1px solid #3d444d;border-radius:6px}
+.box>.sec{border-radius:5px}
+.box>*:last-child{border-bottom-left-radius:5px;border-bottom-right-radius:5px}
+.sub2{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:12px 12px 8px;border-bottom:1px solid #2a313c;font-size:10px;line-height:1;letter-spacing:.06em;text-transform:uppercase;color:#9198a1}
+.sub2:hover{color:#f0f6fc}
+.pl{align-items:center;gap:4px}
+.ico.bx{min-width:24px;padding:4px;border:1px solid #3d444d;border-radius:4px;font-size:10px;font-weight:600;line-height:14px;color:#f0f6fc}
+.pop2{position:absolute;left:276px;width:336px;z-index:8;display:flex;flex-direction:column;gap:8px;padding:12px;background:#262c36;border:1px solid #3d444d;border-radius:6px;box-shadow:0 8px 24px #0d1117;font-size:12px;line-height:16px}
+.bdg{align-items:center;justify-content:center;min-width:16px;padding:0 4px;border-radius:8px;font-size:10px;line-height:16px;font-weight:600;color:#0d1117}
+.fb{padding:12px 16px;border:1px solid #3d444d;border-radius:6px;background:#1c2128}
+.fb.fn{border-color:#56d364}
+.fa{text-align:center;color:#9198a1;line-height:16px}
+.ti{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.si{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.srow{position:relative}
+.srow.on{background:#2a313c;box-shadow:inset 2px 0 0 #4493f8}
+.sline{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;padding:4px 8px 4px 12px}
+.smain{flex:1 1 100%;min-width:0;display:flex;align-items:flex-start;gap:8px;padding:4px 0}
+.smain .si{margin-top:3px}
+.sline>.cnt:first-of-type{margin-left:18px}
+.sline>.pinb{margin-left:auto}
+.cnt{display:inline-flex;align-items:center;gap:4px;padding:4px;border-radius:4px;color:#9198a1;font-size:12px;line-height:16px}
+.cnt:hover{background:#2a313c;color:#f0f6fc}
+
+.pop{visibility:hidden;position:absolute;left:8px;right:8px;top:100%;z-index:8;display:flex;flex-direction:column;gap:8px;padding:12px;background:#262c36;border:1px solid #3d444d;border-radius:6px;box-shadow:0 8px 24px #0d1117;font-size:12px;line-height:16px}
+.srow:hover .pop{visibility:visible;transition:visibility 0s linear .5s}
+.srow.open .pop{visibility:visible}
+.prow{flex-wrap:wrap;gap:4px 8px;align-items:center}
+.btn.xs{padding:0 8px;font-size:11px;line-height:20px}
+.tipd{position:relative}
+.tipd:hover::after,.tipd:focus-visible::after{content:attr(data-tipd);position:absolute;top:100%;right:4px;margin-top:4px;padding:4px 8px;background:#262c36;border:1px solid #3d444d;border-radius:4px;color:#f0f6fc;font-size:11px;font-weight:400;line-height:16px;white-space:nowrap;z-index:9}
+.tip{position:relative}
+.tip:hover::after,.tip:focus-visible::after{content:attr(data-tip);position:absolute;left:12px;right:12px;top:100%;z-index:8;padding:8px;background:#262c36;border:1px solid #3d444d;border-radius:6px;color:#f0f6fc;font-size:12px;line-height:16px;font-weight:400;white-space:normal;box-shadow:0 8px 24px #0d1117}
+.box .row,.box .item{padding:8px 12px}
+.row{display:flex;align-items:center;gap:8px;padding:4px 16px;min-height:32px;width:100%}
+.item{display:flex;flex-direction:column;padding:8px 16px;width:100%}
+.item.on,.row.on{background:#2a313c;box-shadow:inset 2px 0 0 #4493f8}
+button.row:hover,button.item:hover{background:#1c2128}
+.sub{padding-left:16px;color:#9198a1}
+.chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:10px;font-size:11px;line-height:16px;border:1px solid #3d444d;color:#9198a1;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.tab{display:flex;align-items:center;gap:8px;padding:8px 12px;color:#9198a1;white-space:nowrap}
+.tab:hover{color:#f0f6fc}
+.tab.on{color:#f0f6fc;box-shadow:inset 0 -2px 0 #4493f8}
+.ttab{display:flex;align-items:center;gap:8px;padding:8px 16px;color:#9198a1;white-space:nowrap;border-right:1px solid #3d444d}
+.ttab.on{background:#161b22;color:#f0f6fc}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:4px 12px;border:1px solid #3d444d;border-radius:6px;font-size:12px;white-space:nowrap}
+.btn:hover{background:#2a313c}
+.msg>div>.chip{align-self:flex-start}
+.btn:disabled,.btn.pri:disabled{color:#656c76;border-color:#262c36;background:none;cursor:default}
+.btn.pri{background:#4493f8;border-color:#4493f8;color:#161b22;font-weight:600}
+.btn.on{border-color:#4493f8;color:#4493f8;background:#388bfd26}
+.card{border:1px solid #3d444d;border-radius:6px;background:#1c2128}
+.msg{border:1px solid #3d444d;border-radius:6px;background:#1c2128;padding:12px 16px}
+.who{font-size:12px;font-weight:500;margin-bottom:4px}
+.code{margin:0;padding:12px 16px;background:#0d1117;border:1px solid #3d444d;border-radius:6px;color:#a9b7c6;line-height:20px;overflow:auto}
+.k{color:#f92672;font-weight:700}.s{color:#e6db74}.n{color:#ae81ff}.c{color:#66d9ef}.f{color:#a6e22e}.p{color:#fd971f}.l{color:#cbad96}.cm{color:#808080}
+.node>b,.node>span{display:block}
+.node{position:absolute;transform:translate(-50%,-50%);width:max-content;max-width:208px;display:flex;flex-direction:column;padding:12px;background:#1c2128;border:1px solid #3d444d;border-radius:6px;font-size:12px;line-height:16px}
+.node:hover{background:#2a313c}
+.pill{position:absolute;transform:translate(-50%,-50%);display:flex;gap:4px;align-items:center;padding:2px 8px;border-radius:10px;background:#161b22;border:1px solid #3d444d;font-size:11px;line-height:16px;white-space:nowrap}
+.tr{display:grid;gap:12px;align-items:center;padding:8px 16px;border-top:1px solid #3d444d}
+.th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#9198a1;border-top:0}
+.field{display:flex;gap:24px;align-items:flex-start;padding:16px;border-top:1px solid #3d444d}
+.field:first-child{border-top:0}
+.fl{width:240px;flex:none}
+.inp{font:inherit;color:#f0f6fc;background:#161b22;border:1px solid #3d444d;border-radius:6px;padding:4px 8px}
+.ico{position:relative;display:inline-flex;align-items:center;justify-content:center;padding:4px;border-radius:4px;color:#9198a1}
+.ico:hover{color:#f0f6fc;background:#2a313c}
+.r aside .box .ico[data-tip]:hover::after,.r aside .box .ico[data-tip]:focus-visible::after{right:auto;left:0}
+.ico.lg{padding:8px;border:1px solid #3d444d;border-radius:6px}
+.ico.lg.pri,.ico.lg.pri:hover{background:#4493f8;border-color:#4493f8;color:#161b22}
+.ico[data-tipl]:hover::after{content:attr(data-tipl);position:absolute;bottom:100%;left:0;margin-bottom:4px;padding:4px 8px;background:#262c36;border:1px solid #3d444d;border-radius:4px;color:#f0f6fc;font-size:11px;line-height:16px;white-space:nowrap;z-index:5}
+.ico[data-tip]:hover::after,.ico[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;bottom:100%;right:0;margin-bottom:4px;padding:4px 8px;background:#262c36;border:1px solid #3d444d;border-radius:4px;color:#f0f6fc;font-size:11px;line-height:16px;white-space:nowrap;z-index:5}
+.r{position:relative}
+.drawer{position:absolute;top:37px;right:0;bottom:33px;width:480px;z-index:4;display:flex;flex-direction:column;background:#0d1117;border-left:1px solid #3d444d;box-shadow:-12px 0 24px #0d1117;overflow-y:auto}
+.dl{display:flex;gap:8px;width:100%;padding:0 16px;line-height:20px;color:#a9b7c6;align-items:flex-start}
+.dl:hover{outline:1px solid #3d444d;outline-offset:-1px}
+.dn{width:32px;flex:none;text-align:right;color:#9198a1}
+.ds{width:8px;flex:none}
+.dplus{visibility:hidden;color:#4493f8;font-family:Inter,system-ui,sans-serif;font-size:11px}
+.dl:hover .dplus{visibility:visible}
+.ar{display:inline-block;margin-left:4px;font-size:14px;line-height:1;vertical-align:-1px}
+.h1{margin:0;font-size:20px;line-height:28px;font-weight:600}
+</style>
+</helmet>
+<div class="r" style="width: 1440px; height: 900px; display: flex; flex-direction: column">
+
+<!-- top bar: open sessions as tabs -->
+<div style="flex: none; display: flex; align-items: stretch; background: #0d1117; border-bottom: 1px solid #3d444d">
+<div style="width: 280px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px; font-weight: 600; font-size: 14px; border-right: 1px solid #3d444d">Calin <span class="mono mu" style="font-weight: 400">v0.1.0</span><span style="flex: 1"></span><span class="chip" style="font-weight: 400">sample data</span><button class="ico bx tipd" aria-label="New task" data-tipd="New task · ALT N" onClick="{{ go.newSession }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"></path></svg></button></div>
+<button class="ttab {{ tt.pdf }}" onClick="{{ open.pdf }}"><svg class="si" aria-hidden="true" viewBox="0 0 16 16" style="color: {{ tabK.pdf.color }}"><path d="{{ tabK.pdf.icon }}"></path></svg>Export invoices as PDF</button>
+<button class="ttab {{ tt.config }}" onClick="{{ open.config }}"><svg class="si" aria-hidden="true" viewBox="0 0 16 16" style="color: {{ tabK.config.color }}"><path d="{{ tabK.config.icon }}"></path></svg>Migrate config loader</button>
+<button class="ttab {{ tt.search }}" onClick="{{ open.search }}"><svg class="si" aria-hidden="true" viewBox="0 0 16 16" style="color: {{ tabK.search.color }}"><path d="{{ tabK.search.icon }}"></path></svg>Why is search slow?</button>
+<div style="flex: 1"></div>
+<button class="ttab tipd" aria-label="Search" data-tipd="Search · CTRL K" style="border-right: 0" onClick="{{ pal.open }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="9" cy="9" r="5"></circle><path d="M13 13l4 4"></path></svg></button>
+
+</div>
+
+<div style="flex: 1; min-height: 0; display: flex">
+
+<!-- left: work list -->
+<sc-if value="{{ notSettings }}" hint-placeholder-val="{{ true }}">
+<nav aria-label="Work" style="display: {{ lDisp }}; width: 280px; flex: none; background: #0d1117; border-right: 1px solid #3d444d; overflow-y: auto; padding-bottom: 16px">
+<section class="box"><button class="sec" aria-expanded="{{ o.github }}" onClick="{{ tgc.github }}"><span>GitHub</span><span><span class="ar">{{ m.github }}</span></span></button><sc-if value="{{ o.github }}" hint-placeholder-val="{{ true }}">
+<button class="row {{ gc.issues }}" onClick="{{ go.issues }}"><span style="flex: 1">My issues</span><span class="mu">4</span></button>
+<button class="row {{ gc.pulls }}" onClick="{{ go.pulls }}"><span style="flex: 1">Pull requests</span><span class="mu">4</span></button>
+<button class="row {{ gc.deploys }}" onClick="{{ go.deploys }}"><span style="flex: 1">Deployments</span><span class="mu">1 planned</span></button>
+
+</sc-if></section>
+<section class="box"><button class="sec" aria-expanded="{{ o.sessions }}" onClick="{{ tgc.sessions }}"><span>Current tasks</span><span>{{ taskCount }}<span class="ar">{{ m.sessions }}</span></span></button><sc-if value="{{ o.sessions }}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{ srows }}" as="r" hint-placeholder-count="5">
+<button class="sub2" style="display: {{ r.headDisp }}" aria-expanded="{{ r.groupOpen }}" onClick="{{ r.toggleGroup }}"><span style="display: flex; gap: 8px; align-items: center"><span>{{ r.group }}</span><span class="dot" role="img" aria-label="Something waits for you" style="display: {{ r.gBadgeD }}; background: #fd971f"></span></span><span>{{ r.groupCount }}<span class="ar">{{ r.groupMark }}</span></span></button>
+<div class="srow {{ r.cls }}" style="display: {{ r.rowDisp }}" onMouseEnter="{{ r.enter }}" onMouseLeave="{{ r.leave }}">
+<div class="sline"><button class="smain" onClick="{{ r.open }}"><svg class="si" role="img" aria-label="{{ r.kindLabel }}" viewBox="0 0 16 16" style="color: {{ r.color }}"><path d="{{ r.icon }}"></path></svg><span>{{ r.title }}</span></button>
+<button class="cnt ico" data-tipl="Repos and worktrees" aria-label="Repos and their worktrees" onClick="{{ r.toggle }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h8.5v8.5H4a1.25 1.25 0 0 0 0 2.5h8.5"></path><path d="M2.75 12.25V3.75A1.25 1.25 0 0 1 4 2.5"></path></svg>{{ r.repos }}</button>
+<button class="cnt ico" data-tipl="Pull requests" aria-label="Pull requests" onClick="{{ r.toggle }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="4" r="1.5"></circle><circle cx="4" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><path d="M4 5.5v5M12 10.5V7a2 2 0 0 0-2-2H8"></path></svg>{{ r.prs }}</button>
+<button class="ico act pinb" style="color: {{ r.pinC }}" aria-label="{{ r.pinLabel }}" data-tip="{{ r.pinLabel }}" onClick="{{ r.pin }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h4l-.5 4 2 2.5h-7l2-2.5z"></path><path d="M8 8.5V14"></path></svg></button>
+<button class="ico act" aria-label="Archive" data-tip="Archive" onClick="{{ r.archive }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h12v3H2z"></path><path d="M3 6.5V13h10V6.5M6.5 9.5h3"></path></svg></button></div>
+</div>
+</sc-for>
+<sc-for list="{{ arch.restored }}" as="a" hint-placeholder-count="0"><div class="item"><span style="display: flex; gap: 8px; align-items: center"><span class="dot" style="background: #9198a1"></span><span>{{ a.title }}</span></span><span class="sub">Unarchived · {{ a.repo }}</span></div></sc-for>
+<button class="sub2" aria-expanded="{{ arch.subOpen }}" onClick="{{ arch.subToggle }}"><span>Archived</span><span>{{ arch.count }}<span class="ar">{{ arch.subMark }}</span></span></button>
+<sc-if value="{{ arch.subOpen }}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{ arch.top }}" as="a" hint-placeholder-count="4"><div class="sline" style="flex-wrap: nowrap; gap: 8px"><span class="smain mu" style="flex: 1 1 0"><span>{{ a.title }}</span></span><button class="btn xs" disabled="{{ a.off }}" onClick="{{ a.restore }}">{{ a.label }}</button></div></sc-for>
+<button class="row {{ arch.cls }}" style="color: #4493f8" onClick="{{ go.archived }}">All archived sessions</button>
+</sc-if>
+</sc-if></section>
+</nav>
+</sc-if>
+
+<!-- left: settings menu -->
+<sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+<nav aria-label="Settings" style="width: 280px; flex: none; background: #0d1117; border-right: 1px solid #3d444d; overflow-y: auto">
+<button class="row" style="height: 40px; border-bottom: 1px solid #3d444d" onClick="{{ open.back }}">← Back to sessions</button>
+<section class="box"><button class="sec" aria-expanded="{{ o.sWork }}" onClick="{{ tgc.sWork }}"><span>Work</span><span><span class="ar">{{ m.sWork }}</span></span></button><sc-if value="{{ o.sWork }}" hint-placeholder-val="{{ true }}">
+<button class="row {{ pc.projects }}" onClick="{{ sp.projects }}"><span style="flex: 1">Projects and repos</span><span class="mu">3</span></button>
+<button class="row {{ pc.agents }}" onClick="{{ sp.agents }}"><span style="flex: 1">Agents</span></button>
+<button class="row {{ pc.worktrees }}" onClick="{{ sp.worktrees }}"><span style="flex: 1">Worktrees</span><span class="mu">4</span></button>
+<button class="row {{ pc.behaviour }}" onClick="{{ sp.behaviour }}"><span style="flex: 1">Behaviour</span></button>
+<button class="row {{ pc.scheduled }}" onClick="{{ sp.scheduled }}"><span style="flex: 1">Scheduled tasks</span><span class="mu">2</span></button>
+</sc-if></section>
+<section class="box"><button class="sec" aria-expanded="{{ o.sMachine }}" onClick="{{ tgc.sMachine }}"><span>This machine</span><span><span class="ar">{{ m.sMachine }}</span></span></button><sc-if value="{{ o.sMachine }}" hint-placeholder-val="{{ true }}">
+<button class="row {{ pc.connectors }}" onClick="{{ sp.connectors }}"><span style="flex: 1">Connectors</span></button>
+<button class="row {{ pc.doctor }}" onClick="{{ sp.doctor }}"><span style="flex: 1">Doctor</span><span style="color: #fd971f">1 warning</span></button>
+</sc-if></section>
+<section class="box"><button class="sec" aria-expanded="{{ o.sUi }}" onClick="{{ tgc.sUi }}"><span>Interface</span><span><span class="ar">{{ m.sUi }}</span></span></button><sc-if value="{{ o.sUi }}" hint-placeholder-val="{{ true }}">
+<button class="row {{ pc.appearance }}" onClick="{{ sp.appearance }}"><span style="flex: 1">Appearance</span></button>
+<button class="row {{ pc.shortcuts }}" onClick="{{ sp.shortcuts }}"><span style="flex: 1">Shortcuts</span></button>
+</sc-if></section>
+</nav>
+</sc-if>
+
+<!-- ============ SESSION ============ -->
+<sc-if value="{{ isSession }}" hint-placeholder-val="{{ true }}">
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="padding: 12px 16px; display: flex; align-items: center; gap: 8px">
+<h1 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 600">{{ cur.title }}</h1>
+<span class="chip" style="color: {{ cur.color }}; border-color: {{ cur.color }}">{{ cur.status }}</span>
+<sc-if value="{{ notPdf }}" hint-placeholder-val="{{ false }}"><span class="mono mu">{{ cur.repos }}</span></sc-if>
+<span style="flex: 1"></span>
+<sc-if value="{{ isPdf }}" hint-placeholder-val="{{ true }}"><div role="tablist" aria-label="Session tools" style="display: flex; flex-wrap: wrap"><button class="tab tipd {{ tc.flowAny }}" aria-label="Flow" data-tipd="Flow: the agents and their messages" onClick="{{ to.flow }}"><svg class="ti" aria-hidden="true" viewBox="0 0 16 16"><circle cx="8" cy="3.5" r="1.75"></circle><circle cx="3.5" cy="12.5" r="1.75"></circle><circle cx="12.5" cy="12.5" r="1.75"></circle><path d="M8 5.25v3M8 8.25L4.6 11M8 8.25l3.4 2.75"></path></svg></button><button class="tab tipd {{ tc.changes }}" aria-label="Changes" data-tipd="Changes · ALT C" onClick="{{ to.changes }}"><svg class="ti" aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1.5v8M4 5.5h8M4 13.5h8"></path></svg></button><button class="tab tipd {{ tc.ship }}" aria-label="Ship" data-tipd="Ship: ready, review, merge, deploy · ALT S" onClick="{{ to.ship }}"><svg class="ti" aria-hidden="true" viewBox="0 0 16 16"><path d="M8 10V2.5M5 5.5l3-3 3 3M2.5 10v3.5h11V10"></path></svg></button><button class="tab tipd {{ tc.terminal }}" aria-label="Terminal" data-tipd="Terminal · ALT T" onClick="{{ to.terminal }}"><svg class="ti" aria-hidden="true" viewBox="0 0 16 16"><path d="M3 4.5L6.5 8 3 11.5M8.5 12H13"></path></svg></button><button class="tab tipd {{ tc.editor }}" aria-label="Editor" data-tipd="Editor" onClick="{{ to.editor }}"><svg class="ti" aria-hidden="true" viewBox="0 0 16 16"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"></path></svg></button><button class="tab tipd {{ tc.artifacts }}" aria-label="Artifacts, 2" data-tipd="Artifacts: 2" onClick="{{ to.artifacts }}"><svg class="ti" aria-hidden="true" viewBox="0 0 16 16"><path d="M4 1.75h5l3 3v9.5H4zM9 1.75v3h3"></path></svg><span class="mu">2</span></button></div></sc-if>
+</div>
+
+<sc-if value="{{ notPdf }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #3d444d">
+<sc-if value="{{ sid.login }}" hint-placeholder-val="{{ false }}">
+<div class="msg"><div class="who" style="color: #4493f8">You</div>Find why the login end-to-end test fails one run in ten, and fix it.</div>
+<div class="mu" style="padding: 0 4px">› Read 11 files, edited 2, ran 14 commands · 22 min</div>
+<sc-if value="{{ err.open }}" hint-placeholder-val="{{ true }}">
+<div class="msg" style="border-color: #f85149; background: #f8514914"><div class="who" style="color: #f85149">Stopped with an error · coder web</div>Claude Code reached its 5-hour limit while it ran the tests. Nothing is lost: the worktree keeps the 2 edited files.
+<pre class="mono code" style="margin-top: 12px">error: usage limit reached, resets in 1 h 51 min
+last command: bun run test:e2e login (exit 1)</pre>
+<div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap"><button class="btn pri" onClick="{{ err.codex }}">Resume on Codex · gpt-6</button><button class="btn" onClick="{{ err.wait }}">Resume when the limit resets</button><button class="ico bx tipd" aria-label="Open the terminal" data-tipd="Open the terminal" onClick="{{ to.terminal }}"><svg class="ti" aria-hidden="true" viewBox="0 0 16 16" style="width: 14px; height: 14px"><path d="M3 4.5L6.5 8 3 11.5M8.5 12H13"></path></svg></button><span class="btn">See the changes</span></div></div>
+<div class="mu">Every stop looks like this: a failed command, a lost connection, a failed set-up. The card says what happened, what is kept, and what you can do.</div>
+</sc-if>
+<sc-if value="{{ err.done }}" hint-placeholder-val="{{ false }}"><div class="msg" style="border-color: #4493f8"><div class="who" style="color: #4493f8">{{ err.title }}</div>{{ err.text }}</div></sc-if>
+</sc-if>
+
+<sc-if value="{{ sid.config }}" hint-placeholder-val="{{ false }}">
+<div class="msg"><div class="who" style="color: #4493f8">You</div>Move the config loader of infra from YAML to TOML. Ask before any command that changes real infrastructure.</div>
+<div class="mu" style="padding: 0 4px">› Read 7 files, edited 3, ran 4 commands · 9 min</div>
+<sc-if value="{{ perm.open }}" hint-placeholder-val="{{ true }}">
+<div class="msg" style="border-color: #e6db74; background: #1f1a0e"><div class="who" style="color: #e6db74">Needs you · permission asked by coder infra</div>Run this command. It changes real infrastructure.
+<pre class="mono code" style="margin-top: 12px">terraform apply -target=module.gateway
+<span class="cm">in infra/.worktrees/migrate-config-loader</span></pre>
+<div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap"><button class="btn" onClick="{{ perm.once }}">Allow once</button><button class="btn" onClick="{{ perm.always }}">Allow for this session</button><button class="btn" onClick="{{ perm.deny }}">Deny</button></div></div>
+</sc-if>
+<sc-if value="{{ perm.done }}" hint-placeholder-val="{{ false }}"><div class="msg" style="border-color: #4493f8; background: #388bfd26"><div class="who" style="color: #4493f8">You</div>{{ perm.text }}</div><div class="mu" style="padding: 0 4px">› coder infra continues</div></sc-if>
+</sc-if>
+
+<sc-if value="{{ sid.notes }}" hint-placeholder-val="{{ false }}">
+<div class="msg"><div class="who" style="color: #4493f8">You</div>Draft the release notes for v0.14 from the merged pull requests.</div>
+<div class="mu" style="padding: 0 4px">› Read 9 pull requests, edited 1 file · 4 min</div>
+<sc-if value="{{ rev.open }}" hint-placeholder-val="{{ true }}">
+<div class="msg" style="border-color: #ae81ff"><div class="who" style="color: #ae81ff">To review</div>The release notes for v0.14 are in <span class="mono">api/CHANGELOG.md</span>. 1 file changed, +38 lines.
+<div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap"><button class="btn pri" onClick="{{ rev.accept }}">Accept and open a draft pull request</button><button class="btn" onClick="{{ rev.back }}">Send back with a comment</button><span class="btn">See the changes</span></div></div>
+</sc-if>
+<sc-if value="{{ rev.done }}" hint-placeholder-val="{{ false }}"><div class="msg" style="border-color: #4493f8"><div class="who" style="color: #4493f8">{{ rev.title }}</div>{{ rev.text }}<div style="display: flex; gap: 8px; margin-top: 12px"><button class="btn" onClick="{{ go.archived }}">Archive the session</button></div></div></sc-if>
+</sc-if>
+
+<sc-if value="{{ sidGeneric }}" hint-placeholder-val="{{ false }}">
+<div class="msg"><div class="who" style="color: #4493f8">You</div>{{ cur.prompt }}</div>
+<div class="mu" style="padding: 0 4px">› {{ cur.tools }}</div>
+<div class="msg" style="border-color: #66d9ef"><div class="who" style="color: #66d9ef">Working</div>{{ cur.now }}</div>
+</sc-if>
+
+<sc-if value="{{ sid.search }}" hint-placeholder-val="{{ false }}">
+<div class="msg"><div class="who" style="color: #4493f8">You</div>Find why search is slow on large accounts. Give me a report with the evidence. Change no code.</div>
+<div class="mu" style="padding: 0 4px">› Read 12 files, ran 5 log queries, read 1 Slack channel · 14 min</div>
+<div class="msg" style="border-color: #9198a1"><div class="who">Report · Why is search slow?</div>
+<div style="font-weight: 500; margin-top: 8px">Conclusion</div>
+<div>The search query has no index on the customer column. Above about 50 000 invoices, each search reads the whole table.</div>
+<div style="font-weight: 500; margin-top: 12px">Evidence</div>
+<div style="display: flex; gap: 8px; margin-top: 4px"><span class="chip">gcloud logs</span><span style="flex: 1">Median answer time is 4.1 s on accounts above 50 000 invoices, and 0.2 s below. Query run on 1 to 3 December.</span></div>
+<div style="display: flex; gap: 8px; margin-top: 8px"><span class="chip">Slack</span><span style="flex: 1">6 reports in the support channel since 28 November, all from large accounts.</span></div>
+<div style="display: flex; gap: 8px; margin-top: 8px"><span class="chip">code</span><span style="flex: 1">The query filters on the customer column, which has no index. <a href="#file" class="mono">web/src/search.ts:88</a></span></div>
+<div style="font-weight: 500; margin-top: 12px">Not verified</div>
+<div class="mu">The gain from an index is an estimate. A test on a copy of the data would confirm it.</div>
+<div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap"><button class="btn pri" onClick="{{ go.fixSearch }}">Start a session to fix it</button><span class="btn">Copy the report</span><span class="btn">Open the latency chart (artifact)</span></div></div>
+</sc-if>
+
+<span style="flex: 1"></span>
+<div class="card" style="padding: 12px 16px; display: flex; gap: 8px; align-items: center; flex: none"><span class="mu" style="flex: 1">Message the agent</span><button class="ico lg" aria-label="Attach a file" data-tip="Attach a file"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 7.5l-5 5a3 3 0 0 1-4.2-4.2l5.5-5.5a2 2 0 0 1 2.8 2.8L6.8 10.9a1 1 0 0 1-1.4-1.4L10 5"></path></svg></button><button class="ico lg pri" aria-label="Send" data-tip="Send · Ctrl Enter"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M4 7l4-4 4 4"></path></svg></button></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isPdf }}" hint-placeholder-val="{{ true }}">
+<div style="border-bottom: 1px solid #3d444d; flex: none"></div>
+
+<!-- Flow: star graph -->
+<sc-if value="{{ show.flow }}" hint-placeholder-val="{{ true }}">
+<div style="padding: 12px 16px; display: flex; gap: 16px; align-items: center" class="mu">
+<span style="color: #f0f6fc">{{ g.count }} agents</span><span>23 messages</span><span>41 tool calls</span><span>≈ $1.84</span>
+<span style="flex: 1"></span>
+<span><span class="dot" style="background: #4493f8"></span> prompt</span><span><span class="dot" style="background: #9198a1"></span> report</span><span><span class="dot" style="background: #fd971f"></span> question</span>
+</div>
+<div style="position: relative; width: 100%; flex: 1; min-height: 0; overflow: hidden; cursor: grab; border-top: 1px solid #3d444d; border-bottom: 1px solid #3d444d" onMouseDown="{{ g.down }}" onMouseMove="{{ g.move }}" onMouseUp="{{ g.up }}" onMouseLeave="{{ g.up }}" onWheel="{{ g.wheel }}">
+<div style="position: absolute; left: 0; top: 0; width: 800px; height: 520px; transform-origin: 0 0; transform: {{ g.t }}">
+<svg aria-hidden="true" width="800" height="520" viewBox="0 0 800 520" style="position: absolute; left: 0; top: 0; fill: none; stroke-width: 2; stroke-linecap: round">
+<defs>
+<marker id="ah-b" orient="auto" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" refX="4" refY="4"><path d="M0 0 L8 4 L0 8 Z" fill="#4493f8"></path></marker>
+<marker id="ah-g" orient="auto" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" refX="4" refY="4"><path d="M0 0 L8 4 L0 8 Z" fill="#9198a1"></path></marker>
+<marker id="ah-a" orient="auto" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" refX="4" refY="4"><path d="M0 0 L8 4 L0 8 Z" fill="#fd971f"></path></marker>
+</defs>
+<polyline points="394,52 394,192 394,286" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+<polyline points="406,286 406,146 406,52" stroke="#9198a1" marker-mid="url(#ah-g)"></polyline>
+<polyline points="403,281 247,193 143,135" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+<polyline points="137,145 293,233 397,291" stroke="#9198a1" marker-mid="url(#ah-g)"></polyline>
+<polyline points="397,281 553,193 657,135" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+<polyline points="663,145 507,233 403,291" stroke="#9198a1" marker-mid="url(#ah-g)"></polyline>
+<polyline points="403,291 247,391 143,457" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+<polyline points="137,447 293,347 397,281" stroke="#9198a1" marker-mid="url(#ah-g)"></polyline>
+<polyline points="397,291 553,391 657,457" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+<polyline points="663,447 507,347 403,281" stroke="#9198a1" marker-mid="url(#ah-g)"></polyline>
+<polyline points="140,140 296,87 400,52" stroke="#fd971f" marker-mid="url(#ah-a)"></polyline>
+<polyline points="140,140 140,327 140,452" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+<polyline points="660,140 660,327 660,452" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+</svg>
+
+<div class="node" style="left: 400px; top: 52px; padding: 8px 24px; align-items: center; text-align: center; border-color: #56d364; border-radius: 28px"><b>You</b><span class="mu">issue api#401</span></div>
+<button class="node" onClick="{{ no.planner }}" style="left: 400px; top: 286px; box-shadow: inset 0 3px 0 #4493f8"><b style="color: #4493f8">planner</b><span class="mu">Claude Code · Opus 5.5</span><span>{{ pdf.plannerState }}</span><span class="mu">7 messages · 12 tool calls</span></button>
+<button class="node" onClick="{{ no.reviewer }}" style="left: 140px; top: 140px; border-color: {{ pdf.color }}; box-shadow: inset 0 3px 0 #db6d28"><b style="color: #db6d28">reviewer</b><span class="mu">Codex · gpt-6</span><span style="color: {{ pdf.color }}">{{ pdf.reviewerState }}</span><span class="mu">api · 2 findings</span></button>
+<button class="node" onClick="{{ no.tester }}" style="left: 660px; top: 140px; box-shadow: inset 0 3px 0 #db61a2"><b style="color: #db61a2">tester</b><span class="mu">Claude Code · Haiku 5.5</span><span>Done</span><span class="mu">api passes · web: 1 fails</span></button>
+<button class="node" onClick="{{ no.coderApi }}" style="left: 140px; top: 452px; box-shadow: inset 0 3px 0 #ab7df8"><b style="color: #ab7df8">coder api</b><span class="mu">Codex · gpt-6</span><span>Done</span><span class="mu">api · <span style="color: #56d364">+182</span> <span style="color: #f85149">−14</span></span></button>
+<button class="node" onClick="{{ no.coderWeb }}" style="left: 660px; top: 452px; border-color: #66d9ef; box-shadow: inset 0 3px 0 #39c5cf"><b style="color: #39c5cf">coder web</b><span class="mu">Claude Code · Sonnet 5.5</span><span style="color: #66d9ef">Working</span><span class="mu">web · <span style="color: #56d364">+96</span> <span style="color: #f85149">−8</span></span></button>
+
+<div class="pill" style="left: 400px; top: 169px"><span style="color: #4493f8">2</span><span class="mu">1</span></div>
+<div class="pill" style="left: 270px; top: 213px"><span style="color: #4493f8">1</span><span class="mu">1</span></div>
+<div class="pill" style="left: 530px; top: 213px"><span style="color: #4493f8">1</span><span class="mu">1</span></div>
+<div class="pill" style="left: 270px; top: 369px"><span style="color: #4493f8">2</span><span class="mu">1</span></div>
+<div class="pill" style="left: 530px; top: 369px"><span style="color: #4493f8">2</span><span class="mu">1</span></div>
+<div class="pill" style="left: 252px; top: 102px; border-color: #fd971f"><span style="color: #fd971f">1</span></div>
+<div class="pill" style="left: 140px; top: 276px"><span style="color: #4493f8">1 fix request</span></div>
+<div class="pill" style="left: 660px; top: 276px"><span style="color: #4493f8">1 failing test</span></div>
+<sc-if value="{{ g.big }}" hint-placeholder-val="{{ false }}">
+<svg aria-hidden="true" width="800" height="520" viewBox="0 0 800 520" style="position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke-width: 2; stroke-linecap: round; z-index: -1">
+<polyline points="140,140 140,26 140,-50" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+<polyline points="660,140 660,26 660,-50" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+<polyline points="400,286 400,420 400,510" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+<polyline points="140,452 80,565 40,640" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+<polyline points="140,452 200,565 240,640" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+<polyline points="660,452 600,565 560,640" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+<polyline points="660,452 720,565 760,640" stroke="#4493f8" marker-mid="url(#ah-b)"></polyline>
+</svg>
+<div class="node" style="left: 140px; top: -50px"><b>security reviewer</b><span class="mu">Claude Code · Opus 5.5</span><span>Done</span></div>
+<div class="node" style="left: 660px; top: -50px"><b>load tester</b><span class="mu">Codex · gpt-6</span><span style="color: #66d9ef">Working</span></div>
+<div class="node" style="left: 400px; top: 510px"><b>migration checker</b><span class="mu">Claude Code · Haiku 5.5</span><span>Done</span></div>
+<div class="node" style="left: 40px; top: 640px"><b>explorer 1</b><span class="mu">Codex · gpt-6</span><span>Done</span></div>
+<div class="node" style="left: 240px; top: 640px"><b>explorer 2</b><span class="mu">Codex · gpt-6</span><span>Done</span></div>
+<div class="node" style="left: 560px; top: 640px"><b>fixer</b><span class="mu">Claude Code · Sonnet 5.5</span><span style="color: #66d9ef">Working</span></div>
+<div class="node" style="left: 760px; top: 640px"><b>explorer 3</b><span class="mu">Claude Code · Haiku 5.5</span><span>Done</span></div>
+</sc-if>
+</div>
+</div>
+<div style="flex: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px"><span class="mu" style="flex: 1">Drag the background to move. Scroll to zoom toward the pointer.</span><div style="display: flex; gap: 4px; align-items: center"><button class="btn" aria-label="Zoom out" onClick="{{ g.out }}">−</button><span class="mono mu" style="padding: 0 8px">{{ g.pct }}</span><button class="btn" aria-label="Zoom in" onClick="{{ g.in }}">+</button><button class="btn" onClick="{{ g.fit }}">Fit</button><button class="btn {{ g.bigCls }}" onClick="{{ g.toggleBig }}">Sample with 12 agents</button></div>
+</div>
+</sc-if>
+
+<!-- one agent -->
+<sc-if value="{{ show.agent }}" hint-placeholder-val="{{ false }}">
+<div style="flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid #3d444d"><button class="btn" onClick="{{ to.flow }}">← Flow</button><span class="dot" style="background: {{ agent.color }}"></span><span style="font-weight: 500">{{ agent.name }}</span><span class="mu">{{ agent.runner }}</span><span style="flex: 1"></span><span class="mu">Select another agent in the graph</span></div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div class="msg"><div class="who" style="color: #4493f8">Prompt from {{ agent.from }}</div>{{ agent.prompt }}</div>
+<div class="mu" style="padding: 0 4px">› {{ agent.tools }}</div>
+
+<sc-if value="{{ agent.plain }}" hint-placeholder-val="{{ false }}">
+<div class="msg" style="border-color: {{ agent.color }}"><div class="who" style="color: {{ agent.color }}">{{ agent.reportTitle }}</div>
+<sc-for list="{{ agent.lines }}" as="ln" hint-placeholder-count="3"><div style="padding: 4px 0">{{ ln.text }}</div></sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ agent.isReviewer }}" hint-placeholder-val="{{ false }}">
+<div class="msg" style="border-color: #db6d28"><div class="who" style="color: #db6d28">Report from reviewer · 2 findings</div>
+<div style="display: flex; gap: 8px; margin-top: 8px"><span class="chip" style="color: #f85149; border-color: #f85149">Must fix</span><span style="flex: 1">No limit on the number of invoice lines. A very large invoice builds the whole PDF in memory. <a href="#file" class="mono">api/src/pdf/render.rs:41</a></span></div>
+<div style="display: flex; gap: 8px; margin-top: 8px"><span class="chip" style="color: #fd971f; border-color: #fd971f">Should fix</span><span style="flex: 1">The export route has no test for an invoice without lines. <a href="#file" class="mono">api/tests/export.rs</a></span></div>
+</div>
+<pre class="mono code"><span class="k">pub fn</span> <span class="f">render_invoice</span>(<span class="p">invoice</span>: &amp;<span class="c">Invoice</span>) -&gt; <span class="c">Result</span>&lt;<span class="c">Vec</span>&lt;<span class="c">u8</span>&gt;, <span class="c">PdfError</span>&gt; {
+    <span class="k">let</span> <span class="l">title</span> = <span class="s">"invoice"</span>;
+    <span class="cm">// every line is drawn, whatever their number</span>
+    <span class="k">let</span> <span class="l">rows</span> = <span class="p">invoice</span>.lines.<span class="f">len</span>();
+    <span class="k">let</span> <span class="l">pages</span> = <span class="l">rows</span> / <span class="n">40</span> + <span class="n">1</span>;
+    <span class="c">PdfDocument</span>::<span class="f">new</span>(<span class="l">title</span>, <span class="l">pages</span>).<span class="f">draw</span>(<span class="p">invoice</span>)
+}</pre>
+<sc-if value="{{ qOpen }}" hint-placeholder-val="{{ true }}">
+<div class="msg" style="border-color: #fd971f; background: #1f1a0e"><div class="who" style="color: #fd971f">Needs you · question from reviewer</div>
+Should the export refuse an invoice above 200 lines, or split it over several files?
+<div style="display: flex; gap: 8px; margin-top: 12px"><button class="btn" onClick="{{ answer.refuse }}">Refuse above 200 lines</button><button class="btn" onClick="{{ answer.split }}">Split over several files</button></div>
+</div>
+</sc-if>
+<sc-if value="{{ qDone }}" hint-placeholder-val="{{ false }}">
+<div class="msg" style="border-color: #4493f8; background: #388bfd26"><div class="who" style="color: #4493f8">You</div>{{ answerText }}</div>
+<div class="mu" style="padding: 0 4px">› reviewer sends a fix request to coder api</div>
+</sc-if>
+</sc-if>
+
+<span style="flex: 1"></span>
+<div class="mu" style="display: flex; gap: 8px; align-items: center"><span class="dot" style="background: {{ agent.stateColor }}"></span><span style="flex: 1">{{ agent.state }}</span><span style="color: #fd971f">{{ effortNote }}</span></div>
+<div class="card" style="padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; flex: none">
+<textarea aria-label="Message the agent" rows="2" placeholder="Message this agent" style="font: inherit; color: #f0f6fc; background: none; border: 0; padding: 0; resize: none; width: 100%"></textarea>
+<div style="display: flex; gap: 8px; align-items: center"><span style="color: {{ agent.color }}; font-weight: 500">{{ agent.name }}</span><span class="mu">{{ agent.runner }}</span>
+<span style="position: relative; display: inline-flex"><button class="btn" aria-haspopup="listbox" aria-expanded="{{ efOpen }}" onClick="{{ efToggle }}">effort: {{ effortNow }}<span class="ar">▾</span></button>
+<sc-if value="{{ efOpen }}" hint-placeholder-val="{{ false }}"><div role="listbox" aria-label="Effort" style="position: absolute; left: 0; bottom: 100%; margin-bottom: 4px; min-width: 100%; padding: 4px; display: flex; flex-direction: column; gap: 4px; background: #1c2128; border: 1px solid #3d444d; border-radius: 6px; z-index: 5; box-shadow: 0 8px 24px #0d1117"><button class="btn {{ ef.low }}" role="option" onClick="{{ efs.low }}">low</button><button class="btn {{ ef.medium }}" role="option" onClick="{{ efs.medium }}">medium</button><button class="btn {{ ef.high }}" role="option" onClick="{{ efs.high }}">high</button><button class="btn {{ ef.xhigh }}" role="option" onClick="{{ efs.xhigh }}">xhigh</button></div></sc-if></span>
+<span style="flex: 1"></span>
+<button class="ico lg" aria-label="Permissions: Autonomous" data-tip="Permissions: Autonomous"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5l5 2v4c0 3.2-2.1 5.6-5 7-2.9-1.4-5-3.8-5-7v-4z"></path><path d="M6 8l1.5 1.5L10 6.5"></path></svg></button>
+<button class="ico lg" aria-label="Attach a file" data-tip="Attach a file"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 7.5l-5 5a3 3 0 0 1-4.2-4.2l5.5-5.5a2 2 0 0 1 2.8 2.8L6.8 10.9a1 1 0 0 1-1.4-1.4L10 5"></path></svg></button>
+<button class="ico lg pri" aria-label="Send" data-tip="Send · Ctrl Enter"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M4 7l4-4 4 4"></path></svg></button></div>
+</div>
+</div>
+</sc-if>
+
+<!-- changes: review loop -->
+<sc-if value="{{ show.changes }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; display: flex">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-bottom: 1px solid #3d444d"><span class="mono" style="flex: 1">api/src/pdf/render.rs</span><span class="mu">Send to</span><button class="btn {{ rv.toCls.coderApi }}" onClick="{{ rv.to.coderApi }}">coder api</button><button class="btn {{ rv.toCls.reviewer }}" onClick="{{ rv.to.reviewer }}">reviewer</button><button class="btn {{ rv.toCls.planner }}" onClick="{{ rv.to.planner }}">planner</button><button class="btn pri" disabled="{{ rv.sendOff }}" onClick="{{ rv.send }}">{{ rv.sendLabel }}</button></div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 8px 0">
+<sc-for list="{{ rv.lines }}" as="ln" hint-placeholder-count="8">
+<button class="dl mono" style="background: {{ ln.bg }}" onClick="{{ ln.pick }}"><span class="dn">{{ ln.n }}</span><span class="ds" style="color: {{ ln.sc }}">{{ ln.sign }}</span><span style="flex: 1; white-space: pre-wrap">{{ ln.text }}</span><span class="dplus">+ comment</span></button>
+<sc-if value="{{ ln.hasComment }}" hint-placeholder-val="{{ false }}"><div class="msg" style="margin: 4px 16px 8px 64px; border-color: {{ ln.cc }}"><div class="who" style="color: {{ ln.cc }}">{{ ln.cwho }}</div>{{ ln.comment }}</div></sc-if>
+<sc-if value="{{ ln.editing }}" hint-placeholder-val="{{ false }}"><div class="card" style="margin: 4px 16px 8px 64px; padding: 8px 12px; display: flex; flex-direction: column; gap: 8px"><textarea aria-label="Comment on this line" rows="2" placeholder="Comment on this line" value="{{ rv.draft }}" onChange="{{ rv.onDraft }}" style="font: inherit; color: #f0f6fc; background: none; border: 0; resize: none; width: 100%"></textarea><div style="display: flex; gap: 8px; justify-content: flex-end"><button class="btn" onClick="{{ rv.cancel }}">Cancel</button><button class="btn pri" onClick="{{ rv.add }}">Add comment</button></div></div></sc-if>
+</sc-for>
+</div>
+<div class="mu" style="padding: 8px 16px; border-top: 1px solid #3d444d">Select a line to comment on it. Your comments stay here until you send them, all at once, to one agent.</div>
+</div>
+</div>
+</sc-if>
+
+<!-- ship: from draft to live -->
+<sc-if value="{{ show.ship }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center"><sc-for list="{{ sh.steps }}" as="st" hint-placeholder-count="6"><span class="chip" style="color: {{ st.c }}; border-color: {{ st.c }}">{{ st.label }}</span></sc-for></div>
+<div class="card">
+<div class="tr th" style="grid-template-columns: 24px 48px minmax(0,1fr) 72px 72px 136px 96px"><span>#</span><span>Repo</span><span>Pull request</span><span>State</span><span>CI</span><span>Review</span><span>Deploy</span></div>
+<sc-for list="{{ sh.rows }}" as="r" hint-placeholder-count="3"><div class="tr" style="grid-template-columns: 24px 48px minmax(0,1fr) 72px 72px 136px 96px"><span class="mu mono">{{ r.order }}</span><span class="mono">{{ r.repo }}</span><span>{{ r.title }} <span class="mu">#{{ r.num }}</span></span><span><span class="chip" style="color: {{ r.sc }}; border-color: {{ r.sc }}">{{ r.state }}</span></span><span>✅</span><span style="color: {{ r.rc }}">{{ r.review }}</span><span style="color: {{ r.dc }}">{{ r.deploy }}</span></div></sc-for>
+</div>
+<div class="msg" style="border-color: {{ sh.c }}"><div class="who" style="color: {{ sh.c }}">{{ sh.title }}</div>{{ sh.text }}
+<div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; align-items: center">
+<sc-if value="{{ sh.pickReviewer }}" hint-placeholder-val="{{ false }}"><span class="btn on">Copilot</span><span class="btn">Codex · gpt-6</span><span class="btn">Claude Code · Opus 5.5</span></sc-if>
+<sc-if value="{{ sh.pickMerge }}" hint-placeholder-val="{{ false }}"><span class="btn on">Merge commit</span><span class="btn">Squash</span><span class="btn">Rebase</span></sc-if>
+<button class="btn pri" disabled="{{ sh.off }}" onClick="{{ sh.next }}">{{ sh.action }}</button>
+<sc-if value="{{ sh.done }}" hint-placeholder-val="{{ false }}"><span class="btn">Delete the 3 worktrees</span><span class="btn">Archive the session</span></sc-if>
+</div></div>
+<div class="mu">Sample: this tab shows the session as it will be once the review findings are fixed and infra has its pull request. <button style="color: #4493f8" onClick="{{ sh.reset }}">Start this example again</button></div>
+</div>
+</sc-if>
+
+<!-- terminal -->
+<sc-if value="{{ show.terminal }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 12px 16px; display: flex; gap: 8px; align-items: center"><span class="mu">Worktree</span><span class="btn on mono">api</span><span class="btn mono">web</span><span class="btn mono">infra</span><span style="flex: 1"></span><button class="ico bx" aria-label="Open in Zed" data-tip="Open in Zed" onClick="{{ oe.apiZed }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#f0f6fc" stroke="none"><path d="M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z"></path></svg></button><button class="ico bx" aria-label="Open in VS Code" data-tip="Open in VS Code" onClick="{{ oe.apiCode }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#23a9f2" stroke="none"><path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"></path></svg></button><span class="btn">+ New terminal</span></div>
+<pre class="mono code" style="flex: 1; margin: 0 16px 16px"><span class="cm">~/code/api/.worktrees/export-invoices-pdf</span>
+<span class="f">$</span> cargo test pdf
+   Compiling api v0.14.0
+    Finished test profile in 8.2s
+     Running tests/export.rs
+test export_returns_pdf ... <span class="f">ok</span>
+test export_needs_login ... <span class="f">ok</span>
+
+test result: <span class="f">ok</span>. 2 passed; 0 failed
+<span class="f">$</span> <span style="background: #a9b7c6; color: #0d1117"> </span></pre>
+</sc-if>
+
+<!-- editor -->
+<sc-if value="{{ show.editor }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; display: flex">
+<div style="width: 216px; flex: none; border-right: 1px solid #3d444d; padding: 8px 0; overflow-y: auto" class="mono">
+<div class="row mu">api</div>
+<div class="row" style="padding-left: 28px">src/pdf/</div>
+<div class="row on" style="padding-left: 40px"><span style="flex: 1">render.rs</span><span style="color: #56d364">A</span></div>
+<div class="row" style="padding-left: 40px"><span style="flex: 1">mod.rs</span><span style="color: #56d364">A</span></div>
+<div class="row" style="padding-left: 28px"><span style="flex: 1">src/routes.rs</span><span style="color: #fd971f">M</span></div>
+<div class="row" style="padding-left: 28px"><span style="flex: 1">tests/export.rs</span><span style="color: #56d364">A</span></div>
+<div class="row mu">web</div>
+<div class="row" style="padding-left: 28px"><span style="flex: 1">src/Invoice.tsx</span><span style="color: #fd971f">M</span></div>
+</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="display: flex; border-bottom: 1px solid #3d444d"><span class="tab on mono">render.rs</span><span class="tab mono">routes.rs</span><span style="flex: 1"></span><span class="tab">Saved</span><span style="display: flex; align-items: center; gap: 8px; padding: 0 8px"><button class="ico bx" aria-label="Open in Zed" data-tip="Open in Zed" onClick="{{ oe.apiZed }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#f0f6fc" stroke="none"><path d="M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z"></path></svg></button><button class="ico bx" aria-label="Open in VS Code" data-tip="Open in VS Code" onClick="{{ oe.apiCode }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#23a9f2" stroke="none"><path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"></path></svg></button></span></div>
+<pre class="mono code" style="flex: 1; border: 0; border-radius: 0"><span class="cm">39</span>  <span class="cm">/// Draws one invoice as a PDF file.</span>
+<span class="cm">40</span>  <span class="k">pub fn</span> <span class="f">render_invoice</span>(<span class="p">invoice</span>: &amp;<span class="c">Invoice</span>) -&gt; <span class="c">Result</span>&lt;<span class="c">Vec</span>&lt;<span class="c">u8</span>&gt;, <span class="c">PdfError</span>&gt; {
+<span class="cm">41</span>      <span class="k">let</span> <span class="l">title</span> = <span class="s">"invoice"</span>;
+<span class="cm">42</span>      <span class="k">let</span> <span class="l">rows</span> = <span class="p">invoice</span>.lines.<span class="f">len</span>();
+<span class="cm">43</span>      <span class="k">let</span> <span class="l">pages</span> = <span class="l">rows</span> / <span class="n">40</span> + <span class="n">1</span>;
+<span class="cm">44</span>      <span class="c">PdfDocument</span>::<span class="f">new</span>(<span class="l">title</span>, <span class="l">pages</span>).<span class="f">draw</span>(<span class="p">invoice</span>)
+<span class="cm">45</span>  }</pre>
+</div>
+</div>
+</sc-if>
+
+<!-- artifacts -->
+<sc-if value="{{ show.artifacts }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<div class="card" style="padding: 16px"><div style="font-weight: 500">Export flow, before and after</div><div class="mu" style="margin-bottom: 12px">Diagram · archify · by planner</div><div style="height: 160px; border: 1px dashed #3d444d; border-radius: 6px; display: flex; align-items: center; justify-content: center" class="mu">[diagram preview]</div><div style="display: flex; gap: 8px; margin-top: 12px"><button class="btn" onClick="{{ fs.openDiagram }}">Open full size</button><span class="btn">Attach to pull request</span></div></div>
+<div class="card" style="padding: 16px"><div style="font-weight: 500">Plan</div><div class="mu" style="margin-bottom: 12px">Document · by planner</div><div style="height: 160px; border: 1px dashed #3d444d; border-radius: 6px; display: flex; align-items: center; justify-content: center" class="mu">[document preview]</div><div style="display: flex; gap: 8px; margin-top: 12px"><button class="btn" onClick="{{ fs.openPlan }}">Open full size</button></div></div>
+</div>
+</sc-if>
+</sc-if>
+</main>
+
+<!-- right: state of this session -->
+<aside aria-label="Session state" style="display: {{ rDisp }}; width: 360px; flex: none; border-left: 1px solid #3d444d; background: #0d1117; overflow-y: auto; padding-bottom: 16px">
+<div role="tablist" aria-label="Session details" style="display: flex; border-bottom: 1px solid #3d444d; padding: 0 4px">
+<button class="tab {{ rc.info }}" onClick="{{ rt.info }}">Info</button><button class="tab {{ rc.changes }}" onClick="{{ rt.changes }}">Changes <span style="color: #56d364">+278</span> <span style="color: #f85149">−22</span></button><button class="tab {{ rc.files }}" onClick="{{ rt.files }}">Files</button><button class="tab {{ rc.agents }}" onClick="{{ rt.agents }}">Agents</button>
+</div>
+
+<sc-if value="{{ rshow.info }}" hint-placeholder-val="{{ true }}">
+<section class="box"><button class="sec" aria-expanded="{{ o.steps }}" onClick="{{ tgc.steps }}"><span>Steps</span><span>set by planner<span class="ar">{{ m.steps }}</span></span></button><sc-if value="{{ o.steps }}" hint-placeholder-val="{{ true }}">
+<div class="row"><span class="dot" style="background: #56d364"></span><span style="flex: 1">Plan</span><span class="mu">12 min</span></div>
+<div class="row"><span class="dot" style="background: #56d364"></span><span style="flex: 1">Implement <span class="mu">api, web</span></span><span class="mu">31 min</span></div>
+<div class="row"><span class="dot" style="background: #56d364"></span><span style="flex: 1">Test</span><span class="mu">6 min</span></div>
+<div class="row on"><span class="dot" style="background: {{ pdf.color }}"></span><span style="flex: 1; font-weight: 500">Review</span><span style="color: {{ pdf.color }}">{{ pdf.stepState }}</span></div>
+<div class="row mu"><span class="dot" style="border: 1px solid #9198a1"></span>Mark pull requests ready</div>
+<div class="row mu"><span class="dot" style="border: 1px solid #9198a1"></span><span style="flex: 1">Second review</span><span class="chip">Copilot</span></div>
+<div class="row mu"><span class="dot" style="border: 1px solid #9198a1"></span>Deploy: infra, then api, then web</div>
+
+</sc-if></section>
+<section class="box"><button class="sec" aria-expanded="{{ o.todo }}" onClick="{{ tgc.todo }}"><span>To do</span><span>2<span class="ar">{{ m.todo }}</span></span></button><sc-if value="{{ o.todo }}" hint-placeholder-val="{{ true }}">
+<label class="row"><input type="checkbox"> <span>Check the PDF with a real invoice</span></label>
+<label class="row"><input type="checkbox"> <span style="flex: 1">Merge after QA sign-off</span><span class="mu">from planner</span></label>
+
+</sc-if></section>
+<section class="box"><button class="sec" aria-expanded="{{ o.prs }}" onClick="{{ tgc.prs }}"><span>Pull requests</span><span>2 of 3 repos<span class="ar">{{ m.prs }}</span></span></button><sc-if value="{{ o.prs }}" hint-placeholder-val="{{ true }}">
+<button class="item" onClick="{{ go.pulls }}"><span style="display: flex; gap: 8px; width: 100%"><span class="mono" style="width: 40px">api</span><span style="flex: 1; color: #4493f8">Export invoices as PDF</span><span class="mu">#412</span></span><span style="display: flex; gap: 8px; padding-left: 48px; margin-top: 4px"><span class="chip">Draft</span><span class="chip" style="color: #56d364; border-color: #56d364">✅ CI</span></span></button>
+<button class="item" onClick="{{ go.pulls }}"><span style="display: flex; gap: 8px; width: 100%"><span class="mono" style="width: 40px">web</span><span style="flex: 1; color: #4493f8">Add the Export button</span><span class="mu">#77</span></span><span style="display: flex; gap: 8px; padding-left: 48px; margin-top: 4px"><span class="chip">Draft</span><span class="chip" style="color: #f85149; border-color: #f85149">❌ CI</span></span></button>
+<div class="item"><span style="display: flex; gap: 8px"><span class="mono" style="width: 40px">infra</span><span class="mu" style="flex: 1">No pull request yet</span></span></div>
+
+</sc-if></section>
+<section class="box"><button class="sec" aria-expanded="{{ o.issue }}" onClick="{{ tgc.issue }}"><span>Issue</span><span><span class="ar">{{ m.issue }}</span></span></button><sc-if value="{{ o.issue }}" hint-placeholder-val="{{ true }}">
+<button class="item" onClick="{{ go.issues }}"><span style="display: flex; gap: 8px; width: 100%"><span class="mono" style="width: 40px">api</span><span style="flex: 1; color: #4493f8">Export invoices as PDF</span><span class="mu">#401</span></span><span style="display: flex; gap: 8px; padding-left: 48px; margin-top: 4px"><span class="chip" style="color: #56d364; border-color: #56d364">Open</span><span class="chip">feature</span></span></button>
+</sc-if></section>
+<section class="box"><button class="sec" aria-expanded="{{ o.arts }}" onClick="{{ tgc.arts }}"><span>Artifacts</span><span>2<span class="ar">{{ m.arts }}</span></span></button><sc-if value="{{ o.arts }}" hint-placeholder-val="{{ true }}">
+<button class="item" onClick="{{ fs.openDiagram }}"><span style="color: #4493f8">Export flow, before and after</span><span class="sub" style="padding-left: 0">Diagram · archify · by planner</span></button>
+<button class="item" onClick="{{ fs.openPlan }}"><span style="color: #4493f8">Plan</span><span class="sub" style="padding-left: 0">Document · by planner</span></button>
+</sc-if></section>
+</sc-if>
+
+<sc-if value="{{ rshow.changes }}" hint-placeholder-val="{{ false }}">
+<section class="box"><button class="sec mono" aria-expanded="{{ o.chApi }}" onClick="{{ tgc.chApi }}"><span>api</span><span>+182 −14<span class="ar">{{ m.chApi }}</span></span></button><sc-if value="{{ o.chApi }}" hint-placeholder-val="{{ true }}">
+<button class="row mono {{ tc.changes }}" onClick="{{ to.changes }}"><span style="flex: 1">src/pdf/render.rs</span><span style="color: #56d364">+121</span></button>
+<button class="row mono" onClick="{{ to.changes }}"><span style="flex: 1">src/pdf/mod.rs</span><span style="color: #56d364">+9</span></button>
+<button class="row mono" onClick="{{ to.changes }}"><span style="flex: 1">src/routes.rs</span><span style="color: #56d364">+18</span><span style="color: #f85149">−14</span></button>
+<button class="row mono" onClick="{{ to.changes }}"><span style="flex: 1">tests/export.rs</span><span style="color: #56d364">+34</span></button>
+</sc-if></section>
+<section class="box"><button class="sec mono" aria-expanded="{{ o.chWeb }}" onClick="{{ tgc.chWeb }}"><span>web</span><span>+96 −8<span class="ar">{{ m.chWeb }}</span></span></button><sc-if value="{{ o.chWeb }}" hint-placeholder-val="{{ true }}">
+<button class="row mono" onClick="{{ to.changes }}"><span style="flex: 1">src/Invoice.tsx</span><span style="color: #56d364">+62</span><span style="color: #f85149">−8</span></button>
+<button class="row mono" onClick="{{ to.changes }}"><span style="flex: 1">e2e/export.spec.ts</span><span style="color: #56d364">+34</span></button>
+</sc-if></section>
+<section class="box"><button class="sec mono" aria-expanded="{{ o.chInfra }}" onClick="{{ tgc.chInfra }}"><span>infra</span><span><span class="ar">{{ m.chInfra }}</span></span></button><sc-if value="{{ o.chInfra }}" hint-placeholder-val="{{ true }}"><div class="row mu">No change yet</div></sc-if></section>
+</sc-if>
+
+<sc-if value="{{ rshow.agents }}" hint-placeholder-val="{{ false }}">
+<section class="box"><div class="sec"><span>Agent sessions</span><span>5 · ≈ $1.84</span></div>
+<button class="item" onClick="{{ no.planner }}"><span style="display: flex; gap: 8px; align-items: center; width: 100%"><span class="dot" style="background: #4493f8"></span><span style="flex: 1; font-weight: 500">planner</span><span class="mu">{{ pdf.plannerState }}</span></span><span class="sub">Claude Code · Opus 5.5 · 7 messages · $0.71</span></button>
+<button class="item" onClick="{{ no.reviewer }}"><span style="display: flex; gap: 8px; align-items: center; width: 100%"><span class="dot" style="background: #db6d28"></span><span style="flex: 1; font-weight: 500">reviewer</span><span style="color: {{ pdf.color }}">{{ pdf.reviewerState }}</span></span><span class="sub">Codex · gpt-6 · 3 messages · $0.22</span></button>
+<button class="item" onClick="{{ no.coderApi }}"><span style="display: flex; gap: 8px; align-items: center; width: 100%"><span class="dot" style="background: #ab7df8"></span><span style="flex: 1; font-weight: 500">coder api</span><span class="mu">Done</span></span><span class="sub">Codex · gpt-6 · 5 messages · $0.48</span></button>
+<button class="item" onClick="{{ no.coderWeb }}"><span style="display: flex; gap: 8px; align-items: center; width: 100%"><span class="dot" style="background: #39c5cf"></span><span style="flex: 1; font-weight: 500">coder web</span><span style="color: #66d9ef">Working</span></span><span class="sub">Claude Code · Sonnet 5.5 · 4 messages · $0.31</span></button>
+<button class="item" onClick="{{ no.tester }}"><span style="display: flex; gap: 8px; align-items: center; width: 100%"><span class="dot" style="background: #db61a2"></span><span style="flex: 1; font-weight: 500">tester</span><span class="mu">Done</span></span><span class="sub">Claude Code · Haiku 5.5 · 4 messages · $0.12</span></button>
+</section>
+<div class="mu" style="padding: 8px 16px">Select an agent to open its conversation.</div>
+</sc-if>
+
+<sc-if value="{{ rshow.files }}" hint-placeholder-val="{{ false }}">
+<section class="box"><button class="sec" aria-expanded="{{ o.fWt }}" onClick="{{ tgc.fWt }}"><span>Worktrees of this session</span><span><span class="ar">{{ m.fWt }}</span></span></button><sc-if value="{{ o.fWt }}" hint-placeholder-val="{{ true }}">
+<div class="item" style="gap: 8px"><button class="mono" style="color: #4493f8" onClick="{{ to.editor }}">api/.worktrees/export-invoices-pdf</button><span style="display: flex; gap: 8px; flex-wrap: wrap"><button class="ico bx" aria-label="Open in Zed" data-tip="Open in Zed" onClick="{{ oe.apiZed }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#f0f6fc" stroke="none"><path d="M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z"></path></svg></button><button class="ico bx" aria-label="Open in VS Code" data-tip="Open in VS Code" onClick="{{ oe.apiCode }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#23a9f2" stroke="none"><path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"></path></svg></button><button class="ico bx" aria-label="Open a terminal in this worktree" data-tip="Terminal in this worktree" onClick="{{ to.terminal }}"><svg class="ti" aria-hidden="true" viewBox="0 0 16 16" style="width: 14px; height: 14px"><path d="M3 4.5L6.5 8 3 11.5M8.5 12H13"></path></svg></button></span></div>
+<div class="item" style="gap: 8px; border-top: 1px solid #2a313c"><button class="mono" style="color: #4493f8" onClick="{{ to.editor }}">web/.worktrees/export-invoices-pdf</button><span style="display: flex; gap: 8px; flex-wrap: wrap"><button class="ico bx" aria-label="Open in Zed" data-tip="Open in Zed" onClick="{{ oe.webZed }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#f0f6fc" stroke="none"><path d="M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z"></path></svg></button><button class="ico bx" aria-label="Open in VS Code" data-tip="Open in VS Code" onClick="{{ oe.webCode }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#23a9f2" stroke="none"><path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"></path></svg></button><button class="ico bx" aria-label="Open a terminal in this worktree" data-tip="Terminal in this worktree" onClick="{{ to.terminal }}"><svg class="ti" aria-hidden="true" viewBox="0 0 16 16" style="width: 14px; height: 14px"><path d="M3 4.5L6.5 8 3 11.5M8.5 12H13"></path></svg></button></span></div>
+<div class="item" style="gap: 8px; border-top: 1px solid #2a313c"><button class="mono" style="color: #4493f8" onClick="{{ to.editor }}">infra/.worktrees/export-invoices-pdf</button><span style="display: flex; gap: 8px; flex-wrap: wrap"><button class="ico bx" aria-label="Open in Zed" data-tip="Open in Zed" onClick="{{ oe.infraZed }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#f0f6fc" stroke="none"><path d="M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z"></path></svg></button><button class="ico bx" aria-label="Open in VS Code" data-tip="Open in VS Code" onClick="{{ oe.infraCode }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#23a9f2" stroke="none"><path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"></path></svg></button><button class="ico bx" aria-label="Open a terminal in this worktree" data-tip="Terminal in this worktree" onClick="{{ to.terminal }}"><svg class="ti" aria-hidden="true" viewBox="0 0 16 16" style="width: 14px; height: 14px"><path d="M3 4.5L6.5 8 3 11.5M8.5 12H13"></path></svg></button></span></div>
+<sc-if value="{{ hasOpened }}" hint-placeholder-val="{{ false }}"><div class="row" style="color: #56d364; border-top: 1px solid #2a313c">{{ openedText }}</div></sc-if>
+</sc-if></section>
+<section class="box"><button class="sec" aria-expanded="{{ o.fAtt }}" onClick="{{ tgc.fAtt }}"><span>Attached</span><span>1<span class="ar">{{ m.fAtt }}</span></span></button><sc-if value="{{ o.fAtt }}" hint-placeholder-val="{{ true }}">
+<div class="row"><span style="flex: 1">invoice-sample.pdf</span><span class="mu">84 kB</span></div>
+<div class="row"><span class="btn">+ Attach a file</span></div>
+</sc-if></section>
+</sc-if>
+</aside>
+</sc-if>
+
+<!-- ============ GITHUB ============ -->
+<sc-if value="{{ popOn }}" hint-placeholder-val="{{ false }}">
+<div class="pop2" role="dialog" aria-label="Session details" style="top: {{ popTop }}" onMouseEnter="{{ popKeep }}" onMouseLeave="{{ popClose }}">
+<div style="font-weight: 600; font-size: 13px">{{ popRow.title }}</div>
+<div style="display: flex; gap: 8px; align-items: flex-start"><svg class="si" aria-hidden="true" viewBox="0 0 16 16" style="color: {{ popRow.color }}; margin-top: 1px"><path d="{{ popRow.icon }}"></path></svg><span style="flex: 1">{{ popRow.need }}</span></div>
+<div style="display: {{ popRow.a.d }}; flex-direction: column; gap: 4px"><span class="mono" style="color: #f0f6fc">{{ popRow.a.repo }}</span>
+<div class="pl" style="display: {{ popRow.a.d }}"><span class="mu" style="flex: 1">{{ popRow.a.pr }}</span><button class="ico bx" aria-label="Open in Zed" data-tip="Open in Zed" onClick="{{ popRow.a.zed }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#f0f6fc" stroke="none"><path d="M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z"></path></svg></button><button class="ico bx" aria-label="Open in VS Code" data-tip="Open in VS Code" onClick="{{ popRow.a.code }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#23a9f2" stroke="none"><path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"></path></svg></button><button class="ico bx" style="display: {{ popRow.a.prD }}" aria-label="Open the pull request" data-tip="Open the pull request" onClick="{{ popRow.a.prOpen }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5l-6 6M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"></path></svg></button></div>
+<div class="pl" style="display: {{ popRow.a.d2 }}"><span class="mu" style="flex: 1">{{ popRow.a.pr2 }}</span><button class="ico bx" aria-label="Open in Zed" data-tip="Open in Zed" onClick="{{ popRow.a.zed }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#f0f6fc" stroke="none"><path d="M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z"></path></svg></button><button class="ico bx" aria-label="Open in VS Code" data-tip="Open in VS Code" onClick="{{ popRow.a.code }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#23a9f2" stroke="none"><path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"></path></svg></button><button class="ico bx" style="display: {{ popRow.a.prD2 }}" aria-label="Open the pull request" data-tip="Open the pull request" onClick="{{ popRow.a.prOpen2 }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5l-6 6M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"></path></svg></button></div>
+</div>
+<div style="display: {{ popRow.b.d }}; flex-direction: column; gap: 4px"><span class="mono" style="color: #f0f6fc">{{ popRow.b.repo }}</span>
+<div class="pl" style="display: {{ popRow.b.d }}"><span class="mu" style="flex: 1">{{ popRow.b.pr }}</span><button class="ico bx" aria-label="Open in Zed" data-tip="Open in Zed" onClick="{{ popRow.b.zed }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#f0f6fc" stroke="none"><path d="M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z"></path></svg></button><button class="ico bx" aria-label="Open in VS Code" data-tip="Open in VS Code" onClick="{{ popRow.b.code }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#23a9f2" stroke="none"><path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"></path></svg></button><button class="ico bx" style="display: {{ popRow.b.prD }}" aria-label="Open the pull request" data-tip="Open the pull request" onClick="{{ popRow.b.prOpen }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5l-6 6M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"></path></svg></button></div>
+<div class="pl" style="display: {{ popRow.b.d2 }}"><span class="mu" style="flex: 1">{{ popRow.b.pr2 }}</span><button class="ico bx" aria-label="Open in Zed" data-tip="Open in Zed" onClick="{{ popRow.b.zed }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#f0f6fc" stroke="none"><path d="M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z"></path></svg></button><button class="ico bx" aria-label="Open in VS Code" data-tip="Open in VS Code" onClick="{{ popRow.b.code }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#23a9f2" stroke="none"><path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"></path></svg></button><button class="ico bx" style="display: {{ popRow.b.prD2 }}" aria-label="Open the pull request" data-tip="Open the pull request" onClick="{{ popRow.b.prOpen2 }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5l-6 6M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"></path></svg></button></div>
+</div>
+<div style="display: {{ popRow.c.d }}; flex-direction: column; gap: 4px"><span class="mono" style="color: #f0f6fc">{{ popRow.c.repo }}</span>
+<div class="pl" style="display: {{ popRow.c.d }}"><span class="mu" style="flex: 1">{{ popRow.c.pr }}</span><button class="ico bx" aria-label="Open in Zed" data-tip="Open in Zed" onClick="{{ popRow.c.zed }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#f0f6fc" stroke="none"><path d="M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z"></path></svg></button><button class="ico bx" aria-label="Open in VS Code" data-tip="Open in VS Code" onClick="{{ popRow.c.code }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#23a9f2" stroke="none"><path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"></path></svg></button><button class="ico bx" style="display: {{ popRow.c.prD }}" aria-label="Open the pull request" data-tip="Open the pull request" onClick="{{ popRow.c.prOpen }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5l-6 6M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"></path></svg></button></div>
+<div class="pl" style="display: {{ popRow.c.d2 }}"><span class="mu" style="flex: 1">{{ popRow.c.pr2 }}</span><button class="ico bx" aria-label="Open in Zed" data-tip="Open in Zed" onClick="{{ popRow.c.zed }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#f0f6fc" stroke="none"><path d="M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z"></path></svg></button><button class="ico bx" aria-label="Open in VS Code" data-tip="Open in VS Code" onClick="{{ popRow.c.code }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#23a9f2" stroke="none"><path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"></path></svg></button><button class="ico bx" style="display: {{ popRow.c.prD2 }}" aria-label="Open the pull request" data-tip="Open the pull request" onClick="{{ popRow.c.prOpen2 }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5l-6 6M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"></path></svg></button></div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ fs.on }}" hint-placeholder-val="{{ false }}">
+<button aria-label="Close the full-size view" onClick="{{ fs.close }}" style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 6; background: #0d1117cc"></button>
+<div role="dialog" aria-label="Artifact, full size" style="position: absolute; left: 80px; top: 56px; right: 80px; bottom: 56px; z-index: 7; display: flex; flex-direction: column; background: #161b22; border: 1px solid #3d444d; border-radius: 8px; box-shadow: 0 16px 48px #0d1117; overflow: hidden">
+<div style="flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #3d444d"><span style="font-weight: 600; font-size: 14px">{{ fs.title }}</span><span class="mu">{{ fs.meta }}</span><span style="flex: 1"></span><span class="btn">Attach to pull request</span><span class="btn">Download</span><button class="btn" onClick="{{ fs.close }}">Close · ESC</button></div>
+<div style="flex: 1; min-height: 0; overflow: auto; padding: 32px">
+<sc-if value="{{ fs.isDiagram }}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px; max-width: 960px; margin: 0 auto">
+<div style="display: flex; flex-direction: column; gap: 8px; align-items: stretch"><div class="mu" style="font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding-bottom: 8px">Before · main today</div><div class="fb"><b>Invoice page</b><br><span class="mu">web</span></div><div class="fa">↓</div><div class="fb"><b>GET /invoices/:id</b><br><span class="mu">api</span></div><div class="fa">↓</div><div class="fb"><b>Database</b><br><span class="mu">invoices, lines</span></div></div>
+<div style="display: flex; flex-direction: column; gap: 8px; align-items: stretch"><div class="mu" style="font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding-bottom: 8px">After · this session</div><div class="fb fn"><b>Invoice page, with an Export button</b><br><span class="mu">web · changed</span></div><div class="fa">↓</div><div class="fb fn"><b>Gateway rule for the export route</b><br><span class="mu">infra · new, deployed first</span></div><div class="fa">↓</div><div class="fb fn"><b>GET /invoices/:id/export</b><br><span class="mu">api · new</span></div><div class="fa">↓</div><div class="fb fn"><b>PDF renderer</b><br><span class="mu">api · new</span></div><div class="fa">↓</div><div class="fb"><b>Database</b><br><span class="mu">invoices, lines · unchanged</span></div></div>
+</div>
+<div class="mu" style="max-width: 960px; margin: 24px auto 0">Green border: added or changed by this session. In the real app this is the diagram that archify made, shown at its full size, with zoom.</div>
+</sc-if>
+<sc-if value="{{ fs.isPlan }}" hint-placeholder-val="{{ false }}">
+<div style="max-width: 720px; margin: 0 auto; font-size: 14px; line-height: 24px"><h2 style="margin: 0 0 16px; font-size: 20px; line-height: 28px">Plan: export invoices as PDF</h2><p style="margin: 0 0 16px">Issue api#401. Three repos change. The order of deployment is infra, then api, then web.</p><p style="margin: 0 0 8px; font-weight: 600">1. infra</p><p style="margin: 0 0 16px">Allow the new route in the gateway. Nothing else changes.</p><p style="margin: 0 0 8px; font-weight: 600">2. api</p><p style="margin: 0 0 16px">Add a PDF renderer and GET /invoices/:id/export. Keep the diff small. Test the route with and without login.</p><p style="margin: 0 0 8px; font-weight: 600">3. web</p><p style="margin: 0 0 16px">Add an Export button on the invoice page. It downloads the file from the new route.</p><p style="margin: 0 0 8px; font-weight: 600">4. Checks</p><p style="margin: 0">tester runs the tests of api and web. reviewer reads each diff. Then draft pull requests.</p></div>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ pal.on }}" hint-placeholder-val="{{ false }}">
+<button aria-label="Close the search" onClick="{{ pal.close }}" style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 6; background: #0d1117cc"></button>
+<div role="dialog" aria-label="Search" style="position: absolute; left: 400px; top: 96px; width: 640px; z-index: 7; background: #1c2128; border: 1px solid #3d444d; border-radius: 8px; box-shadow: 0 16px 48px #0d1117; overflow: hidden">
+<input aria-label="Search sessions, issues, pull requests and actions" placeholder="Search sessions, issues, pull requests and actions" value="{{ pal.q }}" onChange="{{ pal.onQ }}" autofocus style="width: 100%; font: inherit; font-size: 14px; color: #f0f6fc; background: none; border: 0; border-bottom: 1px solid #3d444d; padding: 12px 16px">
+<div style="max-height: 416px; overflow-y: auto; padding: 4px 0">
+<sc-for list="{{ pal.items }}" as="it" hint-placeholder-count="6"><button class="row" onClick="{{ it.run }}"><span class="chip">{{ it.group }}</span><span style="flex: 1">{{ it.label }}</span><span class="mono mu">{{ it.key }}</span></button></sc-for>
+<sc-if value="{{ pal.empty }}" hint-placeholder-val="{{ false }}"><div class="row mu">No result. Try a session title, an issue number or an action.</div></sc-if>
+</div>
+<div class="mu" style="padding: 8px 16px; border-top: 1px solid #3d444d; font-size: 11px">↑ ↓ to move · Enter to open · Esc to close · the keys are not wired in this prototype</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isGithub }}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{ pvOpen }}" hint-placeholder-val="{{ false }}">
+<aside aria-label="Preview" class="drawer">
+<div style="padding: 12px 16px; display: flex; gap: 8px; align-items: flex-start; border-bottom: 1px solid #3d444d">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 600; font-size: 14px">{{ pv.title }} <span class="mu">#{{ pv.num }}</span></div><div style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center"><span class="chip" style="color: {{ pv.stateColor }}; border-color: {{ pv.stateColor }}">{{ pv.state }}</span><span class="chip mono">{{ pv.repo }}</span><span class="mu">{{ pv.meta }}</span></div></div>
+<button class="btn" onClick="{{ pvClose }}">Close</button>
+</div>
+<div style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div class="msg"><div class="who mu">{{ pv.author }}</div>{{ pv.body }}</div>
+<sc-if value="{{ pv.isIssue }}" hint-placeholder-val="{{ false }}"><div><button class="btn" onClick="{{ pv.start }}">Start a session from this issue</button></div></sc-if>
+<sc-if value="{{ pv.isPull }}" hint-placeholder-val="{{ false }}">
+<div class="card"><div class="row" style="padding: 8px 16px; border-bottom: 1px solid #3d444d"><span style="flex: 1; font-weight: 500">Checks</span><button class="btn" disabled="{{ pv.rerunOff }}" onClick="{{ pv.rerun }}">{{ pv.rerunLabel }}</button></div>
+<sc-for list="{{ pv.checks }}" as="c" hint-placeholder-count="3"><div class="row" style="padding: 8px 16px"><span class="dot" style="background: {{ c.color }}"></span><span class="mono" style="flex: 1">{{ c.name }}</span><span style="color: {{ c.color }}">{{ c.state }}</span></div></sc-for></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><span class="btn">Mark ready for review</span><span class="btn">Ask a review from Copilot</span><span class="btn">Files changed</span></div>
+</sc-if>
+<sc-for list="{{ pv.comments }}" as="c" hint-placeholder-count="1"><div class="msg"><div class="who mu">{{ c.who }}</div>{{ c.text }}</div></sc-for>
+<div class="card" style="padding: 12px 16px; display: flex; flex-direction: column; gap: 12px"><textarea aria-label="Add a comment" rows="3" placeholder="Add a comment" value="{{ draft }}" onChange="{{ onDraft }}" style="font: inherit; color: #f0f6fc; background: none; border: 0; resize: none; width: 100%"></textarea><div style="display: flex; gap: 8px; justify-content: flex-end"><span class="btn">Open on GitHub</span><button class="btn pri" onClick="{{ addComment }}">Comment</button></div></div>
+</div>
+</aside>
+</sc-if>
+<main style="flex: 1; min-width: 0; overflow-y: auto; padding: 24px">
+<div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px">
+<h1 class="h1">GitHub</h1>
+<span style="flex: 1"></span>
+<button class="btn {{ gc.issues }}" onClick="{{ go.issues }}">My issues · 4</button>
+<button class="btn {{ gc.pulls }}" onClick="{{ go.pulls }}">Pull requests · 4</button>
+<button class="btn {{ gc.deploys }}" onClick="{{ go.deploys }}">Deployments</button>
+</div>
+
+<sc-if value="{{ gshow.pulls }}" hint-placeholder-val="{{ false }}">
+<div class="card">
+<div class="tr th" style="grid-template-columns: 56px minmax(0,1fr) 88px 120px 128px 200px 112px"><span>Repo</span><span>Pull request</span><span>State</span><span>CI</span><span>Review</span><span>Session</span><span>Deployed</span></div>
+<sc-for list="{{ pulls }}" as="p" hint-placeholder-count="4">
+<div class="tr" style="grid-template-columns: 56px minmax(0,1fr) 88px 120px 128px 200px 112px"><span class="mono">{{ p.repo }}</span><span><button style="color: #4493f8" onClick="{{ p.preview }}">{{ p.title }}</button> <span class="mu">#{{ p.num }}</span></span><span><span class="chip" style="color: {{ p.stateColor }}; border-color: {{ p.stateColor }}">{{ p.state }}</span></span><span style="color: {{ p.ciColor }}">{{ p.ci }}</span><span class="mu">{{ p.review }}</span><span><button style="color: #4493f8" onClick="{{ p.open }}">{{ p.session }}</button></span><span class="mu">{{ p.deploy }}</span></div>
+</sc-for>
+</div>
+<div class="mu" style="margin-top: 12px">State colours are GitHub's: open green, draft grey, merged purple, closed red.</div>
+</sc-if>
+
+<sc-if value="{{ gshow.issues }}" hint-placeholder-val="{{ false }}">
+<div class="card">
+<div class="tr th" style="grid-template-columns: 48px minmax(0,1fr) 72px 104px 176px 216px 136px"><span>Repo</span><span>Issue</span><span>State</span><span>Label</span><span>Pull requests</span><span>Session</span><span></span></div>
+<sc-for list="{{ issues }}" as="i" hint-placeholder-count="4">
+<div class="tr" style="grid-template-columns: 48px minmax(0,1fr) 72px 104px 176px 216px 136px"><span class="mono">{{ i.repo }}</span><span><button style="color: #4493f8" onClick="{{ i.preview }}">{{ i.title }}</button> <span class="mu">#{{ i.num }}</span></span><span><span class="chip" style="color: {{ i.stateColor }}; border-color: {{ i.stateColor }}">{{ i.state }}</span></span><span><span class="chip">{{ i.label }}</span></span><span style="display: flex; flex-direction: column"><button style="color: {{ i.pr1c }}" onClick="{{ i.toPulls }}">{{ i.pr1 }}</button><button style="color: {{ i.pr2c }}" onClick="{{ i.toPulls }}">{{ i.pr2 }}</button></span><span style="display: flex; flex-direction: column"><button style="color: {{ i.sc }}" onClick="{{ i.open }}">{{ i.session }}</button><span style="color: {{ i.ssc }}">{{ i.sstate }}</span></span><span><button class="btn" onClick="{{ i.start }}">{{ i.action }}</button></span></div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ gshow.deploys }}" hint-placeholder-val="{{ false }}">
+<div class="card" style="padding: 16px; margin-bottom: 16px">
+<div style="display: flex; gap: 8px; align-items: center; margin-bottom: 16px"><span style="font-weight: 500; flex: 1">Export invoices as PDF</span><span class="chip">planned · waits for merges</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+<div class="msg"><div class="who mu">1 · infra</div>Allow the export route in the gateway<div class="mu" style="margin-top: 8px">No pull request yet</div></div>
+<div class="msg"><div class="who mu">2 · api</div>Export invoices as PDF <span class="mu">#412</span><div class="mu" style="margin-top: 8px">Draft · after infra is live</div></div>
+<div class="msg"><div class="who mu">3 · web</div>Add the Export button <span class="mu">#77</span><div class="mu" style="margin-top: 8px">Draft · after api is live</div></div>
+</div>
+</div>
+<div class="card">
+<div class="tr th" style="grid-template-columns: 56px minmax(0,1fr) 120px 120px 120px"><span>Repo</span><span>Last merged</span><span>qa</span><span>main</span><span>Live</span></div>
+<div class="tr" style="grid-template-columns: 56px minmax(0,1fr) 120px 120px 120px"><span class="mono">api</span><span>Faster invoice list <span class="mu">#409</span></span><span style="color: #56d364">merged</span><span style="color: #56d364">merged</span><span style="color: #56d364">2 h ago</span></div>
+<div class="tr" style="grid-template-columns: 56px minmax(0,1fr) 120px 120px 120px"><span class="mono">web</span><span>New login page <span class="mu">#75</span></span><span style="color: #56d364">merged</span><span class="mu">waiting</span><span class="mu">not yet</span></div>
+</div>
+</sc-if>
+</main>
+</sc-if>
+
+<!-- ============ ARCHIVED ============ -->
+<sc-if value="{{ isArchived }}" hint-placeholder-val="{{ false }}">
+<main style="flex: 1; min-width: 0; overflow-y: auto; padding: 24px">
+<div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px"><h1 class="h1" style="flex: 1">Archived sessions</h1><span class="mu">{{ arch.count }} archived · deleted after 30 days</span></div>
+<div class="card">
+<div class="tr th" style="grid-template-columns: 56px minmax(0,1fr) 160px 200px 120px"><span>Project</span><span>Session</span><span>Archived</span><span>Pull requests</span><span></span></div>
+<sc-for list="{{ arch.rows }}" as="a" hint-placeholder-count="4"><div class="tr" style="grid-template-columns: 56px minmax(0,1fr) 160px 200px 120px"><span class="mono">{{ a.repo }}</span><span>{{ a.title }}</span><span class="mu">{{ a.when }}</span><span style="color: {{ a.pc }}">{{ a.pr }}</span><span><button class="btn" disabled="{{ a.off }}" onClick="{{ a.restore }}">{{ a.label }}</button></span></div></sc-for>
+</div>
+<div class="mu" style="margin-top: 12px">An unarchived session goes back to the Sessions list with its conversation. Its worktree is created again when you send a message.</div>
+</main>
+</sc-if>
+
+<!-- ============ SET-UP ============ -->
+<sc-if value="{{ isSetup }}" hint-placeholder-val="{{ false }}">
+<main style="flex: 1; min-width: 0; overflow-y: auto; padding: 24px">
+<div style="max-width: 880px; display: flex; flex-direction: column; gap: 16px">
+<h1 class="h1">Setting up 3 worktrees</h1>
+<div style="display: flex; gap: 8px; align-items: center"><span class="mu">Sample state</span><button class="btn {{ su.cls.run }}" onClick="{{ su.set.run }}">In progress</button><button class="btn {{ su.cls.fail }}" onClick="{{ su.set.fail }}">Failed</button><button class="btn {{ su.cls.done }}" onClick="{{ su.set.done }}">Done</button></div>
+<div class="card">
+<sc-for list="{{ su.rows }}" as="r" hint-placeholder-count="3"><div class="tr" style="grid-template-columns: 8px 56px minmax(0,1fr) 200px 96px"><span class="dot" style="background: {{ r.c }}"></span><span class="mono">{{ r.repo }}</span><span class="mono mu">{{ r.cmd }}</span><span style="color: {{ r.c }}">{{ r.state }}</span><span><button class="btn" disabled="{{ r.off }}">{{ r.action }}</button></span></div></sc-for>
+</div>
+<pre class="mono code">{{ su.log }}</pre>
+<div style="display: flex; gap: 8px; align-items: center"><span class="mu" style="flex: 1">The planner starts when every worktree is ready. The Zed and VS Code buttons stay grey until then.</span><button class="btn pri" disabled="{{ su.off }}" onClick="{{ open.pdf }}">Open the session</button></div>
+</div>
+</main>
+</sc-if>
+
+<!-- ============ FIRST RUN ============ -->
+<sc-if value="{{ isFirst }}" hint-placeholder-val="{{ false }}">
+<main style="flex: 1; min-width: 0; overflow-y: auto; padding: 24px">
+<div style="max-width: 720px; display: flex; flex-direction: column; gap: 16px">
+<h1 class="h1">Set up Calin on this machine</h1>
+<div class="mu">This is what the centre shows when no repo is known yet. The left panel is empty.</div>
+<div class="card">
+<div class="field"><div class="fl"><div style="font-weight: 500">1 · Home repo</div><div class="mu">It keeps the list of repos, the agents and the rules.</div></div><div style="flex: 1; display: flex; gap: 8px; flex-wrap: wrap"><span class="btn pri">Choose a folder</span><span class="btn">Create a new one</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">2 · Repos</div><div class="mu">Calin lists the git repos of a folder. You tick the ones to add.</div></div><div style="flex: 1; display: flex; gap: 8px; flex-wrap: wrap"><button class="btn" disabled="{{ yes }}">Scan a folder</button><span class="mu" style="align-self: center">after step 1</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">3 · Doctor</div><div class="mu">Checks git, the GitHub login and the coding tools.</div></div><div style="flex: 1; display: flex; gap: 8px; flex-wrap: wrap"><button class="btn" onClick="{{ sp.doctor }}">Open Doctor</button><span style="color: #fd971f; align-self: center">1 warning</span></div></div>
+</div>
+<div><button class="btn" onClick="{{ open.back }}">Back to the sample data</button></div>
+</div>
+</main>
+</sc-if>
+
+<!-- ============ NEW SESSION ============ -->
+<sc-if value="{{ isNew }}" hint-placeholder-val="{{ false }}">
+<main style="flex: 1; min-width: 0; overflow-y: auto; padding: 24px">
+<div style="max-width: 880px; display: flex; flex-direction: column; gap: 16px">
+<h1 class="h1">New session</h1>
+<div class="card" style="padding: 12px 16px">
+<textarea aria-label="What should be done" rows="4" placeholder="Describe the work. Paste the link of a GitHub issue to link it." value="{{ ni.text }}" onChange="{{ ni.onText }}" style="font: inherit; color: #f0f6fc; background: none; border: 0; padding: 0; resize: none; width: 100%"></textarea>
+<div style="display: flex; gap: 8px; align-items: center; margin-top: 8px"><button class="ico lg" aria-label="Attach a file" data-tipl="Attach a file"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 7.5l-5 5a3 3 0 0 1-4.2-4.2l5.5-5.5a2 2 0 0 1 2.8 2.8L6.8 10.9a1 1 0 0 1-1.4-1.4L10 5"></path></svg></button><span class="mu">Drop files or images here</span></div>
+</div>
+
+<div class="card">
+<sc-if value="{{ ni.has }}" hint-placeholder-val="{{ false }}">
+<div class="field"><div class="fl"><div style="font-weight: 500">Linked issue</div><div class="mu">Found in your text. Its description, comments and images go to the planner.</div></div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 4px">
+<sc-for list="{{ ni.list }}" as="i" hint-placeholder-count="1"><div class="row" style="border-radius: 6px; background: #161b22; padding: 8px 12px"><span class="mono mu" style="width: 48px; flex: none">{{ i.repo }}</span><span style="flex: 1">{{ i.title }}</span><span class="chip" style="display: {{ i.chipD }}; color: {{ i.sc }}; border-color: {{ i.sc }}">{{ i.state }}</span><span class="mu">#{{ i.num }}</span></div></sc-for>
+</div></div>
+</sc-if>
+<div class="field"><div class="fl"><div style="font-weight: 500">Planner</div><div class="mu">It gives out the work to other agents. Choose its tool first, then its model and effort.</div></div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span class="mu" style="width: 72px; flex: none">1 · Tool</span><button class="btn {{ np.rc.claude }}" onClick="{{ np.rs.claude }}">Claude Code</button><button class="btn {{ np.rc.codex }}" onClick="{{ np.rs.codex }}">Codex</button></div>
+<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span class="mu" style="width: 72px; flex: none">2 · Model</span><sc-for list="{{ np.models }}" as="md" hint-placeholder-count="4"><button class="btn {{ md.cls }}" onClick="{{ md.pick }}">{{ md.label }}</button></sc-for></div>
+<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span class="mu" style="width: 72px; flex: none">3 · Effort</span><button class="btn {{ np.ec.low }}" onClick="{{ np.es.low }}">low</button><button class="btn {{ np.ec.medium }}" onClick="{{ np.es.medium }}">medium</button><button class="btn {{ np.ec.high }}" onClick="{{ np.es.high }}">high</button><button class="btn {{ np.ec.xhigh }}" onClick="{{ np.es.xhigh }}">xhigh</button></div>
+<div class="mu">The planner will run on <span style="color: #f0f6fc">{{ np.summary }}</span>. The models listed are those of the tool you chose.</div>
+</div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Permissions</div><div class="mu">Default set in Settings, Behaviour.</div></div>
+<div style="flex: 1; display: flex; gap: 8px; flex-wrap: wrap"><span class="btn on">Autonomous</span><span class="btn">Ask before writing</span><span class="btn">Read only</span></div></div>
+</div>
+<div style="display: flex; gap: 8px; justify-content: flex-end"><button class="btn" onClick="{{ open.back }}">Cancel</button><button class="btn pri" onClick="{{ go.setup }}">Start session</button></div>
+</div>
+</main>
+</sc-if>
+
+<!-- ============ SETTINGS ============ -->
+<sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+<main style="flex: 1; min-width: 0; overflow-y: auto; padding: 24px 32px">
+<div style="max-width: 960px; display: flex; flex-direction: column; gap: 16px">
+
+<sc-if value="{{ pshow.projects }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 12px"><h1 class="h1" style="flex: 1">Projects and repos</h1><button class="btn" onClick="{{ go.first }}">Preview the first-run screen</button><span class="btn">Add repos from a folder</span><span class="btn">Add one repo</span></div>
+<div class="card">
+<div class="tr th" style="grid-template-columns: 72px minmax(0,1fr) 96px 160px 160px"><span>Repo</span><span>Folder</span><span>Base</span><span>Set-up</span><span>Checks</span></div>
+<div class="tr mono" style="grid-template-columns: 72px minmax(0,1fr) 96px 160px 160px"><span>api</span><span class="mu">~/code/api</span><span>main</span><span>cargo fetch</span><span>make check</span></div>
+<div class="tr mono" style="grid-template-columns: 72px minmax(0,1fr) 96px 160px 160px"><span>web</span><span class="mu">~/code/web</span><span>main</span><span>bun install</span><span>bun run test</span></div>
+<div class="tr mono" style="grid-template-columns: 72px minmax(0,1fr) 96px 160px 160px"><span>infra</span><span class="mu">~/code/infra</span><span>main</span><span class="mu">none</span><span>make validate</span></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ pshow.agents }}" hint-placeholder-val="{{ false }}">
+<h1 class="h1">Agents</h1>
+<div class="card">
+<div class="field"><div class="fl"><div style="font-weight: 500">Default model for Claude Code</div></div><div style="flex: 1; display: flex; gap: 8px; flex-wrap: wrap"><span class="btn">Fable 5.2</span><span class="btn on">Opus 5.5</span><span class="btn">Sonnet 5.5</span><span class="btn">Haiku 5.5</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Default model for Codex</div></div><div style="flex: 1; display: flex; gap: 8px"><span class="btn on">gpt-6</span><span class="btn">gpt-6-mini</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Automatic fallback</div><div class="mu">When a plan limit is reached, another agent takes over.</div></div><label style="flex: 1; display: flex; gap: 8px; align-items: center"><input type="checkbox" checked=""> On</label></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Fallback order</div><div class="mu">Agents take over in this order, each tried once.</div></div><div style="flex: 1; display: flex; flex-direction: column; gap: 8px"><div style="display: flex; gap: 8px; align-items: center"><span class="mu mono">1</span><span style="flex: 1">Codex · gpt-6</span><span class="btn">Up</span><span class="btn">Down</span><span class="btn">Remove</span></div><div style="display: flex; gap: 8px; align-items: center"><span class="mu mono">2</span><span style="flex: 1">Claude Code · Sonnet 5.5</span><span class="btn">Up</span><span class="btn">Down</span><span class="btn">Remove</span></div><div><span class="btn">+ Add an agent</span></div></div></div>
+</div>
+<h2 style="margin: 8px 0 0; font-size: 14px; font-weight: 600">Roles</h2>
+<div class="card">
+<div class="tr th" style="grid-template-columns: 120px 200px minmax(0,1fr) 88px"><span>Role</span><span>Runs on</span><span>Instructions</span><span></span></div>
+<div class="tr" style="grid-template-columns: 120px 200px minmax(0,1fr) 88px"><span style="color: #4493f8">planner</span><span class="mu">Claude Code · Opus 5.5</span><span class="mu">Plans, gives out the work, never edits code.</span><span class="btn">Edit</span></div>
+<div class="tr" style="grid-template-columns: 120px 200px minmax(0,1fr) 88px"><span style="color: #ab7df8">coder</span><span class="mu">Codex · gpt-6</span><span class="mu">Edits one repo. Keeps the diff small.</span><span class="btn">Edit</span></div>
+<div class="tr" style="grid-template-columns: 120px 200px minmax(0,1fr) 88px"><span style="color: #db6d28">reviewer</span><span class="mu">Codex · gpt-6</span><span class="mu">Another model than the coder. Reports only.</span><span class="btn">Edit</span></div>
+<div class="tr" style="grid-template-columns: 120px 200px minmax(0,1fr) 88px"><span style="color: #db61a2">tester</span><span class="mu">Claude Code · Haiku 5.5</span><span class="mu">Writes and runs the tests.</span><span class="btn">Edit</span></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ pshow.worktrees }}" hint-placeholder-val="{{ false }}">
+<h1 class="h1">Worktrees</h1>
+<div class="card">
+<div class="field"><div class="fl"><div style="font-weight: 500">Keep the last finished worktrees</div><div class="mu">0 keeps all of them.</div></div><div style="flex: 1; display: flex; gap: 8px; align-items: center"><input class="inp" aria-label="Number of finished worktrees to keep" value="10" style="width: 64px"> <span class="mu">worktrees</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Reclaim idle worktrees after</div><div class="mu">0 never reclaims.</div></div><div style="flex: 1; display: flex; gap: 8px; align-items: center"><input class="inp" aria-label="Days before an idle worktree is reclaimed" value="14" style="width: 64px"> <span class="mu">days</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Delete archived sessions after</div><div class="mu">0 never deletes.</div></div><div style="flex: 1; display: flex; gap: 8px; align-items: center"><input class="inp" aria-label="Days before an archived session is deleted" value="30" style="width: 64px"> <span class="mu">days</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">After a merge</div></div><div style="flex: 1; display: flex; flex-direction: column; gap: 8px"><label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" checked=""> Offer to delete the worktree</label><label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" checked=""> Offer to archive the session</label></div></div>
+</div>
+<h2 style="margin: 8px 0 0; font-size: 14px; font-weight: 600">Worktrees on disk</h2>
+<div class="card">
+<div class="tr th" style="grid-template-columns: 56px minmax(0,1fr) 200px 120px 88px"><span>Repo</span><span>Worktree</span><span>Session</span><span>State</span><span></span></div>
+<div class="tr" style="grid-template-columns: 56px minmax(0,1fr) 200px 120px 88px"><span class="mono">api</span><span class="mono mu">.worktrees/export-invoices-pdf</span><span>Export invoices as PDF</span><span style="color: #66d9ef">in use</span><span></span></div>
+<div class="tr" style="grid-template-columns: 56px minmax(0,1fr) 200px 120px 88px"><span class="mono">web</span><span class="mono mu">.worktrees/export-invoices-pdf</span><span>Export invoices as PDF</span><span style="color: #66d9ef">in use</span><span></span></div>
+<div class="tr" style="grid-template-columns: 56px minmax(0,1fr) 200px 120px 88px"><span class="mono">infra</span><span class="mono mu">.worktrees/migrate-config-loader</span><span>Migrate config loader</span><span style="color: #66d9ef">in use</span><span></span></div>
+<div class="tr" style="grid-template-columns: 56px minmax(0,1fr) 200px 120px 88px"><span class="mono">api</span><span class="mono mu">.worktrees/faster-invoice-list</span><span class="mu">archived</span><span style="color: #56d364">safe to delete</span><span class="btn">Delete</span></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ pshow.behaviour }}" hint-placeholder-val="{{ false }}">
+<h1 class="h1">Behaviour</h1>
+<div class="card">
+<div class="field"><div class="fl"><div style="font-weight: 500">Default permissions</div><div class="mu">For new sessions.</div></div><div style="flex: 1; display: flex; gap: 8px; flex-wrap: wrap"><span class="btn on">Autonomous</span><span class="btn">Ask before writing</span><span class="btn">Read only</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Where sessions work</div><div class="mu">A worktree and a branch per session, or directly in the checkout.</div></div><div style="flex: 1; display: flex; gap: 8px; flex-wrap: wrap"><span class="btn on">Worktree per session</span><span class="btn">In the checkout</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">External editors</div><div class="mu">Shown as "Open in" buttons on every worktree. Each opens the exact folder of the worktree.</div></div><div style="flex: 1; display: flex; flex-direction: column; gap: 8px"><label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" checked> Zed <span class="mono mu">zed {path}</span></label><label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" checked> VS Code <span class="mono mu">code {path}</span></label><div><span class="btn">+ Add an editor</span></div></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Review changes before finishing</div><div class="mu">A session with changes stops so you can accept, send back, or open a draft pull request.</div></div><label style="flex: 1; display: flex; gap: 8px; align-items: center"><input type="checkbox" checked=""> On</label></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Pull requests</div></div><div style="flex: 1; display: flex; flex-direction: column; gap: 8px"><label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" checked=""> Always open as draft</label><label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" checked=""> Ask a second review from another model</label><label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" checked=""> Merge with a merge commit</label></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Required checks</div><div class="mu">Run in each repo before a pull request is opened. A failure goes back to the agent.</div></div><div style="flex: 1" class="mu">Set per repo in Projects and repos.</div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Session titles</div><div class="mu">Rename a session once after its first turn. A manual rename always wins.</div></div><label style="flex: 1; display: flex; gap: 8px; align-items: center"><input type="checkbox" checked=""> On</label></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ pshow.shortcuts }}" hint-placeholder-val="{{ false }}">
+<h1 class="h1">Shortcuts</h1>
+<div class="mu">Alt on Linux and Windows, Option on a Mac. A shortcut is matched by the physical key, so it works on every keyboard layout.</div>
+<div class="card">
+<div class="tr th" style="grid-template-columns: minmax(0,1fr) 200px 88px"><span>Action</span><span>Keys</span><span></span></div>
+<sc-for list="{{ keys }}" as="k" hint-placeholder-count="12"><div class="tr" style="grid-template-columns: minmax(0,1fr) 200px 88px"><span>{{ k.action }}</span><span class="mono">{{ k.keys }}</span><span class="btn">Change</span></div></sc-for>
+</div>
+<div><span class="btn">Reset all to default</span></div>
+</sc-if>
+
+<sc-if value="{{ pshow.scheduled }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 12px"><h1 class="h1" style="flex: 1">Scheduled tasks</h1><span class="btn">+ New scheduled task</span></div>
+<div class="card">
+<div class="tr th" style="grid-template-columns: minmax(0,1fr) 144px 112px 160px 88px"><span>Task</span><span>When</span><span>Repos</span><span>Last run</span><span></span></div>
+<div class="tr" style="grid-template-columns: minmax(0,1fr) 144px 112px 160px 88px"><span>Nightly dependency check</span><span class="mu">Every day, 02:00</span><span class="mono mu">api, web, infra</span><span style="color: #56d364">Passed, 9 h ago</span><span class="btn">Run now</span></div>
+<div class="tr" style="grid-template-columns: minmax(0,1fr) 144px 112px 160px 88px"><span>Weekly performance report</span><span class="mu">Monday, 08:00</span><span class="mono mu">web</span><span class="mu">Report ready, 4 d ago</span><span class="btn">Run now</span></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ pshow.doctor }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 12px"><h1 class="h1">Doctor</h1><span class="mu" style="flex: 1">Checks what Calin needs on this machine, and says what to fix.</span><span class="mu">Checked 2 min ago</span><span class="btn">Check again</span></div>
+<div class="card">
+<div class="tr th" style="grid-template-columns: 8px 160px minmax(0,1fr) 128px"><span></span><span>Check</span><span>Result</span><span></span></div>
+<div class="tr" style="grid-template-columns: 8px 160px minmax(0,1fr) 128px"><span class="dot" style="background: #56d364"></span><span>git</span><span class="mu">Found</span><span></span></div>
+<div class="tr" style="grid-template-columns: 8px 160px minmax(0,1fr) 128px"><span class="dot" style="background: #56d364"></span><span>GitHub CLI</span><span class="mu">Logged in. Can read and write pull requests and issues.</span><span></span></div>
+<div class="tr" style="grid-template-columns: 8px 160px minmax(0,1fr) 128px"><span class="dot" style="background: #56d364"></span><span>Claude Code</span><span class="mu">Found and logged in</span><span></span></div>
+<div class="tr" style="grid-template-columns: 8px 160px minmax(0,1fr) 128px"><span class="dot" style="background: #56d364"></span><span>Codex</span><span class="mu">Found and logged in</span><span></span></div>
+<div class="tr" style="grid-template-columns: 8px 160px minmax(0,1fr) 128px; background: #1f1a0e"><span class="dot" style="background: #fd971f"></span><span>GitHub projects</span><span>The login cannot read project boards. Run <span class="mono">gh auth refresh -s project</span>.</span><span class="btn">Copy command</span></div>
+<div class="tr" style="grid-template-columns: 8px 160px minmax(0,1fr) 128px"><span class="dot" style="background: #56d364"></span><span>Terminal</span><span class="mu">A shell starts in 0.2 s</span><span></span></div>
+<div class="tr" style="grid-template-columns: 8px 160px minmax(0,1fr) 128px"><span class="dot" style="background: #56d364"></span><span>Repos</span><span class="mu">3 listed, 3 found on disk</span><span></span></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ pshow.connectors }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 12px"><h1 class="h1" style="flex: 1">Connectors</h1><span class="btn">+ Add a connector</span></div>
+<div class="mu">What agents can reach outside the repos. Each connector says what agents may do with it.</div>
+<div class="card">
+<div class="tr th" style="grid-template-columns: 144px minmax(0,1fr) 144px 128px 96px"><span>Connector</span><span>Account</span><span>Agents may</span><span>State</span><span></span></div>
+<div class="tr" style="grid-template-columns: 144px minmax(0,1fr) 144px 128px 96px"><span>GitHub</span><span class="mu">GitHub CLI, your login</span><span>Read and write</span><span style="color: #56d364">Connected</span><span class="btn">Test</span></div>
+<div class="tr" style="grid-template-columns: 144px minmax(0,1fr) 144px 128px 96px"><span>Google Cloud</span><span class="mu">gcloud, project acme-prod</span><span>Read only</span><span style="color: #56d364">Connected</span><span class="btn">Test</span></div>
+<div class="tr" style="grid-template-columns: 144px minmax(0,1fr) 144px 128px 96px"><span>Slack</span><span class="mu">Workspace acme, 4 channels</span><span>Read only</span><span style="color: #56d364">Connected</span><span class="btn">Test</span></div>
+<div class="tr" style="grid-template-columns: 144px minmax(0,1fr) 144px 128px 96px"><span>Sentry</span><span class="mu">None</span><span class="mu">Nothing</span><span class="mu">Not connected</span><span class="btn">Connect</span></div>
+</div>
+<h2 style="margin: 8px 0 0; font-size: 14px; font-weight: 600">Rules</h2>
+<div class="card">
+<div class="field"><div class="fl"><div style="font-weight: 500">A write outside the repos</div><div class="mu">A comment on Slack, a change in Google Cloud.</div></div><div style="flex: 1; display: flex; gap: 8px; flex-wrap: wrap"><span class="btn on">Ask me every time</span><span class="btn">Allow in autonomous sessions</span><span class="btn">Never</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Secrets</div></div><div style="flex: 1" class="mu">Agents never see a token. Calin runs the connector and gives the result to the agent.</div></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ pshow.appearance }}" hint-placeholder-val="{{ false }}">
+<h1 class="h1">Appearance</h1>
+<div class="card">
+<div class="field"><div class="fl"><div style="font-weight: 500">Theme</div></div><div style="flex: 1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center"><span class="btn on">Dark</span><button class="btn" disabled="{{ yes }}">Light</button><span class="mu">Light comes later.</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Code colours</div><div class="mu">In conversations, the diff and the editor.</div></div><div style="flex: 1; display: flex; gap: 8px; flex-wrap: wrap"><span class="btn on">GapStyle</span><span class="btn">GitHub dark</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Density</div></div><div style="flex: 1; display: flex; gap: 8px; flex-wrap: wrap"><span class="btn on">Compact</span><span class="btn">Comfortable</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Text size</div></div><div style="flex: 1; display: flex; gap: 8px; flex-wrap: wrap"><span class="btn">12</span><span class="btn on">13</span><span class="btn">14</span></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">State colours</div><div class="mu">The same icon and colour everywhere: lists, session headers, status bar, phone.</div></div><div style="flex: 1; display: flex; gap: 8px 16px; flex-wrap: wrap"><sc-for list="{{ kindList }}" as="k" hint-placeholder-count="6"><span style="display: inline-flex; gap: 8px; align-items: center; color: {{ k.c }}"><svg class="si" aria-hidden="true" viewBox="0 0 16 16"><path d="{{ k.d }}"></path></svg>{{ k.label }}</span></sc-for></div></div>
+<div class="field"><div class="fl"><div style="font-weight: 500">Status bar</div></div><div style="flex: 1; display: flex; flex-direction: column; gap: 8px"><label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" checked> Show the cost of the day</label><label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" checked> Show the 5-hour and 7-day quotas</label></div></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ pshow.other }}" hint-placeholder-val="{{ false }}">
+<h1 class="h1">Not drawn yet</h1>
+<div class="card mu" style="padding: 24px">This settings page is in the menu so you can judge the list. Its content is not drawn yet.</div>
+</sc-if>
+</div>
+</main>
+</sc-if>
+</div>
+
+<!-- status bar -->
+<div style="flex: none; display: flex; align-items: center; gap: 16px; padding: 4px 16px; background: #0d1117; border-top: 1px solid #3d444d; font-size: 12px" class="mu">
+<button class="ico" aria-label="Show or hide the left panel" data-tipl="Left panel" onClick="{{ toggleL }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M6 3v10"></path></svg></button>
+<span><span class="dot" style="background: #66d9ef"></span> {{ runCount }} running</span>
+<span><span class="dot" style="background: #fd971f"></span> {{ needYou }} need you</span>
+<span><span class="dot" style="background: #ae81ff"></span> {{ reviewCount }} to review</span>
+<span style="flex: 1"></span>
+<span>today ≈ $4.12</span><span>5 h: 38%</span><span>7 d: 12%</span>
+<div style="display: flex; gap: 4px">
+<button class="ico" aria-label="Scheduled tasks, 2" data-tip="Scheduled tasks: 2" onClick="{{ sp.scheduled }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.5"></circle><path d="M8 4.5V8l2.5 1.5"></path></svg></button>
+<button class="ico" aria-label="Doctor, 1 warning" data-tip="Doctor: 1 warning" onClick="{{ sp.doctor }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8h3L6 4l3 8 1.5-4h4"></path></svg><span class="dot" style="background: #fd971f; position: absolute; top: 0; right: 0; width: 6px; height: 6px"></span></button>
+<button class="ico" aria-label="Settings" data-tip="Settings" onClick="{{ sp.behaviour }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"></path><circle cx="10.5" cy="4.5" r="1.5"></circle><circle cx="5.5" cy="11.5" r="1.5"></circle></svg></button>
+<button class="ico" aria-label="Show or hide the right panel" data-tip="Right panel" onClick="{{ toggleR }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M10 3v10"></path></svg></button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+state = { view: 'session', sid: 'pdf', tab: 'flow', rtab: 'info', gh: 'pulls', page: 'behaviour', answer: null, col: { sched: true }, eff: {}, hideL: false, hideR: false, gz: 1, gx: 0, gy: 0, big: false, rvEdit: null, rvDraft: '', rvComments: {}, rvSent: false, rvTo: 'coderApi', ship: 0, full: null, prompt: '', pop: null, popY: 0, popSticky: false, pins: {}, arc: {}, perm: null, pr: 'claude', pm: 'Opus 5.5', pe: 'high', errFix: null, rev: null, unarch: {}, setup: 'run', pal: false, palQ: '', preview: null, draft: '', comments: {}, rerun: {}, issue: null, repos: { api: true, web: true, infra: true }, kind: 'deliver' };
+renderVals() {
+const s = this.state;
+const set = (p) => () => this.setState(p);
+const on = (c) => (c ? 'on' : '');
+const flags = (keys, cur) => { const o = {}; keys.forEach((k) => { o[k] = cur === k; }); return o; };
+const classes = (keys, cur) => { const o = {}; keys.forEach((k) => { o[k] = on(cur === k); }); return o; };
+const setters = (keys, f) => { const o = {}; keys.forEach((k) => { o[k] = set(f(k)); }); return o; };
+
+const answered = !!s.answer;
+const pdf = answered
+  ? { color: '#66d9ef', status: 'Working', plannerState: 'Working: waits for reviewer', reviewerState: 'Working', stepState: 'running' }
+  : { color: '#fd971f', status: 'Needs you', plannerState: 'Waits for reviewer', reviewerState: 'Waits for you', stepState: 'needs you' };
+const sessions = {
+  pdf: { title: 'Export invoices as PDF', status: pdf.status, color: pdf.color, repos: 'api · web · infra' },
+  config: { title: 'Migrate config loader', status: s.perm ? 'Working' : 'Permission', color: s.perm ? '#66d9ef' : '#e6db74', repos: 'infra' },
+  deps: { title: 'Nightly dependency check', status: 'Working', color: '#66d9ef', repos: 'api · web · infra', prompt: 'Scheduled task: check the dependencies of the 3 repos and open a pull request for each safe update.', tools: 'Read 6 lock files, ran 9 commands · 4 min', now: 'api is done: 2 updates, tests pass. web is running its tests. infra is next.' },
+  sdk: { title: 'Upgrade the map SDK', status: 'Working', color: '#66d9ef', repos: 'web', prompt: 'Upgrade the map SDK in web to the next major version and fix what breaks.', tools: 'Read 18 files, edited 7, ran 5 commands · 16 min', now: 'coder web replaces the 3 removed calls. tester waits for it.' },
+  login: { title: 'Fix flaky login test', status: 'Error', color: '#f85149', repos: 'web' },
+  notes: { title: 'Draft release notes', status: 'To review', color: '#ae81ff', repos: 'api' },
+  search: { title: 'Why is search slow?', status: 'Report ready', color: '#ae81ff', repos: 'web' },
+};
+const sids = Object.keys(sessions);
+const inSession = s.view === 'session';
+const open = setters(sids, (k) => ({ view: 'session', sid: k }));
+open.pdfReviewer = set({ view: 'session', sid: 'pdf', tab: 'reviewer' });
+open.back = set({ view: 'session' });
+
+const tabs = ['flow', 'planner', 'coderApi', 'coderWeb', 'reviewer', 'tester', 'changes', 'ship', 'terminal', 'editor', 'artifacts'];
+const agents = {
+  planner: { name: 'planner', color: '#4493f8', runner: 'Claude Code · Opus 5.5', from: 'You', prompt: 'Deliver issue api#401 in api, web and infra. Plan, give out the work, have it tested and reviewed, then open draft pull requests.', tools: 'Read 14 files, ran 5 commands, started 4 agents · 12 min', reportTitle: 'Plan · 4 steps', lines: [{ text: 'api: add the PDF renderer and the export route.' }, { text: 'web: add the Export button on the invoice page.' }, { text: 'infra: allow the new route in the gateway. Deployed first.' }, { text: 'Then tests in api and web, and a review of each diff.' }], state: pdf.plannerState, stateColor: '#66d9ef' },
+  coderApi: { name: 'coder api', color: '#ab7df8', runner: 'Codex · gpt-6', from: 'planner', prompt: 'In api, add the PDF renderer and GET /invoices/:id/export. Keep the diff small.', tools: 'Read 9 files, edited 4, ran 6 commands · 19 min', reportTitle: 'Report from coder api · done', lines: [{ text: 'Added render_invoice in api/src/pdf/render.rs.' }, { text: 'Added the export route and its test.' }, { text: 'cargo test passes.' }], state: 'Done', stateColor: '#56d364' },
+  coderWeb: { name: 'coder web', color: '#39c5cf', runner: 'Claude Code · Sonnet 5.5', from: 'planner', prompt: 'In web, add an Export button on the invoice page that downloads the PDF.', tools: 'Read 6 files, edited 2, ran 3 commands · 11 min', reportTitle: 'Report from coder web · first pass', lines: [{ text: 'Added the Export button in web/src/Invoice.tsx.' }, { text: 'tester reports that the button is missing at phone width. Fix in progress.' }], state: 'Working: fixes the failing test', stateColor: '#66d9ef' },
+  tester: { name: 'tester', color: '#db61a2', runner: 'Claude Code · Haiku 5.5', from: 'planner', prompt: 'Write and run the tests for the export in api and web.', tools: 'Read 8 files, edited 2, ran 7 commands · 6 min', reportTitle: 'Report from tester · 1 failure', lines: [{ text: 'api: 34 tests pass.' }, { text: 'web: 1 end-to-end test fails. The Export button is not found on a phone-width page.' }, { text: 'Sent the failing test to coder web.' }], state: 'Done', stateColor: '#56d364' },
+  reviewer: { name: 'reviewer', color: '#db6d28', runner: 'Codex · gpt-6', from: 'planner', prompt: 'Review the api diff against issue #401. Report only what must change before the pull request is ready.', tools: 'Read 6 files, ran 2 commands · 3 min', state: answered ? 'Working: sends the fix to coder api' : 'Waits for your answer', stateColor: pdf.color, isReviewer: true },
+};
+Object.keys(agents).forEach((k) => { agents[k].plain = !agents[k].isReviewer; });
+const isAgent = !!agents[s.tab];
+const show = flags(['flow', 'changes', 'ship', 'terminal', 'editor', 'artifacts'], s.tab);
+show.agent = isAgent;
+
+const pages = ['projects', 'agents', 'worktrees', 'behaviour', 'scheduled', 'connectors', 'doctor', 'appearance', 'shortcuts'];
+const drawn = ['projects', 'agents', 'worktrees', 'behaviour', 'scheduled', 'doctor', 'shortcuts', 'connectors', 'appearance'];
+const pshow = flags(drawn, s.page);
+pshow.other = drawn.indexOf(s.page) < 0;
+
+const pulls = [
+  { repo: 'api', title: 'Export invoices as PDF', num: 412, state: 'Draft', stateColor: '#9198a1', ci: '✅', ciColor: '#56d364', review: 'reviewer: 2 findings', session: 'Export invoices as PDF', sid: 'pdf', deploy: 'planned, 2nd' },
+  { repo: 'web', title: 'Add the Export button', num: 77, state: 'Draft', stateColor: '#9198a1', ci: '❌ e2e', ciColor: '#f85149', review: 'not asked', session: 'Export invoices as PDF', sid: 'pdf', deploy: 'planned, 3rd' },
+  { repo: 'infra', title: 'Move the config loader to TOML', num: 31, state: 'Open', stateColor: '#56d364', ci: '⏳', ciColor: '#fd971f', review: 'Copilot: asked', session: 'Migrate config loader', sid: 'config', deploy: 'not yet' },
+  { repo: 'api', title: 'Faster invoice list', num: 409, state: 'Merged', stateColor: '#ab7df8', ci: '✅', ciColor: '#56d364', review: 'approved', session: 'archived', sid: 'pdf', deploy: 'live, 2 h ago' },
+].map((p) => ({ ...p, open: set({ view: 'session', sid: p.sid }), preview: set({ preview: { k: 'p', n: p.num }, draft: '' }) }));
+
+const issues = [
+  { repo: 'api', title: 'Export invoices as PDF', num: 401, label: 'feature', session: 'Export invoices as PDF' },
+  { repo: 'web', title: 'Login test fails one run in ten', num: 82, label: 'bug', session: 'Fix flaky login test' },
+  { repo: 'web', title: 'Search takes 4 s on large accounts', num: 85, label: 'performance', session: 'Why is search slow?' },
+  { repo: 'infra', title: 'Rotate the gateway certificates', num: 33, label: 'chore', session: 'none' },
+].map((i) => {
+  const x = ({
+    401: { pr1: 'api #412 · Draft · ✅ CI', pr1c: '#9198a1', pr2: 'web #77 · Draft · ❌ CI', pr2c: '#f85149', sid: 'pdf', sstate: pdf.status, ssc: pdf.color },
+    82: { pr1: 'No pull request', pr1c: '#9198a1', sid: 'login', sstate: 'Error', ssc: '#f85149' },
+    85: { pr1: 'No pull request', pr1c: '#9198a1', sid: 'search', sstate: 'Report ready', ssc: '#9198a1' },
+    33: { pr1: 'No pull request', pr1c: '#9198a1' },
+  })[i.num];
+  return { ...i, preview: set({ preview: { k: 'i', n: i.num }, draft: '' }), pr2: '', pr2c: '#9198a1', sstate: '', ssc: '#9198a1', ...x, state: 'Open', stateColor: '#56d364', session: x.sid ? i.session : 'No session', sc: x.sid ? '#4493f8' : '#9198a1', open: x.sid ? set({ view: 'session', sid: x.sid }) : set({ view: 'new', issue: i.num }), toPulls: set({ view: 'github', gh: 'pulls' }), action: x.sid ? 'New session' : 'Start a session', cls: on(s.issue === i.num), pick: set({ issue: s.issue === i.num ? null : i.num }), start: set({ view: 'new', prompt: 'https://github.com/acme/' + i.repo + '/issues/' + i.num + '\n' }) };
+});
+
+let pv = { checks: [], comments: [] };
+let pvKey = '';
+if (s.preview) {
+  pvKey = s.preview.k + s.preview.n;
+  const added = (s.comments[pvKey] || []).map((t) => ({ who: 'You · now', text: t }));
+  if (s.preview.k === 'i') {
+    const i = issues.find((x) => x.num === s.preview.n);
+    const body = { 401: 'Customers ask for a PDF of each invoice. Add an Export button on the invoice page. The file must match the layout of the invoice on screen.', 82: 'The login end-to-end test fails about one run in ten on CI. It never fails on a laptop.', 85: 'On accounts with more than 50 000 invoices, the search box takes about 4 s to answer.', 33: 'The gateway certificates expire next month. Rotate them and write down the steps.' };
+    const first = i.num === 401 ? [{ who: 'a teammate · 2 d ago', text: 'Sales needs this before the end of the month.' }] : [];
+    pv = { title: i.title, num: i.num, repo: i.repo, state: i.state, stateColor: i.stateColor, meta: i.label + ' · ' + i.session, author: 'Issue · opened by a teammate', body: body[i.num], isPull: false, isIssue: true, start: set({ view: 'new', preview: null, prompt: 'https://github.com/acme/' + i.repo + '/issues/' + i.num + '\n' }), checks: [], comments: first.concat(added) };
+  } else {
+    const p = pulls.find((x) => x.num === s.preview.n);
+    const again = !!s.rerun[p.num];
+    const ok = (name) => ({ name, state: 'passed', color: '#56d364' });
+    const checks = { 412: [ok('check'), ok('test')], 77: [ok('lint'), ok('unit'), again ? { name: 'e2e', state: 'running again', color: '#fd971f' } : { name: 'e2e', state: 'failed', color: '#f85149' }], 31: [ok('validate'), { name: 'plan', state: 'running', color: '#fd971f' }], 409: [ok('check'), ok('test')] };
+    const body = { 412: 'Closes #401. Why: customers ask for a PDF of each invoice. What: a PDF renderer and GET /invoices/:id/export.', 77: 'Closes api#401, part 2. Adds the Export button on the invoice page.', 31: 'Moves the config loader from YAML to TOML.', 409: 'Loads the invoice list in one query.' };
+    const first = p.num === 412 ? [{ who: 'reviewer (Codex) · 5 min ago', text: 'Must fix: no limit on the number of invoice lines.' }] : [];
+    pv = { title: p.title, num: p.num, repo: p.repo, state: p.state, stateColor: p.stateColor, meta: p.session + ' · ' + p.deploy, author: 'Pull request · opened by Calin', body: body[p.num], isPull: true, checks: checks[p.num], comments: first.concat(added), rerun: set({ rerun: { ...s.rerun, [p.num]: true } }), rerunLabel: again ? 'Re-run asked' : 'Re-run CI', rerunOff: again };
+  }
+}
+const addComment = () => { const t = s.draft.trim(); if (!t || !pvKey) return; this.setState({ comments: { ...s.comments, [pvKey]: (s.comments[pvKey] || []).concat([t]) }, draft: '' }); };
+const onDraft = (e) => this.setState({ draft: e.target.value });
+const agentNames = { coderApi: 'coder api', reviewer: 'reviewer', planner: 'planner' };
+const diff = [[39, ' ', '/// Draws one invoice as a PDF file.'], [40, ' ', 'pub fn render_invoice(invoice: &Invoice) -> Result<Vec<u8>, PdfError> {'], ['', '-', '    todo!("pdf export")'], [41, '+', '    let title = "invoice";'], [42, '+', '    let rows = invoice.lines.len();'], [43, '+', '    let pages = rows / 40 + 1;'], [44, '+', '    PdfDocument::new(title, pages).draw(invoice)'], [45, ' ', '}']];
+const mine = Object.keys(s.rvComments).length;
+const rv = {
+  lines: diff.map((d, idx) => {
+    const own = s.rvComments[idx];
+    const fromReviewer = idx === 4 && !own;
+    return { n: d[0], sign: d[1], text: d[2], bg: d[1] === '+' ? '#2ea04326' : d[1] === '-' ? '#f8514926' : 'transparent', sc: d[1] === '+' ? '#56d364' : d[1] === '-' ? '#f85149' : '#9198a1', pick: set({ rvEdit: idx, rvDraft: own || '' }), editing: s.rvEdit === idx, hasComment: !!own || fromReviewer, comment: own || 'Must fix: no limit on the number of invoice lines.', cwho: own ? (s.rvSent ? 'You · sent to ' + agentNames[s.rvTo] : 'You · not sent yet') : 'reviewer', cc: own ? '#4493f8' : '#db6d28' };
+  }),
+  draft: s.rvDraft, onDraft: (e) => this.setState({ rvDraft: e.target.value }), cancel: set({ rvEdit: null, rvDraft: '' }),
+  add: () => { const t = s.rvDraft.trim(); if (!t) return; this.setState({ rvComments: { ...s.rvComments, [s.rvEdit]: t }, rvEdit: null, rvDraft: '', rvSent: false }); },
+  toCls: classes(Object.keys(agentNames), s.rvTo), to: setters(Object.keys(agentNames), (k) => ({ rvTo: k })),
+  sendOff: s.rvSent || mine === 0, sendLabel: s.rvSent ? 'Sent to ' + agentNames[s.rvTo] : mine === 0 ? 'No comment to send' : 'Send ' + mine + (mine === 1 ? ' comment' : ' comments'), send: set({ rvSent: true }),
+};
+if (s.rvSent) { const a = agents[s.rvTo]; a.state = 'Working: handles your ' + mine + (mine === 1 ? ' comment' : ' comments'); a.stateColor = '#66d9ef'; }
+const stage = s.ship;
+const stepNow = [0, 1, 1, 2, 3, 4, 5, 6][stage];
+const shipText = [
+  ['Next: mark the pull requests ready', 'The 3 pull requests are drafts. ✅ CI on each one and the first review is fixed.', 'Mark 3 pull requests ready'],
+  ['Next: second review', 'Ask another model than the one that wrote the code.', 'Ask the second review'],
+  ['Second review: 1 comment', 'Copilot on api #412: return 413 when the invoice is too large, not 500.', 'Send the comment to coder api'],
+  ['Ready to merge', 'The fix is pushed, ✅ CI and the second review approves. Merge order: infra, api, web.', 'Merge the 3 pull requests in order'],
+  ['Merged. Next: deploy infra', 'api and web wait until infra is live.', 'Deploy infra'],
+  ['infra is live. Next: deploy api', 'web waits until api is live.', 'Deploy api'],
+  ['api is live. Next: deploy web', 'This is the last deployment.', 'Deploy web'],
+  ['Everything is live', 'Issue api#401 is closed. Nothing waits for you in this session.', 'Done'],
+][stage];
+const sh = {
+  steps: ['Ready', 'Second review', 'Merge', 'Deploy infra', 'Deploy api', 'Deploy web'].map((label, idx) => ({ label: (idx < stepNow ? '✓ ' : '') + label, c: idx < stepNow ? '#56d364' : idx === stepNow ? '#4493f8' : '#9198a1' })),
+  rows: [['infra', 'Allow the export route', 34, 5], ['api', 'Export invoices as PDF', 412, 6], ['web', 'Add the Export button', 77, 7]].map((r, idx) => ({ order: idx + 1, repo: r[0], title: r[1], num: r[2], state: stage === 0 ? 'Draft' : stage < 4 ? 'Open' : 'Merged', sc: stage === 0 ? '#9198a1' : stage < 4 ? '#56d364' : '#ab7df8', review: stage < 2 ? 'first review fixed' : stage === 2 ? (r[0] === 'api' ? 'Copilot: 1 comment' : 'Copilot: approved') : 'approved', rc: stage === 2 && r[0] === 'api' ? '#fd971f' : stage < 2 ? '#9198a1' : '#56d364', deploy: stage < 4 ? 'after merge' : stage >= r[3] ? 'live' : stage === r[3] - 1 ? 'next' : 'waiting', dc: stage >= r[3] ? '#56d364' : stage === r[3] - 1 && stage >= 4 ? '#4493f8' : '#9198a1' })),
+  title: shipText[0], text: shipText[1], action: shipText[2], c: stage === 2 ? '#fd971f' : stage === 7 ? '#56d364' : '#4493f8',
+  pickReviewer: stage === 1, pickMerge: stage === 3, done: stage === 7, off: stage === 7, next: set({ ship: Math.min(7, stage + 1) }), reset: set({ ship: 0 }),
+};
+const perm = { open: !s.perm, done: !!s.perm, text: s.perm || '', once: set({ perm: 'Allowed once.' }), always: set({ perm: 'Allowed for this session.' }), deny: set({ perm: 'Denied. Do it another way, or stop and tell me why you need it.' }) };
+const err = { open: !s.errFix, done: !!s.errFix, title: s.errFix === 'codex' ? 'Resumed on Codex · gpt-6' : 'Waiting for the limit', text: s.errFix === 'codex' ? 'coder web continues from the same worktree, with the conversation so far.' : 'The session resumes by itself in 1 h 51 min. You can still resume it on another runner.', codex: set({ errFix: 'codex' }), wait: set({ errFix: 'wait' }) };
+const rev = { open: !s.rev, done: !!s.rev, title: s.rev === 'accept' ? 'Accepted' : 'Sent back', text: s.rev === 'accept' ? 'Draft pull request api #413 is open. The session has nothing left to do.' : 'The planner has your comment and works on it. The session is back in Running.', accept: set({ rev: 'accept' }), back: set({ rev: 'back' }) };
+const archAll = [['api', 'Faster invoice list', '2 days ago', 'api #409 · Merged', '#ab7df8'], ['web', 'New login page', '5 days ago', 'web #75 · Merged', '#ab7df8'], ['infra', 'Try a cheaper node pool', '9 days ago', 'No pull request', '#9198a1'], ['api', 'Why do exports time out?', '12 days ago', 'Report only', '#9198a1']];
+const restoredN = Object.keys(s.unarch).length;
+const arch = { count: 14 - restoredN, cls: on(s.view === 'archived'), rows: archAll.map((a, idx) => ({ repo: a[0], title: a[1], when: a[2], pr: a[3], pc: a[4], off: !!s.unarch[idx], label: s.unarch[idx] ? 'Unarchived' : 'Unarchive', restore: set({ unarch: { ...s.unarch, [idx]: true } }) })), restored: archAll.filter((a, idx) => s.unarch[idx]).map((a) => ({ repo: a[0], title: a[1] })) };
+const sdefs = [
+  { id: 'pdf', project: 'api', kind: answered ? 'working' : 'ask', need: answered ? 'Working. Nothing is needed from you.' : 'Needs you: reviewer asks whether to refuse an invoice above 200 lines, or to split it.', repos: [['api', '#412 · Draft · ✅ CI', 412, ['#409 · Merged · live', 409]], ['web', '#77 · Draft · ❌ CI', 77], ['infra', 'No pull request', null]] },
+  { id: 'notes', project: 'api', kind: s.rev === 'accept' ? 'done' : s.rev ? 'working' : 'review', need: 'To review: read the release notes, then accept them or send them back.', repos: [['api', 'No pull request', null]] },
+  { id: 'config', project: 'infra', kind: s.perm ? 'working' : 'permission', need: s.perm ? 'Working. Nothing is needed from you.' : 'Needs you: coder infra asks your permission to run terraform apply.', repos: [['infra', '#31 · Open · ⏳ CI', 31]] },
+  { id: 'deps', project: 'api', kind: 'working', need: 'Working. Nothing is needed from you.', repos: [['api', 'No pull request yet', null], ['web', 'No pull request yet', null], ['infra', 'No pull request yet', null]] },
+  { id: 'sdk', project: 'web', kind: 'working', need: 'Working. Nothing is needed from you.', repos: [['web', 'No pull request yet', null]] },
+  { id: 'login', project: 'web', kind: s.errFix === 'codex' ? 'working' : 'error', need: 'Error: Claude Code reached its 5-hour limit. Resume on another tool, or wait for the reset.', repos: [['web', 'No pull request', null]] },
+  { id: 'search', project: 'web', kind: 'review', need: 'Report ready. Read it, then start a fix or archive the session.', repos: [['web', 'No pull request', null]] },
+];
+const KIND = {
+  error: { c: '#f85149', label: 'Error', d: 'M8 1.75a6.25 6.25 0 1 0 0 12.5a6.25 6.25 0 0 0 0-12.5M5.75 5.75l4.5 4.5M10.25 5.75l-4.5 4.5' },
+  ask: { c: '#fd971f', label: 'Question', d: 'M8 1.75a6.25 6.25 0 1 0 0 12.5a6.25 6.25 0 0 0 0-12.5M6.25 6.25a1.75 1.75 0 1 1 2.6 1.5c-.5.3-.85.7-.85 1.25M8 11.25v.01' },
+  permission: { c: '#e6db74', label: 'Permission', d: 'M4.5 7.25h7v6h-7zM5.75 7.25V5.25a2.25 2.25 0 0 1 4.5 0v2' },
+  review: { c: '#ae81ff', label: 'To review', d: 'M1.5 8s2.4-4.25 6.5-4.25S14.5 8 14.5 8s-2.4 4.25-6.5 4.25S1.5 8 1.5 8M8 6.25a1.75 1.75 0 1 0 0 3.5a1.75 1.75 0 0 0 0-3.5' },
+  done: { c: '#56d364', label: 'Done', d: 'M8 1.75a6.25 6.25 0 1 0 0 12.5a6.25 6.25 0 0 0 0-12.5M5.25 8.25l2 2l3.5-4' },
+  working: { c: '#66d9ef', label: 'Working', d: 'M8 1.75a6.25 6.25 0 1 0 0 12.5a6.25 6.25 0 0 0 0-12.5M6.75 5.5v5l4-2.5z' },
+};
+sdefs.forEach((d) => { d.color = KIND[d.kind].c; d.icon = KIND[d.kind].d; d.kindLabel = KIND[d.kind].label; sessions[d.id].status = d.kindLabel; sessions[d.id].color = d.color; sessions[d.id].icon = d.icon; });
+const liveS = sdefs.filter((d) => !s.arc[d.id]);
+const groupOf = (d) => (s.pins[d.id] ? 'pinned' : d.kind === 'working' ? 'in progress' : d.kind === 'done' ? 'done' : 'needs you');
+const groupColors = { pinned: '#9198a1', 'needs you': '#9198a1', 'in progress': '#9198a1', done: '#9198a1' };
+const ordered = [].concat(...['pinned', 'needs you', 'in progress', 'done'].map((gname) => liveS.filter((d) => groupOf(d) === gname).map((d) => ({ ...d, group: gname }))));
+const srows = ordered.map((d, idx) => {
+  const slot = (n) => { const r = d.repos[n]; return r ? { d: 'flex', repo: r[0], pr: r[1], prD: r[2] ? 'inline-flex' : 'none', d2: r[3] ? 'flex' : 'none', pr2: r[3] ? r[3][0] : '', prD2: 'inline-flex', prOpen2: r[3] ? set({ view: 'github', gh: 'pulls', preview: { k: 'p', n: r[3][1] }, pop: null, popSticky: false }) : null, zed: set({ opened: r[0] + ' worktree opened in Zed', pop: null }), code: set({ opened: r[0] + ' worktree opened in VS Code', pop: null }), prOpen: set({ view: 'github', gh: 'pulls', preview: { k: 'p', n: r[2] }, pop: null }) } : { d: 'none', d2: 'none', repo: '', pr: '', prD: 'none' }; };
+  const pinned = !!s.pins[d.id];
+  const gOpen = !s.col['g:' + d.group];
+  const needs = d.group === 'needs you' || (d.group === 'pinned' && d.kind !== 'working' && d.kind !== 'done');
+  const place = (e, sticky) => { const row = e.currentTarget.closest('.srow'); const root = row.closest('.r'); const rb = root.getBoundingClientRect(); const b = row.getBoundingClientRect(); const k = (rb.width / 1440) || 1; clearTimeout(this._pt); this.setState({ pop: d.id, popY: Math.round((b.top - rb.top) / k), popSticky: sticky }); };
+  return { id: d.id, gBadgeD: d.group === 'needs you' ? 'inline-block' : 'none', gCountText: d.group === 'needs you' ? '' : ordered.filter((x) => x.group === d.group).length, enter: (e) => { if (!this.state.popSticky) place(e, false); }, leave: () => { if (this.state.popSticky) return; clearTimeout(this._pt); this._pt = setTimeout(() => this.setState({ pop: null }), 250); }, groupOpen: gOpen, groupMark: gOpen ? '▾' : '▸', groupCount: ordered.filter((x) => x.group === d.group).length, groupColor: groupColors[d.group], toggleGroup: set({ col: { ...s.col, ['g:' + d.group]: gOpen } }), rowDisp: gOpen ? 'block' : 'none', title: sessions[d.id].title, color: d.color, icon: d.icon, kindLabel: d.kindLabel, need: d.need, group: d.group, headDisp: idx === 0 || ordered[idx - 1].group !== d.group ? 'flex' : 'none', cls: on(inSession && s.sid === d.id) + (s.pop === d.id && s.popSticky ? ' open' : '') + (pinned ? ' pinned' : ''), repos: d.repos.length, prs: d.repos.filter((r) => r[2]).length + d.repos.filter((r) => r[3]).length, open: open[d.id], toggle: (e) => { if (s.pop === d.id && s.popSticky) this.setState({ pop: null, popSticky: false }); else place(e, true); }, pin: set({ pins: { ...s.pins, [d.id]: !pinned } }), pinLabel: pinned ? 'Unpin' : 'Pin to the top', pinC: pinned ? '#4493f8' : '#9198a1', archive: set({ arc: { ...s.arc, [d.id]: true }, pop: null }), a: slot(0), b: slot(1), c: slot(2) };
+});
+const arcNow = sdefs.filter((d) => s.arc[d.id]).map((d) => ({ repo: d.project, title: sessions[d.id].title, when: 'just now', pr: d.repos.filter((r) => r[2]).length + ' pull requests', pc: '#9198a1', off: false, label: 'Unarchive', restore: set({ arc: { ...s.arc, [d.id]: false } }) }));
+arch.rows = arcNow.concat(arch.rows);
+arch.count += arcNow.length;
+arch.subOpen = !!s.col.archSub; arch.subMark = arch.subOpen ? '▾' : '▸'; arch.subToggle = set({ col: { ...s.col, archSub: !s.col.archSub } }); arch.top = arch.rows.slice(0, 4);
+const suState = { run: [['api', 'cargo fetch', 'ready in 12 s', '#56d364'], ['web', 'bun install', 'installing…', '#66d9ef'], ['infra', 'no set-up command', 'waiting', '#9198a1']], fail: [['api', 'cargo fetch', 'ready in 12 s', '#56d364'], ['web', 'bun install', 'failed, exit 1', '#f85149'], ['infra', 'no set-up command', 'ready', '#56d364']], done: [['api', 'cargo fetch', 'ready in 12 s', '#56d364'], ['web', 'bun install', 'ready in 41 s', '#56d364'], ['infra', 'no set-up command', 'ready', '#56d364']] }[s.setup];
+const su = { cls: classes(['run', 'fail', 'done'], s.setup), set: setters(['run', 'fail', 'done'], (k) => ({ setup: k })), off: s.setup !== 'done', rows: suState.map((r) => ({ repo: r[0], cmd: r[1], state: r[2], c: r[3], action: r[3] === '#f85149' ? 'Retry' : 'Log', off: false })), log: s.setup === 'fail' ? 'web $ bun install\nerror: lockfile had changes, but lockfile is frozen\nexit 1' : s.setup === 'done' ? 'web $ bun install\n412 packages installed [41.02s]' : 'web $ bun install\nResolving dependencies…' };
+const closePal = { pal: false, palQ: '' };
+const palAll = [].concat(
+  sids.map((k) => ({ group: 'Session', label: sessions[k].title, key: sessions[k].status, run: set({ ...closePal, view: 'session', sid: k }) })),
+  issues.map((i) => ({ group: 'Issue', label: i.repo + ' #' + i.num + ' · ' + i.title, key: '', run: set({ ...closePal, view: 'github', gh: 'issues', preview: { k: 'i', n: i.num } }) })),
+  pulls.map((p) => ({ group: 'Pull request', label: p.repo + ' #' + p.num + ' · ' + p.title, key: p.state, run: set({ ...closePal, view: 'github', gh: 'pulls', preview: { k: 'p', n: p.num } }) })),
+  [['New session', 'Alt N', { view: 'new' }], ['Archived sessions', '', { view: 'archived' }], ['Deployments', '', { view: 'github', gh: 'deploys' }], ['Changes of this session', 'Alt C', { view: 'session', sid: 'pdf', tab: 'changes' }], ['Ship this session', 'Alt S', { view: 'session', sid: 'pdf', tab: 'ship' }], ['Terminal', 'Alt T', { view: 'session', sid: 'pdf', tab: 'terminal' }], ['Show or hide the left panel', 'Alt E', { hideL: !s.hideL }], ['Show or hide the right panel', 'Alt A', { hideR: !s.hideR }], ['Settings: Behaviour', '', { view: 'settings', page: 'behaviour' }], ['Settings: Shortcuts', '', { view: 'settings', page: 'shortcuts' }], ['Doctor', '', { view: 'settings', page: 'doctor' }], ['Scheduled tasks', '', { view: 'settings', page: 'scheduled' }]].map((a) => ({ group: 'Action', label: a[0], key: a[1], run: set({ ...closePal, ...a[2] }) }))
+);
+const q = s.palQ.trim().toLowerCase();
+const palItems = palAll.filter((it) => !q || (it.group + ' ' + it.label).toLowerCase().indexOf(q) >= 0);
+const pal = { on: s.pal, q: s.palQ, onQ: (e) => this.setState({ palQ: e.target.value }), open: set({ pal: true }), close: set(closePal), items: palItems, empty: palItems.length === 0 };
+const keys = [['Search everything', 'Ctrl K'], ['New session', 'Alt N'], ['Next session, previous session', 'Alt Down, Alt Up'], ['Next tab, previous tab of a session', 'Alt Right, Alt Left'], ['Open tab 1 to 9 of a session', 'Alt 1 … Alt 9'], ['Go back, go forward to where you were', 'Alt [, Alt ]'], ['Go to the first session that needs you', 'Alt Q'], ['Show or hide the left panel', 'Alt E'], ['Show or hide the right panel', 'Alt A'], ['Changes', 'Alt C'], ['Ship', 'Alt S'], ['Terminal', 'Alt T'], ['Send the message', 'Ctrl Enter'], ['Graph: zoom in, zoom out, fit', '+, −, 0'], ['Close a preview or the search', 'Esc']].map((k) => ({ action: k[0], keys: k[1] }));
+const found = []; const seenIssue = {};
+const issueRe = /github\.com\/[\w.-]+\/([\w.-]+)\/issues\/(\d+)|(?:^|\s)([\w.-]+)#(\d+)/g;
+let im;
+while ((im = issueRe.exec(s.prompt))) { const repo = im[1] || im[3]; const num = Number(im[2] || im[4]); const key = repo + '#' + num; if (seenIssue[key]) continue; seenIssue[key] = true; const known = issues.find((i) => i.repo === repo && i.num === num); found.push(known ? { repo, num, title: known.title, state: 'Open', sc: '#56d364', chipD: 'inline-flex' } : { repo, num, title: 'Read from GitHub when the session starts', state: '', sc: '#9198a1', chipD: 'none' }); }
+const ni = { text: s.prompt, onText: (e) => this.setState({ prompt: e.target.value }), has: found.length > 0, list: found };
+const levels = ['low', 'medium', 'high', 'xhigh'];
+const effort = s.eff[s.tab] || 'high';
+const runners = { claude: { label: 'Claude Code', models: ['Fable 5.2', 'Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5'] }, codex: { label: 'Codex', models: ['gpt-6', 'gpt-6-mini'] } };
+const np = { rc: classes(['claude', 'codex'], s.pr), rs: { claude: set({ pr: 'claude', pm: 'Opus 5.5' }), codex: set({ pr: 'codex', pm: 'gpt-6' }) }, models: runners[s.pr].models.map((label) => ({ label, cls: on(s.pm === label), pick: set({ pm: label }) })), ec: classes(levels, s.pe), es: setters(levels, (k) => ({ pe: k })), summary: runners[s.pr].label + ' · ' + s.pm + ' · effort ' + s.pe };
+const clampZ = (z) => Math.max(0.3, Math.min(2, Math.round(z * 100) / 100));
+const zoomAt = (px, py, z) => { const nz = clampZ(z); const f = nz / s.gz; return { gz: nz, gx: px - (px - s.gx) * f, gy: py - (py - s.gy) * f }; };
+const no = {};
+['planner', 'reviewer', 'tester', 'coderApi', 'coderWeb'].forEach((k) => { no[k] = () => { if (this._moved) return; this.setState({ tab: k }); }; });
+const g = {
+  t: 'translate(' + s.gx + 'px, ' + s.gy + 'px) scale(' + s.gz + ')', pct: Math.round(s.gz * 100) + '%', big: s.big, bigCls: on(s.big), count: s.big ? 12 : 5,
+  down: (e) => { const b = e.currentTarget.getBoundingClientRect(); this._moved = false; this._drag = { x: e.clientX, y: e.clientY, gx: s.gx, gy: s.gy, k: (e.currentTarget.closest('.r').getBoundingClientRect().width / 1440) || 1 }; },
+  move: (e) => { const d = this._drag; if (!d) return; const dx = (e.clientX - d.x) / d.k; const dy = (e.clientY - d.y) / d.k; if (Math.abs(dx) + Math.abs(dy) > 4) this._moved = true; if (this._moved) this.setState({ gx: d.gx + dx, gy: d.gy + dy }); },
+  up: () => { this._drag = null; },
+  wheel: (e) => { const b = e.currentTarget.getBoundingClientRect(); const k = (e.currentTarget.closest('.r').getBoundingClientRect().width / 1440) || 1; this.setState(zoomAt((e.clientX - b.left) / k, (e.clientY - b.top) / k, s.gz * (e.deltaY < 0 ? 1.1 : 0.9))); },
+  in: set(zoomAt(400, 260, s.gz + 0.1)), out: set(zoomAt(400, 260, s.gz - 0.1)),
+  fit: set(s.big ? { gz: 0.64, gx: 144, gy: 68 } : { gz: 1, gx: 0, gy: 0 }),
+  toggleBig: set(s.big ? { big: false, gz: 1, gx: 0, gy: 0 } : { big: true, gz: 0.64, gx: 144, gy: 68 }),
+};
+const repoKeys = ['api', 'web', 'infra'];
+const rp = {}; const tg = {};
+repoKeys.forEach((k) => { rp[k] = on(s.repos[k]); tg[k] = () => this.setState({ repos: { ...s.repos, [k]: !s.repos[k] } }); });
+const kinds = ['deliver', 'investigate', 'explore'];
+const o = {}; const m = {}; const tgc = {};
+['needs', 'github', 'sched', 'sessions', 'sWork', 'sMachine', 'sUi', 'steps', 'todo', 'prs', 'issue', 'chApi', 'chWeb', 'chInfra', 'fWt', 'fAtt', 'arts'].forEach((k) => { const open = !s.col[k]; o[k] = open; m[k] = open ? '▾' : '▸'; tgc[k] = () => this.setState({ col: { ...s.col, [k]: open } }); });
+
+return {
+  isSession: inSession, isGithub: s.view === 'github', isNew: s.view === 'new', isSettings: s.view === 'settings', notSettings: s.view !== 'settings',
+  isPdf: s.sid === 'pdf', notPdf: s.sid !== 'pdf',
+  cur: sessions[s.sid], pdf,
+  open,
+  tt: classes(sids, inSession ? s.sid : ''), sc: classes(sids, inSession ? s.sid : ''),
+  vc: { isNew: on(s.view === 'new') },
+  go: { fixSearch: set({ view: 'new', prompt: 'Add the index that the report asks for.\nhttps://github.com/acme/web/issues/85' }), archived: set({ view: 'archived' }), setup: set({ view: 'setup', setup: 'run' }), first: set({ view: 'first' }), newSession: set({ view: 'new' }), issues: set({ view: 'github', gh: 'issues' }), pulls: set({ view: 'github', gh: 'pulls' }), deploys: set({ view: 'github', gh: 'deploys' }) },
+  gc: classes(['issues', 'pulls', 'deploys'], s.view === 'github' ? s.gh : ''), gshow: flags(['issues', 'pulls', 'deploys'], s.gh),
+  tc: { ...classes(tabs, s.tab), flowAny: on(s.tab === 'flow' || isAgent) }, to: setters(tabs, (k) => (k === 'changes' ? { view: 'session', sid: 'pdf', tab: k, rtab: 'changes', hideR: false } : { view: 'session', sid: 'pdf', tab: k })), show,
+  fs: { on: !!s.full, isDiagram: s.full === 'diagram', isPlan: s.full === 'plan', title: s.full === 'plan' ? 'Plan' : 'Export flow, before and after', meta: s.full === 'plan' ? 'Document · by planner' : 'Diagram · archify · by planner', close: set({ full: null }), openDiagram: set({ full: 'diagram' }), openPlan: set({ full: 'plan' }) },
+  agent: agents[s.tab] || agents.planner,
+  rc: classes(['info', 'changes', 'files', 'agents'], s.rtab), rt: setters(['info', 'changes', 'files', 'agents'], (k) => ({ rtab: k })), rshow: flags(['info', 'changes', 'files', 'agents'], s.rtab),
+  qOpen: !answered, qDone: answered, answerText: s.answer || '',
+  answer: { refuse: set({ answer: 'Refuse above 200 lines.' }), split: set({ answer: 'Split over several files.' }) },
+  needCount: 2 + (answered ? 0 : 1) + (s.perm ? 0 : 1), needYou: 1 + (answered ? 0 : 1) + (s.perm ? 0 : 1),
+  pc: classes(pages, s.view === 'settings' ? s.page : ''), sp: setters(pages, (k) => ({ view: 'settings', page: k })), pshow,
+  pulls, issues, rp, tg,
+  o, m, tgc,
+  newRepos: s.issue ? 'From the linked issue and the issues it links to: ' + ({ 401: 'api, web, infra', 82: 'web', 85: 'web', 33: 'infra' })[s.issue] + '. The planner can add one if the work needs it.' : 'The planner reads your request and picks the repos. It asks you when it is not sure.',
+  tabK: sessions,
+  ni, kindList: ['ask', 'permission', 'error', 'review', 'working', 'done'].map((k) => KIND[k]),
+  np, srows, taskCount: srows.length,
+  popRow: srows.find((r) => r.id === s.pop) || { a: {}, b: {}, c: {} }, popOn: !!srows.find((r) => r.id === s.pop) && s.view !== 'settings', popTop: Math.max(48, Math.min(s.popY || 0, 620)) + 'px', popKeep: () => clearTimeout(this._pt), popClose: () => { if (!this.state.popSticky) this.setState({ pop: null }); },
+  sidGeneric: s.sid === 'deps' || s.sid === 'sdk', runCount: sdefs.filter((d) => d.kind === 'working' && !s.arc[d.id]).length, reviewCount: sdefs.filter((d) => d.kind === 'review' && !s.arc[d.id]).length,
+  rv, sh, perm, err, rev, arch, su, pal, keys, yes: true, cfg: sessions.config,
+  sid: flags(sids, s.sid), isArchived: s.view === 'archived', isSetup: s.view === 'setup', isFirst: s.view === 'first',
+  g, no, ef: classes(levels, effort), efs: setters(levels, (k) => ({ eff: { ...s.eff, [s.tab]: k }, effOpen: false })), efOpen: !!s.effOpen, efToggle: set({ effOpen: !s.effOpen }), effortNow: effort, effortNote: effort === 'high' ? '' : 'From your next message: effort ' + effort,
+  lDisp: s.hideL ? 'none' : 'block', rDisp: (s.hideR || s.sid !== 'pdf') ? 'none' : 'block', toggleL: set({ hideL: !s.hideL }), toggleR: set({ hideR: !s.hideR }),
+  pv, pvOpen: s.view === 'github' && !!s.preview, pvClose: set({ preview: null }), draft: s.draft, onDraft, addComment,
+  oe: { apiZed: set({ opened: 'api worktree opened in Zed', rtab: 'files' }), apiCode: set({ opened: 'api worktree opened in VS Code', rtab: 'files' }), webZed: set({ opened: 'web worktree opened in Zed' }), webCode: set({ opened: 'web worktree opened in VS Code' }), infraZed: set({ opened: 'infra worktree opened in Zed' }), infraCode: set({ opened: 'infra worktree opened in VS Code' }) },
+  hasOpened: !!s.opened, openedText: s.opened || '',
+  kd: classes(kinds, s.kind), kset: setters(kinds, (k) => ({ kind: k })),
+};
+}
+}
+</script>
+</body>
+</html>

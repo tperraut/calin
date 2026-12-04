@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calin, phone prototype</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
+<style>
+body{margin:0}
+.r{font-family:Inter,system-ui,sans-serif;font-size:15px;line-height:20px;color:#f0f6fc;background:#161b22;box-sizing:border-box;overflow:hidden;overflow-wrap:break-word}
+.r *{box-sizing:border-box}
+.line>*,.row>*,.wrap>*,.item>*{min-width:0}
+.line>.sm,.row>.sm,.line>.mono,.row>.mono{flex:none;white-space:nowrap}
+:where(.r) button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+.r button:focus-visible,.r input:focus-visible,.r textarea:focus-visible{outline:2px solid #4493f8;outline-offset:-2px}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px}
+.mu{color:#9198a1}
+.sm{font-size:13px}
+.scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:8px 0}
+.box{margin:8px 12px;border:1px solid #3d444d;border-radius:6px;overflow:hidden}
+.sec{font-size:11px;line-height:1;letter-spacing:.06em;text-transform:uppercase;color:#9198a1;padding:12px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#161b22}
+.item{display:flex;flex-direction:column;gap:4px;padding:12px;width:100%;border-top:1px solid #2a313c;background:#0d1117}
+.row{display:flex;align-items:center;gap:8px;padding:12px;width:100%;border-top:1px solid #2a313c;background:#0d1117}
+.line{display:flex;gap:8px;align-items:center;width:100%}
+.sub{padding-left:16px;font-size:13px;color:#9198a1}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.chip{display:inline-flex;align-items:center;white-space:nowrap;padding:4px 8px;line-height:16px;border-radius:12px;font-size:12px;border:1px solid #3d444d;color:#9198a1}
+.nav,.tab,.btn.s{white-space:nowrap}
+.nav{flex:1;display:flex;align-items:center;justify-content:center;padding:12px 4px;font-size:12px;color:#9198a1}
+.nav.on{color:#f0f6fc;box-shadow:inset 0 2px 0 #4493f8}
+.tab{flex:1;display:flex;align-items:center;justify-content:center;padding:12px 4px;font-size:13px;color:#9198a1}
+.tab.on{color:#f0f6fc;box-shadow:inset 0 -2px 0 #4493f8}
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:12px 16px;border:1px solid #3d444d;border-radius:6px;font-size:14px}
+.btn.s{padding:8px 12px;font-size:13px}
+.btn.on{border-color:#4493f8;color:#4493f8;background:#388bfd26}
+.btn.pri{background:#4493f8;border-color:#4493f8;color:#161b22;font-weight:600}
+.btn:disabled,.btn.pri:disabled{color:#656c76;border-color:#2a313c;background:none}
+.msg{border:1px solid #3d444d;border-radius:6px;background:#1c2128;padding:12px 16px}
+.who{font-size:13px;font-weight:500;margin-bottom:4px}
+.pad{padding:12px 16px;display:flex;flex-direction:column;gap:12px}
+.wrap{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.inp{font:inherit;color:#f0f6fc;background:#1c2128;border:1px solid #3d444d;border-radius:6px;padding:12px;width:100%}
+.sub2{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:16px 12px 8px;font-size:11px;line-height:1;letter-spacing:.06em;text-transform:uppercase;color:#9198a1;background:#0d1117;border-top:1px solid #2a313c}
+.si{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.trow{flex-direction:column;background:#0d1117;border-top:1px solid #2a313c}
+.tmain{display:flex;gap:8px;align-items:flex-start;width:100%;padding:12px 12px 4px}
+.tmain .si{margin-top:2px}
+.tline{display:flex;align-items:center;gap:4px;padding:0 4px 4px 28px}
+.cnt{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:8px;min-width:40px;color:#9198a1;font-size:13px}
+.tdet{flex-direction:column;gap:12px;margin:0 12px 12px;padding:12px;border:1px solid #3d444d;border-radius:6px;background:#1c2128;font-size:13px}
+.pl{display:flex;align-items:center;gap:8px}
+.ib{display:inline-flex;align-items:center;justify-content:center;padding:12px;border:1px solid #3d444d;border-radius:6px;color:#9198a1}
+.ib.pri{background:#4493f8;border-color:#4493f8;color:#161b22}
+.ltip{position:absolute;z-index:20;max-width:216px;padding:8px 12px;background:#262c36;border:1px solid #3d444d;border-radius:6px;color:#f0f6fc;font-size:13px;line-height:16px;box-shadow:0 8px 24px #0d1117;pointer-events:none}
+.ar{display:inline-block;margin-left:4px;font-size:16px;line-height:1;vertical-align:-1px}
+.dl{display:flex;gap:8px;width:100%;padding:4px 12px;color:#a9b7c6;align-items:flex-start}
+</style>
+</helmet>
+<div class="r" style="position: relative; width: 390px; height: 844px; display: flex; flex-direction: column" onTouchStart="{{ lp.start }}" onTouchEnd="{{ lp.end }}" onTouchMove="{{ lp.end }}" onMouseDown="{{ lp.start }}" onMouseUp="{{ lp.end }}" onMouseLeave="{{ lp.end }}" onClickCapture="{{ lp.click }}" onContextMenu="{{ lp.ctx }}">
+
+<!-- top bar -->
+<div style="flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: #0d1117; border-bottom: 1px solid #3d444d">
+<sc-if value="{{ canBack }}" hint-placeholder-val="{{ false }}"><button style="padding: 12px 8px; color: #4493f8" onClick="{{ back }}">← Back</button></sc-if>
+<span style="font-weight: 600; font-size: 16px; flex: 1; min-width: 0; padding: 12px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ title }}</span>
+</div>
+
+<!-- ===== INBOX ===== -->
+<sc-if value="{{ v.inbox }}" hint-placeholder-val="{{ true }}">
+<div class="wrap sm mu" style="flex: none; padding: 12px 16px; border-bottom: 1px solid #3d444d; gap: 4px 16px">
+<span><span class="dot" style="background: #66d9ef"></span> {{ runCount }} running</span>
+<span><span class="dot" style="background: #fd971f"></span> {{ needYou }} need you</span>
+<span><span class="dot" style="background: #ae81ff"></span> {{ reviewCount }} to review</span>
+<span>5 h 38% · 7 d 12%</span>
+</div>
+<div class="scroll">
+<section class="box"><button class="sec" aria-expanded="{{ o.tasks }}" onClick="{{ tg.tasks }}"><span>Current tasks</span><span>{{ taskCount }}<span class="ar">{{ m.tasks }}</span></span></button><sc-if value="{{ o.tasks }}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{ trows }}" as="r" hint-placeholder-count="6">
+<button class="sub2" style="display: {{ r.headDisp }}" aria-expanded="{{ r.groupOpen }}" onClick="{{ r.toggleGroup }}"><span style="display: flex; gap: 8px; align-items: center"><span>{{ r.group }}</span><span class="dot" role="img" aria-label="Something waits for you" style="display: {{ r.gDot }}; background: #fd971f"></span></span><span>{{ r.groupCount }}<span class="ar">{{ r.groupMark }}</span></span></button>
+<div class="trow" style="display: {{ r.rowDisp }}">
+<button class="tmain" onClick="{{ r.open }}"><svg class="si" role="img" aria-label="{{ r.kindLabel }}" viewBox="0 0 16 16" style="color: {{ r.color }}"><path d="{{ r.icon }}"></path></svg><span style="flex: 1">{{ r.title }}</span></button>
+<div class="tline"><button class="cnt" aria-label="Repos" data-tip="Repos" onClick="{{ r.toggle }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h8.5v8.5H4a1.25 1.25 0 0 0 0 2.5h8.5"></path><path d="M2.75 12.25V3.75A1.25 1.25 0 0 1 4 2.5"></path></svg>{{ r.repos }}</button><button class="cnt" aria-label="Pull requests" data-tip="Pull requests" onClick="{{ r.toggle }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="4" r="1.5"></circle><circle cx="4" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><path d="M4 5.5v5M12 10.5V7a2 2 0 0 0-2-2H8"></path></svg>{{ r.prs }}</button><span style="flex: 1"></span><button class="cnt" style="color: {{ r.pinC }}" aria-label="{{ r.pinLabel }}" data-tip="{{ r.pinLabel }}" onClick="{{ r.pin }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h4l-.5 4 2 2.5h-7l2-2.5z"></path><path d="M8 8.5V14"></path></svg></button><button class="cnt" aria-label="Archive" data-tip="Archive" onClick="{{ r.archive }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h12v3H2z"></path><path d="M3 6.5V13h10V6.5M6.5 9.5h3"></path></svg></button></div>
+<div class="tdet" style="display: {{ r.detD }}"><div style="display: flex; gap: 8px; align-items: flex-start"><svg class="si" aria-hidden="true" viewBox="0 0 16 16" style="color: {{ r.color }}; margin-top: 2px"><path d="{{ r.icon }}"></path></svg><span style="flex: 1">{{ r.need }}</span></div>
+<div style="display: {{ r.a.d }}; flex-direction: column; gap: 4px"><span class="mono">{{ r.a.repo }}</span><div class="pl"><span class="mu" style="flex: 1">{{ r.a.pr }}</span><button class="btn s" style="display: {{ r.a.prD }}" onClick="{{ r.a.prOpen }}">Open</button></div><div class="pl" style="display: {{ r.a.d2 }}"><span class="mu" style="flex: 1">{{ r.a.pr2 }}</span><button class="btn s" onClick="{{ r.a.prOpen2 }}">Open</button></div></div>
+<div style="display: {{ r.b.d }}; flex-direction: column; gap: 4px"><span class="mono">{{ r.b.repo }}</span><div class="pl"><span class="mu" style="flex: 1">{{ r.b.pr }}</span><button class="btn s" style="display: {{ r.b.prD }}" onClick="{{ r.b.prOpen }}">Open</button></div><div class="pl" style="display: {{ r.b.d2 }}"><span class="mu" style="flex: 1">{{ r.b.pr2 }}</span><button class="btn s" onClick="{{ r.b.prOpen2 }}">Open</button></div></div>
+<div style="display: {{ r.c.d }}; flex-direction: column; gap: 4px"><span class="mono">{{ r.c.repo }}</span><div class="pl"><span class="mu" style="flex: 1">{{ r.c.pr }}</span><button class="btn s" style="display: {{ r.c.prD }}" onClick="{{ r.c.prOpen }}">Open</button></div><div class="pl" style="display: {{ r.c.d2 }}"><span class="mu" style="flex: 1">{{ r.c.pr2 }}</span><button class="btn s" onClick="{{ r.c.prOpen2 }}">Open</button></div></div>
+</div>
+</div>
+</sc-for>
+<sc-for list="{{ restored }}" as="a" hint-placeholder-count="0"><div class="trow"><div class="tmain"><span class="dot" style="background: #9198a1; margin-top: 6px"></span><span style="flex: 1">{{ a.title }}</span><span class="mu sm">unarchived</span></div></div></sc-for>
+<button class="sub2" aria-expanded="{{ archOpen }}" onClick="{{ archToggle }}"><span>Archived</span><span>{{ archCount }}<span class="ar">{{ archMark }}</span></span></button>
+<sc-if value="{{ archOpen }}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{ archTop }}" as="a" hint-placeholder-count="4"><div class="trow"><div class="tmain" style="align-items: center"><span class="mu" style="flex: 1">{{ a.title }}</span><button class="btn s" disabled="{{ a.off }}" onClick="{{ a.restore }}">{{ a.label }}</button></div></div></sc-for>
+<button class="row" style="color: #4493f8" onClick="{{ go.archived }}">All archived sessions</button>
+</sc-if>
+</sc-if></section>
+</div>
+</sc-if>
+
+<!-- ===== SESSION (detailed sample) ===== -->
+<sc-if value="{{ v.session }}" hint-placeholder-val="{{ false }}">
+<div style="flex: none; display: flex; border-bottom: 1px solid #3d444d; background: #0d1117">
+<button class="tab {{ tc.agents }}" onClick="{{ to.agents }}">Agents</button><button class="tab {{ tc.flow }}" onClick="{{ to.flow }}">Flow</button><button class="tab {{ tc.info }}" onClick="{{ to.info }}">Info</button><button class="tab {{ tc.changes }}" onClick="{{ to.changes }}">Changes</button><button class="tab {{ tc.ship }}" onClick="{{ to.ship }}">Ship</button>
+</div>
+
+<sc-if value="{{ st.agents }}" hint-placeholder-val="{{ false }}">
+<div class="wrap" style="flex: none; padding: 12px 16px; border-bottom: 1px solid #2a313c">
+<sc-for list="{{ chips }}" as="c" hint-placeholder-count="5"><button class="chip" style="border-color: {{ c.border }}; color: {{ c.fg }}" onClick="{{ c.pick }}"><span class="dot" style="background: {{ c.color }}; margin-right: 8px"></span>{{ c.name }}</button></sc-for>
+</div>
+<div class="scroll pad">
+<div class="msg"><div class="who" style="color: #4493f8">Prompt from {{ agent.from }}</div>{{ agent.prompt }}</div>
+<div class="mu sm">› {{ agent.tools }}</div>
+<sc-if value="{{ agent.plain }}" hint-placeholder-val="{{ false }}"><div class="msg" style="border-color: {{ agent.color }}"><div class="who" style="color: {{ agent.color }}">{{ agent.reportTitle }}</div><sc-for list="{{ agent.lines }}" as="ln" hint-placeholder-count="3"><div style="padding: 4px 0">{{ ln.text }}</div></sc-for></div></sc-if>
+<sc-if value="{{ agent.isReviewer }}" hint-placeholder-val="{{ false }}">
+<div class="msg" style="border-color: #db6d28"><div class="who" style="color: #db6d28">Report from reviewer · 2 findings</div>
+<div style="margin-top: 8px"><span class="chip" style="color: #f85149; border-color: #f85149">Must fix</span><div style="margin-top: 4px">No limit on the number of invoice lines. <span class="mono mu">api/src/pdf/render.rs:41</span></div></div>
+<div style="margin-top: 12px"><span class="chip" style="color: #fd971f; border-color: #fd971f">Should fix</span><div style="margin-top: 4px">No test for an invoice without lines.</div></div></div>
+<sc-if value="{{ qOpen }}" hint-placeholder-val="{{ true }}"><div class="msg" style="border-color: #fd971f; background: #1f1a0e"><div class="who" style="color: #fd971f">Needs you · question from reviewer</div>Should the export refuse an invoice above 200 lines, or split it over several files?<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px"><button class="btn" onClick="{{ answer.refuse }}">Refuse above 200 lines</button><button class="btn" onClick="{{ answer.split }}">Split over several files</button></div></div></sc-if>
+<sc-if value="{{ qDone }}" hint-placeholder-val="{{ false }}"><div class="msg" style="border-color: #4493f8; background: #388bfd26"><div class="who" style="color: #4493f8">You</div>{{ answerText }}</div><div class="mu sm">› reviewer sends a fix request to coder api</div></sc-if>
+</sc-if>
+</div>
+<div style="flex: none; padding: 8px 12px; border-top: 1px solid #3d444d; display: flex; flex-direction: column; gap: 8px; background: #0d1117">
+<div class="sm" style="color: #fd971f">{{ effortNote }}</div>
+<input class="inp" aria-label="Message this agent" placeholder="Message {{ agent.name }}">
+<div style="display: flex; gap: 8px; align-items: center"><span style="position: relative; display: inline-flex"><button class="btn s" aria-haspopup="listbox" aria-expanded="{{ efOpen }}" onClick="{{ efToggle }}">effort: {{ effortNow }}<span class="ar">▾</span></button>
+<sc-if value="{{ efOpen }}" hint-placeholder-val="{{ false }}"><div role="listbox" aria-label="Effort" style="position: absolute; left: 0; bottom: 100%; margin-bottom: 4px; min-width: 100%; padding: 4px; display: flex; flex-direction: column; gap: 4px; background: #1c2128; border: 1px solid #3d444d; border-radius: 6px; z-index: 5"><button class="btn s {{ ef.low }}" role="option" onClick="{{ efs.low }}">low</button><button class="btn s {{ ef.medium }}" role="option" onClick="{{ efs.medium }}">medium</button><button class="btn s {{ ef.high }}" role="option" onClick="{{ efs.high }}">high</button><button class="btn s {{ ef.xhigh }}" role="option" onClick="{{ efs.xhigh }}">xhigh</button></div></sc-if></span>
+<span style="flex: 1"></span>
+<button class="ib" aria-label="Permissions: Autonomous" data-tip="Permissions: Autonomous"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5l5 2v4c0 3.2-2.1 5.6-5 7-2.9-1.4-5-3.8-5-7v-4z"></path><path d="M6 8l1.5 1.5L10 6.5"></path></svg></button>
+<button class="ib" aria-label="Attach a file" data-tip="Attach a file"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 7.5l-5 5a3 3 0 0 1-4.2-4.2l5.5-5.5a2 2 0 0 1 2.8 2.8L6.8 10.9a1 1 0 0 1-1.4-1.4L10 5"></path></svg></button>
+<button class="ib pri" aria-label="Send" data-tip="Send"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M4 7l4-4 4 4"></path></svg></button></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ st.flow }}" hint-placeholder-val="{{ false }}">
+<div class="scroll">
+<section class="box"><div class="sec"><span>Who gave work to whom</span><span>5 agents</span></div>
+<button class="item" onClick="{{ pick.planner }}"><span class="line"><span class="dot" style="background: #4493f8"></span><span style="flex: 1; font-weight: 500">planner</span><span class="mu sm">Waits for reviewer</span></span><span class="sub">from You: 2 prompts · back: 1 report</span></button>
+<button class="item" onClick="{{ pick.reviewer }}"><span class="line"><span class="dot" style="background: #db6d28"></span><span style="flex: 1; font-weight: 500">reviewer</span><span class="sm" style="color: {{ pdfColor }}">{{ reviewerState }}</span></span><span class="sub">from planner: 1 prompt · back: 1 report</span><span class="sub" style="color: #fd971f">to You: 1 question</span><span class="sub">to coder api: 1 fix request</span></button>
+<button class="item" onClick="{{ pick.coderApi }}"><span class="line"><span class="dot" style="background: #ab7df8"></span><span style="flex: 1; font-weight: 500">coder api</span><span class="mu sm">Done</span></span><span class="sub">from planner: 2 prompts · back: 1 report</span></button>
+<button class="item" onClick="{{ pick.coderWeb }}"><span class="line"><span class="dot" style="background: #39c5cf"></span><span style="flex: 1; font-weight: 500">coder web</span><span class="sm" style="color: #66d9ef">Working</span></span><span class="sub">from planner: 2 prompts · back: 1 report</span></button>
+<button class="item" onClick="{{ pick.tester }}"><span class="line"><span class="dot" style="background: #db61a2"></span><span style="flex: 1; font-weight: 500">tester</span><span class="mu sm">Done</span></span><span class="sub">from planner: 1 prompt · back: 1 report</span><span class="sub">to coder web: 1 failing test</span></button>
+</section>
+<div class="mu sm" style="padding: 8px 16px">On a phone the graph is a list, so the page never scrolls sideways. Tap an agent to open its conversation.</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ st.info }}" hint-placeholder-val="{{ false }}">
+<div class="scroll">
+<section class="box"><button class="sec" aria-expanded="{{ o.steps }}" onClick="{{ tg.steps }}"><span>Steps</span><span>set by planner<span class="ar">{{ m.steps }}</span></span></button><sc-if value="{{ o.steps }}" hint-placeholder-val="{{ true }}">
+<div class="row"><span class="dot" style="background: #56d364"></span><span style="flex: 1">Plan</span><span class="mu sm">12 min</span></div>
+<div class="row"><span class="dot" style="background: #56d364"></span><span style="flex: 1">Implement</span><span class="mu sm">31 min</span></div>
+<div class="row"><span class="dot" style="background: #56d364"></span><span style="flex: 1">Test</span><span class="mu sm">6 min</span></div>
+<div class="row" style="background: #2a313c"><span class="dot" style="background: {{ pdfColor }}"></span><span style="flex: 1; font-weight: 500">Review</span><span class="sm" style="color: {{ pdfColor }}">{{ stepState }}</span></div>
+<div class="row mu"><span class="dot" style="border: 1px solid #9198a1"></span><span style="flex: 1">Ready, second review, merge, deploy</span></div>
+</sc-if></section>
+<section class="box"><button class="sec" aria-expanded="{{ o.todo }}" onClick="{{ tg.todo }}"><span>To do</span><span>2<span class="ar">{{ m.todo }}</span></span></button><sc-if value="{{ o.todo }}" hint-placeholder-val="{{ true }}">
+<label class="row"><input type="checkbox" style="width: 20px; height: 20px; flex: none"><span style="flex: 1">Check the PDF with a real invoice</span></label>
+<label class="row"><input type="checkbox" style="width: 20px; height: 20px; flex: none"><span style="flex: 1">Merge after QA sign-off</span></label>
+</sc-if></section>
+<section class="box"><button class="sec" aria-expanded="{{ o.prs }}" onClick="{{ tg.prs }}"><span>Pull requests</span><span>2 of 3 repos<span class="ar">{{ m.prs }}</span></span></button><sc-if value="{{ o.prs }}" hint-placeholder-val="{{ true }}">
+<button class="item" onClick="{{ pvOpen.p412 }}"><span class="line"><span class="mono" style="flex: none">api</span><span style="flex: 1; color: #4493f8">Export invoices as PDF</span><span class="mu sm">#412</span></span><span class="wrap"><span class="chip">Draft</span><span class="chip" style="color: #56d364; border-color: #56d364">✅ CI</span></span></button>
+<button class="item" onClick="{{ pvOpen.p77 }}"><span class="line"><span class="mono" style="flex: none">web</span><span style="flex: 1; color: #4493f8">Add the Export button</span><span class="mu sm">#77</span></span><span class="wrap"><span class="chip">Draft</span><span class="chip" style="color: {{ ci77.c }}; border-color: {{ ci77.c }}">{{ ci77.text }}</span></span></button>
+</sc-if></section>
+<section class="box"><button class="sec" aria-expanded="{{ o.issue }}" onClick="{{ tg.issue }}"><span>Issue</span><span><span class="ar">{{ m.issue }}</span></span></button><sc-if value="{{ o.issue }}" hint-placeholder-val="{{ true }}">
+<button class="item" onClick="{{ pvOpen.i401 }}"><span class="line"><span class="mono" style="flex: none">api</span><span style="flex: 1; color: #4493f8">Export invoices as PDF</span><span class="mu sm">#401</span></span><span class="wrap"><span class="chip" style="color: #56d364; border-color: #56d364">Open</span><span class="chip">feature</span></span></button>
+</sc-if></section>
+</div>
+</sc-if>
+
+<sc-if value="{{ st.changes }}" hint-placeholder-val="{{ false }}">
+<div class="scroll">
+<div class="wrap" style="padding: 8px 16px"><span class="mono" style="flex: 1">api/src/pdf/render.rs</span><span style="color: #56d364" class="mono">+121</span></div>
+<sc-for list="{{ rv.lines }}" as="ln" hint-placeholder-count="8">
+<button class="dl mono" style="background: {{ ln.bg }}" onClick="{{ ln.pick }}"><span style="flex: none; width: 8px; color: {{ ln.sc }}">{{ ln.sign }}</span><span style="flex: 1; white-space: pre-wrap">{{ ln.text }}</span></button>
+<sc-if value="{{ ln.hasComment }}" hint-placeholder-val="{{ false }}"><div class="msg" style="margin: 4px 12px 8px 28px; border-color: {{ ln.cc }}"><div class="who" style="color: {{ ln.cc }}">{{ ln.cwho }}</div>{{ ln.comment }}</div></sc-if>
+<sc-if value="{{ ln.editing }}" hint-placeholder-val="{{ false }}"><div style="margin: 4px 12px 8px 28px; display: flex; flex-direction: column; gap: 8px"><textarea class="inp" aria-label="Comment on this line" rows="2" placeholder="Comment on this line" value="{{ rv.draft }}" onChange="{{ rv.onDraft }}"></textarea><div class="wrap" style="justify-content: flex-end"><button class="btn s" onClick="{{ rv.cancel }}">Cancel</button><button class="btn s pri" onClick="{{ rv.add }}">Add comment</button></div></div></sc-if>
+</sc-for>
+<section class="box"><div class="sec"><span>Other files</span><span>5</span></div>
+<div class="row mono"><span style="flex: 1">api/src/routes.rs</span><span style="color: #56d364">+18</span></div>
+<div class="row mono"><span style="flex: 1">api/tests/export.rs</span><span style="color: #56d364">+34</span></div>
+<div class="row mono"><span style="flex: 1">web/src/Invoice.tsx</span><span style="color: #56d364">+62</span></div>
+</section>
+</div>
+<div style="flex: none; padding: 8px 12px; border-top: 1px solid #3d444d; background: #0d1117; display: flex; flex-direction: column; gap: 8px">
+<div class="mu sm">Tap a line to comment on it. Send all your comments at once.</div>
+<button class="btn pri" disabled="{{ rv.sendOff }}" onClick="{{ rv.send }}">{{ rv.sendLabel }}</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ st.ship }}" hint-placeholder-val="{{ false }}">
+<div class="scroll pad">
+<div class="wrap"><sc-for list="{{ sh.steps }}" as="s" hint-placeholder-count="6"><span class="chip" style="color: {{ s.c }}; border-color: {{ s.c }}">{{ s.label }}</span></sc-for></div>
+<sc-for list="{{ sh.rows }}" as="r" hint-placeholder-count="3"><div class="msg"><div class="line"><span class="mono mu" style="flex: none">{{ r.order }} · {{ r.repo }}</span><span style="flex: 1">{{ r.title }}</span><span class="mu sm">#{{ r.num }}</span></div><div class="wrap" style="margin-top: 8px"><span class="chip" style="color: {{ r.sc }}; border-color: {{ r.sc }}">{{ r.state }}</span><span class="chip" style="color: {{ r.rc }}; border-color: {{ r.rc }}">{{ r.review }}</span><span class="chip" style="color: {{ r.dc }}; border-color: {{ r.dc }}">{{ r.deploy }}</span></div></div></sc-for>
+<div class="msg" style="border-color: {{ sh.c }}"><div class="who" style="color: {{ sh.c }}">{{ sh.title }}</div>{{ sh.text }}<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px"><button class="btn pri" disabled="{{ sh.off }}" onClick="{{ sh.next }}">{{ sh.action }}</button><sc-if value="{{ sh.done }}" hint-placeholder-val="{{ false }}"><span class="btn">Archive the session</span></sc-if></div></div>
+<button class="sm" style="color: #4493f8; padding: 12px 0" onClick="{{ sh.reset }}">Start this example again</button>
+</div>
+</sc-if>
+</sc-if>
+
+<!-- ===== OTHER SESSIONS: states outside the normal case ===== -->
+<sc-if value="{{ v.other }}" hint-placeholder-val="{{ false }}">
+<div class="scroll pad">
+<sc-if value="{{ sid.login }}" hint-placeholder-val="{{ false }}">
+<div class="msg"><div class="who" style="color: #4493f8">You</div>Find why the login end-to-end test fails one run in ten, and fix it.</div>
+<sc-if value="{{ err.open }}" hint-placeholder-val="{{ true }}"><div class="msg" style="border-color: #f85149; background: #f8514914"><div class="who" style="color: #f85149">Stopped with an error · coder web</div>Claude Code reached its 5-hour limit while it ran the tests. Nothing is lost: the worktree keeps the 2 edited files.<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px"><button class="btn pri" onClick="{{ err.codex }}">Resume on Codex · gpt-6</button><button class="btn" onClick="{{ err.wait }}">Resume when the limit resets</button></div></div></sc-if>
+<sc-if value="{{ err.done }}" hint-placeholder-val="{{ false }}"><div class="msg" style="border-color: #4493f8"><div class="who" style="color: #4493f8">{{ err.title }}</div>{{ err.text }}</div></sc-if>
+</sc-if>
+<sc-if value="{{ sid.config }}" hint-placeholder-val="{{ false }}">
+<div class="msg"><div class="who" style="color: #4493f8">You</div>Move the config loader of infra from YAML to TOML. Ask before any command that changes real infrastructure.</div>
+<sc-if value="{{ permOpen }}" hint-placeholder-val="{{ true }}"><div class="msg" style="border-color: #e6db74; background: #1f1a0e"><div class="who" style="color: #e6db74">Needs you · permission asked by coder infra</div>Run this command. It changes real infrastructure.<div class="mono" style="margin-top: 8px; padding: 12px; background: #0d1117; border-radius: 6px; color: #a9b7c6">terraform apply -target=module.gateway</div><div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px"><button class="btn" onClick="{{ perm.once }}">Allow once</button><button class="btn" onClick="{{ perm.always }}">Allow for this session</button><button class="btn" onClick="{{ perm.deny }}">Deny</button></div></div></sc-if>
+<sc-if value="{{ permDone }}" hint-placeholder-val="{{ false }}"><div class="msg" style="border-color: #4493f8; background: #388bfd26"><div class="who" style="color: #4493f8">You</div>{{ permText }}</div></sc-if>
+</sc-if>
+<sc-if value="{{ sid.notes }}" hint-placeholder-val="{{ false }}">
+<div class="msg"><div class="who" style="color: #4493f8">You</div>Draft the release notes for v0.14 from the merged pull requests.</div>
+<sc-if value="{{ rev.open }}" hint-placeholder-val="{{ true }}"><div class="msg" style="border-color: #ae81ff"><div class="who" style="color: #ae81ff">To review</div>The release notes for v0.14 are in <span class="mono">api/CHANGELOG.md</span>. 1 file changed, +38 lines.<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px"><button class="btn pri" onClick="{{ rev.accept }}">Accept and open a draft pull request</button><button class="btn" onClick="{{ rev.back }}">Send back with a comment</button></div></div></sc-if>
+<sc-if value="{{ rev.done }}" hint-placeholder-val="{{ false }}"><div class="msg" style="border-color: #4493f8"><div class="who" style="color: #4493f8">{{ rev.title }}</div>{{ rev.text }}</div></sc-if>
+</sc-if>
+<sc-if value="{{ sidGeneric }}" hint-placeholder-val="{{ false }}">
+<div class="msg"><div class="who" style="color: #4493f8">You</div>{{ gen.prompt }}</div>
+<div class="msg" style="border-color: #66d9ef"><div class="who" style="color: #66d9ef">Working</div>{{ gen.now }}</div>
+</sc-if>
+<sc-if value="{{ sid.search }}" hint-placeholder-val="{{ false }}">
+<div class="msg"><div class="who" style="color: #4493f8">You</div>Find why search is slow on large accounts. Give me a report with the evidence. Change no code.</div>
+<div class="msg" style="border-color: #9198a1"><div class="who">Report · Why is search slow?</div>
+<div style="font-weight: 500; margin-top: 8px">Conclusion</div><div>The search query has no index on the customer column. Above about 50 000 invoices, each search reads the whole table.</div>
+<div style="font-weight: 500; margin-top: 12px">Evidence</div>
+<div style="margin-top: 8px"><span class="chip">gcloud logs</span><div style="margin-top: 4px">Median answer time is 4.1 s on large accounts, and 0.2 s on the others.</div></div>
+<div style="margin-top: 8px"><span class="chip">Slack</span><div style="margin-top: 4px">6 reports in the support channel since 28 November.</div></div>
+<div style="margin-top: 8px"><span class="chip">code</span><div style="margin-top: 4px">No index on the filtered column. <span class="mono mu">web/src/search.ts:88</span></div></div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px"><button class="btn pri" onClick="{{ go.newSession }}">Start a session to fix it</button></div></div>
+</sc-if>
+</div>
+</sc-if>
+
+<!-- ===== GITHUB ===== -->
+<sc-if value="{{ v.github }}" hint-placeholder-val="{{ false }}">
+<div class="scroll">
+<section class="box"><button class="sec" aria-expanded="{{ o.gpr }}" onClick="{{ tg.gpr }}"><span>Pull requests</span><span>4<span class="ar">{{ m.gpr }}</span></span></button><sc-if value="{{ o.gpr }}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{ pulls }}" as="p" hint-placeholder-count="4"><button class="item" onClick="{{ p.open }}"><span class="line"><span class="mono" style="flex: none">{{ p.repo }}</span><span style="flex: 1">{{ p.title }}</span><span class="mu sm">#{{ p.num }}</span></span><span class="wrap"><span class="chip" style="color: {{ p.sc }}; border-color: {{ p.sc }}">{{ p.state }}</span><span class="chip" style="color: {{ p.cc }}; border-color: {{ p.cc }}">{{ p.ci }} CI</span></span><span class="sub" style="padding-left: 0">{{ p.session }}</span></button></sc-for>
+</sc-if></section>
+<section class="box"><button class="sec" aria-expanded="{{ o.gis }}" onClick="{{ tg.gis }}"><span>My issues</span><span>4<span class="ar">{{ m.gis }}</span></span></button><sc-if value="{{ o.gis }}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{ issues }}" as="i" hint-placeholder-count="4"><button class="item" onClick="{{ i.open }}"><span class="line"><span class="mono" style="flex: none">{{ i.repo }}</span><span style="flex: 1">{{ i.title }}</span><span class="mu sm">#{{ i.num }}</span></span><span class="wrap"><span class="chip" style="color: #56d364; border-color: #56d364">Open</span><span class="chip">{{ i.label }}</span></span><span class="sub" style="padding-left: 0">{{ i.links }}</span></button></sc-for>
+</sc-if></section>
+</div>
+</sc-if>
+
+<!-- ===== PREVIEW of an issue or a pull request ===== -->
+<sc-if value="{{ v.preview }}" hint-placeholder-val="{{ false }}">
+<div class="scroll pad">
+<div><div style="font-weight: 600; font-size: 16px">{{ pv.title }} <span class="mu">#{{ pv.num }}</span></div><div class="wrap" style="margin-top: 8px"><span class="chip" style="color: {{ pv.sc }}; border-color: {{ pv.sc }}">{{ pv.state }}</span><span class="chip mono">{{ pv.repo }}</span></div></div>
+<div class="msg"><div class="who mu">{{ pv.author }}</div>{{ pv.body }}</div>
+<sc-if value="{{ pv.isIssue }}" hint-placeholder-val="{{ false }}"><button class="btn" onClick="{{ pv.start }}">Start a session from this issue</button></sc-if>
+<sc-if value="{{ pv.isPull }}" hint-placeholder-val="{{ false }}">
+<section class="box" style="margin: 0"><div class="sec"><span>Checks</span></div>
+<sc-for list="{{ pv.checks }}" as="c" hint-placeholder-count="3"><div class="row"><span class="dot" style="background: {{ c.color }}"></span><span class="mono" style="flex: 1">{{ c.name }}</span><span class="sm" style="color: {{ c.color }}">{{ c.state }}</span></div></sc-for>
+</section>
+<button class="btn" disabled="{{ pv.rerunOff }}" onClick="{{ pv.rerun }}">{{ pv.rerunLabel }}</button>
+</sc-if>
+<sc-for list="{{ pv.comments }}" as="c" hint-placeholder-count="1"><div class="msg"><div class="who mu">{{ c.who }}</div>{{ c.text }}</div></sc-for>
+<textarea class="inp" aria-label="Add a comment" rows="3" placeholder="Add a comment" value="{{ draft }}" onChange="{{ onDraft }}"></textarea>
+<button class="btn pri" onClick="{{ addComment }}">Comment</button>
+</div>
+</sc-if>
+
+<!-- ===== ARCHIVED ===== -->
+<sc-if value="{{ v.archived }}" hint-placeholder-val="{{ false }}">
+<div class="scroll">
+<section class="box"><div class="sec"><span>Archived sessions</span><span>{{ archCount }}</span></div>
+<sc-for list="{{ archRows }}" as="a" hint-placeholder-count="4"><div class="item"><span class="line"><span class="mono mu" style="flex: none">{{ a.repo }}</span><span style="flex: 1">{{ a.title }}</span></span><span class="sub" style="padding-left: 0">Archived {{ a.when }} · {{ a.pr }}</span><span><button class="btn s" disabled="{{ a.off }}" onClick="{{ a.restore }}">{{ a.label }}</button></span></div></sc-for>
+</section>
+<div class="mu sm" style="padding: 8px 16px">An unarchived session goes back to the Sessions list with its conversation.</div>
+</div>
+</sc-if>
+
+<!-- ===== NEW SESSION ===== -->
+<sc-if value="{{ v.newSession }}" hint-placeholder-val="{{ false }}">
+<div class="scroll pad">
+<label style="display: flex; flex-direction: column; gap: 8px"><span class="mu sm">What should be done</span><textarea class="inp" rows="4" placeholder="Describe the work. Paste the link of a GitHub issue to link it." value="{{ ni.text }}" onChange="{{ ni.onText }}" style="resize: none"></textarea></label>
+<sc-if value="{{ ni.has }}" hint-placeholder-val="{{ false }}"><div><div class="mu sm" style="margin-bottom: 8px">Linked issue</div><div style="display: flex; flex-direction: column; gap: 8px"><sc-for list="{{ ni.list }}" as="i" hint-placeholder-count="1"><div class="msg" style="padding: 12px"><div class="line"><span class="mono mu" style="flex: none">{{ i.repo }} #{{ i.num }}</span><span style="flex: 1">{{ i.title }}</span></div></div></sc-for><div class="mu sm">Found in your text. Its description, comments and images go to the planner.</div></div></div></sc-if>
+<div><div class="mu sm" style="margin-bottom: 8px">Planner · 1 · Tool</div><div class="wrap"><button class="btn s {{ np.rc.claude }}" onClick="{{ np.rs.claude }}">Claude Code</button><button class="btn s {{ np.rc.codex }}" onClick="{{ np.rs.codex }}">Codex</button></div></div>
+<div><div class="mu sm" style="margin-bottom: 8px">2 · Model</div><div class="wrap"><sc-for list="{{ np.models }}" as="md" hint-placeholder-count="4"><button class="btn s {{ md.cls }}" onClick="{{ md.pick }}">{{ md.label }}</button></sc-for></div></div>
+<div><div class="mu sm" style="margin-bottom: 8px">3 · Effort</div><div class="wrap"><button class="btn s {{ np.ec.low }}" onClick="{{ np.es.low }}">low</button><button class="btn s {{ np.ec.medium }}" onClick="{{ np.es.medium }}">medium</button><button class="btn s {{ np.ec.high }}" onClick="{{ np.es.high }}">high</button><button class="btn s {{ np.ec.xhigh }}" onClick="{{ np.es.xhigh }}">xhigh</button></div></div>
+<div><div class="mu sm" style="margin-bottom: 8px">Permissions</div><div class="wrap"><span class="btn s on">Autonomous</span><span class="btn s">Ask before writing</span><span class="btn s">Read only</span></div></div>
+<button class="btn pri" onClick="{{ go.pdf }}">Start session</button>
+</div>
+</sc-if>
+
+<!-- ===== SEARCH ===== -->
+<sc-if value="{{ v.search }}" hint-placeholder-val="{{ false }}">
+<div style="flex: none; padding: 12px"><input class="inp" aria-label="Search sessions, issues and pull requests" placeholder="Search sessions, issues, pull requests" value="{{ q }}" onChange="{{ onQ }}"></div>
+<div class="scroll" style="padding-top: 0">
+<sc-for list="{{ results }}" as="it" hint-placeholder-count="6"><button class="row" onClick="{{ it.run }}"><span class="chip" style="flex: none">{{ it.group }}</span><span style="flex: 1">{{ it.label }}</span></button></sc-for>
+<sc-if value="{{ noResult }}" hint-placeholder-val="{{ false }}"><div class="row mu">No result. Try a session title or an issue number.</div></sc-if>
+</div>
+</sc-if>
+
+<!-- ===== SETTINGS: list ===== -->
+<sc-if value="{{ v.settings }}" hint-placeholder-val="{{ false }}">
+<div class="scroll">
+<section class="box"><div class="sec"><span>Work</span></div>
+<button class="row" onClick="{{ sp.projects }}"><span style="flex: 1">Projects and repos</span><span class="mu sm">3 ›</span></button>
+<button class="row" onClick="{{ sp.agents }}"><span style="flex: 1">Agents</span><span class="mu sm">›</span></button>
+<button class="row" onClick="{{ sp.worktrees }}"><span style="flex: 1">Worktrees</span><span class="mu sm">4 ›</span></button>
+<button class="row" onClick="{{ sp.behaviour }}"><span style="flex: 1">Behaviour</span><span class="mu sm">›</span></button>
+<button class="row" onClick="{{ sp.scheduled }}"><span style="flex: 1">Scheduled tasks</span><span class="mu sm">2 ›</span></button>
+</section>
+<section class="box"><div class="sec"><span>This machine</span></div>
+<button class="row" onClick="{{ sp.connectors }}"><span style="flex: 1">Connectors</span><span class="mu sm">3 ›</span></button>
+<button class="row" onClick="{{ sp.doctor }}"><span style="flex: 1">Doctor</span><span class="sm" style="color: #fd971f">1 warning ›</span></button>
+</section>
+<section class="box"><div class="sec"><span>Interface</span></div>
+<button class="row" onClick="{{ sp.appearance }}"><span style="flex: 1">Appearance</span><span class="mu sm">›</span></button>
+</section>
+</div>
+</sc-if>
+
+<!-- ===== SETTINGS: one page ===== -->
+<sc-if value="{{ v.setting }}" hint-placeholder-val="{{ false }}">
+<div class="scroll">
+
+<sc-if value="{{ pg.projects }}" hint-placeholder-val="{{ false }}">
+<section class="box"><div class="sec"><span>Repos</span><span>3</span></div>
+<div class="item"><span class="line"><span class="mono" style="flex: 1">api</span><span class="mu sm">base main</span></span><span class="sub" style="padding-left: 0">~/code/api</span><span class="sub mono" style="padding-left: 0">set-up: cargo fetch · checks: make check</span></div>
+<div class="item"><span class="line"><span class="mono" style="flex: 1">web</span><span class="mu sm">base main</span></span><span class="sub" style="padding-left: 0">~/code/web</span><span class="sub mono" style="padding-left: 0">set-up: bun install · checks: bun run test</span></div>
+<div class="item"><span class="line"><span class="mono" style="flex: 1">infra</span><span class="mu sm">base main</span></span><span class="sub" style="padding-left: 0">~/code/infra</span><span class="sub mono" style="padding-left: 0">set-up: none · checks: make validate</span></div>
+</section>
+<div class="pad"><span class="btn">Add repos from a folder</span><span class="btn">Add one repo</span></div>
+</sc-if>
+
+<sc-if value="{{ pg.agents }}" hint-placeholder-val="{{ false }}">
+<section class="box"><div class="sec"><span>Default models</span></div>
+<div class="item"><span>Claude Code</span><span class="wrap"><span class="btn s">Fable 5.2</span><span class="btn s on">Opus 5.5</span><span class="btn s">Sonnet 5.5</span><span class="btn s">Haiku 5.5</span></span></div>
+<div class="item"><span>Codex</span><span class="wrap"><span class="btn s on">gpt-6</span><span class="btn s">gpt-6-mini</span></span></div>
+</section>
+<section class="box"><div class="sec"><span>Fallback at a plan limit</span></div>
+<label class="row"><input type="checkbox" checked style="width: 20px; height: 20px; flex: none"><span style="flex: 1">Another agent takes over</span></label>
+<div class="row"><span class="mono mu" style="flex: none">1</span><span style="flex: 1">Codex · gpt-6</span><span class="btn s">Remove</span></div>
+<div class="row"><span class="mono mu" style="flex: none">2</span><span style="flex: 1">Claude Code · Sonnet 5.5</span><span class="btn s">Remove</span></div>
+</section>
+<section class="box"><div class="sec"><span>Roles</span><span>4</span></div>
+<div class="item"><span class="line"><span style="flex: 1; color: #4493f8">planner</span><span class="mu sm">Claude Code · Opus 5.5</span></span><span class="sub" style="padding-left: 0">Plans, gives out the work, never edits code.</span></div>
+<div class="item"><span class="line"><span style="flex: 1; color: #ab7df8">coder</span><span class="mu sm">Codex · gpt-6</span></span><span class="sub" style="padding-left: 0">Edits one repo. Keeps the diff small.</span></div>
+<div class="item"><span class="line"><span style="flex: 1; color: #db6d28">reviewer</span><span class="mu sm">Codex · gpt-6</span></span><span class="sub" style="padding-left: 0">Another model than the coder. Reports only.</span></div>
+<div class="item"><span class="line"><span style="flex: 1; color: #db61a2">tester</span><span class="mu sm">Claude Code · Haiku 5.5</span></span><span class="sub" style="padding-left: 0">Writes and runs the tests.</span></div>
+</section>
+</sc-if>
+
+<sc-if value="{{ pg.worktrees }}" hint-placeholder-val="{{ false }}">
+<section class="box"><div class="sec"><span>Retention</span></div>
+<label class="row"><span style="flex: 1">Keep the last finished worktrees<br><span class="mu sm">0 keeps all of them</span></span><input class="inp" aria-label="Number of finished worktrees to keep" value="10" style="width: 64px; flex: none; padding: 8px"></label>
+<label class="row"><span style="flex: 1">Reclaim idle worktrees after, in days<br><span class="mu sm">0 never reclaims</span></span><input class="inp" aria-label="Days before an idle worktree is reclaimed" value="14" style="width: 64px; flex: none; padding: 8px"></label>
+<label class="row"><span style="flex: 1">Delete archived sessions after, in days<br><span class="mu sm">0 never deletes</span></span><input class="inp" aria-label="Days before an archived session is deleted" value="30" style="width: 64px; flex: none; padding: 8px"></label>
+</section>
+<section class="box"><div class="sec"><span>After a merge</span></div>
+<label class="row"><input type="checkbox" checked style="width: 20px; height: 20px; flex: none"><span style="flex: 1">Offer to delete the worktree</span></label>
+<label class="row"><input type="checkbox" checked style="width: 20px; height: 20px; flex: none"><span style="flex: 1">Offer to archive the session</span></label>
+</section>
+<section class="box"><div class="sec"><span>Worktrees on disk</span><span>4</span></div>
+<div class="item"><span class="mono">api/.worktrees/export-invoices-pdf</span><span class="sub" style="padding-left: 0; color: #66d9ef">in use · Export invoices as PDF</span></div>
+<div class="item"><span class="mono">web/.worktrees/export-invoices-pdf</span><span class="sub" style="padding-left: 0; color: #66d9ef">in use · Export invoices as PDF</span></div>
+<div class="item"><span class="mono">infra/.worktrees/migrate-config-loader</span><span class="sub" style="padding-left: 0; color: #66d9ef">in use · Migrate config loader</span></div>
+<div class="item"><span class="mono">api/.worktrees/faster-invoice-list</span><span class="line"><span class="sm" style="flex: 1; color: #56d364">safe to delete · archived</span><span class="btn s">Delete</span></span></div>
+</section>
+</sc-if>
+
+<sc-if value="{{ pg.behaviour }}" hint-placeholder-val="{{ false }}">
+<section class="box"><div class="sec"><span>New sessions</span></div>
+<div class="item"><span>Default permissions</span><span class="wrap"><span class="btn s on">Autonomous</span><span class="btn s">Ask before writing</span><span class="btn s">Read only</span></span></div>
+<div class="item"><span>Where sessions work</span><span class="wrap"><span class="btn s on">Worktree per session</span><span class="btn s">In the checkout</span></span></div>
+<label class="row"><input type="checkbox" checked style="width: 20px; height: 20px; flex: none"><span style="flex: 1">Review changes before finishing</span></label>
+<label class="row"><input type="checkbox" checked style="width: 20px; height: 20px; flex: none"><span style="flex: 1">Rename a session after its first turn</span></label>
+</section>
+<section class="box"><div class="sec"><span>Pull requests</span></div>
+<label class="row"><input type="checkbox" checked style="width: 20px; height: 20px; flex: none"><span style="flex: 1">Always open as draft</span></label>
+<label class="row"><input type="checkbox" checked style="width: 20px; height: 20px; flex: none"><span style="flex: 1">Ask a second review from another model</span></label>
+<label class="row"><input type="checkbox" checked style="width: 20px; height: 20px; flex: none"><span style="flex: 1">Merge with a merge commit</span></label>
+</section>
+<section class="box"><div class="sec"><span>External editors</span></div>
+<label class="row"><input type="checkbox" checked style="width: 20px; height: 20px; flex: none"><span style="flex: 1">Zed</span><span class="mono mu">zed {path}</span></label>
+<label class="row"><input type="checkbox" checked style="width: 20px; height: 20px; flex: none"><span style="flex: 1">VS Code</span><span class="mono mu">code {path}</span></label>
+<div class="row mu sm">Used on the computer where Calin runs, not on this phone.</div>
+</section>
+</sc-if>
+
+<sc-if value="{{ pg.scheduled }}" hint-placeholder-val="{{ false }}">
+<section class="box"><div class="sec"><span>Scheduled tasks</span><span>2</span></div>
+<div class="item"><span>Nightly dependency check</span><span class="sub" style="padding-left: 0">Every day, 02:00 · api, web, infra</span><span class="line"><span class="sm" style="flex: 1; color: #66d9ef">Running now</span><span class="btn s">Run now</span></span></div>
+<div class="item"><span>Weekly performance report</span><span class="sub" style="padding-left: 0">Monday, 08:00 · web</span><span class="line"><span class="mu sm" style="flex: 1">Report ready, 4 d ago</span><span class="btn s">Run now</span></span></div>
+</section>
+<div class="pad"><span class="btn">+ New scheduled task</span></div>
+</sc-if>
+
+<sc-if value="{{ pg.connectors }}" hint-placeholder-val="{{ false }}">
+<section class="box"><div class="sec"><span>Connectors</span><span>3 of 4</span></div>
+<div class="item"><span class="line"><span style="flex: 1">GitHub</span><span class="sm" style="color: #56d364">Connected</span></span><span class="sub" style="padding-left: 0">GitHub CLI, your login · agents may read and write</span></div>
+<div class="item"><span class="line"><span style="flex: 1">Google Cloud</span><span class="sm" style="color: #56d364">Connected</span></span><span class="sub" style="padding-left: 0">gcloud, project acme-prod · agents may read only</span></div>
+<div class="item"><span class="line"><span style="flex: 1">Slack</span><span class="sm" style="color: #56d364">Connected</span></span><span class="sub" style="padding-left: 0">Workspace acme, 4 channels · agents may read only</span></div>
+<div class="item"><span class="line"><span style="flex: 1">Sentry</span><span class="mu sm">Not connected</span></span><span class="line"><span class="sub" style="flex: 1; padding-left: 0">Connect it on the computer where Calin runs.</span></span></div>
+</section>
+<section class="box"><div class="sec"><span>A write outside the repos</span></div>
+<div class="item"><span class="wrap"><span class="btn s on">Ask me every time</span><span class="btn s">Allow in autonomous sessions</span><span class="btn s">Never</span></span></div>
+</section>
+</sc-if>
+
+<sc-if value="{{ pg.doctor }}" hint-placeholder-val="{{ false }}">
+<section class="box"><div class="sec"><span>Checks</span><span>checked 2 min ago</span></div>
+<div class="row"><span class="dot" style="background: #56d364"></span><span style="flex: 1">git</span><span class="mu sm">Found</span></div>
+<div class="row"><span class="dot" style="background: #56d364"></span><span style="flex: 1">GitHub CLI</span><span class="mu sm">Logged in</span></div>
+<div class="row"><span class="dot" style="background: #56d364"></span><span style="flex: 1">Claude Code</span><span class="mu sm">Logged in</span></div>
+<div class="row"><span class="dot" style="background: #56d364"></span><span style="flex: 1">Codex</span><span class="mu sm">Logged in</span></div>
+<div class="item" style="background: #1f1a0e"><span class="line"><span class="dot" style="background: #fd971f"></span><span style="flex: 1">GitHub projects</span><span class="sm" style="color: #fd971f">Warning</span></span><span class="sub">The login cannot read project boards. Run this on the computer:</span><span class="sub mono">gh auth refresh -s project</span></div>
+<div class="row"><span class="dot" style="background: #56d364"></span><span style="flex: 1">Terminal</span><span class="mu sm">Starts in 0.2 s</span></div>
+<div class="row"><span class="dot" style="background: #56d364"></span><span style="flex: 1">Repos</span><span class="mu sm">3 of 3 found</span></div>
+</section>
+<div class="pad"><span class="btn">Check again</span></div>
+</sc-if>
+
+<sc-if value="{{ pg.appearance }}" hint-placeholder-val="{{ false }}">
+<section class="box"><div class="sec"><span>Look</span></div>
+<div class="item"><span>Theme</span><span class="wrap"><span class="btn s on">Dark</span><button class="btn s" disabled="{{ yes }}">Light, later</button></span></div>
+<div class="item"><span>Code colours</span><span class="wrap"><span class="btn s on">GapStyle</span><span class="btn s">GitHub dark</span></span></div>
+<div class="item"><span>Text size</span><span class="wrap"><span class="btn s">14</span><span class="btn s on">15</span><span class="btn s">16</span></span></div>
+</section>
+<section class="box"><div class="sec"><span>State colours</span></div>
+<sc-for list="{{ kindList }}" as="k" hint-placeholder-count="6"><div class="row" style="color: {{ k.c }}"><svg class="si" aria-hidden="true" viewBox="0 0 16 16"><path d="{{ k.d }}"></path></svg><span style="flex: 1">{{ k.label }}</span></div></sc-for>
+</section>
+</sc-if>
+
+</div>
+</sc-if>
+<!-- bottom navigation -->
+<nav aria-label="Sections" style="flex: none; display: flex; background: #0d1117; border-top: 1px solid #3d444d">
+<button class="nav {{ nc.inbox }}" aria-label="Inbox" data-tip="Inbox" onClick="{{ go.inbox }}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 11.5l2-7h11l2 7v4h-15z"></path><path d="M2.5 11.5h4l1 2h5l1-2h4"></path></svg></button><button class="nav {{ nc.github }}" aria-label="GitHub: issues and pull requests" data-tip="GitHub: issues and pull requests" onClick="{{ go.github }}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"></circle><circle cx="6" cy="15" r="2"></circle><circle cx="14" cy="15" r="2"></circle><path d="M6 7v6M14 13V9a2 2 0 0 0-2-2H9.5"></path></svg></button><button class="nav {{ nc.newSession }}" aria-label="New session" data-tip="New session" onClick="{{ go.newSession }}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10 4v12M4 10h12"></path></svg></button><button class="nav {{ nc.search }}" aria-label="Search" data-tip="Search" onClick="{{ go.search }}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="9" cy="9" r="5"></circle><path d="M13 13l4 4"></path></svg></button><button class="nav {{ nc.settings }}" aria-label="Settings" data-tip="Settings" onClick="{{ go.settings }}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h8M15 6h2M3 14h2M9 14h8"></path><circle cx="13" cy="6" r="2"></circle><circle cx="7" cy="14" r="2"></circle></svg></button>
+</nav>
+<div class="ltip" role="tooltip" style="display: {{ tipD }}; left: {{ tipX }}; top: {{ tipY }}">{{ tipText }}</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { view: 'inbox', from: 'inbox', sid: 'login', tab: 'agents', agent: 'reviewer', answer: null, perm: null, errFix: null, rev: null, eff: {}, col: {}, preview: null, draft: '', comments: {}, rerun: {}, rvEdit: null, rvDraft: '', rvComments: {}, rvSent: false, ship: 0, prompt: '', page: 'behaviour', tip: null, pins: {}, arc: {}, det: null, effOpen: false, pr: 'claude', pm: 'Opus 5.5', pe: 'high', unarch: {}, q: '' };
+renderVals() {
+const s = this.state;
+const set = (p) => () => this.setState(p);
+const on = (c) => (c ? 'on' : '');
+const flags = (keys, cur) => { const x = {}; keys.forEach((k) => { x[k] = cur === k; }); return x; };
+const classes = (keys, cur) => { const x = {}; keys.forEach((k) => { x[k] = on(cur === k); }); return x; };
+const setters = (keys, f) => { const x = {}; keys.forEach((k) => { x[k] = set(f(k)); }); return x; };
+const views = ['setting', 'inbox', 'session', 'other', 'github', 'preview', 'archived', 'newSession', 'search', 'settings'];
+const tabs = ['agents', 'flow', 'info', 'changes', 'ship'];
+const answered = !!s.answer;
+const pdfColor = answered ? '#66d9ef' : '#fd971f';
+
+const agents = {
+  planner: { name: 'planner', color: '#4493f8', from: 'You', prompt: 'Deliver issue api#401 in api, web and infra. Plan, give out the work, have it tested and reviewed, then open draft pull requests.', tools: 'Read 14 files, ran 5 commands, started 4 agents · 12 min', reportTitle: 'Plan · 4 steps', lines: [{ text: 'api: add the PDF renderer and the export route.' }, { text: 'web: add the Export button on the invoice page.' }, { text: 'infra: allow the new route in the gateway. Deployed first.' }] },
+  reviewer: { name: 'reviewer', color: '#db6d28', from: 'planner', prompt: 'Review the api diff against issue #401. Report only what must change.', tools: 'Read 6 files, ran 2 commands · 3 min', isReviewer: true },
+  coderApi: { name: 'coder api', color: '#ab7df8', from: 'planner', prompt: 'In api, add the PDF renderer and GET /invoices/:id/export. Keep the diff small.', tools: 'Read 9 files, edited 4, ran 6 commands · 19 min', reportTitle: 'Report from coder api · done', lines: [{ text: 'Added render_invoice in api/src/pdf/render.rs.' }, { text: 'Added the export route and its test.' }, { text: 'cargo test passes.' }] },
+  coderWeb: { name: 'coder web', color: '#39c5cf', from: 'planner', prompt: 'In web, add an Export button on the invoice page that downloads the PDF.', tools: 'Read 6 files, edited 2, ran 3 commands · 11 min', reportTitle: 'Report from coder web · first pass', lines: [{ text: 'Added the Export button in web/src/Invoice.tsx.' }, { text: 'tester reports that the button is missing at phone width. Fix in progress.' }] },
+  tester: { name: 'tester', color: '#db61a2', from: 'planner', prompt: 'Write and run the tests for the export in api and web.', tools: 'Read 8 files, edited 2, ran 7 commands · 6 min', reportTitle: 'Report from tester · 1 failure', lines: [{ text: 'api: 34 tests pass.' }, { text: 'web: 1 end-to-end test fails at phone width.' }] },
+};
+const agentKeys = Object.keys(agents);
+agentKeys.forEach((k) => { agents[k].plain = !agents[k].isReviewer; });
+const pick = setters(agentKeys, (k) => ({ agent: k, tab: 'agents' }));
+const chips = agentKeys.map((k) => ({ name: agents[k].name, color: agents[k].color, border: s.agent === k ? agents[k].color : '#3d444d', fg: s.agent === k ? '#f0f6fc' : '#9198a1', pick: pick[k] }));
+const levels = ['low', 'medium', 'high', 'xhigh'];
+const effort = s.eff[s.agent] || 'high';
+const runners = { claude: ['Fable 5.2', 'Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5'], codex: ['gpt-6', 'gpt-6-mini'] };
+const np = { rc: classes(['claude', 'codex'], s.pr), rs: { claude: set({ pr: 'claude', pm: 'Opus 5.5' }), codex: set({ pr: 'codex', pm: 'gpt-6' }) }, models: runners[s.pr].map((label) => ({ label, cls: on(s.pm === label), pick: set({ pm: label }) })), ec: classes(levels, s.pe), es: setters(levels, (k) => ({ pe: k })) };
+
+const secs = ['tasks', 'needs', 'sessions', 'steps', 'todo', 'prs', 'issue', 'gpr', 'gis'];
+const o = {}; const m = {}; const tg = {};
+secs.forEach((k) => { const open = !s.col[k]; o[k] = open; m[k] = open ? '▾' : '▸'; tg[k] = () => this.setState({ col: { ...s.col, [k]: open } }); });
+
+const again = !!s.rerun[77];
+const ci77 = again ? { text: '⏳ CI', c: '#fd971f' } : { text: '❌ CI', c: '#f85149' };
+const toPreview = (k, n) => set({ view: 'preview', from: s.view, preview: { k, n }, draft: '' });
+const pulls = [
+  { repo: 'api', title: 'Export invoices as PDF', num: 412, state: 'Draft', sc: '#9198a1', ci: '✅', cc: '#56d364', session: 'Session: Export invoices as PDF', body: 'Closes #401. Why: customers ask for a PDF of each invoice. What: a PDF renderer and GET /invoices/:id/export.' },
+  { repo: 'web', title: 'Add the Export button', num: 77, state: 'Draft', sc: '#9198a1', ci: again ? '⏳' : '❌', cc: ci77.c, session: 'Session: Export invoices as PDF', body: 'Closes api#401, part 2. Adds the Export button on the invoice page.' },
+  { repo: 'infra', title: 'Move the config loader to TOML', num: 31, state: 'Open', sc: '#56d364', ci: '⏳', cc: '#fd971f', session: 'Session: Migrate config loader', body: 'Moves the config loader from YAML to TOML.' },
+  { repo: 'api', title: 'Faster invoice list', num: 409, state: 'Merged', sc: '#ab7df8', ci: '✅', cc: '#56d364', session: 'Archived session · live, 2 h ago', body: 'Loads the invoice list in one query.' },
+].map((p) => ({ ...p, open: toPreview('p', p.num) }));
+const issues = [
+  { repo: 'api', title: 'Export invoices as PDF', num: 401, label: 'feature', links: 'api #412 Draft · web #77 Draft · session needs you', body: 'Customers ask for a PDF of each invoice. Add an Export button on the invoice page.' },
+  { repo: 'web', title: 'Login test fails one run in ten', num: 82, label: 'bug', links: 'No pull request · session in error', body: 'The login end-to-end test fails about one run in ten on CI.' },
+  { repo: 'web', title: 'Search takes 4 s on large accounts', num: 85, label: 'performance', links: 'No pull request · report ready', body: 'On accounts with more than 50 000 invoices, the search box takes about 4 s to answer.' },
+  { repo: 'infra', title: 'Rotate the gateway certificates', num: 33, label: 'chore', links: 'No pull request · no session', body: 'The gateway certificates expire next month.' },
+].map((i) => ({ ...i, open: toPreview('i', i.num) }));
+
+let pv = { checks: [], comments: [] };
+let pvKey = '';
+if (s.preview) {
+  pvKey = s.preview.k + s.preview.n;
+  const added = (s.comments[pvKey] || []).map((t) => ({ who: 'You · now', text: t }));
+  if (s.preview.k === 'i') {
+    const i = issues.find((x) => x.num === s.preview.n);
+    pv = { title: i.title, num: i.num, repo: i.repo, state: 'Open', sc: '#56d364', author: 'Issue · opened by a teammate', body: i.body, isPull: false, isIssue: true, start: set({ view: 'newSession', prompt: 'https://github.com/acme/' + i.repo + '/issues/' + i.num + '\n' }), checks: [], comments: added };
+  } else {
+    const p = pulls.find((x) => x.num === s.preview.n);
+    const re = !!s.rerun[p.num];
+    const ok = (name) => ({ name, state: 'passed', color: '#56d364' });
+    const checks = { 412: [ok('check'), ok('test')], 77: [ok('lint'), ok('unit'), re ? { name: 'e2e', state: 'running again', color: '#fd971f' } : { name: 'e2e', state: 'failed', color: '#f85149' }], 31: [ok('validate'), { name: 'plan', state: 'running', color: '#fd971f' }], 409: [ok('check'), ok('test')] };
+    pv = { title: p.title, num: p.num, repo: p.repo, state: p.state, sc: p.sc, author: 'Pull request · opened by Calin', body: p.body, isPull: true, checks: checks[p.num], comments: added, rerun: set({ rerun: { ...s.rerun, [p.num]: true } }), rerunLabel: re ? 'Re-run asked' : 'Re-run CI', rerunOff: re };
+  }
+}
+
+const diff = [[' ', 'pub fn render_invoice(invoice: &Invoice) -> Result<Vec<u8>, PdfError> {'], ['-', '    todo!("pdf export")'], ['+', '    let rows = invoice.lines.len();'], ['+', '    let pages = rows / 40 + 1;'], ['+', '    PdfDocument::new("invoice", pages).draw(invoice)'], [' ', '}']];
+const mine = Object.keys(s.rvComments).length;
+const rv = {
+  lines: diff.map((d, idx) => { const own = s.rvComments[idx]; const fromReviewer = idx === 2 && !own; return { sign: d[0], text: d[1], bg: d[0] === '+' ? '#2ea04326' : d[0] === '-' ? '#f8514926' : 'transparent', sc: d[0] === '+' ? '#56d364' : d[0] === '-' ? '#f85149' : '#9198a1', pick: set({ rvEdit: idx, rvDraft: own || '' }), editing: s.rvEdit === idx, hasComment: !!own || fromReviewer, comment: own || 'Must fix: no limit on the number of invoice lines.', cwho: own ? (s.rvSent ? 'You · sent to coder api' : 'You · not sent yet') : 'reviewer', cc: own ? '#4493f8' : '#db6d28' }; }),
+  draft: s.rvDraft, onDraft: (e) => this.setState({ rvDraft: e.target.value }), cancel: set({ rvEdit: null, rvDraft: '' }),
+  add: () => { const t = s.rvDraft.trim(); if (!t) return; this.setState({ rvComments: { ...s.rvComments, [s.rvEdit]: t }, rvEdit: null, rvDraft: '', rvSent: false }); },
+  sendOff: s.rvSent || mine === 0, sendLabel: s.rvSent ? 'Sent to coder api' : mine === 0 ? 'No comment to send' : 'Send ' + mine + (mine === 1 ? ' comment' : ' comments') + ' to coder api', send: set({ rvSent: true }),
+};
+
+const stage = s.ship;
+const stepNow = [0, 1, 1, 2, 3, 4, 5, 6][stage];
+const shipText = [
+  ['Next: mark the pull requests ready', 'The 3 pull requests are drafts. ✅ CI on each one and the first review is fixed.', 'Mark 3 pull requests ready'],
+  ['Next: second review', 'Ask another model than the one that wrote the code.', 'Ask the second review from Copilot'],
+  ['Second review: 1 comment', 'Copilot on api #412: return 413 when the invoice is too large, not 500.', 'Send the comment to coder api'],
+  ['Ready to merge', 'The fix is pushed, ✅ CI and the second review approves. Merge order: infra, api, web.', 'Merge the 3 pull requests in order'],
+  ['Merged. Next: deploy infra', 'api and web wait until infra is live.', 'Deploy infra'],
+  ['infra is live. Next: deploy api', 'web waits until api is live.', 'Deploy api'],
+  ['api is live. Next: deploy web', 'This is the last deployment.', 'Deploy web'],
+  ['Everything is live', 'Issue api#401 is closed. Nothing waits for you in this session.', 'Done'],
+][stage];
+const sh = {
+  steps: ['Ready', 'Second review', 'Merge', 'Deploy infra', 'Deploy api', 'Deploy web'].map((label, idx) => ({ label: (idx < stepNow ? '✓ ' : '') + label, c: idx < stepNow ? '#56d364' : idx === stepNow ? '#4493f8' : '#9198a1' })),
+  rows: [['infra', 'Allow the export route', 34, 5], ['api', 'Export invoices as PDF', 412, 6], ['web', 'Add the Export button', 77, 7]].map((r, idx) => ({ order: idx + 1, repo: r[0], title: r[1], num: r[2], state: stage === 0 ? 'Draft' : stage < 4 ? 'Open' : 'Merged', sc: stage === 0 ? '#9198a1' : stage < 4 ? '#56d364' : '#ab7df8', review: stage < 2 ? 'first review fixed' : stage === 2 ? (r[0] === 'api' ? 'Copilot: 1 comment' : 'Copilot: approved') : 'approved', rc: stage === 2 && r[0] === 'api' ? '#fd971f' : stage < 2 ? '#9198a1' : '#56d364', deploy: stage < 4 ? 'deploy after merge' : stage >= r[3] ? 'live' : stage === r[3] - 1 ? 'deploy next' : 'deploy waiting', dc: stage >= r[3] ? '#56d364' : stage === r[3] - 1 && stage >= 4 ? '#4493f8' : '#9198a1' })),
+  title: shipText[0], text: shipText[1], action: shipText[2], c: stage === 2 ? '#fd971f' : stage === 7 ? '#56d364' : '#4493f8',
+  done: stage === 7, off: stage === 7, next: set({ ship: Math.min(7, stage + 1) }), reset: set({ ship: 0 }),
+};
+
+const err = { open: !s.errFix, done: !!s.errFix, title: s.errFix === 'codex' ? 'Resumed on Codex · gpt-6' : 'Waiting for the limit', text: s.errFix === 'codex' ? 'coder web continues from the same worktree, with the conversation so far.' : 'The session resumes by itself in 1 h 51 min.', codex: set({ errFix: 'codex' }), wait: set({ errFix: 'wait' }) };
+const rev = { open: !s.rev, done: !!s.rev, title: s.rev === 'accept' ? 'Accepted' : 'Sent back', text: s.rev === 'accept' ? 'Draft pull request api #413 is open. The session has nothing left to do.' : 'The planner has your comment and works on it.', accept: set({ rev: 'accept' }), back: set({ rev: 'back' }) };
+const archAll = [['api', 'Faster invoice list', '2 days ago', 'api #409 merged'], ['web', 'New login page', '5 days ago', 'web #75 merged'], ['infra', 'Try a cheaper node pool', '9 days ago', 'no pull request'], ['api', 'Why do exports time out?', '12 days ago', 'report only']];
+const titles = { login: 'Fix flaky login test', config: 'Migrate config loader', notes: 'Draft release notes', search: 'Why is search slow?', deps: 'Nightly dependency check', sdk: 'Upgrade the map SDK' };
+const sidKeys = Object.keys(titles);
+const open = setters(sidKeys, (k) => ({ view: 'other', sid: k, from: 'inbox' }));
+const go = { inbox: set({ view: 'inbox' }), github: set({ view: 'github' }), newSession: set({ view: 'newSession' }), search: set({ view: 'search', q: '' }), settings: set({ view: 'settings' }), archived: set({ view: 'archived' }), pdf: set({ view: 'session', tab: 'agents' }), pdfReviewer: set({ view: 'session', tab: 'agents', agent: 'reviewer' }) };
+const KIND = {
+  error: { c: '#f85149', label: 'Error', d: 'M8 1.75a6.25 6.25 0 1 0 0 12.5a6.25 6.25 0 0 0 0-12.5M5.75 5.75l4.5 4.5M10.25 5.75l-4.5 4.5' },
+  ask: { c: '#fd971f', label: 'Question', d: 'M8 1.75a6.25 6.25 0 1 0 0 12.5a6.25 6.25 0 0 0 0-12.5M6.25 6.25a1.75 1.75 0 1 1 2.6 1.5c-.5.3-.85.7-.85 1.25M8 11.25v.01' },
+  permission: { c: '#e6db74', label: 'Permission', d: 'M4.5 7.25h7v6h-7zM5.75 7.25V5.25a2.25 2.25 0 0 1 4.5 0v2' },
+  review: { c: '#ae81ff', label: 'To review', d: 'M1.5 8s2.4-4.25 6.5-4.25S14.5 8 14.5 8s-2.4 4.25-6.5 4.25S1.5 8 1.5 8M8 6.25a1.75 1.75 0 1 0 0 3.5a1.75 1.75 0 0 0 0-3.5' },
+  done: { c: '#56d364', label: 'Done', d: 'M8 1.75a6.25 6.25 0 1 0 0 12.5a6.25 6.25 0 0 0 0-12.5M5.25 8.25l2 2l3.5-4' },
+  working: { c: '#66d9ef', label: 'Working', d: 'M8 1.75a6.25 6.25 0 1 0 0 12.5a6.25 6.25 0 0 0 0-12.5M6.75 5.5v5l4-2.5z' },
+};
+const idle = 'Working. Nothing is needed from you.';
+const tdefs = [
+  { id: 'pdf', title: 'Export invoices as PDF', kind: answered ? 'working' : 'ask', need: answered ? idle : 'Needs you: reviewer asks whether to refuse an invoice above 200 lines, or to split it.', repos: [['api', '#412 · Draft · ✅ CI', 412, ['#409 · Merged · live', 409]], ['web', '#77 · Draft · ' + (again ? '⏳' : '❌') + ' CI', 77], ['infra', 'No pull request', null]], open: go.pdf },
+  { id: 'notes', title: titles.notes, kind: s.rev === 'accept' ? 'done' : s.rev ? 'working' : 'review', need: 'To review: read the release notes, then accept them or send them back.', repos: [['api', 'No pull request', null]] },
+  { id: 'config', title: titles.config, kind: s.perm ? 'working' : 'permission', need: s.perm ? idle : 'Needs you: coder infra asks your permission to run terraform apply.', repos: [['infra', '#31 · Open · ⏳ CI', 31]] },
+  { id: 'login', title: titles.login, kind: s.errFix === 'codex' ? 'working' : 'error', need: 'Error: Claude Code reached its 5-hour limit. Resume on another tool, or wait for the reset.', repos: [['web', 'No pull request', null]] },
+  { id: 'search', title: titles.search, kind: 'review', need: 'Report ready. Read it, then start a fix or archive the session.', repos: [['web', 'No pull request', null]] },
+  { id: 'deps', title: titles.deps, kind: 'working', need: idle, repos: [['api', 'No pull request yet', null], ['web', 'No pull request yet', null], ['infra', 'No pull request yet', null]] },
+  { id: 'sdk', title: titles.sdk, kind: 'working', need: idle, repos: [['web', 'No pull request yet', null]] },
+];
+const liveT = tdefs.filter((d) => !s.arc[d.id]);
+const groupOf = (d) => (s.pins[d.id] ? 'pinned' : d.kind === 'working' ? 'in progress' : d.kind === 'done' ? 'done' : 'needs you');
+const orderedT = [].concat(...['pinned', 'needs you', 'in progress', 'done'].map((gname) => liveT.filter((d) => groupOf(d) === gname).map((d) => ({ ...d, group: gname }))));
+const trows = orderedT.map((d, idx) => {
+  const slot = (n) => { const r = d.repos[n]; return r ? { d: 'flex', repo: r[0], pr: r[1], prD: r[2] ? 'inline-flex' : 'none', prOpen: r[2] ? toPreview('p', r[2]) : null, d2: r[3] ? 'flex' : 'none', pr2: r[3] ? r[3][0] : '', prOpen2: r[3] ? toPreview('p', r[3][1]) : null } : { d: 'none', d2: 'none', repo: '', pr: '', prD: 'none' }; };
+  const gOpen = !s.col['g:' + d.group];
+  const pinned = !!s.pins[d.id];
+  return { title: d.title, color: KIND[d.kind].c, icon: KIND[d.kind].d, kindLabel: KIND[d.kind].label, need: d.need, group: d.group, headDisp: idx === 0 || orderedT[idx - 1].group !== d.group ? 'flex' : 'none', groupOpen: gOpen, groupMark: gOpen ? '▾' : '▸', groupCount: orderedT.filter((x) => x.group === d.group).length, gDot: d.group === 'needs you' ? 'inline-block' : 'none', toggleGroup: set({ col: { ...s.col, ['g:' + d.group]: gOpen } }), rowDisp: gOpen ? 'flex' : 'none', repos: d.repos.length, prs: d.repos.filter((r) => r[2]).length + d.repos.filter((r) => r[3]).length, open: d.open || open[d.id], toggle: set({ det: s.det === d.id ? null : d.id }), detD: s.det === d.id ? 'flex' : 'none', pin: set({ pins: { ...s.pins, [d.id]: !pinned } }), pinLabel: pinned ? 'Unpin' : 'Pin to the top', pinC: pinned ? '#4493f8' : '#9198a1', archive: set({ arc: { ...s.arc, [d.id]: true }, det: null }), a: slot(0), b: slot(1), c: slot(2) };
+});
+const needKinds = ['ask', 'permission', 'error'];
+const arcNow = tdefs.filter((d) => s.arc[d.id]).map((d) => ({ repo: d.repos[0][0], title: d.title, when: 'just now', pr: 'archived now', off: false, label: 'Unarchive', restore: set({ arc: { ...s.arc, [d.id]: false } }) }));
+const archOld = archAll.map((a, idx) => ({ repo: a[0], title: a[1], when: a[2], pr: a[3], off: !!s.unarch[idx], label: s.unarch[idx] ? 'Unarchived' : 'Unarchive', restore: set({ unarch: { ...s.unarch, [idx]: true } }) }));
+const archRowsAll = arcNow.concat(archOld);
+const genData = { deps: { prompt: 'Scheduled task: check the dependencies of the 3 repos and open a pull request for each safe update.', now: 'api is done: 2 updates, tests pass. web is running its tests. infra is next.' }, sdk: { prompt: 'Upgrade the map SDK in web to the next major version and fix what breaks.', now: 'coder web replaces the 3 removed calls. tester waits for it.' } };
+const all = [{ group: 'Session', label: 'Export invoices as PDF', run: go.pdf }].concat(
+  sidKeys.map((k) => ({ group: 'Session', label: titles[k], run: open[k] })),
+  issues.map((i) => ({ group: 'Issue', label: i.repo + ' #' + i.num + ' · ' + i.title, run: i.open })),
+  pulls.map((p) => ({ group: 'Pull request', label: p.repo + ' #' + p.num + ' · ' + p.title, run: p.open })),
+  [{ group: 'Action', label: 'Archived sessions', run: go.archived }, { group: 'Action', label: 'New session', run: go.newSession }]
+);
+const q = s.q.trim().toLowerCase();
+const results = all.filter((it) => !q || (it.group + ' ' + it.label).toLowerCase().indexOf(q) >= 0);
+const viewTitles = { inbox: 'Calin', session: 'Export invoices as PDF', other: titles[s.sid], github: 'GitHub', preview: s.preview && s.preview.k === 'p' ? 'Pull request' : 'Issue', archived: 'Archived', newSession: 'New session', search: 'Search', settings: 'Settings' };
+const pages = { projects: 'Projects and repos', agents: 'Agents', worktrees: 'Worktrees', behaviour: 'Behaviour', scheduled: 'Scheduled tasks', connectors: 'Connectors', doctor: 'Doctor', appearance: 'Appearance' };
+viewTitles.setting = pages[s.page];
+const found = []; const seenIssue = {};
+const issueRe = /github\.com\/[\w.-]+\/([\w.-]+)\/issues\/(\d+)|(?:^|\s)([\w.-]+)#(\d+)/g;
+let im;
+while ((im = issueRe.exec(s.prompt))) { const repo = im[1] || im[3]; const num = Number(im[2] || im[4]); const key = repo + '#' + num; if (seenIssue[key]) continue; seenIssue[key] = true; const known = issues.find((i) => i.repo === repo && i.num === num); found.push({ repo, num, title: known ? known.title : 'Read from GitHub when the session starts' }); }
+const ni = { text: s.prompt, onText: (e) => this.setState({ prompt: e.target.value }), has: found.length > 0, list: found };
+const tip = s.tip || {};
+const lp = {
+  start: (e) => { const el = e.target && e.target.closest ? e.target.closest('[data-tip]') : null; clearTimeout(this._lpT); this._lpFired = false; if (!el) return; const root = e.currentTarget; this._lpT = setTimeout(() => { const rb = root.getBoundingClientRect(); const b = el.getBoundingClientRect(); const k = (rb.width / 390) || 1; this._lpFired = true; this.setState({ tip: { text: el.getAttribute('data-tip'), x: Math.max(8, Math.min(166, Math.round((b.left - rb.left) / k) - 88)), y: Math.max(8, Math.round((b.top - rb.top) / k) - 44) } }); }, 450); },
+  end: () => { clearTimeout(this._lpT); if (this.state.tip) { clearTimeout(this._lpH); this._lpH = setTimeout(() => this.setState({ tip: null }), 1200); } },
+  click: (e) => { if (this._lpFired) { e.stopPropagation(); e.preventDefault(); this._lpFired = false; } },
+  ctx: (e) => { if (e.target && e.target.closest && e.target.closest('[data-tip]')) e.preventDefault(); },
+};
+const backTo = { setting: 'settings', session: 'inbox', other: 'inbox', archived: 'inbox', preview: s.from === 'preview' ? 'github' : s.from };
+const permOpen = !s.perm;
+
+return {
+  v: flags(views, s.view), nc: classes(views, s.view), tc: classes(tabs, s.tab), to: setters(tabs, (k) => ({ tab: k })), st: flags(tabs, s.tab),
+  title: viewTitles[s.view], canBack: !!backTo[s.view], back: set({ view: backTo[s.view] || 'inbox' }),
+  go, open, sid: flags(sidKeys, s.sid), pick, chips, agent: agents[s.agent],
+  ef: classes(levels, effort), efs: setters(levels, (k) => ({ eff: { ...s.eff, [s.agent]: k }, effOpen: false })), efOpen: !!s.effOpen, efToggle: set({ effOpen: !s.effOpen }), effortNow: effort, effortNote: effort === 'high' ? '' : 'From your next message: effort ' + effort,
+  o, m, tg,
+  qOpen: !answered, qDone: answered, answerText: s.answer || '', answer: { refuse: set({ answer: 'Refuse above 200 lines.' }), split: set({ answer: 'Split over several files.' }) },
+  permOpen, permDone: !permOpen, permText: s.perm || '', perm: { once: set({ perm: 'Allowed once.' }), always: set({ perm: 'Allowed for this session.' }), deny: set({ perm: 'Denied. Do it another way, or stop and tell me why you need it.' }) },
+  needCount: 2 + (answered ? 0 : 1) + (permOpen ? 1 : 0), needYou: 1 + (answered ? 0 : 1) + (permOpen ? 1 : 0),
+  pdfColor, cfgColor: permOpen ? '#fd971f' : '#4493f8', reviewerState: answered ? 'Working' : 'Waits for you', stepState: answered ? 'running' : 'needs you',
+  pulls, issues, ci77, pv, pvOpen: { p412: toPreview('p', 412), p77: toPreview('p', 77), i401: toPreview('i', 401) },
+  draft: s.draft, onDraft: (e) => this.setState({ draft: e.target.value }), addComment: () => { const t = s.draft.trim(); if (!t || !pvKey) return; this.setState({ comments: { ...s.comments, [pvKey]: (s.comments[pvKey] || []).concat([t]) }, draft: '' }); },
+  np, rv, sh, err, rev,
+  archCount: 14 - Object.keys(s.unarch).length, archRows: archAll.map((a, idx) => ({ repo: a[0], title: a[1], when: a[2], pr: a[3], off: !!s.unarch[idx], label: s.unarch[idx] ? 'Unarchived' : 'Unarchive', restore: set({ unarch: { ...s.unarch, [idx]: true } }) })), restored: archAll.filter((a, idx) => s.unarch[idx]).map((a) => ({ repo: a[0], title: a[1] })),
+  trows, taskCount: trows.length, archRows: archRowsAll, archTop: archRowsAll.slice(0, 4), archCount: 14 - Object.keys(s.unarch).length + arcNow.length, archOpen: !!s.col.archSub, archMark: s.col.archSub ? '▾' : '▸', archToggle: set({ col: { ...s.col, archSub: !s.col.archSub } }),
+  needYou: liveT.filter((d) => needKinds.indexOf(d.kind) >= 0).length, runCount: liveT.filter((d) => d.kind === 'working').length, reviewCount: liveT.filter((d) => d.kind === 'review').length,
+  sidGeneric: s.sid === 'deps' || s.sid === 'sdk', gen: genData[s.sid] || {},
+  ni, lp, tipD: s.tip ? 'block' : 'none', tipX: (tip.x || 0) + 'px', tipY: (tip.y || 0) + 'px', tipText: tip.text || '',
+  pg: flags(Object.keys(pages), s.page), sp: setters(Object.keys(pages), (k) => ({ view: 'setting', page: k })), kindList: ['ask', 'permission', 'error', 'review', 'working', 'done'].map((k) => KIND[k]), yes: true,
+  q: s.q, onQ: (e) => this.setState({ q: e.target.value }), results, noResult: results.length === 0,
+};
+}
+}
+</script>
+</body>
+</html>
