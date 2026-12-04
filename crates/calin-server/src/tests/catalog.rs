@@ -839,7 +839,8 @@ async fn the_tool_endpoint_speaks_the_handshake_a_client_expects() {
             "dispatch",
             "send_message",
             "report",
-            "ask_user"
+            "ask_user",
+            "set_steps"
         ]
     );
     for tool in tools {

@@ -1,5 +1,6 @@
 //! The mock's demo directives: words in a prompt (`demo: orchestrate`,
-//! `demo: child`, `demo: note`, `demo: question`, `demo: ask`) that make it use Calin's tool
+//! `demo: child`, `demo: note`, `demo: question`, `demo: ask`, `demo: steps`) that make it use
+//! Calin's tool
 //! endpoint the way a real agent would, so a dry run can show child
 //! sessions, notes, reports and questions; and `demo: limit`, which runs
 //! out of the plan's allowance. Without a directive the mock plays its
@@ -41,6 +42,7 @@ pub(super) enum Directive {
     Note,
     Question,
     Ask,
+    Steps,
     Impact,
     Limit,
 }
@@ -62,6 +64,7 @@ impl Directive {
             "child" => Some(Self::Child),
             "note" => Some(Self::Note),
             "question" => Some(Self::Question),
+            "steps" => Some(Self::Steps),
             "ask" => Some(Self::Ask),
             "impact" => Some(Self::Impact),
             "limit" => Some(Self::Limit),
@@ -86,6 +89,10 @@ pub(super) enum Script {
         extra: Extra,
     },
     Ask {
+        subject: String,
+    },
+    /// Declare three steps, then move through the first two.
+    Steps {
         subject: String,
     },
     /// Write a sample impact report of the pull request named in the request.
@@ -256,6 +263,7 @@ fn requested(request: &str) -> Option<Script> {
             Script::Child { subject, extra }
         }
         Directive::Ask => Script::Ask { subject },
+        Directive::Steps => Script::Steps { subject },
         Directive::Impact => Script::Impact { subject },
         Directive::Limit => Script::Limit,
     })
@@ -286,7 +294,10 @@ impl MockAgent {
     pub(super) async fn demo(&mut self, script: Script) -> Result<(), Cut> {
         let needs_tools = matches!(
             script,
-            Script::Orchestrate { .. } | Script::Child { .. } | Script::Ask { .. }
+            Script::Orchestrate { .. }
+                | Script::Child { .. }
+                | Script::Ask { .. }
+                | Script::Steps { .. }
         );
         if needs_tools && let Err(reason) = &self.tools {
             let text = format!(
@@ -298,6 +309,7 @@ impl MockAgent {
             Script::Orchestrate { subject, extra } => self.orchestrate(&subject, extra).await,
             Script::Child { subject, extra } => self.child(&subject, extra).await,
             Script::Ask { subject } => self.ask_user(&subject).await,
+            Script::Steps { subject } => self.steps(&subject).await,
             Script::Impact { subject } => self.impact_report(&subject).await,
             Script::Limit => self.run_out().await,
             Script::Report { title } => self.reported(title).await,
@@ -403,6 +415,31 @@ impl MockAgent {
         self.calin_tool("report", "Report to the parent".to_owned(), arguments)
             .await?;
         Ok(())
+    }
+
+    /// Declares a plan of three steps and works through the first two, the
+    /// way a planner lead keeps the user up to date.
+    async fn steps(&mut self, subject: &str) -> Result<(), Cut> {
+        let list = |states: [&str; 3]| {
+            let titles = ["Plan", "Implement", "Test"];
+            let steps: Vec<Value> = titles
+                .iter()
+                .zip(states)
+                .map(|(title, state)| json!({ "title": title, "state": state }))
+                .collect();
+            json!({ "steps": steps })
+        };
+        let shown = || "Steps of the task".to_owned();
+        let first = list(["running", "pending", "pending"]);
+        self.calin_tool("set_steps", shown(), first).await?;
+        self.streamed(Prose::Text, &["Planned \"", subject, "\" in three steps."])
+            .await?;
+        let second = list(["done", "running", "pending"]);
+        self.calin_tool("set_steps", shown(), second).await?;
+        let third = list(["done", "done", "running"]);
+        self.calin_tool("set_steps", shown(), third).await?;
+        self.streamed(Prose::Text, &["Implemented; the tests are next."])
+            .await
     }
 
     /// A sample impact report: the sections Calin asks for, made up.

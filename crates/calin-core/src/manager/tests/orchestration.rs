@@ -3,7 +3,7 @@
 //! the questions an agent puts to the user.
 
 use calin_agents::{PermissionAsk, SubagentStart, ToolAccess};
-use calin_proto::{Agent, AgentMessage, EdgeKind, MessageKind, Question};
+use calin_proto::{Agent, AgentMessage, EdgeKind, MessageKind, Question, Step, StepState};
 
 use super::*;
 use crate::manager::{Dispatched, DispatchedRepo, NoteOutcome};
@@ -1972,4 +1972,68 @@ async fn siblings_write_to_each_other_and_ask_questions() {
     assert_eq!(node_a.message_count, Some(4));
     assert_eq!(node_a.tool_call_count, Some(0));
     assert_eq!(node_of(&root_id).message_count, Some(3));
+}
+
+#[tokio::test]
+async fn the_lead_declares_steps_and_the_root_serves_them_with_their_times() {
+    let mut tree = tree().await;
+    let manager = tree.manager.clone();
+    let lead = tree.root.agent.clone();
+    let step = |title: &str, state: StepState| Step {
+        title: title.to_owned(),
+        state,
+        detail: None,
+    };
+    let set = |steps: Vec<Step>| {
+        let (manager, lead) = (manager.clone(), lead.clone());
+        async move { within(manager.agent_set_steps(&lead, steps)).await }
+    };
+    set(vec![
+        step(" Plan ", StepState::Running),
+        step("Build", StepState::Pending),
+    ])
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    set(vec![
+        step("Plan", StepState::Done),
+        step("Build", StepState::NeedsUser),
+    ])
+    .await
+    .unwrap();
+    let steps = manager.get(&tree.root.id).await.unwrap().steps;
+    let titles: Vec<(&str, StepState)> =
+        steps.iter().map(|s| (s.title.as_str(), s.state)).collect();
+    assert_eq!(
+        titles,
+        [("Plan", StepState::Done), ("Build", StepState::NeedsUser)]
+    );
+    assert!(
+        steps[0].spent_ms.is_some_and(|spent| spent >= 5),
+        "{steps:?}"
+    );
+    assert!(steps[1].started_at.is_some() && steps[1].spent_ms.is_none());
+
+    // Both lists are on record in the log, which the index is rebuilt from.
+    let events = all_events(&manager, &tree.root.id).await;
+    assert_eq!(
+        labels(&events)
+            .iter()
+            .filter(|l| l.starts_with("steps_set"))
+            .count(),
+        2
+    );
+
+    // Refused: a title twice, a blank one, and a child's lead.
+    let twice = set(vec![
+        step("A", StepState::Pending),
+        step("A", StepState::Done),
+    ])
+    .await;
+    assert!(matches!(twice, Err(Error::Invalid(_))));
+    let blank = set(vec![step(" ", StepState::Pending)]).await;
+    assert!(matches!(blank, Err(Error::Invalid(_))));
+    let child = tree.dispatch("Helper").await;
+    let by_child = manager.agent_set_steps(&child.agent, vec![step("X", StepState::Pending)]);
+    assert!(matches!(within(by_child).await, Err(Error::Conflict(_))));
 }

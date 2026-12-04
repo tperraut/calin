@@ -490,6 +490,13 @@ Agents talk to Calin through a tool endpoint it serves on loopback, scoped to th
 - **Questions** (`ask_user`): the session becomes `waiting` and shows the question, with
   suggested answers if the agent gave some. Your answer is the agent's next input.
 
+**Steps** (`set_steps`): the lead of a root session declares the task's steps, each with a title,
+a state (pending, running, done, failed, needs user) and an optional detail, and sends the whole
+list again whenever one moves. The root session's detail (`GET /sessions/{id}`, `steps`) serves
+them in order with when each one started and finished and the time spent in each finished one. A
+step is known by its title: renaming it starts its timing again. A child session cannot declare
+steps. In dry run, `demo: steps` makes the mock declare three steps and work through two.
+
 **Roles.** Settings hold a list of roles, each with a name, an optional runner, model and effort,
 and instructions that are added to the agent's system prompt. A new install has four: **planner**,
 **coder**, **reviewer** and **tester** (`GET /settings` shows them; save the list to change it, an

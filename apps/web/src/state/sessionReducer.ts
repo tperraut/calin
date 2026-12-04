@@ -805,6 +805,8 @@ const folds: { [K in EventType]: Fold<K> } = {
   session_pinned: (view) => view,
   // The session and agent records carry it.
   effort_changed: (view) => view,
+  // The session detail serves the steps with their times.
+  steps_set: (view) => view,
   worktree_restored: (view, _event, body) => ({
     ...view,
     removedWorktrees: view.removedWorktrees.filter((id) => id !== body.session_repo_id),

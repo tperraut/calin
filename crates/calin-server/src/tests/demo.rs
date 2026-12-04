@@ -4,6 +4,7 @@
 
 use calin_proto::{
     Attention, EdgeKind, Graph, ItemContent, ItemStatus, MessageKind, NodeKind, SessionDetail,
+    StepState,
 };
 
 use super::*;
@@ -463,5 +464,29 @@ async fn demo_question_asks_the_lead_and_the_graph_shows_it() {
     assert!(b_node.message_count.unwrap() >= 2, "{b_node:?}");
     assert!(b_node.tool_call_count.unwrap() >= 2, "{b_node:?}");
     wait_for(&app, &lead, SessionStatus::Review).await;
+    let _ = running.stop.send(());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn demo_steps_declares_steps_that_the_root_serves() {
+    let dir = TempDir::new().unwrap();
+    let (running, app) = served(&dir).await;
+    let id = create(&app, "Export invoices demo: steps").await.session.id;
+    let detail = wait_for(&app, &id, SessionStatus::Review).await;
+    let steps: Vec<(&str, StepState)> = detail
+        .steps
+        .iter()
+        .map(|step| (step.title.as_str(), step.state))
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            ("Plan", StepState::Done),
+            ("Implement", StepState::Done),
+            ("Test", StepState::Running)
+        ]
+    );
+    assert!(detail.steps[0].spent_ms.is_some());
+    assert!(detail.steps[2].spent_ms.is_none());
     let _ = running.stop.send(());
 }

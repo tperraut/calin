@@ -198,6 +198,11 @@ pub enum EventBody {
     EffortChanged {
         effort: Option<crate::Effort>,
     },
+    /// The lead declared the task's steps (`set_steps`). Always the full
+    /// list, in order.
+    StepsSet {
+        steps: Vec<Step>,
+    },
     /// The user pinned the session to the top of the task list, or unpinned it.
     SessionPinned {
         pinned: bool,
@@ -287,6 +292,51 @@ pub enum ItemDelta {
     Reasoning { text: String },
     /// Appends to a `Tool` item's output.
     Output { text: String },
+}
+
+/// Where a step of the task stands, as the lead declares it.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum StepState {
+    Pending,
+    Running,
+    Done,
+    Failed,
+    /// The step waits on the user.
+    NeedsUser,
+}
+
+/// One step of the task, as the lead declares it with `set_steps`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct Step {
+    /// One line; it is also how the step is known from one list to the next.
+    pub title: String,
+    pub state: StepState,
+    #[serde(default)]
+    #[ts(optional)]
+    pub detail: Option<String>,
+}
+
+/// A step with when it ran, as `SessionDetail::steps` serves it.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct TaskStep {
+    pub title: String,
+    pub state: StepState,
+    #[serde(default)]
+    #[ts(optional)]
+    pub detail: Option<String>,
+    /// Unix milliseconds: when it first ran (or was declared finished).
+    #[ts(type = "number | null")]
+    pub started_at: Option<i64>,
+    /// Unix milliseconds: when it turned done or failed.
+    #[ts(type = "number | null")]
+    pub finished_at: Option<i64>,
+    /// For a finished step: the time from its start to its end.
+    #[ts(type = "number | null")]
+    pub spent_ms: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]

@@ -3,6 +3,7 @@ import type { Agent } from "./Agent";
 import type { PullRequest } from "./PullRequest";
 import type { Session } from "./Session";
 import type { SessionRepo } from "./SessionRepo";
+import type { TaskStep } from "./TaskStep";
 import type { WorkLink } from "./WorkLink";
 
 export type SessionDetail = { session: Session, agents: Array<Agent>, 
@@ -17,4 +18,9 @@ pull_requests: Array<PullRequest>,
 /**
  * The issues and pull requests the session is linked to, oldest link first.
  */
-links: Array<WorkLink>, };
+links: Array<WorkLink>, 
+/**
+ * The task's steps as its lead last declared them, with their times.
+ * Only a root session has them.
+ */
+steps?: Array<TaskStep>, };

@@ -539,6 +539,9 @@ The server side of the validated redesign (`docs/design/redesign/`): a task is a
       same tree by id, and takes `question` (`MessageKind::Question`); the graph has
       `EdgeKind::Question` and per agent node `message_count` and `tool_call_count`; the mock
       plays `demo: question`
+- [x] Steps set by the planner: the `set_steps` tool (root sessions only), a `steps_set` event,
+      `SessionDetail.steps` with each step's start, finish and time spent, kept per title
+      (index schema 16); the mock plays `demo: steps`
 
 ## Where the design spec and the code differ
 

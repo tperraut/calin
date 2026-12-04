@@ -19,6 +19,7 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 use ulid::Ulid;
 
 use super::index::{self, Indexed};
+use super::steps;
 use super::{
     Dispatch, EventDraft, LinkFilter, NewSession, OpenPermission, OpenQuestion, SessionSetup,
     UsageQuery, links, log, usage, views,
@@ -641,12 +642,14 @@ impl Writer {
         let repos = index::session_repos(&self.db, session_id)?;
         let pull_requests = index::pull_requests(&self.db, session_id)?;
         let links = links::links(&self.db, &LinkFilter::session(session_id))?;
+        let steps = steps::steps(&self.db, session_id)?;
         Ok(SessionDetail {
             session,
             agents,
             repos,
             pull_requests,
             links,
+            steps,
         })
     }
 

@@ -6,6 +6,7 @@ pub(crate) mod attention;
 mod index;
 mod links;
 mod log;
+mod steps;
 mod usage;
 mod views;
 mod writer;

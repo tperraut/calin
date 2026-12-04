@@ -29,7 +29,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 15;
+const SCHEMA_VERSION: i64 = 16;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -311,10 +311,24 @@ CREATE TABLE work_links (
     PRIMARY KEY (session_id, repo_id, kind, number)
 ) WITHOUT ROWID;
 CREATE INDEX work_links_by_item ON work_links (repo_id, kind, number);
+
+-- The task's steps as the lead last declared them (`steps_set`), with when
+-- each ran (`steps.rs`).
+CREATE TABLE steps (
+    session_id  TEXT NOT NULL,
+    position    INTEGER NOT NULL,
+    title       TEXT NOT NULL,
+    state       TEXT NOT NULL,
+    detail      TEXT,
+    started_at  INTEGER,
+    finished_at INTEGER,
+    PRIMARY KEY (session_id, position)
+) WITHOUT ROWID;
 ";
 
 /// Every table, for dropping a database of another schema version.
-const TABLES: [&str; 17] = [
+const TABLES: [&str; 18] = [
+    "steps",
     "work_links",
     "usage",
     "workflow_edges",
@@ -335,7 +349,8 @@ const TABLES: [&str; 17] = [
 ];
 
 /// The tables that hold what a session's events projected, keyed by `session_id`.
-const PROJECTIONS: [&str; 16] = [
+const PROJECTIONS: [&str; 17] = [
+    "steps",
     "work_links",
     "usage",
     "workflow_edges",
@@ -864,6 +879,7 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
                 .execute(params![effort, event.agent_id, event.session_id])?;
             Ok(())
         }
+        EventBody::StepsSet { steps } => super::steps::index_steps_set(db, event, steps),
         EventBody::SessionPinned { pinned } => {
             db.prepare_cached("UPDATE sessions SET pinned = ?1 WHERE id = ?2")?
                 .execute(params![pinned, event.session_id])?;
@@ -1797,6 +1813,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::Limits { .. } => "limits",
         EventBody::SessionArchived { .. } => "session_archived",
         EventBody::SessionPinned { .. } => "session_pinned",
+        EventBody::StepsSet { .. } => "steps_set",
         EventBody::EffortChanged { .. } => "effort_changed",
         EventBody::Ignored => "ignored",
         EventBody::AttachmentsDeleted { .. } => "attachments_deleted",

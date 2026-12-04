@@ -11,7 +11,7 @@ use axum::http::request::Parts;
 use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use calin_core::{AgentRef, AgentRepo, ChildSpec, NoteOutcome};
-use calin_proto::{Effort, RepoMode, SessionRepo};
+use calin_proto::{Effort, RepoMode, SessionRepo, Step};
 use serde_json::{Value, json};
 
 use crate::AppState;
@@ -29,6 +29,7 @@ const DISPATCH: &str = "dispatch";
 const SEND_MESSAGE: &str = "send_message";
 const REPORT: &str = "report";
 const ASK_USER: &str = "ask_user";
+const SET_STEPS: &str = "set_steps";
 
 // JSON-RPC 2.0 error codes.
 const PARSE_ERROR: i64 = -32700;
@@ -41,7 +42,8 @@ const INSTRUCTIONS: &str = "Calin's own tools for the agent of one session. Use 
     work in a repository that is not attached to the session yet, and list_repos to see which \
     repositories exist. Use dispatch to hand an independent piece of work to a child session, \
     report (in a child session) to hand the result back, send_message for a note to another \
-    agent or to the user, and ask_user when only the user can decide. Messages that start with \
+    agent or to the user, ask_user when only the user can decide, and set_steps (as the lead) to \
+    show the user the steps of the task. Messages that start with \
     [Calin] are deliveries from Calin (a report, a note, an answer), not from the user.";
 
 /// What a reverse proxy adds to a request it passes on. One of them on a
@@ -356,6 +358,46 @@ fn tools() -> Value {
                 "additionalProperties": false,
             },
         },
+        {
+            "name": SET_STEPS,
+            "description": "As the lead of the task (not in a child session): declare its \
+                steps, so the user sees where the work stands. Call it once you have a plan, \
+                then again whenever a step starts, ends, fails or waits on the user. Always \
+                send the whole list, in order; a step keeps its timing as long as its title \
+                stays the same.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "steps": {
+                        "type": "array",
+                        "maxItems": 50,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": {
+                                    "type": "string",
+                                    "description": "One short line, for example `Implement \
+                                        the export route`.",
+                                },
+                                "state": {
+                                    "type": "string",
+                                    "enum": ["pending", "running", "done", "failed", "needs_user"],
+                                },
+                                "detail": {
+                                    "type": "string",
+                                    "description": "Optional: what is happening or what went \
+                                        wrong, in a sentence or two.",
+                                },
+                            },
+                            "required": ["title", "state"],
+                            "additionalProperties": false,
+                        },
+                    },
+                },
+                "required": ["steps"],
+                "additionalProperties": false,
+            },
+        },
     ])
 }
 
@@ -379,6 +421,7 @@ async fn call_tool(
         SEND_MESSAGE => send_message(state, agent, arguments).await,
         REPORT => report(state, agent, arguments).await,
         ASK_USER => ask_user(state, agent, arguments).await,
+        SET_STEPS => set_steps(state, agent, arguments).await,
         _ => return Err((INVALID_PARAMS, format!("unknown tool: {name}"))),
     };
     Ok(tool_result(outcome))
@@ -641,6 +684,23 @@ async fn report(state: &AppState, agent: &AgentRef, arguments: &Value) -> Result
          when this turn ends. End your turn now."
             .to_owned(),
     )
+}
+
+async fn set_steps(
+    state: &AppState,
+    agent: &AgentRef,
+    arguments: &Value,
+) -> Result<String, String> {
+    let steps = arguments.get("steps").cloned().unwrap_or(Value::Null);
+    let steps: Vec<Step> = serde_json::from_value(steps).map_err(|_| {
+        "set_steps needs `steps`: a list of objects with `title`, `state` (pending, running, \
+         done, failed or needs_user) and an optional `detail`."
+            .to_owned()
+    })?;
+    let count = steps.len();
+    let kept = state.manager.agent_set_steps(agent, steps).await;
+    kept.map_err(failure)?;
+    Ok(format!("Recorded {count} steps. The user sees them now."))
 }
 
 async fn ask_user(state: &AppState, agent: &AgentRef, arguments: &Value) -> Result<String, String> {

@@ -36,8 +36,8 @@ use calin_proto::{
     AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CreateSessionRequest, DecisionSource,
     Effort, EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision,
     PullRequest, RegisterRepoRequest, Repo, RepoMode, RepoSet, Role, RunnerLimits, Session,
-    SessionDetail, SessionRepo, SessionStatus, Settings, ShipRequest, Timeline, Usage, UsageBy,
-    WorkflowInfo, WorkflowRun, WorkflowStatus,
+    SessionDetail, SessionRepo, SessionStatus, Settings, ShipRequest, Step, Timeline, Usage,
+    UsageBy, WorkflowInfo, WorkflowRun, WorkflowStatus,
 };
 use calin_proto::{
     CheckState, PullRequestState, RemoveWorktreesRequest, RemoveWorktreesResult, ReviewState,
@@ -1489,6 +1489,24 @@ impl SessionManager {
         .await
     }
 
+    /// Records the task's steps as the agent declares them (`set_steps`):
+    /// the full list, in order. Only the lead of a root session declares
+    /// them (`Conflict` for a child). `Invalid` for more than 50 steps, a
+    /// title that is blank, not one line or longer than 200 characters, a
+    /// title twice, or a detail longer than 2000.
+    pub async fn agent_set_steps(&self, agent: &AgentRef, steps: Vec<Step>) -> Result<()> {
+        let session = self.get(&agent.session_id).await?.session;
+        if session.parent_session_id.is_some() {
+            return Err(Error::Conflict(
+                "only the lead of the team declares the steps: this is a child session".to_owned(),
+            ));
+        }
+        let steps = checked_steps(steps)?;
+        let event = EventDraft::new(EventBody::StepsSet { steps }).agent(agent.agent_id.clone());
+        self.inner.store.append(&agent.session_id, event).await?;
+        Ok(())
+    }
+
     /// Keeps `summary` as what the agent's child session reports when it
     /// next reaches `review` or `failed`. `Conflict` when the session was
     /// not dispatched by another, `Invalid` for a blank summary.
@@ -2203,6 +2221,50 @@ impl Drop for Retrying<'_> {
 
 #[cfg(test)]
 mod tests;
+
+/// At most this many steps, and these lengths.
+const MAX_STEPS: usize = 50;
+const MAX_STEP_TITLE: usize = 200;
+const MAX_STEP_DETAIL: usize = 2000;
+
+/// `steps` trimmed, within the limits of [`SessionManager::agent_set_steps`].
+fn checked_steps(steps: Vec<Step>) -> Result<Vec<Step>> {
+    if steps.len() > MAX_STEPS {
+        return Err(Error::Invalid(format!("at most {MAX_STEPS} steps")));
+    }
+    let mut checked: Vec<Step> = Vec::with_capacity(steps.len());
+    for step in steps {
+        let title = step.title.trim().to_owned();
+        if title.is_empty()
+            || title.contains(['\n', '\r'])
+            || title.chars().count() > MAX_STEP_TITLE
+        {
+            return Err(Error::Invalid(format!(
+                "a step's title must be one line of at most {MAX_STEP_TITLE} characters"
+            )));
+        }
+        if checked.iter().any(|other| other.title == title) {
+            return Err(Error::Invalid(format!(
+                "the step \"{title}\" is listed twice"
+            )));
+        }
+        let detail = filled(step.detail);
+        if detail
+            .as_ref()
+            .is_some_and(|d| d.chars().count() > MAX_STEP_DETAIL)
+        {
+            return Err(Error::Invalid(format!(
+                "a step's detail must be at most {MAX_STEP_DETAIL} characters"
+            )));
+        }
+        checked.push(Step {
+            title,
+            state: step.state,
+            detail,
+        });
+    }
+    Ok(checked)
+}
 
 /// The role called `name`. `Invalid`, naming the roles there are, otherwise.
 fn find_role(roles: &[Role], name: &str) -> Result<Role> {

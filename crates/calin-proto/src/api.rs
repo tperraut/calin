@@ -305,6 +305,13 @@
 //!   records `effort_changed` and applies from the lead's next message: a
 //!   running agent is stopped between turns and started again on its own
 //!   conversation with the new effort. 409 for an archived session.
+//! - **Steps.** `set_steps` on the tool endpoint (`steps`: the whole list,
+//!   each `title`, `state` of `pending`, `running`, `done`, `failed` or
+//!   `needs_user`, optional `detail`) records `steps_set` in a root session;
+//!   a child session's call is a tool error, as are more than 50 steps, a
+//!   title that is blank, longer than 200 characters or listed twice, and a
+//!   detail longer than 2000. `SessionDetail::steps` serves the newest list
+//!   with each step's start, finish and time spent, kept per title.
 //! - **Roles** come from `Settings::roles` (four are seeded when it is
 //!   absent). A new session's lead takes `CreateSessionRequest::role`, else
 //!   `planner` when that role exists; `dispatch` takes an optional `role`.
@@ -324,7 +331,7 @@ use ts_rs::TS;
 
 use crate::{
     Agent, AttachRepoRequest, Effort, FromIssue, PermissionMode, PullRequest, Session, SessionRepo,
-    WorkLink,
+    TaskStep, WorkLink,
 };
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
@@ -435,6 +442,11 @@ pub struct SessionDetail {
     /// The issues and pull requests the session is linked to, oldest link first.
     #[serde(default)]
     pub links: Vec<WorkLink>,
+    /// The task's steps as its lead last declared them, with their times.
+    /// Only a root session has them.
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<TaskStep>>")]
+    pub steps: Vec<TaskStep>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
