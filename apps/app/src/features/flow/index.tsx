@@ -12,6 +12,7 @@ import { LINK_KINDS, type FlowModel } from "./team";
 import { useTeam } from "./useTeam";
 
 export { AgentsPanel } from "../details/AgentsPanel";
+export { TaskEffort, TaskTitle } from "./TaskHeader";
 
 /** What the team did so far, in one line, and what the colours of the links mean. */
 function Summary(props: { model: FlowModel }) {

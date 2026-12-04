@@ -3,7 +3,7 @@ import { createEffect, Show, useContext } from "solid-js";
 import { ArtifactsTool } from "../features/artifacts";
 import { ChangesTool } from "../features/changes";
 import { EditorTool } from "../features/editor";
-import { FlowTool } from "../features/flow";
+import { FlowTool, TaskEffort, TaskTitle } from "../features/flow";
 import { ShipTool } from "../features/ship";
 import { TerminalTool } from "../features/terminal";
 import { taskStateOf } from "../model/task";
@@ -37,6 +37,10 @@ export function TaskPage() {
     return here.view === "task" ? here.tool : "flow";
   };
   const session = () => sessions.get(task());
+  const agent = () => {
+    const here = address();
+    return here.view === "task" ? here.agent : undefined;
+  };
   // A task opened here becomes a tab of the top bar.
   createEffect(
     () => (session() === undefined ? undefined : task()),
@@ -48,15 +52,22 @@ export function TaskPage() {
     <div class="flex min-h-0 flex-1 flex-col">
       <div class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
         {/* On a phone the top bar names the task. */}
-        <h1 class="m-0 hidden min-w-0 text-[length:var(--t-title)] leading-6 font-semibold desk:block">
-          {session()?.title ?? (sessions.loaded() ? "No such task" : "Loading…")}
-        </h1>
+        <div class="hidden min-w-0 desk:block">
+          <TaskTitle
+            task={task()}
+            title={session()?.title}
+            fallback={sessions.loaded() ? "No such task" : "Loading…"}
+          />
+        </div>
         <Show when={session()}>
           {(known) => (
             <Chip color={STATE_LOOK[taskStateOf(known())].color}>
               {STATE_LOOK[taskStateOf(known())].label}
             </Chip>
           )}
+        </Show>
+        <Show when={session()}>
+          <TaskEffort task={task()} agent={agent()} />
         </Show>
         <span class="flex-1" />
         <Tabs
