@@ -45,7 +45,7 @@ import type {
   ToolPermission,
   TranscriptEntry,
   WorkflowNote,
-} from "../state/sessionReducer";
+} from "@calin/client/sessionView";
 import { SentAttachments, type SentFiles } from "./Attachments";
 import { Badge, ItemStatusBadge } from "./Badge";
 import { Markdown } from "./Markdown";

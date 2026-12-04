@@ -4,7 +4,7 @@ import type { Api } from "@calin/client/api/http";
 import type { Health } from "@calin/client/gen/Health";
 import type { IssueDetail } from "@calin/client/gen/IssueDetail";
 import type { WorkLink } from "@calin/client/gen/WorkLink";
-import { canUnlink, originWords } from "./lib/links";
+import { canUnlink, originWords } from "@calin/client/links";
 import { createAppState } from "./state/app";
 import { fakeApi, FakeSocket, immediately, makeRepo, makeSession } from "./test/fakes";
 import {

@@ -3,7 +3,7 @@ import type { Timeline } from "@calin/client/gen/Timeline";
 import type { TimelineArrow } from "@calin/client/gen/TimelineArrow";
 import type { TimelineSpan } from "@calin/client/gen/TimelineSpan";
 import type { WorkflowRun } from "@calin/client/gen/WorkflowRun";
-import type { TranscriptEntry } from "../../state/sessionReducer";
+import type { TranscriptEntry } from "@calin/client/sessionView";
 import type { OrchestrationView } from "./data";
 import type { LaneView } from "./timelineModel";
 import type { TimelineSelection } from "./timelineNav";

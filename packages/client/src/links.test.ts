@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { WorkLink } from "@calin/client/gen/WorkLink";
-import { makePullRequest, makeSession, makeSessionRepo } from "../test/fakes";
+import type { WorkLink } from "./gen/WorkLink";
+import { makePullRequest, makeSession, makeSessionRepo } from "./testing/fixtures";
 import { addLink, linkOpened, linkWords, removeLink, sessionLinks, startedFrom } from "./links";
 
 const link = (number: number, patch: Partial<WorkLink> = {}): WorkLink => ({

@@ -3,7 +3,7 @@ import type { LinkedSession } from "@calin/client/gen/LinkedSession";
 import type { WorkKind } from "@calin/client/gen/WorkKind";
 import type { WorkLink } from "@calin/client/gen/WorkLink";
 import type { WorkRef } from "@calin/client/gen/WorkRef";
-import { canUnlink, linkWords, originWords } from "../lib/links";
+import { canUnlink, linkWords, originWords } from "@calin/client/links";
 import { createRequest } from "../lib/request";
 import { onFormSubmit } from "../lib/submit";
 import { itemNumber, workItemPath } from "../lib/work";

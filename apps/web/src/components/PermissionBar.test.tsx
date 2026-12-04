@@ -1,7 +1,7 @@
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { PermissionDecision } from "@calin/client/gen/PermissionDecision";
-import type { PendingPermission } from "../state/sessionReducer";
+import type { PendingPermission } from "@calin/client/sessionView";
 import { conflict, deferred } from "../test/fakes";
 import { click, control, find, findByText, mount, type, unmountAll } from "../test/render";
 import { PermissionBar } from "./PermissionBar";

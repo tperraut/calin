@@ -2,7 +2,7 @@ import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { announceNewest, type Announcement } from "../lib/announcement";
 import { filled } from "../lib/format";
 import { answerState, createAnswers } from "../state/permissionAnswers";
-import type { OpenQuestion } from "../state/sessionReducer";
+import type { OpenQuestion } from "@calin/client/sessionView";
 import { ErrorNote } from "./ErrorNote";
 import { Markdown } from "./Markdown";
 import { WaitingNote } from "./WaitingNote";

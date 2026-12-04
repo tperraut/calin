@@ -14,7 +14,7 @@ import { makeLimits, makeWindow } from "@calin/client/testing/integrations";
 import { makeAgent } from "@calin/client/testing/orchestration";
 import { createAppState } from "./app";
 import { closestToFull, mergeAllLimits, mergeLimits, refusingWindow } from "./limits";
-import { applyEvent, emptySessionView } from "./sessionReducer";
+import { applyEvent, emptySessionView } from "@calin/client/sessionView";
 import { createSessionStore } from "./sessionStore";
 
 describe("limits", () => {

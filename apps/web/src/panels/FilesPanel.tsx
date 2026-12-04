@@ -13,7 +13,7 @@ import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import { errorMessage } from "../lib/errors";
 import { createMediaQuery, createWidth, WIDE_QUERY } from "../lib/media";
 import { loadEditorWrap, saveEditorWrap } from "../lib/prefs";
-import type { FileChange } from "../state/sessionReducer";
+import type { FileChange } from "@calin/client/sessionView";
 import { BufferView } from "./files/BufferView";
 import { createBuffers, sessionTabStorage, type Buffer, type Buffers } from "./files/buffers";
 import { FileTreeView } from "./files/FileTreeView";

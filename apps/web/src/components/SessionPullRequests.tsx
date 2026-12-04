@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { checkLook, pullRequestHref, reviewLook } from "../lib/delivery";
 import { errorMessage } from "../lib/errors";
-import { originWords } from "../lib/links";
+import { originWords } from "@calin/client/links";
 import { counted } from "../lib/format";
 import { cardOrder, chipLook, chipName, treePulls } from "../lib/sessionPulls";
 import type { Look } from "../lib/status";

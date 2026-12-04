@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { startRun } from "../../lib/workflow";
-import type { TranscriptEntry } from "../../state/sessionReducer";
+import type { TranscriptEntry } from "@calin/client/sessionView";
 import { makeTimeline } from "@calin/client/testing/orchestration";
 import { specGraph } from "@calin/client/testing/workflows";
 import {

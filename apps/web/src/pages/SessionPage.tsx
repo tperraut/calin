@@ -52,7 +52,7 @@ import type {
   PendingPermission,
   SessionView,
   TranscriptEntry,
-} from "../state/sessionReducer";
+} from "@calin/client/sessionView";
 import { createRequest } from "../lib/request";
 import type { SessionLoad, SessionStore } from "../state/sessionStore";
 

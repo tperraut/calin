@@ -1,9 +1,9 @@
-import type { LinkOrigin } from "@calin/client/gen/LinkOrigin";
-import type { PullRequest } from "@calin/client/gen/PullRequest";
-import type { Session } from "@calin/client/gen/Session";
-import type { SessionRepo } from "@calin/client/gen/SessionRepo";
-import type { WorkLink } from "@calin/client/gen/WorkLink";
-import type { WorkRef } from "@calin/client/gen/WorkRef";
+import type { LinkOrigin } from "./gen/LinkOrigin";
+import type { PullRequest } from "./gen/PullRequest";
+import type { Session } from "./gen/Session";
+import type { SessionRepo } from "./gen/SessionRepo";
+import type { WorkLink } from "./gen/WorkLink";
+import type { WorkRef } from "./gen/WorkRef";
 
 // A session's links to issues and pull requests, folded from its events the
 // way the server's projection does (GitHub work spec, section 1).

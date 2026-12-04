@@ -4,7 +4,7 @@ import type { Item } from "@calin/client/gen/Item";
 import type { PermissionDecision } from "@calin/client/gen/PermissionDecision";
 import type { FileTarget } from "../panels/registry";
 import { createPermissionAnswers } from "../state/permissionAnswers";
-import type { PermissionOutcome, ToolPermission, TranscriptEntry } from "../state/sessionReducer";
+import type { PermissionOutcome, ToolPermission, TranscriptEntry } from "@calin/client/sessionView";
 import { conflict, deferred, makePullRequest, makeSessionRepo } from "../test/fakes";
 import { click, find, findByText, mount, unmountAll } from "../test/render";
 import { Transcript } from "./Transcript";

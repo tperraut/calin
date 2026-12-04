@@ -7,7 +7,7 @@ import {
   createPermissionAnswers,
   type PermissionAnswers,
 } from "../state/permissionAnswers";
-import type { PendingPermission } from "../state/sessionReducer";
+import type { PendingPermission } from "@calin/client/sessionView";
 import { ErrorNote } from "./ErrorNote";
 import { WaitingNote } from "./WaitingNote";
 

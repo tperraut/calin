@@ -1,5 +1,5 @@
 import type { Item } from "@calin/client/gen/Item";
-import type { TranscriptEntry } from "../state/sessionReducer";
+import type { TranscriptEntry } from "@calin/client/sessionView";
 
 // The setup of a recreated worktree, told while it runs and when it failed:
 // workspace spec, section 2, "Setup progress". Pure.

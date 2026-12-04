@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { ItemStatus } from "@calin/client/gen/ItemStatus";
-import type { TranscriptEntry } from "../state/sessionReducer";
+import type { TranscriptEntry } from "@calin/client/sessionView";
 import { lastLines, setupNotices } from "./setupProgress";
 
 function setup(

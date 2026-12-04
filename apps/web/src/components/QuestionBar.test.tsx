@@ -1,6 +1,6 @@
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { OpenQuestion } from "../state/sessionReducer";
+import type { OpenQuestion } from "@calin/client/sessionView";
 import { conflict, deferred } from "../test/fakes";
 import { click, control, find, findByText, mount, type, unmountAll } from "../test/render";
 import { QuestionBar } from "./QuestionBar";

@@ -34,11 +34,16 @@ import type { WriteFileRequest } from "@calin/client/gen/WriteFileRequest";
 import { mergePullRequests, shipPlan } from "../lib/delivery";
 import { errorMessage } from "../lib/errors";
 import { filled } from "../lib/format";
-import { sessionLinks } from "../lib/links";
+import { sessionLinks } from "@calin/client/links";
 import { createRefresher, type Refresher } from "../lib/refresher";
 import { coalesce, type Schedule } from "../lib/schedule";
 import { mergeRun } from "../lib/workflow";
-import { applyEvent, emptySessionView, mergeRepos, type SessionView } from "./sessionReducer";
+import {
+  applyEvent,
+  emptySessionView,
+  mergeRepos,
+  type SessionView,
+} from "@calin/client/sessionView";
 import { sessionTreeOf, type SessionTree } from "./sessionTree";
 
 export type SessionLoad =

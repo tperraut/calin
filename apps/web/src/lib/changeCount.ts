@@ -1,5 +1,5 @@
 import type { RepoChanges } from "@calin/client/gen/RepoChanges";
-import type { FileChange } from "../state/sessionReducer";
+import type { FileChange } from "@calin/client/sessionView";
 
 /**
  * How many files the session changed, for the Changes tab. Before the

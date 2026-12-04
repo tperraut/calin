@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { RepoChanges } from "@calin/client/gen/RepoChanges";
-import type { FileChange } from "../state/sessionReducer";
+import type { FileChange } from "@calin/client/sessionView";
 import { changedFileCount } from "./changeCount";
 
 const event = (revision: number, path: string, patch: Partial<FileChange> = {}): FileChange => ({
