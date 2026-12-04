@@ -20,7 +20,7 @@ export type SessionsStore = ReturnType<typeof createSessions>;
  * Each (re)subscription reloads the list, so nothing missed while the socket was down is lost.
  */
 export function createSessions(
-  api: Pick<Api, "listSessions" | "setArchived">,
+  api: Pick<Api, "listSessions" | "setArchived" | "setPinned">,
   socket: SocketClient,
 ) {
   const [list, setList] = createSignal<readonly Session[]>([]);
@@ -39,6 +39,13 @@ export function createSessions(
       },
     );
 
+  /** Shows a change the server accepted at once; the socket's upsert follows. */
+  const mark = (id: string, patch: Partial<Session>): void => {
+    setList((current) =>
+      current.map((session) => (session.id === id ? { ...session, ...patch } : session)),
+    );
+  };
+
   return {
     list,
     loaded,
@@ -54,12 +61,15 @@ export function createSessions(
           setList((current) => upsertSession(current, msg.session));
       });
     },
-    /** Archives or unarchives a task; the socket's upsert follows, this shows it at once. */
+    /** Archives or unarchives a task; shown at once, the socket follows. */
     async setArchived(id: string, archived: boolean): Promise<void> {
       await api.setArchived(id, archived);
-      setList((current) =>
-        current.map((session) => (session.id === id ? { ...session, archived } : session)),
-      );
+      mark(id, { archived });
+    },
+    /** Pins a task to the top of the list, or unpins it; shown at once, the socket follows. */
+    async setPinned(id: string, pinned: boolean): Promise<void> {
+      await api.setPinned(id, pinned);
+      mark(id, { pinned });
     },
   };
 }

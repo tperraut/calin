@@ -2,6 +2,7 @@
 // Never imported by an app's own code.
 import { HttpError, type Api } from "../api/http";
 import type { ConnectionState, Cursor, SocketClient, TopicHandler, TopicMsg } from "../api/socket";
+import type { Attention } from "../gen/Attention";
 import type { Event } from "../gen/Event";
 import type { Me } from "../gen/Me";
 import type { EventBody } from "../gen/EventBody";
@@ -10,15 +11,33 @@ import type { Repo } from "../gen/Repo";
 import type { Session } from "../gen/Session";
 import type { SessionDetail } from "../gen/SessionDetail";
 import type { SessionRepo } from "../gen/SessionRepo";
+import type { SessionStatus } from "../gen/SessionStatus";
 import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 
+// What the index fills in `Session.attention` from a session's status when nothing else is open
+// (crates/calin-core/src/store/attention.rs, `own`): a fixture that names a status gets the
+// attention a real server would give it. A test that needs another one passes `attention`.
+const ATTENTION_OF_STATUS: Readonly<Record<SessionStatus, Attention>> = {
+  queued: "working",
+  preparing: "working",
+  running: "working",
+  waiting: "question",
+  review: "review",
+  shipping: "review",
+  done: "done",
+  failed: "error",
+  cancelled: "stopped",
+};
+
 export function makeSession(id: string, createdAt = 1000, patch: Partial<Session> = {}): Session {
+  const status = patch.status ?? "queued";
   return {
     id,
     title: `Session ${id}`,
     prompt: "do the thing",
-    status: "queued",
+    status,
+    attention: ATTENTION_OF_STATUS[status],
     runner: "mock",
     permission_mode: "ask",
     workflow: null,
@@ -300,6 +319,7 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     interruptSession: missing("interruptSession"),
     resumeSession: missing("resumeSession"),
     setArchived: missing("setArchived"),
+    setPinned: missing("setPinned"),
     stopSession: missing("stopSession"),
     resolvePermission: missing("resolvePermission"),
     answerQuestion: missing("answerQuestion"),

@@ -1,8 +1,10 @@
 // What a session looks like as a task in the list: its state, its group, the counts. This is
-// the one place that reads `Session.status` for it; everything else asks here.
+// the one place that reads `Session.attention` for it; everything else asks here.
+import type { Attention } from "@calin/client/gen/Attention";
+import type { CheckState } from "@calin/client/gen/CheckState";
+import type { PullRequestState } from "@calin/client/gen/PullRequestState";
 import type { Session } from "@calin/client/gen/Session";
 import type { TaskState } from "../ui/states";
-import { isPinned } from "./pins";
 
 /** The groups of the Current tasks list, in their order, then the archived ones. */
 export type TaskGroup = "pinned" | "needs-you" | "in-progress" | "done";
@@ -15,36 +17,43 @@ export const GROUP_LABEL: Readonly<Record<TaskGroup, string>> = {
 };
 
 /**
- * Why a waiting session waits. The wire has no reason yet (the team-model lot adds one as an
- * optional field): a session that waits shows a question until then. Read the field here.
+ * The state a task shows for each attention the server gives (README "Colours"). A plan limit
+ * shows as an error: the prototype's "reached its 5-hour limit" card is an error. A stopped task
+ * is a done one.
  */
-function waitingState(_session: Session): TaskState {
-  return "question";
-}
+const STATE_OF_ATTENTION: Readonly<Record<Attention, TaskState>> = {
+  question: "question",
+  permission: "permission",
+  limit: "error",
+  error: "error",
+  review: "review",
+  working: "working",
+  done: "done",
+  stopped: "done",
+};
+
+/** What the hover card says about each attention, in a line. */
+export const ATTENTION_TEXT: Readonly<Record<Attention, string>> = {
+  question: "Needs you: an agent asks a question.",
+  permission: "Needs you: an agent asks your permission.",
+  limit: "Error: a plan limit was reached.",
+  error: "Error: the task failed.",
+  review: "To review: read the result, then accept it or send it back.",
+  working: "Working. Nothing is needed from you.",
+  done: "Done. Nothing is left to do.",
+  stopped: "Stopped.",
+};
+
+/** The attention the server gave; the index fills it for every session it lists. */
+export const attentionOf = (session: Session): Attention => session.attention ?? "working";
 
 /** The state a task shows: its icon and colour everywhere (README "Colours"). */
-export function taskStateOf(session: Session): TaskState {
-  switch (session.status) {
-    case "waiting":
-      return waitingState(session);
-    case "review":
-      return "review";
-    case "failed":
-      return "error";
-    case "done":
-    case "cancelled":
-      return "done";
-    case "queued":
-    case "preparing":
-    case "running":
-    case "shipping":
-      return "working";
-  }
-}
+export const taskStateOf = (session: Session): TaskState =>
+  STATE_OF_ATTENTION[attentionOf(session)];
 
 /** The group of a task that is not archived. */
 export function taskGroupOf(session: Session): TaskGroup {
-  if (isPinned(session)) return "pinned";
+  if (session.pinned === true) return "pinned";
   const state = taskStateOf(session);
   if (state === "working") return "in-progress";
   if (state === "done") return "done";
@@ -95,3 +104,51 @@ export function countTasks(sessions: readonly Session[]): TaskCounts {
 /** How many pull requests a task row counts: the ones it opened and the ones linked to it. */
 export const pullRequestCount = (session: Session): number =>
   session.pull_requests.length + session.linked_pull_requests.length;
+
+/** One pull request line of a task's card. A linked one has no state: its state is not stored. */
+export type PullLine = {
+  number: number;
+  state?: PullRequestState;
+  checks?: CheckState;
+};
+
+/** One repo of a task's card, with the pull requests of the task in it. */
+export type RepoLine = { repoId: string; name: string; pulls: PullLine[] };
+
+/** The repo a pull request of unknown repo is listed under. */
+export const UNKNOWN_REPO = "";
+
+/**
+ * What the card of a task lists: its repos in order, then the repos only its pull requests
+ * name, each with the pull requests it opened and the ones linked to it. `nameOf` names a repo
+ * the task did not attach.
+ */
+export function repoLines(session: Session, nameOf: (repoId: string) => string): RepoLine[] {
+  const lines = new Map<string, RepoLine>();
+  for (const repo of session.attached_repos) {
+    lines.set(repo.repo_id, { repoId: repo.repo_id, name: repo.name, pulls: [] });
+  }
+  const lineOf = (repoId: string | undefined): RepoLine => {
+    const id = repoId ?? UNKNOWN_REPO;
+    let line = lines.get(id);
+    if (line === undefined) {
+      line = { repoId: id, name: id === UNKNOWN_REPO ? "Repo unknown" : nameOf(id), pulls: [] };
+      lines.set(id, line);
+    }
+    return line;
+  };
+  for (const pull of session.pull_requests) {
+    lineOf(pull.repo_id).pulls.push({
+      number: pull.number,
+      state: pull.state,
+      checks: pull.checks,
+    });
+  }
+  for (const link of session.linked_pull_requests) {
+    const line = lineOf(link.repo_id);
+    if (!line.pulls.some((pull) => pull.number === link.number)) {
+      line.pulls.push({ number: link.number });
+    }
+  }
+  return [...lines.values()];
+}

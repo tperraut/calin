@@ -1081,19 +1081,22 @@ nothing outside the folder changes. Shared parts: `src/ui/` (base components and
 ### Task states
 
 `apps/app/src/model/task.ts` is the one place that turns a session into a task's state and
-group. Until the server says why a session waits, a waiting session shows a question.
+group. It reads `Session.attention`, which the server fills in from the session's status, the
+reason it waits, and its team (a root session covers its whole team).
 
-| Session status | State | Group |
+| Attention | State | Group |
 | --- | --- | --- |
-| `queued`, `preparing`, `running`, `shipping` | Working | In progress |
-| `waiting` | Question (Permission, Error when the server gives the reason) | Needs you |
+| `question` | Question | Needs you |
+| `permission` | Permission | Needs you |
+| `limit`, `error` | Error | Needs you |
 | `review` | To review | Needs you |
-| `failed` | Error | Needs you |
-| `done`, `cancelled` | Done | Done |
-| archived (any status) | its state | Archived |
+| `working` | Working | In progress |
+| `done`, `stopped` | Done | Done |
+| pinned (`Session.pinned`, any state) | its state | Pinned, first |
+| archived (any state) | its state | Archived |
 
-Pinned comes first once the server stores pins; until then the pin button says it is not
-available yet (`apps/app/src/model/pins.ts`).
+Pinning is `POST /sessions/{id}/pin` and `/unpin` (any signed-in browser); archiving needs the
+paired browser, and its refusal is shown under the list.
 
 ### GitHub and Ship
 

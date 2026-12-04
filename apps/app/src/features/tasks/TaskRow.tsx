@@ -1,8 +1,6 @@
 import type { Session } from "@calin/client/gen/Session";
-import { Show } from "solid-js";
 import { taskHref } from "../../app/address";
 import { useAddress } from "../../app/useAddress";
-import { isPinned, PINNING_AVAILABLE, setPinned } from "../../model/pins";
 import { pullRequestCount, taskStateOf } from "../../model/task";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon } from "../../ui/StateIcon";
@@ -11,13 +9,17 @@ import { StateIcon } from "../../ui/StateIcon";
  * One task in the list, on two lines: its state and full title (a link to the task), then its
  * repo count, pull request count, pin and archive.
  */
-export function TaskRow(props: { session: Session; onArchive: (session: Session) => void }) {
+export function TaskRow(props: {
+  session: Session;
+  onArchive: (session: Session) => void;
+  onPin: (session: Session, pinned: boolean) => void;
+}) {
   const address = useAddress();
   const selected = () => {
     const here = address();
     return here.view === "task" && here.task === props.session.id;
   };
-  const pinned = () => isPinned(props.session);
+  const pinned = () => props.session.pinned === true;
   return (
     <div
       class={[
@@ -43,24 +45,13 @@ export function TaskRow(props: { session: Session; onArchive: (session: Session)
           {pullRequestCount(props.session)}
         </IconButton>
         <span class="flex-1" />
-        <Show
-          when={PINNING_AVAILABLE}
-          fallback={
-            <IconButton
-              icon="pin"
-              label="Pin to the top"
-              tooltip="Pin to the top: not available yet"
-              disabled
-            />
-          }
-        >
-          <IconButton
-            icon="pin"
-            label={pinned() ? "Unpin" : "Pin to the top"}
-            pressed={pinned()}
-            onClick={() => void setPinned(props.session, !pinned())}
-          />
-        </Show>
+        <IconButton
+          icon="pin"
+          label={pinned() ? "Unpin" : "Pin to the top"}
+          pressed={pinned()}
+          class={pinned() ? "text-accent! hover:text-accent!" : undefined}
+          onClick={() => props.onPin(props.session, !pinned())}
+        />
         <IconButton icon="archive" label="Archive" onClick={() => props.onArchive(props.session)} />
       </div>
     </div>

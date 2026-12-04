@@ -265,6 +265,8 @@ export interface Api {
   resumeSession(id: string): Promise<void>;
   /** Archives a settled session, or brings it back (workspace spec, section 5). */
   setArchived(id: string, archived: boolean): Promise<void>;
+  /** Pins a task to the top of the list, or unpins it; any signed-in browser may. */
+  setPinned(id: string, pinned: boolean): Promise<void>;
   stopSession(id: string): Promise<void>;
   resolvePermission(id: string, requestId: string, body: ResolvePermissionRequest): Promise<void>;
   /** Answers a question an agent asked; 404 for an unknown one, 409 once it is answered. */
@@ -688,6 +690,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     resumeSession: (id) => empty("POST", `${sessionPath(id)}/resume`),
     setArchived: (id, archived) =>
       empty("POST", `${sessionPath(id)}/${archived ? "archive" : "unarchive"}`),
+    setPinned: (id, pinned) => empty("POST", `${sessionPath(id)}/${pinned ? "pin" : "unpin"}`),
     stopSession: (id) => empty("POST", `${sessionPath(id)}/stop`),
     resolvePermission: (id, requestId, body) =>
       empty("POST", `${sessionPath(id)}/permissions/${encodeURIComponent(requestId)}`, body),

@@ -41,10 +41,35 @@ describe("Current tasks", () => {
     const row = link.parentElement as HTMLElement;
     expect(find(row, 'button[aria-label="Repos"]').textContent).toBe("2");
     expect(find(row, 'button[aria-label="Pull requests"]').textContent).toBe("1");
-    expect(find(row, 'button[aria-label="Pin to the top"]').getAttribute("aria-disabled")).toBe(
-      "true",
+    expect(find(row, 'button[aria-label="Pin to the top"]').getAttribute("aria-pressed")).toBe(
+      "false",
     );
     expect(row.querySelector('button[aria-label="Archive"]')).not.toBeNull();
+  });
+
+  it("pins a task through the server and moves it to Pinned", async () => {
+    const setPinned = vi.fn(() => Promise.resolve());
+    const { host } = await mountApp("/", { sessions: tasks(), api: { setPinned } });
+    const row = find(list(host), 'a[href="/tasks/run"]').parentElement as HTMLElement;
+    find(row, 'button[aria-label="Pin to the top"]').click();
+    await settle();
+    expect(setPinned).toHaveBeenCalledWith("run", true);
+    expect(groupTitles(host)).toEqual(["Pinned1", "Needs you1", "Archived1"]);
+    const pinned = find(list(host), '[role="group"][aria-label="Pinned"]');
+    find(pinned, 'button[aria-label="Unpin"]').click();
+    await settle();
+    expect(setPinned).toHaveBeenLastCalledWith("run", false);
+  });
+
+  it("says why a task could not be pinned", async () => {
+    const setPinned = () => Promise.reject(new Error("not signed in"));
+    const { host } = await mountApp("/", { sessions: tasks(), api: { setPinned } });
+    const row = find(list(host), 'a[href="/tasks/run"]').parentElement as HTMLElement;
+    find(row, 'button[aria-label="Pin to the top"]').click();
+    await settle();
+    expect(find(list(host), '[role="alert"]').textContent).toBe(
+      "Could not pin “Nightly dependency check”: not signed in",
+    );
   });
 
   it("marks the open task", async () => {

@@ -2,26 +2,53 @@ import type { Session } from "@calin/client/gen/Session";
 import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import { makeSession } from "@calin/client/testing/fixtures";
 import { describe, expect, it } from "vite-plus/test";
-import { countTasks, listTasks, pullRequestCount, taskGroupOf, taskStateOf } from "./task";
+import type { Attention } from "@calin/client/gen/Attention";
+import {
+  attentionOf,
+  countTasks,
+  listTasks,
+  pullRequestCount,
+  repoLines,
+  taskGroupOf,
+  taskStateOf,
+} from "./task";
 
 const withStatus = (id: string, status: SessionStatus, patch: Partial<Session> = {}) =>
   makeSession(id, 1000, { status, ...patch });
 
-describe("a session as a task", () => {
-  it.each<[SessionStatus, string, string]>([
-    ["queued", "working", "in-progress"],
-    ["preparing", "working", "in-progress"],
-    ["running", "working", "in-progress"],
-    ["shipping", "working", "in-progress"],
-    ["waiting", "question", "needs-you"],
+describe("a session's attention as a task", () => {
+  it.each<[Attention, string, string]>([
+    ["question", "question", "needs-you"],
+    ["permission", "permission", "needs-you"],
+    ["limit", "error", "needs-you"],
+    ["error", "error", "needs-you"],
     ["review", "review", "needs-you"],
-    ["failed", "error", "needs-you"],
+    ["working", "working", "in-progress"],
     ["done", "done", "done"],
-    ["cancelled", "done", "done"],
-  ])("a %s session shows %s in %s", (status, state, group) => {
-    const session = withStatus("s1", status);
+    ["stopped", "done", "done"],
+  ])("%s attention shows %s in %s", (attention, state, group) => {
+    const session = makeSession("s1", 1000, { attention });
     expect(taskStateOf(session)).toBe(state);
     expect(taskGroupOf(session)).toBe(group);
+  });
+
+  it("follows the attention the server gives, not the status", () => {
+    const session = makeSession("s1", 1000, { status: "waiting", attention: "permission" });
+    expect(taskStateOf(session)).toBe("permission");
+  });
+
+  it("reads a session the index gave no attention as working, as the index does", () => {
+    const { attention: _given, ...bare } = makeSession("s1", 1000, { status: "waiting" });
+    expect(attentionOf(bare)).toBe("working");
+  });
+
+  it("puts a pinned task first, whatever its state", () => {
+    expect(taskGroupOf(makeSession("s1", 1000, { status: "done", pinned: true }))).toBe("pinned");
+    const list = listTasks([
+      withStatus("a", "waiting"),
+      withStatus("b", "done", { pinned: true, updated_at: 1 }),
+    ]);
+    expect(list.groups.map((entry) => entry.group)).toEqual(["pinned", "needs-you"]);
   });
 });
 
@@ -74,5 +101,44 @@ describe("pullRequestCount", () => {
       linked_pull_requests: [{ repo_id: "api", kind: "pull_request", number: 2 }],
     });
     expect(pullRequestCount(session)).toBe(2);
+  });
+});
+
+describe("repoLines", () => {
+  const name = (repoId: string) => `name of ${repoId}`;
+
+  it("lists the attached repos in order, each with its pull requests and linked ones", () => {
+    const session = makeSession("s1", 1000, {
+      attached_repos: [
+        { id: "r1", repo_id: "api", name: "api", mode: "write", primary: true },
+        { id: "r2", repo_id: "web", name: "web", mode: "write", primary: false },
+      ],
+      pull_requests: [
+        { repo_id: "api", number: 412, state: "draft", checks: "passing", review: "none" },
+      ],
+      linked_pull_requests: [
+        { repo_id: "api", kind: "pull_request", number: 409 },
+        { repo_id: "api", kind: "pull_request", number: 412 },
+      ],
+    });
+    expect(repoLines(session, name)).toEqual([
+      {
+        repoId: "api",
+        name: "api",
+        pulls: [{ number: 412, state: "draft", checks: "passing" }, { number: 409 }],
+      },
+      { repoId: "web", name: "web", pulls: [] },
+    ]);
+  });
+
+  it("adds a repo that only a pull request names, and says when the repo is unknown", () => {
+    const session = makeSession("s1", 1000, {
+      pull_requests: [{ number: 3, state: "open", checks: "none", review: "none" }],
+      linked_pull_requests: [{ repo_id: "infra", kind: "pull_request", number: 31 }],
+    });
+    expect(repoLines(session, name).map((line) => line.name)).toEqual([
+      "Repo unknown",
+      "name of infra",
+    ]);
   });
 });

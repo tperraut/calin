@@ -1,14 +1,13 @@
-import type { Session } from "@calin/client/gen/Session";
-import { createSignal, For, Show, useContext } from "solid-js";
+import { For, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
-import { messageOf } from "../../app/errors";
 import { GROUP_LABEL, listTasks, type TaskGroup } from "../../model/task";
 import { Button } from "../../ui/Button";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { STATE_LOOK } from "../../ui/states";
 import { SubSection } from "../../ui/SubSection";
+import { useTaskActions } from "./actions";
 import { TaskRow } from "./TaskRow";
 
 /** How many archived tasks the list shows before "All archived tasks". */
@@ -21,15 +20,7 @@ export const ARCHIVED_SHOWN = 4;
 export function CurrentTasks() {
   const { sessions, ui } = useContext(AppDataContext);
   const list = () => listTasks(sessions.list());
-  const [problem, setProblem] = createSignal<string | undefined>();
-
-  const setArchived = (session: Session, archived: boolean) => {
-    setProblem(undefined);
-    sessions.setArchived(session.id, archived).catch((error: unknown) => {
-      const doing = archived ? "archive" : "unarchive";
-      setProblem(`Could not ${doing} “${session.title}”: ${messageOf(error)}`);
-    });
-  };
+  const actions = useTaskActions();
   const groupKey = (group: TaskGroup | "archived") => `tasks:${group}`;
 
   return (
@@ -39,7 +30,7 @@ export function CurrentTasks() {
       open={!ui.isFolded("tasks")}
       onToggle={() => ui.toggleFold("tasks")}
     >
-      <Show when={problem() ?? (sessions.loaded() ? undefined : sessions.problem())}>
+      <Show when={actions.problem() ?? (sessions.loaded() ? undefined : sessions.problem())}>
         {(text) => (
           <p
             role="alert"
@@ -71,7 +62,7 @@ export function CurrentTasks() {
           >
             <For each={entry.tasks}>
               {(session) => (
-                <TaskRow session={session} onArchive={(task) => setArchived(task, true)} />
+                <TaskRow session={session} onArchive={actions.archive} onPin={actions.pin} />
               )}
             </For>
           </SubSection>
@@ -88,7 +79,7 @@ export function CurrentTasks() {
             {(session) => (
               <div class="flex items-center gap-2 border-t border-divider bg-panel py-2 pr-2 pl-3 desk:border-t-0 desk:bg-transparent desk:py-1">
                 <span class="min-w-0 flex-1 text-muted">{session.title}</span>
-                <Button size="small" onClick={() => setArchived(session, false)}>
+                <Button size="small" onClick={() => actions.unarchive(session)}>
                   Unarchive
                 </Button>
               </div>

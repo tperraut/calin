@@ -209,6 +209,8 @@ describe("http api", () => {
     await expect(api.registerRepo({ path: "/code/api", name: "api" })).resolves.toEqual(repo);
     await expect(api.removeRepo("r 1")).resolves.toBeUndefined();
     await expect(api.interruptSession("s 1")).resolves.toBeUndefined();
+    await expect(api.setPinned("s 1", true)).resolves.toBeUndefined();
+    await expect(api.setPinned("s 1", false)).resolves.toBeUndefined();
     await expect(
       api.resolvePermission("s 1", "p/1", { decision: "deny", message: "Not on main." }),
     ).resolves.toBeUndefined();
@@ -222,6 +224,8 @@ describe("http api", () => {
       ["POST", "/api/v1/repos", '{"path":"/code/api","name":"api"}'],
       ["DELETE", "/api/v1/repos/r%201", undefined],
       ["POST", "/api/v1/sessions/s%201/interrupt", undefined],
+      ["POST", "/api/v1/sessions/s%201/pin", undefined],
+      ["POST", "/api/v1/sessions/s%201/unpin", undefined],
       [
         "POST",
         "/api/v1/sessions/s%201/permissions/p%2F1",
