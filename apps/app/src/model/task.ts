@@ -32,6 +32,9 @@ const STATE_OF_ATTENTION: Readonly<Record<Attention, TaskState>> = {
   stopped: "done",
 };
 
+/** The state an attention shows, for a task and for each agent of its team. */
+export const stateOfAttention = (attention: Attention): TaskState => STATE_OF_ATTENTION[attention];
+
 /** What the hover card says about each attention, in a line. */
 export const ATTENTION_TEXT: Readonly<Record<Attention, string>> = {
   question: "Needs you: an agent asks a question.",
@@ -48,8 +51,7 @@ export const ATTENTION_TEXT: Readonly<Record<Attention, string>> = {
 export const attentionOf = (session: Session): Attention => session.attention ?? "working";
 
 /** The state a task shows: its icon and colour everywhere (README "Colours"). */
-export const taskStateOf = (session: Session): TaskState =>
-  STATE_OF_ATTENTION[attentionOf(session)];
+export const taskStateOf = (session: Session): TaskState => stateOfAttention(attentionOf(session));
 
 /** The group of a task that is not archived. */
 export function taskGroupOf(session: Session): TaskGroup {

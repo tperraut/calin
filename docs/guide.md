@@ -1124,6 +1124,19 @@ review pending, changes requested) and has no button. A merge opens a dialog tha
 request in order with the method and the head commit; each merge then carries its own
 confirmation, and the first failure stops the rest. Nothing runs without a click.
 
+### New task
+
+`/new` is one box for what should be done, the planner chosen as tool, model and effort (the tools
+and their models are what `GET /runners` reports; a first choice comes from the settings'
+defaults, and "Default" leaves it to the tool), and the permission mode. There is no repo picker:
+the planner picks the repos. A "Linked issue" appears only while the text holds a
+`github.com/<owner>/<repo>/issues/<n>` link: the issue is read through the registered repo whose
+remote names that repo, and the task starts from it (`CreateSessionRequest.issue`). A link to a
+repo that is not registered is still sent as text. `/new?text=` fills the box and starts nothing.
+Starting needs the paired browser; the server's refusal is shown under the form. Attached files
+are staged with `POST /attachments` and named in the request. After the start, the app opens the
+task.
+
 ### Icons
 
 Every icon is a Material Symbols icon (outlined, weight 400), bundled as an SVG path from the

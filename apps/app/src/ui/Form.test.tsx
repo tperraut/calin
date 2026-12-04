@@ -1,0 +1,64 @@
+import { flush } from "solid-js";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { find, mount } from "../test/render";
+import { Failure } from "./Failure";
+import { Card, Choice, Field, Page } from "./Form";
+
+describe("Page, Card and Field", () => {
+  it("shows the title on a desk only, the lead, and the cards", () => {
+    const host = mount(() => (
+      <Page title="New task" lead="One box.">
+        <Card title="Planner" count="mock">
+          <Field label="Tool" hint="Its runner.">
+            <span>Claude Code</span>
+          </Field>
+        </Card>
+      </Page>
+    ));
+    expect(find(host, "h1").className).toMatch(/\bhidden\b.*\bdesk:block\b/);
+    expect(host.textContent).toContain("One box.");
+    expect(find(host, 'section[aria-label="Planner"]').textContent).toContain("mock");
+    expect(host.textContent).toContain("Its runner.");
+  });
+});
+
+describe("Choice", () => {
+  it("marks the chosen option, reports a pick and keeps a disabled option off", () => {
+    const onChange = vi.fn();
+    const host = mount(() => (
+      <Choice
+        label="Effort"
+        value="high"
+        onChange={onChange}
+        options={[
+          { value: "low", label: "low" },
+          { value: "high", label: "high" },
+          { value: "xhigh", label: "xhigh", disabled: true },
+        ]}
+      />
+    ));
+    const buttons = [...host.querySelectorAll("button")];
+    expect(buttons.map((button) => button.getAttribute("aria-pressed"))).toEqual([
+      "false",
+      "true",
+      "false",
+    ]);
+    buttons[0]?.click();
+    buttons[2]?.click();
+    flush();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith("low");
+  });
+});
+
+describe("Failure", () => {
+  it("says why in an alert, and says nothing without a message", () => {
+    expect(
+      find(
+        mount(() => <Failure message="Not paired" />),
+        '[role="alert"]',
+      ).textContent,
+    ).toBe("Not paired");
+    expect(mount(() => <Failure message={undefined} />).querySelector('[role="alert"]')).toBeNull();
+  });
+});

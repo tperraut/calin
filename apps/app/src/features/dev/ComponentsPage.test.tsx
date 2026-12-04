@@ -13,6 +13,7 @@ describe("the components page", () => {
       "Chip",
       "Section",
       "Tabs",
+      "Card, Field, Choice",
       "Popover",
     ]) {
       expect(text).toContain(title);

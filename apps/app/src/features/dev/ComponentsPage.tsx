@@ -4,6 +4,8 @@ import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
 import { Dialog } from "../../ui/Dialog";
+import { Failure } from "../../ui/Failure";
+import { Card, Choice, Field } from "../../ui/Form";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { iconNames } from "../../ui/icons";
@@ -42,6 +44,7 @@ export default function ComponentsPage() {
   const [tab, setTab] = createSignal("info");
   const [popover, setPopover] = createSignal(false);
   const [dialog, setDialog] = createSignal(false);
+  const [effort, setEffort] = createSignal("high");
   let popoverAnchor: HTMLButtonElement | undefined;
 
   return (
@@ -206,6 +209,26 @@ export default function ComponentsPage() {
               { id: "artifacts", label: "Artifacts", icon: "artifacts" },
             ]}
           />
+        </div>
+      </Sample>
+
+      <Sample title="Card, Field, Choice and Failure">
+        <div class="w-full max-w-160">
+          <Card title="Planner" count="mock">
+            <Field label="Effort" hint="How hard the planner thinks before it answers.">
+              <Choice
+                label="Effort"
+                value={effort()}
+                onChange={setEffort}
+                options={[
+                  { value: "low", label: "low" },
+                  { value: "high", label: "high" },
+                  { value: "xhigh", label: "xhigh", disabled: true },
+                ]}
+              />
+              <Failure message="Could not read the runners: Cannot reach the server" />
+            </Field>
+          </Card>
         </div>
       </Sample>
 

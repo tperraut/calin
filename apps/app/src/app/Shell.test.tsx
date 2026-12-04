@@ -50,7 +50,6 @@ describe("the desk layout", () => {
 
   it.each([
     ["/archived", "Archived tasks", "Left panel details"],
-    ["/new", "New task", undefined],
     ["/setup", "Set up Calin on this machine", undefined],
   ])("shows %s inside the shell", async (path, title, lot) => {
     const { host } = await mountApp(path);
@@ -84,7 +83,7 @@ describe("the desk layout", () => {
       new KeyboardEvent("keydown", { code: "KeyN", altKey: true, bubbles: true }),
     );
     await until(() => location.pathname === "/new");
-    expect(placeholder(host)[0]).toContain("New task");
+    expect(find(host, "main h1").textContent).toBe("New task");
   });
 });
 

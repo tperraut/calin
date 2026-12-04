@@ -10,6 +10,7 @@ import type { PullRequest } from "../gen/PullRequest";
 import type { Repo } from "../gen/Repo";
 import type { Session } from "../gen/Session";
 import type { SessionDetail } from "../gen/SessionDetail";
+import type { Settings } from "../gen/Settings";
 import type { SessionRepo } from "../gen/SessionRepo";
 import type { SessionStatus } from "../gen/SessionStatus";
 import type { RunnerInfo } from "../gen/RunnerInfo";
@@ -221,6 +222,37 @@ export const mockRunnerInfo: RunnerInfo = {
   checked_at: 1,
   problem: null,
 };
+
+/** A runner as `GET /runners` lists it, with the models named (the first is the CLI's default). */
+export function makeRunner(id: string, models: string[] = [], isDefault = false): RunnerInfo {
+  return {
+    id,
+    default: isDefault,
+    signed_in: true,
+    models: models.map((model, at) => ({
+      id: model,
+      label: model,
+      description: "",
+      default: at === 0,
+    })),
+    checked_at: 1,
+    problem: null,
+  };
+}
+
+/** The settings of a machine that changed nothing. */
+export function makeSettings(patch: Partial<Settings> = {}): Settings {
+  return {
+    home_repo: null,
+    scan_roots: [],
+    clone_root: null,
+    max_parallel: null,
+    default_runner: null,
+    default_models: {},
+    fallback: { enabled: false, order: [] },
+    ...patch,
+  };
+}
 
 export const quickWorkflow: WorkflowInfo = {
   id: "quick",

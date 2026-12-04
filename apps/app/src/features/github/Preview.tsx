@@ -9,6 +9,7 @@ import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
+import { Failure } from "../../ui/Failure";
 import { StateChip, RepoName } from "./Chips";
 import { StartButton } from "./IssuesList";
 import { RUN_LOOK, agoOf, checksSignature, failedRunsOf, parsePreview, safeUrl } from "./model";
@@ -16,18 +17,6 @@ import type { WorkStore } from "./work";
 
 /** How often the open pull request is read again while a re-run is awaited. */
 export const RERUN_POLL_MS = 5_000;
-
-function Failure(props: { message: string | undefined }) {
-  return (
-    <Show when={props.message}>
-      {(text) => (
-        <p role="alert" class="m-0 text-small text-error">
-          {text()}
-        </p>
-      )}
-    </Show>
-  );
-}
 
 /** A message card: who wrote it, and what. The text is outside input: shown as plain text. */
 function Message(props: { who: string; children: string }) {

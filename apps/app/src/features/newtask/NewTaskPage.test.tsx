@@ -1,0 +1,219 @@
+import type { Api } from "@calin/client/api/http";
+import { HttpError } from "@calin/client/api/http";
+import type { IssueDetail } from "@calin/client/gen/IssueDetail";
+import {
+  makeDetail,
+  makeRepo,
+  makeRunner,
+  makeSession,
+  makeSettings,
+} from "@calin/client/testing/fixtures";
+import { flush } from "solid-js";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { mountApp, until } from "../../test/app";
+import { find, settle } from "../../test/render";
+
+const web = makeRepo("web", { remote_url: "git@github.com:acme/web.git" });
+const issue: IssueDetail = {
+  issue: {
+    number: 85,
+    title: "Search is slow",
+    state: "open",
+    labels: [],
+    author: null,
+    updated_at: 1,
+    url: "https://github.com/acme/web/issues/85",
+  },
+  body: "",
+  comments: [],
+};
+const LINK = "https://github.com/acme/web/issues/85";
+
+const api = (patch: Partial<Api> = {}): Partial<Api> => ({
+  listRepos: () => Promise.resolve([web]),
+  listRunners: () =>
+    Promise.resolve([
+      makeRunner("claude", ["opus", "sonnet"], true),
+      makeRunner("codex", ["gpt-6"]),
+    ]),
+  getSettings: () =>
+    Promise.resolve(
+      makeSettings({
+        default_models: { claude: "opus" },
+        default_efforts: { claude: "high" },
+      }),
+    ),
+  getIssue: () => Promise.resolve(issue),
+  ...patch,
+});
+
+const page = (host: HTMLElement) => find(host, "main");
+const box = (host: HTMLElement) => find<HTMLTextAreaElement>(host, "textarea");
+const start = (host: HTMLElement) =>
+  [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Start task",
+  ) as HTMLButtonElement;
+const type = (element: HTMLTextAreaElement, text: string) => {
+  element.value = text;
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+  flush();
+};
+const choice = (host: HTMLElement, group: string, label: string) =>
+  [...find(host, `[role="group"][aria-label="${group}"]`).querySelectorAll("button")].find(
+    (button) => button.textContent === label,
+  ) as HTMLButtonElement;
+
+describe("the new task page", () => {
+  it("has one box, no repo picker and a Start button that is off while the box is empty", async () => {
+    const { host } = await mountApp("/new", { api: api() });
+    expect(host.querySelectorAll("textarea")).toHaveLength(1);
+    expect(page(host).textContent).not.toContain("Kind of work");
+    expect(start(host).disabled).toBe(true);
+    type(box(host), "Fix the build");
+    expect(start(host).disabled).toBe(false);
+    type(box(host), "   ");
+    expect(start(host).disabled).toBe(true);
+  });
+
+  it("fills the box from ?text= and starts nothing by itself", async () => {
+    const createSession = vi.fn();
+    const { host } = await mountApp(`/new?text=${encodeURIComponent("Fix the build\n")}`, {
+      api: api({ createSession }),
+    });
+    expect(box(host).value).toBe("Fix the build\n");
+    await settle();
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it("shows the linked issue only while the text holds its link", async () => {
+    const { host } = await mountApp("/new", { api: api() });
+    expect(page(host).textContent).not.toContain("Linked issue");
+    type(box(host), `Fix it. ${LINK}`);
+    await until(() => page(host).textContent?.includes("Search is slow") === true);
+    const shown = page(host).textContent ?? "";
+    expect(shown).toContain("Linked issue");
+    expect(shown).toContain("web");
+    expect(shown).toContain("Open");
+    expect(shown).toContain("#85");
+    type(box(host), "Fix it.");
+    expect(page(host).textContent).not.toContain("Linked issue");
+  });
+
+  it("says when the issue's repo is not among the repos", async () => {
+    const { host } = await mountApp("/new", { api: api({ listRepos: () => Promise.resolve([]) }) });
+    type(box(host), LINK);
+    await until(() => page(host).textContent?.includes("not among your repos") === true);
+    expect(page(host).textContent).toContain("acme/web");
+  });
+
+  it("starts the planner on the settings' choice and lets the user change tool, model and effort", async () => {
+    const createSession = vi.fn(() =>
+      Promise.resolve(makeDetail(makeSession("new1", 1, { title: "Fix the build" }))),
+    );
+    const { host } = await mountApp("/new", { api: api({ createSession }) });
+    await until(() => choice(host, "Tool", "Claude Code") !== undefined);
+    expect(choice(host, "Tool", "Claude Code").getAttribute("aria-pressed")).toBe("true");
+    expect(choice(host, "Model", "opus").getAttribute("aria-pressed")).toBe("true");
+    expect(choice(host, "Effort", "high").getAttribute("aria-pressed")).toBe("true");
+    expect(page(host).textContent).toContain("Claude Code · opus · effort high");
+    choice(host, "Effort", "xhigh").click();
+    choice(host, "Model", "sonnet").click();
+    flush();
+    type(box(host), "Fix the build");
+    start(host).click();
+    await settle();
+    expect(createSession).toHaveBeenCalledWith({
+      prompt: "Fix the build",
+      repos: [],
+      runner: "claude",
+      model: "sonnet",
+      effort: "xhigh",
+    });
+  });
+
+  it("gives another tool its own models and defaults", async () => {
+    const { host } = await mountApp("/new", { api: api() });
+    await until(() => choice(host, "Tool", "Codex") !== undefined);
+    choice(host, "Tool", "Codex").click();
+    flush();
+    expect(choice(host, "Model", "gpt-6")).toBeDefined();
+    expect(
+      [...find(host, '[role="group"][aria-label="Model"]').querySelectorAll("button")].map(
+        (button) => button.textContent,
+      ),
+    ).toEqual(["Default", "gpt-6"]);
+    expect(choice(host, "Model", "Default").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("starts the task with the linked issue and opens it", async () => {
+    const createSession = vi.fn(() =>
+      Promise.resolve(makeDetail(makeSession("new1", 1, { title: "Fix it" }))),
+    );
+    const { host } = await mountApp("/new", { api: api({ createSession }) });
+    type(box(host), LINK);
+    await until(() => page(host).textContent?.includes("Search is slow") === true);
+    start(host).click();
+    await settle();
+    expect(createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ prompt: LINK, issue: { repo_id: "web", number: 85 } }),
+    );
+    await until(() => window.location.pathname === "/tasks/new1");
+  });
+
+  it("says why the task could not be started, quoting the server", async () => {
+    const createSession = () =>
+      Promise.reject(new HttpError(403, "this browser is not paired with Calin", true));
+    const { host } = await mountApp("/new", { api: api({ createSession }) });
+    type(box(host), "Fix the build");
+    start(host).click();
+    await settle();
+    expect(find(host, '[role="alert"]').textContent).toBe(
+      "Could not start the task: this browser is not paired with Calin",
+    );
+    expect(start(host).disabled).toBe(false);
+  });
+
+  it("sends an attached file with the task", async () => {
+    const uploadAttachment = vi.fn(() =>
+      Promise.resolve({ id: "a1", name: "shot.png", content_type: "image/png", size: 2048 }),
+    );
+    const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("new1", 1))));
+    const { host } = await mountApp("/new", { api: api({ uploadAttachment, createSession }) });
+    const picker = find<HTMLInputElement>(host, 'input[type="file"]');
+    Object.defineProperty(picker, "files", {
+      value: [new File(["x"], "shot.png", { type: "image/png" })],
+    });
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => host.textContent?.includes("shot.png") === true);
+    type(box(host), "Look at this");
+    start(host).click();
+    await settle();
+    expect(uploadAttachment).toHaveBeenCalledWith("shot.png", expect.any(File));
+    expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ attachments: ["a1"] }));
+  });
+
+  it("says when the server has no coding tool, and points to Set up", async () => {
+    const { host } = await mountApp("/new", {
+      api: api({
+        listRunners: () => Promise.resolve([makeRunner("mock", [], true)]),
+        health: () =>
+          Promise.resolve({
+            name: "calin",
+            version: "9.9.9",
+            dry_run: false,
+            runners: ["mock"],
+            github_problem: null,
+          }),
+      }),
+    });
+    await until(() => page(host).textContent?.includes("no coding tool") === true);
+    expect(
+      [...page(host).querySelectorAll("a")].some((link) => link.getAttribute("href") === "/setup"),
+    ).toBe(true);
+  });
+
+  it("offers to add repos when there are none", async () => {
+    const { host } = await mountApp("/new", { api: api({ listRepos: () => Promise.resolve([]) }) });
+    await until(() => page(host).textContent?.includes("No repo is set up yet") === true);
+  });
+});
