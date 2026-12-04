@@ -196,3 +196,24 @@ describe("what the buttons offer", () => {
     expect(isReviewer(text)).toBe(ok);
   });
 });
+
+describe("what the plan says of CI", () => {
+  it("says which pull requests have no CI, and only they, when some have it", () => {
+    const mixed = plan([
+      one("api", 1, { state: "draft" }),
+      one("web", 2, { state: "draft", checks: "none" }),
+    ]);
+    expect(mixed.text).toContain("CI passes on api #1.");
+    expect(mixed.text).toContain("No CI is reported on web #2.");
+    expect(mixed.text).not.toMatch(/CI passes\./);
+  });
+
+  it("never says CI passes when no pull request has any", () => {
+    const none = plan([
+      one("api", 1, { state: "draft", checks: "none" }),
+      one("web", 2, { state: "draft", checks: "none" }),
+    ]);
+    expect(none.text).toContain("No CI is reported on api #1, web #2.");
+    expect(none.text).not.toContain("CI passes");
+  });
+});

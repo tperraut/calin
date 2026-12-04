@@ -45,6 +45,26 @@ describe("IconButton", () => {
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Pin to the top");
   });
 
+  it("draws a brand mark in the disabled colour, not its own, and keeps its tooltip", () => {
+    const host = mount(() => (
+      <IconButton
+        icon="vscode"
+        label="Open in VS Code"
+        tooltip="Open in VS Code: not available yet"
+        disabled
+      />
+    ));
+    expect(find(host, "svg").getAttribute("fill")).toBe("currentColor");
+    const live = mount(() => <IconButton icon="vscode" label="Open in VS Code" />);
+    expect(find(live, "svg").getAttribute("fill")).toBe("#23a9f2");
+    find(host, "button").dispatchEvent(
+      new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }),
+    );
+    flush();
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(
+      "Open in VS Code: not available yet",
+    );
+  });
   it("is 44 px at least on a phone", () => {
     const host = mount(() => <IconButton icon="archive" label="Archive" />);
     expect(find(host, "button").className).toContain("min-h-11 min-w-11");

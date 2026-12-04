@@ -60,7 +60,7 @@ export function IconButton(props: IconButtonProps) {
   const keys = () => props.shortcut?.replace(/ /g, "+");
   const content = () => (
     <>
-      <Icon name={props.icon} size={props.size ?? 16} />
+      <Icon name={props.icon} size={props.size ?? 16} muted={props.disabled === true} />
       {props.children}
     </>
   );

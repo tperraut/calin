@@ -82,7 +82,7 @@ describe("the Flow tool", () => {
     await until(() => host.querySelectorAll("[data-node]").length === 4);
     expect(text(host)).toContain("Drag to move, pinch to zoom.");
     // No right panel on a phone: the team and the task's info follow the graph.
-    await until(() => host.querySelector('section[aria-label="Agent sessions"]') !== null);
+    await until(() => host.querySelector('section[aria-label="Agents"]') !== null);
     for (const title of ["Steps", "To do", "Pull requests", "Issue", "Artifacts"])
       expect(host.querySelector(`section[aria-label="${title}"]`)).not.toBeNull();
   });
@@ -186,7 +186,7 @@ describe("the Flow tool", () => {
         .find((one) => one.textContent?.trim() === label)!
         .click();
     click("Bottom");
-    click("Allow for this session");
+    click("Allow for this agent");
     click("Resume now on mock");
     await until(() => resumeSession.mock.calls.length === 1);
     expect(answerQuestion).toHaveBeenCalledWith("s2", "q1", { answer: "Bottom" });

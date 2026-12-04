@@ -46,7 +46,12 @@ function ciSentence(
 ): string {
   const silent = list.filter((one) => one.pull.checks === "none");
   if (silent.length === 0) return "CI passes.";
-  return `No CI is reported on ${names(silent, repoName)}.`;
+  const none = `No CI is reported on ${names(silent, repoName)}.`;
+  if (silent.length === list.length) return none;
+  return `CI passes on ${names(
+    list.filter((one) => one.pull.checks === "passing"),
+    repoName,
+  )}. ${none}`;
 }
 
 /** Who was asked to review, from the pull request in full. */

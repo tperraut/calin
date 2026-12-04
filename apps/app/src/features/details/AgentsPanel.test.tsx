@@ -34,7 +34,7 @@ describe("the Agents tab", () => {
     expect(text(panel())).toContain("3 · ≈ $0.91");
     expect(text(panel())).toContain("mock · 7 messages · $0.71");
     expect(text(panel())).toContain("Question");
-    const links = [...panel().querySelectorAll('section[aria-label="Agent sessions"] a')];
+    const links = [...panel().querySelectorAll('section[aria-label="Agents"] a')];
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/tasks/s1?agent=a1&panel=agents",
       "/tasks/s1?agent=a2&panel=agents",

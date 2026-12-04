@@ -168,6 +168,10 @@ describe("who a message reaches", () => {
     const other = reachOf(planner as never, "h1", "planner");
     expect(other.ok).toBe(false);
     expect(!other.ok && other.why).toContain("Write to planner instead");
+    // The user reads "task" and "agent", never "session".
+    expect(!other.ok && other.why).not.toMatch(/session/i);
+    const unnamed = reachOf(planner as never, "h1");
+    expect(!unnamed.ok && unnamed.why).not.toMatch(/session/i);
   });
 });
 

@@ -6,6 +6,8 @@ export type IconProps = {
   size?: number;
   /** Given, the icon is an image with this name; else it is decoration beside a text or a label. */
   label?: string;
+  /** Draw a brand mark in the text colour, not its own (a disabled button). */
+  muted?: boolean;
   class?: string;
 };
 
@@ -18,7 +20,7 @@ export function Icon(props: IconProps) {
       width={props.size ?? 16}
       height={props.size ?? 16}
       viewBox={drawing().viewBox}
-      fill={drawing().fill ?? "currentColor"}
+      fill={props.muted === true ? "currentColor" : (drawing().fill ?? "currentColor")}
       role={props.label === undefined ? undefined : "img"}
       aria-label={props.label}
       aria-hidden={props.label === undefined ? "true" : undefined}

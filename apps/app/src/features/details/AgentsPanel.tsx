@@ -39,7 +39,7 @@ export function AgentList(props: { task: string; team: TeamData }) {
   return (
     <>
       <Section
-        title="Agent sessions"
+        title="Agents"
         count={
           team.model().agents.length > 0
             ? `${team.model().agents.length} · ≈ ${formatCost(cost())}`

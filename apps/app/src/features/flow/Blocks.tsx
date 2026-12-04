@@ -128,7 +128,7 @@ function Call(props: { call: ToolCall }) {
 
 export const DECISION_WORDS = {
   allow: "allowed once",
-  allow_session: "allowed for this session",
+  allow_session: "allowed for this agent",
   deny: "denied",
 } as const;
 

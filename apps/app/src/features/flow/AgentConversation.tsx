@@ -34,10 +34,10 @@ export type Reach = { ok: true } | { ok: false; why: string };
  */
 export function reachOf(agent: FlowAgent | undefined, agentId: string, leadName?: string): Reach {
   if (agent?.agentId === agentId) return { ok: true };
-  const to = leadName === undefined ? "its session's lead" : leadName;
+  const to = leadName === undefined ? "the agent that leads this team" : leadName;
   return {
     ok: false,
-    why: `Messages go to a session's lead, so this agent cannot be written to. Write to ${to} instead.`,
+    why: `This agent cannot be written to: a message reaches only the agent that leads a team. Write to ${to} instead.`,
   };
 }
 

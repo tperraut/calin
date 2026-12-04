@@ -7,8 +7,7 @@ import { FlowTool, TaskEffort, TaskTitle } from "../features/flow";
 import { ShipTool } from "../features/ship";
 import { TerminalTool } from "../features/terminal";
 import { taskStateOf } from "../model/task";
-import { Chip } from "../ui/Chip";
-import { STATE_LOOK } from "../ui/states";
+import { StateTag } from "../ui/StateIcon";
 import { Tabs } from "../ui/Tabs";
 import { taskHref, TOOLS, type Tool } from "./address";
 import { TOOL_LOOK } from "./tools";
@@ -60,13 +59,7 @@ export function TaskPage() {
             fallback={sessions.loaded() ? "No such task" : "Loading…"}
           />
         </div>
-        <Show when={session()}>
-          {(known) => (
-            <Chip color={STATE_LOOK[taskStateOf(known())].color}>
-              {STATE_LOOK[taskStateOf(known())].label}
-            </Chip>
-          )}
-        </Show>
+        <Show when={session()}>{(known) => <StateTag state={taskStateOf(known())} />}</Show>
         <Show when={session()}>
           <TaskEffort task={task()} agent={agent()} />
         </Show>

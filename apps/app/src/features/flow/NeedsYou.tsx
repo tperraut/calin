@@ -197,7 +197,7 @@ export function requestedInput(request: PermissionRequest): string {
 
 const DECISIONS: readonly { decision: PermissionDecision; label: string }[] = [
   { decision: "allow", label: "Allow once" },
-  { decision: "allow_session", label: "Allow for this session" },
+  { decision: "allow_session", label: "Allow for this agent" },
   { decision: "deny", label: "Deny" },
 ];
 
