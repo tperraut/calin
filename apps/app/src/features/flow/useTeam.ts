@@ -11,6 +11,7 @@ import { flowModel, foldUserTraffic, NO_TRAFFIC, type FlowModel, type UserTraffi
 export const RELOAD_DELAY_MS = 400;
 
 export type TeamData = {
+  graph: Accessor<Graph | undefined>;
   model: Accessor<FlowModel>;
   team: Accessor<readonly TeamMember[]>;
   /** Read at least once. */
@@ -110,5 +111,5 @@ export function useTeam(task: Accessor<string>): TeamData {
       ? { agents: [], links: [] }
       : flowModel(read, team(), (id) => counts[id] ?? NO_TRAFFIC);
   });
-  return { model, team, loaded: () => graph() !== undefined, problem };
+  return { graph, model, team, loaded: () => graph() !== undefined, problem };
 }

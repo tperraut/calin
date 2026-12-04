@@ -81,4 +81,57 @@ describe("the Flow tool", () => {
     await until(() => host.querySelectorAll("[data-node]").length === 4);
     expect(text(host)).toContain("Drag to move, pinch to zoom.");
   });
+
+  it("opens an agent's conversation, live from its session's events, and writes to it", async () => {
+    const sendMessage = vi.fn(() => Promise.resolve());
+    const { host, socket } = await mountApp("/tasks/s1?agent=a2", {
+      sessions: [session],
+      api: {
+        getGraph: () => Promise.resolve(makeGraph()),
+        getTeam: () => Promise.resolve(team),
+        sendMessage,
+      },
+    });
+    await until(() => socket.subscriberCount(sessionTopic("s2")) > 0);
+    const topic = sessionTopic("s2");
+    socket.emit(topic, { op: "subscribed", topic, head_seq: 2 });
+    socket.emit(topic, {
+      op: "event",
+      topic,
+      event: makeEvent(1, { type: "user_message", text: "Add /health" }),
+    });
+    socket.emit(topic, {
+      op: "event",
+      topic,
+      event: makeEvent(
+        2,
+        {
+          type: "item_completed",
+          item: { id: "t1", status: "completed", content: { kind: "text", text: "On it." } },
+        },
+        "a2",
+      ),
+    });
+    await until(() => text(host).includes("On it."));
+    expect(text(host)).toContain("Add /health");
+
+    const box = host.querySelector<HTMLTextAreaElement>("textarea")!;
+    box.value = "Also add a test";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    await until(
+      () => host.querySelector('[aria-label="Send"]')?.getAttribute("aria-disabled") !== "true",
+    );
+    host.querySelector<HTMLButtonElement>('[aria-label="Send"]')!.click();
+    await until(() => sendMessage.mock.calls.length === 1);
+    expect(sendMessage).toHaveBeenCalledWith("s2", { text: "Also add a test" });
+  });
+
+  it("says a subagent cannot be written to", async () => {
+    const { host } = await mountApp("/tasks/s1?agent=sub1", {
+      sessions: [session],
+      api: { getGraph: () => Promise.resolve(makeGraph()), getTeam: () => Promise.resolve(team) },
+    });
+    await until(() => text(host).includes("cannot be written to"));
+    expect(host.querySelector("textarea")).toBeNull();
+  });
 });

@@ -403,6 +403,34 @@ describe("socket client", () => {
     expect(latest().take()).toEqual([{ op: "subscribe", topic: "session:s1", after_seq: 4 }]);
   });
 
+  it("replays for a subscriber that joins after the feed passed what it needs", () => {
+    const client = connect();
+    const first: number[] = [];
+    client.subscribe("session:s1", (msg) => {
+      if (msg.op === "event") first.push(msg.event.seq);
+    });
+    latest().accept();
+    latest().take();
+    latest().push({ op: "event", topic: "session:s1", event: sessionEvent(1) });
+    latest().push({ op: "event", topic: "session:s1", event: sessionEvent(2) });
+
+    // Up to date already: nothing to ask.
+    client.subscribe(
+      "session:s1",
+      () => {},
+      () => 2,
+    );
+    expect(latest().take()).toEqual([]);
+
+    // From the start: the feed passed seq 1 and 2, so it starts again for everyone.
+    client.subscribe("session:s1", () => {});
+    expect(latest().take()).toEqual([
+      { op: "unsubscribe", topic: "session:s1" },
+      { op: "subscribe", topic: "session:s1" },
+    ]);
+    expect(first).toEqual([1, 2]);
+  });
+
   it("resyncs a topic by leaving and rejoining from the given seq", () => {
     const client = connect();
     client.subscribe("session:s1", () => {});

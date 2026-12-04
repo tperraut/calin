@@ -46,8 +46,12 @@ const loaders: Record<LanguageId, Loader> = {
 };
 
 /** The grammar of a file, or `undefined` for plain text or a grammar that failed to load. */
-export async function loadLanguage(path: string): Promise<Language | undefined> {
-  const id = languageOf(path);
+export function loadLanguage(path: string): Promise<Language | undefined> {
+  return loadLanguageId(languageOf(path));
+}
+
+/** The grammar of one of the known kinds of text (a fenced block's), as `loadLanguage`. */
+export async function loadLanguageId(id: LanguageId | undefined): Promise<Language | undefined> {
   if (id === undefined) return undefined;
   try {
     return await loaders[id]();

@@ -1,0 +1,171 @@
+import type { EventBody } from "@calin/client/gen/EventBody";
+import type { Item } from "@calin/client/gen/Item";
+import type { ToolKind } from "@calin/client/gen/ToolKind";
+import { applyEvents, emptySessionView } from "@calin/client/sessionView";
+import { makeEvent } from "@calin/client/testing/fixtures";
+import { makeAgent, makeMessage, makeSubagent } from "@calin/client/testing/orchestration";
+import { describe, expect, it } from "vite-plus/test";
+import { reachOf } from "./AgentConversation";
+import { conversationOf, messageLink, toolSummary, waitsOn, type ToolCall } from "./conversation";
+
+const tool = (id: string, kind: ToolKind, title: string, name = "Bash"): Item => ({
+  id,
+  status: "completed",
+  content: { kind: "tool", name, tool_kind: kind, title, input: {}, output: "ok", locations: [] },
+});
+const text = (id: string, words: string): Item => ({
+  id,
+  status: "completed",
+  content: { kind: "text", text: words },
+});
+
+/** A session's log: each entry is a body, or [agent, body]; the lead is a1. */
+function view(...bodies: Array<EventBody | [string | null, EventBody]>) {
+  const events = bodies.map((entry, index) => {
+    const [agent, body] = Array.isArray(entry) ? entry : ["a1", entry];
+    return makeEvent(index + 1, body, agent);
+  });
+  return applyEvents(emptySessionView, events).view;
+}
+
+const lead = makeAgent("a1");
+
+describe("an agent's conversation", () => {
+  it("reads as the user's text, the agent's text, and each run of tool calls on one line", () => {
+    const blocks = conversationOf(
+      view(
+        [null, { type: "user_message", text: "Fix the build" }],
+        { type: "agent_spawned", agent: lead },
+        { type: "item_completed", item: text("t1", "Looking.") },
+        { type: "item_completed", item: tool("c1", "read", "src/a.rs", "Read") },
+        { type: "item_completed", item: tool("c2", "read", "src/b.rs", "Read") },
+        { type: "item_completed", item: tool("c3", "execute", "cargo test") },
+        { type: "item_completed", item: text("t2", "Done.") },
+      ),
+      { agentId: "a1", lead: true },
+    );
+    expect(blocks.map((block) => block.kind)).toEqual(["user", "text", "tools", "text"]);
+    const tools = blocks[2] as Extract<(typeof blocks)[number], { kind: "tools" }>;
+    expect(tools.calls.map((call) => call.title)).toEqual(["src/a.rs", "src/b.rs", "cargo test"]);
+    expect(toolSummary(tools.calls)).toBe("Read 2 files, ran 1 command");
+  });
+
+  it("marks the messages to and from other agents with their kind", () => {
+    const brief = makeMessage("m1", {
+      kind: "dispatch",
+      from_session_id: "root",
+      from_agent_id: "p1",
+      to_session_id: "s1",
+      to_agent_id: "a1",
+      body: "Add a line",
+    });
+    const ask = makeMessage("m2", {
+      kind: "question",
+      from_session_id: "s1",
+      from_agent_id: "a1",
+      to_session_id: "root",
+      to_agent_id: "p1",
+    });
+    const note = makeMessage("m3", {
+      kind: "note",
+      from_session_id: "s1",
+      from_agent_id: "a1",
+      to_session_id: "root",
+      to_agent_id: "p1",
+    });
+    const blocks = conversationOf(
+      view(
+        [null, { type: "message_received", message: brief }],
+        { type: "agent_spawned", agent: lead },
+        { type: "message_sent", message: ask },
+        { type: "message_sent", message: note },
+      ),
+      { agentId: "a1", lead: true },
+    );
+    expect(
+      blocks.map((block) =>
+        block.kind === "message" ? [block.direction, block.message.kind, block.link] : block.kind,
+      ),
+    ).toEqual([
+      ["received", "dispatch", "prompt"],
+      ["sent", "question", "question"],
+      ["sent", "note", "report"],
+    ]);
+  });
+
+  it("calls a note to a sibling a prompt, and one to the user a report", () => {
+    const sibling = makeMessage("m", { kind: "note", to_session_id: "s9", to_agent_id: "a9" });
+    expect(messageLink(sibling, "root")).toBe("prompt");
+    expect(messageLink({ ...sibling, to_agent_id: null }, "root")).toBe("report");
+  });
+
+  it("folds each subagent of the lead into one block, and shows a subagent only its own", () => {
+    const helper = makeSubagent("h1", "explorer");
+    const log = view(
+      { type: "agent_spawned", agent: lead },
+      { type: "item_completed", item: text("t1", "Sending a helper.") },
+      ["a1", { type: "agent_spawned", agent: helper }],
+      ["h1", { type: "item_completed", item: tool("h-c1", "search", "grep foo", "Grep") }],
+      ["h1", { type: "item_completed", item: tool("h-c2", "read", "foo.rs", "Read") }],
+      { type: "item_completed", item: text("t2", "The helper is back.") },
+    );
+    const forLead = conversationOf(log, { agentId: "a1", lead: true });
+    const sub = forLead.find((block) => block.kind === "subagent");
+    expect(sub).toMatchObject({ kind: "subagent", name: "explorer", calls: 2 });
+    expect(forLead.filter((block) => block.kind === "tools")).toHaveLength(0);
+
+    const forHelper = conversationOf(log, { agentId: "h1", lead: false });
+    expect(forHelper.map((block) => block.kind)).toEqual(["tools"]);
+  });
+
+  it("puts a permission that waits for the user after its call, on its own", () => {
+    const request = {
+      id: "p1",
+      tool_name: "Bash",
+      tool_kind: "execute" as const,
+      title: "terraform apply",
+      input: {},
+      item_id: "c1",
+    };
+    const blocks = conversationOf(
+      view(
+        { type: "agent_spawned", agent: lead },
+        {
+          type: "item_started",
+          item: { ...tool("c1", "execute", "terraform apply"), status: "running" },
+        },
+        { type: "permission_requested", request },
+      ),
+      { agentId: "a1", lead: true },
+    );
+    expect(blocks.map((block) => block.kind)).toEqual(["tools", "permission"]);
+    expect(waitsOn(blocks)).toHaveLength(1);
+  });
+
+  it("names the tools it does not count, without their server prefix", () => {
+    const call = (name: string): ToolCall => ({
+      key: name,
+      name,
+      kind: "other",
+      title: "",
+      status: "completed",
+      interrupted: false,
+      output: null,
+      ts: 0,
+      permissions: [],
+    });
+    expect(toolSummary([call("mcp__calin__dispatch"), call("mcp__calin__dispatch")])).toBe(
+      "Used calin dispatch",
+    );
+  });
+});
+
+describe("who a message reaches", () => {
+  it("reaches a session's current lead, and says so for any other agent", () => {
+    const planner = { agentId: "a1", name: "planner" } as const;
+    expect(reachOf(planner as never, "a1")).toEqual({ ok: true });
+    const other = reachOf(planner as never, "h1", "planner");
+    expect(other.ok).toBe(false);
+    expect(!other.ok && other.why).toContain("Write to planner instead");
+  });
+});

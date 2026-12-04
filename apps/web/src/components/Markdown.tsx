@@ -6,7 +6,7 @@ import {
   type Block,
   type Inline,
   type ListBlock,
-} from "../lib/markdown";
+} from "@calin/client/markdown";
 
 // A block or an inline never changes once read (see `reuseBlocks`), so these
 // are plain functions of their data, not components reading reactive state.

@@ -120,6 +120,9 @@ class EventSocket implements SocketClient {
   private readonly topics = new Map<string, Set<Subscriber>>();
   // Topics whose last `subscribe` was refused: the server holds nothing to leave.
   private readonly refused = new Set<string>();
+  // How far each topic's feed went: where its last `subscribe` started, and the newest event
+  // delivered. A subscriber that joins later and needs older events asks for them again.
+  private readonly reached = new Map<string, number>();
   private readonly stateListeners = new Set<(state: ConnectionState) => void>();
   private readonly refusedListeners = new Set<() => void>();
 
@@ -146,9 +149,12 @@ class EventSocket implements SocketClient {
     const subscribers = this.topics.get(topic);
     if (subscribers) {
       subscribers.add(subscriber);
+      // The others skip, by `seq`, what they already have.
+      const wants = cursor?.() ?? 0;
+      if ((this.reached.get(topic) ?? 0) > wants) this.resync(topic, wants);
     } else {
       this.topics.set(topic, new Set([subscriber]));
-      this.send(subscribeMsg(topic, cursor?.()));
+      this.subscribeFrom(topic, cursor?.());
     }
     this.start();
     return () => this.leave(topic, subscriber);
@@ -158,6 +164,11 @@ class EventSocket implements SocketClient {
     if (!this.topics.has(topic)) return;
     // Leaving first makes the server start one clean replay instead of two feeds.
     if (!this.refused.has(topic)) this.send({ op: "unsubscribe", topic });
+    this.subscribeFrom(topic, afterSeq);
+  }
+
+  private subscribeFrom(topic: string, afterSeq: number | undefined): void {
+    this.reached.set(topic, Math.max(this.reached.get(topic) ?? 0, afterSeq ?? 0));
     this.send(subscribeMsg(topic, afterSeq));
   }
 
@@ -191,6 +202,7 @@ class EventSocket implements SocketClient {
     const current = this.topics.get(topic);
     if (!current?.delete(subscriber) || current.size > 0) return;
     this.topics.delete(topic);
+    this.reached.delete(topic);
     if (!this.refused.delete(topic)) this.send({ op: "unsubscribe", topic });
   }
 
@@ -251,6 +263,8 @@ class EventSocket implements SocketClient {
         this.deliver(msg.topic, msg);
         break;
       case "event":
+        if (this.topics.has(msg.topic))
+          this.reached.set(msg.topic, Math.max(this.reached.get(msg.topic) ?? 0, msg.event.seq));
         this.deliver(msg.topic, msg);
         break;
       case "session_upserted":
@@ -297,7 +311,7 @@ class EventSocket implements SocketClient {
     this.refused.clear();
     this.setState("open");
     for (const [topic, subscribers] of this.topics) {
-      this.send(subscribeMsg(topic, cursorOf(subscribers)));
+      this.subscribeFrom(topic, cursorOf(subscribers));
     }
     this.startHeartbeat();
   }

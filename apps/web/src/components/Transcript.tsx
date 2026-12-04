@@ -35,7 +35,7 @@ import {
   type Look,
   type Tone,
 } from "../lib/status";
-import { entryAgent, transcriptRows, type TranscriptRow } from "../lib/transcriptRows";
+import { entryAgent, transcriptRows, type TranscriptRow } from "@calin/client/transcriptRows";
 import { kindIcon, noteWords } from "../lib/workflow";
 import type { FileTarget } from "../panels/registry";
 import type { PermissionAnswers } from "../state/permissionAnswers";

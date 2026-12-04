@@ -6,7 +6,8 @@ import { href } from "../../app/address";
 import { FormFactorContext } from "../../app/formFactor";
 import { formatCost } from "../../app/usage";
 import { useAddress } from "../../app/useAddress";
-import { Placeholder } from "../../ui/Placeholder";
+import { AgentConversation } from "./AgentConversation";
+import { Card } from "./Blocks";
 import { FlowGraph, LINK_LOOK } from "./FlowGraph";
 import { LINK_KINDS, type FlowModel } from "./team";
 import { useTeam } from "./useTeam";
@@ -66,10 +67,28 @@ export function FlowTool(props: { task: string }) {
       ? href({ ...here, tool: "flow", agent: agentId })
       : href({ view: "task", task: props.task, tool: "flow", panel: "info", agent: agentId });
   };
+  const flowHref = () => {
+    const here = address();
+    return here.view === "task"
+      ? href({ ...here, tool: "flow", agent: undefined })
+      : href({ view: "task", task: props.task, tool: "flow", panel: "info" });
+  };
   return (
     <Show
       when={agent() === undefined}
-      fallback={<Placeholder title={`Conversation of agent ${agent()}`} lot="Flow graph" />}
+      fallback={
+        <AgentConversation
+          agentId={agent() ?? ""}
+          team={team}
+          flowHref={flowHref()}
+          agentHref={agentHref}
+          asks={(block) => (
+            <Card who="Needs you" tone="var(--c-state-question)">
+              {block.kind === "question" ? block.question.text : block.request.title}
+            </Card>
+          )}
+        />
+      }
     >
       <div class="flex h-full flex-col">
         <Summary model={team.model()} />

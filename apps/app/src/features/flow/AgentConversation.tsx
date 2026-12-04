@@ -1,0 +1,244 @@
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
+import { AppDataContext } from "../../app/data";
+import { messageOf } from "../../app/errors";
+import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
+import { IconButton } from "../../ui/IconButton";
+import { STATE_LOOK } from "../../ui/states";
+import { Blocks, Card, type Names } from "./Blocks";
+import { conversationOf, type Block } from "./conversation";
+import { agentColor, runsOn, type FlowAgent } from "./team";
+import type { TeamData } from "./useTeam";
+import { useSessionView } from "./useSessionView";
+
+/** The element that scrolls `element` into view: the conversation's list on a desk, the page on a phone. */
+function scrollerOf(element: HTMLElement): HTMLElement {
+  for (let at = element.parentElement; at !== null; at = at.parentElement) {
+    const overflow = getComputedStyle(at).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return at;
+  }
+  return (document.scrollingElement as HTMLElement | null) ?? document.body;
+}
+
+/** Within this many pixels of the end, the user reads the newest and the list follows. */
+const AT_END = 32;
+
+/** What the composer says about who a message reaches. */
+export type Reach = { ok: true } | { ok: false; why: string };
+
+/**
+ * Whether the message route reaches an agent: it goes to a session's lead, so the current lead
+ * of each session is reachable, and a subagent or a lead that was replaced is not.
+ */
+export function reachOf(agent: FlowAgent | undefined, agentId: string, leadName?: string): Reach {
+  if (agent?.agentId === agentId) return { ok: true };
+  const to = leadName === undefined ? "its session's lead" : leadName;
+  return {
+    ok: false,
+    why: `Messages go to a session's lead, so this agent cannot be written to. Write to ${to} instead.`,
+  };
+}
+
+/**
+ * One agent's conversation (`?agent=`): what it was asked, what it said and did, its messages
+ * with the other agents, and what waits for the user; then a box to write to it.
+ */
+export function AgentConversation(props: {
+  agentId: string;
+  team: TeamData;
+  /** The graph, without `?agent=`. */
+  flowHref: string;
+  /** Another agent's conversation. */
+  agentHref: (agentId: string) => string;
+  /** What waits for the user, in place: a question, a permission. */
+  asks: (
+    block: Extract<Block, { kind: "question" | "permission" }>,
+    sessionId: string,
+  ) => JSX.Element;
+}) {
+  const { api } = useContext(AppDataContext);
+  const node = createMemo(() =>
+    props.team.graph()?.nodes.find((one) => one.agent?.id === props.agentId),
+  );
+  const sessionId = () => node()?.session_id ?? undefined;
+  const member = createMemo(() =>
+    props.team.model().agents.find((agent) => agent.sessionId === sessionId()),
+  );
+  const session = useSessionView(sessionId);
+  const subagent = () => node()?.agent?.kind === "subagent";
+  const name = () =>
+    subagent()
+      ? `${node()?.agent?.role ?? "subagent"} of ${member()?.name ?? "?"}`
+      : (member()?.name ?? "Agent");
+  const color = () =>
+    member() === undefined || subagent() ? "var(--c-muted)" : agentColor(member()!);
+  const blocks = createMemo(() =>
+    conversationOf(session.view(), { agentId: props.agentId, lead: !subagent() }),
+  );
+
+  const names: Names = {
+    of: (sessionOf, agentOf) => {
+      if (agentOf === null) return "You";
+      const agent = props.team.model().agents.find((one) => one.sessionId === sessionOf);
+      return agent?.name ?? "an agent";
+    },
+    color: (sessionOf, agentOf) => {
+      if (agentOf === null) return "var(--c-accent)";
+      const agent = props.team.model().agents.find((one) => one.sessionId === sessionOf);
+      return agent === undefined ? "var(--c-muted)" : agentColor(agent);
+    },
+  };
+
+  const reach = () => reachOf(member(), props.agentId, member()?.name);
+
+  // The list follows the newest only while the user reads the end of it.
+  let end: HTMLDivElement | undefined;
+  let stick = true;
+  onSettled(() => {
+    if (!end) return;
+    const scroller = scrollerOf(end);
+    let lastTop = scroller.scrollTop;
+    // Only the user moving up stops the following: new content and the list's own jump to
+    // the end only ever move down.
+    const onScroll = () => {
+      const top = scroller.scrollTop;
+      if (scroller.scrollHeight - top - scroller.clientHeight <= AT_END) stick = true;
+      else if (top < lastTop) stick = false;
+      lastTop = top;
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  });
+  createEffect(blocks, () => {
+    if (!stick || !end) return;
+    const scroller = scrollerOf(end);
+    requestAnimationFrame(() => {
+      scroller.scrollTop = scroller.scrollHeight;
+    });
+  });
+
+  const [draft, setDraft] = createSignal("");
+  const [sending, setSending] = createSignal(false);
+  const [problem, setProblem] = createSignal<string | undefined>();
+  const send = () => {
+    const text = draft().trim();
+    const id = sessionId();
+    if (text === "" || id === undefined || sending() || !reach().ok) return;
+    setSending(true);
+    setProblem(undefined);
+    stick = true;
+    api.sendMessage(id, { text }).then(
+      () => {
+        setDraft("");
+        setSending(false);
+      },
+      (error: unknown) => {
+        setProblem(`Not sent: ${messageOf(error)}`);
+        setSending(false);
+      },
+    );
+  };
+
+  return (
+    <div class="flex h-full flex-col">
+      <div class="flex flex-none flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+        <Button href={props.flowHref} size="small">
+          <Icon name="flow" size={16} />
+          Flow
+        </Button>
+        <span class="inline-block size-2 flex-none rounded-full" style={{ background: color() }} />
+        <span class="min-w-0 font-medium break-words" style={{ color: color() }}>
+          {name()}
+        </span>
+        <Show when={member()}>
+          {(agent) => <span class="text-small text-muted">{runsOn(agent())}</span>}
+        </Show>
+        <span class="flex-1" />
+        <span class="hidden text-small text-muted desk:inline">
+          Select another agent in the graph or the Agents tab
+        </span>
+      </div>
+      <div class="flex flex-col gap-3 p-4 desk:min-h-0 desk:flex-1 desk:overflow-y-auto">
+        <Show when={props.team.loaded() && sessionId() === undefined}>
+          <p class="m-0 text-muted">This agent is not part of this task.</p>
+        </Show>
+        <Show when={sessionId() !== undefined && !session.caughtUp() && blocks().length === 0}>
+          <p class="m-0 text-muted">Reading the conversation…</p>
+        </Show>
+        <Show when={session.caughtUp() && blocks().length === 0}>
+          <p class="m-0 text-muted">Nothing said yet.</p>
+        </Show>
+        <Blocks
+          blocks={blocks()}
+          agentName={name()}
+          agentColor={color()}
+          names={names}
+          asks={(block) => props.asks(block, sessionId() ?? "")}
+        />
+        <div ref={(element) => (end = element)} />
+      </div>
+      <div class="sticky bottom-0 flex flex-none flex-col gap-2 border-t border-line bg-window px-4 py-3">
+        <Show when={member()}>
+          {(agent) => (
+            <span class="flex items-center gap-2 text-small text-muted">
+              <span
+                class="inline-block size-2 rounded-full"
+                style={{ background: STATE_LOOK[agent().state].color }}
+              />
+              {STATE_LOOK[agent().state].label}
+            </span>
+          )}
+        </Show>
+        <Show
+          when={reach().ok}
+          fallback={
+            <Card who="This agent cannot be written to" color="var(--c-muted)">
+              <span class="text-small">{(reach() as { why: string }).why}</span>
+              <Show when={member()?.agentId}>
+                {(lead) => (
+                  <a href={props.agentHref(lead())} class="text-small text-accent">
+                    Open {member()?.name}
+                  </a>
+                )}
+              </Show>
+            </Card>
+          }
+        >
+          <div class="flex items-end gap-2 rounded-box border border-line bg-card px-3 py-2">
+            <textarea
+              aria-label={`Message ${name()}`}
+              placeholder={`Message ${name()}`}
+              rows={2}
+              value={draft()}
+              onInput={(event) => setDraft(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                  event.preventDefault();
+                  send();
+                }
+              }}
+              class="min-h-11 min-w-0 flex-1 resize-none border-0 bg-transparent text-body text-text outline-none placeholder:text-muted"
+            />
+            <IconButton
+              icon="send"
+              label="Send"
+              shortcut="CTRL Enter"
+              variant="primary"
+              tooltipPlacement="above"
+              disabled={draft().trim() === "" || sending()}
+              onClick={send}
+            />
+          </div>
+        </Show>
+        <Show when={problem()}>
+          {(text) => (
+            <p role="alert" class="m-0 text-small text-error">
+              {text()}
+            </p>
+          )}
+        </Show>
+      </div>
+    </div>
+  );
+}

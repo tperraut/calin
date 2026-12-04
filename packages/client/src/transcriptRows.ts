@@ -1,5 +1,5 @@
-import type { Agent } from "@calin/client/gen/Agent";
-import type { TranscriptEntry } from "@calin/client/sessionView";
+import type { Agent } from "./gen/Agent";
+import type { TranscriptEntry } from "./sessionView";
 
 /** What the transcript lists: a row of its own, or a subagent's rows gathered under its call. */
 export type TranscriptRow =

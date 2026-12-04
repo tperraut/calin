@@ -88,3 +88,11 @@ export function languageOf(path: string): LanguageId | undefined {
   const extension = name.slice(dot + 1);
   return Object.hasOwn(byExtension, extension) ? byExtension[extension] : undefined;
 }
+
+/** The grammar a fenced code block names (`rust`, `rs`, `ts`…); `undefined` means plain text. */
+export function languageOfFence(info: string): LanguageId | undefined {
+  const name = info.trim().toLowerCase();
+  if (name === "") return undefined;
+  if ((LANGUAGE_IDS as readonly string[]).includes(name)) return name as LanguageId;
+  return languageOf(`snippet.${name}`);
+}
