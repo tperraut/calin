@@ -1,0 +1,93 @@
+// Settings, Doctor: what Calin needs on this machine, and what to do where something is wrong.
+import { For, onSettled, Show, useContext } from "solid-js";
+import { AppDataContext } from "../../app/data";
+import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
+import { StateIcon } from "../../ui/StateIcon";
+import { agoOf } from "../github/model";
+import { Card, Page } from "./controls";
+import { doctorOf, type Check, type CheckLevel } from "./doctor";
+
+const LEVEL_STATE = { ok: "done", warning: "question", error: "error" } as const;
+
+/** A check's icon: the task states' icons, so a tick, a question mark and a cross mean the same. */
+function LevelIcon(props: { level: CheckLevel }) {
+  return (
+    <Show
+      when={props.level !== "unknown" && LEVEL_STATE[props.level]}
+      fallback={
+        <span class="inline-flex flex-none text-muted">
+          <Icon name="question" size={16} label="Not checked" />
+        </span>
+      }
+    >
+      {(state) => <StateIcon state={state()} />}
+    </Show>
+  );
+}
+
+function CheckRow(props: { check: Check }) {
+  const copy = (command: string) => void navigator.clipboard?.writeText(command);
+  return (
+    <div
+      class={[
+        "flex items-start gap-3 border-t border-line px-4 py-3 first:border-t-0",
+        props.check.level === "warning" || props.check.level === "error"
+          ? "bg-selected"
+          : undefined,
+      ]}
+    >
+      <span class="pt-0.5">
+        <LevelIcon level={props.check.level} />
+      </span>
+      <div class="min-w-0 flex-1">
+        <div class="font-medium">{props.check.name}</div>
+        <div class="text-muted">{props.check.result}</div>
+        <Show when={props.check.fix}>{(fix) => <div class="mt-1">{fix()}</div>}</Show>
+        <Show when={props.check.command}>
+          {(command) => <div class="mt-1 font-code text-mono">{command()}</div>}
+        </Show>
+      </div>
+      <Show when={props.check.command}>
+        {(command) => (
+          <Button size="small" onClick={() => copy(command())}>
+            Copy command
+          </Button>
+        )}
+      </Show>
+    </div>
+  );
+}
+
+/** `/settings/doctor`. */
+export function DoctorPage() {
+  const { api } = useContext(AppDataContext);
+  const doctor = doctorOf(api);
+  onSettled(() => {
+    void doctor.run();
+  });
+  return (
+    <Page
+      title="Doctor"
+      lead="Checks what Calin needs on this machine, and says what to fix."
+      actions={
+        <>
+          <Show when={doctor.checkedAt()}>
+            {(at) => <span class="text-muted">Checked {agoOf(at())}</span>}
+          </Show>
+          <Button disabled={doctor.busy()} onClick={() => void doctor.run()}>
+            Check again
+          </Button>
+        </>
+      }
+    >
+      <Show when={doctor.checks()} fallback={<p class="m-0 text-muted">Checking…</p>}>
+        {(checks) => (
+          <Card title="Checks">
+            <For each={checks()}>{(check) => <CheckRow check={check} />}</For>
+          </Card>
+        )}
+      </Show>
+    </Page>
+  );
+}

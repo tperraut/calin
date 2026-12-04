@@ -49,11 +49,9 @@ describe("the desk layout", () => {
   });
 
   it.each([
-    ["/settings/doctor", "Settings: Doctor", "Settings"],
     ["/archived", "Archived tasks", "Left panel details"],
     ["/new", "New task", undefined],
     ["/setup", "Set up Calin on this machine", undefined],
-    ["/search", "Search tasks, issues and pull requests", undefined],
   ])("shows %s inside the shell", async (path, title, lot) => {
     const { host } = await mountApp(path);
     expect(placeholder(host)[0]).toContain(title);
@@ -128,7 +126,7 @@ describe("the phone layout", () => {
 
   it("shows the settings menu as the settings page", async () => {
     const { host } = await mountApp("/settings", { width: PHONE });
-    expect(find(host, 'section[aria-label="Settings"]').textContent).toContain("Doctor");
+    expect(find(host, 'section[aria-label="This machine"]').textContent).toContain("Doctor");
   });
 });
 

@@ -1,0 +1,324 @@
+// Settings, Agents: the default runner, model and effort, the fallback at a plan limit, and the
+// roles (docs/guide.md, "Effort", "When a plan runs out"; Settings.roles).
+import type { Effort } from "@calin/client/gen/Effort";
+import type { Role } from "@calin/client/gen/Role";
+import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
+import type { RunnerModel } from "@calin/client/gen/RunnerModel";
+import { createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { AppDataContext } from "../../app/data";
+import { Button } from "../../ui/Button";
+import {
+  Card,
+  Check,
+  Choice,
+  Field,
+  Note,
+  Page,
+  SaveBar,
+  TextArea,
+  TextInput,
+  WhenLoaded,
+} from "./controls";
+import { EFFORTS, moved, newRole, pairLabel, runnerLabel, samePair, withEntry } from "./model";
+import { useSettingsStore, type SettingsStore } from "./store";
+
+/** The runners this server has, with their models. Empty until the server answers. */
+function useRunners() {
+  const { api } = useContext(AppDataContext);
+  const [runners, setRunners] = createSignal<readonly RunnerInfo[]>([]);
+  onSettled(() => {
+    api.listRunners().then(setRunners, () => undefined);
+  });
+  return runners;
+}
+
+const CLI_DEFAULT = "CLI default";
+
+/** One runner: its default model and effort, as buttons. */
+function RunnerDefaults(props: { runner: RunnerInfo; store: SettingsStore }) {
+  const draft = () => props.store.draft();
+  const model = () => draft()?.default_models[props.runner.id];
+  const effort = () => draft()?.default_efforts?.[props.runner.id];
+  return (
+    <>
+      <Field
+        label={`Default model for ${runnerLabel(props.runner.id)}`}
+        hint={
+          props.runner.signed_in === false
+            ? "Not signed in on the computer where Calin runs."
+            : undefined
+        }
+      >
+        <Choice
+          label={`Default model for ${runnerLabel(props.runner.id)}`}
+          value={model() ?? ""}
+          options={[
+            { value: "", label: CLI_DEFAULT },
+            ...props.runner.models.map((one) => ({ value: one.id, label: one.label })),
+          ]}
+          onChange={(value) =>
+            props.store.edit({
+              default_models: withEntry(
+                draft()?.default_models,
+                props.runner.id,
+                value === "" ? undefined : value,
+              ),
+            })
+          }
+        />
+      </Field>
+      <Field
+        label={`Default effort for ${runnerLabel(props.runner.id)}`}
+        hint="For tasks that name none."
+      >
+        <Choice<Effort | "">
+          label={`Default effort for ${runnerLabel(props.runner.id)}`}
+          value={effort() ?? ""}
+          options={[{ value: "", label: CLI_DEFAULT }, ...EFFORTS]}
+          onChange={(value) =>
+            props.store.edit({
+              default_efforts: withEntry(
+                draft()?.default_efforts,
+                props.runner.id,
+                value === "" ? undefined : value,
+              ),
+            })
+          }
+        />
+      </Field>
+    </>
+  );
+}
+
+/** The fallback: on or off, the order each pair is tried in, and the pairs that can be added. */
+function Fallback(props: { store: SettingsStore; runners: readonly RunnerInfo[] }) {
+  const fallback = () => props.store.draft()?.fallback ?? { enabled: false, order: [] };
+  const change = (next: Partial<ReturnType<typeof fallback>>) =>
+    props.store.edit({ fallback: { ...fallback(), ...next } });
+  const addable = (): RunnerModel[] =>
+    props.runners
+      .flatMap((runner) => [
+        { runner: runner.id, model: null },
+        ...runner.models.map((one) => ({ runner: runner.id, model: one.id })),
+      ])
+      .filter((pair) => !fallback().order.some((known) => samePair(known, pair)));
+  return (
+    <Card title="Fallback at a plan limit">
+      <Field
+        label="Automatic fallback"
+        hint="When a plan limit is reached, another agent takes over."
+      >
+        <Check
+          label="On"
+          checked={fallback().enabled}
+          onChange={(enabled) => change({ enabled })}
+        />
+      </Field>
+      <Field label="Fallback order" hint="Agents take over in this order, each tried once.">
+        <Show when={fallback().order.length === 0}>
+          <span class="text-muted">None yet.</span>
+        </Show>
+        <For each={fallback().order}>
+          {(pair, index) => (
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-code text-mono text-muted">{index() + 1}</span>
+              <span class="min-w-0 flex-1">{pairLabel(pair)}</span>
+              <Button
+                size="small"
+                disabled={index() === 0}
+                onClick={() => change({ order: moved(fallback().order, index(), -1) })}
+              >
+                Up
+              </Button>
+              <Button
+                size="small"
+                disabled={index() === fallback().order.length - 1}
+                onClick={() => change({ order: moved(fallback().order, index(), 1) })}
+              >
+                Down
+              </Button>
+              <Button
+                size="small"
+                onClick={() =>
+                  change({ order: fallback().order.filter((_, at) => at !== index()) })
+                }
+              >
+                Remove
+              </Button>
+            </div>
+          )}
+        </For>
+        <Show when={addable().length > 0}>
+          <div class="text-small text-muted">Add an agent:</div>
+          <div class="flex flex-wrap gap-2">
+            <For each={addable()}>
+              {(pair) => (
+                <Button size="small" onClick={() => change({ order: [...fallback().order, pair] })}>
+                  + {pairLabel(pair)}
+                </Button>
+              )}
+            </For>
+          </div>
+        </Show>
+      </Field>
+    </Card>
+  );
+}
+
+/** One role as a row; Edit opens its fields under it. */
+function RoleRow(props: {
+  roles: readonly Role[];
+  index: number;
+  runners: readonly RunnerInfo[];
+  store: SettingsStore;
+}) {
+  const [open, setOpen] = createSignal(false);
+  const role = (): Role => props.roles[props.index] as Role;
+  const set = (patch: Partial<Role>) =>
+    props.store.edit({
+      roles: props.roles.map((one, at) => (at === props.index ? { ...one, ...patch } : one)),
+    });
+  const runner = () => props.runners.find((one) => one.id === role().runner);
+  // The server writes an unset runner, model or effort as null, though the type says absent.
+  const runsOn = () => {
+    const current = role();
+    if (current.runner === undefined || current.runner === null) return "The task's own runner";
+    return pairLabel({ runner: current.runner, model: current.model ?? null });
+  };
+  return (
+    <div class="border-t border-line px-4 py-3 first:border-t-0">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span class="w-24 flex-none font-medium text-accent">{role().name}</span>
+        <span class="min-w-0 flex-1 text-small text-muted">
+          {runsOn()}
+          {role().effort ? ` · ${role().effort} effort` : ""}
+        </span>
+        <Button size="small" selected={open()} onClick={() => setOpen(!open())}>
+          {open() ? "Close" : "Edit"}
+        </Button>
+      </div>
+      <p class="m-0 mt-1 line-clamp-2 text-small text-muted">{role().instructions}</p>
+      <Show when={open()}>
+        <div class="mt-3 flex flex-col gap-3">
+          <Choice
+            label={`Runner of ${role().name}`}
+            value={role().runner ?? ""}
+            options={[
+              { value: "", label: "Task's own" },
+              ...props.runners.map((one) => ({ value: one.id, label: runnerLabel(one.id) })),
+            ]}
+            onChange={(value) =>
+              set({ runner: value === "" ? undefined : value, model: undefined })
+            }
+          />
+          <Show when={runner()}>
+            {(chosen) => (
+              <Choice
+                label={`Model of ${role().name}`}
+                value={role().model ?? ""}
+                options={[
+                  { value: "", label: CLI_DEFAULT },
+                  ...chosen().models.map((one) => ({ value: one.id, label: one.label })),
+                ]}
+                onChange={(value) => set({ model: value === "" ? undefined : value })}
+              />
+            )}
+          </Show>
+          <Choice<Effort | "">
+            label={`Effort of ${role().name}`}
+            value={role().effort ?? ""}
+            options={[{ value: "", label: CLI_DEFAULT }, ...EFFORTS]}
+            onChange={(value) => set({ effort: value === "" ? undefined : value })}
+          />
+          <TextArea
+            label={`Instructions of ${role().name}`}
+            value={role().instructions}
+            rows={6}
+            onInput={(instructions) => set({ instructions })}
+          />
+          <div>
+            <Button
+              size="small"
+              onClick={() =>
+                props.store.edit({ roles: props.roles.filter((_, at) => at !== props.index) })
+              }
+            >
+              Remove the role
+            </Button>
+          </div>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+/** The roles a task's agents can be started in, and a form for a new one. */
+function Roles(props: { store: SettingsStore; runners: readonly RunnerInfo[] }) {
+  const roles = (): readonly Role[] => props.store.draft()?.roles ?? [];
+  const [name, setName] = createSignal("");
+  const taken = () => roles().some((role) => role.name === name().trim());
+  const add = () => {
+    props.store.edit({ roles: [...roles(), newRole(name().trim())] });
+    setName("");
+  };
+  return (
+    <Card title="Roles" count={roles().length}>
+      <For each={roles()} keyed={false}>
+        {(_, index) => (
+          <RoleRow roles={roles()} index={index} runners={props.runners} store={props.store} />
+        )}
+      </For>
+      <Show when={roles().length === 0}>
+        <Note>No roles: every task's agents run on the task's own runner.</Note>
+      </Show>
+      <div class="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
+        <div class="min-w-0 flex-1">
+          <TextInput
+            label="Name of a new role"
+            placeholder="New role"
+            value={name()}
+            onInput={setName}
+          />
+        </div>
+        <Button disabled={name().trim() === "" || taken()} onClick={add}>
+          + Add a role
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+/** `/settings/agents`. */
+export function AgentsPage() {
+  const store = useSettingsStore();
+  const runners = useRunners();
+  return (
+    <Page title="Agents">
+      <WhenLoaded store={store}>
+        {() => (
+          <>
+            <Card title="Defaults">
+              <Field label="Default agent" hint="For a task that names none.">
+                <Choice
+                  label="Default agent"
+                  value={store.draft()?.default_runner ?? ""}
+                  options={[
+                    { value: "", label: "Server's own" },
+                    ...runners().map((one) => ({ value: one.id, label: runnerLabel(one.id) })),
+                  ]}
+                  onChange={(value) => store.edit({ default_runner: value === "" ? null : value })}
+                />
+              </Field>
+              <For each={runners()}>
+                {(runner) => <RunnerDefaults runner={runner} store={store} />}
+              </For>
+            </Card>
+            <Fallback store={store} runners={runners()} />
+            <Roles store={store} runners={runners()} />
+            <SaveBar store={store} />
+          </>
+        )}
+      </WhenLoaded>
+    </Page>
+  );
+}

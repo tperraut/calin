@@ -1,0 +1,216 @@
+// Doctor: the checks, from what the server already reports (`GET /health`, `/runners`, `/repos`,
+// `/browser`). The server has no route that lists checks; what it does not report is named in
+// `unreportedChecks`, the one place to change when it does.
+import type { Api } from "@calin/client/api/http";
+import type { BrowserStatus } from "@calin/client/gen/BrowserStatus";
+import type { Health } from "@calin/client/gen/Health";
+import type { Repo } from "@calin/client/gen/Repo";
+import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
+import { createSignal } from "solid-js";
+import { runnerLabel } from "./model";
+
+/** ok is a tick, warning a question mark, error a cross; unknown is a check nobody ran. */
+export type CheckLevel = "ok" | "warning" | "error" | "unknown";
+
+export type Check = {
+  id: string;
+  name: string;
+  level: CheckLevel;
+  /** What was found, in a short sentence. */
+  result: string;
+  /** What to do about it, when there is something to do. */
+  fix?: string;
+  /** A command to run on the computer where Calin runs, when one fixes it. */
+  command?: string;
+};
+
+export type DoctorInputs = {
+  health?: Health;
+  runners?: readonly RunnerInfo[];
+  repos?: readonly Repo[];
+  browser?: BrowserStatus;
+};
+
+/** What the server does not report yet. Each becomes a check when its data exists. */
+export function unreportedChecks(): Check[] {
+  const not = "Calin does not check this yet.";
+  return [
+    { id: "git", name: "git", level: "unknown", result: not },
+    { id: "projects", name: "GitHub projects", level: "unknown", result: not },
+    { id: "terminal", name: "Terminal", level: "unknown", result: not },
+  ];
+}
+
+function runnerCheck(runner: RunnerInfo, dryRun: boolean): Check {
+  const name = runnerLabel(runner.id);
+  const id = `runner-${runner.id}`;
+  if (dryRun && runner.id === "mock") {
+    return { id, name, level: "ok", result: "The mock runner plays every agent (dry run)." };
+  }
+  if (runner.problem !== null) {
+    return {
+      id,
+      name,
+      level: "warning",
+      result: runner.problem,
+      fix: "Fix it on the computer where Calin runs, then check again.",
+    };
+  }
+  if (runner.signed_in === false) {
+    return {
+      id,
+      name,
+      level: "warning",
+      result: "Found, but not signed in.",
+      fix: "Sign in on the computer where Calin runs, then check again.",
+    };
+  }
+  return {
+    id,
+    name,
+    level: "ok",
+    result: runner.signed_in === true ? "Found and signed in." : "Found. Sign-in is not known.",
+  };
+}
+
+function reposCheck(repos: readonly Repo[]): Check {
+  if (repos.length === 0) {
+    return {
+      id: "repos",
+      name: "Repos",
+      level: "warning",
+      result: "No repo is listed.",
+      fix: "Open Set up to choose a home repo and add repos.",
+    };
+  }
+  const missing = repos.filter((repo) => !repo.available && !repo.cloning);
+  const found = repos.length - missing.length;
+  if (missing.length === 0) {
+    return {
+      id: "repos",
+      name: "Repos",
+      level: "ok",
+      result: `${found} listed, ${found} found on disk.`,
+    };
+  }
+  return {
+    id: "repos",
+    name: "Repos",
+    level: "warning",
+    result: `${repos.length} listed, ${found} found on disk. Missing: ${missing.map((repo) => repo.name).join(", ")}.`,
+    fix: "Clone them, or point Calin at the folder that holds them.",
+  };
+}
+
+/** Every check the inputs allow, then the ones that cannot run yet. */
+export function doctorChecks(inputs: DoctorInputs): Check[] {
+  const checks: Check[] = [];
+  const { health, runners, repos, browser } = inputs;
+  if (health === undefined) {
+    checks.push({
+      id: "server",
+      name: "Calin",
+      level: "error",
+      result: "The server does not answer.",
+      fix: "Check that Calin is running, then check again.",
+    });
+  } else {
+    checks.push({
+      id: "server",
+      name: "Calin",
+      level: "ok",
+      result: `Version ${health.version} is running${health.dry_run ? " in dry run." : "."}`,
+    });
+    checks.push(
+      health.github_problem === null
+        ? {
+            id: "github",
+            name: "GitHub CLI",
+            level: "ok",
+            result: "Logged in. Calin can open pull requests.",
+          }
+        : {
+            id: "github",
+            name: "GitHub CLI",
+            level: "warning",
+            result: health.github_problem,
+            fix: "Log in on the computer where Calin runs.",
+            command: "gh auth login",
+          },
+    );
+  }
+  for (const runner of runners ?? []) checks.push(runnerCheck(runner, health?.dry_run === true));
+  if (repos !== undefined) checks.push(reposCheck(repos));
+  if (browser !== undefined) {
+    checks.push(
+      browser.public || browser.paired
+        ? {
+            id: "browser",
+            name: "This browser",
+            level: "ok",
+            result: browser.public ? "Signed in." : "Paired with Calin.",
+          }
+        : {
+            id: "browser",
+            name: "This browser",
+            level: "warning",
+            result: "Not paired: it reads Calin, but cannot start tasks or change settings.",
+            fix: "Open Calin in the browser that is paired.",
+          },
+    );
+  }
+  return [...checks, ...unreportedChecks()];
+}
+
+/** How many checks need the user: warnings and errors. */
+export const warningCount = (checks: readonly Check[]): number =>
+  checks.filter((check) => check.level === "warning" || check.level === "error").length;
+
+export type DoctorApi = Pick<Api, "health" | "listRunners" | "listRepos" | "getBrowser">;
+export type DoctorStore = ReturnType<typeof createDoctor>;
+
+export function createDoctor(api: DoctorApi) {
+  const [checks, setChecks] = createSignal<readonly Check[] | undefined>();
+  const [checkedAt, setCheckedAt] = createSignal<number | undefined>();
+  const [busy, setBusy] = createSignal(false);
+  let inFlight: Promise<void> | undefined;
+  return {
+    /** `undefined` until the first run. */
+    checks,
+    checkedAt,
+    busy,
+    warnings: (): number | undefined => {
+      const known = checks();
+      return known === undefined ? undefined : warningCount(known);
+    },
+    /** Asks the server again. A read that fails leaves its check out: the rest still show. */
+    run(): Promise<void> {
+      if (inFlight !== undefined) return inFlight;
+      setBusy(true);
+      inFlight = Promise.all([
+        api.health().catch(() => undefined),
+        api.listRunners().catch(() => undefined),
+        api.listRepos().catch(() => undefined),
+        api.getBrowser().catch(() => undefined),
+      ]).then(([health, runners, repos, browser]) => {
+        setChecks(doctorChecks({ health, runners, repos, browser }));
+        setCheckedAt(Date.now());
+        setBusy(false);
+        inFlight = undefined;
+      });
+      return inFlight;
+    },
+  };
+}
+
+const stores = new WeakMap<DoctorApi, DoctorStore>();
+
+/** The Doctor of this API client: the status bar, the menu and the page share its answer. */
+export function doctorOf(api: DoctorApi): DoctorStore {
+  let store = stores.get(api);
+  if (store === undefined) {
+    store = createDoctor(api);
+    stores.set(api, store);
+  }
+  return store;
+}

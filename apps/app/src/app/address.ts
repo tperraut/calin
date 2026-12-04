@@ -48,6 +48,8 @@ export const SETTINGS_PAGES = [
   "scheduled",
   "connectors",
   "doctor",
+  "usage",
+  "notifications",
   "appearance",
   "shortcuts",
 ] as const;
@@ -61,6 +63,8 @@ export const SETTINGS_LABEL: Readonly<Record<SettingsPage, string>> = {
   scheduled: "Scheduled tasks",
   connectors: "Connectors",
   doctor: "Doctor",
+  usage: "Usage",
+  notifications: "Notifications",
   appearance: "Appearance",
   shortcuts: "Shortcuts",
 };

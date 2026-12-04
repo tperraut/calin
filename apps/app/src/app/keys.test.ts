@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Address } from "./address";
-import { keyAction } from "./keys";
+import { isTyping, keyAction, keysFor, keysOf, SHORTCUTS, type Shortcut } from "./keys";
 
 const press = (
   code: string,
@@ -40,5 +40,63 @@ describe("keyAction", () => {
   it("leaves other keys alone", () => {
     expect(keyAction(press("KeyN"), inbox)).toBeUndefined();
     expect(keyAction(press("KeyN", { alt: true, ctrl: true }), inbox)).toBeUndefined();
+  });
+});
+
+describe("the shortcut table", () => {
+  it("has one entry per key, each written in the tooltips' words", () => {
+    const keys = SHORTCUTS.map(keysOf);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keysFor("search")).toBe("CTRL K");
+    expect(keysFor("new")).toBe("ALT N");
+    expect(keysFor("terminal")).toBe("ALT T");
+  });
+
+  it("is what the handler runs: every entry fires from its own keys", () => {
+    for (const shortcut of SHORTCUTS) {
+      const event = press(shortcut.code, { alt: shortcut.alt, ctrl: shortcut.ctrl });
+      expect(keyAction(event, task)).toEqual(shortcut.run(task));
+    }
+  });
+});
+
+// The table is readonly for the app; the test adds a plain key to see that the guard holds.
+const SHORTCUTS_FOR_TEST = SHORTCUTS as Shortcut[];
+
+describe("typing in a field", () => {
+  const field = (tag: string) => {
+    const element = document.createElement(tag);
+    document.body.append(element);
+    return element;
+  };
+
+  it("knows a field from the rest of the page", () => {
+    expect(isTyping(field("input"))).toBe(true);
+    expect(isTyping(field("textarea"))).toBe(true);
+    expect(isTyping(field("div"))).toBe(false);
+    expect(isTyping(null)).toBe(false);
+  });
+
+  it("lets a shortcut with a modifier fire in a field", () => {
+    const event = { ...press("KeyK", { ctrl: true }), target: field("input") };
+    expect(keyAction(event, inbox)).toEqual({ go: "/search" });
+  });
+
+  it("never lets a plain key fire in a field, and lets it fire outside one", () => {
+    const plain: Shortcut = {
+      id: "search",
+      action: "Plain",
+      code: "Slash",
+      run: () => ({ go: "/search" }),
+    };
+    SHORTCUTS_FOR_TEST.push(plain);
+    try {
+      expect(keyAction({ ...press("Slash"), target: field("input") }, inbox)).toBeUndefined();
+      expect(keyAction({ ...press("Slash"), target: field("div") }, inbox)).toEqual({
+        go: "/search",
+      });
+    } finally {
+      SHORTCUTS_FOR_TEST.pop();
+    }
   });
 });

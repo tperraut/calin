@@ -6,6 +6,7 @@ import { IconButton } from "../ui/IconButton";
 import { StateIcon } from "../ui/StateIcon";
 import { href, taskHref } from "./address";
 import { AppDataContext } from "./data";
+import { keysFor } from "./keys";
 import { useAddress } from "./useAddress";
 
 /** The desk's top bar: name and version, New task, the open tasks as tabs, Search. */
@@ -40,7 +41,7 @@ export function TopBar() {
         <IconButton
           icon="newTask"
           label="New task"
-          shortcut="ALT N"
+          shortcut={keysFor("new")}
           variant="boxed"
           href={href({ view: "new" })}
         />
@@ -68,7 +69,7 @@ export function TopBar() {
       <IconButton
         icon="search"
         label="Search"
-        shortcut="CTRL K"
+        shortcut={keysFor("search")}
         href={href({ view: "search" })}
         class="rounded-none px-4 py-2"
       />

@@ -1054,7 +1054,7 @@ address can be shared. Defaults are left out, so one view has one address.
 | `/setup` | Set up Calin on this machine |
 | `/search` | Search (also CTRL K) |
 | `/settings` | The settings menu |
-| `/settings/{page}` | A settings page: `projects`, `agents`, `worktrees`, `behaviour`, `scheduled`, `connectors`, `doctor`, `appearance`, `shortcuts` |
+| `/settings/{page}` | A settings page: `projects`, `agents`, `worktrees`, `behaviour`, `scheduled`, `connectors`, `doctor`, `usage`, `notifications`, `appearance`, `shortcuts` |
 | `/dev/components` | Every base component in every state, for visual checks |
 
 Only `apps/app/src/app/address.ts` builds and reads these. What this browser remembers instead

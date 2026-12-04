@@ -497,13 +497,25 @@ lot by lot, beside `apps/web`, which the binary keeps serving until the switch.
       next action at a time with the reason when there is none, merge in order behind a dialog
       that names each pull request and head commit, then delete the worktrees and archive
 
+- [x] Settings pages (projects, agents and roles, worktrees, behaviour, scheduled tasks,
+      connectors, Doctor, usage, notifications, appearance, shortcuts) on `GET/PUT /settings` and
+      the existing routes; one Save for the settings, a message when the browser is not paired
+- [x] Shortcut table (`SHORTCUTS` in `app/keys.ts`): the handler, the tooltips and the Shortcuts
+      page read it; a key without Ctrl or Alt never fires while typing
+
 Known gaps of the new app:
 
 - No pin and no reason for a wait on the wire yet: a waiting task shows a question and the pin
   button says it is not available (`src/model/pins.ts`, `src/model/task.ts`).
 - No sign-in screen for public mode, and no way to pair a second browser with a code: a browser
   that is not the first paired reads the list but gets no live updates and cannot archive.
-- Doctor has no route: its status-bar icon shows no warning count.
+- Doctor has no route of its own: its page and the status bar's warning count are built from
+  `/health`, `/runners`, `/repos` and `/browser` (`features/settings/doctor.ts`); git, the
+  terminal and GitHub projects are listed as "not checked yet" (`unreportedChecks`).
+- Settings pages: connectors have no server side, so the page says so. Worktrees on disk are
+  listed but not deleted from the new page; the retention numbers are stored and nothing acts on
+  them. Scheduled tasks can be made on a schedule only (issue and pull request triggers are
+  listed, not created). Keys cannot be changed yet.
 - No light theme yet; every colour is a token so one can be added.
 - The repo and pull request counts on a task row do nothing yet: the hover card is another lot's.
 - No deployment model on the server: the Deployed column, the Deploy step and the Deployments tab

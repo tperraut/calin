@@ -1,0 +1,137 @@
+import type { Api } from "@calin/client/api/http";
+import type { Settings } from "@calin/client/gen/Settings";
+import { badRequest, makeRepo, mockRunnerInfo } from "@calin/client/testing/fixtures";
+import { flush } from "solid-js";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { mountApp, PHONE, until } from "../../test/app";
+import { find, settle } from "../../test/render";
+
+const settings = (patch: Partial<Settings> = {}): Settings => ({
+  home_repo: null,
+  scan_roots: [],
+  clone_root: null,
+  max_parallel: 4,
+  default_runner: null,
+  default_models: {},
+  default_efforts: {},
+  default_permission_mode: "autonomous",
+  github_refresh_minutes: 5,
+  roles: [{ name: "planner", instructions: "Plan it." }],
+  worktree_retention: undefined,
+  fallback: { enabled: false, order: [] },
+  ...patch,
+});
+
+const server = (patch: Partial<Api> = {}): Partial<Api> => ({
+  getSettings: () => Promise.resolve(settings()),
+  getBrowser: () => Promise.resolve({ public: false, paired: true, first: false }),
+  listRunners: () => Promise.resolve([mockRunnerInfo]),
+  listRepos: () => Promise.resolve([makeRepo("api")]),
+  listWorktrees: () => Promise.resolve([]),
+  ...patch,
+});
+
+const button = (host: HTMLElement, name: string): HTMLButtonElement => {
+  const found = [...host.querySelectorAll("button")].find(
+    (one) => one.textContent?.trim() === name,
+  );
+  if (found === undefined) throw new Error(`no button ${name}`);
+  return found;
+};
+const click = async (element: HTMLElement) => {
+  element.click();
+  flush();
+  await settle();
+};
+
+describe("Behaviour", () => {
+  it("saves the permission mode that was chosen, and says it was saved", async () => {
+    const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
+    const { host } = await mountApp("/settings/behaviour", { api: server({ putSettings }) });
+    await until(() => host.textContent?.includes("Default permissions") === true);
+    expect(button(host, "Save").disabled).toBe(true);
+    await click(button(host, "Ask"));
+    expect(button(host, "Ask").getAttribute("aria-pressed")).toBe("true");
+    expect(button(host, "Save").disabled).toBe(false);
+    await click(button(host, "Save"));
+    expect(putSettings).toHaveBeenCalledOnce();
+    expect(putSettings.mock.calls[0]?.[0].default_permission_mode).toBe("ask");
+    expect(find(host, '[role="status"]').textContent).toBe("Saved.");
+  });
+
+  it("shows why the server refused, and keeps the edit", async () => {
+    const putSettings = () => Promise.reject(badRequest("max_parallel must be at least 1"));
+    const { host } = await mountApp("/settings/behaviour", { api: server({ putSettings }) });
+    await until(() => host.textContent?.includes("Default permissions") === true);
+    await click(button(host, "Ask"));
+    await click(button(host, "Save"));
+    expect(find(host, '[role="alert"]').textContent).toBe(
+      "Not saved: max_parallel must be at least 1",
+    );
+    expect(button(host, "Ask").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("says a browser that is not paired cannot change settings, and disables Save", async () => {
+    const api = server({
+      getBrowser: () => Promise.resolve({ public: false, paired: false, first: false }),
+    });
+    const { host } = await mountApp("/settings/behaviour", { api });
+    await until(() => host.textContent?.includes("not paired") === true);
+    await click(button(host, "Ask"));
+    expect(button(host, "Save").disabled).toBe(true);
+  });
+});
+
+describe("Worktrees", () => {
+  it("says 0 is no limit and that nothing reclaims worktrees yet", async () => {
+    const { host } = await mountApp("/settings/worktrees", { api: server() });
+    await until(() => host.textContent?.includes("no limit") === true);
+    expect(host.textContent).toContain("does not reclaim any worktree");
+    expect(host.textContent).toContain("worktrees (no limit)");
+  });
+});
+
+describe("Agents", () => {
+  it("edits a role's instructions and keeps them in the saved settings", async () => {
+    const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
+    const { host } = await mountApp("/settings/agents", { api: server({ putSettings }) });
+    await until(() => host.textContent?.includes("Plan it.") === true);
+    await click(button(host, "Edit"));
+    const area = find<HTMLTextAreaElement>(host, 'textarea[aria-label="Instructions of planner"]');
+    area.value = "Plan it well.";
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    await click(button(host, "Save"));
+    expect(putSettings.mock.calls[0]?.[0].roles?.[0]?.instructions).toBe("Plan it well.");
+  });
+});
+
+describe("Connectors", () => {
+  it("is honest: not available yet, no rows", async () => {
+    const { host } = await mountApp("/settings/connectors", { api: server() });
+    expect(host.textContent).toContain("Not available yet");
+    expect(host.querySelector('[role="row"]')).toBeNull();
+  });
+});
+
+describe("the settings menu", () => {
+  it("is the page on a phone, in three groups", async () => {
+    const { host } = await mountApp("/settings", { api: server(), width: PHONE });
+    const main = find(host, "main");
+    for (const title of ["Work", "This machine", "Interface"]) {
+      expect(main.querySelector(`section[aria-label="${title}"]`)).not.toBeNull();
+    }
+    expect(main.textContent).toContain("Doctor");
+  });
+
+  it("opens Behaviour on a desk and shows Doctor's warnings next to its name", async () => {
+    const { host } = await mountApp("/settings", {
+      api: server({ listRepos: () => Promise.resolve([]) }),
+    });
+    await until(() => host.textContent?.includes("1 warning") === true);
+    expect(find(host, "main").textContent).toContain("Default permissions");
+    expect(
+      find(host, 'nav[aria-label="Settings"] a[href="/settings/doctor"]').textContent,
+    ).toContain("1 warning");
+  });
+});
