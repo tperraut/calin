@@ -12,7 +12,8 @@ import type { FileDiffView } from "./fileDiff";
 import { LineCounts } from "./LineCounts";
 import { anchorOf, type LineAnchor } from "./lineDiff";
 import { createReview, reviewMessage, reviewTargets, type ReviewTarget } from "./review";
-import { sessionVersion, useTaskChanges } from "./useTaskChanges";
+import { sessionVersion } from "../../app/sessionDetail";
+import { useTaskChanges } from "./useTaskChanges";
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);

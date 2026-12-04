@@ -1,0 +1,105 @@
+import type { Api } from "@calin/client/api/http";
+import { sessionTopic } from "@calin/client/api/socket";
+import {
+  makeDetail,
+  makeEvent,
+  makeSession,
+  makeSessionRepo,
+} from "@calin/client/testing/fixtures";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { mountApp, until } from "../../test/app";
+import { find, settle } from "../../test/render";
+import { worktreeLabel } from "./FilesPanel";
+
+const repos = () => [
+  makeSessionRepo("r1", { name: "api", path: "/code/api/.worktrees/export-pdf" }),
+  makeSessionRepo("r2", { name: "web", path: "/code/web/.worktrees/export-pdf" }),
+];
+
+const panel = (host: HTMLElement) => find(host, 'aside[aria-label="Task details"]');
+
+async function mountFiles(api: Partial<Api> = {}) {
+  const mounted = await mountApp("/tasks/t1?panel=files", {
+    sessions: [makeSession("t1", 1000, { status: "review" })],
+    api: { getSession: () => Promise.resolve(makeDetail(makeSession("t1"), repos())), ...api },
+  });
+  await until(() => panel(mounted.host).textContent?.includes("api/.worktrees") === true);
+  return mounted;
+}
+
+describe("the right panel's Files tab", () => {
+  it("lists each worktree with its way into the Editor and a terminal", async () => {
+    const { host } = await mountFiles();
+    const worktree = find<HTMLAnchorElement>(panel(host), 'a[href^="/tasks/t1/editor"]');
+    expect(worktree.textContent).toBe("api/.worktrees/export-pdf");
+    expect(worktree.getAttribute("href")).toBe("/tasks/t1/editor?panel=files");
+    const terminals = [
+      ...panel(host).querySelectorAll('a[aria-label="Open a terminal in this worktree"]'),
+    ].map((link) => link.getAttribute("href"));
+    expect(terminals).toEqual([
+      "/tasks/t1/terminal?panel=files&repo=api",
+      "/tasks/t1/terminal?panel=files&repo=web",
+    ]);
+  });
+
+  it("shows Zed and VS Code with their marks, not available yet", async () => {
+    const { host } = await mountFiles();
+    const zed = find(panel(host), 'button[aria-label="Open in Zed"]');
+    expect(zed.getAttribute("aria-disabled")).toBe("true");
+    expect(find(zed, "svg").getAttribute("data-icon")).toBe("zed");
+    const code = find(panel(host), 'button[aria-label="Open in VS Code"]');
+    expect(find(code, "svg").getAttribute("data-icon")).toBe("vscode");
+  });
+
+  it("lists the files sent with the task's messages, minus the deleted ones", async () => {
+    const { host, socket } = await mountFiles();
+    const file = (id: string, name: string) => ({
+      id,
+      name,
+      content_type: "application/pdf",
+      size: 86_016,
+    });
+    socket.emit(sessionTopic("t1"), {
+      op: "event",
+      topic: sessionTopic("t1"),
+      event: makeEvent(1, {
+        type: "user_message",
+        text: "",
+        attachments: [file("a1", "invoice-sample.pdf"), file("a2", "old.pdf")],
+      }),
+    });
+    socket.emit(sessionTopic("t1"), {
+      op: "event",
+      topic: sessionTopic("t1"),
+      event: makeEvent(2, { type: "attachments_deleted", attachment_ids: ["a2"] }),
+    });
+    await settle();
+    const attached = find(panel(host), 'section[aria-label="Attached"]');
+    expect(attached.textContent).toContain("invoice-sample.pdf84 KB");
+    expect(attached.textContent).not.toContain("old.pdf");
+    expect(find(attached, "a").getAttribute("href")).toBe("/api/v1/sessions/t1/attachments/a1");
+  });
+
+  it("attaches a file by sending it to the planner", async () => {
+    const uploadAttachment = vi.fn(() =>
+      Promise.resolve({ id: "up1", name: "notes.txt", content_type: "text/plain", size: 3 }),
+    );
+    const sendMessage = vi.fn(() => Promise.resolve());
+    const { host } = await mountFiles({ uploadAttachment, sendMessage });
+    const input = find<HTMLInputElement>(panel(host), 'input[type="file"]');
+    Object.defineProperty(input, "files", { value: [new File(["abc"], "notes.txt")] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(uploadAttachment).toHaveBeenCalledWith("notes.txt", expect.any(File));
+    expect(sendMessage).toHaveBeenCalledWith("t1", { text: "", attachments: ["up1"] });
+  });
+});
+
+describe("worktreeLabel", () => {
+  it("names a worktree from its repo, and keeps any other path whole", () => {
+    expect(worktreeLabel({ name: "api", path: "/home/me/code/api/.worktrees/x" })).toBe(
+      "api/.worktrees/x",
+    );
+    expect(worktreeLabel({ name: "notes", path: "/home/me/notes" })).toBe("/home/me/notes");
+  });
+});

@@ -24,12 +24,8 @@ export const MAX_FILE_BYTES = 20 * MB;
 export const MAX_MESSAGE_BYTES = 50 * MB;
 export const MAX_MESSAGE_FILES = 10;
 
-/** "12 B", "3 KB", "1.5 MB": a size as a person reads it. Pure. */
-export function sizeWords(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < MB) return `${Math.ceil(bytes / 1024)} KB`;
-  return `${(bytes / MB).toFixed(1)} MB`;
-}
+// Shared with the new app.
+export { sizeWords } from "@calin/client/sizes";
 
 export const isImage = (contentType: string): boolean => contentType.startsWith("image/");
 

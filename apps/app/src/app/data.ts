@@ -10,6 +10,8 @@ import { createUsage, type UsageStore } from "./usage";
 /** What every screen reads: the server's data and this browser's screen state. */
 export type AppData = {
   api: Api;
+  /** The event socket: a screen subscribes to a session's topic through it. */
+  socket: SocketClient;
   sessions: SessionsStore;
   usage: UsageStore;
   ui: UiStore;
@@ -30,6 +32,7 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
   const [scheduled, setScheduled] = createSignal<number | undefined>();
   return {
     api,
+    socket,
     sessions,
     usage,
     ui: createUiStore(),
