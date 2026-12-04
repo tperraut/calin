@@ -42,10 +42,7 @@ describe("the desk layout", () => {
 
   it("names the lot of every screen it does not fill", async () => {
     const { host } = await mountApp("/tasks/s1/artifacts?panel=agents", { sessions: tasks() });
-    expect(placeholder(host)).toEqual([
-      "Artifacts of task s1Built by a later lot.",
-      "Agents of task s1Built by the Flow graph lot.",
-    ]);
+    expect(placeholder(host)).toEqual(["Artifacts of task s1Built by a later lot."]);
   });
 
   it("shows the settings menu in the left panel on a settings page", async () => {
