@@ -34,7 +34,7 @@ use calin_agents::{Runner, RunnerRegistry};
 use calin_git::GitHub;
 use calin_proto::{
     AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CreateSessionRequest, DecisionSource,
-    EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision,
+    Effort, EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision,
     PullRequest, RegisterRepoRequest, Repo, RepoMode, RepoSet, RunnerLimits, Session,
     SessionDetail, SessionRepo, SessionStatus, Settings, ShipRequest, Timeline, Usage, UsageBy,
     WorkflowInfo, WorkflowRun, WorkflowStatus,
@@ -162,6 +162,16 @@ pub struct Dispatched {
     pub session: Session,
     /// The repos the child was given, in the parent's order.
     pub repos: Vec<DispatchedRepo>,
+}
+
+/// What an agent may choose for a child session beyond its brief: each
+/// absent field is the parent's (the "Child sessions" semantics in
+/// `calin-proto/src/api.rs`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChildSpec {
+    pub runner: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<Effort>,
 }
 
 /// One repo of a child session, as it was when the child was dispatched.
@@ -330,6 +340,11 @@ enum Command {
     Interrupt {
         reply: Reply,
     },
+    /// The lead's effort from its next message.
+    SetEffort {
+        effort: Option<Effort>,
+        reply: Reply,
+    },
     /// Run the turn held for a usage limit.
     Resume {
         reply: Reply,
@@ -374,9 +389,8 @@ enum Command {
         brief: String,
         /// Names of the repos to give the child; every `write` repo when `None`.
         repos: Option<Vec<String>>,
-        /// The child's runner and model; the session's when absent.
-        runner: Option<String>,
-        model: Option<String>,
+        /// The child's runner, model and effort; the session's when absent.
+        with: driver::ChildWith,
         reply: Reply<Dispatched>,
     },
     /// Send a note for the agent.
@@ -731,7 +745,7 @@ impl SessionManager {
             .workflows
             .resolve(request.workflow.as_deref())
             .await?;
-        let (runner, model) = self.runner_and_model(&mut request).await?;
+        let (runner, model, effort) = self.runner_and_model(&mut request).await?;
         let (issue, context) = self.start_from_issue(&mut request, blank_prompt).await?;
         let title = filled(request.title.take()).unwrap_or_else(|| default_title(&request.prompt));
         let attachments = self.staged(&request.attachments).await?;
@@ -756,6 +770,7 @@ impl SessionManager {
                 permission_mode,
                 workflow: workflow.as_ref().map(|workflow| workflow.id().to_owned()),
                 model,
+                effort,
                 repos: request.repos,
                 dispatch: None,
                 issue,
@@ -781,12 +796,12 @@ impl SessionManager {
         .await
     }
 
-    /// The runner and model a request names, else the settings' defaults
-    /// (a default runner this server does not have is passed over).
+    /// The runner, model and effort a request names, else the settings'
+    /// defaults (a default runner this server does not have is passed over).
     async fn runner_and_model(
         &self,
         request: &mut CreateSessionRequest,
-    ) -> Result<(Arc<dyn Runner>, Option<String>)> {
+    ) -> Result<(Arc<dyn Runner>, Option<String>, Option<Effort>)> {
         let settings = self.settings().await;
         let named = filled(request.runner.take()).or_else(|| {
             settings
@@ -801,7 +816,11 @@ impl SessionManager {
         if let Some(model) = &model {
             check_model(model)?;
         }
-        Ok((runner, model))
+        let effort = request
+            .effort
+            .take()
+            .or_else(|| settings.default_efforts.get(&key).copied());
+        Ok((runner, model, effort))
     }
 
     /// The runner a request names, or the default one for a blank name.
@@ -1248,6 +1267,20 @@ impl SessionManager {
         Ok(())
     }
 
+    /// Sets the lead's effort; it applies from the lead's next message. A
+    /// running Claude Code agent is started again on its conversation for
+    /// it, Codex takes it on its next turn. `Conflict` for an archived
+    /// session; the same effort changes nothing.
+    pub async fn set_effort(&self, session_id: &str, effort: Option<Effort>) -> Result<()> {
+        if self.get(session_id).await?.session.archived {
+            return Err(Error::Conflict(
+                "the session is archived: unarchive it first".to_owned(),
+            ));
+        }
+        self.command(session_id, |reply| Command::SetEffort { effort, reply })
+            .await
+    }
+
     /// Pins the session to the top of the task list, or unpins it: a
     /// `session_pinned` event. Any state, archived included; asking for
     /// what already is changes nothing.
@@ -1325,21 +1358,25 @@ impl SessionManager {
         brief: &str,
         repos: Option<Vec<String>>,
     ) -> Result<Dispatched> {
-        self.agent_dispatch_on(agent, title, brief, repos, None, None)
+        self.agent_dispatch_on(agent, title, brief, repos, ChildSpec::default())
             .await
     }
 
-    /// [`Self::agent_dispatch`] on the runner and model named, where the
-    /// session's would otherwise run.
+    /// [`Self::agent_dispatch`] on the runner, model and effort named,
+    /// where the session's would otherwise run.
     pub async fn agent_dispatch_on(
         &self,
         agent: &AgentRef,
         title: &str,
         brief: &str,
         repos: Option<Vec<String>>,
-        runner: Option<String>,
-        model: Option<String>,
+        spec: ChildSpec,
     ) -> Result<Dispatched> {
+        let ChildSpec {
+            runner,
+            model,
+            effort,
+        } = spec;
         let (title, brief) = (title.trim().to_owned(), brief.trim().to_owned());
         if title.is_empty() || title.contains(['\n', '\r']) {
             return Err(Error::Invalid(
@@ -1359,8 +1396,12 @@ impl SessionManager {
             title,
             brief,
             repos,
-            runner: filled(runner),
-            model,
+            with: driver::ChildWith {
+                runner: filled(runner),
+                model,
+                effort,
+                cause: None,
+            },
             reply,
         })
         .await

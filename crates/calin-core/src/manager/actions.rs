@@ -285,6 +285,7 @@ impl SessionManager {
             prompt = format!("{prompt}\n\n{extra}");
         }
         let request = CreateSessionRequest {
+            effort: None,
             prompt,
             title: Some(format!(
                 "{} #{}: {}",

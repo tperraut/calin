@@ -10,8 +10,8 @@ use axum::http::header::HOST;
 use axum::http::request::Parts;
 use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use calin_core::{AgentRef, AgentRepo, NoteOutcome};
-use calin_proto::{RepoMode, SessionRepo};
+use calin_core::{AgentRef, AgentRepo, ChildSpec, NoteOutcome};
+use calin_proto::{Effort, RepoMode, SessionRepo};
 use serde_json::{Value, json};
 
 use crate::AppState;
@@ -259,6 +259,13 @@ fn tools() -> Value {
                         "type": "string",
                         "description": "The model the child runs on. Yours when omitted and \
                             the runner is yours, else that runner's default.",
+                    },
+                    "effort": {
+                        "type": "string",
+                        "enum": ["low", "medium", "high", "xhigh"],
+                        "description": "How hard the child thinks: more effort for hard \
+                            design or review, less for mechanical work. Yours when omitted \
+                            and the runner is yours, else that runner's default.",
                     },
                 },
                 "required": ["title", "brief"],
@@ -508,11 +515,14 @@ async fn dispatch(state: &AppState, agent: &AgentRef, arguments: &Value) -> Resu
     let title = text_argument(arguments, DISPATCH, "title")?;
     let brief = text_argument(arguments, DISPATCH, "brief")?;
     let repos = list_argument(arguments, "repos")?;
-    let runner = optional_text(arguments, "runner");
-    let model = optional_text(arguments, "model");
+    let spec = ChildSpec {
+        runner: optional_text(arguments, "runner"),
+        model: optional_text(arguments, "model"),
+        effort: effort_argument(arguments)?,
+    };
     let dispatched = state
         .manager
-        .agent_dispatch_on(agent, title, brief, repos, runner, model);
+        .agent_dispatch_on(agent, title, brief, repos, spec);
     let dispatched = dispatched.await.map_err(failure)?;
     let on = match &dispatched.session.model {
         Some(model) => format!("{} · {model}", dispatched.session.runner),
@@ -555,6 +565,20 @@ async fn dispatch(state: &AppState, agent: &AgentRef, arguments: &Value) -> Resu
          poll for it: finish what you can do yourself, then end your turn.",
     );
     Ok(text)
+}
+
+/// `dispatch`'s optional `effort`.
+fn effort_argument(arguments: &Value) -> Result<Option<Effort>, String> {
+    match arguments.get("effort") {
+        None | Some(Value::Null) => Ok(None),
+        Some(effort) => serde_json::from_value(effort.clone())
+            .map(Some)
+            .map_err(|_| {
+                format!(
+                    "`effort` must be \"low\", \"medium\", \"high\" or \"xhigh\", not {effort}."
+                )
+            }),
+    }
 }
 
 /// A commit id, as short as people write them.

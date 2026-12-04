@@ -672,6 +672,7 @@ impl Driver {
                 let with = ChildWith {
                     runner: brief.runner,
                     model: brief.model,
+                    effort: None,
                     cause: Some(started.clone()),
                 };
                 let (title, prompt) = (brief.title, brief.prompt.trim().to_owned());

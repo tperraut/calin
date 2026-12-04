@@ -20,9 +20,10 @@ use calin_agents::{
 };
 use calin_proto::{
     Agent, AgentKind, AgentMessage, AgentStatus, AttachRepoRequest, Attachment, DecisionSource,
-    Event, EventBody, FileOp, IssueRef, Item, ItemContent, ItemStatus, LimitWindow, MessageKind,
-    PermissionDecision, PermissionMode, PermissionRequest, PullRequest, PullRequestState, Question,
-    Repo, RepoMode, SessionDetail, SessionRepo, SessionStatus, ToolKind,
+    Effort, Event, EventBody, FileOp, IssueRef, Item, ItemContent, ItemStatus, LimitWindow,
+    MessageKind, PermissionDecision, PermissionMode, PermissionRequest, PullRequest,
+    PullRequestState, Question, Repo, RepoMode, SessionDetail, SessionRepo, SessionStatus,
+    ToolKind,
 };
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Sleep;
@@ -210,12 +211,13 @@ enum Resume {
 /// What a child session is dispatched with when it is not an agent's tool
 /// call that asks: a workflow node, which may name a runner and a model.
 #[derive(Default)]
-struct ChildWith {
-    runner: Option<String>,
-    model: Option<String>,
+pub(super) struct ChildWith {
+    pub runner: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<Effort>,
     /// The event that caused the dispatch; the running `dispatch` tool
     /// call when `None`.
-    cause: Option<String>,
+    pub cause: Option<String>,
 }
 
 /// Where a note goes: the session, its agent, and what that agent is
@@ -331,6 +333,10 @@ pub(super) struct Driver {
     limit_hit: Option<LimitReached>,
     /// The turn that waits for the user's word to run.
     paused: Option<Paused>,
+    /// The effort the running agent was started with. When the session's
+    /// differs, the agent is started again on its conversation before its
+    /// next turn: Claude Code takes `--effort` per process.
+    running_effort: Option<Effort>,
 }
 
 async fn next_granted(parked: &mut Option<Parked>) -> bool {
@@ -415,6 +421,7 @@ impl Driver {
             turn_items: HashMap::new(),
             subagents: HashMap::new(),
             question: None,
+            running_effort: None,
             report: None,
             last_text: None,
             attaching: None,
@@ -600,6 +607,8 @@ impl Driver {
     async fn load(&mut self) -> Result<()> {
         let detail = self.inner.store.session(&self.session_id).await?;
         self.setup = self.inner.store.setup(&self.session_id).await?;
+        // Changed since creation, maybe: the index has the newest.
+        self.setup.effort = detail.session.effort;
         self.status = detail.session.status;
         self.title = detail.session.title;
         self.prompt = detail.session.prompt;
@@ -654,20 +663,18 @@ impl Driver {
                 self.workflow = workflow;
                 self.start(reservation, brief, reply).await
             }
+            Command::SetEffort { effort, reply } => {
+                let result = self.set_effort(effort).await;
+                self.answer_with(reply, result)
+            }
             Command::Dispatch {
                 agent_id,
                 title,
                 brief,
                 repos,
-                runner,
-                model,
+                with,
                 reply,
             } => {
-                let with = ChildWith {
-                    runner,
-                    model,
-                    cause: None,
-                };
                 let result = self.dispatch(agent_id, title, brief, repos, with).await;
                 self.answer_with(reply, result)
             }
@@ -1396,6 +1403,12 @@ impl Driver {
         let mut tracker = unreported::fresh(&self.inner.trackers, &self.session_id).await;
         unreported::baseline(&mut tracker, &self.session_id, &self.repos).await;
         drop(tracker);
+        if self.handle.is_some() && self.running_effort != self.setup.effort {
+            // Started again on its own conversation, with the new effort.
+            // Boxed: stopping handles output that may begin another turn.
+            Box::pin(self.stop_agent()).await?;
+            self.drop_agent();
+        }
         let Some(handle) = &self.handle else {
             return self.start_agent(text).await;
         };
@@ -1404,6 +1417,20 @@ impl Driver {
         }
         self.set_agent_status(AgentStatus::Running).await?;
         self.in_turn = true;
+        Ok(())
+    }
+
+    /// The lead's effort from its next message on (`begin_turn` restarts a
+    /// running agent for it).
+    async fn set_effort(&mut self, effort: Option<Effort>) -> Result<()> {
+        if self.setup.effort == effort {
+            return Ok(());
+        }
+        let lead = self.lead.as_ref().map(|lead| lead.id.clone());
+        let mut event = EventDraft::new(EventBody::EffortChanged { effort });
+        event.agent_id = lead;
+        self.append(event).await?;
+        self.setup.effort = effort;
         Ok(())
     }
 
@@ -1435,6 +1462,7 @@ impl Driver {
             add_dirs,
             permission_mode,
             model: self.setup.model.clone(),
+            effort: self.setup.effort,
             resume: self
                 .lead
                 .as_ref()
@@ -1447,6 +1475,7 @@ impl Driver {
             Ok(handle) => {
                 self.handle = Some(handle);
                 self.granted = granted;
+                self.running_effort = self.setup.effort;
             }
             Err(err) => return self.fail(err.to_string()).await,
         }
@@ -1533,6 +1562,7 @@ impl Driver {
             session_id: self.session_id.clone(),
             parent_agent_id: None,
             kind: AgentKind::Process,
+            effort: self.setup.effort,
             role: LEAD_ROLE.to_owned(),
             runner: runner.id().to_owned(),
             model: model.clone(),
@@ -2327,6 +2357,7 @@ impl Driver {
             session_id: self.session_id.clone(),
             parent_agent_id: Some(parent_agent),
             kind: AgentKind::Subagent,
+            effort: None,
             role: start.role,
             runner: self.runner_id.clone(),
             // It runs in its parent's process; the totals stay there too.
@@ -2413,6 +2444,8 @@ impl Driver {
             .reserve_named(given.iter().map(|repo| repo.repo_id.as_str()))
             .await?;
         let runner = self.child_runner(with.runner.as_deref())?;
+        // The parent's model and effort mean nothing to another runner.
+        let same = with.runner.as_deref().is_none_or(|r| r == self.runner_id);
         let link = Dispatch {
             parent_session_id: self.session_id.clone(),
             root_session_id: self.root_session_id.clone(),
@@ -2439,11 +2472,12 @@ impl Driver {
                 permission_mode: self.permission_mode,
                 // A child session never runs a workflow of its own.
                 workflow: None,
-                // The session's model means nothing to another runner.
-                model: with.model.or_else(|| {
-                    let same = with.runner.as_deref().is_none_or(|r| r == self.runner_id);
-                    same.then(|| self.setup.model.clone()).flatten()
-                }),
+                model: with
+                    .model
+                    .or_else(|| same.then(|| self.setup.model.clone()).flatten()),
+                effort: with
+                    .effort
+                    .or_else(|| same.then_some(self.setup.effort).flatten()),
                 repos,
                 dispatch: Some(link.clone()),
                 // A child's work is its parent's: the parent's pull request closes the issue.

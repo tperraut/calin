@@ -144,6 +144,7 @@ fn validate(wanted: Settings) -> Result<Settings> {
         clone_root,
         max_parallel: wanted.max_parallel,
         default_runner: filled(wanted.default_runner),
+        default_efforts: wanted.default_efforts,
         // A blank model is no default.
         default_models: wanted
             .default_models
@@ -263,6 +264,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{git_repo, write_file};
+    use calin_proto::Effort;
 
     fn text(path: &Path) -> String {
         path.to_str().unwrap().to_owned()
@@ -337,6 +339,7 @@ mod tests {
                 default_models: [("claude", "sonnet"), ("codex", "  ")]
                     .map(|(r, m)| (r.to_owned(), m.to_owned()))
                     .into(),
+                default_efforts: [("claude".to_owned(), Effort::Xhigh)].into(),
                 default_permission_mode: Some(PermissionMode::AcceptEdits),
                 github_refresh_minutes: Some(10),
                 github_project: Some(" https://github.com/orgs/acme/projects/3 ".to_owned()),
@@ -355,6 +358,7 @@ mod tests {
             max_parallel: Some(2),
             default_runner: Some("codex".to_owned()),
             default_models: [("claude".to_owned(), "sonnet".to_owned())].into(),
+            default_efforts: [("claude".to_owned(), Effort::Xhigh)].into(),
             default_permission_mode: Some(PermissionMode::AcceptEdits),
             github_refresh_minutes: Some(10),
             github_project: Some("https://github.com/orgs/acme/projects/3".to_owned()),

@@ -240,6 +240,18 @@ returns): **question** (an agent asked you something, or a workflow gate waits),
 team: when one of its children waits on you, or still works, its row says so even while its own
 lead rests. A child that failed or finished reports to the agent that started it, not to you.
 
+### Effort
+
+Each lead agent runs at an effort: **low**, **medium**, **high** or **xhigh** (Claude Code's
+`--effort`, Codex's reasoning effort). A new session takes the effort its request names, else
+Settings' default for its runner (`default_efforts`), else the runner's own. A child session
+takes the effort `dispatch` names, else its parent's when it runs on the same runner.
+
+You can change a running agent's effort (`PUT /sessions/{id}/effort`); it applies from the
+agent's next message. Claude Code takes its effort once per process, so Calin stops the agent
+between turns and starts it again on the same conversation (`--resume`) with the new effort.
+Codex is started again the same way and is also given the effort on every turn.
+
 ### The repo set and the three modes
 
 When you start a session you choose its repos. The first one is the **primary** repo: it is the
@@ -465,8 +477,8 @@ Agents talk to Calin through a tool endpoint it serves on loopback, scoped to th
   subset of its `write` repos (all of them by default). The child gets its own worktrees, on new
   branches starting at the parent's current commits, and runs with the parent's permission
   mode and, unless the agent names others, the parent's runner and model: `dispatch` takes an
-  optional `runner` and `model`, so a Claude lead can have Codex review its work, or the
-  reverse. At most four children of one session run at a time, and a child cannot
+  optional `runner`, `model` and `effort`, so a Claude lead can have Codex review its work, or
+  the reverse. At most four children of one session run at a time, and a child cannot
   dispatch.
 - **Reports** (`report`): when a child reaches review or fails, its report (or its last text) and
   its branch names go back to the agent that dispatched it.

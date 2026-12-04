@@ -2080,6 +2080,7 @@ async fn in_public_mode_agents_are_still_given_the_loopback_address() {
     let serving = tokio::spawn(server.run(std::future::pending()));
 
     let request = CreateSessionRequest {
+        effort: None,
         prompt: "work".to_owned(),
         title: None,
         runner: Some("capture".to_owned()),

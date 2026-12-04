@@ -23,6 +23,7 @@ mod attachments;
 mod attention;
 mod automations;
 mod demo;
+mod effort;
 mod issues;
 mod limits;
 mod links;
@@ -140,6 +141,7 @@ fn request_in(mode: PermissionMode, prompt: &str, runner: Option<&str>) -> Creat
         title: None,
         runner: runner.map(str::to_owned),
         model: None,
+        effort: None,
         permission_mode: Some(mode),
         workflow: None,
         issue: None,
@@ -233,6 +235,7 @@ fn label(event: &Event) -> String {
         EventBody::Limits { .. } => "limits".to_owned(),
         EventBody::SessionArchived { archived } => format!("session_archived:{archived}"),
         EventBody::SessionPinned { pinned } => format!("session_pinned:{pinned}"),
+        EventBody::EffortChanged { effort } => format!("effort_changed:{effort:?}"),
         EventBody::Ignored => "ignored".to_owned(),
         EventBody::AttachmentsDeleted { attachment_ids } => {
             format!("attachments_deleted:{}", attachment_ids.join(","))

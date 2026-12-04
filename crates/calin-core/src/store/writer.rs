@@ -409,6 +409,7 @@ impl Writer {
             status: SessionStatus::Queued,
             runner: new.runner,
             model: new.model,
+            effort: new.effort,
             permission_mode: new.permission_mode,
             workflow: new.workflow,
             issue: new.issue,
@@ -657,6 +658,7 @@ impl Writer {
         Ok(match meta {
             Some(meta) => SessionSetup {
                 model: meta.session.model,
+                effort: meta.session.effort,
                 repos: meta.repos,
                 dispatch: meta.dispatch,
                 context: meta.context,
@@ -779,6 +781,7 @@ impl Writer {
             status: SessionStatus::Queued,
             runner: start.runner.unwrap_or_else(|| "unknown".to_owned()),
             model: None,
+            effort: None,
             permission_mode: Default::default(),
             // Which file it was is not in the log; the run itself still is.
             workflow: None,

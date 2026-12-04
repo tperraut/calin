@@ -136,6 +136,11 @@ fn command_args(config: &ClaudeConfig, params: &StartParams) -> Vec<OsString> {
     if let Some(model) = params.model.as_ref().or(config.model.as_ref()) {
         args.extend(["--model".into(), model.into()]);
     }
+    // `claude --help` (2.1.333): "--effort <level>  Effort level for the
+    // current session". It holds for the process: a change restarts it.
+    if let Some(effort) = params.effort {
+        args.extend(["--effort".into(), effort.as_str().into()]);
+    }
     if let Some(conversation) = &params.resume {
         args.extend(["--resume".into(), conversation.into()]);
     }
@@ -222,6 +227,8 @@ mod tests {
         // The start's model wins over the runner's.
         params.model = Some("haiku".into());
         assert!(tail(args(&config, &params)).contains("--model haiku --resume"));
+        params.effort = Some(calin_proto::Effort::Xhigh);
+        assert!(tail(args(&config, &params)).contains("--model haiku --effort xhigh --resume"));
     }
 
     #[test]

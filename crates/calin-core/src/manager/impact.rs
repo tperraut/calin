@@ -35,6 +35,7 @@ impl SessionManager {
         }
         let pull = &detail.pull_request;
         let request = CreateSessionRequest {
+            effort: None,
             prompt,
             title: Some(format!("Impact report #{}: {}", pull.number, pull.title)),
             runner: None,

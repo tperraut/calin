@@ -4,7 +4,8 @@ use std::future::Future;
 use std::pin::Pin;
 
 use calin_proto::{
-    EventBody, LimitWindow, ModelInfo, PermissionDecision, PermissionMode, PermissionRequest,
+    Effort, EventBody, LimitWindow, ModelInfo, PermissionDecision, PermissionMode,
+    PermissionRequest,
 };
 use tokio::sync::mpsc;
 
@@ -30,6 +31,8 @@ pub struct StartParams {
     pub permission_mode: PermissionMode,
     /// The model to use; `None` leaves the choice to the runner.
     pub model: Option<String>,
+    /// How hard the agent thinks; `None` leaves it to the runner.
+    pub effort: Option<Effort>,
     /// The conversation to continue: the id a previous start of this agent
     /// announced with [`RunnerOutput::NativeSession`]. `None` starts a new one.
     pub resume: Option<String>,
@@ -57,6 +60,7 @@ impl std::fmt::Debug for StartParams {
             .field("add_dirs", &self.add_dirs)
             .field("permission_mode", &self.permission_mode)
             .field("model", &self.model)
+            .field("effort", &self.effort)
             .field("resume", &self.resume)
             .field("start_seq", &self.start_seq)
             .field(

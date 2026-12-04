@@ -15,7 +15,8 @@ use calin_proto::{
     AnswerQuestionRequest, ApiError, AttachRepoRequest, Attachment, CreateSessionRequest,
     FileContent, FileDiff, Graph, Health, PublicHealth, RegisterRepoRequest, Repo, RepoChanges,
     RepoSet, ResolvePermissionRequest, SendMessageRequest, Session, SessionDetail, SessionRepo,
-    Settings, ShipRequest, Timeline, TreeEntry, WorkflowInfo, WorkflowRun, WriteFileRequest,
+    SetEffortRequest, Settings, ShipRequest, Timeline, TreeEntry, WorkflowInfo, WorkflowRun,
+    WriteFileRequest,
 };
 use calin_proto::{ConfirmAction, RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo};
 use calin_proto::{
@@ -303,6 +304,19 @@ pub(crate) async fn archive_session(
     Path(session_id): Path<String>,
 ) -> ApiResult<StatusCode> {
     state.manager.set_archived(&session_id, true).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /sessions/{id}/effort`.
+pub(crate) async fn set_effort(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+    ApiJson(request): ApiJson<SetEffortRequest>,
+) -> ApiResult<StatusCode> {
+    state
+        .manager
+        .set_effort(&session_id, request.effort)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

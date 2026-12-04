@@ -64,6 +64,30 @@ pub enum Attention {
     Stopped,
 }
 
+/// How hard an agent thinks before it answers: Claude Code's `--effort`,
+/// Codex's reasoning effort. Absent means the runner's own default.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Effort {
+    Low,
+    Medium,
+    High,
+    Xhigh,
+}
+
+impl Effort {
+    /// The word both CLIs take.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Xhigh => "xhigh",
+        }
+    }
+}
+
 /// Who answers when an agent asks to use a tool.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -94,6 +118,11 @@ pub struct Session {
     #[serde(default)]
     #[ts(optional)]
     pub model: Option<String>,
+    /// The lead agent's effort, as it was started or last changed; absent
+    /// for the runner's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub effort: Option<Effort>,
     /// How tool permission requests are answered. Absent in logs written before M1.
     #[serde(default)]
     pub permission_mode: PermissionMode,
@@ -196,6 +225,11 @@ pub struct Agent {
     pub role: String,
     pub runner: String,
     pub model: Option<String>,
+    /// For a session's lead: its effort, as it was started or last changed;
+    /// absent for the runner's default. Absent for a subagent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub effort: Option<Effort>,
     /// The runner's own conversation id, used to resume the agent after a restart.
     #[serde(default)]
     pub native_session_id: Option<String>,

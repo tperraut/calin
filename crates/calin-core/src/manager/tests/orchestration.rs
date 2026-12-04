@@ -1791,14 +1791,19 @@ async fn a_child_can_be_dispatched_on_another_runner_and_model() {
         "Same runner",
         "Do it.",
         None,
-        None,
-        Some(" big ".into()),
+        ChildSpec {
+            model: Some(" big ".into()),
+            effort: Some(Effort::High),
+            ..ChildSpec::default()
+        },
     );
     let child = within(on_model).await.unwrap();
     assert_eq!(child.session.runner, "puppet");
     assert_eq!(child.session.model.as_deref(), Some("big"));
+    assert_eq!(child.session.effort, Some(Effort::High));
     let played = play(&mut tree.starts).await;
     assert_eq!(played.params.model.as_deref(), Some("big"));
+    assert_eq!(played.params.effort, Some(Effort::High));
 
     // Another runner: the mock runs it, on its own default unless named.
     let elsewhere = tree.manager.agent_dispatch_on(
@@ -1806,8 +1811,10 @@ async fn a_child_can_be_dispatched_on_another_runner_and_model() {
         "Other runner",
         "Review it.",
         None,
-        Some("mock".into()),
-        None,
+        ChildSpec {
+            runner: Some("mock".into()),
+            ..ChildSpec::default()
+        },
     );
     let child = within(elsewhere).await.unwrap();
     assert_eq!(
@@ -1819,8 +1826,10 @@ async fn a_child_can_be_dispatched_on_another_runner_and_model() {
         "Nowhere",
         "Do it.",
         None,
-        Some("acp".into()),
-        None,
+        ChildSpec {
+            runner: Some("acp".into()),
+            ..ChildSpec::default()
+        },
     );
     let refused = within(unknown).await.unwrap_err().to_string();
     assert!(refused.contains("unknown runner acp"), "{refused}");

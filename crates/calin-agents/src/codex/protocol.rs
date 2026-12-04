@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use calin_proto::{
-    EventBody, Item, ItemContent, ItemDelta, ItemStatus, LimitWindow, PermissionDecision,
+    Effort, EventBody, Item, ItemContent, ItemDelta, ItemStatus, LimitWindow, PermissionDecision,
     PermissionMode, PermissionRequest, PlanEntry, PlanStatus, ToolKind,
 };
 use serde_json::{Value, json};
@@ -43,6 +43,7 @@ pub(crate) struct Opening {
     pub add_dirs: Vec<PathBuf>,
     pub mode: PermissionMode,
     pub model: Option<String>,
+    pub effort: Option<Effort>,
     pub resume: Option<String>,
     pub tool_endpoint: Option<String>,
     pub system_prompt: Option<String>,
@@ -56,6 +57,7 @@ impl std::fmt::Debug for Opening {
             .field("add_dirs", &self.add_dirs)
             .field("mode", &self.mode)
             .field("model", &self.model)
+            .field("effort", &self.effort)
             .field("resume", &self.resume)
             .field(
                 "tool_endpoint",
@@ -73,6 +75,7 @@ impl Opening {
             add_dirs: params.add_dirs.clone(),
             mode: params.permission_mode,
             model,
+            effort: params.effort,
             resume: params.resume.clone(),
             tool_endpoint: params.tool_endpoint.clone(),
             system_prompt: params.system_prompt.clone().filter(|text| !text.is_empty()),
@@ -193,7 +196,7 @@ impl Codex {
     }
 
     fn turn_request(&mut self, thread: &str, text: &str) -> Value {
-        let params = json!({
+        let mut params = json!({
             "threadId": thread,
             "input": [{ "type": "text", "text": text, "text_elements": [] }],
             "sandboxPolicy": self.sandbox_policy(),
@@ -201,6 +204,11 @@ impl Codex {
             // transcript has none to show.
             "summary": "auto",
         });
+        // Codex 0.172.0's `TurnStartParams.effort`: "for this turn and
+        // subsequent turns". Sent on every turn, so a restart keeps it.
+        if let Some(effort) = self.opening.effort {
+            params["effort"] = json!(effort.as_str());
+        }
         self.request(Call::Turn, "turn/start", params)
     }
 

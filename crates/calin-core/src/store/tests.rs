@@ -31,6 +31,7 @@ fn new_session(prompt: &str) -> NewSession {
         permission_mode: PermissionMode::Ask,
         workflow: None,
         model: None,
+        effort: None,
         repos: Vec::new(),
         dispatch: None,
         issue: None,
@@ -61,6 +62,7 @@ fn agent(id: &str, session_id: &str) -> Agent {
         session_id: session_id.to_owned(),
         parent_agent_id: None,
         kind: AgentKind::Process,
+        effort: None,
         role: "lead".to_owned(),
         runner: "mock".to_owned(),
         model: Some("mock-1".to_owned()),
@@ -817,6 +819,7 @@ async fn what_a_session_was_created_with_survives_a_reindex() {
     let plain = store.create_session(new_session("plain")).await.unwrap();
     let expected = SessionSetup {
         model: Some("opus".to_owned()),
+        effort: None,
         repos: wanted,
         dispatch: None,
         context: None,

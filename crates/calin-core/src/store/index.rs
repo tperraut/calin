@@ -10,10 +10,10 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use calin_proto::{
-    Agent, AgentKind, AgentMessage, AgentStatus, Event, EventBody, Item, ItemContent, LinkOrigin,
-    LinkedIssue, NodePhase, NodeRunState, PullRequest, PullRequestBrief, Session, SessionRepo,
-    SessionRepoSummary, SessionStatus, SessionUsage, WorkKind, WorkLink, WorkRef, WorkflowEdge,
-    WorkflowGraph, WorkflowNodeRun, WorkflowRun, WorkflowStatus,
+    Agent, AgentKind, AgentMessage, AgentStatus, Effort, Event, EventBody, Item, ItemContent,
+    LinkOrigin, LinkedIssue, NodePhase, NodeRunState, PullRequest, PullRequestBrief, Session,
+    SessionRepo, SessionRepoSummary, SessionStatus, SessionUsage, WorkKind, WorkLink, WorkRef,
+    WorkflowEdge, WorkflowGraph, WorkflowNodeRun, WorkflowRun, WorkflowStatus,
 };
 use rusqlite::types::{FromSql, Type};
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
@@ -29,7 +29,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 13;
+const SCHEMA_VERSION: i64 = 14;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -59,7 +59,9 @@ CREATE TABLE sessions (
     -- The reason of the newest `session_status` when it is `waiting`; NULL otherwise.
     wait_reason       TEXT,
     -- The newest `session_pinned`: 1 when pinned.
-    pinned            INTEGER NOT NULL DEFAULT 0
+    pinned            INTEGER NOT NULL DEFAULT 0,
+    -- The lead's effort, as created or last changed; NULL for the runner's default.
+    effort            TEXT
 ) WITHOUT ROWID;
 CREATE INDEX sessions_by_root ON sessions (root_session_id);
 CREATE INDEX sessions_by_automation ON sessions (automation_id) WHERE automation_id IS NOT NULL;
@@ -80,7 +82,9 @@ CREATE TABLE agents (
     spawned_seq     INTEGER NOT NULL,
     spawned_ts      INTEGER NOT NULL,
     -- What a subagent was asked to do: the title of the tool call that started it.
-    label           TEXT
+    label           TEXT,
+    -- A lead's effort, as started or last changed.
+    effort          TEXT
 ) WITHOUT ROWID;
 CREATE INDEX agents_by_session ON agents (session_id, spawned_seq);
 
@@ -356,10 +360,10 @@ const SESSION_COLUMNS: &str = "id, title, prompt, status, runner, branch, parent
      wait_reason, \
      EXISTS (SELECT 1 FROM questions q WHERE q.session_id = sessions.id AND q.answered = 0), \
      EXISTS (SELECT 1 FROM permissions p WHERE p.session_id = sessions.id AND p.resolved = 0), \
-     pinned";
+     pinned, effort";
 
 const AGENT_COLUMNS: &str = "id, session_id, parent_agent_id, kind, role, runner, model, status, \
-     cost_usd, tokens_in, tokens_out, native_session_id";
+     cost_usd, tokens_in, tokens_out, native_session_id, effort";
 
 const REPO_COLUMNS: &str =
     "id, session_id, repo_id, name, mode, path, branch, base_ref, is_primary";
@@ -414,8 +418,8 @@ pub(super) fn insert_session(db: &Connection, session: &Session) -> Result<()> {
     db.prepare_cached(
         "INSERT OR REPLACE INTO sessions (id, title, prompt, status, runner, branch, \
          parent_session_id, root_session_id, head_seq, created_at, updated_at, \
-         permission_mode, workflow, log_len, issue, automation_id, model) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0, ?14, ?15, ?16)",
+         permission_mode, workflow, log_len, issue, automation_id, model, effort) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0, ?14, ?15, ?16, ?17)",
     )?
     .execute(params![
         session.id,
@@ -438,6 +442,7 @@ pub(super) fn insert_session(db: &Connection, session: &Session) -> Result<()> {
             .transpose()?,
         session.automation_id,
         session.model,
+        session.effort.map(Effort::as_str),
     ])?;
     Ok(())
 }
@@ -845,6 +850,14 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
                 .execute(params![archived, event.session_id])?;
             Ok(())
         }
+        EventBody::EffortChanged { effort } => {
+            let effort = effort.map(Effort::as_str);
+            db.prepare_cached("UPDATE sessions SET effort = ?1 WHERE id = ?2")?
+                .execute(params![effort, event.session_id])?;
+            db.prepare_cached("UPDATE agents SET effort = ?1 WHERE id = ?2 AND session_id = ?3")?
+                .execute(params![effort, event.agent_id, event.session_id])?;
+            Ok(())
+        }
         EventBody::SessionPinned { pinned } => {
             db.prepare_cached("UPDATE sessions SET pinned = ?1 WHERE id = ?2")?
                 .execute(params![pinned, event.session_id])?;
@@ -940,8 +953,8 @@ fn insert_agent(db: &Connection, event: &Event, agent: &Agent, label: Option<&st
     db.prepare_cached(
         "INSERT OR REPLACE INTO agents (id, session_id, parent_agent_id, kind, role, \
          runner, model, status, cost_usd, tokens_in, tokens_out, spawned_seq, \
-         native_session_id, spawned_ts, label) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+         native_session_id, spawned_ts, label, effort) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
     )?
     .execute(params![
         agent.id,
@@ -959,6 +972,7 @@ fn insert_agent(db: &Connection, event: &Event, agent: &Agent, label: Option<&st
         agent.native_session_id,
         event.ts,
         label,
+        agent.effort.map(Effort::as_str),
     ])?;
     Ok(())
 }
@@ -1776,6 +1790,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::Limits { .. } => "limits",
         EventBody::SessionArchived { .. } => "session_archived",
         EventBody::SessionPinned { .. } => "session_pinned",
+        EventBody::EffortChanged { .. } => "effort_changed",
         EventBody::Ignored => "ignored",
         EventBody::AttachmentsDeleted { .. } => "attachments_deleted",
         EventBody::WorktreeRemoved { .. } => "worktree_removed",
@@ -1865,6 +1880,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         model: row.get(15)?,
         archived: row.get(16)?,
         pinned: row.get(22)?,
+        effort: from_optional_wire_name(row, 23)?,
         // From `session_repos`: the callers fill it in.
         attached_repos: Vec::new(),
         pull_requests: Vec::new(),
@@ -1910,6 +1926,7 @@ pub(super) fn agent_from_row(row: &Row<'_>) -> rusqlite::Result<Agent> {
         tokens_in: uint(row, 9)?,
         tokens_out: uint(row, 10)?,
         native_session_id: row.get(11)?,
+        effort: from_optional_wire_name(row, 12)?,
     })
 }
 

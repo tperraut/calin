@@ -192,6 +192,12 @@ pub enum EventBody {
     SessionArchived {
         archived: bool,
     },
+    /// The lead's effort changed (`PUT /sessions/{id}/effort`); it applies
+    /// from the lead's next message. `agent_id` is the lead, when it has
+    /// started.
+    EffortChanged {
+        effort: Option<crate::Effort>,
+    },
     /// The user pinned the session to the top of the task list, or unpinned it.
     SessionPinned {
         pinned: bool,

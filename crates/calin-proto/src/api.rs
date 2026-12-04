@@ -85,6 +85,7 @@
 //! | POST | `/sessions/{id}/resume` | | `202`, empty body |
 //! | POST | `/sessions/{id}/archive` | | `204`; 409 while its agent may still act |
 //! | POST | `/sessions/{id}/unarchive` | | `204` |
+//! | PUT | `/sessions/{id}/effort` | [`SetEffortRequest`] | `204`; the lead's effort from its next message |
 //! | POST | `/sessions/{id}/pin` | | `204`; appends `session_pinned` unless already pinned |
 //! | POST | `/sessions/{id}/unpin` | | `204` |
 //! | POST | `/sessions/{id}/permissions/{request_id}` | [`ResolvePermissionRequest`] | `202`, empty body |
@@ -210,7 +211,7 @@
 //!   agent's next input. 404 for an unknown question, 409 once it is answered.
 //!   A question still open when the session is stopped is closed as `expired`.
 //! - **The tool endpoint** therefore also offers `dispatch` (`title`, `brief`,
-//!   optional `repos`, optional `runner` and `model`: the child's, else the
+//!   optional `repos`, optional `runner`, `model` and `effort`: the child's, else the
 //!   parent's runner, and the parent's model only on the parent's runner; an
 //!   unknown runner is a tool error), `send_message` (`to`: `parent`, `user` or a child
 //!   session id; `text`), `report` (`summary`) and `ask_user` (`question`,
@@ -295,6 +296,12 @@
 //!   is a 409; an unknown repo or item is a 400. Only links that a
 //!   `work_linked` event made can be removed (409 for the session's issue and
 //!   the pull requests it opened); an unknown link is a 404.
+//! - **Effort**: `CreateSessionRequest::effort`, else `Settings::default_efforts`
+//!   for the runner, else the runner's own. `dispatch` takes an optional
+//!   `effort` too (the parent's on the same runner). `PUT /sessions/{id}/effort`
+//!   records `effort_changed` and applies from the lead's next message: a
+//!   running agent is stopped between turns and started again on its own
+//!   conversation with the new effort. 409 for an archived session.
 //! - **Resume** runs the turn a session holds because its lead's plan
 //!   allowance ran out (`waiting` with the reason `limit`; integrations
 //!   spec, section 1). 409 unless the session waits on it.
@@ -306,7 +313,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::{
-    Agent, AttachRepoRequest, FromIssue, PermissionMode, PullRequest, Session, SessionRepo,
+    Agent, AttachRepoRequest, Effort, FromIssue, PermissionMode, PullRequest, Session, SessionRepo,
     WorkLink,
 };
 
@@ -345,6 +352,11 @@ pub struct CreateSessionRequest {
     #[serde(default)]
     #[ts(optional)]
     pub model: Option<String>,
+    /// The lead's effort. The settings' default for the runner when
+    /// absent, else the runner's own.
+    #[serde(default)]
+    #[ts(optional)]
+    pub effort: Option<Effort>,
     /// The settings' `default_permission_mode` when absent (`autonomous`
     /// unless changed).
     #[serde(default)]
@@ -369,6 +381,15 @@ pub struct CreateSessionRequest {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<String>>")]
     pub attachments: Vec<String>,
+}
+
+/// `PUT /sessions/{id}/effort`: the lead's effort from its next message.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct SetEffortRequest {
+    /// Absent goes back to the runner's own default.
+    #[serde(default)]
+    pub effort: Option<Effort>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

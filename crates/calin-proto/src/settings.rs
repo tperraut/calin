@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::PermissionMode;
+use crate::{Effort, PermissionMode};
 
 /// Machine-local settings, stored in the data directory.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
@@ -33,6 +33,11 @@ pub struct Settings {
     /// is not listed uses its CLI's own default.
     #[serde(default)]
     pub default_models: BTreeMap<String, String>,
+    /// The effort of a session that names none, by runner id. A runner
+    /// that is not listed uses its CLI's own default.
+    #[serde(default)]
+    #[ts(optional, as = "Option<BTreeMap<String, Effort>>")]
+    pub default_efforts: BTreeMap<String, Effort>,
     /// The permission mode of a session that names none, however it starts
     /// (composer, automation, pull request or impact session, API). The server
     /// fills in its default (`autonomous`) when this is absent.

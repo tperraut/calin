@@ -758,3 +758,24 @@ fn a_turn_that_fails_on_the_usage_limit_says_which_window_ran_out() {
     );
     assert!(outputs.contains(&RunnerOutput::LimitReached(LimitReached::default())));
 }
+
+#[test]
+fn the_effort_goes_on_every_turn_and_only_when_set() {
+    let turn = |effort: Option<Effort>| {
+        let mut codex = Codex::new(
+            Opening {
+                effort,
+                ..opening(PermissionMode::Ask)
+            },
+            PREFIX.into(),
+        );
+        codex.open("go");
+        codex.line(&json!({ "id": 1, "result": {} }).to_string());
+        let reply = codex.line(
+            &json!({ "id": 2, "result": { "thread": { "id": "t1" }, "model": "m" } }).to_string(),
+        );
+        reply.writes[0]["params"].clone()
+    };
+    assert_eq!(turn(Some(Effort::Xhigh))["effort"], "xhigh");
+    assert!(turn(None).get("effort").is_none());
+}

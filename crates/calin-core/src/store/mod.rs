@@ -47,6 +47,8 @@ pub struct NewSession {
     pub workflow: Option<String>,
     /// The model the request asked for, if any.
     pub model: Option<String>,
+    /// The lead's effort, if one was asked for or is the default.
+    pub effort: Option<calin_proto::Effort>,
     /// The repos the request asked for, in order.
     pub repos: Vec<AttachRepoRequest>,
     /// Set for a child session: who dispatched it, and from where.
@@ -89,6 +91,8 @@ pub struct Dispatch {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SessionSetup {
     pub model: Option<String>,
+    /// The lead's effort as created; the driver takes the index's newer one.
+    pub effort: Option<calin_proto::Effort>,
     pub repos: Vec<AttachRepoRequest>,
     pub dispatch: Option<Dispatch>,
     /// What the agent is handed after the prompt ([`NewSession::context`]).

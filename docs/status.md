@@ -522,6 +522,13 @@ The server side of the validated redesign (`docs/design/redesign/`): a task is a
       its root on the sessions topic (index schema 12)
 - [x] Pin: `Session.pinned`, `POST /sessions/{id}/pin` and `/unpin`, a `session_pinned` event
       (index schema 13); pinning and archiving are announced on the sessions topic at once
+- [x] Effort per agent (low, medium, high, xhigh): `CreateSessionRequest.effort`,
+      `Settings.default_efforts` by runner, `dispatch`'s `effort`, `Session.effort` and
+      `Agent.effort`, `PUT /sessions/{id}/effort` and an `effort_changed` event (index schema
+      14). Claude Code gets `--effort` (per process, checked in `claude --help` 2.1.333), so a
+      change restarts the lead on its conversation before its next turn; Codex gets `effort` on
+      every `turn/start` (its 0.172.0 schema: "for this turn and subsequent turns"). Not tried
+      against the real CLIs yet: only argument and protocol tests
 
 ## Where the design spec and the code differ
 

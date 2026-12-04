@@ -1079,6 +1079,7 @@ async fn read_session(
 
 async fn new_session(state: &AppState, prompt: &str) -> String {
     let request = CreateSessionRequest {
+        effort: None,
         prompt: prompt.to_owned(),
         title: None,
         runner: None,
@@ -2683,4 +2684,27 @@ async fn a_session_is_pinned_in_any_state_once_and_unpinned() {
     post_empty(&app, "/api/v1/sessions/01ARZ3NDEKTSV4RRFFQ69G5FAV/pin")
         .await
         .assert_error(StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_leads_effort_is_set_at_creation_and_changed_by_its_route() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let created = create_with(&app, json!({ "prompt": "think", "effort": "xhigh" })).await;
+    assert_eq!(created.session.effort, Some(calin_proto::Effort::Xhigh));
+    let id = created.session.id;
+    wait_for(&app, &id, SessionStatus::Review).await;
+    let path = format!("/api/v1/sessions/{id}/effort");
+    let reply = send_json(&app, Method::PUT, &path, json!({ "effort": "low" })).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.text());
+    let detail: SessionDetail = get(&app, &format!("/api/v1/sessions/{id}")).await.json();
+    assert_eq!(detail.session.effort, Some(calin_proto::Effort::Low));
+    assert_eq!(detail.agents[0].effort, Some(calin_proto::Effort::Low));
+    send_json(&app, Method::PUT, &path, json!({ "effort": "max" }))
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    let max = json!({ "prompt": "think", "effort": "max" });
+    post(&app, "/api/v1/sessions", max)
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
 }
