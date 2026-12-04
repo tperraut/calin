@@ -11,7 +11,7 @@ import { IconButton } from "../../ui/IconButton";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { useTaskAttachments } from "./attachments";
-import { EDITOR_NAME, externalEditorGap, type ExternalEditor } from "./externalEditor";
+import { OpenIn } from "./OpenIn";
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -20,22 +20,6 @@ const messageOf = (error: unknown): string =>
 export function worktreeLabel(repo: Pick<SessionRepo, "name" | "path">): string {
   const at = repo.path.indexOf("/.worktrees/");
   return at < 0 ? repo.path : `${repo.name}${repo.path.slice(at)}`;
-}
-
-/** Zed or VS Code: its own mark, its tooltip, and why it cannot open the worktree yet. */
-function OpenIn(props: { editor: ExternalEditor }) {
-  const name = () => EDITOR_NAME[props.editor];
-  const gap = () => externalEditorGap(props.editor);
-  return (
-    <IconButton
-      icon={props.editor}
-      variant="boxed"
-      size={14}
-      label={`Open in ${name()}`}
-      tooltip={gap() === undefined ? `Open in ${name()}` : `Open in ${name()}: ${gap()}`}
-      disabled={gap() !== undefined}
-    />
-  );
 }
 
 /**
