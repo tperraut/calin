@@ -1146,6 +1146,19 @@ not paired the server's refusal ("this browser is not paired with Calin: pair it
 browser") is shown under the list, on the left panel and on this page alike. The server also
 refuses (409) to archive a task whose agent may still act.
 
+### Set up and first run
+
+`/setup` has three steps: the home repo (pick a folder or name a new one, read what Calin would
+write there, confirm: `GET /folders`, `POST /home/preview`, `POST /home/init`), the repos (scan a
+folder, tick the clones to add: `POST /home/scan`, `POST /home/repos`, then an explicit Commit of
+`.calin/repos.yaml`), and Doctor (a link, with a count of what the server reports as wrong: GitHub
+that cannot be used, a coding tool that failed its probe or is not signed in). Below them the repos
+Calin knows, with their set-up command and checks read-only: the server has no route to change
+them, they live in the home repo's `.calin/repos.yaml`. The folder routes need the paired browser.
+The same content is the desk's centre at `/` while no repo is added or no coding tool is found
+(outside dry run the mock runner does not count as a tool); on a phone the inbox says so and links
+to `/setup`.
+
 ### Icons
 
 Every icon is a Material Symbols icon (outlined, weight 400), bundled as an SVG path from the

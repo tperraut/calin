@@ -48,15 +48,6 @@ describe("the desk layout", () => {
     ]);
   });
 
-  it.each([
-    ["/setup", "Set up Calin on this machine", undefined],
-  ])("shows %s inside the shell", async (path, title, lot) => {
-    const { host } = await mountApp(path);
-    expect(placeholder(host)[0]).toContain(title);
-    expect(placeholder(host)[0]).toContain(lot === undefined ? "a later lot" : `the ${lot} lot`);
-    expect(host.querySelector("footer")).not.toBeNull();
-  });
-
   it("shows the settings menu in the left panel on a settings page", async () => {
     const { host } = await mountApp("/settings/doctor");
     const menu = find(host, 'nav[aria-label="Settings"]');
