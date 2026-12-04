@@ -502,6 +502,8 @@ lot by lot, beside `apps/web`, which the binary keeps serving until the switch.
       the existing routes; one Save for the settings, a message when the browser is not paired
 - [x] Shortcut table (`SHORTCUTS` in `app/keys.ts`): the handler, the tooltips and the Shortcuts
       page read it; a key without Ctrl or Alt never fires while typing
+- [x] Search (`/search`, CTRL K): tasks, pull requests and issues from data the app already
+      has, plus actions; arrow keys, Enter opens the result's address, Esc goes back
 
 Known gaps of the new app:
 

@@ -1061,6 +1061,9 @@ Only `apps/app/src/app/address.ts` builds and reads these. What this browser rem
 of the address (folded sections, hidden panels, tasks open as tabs) is one store kept in local
 storage under `calin.app.ui.v1`.
 
+Search (`/search`) finds tasks, pull requests, issues and actions by every word of the query; ↑ ↓ move, Enter opens,
+Esc goes back.
+
 Keys: ALT N new task, CTRL K search, ALT E left panel, ALT A right panel, and on a task ALT C
 Changes, ALT S Ship, ALT T Terminal. Keys are matched by their physical place, so they work on
 every keyboard layout.
