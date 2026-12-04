@@ -472,6 +472,33 @@ describe("socket client", () => {
     expect(late).toEqual([1, 2, "subscribed"]);
   });
 
+  it("keeps the older events for a late subscriber when another joins before its replay ends", () => {
+    const client = connect();
+    client.subscribe("session:s1", () => {});
+    latest().accept();
+    for (const seq of [1, 2, 3])
+      latest().push({ op: "event", topic: "session:s1", event: sessionEvent(seq) });
+    latest().push({ op: "subscribed", topic: "session:s1", head_seq: 3 });
+
+    const fromStart: number[] = [];
+    client.subscribe("session:s1", (msg) => {
+      if (msg.op === "event") fromStart.push(msg.event.seq);
+    });
+    client.subscribe(
+      "session:s1",
+      () => {},
+      () => 2,
+    );
+    // The first replay, from the start, then the second, from seq 2.
+    for (const seq of [1, 2, 3])
+      latest().push({ op: "event", topic: "session:s1", event: sessionEvent(seq) });
+    latest().push({ op: "subscribed", topic: "session:s1", head_seq: 3 });
+    latest().push({ op: "event", topic: "session:s1", event: sessionEvent(3) });
+    latest().push({ op: "subscribed", topic: "session:s1", head_seq: 3 });
+
+    expect(fromStart).toEqual([1, 2, 3]);
+  });
+
   it("resyncs a topic by leaving and rejoining from the given seq", () => {
     const client = connect();
     client.subscribe("session:s1", () => {});

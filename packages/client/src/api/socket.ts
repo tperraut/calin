@@ -173,7 +173,8 @@ class EventSocket implements SocketClient {
     if (!this.refused.has(topic)) this.send({ op: "unsubscribe", topic });
     if (this.current === "open") {
       this.awaiting.set(topic, (this.awaiting.get(topic) ?? 0) + 1);
-      this.replayNext.set(topic, afterSeq + 1);
+      // Overlapping resyncs: the earliest start wins, so no subscriber's older events are dropped.
+      this.replayNext.set(topic, Math.min(this.replayNext.get(topic) ?? Infinity, afterSeq + 1));
     }
     this.subscribeFrom(topic, afterSeq);
   }
