@@ -109,5 +109,9 @@ describe("the phone's top bar", () => {
       title: "Issue",
       back: "/github/issues",
     });
+    expect(phoneHeading({ view: "github", list: "pulls", preview: "acme/api/1" })).toEqual({
+      title: "Pull request",
+      back: "/github/pulls",
+    });
   });
 });

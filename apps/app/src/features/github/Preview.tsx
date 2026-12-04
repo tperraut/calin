@@ -43,7 +43,13 @@ const authored = (comment: WorkComment): string =>
   `${comment.author ?? "someone"} · ${agoOf(comment.created_at)}`;
 
 /** The checks of a pull request, and the button that runs the failed ones again. */
-function Checks(props: { detail: PullRequestDetail; work: WorkStore; onAsked: () => void }) {
+function Checks(props: {
+  detail: PullRequestDetail;
+  work: WorkStore;
+  onAsked: () => void;
+  /** A phone puts the button under the list, across the width. */
+  phone: boolean;
+}) {
   const { api } = useContext(AppDataContext);
   const pull = () => props.detail.pull_request;
   const [error, setError] = createSignal<string | undefined>();
@@ -67,54 +73,79 @@ function Checks(props: { detail: PullRequestDetail; work: WorkStore; onAsked: ()
     }
   };
   const canRerun = () => props.detail.checks.some((check) => check.state === "failure");
+  const button = () => (
+    <Show when={canRerun() || asked()}>
+      <Button
+        size={props.phone ? "normal" : "small"}
+        class={props.phone ? "w-full" : undefined}
+        disabled={asked() || busy()}
+        onClick={() => void rerun()}
+      >
+        {asked() ? "Re-run asked" : "Re-run CI"}
+      </Button>
+    </Show>
+  );
   return (
-    <div class="overflow-hidden rounded-box border border-line bg-card">
-      <div class="flex items-center gap-2 border-b border-line px-4 py-2">
-        <span class="flex-1 font-medium">Checks</span>
-        <Show when={canRerun() || asked()}>
-          <Button size="small" disabled={asked() || busy()} onClick={() => void rerun()}>
-            {asked() ? "Re-run asked" : "Re-run CI"}
-          </Button>
+    <>
+      <div class="overflow-hidden rounded-box border border-line bg-card">
+        <div class="flex items-center gap-2 border-b border-line px-4 py-2">
+          <span
+            class={props.phone ? "flex-1 text-caption uppercase text-muted" : "flex-1 font-medium"}
+          >
+            Checks
+          </span>
+          <Show when={!props.phone}>{button()}</Show>
+        </div>
+        <For
+          each={props.detail.checks}
+          fallback={<p class="m-0 px-4 py-2 text-muted">No check reported.</p>}
+        >
+          {(check) => (
+            <div class="flex items-center gap-2 px-4 py-2">
+              <span
+                aria-hidden="true"
+                class="inline-block size-2 flex-none rounded-full"
+                style={{ background: RUN_LOOK[check.state].color }}
+              />
+              <Show
+                when={safeUrl(check.url)}
+                fallback={<span class="flex-1 font-code text-mono">{check.name}</span>}
+              >
+                {(url) => (
+                  <a
+                    href={url()}
+                    target="_blank"
+                    rel="noreferrer"
+                    class="flex-1 font-code text-mono"
+                  >
+                    {check.name}
+                  </a>
+                )}
+              </Show>
+              <span style={{ color: RUN_LOOK[check.state].color }}>
+                {RUN_LOOK[check.state].label}
+              </span>
+            </div>
+          )}
+        </For>
+        <Show when={error()}>
+          <div class="border-t border-line px-4 py-2">
+            <Failure message={error()} />
+          </div>
         </Show>
       </div>
-      <For
-        each={props.detail.checks}
-        fallback={<p class="m-0 px-4 py-2 text-muted">No check reported.</p>}
-      >
-        {(check) => (
-          <div class="flex items-center gap-2 px-4 py-2">
-            <span
-              aria-hidden="true"
-              class="inline-block size-2 flex-none rounded-full"
-              style={{ background: RUN_LOOK[check.state].color }}
-            />
-            <Show
-              when={safeUrl(check.url)}
-              fallback={<span class="flex-1 font-code text-mono">{check.name}</span>}
-            >
-              {(url) => (
-                <a href={url()} target="_blank" rel="noreferrer" class="flex-1 font-code text-mono">
-                  {check.name}
-                </a>
-              )}
-            </Show>
-            <span style={{ color: RUN_LOOK[check.state].color }}>
-              {RUN_LOOK[check.state].label}
-            </span>
-          </div>
-        )}
-      </For>
-      <Show when={error()}>
-        <div class="border-t border-line px-4 py-2">
-          <Failure message={error()} />
-        </div>
-      </Show>
-    </div>
+      <Show when={props.phone}>{button()}</Show>
+    </>
   );
 }
 
 /** The box that adds a comment, posted on GitHub as the user. */
-function CommentBox(props: { onPost: (text: string) => Promise<void>; openUrl?: string }) {
+function CommentBox(props: {
+  onPost: (text: string) => Promise<void>;
+  openUrl?: string;
+  /** A phone puts the button under the box, across the width. */
+  phone: boolean;
+}) {
   const [text, setText] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>();
@@ -132,28 +163,43 @@ function CommentBox(props: { onPost: (text: string) => Promise<void>; openUrl?: 
       setBusy(false);
     }
   };
+  const comment = () => (
+    <Button
+      variant="primary"
+      class={props.phone ? "w-full" : undefined}
+      disabled={busy() || text().trim() === ""}
+      onClick={() => void post()}
+    >
+      {busy() ? "Posting…" : "Comment"}
+    </Button>
+  );
   return (
-    <div class="flex flex-col gap-3 rounded-box border border-line bg-card px-4 py-3 focus-within:border-accent">
-      <textarea
-        aria-label="Add a comment"
-        rows={3}
-        placeholder="Add a comment"
-        class="w-full resize-none bg-transparent text-text outline-none placeholder:text-muted"
-        value={text()}
-        onInput={(event) => setText(event.currentTarget.value)}
-      />
-      <Failure message={error()} />
-      <div class="flex flex-wrap justify-end gap-2">
-        <Show when={props.openUrl}>{(url) => <Button href={url()}>Open on GitHub</Button>}</Show>
-        <Button
-          variant="primary"
-          disabled={busy() || text().trim() === ""}
-          onClick={() => void post()}
-        >
-          {busy() ? "Posting…" : "Comment"}
-        </Button>
+    <>
+      <div class="flex flex-col gap-3 rounded-box border border-line bg-card px-4 py-3 focus-within:border-accent">
+        <textarea
+          aria-label="Add a comment"
+          rows={3}
+          placeholder="Add a comment"
+          class="w-full resize-none bg-transparent text-text outline-none placeholder:text-muted"
+          value={text()}
+          onInput={(event) => setText(event.currentTarget.value)}
+        />
+        <Failure message={error()} />
+        <Show when={!props.phone}>
+          <div class="flex flex-wrap justify-end gap-2">
+            <Show when={props.openUrl}>
+              {(url) => (
+                <Button href={url()} external>
+                  Open on GitHub
+                </Button>
+              )}
+            </Show>
+            {comment()}
+          </div>
+        </Show>
       </div>
-    </div>
+      <Show when={props.phone}>{comment()}</Show>
+    </>
   );
 }
 
@@ -345,13 +391,18 @@ export function Preview(props: {
               </Show>
               <Show when={pull()}>
                 {(detail) => (
-                  <Checks detail={detail()} work={props.work} onAsked={() => void load(target())} />
+                  <Checks
+                    detail={detail()}
+                    work={props.work}
+                    phone={props.phone}
+                    onAsked={() => void load(target())}
+                  />
                 )}
               </Show>
               <For each={one().comments}>
                 {(entry) => <Message who={authored(entry)}>{entry.body}</Message>}
               </For>
-              <CommentBox onPost={comment} openUrl={one().url} />
+              <CommentBox onPost={comment} openUrl={one().url} phone={props.phone} />
             </>
           )}
         </Show>

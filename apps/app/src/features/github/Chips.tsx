@@ -6,7 +6,9 @@ import { taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { useAddress } from "../../app/useAddress";
 import { taskStateOf } from "../../model/task";
+import type { CheckState } from "@calin/client/gen/CheckState";
 import { Chip } from "../../ui/Chip";
+import { CiTag } from "../../ui/CiTag";
 import { STATE_LOOK } from "../../ui/states";
 import { Tooltip } from "../../ui/Tooltip";
 import { DEPLOYMENTS_UNAVAILABLE, deployedOf } from "../../model/deployments";
@@ -81,6 +83,22 @@ export function Deployed(props: { repoId: string; number: number }) {
       }
     >
       {(text) => <span class="text-muted">{text()}</span>}
+    </Show>
+  );
+}
+
+/** A pull request's CI in a table cell: the mark alone and the failing check's name; a dash with no check. */
+export function CiCell(props: { state: CheckState; note?: string }) {
+  return (
+    <Show
+      when={props.state !== "none"}
+      fallback={
+        <Tooltip text="No check reported">
+          <span class="text-muted">—</span>
+        </Tooltip>
+      }
+    >
+      <CiTag compact state={props.state} note={props.note} />
     </Show>
   );
 }

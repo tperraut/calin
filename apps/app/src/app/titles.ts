@@ -1,5 +1,12 @@
 import { GITHUB_LABEL, href, SETTINGS_LABEL, type Address } from "./address";
 
+/** A previewed issue or pull request names itself; Deployments has no preview. */
+const PREVIEW_TITLE = {
+  issues: "Issue",
+  pulls: "Pull request",
+  deployments: GITHUB_LABEL.deployments,
+} as const;
+
 /** What the phone's top bar says, and where its Back goes (none on the five bottom-bar places). */
 export function phoneHeading(
   address: Address,
@@ -15,7 +22,7 @@ export function phoneHeading(
       return address.preview === undefined
         ? { title: "GitHub" }
         : {
-            title: address.list === "issues" ? "Issue" : GITHUB_LABEL[address.list],
+            title: PREVIEW_TITLE[address.list],
             back: href({ view: "github", list: address.list }),
           };
     case "new":

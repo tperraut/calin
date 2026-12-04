@@ -11,6 +11,8 @@ export type ButtonProps = {
   disabled?: boolean;
   /** A link to an address of the app instead of an action. */
   href?: string;
+  /** With `href`: a link out of the app, opened in a new tab. */
+  external?: boolean;
   onClick?: (event: MouseEvent) => void;
   class?: string;
   children: JSX.Element;
@@ -48,6 +50,8 @@ export function Button(props: ButtonProps) {
     >
       <a
         href={props.href}
+        target={props.external === true ? "_blank" : undefined}
+        rel={props.external === true ? "noopener noreferrer" : undefined}
         class={classes()}
         aria-current={props.selected === true ? "page" : undefined}
       >

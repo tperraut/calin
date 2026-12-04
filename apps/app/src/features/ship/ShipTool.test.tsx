@@ -1,0 +1,301 @@
+import type { Api } from "@calin/client/api/http";
+import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
+import { makeDetail, makeSession, makeSessionRepo } from "@calin/client/testing/fixtures";
+import { makeCiCheck, makePullDetail, makeWorkPull } from "@calin/client/testing/work";
+import { flush } from "solid-js";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { mountApp, PHONE, until } from "../../test/app";
+import { find } from "../../test/render";
+
+const session = makeSession("s1", 1000, { title: "Export invoices as PDF", status: "review" });
+const repos = [
+  makeSessionRepo("r-infra", { repo_id: "infra", name: "infra", session_id: "s1" }),
+  makeSessionRepo("r-api", { repo_id: "api", name: "api", session_id: "s1" }),
+];
+
+/** A task whose pull requests the test changes as the server would. */
+function task(
+  initial: WorkPullRequest[],
+  extra: Partial<Api> = {},
+  asked: Record<string, string[]> = {},
+) {
+  const state = { pulls: initial };
+  const calls: string[] = [];
+  const api: Partial<Api> = {
+    sessionPullRequests: () => Promise.resolve(state.pulls),
+    getPullRequest: (repo, number) => {
+      const pull = state.pulls.find((one) => one.repo_id === repo && one.number === number);
+      if (pull === undefined) return Promise.reject(new Error("unknown"));
+      return Promise.resolve(
+        makePullDetail(pull, {
+          review_requests: asked[`${repo}#${number}`] ?? [],
+          head_sha: `${repo}${number}`.padEnd(40, "0"),
+          checks: [
+            makeCiCheck("lint"),
+            makeCiCheck("e2e", pull.checks === "failing" ? "failure" : "success"),
+          ],
+        }),
+      );
+    },
+    getSession: () => Promise.resolve(makeDetail(session, repos)),
+    markReady: (repo, number) => {
+      calls.push(`ready ${repo}#${number}`);
+      state.pulls = state.pulls.map((one) =>
+        one.repo_id === repo && one.number === number ? { ...one, state: "open" } : one,
+      );
+      return Promise.resolve();
+    },
+    ...extra,
+  };
+  return { state, calls, api };
+}
+
+const pull = (repo: string, number: number, patch: Partial<WorkPullRequest> = {}) =>
+  makeWorkPull(repo, number, { title: `${repo} change`, checks: "passing", ...patch });
+
+const text = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
+const button = (host: ParentNode, label: string | RegExp) =>
+  [...host.querySelectorAll<HTMLButtonElement>("button")].find((one) =>
+    typeof label === "string" ? one.textContent === label : label.test(one.textContent ?? ""),
+  );
+const open = (path = "/tasks/s1/ship") => ({ sessions: [session], path });
+
+describe("the Ship tool", () => {
+  it("shows the steps, the pull requests in order, and one next action", async () => {
+    const { api } = task([
+      pull("infra", 34, { state: "draft" }),
+      pull("api", 412, { state: "draft", checks: "failing" }),
+    ]);
+    const { host } = await mountApp(open().path, { sessions: [session], api });
+    await until(() => host.querySelectorAll('[role="row"]').length === 3);
+    const steps = find(host, '[aria-label="Steps"]');
+    expect(text(steps)).toBe("ReadySecond reviewMergeDeploy");
+    expect(find(steps, '[aria-current="step"]').textContent).toBe("Ready");
+    const rows = [...host.querySelectorAll('[role="row"]')].slice(1);
+    expect(text(rows[0])).toContain("1infrainfra change #34Draft");
+    expect(text(rows[1])).toContain("2apiapi change #412Draft");
+    expect(text(rows[1])).toContain("❌e2e");
+    // A failing CI on a draft: no button, and the reason instead.
+    expect(button(host, /Mark .* ready/)).toBeUndefined();
+    expect(text(find(host, 'section[aria-label="Next"]'))).toContain("CI is failing on api #412");
+    // The server cannot say where a pull request is deployed: the cell is an honest dash.
+    expect(text(rows[0])).toContain("Deployments are not available yet");
+  });
+
+  it("marks the drafts ready, in order, only on the click", async () => {
+    const { api, calls } = task([
+      pull("infra", 34, { state: "draft" }),
+      pull("api", 412, { state: "draft" }),
+    ]);
+    const { host } = await mountApp(open().path, { sessions: [session], api });
+    await until(() => button(host, "Mark 2 pull requests ready") !== undefined);
+    expect(calls).toEqual([]);
+    button(host, "Mark 2 pull requests ready")?.click();
+    await until(() => calls.length === 2);
+    expect(calls).toEqual(["ready infra#34", "ready api#412"]);
+    // Both are open now: the next step is the second review.
+    await until(() =>
+      text(find(host, 'section[aria-label="Next"]')).includes("Next: second review"),
+    );
+    expect(find(host, '[aria-label="Steps"] [aria-current="step"]').textContent).toBe(
+      "Second review",
+    );
+  });
+
+  it("asks a second review from a person named on the pull requests, or typed", async () => {
+    const requestReview = vi.fn<Api["requestReview"]>().mockResolvedValue();
+    const { api } = task(
+      [pull("infra", 34), pull("api", 412)],
+      { requestReview },
+      { "api#412": ["octocat"] },
+    );
+    const { host } = await mountApp(open().path, { sessions: [session], api });
+    await until(() => button(host, "octocat") !== undefined);
+    expect(button(host, "octocat")?.getAttribute("aria-pressed")).toBe("true");
+    // Only the pull request nobody was asked about gets the request.
+    button(host, "Ask octocat to review")?.click();
+    await until(() => requestReview.mock.calls.length === 1);
+    expect(requestReview).toHaveBeenCalledWith("infra", 34, "octocat");
+    // Typing someone else replaces the choice; an invalid name offers no button.
+    const input = find<HTMLInputElement>(host, 'input[aria-label="Another reviewer"]');
+    input.value = "not valid!";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    expect(button(host, /^Ask not valid! to review$/)?.disabled).toBe(true);
+    input.value = "acme/core";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    expect(button(host, "Ask acme/core to review")?.disabled).toBe(false);
+  });
+
+  it("waits, naming who, while a requested review is pending; the review can be skipped", async () => {
+    const { api } = task([pull("api", 412)], {}, { "api#412": ["octocat"] });
+    const { host } = await mountApp(open().path, { sessions: [session], api });
+    await until(() => text(host).includes("Second review: waiting"));
+    expect(text(find(host, 'section[aria-label="Next"]'))).toContain(
+      "octocat has not approved api #412",
+    );
+    expect(button(host, /^Ask /)).toBeUndefined();
+    button(host, "Skip the second review")?.click();
+    await until(() => text(find(host, 'section[aria-label="Next"]')).includes("Ready to merge"));
+  });
+
+  it("merges in order only after a click on a dialog that names each pull request and its head", async () => {
+    const merged: string[] = [];
+    const confirm = vi.fn<Api["confirm"]>((action) =>
+      Promise.resolve({ token: `t-${JSON.stringify(action).length}`, expires_at: 0 }),
+    );
+    // The server reads them as merged from then on, as GitHub does.
+    const server = task([
+      pull("infra", 34, { review: "approved" }),
+      pull("api", 412, { review: "approved" }),
+    ]);
+    const mergePullRequest = vi.fn<Api["mergePullRequest"]>((repo, number) => {
+      merged.push(`${repo}#${number}`);
+      server.state.pulls = server.state.pulls.map((one) =>
+        one.repo_id === repo && one.number === number ? { ...one, state: "merged" } : one,
+      );
+      return Promise.resolve();
+    });
+    const api = { ...server.api, confirm, mergePullRequest };
+    const { host } = await mountApp(open().path, { sessions: [session], api });
+    await until(() => button(host, "Merge the 2 pull requests in order") !== undefined);
+    // Merge commit is preselected.
+    expect(button(host, "Merge commit")?.getAttribute("aria-pressed")).toBe("true");
+    button(host, "Squash")?.click();
+    flush();
+    expect(button(host, "Squash")?.getAttribute("aria-pressed")).toBe("true");
+    button(host, "Merge the 2 pull requests in order")?.click();
+    await until(() => document.querySelector('[role="dialog"]') !== null);
+    const dialog = find(document.body, '[role="dialog"]');
+    expect(text(dialog)).toContain("Merge 2 pull requests: Squash");
+    expect(text(dialog)).toContain("1 · infra infra change #34");
+    expect(text(dialog)).toContain("Head infra340000");
+    expect(text(dialog)).toContain("Every branch is kept");
+    // Opening the dialog merged nothing.
+    expect(confirm).not.toHaveBeenCalled();
+    expect(mergePullRequest).not.toHaveBeenCalled();
+    button(dialog, "Merge 2 pull requests")?.click();
+    await until(() => merged.length === 2);
+    expect(merged).toEqual(["infra#34", "api#412"]);
+    expect(confirm).toHaveBeenNthCalledWith(1, {
+      action: "merge",
+      repo_id: "infra",
+      number: 34,
+      method: "squash",
+      head_sha: "infra340".padEnd(40, "0"),
+    });
+    expect(mergePullRequest).toHaveBeenNthCalledWith(
+      1,
+      "infra",
+      34,
+      { method: "squash", confirm: 34, head_sha: "infra340".padEnd(40, "0") },
+      expect.stringMatching(/^t-/),
+    );
+    // The dialog keeps what it showed, though the merged pull requests left the list to merge.
+    await until(() => text(dialog).includes("✓ Merged"));
+    expect(text(dialog)).toContain("1 · infra infra change #34");
+    expect(text(dialog)).toContain("Merge 2 pull requests: Squash");
+    expect(button(dialog, "Close")).toBeDefined();
+  });
+
+  it("stops the merge at the first pull request that fails, and says which", async () => {
+    const mergePullRequest = vi
+      .fn<Api["mergePullRequest"]>()
+      .mockRejectedValueOnce(new Error("the head moved"))
+      .mockResolvedValue();
+    const { api } = task(
+      [pull("infra", 34, { review: "approved" }), pull("api", 412, { review: "approved" })],
+      { confirm: () => Promise.resolve({ token: "t", expires_at: 0 }), mergePullRequest },
+    );
+    const { host } = await mountApp(open().path, { sessions: [session], api });
+    await until(() => button(host, "Merge the 2 pull requests in order") !== undefined);
+    button(host, "Merge the 2 pull requests in order")?.click();
+    await until(() => document.querySelector('[role="dialog"]') !== null);
+    button(find(document.body, '[role="dialog"]'), "Merge 2 pull requests")?.click();
+    await until(() =>
+      text(find(document.body, '[role="dialog"]')).includes("infra #34: the head moved"),
+    );
+    expect(mergePullRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not offer a merge while the CI fails, and says why", async () => {
+    const { api } = task([pull("api", 412, { review: "approved", checks: "failing" })]);
+    const { host } = await mountApp(open().path, { sessions: [session], api });
+    await until(() => text(host).includes("Fix the CI before merging"));
+    expect(button(host, /^Merge/)).toBeUndefined();
+  });
+
+  it("offers to delete the worktrees and archive the task once everything is merged", async () => {
+    const removeWorktrees = vi
+      .fn<Api["removeWorktrees"]>()
+      .mockResolvedValue({ removed: [], refused: [] });
+    const setArchived = vi.fn<Api["setArchived"]>().mockResolvedValue();
+    const { api } = task(
+      [pull("infra", 34, { state: "merged" }), pull("api", 412, { state: "merged" })],
+      {
+        removeWorktrees,
+        setArchived,
+      },
+    );
+    const { host } = await mountApp(open().path, { sessions: [session], api });
+    await until(() => button(host, "Delete the 2 worktrees") !== undefined);
+    expect(text(find(host, 'section[aria-label="Next"]'))).toContain(
+      "Deploying is not available yet",
+    );
+    expect(find(host, '[aria-label="Steps"]').textContent).toContain("✓ Merge");
+    button(host, "Delete the 2 worktrees")?.click();
+    await until(() => document.querySelector('[role="dialog"]') !== null);
+    expect(removeWorktrees).not.toHaveBeenCalled();
+    button(find(document.body, '[role="dialog"]'), "Delete the 2 worktrees")?.click();
+    await until(() => removeWorktrees.mock.calls.length === 1);
+    expect(removeWorktrees).toHaveBeenCalledWith({
+      worktrees: [
+        { session_id: "s1", session_repo_id: "r-infra" },
+        { session_id: "s1", session_repo_id: "r-api" },
+      ],
+    });
+    button(host, "Archive the task")?.click();
+    await until(() => setArchived.mock.calls.length === 1);
+    expect(setArchived).toHaveBeenCalledWith("s1", true);
+  });
+
+  it("shows a refused worktree's reason", async () => {
+    const removeWorktrees = vi.fn<Api["removeWorktrees"]>().mockResolvedValue({
+      removed: [],
+      refused: [
+        {
+          worktree: { session_id: "s1", session_repo_id: "r-api" },
+          reason: "api has unpushed commits",
+        },
+      ],
+    });
+    const { api } = task([pull("api", 412, { state: "merged" })], { removeWorktrees });
+    const { host } = await mountApp(open().path, { sessions: [session], api });
+    await until(() => button(host, "Delete the 2 worktrees") !== undefined);
+    button(host, "Delete the 2 worktrees")?.click();
+    await until(() => document.querySelector('[role="dialog"]') !== null);
+    button(find(document.body, '[role="dialog"]'), "Delete the 2 worktrees")?.click();
+    await until(() =>
+      text(find(document.body, '[role="dialog"]')).includes("api has unpushed commits"),
+    );
+  });
+
+  it("says there is nothing to ship without a pull request", async () => {
+    const { api } = task([]);
+    const { host } = await mountApp(open().path, { sessions: [session], api });
+    await until(() => text(host).includes("No pull request yet"));
+  });
+
+  it("shows a card for each pull request on a phone, and no table", async () => {
+    const { api } = task([
+      pull("infra", 34, { state: "draft" }),
+      pull("api", 412, { state: "draft" }),
+    ]);
+    const { host } = await mountApp(open().path, { sessions: [session], api, width: PHONE });
+    await until(() => text(host).includes("Mark 2 pull requests ready"));
+    expect(host.querySelector('[role="table"]')).toBeNull();
+    expect(text(find(host, "main"))).toContain("1 · infra");
+    expect(text(find(host, "main"))).toContain("2 · api");
+  });
+});

@@ -5,9 +5,8 @@ import { FormFactorContext } from "../../app/formFactor";
 import { CiTag } from "../../ui/CiTag";
 import { Chip } from "../../ui/Chip";
 import { Section } from "../../ui/Section";
-import { Tooltip } from "../../ui/Tooltip";
 import { AppDataContext } from "../../app/data";
-import { Deployed, RepoName, StateChip, TaskLink } from "./Chips";
+import { CiCell, Deployed, RepoName, StateChip, TaskLink } from "./Chips";
 import { Cell, Grid, GridRow } from "./Grid";
 import { REVIEW_LOOK, previewParam } from "./model";
 import type { WorkStore } from "./work";
@@ -26,22 +25,6 @@ export function ListNote(props: { loading: boolean; error?: string; empty: strin
       }
     >
       <p class="m-0 px-4 py-3 text-muted">{props.loading ? "Loading…" : props.empty}</p>
-    </Show>
-  );
-}
-
-/** One pull request's CI in the table: the mark alone, and the failing check's name. */
-function Ci(props: { pull: WorkPullRequest; work: WorkStore }) {
-  return (
-    <Show
-      when={props.pull.checks !== "none"}
-      fallback={
-        <Tooltip text="No check reported">
-          <span class="text-muted">—</span>
-        </Tooltip>
-      }
-    >
-      <CiTag compact state={props.pull.checks} note={props.work.failingCheck(props.pull)} />
     </Show>
   );
 }
@@ -80,7 +63,7 @@ function PullRequestsTable(props: { pulls: readonly WorkPullRequest[]; work: Wor
               <StateChip state={pull.state} />
             </Cell>
             <Cell>
-              <Ci pull={pull} work={props.work} />
+              <CiCell state={pull.checks} note={props.work.failingCheck(pull)} />
             </Cell>
             <Cell>
               <span style={{ color: REVIEW_LOOK[pull.review].color }}>
@@ -118,8 +101,10 @@ function PullRequestCards(props: { pulls: readonly WorkPullRequest[]; work: Work
               <Chip color={REVIEW_LOOK[pull.review].color}>{REVIEW_LOOK[pull.review].label}</Chip>
             </Show>
           </span>
-          <span class="text-small">
-            <TaskLink sessions={pull.sessions} />
+          <span class="text-small text-muted">
+            <Show when={pull.sessions.length > 0} fallback="No task">
+              Task: <TaskLink sessions={pull.sessions} />
+            </Show>
           </span>
         </div>
       )}

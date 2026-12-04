@@ -1,7 +1,377 @@
 // The task's Ship tool. The router imports it from here.
-import { Placeholder } from "../../ui/Placeholder";
+import type { MergeMethod } from "@calin/client/gen/MergeMethod";
+import { For, Show, createEffect, createMemo, createSignal, useContext } from "solid-js";
+import { AppDataContext } from "../../app/data";
+import { FormFactorContext } from "../../app/formFactor";
+import { Button } from "../../ui/Button";
+import { Chip } from "../../ui/Chip";
+import { CiTag } from "../../ui/CiTag";
+import { Tooltip } from "../../ui/Tooltip";
+import { DEPLOYMENTS_UNAVAILABLE } from "../../model/deployments";
+import { CiCell, Deployed, RepoName, StateChip } from "../github/Chips";
+import { Cell, Grid, GridRow } from "../github/Grid";
+import { failingName } from "../github/model";
+import { DeleteDialog, MergeDialog } from "./Dialogs";
+import {
+  METHOD_LABEL,
+  STEPS,
+  STEP_LABEL,
+  allowedMethods,
+  askedOf,
+  defaultMethod,
+  isReviewer,
+  mergeOrder,
+  planOf,
+  reviewLook,
+  reviewerChoices,
+  stepStates,
+  type Plan,
+  type ShipPull,
+  type Step,
+} from "./model";
+import { SHIP_REFRESH_MS, createShip, type Ship } from "./useShip";
 
-/** The Ship tool of `/tasks/:task/ship`. */
+const COLUMNS = "24px 48px minmax(0,1fr) 72px 96px 160px 56px";
+
+const TONE_COLOR: Readonly<Record<Plan["tone"], string>> = {
+  info: "var(--c-accent)",
+  waiting: "var(--c-state-question)",
+  done: "var(--c-state-done)",
+};
+
+const STEP_COLOR = {
+  done: "var(--c-state-done)",
+  now: "var(--c-accent)",
+  next: "var(--c-muted)",
+} as const;
+
+/** Ready, Second review, Merge, Deploy: the ones done ticked, the one the task is at in the accent. */
+function Steps(props: { plan: Plan; pulls: readonly ShipPull[] }) {
+  const states = () => stepStates(props.plan, props.pulls);
+  const chip = (step: Step) => (
+    <Chip color={STEP_COLOR[states()[step]]}>
+      {states()[step] === "done" ? "✓ " : ""}
+      {STEP_LABEL[step]}
+    </Chip>
+  );
+  return (
+    <div class="flex flex-wrap items-center gap-2" role="list" aria-label="Steps">
+      <For each={STEPS}>
+        {(step) => (
+          <span role="listitem" aria-current={states()[step] === "now" ? "step" : undefined}>
+            <Show when={step === "deploy"} fallback={chip(step)}>
+              <Tooltip text={DEPLOYMENTS_UNAVAILABLE}>{chip(step)}</Tooltip>
+            </Show>
+          </span>
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** The task's pull requests in merge order: a table on the desk, a card each on a phone. */
+function PullsView(props: { pulls: readonly ShipPull[]; ship: Ship }) {
+  const { desk } = useContext(FormFactorContext);
+  const review = (one: ShipPull) => reviewLook(one);
+  const ci = (one: ShipPull) => (
+    <CiCell
+      state={one.pull.checks}
+      note={one.detail === undefined ? undefined : failingName(one.detail.checks)}
+    />
+  );
+  return (
+    <Show
+      when={desk()}
+      fallback={
+        <For each={props.pulls}>
+          {(one, index) => (
+            <div class="flex flex-col gap-2 rounded-box border border-line bg-card px-4 py-3">
+              <span class="flex items-baseline gap-2">
+                <span class="font-code text-mono text-muted">
+                  {index() + 1} · {props.ship.repoName(one.pull)}
+                </span>
+                <span class="min-w-0 flex-1">{one.pull.title}</span>
+                <span class="text-small text-muted">#{one.pull.number}</span>
+              </span>
+              <span class="flex flex-wrap items-center gap-2">
+                <StateChip state={one.pull.state} />
+                <CiTag state={one.pull.checks} />
+                <Chip color={review(one).color}>{review(one).label}</Chip>
+              </span>
+            </div>
+          )}
+        </For>
+      }
+    >
+      <Grid label="Pull requests in merge order">
+        <GridRow columns={COLUMNS} head>
+          <Cell head>#</Cell>
+          <Cell head>Repo</Cell>
+          <Cell head>Pull request</Cell>
+          <Cell head>State</Cell>
+          <Cell head>CI</Cell>
+          <Cell head>Review</Cell>
+          <Cell head>Deploy</Cell>
+        </GridRow>
+        <For each={props.pulls}>
+          {(one, index) => (
+            <GridRow columns={COLUMNS}>
+              <Cell class="font-code text-mono text-muted">{index() + 1}</Cell>
+              <Cell>
+                <RepoName name={props.ship.repoName(one.pull)} />
+              </Cell>
+              <Cell>
+                {one.pull.title} <span class="text-muted">#{one.pull.number}</span>
+              </Cell>
+              <Cell>
+                <StateChip state={one.pull.state} />
+              </Cell>
+              <Cell>{ci(one)}</Cell>
+              <Cell>
+                <span style={{ color: review(one).color }}>{review(one).label}</span>
+              </Cell>
+              <Cell>
+                <Deployed repoId={one.pull.repo_id} number={one.pull.number} />
+              </Cell>
+            </GridRow>
+          )}
+        </For>
+      </Grid>
+    </Show>
+  );
+}
+
+const FIELD =
+  "min-h-11 min-w-0 flex-1 rounded-box border border-line bg-transparent px-3 py-2 text-text placeholder:text-muted focus:border-accent focus:outline-none desk:min-h-0 desk:py-1";
+
+/** The reviewer: a button for each person already named on the pull requests, or someone else. */
+function ReviewerPicker(props: {
+  choices: readonly string[];
+  picked: string | undefined;
+  typed: string;
+  onPick: (login: string) => void;
+  onType: (text: string) => void;
+}) {
+  return (
+    <div class="flex w-full flex-col gap-2">
+      <Show when={props.choices.length > 0}>
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Reviewer">
+          <For each={props.choices}>
+            {(login) => (
+              <Button
+                selected={props.typed.trim() === "" && props.picked === login}
+                onClick={() => {
+                  props.onType("");
+                  props.onPick(login);
+                }}
+              >
+                {login}
+              </Button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <input
+        aria-label="Another reviewer"
+        placeholder="Another reviewer: login or org/team"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck={false}
+        class={FIELD}
+        value={props.typed}
+        onInput={(event) => props.onType(event.currentTarget.value)}
+      />
+    </div>
+  );
+}
+
+/** The Ship tool of `/tasks/:task/ship`: from draft to merged, one next action at a time. */
 export function ShipTool(props: { task: string }) {
-  return <Placeholder title={`Ship (ready, review, merge, deploy) of task ${props.task}`} />;
+  const { api, sessions } = useContext(AppDataContext);
+  const ship = createShip(api, () => props.task);
+  createEffect(
+    () => props.task,
+    (id) => {
+      void ship.load(id);
+      const timer = setInterval(() => void ship.load(id), SHIP_REFRESH_MS);
+      return () => clearInterval(timer);
+    },
+  );
+
+  const [skipReview, setSkipReview] = createSignal(false);
+  const [picked, setPicked] = createSignal<string | undefined>();
+  const [typed, setTyped] = createSignal("");
+  const [method, setMethod] = createSignal<keyof typeof METHOD_LABEL | undefined>();
+  // What the merge dialog showed when it opened: kept while it is open, though the pull requests
+  // read again (merged ones leave the list to merge).
+  const [batch, setBatch] = createSignal<{ pulls: ShipPull[]; method: MergeMethod } | undefined>();
+  const [deleting, setDeleting] = createSignal(false);
+
+  const list = () => ship.pulls() ?? [];
+  const plan = createMemo(() =>
+    planOf(list(), { skipReview: skipReview(), repoName: ship.repoName }),
+  );
+  const order = () => mergeOrder(list());
+  const allowed = () => allowedMethods(order());
+  const chosenMethod = () => {
+    const wanted = method();
+    return wanted !== undefined && allowed().includes(wanted) ? wanted : defaultMethod(allowed());
+  };
+  const reviewer = () =>
+    typed().trim() !== "" ? typed().trim() : (picked() ?? reviewerChoices(list())[0]);
+  const needReview = () => {
+    const who = reviewer();
+    return order()
+      .filter(
+        (one) => one.pull.review !== "approved" && who !== undefined && !askedOf(one).includes(who),
+      )
+      .map((one) => one.pull);
+  };
+  const worktrees = () => (ship.detail()?.repos ?? []).filter((repo) => repo.mode === "write");
+  const archived = () => sessions.get(props.task)?.archived === true;
+  const drafts = () =>
+    list()
+      .filter((one) => one.pull.state === "draft")
+      .map((one) => one.pull);
+
+  return (
+    <div class="flex flex-col gap-4 p-4">
+      <Show
+        when={ship.pulls() !== undefined}
+        fallback={
+          <Show when={ship.error()} fallback={<p class="m-0 text-muted">Loading…</p>}>
+            {(text) => (
+              <p role="alert" class="m-0 text-error">
+                {text()}
+              </p>
+            )}
+          </Show>
+        }
+      >
+        <Steps plan={plan()} pulls={list()} />
+        <Show when={list().length > 0}>
+          <PullsView pulls={list()} ship={ship} />
+        </Show>
+        <section
+          aria-label="Next"
+          class="rounded-box border bg-card px-4 py-3"
+          style={{ "border-color": TONE_COLOR[plan().tone] }}
+        >
+          <div class="mb-1 text-small font-medium" style={{ color: TONE_COLOR[plan().tone] }}>
+            {plan().title}
+          </div>
+          <p class="m-0">{plan().text}</p>
+          <div class="mt-3 flex flex-col gap-2 desk:flex-row desk:flex-wrap desk:items-center">
+            <Show when={plan().action === "ready"}>
+              <Button
+                variant="primary"
+                disabled={ship.busy()}
+                onClick={() => void ship.markReady(drafts())}
+              >
+                {drafts().length === 1
+                  ? "Mark 1 pull request ready"
+                  : `Mark ${drafts().length} pull requests ready`}
+              </Button>
+            </Show>
+            <Show when={plan().action === "review"}>
+              <ReviewerPicker
+                choices={reviewerChoices(list())}
+                picked={reviewer()}
+                typed={typed()}
+                onPick={setPicked}
+                onType={setTyped}
+              />
+              <Button
+                variant="primary"
+                disabled={ship.busy() || reviewer() === undefined || !isReviewer(reviewer() ?? "")}
+                onClick={() => {
+                  const who = reviewer();
+                  if (who !== undefined) void ship.askReview(who, needReview());
+                }}
+              >
+                {reviewer() === undefined
+                  ? "Ask for a second review"
+                  : `Ask ${reviewer()} to review`}
+              </Button>
+            </Show>
+            <Show when={plan().at === "review"}>
+              <Button disabled={ship.busy()} onClick={() => setSkipReview(true)}>
+                Skip the second review
+              </Button>
+            </Show>
+            <Show when={plan().action === "merge"}>
+              <div class="flex flex-wrap gap-2" role="group" aria-label="Merge method">
+                <For each={allowed()}>
+                  {(one) => (
+                    <Button selected={chosenMethod() === one} onClick={() => setMethod(one)}>
+                      {METHOD_LABEL[one]}
+                    </Button>
+                  )}
+                </For>
+              </div>
+              <Button
+                variant="primary"
+                disabled={ship.busy()}
+                onClick={() => {
+                  void ship
+                    .load(props.task)
+                    .then(() => setBatch({ pulls: order(), method: chosenMethod() }));
+                }}
+              >
+                {order().length === 1
+                  ? "Merge the pull request"
+                  : `Merge the ${order().length} pull requests in order`}
+              </Button>
+            </Show>
+            <Show when={plan().action === "cleanup"}>
+              <Button
+                disabled={ship.busy() || worktrees().length === 0}
+                onClick={() => setDeleting(true)}
+              >
+                {worktrees().length === 1
+                  ? "Delete the worktree"
+                  : `Delete the ${worktrees().length} worktrees`}
+              </Button>
+              <Button
+                disabled={archived()}
+                onClick={() => void sessions.setArchived(props.task, true)}
+              >
+                {archived() ? "Task archived" : "Archive the task"}
+              </Button>
+            </Show>
+          </div>
+          <Show when={batch() === undefined && !deleting() ? ship.problem() : undefined}>
+            {(text) => (
+              <p role="alert" class="mt-3 mb-0 text-small whitespace-pre-line text-error">
+                {text()}
+              </p>
+            )}
+          </Show>
+        </section>
+        <Show when={ship.error()}>
+          {(text) => (
+            <p role="alert" class="m-0 text-small text-error">
+              {text()}
+            </p>
+          )}
+        </Show>
+      </Show>
+      <MergeDialog
+        open={batch() !== undefined}
+        ship={ship}
+        pulls={batch()?.pulls ?? []}
+        method={batch()?.method ?? chosenMethod()}
+        onClose={() => {
+          setBatch(undefined);
+          ship.clearProgress();
+        }}
+      />
+      <DeleteDialog
+        open={deleting()}
+        ship={ship}
+        repos={worktrees().map((repo) => repo.name)}
+        onClose={() => setDeleting(false)}
+      />
+    </div>
+  );
 }

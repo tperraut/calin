@@ -490,6 +490,12 @@ lot by lot, beside `apps/web`, which the binary keeps serving until the switch.
 - [x] Current tasks on real data: `GET /sessions`, live through the socket, grouped (needs you,
       in progress, done, archived), archive and unarchive, the status bar's counts, today's cost
       and the 5-hour and 7-day use. Checked against `make dev-server` in a headless browser
+- [x] GitHub page: pull requests and issues of every repo (table on a desk, foldable cards on a
+      phone), preview drawer in the address (`?preview=`) with comments and Re-run CI, "Start a
+      task" from an issue (`/new?text=`), an honest not-available-yet Deployments tab
+- [x] Ship tool: Ready, Second review, Merge, Deploy as chips, the task's pull requests, one
+      next action at a time with the reason when there is none, merge in order behind a dialog
+      that names each pull request and head commit, then delete the worktrees and archive
 
 Known gaps of the new app:
 
@@ -500,6 +506,11 @@ Known gaps of the new app:
 - Doctor has no route: its status-bar icon shows no warning count.
 - No light theme yet; every colour is a token so one can be added.
 - The repo and pull request counts on a task row do nothing yet: the hover card is another lot's.
+- No deployment model on the server: the Deployed column, the Deploy step and the Deployments tab
+  say "not available yet" (`src/model/deployments.ts`). No merge order either: Ship merges in the
+  order the server lists the task's pull requests (`mergeOrder` in `features/ship/model.ts`).
+- Ship asks a second review from a person already named on the pull requests, or typed: the
+  server's `/reviewers` takes a login or `org/team` only, so no model or agent can be asked yet.
 
 ## Where the design spec and the code differ
 
