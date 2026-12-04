@@ -102,6 +102,21 @@ export function reviewTargets(task: string, sessions: readonly Session[]): Revie
   ];
 }
 
+/**
+ * Text from the agent's worktree (a file name, a line) as one inert line: a control character
+ * other than a tab is written as an escape, so a crafted file name cannot add lines that read as
+ * the user's own words.
+ */
+export function inert(text: string): string {
+  let out = "";
+  for (const char of text) {
+    const code = char.charCodeAt(0);
+    const control = (code < 0x20 && char !== "\t") || code === 0x7f;
+    out += control ? `\\u${code.toString(16).padStart(4, "0")}` : char;
+  }
+  return out;
+}
+
 const lineLabel = (comment: LineComment): string =>
   comment.side === "old" ? `line ${comment.line} (removed)` : `line ${comment.line}`;
 
@@ -109,12 +124,12 @@ const lineLabel = (comment: LineComment): string =>
 export function reviewMessage(comments: readonly LineComment[]): string {
   const count = comments.length === 1 ? "1 comment" : `${comments.length} comments`;
   const parts = comments.map((comment, at) => {
-    const code = comment.code.trim() === "" ? "(an empty line)" : comment.code;
+    const code = comment.code.trim() === "" ? "(an empty line)" : inert(comment.code);
     const text = comment.text
       .split("\n")
       .map((line) => `   ${line}`)
       .join("\n");
-    return `${at + 1}. ${comment.repo}/${comment.path}, ${lineLabel(comment)}:\n   > ${code}\n${text}`;
+    return `${at + 1}. ${inert(`${comment.repo}/${comment.path}`)}, ${lineLabel(comment)}:\n   > ${code}\n${text}`;
   });
   return [`Review of the changes: ${count}. Please address each one.`, "", parts.join("\n\n")].join(
     "\n",
