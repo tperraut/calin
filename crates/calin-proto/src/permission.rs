@@ -24,6 +24,18 @@ pub struct PermissionRequest {
 pub enum PermissionDecision {
     Allow,
     Deny,
+    /// Allow, and allow every later request of the same tool (by its name)
+    /// in this session without asking. Calin answers those itself, by
+    /// policy, so each call is still recorded; the agent CLI is only ever
+    /// told `allow`, one request at a time.
+    AllowSession,
+}
+
+impl PermissionDecision {
+    /// Whether the call may go ahead.
+    pub fn allows(self) -> bool {
+        matches!(self, Self::Allow | Self::AllowSession)
+    }
 }
 
 /// Who answered a permission request.

@@ -2709,3 +2709,28 @@ async fn the_leads_effort_is_set_at_creation_and_changed_by_its_route() {
         .await
         .assert_error(StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_allowed_for_the_session_is_recorded_as_such() {
+    let dir = TempDir::new().unwrap();
+    let running = start(&dir).await;
+    let app = router(running.state.clone());
+    let id = create_with(&app, json!({ "prompt": "go", "permission_mode": "ask" }))
+        .await
+        .session
+        .id;
+    let events = events_until(&running.state, &id, is_waiting).await;
+    let [request] = pending_requests(&events).try_into().expect("one request");
+    let path = format!("/api/v1/sessions/{id}/permissions/{}", request.id);
+    let reply = post(&app, &path, json!({ "decision": "allow_session" })).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.text());
+    let tools = running
+        .state
+        .manager()
+        .store()
+        .allowed_tools(&id)
+        .await
+        .unwrap();
+    assert_eq!(tools, std::slice::from_ref(&request.tool_name));
+    let _ = running.stop.send(());
+}

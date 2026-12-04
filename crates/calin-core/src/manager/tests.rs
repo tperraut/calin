@@ -2825,3 +2825,94 @@ async fn the_mock_agent_leaves_a_real_change_that_the_files_api_shows_and_edits(
         Err(Error::Missing(_))
     ));
 }
+
+#[tokio::test]
+async fn allowed_for_the_session_a_tool_is_not_asked_again() {
+    let mut f = fixture().await;
+    let id = f
+        .manager
+        .create_session(request_in(PermissionMode::Ask, "go", Some("puppet")))
+        .await
+        .unwrap()
+        .session
+        .id;
+    let (_params, mut io) = within(f.starts.recv()).await.unwrap();
+    emit(&io, ask("r1", None)).await;
+    emit(&io, ask("r2", None)).await;
+    let mut edit = ask("r3", None);
+    if let RunnerOutput::PermissionRequest(ask) = &mut edit {
+        ask.request.tool_name = "Edit".to_owned();
+    }
+    emit(&io, edit).await;
+    events_until(&f.manager, &id, 0, |event| {
+        matches!(&event.body, EventBody::PermissionRequested { request } if request.id == "r3")
+    })
+    .await;
+    f.manager
+        .resolve_permission(&id, "r1", PermissionDecision::AllowSession, None)
+        .await
+        .unwrap();
+    // The agent hears `allow` for r1, and for r2 too, which waited for the same tool.
+    let mut heard = Vec::new();
+    for _ in 0..2 {
+        match within(io.inputs.recv()).await {
+            Some(RunnerInput::PermissionDecision {
+                request_id,
+                decision,
+                ..
+            }) => heard.push((request_id, decision)),
+            other => panic!("expected a decision, got {other:?}"),
+        }
+    }
+    heard.sort_by(|a, b| a.0.cmp(&b.0));
+    let allow = PermissionDecision::Allow;
+    assert_eq!(heard, [("r1".to_owned(), allow), ("r2".to_owned(), allow)]);
+    // A later Bash request is allowed by policy; the Edit still waits.
+    emit(&io, ask("r4", None)).await;
+    let events = events_until(&f.manager, &id, 0, |event| {
+        matches!(&event.body, EventBody::PermissionResolved { request_id, .. } if request_id == "r4")
+    })
+    .await;
+    let resolved: Vec<(String, PermissionDecision, DecisionSource)> = events
+        .iter()
+        .filter_map(|event| match &event.body {
+            EventBody::PermissionResolved {
+                request_id,
+                decision,
+                by,
+                ..
+            } => Some((request_id.clone(), *decision, *by)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        resolved,
+        [
+            (
+                "r1".to_owned(),
+                PermissionDecision::AllowSession,
+                DecisionSource::User
+            ),
+            (
+                "r2".to_owned(),
+                PermissionDecision::Allow,
+                DecisionSource::Policy
+            ),
+            (
+                "r4".to_owned(),
+                PermissionDecision::Allow,
+                DecisionSource::Policy
+            ),
+        ]
+    );
+    let detail = f.manager.get(&id).await.unwrap();
+    assert_eq!(detail.session.status, SessionStatus::Waiting);
+    assert_eq!(
+        detail.session.attention,
+        Some(calin_proto::Attention::Permission)
+    );
+
+    // A new driver reads the rule from the index, which is rebuilt from the log.
+    let allowed = f.manager.store().allowed_tools(&id).await.unwrap();
+    assert_eq!(allowed, ["Bash"]);
+}

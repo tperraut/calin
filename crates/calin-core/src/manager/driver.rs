@@ -96,6 +96,8 @@ struct OpenRequest {
     repos: Vec<usize>,
     /// The agent that asked: the lead, or one of its subagents.
     agent_id: Option<String>,
+    /// The tool asked for, by name.
+    tool: String,
 }
 
 /// One repo to make ready for a session.
@@ -340,6 +342,9 @@ pub(super) struct Driver {
     /// differs, the agent is started again on its conversation before its
     /// next turn: Claude Code takes `--effort` per process.
     running_effort: Option<Effort>,
+    /// The tools the user allowed for the whole session: their later
+    /// requests are allowed by policy, so each one is still recorded.
+    allowed_tools: HashSet<String>,
 }
 
 async fn next_granted(parked: &mut Option<Parked>) -> bool {
@@ -425,6 +430,7 @@ impl Driver {
             subagents: HashMap::new(),
             question: None,
             running_effort: None,
+            allowed_tools: HashSet::new(),
             report: None,
             last_text: None,
             attaching: None,
@@ -612,6 +618,8 @@ impl Driver {
         self.setup = self.inner.store.setup(&self.session_id).await?;
         // Changed since creation, maybe: the index has the newest.
         self.setup.effort = detail.session.effort;
+        let allowed = self.inner.store.allowed_tools(&self.session_id).await?;
+        self.allowed_tools = allowed.into_iter().collect();
         self.status = detail.session.status;
         self.title = detail.session.title;
         self.prompt = detail.session.prompt;
@@ -2020,6 +2028,12 @@ impl Driver {
         }
         let verdict =
             attached.unwrap_or_else(|| policy::decide(self.permission_mode, &target, &self.repos));
+        // What the user allowed for the session is not asked again; what the
+        // policy refuses stays refused.
+        let verdict = match verdict {
+            Verdict::Ask if self.allowed_tools.contains(&open.tool) => Verdict::Allow,
+            verdict => verdict,
+        };
         match verdict {
             Verdict::Allow => {
                 self.policy_decided(open, PermissionDecision::Allow, None)
@@ -2080,6 +2094,7 @@ impl Driver {
             .and_then(|item_id| self.turn_items.get(item_id))
             .map(|item| item.event_id.clone())
             .or_else(|| self.cause.clone());
+        let tool = request.tool_name.clone();
         let requested = EventBody::PermissionRequested { request };
         let draft = self.by(subagent, requested).parent(parent);
         let agent_id = draft.agent_id.clone();
@@ -2089,6 +2104,7 @@ impl Driver {
             event_id: event.id.clone(),
             repos: Vec::new(),
             agent_id,
+            tool,
         })
     }
 
@@ -2124,6 +2140,11 @@ impl Driver {
             message: message.clone(),
         };
         self.append(as_agent(asker, resolved).parent(asked)).await?;
+        if decision == PermissionDecision::AllowSession
+            && let Some(open) = &waiting
+        {
+            self.allow_for_session(open.tool.clone()).await?;
+        }
         let Some(open) = waiting else {
             return self.resume_if_waiting().await;
         };
@@ -2137,6 +2158,21 @@ impl Driver {
         }
         self.forward_decision(open, decision, message);
         self.resume_if_waiting().await
+    }
+
+    /// Allows `tool` for the rest of the session, and the requests of it
+    /// that wait now, by policy.
+    async fn allow_for_session(&mut self, tool: String) -> Result<()> {
+        let (same, others): (Vec<OpenRequest>, Vec<OpenRequest>) = std::mem::take(&mut self.open)
+            .into_iter()
+            .partition(|open| open.tool == tool);
+        self.open = others;
+        for open in same {
+            self.policy_decided(open, PermissionDecision::Allow, None)
+                .await?;
+        }
+        self.allowed_tools.insert(tool);
+        Ok(())
     }
 
     /// The cause and the asker of a request no agent waits on here. One the
@@ -2181,6 +2217,11 @@ impl Driver {
     ) {
         let Some(handle) = &self.handle else {
             return;
+        };
+        // The agent CLI is told of one call: the session's rule is Calin's.
+        let decision = match decision {
+            PermissionDecision::AllowSession => PermissionDecision::Allow,
+            other => other,
         };
         let mut grants = Vec::new();
         if decision == PermissionDecision::Allow {

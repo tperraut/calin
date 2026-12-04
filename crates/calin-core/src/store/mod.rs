@@ -415,6 +415,13 @@ impl Store {
 
     /// What every agent of the tree the session belongs to has used so far:
     /// cost, and tokens in plus out.
+    /// The tools the user allowed for the whole session, by name.
+    pub async fn allowed_tools(&self, session_id: &str) -> Result<Vec<String>> {
+        let session_id = session_id.to_owned();
+        self.call(|reply| Cmd::AllowedTools { session_id, reply })
+            .await
+    }
+
     /// Every session of the tree `session_id` belongs to, each with its
     /// lead: the root first, then by creation. `NotFound` for an unknown session.
     pub async fn team(&self, session_id: &str) -> Result<Vec<TeamMember>> {

@@ -131,6 +131,9 @@
 //! - **Stop** ends the agent and sets `cancelled`. 409 once the session is
 //!   `done`, `failed` or `cancelled`.
 //! - **Permissions**: 404 for an unknown `request_id`, 409 when it was already answered.
+//!   `allow_session` allows the request and, by policy, every later request
+//!   of the same tool name in the session (and the ones of it that wait):
+//!   the agent is told `allow` one call at a time.
 //! - **`path` query parameters** are relative to the repo root, use `/`, and
 //!   must stay inside it: an absolute path, a `..` segment, or a symlink that
 //!   leads outside is a 400. An empty or absent `path` on `tree` lists the root.

@@ -115,6 +115,10 @@ pub(super) enum Cmd {
         session_id: String,
         reply: Reply<Option<WorkflowRun>>,
     },
+    AllowedTools {
+        session_id: String,
+        reply: Reply<Vec<String>>,
+    },
     Team {
         session_id: String,
         reply: Reply<Vec<TeamMember>>,
@@ -355,6 +359,9 @@ impl Writer {
                 }
                 Cmd::WorkflowRun { session_id, reply } => {
                     let _ = reply.send(self.workflow_run(session_id));
+                }
+                Cmd::AllowedTools { session_id, reply } => {
+                    let _ = reply.send(index::allowed_tools(&self.db, &session_id));
                 }
                 Cmd::Team { session_id, reply } => {
                     let team = index::team(&self.db, &session_id);

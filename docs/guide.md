@@ -307,7 +307,14 @@ session's repos too. Ask and Accept edits keep Codex in its sandbox (read only, 
 the session's repos) and send every request to Calin.
 
 A request that waits shows as a card on its tool call; the session is `waiting` until you allow
-or deny it.
+or deny it. **Allow for this session** (`allow_session`) allows it and every later request of the
+same tool, by its name (for example every `Bash` command), in that session, requests of that tool
+waiting now included. Calin answers those itself, as the policy (`by: policy`), so each call is
+still recorded; the agent CLI is told `allow` for one call at a time and never gets a
+session-wide rule. Both CLIs have such rules of their own (Claude Code's `updatedPermissions`
+with `destination: "session"`, Codex's `acceptForSession`), but their scopes are theirs and the
+calls they cover would no longer reach Calin. A request the policy refuses, such as an edit in a
+repo attached read only, stays refused.
 
 ### Attaching a repo later
 

@@ -1,6 +1,7 @@
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { conflict, deferred } from "../test/fakes";
+import type { PermissionDecision } from "../gen/PermissionDecision";
 import { createPermissionAnswers } from "./permissionAnswers";
 
 describe("permission answers", () => {
@@ -31,7 +32,7 @@ describe("permission answers", () => {
 
   it("keeps the server's reason when an answer is refused, and lets it be given again", async () => {
     const resolve = vi
-      .fn<(id: string, decision: "allow" | "deny") => Promise<void>>()
+      .fn<(id: string, decision: PermissionDecision) => Promise<void>>()
       .mockRejectedValueOnce(conflict("the request was already answered"))
       .mockResolvedValue();
     const answers = createPermissionAnswers(resolve);

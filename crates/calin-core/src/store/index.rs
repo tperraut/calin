@@ -30,7 +30,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 16;
+const SCHEMA_VERSION: i64 = 17;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -134,6 +134,9 @@ CREATE TABLE permissions (
     -- The `permission_requested` event, the cause of the answer.
     event_id   TEXT NOT NULL,
     resolved   INTEGER NOT NULL,
+    -- The tool asked for, and how the request was answered once it was.
+    tool_name  TEXT,
+    decision   TEXT,
     PRIMARY KEY (session_id, request_id)
 ) WITHOUT ROWID;
 CREATE INDEX permissions_open ON permissions (resolved, session_id);
@@ -642,6 +645,17 @@ fn summaries_by_session(repos: &[SessionRepo]) -> HashMap<String, Vec<SessionRep
     by_session
 }
 
+/// The tools the user allowed for the whole session (`allow_session`).
+pub(super) fn allowed_tools(db: &Connection, session_id: &str) -> Result<Vec<String>> {
+    query_all(
+        db,
+        "SELECT DISTINCT tool_name FROM permissions WHERE session_id = ?1 \
+         AND decision = 'allow_session' AND tool_name IS NOT NULL ORDER BY tool_name",
+        [session_id],
+        |row| row.get(0),
+    )
+}
+
 /// The team of the tree `session_id` belongs to (`Store::team`); `None`
 /// for an unknown session.
 pub(super) fn team(db: &Connection, session_id: &str) -> Result<Option<Vec<TeamMember>>> {
@@ -872,10 +886,24 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         } => index_agent_session(db, event, native_session_id, model.as_deref()),
         EventBody::RepoAttached { repo } => index_repo_attached(db, event, repo),
         EventBody::PermissionRequested { request } => {
-            ask_opened(db, event, OPEN_PERMISSION, &request.id)
+            ask_opened(db, event, OPEN_PERMISSION, &request.id)?;
+            db.prepare_cached(
+                "UPDATE permissions SET tool_name = ?1 WHERE session_id = ?2 AND request_id = ?3",
+            )?
+            .execute(params![request.tool_name, event.session_id, request.id])?;
+            Ok(())
         }
-        EventBody::PermissionResolved { request_id, .. } => {
-            ask_answered(db, event, RESOLVE_PERMISSION, request_id)
+        EventBody::PermissionResolved {
+            request_id,
+            decision,
+            ..
+        } => {
+            ask_answered(db, event, RESOLVE_PERMISSION, request_id)?;
+            db.prepare_cached(
+                "UPDATE permissions SET decision = ?1 WHERE session_id = ?2 AND request_id = ?3",
+            )?
+            .execute(params![wire_name(decision)?, event.session_id, request_id])?;
+            Ok(())
         }
         EventBody::AgentStatus { status } => index_agent_status(db, event, *status),
         EventBody::Usage {

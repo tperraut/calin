@@ -622,7 +622,7 @@ impl Protocol for Codex {
         grants: &[DirGrant],
     ) -> Option<Value> {
         let pending = self.pending.remove(request_id)?;
-        let allow = decision == PermissionDecision::Allow;
+        let allow = decision.allows();
         if allow {
             self.granted
                 .extend(grants.iter().filter(|g| g.write).map(|g| g.dir.clone()));

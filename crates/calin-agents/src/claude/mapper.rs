@@ -269,7 +269,8 @@ impl Mapper {
     ) -> Option<Value> {
         let pending = self.pending.remove(request_id)?;
         let response = match decision {
-            PermissionDecision::Allow => {
+            // One call: what holds for the session, Calin applies itself.
+            PermissionDecision::Allow | PermissionDecision::AllowSession => {
                 let mut response = json!({ "behavior": "allow", "updatedInput": pending.input });
                 if !grants.is_empty() {
                     response["updatedPermissions"] = grants.iter().map(permission_update).collect();
