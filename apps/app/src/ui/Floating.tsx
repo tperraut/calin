@@ -10,6 +10,9 @@ export type FloatingProps = {
   role?: "tooltip" | "dialog";
   label?: string;
   ref?: (element: HTMLDivElement) => void;
+  /** The pointer enters or leaves the box (a card that stays while the mouse is on it). */
+  onPointerEnter?: () => void;
+  onPointerLeave?: () => void;
   children: JSX.Element;
 };
 
@@ -40,6 +43,8 @@ export function Floating(props: FloatingProps) {
         }}
         role={props.role}
         aria-label={props.label}
+        onPointerEnter={() => props.onPointerEnter?.()}
+        onPointerLeave={() => props.onPointerLeave?.()}
         class={["fixed z-50", props.class]}
         style={{
           left: `${position()?.left ?? 0}px`,

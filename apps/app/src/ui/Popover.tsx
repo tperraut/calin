@@ -12,6 +12,9 @@ export type PopoverProps = {
   label: string;
   /** Escape, or a press outside the card and its anchor. */
   onClose: () => void;
+  /** The pointer is on the card or leaves it: a card opened by hover stays while it is on it. */
+  onPointerEnter?: () => void;
+  onPointerLeave?: () => void;
   children: JSX.Element;
 };
 
@@ -40,6 +43,8 @@ function Card(props: PopoverProps & { anchor: HTMLElement }) {
       role="dialog"
       label={props.label}
       ref={(element) => (card = element)}
+      onPointerEnter={props.onPointerEnter}
+      onPointerLeave={props.onPointerLeave}
       class="flex w-84 max-w-[calc(100vw-16px)] flex-col gap-2 rounded-box border border-line bg-raised p-3 text-label shadow-raised"
     >
       {props.children}

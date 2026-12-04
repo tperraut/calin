@@ -1,5 +1,5 @@
 import { IconButton } from "../../ui/IconButton";
-import { EDITOR_NAME, externalEditorGap, type ExternalEditor } from "./externalEditor";
+import { EDITOR_NAME, externalEditorGap, type ExternalEditor } from "../../model/externalEditor";
 
 /** Zed or VS Code: its own mark, its tooltip, and why it cannot open the worktree yet. */
 export function OpenIn(props: { editor: ExternalEditor }) {

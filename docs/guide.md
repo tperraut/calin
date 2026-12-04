@@ -1098,6 +1098,13 @@ reason it waits, and its team (a root session covers its whole team).
 Pinning is `POST /sessions/{id}/pin` and `/unpin` (any signed-in browser); archiving needs the
 paired browser, and its refusal is shown under the list.
 
+A task row's card shows the state's reason, then each repo of the task with its pull requests
+(number, state, CI tag) and the buttons Zed, VS Code and Open the pull request. On a desk the card
+opens to the right of the row after the pointer rests on it, and the repo and pull request counts
+hold it open; on a phone the counts open the same content under the row, with "Open" and without
+the editor buttons. The editor buttons stay greyed with their reason until the server can open an
+editor (`apps/app/src/model/externalEditor.ts`).
+
 ### GitHub and Ship
 
 `/github/pulls` and `/github/issues` list the open pull requests and issues of every repo
