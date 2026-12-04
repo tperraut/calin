@@ -517,6 +517,102 @@ try {
     await page.waitForTimeout(400);
   }
   check("on a phone a task starts and its permissions are answered", (await settled(phoneId, "review")) === "review");
+
+  // A question, answered on a phone.
+  await page.goto(`${base}/new`);
+  await page.getByRole("textbox", { name: "What should be done" }).fill("Which queue should we use? demo: ask");
+  await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Autonomous", exact: true }).click();
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  const phoneQuestion = taskOf(page.url());
+  await agentLink(page).click();
+  await page.getByRole("textbox", { name: "Another answer" }).fill("The durable one");
+  await page.getByRole("button", { name: "Answer", exact: true }).click();
+  check("on a phone a question is answered and the task moves on", (await settled(phoneQuestion, "review")) === "review");
+  // Back, on the phone's top bar, leads from a task to the inbox; the browser's Back returns.
+  const inConversation = page.url();
+  await page.getByRole("banner").getByRole("link", { name: /^Back/ }).click();
+  await page.waitForURL(`${base}/`, { timeout: 10000 });
+  await page.goBack();
+  await page.waitForURL(inConversation, { timeout: 10000 });
+  check("on a phone Back leads to the inbox, and the browser's Back to the conversation again", true);
+
+  // Changes and a line comment, on a phone.
+  const phoneWork = await startTask("Tidy the phone notes", [beta]);
+  await settled(phoneWork, "review");
+  await page.goto(`${base}/tasks/${phoneWork}/changes`);
+  await page.getByText("calin-mock-notes.md").first().click();
+  await page.waitForURL(/[?&]file=/, { timeout: 10000 });
+  const phoneLine = page.locator("main button.bg-diff-added-bg").first();
+  await phoneLine.waitFor({ timeout: 15000 });
+  await phoneLine.click();
+  await page.getByRole("textbox", { name: "Comment on this line" }).fill("Shorter, please.");
+  await page.getByRole("button", { name: "Add comment" }).click();
+  await page.getByRole("button", { name: /^Send/ }).last().click();
+  await phone.bodyHas("sent to", 15000);
+  if (await overflows(page)) wide.push("changes with a comment");
+  await phone.shot("line-comment");
+  const phoneLead = (await api("GET", `/sessions/${phoneWork}`)).body.agents[0].id;
+  await page.goto(`${base}/tasks/${phoneWork}?agent=${phoneLead}`);
+  check("on a phone a line comment reaches the agent", await phone.bodyHas("Shorter, please.", 15000).then(() => true, () => false));
+
+  // The GitHub preview and a comment, on a phone.
+  await page.goto(`${base}/github/pulls`);
+  await page.getByText("Sample pull request: add a dark theme").first().click();
+  await page.waitForURL(/[?&]preview=/, { timeout: 10000 });
+  const phonePreview = page.getByRole("complementary", { name: "Preview" });
+  await phonePreview.getByRole("textbox", { name: "Add a comment" }).fill("Seen on a phone");
+  await phonePreview.getByRole("button", { name: /^Comment/ }).click();
+  await phone.bodyHas("Seen on a phone", 10000);
+  check("on a phone a pull request previews and takes a comment", true);
+  if (await overflows(page)) wide.push("preview");
+  await phone.shot("preview");
+
+  // Archive from the inbox, unarchive from the archived page, on a phone. The comment made the
+  // agent work again: the server refuses to archive a task whose agent may still act.
+  await settled(phoneWork, "review");
+  await page.goto(`${base}/`);
+  const phoneRow = page
+    .locator("div")
+    .filter({ has: page.getByRole("link", { name: "Tidy the phone notes" }) })
+    .last();
+  await phoneRow.getByRole("button", { name: "Archive" }).click();
+  let phoneArchived = false;
+  for (let i = 0; i < 40 && !phoneArchived; i++) {
+    phoneArchived = (await api("GET", `/sessions/${phoneWork}`)).body.session.archived;
+    if (!phoneArchived) await new Promise((r) => setTimeout(r, 250));
+  }
+  await page.goto(`${base}/archived`);
+  await page
+    .getByRole("table", { name: "Archived tasks" })
+    .getByRole("row")
+    .filter({ hasText: "Tidy the phone notes" })
+    .getByRole("button", { name: "Unarchive" })
+    .click();
+  let phoneBack = false;
+  for (let i = 0; i < 40 && !phoneBack; i++) {
+    phoneBack = !(await api("GET", `/sessions/${phoneWork}`)).body.session.archived;
+    if (!phoneBack) await new Promise((r) => setTimeout(r, 250));
+  }
+  check("on a phone a task is archived from the inbox and unarchived from its page", phoneArchived && phoneBack);
+  if (await overflows(page)) wide.push("/archived");
+
+  // Search from the bottom bar, on a phone.
+  await sections.getByRole("link", { name: "Search" }).click();
+  await page.getByRole("combobox", { name: /^Search/ }).fill("phone notes");
+  await page.getByRole("listbox", { name: "Results" }).getByRole("option").first().waitFor({ timeout: 10000 });
+  await page.getByRole("combobox", { name: /^Search/ }).press("Enter");
+  await page.waitForURL(new RegExp(`/tasks/${phoneWork}`), { timeout: 10000 });
+  check("on a phone search opens a task", true);
+
+  // A setting saved on a phone.
+  await page.goto(`${base}/settings/behaviour`);
+  const phoneDefaults = page.getByRole("group", { name: "Default permissions" });
+  await phoneDefaults.getByRole("button", { name: "Autonomous", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: /saved/i }).first().waitFor({ timeout: 10000 });
+  check("on a phone a setting is saved", (await api("GET", "/settings")).body.default_permission_mode === "autonomous");
+  if (await overflows(page)) wide.push("/settings/behaviour");
   check("no page scrolls sideways on a phone", wide.length === 0, wide.join(", "));
   check("the phone console is clean", phone.errors.length === 0, JSON.stringify(phone.errors).slice(0, 300));
 
