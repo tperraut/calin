@@ -431,7 +431,7 @@ describe("socket client", () => {
     expect(first).toEqual([1, 2]);
   });
 
-  it("drops what the left feed still sends until the replay it asked for starts", () => {
+  it("drops what the left feed still sends, and delivers the replay that comes before subscribed", () => {
     const client = connect();
     const seen: number[] = [];
     client.subscribe("session:s1", (msg) => {
@@ -444,11 +444,32 @@ describe("socket client", () => {
     client.resync("session:s1", 0);
     // Already on the wire from the feed that was left: the replay brings it again.
     latest().push({ op: "event", topic: "session:s1", event: sessionEvent(2) });
-    latest().push({ op: "subscribed", topic: "session:s1", head_seq: 2 });
+    // The server replays first, then says `subscribed` (calin-proto ws.rs).
     latest().push({ op: "event", topic: "session:s1", event: sessionEvent(1) });
     latest().push({ op: "event", topic: "session:s1", event: sessionEvent(2) });
+    latest().push({ op: "subscribed", topic: "session:s1", head_seq: 2 });
+    latest().push({ op: "event", topic: "session:s1", event: sessionEvent(3) });
 
-    expect(seen).toEqual([1, 1, 2]);
+    expect(seen).toEqual([1, 1, 2, 3]);
+  });
+
+  it("gives a subscriber that joins late the whole replay it caused", () => {
+    const client = connect();
+    client.subscribe("session:s1", () => {});
+    latest().accept();
+    latest().push({ op: "event", topic: "session:s1", event: sessionEvent(1) });
+    latest().push({ op: "event", topic: "session:s1", event: sessionEvent(2) });
+    latest().push({ op: "subscribed", topic: "session:s1", head_seq: 2 });
+
+    const late: Array<number | string> = [];
+    client.subscribe("session:s1", (msg) => {
+      late.push(msg.op === "event" ? msg.event.seq : msg.op);
+    });
+    latest().push({ op: "event", topic: "session:s1", event: sessionEvent(1) });
+    latest().push({ op: "event", topic: "session:s1", event: sessionEvent(2) });
+    latest().push({ op: "subscribed", topic: "session:s1", head_seq: 2 });
+
+    expect(late).toEqual([1, 2, "subscribed"]);
   });
 
   it("resyncs a topic by leaving and rejoining from the given seq", () => {

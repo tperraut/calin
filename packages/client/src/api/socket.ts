@@ -123,9 +123,13 @@ class EventSocket implements SocketClient {
   // How far each topic's feed went: where its last `subscribe` started, and the newest event
   // delivered. A subscriber that joins later and needs older events asks for them again.
   private readonly reached = new Map<string, number>();
-  // Resyncs whose `subscribed` has not come back yet: events in between belong to the feed that
-  // was left, and the replay brings them again, so they are dropped.
+  // Resyncs whose `subscribed` has not come back yet. The server sends the replay first, then
+  // `subscribed` (calin-proto ws.rs), so in between only the replay asked last is delivered: the
+  // events that follow on from where it starts. What the left feed still sends is dropped; the
+  // replay brings it again.
   private readonly awaiting = new Map<string, number>();
+  // While a topic is awaited: the `seq` its replay delivers next.
+  private readonly replayNext = new Map<string, number>();
   private readonly stateListeners = new Set<(state: ConnectionState) => void>();
   private readonly refusedListeners = new Set<() => void>();
 
@@ -167,7 +171,10 @@ class EventSocket implements SocketClient {
     if (!this.topics.has(topic)) return;
     // Leaving first makes the server start one clean replay instead of two feeds.
     if (!this.refused.has(topic)) this.send({ op: "unsubscribe", topic });
-    if (this.current === "open") this.awaiting.set(topic, (this.awaiting.get(topic) ?? 0) + 1);
+    if (this.current === "open") {
+      this.awaiting.set(topic, (this.awaiting.get(topic) ?? 0) + 1);
+      this.replayNext.set(topic, afterSeq + 1);
+    }
     this.subscribeFrom(topic, afterSeq);
   }
 
@@ -175,7 +182,10 @@ class EventSocket implements SocketClient {
   private answered(topic: string): void {
     const waiting = (this.awaiting.get(topic) ?? 0) - 1;
     if (waiting > 0) this.awaiting.set(topic, waiting);
-    else this.awaiting.delete(topic);
+    else {
+      this.awaiting.delete(topic);
+      this.replayNext.delete(topic);
+    }
   }
 
   private subscribeFrom(topic: string, afterSeq: number | undefined): void {
@@ -215,6 +225,7 @@ class EventSocket implements SocketClient {
     this.topics.delete(topic);
     this.reached.delete(topic);
     this.awaiting.delete(topic);
+    this.replayNext.delete(topic);
     if (!this.refused.delete(topic)) this.send({ op: "unsubscribe", topic });
   }
 
@@ -276,7 +287,10 @@ class EventSocket implements SocketClient {
         this.deliver(msg.topic, msg);
         break;
       case "event":
-        if (this.awaiting.has(msg.topic)) break;
+        if (this.awaiting.has(msg.topic)) {
+          if (msg.event.seq !== this.replayNext.get(msg.topic)) break;
+          this.replayNext.set(msg.topic, msg.event.seq + 1);
+        }
         if (this.topics.has(msg.topic))
           this.reached.set(msg.topic, Math.max(this.reached.get(msg.topic) ?? 0, msg.event.seq));
         this.deliver(msg.topic, msg);
@@ -325,6 +339,7 @@ class EventSocket implements SocketClient {
     // A new connection, possibly to a server that now knows the topic; no old feed is left.
     this.refused.clear();
     this.awaiting.clear();
+    this.replayNext.clear();
     this.setState("open");
     for (const [topic, subscribers] of this.topics) {
       this.subscribeFrom(topic, cursorOf(subscribers));
