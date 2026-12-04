@@ -32,6 +32,22 @@ pub(crate) enum Target {
         guarded: bool,
     },
     Other,
+    /// A request to widen the agent's own rights or sandbox.
+    Escalation,
+}
+
+/// Whether a session-wide allow of a tool covers this request: never a
+/// widening of the agent's rights, and for a file tool only paths inside
+/// the session's repos, none of them under `.git`. What the policy would
+/// ask about for those is asked again.
+pub(crate) fn covered_by_session_allow(target: &Target) -> bool {
+    match target {
+        Target::Escalation => false,
+        Target::Files { repos, guarded, .. } => {
+            !guarded && !repos.is_empty() && repos.iter().all(Option::is_some)
+        }
+        Target::Orchestrator | Target::Other => true,
+    }
 }
 
 /// Decides one request.
@@ -125,6 +141,7 @@ pub(crate) fn place(access: &ToolAccess, repos: &[SessionRepo]) -> Target {
         ToolAccess::Orchestrator => return Target::Orchestrator,
         ToolAccess::Files { paths, write } if !paths.is_empty() => (paths, *write),
         ToolAccess::Files { .. } | ToolAccess::Other => return Target::Other,
+        ToolAccess::Escalation => return Target::Escalation,
     };
     let roots: Vec<PathBuf> = repos
         .iter()
@@ -180,6 +197,25 @@ fn in_git_dir(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_session_wide_allow_never_covers_guarded_outside_or_escalating_requests() {
+        let files = |repos: Vec<Option<usize>>, guarded: bool| Target::Files {
+            write: true,
+            repos,
+            guarded,
+        };
+        assert!(covered_by_session_allow(&files(vec![Some(0)], false)));
+        assert!(covered_by_session_allow(&Target::Other));
+        assert!(!covered_by_session_allow(&files(vec![Some(0)], true)));
+        assert!(!covered_by_session_allow(&files(
+            vec![Some(0), None],
+            false
+        )));
+        assert!(!covered_by_session_allow(&files(vec![], false)));
+        assert!(!covered_by_session_allow(&Target::Escalation));
+    }
+
     use tempfile::TempDir;
 
     use super::*;

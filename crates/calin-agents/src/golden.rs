@@ -70,6 +70,7 @@ pub(crate) fn to_json(output: &RunnerOutput) -> Value {
                 ToolAccess::Files { paths, write } => json!({ "files": paths, "write": write }),
                 ToolAccess::Orchestrator => json!("orchestrator"),
                 ToolAccess::Other => json!("other"),
+                ToolAccess::Escalation => json!("escalation"),
             };
             let mut line = json!({ "permission_request": ask.request, "access": access });
             // Only when a subagent asks, so the lead's lines stay as they were.

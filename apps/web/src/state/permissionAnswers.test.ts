@@ -1,7 +1,7 @@
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { conflict, deferred } from "../test/fakes";
-import type { PermissionDecision } from "../gen/PermissionDecision";
+import type { PermissionDecision } from "@calin/client/gen/PermissionDecision";
 import { createPermissionAnswers } from "./permissionAnswers";
 
 describe("permission answers", () => {

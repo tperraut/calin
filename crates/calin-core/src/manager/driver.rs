@@ -2039,7 +2039,12 @@ impl Driver {
         // What the user allowed for the session is not asked again; what the
         // policy refuses stays refused.
         let verdict = match verdict {
-            Verdict::Ask if self.allowed_tools.contains(&open.tool) => Verdict::Allow,
+            Verdict::Ask
+                if self.allowed_tools.contains(&open.tool)
+                    && policy::covered_by_session_allow(&target) =>
+            {
+                Verdict::Allow
+            }
             verdict => verdict,
         };
         match verdict {

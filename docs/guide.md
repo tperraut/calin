@@ -314,7 +314,9 @@ still recorded; the agent CLI is told `allow` for one call at a time and never g
 session-wide rule. Both CLIs have such rules of their own (Claude Code's `updatedPermissions`
 with `destination: "session"`, Codex's `acceptForSession`), but their scopes are theirs and the
 calls they cover would no longer reach Calin. A request the policy refuses, such as an edit in a
-repo attached read only, stays refused.
+repo attached read only, stays refused. A session-wide allow never covers a file outside the
+session's repos, a path under `.git`, or a request to widen the agent's own rights (Codex's
+`permissions` request): those are asked again each time.
 
 ### Attaching a repo later
 

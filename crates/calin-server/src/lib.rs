@@ -249,7 +249,9 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Put, "/push/preferences", SignedIn, push::set_preferences),
         route(Post, "/push/test", SignedIn, push::test),
         route(Get, "/settings", SignedIn, api::get_settings),
-        route(Put, "/settings", SignedIn, api::update_settings),
+        // Settings hold the roles' instructions, which go into every new
+        // agent's system prompt, and the default permission mode.
+        route(Put, "/settings", Paired, api::update_settings),
         route(Get, "/repos", SignedIn, api::list_repos),
         route(Post, "/repos", SignedIn, api::register_repo),
         route(Post, "/repos/refresh", SignedIn, api::refresh_repos),
@@ -438,7 +440,8 @@ fn api_routes() -> Vec<ApiRoute> {
             api::unarchive_session,
         ),
         route(Put, "/sessions/{id}/effort", Paired, api::set_effort),
-        route(Put, "/sessions/{id}/title", SignedIn, api::rename_session),
+        // A title is quoted into what other agents of the team are handed.
+        route(Put, "/sessions/{id}/title", Paired, api::rename_session),
         route(Post, "/sessions/{id}/pin", SignedIn, api::pin_session),
         route(Post, "/sessions/{id}/unpin", SignedIn, api::unpin_session),
         route(

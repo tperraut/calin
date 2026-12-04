@@ -114,6 +114,10 @@ pub enum ToolAccess {
     Orchestrator,
     /// Anything else: a command, a fetch, a tool the runner knows nothing about.
     Other,
+    /// A request to widen the agent's own rights or sandbox, such as Codex's
+    /// `permissions` request. Decided like `Other`, but never covered by a
+    /// session-wide allow.
+    Escalation,
 }
 
 impl From<PermissionRequest> for PermissionAsk {

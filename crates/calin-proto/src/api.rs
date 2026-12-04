@@ -134,7 +134,12 @@
 //! - **Permissions**: 404 for an unknown `request_id`, 409 when it was already answered.
 //!   `allow_session` allows the request and, by policy, every later request
 //!   of the same tool name in the session (and the ones of it that wait):
-//!   the agent is told `allow` one call at a time.
+//!   the agent is told `allow` one call at a time. It never covers a file
+//!   outside the session's repos, a path under `.git`, or a request to widen
+//!   the agent's rights: those are asked again.
+//! - **Settings** and **renaming** are paired-browser routes: the roles'
+//!   instructions go into every new agent's system prompt, and a title is
+//!   quoted into what other agents are handed.
 //! - **`path` query parameters** are relative to the repo root, use `/`, and
 //!   must stay inside it: an absolute path, a `..` segment, or a symlink that
 //!   leads outside is a 400. An empty or absent `path` on `tree` lists the root.

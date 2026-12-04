@@ -2917,3 +2917,63 @@ async fn allowed_for_the_session_a_tool_is_not_asked_again() {
     let allowed = f.manager.store().allowed_tools(&id).await.unwrap();
     assert_eq!(allowed, ["Bash"]);
 }
+
+#[tokio::test]
+async fn a_session_wide_allow_still_asks_about_a_file_outside_the_repos() {
+    let mut f = fixture().await;
+    let id = f
+        .manager
+        .create_session(request_in(PermissionMode::Ask, "go", Some("puppet")))
+        .await
+        .unwrap()
+        .session
+        .id;
+    let (_params, io) = within(f.starts.recv()).await.unwrap();
+    let edit = |id: &str, path: &str| {
+        let request = PermissionRequest {
+            id: id.to_owned(),
+            tool_name: "Edit".to_owned(),
+            tool_kind: ToolKind::Edit,
+            title: path.to_owned(),
+            input: serde_json::json!({ "file_path": path }),
+            item_id: None,
+        };
+        let access = calin_agents::ToolAccess::Files {
+            paths: vec![PathBuf::from(path)],
+            write: true,
+        };
+        RunnerOutput::PermissionRequest(calin_agents::PermissionAsk {
+            request,
+            access,
+            subagent: None,
+        })
+    };
+    emit(&io, edit("e1", "/nonexistent/calin/a.txt")).await;
+    let seen = waiting_request_any(&f.manager, &id, "e1").await;
+    f.manager
+        .resolve_permission(&id, "e1", PermissionDecision::AllowSession, None)
+        .await
+        .unwrap();
+    // The same tool, outside every repo of the session: asked again.
+    emit(&io, edit("e2", "/home/someone/.ssh/authorized_keys")).await;
+    let events = events_until(&f.manager, &id, seen, |event| {
+        matches!(&event.body, EventBody::PermissionRequested { request } if request.id == "e2")
+    })
+    .await;
+    assert!(!events.iter().any(|event| matches!(
+        &event.body,
+        EventBody::PermissionResolved { request_id, .. } if request_id == "e2"
+    )));
+    let open = f.manager.store().open_permissions(Some(&id)).await.unwrap();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].request_id, "e2");
+}
+
+/// The sequence number of the event that recorded request `request_id`.
+async fn waiting_request_any(manager: &SessionManager, id: &str, request_id: &str) -> u64 {
+    let events = events_until(manager, id, 0, |event| {
+        matches!(&event.body, EventBody::PermissionRequested { request } if request.id == request_id)
+    })
+    .await;
+    events.last().unwrap().seq
+}

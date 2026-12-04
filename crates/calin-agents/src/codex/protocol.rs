@@ -534,7 +534,7 @@ impl Codex {
                     str_of(params, "reason"),
                     params,
                 ),
-                ToolAccess::Other,
+                ToolAccess::Escalation,
             ),
             Approval::Elicitation => elicitation_ask(&request_id, params),
         };

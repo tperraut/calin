@@ -548,7 +548,10 @@ The server side of the validated redesign (`docs/design/redesign/`): a task is a
 - [x] Permission for the session: `PermissionDecision::AllowSession`; Calin allows later requests
       of the same tool name in that session by policy (index schema 17), and tells the CLI
       `allow` one call at a time instead of using Claude Code's or Codex's own session rules, so
-      every call stays recorded
+      every call stays recorded; it never covers a file outside the session's repos, a path
+      under `.git`, or a request to widen the agent's rights (`ToolAccess::Escalation`)
+- [x] Security review of the branch: `PUT /settings` and `PUT /sessions/{id}/title` are now
+      paired-browser routes (the roles' instructions reach every new agent's system prompt)
 - [x] Small routes for the settings pages: `PUT /sessions/{id}/title` (a `session_renamed`
       event); `POST /sessions/{id}/resume` takes an optional runner and model and also resumes a
       failed or stopped session; `Settings.worktree_retention` (keep the last N finished,
