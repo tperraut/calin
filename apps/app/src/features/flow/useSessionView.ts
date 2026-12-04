@@ -1,6 +1,6 @@
 import { sessionTopic } from "@calin/client/api/socket";
 import { applyEvent, emptySessionView, type SessionView } from "@calin/client/sessionView";
-import { createEffect, createSignal, useContext, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, useContext, type Accessor } from "solid-js";
 import { AppDataContext } from "../../app/data";
 
 /**
@@ -16,7 +16,9 @@ export function useSessionView(session: Accessor<string | undefined>): {
   const { socket } = useContext(AppDataContext);
   const [view, setView] = createSignal<SessionView>(emptySessionView);
   const [caughtUp, setCaughtUp] = createSignal(false);
-  createEffect(session, (id) => {
+  // Effects do not compare: only a change of session starts the fold again.
+  const current = createMemo(session);
+  createEffect(current, (id) => {
     let folded = emptySessionView;
     let head = 0;
     setView(folded);

@@ -1,4 +1,5 @@
 import { sessionTopic } from "@calin/client/api/socket";
+import type { EventBody } from "@calin/client/gen/EventBody";
 import { makeEvent, makeSession } from "@calin/client/testing/fixtures";
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -133,5 +134,84 @@ describe("the Flow tool", () => {
     });
     await until(() => text(host).includes("cannot be written to"));
     expect(host.querySelector("textarea")).toBeNull();
+  });
+
+  it("answers a question, decides a permission and resumes a stop, in place", async () => {
+    const answerQuestion = vi.fn(() => Promise.resolve());
+    const resolvePermission = vi.fn(() => Promise.resolve());
+    const resumeSession = vi.fn(() => Promise.resolve());
+    const { host, socket } = await mountApp("/tasks/s1?agent=a2", {
+      sessions: [session],
+      api: {
+        getGraph: () => Promise.resolve(makeGraph()),
+        getTeam: () => Promise.resolve(team),
+        getBrowser: () => Promise.resolve({ public: false, paired: true, first: false }),
+        listRunners: () => Promise.resolve([]),
+        answerQuestion,
+        resolvePermission,
+        resumeSession,
+      },
+    });
+    await until(() => socket.subscriberCount(sessionTopic("s2")) > 0);
+    const topic = sessionTopic("s2");
+    const bodies: EventBody[] = [
+      {
+        type: "question_asked",
+        question: { id: "q1", text: "Top or bottom?", options: ["Top", "Bottom"], gate: false },
+      },
+      {
+        type: "permission_requested",
+        request: {
+          id: "p1",
+          tool_name: "Bash",
+          tool_kind: "execute",
+          title: "terraform apply",
+          input: {},
+          item_id: null,
+        },
+      },
+      { type: "error", message: "You've hit your session limit." },
+      { type: "session_status", status: "waiting", reason: "limit" },
+    ];
+    bodies.forEach((body, index) =>
+      socket.emit(topic, { op: "event", topic, event: makeEvent(index + 1, body, "a2") }),
+    );
+    await until(() => text(host).includes("Usage limit reached"));
+    const click = (label: string) =>
+      [...host.querySelectorAll("button")]
+        .find((one) => one.textContent?.trim() === label)!
+        .click();
+    click("Bottom");
+    click("Allow for this session");
+    click("Resume now on mock");
+    await until(() => resumeSession.mock.calls.length === 1);
+    expect(answerQuestion).toHaveBeenCalledWith("s2", "q1", { answer: "Bottom" });
+    expect(resolvePermission).toHaveBeenCalledWith("s2", "p1", { decision: "allow_session" });
+    expect(resumeSession).toHaveBeenCalledWith("s2");
+    expect(text(host)).toContain("hit your session limit");
+    socket.emit(topic, {
+      op: "event",
+      topic,
+      event: makeEvent(5, {
+        type: "question_answered",
+        question_id: "q1",
+        answer: "Bottom",
+        by: "user",
+      }),
+    });
+    await until(() => !text(host).includes("Top or bottom?Top"));
+    expect(text(host)).toContain("Top or bottom?Bottom");
+  });
+
+  it("says when this browser is not paired", async () => {
+    const { host } = await mountApp("/tasks/s1?agent=a2", {
+      sessions: [session],
+      api: {
+        getGraph: () => Promise.resolve(makeGraph()),
+        getTeam: () => Promise.resolve(team),
+        getBrowser: () => Promise.resolve({ public: false, paired: false, first: false }),
+      },
+    });
+    await until(() => text(host).includes("need a paired browser"));
   });
 });

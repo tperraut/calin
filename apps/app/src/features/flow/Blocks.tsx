@@ -3,7 +3,8 @@
 import type { AgentMessage } from "@calin/client/gen/AgentMessage";
 import { counted } from "@calin/client/words";
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { Dynamic } from "@solidjs/web";
+import { createSignal, For, Show } from "solid-js";
 import { Chip } from "../../ui/Chip";
 import { Icon } from "../../ui/Icon";
 import { ariaBool } from "../../ui/aria";
@@ -161,7 +162,89 @@ function MessageCard(props: { block: Extract<Block, { kind: "message" }>; names:
   );
 }
 
-/** The blocks of a conversation; `children` renders what waits for the user (questions, permissions). */
+/** What every view of a block gets: the block, and how to read who said what. */
+type ViewProps<K extends Block["kind"]> = {
+  block: Extract<Block, { kind: K }>;
+  ctx: BlocksContext;
+};
+
+type BlocksContext = {
+  agentName: string;
+  agentColor: string;
+  names: Names;
+  asks: (block: Extract<Block, { kind: "question" | "permission" }>) => JSX.Element;
+  isOpen: (key: string) => boolean;
+  toggle: (key: string) => void;
+};
+
+const VIEWS: { [K in Block["kind"]]: (props: ViewProps<K>) => JSX.Element } = {
+  user: (props) => (
+    <Card who="You" color="var(--c-accent)">
+      <span class="break-words whitespace-pre-wrap">{props.block.text}</span>
+      <Show when={props.block.attachments.length > 0}>
+        <span class="text-small text-muted">
+          {counted(props.block.attachments.length, "file attached", "files attached")}
+        </span>
+      </Show>
+    </Card>
+  ),
+  text: (props) => (
+    <Card who={props.ctx.agentName} color={props.ctx.agentColor}>
+      <Markdown text={props.block.text} streaming={props.block.streaming} />
+      <Show when={props.block.streaming}>
+        <span class="text-small text-muted">Writing…</span>
+      </Show>
+    </Card>
+  ),
+  tools: (props) => (
+    <Fold
+      label={toolSummary(props.block.calls)}
+      open={props.ctx.isOpen(props.block.key)}
+      onToggle={() => props.ctx.toggle(props.block.key)}
+    >
+      <For each={props.block.calls}>{(call) => <Call call={call} />}</For>
+    </Fold>
+  ),
+  message: (props) => <MessageCard block={props.block} names={props.ctx.names} />,
+  // In an expression: an answer that arrives later replaces the card.
+  question: (props) => <>{props.ctx.asks(props.block)}</>,
+  permission: (props) => <>{props.ctx.asks(props.block)}</>,
+  error: (props) => (
+    <Card who="Error" tone="var(--c-state-error)">
+      <span class="break-words whitespace-pre-wrap">{props.block.message}</span>
+    </Card>
+  ),
+  subagent: (props) => (
+    <Fold
+      label={`Subagent ${props.block.name} · ${counted(props.block.calls, "tool call", "tool calls")}`}
+      open={props.ctx.isOpen(props.block.key)}
+      onToggle={() => props.ctx.toggle(props.block.key)}
+    >
+      <BlockList
+        blocks={props.block.blocks}
+        ctx={{ ...props.ctx, agentName: props.block.name, agentColor: "var(--c-muted)" }}
+      />
+    </Fold>
+  ),
+  event: (props) => <span class="px-1 text-small text-muted">{props.block.text}</span>,
+};
+
+function BlockList(props: { blocks: readonly Block[]; ctx: BlocksContext }) {
+  // Keyed by the block's own key: a streamed text updates its card, the others stay.
+  return (
+    <For each={props.blocks} keyed={(block) => block.key}>
+      {(block) => (
+        <Dynamic
+          component={VIEWS[block().kind] as (props: ViewProps<Block["kind"]>) => JSX.Element}
+          block={block()}
+          ctx={props.ctx}
+        />
+      )}
+    </For>
+  );
+}
+
+/** The blocks of a conversation; `asks` renders what waits for the user (questions, permissions). */
 export function Blocks(props: {
   blocks: readonly Block[];
   /** Who the agent is: its name and colour on its own messages. */
@@ -171,85 +254,24 @@ export function Blocks(props: {
   asks: (block: Extract<Block, { kind: "question" | "permission" }>) => JSX.Element;
 }) {
   const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
-  const isOpen = (key: string) => opened().has(key);
-  const toggle = (key: string) =>
-    setOpened((was) => {
-      const next = new Set(was);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
-  return (
-    <For each={props.blocks}>
-      {(block) => (
-        <Switch>
-          <Match when={block.kind === "user" && block}>
-            {(user) => (
-              <Card who="You" color="var(--c-accent)">
-                <span class="break-words whitespace-pre-wrap">{user().text}</span>
-                <Show when={user().attachments.length > 0}>
-                  <span class="text-small text-muted">
-                    {counted(user().attachments.length, "file attached", "files attached")}
-                  </span>
-                </Show>
-              </Card>
-            )}
-          </Match>
-          <Match when={block.kind === "text" && block}>
-            {(text) => (
-              <Card who={props.agentName} color={props.agentColor}>
-                <Markdown text={text().text} streaming={text().streaming} />
-                <Show when={text().streaming}>
-                  <span class="text-small text-muted">Writing…</span>
-                </Show>
-              </Card>
-            )}
-          </Match>
-          <Match when={block.kind === "tools" && block}>
-            {(tools) => (
-              <Fold
-                label={toolSummary(tools().calls)}
-                open={isOpen(tools().key)}
-                onToggle={() => toggle(tools().key)}
-              >
-                <For each={tools().calls}>{(call) => <Call call={call} />}</For>
-              </Fold>
-            )}
-          </Match>
-          <Match when={block.kind === "message" && block}>
-            {(message) => <MessageCard block={message()} names={props.names} />}
-          </Match>
-          <Match when={(block.kind === "question" || block.kind === "permission") && block}>
-            {(ask) => props.asks(ask() as Extract<Block, { kind: "question" | "permission" }>)}
-          </Match>
-          <Match when={block.kind === "error" && block}>
-            {(error) => (
-              <Card who="Error" tone="var(--c-state-error)">
-                <span class="break-words whitespace-pre-wrap">{error().message}</span>
-              </Card>
-            )}
-          </Match>
-          <Match when={block.kind === "subagent" && block}>
-            {(sub) => (
-              <Fold
-                label={`Subagent ${sub().name} · ${counted(sub().calls, "tool call", "tool calls")}`}
-                open={isOpen(sub().key)}
-                onToggle={() => toggle(sub().key)}
-              >
-                <Blocks
-                  blocks={sub().blocks}
-                  agentName={sub().name}
-                  agentColor="var(--c-muted)"
-                  names={props.names}
-                  asks={props.asks}
-                />
-              </Fold>
-            )}
-          </Match>
-          <Match when={block.kind === "event" && block}>
-            {(event) => <span class="px-1 text-small text-muted">{event().text}</span>}
-          </Match>
-        </Switch>
-      )}
-    </For>
-  );
+  const ctx: BlocksContext = {
+    get agentName() {
+      return props.agentName;
+    },
+    get agentColor() {
+      return props.agentColor;
+    },
+    get names() {
+      return props.names;
+    },
+    asks: (block) => props.asks(block),
+    isOpen: (key) => opened().has(key),
+    toggle: (key) =>
+      setOpened((was) => {
+        const next = new Set(was);
+        if (!next.delete(key)) next.add(key);
+        return next;
+      }),
+  };
+  return <BlockList blocks={props.blocks} ctx={ctx} />;
 }

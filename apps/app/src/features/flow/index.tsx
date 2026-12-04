@@ -7,7 +7,6 @@ import { FormFactorContext } from "../../app/formFactor";
 import { formatCost } from "../../app/usage";
 import { useAddress } from "../../app/useAddress";
 import { AgentConversation } from "./AgentConversation";
-import { Card } from "./Blocks";
 import { FlowGraph, LINK_LOOK } from "./FlowGraph";
 import { LINK_KINDS, type FlowModel } from "./team";
 import { useTeam } from "./useTeam";
@@ -82,11 +81,6 @@ export function FlowTool(props: { task: string }) {
           team={team}
           flowHref={flowHref()}
           agentHref={agentHref}
-          asks={(block) => (
-            <Card who="Needs you" tone="var(--c-state-question)">
-              {block.kind === "question" ? block.question.text : block.request.title}
-            </Card>
-          )}
         />
       }
     >

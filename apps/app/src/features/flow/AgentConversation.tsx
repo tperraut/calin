@@ -1,4 +1,3 @@
-import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
@@ -7,7 +6,8 @@ import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { STATE_LOOK } from "../../ui/states";
 import { Blocks, Card, type Names } from "./Blocks";
-import { conversationOf, type Block } from "./conversation";
+import { conversationOf } from "./conversation";
+import { NotPaired, PermissionCard, QuestionCard, ResumeCard, stopOf } from "./NeedsYou";
 import { agentColor, runsOn, type FlowAgent } from "./team";
 import type { TeamData } from "./useTeam";
 import { useSessionView } from "./useSessionView";
@@ -51,11 +51,6 @@ export function AgentConversation(props: {
   flowHref: string;
   /** Another agent's conversation. */
   agentHref: (agentId: string) => string;
-  /** What waits for the user, in place: a question, a permission. */
-  asks: (
-    block: Extract<Block, { kind: "question" | "permission" }>,
-    sessionId: string,
-  ) => JSX.Element;
 }) {
   const { api } = useContext(AppDataContext);
   const node = createMemo(() =>
@@ -91,6 +86,14 @@ export function AgentConversation(props: {
   };
 
   const reach = () => reachOf(member(), props.agentId, member()?.name);
+  const stop = createMemo(() => (subagent() ? undefined : stopOf(session.view())));
+
+  // Answering, sending and resuming need a paired browser (AGENTS.md): say so before a click.
+  const [paired, setPaired] = createSignal(true);
+  void api.getBrowser().then(
+    (browser) => setPaired(browser.public || browser.paired),
+    () => undefined,
+  );
 
   // The list follows the newest only while the user reads the end of it.
   let end: HTMLDivElement | undefined;
@@ -174,8 +177,36 @@ export function AgentConversation(props: {
           agentName={name()}
           agentColor={color()}
           names={names}
-          asks={(block) => props.asks(block, sessionId() ?? "")}
+          asks={(block) =>
+            block.kind === "question" ? (
+              <QuestionCard
+                block={block}
+                sessionId={sessionId() ?? ""}
+                askedBy={name()}
+                paired={paired()}
+              />
+            ) : (
+              <PermissionCard
+                block={block}
+                sessionId={sessionId() ?? ""}
+                askedBy={name()}
+                paired={paired()}
+              />
+            )
+          }
         />
+        <Show when={stop()}>
+          {(stopped) => (
+            <ResumeCard
+              sessionId={sessionId() ?? ""}
+              stop={stopped()}
+              agentName={name()}
+              runner={member()?.runner ?? "mock"}
+              model={member()?.model}
+              paired={paired()}
+            />
+          )}
+        </Show>
         <div ref={(element) => (end = element)} />
       </div>
       <div class="sticky bottom-0 flex flex-none flex-col gap-2 border-t border-line bg-window px-4 py-3">
@@ -230,6 +261,9 @@ export function AgentConversation(props: {
               onClick={send}
             />
           </div>
+        </Show>
+        <Show when={reach().ok}>
+          <NotPaired paired={paired()} />
         </Show>
         <Show when={problem()}>
           {(text) => (
