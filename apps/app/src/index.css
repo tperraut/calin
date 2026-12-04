@@ -1,0 +1,120 @@
+@import "tailwindcss";
+/* Self-hosted variable faces (SIL OFL 1.1), bundled from the @fontsource-variable packages:
+   each script is its own file behind a unicode-range, so a page fetches only what it shows. */
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+@import "./styles/tokens.css";
+
+/* The desk layout: the same width the app switches layouts at (app/formFactor.ts). */
+@custom-variant desk (@media (min-width: 1024px));
+
+/*
+ * Tailwind names for the tokens. Only these exist: the default palette and sizes are dropped,
+ * so a class can only name a token. Spacing is a 4 px scale: `p-1` is 4 px, `p-3` is 12 px.
+ */
+@theme inline {
+  --color-*: initial;
+  --color-window: var(--c-window);
+  --color-panel: var(--c-panel);
+  --color-card: var(--c-card);
+  --color-raised: var(--c-raised);
+  --color-selected: var(--c-selected);
+  --color-divider: var(--c-divider);
+  --color-line: var(--c-border);
+  --color-text: var(--c-text);
+  --color-muted: var(--c-muted);
+  --color-disabled: var(--c-disabled);
+  --color-accent: var(--c-accent);
+  --color-accent-hover: var(--c-accent-hover);
+  --color-accent-soft: var(--c-accent-soft);
+  --color-on-accent: var(--c-on-accent);
+  --color-scrim: var(--c-scrim);
+  --color-question: var(--c-state-question);
+  --color-permission: var(--c-state-permission);
+  --color-error: var(--c-state-error);
+  --color-review: var(--c-state-review);
+  --color-working: var(--c-state-working);
+  --color-done: var(--c-state-done);
+  --color-gh-open: var(--c-gh-open);
+  --color-gh-draft: var(--c-gh-draft);
+  --color-gh-merged: var(--c-gh-merged);
+  --color-gh-closed: var(--c-gh-closed);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --spacing: 4px;
+
+  --font-*: initial;
+  --font-ui: var(--font-sans);
+  --font-code: var(--font-mono);
+
+  --text-*: initial;
+  --text-caption: var(--t-caption);
+  --text-caption--line-height: 1;
+  --text-caption--letter-spacing: 0.06em;
+  --text-label: var(--t-label);
+  --text-label--line-height: var(--lh-small);
+  --text-small: var(--t-small);
+  --text-small--line-height: var(--lh-small);
+  --text-body: var(--t-body);
+  --text-body--line-height: var(--lh-body);
+  --text-mono: var(--t-mono);
+  --text-mono--line-height: var(--lh-body);
+  --text-title: var(--t-title);
+  --text-title--line-height: 24px;
+  --text-heading: var(--t-heading);
+  --text-heading--line-height: 28px;
+
+  --radius-*: initial;
+  --radius-small: var(--r-small);
+  --radius-box: var(--r-box);
+  --radius-chip: var(--r-chip);
+  --radius-full: 9999px;
+
+  --shadow-*: initial;
+  --shadow-raised: 0 8px 24px var(--c-shadow);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--c-window);
+    color: var(--c-text);
+    font-family: var(--font-sans);
+    font-size: var(--t-body);
+    line-height: var(--lh-body);
+    -webkit-font-smoothing: antialiased;
+    /* A phone page never scrolls sideways: whatever is too wide wraps or scrolls inside itself. */
+    overflow-x: hidden;
+    overflow-wrap: break-word;
+  }
+
+  a {
+    color: var(--c-accent);
+    text-decoration: none;
+  }
+
+  a:hover {
+    color: var(--c-accent-hover);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--c-accent);
+    outline-offset: -2px;
+  }
+
+  button {
+    cursor: pointer;
+    text-align: left;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+}

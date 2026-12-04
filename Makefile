@@ -9,11 +9,13 @@ export PATH := $(HOME)/.cargo/bin:$(HOME)/.local/share/vite-plus/bin:$(HOME)/.vi
 export RUSTUP_TOOLCHAIN := $(shell sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
 
 WEB := apps/web
+# The new web app (docs/design/redesign), built and checked beside apps/web until it replaces it.
+APP := apps/app
 # The wire types and the API client, shared by both web apps.
 CLIENT := packages/client
 GEN := $(CLIENT)/src/gen
 
-.PHONY: help setup check check-rust check-client check-web gen gen-check fmt build dev-server dev-web install e2e
+.PHONY: help setup check check-rust check-client check-web check-app gen gen-check fmt build dev-server dev-web dev-app install e2e
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
@@ -24,8 +26,9 @@ setup: ## install the toolchains (Rust, Vite+) and the web dependencies on a new
 install: ## install web dependencies
 	cd $(CLIENT) && vp install
 	cd $(WEB) && vp install
+	cd $(APP) && vp install
 
-check: check-rust gen-check check-client check-web ## the validation gate: run before every commit
+check: check-rust gen-check check-client check-web check-app ## the validation gate: run before every commit
 
 check-rust: ## format, lint and test the Rust workspace
 	cargo fmt --all --check
@@ -37,6 +40,9 @@ check-client: ## format, lint, type-check and test the shared wire types and API
 
 check-web: ## format, lint, type-check, test and build the web app
 	cd $(WEB) && vp check && vp test run && vp build
+
+check-app: ## format, lint, type-check, test and build the new web app
+	cd $(APP) && vp check && vp test run && vp build
 
 gen: ## regenerate the TypeScript wire types from calin-proto
 	rm -rf $(GEN)
@@ -51,6 +57,7 @@ fmt: ## format everything
 	cargo fmt --all
 	cd $(CLIENT) && vp fmt
 	cd $(WEB) && vp fmt
+	cd $(APP) && vp fmt
 
 build: ## release build: web app first, then the binary that embeds it
 	cd $(WEB) && vp build
@@ -61,6 +68,9 @@ dev-server: ## run the server with the mock runner on 127.0.0.1:4680
 
 dev-web: ## run the web dev server, proxying /api to the server
 	cd $(WEB) && vp dev
+
+dev-app: ## run the new web app's dev server on port 5174, proxying /api to the server
+	cd $(APP) && vp dev
 
 e2e: ## browser end-to-end checks against the built binary with the mock runner (needs a Chromium-family browser)
 	cd $(WEB) && vp build

@@ -1,0 +1,81 @@
+/*
+ * Design tokens of the redesign (docs/design/redesign/README.md). Every colour, size and type
+ * step the app uses is one of these custom properties: components never name a raw value.
+ * Dark is the only theme for now; a light theme redefines the same names under
+ * `[data-theme="light"]` and nothing else changes.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces and text */
+  --c-window: #161b22;
+  --c-panel: #0d1117;
+  --c-card: #1c2128;
+  --c-raised: #262c36; /* tooltips, popovers */
+  --c-selected: #2a313c;
+  --c-divider: #2a313c; /* the line under a sub-section, between rows */
+  --c-border: #3d444d;
+  --c-text: #f0f6fc;
+  --c-muted: #9198a1;
+  --c-disabled: #656c76;
+  --c-accent: #4493f8;
+  --c-accent-hover: #79b8ff;
+  --c-accent-soft: #388bfd26;
+  --c-on-accent: #161b22;
+  --c-shadow: #0d1117;
+  --c-scrim: #0d1117b3; /* behind a dialog */
+
+  /* The six states of a task: the same colour wherever the state shows */
+  --c-state-question: #fd971f;
+  --c-state-permission: #e6db74;
+  --c-state-error: #f85149;
+  --c-state-review: #ae81ff;
+  --c-state-working: #66d9ef;
+  --c-state-done: #56d364;
+
+  /* Pull request and issue states keep GitHub's colours */
+  --c-gh-open: #56d364;
+  --c-gh-draft: #9198a1;
+  --c-gh-merged: #ab7df8;
+  --c-gh-closed: #f85149;
+
+  /* Code: the GapStyle palette */
+  --c-code-keyword: #f92672;
+  --c-code-string: #e6db74;
+  --c-code-number: #ae81ff;
+  --c-code-type: #66d9ef;
+  --c-code-function: #a6e22e;
+  --c-code-parameter: #fd971f;
+  --c-code-local: #cbad96;
+  --c-code-comment: #808080;
+  --c-code-default: #a9b7c6;
+
+  /* Type: the phone's steps first; the desk's below (one breakpoint, see `desk` in index.css) */
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  --t-caption: 11px; /* section titles, upper case */
+  --t-label: 12px; /* chips, tooltips */
+  --t-small: 13px; /* second lines, counts */
+  --t-body: 15px;
+  --t-mono: 13px;
+  --t-title: 16px;
+  --t-heading: 20px;
+  --lh-body: 20px;
+  --lh-small: 16px;
+
+  /* Radii */
+  --r-small: 4px;
+  --r-box: 6px;
+  --r-chip: 12px;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --t-caption: 10px;
+    --t-label: 11px;
+    --t-small: 12px;
+    --t-body: 13px;
+    --t-mono: 12px;
+    --r-chip: 10px;
+  }
+}
