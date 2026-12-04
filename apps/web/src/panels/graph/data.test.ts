@@ -1,9 +1,9 @@
 import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { Graph } from "../../gen/Graph";
-import type { Timeline } from "../../gen/Timeline";
+import type { Graph } from "@calin/client/gen/Graph";
+import type { Timeline } from "@calin/client/gen/Timeline";
 import { conflict, deferred } from "../../test/fakes";
-import { makeGraph, makeTimeline, T0 } from "../../test/orchestration";
+import { makeGraph, makeTimeline, T0 } from "@calin/client/testing/orchestration";
 import {
   createOrchestrationData,
   PLAY_MAX_STEP_MS,

@@ -1,7 +1,7 @@
-import type { ChangedFile } from "../../gen/ChangedFile";
-import type { ChangeStatus } from "../../gen/ChangeStatus";
-import type { FileDiff } from "../../gen/FileDiff";
-import type { RepoChanges } from "../../gen/RepoChanges";
+import type { ChangedFile } from "@calin/client/gen/ChangedFile";
+import type { ChangeStatus } from "@calin/client/gen/ChangeStatus";
+import type { FileDiff } from "@calin/client/gen/FileDiff";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
 import type { Tone } from "../../lib/status";
 import type { FileTarget } from "../registry";
 

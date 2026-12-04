@@ -1,7 +1,7 @@
 import { createMemo, createSignal, type Accessor, type Setter } from "solid-js";
-import { HttpError } from "../../api/http";
-import type { FileContent } from "../../gen/FileContent";
-import type { WriteFileRequest } from "../../gen/WriteFileRequest";
+import { HttpError } from "@calin/client/api/http";
+import type { FileContent } from "@calin/client/gen/FileContent";
+import type { WriteFileRequest } from "@calin/client/gen/WriteFileRequest";
 import { errorMessage } from "../../lib/errors";
 import type { FileTarget } from "../registry";
 

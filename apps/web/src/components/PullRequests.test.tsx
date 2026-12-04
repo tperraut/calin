@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { Api } from "../api/http";
-import type { CheckState } from "../gen/CheckState";
-import type { Health } from "../gen/Health";
-import type { PullRequest } from "../gen/PullRequest";
-import type { PullRequestState } from "../gen/PullRequestState";
-import type { ReviewState } from "../gen/ReviewState";
-import type { SessionStatus } from "../gen/SessionStatus";
+import type { Api } from "@calin/client/api/http";
+import type { CheckState } from "@calin/client/gen/CheckState";
+import type { Health } from "@calin/client/gen/Health";
+import type { PullRequest } from "@calin/client/gen/PullRequest";
+import type { PullRequestState } from "@calin/client/gen/PullRequestState";
+import type { ReviewState } from "@calin/client/gen/ReviewState";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import { conflict, deferred, makePullRequest, makeSessionRepo } from "../test/fakes";
 import { click, find, findByText, mount, unmountAll } from "../test/render";
 import { act, openWorkspace } from "../test/workspace";

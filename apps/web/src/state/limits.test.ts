@@ -1,6 +1,6 @@
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { RunnerLimits } from "../gen/RunnerLimits";
+import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
 import {
   fakeApi,
   FakeSocket,
@@ -10,8 +10,8 @@ import {
   makeSession,
   settle,
 } from "../test/fakes";
-import { makeLimits, makeWindow } from "../test/integrations";
-import { makeAgent } from "../test/orchestration";
+import { makeLimits, makeWindow } from "@calin/client/testing/integrations";
+import { makeAgent } from "@calin/client/testing/orchestration";
 import { createAppState } from "./app";
 import { closestToFull, mergeAllLimits, mergeLimits, refusingWindow } from "./limits";
 import { applyEvent, emptySessionView } from "./sessionReducer";

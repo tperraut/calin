@@ -1,50 +1,51 @@
 import { createContext, createSignal, type Accessor, type Setter } from "solid-js";
-import { HttpError, type Api, type IssueQuery, type UsageQuery } from "../api/http";
+import { HttpError, type Api, type IssueQuery, type UsageQuery } from "@calin/client/api/http";
 import {
   TOPIC_SESSIONS,
   type ConnectionState,
   type SocketClient,
   type TopicMsg,
-} from "../api/socket";
-import type { OpenTerminal } from "../api/terminal";
+} from "@calin/client/api/socket";
+import type { OpenTerminal } from "@calin/client/api/terminal";
+import { pairIfFirst } from "@calin/client/api/pairing";
 import type { WorkerMessage } from "../sw/protocol";
-import type { AddedRepos } from "../gen/AddedRepos";
-import type { AddReposRequest } from "../gen/AddReposRequest";
-import type { AuthSessionInfo } from "../gen/AuthSessionInfo";
-import type { HomeSetup } from "../gen/HomeSetup";
-import type { Automation } from "../gen/Automation";
-import type { AutomationRequest } from "../gen/AutomationRequest";
-import type { AutomationRun } from "../gen/AutomationRun";
-import type { BrowserStatus } from "../gen/BrowserStatus";
-import type { CreatedDeviceToken } from "../gen/CreatedDeviceToken";
-import type { CreateSessionRequest } from "../gen/CreateSessionRequest";
-import type { CronPreview } from "../gen/CronPreview";
-import type { DeviceTokenInfo } from "../gen/DeviceTokenInfo";
-import type { Health } from "../gen/Health";
-import type { Issue } from "../gen/Issue";
-import type { IssueDetail } from "../gen/IssueDetail";
-import type { Me } from "../gen/Me";
-import type { PairingCode } from "../gen/PairingCode";
-import type { PushPreferences } from "../gen/PushPreferences";
-import type { PushSubscriptionInfo } from "../gen/PushSubscriptionInfo";
-import type { PushSubscriptionRequest } from "../gen/PushSubscriptionRequest";
-import type { RegisterRepoRequest } from "../gen/RegisterRepoRequest";
-import type { RemoveWorktreesRequest } from "../gen/RemoveWorktreesRequest";
-import type { RemoveWorktreesResult } from "../gen/RemoveWorktreesResult";
-import type { Repo } from "../gen/Repo";
-import type { RepoSet } from "../gen/RepoSet";
-import type { RunnerLimits } from "../gen/RunnerLimits";
-import type { Session } from "../gen/Session";
-import type { Settings } from "../gen/Settings";
-import type { Usage } from "../gen/Usage";
-import type { RunnerInfo } from "../gen/RunnerInfo";
-import type { SavedWorkflow } from "../gen/SavedWorkflow";
-import type { SaveWorkflowRequest } from "../gen/SaveWorkflowRequest";
-import type { WorkflowCheck } from "../gen/WorkflowCheck";
-import type { WorkflowCheckRequest } from "../gen/WorkflowCheckRequest";
-import type { WorkflowInfo } from "../gen/WorkflowInfo";
-import type { WorkflowSource } from "../gen/WorkflowSource";
-import type { WorktreeInfo } from "../gen/WorktreeInfo";
+import type { AddedRepos } from "@calin/client/gen/AddedRepos";
+import type { AddReposRequest } from "@calin/client/gen/AddReposRequest";
+import type { AuthSessionInfo } from "@calin/client/gen/AuthSessionInfo";
+import type { HomeSetup } from "@calin/client/gen/HomeSetup";
+import type { Automation } from "@calin/client/gen/Automation";
+import type { AutomationRequest } from "@calin/client/gen/AutomationRequest";
+import type { AutomationRun } from "@calin/client/gen/AutomationRun";
+import type { BrowserStatus } from "@calin/client/gen/BrowserStatus";
+import type { CreatedDeviceToken } from "@calin/client/gen/CreatedDeviceToken";
+import type { CreateSessionRequest } from "@calin/client/gen/CreateSessionRequest";
+import type { CronPreview } from "@calin/client/gen/CronPreview";
+import type { DeviceTokenInfo } from "@calin/client/gen/DeviceTokenInfo";
+import type { Health } from "@calin/client/gen/Health";
+import type { Issue } from "@calin/client/gen/Issue";
+import type { IssueDetail } from "@calin/client/gen/IssueDetail";
+import type { Me } from "@calin/client/gen/Me";
+import type { PairingCode } from "@calin/client/gen/PairingCode";
+import type { PushPreferences } from "@calin/client/gen/PushPreferences";
+import type { PushSubscriptionInfo } from "@calin/client/gen/PushSubscriptionInfo";
+import type { PushSubscriptionRequest } from "@calin/client/gen/PushSubscriptionRequest";
+import type { RegisterRepoRequest } from "@calin/client/gen/RegisterRepoRequest";
+import type { RemoveWorktreesRequest } from "@calin/client/gen/RemoveWorktreesRequest";
+import type { RemoveWorktreesResult } from "@calin/client/gen/RemoveWorktreesResult";
+import type { Repo } from "@calin/client/gen/Repo";
+import type { RepoSet } from "@calin/client/gen/RepoSet";
+import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
+import type { Session } from "@calin/client/gen/Session";
+import type { Settings } from "@calin/client/gen/Settings";
+import type { Usage } from "@calin/client/gen/Usage";
+import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
+import type { SavedWorkflow } from "@calin/client/gen/SavedWorkflow";
+import type { SaveWorkflowRequest } from "@calin/client/gen/SaveWorkflowRequest";
+import type { WorkflowCheck } from "@calin/client/gen/WorkflowCheck";
+import type { WorkflowCheckRequest } from "@calin/client/gen/WorkflowCheckRequest";
+import type { WorkflowInfo } from "@calin/client/gen/WorkflowInfo";
+import type { WorkflowSource } from "@calin/client/gen/WorkflowSource";
+import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import type { Uploads } from "../lib/attachments";
 import { signInUrl } from "../lib/auth";
 import { NO_DEVICE, type Device } from "../lib/device";
@@ -351,22 +352,6 @@ async function reportRenewal(device: Device, api: Api): Promise<void> {
     if (current) await api.createPushSubscription(current.request);
   } catch {
     // Settings offers "Notify this device" again if this did not reach the server.
-  }
-}
-
-/**
- * Local mode: the first browser to open Calin pairs, and only a paired browser confirms an
- * action (GitHub work spec, section 7). Others pair with a code, in Settings.
- */
-async function pairIfFirst(api: Api): Promise<boolean> {
-  try {
-    const browser = await api.getBrowser();
-    if (!browser.first) return false;
-    await api.pairBrowser();
-    return true;
-  } catch {
-    // Settings says whether this browser is paired, and pairs it with a code.
-    return false;
   }
 }
 

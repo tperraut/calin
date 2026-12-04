@@ -86,7 +86,7 @@ import type { HomeCommit } from "../gen/HomeCommit";
 import type { HomeSetup } from "../gen/HomeSetup";
 import type { HomeSetupPlan } from "../gen/HomeSetupPlan";
 import type { HomeStatus } from "../gen/HomeStatus";
-import { loadBrowserKey, saveBrowserKey } from "../lib/prefs";
+import { loadBrowserKey, saveBrowserKey } from "../storage";
 
 /** Mount point of every route in `crates/calin-proto/src/api.rs`. */
 export const API_BASE = "/api/v1";

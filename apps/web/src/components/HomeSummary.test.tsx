@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import type { SessionStatus } from "../gen/SessionStatus";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import { makeSession } from "../test/fakes";
-import { makeLimits, makeWindow } from "../test/integrations";
+import { makeLimits, makeWindow } from "@calin/client/testing/integrations";
 import { find, mount, unmountAll } from "../test/render";
 import { HomeSummary, summaryParts } from "./HomeSummary";
 import { SessionList } from "./SessionList";

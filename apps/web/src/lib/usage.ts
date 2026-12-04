@@ -1,6 +1,6 @@
-import type { LimitWindow } from "../gen/LimitWindow";
-import type { UsageRow } from "../gen/UsageRow";
-import type { UsageTotals } from "../gen/UsageTotals";
+import type { LimitWindow } from "@calin/client/gen/LimitWindow";
+import type { UsageRow } from "@calin/client/gen/UsageRow";
+import type { UsageTotals } from "@calin/client/gen/UsageTotals";
 import { relativeTime } from "./format";
 
 /** The ranges the Usage page offers, in days (integrations spec, section 1). */

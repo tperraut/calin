@@ -1,8 +1,8 @@
 import { createSignal, type Accessor, type Setter } from "solid-js";
-import type { Api } from "../api/http";
-import type { RegisterRepoRequest } from "../gen/RegisterRepoRequest";
-import type { Repo } from "../gen/Repo";
-import type { RepoSet } from "../gen/RepoSet";
+import type { Api } from "@calin/client/api/http";
+import type { RegisterRepoRequest } from "@calin/client/gen/RegisterRepoRequest";
+import type { Repo } from "@calin/client/gen/Repo";
+import type { RepoSet } from "@calin/client/gen/RepoSet";
 import { errorMessage } from "../lib/errors";
 
 /** The repos the server knows, as `GET /repos` last answered. */

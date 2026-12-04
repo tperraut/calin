@@ -1,5 +1,5 @@
 import { Show } from "solid-js";
-import type { LimitWindow } from "../gen/LimitWindow";
+import type { LimitWindow } from "@calin/client/gen/LimitWindow";
 import { createRequest } from "../lib/request";
 import { momentText, windowName } from "../lib/usage";
 import { ErrorNote } from "./ErrorNote";

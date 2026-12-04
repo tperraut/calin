@@ -1,8 +1,8 @@
 import { createSignal, For, Show, useContext } from "solid-js";
-import type { CiRun } from "../gen/CiRun";
-import type { LinkedSession } from "../gen/LinkedSession";
-import type { WorkIssue } from "../gen/WorkIssue";
-import type { WorkPullRequest } from "../gen/WorkPullRequest";
+import type { CiRun } from "@calin/client/gen/CiRun";
+import type { LinkedSession } from "@calin/client/gen/LinkedSession";
+import type { WorkIssue } from "@calin/client/gen/WorkIssue";
+import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { pullRequestHref } from "../lib/delivery";
 import { absoluteTime, relativeTime } from "../lib/format";
 import { createRequest } from "../lib/request";

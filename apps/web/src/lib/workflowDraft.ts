@@ -1,5 +1,5 @@
-import type { WorkflowGraph } from "../gen/WorkflowGraph";
-import type { WorkflowNodeInfo } from "../gen/WorkflowNodeInfo";
+import type { WorkflowGraph } from "@calin/client/gen/WorkflowGraph";
+import type { WorkflowNodeInfo } from "@calin/client/gen/WorkflowNodeInfo";
 import { NODE_KINDS } from "./workflow";
 
 // A workflow being edited: the file's structure (workflows spec, section 2),

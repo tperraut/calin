@@ -9,7 +9,7 @@ import {
   type Accessor,
   type Setter,
 } from "solid-js";
-import type { SessionRepo } from "../gen/SessionRepo";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import { errorMessage } from "../lib/errors";
 import { createMediaQuery, createWidth, WIDE_QUERY } from "../lib/media";
 import { loadEditorWrap, saveEditorWrap } from "../lib/prefs";

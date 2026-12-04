@@ -1,11 +1,11 @@
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { Api } from "../api/http";
-import type { EventBody } from "../gen/EventBody";
-import type { Health } from "../gen/Health";
-import type { RepoChanges } from "../gen/RepoChanges";
-import type { Session } from "../gen/Session";
-import type { SessionStatus } from "../gen/SessionStatus";
+import type { Api } from "@calin/client/api/http";
+import type { EventBody } from "@calin/client/gen/EventBody";
+import type { Health } from "@calin/client/gen/Health";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
+import type { Session } from "@calin/client/gen/Session";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import {
   conflict,
   deferred,
@@ -21,8 +21,8 @@ import {
   settle,
   unreachable,
 } from "../test/fakes";
-import type { WorkflowRun } from "../gen/WorkflowRun";
-import { specGraph } from "../test/workflows";
+import type { WorkflowRun } from "@calin/client/gen/WorkflowRun";
+import { specGraph } from "@calin/client/testing/workflows";
 import { createSessionStore, namedRepo, SHIP_QUIET_MS } from "./sessionStore";
 
 const TOPIC = "session:s1";

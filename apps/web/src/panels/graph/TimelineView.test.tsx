@@ -1,8 +1,8 @@
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { Timeline } from "../../gen/Timeline";
+import type { Timeline } from "@calin/client/gen/Timeline";
 import { press, wheel } from "../../test/canvas";
-import { makeSpan, makeTimeline, T0 } from "../../test/orchestration";
+import { makeSpan, makeTimeline, T0 } from "@calin/client/testing/orchestration";
 import { find, mount, unmountAll } from "../../test/render";
 import { type TimelineSelection, TimelineView } from "./TimelineView";
 

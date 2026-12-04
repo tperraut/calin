@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { makeWindow, row } from "../test/integrations";
+import { makeWindow, row } from "@calin/client/testing/integrations";
 import {
   axisCost,
   barHeight,

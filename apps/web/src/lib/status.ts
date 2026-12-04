@@ -1,10 +1,10 @@
-import type { AgentStatus } from "../gen/AgentStatus";
-import type { DecisionSource } from "../gen/DecisionSource";
-import type { ItemStatus } from "../gen/ItemStatus";
-import type { PermissionMode } from "../gen/PermissionMode";
-import type { PlanStatus } from "../gen/PlanStatus";
-import type { RepoMode } from "../gen/RepoMode";
-import type { SessionStatus } from "../gen/SessionStatus";
+import type { AgentStatus } from "@calin/client/gen/AgentStatus";
+import type { DecisionSource } from "@calin/client/gen/DecisionSource";
+import type { ItemStatus } from "@calin/client/gen/ItemStatus";
+import type { PermissionMode } from "@calin/client/gen/PermissionMode";
+import type { PlanStatus } from "@calin/client/gen/PlanStatus";
+import type { RepoMode } from "@calin/client/gen/RepoMode";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 
 /** Color family of a badge. The label always carries the meaning as well. */
 export type Tone = "neutral" | "active" | "attention" | "success" | "danger";

@@ -1,7 +1,7 @@
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import type { Session } from "../gen/Session";
-import type { SessionRepoSummary } from "../gen/SessionRepoSummary";
+import type { Session } from "@calin/client/gen/Session";
+import type { SessionRepoSummary } from "@calin/client/gen/SessionRepoSummary";
 import { makeSession } from "../test/fakes";
 import { click, find, mount, unmountAll } from "../test/render";
 import { upsertSession } from "../state/sessionsList";

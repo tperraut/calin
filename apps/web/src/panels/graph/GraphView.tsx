@@ -7,8 +7,8 @@ import {
   onSettled,
   Show,
 } from "solid-js";
-import type { EdgeKind } from "../../gen/EdgeKind";
-import type { Graph } from "../../gen/Graph";
+import type { EdgeKind } from "@calin/client/gen/EdgeKind";
+import type { Graph } from "@calin/client/gen/Graph";
 import type { Tone } from "../../lib/status";
 import { layoutGraph, NODE_SIZE, sizeOf, type Layout, type LayoutMode } from "./layout";
 import {

@@ -13,9 +13,9 @@ import {
 import { DayChart } from "../components/DayChart";
 import { LimitMeters } from "../components/LimitMeters";
 import { loadFailure, PageLoadFailure } from "../components/PageLoadFailure";
-import type { Usage } from "../gen/Usage";
-import type { UsageRow } from "../gen/UsageRow";
-import type { UsageTotals } from "../gen/UsageTotals";
+import type { Usage } from "@calin/client/gen/Usage";
+import type { UsageRow } from "@calin/client/gen/UsageRow";
+import type { UsageTotals } from "@calin/client/gen/UsageTotals";
 import { errorMessage } from "../lib/errors";
 import { compactCount, formatCost } from "../lib/format";
 import {

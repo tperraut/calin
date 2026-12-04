@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { WorkLink } from "../gen/WorkLink";
+import type { WorkLink } from "@calin/client/gen/WorkLink";
 import { makePullRequest, makeSession, makeSessionRepo } from "../test/fakes";
 import { addLink, linkOpened, linkWords, removeLink, sessionLinks, startedFrom } from "./links";
 

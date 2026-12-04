@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { makeSpan, makeSubagent, makeTimeline, T0 } from "../../test/orchestration";
+import { makeSpan, makeSubagent, makeTimeline, T0 } from "@calin/client/testing/orchestration";
 import {
   arrowBox,
   arrowMarker,

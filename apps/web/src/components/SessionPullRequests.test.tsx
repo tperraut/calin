@@ -1,9 +1,9 @@
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { LinkedSession } from "../gen/LinkedSession";
-import type { PullRequestBrief } from "../gen/PullRequestBrief";
-import type { Session } from "../gen/Session";
-import type { WorkPullRequest } from "../gen/WorkPullRequest";
+import type { LinkedSession } from "@calin/client/gen/LinkedSession";
+import type { PullRequestBrief } from "@calin/client/gen/PullRequestBrief";
+import type { Session } from "@calin/client/gen/Session";
+import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { makeSession, notFound } from "../test/fakes";
 import { click, find, findByText, mount, unmountAll, until } from "../test/render";
 import { upsertSession } from "../state/sessionsList";

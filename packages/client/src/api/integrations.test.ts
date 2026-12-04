@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { makeAutomation, makeIssue, makeLimits, makeRun, makeUsage } from "../test/integrations";
+import { makeAutomation, makeIssue, makeLimits, makeRun, makeUsage } from "../testing/integrations";
 import { createApi, HttpError, type FetchLike } from "./http";
 
 const json = (body: unknown, status = 200): Response =>

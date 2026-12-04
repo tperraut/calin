@@ -1,7 +1,7 @@
 import { createMemo, createSignal, flush, For, onSettled, Show } from "solid-js";
-import type { Timeline } from "../../gen/Timeline";
-import type { TimelineArrow } from "../../gen/TimelineArrow";
-import type { TimelineSpan } from "../../gen/TimelineSpan";
+import type { Timeline } from "@calin/client/gen/Timeline";
+import type { TimelineArrow } from "@calin/client/gen/TimelineArrow";
+import type { TimelineSpan } from "@calin/client/gen/TimelineSpan";
 import { clockTime } from "../../lib/format";
 import { createWidth } from "../../lib/media";
 import { coalesce } from "../../lib/schedule";

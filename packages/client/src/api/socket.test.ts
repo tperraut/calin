@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import type { ClientMsg } from "../gen/ClientMsg";
 import type { Event } from "../gen/Event";
 import type { ServerMsg } from "../gen/ServerMsg";
-import { makeSession } from "../test/fakes";
+import { makeSession } from "../testing/fixtures";
 import {
   createSocket,
   defaultSocketUrl,

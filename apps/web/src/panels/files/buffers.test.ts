@@ -1,8 +1,8 @@
 import { createRoot, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { HttpError } from "../../api/http";
-import type { FileContent } from "../../gen/FileContent";
-import type { WriteFileRequest } from "../../gen/WriteFileRequest";
+import { HttpError } from "@calin/client/api/http";
+import type { FileContent } from "@calin/client/gen/FileContent";
+import type { WriteFileRequest } from "@calin/client/gen/WriteFileRequest";
 import { conflict, deferred, settle } from "../../test/fakes";
 import type { FileTarget } from "../registry";
 import {

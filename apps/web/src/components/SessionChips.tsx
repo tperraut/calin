@@ -1,8 +1,8 @@
 import { For, Show } from "solid-js";
-import type { RepoMode } from "../gen/RepoMode";
-import type { Session } from "../gen/Session";
-import type { SessionRepoSummary } from "../gen/SessionRepoSummary";
-import type { WorkLink } from "../gen/WorkLink";
+import type { RepoMode } from "@calin/client/gen/RepoMode";
+import type { Session } from "@calin/client/gen/Session";
+import type { SessionRepoSummary } from "@calin/client/gen/SessionRepoSummary";
+import type { WorkLink } from "@calin/client/gen/WorkLink";
 import { linkWords } from "../lib/links";
 import { workItemPath } from "../lib/work";
 import { listedRepos } from "../state/sessionRepos";

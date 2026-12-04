@@ -1,5 +1,5 @@
 import { createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
-import type { ShipRequest } from "../gen/ShipRequest";
+import type { ShipRequest } from "@calin/client/gen/ShipRequest";
 import { skippedLine, stepLine, type ShipPlan } from "../lib/delivery";
 import { errorMessage } from "../lib/errors";
 import { onFormSubmit, onSubmitChord } from "../lib/submit";

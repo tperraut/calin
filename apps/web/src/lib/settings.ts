@@ -1,6 +1,6 @@
-import type { Fallback } from "../gen/Fallback";
-import type { PermissionMode } from "../gen/PermissionMode";
-import type { Settings } from "../gen/Settings";
+import type { Fallback } from "@calin/client/gen/Fallback";
+import type { PermissionMode } from "@calin/client/gen/PermissionMode";
+import type { Settings } from "@calin/client/gen/Settings";
 import { blankAsNull } from "./format";
 
 export type SettingsField =

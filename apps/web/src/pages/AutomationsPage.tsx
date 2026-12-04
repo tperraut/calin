@@ -1,7 +1,7 @@
 import { createSignal, For, Match, onSettled, Show, Switch, useContext } from "solid-js";
 import { SessionStatusBadge } from "../components/Badge";
 import { loadFailure, PageLoadFailure } from "../components/PageLoadFailure";
-import type { Automation } from "../gen/Automation";
+import type { Automation } from "@calin/client/gen/Automation";
 import { outcomeText, requestOf } from "../lib/automations";
 import { errorMessage } from "../lib/errors";
 import { absoluteTime, relativeFuture, relativeTime } from "../lib/format";

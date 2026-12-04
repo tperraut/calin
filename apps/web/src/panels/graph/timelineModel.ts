@@ -1,10 +1,10 @@
-import type { EdgeKind } from "../../gen/EdgeKind";
-import type { SpanKind } from "../../gen/SpanKind";
-import type { Timeline } from "../../gen/Timeline";
-import type { TimelineArrow } from "../../gen/TimelineArrow";
-import type { TimelineLane } from "../../gen/TimelineLane";
-import type { TimelineSpan } from "../../gen/TimelineSpan";
-import type { ToolKind } from "../../gen/ToolKind";
+import type { EdgeKind } from "@calin/client/gen/EdgeKind";
+import type { SpanKind } from "@calin/client/gen/SpanKind";
+import type { Timeline } from "@calin/client/gen/Timeline";
+import type { TimelineArrow } from "@calin/client/gen/TimelineArrow";
+import type { TimelineLane } from "@calin/client/gen/TimelineLane";
+import type { TimelineSpan } from "@calin/client/gen/TimelineSpan";
+import type { ToolKind } from "@calin/client/gen/ToolKind";
 import { clockTime, formatDuration } from "../../lib/format";
 import { itemLook } from "../../lib/status";
 import { clipMiddle } from "./model";

@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { For, Match, Show, Switch } from "solid-js";
-import type { SessionRepo } from "../gen/SessionRepo";
-import type { WorkLink } from "../gen/WorkLink";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
+import type { WorkLink } from "@calin/client/gen/WorkLink";
 import { linkWords } from "../lib/links";
 import { workItemPath } from "../lib/work";
 import { createMediaQuery, WIDE_QUERY } from "../lib/media";

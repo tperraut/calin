@@ -1,6 +1,6 @@
 import { createMemo, For, Show } from "solid-js";
-import type { RunnerLimits } from "../gen/RunnerLimits";
-import type { SessionUsage } from "../gen/SessionUsage";
+import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
+import type { SessionUsage } from "@calin/client/gen/SessionUsage";
 import { compactCount } from "../lib/format";
 import { byCost, costWords, planUse, shortWindow, usageWords } from "../lib/sessionUse";
 import { percentUsed } from "../lib/usage";

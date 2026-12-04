@@ -1,8 +1,8 @@
-import type { Agent } from "../../gen/Agent";
-import type { EdgeKind } from "../../gen/EdgeKind";
-import type { Graph } from "../../gen/Graph";
-import type { GraphEdge } from "../../gen/GraphEdge";
-import type { GraphNode } from "../../gen/GraphNode";
+import type { Agent } from "@calin/client/gen/Agent";
+import type { EdgeKind } from "@calin/client/gen/EdgeKind";
+import type { Graph } from "@calin/client/gen/Graph";
+import type { GraphEdge } from "@calin/client/gen/GraphEdge";
+import type { GraphNode } from "@calin/client/gen/GraphNode";
 import { formatCost } from "../../lib/format";
 import { agentLook, repoModeLabel, sessionLook, type Look } from "../../lib/status";
 

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { App } from "./App";
-import type { Api } from "./api/http";
-import type { Health } from "./gen/Health";
-import type { IssueDetail } from "./gen/IssueDetail";
-import type { WorkLink } from "./gen/WorkLink";
+import type { Api } from "@calin/client/api/http";
+import type { Health } from "@calin/client/gen/Health";
+import type { IssueDetail } from "@calin/client/gen/IssueDetail";
+import type { WorkLink } from "@calin/client/gen/WorkLink";
 import { canUnlink, originWords } from "./lib/links";
 import { createAppState } from "./state/app";
 import { fakeApi, FakeSocket, immediately, makeRepo, makeSession } from "./test/fakes";

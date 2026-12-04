@@ -1,6 +1,6 @@
 import { createRoot, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { WorkflowCheck } from "../gen/WorkflowCheck";
+import type { WorkflowCheck } from "@calin/client/gen/WorkflowCheck";
 import { blankDraft } from "../lib/workflowDraft";
 import { CHECK_DELAY_MS, savedWords, savingWords, validId, WorkflowEditor } from "./workflowEditor";
 

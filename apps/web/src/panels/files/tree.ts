@@ -1,6 +1,6 @@
 import { createMemo, createSignal, type Accessor, type Setter } from "solid-js";
-import type { SessionRepo } from "../../gen/SessionRepo";
-import type { TreeEntry } from "../../gen/TreeEntry";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
+import type { TreeEntry } from "@calin/client/gen/TreeEntry";
 import { errorMessage } from "../../lib/errors";
 
 type DirState =

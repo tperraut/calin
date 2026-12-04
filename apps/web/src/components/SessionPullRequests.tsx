@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
-import type { WorkPullRequest } from "../gen/WorkPullRequest";
+import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { checkLook, pullRequestHref, reviewLook } from "../lib/delivery";
 import { errorMessage } from "../lib/errors";
 import { originWords } from "../lib/links";

@@ -1,6 +1,6 @@
 import { createSignal, type Accessor, type Setter } from "solid-js";
-import type { Graph } from "../../gen/Graph";
-import type { Timeline } from "../../gen/Timeline";
+import type { Graph } from "@calin/client/gen/Graph";
+import type { Timeline } from "@calin/client/gen/Timeline";
 import { errorMessage } from "../../lib/errors";
 import { createRefresher, type Refresher } from "../../lib/refresher";
 

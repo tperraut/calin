@@ -21,12 +21,12 @@ import {
   runnerModels,
   WorkflowField,
 } from "../components/SessionOptions";
-import type { Automation } from "../gen/Automation";
-import type { AutomationRequest } from "../gen/AutomationRequest";
-import type { AutomationRun } from "../gen/AutomationRun";
-import type { CronPreview } from "../gen/CronPreview";
-import type { PermissionMode } from "../gen/PermissionMode";
-import type { Repo } from "../gen/Repo";
+import type { Automation } from "@calin/client/gen/Automation";
+import type { AutomationRequest } from "@calin/client/gen/AutomationRequest";
+import type { AutomationRun } from "@calin/client/gen/AutomationRun";
+import type { CronPreview } from "@calin/client/gen/CronPreview";
+import type { PermissionMode } from "@calin/client/gen/PermissionMode";
+import type { Repo } from "@calin/client/gen/Repo";
 import {
   automationDraft,
   automationModes,

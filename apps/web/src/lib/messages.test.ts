@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { AgentMessage } from "../gen/AgentMessage";
+import type { AgentMessage } from "@calin/client/gen/AgentMessage";
 import { makeSession } from "../test/fakes";
-import { makeAgent, makeMessage, makeSubagent } from "../test/orchestration";
+import { makeAgent, makeMessage, makeSubagent } from "@calin/client/testing/orchestration";
 import { isLongBody, messageHeading, speakerFor } from "./messages";
 
 const parent = makeSession("s1", 1000, { title: "Ship the health check" });

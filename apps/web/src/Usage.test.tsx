@@ -2,14 +2,14 @@ import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { App } from "./App";
 import { DayChart } from "./components/DayChart";
-import { HttpError, type Api, type UsageQuery } from "./api/http";
-import type { Health } from "./gen/Health";
-import type { RunnerLimits } from "./gen/RunnerLimits";
-import type { Usage } from "./gen/Usage";
+import { HttpError, type Api, type UsageQuery } from "@calin/client/api/http";
+import type { Health } from "@calin/client/gen/Health";
+import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
+import type { Usage } from "@calin/client/gen/Usage";
 import { dayKey } from "./lib/usage";
 import { createAppState } from "./state/app";
 import { deferred, fakeApi, FakeSocket, immediately, settle } from "./test/fakes";
-import { makeLimits, makeUsage, makeWindow, row } from "./test/integrations";
+import { makeLimits, makeUsage, makeWindow, row } from "@calin/client/testing/integrations";
 import { click, find, findByText, mount, pageShown, unmountAll, until } from "./test/render";
 
 afterEach(() => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { WorktreeInfo } from "../gen/WorktreeInfo";
+import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import { makePullRequest } from "../test/fakes";
 import { afterMergeOffer, allMergedOrClosed } from "./afterMerge";
 

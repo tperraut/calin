@@ -1,7 +1,7 @@
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { App } from "./App";
-import type { Session } from "./gen/Session";
+import type { Session } from "@calin/client/gen/Session";
 import { SessionList } from "./components/SessionList";
 import { createAppState } from "./state/app";
 import { fakeApi, FakeSocket, immediately, makeDetail, makeSession, settle } from "./test/fakes";

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Item } from "../gen/Item";
+import type { Item } from "@calin/client/gen/Item";
 import type { TranscriptEntry } from "../state/sessionReducer";
 import { makePullRequest } from "../test/fakes";
-import { makeAgent, makeSubagent } from "../test/orchestration";
+import { makeAgent, makeSubagent } from "@calin/client/testing/orchestration";
 import { entryAgent, transcriptRows } from "./transcriptRows";
 
 const item = (

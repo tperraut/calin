@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { onSettled, useContext } from "solid-js";
-import type { Session } from "../gen/Session";
+import type { Session } from "@calin/client/gen/Session";
 import type { CommandId } from "../lib/shortcuts";
 import { sessionIdFromPath, sessionPath } from "../panels/registry";
 import { AppContext } from "../state/app";

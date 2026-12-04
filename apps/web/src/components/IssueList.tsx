@@ -9,9 +9,9 @@ import {
   type Accessor,
   type Setter,
 } from "solid-js";
-import { HttpError, type IssueQuery } from "../api/http";
-import type { Issue } from "../gen/Issue";
-import type { IssueState } from "../gen/IssueState";
+import { HttpError, type IssueQuery } from "@calin/client/api/http";
+import type { Issue } from "@calin/client/gen/Issue";
+import type { IssueState } from "@calin/client/gen/IssueState";
 import { errorMessage } from "../lib/errors";
 import { absoluteTime, relativeTime } from "../lib/format";
 

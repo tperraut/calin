@@ -1,6 +1,6 @@
-import type { LimitWindow } from "../gen/LimitWindow";
-import type { RunnerLimits } from "../gen/RunnerLimits";
-import type { SessionUsage } from "../gen/SessionUsage";
+import type { LimitWindow } from "@calin/client/gen/LimitWindow";
+import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
+import type { SessionUsage } from "@calin/client/gen/SessionUsage";
 import { compactCount, formatCost } from "./format";
 
 // What a session used and the plan windows of its runners, as every session shows them

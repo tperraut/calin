@@ -1,6 +1,6 @@
 import { createMemo, createSignal, createUniqueId, onSettled, Show } from "solid-js";
 import { onCommand, titleWithKey } from "../state/shortcuts";
-import type { PermissionDecision } from "../gen/PermissionDecision";
+import type { PermissionDecision } from "@calin/client/gen/PermissionDecision";
 import { announceNewest, type Announcement } from "../lib/announcement";
 import {
   answerState,

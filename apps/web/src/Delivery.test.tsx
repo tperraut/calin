@@ -1,14 +1,14 @@
 import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { App } from "./App";
-import type { Api } from "./api/http";
-import type { EventBody } from "./gen/EventBody";
-import type { Health } from "./gen/Health";
-import type { CheckState } from "./gen/CheckState";
-import type { PullRequest } from "./gen/PullRequest";
-import type { PullRequestState } from "./gen/PullRequestState";
-import type { RepoChanges } from "./gen/RepoChanges";
-import type { SessionStatus } from "./gen/SessionStatus";
+import type { Api } from "@calin/client/api/http";
+import type { EventBody } from "@calin/client/gen/EventBody";
+import type { Health } from "@calin/client/gen/Health";
+import type { CheckState } from "@calin/client/gen/CheckState";
+import type { PullRequest } from "@calin/client/gen/PullRequest";
+import type { PullRequestState } from "@calin/client/gen/PullRequestState";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import { createAppState } from "./state/app";
 import { resetFakeEditors } from "./test/fakeEditor";
 import {

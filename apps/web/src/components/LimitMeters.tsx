@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import type { RunnerLimits } from "../gen/RunnerLimits";
+import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
 import { absoluteTime } from "../lib/format";
 import {
   meterState,

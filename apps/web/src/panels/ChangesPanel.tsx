@@ -13,10 +13,10 @@ import {
 import { toneText } from "../components/Badge";
 import { Lines } from "../components/Lines";
 import { PullRequestLink } from "../components/PullRequests";
-import type { ChangedFile } from "../gen/ChangedFile";
-import type { FileDiff } from "../gen/FileDiff";
-import type { PullRequest } from "../gen/PullRequest";
-import type { RepoChanges } from "../gen/RepoChanges";
+import type { ChangedFile } from "@calin/client/gen/ChangedFile";
+import type { FileDiff } from "@calin/client/gen/FileDiff";
+import type { PullRequest } from "@calin/client/gen/PullRequest";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
 import { inRepoSetOrder } from "../lib/delivery";
 import { inScope } from "../state/sessionRepos";
 import { errorMessage } from "../lib/errors";

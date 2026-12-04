@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import type { UsageRow } from "../gen/UsageRow";
+import type { UsageRow } from "@calin/client/gen/UsageRow";
 import { compactCount, formatCost } from "../lib/format";
 import { axisCost, barHeight, dayLabel, labelStep, niceScale } from "../lib/usage";
 

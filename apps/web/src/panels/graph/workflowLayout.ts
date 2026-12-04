@@ -1,5 +1,5 @@
-import type { WorkflowEdge } from "../../gen/WorkflowEdge";
-import type { WorkflowGraph } from "../../gen/WorkflowGraph";
+import type { WorkflowEdge } from "@calin/client/gen/WorkflowEdge";
+import type { WorkflowGraph } from "@calin/client/gen/WorkflowGraph";
 import type { Point, Size } from "./layout";
 
 /**

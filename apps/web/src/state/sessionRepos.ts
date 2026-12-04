@@ -1,7 +1,7 @@
-import type { PullRequest } from "../gen/PullRequest";
-import type { RepoChanges } from "../gen/RepoChanges";
-import type { SessionRepo } from "../gen/SessionRepo";
-import type { WorkLink } from "../gen/WorkLink";
+import type { PullRequest } from "@calin/client/gen/PullRequest";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
+import type { WorkLink } from "@calin/client/gen/WorkLink";
 
 /**
  * The repos a session touched, as the list and the session screen show them.

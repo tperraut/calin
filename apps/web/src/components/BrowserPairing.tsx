@@ -1,6 +1,6 @@
 import { createSignal, createUniqueId, Match, onSettled, Show, Switch, useContext } from "solid-js";
-import type { BrowserStatus } from "../gen/BrowserStatus";
-import type { PairingCode } from "../gen/PairingCode";
+import type { BrowserStatus } from "@calin/client/gen/BrowserStatus";
+import type { PairingCode } from "@calin/client/gen/PairingCode";
 import { errorMessage } from "../lib/errors";
 import { absoluteTime } from "../lib/format";
 import { createRequest } from "../lib/request";

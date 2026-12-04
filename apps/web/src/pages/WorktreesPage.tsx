@@ -14,8 +14,8 @@ import {
 import { SessionStatusBadge } from "../components/Badge";
 import { loadFailure, PageLoadFailure } from "../components/PageLoadFailure";
 import { PullRequestChip } from "../components/PullRequests";
-import type { RemoveWorktreesResult } from "../gen/RemoveWorktreesResult";
-import type { WorktreeInfo } from "../gen/WorktreeInfo";
+import type { RemoveWorktreesResult } from "@calin/client/gen/RemoveWorktreesResult";
+import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import { errorMessage } from "../lib/errors";
 import { absoluteTime, counted, relativeTime } from "../lib/format";
 import {

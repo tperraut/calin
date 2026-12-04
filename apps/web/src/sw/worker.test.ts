@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { PushPayload } from "../gen/PushPayload";
+import type { PushPayload } from "@calin/client/gen/PushPayload";
 import { PUSH_KEY_ENTRY, RECONCILE_ENTRY, STATE_CACHE, type WorkerMessage } from "./protocol";
 import {
   BADGE,

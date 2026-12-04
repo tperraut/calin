@@ -1,9 +1,9 @@
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { HttpError, type Api } from "../api/http";
-import type { Repo } from "../gen/Repo";
-import type { RepoSet } from "../gen/RepoSet";
-import type { Settings } from "../gen/Settings";
+import { HttpError, type Api } from "@calin/client/api/http";
+import type { Repo } from "@calin/client/gen/Repo";
+import type { RepoSet } from "@calin/client/gen/RepoSet";
+import type { Settings } from "@calin/client/gen/Settings";
 import { AppContext, createAppState } from "../state/app";
 import {
   badRequest,
@@ -19,7 +19,7 @@ import {
 } from "../test/fakes";
 import { click, control, find, findByText, mount, type, unmountAll } from "../test/render";
 import { quickWorkflow } from "../test/fakes";
-import { workflowInfo } from "../test/workflows";
+import { workflowInfo } from "@calin/client/testing/workflows";
 import SettingsPage from "./SettingsPage";
 
 afterEach(unmountAll);

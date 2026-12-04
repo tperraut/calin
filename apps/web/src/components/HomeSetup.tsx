@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
-import type { FolderScan } from "../gen/FolderScan";
-import type { HomeSetupPlan } from "../gen/HomeSetupPlan";
-import type { HomeStatus } from "../gen/HomeStatus";
+import type { FolderScan } from "@calin/client/gen/FolderScan";
+import type { HomeSetupPlan } from "@calin/client/gen/HomeSetupPlan";
+import type { HomeStatus } from "@calin/client/gen/HomeStatus";
 import { counted } from "../lib/format";
 import { createRequest } from "../lib/request";
 import type { HomeCalls } from "../state/app";

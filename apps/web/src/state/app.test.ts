@@ -1,11 +1,11 @@
 import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { HttpError, type Api } from "../api/http";
-import type { Health } from "../gen/Health";
-import type { Me } from "../gen/Me";
-import type { Repo } from "../gen/Repo";
-import type { RepoSet } from "../gen/RepoSet";
-import type { Settings } from "../gen/Settings";
+import { HttpError, type Api } from "@calin/client/api/http";
+import type { Health } from "@calin/client/gen/Health";
+import type { Me } from "@calin/client/gen/Me";
+import type { Repo } from "@calin/client/gen/Repo";
+import type { RepoSet } from "@calin/client/gen/RepoSet";
+import type { Settings } from "@calin/client/gen/Settings";
 import {
   badRequest,
   conflict,
@@ -23,8 +23,8 @@ import {
   signedOut,
   unreachable,
 } from "../test/fakes";
-import { makeIssue } from "../test/integrations";
-import { workflowInfo } from "../test/workflows";
+import { makeIssue } from "@calin/client/testing/integrations";
+import { workflowInfo } from "@calin/client/testing/workflows";
 import {
   authPending,
   createAppState,

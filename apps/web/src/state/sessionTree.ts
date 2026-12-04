@@ -1,5 +1,5 @@
-import type { Session } from "../gen/Session";
-import type { SessionStatus } from "../gen/SessionStatus";
+import type { Session } from "@calin/client/gen/Session";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import { compareText } from "../lib/format";
 
 /**

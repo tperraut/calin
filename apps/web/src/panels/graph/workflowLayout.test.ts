@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { WorkflowGraph } from "../../gen/WorkflowGraph";
-import type { WorkflowNodeInfo } from "../../gen/WorkflowNodeInfo";
+import type { WorkflowGraph } from "@calin/client/gen/WorkflowGraph";
+import type { WorkflowNodeInfo } from "@calin/client/gen/WorkflowNodeInfo";
 import {
   backEdges,
   fittingOrientation,

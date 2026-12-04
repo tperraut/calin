@@ -1,6 +1,6 @@
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { Attachment } from "../gen/Attachment";
+import type { Attachment } from "@calin/client/gen/Attachment";
 import { deferred } from "../test/fakes";
 import {
   AttachmentTray,

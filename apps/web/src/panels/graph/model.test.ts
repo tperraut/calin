@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { GraphEdge } from "../../gen/GraphEdge";
+import type { GraphEdge } from "@calin/client/gen/GraphEdge";
 import { agentLook, sessionLook } from "../../lib/status";
 import {
   agentNode,
@@ -8,7 +8,7 @@ import {
   makeGraph,
   repoNode,
   userNode,
-} from "../../test/orchestration";
+} from "@calin/client/testing/orchestration";
 import { layoutGraph } from "./layout";
 import {
   clip,

@@ -1,7 +1,7 @@
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import type { Fallback } from "../gen/Fallback";
-import type { RunnerInfo } from "../gen/RunnerInfo";
+import type { Fallback } from "@calin/client/gen/Fallback";
+import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
 import { choose, click, control, find, findByText, mount, unmountAll } from "../test/render";
 import { FallbackSettings } from "./FallbackSettings";
 

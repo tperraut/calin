@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Settings } from "../gen/Settings";
+import type { Settings } from "@calin/client/gen/Settings";
 import { blameSettingsField, settingsFromForm } from "./settings";
 
 const sent: Settings = {

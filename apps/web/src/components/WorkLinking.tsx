@@ -1,8 +1,8 @@
 import { createSignal, createUniqueId, For, onSettled, Show, useContext } from "solid-js";
-import type { LinkedSession } from "../gen/LinkedSession";
-import type { WorkKind } from "../gen/WorkKind";
-import type { WorkLink } from "../gen/WorkLink";
-import type { WorkRef } from "../gen/WorkRef";
+import type { LinkedSession } from "@calin/client/gen/LinkedSession";
+import type { WorkKind } from "@calin/client/gen/WorkKind";
+import type { WorkLink } from "@calin/client/gen/WorkLink";
+import type { WorkRef } from "@calin/client/gen/WorkRef";
 import { canUnlink, linkWords, originWords } from "../lib/links";
 import { createRequest } from "../lib/request";
 import { onFormSubmit } from "../lib/submit";

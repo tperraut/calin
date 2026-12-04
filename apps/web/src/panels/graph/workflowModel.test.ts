@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { WorkflowGraph } from "../../gen/WorkflowGraph";
-import type { WorkflowNodeInfo } from "../../gen/WorkflowNodeInfo";
-import type { WorkflowRun } from "../../gen/WorkflowRun";
+import type { WorkflowGraph } from "@calin/client/gen/WorkflowGraph";
+import type { WorkflowNodeInfo } from "@calin/client/gen/WorkflowNodeInfo";
+import type { WorkflowRun } from "@calin/client/gen/WorkflowRun";
 import { finishRun, foldNode, startRun } from "../../lib/workflow";
 import {
   nodeLines,

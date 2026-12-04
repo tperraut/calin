@@ -1,6 +1,6 @@
-import type { PullRequestState } from "../gen/PullRequestState";
-import type { SessionStatus } from "../gen/SessionStatus";
-import type { WorktreeInfo } from "../gen/WorktreeInfo";
+import type { PullRequestState } from "@calin/client/gen/PullRequestState";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
+import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import { agentMayWrite } from "./status";
 import { isSafe, unsavedWords } from "./worktrees";
 

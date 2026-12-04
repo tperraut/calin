@@ -1,8 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { createSignal, For, onSettled, Show, useContext } from "solid-js";
-import type { ImpactReport } from "../gen/ImpactReport";
-import type { LinkedSession } from "../gen/LinkedSession";
-import type { PullRequestDetail } from "../gen/PullRequestDetail";
+import type { ImpactReport } from "@calin/client/gen/ImpactReport";
+import type { LinkedSession } from "@calin/client/gen/LinkedSession";
+import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import { errorMessage } from "../lib/errors";
 import { createRequest } from "../lib/request";
 import { sessionPath } from "../panels/registry";

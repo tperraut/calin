@@ -1,8 +1,8 @@
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { canvasView, describeCanvasMoves, nextFrame } from "../../test/canvas";
-import type { Graph } from "../../gen/Graph";
-import { makeEdge, makeGraph } from "../../test/orchestration";
+import type { Graph } from "@calin/client/gen/Graph";
+import { makeEdge, makeGraph } from "@calin/client/testing/orchestration";
 import { find, mount, unmountAll } from "../../test/render";
 import { GraphView, type GraphSelection } from "./GraphView";
 import { NODE_SIZE } from "./layout";

@@ -1,4 +1,4 @@
-import { AUTH_LOGIN_PATH } from "../api/http";
+import { AUTH_LOGIN_PATH } from "@calin/client/api/http";
 
 /**
  * Where the Sign in button sends the browser. `next` is the in-app location

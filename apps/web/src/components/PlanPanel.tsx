@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import type { PlanEntry } from "../gen/PlanEntry";
+import type { PlanEntry } from "@calin/client/gen/PlanEntry";
 import { planLook } from "../lib/status";
 
 /** The agent's current plan, folded to one line until opened. */

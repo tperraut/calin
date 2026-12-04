@@ -1,6 +1,6 @@
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { Attachment } from "../gen/Attachment";
+import type { Attachment } from "@calin/client/gen/Attachment";
 import { applyEvents, emptySessionView } from "../state/sessionReducer";
 import { makeEvent } from "../test/fakes";
 import { click, find, mount, unmountAll } from "../test/render";

@@ -1,7 +1,7 @@
 import { createSignal, createUniqueId, For, Show } from "solid-js";
-import type { Fallback } from "../gen/Fallback";
-import type { RunnerInfo } from "../gen/RunnerInfo";
-import type { RunnerModel } from "../gen/RunnerModel";
+import type { Fallback } from "@calin/client/gen/Fallback";
+import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
+import type { RunnerModel } from "@calin/client/gen/RunnerModel";
 import { arrowStep, movedPair, pairLabel, withPair } from "../lib/fallback";
 import { keyLabel } from "../lib/shortcuts";
 import { onMac } from "../state/sidebar";

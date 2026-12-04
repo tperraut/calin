@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 import { absoluteTime, relativeTime } from "../lib/format";
-import type { PullRequest } from "../gen/PullRequest";
+import type { PullRequest } from "@calin/client/gen/PullRequest";
 import { checksAndReviewLooks, pullRequestHref } from "../lib/delivery";
 import { workItemPath } from "../lib/work";
 import { toneText } from "./Badge";

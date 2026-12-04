@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { build, defineConfig, lazyPlugins, type Plugin } from "vite-plus";
 import { precacheList, WORKER_FILE, type OutputFile } from "./src/sw/precache.ts";
 
-// Generated from crates/calin-proto by `make gen`; never reformatted or linted here.
-const generated = ["src/gen/**"];
+// The wire types and the API client, shared with apps/app (tsconfig.app.json names the same path).
+const client = fileURLToPath(new URL("../../packages/client/src", import.meta.url));
 
 /** Every file under `dir`, as `/`-separated paths relative to it. */
 function filesUnder(dir: string): string[] {
@@ -94,9 +95,8 @@ function serviceWorker(): Plugin {
 }
 
 export default defineConfig({
-  fmt: { ignorePatterns: generated },
+  fmt: {},
   lint: {
-    ignorePatterns: generated,
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
@@ -104,6 +104,7 @@ export default defineConfig({
     },
     options: { typeAware: true, typeCheck: true },
   },
+  resolve: { alias: { "@calin/client": client } },
   plugins: lazyPlugins(() => [solid(), tailwindcss(), serviceWorker()]),
   // The graph stress page (stress.html) is a development page: `vp dev` serves it, and a build
   // holds it only when asked, to measure it as built: `CALIN_STRESS=1 vp build --outDir <dir>`.
@@ -111,6 +112,7 @@ export default defineConfig({
     ? { rollupOptions: { input: ["index.html", "stress.html"] } }
     : undefined,
   server: {
+    fs: { allow: [".", client] },
     proxy: {
       // `make dev-server` listens here; `ws: true` carries /api/v1/ws through.
       "/api": { target: "http://127.0.0.1:4680", ws: true },

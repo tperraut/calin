@@ -1,36 +1,36 @@
 import { createSignal, type Accessor, type Setter } from "solid-js";
-import { HttpError, type Api } from "../api/http";
-import { sessionTopic, type SocketClient, type TopicMsg } from "../api/socket";
+import { HttpError, type Api } from "@calin/client/api/http";
+import { sessionTopic, type SocketClient, type TopicMsg } from "@calin/client/api/socket";
 import type {
   OpenTerminal,
   TerminalClient,
   TerminalHandlers,
   TerminalRequest,
-} from "../api/terminal";
-import type { AnswerQuestionRequest } from "../gen/AnswerQuestionRequest";
-import type { AttachRepoRequest } from "../gen/AttachRepoRequest";
-import type { Event } from "../gen/Event";
-import type { EventBody } from "../gen/EventBody";
-import type { FileContent } from "../gen/FileContent";
-import type { FileDiff } from "../gen/FileDiff";
-import type { Graph } from "../gen/Graph";
-import type { Health } from "../gen/Health";
-import type { LimitWindow } from "../gen/LimitWindow";
-import type { PermissionDecision } from "../gen/PermissionDecision";
-import type { PullRequest } from "../gen/PullRequest";
-import type { RepoChanges } from "../gen/RepoChanges";
-import type { ResolvePermissionRequest } from "../gen/ResolvePermissionRequest";
-import type { RunnerLimits } from "../gen/RunnerLimits";
-import type { Session } from "../gen/Session";
-import type { SessionDetail } from "../gen/SessionDetail";
-import type { SessionRepo } from "../gen/SessionRepo";
-import type { SessionStatus } from "../gen/SessionStatus";
-import type { ShipRequest } from "../gen/ShipRequest";
-import type { Timeline } from "../gen/Timeline";
-import type { TreeEntry } from "../gen/TreeEntry";
-import type { WorkLink } from "../gen/WorkLink";
-import type { WorkflowRun } from "../gen/WorkflowRun";
-import type { WriteFileRequest } from "../gen/WriteFileRequest";
+} from "@calin/client/api/terminal";
+import type { AnswerQuestionRequest } from "@calin/client/gen/AnswerQuestionRequest";
+import type { AttachRepoRequest } from "@calin/client/gen/AttachRepoRequest";
+import type { Event } from "@calin/client/gen/Event";
+import type { EventBody } from "@calin/client/gen/EventBody";
+import type { FileContent } from "@calin/client/gen/FileContent";
+import type { FileDiff } from "@calin/client/gen/FileDiff";
+import type { Graph } from "@calin/client/gen/Graph";
+import type { Health } from "@calin/client/gen/Health";
+import type { LimitWindow } from "@calin/client/gen/LimitWindow";
+import type { PermissionDecision } from "@calin/client/gen/PermissionDecision";
+import type { PullRequest } from "@calin/client/gen/PullRequest";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
+import type { ResolvePermissionRequest } from "@calin/client/gen/ResolvePermissionRequest";
+import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
+import type { Session } from "@calin/client/gen/Session";
+import type { SessionDetail } from "@calin/client/gen/SessionDetail";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
+import type { ShipRequest } from "@calin/client/gen/ShipRequest";
+import type { Timeline } from "@calin/client/gen/Timeline";
+import type { TreeEntry } from "@calin/client/gen/TreeEntry";
+import type { WorkLink } from "@calin/client/gen/WorkLink";
+import type { WorkflowRun } from "@calin/client/gen/WorkflowRun";
+import type { WriteFileRequest } from "@calin/client/gen/WriteFileRequest";
 import { mergePullRequests, shipPlan } from "../lib/delivery";
 import { errorMessage } from "../lib/errors";
 import { filled } from "../lib/format";

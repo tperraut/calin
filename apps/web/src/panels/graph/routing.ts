@@ -1,5 +1,5 @@
-import type { EdgeKind } from "../../gen/EdgeKind";
-import type { NodeKind } from "../../gen/NodeKind";
+import type { EdgeKind } from "@calin/client/gen/EdgeKind";
+import type { NodeKind } from "@calin/client/gen/NodeKind";
 import { COLUMN_STEP, SLOT, type LayoutMode } from "./layout";
 
 /**

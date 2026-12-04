@@ -1,5 +1,5 @@
 import { API_BASE } from "./http";
-import { loadBrowserKey } from "../lib/prefs";
+import { loadBrowserKey } from "../storage";
 
 /** The address of a socket at `path` under the API, on the page's host: `wss:` when the page is `https:`. */
 export function socketUrl(location: Pick<Location, "protocol" | "host">, path: string): string {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { ChangedFile } from "../gen/ChangedFile";
-import type { PullRequest } from "../gen/PullRequest";
-import type { RepoChanges } from "../gen/RepoChanges";
+import type { ChangedFile } from "@calin/client/gen/ChangedFile";
+import type { PullRequest } from "@calin/client/gen/PullRequest";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
 import { makePullRequest, makeSessionRepo } from "../test/fakes";
 import {
   checkLook,

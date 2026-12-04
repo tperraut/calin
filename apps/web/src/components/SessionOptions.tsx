@@ -1,8 +1,8 @@
 import { createUniqueId, For, Show } from "solid-js";
-import type { ModelInfo } from "../gen/ModelInfo";
-import type { PermissionMode } from "../gen/PermissionMode";
-import type { RunnerInfo } from "../gen/RunnerInfo";
-import type { WorkflowInfo } from "../gen/WorkflowInfo";
+import type { ModelInfo } from "@calin/client/gen/ModelInfo";
+import type { PermissionMode } from "@calin/client/gen/PermissionMode";
+import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
+import type { WorkflowInfo } from "@calin/client/gen/WorkflowInfo";
 import { permissionModeLook } from "../lib/status";
 import { dollars, isUsable, QUICK_WORKFLOW, shapeSummary } from "../lib/workflow";
 

@@ -2,7 +2,7 @@ import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { deferred } from "../test/fakes";
 import { click, find, mount, type, unmountAll } from "../test/render";
-import type { Attachment } from "../gen/Attachment";
+import type { Attachment } from "@calin/client/gen/Attachment";
 import type { Uploads } from "../lib/attachments";
 import { MessageBox } from "./MessageBox";
 

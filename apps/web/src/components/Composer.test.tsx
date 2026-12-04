@@ -1,12 +1,12 @@
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { CreateSessionRequest } from "../gen/CreateSessionRequest";
-import type { RegisterRepoRequest } from "../gen/RegisterRepoRequest";
-import type { Repo } from "../gen/Repo";
-import type { RepoSet } from "../gen/RepoSet";
-import type { RunnerInfo } from "../gen/RunnerInfo";
+import type { CreateSessionRequest } from "@calin/client/gen/CreateSessionRequest";
+import type { RegisterRepoRequest } from "@calin/client/gen/RegisterRepoRequest";
+import type { Repo } from "@calin/client/gen/Repo";
+import type { RepoSet } from "@calin/client/gen/RepoSet";
+import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
 import type { RepoRegistry } from "../state/app";
-import type { WorkflowInfo } from "../gen/WorkflowInfo";
+import type { WorkflowInfo } from "@calin/client/gen/WorkflowInfo";
 import {
   conflict,
   deferred,
@@ -15,7 +15,7 @@ import {
   mockRunnerInfo,
   quickWorkflow,
 } from "../test/fakes";
-import { workflowInfo } from "../test/workflows";
+import { workflowInfo } from "@calin/client/testing/workflows";
 import {
   choose,
   click,
@@ -29,7 +29,7 @@ import {
   unmountAll,
 } from "../test/render";
 import type { RepoChoice } from "../lib/prefs";
-import type { PermissionMode } from "../gen/PermissionMode";
+import type { PermissionMode } from "@calin/client/gen/PermissionMode";
 import { Composer } from "./Composer";
 import { RepoPicker } from "./RepoPicker";
 

@@ -1,6 +1,6 @@
-import type { Repo } from "../gen/Repo";
-import type { RepoMode } from "../gen/RepoMode";
-import type { RepoSet } from "../gen/RepoSet";
+import type { Repo } from "@calin/client/gen/Repo";
+import type { RepoMode } from "@calin/client/gen/RepoMode";
+import type { RepoSet } from "@calin/client/gen/RepoSet";
 import type { RepoChoice } from "./prefs";
 import { defaultRepoMode } from "./status";
 

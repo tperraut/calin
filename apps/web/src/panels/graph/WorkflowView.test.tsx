@@ -1,6 +1,6 @@
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { WorkflowRun } from "../../gen/WorkflowRun";
+import type { WorkflowRun } from "@calin/client/gen/WorkflowRun";
 import { foldNode, startRun } from "../../lib/workflow";
 import {
   canvasView,
@@ -11,7 +11,7 @@ import {
   press,
 } from "../../test/canvas";
 import { find, mount, unmountAll } from "../../test/render";
-import { specGraph } from "../../test/workflows";
+import { specGraph } from "@calin/client/testing/workflows";
 import {
   type Orientation,
   WorkflowHeader,

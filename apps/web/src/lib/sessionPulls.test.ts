@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { CheckState } from "../gen/CheckState";
-import type { PullRequestBrief } from "../gen/PullRequestBrief";
-import type { PullRequestState } from "../gen/PullRequestState";
-import type { ReviewState } from "../gen/ReviewState";
-import type { Session } from "../gen/Session";
+import type { CheckState } from "@calin/client/gen/CheckState";
+import type { PullRequestBrief } from "@calin/client/gen/PullRequestBrief";
+import type { PullRequestState } from "@calin/client/gen/PullRequestState";
+import type { ReviewState } from "@calin/client/gen/ReviewState";
+import type { Session } from "@calin/client/gen/Session";
 import type { SessionNode } from "../state/sessionsList";
 import { makeSession } from "../test/fakes";
 import { cardOrder, chipLook, chipName, treePulls, type TreePull } from "./sessionPulls";

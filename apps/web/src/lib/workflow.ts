@@ -1,12 +1,12 @@
 import type { IconName } from "../components/Icon";
-import type { EventBody } from "../gen/EventBody";
-import type { WorkflowEdge } from "../gen/WorkflowEdge";
-import type { WorkflowGraph } from "../gen/WorkflowGraph";
-import type { WorkflowInfo } from "../gen/WorkflowInfo";
-import type { WorkflowNodeInfo } from "../gen/WorkflowNodeInfo";
-import type { WorkflowNodeRun } from "../gen/WorkflowNodeRun";
-import type { WorkflowRun } from "../gen/WorkflowRun";
-import type { WorkflowStatus } from "../gen/WorkflowStatus";
+import type { EventBody } from "@calin/client/gen/EventBody";
+import type { WorkflowEdge } from "@calin/client/gen/WorkflowEdge";
+import type { WorkflowGraph } from "@calin/client/gen/WorkflowGraph";
+import type { WorkflowInfo } from "@calin/client/gen/WorkflowInfo";
+import type { WorkflowNodeInfo } from "@calin/client/gen/WorkflowNodeInfo";
+import type { WorkflowNodeRun } from "@calin/client/gen/WorkflowNodeRun";
+import type { WorkflowRun } from "@calin/client/gen/WorkflowRun";
+import type { WorkflowStatus } from "@calin/client/gen/WorkflowStatus";
 import type { WorkflowNote } from "../state/sessionReducer";
 import { compareText, counted } from "./format";
 

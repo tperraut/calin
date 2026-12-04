@@ -1,11 +1,11 @@
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { App } from "./App";
-import type { Api } from "./api/http";
-import type { Health } from "./gen/Health";
-import type { ProjectView } from "./gen/ProjectView";
-import type { PullRequestDetail } from "./gen/PullRequestDetail";
-import type { WorkPullRequest } from "./gen/WorkPullRequest";
+import type { Api } from "@calin/client/api/http";
+import type { Health } from "@calin/client/gen/Health";
+import type { ProjectView } from "@calin/client/gen/ProjectView";
+import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
+import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { itemNumber, runLook, workItemPath, workPath, workTabFrom } from "./lib/work";
 import { createAppState } from "./state/app";
 import { fakeApi, FakeSocket, immediately, makeRepo } from "./test/fakes";

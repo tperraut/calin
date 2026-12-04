@@ -8,8 +8,8 @@ import {
   Show,
 } from "solid-js";
 import { IconGlyph } from "../../components/Icon";
-import type { WorkflowGraph } from "../../gen/WorkflowGraph";
-import type { WorkflowRun } from "../../gen/WorkflowRun";
+import type { WorkflowGraph } from "@calin/client/gen/WorkflowGraph";
+import type { WorkflowRun } from "@calin/client/gen/WorkflowRun";
 import { dollars, kindIcon, kindIconName, kindWord, runStatusWords } from "../../lib/workflow";
 import { DetailsSheet } from "./Details";
 import type { Size } from "./layout";

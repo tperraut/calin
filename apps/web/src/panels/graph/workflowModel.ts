@@ -1,8 +1,8 @@
-import type { NodeRunState } from "../../gen/NodeRunState";
-import type { WorkflowEdge } from "../../gen/WorkflowEdge";
-import type { WorkflowNodeInfo } from "../../gen/WorkflowNodeInfo";
-import type { WorkflowNodeRun } from "../../gen/WorkflowNodeRun";
-import type { WorkflowRun } from "../../gen/WorkflowRun";
+import type { NodeRunState } from "@calin/client/gen/NodeRunState";
+import type { WorkflowEdge } from "@calin/client/gen/WorkflowEdge";
+import type { WorkflowNodeInfo } from "@calin/client/gen/WorkflowNodeInfo";
+import type { WorkflowNodeRun } from "@calin/client/gen/WorkflowNodeRun";
+import type { WorkflowRun } from "@calin/client/gen/WorkflowRun";
 import { idleRun, isFailurePort, kindWord, loopProgress } from "../../lib/workflow";
 
 /** One node with where it stands in the run. */

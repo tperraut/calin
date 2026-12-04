@@ -1,7 +1,7 @@
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { Api } from "../api/http";
-import type { Repo } from "../gen/Repo";
+import type { Api } from "@calin/client/api/http";
+import type { Repo } from "@calin/client/gen/Repo";
 import { deferred, fakeApi, makeMissingRepo, makeRepo, settle } from "../test/fakes";
 import { compareRepos, createCatalog, markCloning, withRepo } from "./catalog";
 

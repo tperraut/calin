@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import type { IssueState } from "../gen/IssueState";
-import type { PullRequestState } from "../gen/PullRequestState";
+import type { IssueState } from "@calin/client/gen/IssueState";
+import type { PullRequestState } from "@calin/client/gen/PullRequestState";
 import { mount, unmountAll } from "../test/render";
 import {
   issueStateLook,

@@ -1,5 +1,5 @@
-import type { TimelineArrow } from "../../gen/TimelineArrow";
-import type { TimelineSpan } from "../../gen/TimelineSpan";
+import type { TimelineArrow } from "@calin/client/gen/TimelineArrow";
+import type { TimelineSpan } from "@calin/client/gen/TimelineSpan";
 import { choosing, markedAt, withModifier, zoomKeyFactor } from "./canvas";
 import { AXIS_HEIGHT, LANE_HEIGHT, spanKey, type LaneView, type TimeScale } from "./timelineModel";
 

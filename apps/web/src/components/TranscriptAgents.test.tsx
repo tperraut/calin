@@ -1,11 +1,11 @@
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { Agent } from "../gen/Agent";
-import type { Item } from "../gen/Item";
+import type { Agent } from "@calin/client/gen/Agent";
+import type { Item } from "@calin/client/gen/Item";
 import { speakerFor } from "../lib/messages";
 import type { TranscriptEntry } from "../state/sessionReducer";
 import { makeSession } from "../test/fakes";
-import { makeAgent, makeMessage, makeSubagent } from "../test/orchestration";
+import { makeAgent, makeMessage, makeSubagent } from "@calin/client/testing/orchestration";
 import { choose, click, find, findByText, mount, unmountAll } from "../test/render";
 import { Transcript, type RevealRequest } from "./Transcript";
 

@@ -9,9 +9,11 @@ export PATH := $(HOME)/.cargo/bin:$(HOME)/.local/share/vite-plus/bin:$(HOME)/.vi
 export RUSTUP_TOOLCHAIN := $(shell sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
 
 WEB := apps/web
-GEN := $(WEB)/src/gen
+# The wire types and the API client, shared by both web apps.
+CLIENT := packages/client
+GEN := $(CLIENT)/src/gen
 
-.PHONY: help setup check check-rust check-web gen gen-check fmt build dev-server dev-web install e2e
+.PHONY: help setup check check-rust check-client check-web gen gen-check fmt build dev-server dev-web install e2e
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
@@ -20,14 +22,18 @@ setup: ## install the toolchains (Rust, Vite+) and the web dependencies on a new
 	@scripts/setup.sh
 
 install: ## install web dependencies
+	cd $(CLIENT) && vp install
 	cd $(WEB) && vp install
 
-check: check-rust gen-check check-web ## the validation gate: run before every commit
+check: check-rust gen-check check-client check-web ## the validation gate: run before every commit
 
 check-rust: ## format, lint and test the Rust workspace
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace -q
+
+check-client: ## format, lint, type-check and test the shared wire types and API client
+	cd $(CLIENT) && vp check && vp test run
 
 check-web: ## format, lint, type-check, test and build the web app
 	cd $(WEB) && vp check && vp test run && vp build
@@ -43,6 +49,7 @@ gen-check: gen ## fail when the generated types differ from what is committed
 
 fmt: ## format everything
 	cargo fmt --all
+	cd $(CLIENT) && vp fmt
 	cd $(WEB) && vp fmt
 
 build: ## release build: web app first, then the binary that embeds it

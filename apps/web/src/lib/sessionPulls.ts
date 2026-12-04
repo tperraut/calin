@@ -1,6 +1,6 @@
-import type { CheckState } from "../gen/CheckState";
-import type { PullRequestBrief } from "../gen/PullRequestBrief";
-import type { PullRequestState } from "../gen/PullRequestState";
+import type { CheckState } from "@calin/client/gen/CheckState";
+import type { PullRequestBrief } from "@calin/client/gen/PullRequestBrief";
+import type { PullRequestState } from "@calin/client/gen/PullRequestState";
 import type { SessionNode } from "../state/sessionsList";
 import { counted } from "./format";
 import type { Tone } from "./status";

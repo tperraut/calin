@@ -1,10 +1,10 @@
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { Api } from "../api/http";
-import type { Health } from "../gen/Health";
-import type { Me } from "../gen/Me";
-import type { PushPreferences } from "../gen/PushPreferences";
-import type { PushSubscriptionInfo } from "../gen/PushSubscriptionInfo";
+import type { Api } from "@calin/client/api/http";
+import type { Health } from "@calin/client/gen/Health";
+import type { Me } from "@calin/client/gen/Me";
+import type { PushPreferences } from "@calin/client/gen/PushPreferences";
+import type { PushSubscriptionInfo } from "@calin/client/gen/PushSubscriptionInfo";
 import { AppContext, createAppState } from "../state/app";
 import {
   badRequest,

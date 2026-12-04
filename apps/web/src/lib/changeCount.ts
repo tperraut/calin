@@ -1,4 +1,4 @@
-import type { RepoChanges } from "../gen/RepoChanges";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
 import type { FileChange } from "../state/sessionReducer";
 
 /**

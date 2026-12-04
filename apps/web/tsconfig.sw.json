@@ -9,6 +9,8 @@
 
     /* Bundler mode */
     "moduleResolution": "bundler",
+    // The wire types and the API client, shared with apps/app (packages/client).
+    "paths": { "@calin/client/*": ["../../packages/client/src/*"] },
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",

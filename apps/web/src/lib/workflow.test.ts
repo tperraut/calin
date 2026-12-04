@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { WorkflowRun } from "../gen/WorkflowRun";
+import type { WorkflowRun } from "@calin/client/gen/WorkflowRun";
 import type { WorkflowNote } from "../state/sessionReducer";
-import { node, specGraph, workflowInfo } from "../test/workflows";
+import { node, specGraph, workflowInfo } from "@calin/client/testing/workflows";
 import {
   finishRun,
   foldNode,

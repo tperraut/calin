@@ -8,8 +8,8 @@ import {
   Show,
   useContext,
 } from "solid-js";
-import type { Session } from "../gen/Session";
-import type { SessionRepo } from "../gen/SessionRepo";
+import type { Session } from "@calin/client/gen/Session";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import { agentUsage, limitsOf, sessionTreeUsage } from "../lib/sessionUse";
 import { runnerLabel } from "../lib/format";
 import { createRequest, type Request } from "../lib/request";
@@ -29,7 +29,7 @@ import { PullRequestSection } from "./PullRequestSection";
 import { RepoStrip } from "./RepoStrip";
 import { SetupNotices } from "./SetupNotices";
 import { AfterMergeOffer } from "./AfterMergeOffer";
-import type { WorktreeInfo } from "../gen/WorktreeInfo";
+import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import { afterMergeOffer } from "../lib/afterMerge";
 import { afterMergeDismissed } from "../state/afterMerge";
 import { currentShipPlan, ShipAction, shipOffered } from "./ShipAction";

@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Show, untrack, useContext } from "solid-js";
-import type { PullRequestDetail } from "../gen/PullRequestDetail";
-import type { WorktreeInfo } from "../gen/WorktreeInfo";
+import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
+import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import {
   afterMergeOffer,
   type AfterMergeChoice,

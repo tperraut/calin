@@ -1,7 +1,7 @@
-import type { MergeMethod } from "../gen/MergeMethod";
-import type { RunState } from "../gen/RunState";
-import type { WorkKind } from "../gen/WorkKind";
-import type { WorkReviewState } from "../gen/WorkReviewState";
+import type { MergeMethod } from "@calin/client/gen/MergeMethod";
+import type { RunState } from "@calin/client/gen/RunState";
+import type { WorkKind } from "@calin/client/gen/WorkKind";
+import type { WorkReviewState } from "@calin/client/gen/WorkReviewState";
 import type { Look } from "./status";
 
 // The Work page's words and addresses (GitHub work spec, section 2).

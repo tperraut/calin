@@ -7,7 +7,7 @@ import {
   type Accessor,
   type Setter,
 } from "solid-js";
-import type { TerminalClient, TerminalEnd, TerminalHandlers } from "../../api/terminal";
+import type { TerminalClient, TerminalEnd, TerminalHandlers } from "@calin/client/api/terminal";
 import { errorMessage } from "../../lib/errors";
 import type { SessionWorkspace } from "../../state/sessionStore";
 import { controlCode, keysAfterCtrl, keysBeforeCtrl, type ExtraKey } from "./keys";

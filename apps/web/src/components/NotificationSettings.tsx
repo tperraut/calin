@@ -11,9 +11,9 @@ import {
   type Accessor,
   type Setter,
 } from "solid-js";
-import { HttpError } from "../api/http";
-import type { PushPreferences } from "../gen/PushPreferences";
-import type { PushSubscriptionInfo } from "../gen/PushSubscriptionInfo";
+import { HttpError } from "@calin/client/api/http";
+import type { PushPreferences } from "@calin/client/gen/PushPreferences";
+import type { PushSubscriptionInfo } from "@calin/client/gen/PushSubscriptionInfo";
 import { sameKey, type DeviceSubscription, type Permission } from "../lib/device";
 import { errorMessage } from "../lib/errors";
 import { AppContext, type AppState } from "../state/app";

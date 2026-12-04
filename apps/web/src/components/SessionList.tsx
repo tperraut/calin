@@ -1,5 +1,5 @@
 import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
-import type { Session } from "../gen/Session";
+import type { Session } from "@calin/client/gen/Session";
 import { absoluteTime, relativeTime, runnerLabel } from "../lib/format";
 import { sessionPath } from "../panels/registry";
 import { createRequest } from "../lib/request";

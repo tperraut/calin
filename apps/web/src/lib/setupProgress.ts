@@ -1,4 +1,4 @@
-import type { Item } from "../gen/Item";
+import type { Item } from "@calin/client/gen/Item";
 import type { TranscriptEntry } from "../state/sessionReducer";
 
 // The setup of a recreated worktree, told while it runs and when it failed:

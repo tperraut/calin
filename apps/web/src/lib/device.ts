@@ -1,6 +1,6 @@
 // What this browser can do for notifications, and its push subscription. The only place
 // that touches `Notification`, `PushManager` and the worker's state cache from the page.
-import type { PushSubscriptionRequest } from "../gen/PushSubscriptionRequest";
+import type { PushSubscriptionRequest } from "@calin/client/gen/PushSubscriptionRequest";
 import {
   base64UrlToBytes,
   bytesToBase64Url,

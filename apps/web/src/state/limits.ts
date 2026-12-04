@@ -1,5 +1,5 @@
-import type { LimitWindow } from "../gen/LimitWindow";
-import type { RunnerLimits } from "../gen/RunnerLimits";
+import type { LimitWindow } from "@calin/client/gen/LimitWindow";
+import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
 import { compareText } from "../lib/format";
 
 /**

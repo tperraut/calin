@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { ChangedFile } from "../../gen/ChangedFile";
-import type { FileDiff } from "../../gen/FileDiff";
-import type { RepoChanges } from "../../gen/RepoChanges";
+import type { ChangedFile } from "@calin/client/gen/ChangedFile";
+import type { FileDiff } from "@calin/client/gen/FileDiff";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
 import { inRepoSetOrder } from "../../lib/delivery";
 import { deferred, makeSessionRepo, settle } from "../../test/fakes";
 import {

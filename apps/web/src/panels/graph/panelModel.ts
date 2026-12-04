@@ -1,8 +1,8 @@
 // What the Graph panel decides apart from its markup. Pure.
-import type { Timeline } from "../../gen/Timeline";
-import type { TimelineArrow } from "../../gen/TimelineArrow";
-import type { TimelineSpan } from "../../gen/TimelineSpan";
-import type { WorkflowRun } from "../../gen/WorkflowRun";
+import type { Timeline } from "@calin/client/gen/Timeline";
+import type { TimelineArrow } from "@calin/client/gen/TimelineArrow";
+import type { TimelineSpan } from "@calin/client/gen/TimelineSpan";
+import type { WorkflowRun } from "@calin/client/gen/WorkflowRun";
 import type { TranscriptEntry } from "../../state/sessionReducer";
 import type { OrchestrationView } from "./data";
 import type { LaneView } from "./timelineModel";

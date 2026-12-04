@@ -1,9 +1,9 @@
 import { flush } from "solid-js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { HttpError, type Api } from "../api/http";
-import type { FileContent } from "../gen/FileContent";
-import type { SessionRepo } from "../gen/SessionRepo";
-import type { TreeEntry } from "../gen/TreeEntry";
+import { HttpError, type Api } from "@calin/client/api/http";
+import type { FileContent } from "@calin/client/gen/FileContent";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
+import type { TreeEntry } from "@calin/client/gen/TreeEntry";
 import { conflict, makeSessionRepo } from "../test/fakes";
 import { diffs, editorFor, editors, resetFakeEditors } from "../test/fakeEditor";
 import { click, find, findByText, mount, type, unmountAll } from "../test/render";

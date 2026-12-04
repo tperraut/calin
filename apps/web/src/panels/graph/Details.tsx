@@ -1,11 +1,11 @@
 import { For, Show, type ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { SessionStatusBadge } from "../../components/Badge";
-import type { Agent } from "../../gen/Agent";
-import type { GraphNode } from "../../gen/GraphNode";
-import type { SessionStatus } from "../../gen/SessionStatus";
-import type { TimelineArrow } from "../../gen/TimelineArrow";
-import type { TimelineSpan } from "../../gen/TimelineSpan";
+import type { Agent } from "@calin/client/gen/Agent";
+import type { GraphNode } from "@calin/client/gen/GraphNode";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
+import type { TimelineArrow } from "@calin/client/gen/TimelineArrow";
+import type { TimelineSpan } from "@calin/client/gen/TimelineSpan";
 import {
   absoluteTime,
   clockTime,

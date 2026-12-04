@@ -2,9 +2,15 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { Health } from "../gen/Health";
 import type { RepoSet } from "../gen/RepoSet";
 import type { Settings } from "../gen/Settings";
-import { makeDetail, makeMissingRepo, makeRepo, makeSession, makeSessionRepo } from "../test/fakes";
-import { makeGraph, makeTimeline } from "../test/orchestration";
-import { specGraph, workflowInfo } from "../test/workflows";
+import {
+  makeDetail,
+  makeMissingRepo,
+  makeRepo,
+  makeSession,
+  makeSessionRepo,
+} from "../testing/fixtures";
+import { makeGraph, makeTimeline } from "../testing/orchestration";
+import { specGraph, workflowInfo } from "../testing/workflows";
 import type { WorkflowRun } from "../gen/WorkflowRun";
 import { createApi, HttpError, type FetchLike } from "./http";
 

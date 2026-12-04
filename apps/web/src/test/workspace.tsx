@@ -1,13 +1,13 @@
 // A session store over fakes, for tests that mount one workspace panel on its own.
 import { createSignal, flush, type Accessor } from "solid-js";
-import type { Api } from "../api/http";
-import type { OpenTerminal } from "../api/terminal";
-import type { EventBody } from "../gen/EventBody";
-import type { Health } from "../gen/Health";
-import type { PullRequest } from "../gen/PullRequest";
-import type { Session } from "../gen/Session";
-import type { SessionRepo } from "../gen/SessionRepo";
-import type { SessionStatus } from "../gen/SessionStatus";
+import type { Api } from "@calin/client/api/http";
+import type { OpenTerminal } from "@calin/client/api/terminal";
+import type { EventBody } from "@calin/client/gen/EventBody";
+import type { Health } from "@calin/client/gen/Health";
+import type { PullRequest } from "@calin/client/gen/PullRequest";
+import type { Session } from "@calin/client/gen/Session";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import type { FileRequest, FileTarget, PanelId, PanelLinks } from "../panels/registry";
 import { createSessionStore, type SessionStore } from "../state/sessionStore";
 import {

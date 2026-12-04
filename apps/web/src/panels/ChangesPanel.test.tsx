@@ -1,9 +1,9 @@
 import { flush } from "solid-js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { Api } from "../api/http";
-import type { ChangedFile } from "../gen/ChangedFile";
-import type { FileDiff } from "../gen/FileDiff";
-import type { RepoChanges } from "../gen/RepoChanges";
+import type { Api } from "@calin/client/api/http";
+import type { ChangedFile } from "@calin/client/gen/ChangedFile";
+import type { FileDiff } from "@calin/client/gen/FileDiff";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
 import { conflict, deferred, makePullRequest, makeSessionRepo, settle } from "../test/fakes";
 import { diffs, editors, resetFakeEditors } from "../test/fakeEditor";
 import {

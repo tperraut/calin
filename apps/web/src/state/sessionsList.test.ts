@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Session } from "../gen/Session";
+import type { Session } from "@calin/client/gen/Session";
 import { makeSession as session } from "../test/fakes";
 import {
   listedOrder,

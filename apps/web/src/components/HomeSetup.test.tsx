@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { FolderListing } from "../gen/FolderListing";
-import type { FolderScan } from "../gen/FolderScan";
+import type { FolderListing } from "@calin/client/gen/FolderListing";
+import type { FolderScan } from "@calin/client/gen/FolderScan";
 import type { HomeCalls } from "../state/app";
 import { click, control, find, findByText, mount, type, unmountAll, until } from "../test/render";
 import { crumbs, FolderPicker } from "./FolderPicker";

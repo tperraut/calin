@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { AutomationTrigger } from "../gen/AutomationTrigger";
+import type { AutomationTrigger } from "@calin/client/gen/AutomationTrigger";
 import { badRequest, conflict, makeRepo } from "../test/fakes";
-import { makeAutomation, makeRun } from "../test/integrations";
+import { makeAutomation, makeRun } from "@calin/client/testing/integrations";
 import {
   automationDraft,
   blameField,

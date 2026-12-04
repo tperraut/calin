@@ -1,7 +1,7 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { SessionRepo } from "../../gen/SessionRepo";
-import type { TreeEntry } from "../../gen/TreeEntry";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
+import type { TreeEntry } from "@calin/client/gen/TreeEntry";
 import { deferred, makeSessionRepo, settle } from "../../test/fakes";
 import {
   createFileTree,

@@ -2,7 +2,7 @@ import { useParams, useSearchParams } from "@solidjs/router";
 import { createEffect, createUniqueId, For, onSettled, Show, useContext } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Icon } from "../components/Icon";
-import type { WorkflowProblem } from "../gen/WorkflowProblem";
+import type { WorkflowProblem } from "@calin/client/gen/WorkflowProblem";
 import { createMediaQuery, WIDE_QUERY } from "../lib/media";
 import { kindIconName, kindWord, NODE_KINDS } from "../lib/workflow";
 import {

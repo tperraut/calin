@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import type { Attachment } from "../gen/Attachment";
+import type { Attachment } from "@calin/client/gen/Attachment";
 import {
   isImage,
   pastedFiles,

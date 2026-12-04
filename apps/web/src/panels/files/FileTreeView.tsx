@@ -1,6 +1,6 @@
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import type { SessionRepo } from "../../gen/SessionRepo";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import { repoModeLabel } from "../../lib/status";
 import type { FileTarget } from "../registry";
 import { isFolder, parentKey, type FileTree, type TreeItem, type TreeRow } from "./tree";

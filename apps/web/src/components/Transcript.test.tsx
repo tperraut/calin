@@ -1,7 +1,7 @@
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { Item } from "../gen/Item";
-import type { PermissionDecision } from "../gen/PermissionDecision";
+import type { Item } from "@calin/client/gen/Item";
+import type { PermissionDecision } from "@calin/client/gen/PermissionDecision";
 import type { FileTarget } from "../panels/registry";
 import { createPermissionAnswers } from "../state/permissionAnswers";
 import type { PermissionOutcome, ToolPermission, TranscriptEntry } from "../state/sessionReducer";

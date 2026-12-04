@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { startRun } from "../../lib/workflow";
 import type { TranscriptEntry } from "../../state/sessionReducer";
-import { makeTimeline } from "../../test/orchestration";
-import { specGraph } from "../../test/workflows";
+import { makeTimeline } from "@calin/client/testing/orchestration";
+import { specGraph } from "@calin/client/testing/workflows";
 import {
   laneName,
   nodeRowKey,

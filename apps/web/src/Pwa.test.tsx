@@ -1,9 +1,9 @@
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { App } from "./App";
-import type { Api } from "./api/http";
-import type { Health } from "./gen/Health";
-import type { Me } from "./gen/Me";
+import type { Api } from "@calin/client/api/http";
+import type { Health } from "@calin/client/gen/Health";
+import type { Me } from "@calin/client/gen/Me";
 import type { WorkerBridge } from "./lib/serviceWorker";
 import { createAppState } from "./state/app";
 import type { WorkerMessage } from "./sw/protocol";

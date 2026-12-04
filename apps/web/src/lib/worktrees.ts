@@ -1,4 +1,4 @@
-import type { WorktreeInfo } from "../gen/WorktreeInfo";
+import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import { sizeWords } from "./attachments";
 import { isSettled } from "./delivery";
 import { agentMayWrite } from "./status";

@@ -1,9 +1,9 @@
-import type { CheckState } from "../gen/CheckState";
-import type { PullRequest } from "../gen/PullRequest";
-import type { PullRequestState } from "../gen/PullRequestState";
-import type { RepoChanges } from "../gen/RepoChanges";
-import type { ReviewState } from "../gen/ReviewState";
-import type { SessionRepo } from "../gen/SessionRepo";
+import type { CheckState } from "@calin/client/gen/CheckState";
+import type { PullRequest } from "@calin/client/gen/PullRequest";
+import type { PullRequestState } from "@calin/client/gen/PullRequestState";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
+import type { ReviewState } from "@calin/client/gen/ReviewState";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import { counted, filesLabel, listInWords } from "./format";
 import type { Look } from "./status";
 

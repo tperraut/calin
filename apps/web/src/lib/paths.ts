@@ -1,4 +1,4 @@
-import type { SessionRepo } from "../gen/SessionRepo";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 
 const trimmed = (path: string): string => (path.length > 1 ? path.replace(/\/+$/, "") : path);
 

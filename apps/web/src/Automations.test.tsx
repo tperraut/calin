@@ -1,11 +1,11 @@
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { App } from "./App";
-import type { Api } from "./api/http";
-import type { Automation } from "./gen/Automation";
-import type { AutomationRequest } from "./gen/AutomationRequest";
-import type { CronPreview } from "./gen/CronPreview";
-import type { Health } from "./gen/Health";
+import type { Api } from "@calin/client/api/http";
+import type { Automation } from "@calin/client/gen/Automation";
+import type { AutomationRequest } from "@calin/client/gen/AutomationRequest";
+import type { CronPreview } from "@calin/client/gen/CronPreview";
+import type { Health } from "@calin/client/gen/Health";
 import { QUICK_WORKFLOW } from "./lib/workflow";
 import { CRON_PREVIEW_DELAY_MS } from "./pages/AutomationPage";
 import { createAppState } from "./state/app";
@@ -21,8 +21,8 @@ import {
   quickWorkflow,
   settle,
 } from "./test/fakes";
-import { makeAutomation, makeRun } from "./test/integrations";
-import { workflowInfo } from "./test/workflows";
+import { makeAutomation, makeRun } from "@calin/client/testing/integrations";
+import { workflowInfo } from "@calin/client/testing/workflows";
 import {
   choose,
   click,

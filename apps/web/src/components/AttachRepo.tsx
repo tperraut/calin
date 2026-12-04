@@ -1,8 +1,8 @@
 import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
-import type { AttachRepoRequest } from "../gen/AttachRepoRequest";
-import type { Repo } from "../gen/Repo";
-import type { RepoMode } from "../gen/RepoMode";
-import type { SessionRepo } from "../gen/SessionRepo";
+import type { AttachRepoRequest } from "@calin/client/gen/AttachRepoRequest";
+import type { Repo } from "@calin/client/gen/Repo";
+import type { RepoMode } from "@calin/client/gen/RepoMode";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import { createRequest } from "../lib/request";
 import { defaultRepoMode, repoModeFrom } from "../lib/status";
 import { onFormSubmit } from "../lib/submit";

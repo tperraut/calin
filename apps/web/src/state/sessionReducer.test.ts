@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Agent } from "../gen/Agent";
-import type { Event } from "../gen/Event";
-import type { EventBody } from "../gen/EventBody";
-import type { Item } from "../gen/Item";
-import type { PermissionRequest } from "../gen/PermissionRequest";
-import type { PullRequest } from "../gen/PullRequest";
-import type { SessionStatus } from "../gen/SessionStatus";
+import type { Agent } from "@calin/client/gen/Agent";
+import type { Event } from "@calin/client/gen/Event";
+import type { EventBody } from "@calin/client/gen/EventBody";
+import type { Item } from "@calin/client/gen/Item";
+import type { PermissionRequest } from "@calin/client/gen/PermissionRequest";
+import type { PullRequest } from "@calin/client/gen/PullRequest";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import { makePullRequest, makeSessionRepo } from "../test/fakes";
-import { specGraph } from "../test/workflows";
-import { makeMessage, makeSubagent } from "../test/orchestration";
+import { specGraph } from "@calin/client/testing/workflows";
+import { makeMessage, makeSubagent } from "@calin/client/testing/orchestration";
 import {
   applyEvent,
   applyEvents,

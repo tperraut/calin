@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
-import type { ItemStatus } from "../gen/ItemStatus";
-import type { SessionStatus } from "../gen/SessionStatus";
+import type { ItemStatus } from "@calin/client/gen/ItemStatus";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import { interruptedLook, itemLook, sessionLook, type Look, type Tone } from "../lib/status";
 
 /** The text color of each tone; shared by everything that says a status in color and words. */

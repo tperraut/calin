@@ -9,9 +9,9 @@ import {
   useContext,
   type Accessor,
 } from "solid-js";
-import type { AuthSessionInfo } from "../gen/AuthSessionInfo";
-import type { CreatedDeviceToken } from "../gen/CreatedDeviceToken";
-import type { DeviceTokenInfo } from "../gen/DeviceTokenInfo";
+import type { AuthSessionInfo } from "@calin/client/gen/AuthSessionInfo";
+import type { CreatedDeviceToken } from "@calin/client/gen/CreatedDeviceToken";
+import type { DeviceTokenInfo } from "@calin/client/gen/DeviceTokenInfo";
 import { describeUserAgent, tokenNameProblem } from "../lib/auth";
 import { errorMessage } from "../lib/errors";
 import { absoluteTime, relativeTime } from "../lib/format";

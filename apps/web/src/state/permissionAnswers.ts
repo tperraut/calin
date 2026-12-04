@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import type { PermissionDecision } from "../gen/PermissionDecision";
+import type { PermissionDecision } from "@calin/client/gen/PermissionDecision";
 import { errorMessage } from "../lib/errors";
 
 /**

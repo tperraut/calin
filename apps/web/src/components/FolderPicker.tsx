@@ -8,7 +8,7 @@ import {
   type Accessor,
   type Setter,
 } from "solid-js";
-import type { FolderListing } from "../gen/FolderListing";
+import type { FolderListing } from "@calin/client/gen/FolderListing";
 import { errorMessage } from "../lib/errors";
 import { Icon } from "./Icon";
 

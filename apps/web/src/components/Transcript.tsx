@@ -14,17 +14,17 @@ import {
   type Accessor,
   type Setter,
 } from "solid-js";
-import type { Agent } from "../gen/Agent";
+import type { Agent } from "@calin/client/gen/Agent";
 import { agentUsage, byCost, costWords } from "../lib/sessionUse";
-import type { AgentMessage } from "../gen/AgentMessage";
-import type { Attachment } from "../gen/Attachment";
-import type { Item } from "../gen/Item";
-import type { ItemContent } from "../gen/ItemContent";
-import type { ItemStatus } from "../gen/ItemStatus";
-import type { PermissionRequest } from "../gen/PermissionRequest";
-import type { PullRequest } from "../gen/PullRequest";
-import type { Question } from "../gen/Question";
-import type { SessionRepo } from "../gen/SessionRepo";
+import type { AgentMessage } from "@calin/client/gen/AgentMessage";
+import type { Attachment } from "@calin/client/gen/Attachment";
+import type { Item } from "@calin/client/gen/Item";
+import type { ItemContent } from "@calin/client/gen/ItemContent";
+import type { ItemStatus } from "@calin/client/gen/ItemStatus";
+import type { PermissionRequest } from "@calin/client/gen/PermissionRequest";
+import type { PullRequest } from "@calin/client/gen/PullRequest";
+import type { Question } from "@calin/client/gen/Question";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import { isLongBody, messageHeading, type Speaker } from "../lib/messages";
 import { locateInRepos } from "../lib/paths";
 import {

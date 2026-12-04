@@ -1,7 +1,7 @@
-import type { Session } from "../gen/Session";
-import type { SessionUsage } from "../gen/SessionUsage";
+import type { Session } from "@calin/client/gen/Session";
+import type { SessionUsage } from "@calin/client/gen/SessionUsage";
 import { byCost, treeUsage } from "../lib/sessionUse";
-import type { SessionStatus } from "../gen/SessionStatus";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import { isSettled } from "./sessionTree";
 
 /** Newest first by `created_at`; the id breaks ties so the order is stable. */

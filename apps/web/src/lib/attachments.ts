@@ -1,5 +1,5 @@
 import { createSignal, type Accessor } from "solid-js";
-import type { Attachment } from "../gen/Attachment";
+import type { Attachment } from "@calin/client/gen/Attachment";
 import { errorMessage } from "./errors";
 
 // Files sent with a message: workspace spec, section 1. The server decides

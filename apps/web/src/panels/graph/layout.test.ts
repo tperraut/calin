@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { GraphNode } from "../../gen/GraphNode";
+import type { GraphNode } from "@calin/client/gen/GraphNode";
 import {
   agentNode,
   makeAgent,
@@ -7,7 +7,7 @@ import {
   makeSubagent,
   repoNode,
   userNode,
-} from "../../test/orchestration";
+} from "@calin/client/testing/orchestration";
 import {
   COLUMN_STEP,
   displacements,

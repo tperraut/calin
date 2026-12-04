@@ -8,19 +8,19 @@ import {
   type Accessor,
   type Setter,
 } from "solid-js";
-import type { IssueQuery } from "../api/http";
-import type { CreateSessionRequest } from "../gen/CreateSessionRequest";
-import type { Issue } from "../gen/Issue";
-import type { IssueDetail } from "../gen/IssueDetail";
-import type { LimitWindow } from "../gen/LimitWindow";
-import type { PermissionMode } from "../gen/PermissionMode";
-import type { RegisterRepoRequest } from "../gen/RegisterRepoRequest";
-import type { Repo } from "../gen/Repo";
-import type { RepoSet } from "../gen/RepoSet";
-import type { ModelInfo } from "../gen/ModelInfo";
-import type { RunnerInfo } from "../gen/RunnerInfo";
-import type { RunnerLimits } from "../gen/RunnerLimits";
-import type { WorkflowInfo } from "../gen/WorkflowInfo";
+import type { IssueQuery } from "@calin/client/api/http";
+import type { CreateSessionRequest } from "@calin/client/gen/CreateSessionRequest";
+import type { Issue } from "@calin/client/gen/Issue";
+import type { IssueDetail } from "@calin/client/gen/IssueDetail";
+import type { LimitWindow } from "@calin/client/gen/LimitWindow";
+import type { PermissionMode } from "@calin/client/gen/PermissionMode";
+import type { RegisterRepoRequest } from "@calin/client/gen/RegisterRepoRequest";
+import type { Repo } from "@calin/client/gen/Repo";
+import type { RepoSet } from "@calin/client/gen/RepoSet";
+import type { ModelInfo } from "@calin/client/gen/ModelInfo";
+import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
+import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
+import type { WorkflowInfo } from "@calin/client/gen/WorkflowInfo";
 import { AttachmentTray, NO_UPLOADS, type Uploads } from "../lib/attachments";
 import { errorMessage } from "../lib/errors";
 import {

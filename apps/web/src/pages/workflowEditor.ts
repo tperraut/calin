@@ -1,7 +1,7 @@
 import { createMemo, createSignal, type Accessor, type Setter } from "solid-js";
-import type { WorkflowCheck } from "../gen/WorkflowCheck";
-import type { WorkflowProblem } from "../gen/WorkflowProblem";
-import type { WorkflowRun } from "../gen/WorkflowRun";
+import type { WorkflowCheck } from "@calin/client/gen/WorkflowCheck";
+import type { WorkflowProblem } from "@calin/client/gen/WorkflowProblem";
+import type { WorkflowRun } from "@calin/client/gen/WorkflowRun";
 import { errorMessage } from "../lib/errors";
 import { noUndo, recorded, redone, undone, type Undo } from "../lib/undo";
 import { startRun } from "../lib/workflow";

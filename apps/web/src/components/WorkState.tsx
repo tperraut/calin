@@ -1,9 +1,9 @@
 import { For } from "solid-js";
-import type { CheckState } from "../gen/CheckState";
-import type { IssueState } from "../gen/IssueState";
-import type { IssueStateReason } from "../gen/IssueStateReason";
-import type { PullRequestState } from "../gen/PullRequestState";
-import type { ReviewState } from "../gen/ReviewState";
+import type { CheckState } from "@calin/client/gen/CheckState";
+import type { IssueState } from "@calin/client/gen/IssueState";
+import type { IssueStateReason } from "@calin/client/gen/IssueStateReason";
+import type { PullRequestState } from "@calin/client/gen/PullRequestState";
+import type { ReviewState } from "@calin/client/gen/ReviewState";
 import { checksAndReviewLooks } from "../lib/delivery";
 import { Badge } from "./Badge";
 import { Icon, type IconName } from "./Icon";

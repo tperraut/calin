@@ -11,7 +11,7 @@ import {
   useContext,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { HttpError } from "../api/http";
+import { HttpError } from "@calin/client/api/http";
 import { AccessSettings, LoadFailure } from "../components/AccessSettings";
 import { BrowserPairing } from "../components/BrowserPairing";
 import { FallbackSettings } from "../components/FallbackSettings";
@@ -19,10 +19,10 @@ import { BrowsablePath, type ListFolders } from "../components/FolderPicker";
 import { AddReposFlow, HOME_SETUP_ANCHOR, HomeSetupFlow } from "../components/HomeSetup";
 import { InstallHint, NotificationSettings } from "../components/NotificationSettings";
 import { ModelField, PermissionField } from "../components/SessionOptions";
-import type { PermissionMode } from "../gen/PermissionMode";
-import type { RepoSet } from "../gen/RepoSet";
-import type { RunnerInfo } from "../gen/RunnerInfo";
-import type { Settings } from "../gen/Settings";
+import type { PermissionMode } from "@calin/client/gen/PermissionMode";
+import type { RepoSet } from "@calin/client/gen/RepoSet";
+import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
+import type { Settings } from "@calin/client/gen/Settings";
 import { errorMessage } from "../lib/errors";
 import { counted } from "../lib/format";
 import { createRequest } from "../lib/request";

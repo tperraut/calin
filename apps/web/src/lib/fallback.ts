@@ -1,4 +1,4 @@
-import type { RunnerModel } from "../gen/RunnerModel";
+import type { RunnerModel } from "@calin/client/gen/RunnerModel";
 
 /** Two pairs name the same runner and model. */
 export const samePair = (a: RunnerModel, b: RunnerModel): boolean =>

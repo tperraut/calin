@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Repo } from "../gen/Repo";
+import type { Repo } from "@calin/client/gen/Repo";
 import { makeMissingRepo, makeRepo } from "../test/fakes";
 import { filteredRepos, leftOutNote, selectionSummary, setChosen, toggledSet } from "./repoChoices";
 

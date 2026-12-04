@@ -4,7 +4,7 @@ import type {
   TerminalBytes,
   TerminalHandlers,
   TerminalRequest,
-} from "../api/terminal";
+} from "@calin/client/api/terminal";
 import type {
   TerminalModule,
   TerminalSize,

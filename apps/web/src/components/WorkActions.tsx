@@ -10,11 +10,11 @@ import {
   untrack,
   useContext,
 } from "solid-js";
-import type { IssueDetail } from "../gen/IssueDetail";
-import type { MergeMethod } from "../gen/MergeMethod";
-import type { PullRequestDetail } from "../gen/PullRequestDetail";
-import type { PullRequestPreset } from "../gen/PullRequestPreset";
-import type { WorkKind } from "../gen/WorkKind";
+import type { IssueDetail } from "@calin/client/gen/IssueDetail";
+import type { MergeMethod } from "@calin/client/gen/MergeMethod";
+import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
+import type { PullRequestPreset } from "@calin/client/gen/PullRequestPreset";
+import type { WorkKind } from "@calin/client/gen/WorkKind";
 import { errorMessage } from "../lib/errors";
 import { createMediaQuery, WIDE_QUERY } from "../lib/media";
 import { createRequest, type Request } from "../lib/request";

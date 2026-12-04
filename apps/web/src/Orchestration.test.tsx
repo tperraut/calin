@@ -3,11 +3,11 @@
 import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { App } from "./App";
-import type { Api } from "./api/http";
-import type { EventBody } from "./gen/EventBody";
-import type { Health } from "./gen/Health";
-import type { Item } from "./gen/Item";
-import type { Session } from "./gen/Session";
+import type { Api } from "@calin/client/api/http";
+import type { EventBody } from "@calin/client/gen/EventBody";
+import type { Health } from "@calin/client/gen/Health";
+import type { Item } from "@calin/client/gen/Item";
+import type { Session } from "@calin/client/gen/Session";
 import { createAppState } from "./state/app";
 import {
   conflict,
@@ -19,7 +19,12 @@ import {
   makeSession,
   settle,
 } from "./test/fakes";
-import { makeAgent, makeGraph, makeSubagent, makeTimeline } from "./test/orchestration";
+import {
+  makeAgent,
+  makeGraph,
+  makeSubagent,
+  makeTimeline,
+} from "@calin/client/testing/orchestration";
 import {
   click,
   control,

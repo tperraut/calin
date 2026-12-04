@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { SessionRepo } from "../gen/SessionRepo";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import { repoStrip } from "../state/sessionRepos";
 import { makePullRequest, makeSessionRepo } from "../test/fakes";
 import {

@@ -2,9 +2,9 @@
 import { render } from "@solidjs/web";
 import "./index.css";
 import { App } from "./App";
-import { createApi } from "./api/http";
-import { createSocket } from "./api/socket";
-import { createTerminalOpener } from "./api/terminal";
+import { createApi } from "@calin/client/api/http";
+import { createSocket } from "@calin/client/api/socket";
+import { createTerminalOpener } from "@calin/client/api/terminal";
 import { browserDevice } from "./lib/device";
 import { registerWorker } from "./lib/serviceWorker";
 import { themeState } from "./lib/theme";

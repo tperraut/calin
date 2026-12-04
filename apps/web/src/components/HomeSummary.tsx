@@ -1,6 +1,6 @@
 import { createMemo, For, Show } from "solid-js";
-import type { RunnerLimits } from "../gen/RunnerLimits";
-import type { Session } from "../gen/Session";
+import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
+import type { Session } from "@calin/client/gen/Session";
 import { windowSummary } from "../lib/usage";
 import { sessionPath } from "../panels/registry";
 import { closestToFull } from "../state/limits";

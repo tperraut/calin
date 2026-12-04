@@ -1,7 +1,7 @@
-import type { Agent } from "../gen/Agent";
-import type { AgentMessage } from "../gen/AgentMessage";
-import type { MessageKind } from "../gen/MessageKind";
-import type { Session } from "../gen/Session";
+import type { Agent } from "@calin/client/gen/Agent";
+import type { AgentMessage } from "@calin/client/gen/AgentMessage";
+import type { MessageKind } from "@calin/client/gen/MessageKind";
+import type { Session } from "@calin/client/gen/Session";
 
 /** Names a participant of the session tree as the transcript reads it; `agentId` is `null` for the user. */
 export type Speaker = (sessionId: string, agentId: string | null) => string;

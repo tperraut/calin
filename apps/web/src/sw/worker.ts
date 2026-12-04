@@ -1,7 +1,7 @@
 // The service worker's behavior, with the browser handed in so the tests can play it.
 // `sw.ts` wires it to the real `self`. Remote-access spec, section 6.
-import type { PushKind } from "../gen/PushKind";
-import type { PushPayload } from "../gen/PushPayload";
+import type { PushKind } from "@calin/client/gen/PushKind";
+import type { PushPayload } from "@calin/client/gen/PushPayload";
 import {
   appPath,
   base64UrlToBytes,

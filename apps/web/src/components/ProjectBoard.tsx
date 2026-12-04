@@ -1,7 +1,7 @@
 import { createUniqueId, For, Show, useContext } from "solid-js";
-import type { ProjectBoard as Board } from "../gen/ProjectBoard";
-import type { ProjectItem } from "../gen/ProjectItem";
-import type { ProjectView } from "../gen/ProjectView";
+import type { ProjectBoard as Board } from "@calin/client/gen/ProjectBoard";
+import type { ProjectItem } from "@calin/client/gen/ProjectItem";
+import type { ProjectView } from "@calin/client/gen/ProjectView";
 import { createRequest } from "../lib/request";
 import { workItemPath } from "../lib/work";
 import { AppContext } from "../state/app";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { RepoChanges } from "../gen/RepoChanges";
-import type { SessionRepoSummary } from "../gen/SessionRepoSummary";
-import type { WorkLink } from "../gen/WorkLink";
+import type { RepoChanges } from "@calin/client/gen/RepoChanges";
+import type { SessionRepoSummary } from "@calin/client/gen/SessionRepoSummary";
+import type { WorkLink } from "@calin/client/gen/WorkLink";
 import { makePullRequest, makeSessionRepo } from "../test/fakes";
 import {
   inScope,

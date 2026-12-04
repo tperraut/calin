@@ -1,5 +1,5 @@
-import type { GraphNode } from "../../gen/GraphNode";
-import type { NodeKind } from "../../gen/NodeKind";
+import type { GraphNode } from "@calin/client/gen/GraphNode";
+import type { NodeKind } from "@calin/client/gen/NodeKind";
 
 export type Point = { readonly x: number; readonly y: number };
 export type Size = { readonly w: number; readonly h: number };
