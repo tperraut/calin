@@ -3,6 +3,7 @@ import { pairIfFirst } from "@calin/client/api/pairing";
 import type { SocketClient } from "@calin/client/api/socket";
 import type { Health } from "@calin/client/gen/Health";
 import { createContext, createSignal, type Accessor } from "solid-js";
+import { createAuth, type Auth } from "./auth";
 import { createSessions, type SessionsStore } from "./sessions";
 import { createUiStore, type UiStore } from "./ui";
 import { createUsage, type UsageStore } from "./usage";
@@ -15,6 +16,8 @@ export type AppData = {
   sessions: SessionsStore;
   usage: UsageStore;
   ui: UiStore;
+  /** Local mode, or who is signed in (public mode); the shell starts it. */
+  auth: Auth;
   /** The server's name, version and mode, once read. */
   health: Accessor<Health | undefined>;
   /** How many scheduled tasks (automations) exist, once read. */
@@ -36,6 +39,7 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
     sessions,
     usage,
     ui: createUiStore(),
+    auth: createAuth(api),
     health,
     scheduled,
     start() {

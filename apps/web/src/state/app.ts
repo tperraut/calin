@@ -47,7 +47,7 @@ import type { WorkflowInfo } from "@calin/client/gen/WorkflowInfo";
 import type { WorkflowSource } from "@calin/client/gen/WorkflowSource";
 import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import type { Uploads } from "../lib/attachments";
-import { signInUrl } from "../lib/auth";
+import { signInUrl } from "@calin/client/signIn";
 import { NO_DEVICE, type Device } from "../lib/device";
 import type { WorkerBridge } from "../lib/serviceWorker";
 import { errorMessage } from "../lib/errors";

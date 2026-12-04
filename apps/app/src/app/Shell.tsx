@@ -6,6 +6,7 @@ import { DesktopLayout } from "./DesktopLayout";
 import { createIsDesk, FormFactorContext } from "./formFactor";
 import { keyAction } from "./keys";
 import { PhoneLayout } from "./PhoneLayout";
+import { SignInScreen } from "./SignIn";
 import { useAddress } from "./useAddress";
 
 function Keys(props: { data: AppData }) {
@@ -25,29 +26,53 @@ function Keys(props: { data: AppData }) {
   return null;
 }
 
-/**
- * The frame around every route: the app's data, the layout of this form factor (one each, same
- * routes and data), the keys. It starts reading the server once it is on screen.
- */
-export function Shell(props: { data: AppData; children: JSX.Element }) {
-  const form = createIsDesk();
+/** The layout of this form factor, reading the server while it is on screen. */
+function Frame(props: { data: AppData; desk: () => boolean; children: JSX.Element }) {
   // A page whose code loads on demand waits here, inside the frame, not before the first paint.
   const page = () => (
     <Loading fallback={<p class="m-0 p-6 text-muted">Loading…</p>}>{props.children}</Loading>
   );
+  onSettled(() => props.data.start());
+  return (
+    <>
+      <Keys data={props.data} />
+      <Show when={props.desk()} fallback={<PhoneLayout>{page()}</PhoneLayout>}>
+        <DesktopLayout>{page()}</DesktopLayout>
+      </Show>
+    </>
+  );
+}
+
+/**
+ * The frame around every route: the app's data, the layout of this form factor (one each, same
+ * routes and data), the keys. In public mode, the sign-in screen instead while nobody is signed
+ * in; leaving the frame stops reading the server.
+ */
+export function Shell(props: { data: AppData; children: JSX.Element }) {
+  const form = createIsDesk();
   onSettled(() => {
-    const stop = props.data.start();
+    const stopAuth = props.data.auth.start();
     return () => {
-      stop();
+      stopAuth();
       form.stop();
     };
   });
+  const signedOut = () => {
+    const state = props.data.auth.state();
+    return state.status === "signed_out" ? state : undefined;
+  };
   return (
     <AppDataContext value={props.data}>
       <FormFactorContext value={{ desk: form.desk }}>
-        <Keys data={props.data} />
-        <Show when={form.desk()} fallback={<PhoneLayout>{page()}</PhoneLayout>}>
-          <DesktopLayout>{page()}</DesktopLayout>
+        <Show
+          when={signedOut()}
+          fallback={
+            <Frame data={props.data} desk={form.desk}>
+              {props.children}
+            </Frame>
+          }
+        >
+          {(state) => <SignInScreen auth={props.data.auth} ended={state().ended} />}
         </Show>
       </FormFactorContext>
     </AppDataContext>

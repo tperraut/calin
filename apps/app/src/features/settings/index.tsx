@@ -5,6 +5,7 @@ import { For, onSettled, Show, useContext } from "solid-js";
 import { href, SETTINGS_LABEL, type SettingsPage as PageName } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
+import { Account } from "../../app/SignIn";
 import { useAddress } from "../../app/useAddress";
 import { Icon } from "../../ui/Icon";
 import { Row } from "../../ui/Row";
@@ -106,6 +107,7 @@ export function SettingsMenu() {
           </Section>
         )}
       </For>
+      <Account />
     </>
   );
 }
