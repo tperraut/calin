@@ -198,7 +198,9 @@ export function InfoPanel(props: { task: string }) {
         >
           {(row) => (
             <Row class="items-start">
-              <span class="w-12 flex-none truncate pt-1 font-code text-mono">{row.repo}</span>
+              <span class="max-w-24 min-w-12 flex-none pt-1 font-code text-mono break-all">
+                {row.repo}
+              </span>
               <span class="flex min-w-0 flex-1 flex-col">
                 <For
                   each={row.pulls}
@@ -231,7 +233,9 @@ export function InfoPanel(props: { task: string }) {
                 ),
               })}
             >
-              <span class="w-12 flex-none truncate font-code text-mono">{issue.repo}</span>
+              <span class="max-w-24 min-w-12 flex-none font-code text-mono break-all">
+                {issue.repo}
+              </span>
               <span class="min-w-0 flex-1 break-words text-accent">{issue.title}</span>
               <span class="flex-none text-muted">#{issue.number}</span>
             </Row>

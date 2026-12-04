@@ -10,6 +10,7 @@ import {
   linkCurve,
   MAX_ZOOM,
   MIN_ZOOM,
+  PHONE_FLOOR,
   RING_GAP,
   starLayout,
   boundsOf,
@@ -151,6 +152,20 @@ describe("links", () => {
       expect(Math.hypot(to.x - at.x, to.y - at.y)).toBeLessThan(
         Math.hypot(to.x - middle.x, to.y - middle.y),
       );
+    }
+  });
+});
+
+describe("a small team on a phone", () => {
+  it("shows every node inside the screen at the phone's floor, with nothing clipped", () => {
+    const viewport = { w: 390, h: 460 };
+    const laid = fittedStar("planner", ring(3), () => NODE, viewport);
+    const view = fitView(laid.values(), viewport, 24, PHONE_FLOOR);
+    for (const box of laid.values()) {
+      expect(box.x * view.k + view.x - (box.w / 2) * view.k).toBeGreaterThanOrEqual(0);
+      expect(box.x * view.k + view.x + (box.w / 2) * view.k).toBeLessThanOrEqual(viewport.w);
+      expect(box.y * view.k + view.y - (box.h / 2) * view.k).toBeGreaterThanOrEqual(0);
+      expect(box.y * view.k + view.y + (box.h / 2) * view.k).toBeLessThanOrEqual(viewport.h);
     }
   });
 });

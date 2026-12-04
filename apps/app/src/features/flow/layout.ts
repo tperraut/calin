@@ -10,6 +10,8 @@ export type Box = Point & Size;
 export type View = { readonly x: number; readonly y: number; readonly k: number };
 
 export const MIN_ZOOM = 0.3;
+/** On a phone the fit does not go below this: a small team shows whole, a large one stays a drag away. */
+export const PHONE_FLOOR = 0.5;
 export const MAX_ZOOM = 2;
 /** Room between the planner and a node around it: a link long enough for its counts and arrow. */
 export const CENTRE_GAP = 128;

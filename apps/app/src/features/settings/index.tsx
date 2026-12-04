@@ -6,6 +6,7 @@ import { href, SETTINGS_LABEL, type SettingsPage as PageName } from "../../app/a
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
 import { useAddress } from "../../app/useAddress";
+import { Icon } from "../../ui/Icon";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { AgentsPage } from "./AgentsPage";
@@ -96,6 +97,9 @@ export function SettingsMenu() {
                 <Row href={href({ view: "settings", page })} selected={current() === page}>
                   <span class="flex-1">{SETTINGS_LABEL[page]}</span>
                   <Detail page={page} />
+                  <Show when={!desk()}>
+                    <Icon name="folded" class="text-muted" />
+                  </Show>
                 </Row>
               )}
             </For>

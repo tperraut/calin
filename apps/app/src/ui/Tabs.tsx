@@ -52,7 +52,7 @@ export function Tabs(props: TabsProps) {
     <div
       role="tablist"
       aria-label={props.label}
-      class={["flex", props.class]}
+      class={["flex flex-wrap", props.class]}
       onKeyDown={moveFocus}
     >
       <For each={props.items}>

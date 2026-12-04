@@ -42,7 +42,7 @@ export function ArchivedPage() {
     <Page
       title="Archived tasks"
       width="full"
-      actions={<span class="text-muted">{count()} archived</span>}
+      actions={<span class="hidden text-muted desk:inline">{count()} archived</span>}
     >
       <Failure message={failed()} />
       <Show
@@ -59,6 +59,10 @@ export function ArchivedPage() {
           aria-label="Archived tasks"
           class="overflow-hidden rounded-box border border-line bg-card"
         >
+          <div class="flex items-center justify-between gap-2 bg-window px-4 py-3 text-caption uppercase text-muted desk:hidden">
+            <span>Archived tasks</span>
+            <span>{count()}</span>
+          </div>
           <div
             role="row"
             class={[

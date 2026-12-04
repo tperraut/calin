@@ -7,6 +7,7 @@ import {
   clampZoom,
   curvePath,
   fitView,
+  PHONE_FLOOR,
   panBy,
   zoomAt,
   type Point,
@@ -34,8 +35,6 @@ export const LINK_LOOK: Readonly<
 /** A press that moves farther than this drags the view instead of opening a node. */
 const DRAG_THRESHOLD = 4;
 const ZOOM_STEP = 1.2;
-/** On a phone, the fit does not go below this: the nodes' text stays readable. */
-const READABLE = 0.7;
 
 function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
   const look = () => STATE_LOOK[props.agent.state];
@@ -126,7 +125,7 @@ export function FlowGraph(props: {
           scene().boxes.values(),
           viewport(),
           24,
-          props.narrow === true ? READABLE : MIN_ZOOM,
+          props.narrow === true ? PHONE_FLOOR : MIN_ZOOM,
         ),
   );
   const shown = createMemo(() => (moved() ? view() : fitted()));

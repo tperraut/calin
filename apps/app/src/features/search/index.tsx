@@ -89,8 +89,8 @@ export function SearchPage() {
               ]}
               onMouseMove={() => setChosen(index())}
             >
-              <Chip class="min-w-24 justify-center">{result.group}</Chip>
-              <span class="min-w-0 flex-1 truncate">{result.label}</span>
+              <Chip>{result.group}</Chip>
+              <span class="min-w-0 flex-1 break-words">{result.label}</span>
               <Show when={result.detail}>
                 {(detail) => <span class="flex-none text-small text-muted">{detail()}</span>}
               </Show>
