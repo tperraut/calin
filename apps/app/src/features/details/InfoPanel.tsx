@@ -1,11 +1,253 @@
-// The right panel's Info tab: steps, to-dos, pull requests, issue, artifacts (a later lot).
-import { Placeholder } from "../../ui/Placeholder";
+// The right panel's Info tab: the task's steps, to-dos, pull requests, linked issues and
+// artifacts, each a foldable outlined section (README "Decisions": every section folds).
+import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { href } from "../../app/address";
+import { AppDataContext } from "../../app/data";
+import { sessionVersion, useSessionDetail } from "../../app/sessionDetail";
+import { CiTag } from "../../ui/CiTag";
+import { Chip } from "../../ui/Chip";
+import { Row } from "../../ui/Row";
+import { Section } from "../../ui/Section";
+import { useSessionView } from "../flow/useSessionView";
+import { ownerRepoOf, previewParam, PULL_LOOK, repoKeyOf } from "../github/model";
+import {
+  artifactsOf,
+  currentStep,
+  issuesOf,
+  pullsByRepo,
+  pullsCount,
+  STEP_LOOK,
+  stepTime,
+  todosOf,
+} from "./info";
+
+function Dot(props: { color: string; hollow?: boolean }) {
+  return (
+    <span
+      class="inline-block size-2 flex-none rounded-full"
+      style={
+        props.hollow === true ? { border: `1px solid ${props.color}` } : { background: props.color }
+      }
+    />
+  );
+}
+
+function PullItem(props: { pull: WorkPullRequest }) {
+  const look = () => PULL_LOOK[props.pull.state];
+  return (
+    <a
+      href={href({
+        view: "github",
+        list: "pulls",
+        preview: previewParam(repoKeyOf(props.pull), props.pull.number),
+      })}
+      class="flex min-w-0 flex-col gap-1 py-1"
+    >
+      <span class="flex min-w-0 gap-2">
+        <span class="min-w-0 flex-1 break-words text-accent">{props.pull.title}</span>
+        <span class="flex-none text-muted">#{props.pull.number}</span>
+      </span>
+      <span class="flex flex-wrap gap-2">
+        <Chip color={look().color}>{look().label}</Chip>
+        <CiTag state={props.pull.checks} />
+      </span>
+    </a>
+  );
+}
 
 /** The right panel's Info tab (the default one). */
 export function InfoPanel(props: { task: string }) {
+  const { api, sessions, ui } = useContext(AppDataContext);
+  const detail = useSessionDetail(() => props.task);
+  const events = useSessionView(() => props.task);
+
+  // The pull requests of the task and of the sessions it dispatched, read again when one moves.
+  const [pulls, setPulls] = createSignal<readonly WorkPullRequest[]>([]);
+  const treeVersion = createMemo(() =>
+    sessions
+      .list()
+      .filter((session) => session.root_session_id === props.task)
+      .map(sessionVersion)
+      .join("|"),
+  );
+  createEffect(
+    () => [props.task, treeVersion()] as const,
+    ([id]) => {
+      let current = true;
+      api.sessionPullRequests(id).then(
+        (list) => {
+          if (current) setPulls(list);
+        },
+        () => undefined,
+      );
+      return () => {
+        current = false;
+      };
+    },
+  );
+
+  // A step under way shows how long it has run; the clock moves twice a minute.
+  const [now, setNow] = createSignal(Date.now());
+  onSettled(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  });
+
+  const steps = () => detail.detail()?.steps ?? [];
+  const current = () => currentStep(steps());
+  const todos = () => todosOf(events.view().plan);
+  const rows = createMemo(() => pullsByRepo(detail.detail()?.repos ?? [], [...pulls()]));
+  const repoName = (repoId: string) =>
+    detail.detail()?.repos.find((repo) => repo.repo_id === repoId)?.name ?? repoId;
+  const issues = createMemo(() =>
+    issuesOf(detail.detail()?.session.issue ?? null, detail.detail()?.links ?? [], repoName),
+  );
+  const setter = () => {
+    const role = detail.detail()?.session.role;
+    return role === undefined ? "set by the lead" : `set by ${role}`;
+  };
+  const fold = (name: string) => ({
+    open: !ui.isFolded(`info:${name}`),
+    onToggle: () => ui.toggleFold(`info:${name}`),
+  });
+
   return (
-    <Placeholder
-      title={`Info of task ${props.task}: steps, to do, pull requests, issue, artifacts`}
-    />
+    <div class="py-1">
+      <Show when={detail.problem()}>
+        {(text) => (
+          <p role="alert" class="m-0 px-4 py-2 text-small text-error">
+            Could not read the task: {text()}
+          </p>
+        )}
+      </Show>
+      <Section title="Steps" count={steps().length > 0 ? setter() : undefined} {...fold("steps")}>
+        <For
+          each={steps()}
+          fallback={
+            <Row>
+              <span class="text-muted">No steps yet: the planner declares them as it works.</span>
+            </Row>
+          }
+        >
+          {(step, index) => (
+            <Row selected={index() === current()}>
+              <Dot color={STEP_LOOK[step.state].color} hollow={STEP_LOOK[step.state].hollow} />
+              <span
+                class={[
+                  "min-w-0 flex-1 break-words",
+                  { "font-medium": index() === current(), "text-muted": step.state === "pending" },
+                ]}
+              >
+                {step.title}
+                <Show when={step.detail}>
+                  {(more) => <span class="text-muted"> {more()}</span>}
+                </Show>
+              </span>
+              <span
+                class="flex-none text-small"
+                style={{
+                  color: step.state === "done" ? "var(--c-muted)" : STEP_LOOK[step.state].color,
+                }}
+              >
+                {stepTime(step, now())}
+              </span>
+            </Row>
+          )}
+        </For>
+      </Section>
+      <Section
+        title="To do"
+        count={todos().length > 0 ? todos().filter((todo) => !todo.done).length : undefined}
+        {...fold("todo")}
+      >
+        <For
+          each={todos()}
+          fallback={
+            <Row>
+              <span class="text-muted">No to-do list from the agents.</span>
+            </Row>
+          }
+        >
+          {(todo) => (
+            <Row>
+              <input
+                type="checkbox"
+                checked={todo.done}
+                disabled
+                aria-label={todo.done ? "Done" : "To do"}
+                class="size-4 flex-none"
+              />
+              <span class={["min-w-0 flex-1 break-words", { "text-muted": todo.done }]}>
+                {todo.text}
+              </span>
+              <Show when={todo.now}>
+                <span class="flex-none text-small text-working">now</span>
+              </Show>
+            </Row>
+          )}
+        </For>
+      </Section>
+      <Section title="Pull requests" count={pullsCount(rows())} {...fold("pulls")}>
+        <For
+          each={rows()}
+          fallback={
+            <Row>
+              <span class="text-muted">No repo yet.</span>
+            </Row>
+          }
+        >
+          {(row) => (
+            <Row class="items-start">
+              <span class="w-12 flex-none truncate pt-1 font-code text-mono">{row.repo}</span>
+              <span class="flex min-w-0 flex-1 flex-col">
+                <For
+                  each={row.pulls}
+                  fallback={<span class="py-1 text-muted">No pull request yet</span>}
+                >
+                  {(pull) => <PullItem pull={pull} />}
+                </For>
+              </span>
+            </Row>
+          )}
+        </For>
+      </Section>
+      <Section title="Issue" {...fold("issue")}>
+        <For
+          each={issues()}
+          fallback={
+            <Row>
+              <span class="text-muted">No issue linked to this task.</span>
+            </Row>
+          }
+        >
+          {(issue) => (
+            <Row
+              href={href({
+                view: "github",
+                list: "issues",
+                preview: previewParam(
+                  ownerRepoOf(issue.url) ?? issue.key.split("#")[0],
+                  issue.number,
+                ),
+              })}
+            >
+              <span class="w-12 flex-none truncate font-code text-mono">{issue.repo}</span>
+              <span class="min-w-0 flex-1 break-words text-accent">{issue.title}</span>
+              <span class="flex-none text-muted">#{issue.number}</span>
+            </Row>
+          )}
+        </For>
+      </Section>
+      <Section title="Artifacts" {...fold("artifacts")}>
+        <Show when={!artifactsOf().available}>
+          <Row>
+            <span class="text-muted">
+              Not available yet: Calin does not keep artifacts (diagrams, documents) yet.
+            </span>
+          </Row>
+        </Show>
+      </Section>
+    </div>
   );
 }
