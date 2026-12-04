@@ -24,6 +24,10 @@ describe("addresses", () => {
       { view: "github", list: "issues", preview: "acme/api/401" },
     ],
     ["/new", { view: "new" }],
+    [
+      "/new?text=https%3A%2F%2Fgithub.com%2Facme%2Fapi%2Fissues%2F401%0A",
+      { view: "new", text: "https://github.com/acme/api/issues/401\n" },
+    ],
     ["/archived", { view: "archived" }],
     ["/setup", { view: "setup" }],
     ["/search", { view: "search" }],

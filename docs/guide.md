@@ -969,6 +969,7 @@ address can be shared. Defaults are left out, so one view has one address.
 | `/github/{list}` | GitHub: `issues`, `pulls`, `deployments` |
 | `?preview={owner}/{repo}/{number}` | On GitHub: the issue or pull request previewed |
 | `/new` | New task |
+| `/new?text={text}` | New task with its text filled in (an issue's link, from "Start a task") |
 | `/archived` | Every archived task |
 | `/setup` | Set up Calin on this machine |
 | `/search` | Search (also CTRL K) |

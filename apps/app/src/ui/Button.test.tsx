@@ -28,6 +28,22 @@ describe("Button", () => {
     expect(find(host, "button").getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("is a link to an address of the app when it has one", () => {
+    const host = mount(() => <Button href="/new?text=x">Start</Button>);
+    expect(find(host, "a").getAttribute("href")).toBe("/new?text=x");
+    expect(host.querySelector("button")).toBeNull();
+  });
+
+  it("is a disabled button, not a link, when disabled", () => {
+    const host = mount(() => (
+      <Button href="/new" disabled>
+        Start
+      </Button>
+    ));
+    expect(host.querySelector("a")).toBeNull();
+    expect(find<HTMLButtonElement>(host, "button").disabled).toBe(true);
+  });
+
   it("fills the primary action with the accent", () => {
     const host = mount(() => <Button variant="primary">Start</Button>);
     expect(find(host, "button").className).toContain("bg-accent");
@@ -52,6 +68,13 @@ describe("CiTag", () => {
     const host = mount(() => <CiTag state={state} />);
     expect(host.textContent).toBe(text);
     expect(find(host, '[role="img"]').getAttribute("aria-label")).toBe(label);
+  });
+
+  it("shows the mark alone, with the failing check's name, in a table cell", () => {
+    const host = mount(() => <CiTag state="failing" compact note="e2e" />);
+    expect(host.textContent).toBe("❌e2e");
+    expect(find(host, '[role="img"]').getAttribute("aria-label")).toBe("CI failed: e2e");
+    expect(host.querySelector(".rounded-chip")).toBeNull();
   });
 
   it("shows nothing without checks", () => {

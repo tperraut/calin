@@ -80,7 +80,7 @@ export type Address =
       repo?: string;
     }
   | { view: "github"; list: GithubList; preview?: string }
-  | { view: "new" }
+  | { view: "new"; text?: string }
   | { view: "archived" }
   | { view: "setup" }
   | { view: "search" }
@@ -116,6 +116,8 @@ export function href(address: Address): string {
       return `/github/${address.list}${query({ preview: address.preview })}`;
     case "settings":
       return address.page === undefined ? "/settings" : `/settings/${address.page}`;
+    case "new":
+      return `/new${query({ text: address.text })}`;
     case "components":
       return "/dev/components";
     default:
@@ -179,7 +181,8 @@ export function parseAddress(pathname: string, search: string): Address {
   }
   if (first === "dev" && second === "components" && parts.length === 2)
     return { view: "components" };
-  if (parts.length === 1 && isOneOf(["new", "archived", "setup", "search"] as const, first)) {
+  if (first === "new" && parts.length === 1) return { view: "new", text: optional("text") };
+  if (parts.length === 1 && isOneOf(["archived", "setup", "search"] as const, first)) {
     return { view: first };
   }
   return { view: "unknown" };

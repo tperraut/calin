@@ -49,7 +49,6 @@ describe("the desk layout", () => {
   });
 
   it.each([
-    ["/github/pulls", "GitHub: Pull requests", "GitHub page"],
     ["/settings/doctor", "Settings: Doctor", "Settings"],
     ["/archived", "Archived tasks", "Left panel details"],
     ["/new", "New task", undefined],

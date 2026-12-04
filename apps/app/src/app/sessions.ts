@@ -2,6 +2,7 @@ import type { Api } from "@calin/client/api/http";
 import { TOPIC_SESSIONS, type SocketClient } from "@calin/client/api/socket";
 import type { Session } from "@calin/client/gen/Session";
 import { createSignal } from "solid-js";
+import { messageOf } from "./errors";
 
 /** Replaces the session of the same id, or adds it. */
 export function upsertSession(list: readonly Session[], session: Session): Session[] {
@@ -11,9 +12,6 @@ export function upsertSession(list: readonly Session[], session: Session): Sessi
   next[at] = session;
   return next;
 }
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 export type SessionsStore = ReturnType<typeof createSessions>;
 

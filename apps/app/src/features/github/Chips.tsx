@@ -1,0 +1,86 @@
+import type { IssueState } from "@calin/client/gen/IssueState";
+import type { LinkedSession } from "@calin/client/gen/LinkedSession";
+import type { PullRequestState } from "@calin/client/gen/PullRequestState";
+import { Show, useContext } from "solid-js";
+import { taskHref } from "../../app/address";
+import { AppDataContext } from "../../app/data";
+import { useAddress } from "../../app/useAddress";
+import { taskStateOf } from "../../model/task";
+import { Chip } from "../../ui/Chip";
+import { STATE_LOOK } from "../../ui/states";
+import { Tooltip } from "../../ui/Tooltip";
+import { DEPLOYMENTS_UNAVAILABLE, deployedOf } from "../../model/deployments";
+import { ISSUE_LOOK, PULL_LOOK, firstTask } from "./model";
+
+/** A pull request's or an issue's state, in GitHub's colour. */
+export function StateChip(props: { state: PullRequestState | IssueState }) {
+  const look = () =>
+    props.state === "open" || props.state === "closed"
+      ? ISSUE_LOOK[props.state]
+      : PULL_LOOK[props.state];
+  return <Chip color={look().color}>{look().label}</Chip>;
+}
+
+/** The repo's short name, in code type. */
+export function RepoName(props: { name: string }) {
+  return <span class="font-code text-mono">{props.name}</span>;
+}
+
+/**
+ * The task linked to an item: its title as a link that opens it, and with `showState` its
+ * state under it. The task's own state comes from the task list; a task not read yet shows
+ * its title only.
+ */
+export function TaskLink(props: { sessions: readonly LinkedSession[]; showState?: boolean }) {
+  const { sessions } = useContext(AppDataContext);
+  const address = useAddress();
+  const first = () => firstTask(props.sessions);
+  const root = (link: LinkedSession) => sessions.get(link.session_id)?.root_session_id;
+  return (
+    <Show when={first()} fallback={<span class="text-muted">No task</span>}>
+      {(task) => {
+        const id = () => root(task().session) ?? task().session.session_id;
+        const known = () => sessions.get(id());
+        return (
+          <span class="flex min-w-0 flex-col">
+            <a href={taskHref(id(), "flow", address())} class="min-w-0">
+              {task().session.title}
+              <Show when={task().more > 0}>
+                <span class="text-muted"> +{task().more}</span>
+              </Show>
+            </a>
+            <Show when={props.showState === true ? known() : undefined}>
+              {(session) => (
+                <span
+                  class="text-small"
+                  style={{ color: STATE_LOOK[taskStateOf(session())].color }}
+                >
+                  {STATE_LOOK[taskStateOf(session())].label}
+                </span>
+              )}
+            </Show>
+          </span>
+        );
+      }}
+    </Show>
+  );
+}
+
+/** Where a pull request is deployed; an honest dash, with the reason, while the server cannot say. */
+export function Deployed(props: { repoId: string; number: number }) {
+  return (
+    <Show
+      when={deployedOf({ repo_id: props.repoId, number: props.number })}
+      fallback={
+        <Tooltip text={DEPLOYMENTS_UNAVAILABLE}>
+          <span class="text-muted">
+            <span aria-hidden="true">—</span>
+            <span class="sr-only">{DEPLOYMENTS_UNAVAILABLE}</span>
+          </span>
+        </Tooltip>
+      }
+    >
+      {(text) => <span class="text-muted">{text()}</span>}
+    </Show>
+  );
+}

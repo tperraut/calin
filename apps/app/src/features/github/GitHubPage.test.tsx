@@ -1,0 +1,322 @@
+import type { Api } from "@calin/client/api/http";
+import { makeRepo, makeSession } from "@calin/client/testing/fixtures";
+import {
+  makeCiCheck,
+  makeCiRun,
+  makeLinkedSession,
+  makePullDetail,
+  makeWorkIssue,
+  makeWorkPull,
+} from "@calin/client/testing/work";
+import { flush } from "solid-js";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { mountApp, PHONE, until } from "../../test/app";
+import { find, settle } from "../../test/render";
+import { RERUN_POLL_MS } from "./Preview";
+
+const task = makeLinkedSession("s1", { title: "Export invoices as PDF" });
+const sessions = () => [
+  makeSession("s1", 1000, { title: "Export invoices as PDF", status: "waiting" }),
+];
+
+const pulls = () => [
+  makeWorkPull("api", 412, { title: "Export invoices as PDF", state: "draft", sessions: [task] }),
+  makeWorkPull("web", 77, {
+    title: "Add the Export button",
+    state: "draft",
+    checks: "failing",
+    sessions: [task],
+  }),
+  makeWorkPull("infra", 31, {
+    title: "Move the config loader",
+    checks: "pending",
+    review: "approved",
+  }),
+  makeWorkPull("api", 9, { title: "A quiet one", checks: "none" }),
+];
+
+const issues = () => [
+  makeWorkIssue("api", 401, { title: "Export invoices as PDF", labels: ["feature"] }, [task]),
+  makeWorkIssue("infra", 33, { title: "Rotate the certificates", labels: ["chore"] }),
+];
+
+const lists = (): Partial<Api> => ({
+  listWorkPullRequests: () => Promise.resolve({ items: pulls(), problems: [], updated_at: 1 }),
+  listWorkIssues: () => Promise.resolve({ items: issues(), problems: [], updated_at: 1 }),
+  listRepos: () => Promise.resolve([makeRepo("api"), makeRepo("web"), makeRepo("infra")]),
+  getPullRequest: (repo, number) =>
+    Promise.resolve(
+      makePullDetail(
+        pulls().find((one) => one.repo_id === repo && one.number === number) ?? pulls()[0],
+        {
+          checks: [makeCiCheck("lint"), makeCiCheck("e2e", "failure")],
+        },
+      ),
+    ),
+});
+
+const text = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
+const rows = (host: HTMLElement) => [...host.querySelectorAll('[role="row"]')].slice(1);
+
+describe("the pull requests table", () => {
+  it("shows repo, title, state, CI, review, task and an honest empty deployed", async () => {
+    const { host } = await mountApp("/github/pulls", { sessions: sessions(), api: lists() });
+    await until(() => rows(host).length === 4 && text(host).includes("e2e"));
+    const [first, second, third, fourth] = rows(host);
+    expect(text(first)).toContain("api");
+    expect(text(first)).toContain("Export invoices as PDF #412");
+    expect(text(first)).toContain("Draft");
+    expect(find(first, 'a[href^="/tasks/s1"]').textContent).toBe("Export invoices as PDF");
+    // The CI cell is the mark alone, plus the failing check's name.
+    expect(text(second)).toContain("❌e2e");
+    expect(text(third)).toContain("⏳");
+    expect(text(third)).toContain("Approved");
+    expect(text(third)).toContain("No task");
+    expect(text(fourth)).not.toMatch(/[✅❌⏳]/);
+    // The server has no deployments: the cell says so instead of inventing a value.
+    expect(text(first)).toContain("Deployments are not available yet");
+    expect(text(first)).not.toMatch(/live|deployed to/i);
+  });
+
+  it("opens the preview from the title, in the address", async () => {
+    const { host } = await mountApp("/github/pulls", { sessions: sessions(), api: lists() });
+    await until(() => rows(host).length === 4);
+    expect(find(rows(host)[0], 'a[href*="preview"]').getAttribute("href")).toBe(
+      "/github/pulls?preview=acme%2Fapi%2F412",
+    );
+  });
+
+  it("counts both lists in the left panel", async () => {
+    const { host } = await mountApp("/github/pulls", { sessions: sessions(), api: lists() });
+    await until(() => text(find(host, 'nav[aria-label="Work"]')).includes("My issues2"));
+    expect(text(find(host, 'nav[aria-label="Work"]'))).toContain("Pull requests4");
+  });
+
+  it("says why when GitHub cannot be read", async () => {
+    const { host } = await mountApp("/github/pulls", {
+      api: {
+        ...lists(),
+        listWorkPullRequests: () => Promise.reject(new Error("gh is not signed in")),
+      },
+    });
+    await until(() => text(find(host, "main")).includes("gh is not signed in"));
+  });
+});
+
+describe("the issues table", () => {
+  it("starts a task from the issue by passing its link in the new-task address", async () => {
+    const { host } = await mountApp("/github/issues", { sessions: sessions(), api: lists() });
+    await until(() => rows(host).length === 2);
+    const [withTask, without] = rows(host);
+    const start = find(without, 'a[href^="/new"]');
+    expect(start.textContent).toBe("Start a task");
+    const address = new URL(start.getAttribute("href") ?? "", "http://calin.test");
+    expect(address.searchParams.get("text")).toBe("https://github.com/acme/infra/issues/33\n");
+    expect(find(withTask, 'a[href^="/new"]').textContent).toBe("New task");
+  });
+
+  it("names the pull requests and the task that share a task with the issue", async () => {
+    const { host } = await mountApp("/github/issues", { sessions: sessions(), api: lists() });
+    await until(() => rows(host).length === 2);
+    const first = text(rows(host)[0]);
+    expect(first).toContain("api #412Draft");
+    expect(first).toContain("web #77Draft❌");
+    expect(first).toContain("Export invoices as PDF");
+    expect(first).toContain("Question");
+    expect(text(rows(host)[1])).toContain("No pull request");
+  });
+});
+
+describe("the preview", () => {
+  const detail = (extra: Partial<Api> = {}): Partial<Api> => ({
+    ...lists(),
+    listWorkRuns: () =>
+      Promise.resolve({
+        items: [makeCiRun("web", 55, { branch: "fix/77" })],
+        problems: [],
+        updated_at: 1,
+      }),
+    ...extra,
+  });
+
+  it("shows a pull request with its body, checks, comments and a comment box", async () => {
+    const { host } = await mountApp("/github/pulls?preview=acme%2Fweb%2F77", {
+      sessions: sessions(),
+      api: detail({
+        getPullRequest: () =>
+          Promise.resolve(
+            makePullDetail(pulls()[1], {
+              body: "Closes api#401.",
+              comments: [{ author: "reviewer", body: "Must fix.", created_at: 1, url: null }],
+              checks: [makeCiCheck("lint"), makeCiCheck("e2e", "failure")],
+            }),
+          ),
+      }),
+    });
+    await until(
+      () =>
+        host.querySelector('aside[aria-label="Preview"]') !== null &&
+        text(host).includes("Must fix."),
+    );
+    const preview = find(host, 'aside[aria-label="Preview"]');
+    expect(text(preview)).toContain("Add the Export button #77");
+    expect(text(preview)).toContain("Draft");
+    expect(text(preview)).toContain("web");
+    expect(text(preview)).toContain("Closes api#401.");
+    expect(text(preview)).toContain("lint");
+    expect(text(preview)).toContain("failed");
+    expect(find(preview, 'a[href="/github/pulls"]').textContent).toBe("Close");
+    expect(preview.querySelector('textarea[aria-label="Add a comment"]')).not.toBeNull();
+    // A pull request has no "start a task" in its preview.
+    expect(text(preview)).not.toContain("Start a task");
+  });
+
+  it("posts a comment as the user, then shows it", async () => {
+    const comments: string[] = [];
+    const commentWork = vi.fn<Api["commentWork"]>((_repo, _kind, _number, body) => {
+      comments.push(body);
+      return Promise.resolve({ author: "me", body, created_at: 1, url: null });
+    });
+    const { host } = await mountApp("/github/pulls?preview=acme%2Fweb%2F77", {
+      api: detail({
+        commentWork,
+        getPullRequest: () =>
+          Promise.resolve(
+            makePullDetail(pulls()[1], {
+              comments: comments.map((body) => ({ author: "me", body, created_at: 1, url: null })),
+            }),
+          ),
+      }),
+    });
+    await until(() => host.querySelector('textarea[aria-label="Add a comment"]') !== null);
+    const box = find<HTMLTextAreaElement>(host, 'textarea[aria-label="Add a comment"]');
+    const post = [...host.querySelectorAll("button")].find(
+      (one) => one.textContent === "Comment",
+    ) as HTMLButtonElement;
+    expect(post.disabled).toBe(true);
+    box.value = "Looks good";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    post.click();
+    await until(() => text(find(host, 'aside[aria-label="Preview"]')).includes("me · "));
+    expect(commentWork).toHaveBeenCalledWith("web", "pull_request", 77, "Looks good");
+    expect(box.value).toBe("");
+  });
+
+  it("starts a task from an issue, and comments on it as an issue", async () => {
+    const commentWork = vi
+      .fn<Api["commentWork"]>()
+      .mockResolvedValue({ author: "me", body: "x", created_at: 1, url: null });
+    const { host } = await mountApp("/github/issues?preview=acme%2Finfra%2F33", {
+      api: detail({
+        commentWork,
+        getIssue: (_repo, number) =>
+          Promise.resolve({ issue: issues()[1].issue, body: `Body of ${number}`, comments: [] }),
+      }),
+    });
+    await until(() => text(host).includes("Body of 33"));
+    const start = find(host, 'aside[aria-label="Preview"] a[href^="/new"]');
+    expect(start.textContent).toBe("Start a task from this issue");
+    expect(
+      new URL(start.getAttribute("href") ?? "", "http://calin.test").searchParams.get("text"),
+    ).toBe("https://github.com/acme/infra/issues/33\n");
+    const box = find<HTMLTextAreaElement>(host, 'textarea[aria-label="Add a comment"]');
+    box.value = "On it";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    find<HTMLButtonElement>(host, "button.border-accent").click();
+    await until(() => commentWork.mock.calls.length === 1);
+    expect(commentWork).toHaveBeenCalledWith("infra", "issue", 33, "On it");
+  });
+
+  it("re-runs the failed runs, greys the button until the checks change, then offers it again", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const rerunFailed = vi.fn<Api["rerunFailed"]>().mockResolvedValue();
+    let checks = [makeCiCheck("lint"), makeCiCheck("e2e", "failure")];
+    const { host } = await mountApp("/github/pulls?preview=acme%2Fweb%2F77", {
+      api: detail({
+        rerunFailed,
+        getPullRequest: () => Promise.resolve(makePullDetail(pulls()[1], { checks })),
+      }),
+    });
+    const button = () =>
+      [...host.querySelectorAll<HTMLButtonElement>("aside button")].find((one) =>
+        /Re-run/.test(one.textContent ?? ""),
+      );
+    await until(() => button() !== undefined);
+    expect(button()?.textContent).toBe("Re-run CI");
+    button()?.click();
+    await until(() => button()?.textContent === "Re-run asked");
+    expect(rerunFailed).toHaveBeenCalledWith("web", 55);
+    expect(button()?.disabled).toBe(true);
+    // Nothing changed yet: still waiting.
+    vi.advanceTimersByTime(RERUN_POLL_MS);
+    await settle();
+    expect(button()?.textContent).toBe("Re-run asked");
+    // The checks change: the wait is over.
+    checks = [makeCiCheck("lint"), makeCiCheck("e2e", "in_progress")];
+    vi.advanceTimersByTime(RERUN_POLL_MS);
+    await until(() => button() === undefined || button()?.textContent === "Re-run CI");
+    vi.useRealTimers();
+  });
+
+  it("says the preview is gone when the address names nothing", async () => {
+    const { host } = await mountApp("/github/pulls?preview=nonsense", { api: lists() });
+    await until(() => text(host).includes("Nothing to preview."));
+  });
+
+  it("is only for issues and pull requests: Deployments ignores it", async () => {
+    const { host } = await mountApp("/github/deployments?preview=acme%2Fapi%2F1", { api: lists() });
+    await settle();
+    expect(host.querySelector('aside[aria-label="Preview"]')).toBeNull();
+  });
+});
+
+describe("deployments", () => {
+  it("says it is not available yet, what will be shown, and shows no row", async () => {
+    const { host } = await mountApp("/github/deployments", { api: lists() });
+    const main = find(host, "main");
+    expect(text(main)).toContain("Deployments are not available yet");
+    expect(text(main)).toContain("The deployments of a task, in order");
+    expect(text(main)).toContain("The last merges, with their branches");
+    expect(main.querySelector('[role="row"]')).toBeNull();
+  });
+});
+
+describe("on a phone", () => {
+  it("shows two foldable sections of cards and no table", async () => {
+    const { host } = await mountApp("/github/pulls", {
+      sessions: sessions(),
+      api: lists(),
+      width: PHONE,
+    });
+    await until(
+      () =>
+        host.querySelector('section[aria-label="My issues"]') !== null &&
+        text(host).includes("Rotate the certificates"),
+    );
+    expect(host.querySelector('[role="table"]')).toBeNull();
+    const pullsSection = find(host, 'section[aria-label="Pull requests"]');
+    expect(text(pullsSection)).toContain("Add the Export button");
+    expect(text(pullsSection)).toContain("❌ CI");
+    find(pullsSection, "button[aria-expanded]").click();
+    flush();
+    expect(text(find(host, 'section[aria-label="Pull requests"]'))).not.toContain(
+      "Add the Export button",
+    );
+    expect(text(find(host, 'section[aria-label="My issues"]'))).toContain(
+      "Rotate the certificates",
+    );
+  });
+
+  it("shows the preview as a whole page, with the checks and the comment box", async () => {
+    const { host } = await mountApp("/github/pulls?preview=acme%2Fweb%2F77", {
+      api: lists(),
+      width: PHONE,
+    });
+    await until(() => text(host).includes("e2e"));
+    expect(host.querySelector('section[aria-label="Pull requests"]')).toBeNull();
+    expect(host.querySelector('textarea[aria-label="Add a comment"]')).not.toBeNull();
+    expect(text(find(host, "main"))).toContain("Re-run CI");
+  });
+});

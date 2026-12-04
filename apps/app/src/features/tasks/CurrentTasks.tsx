@@ -2,6 +2,7 @@ import type { Session } from "@calin/client/gen/Session";
 import { createSignal, For, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
+import { messageOf } from "../../app/errors";
 import { GROUP_LABEL, listTasks, type TaskGroup } from "../../model/task";
 import { Button } from "../../ui/Button";
 import { Row } from "../../ui/Row";
@@ -12,9 +13,6 @@ import { TaskRow } from "./TaskRow";
 
 /** How many archived tasks the list shows before "All archived tasks". */
 export const ARCHIVED_SHOWN = 4;
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 /**
  * The Current tasks section: pinned, needs you, in progress and done, then the last archived
