@@ -105,7 +105,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Cargo.toml Cargo.lock CHANGELOG.md
-          git commit -m "chore(release): $TAG"
+          # No hook may add to a commit that is pushed to main unreviewed; it touches these three only.
+          git -c core.hooksPath=/dev/null commit --no-verify -m "chore(release): $TAG"
+          test "$(git diff --name-only "$GITHUB_SHA" HEAD | tr '\n' ' ')" = "CHANGELOG.md Cargo.lock Cargo.toml "
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           # The build and release jobs take this exact commit, not a recomputed one.
           git bundle create "$RUNNER_TEMP/release.bundle" "$GITHUB_SHA..HEAD"
