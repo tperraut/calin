@@ -375,6 +375,9 @@ fn a_corrupt_file_pairs_nobody_until_it_is_fixed_or_deleted() {
         "[]",
         r#"{"browsers": [{"id": "a", "hash": "short", "paired_at": 1}]}"#,
         r#"{"browsers": [{"id": "", "hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "paired_at": 1}]}"#,
+        // One id twice: revoking it would leave the other entry paired.
+        r#"{"browsers": [{"id": "a", "hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "paired_at": 1},
+            {"id": "a", "hash": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA", "paired_at": 2}]}"#,
     ] {
         std::fs::write(&path, content).unwrap();
         let (paired, loaded) = PairedBrowsers::open(path.clone(), clock());
@@ -627,6 +630,41 @@ fn the_cookie_of_a_revoked_browser_is_cleared_with_the_same_attributes() {
         assert!(
             set.contains(attribute) && clear.contains(attribute),
             "{attribute}"
+        );
+    }
+}
+
+#[test]
+fn a_code_asked_while_its_browser_is_revoked_never_outlives_the_revocation() {
+    // Security review: the holder was looked up under one lock and the code
+    // pushed under another, so a revocation in between left a live code.
+    for _ in 0..300 {
+        let paired = Arc::new(PairedBrowsers::in_memory(clock()));
+        let first = paired.pair(None, None).unwrap();
+        let second = pair_another(&paired, &first, None);
+        let holder = paired.holder(Some(&second)).unwrap();
+        let id = paired.list(Some(&holder))[0].id.clone();
+        let issued = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let asking = {
+            let (paired, issued) = (paired.clone(), issued.clone());
+            std::thread::spawn(move || {
+                while paired.new_code(Some(&second)).is_ok() {
+                    issued.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+            })
+        };
+        // Revoked while the other thread is asking for codes, not before it starts.
+        while issued.load(std::sync::atomic::Ordering::SeqCst) < 3 {
+            std::thread::yield_now();
+        }
+        paired.revoke(&id, None).unwrap();
+        asking.join().unwrap();
+        assert!(
+            lock(&paired.state)
+                .codes
+                .iter()
+                .all(|open| open.holder != holder),
+            "a revoked browser kept a pairing code"
         );
     }
 }

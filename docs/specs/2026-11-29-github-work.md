@@ -402,6 +402,10 @@ Settings, This browser lists every paired browser under **Authorised devices**, 
 - **The last browser stays.** Revoking the only paired browser is a 409. With none left, the
   next browser to open Calin would pair with no code (section 7) and nobody would see it happen.
   To start over, stop the server, delete `browsers.json` and start it again, as before.
+- **Every paired browser has the same rights**, revoking included. A browser paired with a code
+  that leaked can revoke the owner's browser and stay the only one; the owner then starts over
+  as above. The list shows how each browser paired and when, so an unknown one is seen and
+  revoked first.
 - **Public mode** has no paired browsers: both routes are a 409. Its signed-in browsers and
   device tokens are listed and revoked on the same page, through their own routes (remote-access
   spec, sections 3 and 4).

@@ -379,7 +379,9 @@ impl PairedBrowsers {
             }
             Err(_) => (Vec::new(), BrowsersLoaded::Corrupt),
             Ok(bytes) => match parse_object::<BrowsersFile>(&bytes) {
-                Ok(file) if file.browsers.iter().all(valid_entry) => {
+                Ok(file)
+                    if file.browsers.iter().all(valid_entry) && distinct_ids(&file.browsers) =>
+                {
                     let count = file.browsers.len();
                     (file.browsers, BrowsersLoaded::Read { browsers: count })
                 }
@@ -416,23 +418,7 @@ impl PairedBrowsers {
     /// The holder `secret` stands for, when it is a paired browser's. Marks
     /// that browser seen now (in memory; see [`PairedBrowsers::flush`]).
     pub fn holder(&self, secret: Option<&BrowserSecret>) -> Option<Holder> {
-        let hash = base64url(&secret?.hash());
-        let now = self.clock.now();
-        let mut state = lock(&self.state);
-        let browser = state
-            .browsers
-            .iter_mut()
-            .find(|browser| constant_time_eq(browser.hash.as_bytes(), hash.as_bytes()))?;
-        // A clock that stepped back moves it too, so it never stays in the future.
-        let due = browser
-            .last_seen
-            .is_none_or(|seen| now >= seen.saturating_add(SEEN_STEP_SECS) || now < seen);
-        let holder = browser_holder(&browser.id);
-        if due {
-            browser.last_seen = Some(now);
-            state.unsaved = true;
-        }
-        Some(holder)
+        seen_holder(&mut lock(&self.state), secret?, self.clock.now())
     }
 
     /// Whether `holder` is still a paired browser: an open socket asks, so
@@ -550,7 +536,7 @@ impl PairedBrowsers {
     /// ends the codes that browser asked for before: one shown on a screen
     /// and replaced is dead, not open for the rest of its life.
     pub fn new_code(&self, asking: Option<&BrowserSecret>) -> Result<IssuedCode, Refusal> {
-        let holder = self.holder(asking).ok_or(Refusal::NotPaired)?;
+        let asking = asking.ok_or(Refusal::NotPaired)?;
         let bytes = random_bytes::<CODE_CHARS>()?;
         let code: String = bytes
             .iter()
@@ -558,7 +544,10 @@ impl PairedBrowsers {
             .collect();
         let now = self.clock.now();
         let expires_at = now + PAIRING_CODE_LIFETIME_SECS;
+        // Looked up under the lock the code is added under: a revocation
+        // cannot fall between and leave the revoked browser a live code.
         let mut state = lock(&self.state);
+        let holder = seen_holder(&mut state, asking, now).ok_or(Refusal::NotPaired)?;
         state
             .codes
             .retain(|open| open.expires_at > now && open.holder != holder);
@@ -619,6 +608,33 @@ fn use_code(state: &mut Pairing, typed: &str, now: u64) -> Result<(), Refusal> {
             Err(Refusal::WrongCode)
         }
     }
+}
+
+/// The holder `secret` stands for in `state`, which marks that browser seen
+/// at `now`.
+fn seen_holder(state: &mut Pairing, secret: &BrowserSecret, now: u64) -> Option<Holder> {
+    let hash = base64url(&secret.hash());
+    let browser = state
+        .browsers
+        .iter_mut()
+        .find(|browser| constant_time_eq(browser.hash.as_bytes(), hash.as_bytes()))?;
+    // A clock that stepped back moves it too, so it never stays in the future.
+    let due = browser
+        .last_seen
+        .is_none_or(|seen| now >= seen.saturating_add(SEEN_STEP_SECS) || now < seen);
+    let holder = browser_holder(&browser.id);
+    if due {
+        browser.last_seen = Some(now);
+        state.unsaved = true;
+    }
+    Some(holder)
+}
+
+/// Two entries under one id: revoking it would end only one of them.
+fn distinct_ids(browsers: &[PairedBrowser]) -> bool {
+    let mut ids: Vec<&str> = browsers.iter().map(|browser| browser.id.as_str()).collect();
+    ids.sort_unstable();
+    ids.windows(2).all(|pair| pair[0] != pair[1])
 }
 
 fn valid_entry(browser: &PairedBrowser) -> bool {
