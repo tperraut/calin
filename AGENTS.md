@@ -127,6 +127,8 @@ than restating it. Commit messages lead with what changed.
 - `docs/specs/2026-11-26-calin-design.md`: the design, with diagrams in `docs/specs/diagrams/`.
 - `docs/specs/2026-11-27-workflows.md`: workflow files, the engine, and how a run moves a session.
 - `docs/specs/2026-11-27-remote-access.md`: public mode, sign-in, device tokens, install, push, desktop.
+- `docs/specs/2026-12-05-private-network.md`: private network mode, Calin reached over a tailnet by
+  paired browsers.
 - `docs/status.md`: milestone progress.
 - `crates/calin-proto/src/api.rs`: the REST route table.
 - `crates/calin-proto/src/ws.rs`: the WebSocket protocol.
