@@ -274,7 +274,16 @@ first.
   the new browser types it in its Settings. A `browsers.json` that cannot be read pairs nobody
   (409) until it is fixed or deleted and the server started again; it is never written over.
   `GET /browser` says whether the browser is paired; `POST /browser/pair` pairs it (first, or with
-  a code); `POST /browser/codes` makes a code. In public mode the last two are a 409.
+  a code); `POST /browser/codes` makes a code, and is `Access::Paired` in the route list so the
+  lock holds before its handler runs. In public mode the last two are a 409.
+- **The pairing link.** The page that makes a code also shows it as a link,
+  `<origin>/pair#code=<code>`, and as a QR code of that link. The code rides in the fragment,
+  which a browser never sends to a server or puts in a `Referer`, so it reaches no access log.
+  The `/pair` page takes the code out of the address as it opens, says what pairing does, and
+  sends it in the body of `POST /browser/pair` only when the user presses Pair: opening the link
+  pairs nothing. The code stays the 8-character one: the link adds no reach to it, and 5 wrong
+  tries still end every open code. The origin is the paired browser's own; in local mode it is a
+  loopback address, which another device opens only through a tunnel to this machine.
 - Always: `POST /confirmations`, `/browser/pair` and `/browser/codes` need an `Origin` whose
   authority is exactly the request's `Host` (the guard alone lets any loopback origin through, for
   the dev server), and the token, the key and the code travel in response bodies, which a page of
@@ -329,6 +338,7 @@ answer a question or start a session.
 | `POST /repos/{id}/pull-requests/{number}/send-ci` | gives an agent the failing checks as an instruction |
 | `POST /repos/{id}/pull-requests/{number}/impact` | starts an impact-report agent |
 | `POST /sessions/{id}/archive`, `POST /sessions/{id}/unarchive` | hides an agent's work from the user, or brings it back (workspace spec, section 5) |
+| `POST /browser/codes` | lets another browser pair (section 7) |
 | `GET /ws` | the event socket: every session's transcript, as it happens |
 | `GET /sessions/{id}/terminals/ws` | a shell, as the user |
 

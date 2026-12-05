@@ -282,7 +282,8 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Post, "/confirmations", SignedIn, confirm::confirm),
         route(Get, "/browser", SignedIn, confirm::browser_status),
         route(Post, "/browser/pair", SignedIn, confirm::pair_browser),
-        route(Post, "/browser/codes", SignedIn, confirm::pairing_code),
+        // A code pairs another browser: only a paired one may make it (section 7).
+        route(Post, "/browser/codes", Paired, confirm::pairing_code),
         route(Get, "/usage", SignedIn, integrations::usage),
         route(Get, "/usage/limits", SignedIn, integrations::limits),
         route(Get, "/runners", SignedIn, integrations::runners),
