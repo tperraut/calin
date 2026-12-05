@@ -126,20 +126,28 @@ export function TaskTitle(props: { task: string; title: string | undefined; fall
  */
 export function TaskStop(props: { task: string }) {
   const { sessions } = useContext(AppDataContext);
-  const [asking, setAsking] = createSignal(false);
+  // The task the dialog asks about: the one it was opened on, whatever the page shows after.
+  const [asking, setAsking] = createSignal<string | undefined>();
   const [busy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>();
+  // Another task in the same header: the question was not about it.
+  createEffect(
+    () => props.task,
+    () => setAsking(undefined),
+  );
   const stoppable = () => {
     const status = sessions.get(props.task)?.status;
     return status !== undefined && canStop(status);
   };
   const stop = () => {
+    const task = asking();
+    if (task === undefined) return;
     setBusy(true);
     setProblem(undefined);
-    sessions.stop(props.task).then(
+    sessions.stop(task).then(
       () => {
         setBusy(false);
-        setAsking(false);
+        setAsking(undefined);
       },
       (error: unknown) => {
         setBusy(false);
@@ -157,18 +165,18 @@ export function TaskStop(props: { task: string }) {
           variant="boxed"
           onClick={() => {
             setProblem(undefined);
-            setAsking(true);
+            setAsking(props.task);
           }}
         />
       </Show>
       <ConfirmDialog
-        open={asking()}
-        title="Stop this task?"
+        open={asking() !== undefined}
+        title={`Stop “${sessions.get(asking() ?? "")?.title ?? "this task"}”?`}
         confirm="Stop the task"
         busy={busy()}
         problem={problem()}
         onConfirm={stop}
-        onClose={() => setAsking(false)}
+        onClose={() => setAsking(undefined)}
       >
         <p class="m-0 text-muted">
           Its agents end now, and the task is cancelled with every task it started. The worktrees

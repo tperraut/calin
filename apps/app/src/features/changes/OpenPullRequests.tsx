@@ -31,6 +31,7 @@ export function OpenPullRequests(props: { task: string; class?: string }) {
     () => {
       setMark(undefined);
       setProblem(undefined);
+      setBusy(false);
     },
   );
 
@@ -64,10 +65,13 @@ export function OpenPullRequests(props: { task: string; class?: string }) {
     setBusy(true);
     setProblem(undefined);
     setMark(events.view().transcript.length);
-    api.shipSession(props.task, { draft: true }).then(
+    const task = props.task;
+    api.shipSession(task, { draft: true }).then(
       () => setBusy(false),
       (error: unknown) => {
         setBusy(false);
+        // The user moved to another task meanwhile: the failure is not that one's.
+        if (task !== props.task) return;
         setMark(undefined);
         setProblem(`Not opened: ${messageOf(error)}`);
       },

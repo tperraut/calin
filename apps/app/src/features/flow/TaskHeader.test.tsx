@@ -96,7 +96,7 @@ describe("the task header", () => {
     host.querySelector<HTMLButtonElement>('[aria-label="Stop task"]')!.click();
     await until(() => document.querySelector('[role="dialog"]') !== null);
     expect(document.querySelector('[role="dialog"]')!.getAttribute("aria-label")).toBe(
-      "Stop this task?",
+      "Stop “Ship the health check”?",
     );
     expect(stopSession).not.toHaveBeenCalled();
     button(document.body, "Stop the task")!.click();
@@ -104,6 +104,23 @@ describe("the task header", () => {
     expect(stopSession).toHaveBeenCalledWith("s1");
     // The list was read again: the header shows the task done, and offers no stop any more.
     await until(() => host.querySelector('[aria-label="Stop task"]') === null);
+  });
+
+  it("closes the question when the page moves to another task: it never stops that one", async () => {
+    const stopSession = vi.fn(() => Promise.resolve());
+    const other = makeSession("s9", 2000, { title: "Another task", status: "running" });
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session, other],
+      api: { ...api, stopSession },
+    });
+    await until(() => host.querySelector('[aria-label="Stop task"]') !== null);
+    host.querySelector<HTMLButtonElement>('[aria-label="Stop task"]')!.click();
+    await until(() => document.querySelector('[role="dialog"]') !== null);
+    window.history.pushState(null, "", "/tasks/s9");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await until(() => (host.textContent ?? "").includes("Another task"));
+    await until(() => document.querySelector('[role="dialog"]') === null);
+    expect(stopSession).not.toHaveBeenCalled();
   });
 
   it("says why a stop was refused, in the dialog", async () => {
