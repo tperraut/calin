@@ -414,7 +414,7 @@ See both with `hs nodes list` on the server, or `tailscale status` on a device. 
 `hs nodes rename -i <ID> <new-name>`.
 
 Calin's address in a browser, today: `http://calin-perso.tail.p5t.fr:4680` and
-`http://calin-pro.tail.p5t.fr:4680`, once Calin listens on the tailnet (section 10).
+`http://calin-pro.tail.p5t.fr:4680`, with Calin in private network mode (section 10).
 
 Sources: [config-example.yaml at v0.29.8, `dns` and `prefixes`](https://github.com/juanfont/headscale/blob/v0.29.8/config-example.yaml),
 [Headscale CHANGELOG, hostname sanitising](https://github.com/juanfont/headscale/blob/v0.29.8/CHANGELOG.md).
@@ -459,15 +459,34 @@ Sources: [Headscale features](https://headscale.net/stable/about/features/),
 
 ## 10. Calin side
 
-> **Placeholder.** The Calin setting that makes Calin listen on the tailnet is being built (a
-> "private network mode"). Today `calin serve` listens on `127.0.0.1:4680` only, so other devices
-> cannot reach it yet. This section will say which setting to use when it exists.
+Calin's **private network mode** makes it also listen on the machine's tailnet address. The
+setting is `CALIN_PRIVATE_URLS`: the exact origins your phone and laptop type. It needs the
+machine's tailnet IPv4 address, because Calin listens on an address, never on a name.
 
-What the network side already expects:
+On the Linux machine (personal Calin):
 
-- Calin answers on TCP port **4680** on each Calin machine. If the private network mode uses
-  another port, change `tcp:4680` and the tests in `policy.hujson`.
-- The machines are `calin-perso.tail.p5t.fr` and `calin-pro.tail.p5t.fr`.
+```sh
+tailscale ip -4      # say it prints 100.64.0.1
+CALIN_PRIVATE_URLS=http://calin-perso.tail.p5t.fr:4680,http://100.64.0.1:4680 calin serve
+```
+
+On the work Mac, the same with `calin-pro.tail.p5t.fr` and the Mac's own address.
+
+- Calin keeps `127.0.0.1:4680` and adds `100.64.0.1:4680`. It refuses a LAN, public or `0.0.0.0`
+  address at start, and answers only tailnet devices on that address.
+- If Tailscale is not up yet when Calin starts, Calin tries the address again every few seconds.
+  Settings → Doctor → Network says whether it listens.
+- Through these addresses **only a paired browser gets anything**. Pair the first browser on the
+  machine itself (`http://127.0.0.1:4680`), then Settings → This browser → Make a pairing link,
+  and open or scan it on the phone. The phone never pairs without a code.
+- Keep the VPN always on on the phone and the laptop: over plain HTTP, a hostile Wi-Fi could
+  answer for `100.x` or for the name while the VPN is off.
+- The policy's `tcp:4680` matches this port. The machines are `calin-perso.tail.p5t.fr` and
+  `calin-pro.tail.p5t.fr`.
+
+Details and the threat model: `docs/guide.md` (section 9) and
+`docs/specs/2026-12-05-private-network.md`. **NOT VERIFIED** on a real tailnet, a real phone or
+macOS: see `docs/status.md`.
 
 ## 11. Proton VPN and Tailscale
 
