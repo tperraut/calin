@@ -1,5 +1,5 @@
 import { HttpError } from "@calin/client/api/http";
-import { fakeApi, localMe, signedOut } from "@calin/client/testing/fixtures";
+import { fakeApi, localMe, makeBrowserStatus, signedOut } from "@calin/client/testing/fixtures";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../test/app";
 import { createAuth } from "./auth";
@@ -37,6 +37,33 @@ describe("createAuth", () => {
     await until(() => ending.state().status === "signed_in");
     await api.listSessions().catch(() => undefined);
     expect(ending.state()).toEqual({ status: "signed_out", ended: true });
+  });
+
+  it("is unpaired when a private origin refuses it, and local once it paired", async () => {
+    let paired = false;
+    const api = fakeApi({
+      me: () =>
+        paired ? Promise.resolve(localMe) : Promise.reject(new HttpError(403, "not paired", true)),
+      getBrowser: () => Promise.resolve(makeBrowserStatus({ paired, private_origin: true })),
+    });
+    const auth = createAuth(api);
+    auth.start();
+    await until(() => auth.state().status !== "checking");
+    expect(auth.state()).toEqual({ status: "unpaired" });
+    paired = true;
+    auth.paired();
+    await until(() => auth.state().status === "local");
+
+    // A 403 on loopback is not this: the app shows its own failures.
+    const loopback = createAuth(
+      fakeApi({
+        me: () => Promise.reject(new HttpError(403, "no", true)),
+        getBrowser: () => Promise.resolve(makeBrowserStatus({ paired: false })),
+      }),
+    );
+    loopback.start();
+    await until(() => loopback.state().status !== "checking");
+    expect(loopback.state()).toEqual({ status: "unknown" });
   });
 
   it("leaves the server's other failures to the app", async () => {

@@ -1,6 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { Loading, onSettled, Show } from "solid-js";
+import { Loading, Match, onSettled, Show, Switch } from "solid-js";
+import { PairScreen } from "../features/pairing";
 import { AppDataContext, type AppData } from "./data";
 import { DesktopLayout } from "./DesktopLayout";
 import { createIsDesk, FormFactorContext } from "./formFactor";
@@ -46,7 +47,8 @@ function Frame(props: { data: AppData; desk: () => boolean; children: JSX.Elemen
 /**
  * The frame around every route: the app's data, the layout of this form factor (one each, same
  * routes and data), the keys. In public mode, the sign-in screen instead while nobody is signed
- * in; leaving the frame stops reading the server.
+ * in, and the pairing screen while a browser reached through a private origin is not paired;
+ * leaving the frame stops reading the server.
  */
 export function Shell(props: { data: AppData; children: JSX.Element }) {
   const form = createIsDesk();
@@ -64,16 +66,23 @@ export function Shell(props: { data: AppData; children: JSX.Element }) {
   return (
     <AppDataContext value={props.data}>
       <FormFactorContext value={{ desk: form.desk }}>
-        <Show
-          when={signedOut()}
+        <Switch
           fallback={
             <Frame data={props.data} desk={form.desk}>
               {props.children}
             </Frame>
           }
         >
-          {(state) => <SignInScreen auth={props.data.auth} ended={state().ended} />}
-        </Show>
+          <Match when={signedOut()}>
+            {(state) => <SignInScreen auth={props.data.auth} ended={state().ended} />}
+          </Match>
+          <Match when={props.data.auth.state().status === "unpaired"}>
+            <PairScreen />
+          </Match>
+          {/* Not the frame before the server said who this is: started for nothing, its event
+              socket would be closed for good when the pairing screen replaced it. */}
+          <Match when={props.data.auth.state().status === "checking"}>{null}</Match>
+        </Switch>
       </FormFactorContext>
     </AppDataContext>
   );

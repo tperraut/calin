@@ -102,6 +102,35 @@ function reposCheck(repos: readonly Repo[]): Check {
   };
 }
 
+/** Who can reach Calin: the mode, and in private network mode each origin and whether Calin
+ * listens on each address yet (private network spec, sections 1 and 8). */
+function networkCheck(health: Health, browser: BrowserStatus | undefined): Check {
+  const base = { id: "network", name: "Network" };
+  const network = health.private_network;
+  if (network !== null) {
+    const waiting = network.listeners.filter((listener) => !listener.listening);
+    const origins = network.origins.join(", ");
+    if (waiting.length === 0) {
+      return {
+        ...base,
+        level: "ok",
+        result: `Private network mode: paired browsers reach Calin on ${origins}.`,
+      };
+    }
+    return {
+      ...base,
+      level: "warning",
+      result: `Private network mode, but Calin is not listening on ${waiting.map((listener) => listener.address).join(", ")} yet: that address is on no interface of this computer.`,
+      fix: "Start the private network (Tailscale) on this computer and check its address; Calin tries again every 30 seconds.",
+      command: "tailscale ip",
+    };
+  }
+  if (browser?.public === true) {
+    return { ...base, level: "ok", result: "Public mode: every browser signs in." };
+  }
+  return { ...base, level: "ok", result: "Local mode: Calin answers on this computer only." };
+}
+
 /** Every check the inputs allow, then the ones that cannot run yet. */
 export function doctorChecks(inputs: DoctorInputs): Check[] {
   const checks: Check[] = [];
@@ -138,6 +167,7 @@ export function doctorChecks(inputs: DoctorInputs): Check[] {
             command: "gh auth login",
           },
     );
+    checks.push(networkCheck(health, browser));
   }
   for (const runner of runners ?? []) checks.push(runnerCheck(runner, health?.dry_run === true));
   if (repos !== undefined) checks.push(reposCheck(repos));

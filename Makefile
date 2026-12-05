@@ -73,5 +73,6 @@ e2e: ## browser end-to-end checks against the built binary with the mock runner 
 	cargo build -q -p calin-cli
 	cargo build -q -p calin-auth --features test-provider --example test-provider
 	cd e2e && vp install && node run.mjs ../target/debug/calin \
-	  && node signin.mjs ../target/debug/calin ../target/debug/examples/test-provider
+	  && node signin.mjs ../target/debug/calin ../target/debug/examples/test-provider \
+	  && node private.mjs ../target/debug/calin
 

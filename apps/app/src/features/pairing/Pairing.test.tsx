@@ -1,6 +1,7 @@
 import type { Api } from "@calin/client/api/http";
 import type { BrowserStatus } from "@calin/client/gen/BrowserStatus";
-import { makeBrowserStatus } from "@calin/client/testing/fixtures";
+import { HttpError } from "@calin/client/api/http";
+import { localMe, makeBrowserStatus, makeHealth } from "@calin/client/testing/fixtures";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
@@ -166,5 +167,68 @@ describe("/pair", () => {
     await until(() => host.textContent?.includes("paired with Calin already") === true);
     expect(host.querySelector('input[aria-label="Pairing code"]')).toBeNull();
     expect(pairBrowser).not.toHaveBeenCalled();
+  });
+});
+
+describe("private network mode", () => {
+  const ORIGINS = ["http://calin.tail.example:4680", "http://100.64.0.5:4680"];
+  const privateHealth = () =>
+    Promise.resolve(
+      makeHealth({
+        private_network: {
+          origins: ORIGINS,
+          listeners: [{ address: "100.64.0.5:4680", listening: true }],
+        },
+      }),
+    );
+  const made = { code: CODE, expires_at: Date.now() + 600_000 };
+
+  it("links to the first private origin, not to loopback, and lets the user pick another", async () => {
+    const { host } = await mountApp("/settings/browser", {
+      api: { health: privateHealth, newPairingCode: () => Promise.resolve(made) },
+    });
+    await until(() => host.textContent?.includes("Make a pairing link") === true);
+    await click(button(host, "Make a pairing link"));
+    const link = () => find(host, '[data-part="pairing-link"]').textContent;
+    expect(link()).toBe(`${ORIGINS[0]}/pair#code=${CODE}`);
+    // A phone opens this one: no note that it cannot.
+    expect(host.textContent).not.toContain("an address of this computer");
+
+    await click(button(host, "100.64.0.5:4680"));
+    expect(link()).toBe(`${ORIGINS[1]}/pair#code=${CODE}`);
+    // This page's own loopback origin stays a choice, with its note.
+    await click(button(host, window.location.host));
+    expect(link()).toBe(`${window.location.origin}/pair#code=${CODE}`);
+  });
+
+  it("shows only the pairing screen to a browser that is not paired, and the app once it is", async () => {
+    let paired = false;
+    const notPaired = () =>
+      Promise.reject(new HttpError(403, "this browser is not paired with Calin", true));
+    const listSessions = vi.fn(() => (paired ? Promise.resolve([]) : notPaired()));
+    const pairBrowser = vi.fn((_code?: string) => {
+      paired = true;
+      return Promise.resolve();
+    });
+    const { host } = await mountApp(`/pair#code=${CODE}`, {
+      width: PHONE,
+      api: {
+        me: () => (paired ? Promise.resolve(localMe) : notPaired()),
+        getBrowser: () => Promise.resolve(makeBrowserStatus({ paired, private_origin: true })),
+        listSessions,
+        pairBrowser,
+      },
+    });
+    await until(() => host.textContent?.includes("over your private network") === true);
+    // Nothing of the app, and nothing asked of the server but pairing.
+    expect(listSessions).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe("");
+    expect(codeField(host).value).toBe(CODE);
+
+    await click(button(host, "Pair this browser"));
+    expect(pairBrowser).toHaveBeenCalledWith(CODE);
+    await until(() => !host.textContent?.includes("over your private network"));
+    await until(() => listSessions.mock.calls.length > 0);
+    expect(window.location.pathname).toBe("/");
   });
 });

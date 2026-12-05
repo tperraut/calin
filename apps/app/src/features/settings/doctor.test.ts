@@ -61,6 +61,39 @@ describe("doctorChecks", () => {
     expect(checks.find((check) => check.id === "repos")?.result).toContain("Missing: web");
   });
 
+  it("names the mode, and in private network mode each origin", () => {
+    const network = (patch: Partial<Health> = {}, browser = makeBrowserStatus()) =>
+      doctorChecks({ health: health(patch), browser }).find((check) => check.id === "network");
+    expect(network()).toMatchObject({ level: "ok", result: expect.stringContaining("Local mode") });
+    expect(network({}, makeBrowserStatus({ public: true, paired: false }))?.result).toContain(
+      "Public mode",
+    );
+    const origins = ["http://calin.tail.example:4680", "http://100.64.0.5:4680"];
+    const listening = network({
+      private_network: { origins, listeners: [{ address: "100.64.0.5:4680", listening: true }] },
+    });
+    expect(listening?.level).toBe("ok");
+    expect(listening?.result).toBe(
+      "Private network mode: paired browsers reach Calin on http://calin.tail.example:4680, http://100.64.0.5:4680.",
+    );
+  });
+
+  it("warns when a private address is on no interface yet, with a command to check it", () => {
+    const checks = doctorChecks({
+      health: health({
+        private_network: {
+          origins: ["http://100.64.0.5:4680"],
+          listeners: [{ address: "100.64.0.5:4680", listening: false }],
+        },
+      }),
+    });
+    const network = checks.find((check) => check.id === "network");
+    expect(network?.level).toBe("warning");
+    expect(network?.result).toContain("not listening on 100.64.0.5:4680 yet");
+    expect(network?.command).toBe("tailscale ip");
+    expect(warningCount(checks)).toBe(1);
+  });
+
   it("warns about a browser that is not paired, and reports a server that does not answer", () => {
     const checks = doctorChecks({ browser: makeBrowserStatus({ paired: false }) });
     expect(level(checks, "browser")).toBe("warning");

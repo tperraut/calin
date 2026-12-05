@@ -3,11 +3,34 @@ import {
   codeFromFragment,
   groupedCode,
   isLoopbackHost,
+  linkOrigins,
   pairingLink,
   QR_MARGIN,
   qrModules,
   qrPath,
 } from "./model";
+
+describe("the origins of a pairing link", () => {
+  const tailnet = ["http://calin.tail.example:4680", "http://100.64.0.5:4680"];
+
+  it("is the page's own in local mode", () => {
+    expect(linkOrigins([], "http://127.0.0.1:4680")).toEqual(["http://127.0.0.1:4680"]);
+  });
+
+  it("puts the private origins first on loopback, which a phone cannot open", () => {
+    expect(linkOrigins(tailnet, "http://127.0.0.1:4680")).toEqual([
+      ...tailnet,
+      "http://127.0.0.1:4680",
+    ]);
+  });
+
+  it("puts the page's own first when it is a private origin", () => {
+    expect(linkOrigins(tailnet, "http://100.64.0.5:4680")).toEqual([
+      "http://100.64.0.5:4680",
+      "http://calin.tail.example:4680",
+    ]);
+  });
+});
 
 describe("pairing links", () => {
   it("carry the code in the fragment, never in the path or the query", () => {

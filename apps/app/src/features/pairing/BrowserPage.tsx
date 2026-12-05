@@ -11,12 +11,12 @@ import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
-import { Card, Field, Page } from "../../ui/Form";
+import { Card, Choice, Field, Page } from "../../ui/Form";
 import { Icon } from "../../ui/Icon";
 import { Note } from "../settings/controls";
 import { untilOf } from "../settings/model";
 import { AccountDevices, PairedDevices } from "./AuthorisedDevices";
-import { groupedCode, isLoopbackHost, pairingLink } from "./model";
+import { groupedCode, isLoopbackHost, linkOrigins, pairingLink } from "./model";
 import { PairThisBrowser } from "./PairThisBrowser";
 import { QrCode } from "./QrCode";
 
@@ -79,8 +79,17 @@ export function BrowserPage() {
 
 /** A pairing code for another browser, as a QR code, a link and text, until it expires. */
 function PairAnother() {
-  const { api } = useContext(AppDataContext);
+  const { api, health } = useContext(AppDataContext);
   const action = createAction();
+  // The private origins a phone can open, when the server has some (private network spec,
+  // section 8); this page's own origin otherwise.
+  const origins = () =>
+    linkOrigins(health()?.private_network?.origins ?? [], window.location.origin);
+  const [picked, setPicked] = createSignal<string | undefined>();
+  const origin = (): string => {
+    const choice = picked();
+    return choice !== undefined && origins().includes(choice) ? choice : origins()[0];
+  };
   const [code, setCode] = createSignal<PairingCode | undefined>();
   const [copied, setCopied] = createSignal<string | undefined>();
   // The expiry counts down; the clock moves every ten seconds.
@@ -100,7 +109,7 @@ function PairAnother() {
     const made = code();
     return made !== undefined && made.expires_at > now() ? made : undefined;
   };
-  const link = (made: PairingCode) => pairingLink(window.location.origin, made.code);
+  const link = (made: PairingCode) => pairingLink(origin(), made.code);
   const copy = async (made: PairingCode) =>
     setCopied((await copyText(link(made))) ? "Copied." : "This browser did not let the page copy.");
   return (
@@ -128,6 +137,16 @@ function PairAnother() {
       >
         {(made) => (
           <>
+            <Show when={origins().length > 1}>
+              <Field label="Address" hint="Where the other device opens Calin.">
+                <Choice
+                  label="Address of the link"
+                  options={origins().map((value) => ({ value, label: new URL(value).host }))}
+                  value={origin()}
+                  onChange={setPicked}
+                />
+              </Field>
+            </Show>
             <Field label="Scan" hint="With the other device's camera.">
               <QrCode text={link(made())} label="QR code of the pairing link" />
             </Field>
@@ -166,8 +185,8 @@ function PairAnother() {
               </div>
               <Failure message={action.problem()} />
             </Field>
-            <Show when={isLoopbackHost(window.location.hostname)}>
-              <LoopbackNote />
+            <Show when={isLoopbackHost(new URL(origin()).hostname)}>
+              <LoopbackNote origin={origin()} />
             </Show>
           </>
         )}
@@ -177,23 +196,24 @@ function PairAnother() {
 }
 
 /** A link to a loopback address opens on the device that follows it, never on this computer. */
-function LoopbackNote() {
-  const { host, hostname, port } = window.location;
+function LoopbackNote(props: { origin: string }) {
+  const url = () => new URL(props.origin);
   return (
     <Field label="On a phone" hint="This link names this computer only.">
       <p class="m-0 text-question" role="note">
-        {host} is an address of this computer: a phone that opens the link reaches itself, not
+        {url().host} is an address of this computer: a phone that opens the link reaches itself, not
         Calin. Open the link in another browser on this computer, or on a device with a tunnel to
         this computer on the same address and port.
       </p>
-      <Show when={port !== ""}>
+      <Show when={url().port !== ""}>
         <code class="break-all font-code text-mono">
-          ssh -N -L {port}:{hostname}:{port} you@this-computer
+          ssh -N -L {url().port}:{url().hostname}:{url().port} you@this-computer
         </code>
       </Show>
       <p class="m-0 text-muted">
-        In local mode Calin answers on this computer only. To use it from other devices, run it
-        behind a reverse proxy with sign-in (README, Running on a server).
+        In local mode Calin answers on this computer only. To use it from your other devices, name
+        its address on a private network such as Tailscale in CALIN_PRIVATE_URLS, or run it behind a
+        reverse proxy with sign-in (user guide, section 9).
       </p>
     </Field>
   );

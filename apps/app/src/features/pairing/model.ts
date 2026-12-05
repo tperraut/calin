@@ -34,6 +34,18 @@ export function isLoopbackHost(hostname: string): boolean {
   return host === "localhost" || host === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
 }
 
+/**
+ * The origins a pairing link may use, the one to offer first at the head (private network spec,
+ * section 8): the page's own origin when it is one of the server's private origins, else those in
+ * the order configured, then the page's own (another browser on this computer opens that one).
+ */
+export function linkOrigins(privateOrigins: readonly string[], current: string): string[] {
+  if (privateOrigins.includes(current)) {
+    return [current, ...privateOrigins.filter((origin) => origin !== current)];
+  }
+  return [...privateOrigins, current];
+}
+
 /** The modules of the QR code of `text`, row by row (`true` is dark): error correction M, the
  * smallest version that holds it. */
 export function qrModules(text: string): boolean[][] {
