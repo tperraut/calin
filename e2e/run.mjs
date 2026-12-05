@@ -462,7 +462,7 @@ try {
   check("and its QR code", (await list.page.locator('svg[data-part="pairing-qr"]').count()) === 1);
   await list.shot("pairing-link");
   await page.goto(link);
-  await stranger.bodyHas("Pair this browser with Calin", 15000);
+  await stranger.bodyHas("With Calin at", 15000);
   check("the link's page takes the code out of the address", new URL(page.url()).hash === "", page.url());
   check("opening the link pairs nothing by itself", (await strangerStatus()).paired === false);
   await stranger.shot("pair");

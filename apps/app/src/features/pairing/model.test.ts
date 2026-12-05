@@ -40,10 +40,16 @@ describe("pairing links", () => {
   });
 
   it("know the addresses only this computer answers on", () => {
-    for (const host of ["localhost", "app.localhost", "127.0.0.1", "127.1.2.3", "[::1]", "::1"]) {
+    for (const host of ["localhost", "127.0.0.1", "127.1.2.3", "[::1]", "::1"]) {
       expect(isLoopbackHost(host), host).toBe(true);
     }
-    for (const host of ["calin.example.com", "192.168.1.20", "10.0.0.1", "127.example.com"]) {
+    for (const host of [
+      "calin.example.com",
+      "app.localhost",
+      "192.168.1.20",
+      "10.0.0.1",
+      "127.example.com",
+    ]) {
       expect(isLoopbackHost(host), host).toBe(false);
     }
   });

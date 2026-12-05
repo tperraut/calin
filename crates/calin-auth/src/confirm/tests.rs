@@ -290,12 +290,43 @@ fn a_code_expires_and_wrong_codes_end_every_open_code() {
 }
 
 #[test]
+fn a_new_code_ends_the_codes_the_same_browser_asked_for_before() {
+    let paired = PairedBrowsers::in_memory(clock());
+    let first = paired.pair(None).unwrap();
+    let code = paired.new_code(Some(&first)).unwrap();
+    let second = paired.pair(Some(&code.code)).unwrap();
+    // A code shown on a screen, then replaced: the old one is dead at once.
+    let shown = paired.new_code(Some(&first)).unwrap();
+    let replacing = paired.new_code(Some(&first)).unwrap();
+    // Another browser's code is its own, and stays open.
+    let others = paired.new_code(Some(&second)).unwrap();
+    let _ = paired.new_code(Some(&first)).unwrap();
+    assert_eq!(
+        paired.pair(Some(&shown.code)).unwrap_err(),
+        Refusal::WrongCode
+    );
+    assert_eq!(
+        paired.pair(Some(&replacing.code)).unwrap_err(),
+        Refusal::WrongCode
+    );
+    paired.pair(Some(&others.code)).unwrap();
+}
+
+#[test]
 fn at_most_so_many_codes_are_open_and_so_many_browsers_paired() {
     let paired = PairedBrowsers::in_memory(clock());
     let first = paired.pair(None).unwrap();
-    let codes: Vec<IssuedCode> = (0..=MAX_CODES)
-        .map(|_| paired.new_code(Some(&first)).unwrap())
+    // Each paired browser has one code open, so it takes several to fill the list.
+    let mut askers = vec![first.clone()];
+    while askers.len() <= MAX_CODES {
+        let code = paired.new_code(Some(&first)).unwrap();
+        askers.push(paired.pair(Some(&code.code)).unwrap());
+    }
+    let codes: Vec<IssuedCode> = askers
+        .iter()
+        .map(|asker| paired.new_code(Some(asker)).unwrap())
         .collect();
+    assert_eq!(codes.len(), MAX_CODES + 1);
     assert_eq!(
         paired.pair(Some(&codes[0].code)).unwrap_err(),
         Refusal::WrongCode

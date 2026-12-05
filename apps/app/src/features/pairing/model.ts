@@ -26,16 +26,12 @@ export function codeFromFragment(hash: string): string | undefined {
 export const groupedCode = (code: string): string =>
   code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
 
-/** Whether `hostname` names this computer only (a loopback name or address): a phone that opens
- * a link to it opens itself. */
+/** Whether `hostname` names this computer only, as the server's guard reads it
+ * (`is_loopback_authority`): `localhost`, 127.x.y.z or `[::1]`. A phone that opens it opens
+ * itself. */
 export function isLoopbackHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[(.*)\]$/, "$1");
-  return (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host === "::1" ||
-    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
-  );
+  return host === "localhost" || host === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
 }
 
 /** The modules of the QR code of `text`, row by row (`true` is dark): error correction M, the

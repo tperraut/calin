@@ -135,7 +135,7 @@ describe("/pair", () => {
     const { host } = await mountApp(`/pair#code=${CODE}`, {
       api: { getBrowser: () => Promise.resolve(NOT_PAIRED), pairBrowser },
     });
-    await until(() => host.textContent?.includes("Pair this browser with Calin") === true);
+    await until(() => host.textContent?.includes("With Calin at") === true);
     expect(window.location.hash).toBe("");
     expect(window.location.pathname).toBe("/pair");
     expect(codeField(host).value).toBe(CODE);

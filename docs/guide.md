@@ -729,7 +729,8 @@ files each need a one-time confirmation that only the web app's own page gets, a
 - **On your machine** (no sign-in), the first browser that opens Calin is **paired** with it.
   Another browser shows "Not paired" in **Settings → This browser**. To pair it, open
   **Settings → This browser** in a paired browser and press **Make a pairing link**: it shows a
-  QR code, a link with **Copy link**, the code itself and when it expires (10 minutes, one use).
+  QR code, a link with **Copy link**, the code itself and when it expires (10 minutes, one use;
+  **Make a new one** ends the earlier code).
   In the other browser, scan the QR code, open the link, or type the code in its **Settings →
   This browser**; the link opens a page that says what pairing does and pairs only when you press
   **Pair this browser**. The code travels after `#` in the link, so no server log records it.

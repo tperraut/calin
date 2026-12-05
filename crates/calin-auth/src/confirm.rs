@@ -270,6 +270,8 @@ struct BrowsersFile {
 struct OpenCode {
     hash: [u8; 32],
     expires_at: u64,
+    /// The paired browser that asked for it: its next code ends this one.
+    holder: Holder,
 }
 
 #[derive(Default)]
@@ -392,9 +394,11 @@ impl PairedBrowsers {
         Ok(secret)
     }
 
-    /// A code for another browser to pair with, asked by a paired one.
+    /// A code for another browser to pair with, asked by a paired one. It
+    /// ends the codes that browser asked for before: one shown on a screen
+    /// and replaced is dead, not open for the rest of its life.
     pub fn new_code(&self, asking: Option<&BrowserSecret>) -> Result<IssuedCode, Refusal> {
-        self.holder(asking).ok_or(Refusal::NotPaired)?;
+        let holder = self.holder(asking).ok_or(Refusal::NotPaired)?;
         let bytes = random_bytes::<CODE_CHARS>()?;
         let code: String = bytes
             .iter()
@@ -403,13 +407,16 @@ impl PairedBrowsers {
         let now = self.clock.now();
         let expires_at = now + PAIRING_CODE_LIFETIME_SECS;
         let mut state = lock(&self.state);
-        state.codes.retain(|open| open.expires_at > now);
+        state
+            .codes
+            .retain(|open| open.expires_at > now && open.holder != holder);
         while state.codes.len() >= MAX_CODES {
             state.codes.remove(0);
         }
         state.codes.push(OpenCode {
             hash: sha256(code.as_bytes()),
             expires_at,
+            holder,
         });
         Ok(IssuedCode { code, expires_at })
     }

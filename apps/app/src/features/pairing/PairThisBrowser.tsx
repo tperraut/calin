@@ -22,8 +22,11 @@ export function PairThisBrowser(props: { code?: string; onPaired: () => void }) 
       props.onPaired();
     });
   return (
-    <Card title={`Pair this browser with Calin at ${window.location.host}`}>
+    <Card title="Pair this browser">
       <div class="flex flex-col gap-2 p-4">
+        <p class="m-0 font-medium">
+          With Calin at <span class="font-code">{window.location.host}</span>
+        </p>
         <p class="m-0">
           A paired browser starts tasks, answers agents, changes settings, and confirms merges,
           comments and deletions. Pair only a browser you use, with a code you made yourself.

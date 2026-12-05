@@ -270,8 +270,8 @@ first.
   `127.0.0.1` could be sent the cookie; storage is scoped to the origin, port included, so it
   never gets the key. The server keeps the hash of both in `<home>/browsers.json` (mode 0600).
   Once one browser is paired, no other pairs without a **pairing code**: a paired browser asks
-  for one in Settings (8 characters, 10 minutes, one use; 5 wrong tries end every open code), and
-  the new browser types it in its Settings. A `browsers.json` that cannot be read pairs nobody
+  for one in Settings (8 characters, 10 minutes, one use; a new code ends the earlier ones of the
+  same browser; 5 wrong tries end every open code), and the new browser types it in its Settings. A `browsers.json` that cannot be read pairs nobody
   (409) until it is fixed or deleted and the server started again; it is never written over.
   `GET /browser` says whether the browser is paired; `POST /browser/pair` pairs it (first, or with
   a code); `POST /browser/codes` makes a code, and is `Access::Paired` in the route list so the
