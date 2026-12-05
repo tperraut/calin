@@ -1,13 +1,14 @@
 import type { Api } from "@calin/client/api/http";
 import type { BrowserStatus } from "@calin/client/gen/BrowserStatus";
+import { makeBrowserStatus } from "@calin/client/testing/fixtures";
 import type { PairedBrowserInfo } from "@calin/client/gen/PairedBrowserInfo";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
 
-const PAIRED: BrowserStatus = { public: false, paired: true, first: false };
-const NOT_PAIRED: BrowserStatus = { public: false, paired: false, first: false };
+const PAIRED: BrowserStatus = makeBrowserStatus();
+const NOT_PAIRED: BrowserStatus = makeBrowserStatus({ paired: false });
 const FIREFOX = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
 const SAFARI =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
@@ -146,7 +147,7 @@ describe("Authorised devices, in public mode", () => {
         identity: "alice@example.com",
         device_token: false,
       }),
-    getBrowser: () => Promise.resolve({ public: true, paired: false, first: false }),
+    getBrowser: () => Promise.resolve(makeBrowserStatus({ public: true, paired: false })),
     listAuthSessions: () =>
       Promise.resolve([
         {

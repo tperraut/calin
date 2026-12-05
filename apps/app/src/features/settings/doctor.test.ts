@@ -1,17 +1,16 @@
 import type { Health } from "@calin/client/gen/Health";
 import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
-import { makeRepo, mockRunnerInfo } from "@calin/client/testing/fixtures";
+import {
+  makeBrowserStatus,
+  makeHealth,
+  makeRepo,
+  mockRunnerInfo,
+} from "@calin/client/testing/fixtures";
 import { describe, expect, it } from "vite-plus/test";
 import { doctorChecks, unreportedChecks, warningCount } from "./doctor";
 
-const health = (patch: Partial<Health> = {}): Health => ({
-  name: "calin",
-  version: "1.2.3",
-  dry_run: false,
-  runners: ["claude"],
-  github_problem: null,
-  ...patch,
-});
+const health = (patch: Partial<Health> = {}): Health =>
+  makeHealth({ version: "1.2.3", dry_run: false, runners: ["claude"], ...patch });
 
 const makeRunner = (id: string, patch: Partial<RunnerInfo> = {}): RunnerInfo => ({
   ...mockRunnerInfo,
@@ -28,7 +27,7 @@ describe("doctorChecks", () => {
       health: health(),
       runners: [makeRunner("claude")],
       repos: [makeRepo("api")],
-      browser: { public: false, paired: true, first: false },
+      browser: makeBrowserStatus(),
     });
     expect(warningCount(checks)).toBe(0);
     expect(checks.filter((check) => check.level === "unknown").map((check) => check.id)).toEqual(
@@ -63,7 +62,7 @@ describe("doctorChecks", () => {
   });
 
   it("warns about a browser that is not paired, and reports a server that does not answer", () => {
-    const checks = doctorChecks({ browser: { public: false, paired: false, first: false } });
+    const checks = doctorChecks({ browser: makeBrowserStatus({ paired: false }) });
     expect(level(checks, "browser")).toBe("warning");
     expect(level(checks, "server")).toBe("error");
   });

@@ -28,9 +28,9 @@ use serde::de::DeserializeOwned;
 
 use calin_core::MAX_ATTACHMENT_BYTES;
 
-use crate::AppState;
 use crate::auth::Caller;
 use crate::confirm::Confirmed;
+use crate::{AppState, PrivateNetwork};
 
 /// An error response: a status and an [`ApiError`] body.
 #[derive(Debug)]
@@ -157,6 +157,7 @@ pub(crate) async fn health(
         runners: registry.ids(),
         // Asked of `gh` at most once a minute, however often clients poll.
         github_problem: state.manager.github_problem().await,
+        private_network: state.private.as_deref().map(PrivateNetwork::status),
     })
     .into_response()
 }

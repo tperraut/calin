@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import { makeBrowserStatus } from "../testing/fixtures";
 import { createApi, HttpError, type FetchLike } from "./http";
 
 // Confirmed actions (GitHub work spec, section 7): a token first, then the action with it.
@@ -159,13 +160,15 @@ describe("confirmed actions", () => {
     const key = "K".repeat(43);
     const fetchFn = vi.fn<FetchLike>((input) => {
       if (input.endsWith("/browser")) {
-        return Promise.resolve(json({ public: false, paired: false, first: true }));
+        return Promise.resolve(json(makeBrowserStatus({ paired: false, first: true })));
       }
       if (input.endsWith("/browser/pair")) return Promise.resolve(json({ key }, 201));
       return Promise.resolve(json({ code: "ABCD2345", expires_at: 1 }, 201));
     });
     const api = createApi(fetchFn);
-    await expect(api.getBrowser()).resolves.toEqual({ public: false, paired: false, first: true });
+    await expect(api.getBrowser()).resolves.toEqual(
+      makeBrowserStatus({ paired: false, first: true }),
+    );
     await api.pairBrowser();
     await api.pairBrowser("abcd-2345");
     await expect(api.newPairingCode()).resolves.toEqual({ code: "ABCD2345", expires_at: 1 });

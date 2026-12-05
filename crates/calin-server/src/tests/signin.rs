@@ -519,7 +519,7 @@ impl Reply {
 // --- The route table ---
 
 /// A path of the table with its parameters filled in.
-fn concrete(path: &str) -> String {
+pub(super) fn concrete(path: &str) -> String {
     let segments: Vec<&str> = path
         .split('/')
         .map(|segment| {

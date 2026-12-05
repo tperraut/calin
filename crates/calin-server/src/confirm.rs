@@ -26,8 +26,9 @@ use tokio::sync::watch;
 use crate::AppState;
 use crate::account::millis;
 use crate::api::{ApiFailure, ApiJson, ApiResult};
-use crate::auth::{Caller, header_values};
+use crate::auth::{Caller, client_of, header_values};
 use crate::guard::is_websocket_upgrade;
+use crate::private::ThroughPrivateOrigin;
 
 /// What the server keeps for confirmed actions.
 #[derive(Clone)]
@@ -147,7 +148,7 @@ fn holder(state: &AppState, caller: Option<&Caller>, headers: &HeaderMap) -> Api
 
 /// Local mode: the paired browser a request comes from, by both halves of
 /// its secret.
-fn paired_browser(state: &AppState, headers: &HeaderMap) -> ApiResult<Holder> {
+pub(crate) fn paired_browser(state: &AppState, headers: &HeaderMap) -> ApiResult<Holder> {
     state
         .confirming
         .browsers
@@ -246,6 +247,10 @@ fn refusal_answer(refusal: Refusal) -> (StatusCode, &'static str) {
         Refusal::AlreadyPaired => {
             forbidden("another browser is paired: enter a pairing code from it")
         }
+        Refusal::CodeRequired => forbidden(
+            "this browser pairs with a code: make one in Settings, This browser, \
+             in a browser that is paired already",
+        ),
         Refusal::WrongCode => forbidden("the pairing code is wrong or expired"),
         Refusal::TooManyBrowsers => forbidden("too many browsers are paired"),
         Refusal::UnknownBrowser => (StatusCode::NOT_FOUND, "no such paired browser"),
@@ -306,17 +311,47 @@ pub(crate) async fn require_confirmation(request: Request, next: Next) -> Respon
     }
 }
 
-/// `GET /browser`.
+/// `GET /browser`. Through a private origin no browser is ever the first
+/// (private network spec, section 4).
 pub(crate) async fn browser_status(
     State(state): State<AppState>,
+    through: Option<Extension<ThroughPrivateOrigin>>,
     headers: HeaderMap,
 ) -> Json<BrowserStatus> {
     let browsers = &state.confirming.browsers;
     let public = state.sign_in.is_some();
+    let private_origin = through.is_some();
     Json(BrowserStatus {
         public,
         paired: !public && browsers.holder(browser_secret(&headers).as_ref()).is_some(),
-        first: !public && browsers.none_paired(),
+        first: !public && !private_origin && browsers.none_paired(),
+        private_origin,
+    })
+}
+
+/// Through a private origin, a pairing attempt counts against its client
+/// address (private network spec, section 6); `None` elsewhere.
+fn pairing_attempt<'a>(
+    state: &'a AppState,
+    parts: &Parts,
+) -> ApiResult<Option<calin_auth::Attempt<'a>>> {
+    let Some(network) = state.private.as_deref() else {
+        return Ok(None);
+    };
+    if parts.extensions.get::<ThroughPrivateOrigin>().is_none() {
+        return Ok(None);
+    }
+    // `X-Forwarded-For` counts only from a loopback peer: a local proxy.
+    let Some(client) = client_of(parts) else {
+        tracing::error!("a request arrived without its peer address");
+        return Err(internal_error());
+    };
+    network.pair_attempts.begin(client).map(Some).map_err(|_| {
+        tracing::warn!("pairing attempts from one address are over the limit");
+        ApiFailure::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many pairing attempts from this address: try again in a few minutes",
+        )
     })
 }
 
@@ -333,15 +368,19 @@ fn local_only(state: &AppState) -> ApiResult<()> {
 /// `POST /browser/pair`: the first browser, or one with a code.
 pub(crate) async fn pair_browser(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    parts: Parts,
     ApiJson(request): ApiJson<PairBrowserRequest>,
 ) -> ApiResult<Response> {
+    let headers = &parts.headers;
     local_only(&state)?;
-    from_the_app(&headers, "a browser is only paired from the web app")?;
+    from_the_app(headers, "a browser is only paired from the web app")?;
     let browsers = state.confirming.browsers.clone();
-    if browsers.holder(browser_secret(&headers).as_ref()).is_some() {
+    if browsers.holder(browser_secret(headers).as_ref()).is_some() {
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
+    let through = parts.extensions.get::<ThroughPrivateOrigin>().copied();
+    // Counted until it succeeds: a refusal below leaves it a failure.
+    let attempt = pairing_attempt(&state, &parts)?;
     // Kept so the list of paired browsers can tell this one from the others.
     let user_agent = headers
         .get(USER_AGENT)
@@ -349,12 +388,24 @@ pub(crate) async fn pair_browser(
         .map(str::to_owned);
     // Writes the file of paired browsers.
     let secret = tokio::task::spawn_blocking(move || {
-        browsers.pair(request.code.as_deref(), user_agent.as_deref())
+        let (code, agent) = (request.code.as_deref(), user_agent.as_deref());
+        // Only loopback may be the first browser (private network spec, section 4).
+        match through {
+            Some(_) => browsers.pair_with_code(code, agent),
+            None => browsers.pair(code, agent),
+        }
     })
     .await
     .map_err(|_| internal_error())?
     .map_err(refused)?;
-    let mut cookie = HeaderValue::from_str(&secret.set_cookie()).map_err(|_| internal_error())?;
+    if let Some(attempt) = attempt {
+        attempt.succeeded();
+    }
+    let set_cookie = match through {
+        Some(ThroughPrivateOrigin { https: true }) => secret.set_secure_cookie(),
+        _ => secret.set_cookie(),
+    };
+    let mut cookie = HeaderValue::from_str(&set_cookie).map_err(|_| internal_error())?;
     cookie.set_sensitive(true);
     tracing::info!("a browser was paired");
     // The key in the body: a page of another origin cannot read it.

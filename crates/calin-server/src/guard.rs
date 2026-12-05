@@ -12,8 +12,12 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
+use calin_auth::PrivateOrigin;
+
 use crate::AppState;
 use crate::api::ApiFailure;
+use crate::confirm::paired_browser;
+use crate::private::{PrivateArrival, ThroughPrivateOrigin, open_without_pairing};
 
 pub(crate) fn is_api_path(path: &str) -> bool {
     path == "/api" || path.starts_with("/api/")
@@ -34,14 +38,97 @@ pub(crate) struct PublicSite<'a> {
     pub(crate) authority: &'a str,
 }
 
-pub(crate) async fn guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
+/// Every name the server answers for beside loopback: the public site, or
+/// the trusted private origins (never both: the modes exclude each other).
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Sites<'a> {
+    pub(crate) public: Option<PublicSite<'a>>,
+    pub(crate) private: &'a [PrivateOrigin],
+}
+
+impl<'a> Sites<'a> {
+    /// The private origin whose authority `host` is, exactly (ASCII case
+    /// aside): never a suffix or a pattern, so DNS rebinding stays refused.
+    pub(crate) fn private_origin(&self, host: &str) -> Option<&'a PrivateOrigin> {
+        self.private
+            .iter()
+            .find(|origin| origin.authority().eq_ignore_ascii_case(host))
+    }
+}
+
+/// Which listener accepted the request.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Arrival {
+    Loopback,
+    /// A private address of private network mode.
+    Private,
+}
+
+const NO_SUCH_HOST: &str = "this server does not answer for that host";
+const NOT_THIS_ORIGIN: &str = "requests from this origin are not allowed";
+
+pub(crate) async fn guard(
+    State(state): State<AppState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let arrival = match request.extensions().get::<PrivateArrival>() {
+        Some(PrivateArrival) => Arrival::Private,
+        None => Arrival::Loopback,
+    };
     let path = request.uri().path();
-    if (is_api_path(path) || is_auth_path(path))
-        && let Err(reason) = check(request.method(), request.headers(), state.public_site())
-    {
-        return ApiFailure::new(StatusCode::FORBIDDEN, reason).into_response();
+    // A private listener serves nothing, not even the app's files, to a
+    // Host it was not told about.
+    if !(is_api_path(path) || is_auth_path(path) || arrival == Arrival::Private) {
+        return next.run(request).await;
+    }
+    let through = match place(request.method(), request.headers(), state.sites(), arrival) {
+        Ok(through) => through,
+        Err(reason) => return ApiFailure::new(StatusCode::FORBIDDEN, reason).into_response(),
+    };
+    if let Some(origin) = through {
+        // Private network spec, section 4: nothing but pairing answers a
+        // browser that is not paired, whatever the route, known or not.
+        let path = request.uri().path();
+        if is_api_path(path)
+            && !open_without_pairing(request.method(), path)
+            && let Err(refusal) = paired_browser(&state, request.headers())
+        {
+            return refusal.into_response();
+        }
+        request.extensions_mut().insert(ThroughPrivateOrigin {
+            https: origin.is_https(),
+        });
     }
     next.run(request).await
+}
+
+/// Places a request: through a trusted private origin (`Some`), or on
+/// loopback or the public site (`None`); `Err` refuses it.
+fn place<'s>(
+    method: &Method,
+    headers: &HeaderMap,
+    sites: Sites<'s>,
+    arrival: Arrival,
+) -> Result<Option<&'s PrivateOrigin>, &'static str> {
+    let private = single_host(headers)
+        .and_then(|host| sites.private_origin(host))
+        // A private listener speaks plain http: an https origin is a local
+        // proxy's, which forwards to loopback.
+        .filter(|origin| arrival == Arrival::Loopback || !origin.is_https());
+    match (private, arrival) {
+        (Some(origin), _) => {
+            // Exactly that origin, scheme and port included: neither a
+            // loopback page nor another private origin drives this one.
+            let same = |value: &HeaderValue| value.to_str().is_ok_and(|v| v == origin.origin());
+            if checks_origin(method, headers) && !headers.get_all(ORIGIN).iter().all(same) {
+                return Err(NOT_THIS_ORIGIN);
+            }
+            Ok(Some(origin))
+        }
+        (None, Arrival::Private) => Err(NO_SUCH_HOST),
+        (None, Arrival::Loopback) => check(method, headers, sites.public).map(|()| None),
+    }
 }
 
 fn check(
@@ -55,7 +142,7 @@ fn check(
     }
     for origin in headers.get_all(ORIGIN) {
         if !host.allows_origin(origin, public) {
-            return Err("requests from this origin are not allowed");
+            return Err(NOT_THIS_ORIGIN);
         }
     }
     Ok(())
@@ -81,7 +168,7 @@ fn requested_host<'h>(
         .is_some_and(|(host, public)| host.eq_ignore_ascii_case(public.authority));
     match host.filter(|_| loopback || to_public) {
         Some(host) => Ok(RequestedHost { host, loopback }),
-        None if public.is_some() => Err("this server does not answer for that host"),
+        None if public.is_some() => Err(NO_SUCH_HOST),
         None => Err("this server only answers on a loopback address"),
     }
 }

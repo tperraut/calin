@@ -1,12 +1,13 @@
 import type { Api } from "@calin/client/api/http";
 import type { BrowserStatus } from "@calin/client/gen/BrowserStatus";
+import { makeBrowserStatus } from "@calin/client/testing/fixtures";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
 
-const PAIRED: BrowserStatus = { public: false, paired: true, first: false };
-const NOT_PAIRED: BrowserStatus = { public: false, paired: false, first: false };
+const PAIRED: BrowserStatus = makeBrowserStatus();
+const NOT_PAIRED: BrowserStatus = makeBrowserStatus({ paired: false });
 const CODE = "ABCD2345";
 
 const button = (host: HTMLElement, name: string): HTMLButtonElement => {

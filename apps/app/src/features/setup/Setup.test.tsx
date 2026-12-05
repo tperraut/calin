@@ -1,7 +1,13 @@
 import type { Api } from "@calin/client/api/http";
 import { HttpError } from "@calin/client/api/http";
 import type { FolderListing } from "@calin/client/gen/FolderListing";
-import { makeRepo, makeRunner, makeSession, makeSettings } from "@calin/client/testing/fixtures";
+import {
+  makeHealth,
+  makeRepo,
+  makeRunner,
+  makeSession,
+  makeSettings,
+} from "@calin/client/testing/fixtures";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
@@ -51,13 +57,14 @@ describe("the set-up page", () => {
     const { host } = await mountApp("/setup", {
       api: api({
         health: () =>
-          Promise.resolve({
-            name: "calin",
-            version: "9.9.9",
-            dry_run: false,
-            runners: ["claude"],
-            github_problem: "the gh CLI is not signed in",
-          }),
+          Promise.resolve(
+            makeHealth({
+              version: "9.9.9",
+              dry_run: false,
+              runners: ["claude"],
+              github_problem: "the gh CLI is not signed in",
+            }),
+          ),
         listRunners: () =>
           Promise.resolve([{ ...makeRunner("claude", ["opus"], true), signed_in: false }]),
       }),
@@ -237,14 +244,7 @@ describe("the empty state", () => {
       api: api({
         listRepos: () => Promise.resolve([makeRepo("api")]),
         listRunners: () => Promise.resolve([makeRunner("mock", [], true)]),
-        health: () =>
-          Promise.resolve({
-            name: "calin",
-            version: "9.9.9",
-            dry_run: false,
-            runners: ["mock"],
-            github_problem: null,
-          }),
+        health: () => Promise.resolve(makeHealth({ version: "9.9.9", dry_run: false })),
       }),
     });
     await until(() => main(host).textContent?.includes("Set up Calin on this machine") === true);

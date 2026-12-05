@@ -13,8 +13,8 @@ use calin_auth::{AuthMode, ConfigError, LoopbackHttp, SystemClock};
 use calin_core::{Home, ManagerConfig, SessionManager, Store, resolve_home};
 use calin_push::EndpointPolicy;
 use calin_server::{
-    AUTH_FILE, AppState, Assets, BROWSERS_FILE, BrowsersLoaded, PairedBrowsers, Push, PushSetup,
-    Server, SignIn, vapid_subject,
+    AUTH_FILE, AppState, Assets, BROWSERS_FILE, BrowsersLoaded, PairedBrowsers, PrivateNetwork,
+    Push, PushSetup, Server, SignIn, vapid_subject,
 };
 use clap::{Args, Parser, Subcommand};
 
@@ -140,12 +140,17 @@ impl Setup {
         let store = Store::open(home.clone())
             .await
             .with_context(|| format!("cannot open the data directory {}", home.root().display()))?;
+        let private = private_network(&mode);
         let public = Public::open(mode, &home).await?;
         let manager = SessionManager::start_with(store.clone(), registry, manager_config())
             .await
             .context("cannot recover the sessions of the previous run")?;
         let browsers = paired_browsers(&home).await?;
-        let server = Server::bind(addr, app_state(&manager, public.as_ref(), browsers))
+        let mut state = app_state(&manager, public.as_ref(), browsers);
+        if let Some(private) = &private {
+            state = state.with_private_network(private.clone());
+        }
+        let server = Server::bind(addr, state)
             .await
             .with_context(|| format!("cannot listen on {addr}"))?;
         let addr = server.local_addr()?;
@@ -158,6 +163,12 @@ impl Setup {
         }
 
         println!("Calin is serving on http://{addr}");
+        if let Some(private) = &private {
+            for origin in private.origins() {
+                // Paired browsers only, and the first pairs on loopback.
+                println!("and to paired browsers on {}", origin.origin());
+            }
+        }
         tracing::info!(%addr, home = %home.root().display(), dry_run, "server started");
         Ok(Running {
             server,
@@ -216,6 +227,26 @@ impl Public {
             push: Arc::new(push),
         }))
     }
+}
+
+/// Private network mode's origins and addresses; `None` in the other modes.
+fn private_network(mode: &AuthMode) -> Option<Arc<PrivateNetwork>> {
+    let AuthMode::PrivateNetwork(config) = mode else {
+        return None;
+    };
+    let listen: Vec<String> = config
+        .listen_addrs()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    tracing::info!(
+        listen = %listen.join(", "),
+        "private network mode: paired browsers only through the private origins"
+    );
+    Some(Arc::new(PrivateNetwork::new(
+        config.clone(),
+        Arc::new(SystemClock),
+    )))
 }
 
 /// The browsers paired with this server (local mode), from `<home>/browsers.json`.
@@ -298,7 +329,7 @@ fn read_auth_mode(
     match mode {
         Some(mode) if problems.is_empty() => Ok(mode),
         _ => Err(anyhow!(
-            "sign-in is not configured correctly, so the server did not start:\n  - {}",
+            "the mode is not configured correctly, so the server did not start:\n  - {}",
             problems.join("\n  - ")
         )),
     }
@@ -358,7 +389,8 @@ fn parse_bind(bind: &str) -> Result<SocketAddr> {
         bail!(
             "refusing to listen on {addr}: Calin only binds loopback addresses (for example \
              {DEFAULT_BIND}), with or without sign-in. To reach it from another machine, put a \
-             reverse proxy in front of it and set CALIN_PUBLIC_URL, or forward the port over SSH."
+             reverse proxy in front of it and set CALIN_PUBLIC_URL, name its tailnet address in \
+             CALIN_PRIVATE_URLS, or forward the port over SSH."
         );
     }
     Ok(addr)
@@ -575,6 +607,50 @@ mod tests {
         };
         assert_eq!(config.public_origin(), "https://calin.example.com");
         assert_eq!(config.loopback_http(), LoopbackHttp::Refuse);
+    }
+
+    #[test]
+    fn private_urls_select_private_network_mode_and_never_widen_the_bind() {
+        let vars = [(
+            "CALIN_PRIVATE_URLS",
+            "http://calin.tail.example:4680,http://100.64.0.5:4680",
+        )];
+        let mode = mode_from(&vars, None).unwrap();
+        let Some(private) = private_network(&mode) else {
+            panic!("expected private network mode");
+        };
+        assert_eq!(
+            private.listen_addrs(),
+            vec!["100.64.0.5:4680".parse::<SocketAddr>().unwrap()]
+        );
+        assert!(private_network(&AuthMode::Local).is_none());
+        // `--bind` stays loopback whatever the mode: the private address is
+        // the variable's to name.
+        let err = parse_bind("100.64.0.5:4680").unwrap_err().to_string();
+        assert!(err.contains("CALIN_PRIVATE_URLS"), "{err}");
+        // A public or LAN address, or both modes: the server does not start.
+        for (vars, expected) in [
+            (
+                vec![("CALIN_PRIVATE_URLS", "http://0.0.0.0:4680")],
+                "CALIN_PRIVATE_URLS entry 1 is the unspecified address",
+            ),
+            (
+                vec![("CALIN_PRIVATE_URLS", "http://192.168.1.10:4680")],
+                "CALIN_PRIVATE_URLS entry 1 is a LAN address",
+            ),
+            (
+                vec![("CALIN_PRIVATE_URLS", " ")],
+                "CALIN_PRIVATE_URLS is empty",
+            ),
+            (
+                with("CALIN_PRIVATE_URLS", "http://100.64.0.5:4680"),
+                "CALIN_PUBLIC_URL and CALIN_PRIVATE_URLS are both set",
+            ),
+        ] {
+            let error = mode_from(&vars, None).unwrap_err().to_string();
+            assert!(error.contains(expected), "{vars:?}: {error}");
+            assert!(error.contains("did not start"), "{error}");
+        }
     }
 
     #[test]

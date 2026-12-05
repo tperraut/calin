@@ -202,6 +202,43 @@ fn the_secret_is_an_http_only_strict_cookie_and_a_key_the_page_keeps() {
 }
 
 #[test]
+fn a_browser_that_may_not_be_first_needs_a_code_even_on_a_fresh_home() {
+    let paired = PairedBrowsers::in_memory(clock());
+    // Nothing paired, and still no: without a code, or with any code.
+    assert_eq!(
+        paired.pair_with_code(None, None).unwrap_err(),
+        Refusal::CodeRequired
+    );
+    assert_eq!(
+        paired.pair_with_code(Some("ABCDEFGH"), None).unwrap_err(),
+        Refusal::WrongCode
+    );
+    assert!(paired.none_paired());
+    // The first browser pairs where it may; a code it makes pairs the other.
+    let first = paired.pair(None, None).unwrap();
+    assert_eq!(
+        paired.pair_with_code(None, None).unwrap_err(),
+        Refusal::CodeRequired
+    );
+    let code = paired.new_code(Some(&first)).unwrap();
+    let second = paired
+        .pair_with_code(Some(&code.code), Some("Phone"))
+        .unwrap();
+    assert!(paired.holder(Some(&second)).is_some());
+    let listed = paired.list(None);
+    assert_eq!(listed[1].paired_with, Some(PairedWith::Code));
+}
+
+#[test]
+fn the_cookie_half_is_secure_only_when_asked() {
+    let secret = PairedBrowsers::in_memory(clock()).pair(None, None).unwrap();
+    assert!(!secret.set_cookie().contains("Secure"));
+    let secure = secret.set_secure_cookie();
+    assert!(secure.starts_with(&secret.set_cookie()), "{secure}");
+    assert!(secure.ends_with("; Secure"), "{secure}");
+}
+
+#[test]
 fn the_first_browser_pairs_and_the_next_needs_a_code() {
     let paired = PairedBrowsers::in_memory(clock());
     assert!(paired.none_paired());

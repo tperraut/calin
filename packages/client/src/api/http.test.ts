@@ -8,6 +8,7 @@ import {
   makeRepo,
   makeSession,
   makeSessionRepo,
+  makeHealth,
 } from "../testing/fixtures";
 import { makeGraph, makeTimeline } from "../testing/orchestration";
 import { specGraph, workflowInfo } from "../testing/workflows";
@@ -37,13 +38,7 @@ async function failureOf(promise: Promise<unknown>): Promise<HttpError> {
 
 describe("http api", () => {
   it("calls every route of the table with its method, path and body", async () => {
-    const health: Health = {
-      name: "calin",
-      version: "0.1.0",
-      dry_run: false,
-      runners: ["mock"],
-      github_problem: null,
-    };
+    const health: Health = makeHealth({ version: "0.1.0", dry_run: false });
     const detail = makeDetail(makeSession("s 1"));
     const { api, fetchFn } = setup((input, init) => {
       if (input.endsWith("/health")) return Promise.resolve(json(health));

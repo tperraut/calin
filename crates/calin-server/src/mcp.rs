@@ -18,6 +18,7 @@ use crate::AppState;
 use crate::api::ApiFailure;
 use crate::auth::peer_ip;
 use crate::guard::is_loopback_authority;
+use crate::private::{PrivateArrival, ThroughPrivateOrigin};
 
 /// The protocol revisions this endpoint speaks, newest first. Nothing it
 /// uses differs between them.
@@ -66,8 +67,13 @@ fn came_straight_from_loopback(extensions: &Extensions, headers: &HeaderMap) -> 
         .get(HOST)
         .and_then(|host| host.to_str().ok())
         .is_some_and(is_loopback_authority);
+    // A loopback stand-in for a private address (127.0.0.2) passes both
+    // checks above: through a private origin is never straight from here.
+    let private = extensions.get::<ThroughPrivateOrigin>().is_some()
+        || extensions.get::<PrivateArrival>().is_some();
     loopback_peer
         && loopback_host
+        && !private
         && FORWARDING_HEADERS
             .iter()
             .all(|name| !headers.contains_key(*name))

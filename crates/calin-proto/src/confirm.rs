@@ -105,6 +105,11 @@ pub struct BrowserStatus {
     pub paired: bool,
     /// Local mode: no browser is paired yet, so this one would pair at once.
     pub first: bool,
+    /// The request came through a trusted private origin: until this
+    /// browser pairs with a code, nothing else answers it (private network
+    /// spec, section 4).
+    #[serde(default)]
+    pub private_origin: bool,
 }
 
 /// `POST /browser/pair`.

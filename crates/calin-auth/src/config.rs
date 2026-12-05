@@ -4,6 +4,7 @@
 //! error that lists everything wrong: a server never starts half configured.
 
 use std::fmt;
+use std::net::{IpAddr, SocketAddr};
 
 use url::Url;
 
@@ -20,6 +21,9 @@ pub const ENV_OIDC_CLIENT_ID: &str = "CALIN_OIDC_CLIENT_ID";
 pub const ENV_OIDC_CLIENT_SECRET: &str = "CALIN_OIDC_CLIENT_SECRET";
 /// Comma-separated identities that may sign in.
 pub const ENV_ALLOWED_USERS: &str = "CALIN_ALLOWED_USERS";
+/// Comma-separated trusted private origins. Setting it selects private
+/// network mode (`docs/specs/2026-12-05-private-network.md`).
+pub const ENV_PRIVATE_URLS: &str = "CALIN_PRIVATE_URLS";
 
 /// Path of the redirect URI under the public origin.
 pub const CALLBACK_PATH: &str = "/auth/callback";
@@ -48,6 +52,9 @@ pub enum AuthMode {
     Local,
     /// A public URL and everything sign-in needs.
     Public(PublicConfig),
+    /// Local mode, plus trusted private origins through which only paired
+    /// browsers get anything (private network spec).
+    PrivateNetwork(PrivateConfig),
 }
 
 impl AuthMode {
@@ -82,19 +89,30 @@ impl AuthMode {
         let client_id = set(ENV_OIDC_CLIENT_ID);
         let client_secret = set(ENV_OIDC_CLIENT_SECRET);
         let allowed_users = set(ENV_ALLOWED_USERS);
+        // Like the public URL, a blank value is an error, not local mode.
+        let private_urls = lookup(ENV_PRIVATE_URLS);
 
         let Some(public_url) = lookup(ENV_PUBLIC_URL) else {
-            return Self::without_public_url([
+            Self::without_public_url([
                 (ENV_OIDC_ISSUER, issuer.is_some()),
                 (ENV_OIDC_CLIENT_ID, client_id.is_some()),
                 (ENV_OIDC_CLIENT_SECRET, client_secret.is_some()),
                 (ENV_ALLOWED_USERS, allowed_users.is_some()),
-            ]);
+            ])?;
+            return match private_urls {
+                None => Ok(Self::Local),
+                Some(text) => PrivateConfig::parse(&text)
+                    .map(Self::PrivateNetwork)
+                    .map_err(|problems| ConfigError { problems }),
+            };
         };
 
         // Every variable is checked, in this order, so the error lists every
         // problem at once.
         let mut problems = Vec::new();
+        if private_urls.is_some() {
+            problems.push(ConfigProblem::BothModes);
+        }
         let origin = parse_public_url(public_url.trim(), loopback_http)
             .map_err(|reason| invalid(ENV_PUBLIC_URL, reason));
         let origin = keep(origin, &mut problems);
@@ -252,6 +270,184 @@ impl PublicConfig {
     }
 }
 
+/// The trusted private origins of private network mode (private network
+/// spec, section 2). Exists only if every entry is valid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrivateConfig {
+    origins: Vec<PrivateOrigin>,
+}
+
+/// One trusted private origin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrivateOrigin {
+    origin: String,
+    authority: String,
+    /// The address Calin listens on for it: an `http` origin whose host is
+    /// an IP address. `None` for a name, and for `https`, which only a TLS
+    /// proxy on this machine serves.
+    listen: Option<SocketAddr>,
+}
+
+impl PrivateOrigin {
+    /// Normalized as a browser sends it in `Origin`: `http://100.64.0.5:4680`.
+    pub fn origin(&self) -> &str {
+        &self.origin
+    }
+
+    /// Host and, when not the default, port: what the Host guard compares.
+    pub fn authority(&self) -> &str {
+        &self.authority
+    }
+
+    pub fn is_https(&self) -> bool {
+        self.origin.starts_with("https://")
+    }
+
+    /// The address to listen on for this origin, when Calin listens for it.
+    pub fn listen(&self) -> Option<SocketAddr> {
+        self.listen
+    }
+}
+
+impl PrivateConfig {
+    /// The origins in the order they were configured.
+    pub fn origins(&self) -> &[PrivateOrigin] {
+        &self.origins
+    }
+
+    /// The addresses to listen on, each once, in the order configured.
+    pub fn listen_addrs(&self) -> Vec<SocketAddr> {
+        let mut addrs: Vec<SocketAddr> = Vec::new();
+        for addr in self.origins.iter().filter_map(PrivateOrigin::listen) {
+            if !addrs.contains(&addr) {
+                addrs.push(addr);
+            }
+        }
+        addrs
+    }
+
+    /// A configuration from origins written as `CALIN_PRIVATE_URLS` takes
+    /// them. For tests of the layers above.
+    pub fn from_urls(text: &str) -> Result<Self, ConfigError> {
+        Self::parse(text).map_err(|problems| ConfigError { problems })
+    }
+
+    /// Parses the comma-separated list; every problem is reported, by the
+    /// entry's position, never by its text.
+    fn parse(text: &str) -> Result<Self, Vec<ConfigProblem>> {
+        let entries: Vec<&str> = text
+            .split(',')
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+            .collect();
+        if entries.is_empty() {
+            return Err(vec![invalid(ENV_PRIVATE_URLS, "is empty")]);
+        }
+        let mut problems = Vec::new();
+        let mut origins: Vec<PrivateOrigin> = Vec::new();
+        for (index, entry) in entries.iter().enumerate() {
+            let position = index + 1;
+            match parse_private_origin(entry) {
+                Ok(origin) if origins.iter().any(|o| o.authority == origin.authority) => {
+                    problems.push(ConfigProblem::PrivateUrl {
+                        position,
+                        reason: "names the same host and port as an earlier entry",
+                    });
+                }
+                Ok(origin) => origins.push(origin),
+                Err(reason) => problems.push(ConfigProblem::PrivateUrl { position, reason }),
+            }
+        }
+        let config = Self { origins };
+        // A name is reached on the address of an IP entry: it needs one on its port.
+        let ports: Vec<u16> = config.listen_addrs().iter().map(SocketAddr::port).collect();
+        for (index, origin) in config.origins.iter().enumerate() {
+            let named_http = !origin.is_https() && origin.listen.is_none();
+            if named_http && !ports.contains(&port_of(&origin.origin)) {
+                problems.push(ConfigProblem::PrivateUrl {
+                    position: index + 1,
+                    reason: "is a name with no http entry of an IP address on its port: \
+                             add one, it is the address Calin listens on",
+                });
+            }
+        }
+        if problems.is_empty() {
+            Ok(config)
+        } else {
+            Err(problems)
+        }
+    }
+}
+
+/// The port of a normalized `http(s)` origin, the default one included.
+fn port_of(origin: &str) -> u16 {
+    Url::parse(origin)
+        .ok()
+        .and_then(|url| url.port_or_known_default())
+        .unwrap_or(0)
+}
+
+fn parse_private_origin(text: &str) -> Result<PrivateOrigin, &'static str> {
+    if !(text.starts_with("http://") || text.starts_with("https://")) {
+        return Err("must be an http or https URL");
+    }
+    let url = parse_strict_url(text)?;
+    let origin = origin_only(text, &url)?;
+    let port = url.port_or_known_default().ok_or("has no port")?;
+    let ip = match url.host() {
+        Some(url::Host::Ipv4(ip)) => IpAddr::V4(ip),
+        Some(url::Host::Ipv6(ip)) => IpAddr::V6(ip),
+        Some(url::Host::Domain(name)) => {
+            if name == "localhost" || name.ends_with(".localhost") {
+                return Err("names this computer only: use local mode's address for that");
+            }
+            return Ok(PrivateOrigin {
+                authority: authority_of(&origin),
+                origin,
+                listen: None,
+            });
+        }
+        None => return Err("has no host"),
+    };
+    check_private_address(ip)?;
+    let listen = (url.scheme() == "http").then_some(SocketAddr::new(ip, port));
+    Ok(PrivateOrigin {
+        authority: authority_of(&origin),
+        origin,
+        listen,
+    })
+}
+
+/// Whether Calin may listen on `ip` for a private origin: the Tailscale
+/// ranges, which Headscale enforces too, or loopback (private network spec,
+/// section 1).
+pub(crate) fn check_private_address(ip: IpAddr) -> Result<(), &'static str> {
+    const NOT_TAILSCALE: &str =
+        "is not in a Tailscale range (100.64.0.0/10 or fd7a:115c:a1e0::/48)";
+    if ip.is_unspecified() {
+        return Err("is the unspecified address: Calin never listens on every interface");
+    }
+    if ip.is_loopback() {
+        return Ok(());
+    }
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            if a == 100 && b & 0xc0 == 64 {
+                Ok(())
+            } else if v4.is_private() {
+                Err("is a LAN address (RFC 1918): anyone on that network could reach it")
+            } else {
+                Err(NOT_TAILSCALE)
+            }
+        }
+        IpAddr::V6(v6) => match v6.segments() {
+            [0xfd7a, 0x115c, 0xa1e0, ..] => Ok(()),
+            _ => Err(NOT_TAILSCALE),
+        },
+    }
+}
+
 #[derive(Clone)]
 struct ClientSecret(String);
 redacted_debug!(ClientSecret);
@@ -312,6 +508,15 @@ pub enum ConfigProblem {
         /// The sign-in variables that are set.
         present: Vec<&'static str>,
     },
+    /// One entry of `CALIN_PRIVATE_URLS`, by its position from 1.
+    #[error("CALIN_PRIVATE_URLS entry {position} {reason}")]
+    PrivateUrl {
+        position: usize,
+        reason: &'static str,
+    },
+    /// Both public mode and private network mode are configured.
+    #[error("CALIN_PUBLIC_URL and CALIN_PRIVATE_URLS are both set; set one of them")]
+    BothModes,
 }
 
 fn list_with_verb(names: &[&'static str]) -> String {
@@ -374,6 +579,12 @@ fn parse_public_url(text: &str, loopback_http: LoopbackHttp) -> Result<String, &
     }
     let url = parse_strict_url(text)?;
     check_scheme(&url, loopback_http)?;
+    origin_only(text, &url)
+}
+
+/// The normalized origin of `url`, parsed from `text`, when `text` names
+/// an origin and nothing more.
+fn origin_only(text: &str, url: &Url) -> Result<String, &'static str> {
     // Checked on the text, not on the parsed path: the parser normalizes
     // "/." and "/a/.." to "/", which would pass for no path.
     let after_scheme = text.split_once("://").map(|(_, rest)| rest).unwrap_or("");
@@ -892,6 +1103,227 @@ mod tests {
             "sign-in is not configured correctly: CALIN_PUBLIC_URL is not set although \
              CALIN_ALLOWED_USERS is set; refusing to run without the sign-in that was configured"
         );
+    }
+
+    fn private(text: &str) -> PrivateConfig {
+        match parse(&[(ENV_PRIVATE_URLS, text)], LoopbackHttp::Refuse) {
+            Ok(AuthMode::PrivateNetwork(config)) => config,
+            other => panic!("expected private network mode for {text:?}, got {other:?}"),
+        }
+    }
+
+    fn private_problems(text: &str) -> Vec<ConfigProblem> {
+        problems(&[(ENV_PRIVATE_URLS, text)], LoopbackHttp::Refuse)
+    }
+
+    fn entry(position: usize, reason: &'static str) -> ConfigProblem {
+        ConfigProblem::PrivateUrl { position, reason }
+    }
+
+    #[test]
+    fn private_urls_select_private_network_mode_and_name_where_to_listen() {
+        let config = private(
+            " http://Calin-Perso.Tail.Example:4680 , http://100.64.0.5:4680,\
+             http://[fd7a:115c:a1e0::5]:4680,https://calin-perso.tail.example ",
+        );
+        let seen: Vec<(&str, &str, bool, Option<SocketAddr>)> = config
+            .origins()
+            .iter()
+            .map(|o| (o.origin(), o.authority(), o.is_https(), o.listen()))
+            .collect();
+        assert_eq!(
+            seen,
+            vec![
+                (
+                    "http://calin-perso.tail.example:4680",
+                    "calin-perso.tail.example:4680",
+                    false,
+                    None
+                ),
+                (
+                    "http://100.64.0.5:4680",
+                    "100.64.0.5:4680",
+                    false,
+                    Some("100.64.0.5:4680".parse().unwrap())
+                ),
+                (
+                    "http://[fd7a:115c:a1e0::5]:4680",
+                    "[fd7a:115c:a1e0::5]:4680",
+                    false,
+                    Some("[fd7a:115c:a1e0::5]:4680".parse().unwrap())
+                ),
+                (
+                    "https://calin-perso.tail.example",
+                    "calin-perso.tail.example",
+                    true,
+                    None
+                ),
+            ]
+        );
+        assert_eq!(
+            config.listen_addrs(),
+            vec![
+                "100.64.0.5:4680".parse::<SocketAddr>().unwrap(),
+                "[fd7a:115c:a1e0::5]:4680".parse().unwrap()
+            ]
+        );
+        // A loopback stand-in, as the browser tests use; the default port is dropped.
+        let config = private("http://127.0.0.2:80");
+        assert_eq!(config.origins()[0].origin(), "http://127.0.0.2");
+        assert_eq!(config.origins()[0].authority(), "127.0.0.2");
+        assert_eq!(config.listen_addrs(), vec!["127.0.0.2:80".parse().unwrap()]);
+        // An https IP origin is served by a local proxy: nothing to listen on.
+        assert!(private("https://100.64.0.5:8443").listen_addrs().is_empty());
+        assert_eq!(
+            PrivateConfig::from_urls("http://100.64.0.9:1").unwrap(),
+            private("http://100.64.0.9:1")
+        );
+    }
+
+    #[test]
+    fn private_addresses_outside_the_tailscale_ranges_are_refused_with_the_reason() {
+        let tailscale = "is not in a Tailscale range (100.64.0.0/10 or fd7a:115c:a1e0::/48)";
+        let lan = "is a LAN address (RFC 1918): anyone on that network could reach it";
+        let every = "is the unspecified address: Calin never listens on every interface";
+        for (url, reason) in [
+            ("http://0.0.0.0:4680", every),
+            ("http://[::]:4680", every),
+            ("http://192.168.1.10:4680", lan),
+            ("http://10.0.0.2:4680", lan),
+            ("http://172.16.0.1:4680", lan),
+            ("http://203.0.113.7:4680", tailscale),
+            ("http://8.8.8.8:4680", tailscale),
+            ("http://100.63.255.255:4680", tailscale),
+            ("http://100.128.0.1:4680", tailscale),
+            ("http://169.254.1.1:4680", tailscale),
+            ("http://224.0.0.1:4680", tailscale),
+            ("http://255.255.255.255:4680", tailscale),
+            ("http://[fd7a:115c:a1e1::1]:4680", tailscale),
+            ("http://[fd00::1]:4680", tailscale),
+            ("http://[fe80::1]:4680", tailscale),
+            ("http://[2001:db8::1]:4680", tailscale),
+            ("http://[::ffff:100.64.0.5]:4680", tailscale),
+            // The rule holds for https too: no public address without sign-in.
+            ("https://203.0.113.7", tailscale),
+        ] {
+            assert_eq!(private_problems(url), vec![entry(1, reason)], "{url}");
+        }
+        for url in [
+            "http://100.64.0.1:4680",
+            "http://100.127.255.254:4680",
+            "http://127.0.0.2:4680",
+            "http://[::1]:4680",
+            "http://[fd7a:115c:a1e0:ab12::1]:4680",
+        ] {
+            assert_eq!(private(url).listen_addrs().len(), 1, "{url}");
+        }
+    }
+
+    #[test]
+    fn private_url_forms_refused() {
+        let http = "must be an http or https URL";
+        let only = "must be an origin only, with no path, query or fragment";
+        for (text, problems) in [
+            ("", vec![invalid(ENV_PRIVATE_URLS, "is empty")]),
+            (" , ,", vec![invalid(ENV_PRIVATE_URLS, "is empty")]),
+            ("100.64.0.5:4680", vec![entry(1, http)]),
+            ("ftp://100.64.0.5", vec![entry(1, http)]),
+            ("ws://100.64.0.5:4680", vec![entry(1, http)]),
+            ("http://100.64.0.5:4680/app", vec![entry(1, only)]),
+            ("http://100.64.0.5:4680?x", vec![entry(1, only)]),
+            (
+                "http://u:p@100.64.0.5:4680",
+                vec![entry(1, "must not contain credentials")],
+            ),
+            (
+                "http://100.64.0.5 :4680",
+                vec![entry(
+                    1,
+                    "contains whitespace, a control character or a backslash",
+                )],
+            ),
+            (
+                "http://localhost:4681",
+                vec![entry(
+                    1,
+                    "names this computer only: use local mode's address for that",
+                )],
+            ),
+            (
+                "http://100.64.0.5:4680,http://100.64.0.5:4680/",
+                vec![entry(2, "names the same host and port as an earlier entry")],
+            ),
+            (
+                "http://calin.tail.example:4680",
+                vec![entry(
+                    1,
+                    "is a name with no http entry of an IP address on its port: \
+                     add one, it is the address Calin listens on",
+                )],
+            ),
+            (
+                "http://calin.tail.example:4681,http://100.64.0.5:4680",
+                vec![entry(
+                    1,
+                    "is a name with no http entry of an IP address on its port: \
+                     add one, it is the address Calin listens on",
+                )],
+            ),
+            // Every bad entry is listed, by position.
+            (
+                "http://10.1.1.1:1,http://100.64.0.5:4680,ftp://x",
+                vec![
+                    entry(
+                        1,
+                        "is a LAN address (RFC 1918): anyone on that network could reach it",
+                    ),
+                    entry(3, http),
+                ],
+            ),
+        ] {
+            assert_eq!(private_problems(text), problems, "{text:?}");
+        }
+        // An https name needs no listener of its own: a local proxy serves it.
+        assert!(
+            private("https://calin.tail.example")
+                .listen_addrs()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn private_network_and_public_mode_exclude_each_other() {
+        let mut vars = full();
+        vars.push((ENV_PRIVATE_URLS, "http://100.64.0.5:4680"));
+        assert_eq!(
+            problems(&vars, LoopbackHttp::Refuse),
+            vec![ConfigProblem::BothModes]
+        );
+        // Sign-in variables without a public URL stay an error in this mode too.
+        let error = parse(
+            &[
+                (ENV_PRIVATE_URLS, "http://100.64.0.5:4680"),
+                (ENV_ALLOWED_USERS, "a@b.c"),
+            ],
+            LoopbackHttp::Refuse,
+        )
+        .unwrap_err();
+        assert!(matches!(
+            error.problems(),
+            [ConfigProblem::PublicUrlNotSet { .. }]
+        ));
+    }
+
+    #[test]
+    fn a_private_url_with_credentials_is_never_quoted() {
+        let error = parse(
+            &[(ENV_PRIVATE_URLS, "http://admin:hunter2@100.64.0.5:4680")],
+            LoopbackHttp::Refuse,
+        )
+        .unwrap_err();
+        for text in [error.to_string(), format!("{error:?}")] {
+            assert!(!text.contains("hunter2"), "{text}");
+        }
     }
 
     #[test]

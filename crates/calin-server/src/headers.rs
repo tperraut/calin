@@ -11,7 +11,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 
 use crate::AppState;
-use crate::guard::{PublicSite, is_api_path, is_auth_path, is_loopback_authority};
+use crate::guard::{Sites, is_api_path, is_auth_path, is_loopback_authority};
 
 /// What the web app really loads, and nothing else. Checked against the
 /// built app (`apps/app/dist`): it references no other origin, has no
@@ -50,13 +50,17 @@ const HSTS: &str = "max-age=31536000";
 /// The WebSocket origin of the page a request for `host` serves, or nothing
 /// when `host` is not a name this server answers to. Only such a name is
 /// ever written into the policy: the Host header is the client's to choose.
-fn socket_source(host: Option<&str>, public: Option<PublicSite<'_>>) -> Option<String> {
+fn socket_source(host: Option<&str>, sites: Sites<'_>) -> Option<String> {
     let host = host?;
     // The policy syntax has no IPv6 literal; `'self'` has to do for `[::1]`.
     if host.starts_with('[') {
         return None;
     }
-    if let Some(public) = public
+    if let Some(private) = sites.private_origin(host) {
+        let scheme = if private.is_https() { "wss" } else { "ws" };
+        return Some(format!("{scheme}://{}", private.authority()));
+    }
+    if let Some(public) = sites.public
         && host.eq_ignore_ascii_case(public.authority)
     {
         let scheme = if public.origin.starts_with("https://") {
@@ -69,8 +73,8 @@ fn socket_source(host: Option<&str>, public: Option<PublicSite<'_>>) -> Option<S
     is_loopback_authority(host).then(|| format!("ws://{}", host.to_ascii_lowercase()))
 }
 
-fn content_security_policy(host: Option<&str>, public: Option<PublicSite<'_>>) -> HeaderValue {
-    socket_source(host, public)
+fn content_security_policy(host: Option<&str>, sites: Sites<'_>) -> HeaderValue {
+    socket_source(host, sites)
         .and_then(|source| {
             HeaderValue::from_str(&format!("{CSP_BEFORE_SOCKET} {source}{CSP_AFTER_SOCKET}")).ok()
         })
@@ -82,12 +86,12 @@ pub(crate) async fn security_headers(
     request: Request,
     next: Next,
 ) -> Response {
-    let public = state.public_site();
+    let sites = state.sites();
     let host = request
         .headers()
         .get(HOST)
         .and_then(|value| value.to_str().ok());
-    let policy = content_security_policy(host, public);
+    let policy = content_security_policy(host, sites);
     let path = request.uri().path();
     // Answers of the API and of sign-in are about one caller at one moment.
     let private = is_api_path(path) || is_auth_path(path);
@@ -99,7 +103,8 @@ pub(crate) async fn security_headers(
     headers.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     // An attachment brings a stricter policy of its own (`api::get_attachment`).
     headers.entry(CONTENT_SECURITY_POLICY).or_insert(policy);
-    if public.is_some() {
+    // Never in private network mode (its spec, section 5).
+    if sites.public.is_some() {
         headers.insert(STRICT_TRANSPORT_SECURITY, HeaderValue::from_static(HSTS));
     }
     if private {
@@ -111,11 +116,52 @@ pub(crate) async fn security_headers(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::guard::PublicSite;
 
     const SITE: PublicSite<'static> = PublicSite {
         origin: "https://calin.example.com",
         authority: "calin.example.com",
     };
+
+    fn on(public: Option<PublicSite<'_>>) -> Sites<'_> {
+        Sites {
+            public,
+            private: &[],
+        }
+    }
+
+    #[test]
+    fn through_a_private_origin_the_socket_source_is_that_origin() {
+        let config = calin_auth::PrivateConfig::from_urls(
+            "http://100.64.0.5:4680,http://Calin.Tail.example:4680,https://calin.tail.example,\
+             http://[fd7a:115c:a1e0::5]:4680",
+        )
+        .unwrap();
+        let sites = Sites {
+            public: None,
+            private: config.origins(),
+        };
+        for (host, expected) in [
+            ("100.64.0.5:4680", Some("ws://100.64.0.5:4680")),
+            (
+                "CALIN.tail.example:4680",
+                Some("ws://calin.tail.example:4680"),
+            ),
+            ("calin.tail.example", Some("wss://calin.tail.example")),
+            ("[fd7a:115c:a1e0::5]:4680", None),
+            ("127.0.0.1:4680", Some("ws://127.0.0.1:4680")),
+            ("100.64.0.5:4681", None),
+            ("100.64.0.6:4680", None),
+            ("evil.tail.example:4680", None),
+            ("100.64.0.5:4680 https://evil.example", None),
+        ] {
+            assert_eq!(
+                socket_source(Some(host), sites).as_deref(),
+                expected,
+                "{host}"
+            );
+        }
+    }
 
     #[test]
     fn the_two_spellings_of_the_policy_differ_only_by_the_socket_source() {
@@ -152,26 +198,26 @@ mod tests {
             ("calin.example.com; script-src *", Some(SITE), None),
         ] {
             assert_eq!(
-                socket_source(Some(host), public).as_deref(),
+                socket_source(Some(host), on(public)).as_deref(),
                 expected,
                 "{host}"
             );
         }
-        assert_eq!(socket_source(None, Some(SITE)), None);
+        assert_eq!(socket_source(None, on(Some(SITE))), None);
         // The development switch: a public origin over plain http.
         let dev = PublicSite {
             origin: "http://localhost:4680",
             authority: "localhost:4680",
         };
         assert_eq!(
-            socket_source(Some("localhost:4680"), Some(dev)).as_deref(),
+            socket_source(Some("localhost:4680"), on(Some(dev))).as_deref(),
             Some("ws://localhost:4680")
         );
     }
 
     #[test]
     fn the_policy_names_every_directive_once() {
-        let policy = content_security_policy(Some("calin.example.com"), Some(SITE));
+        let policy = content_security_policy(Some("calin.example.com"), on(Some(SITE)));
         assert_eq!(
             policy.to_str().unwrap(),
             "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
@@ -179,7 +225,7 @@ mod tests {
              connect-src 'self' wss://calin.example.com; manifest-src 'self'; \
              worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         );
-        let unknown = content_security_policy(Some("evil.example"), Some(SITE));
+        let unknown = content_security_policy(Some("evil.example"), on(Some(SITE)));
         assert_eq!(unknown.to_str().unwrap(), CSP_WITHOUT_SOCKET);
     }
 }

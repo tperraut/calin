@@ -369,6 +369,32 @@ pub struct Health {
     /// missing or not signed in), or absent when they can.
     #[serde(default)]
     pub github_problem: Option<String>,
+    /// Private network mode: the origins other devices reach this server
+    /// on, and whether it listens on each address. Absent in the other modes
+    /// (private network spec, section 8).
+    #[serde(default)]
+    pub private_network: Option<PrivateNetworkStatus>,
+}
+
+/// What `Health` says of private network mode.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct PrivateNetworkStatus {
+    /// The trusted private origins, as configured: what a pairing link may use.
+    pub origins: Vec<String>,
+    /// Each address the server listens on for them.
+    pub listeners: Vec<PrivateListener>,
+}
+
+/// One address of private network mode.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct PrivateListener {
+    /// `100.64.0.5:4680`, `[fd7a:115c:a1e0::5]:4680`.
+    pub address: String,
+    /// False while the address is on no interface of this machine (the
+    /// tailnet is not up yet): the server keeps trying.
+    pub listening: bool,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

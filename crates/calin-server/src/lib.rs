@@ -13,6 +13,7 @@ mod home;
 mod integrations;
 mod mcp;
 mod notify;
+mod private;
 mod push;
 mod term;
 mod work;
@@ -40,6 +41,7 @@ const UPLOADS_AT_ONCE: usize = 4;
 pub use assets::Assets;
 pub use auth::{AUTH_FILE, SignIn, SignInError};
 pub use calin_auth::{BrowsersLoaded, PairedBrowsers};
+pub use private::PrivateNetwork;
 
 /// The file under the data directory that lists the paired browsers (local mode).
 pub const BROWSERS_FILE: &str = "browsers.json";
@@ -70,6 +72,8 @@ pub struct AppState {
     sign_in: Option<Arc<SignIn>>,
     /// Web Push, in public mode. `None` in local mode, where it does not exist.
     push: Option<Arc<Push>>,
+    /// Private network mode: local mode plus trusted private origins.
+    private: Option<Arc<PrivateNetwork>>,
     /// Confirmation tokens and paired browsers (GitHub work spec, section 7).
     confirming: confirm::Confirming,
     /// Who has which session open on an event socket.
@@ -90,6 +94,7 @@ impl AppState {
             terminals: term::Terminals::default(),
             sign_in: None,
             push: None,
+            private: None,
             viewers: push::Viewers::default(),
             uploads: Arc::new(tokio::sync::Semaphore::new(UPLOADS_AT_ONCE)),
             confirming: confirm::Confirming::in_memory(),
@@ -136,12 +141,23 @@ impl AppState {
         self
     }
 
+    /// Private network mode: requests through `network`'s origins need a
+    /// paired browser, and [`Server`] also listens on its addresses.
+    pub fn with_private_network(mut self, network: Arc<PrivateNetwork>) -> Self {
+        self.private = Some(network);
+        self
+    }
+
     pub fn manager(&self) -> &SessionManager {
         &self.manager
     }
 
-    fn public_site(&self) -> Option<guard::PublicSite<'_>> {
-        self.sign_in.as_deref().map(SignIn::site)
+    /// The names this server answers for, beside loopback.
+    fn sites(&self) -> guard::Sites<'_> {
+        guard::Sites {
+            public: self.sign_in.as_deref().map(SignIn::site),
+            private: self.private.as_deref().map_or(&[], PrivateNetwork::origins),
+        }
     }
 }
 
@@ -602,9 +618,14 @@ pub fn router(state: AppState) -> Router {
 pub struct Server {
     listener: TcpListener,
     state: AppState,
+    /// Private network mode: each private address, bound or still to bind
+    /// because it was on no interface at start.
+    private: Vec<(SocketAddr, Option<TcpListener>)>,
 }
 
 impl Server {
+    /// Binds `addr` (loopback) and, in private network mode, each private
+    /// address that exists already; the others are bound once they do.
     pub async fn bind(addr: SocketAddr, state: AppState) -> std::io::Result<Self> {
         let listener = TcpListener::bind(addr).await?;
         // Only now is the port known, and with it the address agents are
@@ -613,7 +634,17 @@ impl Server {
         state
             .manager
             .set_tool_endpoint(format!("http://{bound}{API_ROOT}{MCP_PATH}"));
-        Ok(Self { listener, state })
+        let mut private = Vec::new();
+        if let Some(network) = state.private.as_deref() {
+            for private_addr in network.listen_addrs() {
+                private.push((private_addr, network.bind_at_start(private_addr).await?));
+            }
+        }
+        Ok(Self {
+            listener,
+            state,
+            private,
+        })
     }
 
     /// The address actually bound, which matters when the port was 0.
@@ -633,6 +664,19 @@ impl Server {
         let confirming = self.state.confirming.clone();
         // Ends with `sockets`, when the server shuts down.
         let notifications = notify::spawn(&self.state, None);
+        let private_closing = sockets.clone();
+        let mut private = Vec::new();
+        if let Some(network) = self.state.private.clone() {
+            for (addr, bound) in self.private {
+                private.push(tokio::spawn(private::serve(
+                    network.clone(),
+                    addr,
+                    bound,
+                    router(self.state.clone()),
+                    sockets.clone(),
+                )));
+            }
+        }
         // With connection info: the tool endpoint and the sign-in rate limit
         // need the peer's address.
         let app = router(self.state).into_make_service_with_connect_info::<SocketAddr>();
@@ -642,6 +686,11 @@ impl Server {
                 sockets.cancel();
             })
             .await;
+        // Also when loopback stopped on an error rather than on `shutdown`.
+        private_closing.cancel();
+        for listener in private {
+            let _ = listener.await;
+        }
         if let Some(notifications) = notifications {
             let _ = notifications.await;
         }

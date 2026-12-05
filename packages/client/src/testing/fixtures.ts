@@ -3,6 +3,8 @@
 import { HttpError, type Api } from "../api/http";
 import type { ConnectionState, Cursor, SocketClient, TopicHandler, TopicMsg } from "../api/socket";
 import type { Attention } from "../gen/Attention";
+import type { BrowserStatus } from "../gen/BrowserStatus";
+import type { Health } from "../gen/Health";
 import type { Event } from "../gen/Event";
 import type { Me } from "../gen/Me";
 import type { EventBody } from "../gen/EventBody";
@@ -276,6 +278,24 @@ export const quickWorkflow: WorkflowInfo = {
 
 export const localMe: Me = { mode: "local", identity: null, device_token: false };
 
+/** `GET /browser` of a paired browser in local mode, on loopback, unless `patch` says otherwise. */
+export function makeBrowserStatus(patch: Partial<BrowserStatus> = {}): BrowserStatus {
+  return { public: false, paired: true, first: false, private_origin: false, ...patch };
+}
+
+/** `GET /health` of a dry-run server in local mode, unless `patch` says otherwise. */
+export function makeHealth(patch: Partial<Health> = {}): Health {
+  return {
+    name: "calin",
+    version: "0.0.1",
+    dry_run: true,
+    runners: ["mock"],
+    github_problem: null,
+    private_network: null,
+    ...patch,
+  };
+}
+
 /**
  * An `Api` whose routes all fail unless the test supplies them. It is in local
  * mode unless `me` says otherwise, and like the real one it reports any 401 a
@@ -391,7 +411,7 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     addToProject: missing("addToProject"),
     // A paired browser: every confirmation is given.
     confirm: () => Promise.resolve({ token: "confirmation", expires_at: 0 }),
-    getBrowser: () => Promise.resolve({ public: false, paired: true, first: false }),
+    getBrowser: () => Promise.resolve(makeBrowserStatus()),
     pairBrowser: missing("pairBrowser"),
     newPairingCode: missing("newPairingCode"),
     listBrowsers: missing("listBrowsers"),

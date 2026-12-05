@@ -56,8 +56,10 @@ CALIN_DRY_RUN=1 target/release/calin serve
 ```
 
 Open <http://127.0.0.1:4680>. With `CALIN_DRY_RUN=1` every agent is simulated, so no agent CLI or
-login is needed. The server always listens on a loopback address. To reach it from other
-devices, run it behind a reverse proxy with sign-in: see [Running on a server](#running-on-a-server).
+login is needed. The server listens on a loopback address. To reach it from your other devices,
+either name its address on a private network such as Tailscale or Headscale in
+`CALIN_PRIVATE_URLS` (paired browsers only: see the [guide](docs/guide.md#reaching-calin-over-a-private-network)),
+or run it behind a reverse proxy with sign-in: see [Running on a server](#running-on-a-server).
 
 | Variable | Effect |
 | --- | --- |
@@ -68,6 +70,7 @@ devices, run it behind a reverse proxy with sign-in: see [Running on a server](#
 | `CALIN_CODEX_BIN` | Path of the Codex CLI. Default `codex` on `PATH`. When it runs, `codex` is offered as a runner, and is the default when Claude Code is missing. Dry run never starts it. |
 | `CALIN_GH_BIN` | Path of the GitHub CLI, which opens and watches pull requests with your `gh` login. Default `gh` on `PATH`. Never run in dry run, where pull requests are made up. |
 | `CALIN_LOG` | Log filter, for example `debug` or `calin_core=trace`. Default `info`. |
+| `CALIN_PRIVATE_URLS` | Private network mode: the exact origins your other devices type, comma-separated, for example `http://calin-perso.tail.example:4680,http://100.64.0.5:4680`. Calin also listens on each `http` origin whose host is an address, which must be a Tailscale address (`100.64.0.0/10` or `fd7a:115c:a1e0::/48`); a name needs such an address on the same port. Through these origins every request needs a paired browser, and the first browser pairs on this computer only. Cannot be set with `CALIN_PUBLIC_URL`. The server refuses to start when an entry is not valid. |
 | `CALIN_PUBLIC_URL` | The exact origin users type, for example `https://calin.example.com`. Setting it selects public mode: the server still listens on loopback only, behind a reverse proxy that terminates TLS, and every request must come from a signed-in browser or carry a device token. Must be `https`. The server refuses to start unless the four variables below it are valid too. |
 | `CALIN_OIDC_ISSUER` | Public mode: the OpenID Connect provider's issuer URL, for example `https://your-tenant.eu.auth0.com/`. Register `<CALIN_PUBLIC_URL>/auth/callback` with it as the redirect URI. |
 | `CALIN_OIDC_CLIENT_ID` | Public mode: the client id registered with the provider. |

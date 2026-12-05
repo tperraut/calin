@@ -407,7 +407,7 @@ fn see_other(location: &str, cookie: &str) -> Option<Response> {
 }
 
 /// The address failed callbacks are counted under (spec section 3).
-fn client_of(request: &Parts) -> Option<IpAddr> {
+pub(crate) fn client_of(request: &Parts) -> Option<IpAddr> {
     let peer = peer_ip(&request.extensions)?;
     let forwarded = header_values(&request.headers, X_FORWARDED_FOR);
     Some(client_address(peer, forwarded.iter().copied()))

@@ -1,6 +1,11 @@
 import type { Api } from "@calin/client/api/http";
 import type { Settings } from "@calin/client/gen/Settings";
-import { badRequest, makeRepo, mockRunnerInfo } from "@calin/client/testing/fixtures";
+import {
+  badRequest,
+  makeBrowserStatus,
+  makeRepo,
+  mockRunnerInfo,
+} from "@calin/client/testing/fixtures";
 import { makeAutomation } from "@calin/client/testing/integrations";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -25,7 +30,7 @@ const settings = (patch: Partial<Settings> = {}): Settings => ({
 
 const server = (patch: Partial<Api> = {}): Partial<Api> => ({
   getSettings: () => Promise.resolve(settings()),
-  getBrowser: () => Promise.resolve({ public: false, paired: true, first: false }),
+  getBrowser: () => Promise.resolve(makeBrowserStatus()),
   listRunners: () => Promise.resolve([mockRunnerInfo]),
   listRepos: () => Promise.resolve([makeRepo("api")]),
   listWorktrees: () => Promise.resolve([]),
@@ -74,7 +79,7 @@ describe("Behaviour", () => {
 
   it("says a browser that is not paired cannot change settings, and disables Save", async () => {
     const api = server({
-      getBrowser: () => Promise.resolve({ public: false, paired: false, first: false }),
+      getBrowser: () => Promise.resolve(makeBrowserStatus({ paired: false })),
     });
     const { host } = await mountApp("/settings/behaviour", { api });
     await until(() => host.textContent?.includes("not paired") === true);

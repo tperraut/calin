@@ -7,6 +7,7 @@ import {
   makeRunner,
   makeSession,
   makeSettings,
+  makeHealth,
 } from "@calin/client/testing/fixtures";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -196,14 +197,7 @@ describe("the new task page", () => {
     const { host } = await mountApp("/new", {
       api: api({
         listRunners: () => Promise.resolve([makeRunner("mock", [], true)]),
-        health: () =>
-          Promise.resolve({
-            name: "calin",
-            version: "9.9.9",
-            dry_run: false,
-            runners: ["mock"],
-            github_problem: null,
-          }),
+        health: () => Promise.resolve(makeHealth({ version: "9.9.9", dry_run: false })),
       }),
     });
     await until(() => page(host).textContent?.includes("no coding tool") === true);

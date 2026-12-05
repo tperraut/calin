@@ -40,6 +40,7 @@ mod demo;
 mod home;
 mod integrations;
 mod orchestration;
+mod private_network;
 mod signin;
 mod work;
 mod workflow_edit;
@@ -509,6 +510,7 @@ async fn health_reports_version_dry_run_and_runners() {
             dry_run: true,
             runners: vec!["mock".to_owned()],
             github_problem: None,
+            private_network: None,
         }
     );
 

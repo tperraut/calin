@@ -1,6 +1,6 @@
 import { sessionTopic, TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { EventBody } from "@calin/client/gen/EventBody";
-import { makeEvent, makeSession } from "@calin/client/testing/fixtures";
+import { makeBrowserStatus, makeEvent, makeSession } from "@calin/client/testing/fixtures";
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
@@ -198,7 +198,7 @@ describe("the Flow tool", () => {
       api: {
         getGraph: () => Promise.resolve(makeGraph()),
         getTeam: () => Promise.resolve(team),
-        getBrowser: () => Promise.resolve({ public: false, paired: true, first: false }),
+        getBrowser: () => Promise.resolve(makeBrowserStatus()),
         listRunners: () => Promise.resolve([]),
         answerQuestion,
         resolvePermission,
@@ -262,7 +262,7 @@ describe("the Flow tool", () => {
       api: {
         getGraph: () => Promise.resolve(makeGraph()),
         getTeam: () => Promise.resolve(team),
-        getBrowser: () => Promise.resolve({ public: false, paired: false, first: false }),
+        getBrowser: () => Promise.resolve(makeBrowserStatus({ paired: false })),
       },
     });
     await until(() => text(host).includes("need a paired browser"));

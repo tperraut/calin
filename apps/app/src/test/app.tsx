@@ -1,6 +1,6 @@
 import type { Api } from "@calin/client/api/http";
 import type { Session } from "@calin/client/gen/Session";
-import { fakeApi, FakeSocket } from "@calin/client/testing/fixtures";
+import { fakeApi, FakeSocket, makeHealth } from "@calin/client/testing/fixtures";
 import { vi } from "vite-plus/test";
 import { createAppData, type AppData } from "../app/data";
 import { Router } from "../app/router";
@@ -33,14 +33,7 @@ export async function mountApp(
   const socket = new FakeSocket();
   const api = fakeApi({
     listSessions: () => Promise.resolve(options.sessions ?? []),
-    health: () =>
-      Promise.resolve({
-        name: "calin",
-        version: "9.9.9",
-        dry_run: true,
-        runners: ["mock"],
-        github_problem: null,
-      }),
+    health: () => Promise.resolve(makeHealth({ version: "9.9.9" })),
     listAutomations: () => Promise.resolve([]),
     getUsage: () =>
       Promise.resolve({

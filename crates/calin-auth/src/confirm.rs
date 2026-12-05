@@ -64,6 +64,8 @@ pub enum Refusal {
     NotPaired,
     #[error("a browser is already paired: pairing another needs a code")]
     AlreadyPaired,
+    #[error("this browser may only pair with a code")]
+    CodeRequired,
     #[error("the pairing code is wrong or expired")]
     WrongCode,
     #[error("too many browsers are paired")]
@@ -238,6 +240,13 @@ impl BrowserSecret {
             "{BROWSER_COOKIE}={}; Path=/api; Max-Age={BROWSER_COOKIE_MAX_AGE}; HttpOnly; SameSite=Strict",
             self.cookie
         )
+    }
+
+    /// [`BrowserSecret::set_cookie`] with `Secure`, for a browser that paired
+    /// over `https` (private network spec, section 5). Over plain `http` a
+    /// browser would drop a `Secure` cookie.
+    pub fn set_secure_cookie(&self) -> String {
+        format!("{}; Secure", self.set_cookie())
     }
 
     /// The `Set-Cookie` value that removes the cookie half, for a browser
@@ -440,14 +449,41 @@ impl PairedBrowsers {
         code: Option<&str>,
         user_agent: Option<&str>,
     ) -> Result<BrowserSecret, Refusal> {
+        self.pair_as(code, user_agent, true)
+    }
+
+    /// Pairs a new browser with a code only, even when none is paired yet:
+    /// a request through a private origin is never the first (private
+    /// network spec, section 4). Blocking, like [`PairedBrowsers::pair`].
+    pub fn pair_with_code(
+        &self,
+        code: Option<&str>,
+        user_agent: Option<&str>,
+    ) -> Result<BrowserSecret, Refusal> {
+        self.pair_as(code, user_agent, false)
+    }
+
+    fn pair_as(
+        &self,
+        code: Option<&str>,
+        user_agent: Option<&str>,
+        may_be_first: bool,
+    ) -> Result<BrowserSecret, Refusal> {
         let mut state = lock(&self.state);
         if state.locked {
             return Err(Refusal::Locked);
         }
-        let paired_with = if state.browsers.is_empty() {
+        let paired_with = if may_be_first && state.browsers.is_empty() {
             PairedWith::First
         } else {
-            let code = code.ok_or(Refusal::AlreadyPaired)?;
+            // Without a code, a browser that may not be first is not told
+            // whether another is paired.
+            let missing = if may_be_first {
+                Refusal::AlreadyPaired
+            } else {
+                Refusal::CodeRequired
+            };
+            let code = code.ok_or(missing)?;
             use_code(&mut state, code, self.clock.now())?;
             PairedWith::Code
         };

@@ -16,4 +16,10 @@ paired: boolean,
 /**
  * Local mode: no browser is paired yet, so this one would pair at once.
  */
-first: boolean, };
+first: boolean, 
+/**
+ * The request came through a trusted private origin: until this
+ * browser pairs with a code, nothing else answers it (private network
+ * spec, section 4).
+ */
+private_origin: boolean, };

@@ -250,7 +250,8 @@ async fn in_local_mode_only_a_paired_browser_gets_a_confirmation() {
         BrowserStatus {
             public: false,
             paired: false,
-            first: true
+            first: true,
+            private_origin: false,
         }
     );
 
@@ -418,7 +419,8 @@ async fn in_public_mode_a_browser_session_confirms_and_a_device_token_never_does
         BrowserStatus {
             public: true,
             paired: false,
-            first: false
+            first: false,
+            private_origin: false,
         }
     );
     // Nothing to pair in public mode.
