@@ -128,6 +128,7 @@ than restating it. Commit messages lead with what changed.
 - `docs/specs/2026-11-27-workflows.md`: workflow files, the engine, and how a run moves a session.
 - `docs/specs/2026-11-27-remote-access.md`: public mode, sign-in, device tokens, install, push, desktop.
 - `docs/status.md`: milestone progress.
+- `docs/releasing.md`: how a release is cut; the version and `CHANGELOG.md` are never edited by hand.
 - `crates/calin-proto/src/api.rs`: the REST route table.
 - `crates/calin-proto/src/ws.rs`: the WebSocket protocol.
 - `crates/calin-proto/src/terminal.rs`: the terminal socket.
