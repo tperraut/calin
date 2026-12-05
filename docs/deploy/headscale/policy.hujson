@@ -1,0 +1,73 @@
+// Access policy for Calin's private network (Headscale v0.29.8, HuJSON).
+//
+// The rule of the file: nothing may talk to anything unless a grant below
+// allows it. A policy that has a "grants" section denies everything else.
+// Grants are stateful: when a phone opens a connection to Calin, the answers
+// come back on that connection. No grant is needed for the answers.
+//
+// Who is who:
+// - owner@          the one Headscale user. Their phone and laptop are
+//                   personal (untagged) devices that belong to this user.
+// - tag:calin-perso the Linux box that runs Calin with personal work.
+// - tag:calin-pro   the work Mac that runs Calin with work data.
+//
+// Docs: https://headscale.net/stable/ref/policy/
+//       https://tailscale.com/docs/features/access-control/grants
+{
+  // Only the user owner may put these tags on a device (with a tagged
+  // pre-auth key or "headscale nodes tag"). A tagged device then belongs to
+  // the tag, not to the user, so the owner's personal grants do not apply to
+  // it.
+  "tagOwners": {
+    "tag:calin-perso": ["owner@"],
+    "tag:calin-pro": ["owner@"],
+  },
+
+  "grants": [
+    // The owner's personal devices may open the Calin web app on each Calin
+    // machine, on TCP 4680 only (Calin's default port). SSH, file sharing and
+    // every other port stay closed.
+    // If Calin's private network mode ends up on another port, change "4680"
+    // here and in the tests below.
+    {
+      "src": ["owner@"],
+      "dst": ["tag:calin-perso", "tag:calin-pro"],
+      "ip": ["tcp:4680"],
+    },
+
+    // Nothing else is granted, so these paths are closed:
+    // - tag:calin-perso <-> tag:calin-pro: personal and work data never meet.
+    // - a Calin machine -> any device: a Calin machine never opens a
+    //   connection to a phone or a laptop.
+    // - personal device <-> personal device: the phone and the laptop do not
+    //   need each other for Calin. Add a grant from "owner@" to "owner@" if
+    //   you want it later.
+  ],
+
+  // Assertions that prove the rules above. "accept" must be allowed, "deny"
+  // must be blocked. Headscale runs them on "headscale policy check" and when
+  // it reloads this file after a change: one false assertion and Headscale
+  // logs an error and does not apply the change. At start-up a failure is
+  // only a warning. They need the user owner, one personal device and one device
+  // per tag; before that they fail with "resolved to no IP addresses".
+  "tests": [
+    {
+      // The owner reaches Calin on both machines, and only on its port.
+      "src": "owner@",
+      "accept": ["tag:calin-perso:4680", "tag:calin-pro:4680"],
+      "deny": ["tag:calin-perso:22", "tag:calin-pro:22"],
+    },
+    {
+      // The personal Calin machine reaches neither the work machine nor the
+      // owner's devices.
+      "src": "tag:calin-perso",
+      "deny": ["tag:calin-pro:4680", "tag:calin-pro:22", "owner@:4680", "owner@:22"],
+    },
+    {
+      // The work Calin machine reaches neither the personal machine nor the
+      // owner's devices.
+      "src": "tag:calin-pro",
+      "deny": ["tag:calin-perso:4680", "tag:calin-perso:22", "owner@:4680", "owner@:22"],
+    },
+  ],
+}

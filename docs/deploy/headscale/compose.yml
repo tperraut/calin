@@ -1,0 +1,48 @@
+# Headscale for Calin's private network, as a Dokploy "Docker Compose" service.
+#
+# Paste this file into Dokploy (General tab, "Raw" provider). Before the first
+# deploy, create the two File Mounts named below (Advanced -> Mounts). The
+# README in this folder gives every step.
+#
+# Dokploy adds the Traefik labels and the dokploy-network when you add the
+# domain network.p5t.fr in the Domains tab (service "headscale", container
+# port 8080, HTTPS on, Let's Encrypt). Do not add labels here.
+# https://docs.dokploy.com/docs/core/docker-compose/domains
+
+services:
+  headscale:
+    # Headscale v0.29.8, released 2026-11-26. The digest is the multi-arch
+    # index (linux/amd64 and linux/arm64), the same on Docker Hub and on
+    # ghcr.io/juanfont/headscale. Pinning the digest means a re-pushed tag can
+    # never change what runs. To upgrade, change both the tag and the digest
+    # (README, "Upgrade").
+    image: docker.io/headscale/headscale:v0.29.8@sha256:f549a444481d7ab0ad8b506a7ee43cadb00001a20fbaec34b56f8ccb136735e0
+    command: serve
+    restart: unless-stopped
+    # The image is distroless. Nothing in it needs to write outside the data
+    # volume and the socket folder.
+    read_only: true
+    tmpfs:
+      # The unix socket that the headscale CLI uses (docker exec).
+      - /var/run/headscale
+    # Reachable by Traefik over the Docker network only. No port is published
+    # on the host: all client traffic comes in through Traefik on 443.
+    expose:
+      - "8080"
+    volumes:
+      # File Mounts created in Dokploy. They live in the service's "files"
+      # folder and survive redeploys.
+      - ../files/config.yaml:/etc/headscale/config.yaml:ro
+      - ../files/policy.hujson:/etc/headscale/policy.hujson:ro
+      # Database, noise private key: the state to back up.
+      - headscale-data:/var/lib/headscale
+    healthcheck:
+      test: ["CMD", "headscale", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  # A named volume, so that Dokploy's "Volume Backups" can back it up.
+  headscale-data:

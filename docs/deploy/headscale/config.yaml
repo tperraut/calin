@@ -1,0 +1,152 @@
+---
+# Headscale configuration for Calin's private network.
+#
+# Written for Headscale v0.29.8 (the version pinned in compose.yml). It starts
+# from that tag's config-example.yaml:
+#   https://github.com/juanfont/headscale/blob/v0.29.8/config-example.yaml
+# Every key that is not set here keeps the default of that example. Read the
+# README in this folder before you change a value.
+#
+# Inside the container this file is /etc/headscale/config.yaml, the first
+# place Headscale looks for it.
+
+# The address that every Tailscale client uses to reach this server. Dokploy's
+# Traefik serves it with HTTPS on port 443 and forwards it to listen_addr.
+server_url: https://network.p5t.fr
+
+# Listen on every interface of the container, so that Traefik can reach it over
+# the Docker network. The port is not published on the host (see compose.yml).
+listen_addr: 0.0.0.0:8080
+
+# Metrics and debug pages. 127.0.0.1 inside the container: nothing outside the
+# container can reach them.
+metrics_listen_addr: 127.0.0.1:9090
+
+# gRPC remote control is not used. The CLI talks to the server through the
+# unix socket below (docker exec). 127.0.0.1 keeps it closed.
+grpc_listen_addr: 127.0.0.1:50443
+grpc_allow_insecure: false
+
+# Left empty on purpose. Headscale reads the client address first from
+# True-Client-IP, then X-Real-IP, then X-Forwarded-For. Traefik does not
+# overwrite True-Client-IP, so trusting Traefik would let any client write a
+# false address into the logs. The cost: the logs show Traefik's address.
+trusted_proxies: []
+
+noise:
+  # Private key of the server for the Tailscale control protocol. Headscale
+  # creates it on first start. Back it up: if it changes, every client must
+  # log in again.
+  private_key_path: /var/lib/headscale/noise_private.key
+
+# Addresses given to devices. They must stay inside Tailscale's ranges
+# (100.64.0.0/10 and fd7a:115c:a1e0::/48); the defaults are kept.
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+
+# DERP relays carry traffic when two devices cannot connect directly.
+# Decision: use Tailscale's public DERP servers only, do not run the embedded
+# DERP server. Reasons:
+# - The embedded server needs UDP 3478 published straight from the container,
+#   the public IPv4 and IPv6 of the server in this file, and its own DERP
+#   traffic through Traefik. That is more to open and more to break.
+# - One embedded server is one relay in one place. Tailscale runs many regions,
+#   and clients fail over between them.
+# - Relayed traffic stays end-to-end encrypted with WireGuard. A relay cannot
+#   read it. It can see which devices exchange packets, and when (inferred
+#   from how relays work, not stated in Tailscale's docs).
+# The README explains how to add the embedded server later.
+derp:
+  server:
+    enabled: false
+  urls:
+    - https://controlplane.tailscale.com/derpmap/default
+  paths: []
+  auto_update_enabled: true
+  update_frequency: 3h
+
+disable_check_updates: false
+
+node:
+  # Personal devices (phone, laptop) must log in again after 180 days, as on
+  # Tailscale's own service. A stolen device that nobody removes stops working
+  # by itself. Tagged devices (the two Calin machines) never expire.
+  expiry: 180d
+  ephemeral:
+    inactivity_timeout: 30m
+
+database:
+  type: sqlite
+  debug: false
+  gorm:
+    prepare_stmt: true
+    parameterized_queries: true
+    skip_err_record_not_found: true
+    slow_threshold: 1000
+  sqlite:
+    # On the named volume (compose.yml), so it survives a redeploy.
+    path: /var/lib/headscale/db.sqlite
+    write_ahead_log: true
+    wal_autocheckpoint: 1000
+
+# TLS is done by Traefik (Let's Encrypt). Headscale serves plain HTTP inside
+# the Docker network. Empty values switch Headscale's own TLS and ACME off.
+# Headscale then logs "listening without TLS but ServerURL does not start with
+# http://" at start. This is expected.
+acme_url: https://acme-v02.api.letsencrypt.org/directory
+acme_email: ""
+tls_letsencrypt_hostname: ""
+tls_letsencrypt_cache_dir: /var/lib/headscale/cache
+tls_letsencrypt_challenge_type: HTTP-01
+tls_letsencrypt_listen: ":http"
+tls_cert_path: ""
+tls_key_path: ""
+
+log:
+  # info shows registrations and policy reloads. Use debug only while you
+  # look for a problem.
+  level: info
+  format: text
+
+policy:
+  # The access rules live in a file, not in the database, so they are
+  # reviewed in git and copied into Dokploy.
+  mode: file
+  path: /etc/headscale/policy.hujson
+
+dns:
+  magic_dns: true
+  # The suffix of every device name: calin-perso.tail.p5t.fr.
+  # It must not be the server's own domain (network.p5t.fr), and the server's
+  # domain must not sit under it: Headscale refuses "p5t.fr" for that reason.
+  # A sibling name under p5t.fr is accepted. Using a domain the owner controls
+  # also prepares HTTPS: the next Headscale release (0.30) needs a public
+  # domain you control for "tailscale cert". Do not create public DNS records
+  # under tail.p5t.fr: the tailnet answers those names itself.
+  base_domain: tail.p5t.fr
+  # false: each device keeps its own DNS servers (the work Mac keeps its
+  # company DNS, Proton VPN keeps its DNS). Only names under tail.p5t.fr go
+  # to MagicDNS.
+  override_local_dns: false
+  nameservers:
+    global: []
+    split: {}
+  search_domains: []
+  extra_records: []
+
+unix_socket: /var/run/headscale/headscale.sock
+unix_socket_permission: "0770"
+
+# Do not send client logs to Tailscale Inc.
+logtail:
+  enabled: false
+
+# File sharing between devices is not needed. Off, to keep the network to
+# what Calin uses.
+taildrop:
+  enabled: false
+
+auto_update:
+  enabled: false
