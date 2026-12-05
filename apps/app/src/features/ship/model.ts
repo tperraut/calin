@@ -80,7 +80,7 @@ export function planOf(pulls: readonly ShipPull[], options: PlanOptions): Plan {
     return {
       at: "none",
       title: "No pull request yet",
-      text: "Open the pull requests from Changes, then come back here to ready, review and merge them.",
+      text: "Open them as drafts once the task is in review, here or from Changes. Then ready, review and merge them here.",
       tone: "waiting",
     };
   }

@@ -1,6 +1,13 @@
 import type { Api } from "@calin/client/api/http";
+import { sessionTopic, TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
-import { makeDetail, makeSession, makeSessionRepo } from "@calin/client/testing/fixtures";
+import {
+  makeDetail,
+  makeEvent,
+  makePullRequest,
+  makeSession,
+  makeSessionRepo,
+} from "@calin/client/testing/fixtures";
 import { makeCiCheck, makePullDetail, makeWorkPull } from "@calin/client/testing/work";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -322,6 +329,120 @@ describe("the Ship tool", () => {
     const { api } = task([]);
     const { host } = await mountApp(open().path, { sessions: [session], api });
     await until(() => text(host).includes("No pull request yet"));
+  });
+
+  describe("opening the pull requests by hand", () => {
+    const shippable = {
+      ...session,
+      attached_repos: [
+        { id: "r-infra", repo_id: "infra", name: "infra", mode: "write" as const, primary: true },
+        { id: "r-api", repo_id: "api", name: "api", mode: "write" as const, primary: false },
+      ],
+    };
+    const changed = (id: string, name: string) => ({
+      session_repo_id: id,
+      name,
+      branch: "calin/pdf",
+      base_ref: "abc",
+      added: 1,
+      removed: 0,
+      files: [
+        {
+          path: "a",
+          old_path: null,
+          status: "added" as const,
+          added: 1,
+          removed: 0,
+          binary: false,
+        },
+      ],
+    });
+
+    it("opens drafts from the empty state, and shows each repo's result as it comes", async () => {
+      const shipSession = vi.fn(() => Promise.resolve());
+      const { api } = task([], {
+        shipSession,
+        getChanges: () => Promise.resolve([changed("r-infra", "infra"), changed("r-api", "api")]),
+      });
+      const { host, socket } = await mountApp(open().path, { sessions: [shippable], api });
+      await until(() => button(host, /Open draft pull requests/) !== undefined);
+      const topic = sessionTopic("s1");
+      socket.emit(topic, { op: "subscribed", topic, head_seq: 0 });
+      button(host, /Open draft pull requests/)!.click();
+      await until(() => shipSession.mock.calls.length === 1);
+      expect(shipSession).toHaveBeenCalledWith("s1", { draft: true });
+      const lines = () =>
+        [...host.querySelectorAll('section[aria-label="Pull requests of the task"] li')].map(
+          (one) => [...one.children].map((part) => part.textContent).join(" "),
+        );
+      await until(() => lines().join("|") === "infra Opening…|api Opening…");
+      socket.emit(topic, {
+        op: "event",
+        topic,
+        event: makeEvent(1, {
+          type: "pull_request_opened",
+          pull_request: makePullRequest("r-infra", 41, { state: "draft" }),
+        }),
+      });
+      socket.emit(topic, {
+        op: "event",
+        topic,
+        event: makeEvent(2, {
+          type: "error",
+          message: "could not ship api: push failed: the remote refused it",
+        }),
+      });
+      await until(() => lines().length === 2 && !lines().join().includes("Opening"));
+      expect(lines()).toEqual([
+        "infra #41 Draft",
+        "api could not ship api: push failed: the remote refused it",
+      ]);
+      const link = find<HTMLAnchorElement>(
+        host,
+        'section[aria-label="Pull requests of the task"] a',
+      );
+      expect(link.href).toBe("https://github.com/acme/r-infra/pull/41");
+    });
+
+    it("reads the pull requests again as soon as the task has a new one", async () => {
+      const sessionPullRequests = vi.fn(() => Promise.resolve([] as WorkPullRequest[]));
+      const { api } = task([], { sessionPullRequests, getChanges: () => Promise.resolve([]) });
+      const { host, socket } = await mountApp(open().path, { sessions: [shippable], api });
+      await until(() => text(host).includes("No pull request yet"));
+      const reads = sessionPullRequests.mock.calls.length;
+      socket.emit(TOPIC_SESSIONS, {
+        op: "session_upserted",
+        session: {
+          ...shippable,
+          pull_requests: [{ number: 41, state: "draft", checks: "none", review: "none" }],
+        },
+      });
+      await until(() => sessionPullRequests.mock.calls.length > reads);
+    });
+
+    it("says why the server refused to open them", async () => {
+      const { api } = task([], {
+        shipSession: () =>
+          Promise.reject(new Error("pull requests cannot be opened: gh is not signed in")),
+        getChanges: () => Promise.resolve([]),
+      });
+      const { host } = await mountApp(open().path, { sessions: [shippable], api });
+      await until(() => button(host, /Open draft pull requests/) !== undefined);
+      button(host, /Open draft pull requests/)!.click();
+      await until(() =>
+        text(host).includes("Not opened: pull requests cannot be opened: gh is not signed in"),
+      );
+    });
+
+    it("offers nothing while the task is still at work", async () => {
+      const { api } = task([], { getChanges: () => Promise.resolve([]) });
+      const { host } = await mountApp(open().path, {
+        sessions: [{ ...shippable, status: "running" }],
+        api,
+      });
+      await until(() => text(host).includes("No pull request yet"));
+      expect(button(host, /Open draft pull requests/)).toBeUndefined();
+    });
   });
 
   it("shows a card for each pull request on a phone, and no table", async () => {

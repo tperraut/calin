@@ -8,6 +8,7 @@ import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
 import { Tooltip } from "../../ui/Tooltip";
 import { DEPLOYMENTS_UNAVAILABLE } from "../../model/deployments";
+import { OpenPullRequests } from "../changes/OpenPullRequests";
 import { CiCell, Deployed, RepoName, StateChip } from "../github/Chips";
 import { Cell, Grid, GridRow } from "../github/Grid";
 import { failingName } from "../github/model";
@@ -216,6 +217,14 @@ export function ShipTool(props: { task: string }) {
     },
   );
 
+  // A pull request opened here or elsewhere shows at once, not at the next read.
+  createEffect(
+    () => [props.task, sessions.get(props.task)?.pull_requests.length ?? 0] as const,
+    ([id, count], before) => {
+      if (before !== undefined && before[0] === id && before[1] !== count) void ship.load(id);
+    },
+  );
+
   const list = () => ship.pulls() ?? [];
   const plan = createMemo(() =>
     planOf(list(), { skipReview: skipReview(), repoName: ship.repoName }),
@@ -270,6 +279,9 @@ export function ShipTool(props: { task: string }) {
             {plan().title}
           </div>
           <p class="m-0">{plan().text}</p>
+          <Show when={list().length === 0}>
+            <OpenPullRequests task={props.task} class="mt-3" />
+          </Show>
           <div class="mt-3 flex flex-col gap-2 desk:flex-row desk:flex-wrap desk:items-center">
             <Show when={plan().action === "ready"}>
               <Button
