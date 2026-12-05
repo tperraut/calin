@@ -516,9 +516,6 @@ lot by lot, beside the old `apps/web`, which the binary served until the switch 
 
 Known gaps of the new app:
 
-- Paired browsers cannot be listed or unpaired one by one: the server has no route for it, so
-  Settings → This browser says so (unpairing all means deleting `browsers.json` with the server
-  stopped). No page for device tokens or the browser's sign-in sessions.
 - Doctor has no route of its own: its page and the status bar's warning count are built from
   `/health`, `/runners`, `/repos` and `/browser` (`features/settings/doctor.ts`); git, the
   terminal and GitHub projects are listed as "not checked yet" (`unreportedChecks`).
@@ -554,6 +551,15 @@ Known gaps of the new app:
       code on the same Settings page, and every not-paired refusal links there.
       `POST /browser/codes` is `Access::Paired` in the route list. `make e2e` pairs a stranger
       through the link
+- [x] Authorised devices (2026-12-05, GitHub work spec, section 7.2): `GET /browsers` and
+      `DELETE /browsers/{id}` (`Access::Paired`, revoking needs the app's own origin) list and
+      unpair the paired browsers. `browsers.json` now keeps how each paired, its user agent and
+      when it was last seen (optional fields: an older file loads). A revoked browser is refused at
+      once, its pairing codes end and its open sockets close; it may revoke itself (its cookie is
+      cleared); the only paired browser cannot be revoked, so no browser ever pairs again with no
+      code. Settings → This browser lists them (or, with sign-in, the signed-in browsers and device
+      tokens, and makes a token) with a revoke button and a confirmation. `make e2e` revokes the
+      browser paired with the link and a device token
 - [x] Push notifications open `/tasks/{id}` (was the old app's `/s/{id}`). A browser subscribed
       from the old app loses its worker at the switch, so its notifications stop; the server drops
       its subscription once the push service refuses it
@@ -567,8 +573,7 @@ Known gaps of the new app:
       the source of truth. Of its 1782 tests, 5 moved with what they test (the sign-in address to
       `packages/client`, the manifest checks to `apps/app`) and 1777 went with its screens
 - Not in the new app, though the server has the routes (no design yet): stopping or
-  interrupting a task; subscribing a browser to push notifications; listing and revoking device tokens and other sign-in sessions (security review:
-  in public mode a lost device can then be cut off only through the API or the allow-list); opening a task's pull requests by hand (the
+  interrupting a task; subscribing a browser to push notifications; opening a task's pull requests by hand (the
   Ship tool says "from Changes", which has no such action); attaching a repo to a task;
   registering or removing a repo by path; deleting a scheduled task and its run history;
   recreating a deleted worktree and re-running a set-up; closing an issue; sending failing CI to
