@@ -466,6 +466,24 @@ try {
   check("the link's page takes the code out of the address", new URL(page.url()).hash === "", page.url());
   check("opening the link pairs nothing by itself", (await strangerStatus()).paired === false);
   await stranger.shot("pair");
+  // A phone that is not paired: the same link fills its field and pairs nothing either, and its
+  // Settings, This browser says it is not paired and takes a code.
+  const strangerPhone = await open(PHONE, "stranger-phone", { paired: false });
+  await strangerPhone.page.goto(link);
+  await strangerPhone.page.getByRole("button", { name: "Pair this browser" }).waitFor({ timeout: 15000 });
+  check("on a phone the link's page fills in the code", (await strangerPhone.page.getByRole("textbox", { name: "Pairing code" }).inputValue()) === linkCode);
+  await strangerPhone.shot("pair");
+  await strangerPhone.page.goto(`${base}/settings/browser`);
+  await strangerPhone.bodyHas("Not paired.", 15000);
+  check("a browser that is not paired is offered a code field in Settings", (await strangerPhone.page.getByRole("textbox", { name: "Pairing code" }).count()) === 1);
+  check("no page of a browser that is not paired scrolls sideways", !(await overflows(strangerPhone.page)));
+  await strangerPhone.shot("settings-browser");
+  await strangerPhone.page.context().close();
+  await page.goto(`${base}/settings/browser`);
+  await stranger.bodyHas("Not paired.", 15000);
+  await stranger.shot("settings-browser");
+  await page.goto(link);
+  await page.getByRole("button", { name: "Pair this browser" }).waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: "Pair this browser" }).click();
   await page.waitForURL(`${base}/`, { timeout: 10000 });
   check("pressing Pair pairs the browser and opens the task list", (await strangerStatus()).paired === true);
