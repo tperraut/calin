@@ -5,6 +5,8 @@ import { describe, expect, it } from "vite-plus/test";
 import type { Attention } from "@calin/client/gen/Attention";
 import {
   attentionOf,
+  canInterrupt,
+  canStop,
   countTasks,
   listTasks,
   pullRequestCount,
@@ -50,6 +52,33 @@ describe("a session's attention as a task", () => {
       withStatus("b", "done", { pinned: true, updated_at: 1 }),
     ]);
     expect(list.groups.map((entry) => entry.group)).toEqual(["pinned", "needs-you"]);
+  });
+});
+
+describe("the statuses the server takes an action in", () => {
+  const ALL: SessionStatus[] = [
+    "queued",
+    "preparing",
+    "running",
+    "waiting",
+    "review",
+    "shipping",
+    "done",
+    "failed",
+    "cancelled",
+  ];
+  it("interrupts a turn under way or waiting for a slot", () => {
+    expect(ALL.filter(canInterrupt)).toEqual(["queued", "running", "waiting"]);
+  });
+  it("stops anything that is not over", () => {
+    expect(ALL.filter(canStop)).toEqual([
+      "queued",
+      "preparing",
+      "running",
+      "waiting",
+      "review",
+      "shipping",
+    ]);
   });
 });
 

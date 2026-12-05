@@ -1,6 +1,7 @@
 import { Portal } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { onSettled, Show } from "solid-js";
+import { Button } from "./Button";
 
 export type DialogProps = {
   open: boolean;
@@ -61,5 +62,52 @@ export function Dialog(props: DialogProps) {
     <Show when={props.open}>
       <Overlay {...props} />
     </Show>
+  );
+}
+
+export type ConfirmDialogProps = {
+  open: boolean;
+  /** The question, as the heading and the dialog's accessible name: "Stop this task?". */
+  title: string;
+  /** The button that does it: "Stop the task". */
+  confirm: string;
+  /** While the action runs: both buttons wait, and Escape does not close. */
+  busy?: boolean;
+  /** Why the action failed, under the text. */
+  problem?: string;
+  onConfirm: () => void;
+  onClose: () => void;
+  /** What happens, and what stays. */
+  children: JSX.Element;
+};
+
+/** Asks before an action that cannot be undone: what it does, then Cancel or the action. */
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  return (
+    <Dialog
+      open={props.open}
+      label={props.title}
+      onClose={() => {
+        if (props.busy !== true) props.onClose();
+      }}
+    >
+      <h2 class="m-0 text-title font-semibold">{props.title}</h2>
+      {props.children}
+      <Show when={props.problem}>
+        {(text) => (
+          <p role="alert" class="m-0 text-small whitespace-pre-line text-error">
+            {text()}
+          </p>
+        )}
+      </Show>
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button disabled={props.busy} onClick={() => props.onClose()}>
+          Cancel
+        </Button>
+        <Button variant="primary" disabled={props.busy} onClick={() => props.onConfirm()}>
+          {props.confirm}
+        </Button>
+      </div>
+    </Dialog>
   );
 }

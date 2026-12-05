@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, onSettled, Show, useContext } f
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { SEND_KEYS } from "../../app/keys";
+import { canInterrupt } from "../../model/task";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
@@ -53,7 +54,7 @@ export function AgentConversation(props: {
   /** Another agent's conversation. */
   agentHref: (agentId: string) => string;
 }) {
-  const { api } = useContext(AppDataContext);
+  const { api, sessions } = useContext(AppDataContext);
   const node = createMemo(() =>
     props.team.graph()?.nodes.find((one) => one.agent?.id === props.agentId),
   );
@@ -144,6 +145,29 @@ export function AgentConversation(props: {
     );
   };
 
+  // A lead at work can be interrupted; a subagent's turn is its lead's, so it shows none.
+  const interruptible = () => {
+    const status = sessions.get(sessionId() ?? "")?.status;
+    return (
+      !subagent() && member()?.state === "working" && status !== undefined && canInterrupt(status)
+    );
+  };
+  const [interrupting, setInterrupting] = createSignal(false);
+  const interrupt = () => {
+    const id = sessionId();
+    if (id === undefined || interrupting()) return;
+    setInterrupting(true);
+    setProblem(undefined);
+    // The session rests once the agent has ended its turn: the task list's socket says so.
+    api.interruptSession(id).then(
+      () => setInterrupting(false),
+      (error: unknown) => {
+        setProblem(`Not interrupted: ${messageOf(error)}`);
+        setInterrupting(false);
+      },
+    );
+  };
+
   return (
     <div class="flex h-full flex-col">
       <div class="flex flex-none flex-wrap items-center gap-2 border-b border-line px-4 py-2">
@@ -216,6 +240,17 @@ export function AgentConversation(props: {
             <span class="flex items-center gap-2 text-small text-muted">
               <StateIcon state={agent().state} />
               <StateLabel state={agent().state} />
+              <Show when={interruptible()}>
+                <IconButton
+                  icon="interrupt"
+                  label="Interrupt the turn"
+                  tooltip={`Interrupt: ${name()} ends its current turn`}
+                  variant="boxed"
+                  tooltipPlacement="above"
+                  disabled={interrupting()}
+                  onClick={interrupt}
+                />
+              </Show>
             </span>
           )}
         </Show>

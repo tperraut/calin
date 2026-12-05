@@ -6,7 +6,7 @@ import { TOOL_LOOK } from "../../app/tools";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
-import { Dialog } from "../../ui/Dialog";
+import { ConfirmDialog } from "../../ui/Dialog";
 import { Failure } from "../../ui/Failure";
 import { Card, Choice, Field } from "../../ui/Form";
 import { Icon } from "../../ui/Icon";
@@ -241,16 +241,15 @@ export default function ComponentsPage() {
           </span>
         </Popover>
         <Button onClick={() => setDialog(true)}>Open a dialog</Button>
-        <Dialog open={dialog()} label="Archive this task?" onClose={() => setDialog(false)}>
-          <h2 class="m-0 text-title font-semibold">Archive this task?</h2>
+        <ConfirmDialog
+          open={dialog()}
+          title="Archive this task?"
+          confirm="Archive"
+          onConfirm={() => setDialog(false)}
+          onClose={() => setDialog(false)}
+        >
           <p class="m-0 text-muted">It leaves the list. Unarchive it from Archived.</p>
-          <div class="flex justify-end gap-2">
-            <Button onClick={() => setDialog(false)}>Cancel</Button>
-            <Button variant="primary" onClick={() => setDialog(false)}>
-              Archive
-            </Button>
-          </div>
-        </Dialog>
+        </ConfirmDialog>
       </Sample>
     </main>
   );

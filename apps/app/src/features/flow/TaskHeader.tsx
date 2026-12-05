@@ -1,5 +1,5 @@
-// The task header's own parts: the title, renamed in place, and the effort of the agent the
-// user looks at (the planner unless `?agent=` names another), changed from a list.
+// The task header's own parts: the title, renamed in place, the effort of the agent the user
+// looks at (the planner unless `?agent=` names another), changed from a list, and Stop task.
 import type { Effort } from "@calin/client/gen/Effort";
 import type { TeamMember } from "@calin/client/gen/TeamMember";
 import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
@@ -7,8 +7,11 @@ import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { sessionVersion } from "../../app/sessionDetail";
 import { EFFORTS } from "../../model/choices";
+import { canStop } from "../../model/task";
 import { Button } from "../../ui/Button";
+import { ConfirmDialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
+import { IconButton } from "../../ui/IconButton";
 import { Popover } from "../../ui/Popover";
 
 /** Longer than this, the server refuses a title (`RenameSessionRequest`). */
@@ -114,6 +117,65 @@ export function TaskTitle(props: { task: string; title: string | undefined; fall
         </Show>
       </form>
     </Show>
+  );
+}
+
+/**
+ * Stops the task after a confirmation: its agents end, and it and every session it started are
+ * cancelled (`POST /sessions/{id}/stop`). Shown only while the server takes a stop.
+ */
+export function TaskStop(props: { task: string }) {
+  const { sessions } = useContext(AppDataContext);
+  const [asking, setAsking] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+  const [problem, setProblem] = createSignal<string | undefined>();
+  const stoppable = () => {
+    const status = sessions.get(props.task)?.status;
+    return status !== undefined && canStop(status);
+  };
+  const stop = () => {
+    setBusy(true);
+    setProblem(undefined);
+    sessions.stop(props.task).then(
+      () => {
+        setBusy(false);
+        setAsking(false);
+      },
+      (error: unknown) => {
+        setBusy(false);
+        setProblem(`Not stopped: ${messageOf(error)}`);
+      },
+    );
+  };
+  return (
+    <>
+      <Show when={stoppable()}>
+        <IconButton
+          icon="stopTask"
+          label="Stop task"
+          tooltip="Stop task: end its agents and cancel it"
+          variant="boxed"
+          onClick={() => {
+            setProblem(undefined);
+            setAsking(true);
+          }}
+        />
+      </Show>
+      <ConfirmDialog
+        open={asking()}
+        title="Stop this task?"
+        confirm="Stop the task"
+        busy={busy()}
+        problem={problem()}
+        onConfirm={stop}
+        onClose={() => setAsking(false)}
+      >
+        <p class="m-0 text-muted">
+          Its agents end now, and the task is cancelled with every task it started. The worktrees
+          and their changes stay. A message to the task starts its agent again.
+        </p>
+      </ConfirmDialog>
+    </>
   );
 }
 

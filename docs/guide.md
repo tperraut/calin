@@ -1212,3 +1212,4 @@ meaning to its Material name; a screen names the meaning. Zed and VS Code keep t
 | Permissions | `verified_user` | Zoom out | `remove` |
 | Fit | `fit_screen` | Copy | `content_copy` |
 | Close | `close` | Zed, VS Code | their own marks |
+| Stop the task | `stop_circle` | Interrupt the turn | `stop` |

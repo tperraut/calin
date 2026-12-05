@@ -1,4 +1,4 @@
-import { sessionTopic } from "@calin/client/api/socket";
+import { sessionTopic, TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { EventBody } from "@calin/client/gen/EventBody";
 import { makeEvent, makeSession } from "@calin/client/testing/fixtures";
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
@@ -129,6 +129,55 @@ describe("the Flow tool", () => {
     host.querySelector<HTMLButtonElement>('[aria-label="Send"]')!.click();
     await until(() => sendMessage.mock.calls.length === 1);
     expect(sendMessage).toHaveBeenCalledWith("s2", { text: "Also add a test" });
+  });
+
+  it("interrupts the turn of a lead at work, and only then", async () => {
+    const interruptSession = vi.fn(() => Promise.resolve());
+    const listSessions = vi.fn(() => Promise.resolve([session]));
+    const { host, socket } = await mountApp("/tasks/s1?agent=a1", {
+      api: {
+        getGraph: () => Promise.resolve(makeGraph()),
+        getTeam: () => Promise.resolve(team),
+        listSessions,
+        interruptSession,
+      },
+    });
+    await until(() => host.querySelector('[aria-label="Interrupt the turn"]') !== null);
+    const reads = listSessions.mock.calls.length;
+    host.querySelector<HTMLButtonElement>('[aria-label="Interrupt the turn"]')!.click();
+    await until(() => interruptSession.mock.calls.length === 1);
+    expect(interruptSession).toHaveBeenCalledWith("s1");
+    // A list read now would be older than the upsert that follows, and undo it.
+    expect(listSessions.mock.calls.length).toBe(reads);
+    // The session rests after the answer: the task list's socket says so, and the control goes.
+    socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: { ...session, status: "review", attention: "review" },
+    });
+    await until(() => host.querySelector('[aria-label="Interrupt the turn"]') === null);
+  });
+
+  it("offers no interrupt for an agent that is not at work", async () => {
+    const { host } = await mountApp("/tasks/s1?agent=a2", {
+      sessions: [session, makeSession("s2", 1000, { status: "review", root_session_id: "s1" })],
+      api: { getGraph: () => Promise.resolve(makeGraph()), getTeam: () => Promise.resolve(team) },
+    });
+    await until(() => text(host).includes("API: add /health"));
+    expect(host.querySelector('[aria-label="Interrupt the turn"]')).toBeNull();
+  });
+
+  it("says why an interrupt was refused", async () => {
+    const { host } = await mountApp("/tasks/s1?agent=a1", {
+      sessions: [session],
+      api: {
+        getGraph: () => Promise.resolve(makeGraph()),
+        getTeam: () => Promise.resolve(team),
+        interruptSession: () => Promise.reject(new Error("there is no turn to interrupt")),
+      },
+    });
+    await until(() => host.querySelector('[aria-label="Interrupt the turn"]') !== null);
+    host.querySelector<HTMLButtonElement>('[aria-label="Interrupt the turn"]')!.click();
+    await until(() => text(host).includes("Not interrupted: there is no turn to interrupt"));
   });
 
   it("says a subagent cannot be written to", async () => {

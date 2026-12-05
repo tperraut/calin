@@ -32,6 +32,8 @@ import remove from "@material-symbols/svg-400/outlined/remove.svg?raw";
 import rightPanelClose from "@material-symbols/svg-400/outlined/right_panel_close.svg?raw";
 import schedule from "@material-symbols/svg-400/outlined/schedule.svg?raw";
 import search from "@material-symbols/svg-400/outlined/search.svg?raw";
+import stop from "@material-symbols/svg-400/outlined/stop.svg?raw";
+import stopCircle from "@material-symbols/svg-400/outlined/stop_circle.svg?raw";
 import terminal from "@material-symbols/svg-400/outlined/terminal.svg?raw";
 import tune from "@material-symbols/svg-400/outlined/tune.svg?raw";
 import unarchive from "@material-symbols/svg-400/outlined/unarchive.svg?raw";
@@ -89,10 +91,12 @@ const MATERIAL = {
   terminal: ["terminal", terminal],
   editor: ["code", code],
   artifacts: ["draft", draft],
+  stopTask: ["stop_circle", stopCircle],
 
   // Composer and graph
   attach: ["attach_file", attachFile],
   send: ["arrow_upward", arrowUpward],
+  interrupt: ["stop", stop],
   permissions: ["verified_user", verifiedUser],
   zoomIn: ["add", add],
   zoomOut: ["remove", remove],

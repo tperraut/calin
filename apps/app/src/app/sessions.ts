@@ -20,7 +20,7 @@ export type SessionsStore = ReturnType<typeof createSessions>;
  * Each (re)subscription reloads the list, so nothing missed while the socket was down is lost.
  */
 export function createSessions(
-  api: Pick<Api, "listSessions" | "setArchived" | "setPinned">,
+  api: Pick<Api, "listSessions" | "setArchived" | "setPinned" | "stopSession">,
   socket: SocketClient,
 ) {
   const [list, setList] = createSignal<readonly Session[]>([]);
@@ -70,6 +70,15 @@ export function createSessions(
     async setPinned(id: string, pinned: boolean): Promise<void> {
       await api.setPinned(id, pinned);
       mark(id, { pinned });
+    },
+    /**
+     * Stops a task and every session it started. The list is read again: the server has
+     * cancelled them all by the time it answers. (An interrupt is not read again: its session
+     * rests only after the answer, and a list read before that would undo the socket's upsert.)
+     */
+    async stop(id: string): Promise<void> {
+      await api.stopSession(id);
+      await load();
     },
   };
 }

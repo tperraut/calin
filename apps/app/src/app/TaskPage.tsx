@@ -3,7 +3,7 @@ import { createEffect, Show, useContext } from "solid-js";
 import { ArtifactsTool } from "../features/artifacts";
 import { ChangesTool } from "../features/changes";
 import { EditorTool } from "../features/editor";
-import { FlowTool, TaskEffort, TaskTitle } from "../features/flow";
+import { FlowTool, TaskEffort, TaskStop, TaskTitle } from "../features/flow";
 import { ShipTool } from "../features/ship";
 import { TerminalTool } from "../features/terminal";
 import { taskStateOf } from "../model/task";
@@ -62,6 +62,7 @@ export function TaskPage() {
         <Show when={session()}>{(known) => <StateTag state={taskStateOf(known())} />}</Show>
         <Show when={session()}>
           <TaskEffort task={task()} agent={agent()} />
+          <TaskStop task={task()} />
         </Show>
         <span class="flex-1" />
         <Tabs

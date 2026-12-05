@@ -82,4 +82,52 @@ describe("the task header", () => {
     expect(setEffort).toHaveBeenCalledWith("s2", "xhigh");
     expect(button(host, "effort: xhigh")).toBeDefined();
   });
+
+  it("stops the task after a confirmation, and shows it cancelled", async () => {
+    let listed = [session];
+    const stopSession = vi.fn(() => {
+      listed = [{ ...session, status: "cancelled" as const, attention: "stopped" as const }];
+      return Promise.resolve();
+    });
+    const { host } = await mountApp("/tasks/s1", {
+      api: { ...api, stopSession, listSessions: () => Promise.resolve(listed) },
+    });
+    await until(() => host.querySelector('[aria-label="Stop task"]') !== null);
+    host.querySelector<HTMLButtonElement>('[aria-label="Stop task"]')!.click();
+    await until(() => document.querySelector('[role="dialog"]') !== null);
+    expect(document.querySelector('[role="dialog"]')!.getAttribute("aria-label")).toBe(
+      "Stop this task?",
+    );
+    expect(stopSession).not.toHaveBeenCalled();
+    button(document.body, "Stop the task")!.click();
+    await until(() => document.querySelector('[role="dialog"]') === null);
+    expect(stopSession).toHaveBeenCalledWith("s1");
+    // The list was read again: the header shows the task done, and offers no stop any more.
+    await until(() => host.querySelector('[aria-label="Stop task"]') === null);
+  });
+
+  it("says why a stop was refused, in the dialog", async () => {
+    const stopSession = vi.fn(() => Promise.reject(new Error("the session is done")));
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { ...api, stopSession },
+    });
+    await until(() => host.querySelector('[aria-label="Stop task"]') !== null);
+    host.querySelector<HTMLButtonElement>('[aria-label="Stop task"]')!.click();
+    await until(() => button(document.body, "Stop the task") !== undefined);
+    button(document.body, "Stop the task")!.click();
+    await until(() => document.querySelector('[role="dialog"] [role="alert"]') !== null);
+    expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toBe(
+      "Not stopped: the session is done",
+    );
+  });
+
+  it("offers no stop for a task that is over", async () => {
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [{ ...session, status: "done" }],
+      api,
+    });
+    await until(() => button(host, "effort: high") !== undefined);
+    expect(host.querySelector('[aria-label="Stop task"]')).toBeNull();
+  });
 });

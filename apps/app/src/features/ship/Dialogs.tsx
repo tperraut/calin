@@ -1,7 +1,7 @@
 import type { MergeMethod } from "@calin/client/gen/MergeMethod";
 import { For, Show } from "solid-js";
 import { Button } from "../../ui/Button";
-import { Dialog } from "../../ui/Dialog";
+import { ConfirmDialog, Dialog } from "../../ui/Dialog";
 import { METHOD_LABEL, type ShipPull } from "./model";
 import type { MergeProgress, Ship } from "./useShip";
 
@@ -104,18 +104,21 @@ export function DeleteDialog(props: {
   onClose: () => void;
 }) {
   return (
-    <Dialog
+    <ConfirmDialog
       open={props.open}
-      label="Delete the worktrees"
-      onClose={() => {
-        if (!props.ship.busy()) props.onClose();
-      }}
+      title={
+        props.repos.length === 1 ? "Delete 1 worktree?" : `Delete ${props.repos.length} worktrees?`
+      }
+      confirm={
+        props.repos.length === 1
+          ? "Delete the worktree"
+          : `Delete the ${props.repos.length} worktrees`
+      }
+      busy={props.ship.busy()}
+      problem={props.ship.problem()}
+      onConfirm={() => void props.ship.deleteWorktrees().then((ok) => ok && props.onClose())}
+      onClose={props.onClose}
     >
-      <h2 class="m-0 text-title font-semibold">
-        {props.repos.length === 1
-          ? "Delete 1 worktree?"
-          : `Delete ${props.repos.length} worktrees?`}
-      </h2>
       <p class="m-0 text-muted">
         The folders of this task are removed from this machine. The branches and the pull requests
         stay. A worktree with changes that are not pushed is refused.
@@ -123,25 +126,6 @@ export function DeleteDialog(props: {
       <ul class="m-0 flex list-none flex-col gap-1 p-0">
         <For each={props.repos}>{(name) => <li class="font-code text-mono">{name}</li>}</For>
       </ul>
-      <Show when={props.ship.problem()}>
-        {(text) => (
-          <p role="alert" class="m-0 text-small whitespace-pre-line text-error">
-            {text()}
-          </p>
-        )}
-      </Show>
-      <div class="flex flex-wrap justify-end gap-2">
-        <Button onClick={() => props.onClose()}>Cancel</Button>
-        <Button
-          variant="primary"
-          disabled={props.ship.busy()}
-          onClick={() => void props.ship.deleteWorktrees().then((ok) => ok && props.onClose())}
-        >
-          {props.repos.length === 1
-            ? "Delete the worktree"
-            : `Delete the ${props.repos.length} worktrees`}
-        </Button>
-      </div>
-    </Dialog>
+    </ConfirmDialog>
   );
 }

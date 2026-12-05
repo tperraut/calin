@@ -4,6 +4,7 @@ import type { Attention } from "@calin/client/gen/Attention";
 import type { CheckState } from "@calin/client/gen/CheckState";
 import type { PullRequestState } from "@calin/client/gen/PullRequestState";
 import type { Session } from "@calin/client/gen/Session";
+import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import type { TaskState } from "../ui/states";
 
 /** The groups of the Current tasks list, in their order, then the archived ones. */
@@ -61,6 +62,16 @@ export function taskGroupOf(session: Session): TaskGroup {
   if (state === "done") return "done";
   return "needs-you";
 }
+
+/**
+ * The statuses the server takes each action in, so a control shows only where it works. They
+ * restate the manager's guards in `calin-core`: `interrupt` (a turn, or one waiting for a
+ * slot) and `stop` (anything not over).
+ */
+export const canInterrupt = (status: SessionStatus): boolean =>
+  status === "running" || status === "waiting" || status === "queued";
+export const canStop = (status: SessionStatus): boolean =>
+  status !== "done" && status !== "failed" && status !== "cancelled";
 
 /** A task is a root session: the sessions it dispatched are its agents' work, not tasks. */
 export const isTask = (session: Session): boolean => session.parent_session_id === null;
