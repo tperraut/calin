@@ -1,6 +1,7 @@
 // Settings, This browser (`/settings/browser`): whether this browser is paired with Calin (local
-// mode), a pairing link with its QR code for another browser, and, when it is not paired, the
-// code field that pairs it (GitHub work spec, section 7).
+// mode), a pairing link with its QR code for another browser, the authorised devices with a way to
+// revoke each, and, when it is not paired, the code field that pairs it (GitHub work spec,
+// sections 7 and 7.2).
 import type { BrowserStatus } from "@calin/client/gen/BrowserStatus";
 import type { PairingCode } from "@calin/client/gen/PairingCode";
 import { createSignal, Match, onSettled, Show, Switch, useContext } from "solid-js";
@@ -14,6 +15,7 @@ import { Card, Field, Page } from "../../ui/Form";
 import { Icon } from "../../ui/Icon";
 import { Note } from "../settings/controls";
 import { untilOf } from "../settings/model";
+import { AccountDevices, PairedDevices } from "./AuthorisedDevices";
 import { groupedCode, isLoopbackHost, pairingLink } from "./model";
 import { PairThisBrowser } from "./PairThisBrowser";
 import { QrCode } from "./QrCode";
@@ -45,6 +47,7 @@ export function BrowserPage() {
               Signed in. With sign-in, every browser signs in on its own: there is nothing to pair.
             </Note>
           </Card>
+          <AccountDevices />
         </Match>
         <Match when={status()?.paired === true}>
           <Card title="This browser">
@@ -56,13 +59,7 @@ export function BrowserPage() {
             </Field>
           </Card>
           <PairAnother />
-          <Card title="Paired browsers">
-            <Note>
-              The list of paired browsers, and unpairing one, are not available yet: the server has
-              no route for them. To unpair every browser, stop Calin, delete browsers.json in its
-              data directory and start it again; the first browser to open it pairs.
-            </Note>
-          </Card>
+          <PairedDevices onSelfRevoked={() => void load()} />
         </Match>
         <Match when={status() !== undefined}>
           <Card title="This browser">

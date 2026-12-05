@@ -24,6 +24,7 @@ import help from "@material-symbols/svg-400/outlined/help.svg?raw";
 import inbox from "@material-symbols/svg-400/outlined/inbox.svg?raw";
 import keep from "@material-symbols/svg-400/outlined/keep.svg?raw";
 import leftPanelClose from "@material-symbols/svg-400/outlined/left_panel_close.svg?raw";
+import linkOff from "@material-symbols/svg-400/outlined/link_off.svg?raw";
 import lock from "@material-symbols/svg-400/outlined/lock.svg?raw";
 import monitorHeart from "@material-symbols/svg-400/outlined/monitor_heart.svg?raw";
 import openInNew from "@material-symbols/svg-400/outlined/open_in_new.svg?raw";
@@ -82,6 +83,7 @@ const MATERIAL = {
   archive: ["archive", archive],
   unarchive: ["unarchive", unarchive],
   delete: ["delete", deleteIcon],
+  revoke: ["link_off", linkOff],
   folded: ["arrow_right", arrowRight],
   unfolded: ["arrow_drop_down", arrowDropDown],
   openExternal: ["open_in_new", openInNew],

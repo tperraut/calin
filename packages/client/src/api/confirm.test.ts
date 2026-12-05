@@ -181,4 +181,39 @@ describe("confirmed actions", () => {
     ]);
     localStorage.clear();
   });
+
+  it("lists and revokes paired browsers, and forgets the key only when it revoked itself", async () => {
+    localStorage.clear();
+    const key = "K".repeat(43);
+    localStorage.setItem("calin.browserKey.v1", JSON.stringify(key));
+    const fetchFn = vi.fn<FetchLike>((_input, init) =>
+      Promise.resolve(init?.method === "GET" ? json([]) : new Response(null, { status: 204 })),
+    );
+    const api = createApi(fetchFn);
+    await expect(api.listBrowsers()).resolves.toEqual([]);
+    await api.revokeBrowser("other id");
+    expect(localStorage.getItem("calin.browserKey.v1")).toBe(JSON.stringify(key));
+    await api.revokeBrowser("mine", true);
+    expect(localStorage.getItem("calin.browserKey.v1")).toBeNull();
+    const sent = fetchFn.mock.calls.map(([input, init]) => {
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      return [init?.method, input, headers["x-calin-browser-key"]];
+    });
+    expect(sent).toEqual([
+      ["GET", "/api/v1/browsers", key],
+      ["DELETE", "/api/v1/browsers/other%20id", key],
+      ["DELETE", "/api/v1/browsers/mine", key],
+    ]);
+  });
+
+  it("keeps the key when the revocation was refused", async () => {
+    localStorage.clear();
+    localStorage.setItem("calin.browserKey.v1", JSON.stringify("K".repeat(43)));
+    const api = createApi(() =>
+      Promise.resolve(json({ error: "this is the only paired browser" }, 409)),
+    );
+    await expect(api.revokeBrowser("mine", true)).rejects.toBeInstanceOf(HttpError);
+    expect(localStorage.getItem("calin.browserKey.v1")).not.toBeNull();
+    localStorage.clear();
+  });
 });

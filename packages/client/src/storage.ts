@@ -35,3 +35,12 @@ export function loadBrowserKey(): string | undefined {
 export function saveBrowserKey(key: string): void {
   writeStored(BROWSER_KEY, key);
 }
+
+/** After this browser was unpaired: the key opens nothing any more. */
+export function forgetBrowserKey(): void {
+  try {
+    localStorage.removeItem(BROWSER_KEY);
+  } catch {
+    // Nothing to do: a key the server forgot is refused anyway.
+  }
+}

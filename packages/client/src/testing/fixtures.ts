@@ -394,6 +394,8 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     getBrowser: () => Promise.resolve({ public: false, paired: true, first: false }),
     pairBrowser: missing("pairBrowser"),
     newPairingCode: missing("newPairingCode"),
+    listBrowsers: missing("listBrowsers"),
+    revokeBrowser: missing("revokeBrowser"),
     listLinks: missing("listLinks"),
     linkWork: missing("linkWork"),
     unlinkWork: missing("unlinkWork"),

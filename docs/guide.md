@@ -738,6 +738,14 @@ files each need a one-time confirmation that only the web app's own page gets, a
   phone opens it only through a tunnel to this computer on the same port (the page says so).
 - **With sign-in**, your browser session is what counts; a device token cannot take these
   actions.
+- **Authorised devices**, under **Settings → This browser**, lists every paired browser: what it
+  is (from its user agent when it paired), whether it was the first or paired with a code, when it
+  paired and when Calin last saw it, and which one is this browser. The revoke button (`link_off`)
+  asks first, then unpairs it at once: it cannot act any more, its open pages stop getting live
+  updates, and a pairing code it made stops working. You can revoke this browser too; it then
+  needs a new code to pair again. The only paired browser cannot be revoked: otherwise the next
+  browser to open Calin would pair by itself. With sign-in, the same card lists your signed-in
+  browsers and device tokens: sign one out, revoke a token, or make one (its secret is shown once).
 
 What makes an agent act (starting a session, sending a message, answering a permission request
 or a question, resuming, shipping, sending failing CI, and creating or running an automation)
@@ -1037,7 +1045,9 @@ that first browser. A browser that is not paired still reads the task list, but 
 updates and cannot archive; where it is refused, a link leads to **Settings → This browser**,
 which explains pairing and takes a code. A paired browser makes a pairing link there (QR code,
 link, code, expiry); the link opens `/pair`, which pairs on a button press, then opens the task
-list. The list of paired browsers and unpairing one have no route yet, so the page says so. `make check` checks, tests and builds the new app too.
+list. Below it, **Authorised devices** lists the paired browsers (this one tagged) and revokes one
+after a confirmation; with sign-in it lists the signed-in browsers and the device tokens instead,
+and makes a token. `make check` checks, tests and builds the new app too.
 
 The layout follows the window: 1024 px wide and more is the desk (top bar, left panel, centre,
 right panel, status bar); below, the phone (one column, a top bar with Back, a bottom bar with
@@ -1224,4 +1234,4 @@ meaning to its Material name; a screen names the meaning. Zed and VS Code keep t
 | Fit | `fit_screen` | Copy | `content_copy` |
 | Close | `close` | Zed, VS Code | their own marks |
 | Stop the task | `stop_circle` | Interrupt the turn | `stop` |
-| Delete | `delete` | | |
+| Delete | `delete` | Revoke a device | `link_off` |

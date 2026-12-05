@@ -48,8 +48,9 @@ describe("Settings, This browser, in a paired browser", () => {
     expect(qr.getAttribute("role")).toBe("img");
     expect(qr.querySelector("path")?.getAttribute("d")).toMatch(/^M\d+ \d+h1v1h-1z/);
     expect(host.textContent).toContain("in 10 min");
-    // Paired browsers cannot be listed yet: the page says so.
-    expect(host.textContent).toContain("not available yet");
+    // The authorised devices are listed now: the page no longer says they cannot be.
+    expect(host.textContent).toContain("Authorised devices");
+    expect(host.textContent).not.toContain("not available yet");
   });
 
   it("copies the link", async () => {

@@ -24,6 +24,7 @@ import type { Issue } from "../gen/Issue";
 import type { IssueDetail } from "../gen/IssueDetail";
 import type { IssueState } from "../gen/IssueState";
 import type { Me } from "../gen/Me";
+import type { PairedBrowserInfo } from "../gen/PairedBrowserInfo";
 import type { PairingCode } from "../gen/PairingCode";
 import type { PublicHealth } from "../gen/PublicHealth";
 import type { PullRequestDetail } from "../gen/PullRequestDetail";
@@ -89,7 +90,7 @@ import type { HomeCommit } from "../gen/HomeCommit";
 import type { HomeSetup } from "../gen/HomeSetup";
 import type { HomeSetupPlan } from "../gen/HomeSetupPlan";
 import type { HomeStatus } from "../gen/HomeStatus";
-import { loadBrowserKey, saveBrowserKey } from "../storage";
+import { forgetBrowserKey, loadBrowserKey, saveBrowserKey } from "../storage";
 
 /** Mount point of every route in `crates/calin-proto/src/api.rs`. */
 export const API_BASE = "/api/v1";
@@ -356,6 +357,13 @@ export interface Api {
   pairBrowser(code?: string): Promise<void>;
   /** A code another browser types to pair; only a paired browser gets one. */
   newPairingCode(): Promise<PairingCode>;
+  /** The paired browsers, this one first (local mode; GitHub work spec, section 7.2). */
+  listBrowsers(): Promise<PairedBrowserInfo[]>;
+  /**
+   * Unpairs a browser; 409 for the only one left. `itself` says it is this browser: its key is
+   * then forgotten, as the server forgot it.
+   */
+  revokeBrowser(id: string, itself?: boolean): Promise<void>;
   /** Links between sessions and issues and pull requests, oldest first; each set field must match. */
   listLinks(query?: LinkQuery): Promise<WorkLink[]>;
   /** Links the session to an issue or a pull request; 409 when it is linked already, 400 for an unknown item. */
@@ -791,6 +799,11 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     getBrowser: () => json<BrowserStatus>("GET", "/browser"),
     pairBrowser: (code) => pairWith(http, base, code),
     newPairingCode: () => json<PairingCode>("POST", "/browser/codes"),
+    listBrowsers: () => json<PairedBrowserInfo[]>("GET", "/browsers"),
+    async revokeBrowser(id, itself = false) {
+      await empty("DELETE", `/browsers/${encodeURIComponent(id)}`);
+      if (itself) forgetBrowserKey();
+    },
     listLinks: (wanted = {}) => json<WorkLink[]>("GET", `/links${queryString(wanted)}`),
     linkWork: (id, item) => json<WorkLink>("POST", `${sessionPath(id)}/links`, item),
     unlinkWork: (id, item) =>
