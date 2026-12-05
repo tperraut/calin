@@ -10,6 +10,7 @@ import { Tooltip } from "../../ui/Tooltip";
 import { DEPLOYMENTS_UNAVAILABLE } from "../../model/deployments";
 import { OpenPullRequests } from "../changes/OpenPullRequests";
 import { CiCell, Deployed, RepoName, StateChip } from "../github/Chips";
+import { SendCi } from "../github/SendCi";
 import { Cell, Grid, GridRow } from "../github/Grid";
 import { failingName } from "../github/model";
 import { DeleteDialog, MergeDialog } from "./Dialogs";
@@ -99,6 +100,12 @@ function PullsView(props: { pulls: readonly ShipPull[]; ship: Ship }) {
                 <CiTag state={one.pull.checks} />
                 <Chip color={review(one).color}>{review(one).label}</Chip>
               </span>
+              <SendCi
+                repoId={one.pull.repo_id}
+                number={one.pull.number}
+                checks={one.pull.checks}
+                wide
+              />
             </div>
           )}
         </For>
@@ -121,8 +128,15 @@ function PullsView(props: { pulls: readonly ShipPull[]; ship: Ship }) {
               <Cell>
                 <RepoName name={props.ship.repoName(one.pull)} />
               </Cell>
-              <Cell>
-                {one.pull.title} <span class="text-muted">#{one.pull.number}</span>
+              <Cell class="flex flex-col gap-1">
+                <span>
+                  {one.pull.title} <span class="text-muted">#{one.pull.number}</span>
+                </span>
+                <SendCi
+                  repoId={one.pull.repo_id}
+                  number={one.pull.number}
+                  checks={one.pull.checks}
+                />
               </Cell>
               <Cell>
                 <StateChip state={one.pull.state} />

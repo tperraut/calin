@@ -13,6 +13,7 @@ import { Failure } from "../../ui/Failure";
 import { StateChip, RepoName } from "./Chips";
 import { StartButton } from "./IssuesList";
 import { RUN_LOOK, agoOf, checksSignature, failedRunsOf, parsePreview, safeUrl } from "./model";
+import { SendCi } from "./SendCi";
 import type { WorkStore } from "./work";
 
 /** How often the open pull request is read again while a re-run is awaited. */
@@ -62,6 +63,14 @@ function Checks(props: {
     }
   };
   const canRerun = () => props.detail.checks.some((check) => check.state === "failure");
+  const sendCi = () => (
+    <SendCi
+      repoId={pull().repo_id}
+      number={pull().number}
+      checks={pull().checks}
+      wide={props.phone}
+    />
+  );
   const button = () => (
     <Show when={canRerun() || asked()}>
       <Button
@@ -122,8 +131,14 @@ function Checks(props: {
             <Failure message={error()} />
           </div>
         </Show>
+        <Show when={!props.phone && pull().checks === "failing"}>
+          <div class="border-t border-line px-4 py-2">{sendCi()}</div>
+        </Show>
       </div>
-      <Show when={props.phone}>{button()}</Show>
+      <Show when={props.phone}>
+        {button()}
+        {sendCi()}
+      </Show>
     </>
   );
 }

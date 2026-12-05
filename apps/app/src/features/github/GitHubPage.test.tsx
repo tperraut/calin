@@ -285,6 +285,64 @@ describe("the preview", () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    ["desk", undefined],
+    ["phone", PHONE],
+  ])(
+    "sends the failing CI to an agent and links to the task that got it (%s)",
+    async (_, width) => {
+      const sendFailingCi = vi.fn(() =>
+        Promise.resolve({ session_id: "s1", started: false, run_id: 5 }),
+      );
+      const { host } = await mountApp("/github/pulls?preview=acme%2Fweb%2F77", {
+        sessions: sessions(),
+        api: { ...lists(), sendFailingCi },
+        width,
+      });
+      const send = () =>
+        [...host.querySelectorAll<HTMLButtonElement>("aside button")].find(
+          (one) => one.textContent === "Send the failing CI to an agent",
+        );
+      await until(() => send() !== undefined);
+      send()!.click();
+      await until(() => host.querySelector('aside [role="status"]') !== null);
+      expect(sendFailingCi).toHaveBeenCalledWith("web", 77, {});
+      const said = find(host, 'aside [role="status"]');
+      expect(text(said)).toBe("Sent to “Export invoices as PDF”");
+      expect(find<HTMLAnchorElement>(said, "a").getAttribute("href")).toBe("/tasks/s1");
+    },
+  );
+
+  it("says a new task was started for the CI, and why a send was refused", async () => {
+    let answer: Promise<{ session_id: string; started: boolean; run_id: number }> = Promise.reject(
+      new Error("no run of the branch failed"),
+    );
+    answer.catch(() => undefined);
+    const { host } = await mountApp("/github/pulls?preview=acme%2Fweb%2F77", {
+      sessions: sessions(),
+      api: { ...lists(), sendFailingCi: () => answer },
+    });
+    const send = () =>
+      [...host.querySelectorAll<HTMLButtonElement>("aside button")].find(
+        (one) => one.textContent === "Send the failing CI to an agent",
+      );
+    await until(() => send() !== undefined);
+    send()!.click();
+    await until(() => text(host).includes("Not sent: no run of the branch failed"));
+    answer = Promise.resolve({ session_id: "s9", started: true, run_id: 5 });
+    send()!.click();
+    await until(() => host.querySelector('aside [role="status"]') !== null);
+    expect(text(find(host, 'aside [role="status"]'))).toBe(
+      "Started a new task to fix it: the task",
+    );
+  });
+
+  it("offers no CI to send when the pull request's CI does not fail", async () => {
+    const { host } = await mountApp("/github/pulls?preview=acme%2Fapi%2F412", { api: lists() });
+    await until(() => text(host).includes("Checks"));
+    expect(text(host)).not.toContain("Send the failing CI");
+  });
+
   it("says the preview is gone when the address names nothing", async () => {
     const { host } = await mountApp("/github/pulls?preview=nonsense", { api: lists() });
     await until(() => text(host).includes("Nothing to preview."));

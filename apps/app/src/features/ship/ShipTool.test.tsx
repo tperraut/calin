@@ -80,13 +80,38 @@ describe("the Ship tool", () => {
     expect(find(steps, '[aria-current="step"]').textContent).toBe("Ready");
     const rows = [...host.querySelectorAll('[role="row"]')].slice(1);
     expect(text(rows[0])).toContain("1infrainfra change #34Draft");
-    expect(text(rows[1])).toContain("2apiapi change #412Draft");
+    expect(text(rows[1])).toContain("2apiapi change #412Send the failing CI to an agentDraft");
     expect(text(rows[1])).toContain("❌e2e");
     // A failing CI on a draft: no button, and the reason instead.
     expect(button(host, /Mark .* ready/)).toBeUndefined();
     expect(text(find(host, 'section[aria-label="Next"]'))).toContain("CI is failing on api #412");
     // The server cannot say where a pull request is deployed: the cell is an honest dash.
     expect(text(rows[0])).toContain("Deployments are not available yet");
+  });
+
+  it.each([
+    ["desk", undefined],
+    ["phone", PHONE],
+  ])("sends a pull request's failing CI to an agent, from its row (%s)", async (_, width) => {
+    const sendFailingCi = vi.fn(() =>
+      Promise.resolve({ session_id: "s1", started: false, run_id: 7 }),
+    );
+    const { api } = task(
+      [pull("infra", 34, { state: "draft" }), pull("api", 412, { checks: "failing" })],
+      { sendFailingCi },
+    );
+    const { host } = await mountApp(open().path, { sessions: [session], api, width });
+    await until(() => button(host, "Send the failing CI to an agent") !== undefined);
+    // Only the pull request whose CI fails offers it.
+    expect(
+      [...host.querySelectorAll("button")].filter(
+        (one) => one.textContent === "Send the failing CI to an agent",
+      ),
+    ).toHaveLength(1);
+    button(host, "Send the failing CI to an agent")!.click();
+    await until(() => host.querySelector('main [role="status"]') !== null);
+    expect(sendFailingCi).toHaveBeenCalledWith("api", 412, {});
+    expect(text(find(host, 'main [role="status"]'))).toBe("Sent to “Export invoices as PDF”");
   });
 
   it("marks the drafts ready, in order, only on the click", async () => {
