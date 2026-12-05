@@ -29,6 +29,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::api::ApiFailure;
+use crate::confirm::PairedBy;
 use crate::guard::{PublicSite, is_api_path};
 use crate::{API_HEALTH, API_MCP_PREFIX, AppState};
 
@@ -289,28 +290,50 @@ pub(crate) async fn require_caller(request: Request, next: Next) -> Response {
 
 /// Ends a socket when the credential it was opened with ends: cancels
 /// `closing` once the session or token of `caller` is gone (signed out,
-/// revoked or expired). A terminal is a shell; it must not outlive the
-/// sign-in that opened it.
+/// revoked or expired), or, in local mode, once the browser `paired` that
+/// opened it is revoked. A terminal is a shell; it must not outlive the
+/// sign-in or the pairing that opened it.
 pub(crate) fn close_with_credential(
     state: &AppState,
     caller: &Caller,
+    paired: Option<&PairedBy>,
     closing: &CancellationToken,
 ) {
-    let (Some(sign_in), Caller::SignedIn(who)) = (state.sign_in.clone(), caller) else {
-        return;
-    };
-    let (who, closing) = (who.clone(), closing.clone());
+    match (state.sign_in.clone(), caller, paired) {
+        (Some(sign_in), Caller::SignedIn(who), _) => {
+            // Subscribed before the first look, so no revocation falls between.
+            let ended = sign_in.ended.subscribe();
+            let who = who.clone();
+            // Never an error: the check keeps the sender alive through `sign_in`.
+            close_when_gone(ended, closing, move || sign_in.still_holds(&who));
+        }
+        (None, Caller::Local, Some(PairedBy(holder))) => {
+            let confirming = state.confirming.clone();
+            let ended = confirming.revocations();
+            let holder = holder.clone();
+            // Never an error: the check keeps the sender alive through `confirming`.
+            close_when_gone(ended, closing, move || confirming.still_paired(&holder));
+        }
+        _ => {}
+    }
+}
+
+/// Cancels `closing` once `holds` says no: looked at first, then each time
+/// `ended` changes, and at least every [`SOCKET_RECHECK`].
+fn close_when_gone(
+    mut ended: watch::Receiver<u64>,
+    closing: &CancellationToken,
+    holds: impl Fn() -> bool + Send + 'static,
+) {
+    let closing = closing.clone();
     tokio::spawn(async move {
-        // Subscribed before the first look, so no revocation falls between.
-        let mut ended = sign_in.ended.subscribe();
         loop {
-            if !sign_in.still_holds(&who) {
+            if !holds() {
                 closing.cancel();
                 return;
             }
             tokio::select! {
                 () = closing.cancelled() => return,
-                // Never an error: this task keeps the sender alive through `sign_in`.
                 _ = ended.changed() => {}
                 () = tokio::time::sleep(SOCKET_RECHECK) => {}
             }

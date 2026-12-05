@@ -19,7 +19,7 @@ use crate::secret::{
     RandomError, base64url, base64url_decode, constant_time_eq, has_token_shape, random_bytes,
     random_id, random_token, redacted_debug, sha256,
 };
-use crate::store::write_atomically;
+use crate::store::{MAX_USER_AGENT_CHARS, clean_text, write_atomically};
 
 /// The cookie that holds a paired browser's secret, in local mode.
 pub const BROWSER_COOKIE: &str = "calin_browser";
@@ -42,6 +42,9 @@ const BROWSER_COOKIE_MAX_AGE: u64 = 400 * 24 * 60 * 60;
 /// so a byte maps to one of them without bias (`byte % 32`).
 const CODE_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_CHARS: usize = 8;
+/// "Last seen" moves in steps of this many seconds: a minute is as precise as
+/// anyone reads it, and the list does not churn on every request.
+const SEEN_STEP_SECS: u64 = 60;
 
 /// Why a token, a code or a browser was refused. The reasons are for logs
 /// and tests; a client is told less.
@@ -65,6 +68,10 @@ pub enum Refusal {
     WrongCode,
     #[error("too many browsers are paired")]
     TooManyBrowsers,
+    #[error("no paired browser has this id")]
+    UnknownBrowser,
+    #[error("the only paired browser cannot be revoked")]
+    LastBrowser,
     #[error(transparent)]
     Random(#[from] RandomError),
     #[error("the paired browsers could not be saved")]
@@ -233,6 +240,12 @@ impl BrowserSecret {
         )
     }
 
+    /// The `Set-Cookie` value that removes the cookie half, for a browser
+    /// whose pairing was just revoked.
+    pub fn clear_cookie() -> &'static str {
+        "calin_browser=; Path=/api; Max-Age=0; HttpOnly; SameSite=Strict"
+    }
+
     /// The key half, for the page to keep; given once, in the answer to the
     /// pairing, which only a page of the same origin can read.
     pub fn key(&self) -> &str {
@@ -254,12 +267,53 @@ pub struct IssuedCode {
 }
 redacted_debug!(IssuedCode);
 
+/// How a browser came to be paired (GitHub work spec, section 7).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PairedWith {
+    /// It was the first: it paired without a code.
+    First,
+    /// A paired browser made the code it typed.
+    Code,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 struct PairedBrowser {
     id: String,
     /// SHA-256 of the secret, base64url: the file never holds a secret.
     hash: String,
     paired_at: u64,
+    // What tells one browser from another in the list. Optional: a file
+    // written before they existed lacks them and still loads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    paired_with: Option<PairedWith>,
+    /// Its `User-Agent` when it paired, without control characters, bounded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    user_agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_seen: Option<u64>,
+}
+
+/// A paired browser as listed: never its hash.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairedBrowserInfo {
+    /// What [`PairedBrowsers::revoke`] takes. Not a secret.
+    pub id: String,
+    /// Seconds since the Unix epoch.
+    pub paired_at: u64,
+    /// `None` for a browser paired before Calin recorded it.
+    pub paired_with: Option<PairedWith>,
+    pub user_agent: Option<String>,
+    /// When it was last seen by this server, to the minute; `None` when not
+    /// since it was recorded.
+    pub last_seen: Option<u64>,
+    /// The browser the list was asked for.
+    pub current: bool,
+}
+
+/// The holder a paired browser's requests are made by.
+fn browser_holder(id: &str) -> Holder {
+    Holder(format!("browser:{id}"))
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -281,6 +335,9 @@ struct Pairing {
     failures: u32,
     /// The file could not be read: refusing beats starting empty.
     locked: bool,
+    /// The file is behind memory: a "last seen" moved, or a revocation's
+    /// write failed. The next write, or [`PairedBrowsers::flush`], catches up.
+    unsaved: bool,
 }
 
 /// The browsers paired with a local-mode server (`<home>/browsers.json`),
@@ -356,42 +413,137 @@ impl PairedBrowsers {
         state.browsers.is_empty() && !state.locked
     }
 
-    /// The holder `secret` stands for, when it is a paired browser's.
+    /// The holder `secret` stands for, when it is a paired browser's. Marks
+    /// that browser seen now (in memory; see [`PairedBrowsers::flush`]).
     pub fn holder(&self, secret: Option<&BrowserSecret>) -> Option<Holder> {
         let hash = base64url(&secret?.hash());
+        let now = self.clock.now();
+        let mut state = lock(&self.state);
+        let browser = state
+            .browsers
+            .iter_mut()
+            .find(|browser| constant_time_eq(browser.hash.as_bytes(), hash.as_bytes()))?;
+        // A clock that stepped back moves it too, so it never stays in the future.
+        let due = browser
+            .last_seen
+            .is_none_or(|seen| now >= seen.saturating_add(SEEN_STEP_SECS) || now < seen);
+        let holder = browser_holder(&browser.id);
+        if due {
+            browser.last_seen = Some(now);
+            state.unsaved = true;
+        }
+        Some(holder)
+    }
+
+    /// Whether `holder` is still a paired browser: an open socket asks, so
+    /// that it ends with a revocation.
+    pub fn still_paired(&self, holder: &Holder) -> bool {
         lock(&self.state)
             .browsers
             .iter()
-            .find(|browser| constant_time_eq(browser.hash.as_bytes(), hash.as_bytes()))
-            .map(|browser| Holder(format!("browser:{}", browser.id)))
+            .any(|browser| browser_holder(&browser.id) == *holder)
     }
 
     /// Pairs a new browser: the first one without a code, any other with a
     /// code a paired browser asked for. The secret goes to the browser, half
-    /// in its cookie and half in its storage.
+    /// in its cookie and half in its storage. `user_agent` is kept, cleaned,
+    /// so the list can tell this browser from the others.
     /// Blocking: the file is written before this returns.
-    pub fn pair(&self, code: Option<&str>) -> Result<BrowserSecret, Refusal> {
+    pub fn pair(
+        &self,
+        code: Option<&str>,
+        user_agent: Option<&str>,
+    ) -> Result<BrowserSecret, Refusal> {
         let mut state = lock(&self.state);
         if state.locked {
             return Err(Refusal::Locked);
         }
-        if !state.browsers.is_empty() {
+        let paired_with = if state.browsers.is_empty() {
+            PairedWith::First
+        } else {
             let code = code.ok_or(Refusal::AlreadyPaired)?;
             use_code(&mut state, code, self.clock.now())?;
-        }
+            PairedWith::Code
+        };
         if state.browsers.len() >= MAX_BROWSERS {
             return Err(Refusal::TooManyBrowsers);
         }
         let secret = BrowserSecret::generate()?;
+        let now = self.clock.now();
         let mut browsers = state.browsers.clone();
         browsers.push(PairedBrowser {
             id: random_id()?,
             hash: base64url(&secret.hash()),
-            paired_at: self.clock.now(),
+            paired_at: now,
+            paired_with: Some(paired_with),
+            user_agent: user_agent
+                .map(|agent| clean_text(agent.trim(), MAX_USER_AGENT_CHARS))
+                .filter(|agent| !agent.is_empty()),
+            last_seen: Some(now),
         });
         self.save(&browsers)?;
         state.browsers = browsers;
+        state.unsaved = false;
         Ok(secret)
+    }
+
+    /// The paired browsers, `current` (the asking one) first, then in the
+    /// order they paired.
+    pub fn list(&self, current: Option<&Holder>) -> Vec<PairedBrowserInfo> {
+        let mut listed: Vec<PairedBrowserInfo> = lock(&self.state)
+            .browsers
+            .iter()
+            .map(|browser| PairedBrowserInfo {
+                id: browser.id.clone(),
+                paired_at: browser.paired_at,
+                paired_with: browser.paired_with,
+                user_agent: browser.user_agent.clone(),
+                last_seen: browser.last_seen,
+                current: current.is_some_and(|holder| *holder == browser_holder(&browser.id)),
+            })
+            .collect();
+        listed.sort_by_key(|browser| !browser.current);
+        listed
+    }
+
+    /// Unpairs the browser `id`: its secret stops working at once, and so do
+    /// the pairing codes it made. The last paired browser stays: without
+    /// one, the next browser to open Calin would pair with no code and
+    /// nobody told (GitHub work spec, section 7.2). Answers whether `asking`
+    /// revoked itself.
+    ///
+    /// Blocking: the file is written before this returns. When that write
+    /// fails the browser is still revoked in memory, and the error says the
+    /// file is behind; the next write or [`PairedBrowsers::flush`] retries.
+    pub fn revoke(&self, id: &str, asking: Option<&Holder>) -> Result<bool, Refusal> {
+        let mut state = lock(&self.state);
+        let at = state
+            .browsers
+            .iter()
+            .position(|browser| browser.id == id)
+            .ok_or(Refusal::UnknownBrowser)?;
+        if state.browsers.len() == 1 {
+            return Err(Refusal::LastBrowser);
+        }
+        let revoked = browser_holder(&state.browsers.remove(at).id);
+        state.codes.retain(|open| open.holder != revoked);
+        state.unsaved = true;
+        self.save(&state.browsers)?;
+        state.unsaved = false;
+        Ok(asking == Some(&revoked))
+    }
+
+    /// Writes what the file is behind on: "last seen" times, and a
+    /// revocation whose write failed. Call it on shutdown.
+    /// Blocking: the file is written before this returns.
+    pub fn flush(&self) -> Result<(), Refusal> {
+        let mut state = lock(&self.state);
+        if !state.unsaved || state.locked {
+            return Ok(());
+        }
+        self.save(&state.browsers)?;
+        state.unsaved = false;
+        Ok(())
     }
 
     /// A code for another browser to pair with, asked by a paired one. It

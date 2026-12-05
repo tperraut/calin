@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 use crate::AppState;
 use crate::api::{ApiFailure, ApiQuery};
 use crate::auth::{Caller, close_with_credential};
+use crate::confirm::PairedBy;
 
 /// Shells one session may have open at a time. Each one is a process tree
 /// and three threads, and nothing else bounds what a client can open.
@@ -104,6 +105,7 @@ pub(crate) struct TerminalQuery {
 pub(crate) async fn upgrade(
     State(state): State<AppState>,
     Extension(caller): Extension<Caller>,
+    paired: Option<Extension<PairedBy>>,
     Path(session_id): Path<String>,
     ApiQuery(query): ApiQuery<TerminalQuery>,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
@@ -138,13 +140,17 @@ pub(crate) async fn upgrade(
     upgrade
         .protocols([SOCKET_PROTOCOL])
         .max_message_size(MAX_CLIENT_FRAME)
-        .on_upgrade(move |socket| serve(socket, state, caller, session_id, config, slot))
+        .on_upgrade(move |socket| {
+            let paired = paired.map(|Extension(by)| by);
+            serve(socket, state, caller, paired, session_id, config, slot)
+        })
 }
 
 async fn serve(
     socket: WebSocket,
     state: AppState,
     caller: Caller,
+    paired: Option<PairedBy>,
     session_id: String,
     config: TerminalConfig,
     slot: Option<Slot>,
@@ -173,7 +179,7 @@ async fn serve(
     // Cancelled when the server shuts down, the client is gone, or the
     // sign-in the socket was opened with has ended.
     let closing = state.shutdown.child_token();
-    close_with_credential(&state, &caller, &closing);
+    close_with_credential(&state, &caller, paired.as_ref(), &closing);
     let reader = tokio::spawn(read(frames, Arc::clone(&terminal), closing.clone()));
 
     let exited = loop {

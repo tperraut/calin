@@ -206,15 +206,15 @@ fn the_first_browser_pairs_and_the_next_needs_a_code() {
     let paired = PairedBrowsers::in_memory(clock());
     assert!(paired.none_paired());
     assert_eq!(paired.holder(None), None);
-    let first = paired.pair(None).unwrap();
+    let first = paired.pair(None, None).unwrap();
     assert!(!paired.none_paired());
     let holder = paired.holder(Some(&first)).unwrap();
     assert_eq!(paired.holder(Some(&first)), Some(holder.clone()));
 
     // A second browser without a code, or with a wrong one: no.
-    assert_eq!(paired.pair(None).unwrap_err(), Refusal::AlreadyPaired);
+    assert_eq!(paired.pair(None, None).unwrap_err(), Refusal::AlreadyPaired);
     assert_eq!(
-        paired.pair(Some("ABCDEFGH")).unwrap_err(),
+        paired.pair(Some("ABCDEFGH"), None).unwrap_err(),
         Refusal::WrongCode
     );
     // A secret the server never issued is nobody, nor half of one.
@@ -241,12 +241,12 @@ fn the_first_browser_pairs_and_the_next_needs_a_code() {
     assert_eq!(code.expires_at, NOW + PAIRING_CODE_LIFETIME_SECS);
     // Typed with spaces, a dash, in lower case.
     let typed = format!(" {}-{} ", code.code[..4].to_lowercase(), &code.code[4..]);
-    let second = paired.pair(Some(&typed)).unwrap();
+    let second = paired.pair(Some(&typed), None).unwrap();
     let other = paired.holder(Some(&second)).unwrap();
     assert_ne!(other, holder);
     // A code works once.
     assert_eq!(
-        paired.pair(Some(&code.code)).unwrap_err(),
+        paired.pair(Some(&code.code), None).unwrap_err(),
         Refusal::WrongCode
     );
 }
@@ -255,46 +255,46 @@ fn the_first_browser_pairs_and_the_next_needs_a_code() {
 fn a_code_expires_and_wrong_codes_end_every_open_code() {
     let clock = clock();
     let paired = PairedBrowsers::in_memory(clock.clone());
-    let first = paired.pair(None).unwrap();
+    let first = paired.pair(None, None).unwrap();
     let late = paired.new_code(Some(&first)).unwrap();
     clock.advance(PAIRING_CODE_LIFETIME_SECS);
     assert_eq!(
-        paired.pair(Some(&late.code)).unwrap_err(),
+        paired.pair(Some(&late.code), None).unwrap_err(),
         Refusal::WrongCode
     );
 
     let paired = PairedBrowsers::in_memory(clock);
-    let first = paired.pair(None).unwrap();
+    let first = paired.pair(None, None).unwrap();
     let code = paired.new_code(Some(&first)).unwrap();
     for _ in 0..MAX_CODE_FAILURES {
         assert_eq!(
-            paired.pair(Some("WRONGWRO")).unwrap_err(),
+            paired.pair(Some("WRONGWRO"), None).unwrap_err(),
             Refusal::WrongCode
         );
     }
     assert_eq!(
-        paired.pair(Some(&code.code)).unwrap_err(),
+        paired.pair(Some(&code.code), None).unwrap_err(),
         Refusal::WrongCode
     );
     // That last try counted too; one right code resets the count.
     let code = paired.new_code(Some(&first)).unwrap();
-    paired.pair(Some(&code.code)).unwrap();
+    paired.pair(Some(&code.code), None).unwrap();
     let code = paired.new_code(Some(&first)).unwrap();
     for _ in 0..MAX_CODE_FAILURES - 1 {
-        paired.pair(Some("WRONGWRO")).unwrap_err();
+        paired.pair(Some("WRONGWRO"), None).unwrap_err();
     }
-    paired.pair(Some(&code.code)).unwrap();
+    paired.pair(Some(&code.code), None).unwrap();
     let code = paired.new_code(Some(&first)).unwrap();
-    paired.pair(Some("WRONGWRO")).unwrap_err();
-    paired.pair(Some(&code.code)).unwrap();
+    paired.pair(Some("WRONGWRO"), None).unwrap_err();
+    paired.pair(Some(&code.code), None).unwrap();
 }
 
 #[test]
 fn a_new_code_ends_the_codes_the_same_browser_asked_for_before() {
     let paired = PairedBrowsers::in_memory(clock());
-    let first = paired.pair(None).unwrap();
+    let first = paired.pair(None, None).unwrap();
     let code = paired.new_code(Some(&first)).unwrap();
-    let second = paired.pair(Some(&code.code)).unwrap();
+    let second = paired.pair(Some(&code.code), None).unwrap();
     // A code shown on a screen, then replaced: the old one is dead at once.
     let shown = paired.new_code(Some(&first)).unwrap();
     let replacing = paired.new_code(Some(&first)).unwrap();
@@ -302,25 +302,25 @@ fn a_new_code_ends_the_codes_the_same_browser_asked_for_before() {
     let others = paired.new_code(Some(&second)).unwrap();
     let _ = paired.new_code(Some(&first)).unwrap();
     assert_eq!(
-        paired.pair(Some(&shown.code)).unwrap_err(),
+        paired.pair(Some(&shown.code), None).unwrap_err(),
         Refusal::WrongCode
     );
     assert_eq!(
-        paired.pair(Some(&replacing.code)).unwrap_err(),
+        paired.pair(Some(&replacing.code), None).unwrap_err(),
         Refusal::WrongCode
     );
-    paired.pair(Some(&others.code)).unwrap();
+    paired.pair(Some(&others.code), None).unwrap();
 }
 
 #[test]
 fn at_most_so_many_codes_are_open_and_so_many_browsers_paired() {
     let paired = PairedBrowsers::in_memory(clock());
-    let first = paired.pair(None).unwrap();
+    let first = paired.pair(None, None).unwrap();
     // Each paired browser has one code open, so it takes several to fill the list.
     let mut askers = vec![first.clone()];
     while askers.len() <= MAX_CODES {
         let code = paired.new_code(Some(&first)).unwrap();
-        askers.push(paired.pair(Some(&code.code)).unwrap());
+        askers.push(paired.pair(Some(&code.code), None).unwrap());
     }
     let codes: Vec<IssuedCode> = askers
         .iter()
@@ -328,17 +328,17 @@ fn at_most_so_many_codes_are_open_and_so_many_browsers_paired() {
         .collect();
     assert_eq!(codes.len(), MAX_CODES + 1);
     assert_eq!(
-        paired.pair(Some(&codes[0].code)).unwrap_err(),
+        paired.pair(Some(&codes[0].code), None).unwrap_err(),
         Refusal::WrongCode
     );
-    paired.pair(Some(&codes[1].code)).unwrap();
+    paired.pair(Some(&codes[1].code), None).unwrap();
     while lock(&paired.state).browsers.len() < MAX_BROWSERS {
         let code = paired.new_code(Some(&first)).unwrap();
-        paired.pair(Some(&code.code)).unwrap();
+        paired.pair(Some(&code.code), None).unwrap();
     }
     let code = paired.new_code(Some(&first)).unwrap();
     assert_eq!(
-        paired.pair(Some(&code.code)).unwrap_err(),
+        paired.pair(Some(&code.code), None).unwrap_err(),
         Refusal::TooManyBrowsers
     );
 }
@@ -349,7 +349,7 @@ fn the_file_keeps_hashes_and_survives_a_restart() {
     let path = dir.path().join("browsers.json");
     let (paired, loaded) = PairedBrowsers::open(path.clone(), clock());
     assert_eq!(loaded, BrowsersLoaded::Absent);
-    let secret = paired.pair(None).unwrap();
+    let secret = paired.pair(None, None).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(!text.contains(&secret.cookie), "the file holds the cookie");
     assert!(!text.contains(&secret.key), "the file holds the key");
@@ -363,7 +363,7 @@ fn the_file_keeps_hashes_and_survives_a_restart() {
     let (again, loaded) = PairedBrowsers::open(path.clone(), clock());
     assert_eq!(loaded, BrowsersLoaded::Read { browsers: 1 });
     assert!(again.holder(Some(&secret)).is_some());
-    assert_eq!(again.pair(None).unwrap_err(), Refusal::AlreadyPaired);
+    assert_eq!(again.pair(None, None).unwrap_err(), Refusal::AlreadyPaired);
 }
 
 #[test]
@@ -380,7 +380,7 @@ fn a_corrupt_file_pairs_nobody_until_it_is_fixed_or_deleted() {
         let (paired, loaded) = PairedBrowsers::open(path.clone(), clock());
         assert_eq!(loaded, BrowsersLoaded::Corrupt, "{content}");
         assert!(!paired.none_paired());
-        assert_eq!(paired.pair(None).unwrap_err(), Refusal::Locked);
+        assert_eq!(paired.pair(None, None).unwrap_err(), Refusal::Locked);
         // Nothing was written over it.
         assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
     }
@@ -390,10 +390,10 @@ fn a_corrupt_file_pairs_nobody_until_it_is_fixed_or_deleted() {
     let (_, loaded) = PairedBrowsers::open(blocked.clone(), clock());
     assert_eq!(loaded, BrowsersLoaded::Corrupt);
     let (paired, _) = PairedBrowsers::open(blocked, clock());
-    assert_eq!(paired.pair(None).unwrap_err(), Refusal::Locked);
+    assert_eq!(paired.pair(None, None).unwrap_err(), Refusal::Locked);
     // And a pairing that cannot be saved is not made.
     let (paired, _) = PairedBrowsers::open(dir.path().join("no/such/dir/b.json"), clock());
-    assert_eq!(paired.pair(None).unwrap_err(), Refusal::NotSaved);
+    assert_eq!(paired.pair(None, None).unwrap_err(), Refusal::NotSaved);
     assert!(paired.none_paired());
 }
 
@@ -412,14 +412,221 @@ fn nothing_secret_shows_in_debug() {
 #[test]
 fn after_wrong_codes_end_the_open_ones_the_count_starts_again_from_nothing() {
     let paired = PairedBrowsers::in_memory(clock());
-    let first = paired.pair(None).unwrap();
+    let first = paired.pair(None, None).unwrap();
     for _ in 0..MAX_CODE_FAILURES {
-        paired.pair(Some("WRONGWRO")).unwrap_err();
+        paired.pair(Some("WRONGWRO"), None).unwrap_err();
     }
     // A fresh count: as many wrong tries as before less one leave a new code open.
     let code = paired.new_code(Some(&first)).unwrap();
     for _ in 0..MAX_CODE_FAILURES - 1 {
-        paired.pair(Some("WRONGWRO")).unwrap_err();
+        paired.pair(Some("WRONGWRO"), None).unwrap_err();
     }
-    paired.pair(Some(&code.code)).unwrap();
+    paired.pair(Some(&code.code), None).unwrap();
+}
+
+/// Pairs a second browser through a code of `first`'s.
+fn pair_another(
+    paired: &PairedBrowsers,
+    first: &BrowserSecret,
+    agent: Option<&str>,
+) -> BrowserSecret {
+    let code = paired.new_code(Some(first)).unwrap();
+    paired.pair(Some(&code.code), agent).unwrap()
+}
+
+#[test]
+fn the_list_says_how_each_browser_paired_and_which_one_asks() {
+    let clock = clock();
+    let paired = PairedBrowsers::in_memory(clock.clone());
+    let first = paired.pair(None, Some("  Firefox/140\u{7}  ")).unwrap();
+    clock.advance(600);
+    let second = pair_another(&paired, &first, Some(""));
+    let asking = paired.holder(Some(&second)).unwrap();
+    let listed = paired.list(Some(&asking));
+    assert_eq!(listed.len(), 2);
+    // The asking browser first, then in the order they paired.
+    let (current, other) = (&listed[0], &listed[1]);
+    assert!(current.current && !other.current);
+    assert_eq!(current.paired_with, Some(PairedWith::Code));
+    assert_eq!(current.paired_at, NOW + 600);
+    assert_eq!(current.user_agent, None, "an empty user agent is none");
+    assert_eq!(other.paired_with, Some(PairedWith::First));
+    assert_eq!(other.paired_at, NOW);
+    assert_eq!(other.user_agent.as_deref(), Some("Firefox/140"));
+    // A long one is cut.
+    let long = pair_another(&paired, &first, Some(&"x".repeat(1000)));
+    let holder = paired.holder(Some(&long)).unwrap();
+    let mine = paired.list(Some(&holder)).remove(0);
+    assert_eq!(
+        mine.user_agent.unwrap().chars().count(),
+        MAX_USER_AGENT_CHARS
+    );
+    // Nobody asking: nobody current.
+    assert!(paired.list(None).iter().all(|browser| !browser.current));
+}
+
+#[test]
+fn last_seen_moves_by_the_minute_and_reaches_the_file_on_flush() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("browsers.json");
+    let clock = clock();
+    let (paired, _) = PairedBrowsers::open(path.clone(), clock.clone());
+    let first = paired.pair(None, None).unwrap();
+    let seen = |paired: &PairedBrowsers| paired.list(None)[0].last_seen;
+    assert_eq!(seen(&paired), Some(NOW));
+    clock.advance(SEEN_STEP_SECS - 1);
+    paired.holder(Some(&first)).unwrap();
+    assert_eq!(seen(&paired), Some(NOW), "less than a step");
+    clock.advance(1);
+    paired.holder(Some(&first)).unwrap();
+    assert_eq!(seen(&paired), Some(NOW + SEEN_STEP_SECS));
+    // A clock that stepped back moves it back too.
+    clock.set(NOW - 10);
+    paired.holder(Some(&first)).unwrap();
+    assert_eq!(seen(&paired), Some(NOW - 10));
+    // Not written on every request; written on flush.
+    let (before, _) = PairedBrowsers::open(path.clone(), clock.clone());
+    assert_eq!(seen(&before), Some(NOW));
+    paired.flush().unwrap();
+    let (after, _) = PairedBrowsers::open(path, clock);
+    assert_eq!(seen(&after), Some(NOW - 10));
+}
+
+#[test]
+fn a_revoked_browser_is_nobody_at_once_and_its_codes_end() {
+    let paired = PairedBrowsers::in_memory(clock());
+    let first = paired.pair(None, None).unwrap();
+    let second = pair_another(&paired, &first, None);
+    let second_holder = paired.holder(Some(&second)).unwrap();
+    let first_holder = paired.holder(Some(&first)).unwrap();
+    // A code the second made, open when it is revoked; and one of the first's.
+    let its_code = paired.new_code(Some(&second)).unwrap();
+    let firsts_code = paired.new_code(Some(&first)).unwrap();
+    let id = paired.list(Some(&second_holder))[0].id.clone();
+    assert_eq!(paired.revoke(&id, Some(&first_holder)), Ok(false));
+    assert_eq!(paired.holder(Some(&second)), None);
+    assert!(!paired.still_paired(&second_holder));
+    assert!(paired.still_paired(&first_holder));
+    assert_eq!(
+        paired.new_code(Some(&second)).unwrap_err(),
+        Refusal::NotPaired
+    );
+    assert_eq!(
+        paired.pair(Some(&its_code.code), None).unwrap_err(),
+        Refusal::WrongCode
+    );
+    // The other browser's code still pairs.
+    paired.pair(Some(&firsts_code.code), None).unwrap();
+    // Gone is gone.
+    assert_eq!(
+        paired.revoke(&id, Some(&first_holder)),
+        Err(Refusal::UnknownBrowser)
+    );
+    assert_eq!(paired.revoke("", None), Err(Refusal::UnknownBrowser));
+}
+
+#[test]
+fn a_browser_may_revoke_itself_but_the_last_one_stays() {
+    let paired = PairedBrowsers::in_memory(clock());
+    let first = paired.pair(None, None).unwrap();
+    let second = pair_another(&paired, &first, None);
+    let holder = paired.holder(Some(&second)).unwrap();
+    let own = paired.list(Some(&holder))[0].id.clone();
+    assert_eq!(paired.revoke(&own, Some(&holder)), Ok(true));
+    // One left: it cannot go, so no browser can ever pair again without a code.
+    let last = paired.holder(Some(&first)).unwrap();
+    let id = paired.list(None)[0].id.clone();
+    assert_eq!(paired.revoke(&id, Some(&last)), Err(Refusal::LastBrowser));
+    assert!(paired.still_paired(&last));
+    assert!(!paired.none_paired());
+    assert_eq!(paired.pair(None, None).unwrap_err(), Refusal::AlreadyPaired);
+}
+
+#[test]
+fn a_revocation_survives_a_restart_and_one_not_written_still_holds_in_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("browsers.json");
+    let (paired, _) = PairedBrowsers::open(path.clone(), clock());
+    let first = paired.pair(None, None).unwrap();
+    let second = pair_another(&paired, &first, None);
+    let third = pair_another(&paired, &first, None);
+    let id_of = |secret: &BrowserSecret| {
+        let holder = paired.holder(Some(secret)).unwrap();
+        paired.list(Some(&holder))[0].id.clone()
+    };
+    paired.revoke(&id_of(&second), None).unwrap();
+    let (again, loaded) = PairedBrowsers::open(path.clone(), clock());
+    assert_eq!(loaded, BrowsersLoaded::Read { browsers: 2 });
+    assert_eq!(again.holder(Some(&second)), None);
+    assert!(again.holder(Some(&third)).is_some());
+
+    // The file cannot be written any more: the revocation holds anyway, and
+    // the caller is told it is not on disk.
+    let third_id = id_of(&third);
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert_eq!(paired.revoke(&third_id, None), Err(Refusal::NotSaved));
+    assert_eq!(paired.holder(Some(&third)), None);
+    assert_eq!(paired.flush(), Err(Refusal::NotSaved));
+    // Once it can be written, flush catches up.
+    std::fs::remove_dir(&path).unwrap();
+    paired.flush().unwrap();
+    let (restarted, _) = PairedBrowsers::open(path, clock());
+    assert_eq!(restarted.holder(Some(&third)), None);
+    assert!(restarted.holder(Some(&first)).is_some());
+}
+
+#[test]
+fn a_file_written_before_browsers_were_described_still_loads() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("browsers.json");
+    // 32 bytes each, as base64url: the last character holds no stray bits.
+    let (a, b) = ("A".repeat(43), format!("{}A", "B".repeat(42)));
+    std::fs::write(
+        &path,
+        format!(
+            r#"{{"browsers": [{{"id": "old", "hash": "{a}", "paired_at": 1}},
+                {{"id": "older", "hash": "{b}", "paired_at": 2}}]}}"#
+        ),
+    )
+    .unwrap();
+    let (paired, loaded) = PairedBrowsers::open(path.clone(), clock());
+    assert_eq!(loaded, BrowsersLoaded::Read { browsers: 2 });
+    assert_eq!(
+        paired.list(None)[0],
+        PairedBrowserInfo {
+            id: "old".to_owned(),
+            paired_at: 1,
+            paired_with: None,
+            user_agent: None,
+            last_seen: None,
+            current: false,
+        }
+    );
+    // Written back after a revocation: the entry left is as it was, with no
+    // field it never had.
+    paired.revoke("older", None).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains(&a) && !text.contains(&b), "{text}");
+    assert!(
+        !text.contains("null") && !text.contains("last_seen"),
+        "{text}"
+    );
+    let (again, loaded) = PairedBrowsers::open(path, clock());
+    assert_eq!(loaded, BrowsersLoaded::Read { browsers: 1 });
+    assert_eq!(again.list(None)[0].id, "old");
+}
+
+#[test]
+fn the_cookie_of_a_revoked_browser_is_cleared_with_the_same_attributes() {
+    let set = forged('A', 'K').set_cookie();
+    let clear = BrowserSecret::clear_cookie();
+    assert!(clear.starts_with("calin_browser=;"), "{clear}");
+    assert!(clear.contains("Max-Age=0"), "{clear}");
+    for attribute in ["Path=/api", "HttpOnly", "SameSite=Strict"] {
+        assert!(
+            set.contains(attribute) && clear.contains(attribute),
+            "{attribute}"
+        );
+    }
 }

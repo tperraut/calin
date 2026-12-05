@@ -6,23 +6,25 @@
 
 use std::sync::Arc;
 
-use axum::Json;
-use axum::extract::{FromRequestParts, Request, State};
-use axum::http::header::{COOKIE, HOST, ORIGIN, SEC_WEBSOCKET_PROTOCOL, SET_COOKIE};
+use axum::extract::{FromRequestParts, Path, Request, State};
+use axum::http::header::{COOKIE, HOST, ORIGIN, SEC_WEBSOCKET_PROTOCOL, SET_COOKIE, USER_AGENT};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use calin_auth::{
-    BROWSER_KEY_HEADER, BrowserSecret, Confirmations, Credential, Holder, PairedBrowsers, Refusal,
-    SystemClock,
+    BROWSER_KEY_HEADER, BrowserSecret, Confirmations, Credential, Holder, PairedBrowsers,
+    PairedWith, Refusal, SystemClock,
 };
 use calin_proto::{
     BrowserKey, BrowserStatus, CONFIRM_HEADER, ConfirmAction, Confirmation, PairBrowserRequest,
-    PairingCode, SOCKET_KEY_PREFIX,
+    PairedBrowserInfo, PairingCode, SOCKET_KEY_PREFIX,
 };
+use tokio::sync::watch;
 
 use crate::AppState;
+use crate::account::millis;
 use crate::api::{ApiFailure, ApiJson, ApiResult};
 use crate::auth::{Caller, header_values};
 use crate::guard::is_websocket_upgrade;
@@ -32,6 +34,9 @@ use crate::guard::is_websocket_upgrade;
 pub(crate) struct Confirming {
     tokens: Arc<Confirmations>,
     browsers: Arc<PairedBrowsers>,
+    /// Bumped when a paired browser is revoked, so that the sockets it
+    /// opened look again (see `auth::close_with_credential`).
+    revoked: Arc<watch::Sender<u64>>,
 }
 
 impl Confirming {
@@ -44,12 +49,45 @@ impl Confirming {
         Self {
             tokens: Arc::new(Confirmations::new(Arc::new(SystemClock))),
             browsers,
+            revoked: Arc::new(watch::Sender::new(0)),
+        }
+    }
+
+    /// Whether `holder` is still paired: what an open socket of a paired
+    /// browser checks.
+    pub(crate) fn still_paired(&self, holder: &Holder) -> bool {
+        self.browsers.still_paired(holder)
+    }
+
+    /// Changes each time a paired browser is revoked.
+    pub(crate) fn revocations(&self) -> watch::Receiver<u64> {
+        self.revoked.subscribe()
+    }
+
+    /// Writes the "last seen" times the file is behind on. For shutdown.
+    pub(crate) async fn flush(&self) {
+        let browsers = self.browsers.clone();
+        match tokio::task::spawn_blocking(move || browsers.flush()).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                tracing::error!(%error, "could not write the paired browsers on shutdown");
+            }
+            Err(_) => tracing::error!("writing the paired browsers on shutdown panicked"),
         }
     }
 }
 
+/// The paired browser a request came from, as [`require_paired_browser`]
+/// found it (local mode): the sockets end with its pairing.
+#[derive(Clone)]
+pub(crate) struct PairedBy(pub(crate) Holder);
+
 fn forbidden(message: &str) -> ApiFailure {
     ApiFailure::new(StatusCode::FORBIDDEN, message)
+}
+
+fn internal_error() -> ApiFailure {
+    ApiFailure::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
 }
 
 fn browser_secret(headers: &HeaderMap) -> Option<BrowserSecret> {
@@ -122,13 +160,16 @@ fn paired_browser(state: &AppState, headers: &HeaderMap) -> ApiResult<Holder> {
 /// and nothing to click; in public mode signing in is enough.
 pub(crate) async fn require_paired_browser(
     State(state): State<AppState>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
-    if matches!(request.extensions().get::<Caller>(), Some(Caller::Local))
-        && let Err(refusal) = paired_browser(&state, request.headers())
-    {
-        return refusal.into_response();
+    if matches!(request.extensions().get::<Caller>(), Some(Caller::Local)) {
+        match paired_browser(&state, request.headers()) {
+            Ok(holder) => {
+                request.extensions_mut().insert(PairedBy(holder));
+            }
+            Err(refusal) => return refusal.into_response(),
+        }
     }
     next.run(request).await
 }
@@ -151,7 +192,7 @@ pub(crate) async fn confirm(
         .tokens
         .issue(holder, bound_to(&action))
         .map_err(refused)?;
-    let expires_at = i64::try_from(issued.expires_at.saturating_mul(1000)).unwrap_or(i64::MAX);
+    let expires_at = millis(issued.expires_at);
     Ok((
         StatusCode::CREATED,
         Json(Confirmation {
@@ -207,6 +248,11 @@ fn refusal_answer(refusal: Refusal) -> (StatusCode, &'static str) {
         }
         Refusal::WrongCode => forbidden("the pairing code is wrong or expired"),
         Refusal::TooManyBrowsers => forbidden("too many browsers are paired"),
+        Refusal::UnknownBrowser => (StatusCode::NOT_FOUND, "no such paired browser"),
+        Refusal::LastBrowser => (
+            StatusCode::CONFLICT,
+            "this is the only paired browser: pair another one before you revoke it",
+        ),
         Refusal::Locked => (
             StatusCode::CONFLICT,
             "the file of paired browsers (browsers.json) could not be read: \
@@ -296,13 +342,19 @@ pub(crate) async fn pair_browser(
     if browsers.holder(browser_secret(&headers).as_ref()).is_some() {
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
+    // Kept so the list of paired browsers can tell this one from the others.
+    let user_agent = headers
+        .get(USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
     // Writes the file of paired browsers.
-    let secret = tokio::task::spawn_blocking(move || browsers.pair(request.code.as_deref()))
-        .await
-        .map_err(|_| ApiFailure::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error"))?
-        .map_err(refused)?;
-    let mut cookie = HeaderValue::from_str(&secret.set_cookie())
-        .map_err(|_| ApiFailure::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error"))?;
+    let secret = tokio::task::spawn_blocking(move || {
+        browsers.pair(request.code.as_deref(), user_agent.as_deref())
+    })
+    .await
+    .map_err(|_| internal_error())?
+    .map_err(refused)?;
+    let mut cookie = HeaderValue::from_str(&secret.set_cookie()).map_err(|_| internal_error())?;
     cookie.set_sensitive(true);
     tracing::info!("a browser was paired");
     // The key in the body: a page of another origin cannot read it.
@@ -326,7 +378,7 @@ pub(crate) async fn pairing_code(
         .browsers
         .new_code(browser_secret(&headers).as_ref())
         .map_err(refused)?;
-    let expires_at = i64::try_from(issued.expires_at.saturating_mul(1000)).unwrap_or(i64::MAX);
+    let expires_at = millis(issued.expires_at);
     Ok((
         StatusCode::CREATED,
         Json(PairingCode {
@@ -334,6 +386,89 @@ pub(crate) async fn pairing_code(
             expires_at,
         }),
     ))
+}
+
+/// The paired browser asking, which `require_paired_browser` found in local
+/// mode before the handler runs.
+fn asking(paired: Option<Extension<PairedBy>>) -> ApiResult<PairedBy> {
+    paired
+        .map(|Extension(paired)| paired)
+        .ok_or_else(|| refused(Refusal::NotPaired))
+}
+
+/// `GET /browsers`: the paired browsers, the asking one first (section 7.2).
+pub(crate) async fn list_browsers(
+    State(state): State<AppState>,
+    paired: Option<Extension<PairedBy>>,
+) -> ApiResult<Json<Vec<PairedBrowserInfo>>> {
+    local_only(&state)?;
+    let paired = asking(paired)?;
+    let listed = state.confirming.browsers.list(Some(&paired.0));
+    Ok(Json(
+        listed
+            .into_iter()
+            .map(|browser| PairedBrowserInfo {
+                id: browser.id,
+                paired_with: browser.paired_with.map(|how| match how {
+                    PairedWith::First => calin_proto::PairedWith::First,
+                    PairedWith::Code => calin_proto::PairedWith::Code,
+                }),
+                user_agent: browser.user_agent,
+                paired_at: millis(browser.paired_at),
+                last_seen_at: browser.last_seen.map(millis),
+                current: browser.current,
+            })
+            .collect(),
+    ))
+}
+
+/// `DELETE /browsers/{id}`: unpairs a browser, this one included; never the
+/// last one (section 7.2). Its secret, its open sockets and the pairing codes
+/// it made end at once.
+pub(crate) async fn revoke_browser(
+    State(state): State<AppState>,
+    paired: Option<Extension<PairedBy>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    local_only(&state)?;
+    let paired = asking(paired)?;
+    from_the_app(&headers, "a browser is only revoked from the web app")?;
+    let browsers = state.confirming.browsers.clone();
+    // Writes the file of paired browsers.
+    let revoked = tokio::task::spawn_blocking(move || browsers.revoke(&id, Some(&paired.0)))
+        .await
+        .map_err(|_| internal_error())?;
+    if matches!(revoked, Ok(_) | Err(Refusal::NotSaved)) {
+        state
+            .confirming
+            .revoked
+            .send_modify(|count| *count = count.wrapping_add(1));
+        tracing::info!("a paired browser was revoked");
+    }
+    let itself = match revoked {
+        Ok(itself) => itself,
+        // Revoked in memory: the browser is refused now, but a restart
+        // could bring it back, and the caller must not think otherwise.
+        Err(Refusal::NotSaved) => {
+            tracing::error!("a revoked browser is not out of browsers.json yet");
+            return Err(ApiFailure::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "revoked, but browsers.json could not be written: \
+                 a restart of the server could bring it back",
+            ));
+        }
+        Err(refusal) => return Err(refused(refusal)),
+    };
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    if itself {
+        // The cookie half is of no use any more: the browser drops it.
+        response.headers_mut().append(
+            SET_COOKIE,
+            HeaderValue::from_static(BrowserSecret::clear_cookie()),
+        );
+    }
+    Ok(response)
 }
 
 #[cfg(test)]
@@ -362,6 +497,11 @@ mod tests {
                 "{refusal}"
             );
         }
+        assert_eq!(
+            refusal_answer(Refusal::UnknownBrowser).0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(refusal_answer(Refusal::LastBrowser).0, StatusCode::CONFLICT);
         assert_eq!(refusal_answer(Refusal::Locked).0, StatusCode::CONFLICT);
         assert!(refusal_answer(Refusal::Locked).1.contains("browsers.json"));
         assert_eq!(

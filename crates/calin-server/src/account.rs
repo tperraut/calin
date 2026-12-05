@@ -23,7 +23,7 @@ use crate::auth::{Caller, SignIn};
 const MAX_TOKEN_NAME_CHARS: usize = 80;
 
 /// Unix seconds, as the store keeps time, to the milliseconds of the wire.
-fn millis(seconds: u64) -> i64 {
+pub(crate) fn millis(seconds: u64) -> i64 {
     i64::try_from(seconds)
         .unwrap_or(i64::MAX)
         .saturating_mul(1000)

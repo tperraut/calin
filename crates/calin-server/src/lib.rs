@@ -284,6 +284,9 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Post, "/browser/pair", SignedIn, confirm::pair_browser),
         // A code pairs another browser: only a paired one may make it (section 7).
         route(Post, "/browser/codes", Paired, confirm::pairing_code),
+        // Section 7.2: who may make agents act here, and taking that away.
+        route(Get, "/browsers", Paired, confirm::list_browsers),
+        route(Delete, "/browsers/{id}", Paired, confirm::revoke_browser),
         route(Get, "/usage", SignedIn, integrations::usage),
         route(Get, "/usage/limits", SignedIn, integrations::limits),
         route(Get, "/runners", SignedIn, integrations::runners),
@@ -627,6 +630,7 @@ impl Server {
         let sockets = self.state.shutdown.clone();
         let sign_in = self.state.sign_in.clone();
         let push = self.state.push.clone();
+        let confirming = self.state.confirming.clone();
         // Ends with `sockets`, when the server shuts down.
         let notifications = notify::spawn(&self.state, None);
         // With connection info: the tool endpoint and the sign-in rate limit
@@ -649,6 +653,9 @@ impl Server {
         if let Some(sign_in) = sign_in {
             sign_in.flush().await;
         }
+        // "Last seen" times of the paired browsers reach their file with the
+        // next change to it otherwise.
+        confirming.flush().await;
         served
     }
 }

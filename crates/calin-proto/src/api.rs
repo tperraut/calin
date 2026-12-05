@@ -37,6 +37,8 @@
 //! | GET | `/browser` | | [`BrowserStatus`] |
 //! | POST | `/browser/pair` | [`PairBrowserRequest`] | `201` [`BrowserKey`] and the browser cookie; `204` when already paired |
 //! | POST | `/browser/codes` | | `201` [`PairingCode`] |
+//! | GET | `/browsers` | | `Vec<PairedBrowserInfo>`, the current one first |
+//! | DELETE | `/browsers/{id}` | | `204`; clears the cookie when the browser revoked itself |
 //! | GET | `/usage?from=&to=&by=` | | [`Usage`] |
 //! | GET | `/usage/limits` | | `Vec<RunnerLimits>` |
 //! | GET | `/runners` | | `Vec<RunnerInfo>`, the default first |
@@ -264,7 +266,10 @@
 //!   browser session (public mode) or a paired browser (local mode), and only
 //!   with an `Origin`. `POST /browser/pair` and `/browser/codes` are a 409 in
 //!   public mode; a wrong or missing code, or a browser that is not paired
-//!   asking for a code, is a 403.
+//!   asking for a code, is a 403. `GET /browsers` and `DELETE /browsers/{id}`
+//!   are paired-browser routes, a 409 in public mode; revoking needs the
+//!   app's own `Origin` (403), an unknown id is a 404, and the only paired
+//!   browser cannot be revoked (409; same spec, section 7.2).
 //! - **Push** follows section 6 of the remote access spec, which is part of
 //!   this contract. The routes exist in public mode only (409 in local mode).
 //!   Subscribing with an endpoint that is already registered for the caller

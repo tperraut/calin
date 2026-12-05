@@ -87,8 +87,10 @@ async fn every_confirmed_route_refuses_no_token_and_a_token_for_anything_else() 
 }
 
 /// The routes that make an agent act (GitHub work spec, section 7.1).
-pub(super) const PAIRED_ROUTES: [(&str, &str); 25] = [
+pub(super) const PAIRED_ROUTES: [(&str, &str); 27] = [
     ("POST", "/browser/codes"),
+    ("GET", "/browsers"),
+    ("DELETE", "/browsers/{id}"),
     ("GET", "/folders"),
     ("POST", "/home/preview"),
     ("POST", "/home/init"),
@@ -487,4 +489,241 @@ async fn in_public_mode_a_browser_session_confirms_and_a_device_token_never_does
         .delete(FORGET)
         .await
         .assert_error(StatusCode::FORBIDDEN);
+}
+
+impl Page {
+    async fn browsers(&self) -> Reply {
+        call(
+            &self.app,
+            self.request(Method::GET, "/api/v1/browsers")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+    }
+
+    async fn listed(&self) -> Vec<calin_proto::PairedBrowserInfo> {
+        let reply = self.browsers().await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+        reply.json()
+    }
+
+    /// The id the list gives this page's own browser.
+    async fn own_id(&self) -> String {
+        let listed = self.listed().await;
+        assert!(listed[0].current, "the asking browser comes first");
+        listed[0].id.clone()
+    }
+
+    async fn revoke(&self, id: &str) -> Reply {
+        call(
+            &self.app,
+            self.request(Method::DELETE, &format!("/api/v1/browsers/{id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+    }
+
+    /// Pairs another browser with a code this page makes, as `user_agent`.
+    async fn pair_another(&self, user_agent: &str) -> Page {
+        let reply = call(
+            &self.app,
+            self.request(Method::POST, "/api/v1/browser/codes")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let code: PairingCode = reply.json();
+        let request = json_post("/api/v1/browser/pair")
+            .header(ORIGIN, format!("http://{LOCAL}"))
+            .header(axum::http::header::USER_AGENT, user_agent)
+            .body(Body::from(json!({ "code": code.code }).to_string()))
+            .unwrap();
+        Page::from_pairing(&self.app, &call(&self.app, as_stranger(request)).await)
+    }
+
+    /// Whether the server takes this page for a paired browser.
+    async fn is_paired(&self) -> bool {
+        let reply = call(
+            &self.app,
+            self.request(Method::GET, "/api/v1/browser")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        reply.json::<BrowserStatus>().paired
+    }
+}
+
+#[tokio::test]
+async fn a_paired_browser_lists_the_others_and_revokes_one_which_is_refused_at_once() {
+    use calin_proto::PairedWith;
+    let dir = TempDir::new().unwrap();
+    let app = router(state_with_browsers(&dir, no_paired_browser()).await);
+    let first = Page::pair_first(&app).await;
+    let second = first
+        .pair_another("Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")
+        .await;
+
+    let reply = first.browsers().await;
+    // Ids, dates and user agents: never a secret or a hash.
+    for secret in [&first.cookie, &first.key, &second.cookie, &second.key] {
+        let value = secret.split('=').next_back().unwrap();
+        assert!(!reply.text().contains(value), "{}", reply.text());
+    }
+    assert!(!reply.text().contains("hash"), "{}", reply.text());
+    let listed: Vec<calin_proto::PairedBrowserInfo> = reply.json();
+    assert_eq!(listed.len(), 2);
+    assert!(listed[0].current && !listed[1].current);
+    assert_eq!(listed[0].paired_with, Some(PairedWith::First));
+    assert_eq!(listed[1].paired_with, Some(PairedWith::Code));
+    assert_eq!(
+        listed[1].user_agent.as_deref(),
+        Some("Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")
+    );
+    assert!(listed[1].last_seen_at.is_some());
+    assert!(listed.iter().all(|one| one.paired_at > 1_700_000_000_000));
+    // The second sees itself first.
+    let second_id = second.own_id().await;
+    assert_eq!(second_id, listed[1].id);
+
+    // Revoking needs the app's own origin, as pairing does.
+    for origin in [None, Some("http://127.0.0.1:5000")] {
+        let mut builder = request(Method::DELETE, &format!("/api/v1/browsers/{second_id}"))
+            .header(COOKIE, &first.cookie)
+            .header(calin_proto::BROWSER_KEY_HEADER, &first.key);
+        if let Some(origin) = origin {
+            builder = builder.header(ORIGIN, origin);
+        }
+        call(&app, builder.body(Body::empty()).unwrap())
+            .await
+            .assert_error(StatusCode::FORBIDDEN);
+    }
+    assert!(second.is_paired().await);
+    // Another browser's revocation: no cookie of the asking one is touched.
+    let revoked = first.revoke(&second_id).await;
+    assert_eq!(revoked.status, StatusCode::NO_CONTENT, "{}", revoked.text());
+    assert!(revoked.set_cookie_free());
+
+    // The second is nobody now: it reads the status, but acts on nothing.
+    assert!(!second.is_paired().await);
+    let refused_reply = second.browsers().await;
+    refused_reply.assert_error(StatusCode::FORBIDDEN);
+    assert!(refused_reply.text().contains("not paired"));
+    call(
+        &app,
+        second
+            .request(Method::POST, "/api/v1/browser/codes")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+    .assert_error(StatusCode::FORBIDDEN);
+    second
+        .ask(action())
+        .await
+        .assert_error(StatusCode::FORBIDDEN);
+    // Once only, and nothing that is not there.
+    first
+        .revoke(&second_id)
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+    first
+        .revoke("nope")
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+    assert_eq!(first.listed().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_browser_revokes_itself_and_the_last_one_cannot_go() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join(BROWSERS_FILE);
+    let (browsers, _) = PairedBrowsers::open(file.clone(), Arc::new(calin_auth::SystemClock));
+    let app = router(state_with_browsers(&dir, Arc::new(browsers)).await);
+    let first = Page::pair_first(&app).await;
+    let second = first.pair_another("second").await;
+
+    // Revoking itself: the cookie half is cleared, and the browser is nobody.
+    let own = second.own_id().await;
+    let revoked = second.revoke(&own).await;
+    assert_eq!(revoked.status, StatusCode::NO_CONTENT, "{}", revoked.text());
+    let cleared = set_cookie(&revoked, "calin_browser").unwrap();
+    assert_eq!(cleared, calin_auth::BrowserSecret::clear_cookie());
+    assert!(!second.is_paired().await);
+
+    // The only browser left stays, whoever asks: no browser that opens Calin
+    // later may pair with no code (GitHub work spec, section 7.2).
+    let last = first.own_id().await;
+    let refused_reply = first.revoke(&last).await;
+    refused_reply.assert_error(StatusCode::CONFLICT);
+    assert!(
+        refused_reply.text().contains("only paired browser"),
+        "{}",
+        refused_reply.text()
+    );
+    assert!(first.is_paired().await);
+    let fresh = request(Method::GET, "/api/v1/browser")
+        .body(Body::empty())
+        .unwrap();
+    assert!(
+        !call(&app, as_stranger(fresh))
+            .await
+            .json::<BrowserStatus>()
+            .first
+    );
+    // And it holds across a restart: the file has the first only.
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains(&last) && !text.contains(&own), "{text}");
+}
+
+#[tokio::test]
+async fn in_public_mode_there_are_no_paired_browsers_to_list_or_revoke() {
+    let public = public_mode(ALICE).await;
+    let mut browser = Browser::signed_in(&public.app, &public.provider).await;
+    browser
+        .get("/api/v1/browsers")
+        .await
+        .assert_error(StatusCode::CONFLICT);
+    browser
+        .delete("/api/v1/browsers/x")
+        .await
+        .assert_error(StatusCode::CONFLICT);
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_sockets_of_a_revoked_browser_close_and_do_not_open_again() {
+    let dir = TempDir::new().unwrap();
+    let running = start(&dir).await;
+    let app = router(running.state.clone());
+    let first = Page::pair(&app).await;
+    let second = first.pair_another("second").await;
+    let session_id = new_session(&running.state, "sockets").await;
+    in_review(&running.state, &session_id).await;
+    let protocols = format!("{SOCKET_PROTOCOL}, {SOCKET_KEY_PREFIX}{}", second.key);
+    let as_second = [
+        ("cookie", second.cookie.as_str()),
+        ("sec-websocket-protocol", protocols.as_str()),
+    ];
+    let paths = ["/api/v1/ws".to_owned(), terminal_path(&session_id)];
+    let mut open = Vec::new();
+    for path in &paths {
+        open.push(handshake(running.addr, path, &as_second).await.unwrap());
+    }
+    // The first browser's socket, which must stay.
+    let mut firsts = connect(running.addr).await;
+
+    let revoked = first.revoke(&second.own_id().await).await;
+    assert_eq!(revoked.status, StatusCode::NO_CONTENT, "{}", revoked.text());
+    for client in &mut open {
+        closed_by_the_server(client).await;
+    }
+    for path in &paths {
+        let status = refused(handshake(running.addr, path, &as_second).await);
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+    }
+    send(&mut firsts, &ClientMsg::Ping).await;
+    assert_eq!(next(&mut firsts).await, ServerMsg::Pong);
 }

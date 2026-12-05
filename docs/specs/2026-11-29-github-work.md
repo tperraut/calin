@@ -339,6 +339,7 @@ answer a question or start a session.
 | `POST /repos/{id}/pull-requests/{number}/impact` | starts an impact-report agent |
 | `POST /sessions/{id}/archive`, `POST /sessions/{id}/unarchive` | hides an agent's work from the user, or brings it back (workspace spec, section 5) |
 | `POST /browser/codes` | lets another browser pair (section 7) |
+| `GET /browsers`, `DELETE /browsers/{id}` | lists the browsers that may make agents act, and unpairs one (section 7.2) |
 | `GET /ws` | the event socket: every session's transcript, as it happens |
 | `GET /sessions/{id}/terminals/ws` | a shell, as the user |
 
@@ -374,3 +375,33 @@ of the user's can already do to the files), and deleting an automation (nothing 
 
 What this still does not protect against is the list above: a process running as the user can
 read the browser's storage or drive its profile.
+
+### 7.2 Listing and revoking paired browsers
+
+Settings, This browser lists every paired browser under **Authorised devices**, and unpairs one.
+
+- **What is kept.** Each entry of `browsers.json` holds, beside its id and hash, how it paired
+  (`first`, with no code, or `code`), its `User-Agent` when it paired (control characters removed,
+  200 characters at most) and when this server last saw it. The three are optional: a file written
+  before them loads as it is, and its entries list with them empty. "Last seen" moves when a
+  request proves the browser (a paired-only route, `GET /browser`, `POST /confirmations`), by
+  steps of one minute, in memory; it reaches the file with the next pairing or revocation and on
+  shutdown. The secret, the hash and the cookie never appear in a list or a log.
+- **`GET /browsers`** (`Access::Paired`) answers `Vec<PairedBrowserInfo>`: the id, how it paired,
+  the user agent, paired and last-seen times, and `current` for the asking browser, which comes
+  first.
+- **`DELETE /browsers/{id}`** (`Access::Paired`, and an `Origin` that is exactly the `Host`, like
+  pairing) removes the entry and writes the file. At once: its secret is nobody (every
+  paired-only and confirmed route refuses it with 403), the pairing codes it made end, and its
+  open sockets (events and terminals) close; a socket of a paired browser rechecks on every
+  revocation, and at least every minute. Its confirmation tokens are useless, since a token is
+  redeemed only by the browser it was issued to. A browser may revoke itself: the answer then
+  also clears its cookie. Unknown id: 404. When the file cannot be written, the browser is revoked
+  in memory anyway and the answer is a 500 that says a restart could bring it back; the next
+  write, or shutdown, retries.
+- **The last browser stays.** Revoking the only paired browser is a 409. With none left, the
+  next browser to open Calin would pair with no code (section 7) and nobody would see it happen.
+  To start over, stop the server, delete `browsers.json` and start it again, as before.
+- **Public mode** has no paired browsers: both routes are a 409. Its signed-in browsers and
+  device tokens are listed and revoked on the same page, through their own routes (remote-access
+  spec, sections 3 and 4).

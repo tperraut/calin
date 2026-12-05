@@ -141,3 +141,35 @@ pub struct PairingCode {
     #[ts(type = "number")]
     pub expires_at: i64,
 }
+
+/// How a paired browser came to be paired.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PairedWith {
+    /// The first browser to open Calin: no code.
+    First,
+    /// With a code a paired browser made.
+    Code,
+}
+
+/// `GET /browsers`: one paired browser (local mode). Its secret and its
+/// hash are never listed; `id` is what `DELETE /browsers/{id}` takes.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct PairedBrowserInfo {
+    pub id: String,
+    /// `None` for a browser paired before Calin recorded how.
+    pub paired_with: Option<PairedWith>,
+    /// Its `User-Agent` when it paired, when known.
+    pub user_agent: Option<String>,
+    /// Unix milliseconds.
+    #[ts(type = "number")]
+    pub paired_at: i64,
+    /// Unix milliseconds, to the minute; `None` when not seen since Calin
+    /// started recording it.
+    #[ts(type = "number | null")]
+    pub last_seen_at: Option<i64>,
+    /// The browser that asked.
+    pub current: bool,
+}

@@ -27,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 use crate::AppState;
 use crate::api::ApiFailure;
 use crate::auth::{Caller, close_with_credential};
+use crate::confirm::PairedBy;
 use crate::push::{ViewGuard, Viewers};
 
 /// Frames queued for one client. Replay waits when it is full.
@@ -41,26 +42,27 @@ const MAX_TOPICS: usize = 256;
 pub(crate) async fn upgrade(
     State(state): State<AppState>,
     Extension(caller): Extension<Caller>,
+    paired: Option<Extension<PairedBy>>,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
 ) -> Response {
     match upgrade {
         Ok(upgrade) => upgrade
             .protocols([SOCKET_PROTOCOL])
             .max_message_size(MAX_CLIENT_FRAME)
-            .on_upgrade(move |socket| serve(socket, state, caller)),
+            .on_upgrade(move |socket| serve(socket, state, caller, paired.map(|Extension(by)| by))),
         Err(rejection) => {
             ApiFailure::new(StatusCode::BAD_REQUEST, rejection.body_text()).into_response()
         }
     }
 }
 
-async fn serve(socket: WebSocket, state: AppState, caller: Caller) {
+async fn serve(socket: WebSocket, state: AppState, caller: Caller, paired: Option<PairedBy>) {
     let (sink, mut frames) = socket.split();
     let (out, outbound) = mpsc::channel(OUTBOUND_BUFFER);
     // Cancelled when the server shuts down or this connection has to end,
     // which includes the end of the sign-in it was opened with.
     let closing = state.shutdown.child_token();
-    close_with_credential(&state, &caller, &closing);
+    close_with_credential(&state, &caller, paired.as_ref(), &closing);
     let writer = tokio::spawn(write(sink, outbound, closing.clone()));
     let mut connection = Connection::new(&state, &caller, out, closing.clone());
 

@@ -31,7 +31,7 @@ const MAX_DEVICE_TOKENS_PER_IDENTITY: usize = 100;
 /// How far in the future a record's creation may lie before the clock is
 /// taken to be wrong: the allowance ID tokens get.
 const CLOCK_TOLERANCE_SECS: u64 = 60;
-const MAX_USER_AGENT_CHARS: usize = 200;
+pub(crate) const MAX_USER_AGENT_CHARS: usize = 200;
 /// The contract's limit (`CreateDeviceTokenRequest::name`).
 const MAX_TOKEN_NAME_CHARS: usize = 80;
 const FILE_VERSION: u32 = 1;
@@ -922,7 +922,7 @@ fn find_by_hash<T>(records: &[T], hash: &[u8; 32], of: impl Fn(&T) -> &[u8; 32])
 
 /// Text from a client, made safe to store and list: no control characters,
 /// bounded length.
-fn clean_text(text: &str, max_chars: usize) -> String {
+pub(crate) fn clean_text(text: &str, max_chars: usize) -> String {
     text.chars()
         .filter(|c| !c.is_control())
         .take(max_chars)

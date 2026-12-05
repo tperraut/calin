@@ -101,7 +101,7 @@ thread_local! {
 /// Paired browsers in memory, with one already paired: the test's own.
 fn paired_test_browser() -> Arc<PairedBrowsers> {
     let browsers = no_paired_browser();
-    let secret = browsers.pair(None).unwrap();
+    let secret = browsers.pair(None, None).unwrap();
     let set_cookie = secret.set_cookie();
     let cookie = set_cookie.split(';').next().unwrap().to_owned();
     TEST_BROWSER.set(Some((cookie, secret.key().to_owned())));

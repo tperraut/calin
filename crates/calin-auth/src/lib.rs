@@ -165,8 +165,8 @@ pub use config::{
 };
 pub use confirm::{
     BROWSER_COOKIE, BROWSER_KEY_HEADER, BrowserSecret, BrowsersLoaded, CONFIRMATION_LIFETIME_SECS,
-    Confirmations, Holder, IssuedCode, IssuedToken, PAIRING_CODE_LIFETIME_SECS, PairedBrowsers,
-    Refusal,
+    Confirmations, Holder, IssuedCode, IssuedToken, PAIRING_CODE_LIFETIME_SECS, PairedBrowserInfo,
+    PairedBrowsers, PairedWith, Refusal,
 };
 pub use cookie::{
     DEVICE_TOKEN_PREFIX, DeviceToken, PENDING_LOGIN_COOKIE, PendingLoginRef, SESSION_COOKIE,
