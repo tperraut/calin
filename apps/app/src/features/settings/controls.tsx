@@ -4,6 +4,7 @@ import type { JSX } from "@solidjs/web";
 import type { Settings } from "@calin/client/gen/Settings";
 import { For, Show, useContext, type Accessor } from "solid-js";
 import { FormFactorContext } from "../../app/formFactor";
+import { PairLink } from "../../app/NotPaired";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Form";
 import { Cell, GridRow } from "../github/Grid";
@@ -122,7 +123,7 @@ export function SaveBar(props: { store: SettingsStore }) {
       </Show>
       <Show when={!props.store.canSave()}>
         <span role="status" class="text-small text-question">
-          This browser is not paired with Calin, so it cannot change settings.
+          This browser is not paired with Calin, so it cannot change settings. <PairLink />.
         </span>
       </Show>
       <Show when={notice()}>

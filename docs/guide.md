@@ -727,8 +727,14 @@ re-running CI, moving project items, deleting worktrees and attachments, and sav
 files each need a one-time confirmation that only the web app's own page gets, at your click.
 
 - **On your machine** (no sign-in), the first browser that opens Calin is **paired** with it.
-  Another browser shows "Not paired" in **Settings → This browser**: in a paired browser, the
-  same section has **Pair another browser**, which gives a code to type there.
+  Another browser shows "Not paired" in **Settings → This browser**. To pair it, open
+  **Settings → This browser** in a paired browser and press **Make a pairing link**: it shows a
+  QR code, a link with **Copy link**, the code itself and when it expires (10 minutes, one use).
+  In the other browser, scan the QR code, open the link, or type the code in its **Settings →
+  This browser**; the link opens a page that says what pairing does and pairs only when you press
+  **Pair this browser**. The code travels after `#` in the link, so no server log records it.
+  Calin in local mode answers on this computer only, so the link names a loopback address: a
+  phone opens it only through a tunnel to this computer on the same port (the page says so).
 - **With sign-in**, your browser session is what counts; a device token cannot take these
   actions.
 
@@ -1027,7 +1033,10 @@ tokens and the browser's sign-in sessions have no page in the app yet (`/api/v1/
 
 In local mode the first browser that opens Calin is paired; the new app pairs itself when it is
 that first browser. A browser that is not paired still reads the task list, but gets no live
-updates and cannot archive. `make check` checks, tests and builds the new app too.
+updates and cannot archive; where it is refused, a link leads to **Settings → This browser**,
+which explains pairing and takes a code. A paired browser makes a pairing link there (QR code,
+link, code, expiry); the link opens `/pair`, which pairs on a button press, then opens the task
+list. The list of paired browsers and unpairing one have no route yet, so the page says so. `make check` checks, tests and builds the new app too.
 
 The layout follows the window: 1024 px wide and more is the desk (top bar, left panel, centre,
 right panel, status bar); below, the phone (one column, a top bar with Back, a bottom bar with
@@ -1055,7 +1064,8 @@ address can be shared. Defaults are left out, so one view has one address.
 | `/setup` | Set up Calin on this machine |
 | `/search` | Search (also CTRL K) |
 | `/settings` | The settings menu |
-| `/settings/{page}` | A settings page: `projects`, `agents`, `worktrees`, `behaviour`, `scheduled`, `connectors`, `doctor`, `usage`, `notifications`, `appearance`, `shortcuts` |
+| `/settings/{page}` | A settings page: `projects`, `agents`, `worktrees`, `behaviour`, `scheduled`, `connectors`, `doctor`, `usage`, `browser` (This browser), `notifications`, `appearance`, `shortcuts` |
+| `/pair` | Pair this browser; a pairing link adds `#code={code}`, which the page takes out of the address |
 | `/dev/components` | Every base component in every state, for visual checks |
 
 Only `apps/app/src/app/address.ts` builds and reads these. What this browser remembers instead

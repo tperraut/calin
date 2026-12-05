@@ -1,5 +1,6 @@
 // Settings, Doctor: what Calin needs on this machine, and what to do where something is wrong.
 import { For, onSettled, Show, useContext } from "solid-js";
+import { copyText } from "../../app/clipboard";
 import { AppDataContext } from "../../app/data";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -27,7 +28,7 @@ function LevelIcon(props: { level: CheckLevel }) {
 }
 
 function CheckRow(props: { check: Check }) {
-  const copy = (command: string) => void navigator.clipboard?.writeText(command);
+  const copy = (command: string) => void copyText(command);
   return (
     <div
       class={[

@@ -131,7 +131,9 @@ describe("the set-up page", () => {
     const { host } = await mountApp("/setup", { api: api({ listFolders }) });
     button(host, "Choose a folder").click();
     await until(() => host.querySelector('[role="alert"]') !== null);
-    expect(find(host, '[role="alert"]').textContent).toBe("this browser is not paired with Calin");
+    expect(find(host, '[role="alert"]').textContent).toBe(
+      "this browser is not paired with Calin How to pair this browser.",
+    );
   });
 
   it("scans a folder and adds the repos ticked, then offers to commit", async () => {

@@ -71,7 +71,7 @@ describe("the archived page", () => {
     unarchive(rows(host)[0] as Element).click();
     await settle();
     expect(find(host, '[role="alert"]').textContent).toBe(
-      "Could not unarchive “Faster invoice list”: this browser is not paired with Calin",
+      "Could not unarchive “Faster invoice list”: this browser is not paired with Calin How to pair this browser.",
     );
   });
 

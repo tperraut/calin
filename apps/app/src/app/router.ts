@@ -3,6 +3,7 @@ import { lazy } from "solid-js";
 import { ArchivedPage } from "../features/archived";
 import { GitHubPage } from "../features/github";
 import { NewTaskPage } from "../features/newtask";
+import { PairPage } from "../features/pairing";
 import { SearchPage } from "../features/search";
 import { SettingsPage } from "../features/settings";
 import { SetupPage } from "../features/setup";
@@ -22,6 +23,7 @@ export const Router = createRouter({
     { path: "/archived", component: ArchivedPage },
     { path: "/setup", component: SetupPage },
     { path: "/search", component: SearchPage },
+    { path: "/pair", component: PairPage },
     {
       path: "/settings/:page?",
       component: SettingsPage,

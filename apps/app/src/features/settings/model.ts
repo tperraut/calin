@@ -90,11 +90,15 @@ const WINDOW_NAMES: Readonly<Record<string, string>> = {
 export const windowLabel = (name: string): string =>
   WINDOW_NAMES[name] ?? name.replaceAll("_", " ");
 
-/** When a window resets, as a few words ("in 2 h"); nothing when the server gives no time. */
-export function resetsIn(at: number | null, now: number = Date.now()): string | undefined {
-  if (at === null) return undefined;
+/** How long until `at`, as a few words ("in 2 h", "in 9 min"); "in 0 min" once it passed. */
+export function untilOf(at: number, now: number = Date.now()): string {
   const minutes = Math.max(0, Math.round((at - now) / 60_000));
-  if (minutes < 60) return `resets in ${minutes} min`;
-  if (minutes < 2 * 24 * 60) return `resets in ${Math.round(minutes / 60)} h`;
-  return `resets in ${Math.round(minutes / (24 * 60))} d`;
+  if (minutes < 60) return `in ${minutes} min`;
+  if (minutes < 2 * 24 * 60) return `in ${Math.round(minutes / 60)} h`;
+  return `in ${Math.round(minutes / (24 * 60))} d`;
+}
+
+/** When a window resets, as a few words ("resets in 2 h"); nothing when the server gives no time. */
+export function resetsIn(at: number | null, now: number = Date.now()): string | undefined {
+  return at === null ? undefined : `resets ${untilOf(at, now)}`;
 }

@@ -37,6 +37,7 @@ export const SETTINGS_PAGES = [
   "connectors",
   "doctor",
   "usage",
+  "browser",
   "notifications",
   "appearance",
   "shortcuts",
@@ -52,6 +53,7 @@ export const SETTINGS_LABEL: Readonly<Record<SettingsPage, string>> = {
   connectors: "Connectors",
   doctor: "Doctor",
   usage: "Usage",
+  browser: "This browser",
   notifications: "Notifications",
   appearance: "Appearance",
   shortcuts: "Shortcuts",
@@ -77,6 +79,8 @@ export type Address =
   | { view: "setup" }
   | { view: "search" }
   | { view: "settings"; page?: SettingsPage }
+  /** Pairs this browser; a pairing link carries its code in the fragment, which no route reads. */
+  | { view: "pair" }
   | { view: "components" }
   | { view: "unknown" };
 
@@ -174,7 +178,7 @@ export function parseAddress(pathname: string, search: string): Address {
   if (first === "dev" && second === "components" && parts.length === 2)
     return { view: "components" };
   if (first === "new" && parts.length === 1) return { view: "new", text: optional("text") };
-  if (parts.length === 1 && isOneOf(["archived", "setup", "search"] as const, first)) {
+  if (parts.length === 1 && isOneOf(["archived", "setup", "search", "pair"] as const, first)) {
     return { view: first };
   }
   return { view: "unknown" };

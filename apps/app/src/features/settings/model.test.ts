@@ -8,6 +8,7 @@ import {
   resetsIn,
   retentionOf,
   sizeOf,
+  untilOf,
   windowLabel,
   withEntry,
   worktreeState,
@@ -109,5 +110,11 @@ describe("plan windows", () => {
     expect(resetsIn(now + 5 * 60_000, now)).toBe("resets in 5 min");
     expect(resetsIn(now + 2 * 3_600_000, now)).toBe("resets in 2 h");
     expect(resetsIn(now + 4 * 86_400_000, now)).toBe("resets in 4 d");
+  });
+
+  it("says how long until a time, and no less than nothing once it passed", () => {
+    const now = 1_000_000_000;
+    expect(untilOf(now + 10 * 60_000, now)).toBe("in 10 min");
+    expect(untilOf(now - 60_000, now)).toBe("in 0 min");
   });
 });

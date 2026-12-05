@@ -7,10 +7,11 @@ import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
 import type { QuestionOutcome, SessionView } from "@calin/client/sessionView";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show, useContext } from "solid-js";
-import { href } from "../../app/address";
+import { createAction } from "../../app/action";
 import { AppDataContext } from "../../app/data";
-import { messageOf } from "../../app/errors";
+import { PairLink } from "../../app/NotPaired";
 import { Button } from "../../ui/Button";
+import { Failure } from "../../ui/Failure";
 import { StateIcon } from "../../ui/StateIcon";
 import { STATE_LOOK, type TaskState } from "../../ui/states";
 import { Card, DECISION_WORDS } from "./Blocks";
@@ -35,47 +36,13 @@ function Asking(props: { state: TaskState; title: string; children: JSX.Element 
   );
 }
 
-/** Runs one action at a time and keeps what went wrong for the line under the buttons. */
-function createAction() {
-  const [busy, setBusy] = createSignal(false);
-  const [problem, setProblem] = createSignal<string | undefined>();
-  const run = (work: () => Promise<void>) => {
-    if (busy()) return;
-    setBusy(true);
-    setProblem(undefined);
-    work().then(
-      () => setBusy(false),
-      (error: unknown) => {
-        setProblem(messageOf(error));
-        setBusy(false);
-      },
-    );
-  };
-  return { busy, problem, run };
-}
-
-function Problem(props: { text: string | undefined }) {
-  return (
-    <Show when={props.text}>
-      {(text) => (
-        <p role="alert" class="m-0 text-small text-error">
-          {text()}
-        </p>
-      )}
-    </Show>
-  );
-}
-
 /** Said once on a card when this browser cannot act: the routes need a paired browser. */
 export function NotPaired(props: { paired: boolean }) {
   return (
     <Show when={!props.paired}>
       <p class="m-0 text-small text-muted">
         Answering, writing to an agent and resuming need a paired browser, and this one is not.{" "}
-        <a href={href({ view: "settings" })} class="text-accent">
-          Pair it in Settings
-        </a>
-        .
+        <PairLink />.
       </p>
     </Show>
   );
@@ -171,7 +138,7 @@ export function QuestionCard(props: {
           />
         </Show>
         <NotPaired paired={props.paired} />
-        <Problem text={action.problem()} />
+        <Failure message={action.problem()} />
       </Asking>
     </Show>
   );
@@ -249,7 +216,7 @@ export function PermissionCard(props: {
           </For>
         </div>
         <NotPaired paired={props.paired} />
-        <Problem text={action.problem()} />
+        <Failure message={action.problem()} />
       </Asking>
     </Show>
   );
@@ -387,7 +354,7 @@ export function ResumeCard(props: {
         </Show>
       </Show>
       <NotPaired paired={props.paired} />
-      <Problem text={action.problem()} />
+      <Failure message={action.problem()} />
     </Asking>
   );
 }

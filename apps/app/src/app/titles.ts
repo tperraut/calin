@@ -37,6 +37,8 @@ export function phoneHeading(
       return { title: "Archived", back: inbox };
     case "setup":
       return { title: "Set up", back: inbox };
+    case "pair":
+      return { title: "Pair this browser", back: inbox };
     case "components":
       return { title: "Components", back: inbox };
     case "unknown":

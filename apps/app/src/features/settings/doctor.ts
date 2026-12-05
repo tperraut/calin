@@ -155,7 +155,7 @@ export function doctorChecks(inputs: DoctorInputs): Check[] {
             name: "This browser",
             level: "warning",
             result: "Not paired: it reads Calin, but cannot start tasks or change settings.",
-            fix: "Open Calin in the browser that is paired.",
+            fix: "In a browser that is paired, open Settings, This browser, Pair another browser, and open its link here.",
           },
     );
   }

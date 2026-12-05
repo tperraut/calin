@@ -168,7 +168,7 @@ describe("the new task page", () => {
     start(host).click();
     await settle();
     expect(find(host, '[role="alert"]').textContent).toBe(
-      "Could not start the task: this browser is not paired with Calin",
+      "Could not start the task: this browser is not paired with Calin How to pair this browser.",
     );
     expect(start(host).disabled).toBe(false);
   });

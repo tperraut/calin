@@ -516,8 +516,9 @@ lot by lot, beside the old `apps/web`, which the binary served until the switch 
 
 Known gaps of the new app:
 
-- No way to pair a second browser with a code: a browser that is not the first paired reads the
-  list but cannot act. No page for device tokens or the browser's sign-in sessions.
+- Paired browsers cannot be listed or unpaired one by one: the server has no route for it, so
+  Settings → This browser says so (unpairing all means deleting `browsers.json` with the server
+  stopped). No page for device tokens or the browser's sign-in sessions.
 - Doctor has no route of its own: its page and the status bar's warning count are built from
   `/health`, `/runners`, `/repos` and `/browser` (`features/settings/doctor.ts`); git, the
   terminal and GitHub projects are listed as "not checked yet" (`unreportedChecks`).
@@ -545,6 +546,14 @@ Known gaps of the new app:
       inline script, no `eval`, no worker; `img-src` no longer takes `blob:`
 - [x] Sign-in screen in public mode (`src/app/auth.ts`, `SignIn.tsx`), Sign out on the settings
       menu; favicon, manifest and icons; a `sw.js` that retires the old app's service worker
+- [x] Pairing another browser (`/settings/browser`, This browser): a paired browser makes a
+      pairing link `<origin>/pair#code=<code>` and sees it as an inline-SVG QR code
+      (`qrcode-generator`), the link with Copy link, the code, and its expiry, with Make a new
+      one; on a loopback origin it says a phone needs a tunnel. `/pair` takes the code out of the
+      address as it opens and pairs only on a button press; a browser that is not paired types a
+      code on the same Settings page, and every not-paired refusal links there.
+      `POST /browser/codes` is `Access::Paired` in the route list. `make e2e` pairs a stranger
+      through the link
 - [x] Push notifications open `/tasks/{id}` (was the old app's `/s/{id}`). A browser subscribed
       from the old app loses its worker at the switch, so its notifications stop; the server drops
       its subscription once the push service refuses it
@@ -558,8 +567,7 @@ Known gaps of the new app:
       the source of truth. Of its 1782 tests, 5 moved with what they test (the sign-in address to
       `packages/client`, the manifest checks to `apps/app`) and 1777 went with its screens
 - Not in the new app, though the server has the routes (no design yet): stopping or
-  interrupting a task; subscribing a browser to push notifications; pairing a second browser
-  with a code; listing and revoking device tokens and other sign-in sessions (security review:
+  interrupting a task; subscribing a browser to push notifications; listing and revoking device tokens and other sign-in sessions (security review:
   in public mode a lost device can then be cut off only through the API or the allow-list); opening a task's pull requests by hand (the
   Ship tool says "from Changes", which has no such action); attaching a repo to a task;
   registering or removing a repo by path; deleting a scheduled task and its run history;

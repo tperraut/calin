@@ -10,6 +10,7 @@ import { useAddress } from "../../app/useAddress";
 import { Icon } from "../../ui/Icon";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
+import { BrowserPage } from "../pairing";
 import { AgentsPage } from "./AgentsPage";
 import { AppearancePage } from "./AppearancePage";
 import { BehaviourPage } from "./BehaviourPage";
@@ -30,7 +31,7 @@ const GROUPS: readonly { id: string; title: string; pages: readonly PageName[] }
     title: "Work",
     pages: ["projects", "agents", "worktrees", "behaviour", "scheduled"],
   },
-  { id: "machine", title: "This machine", pages: ["connectors", "doctor", "usage"] },
+  { id: "machine", title: "This machine", pages: ["connectors", "doctor", "usage", "browser"] },
   { id: "interface", title: "Interface", pages: ["notifications", "appearance", "shortcuts"] },
 ];
 
@@ -43,6 +44,7 @@ const PAGES: Readonly<Record<PageName, () => JSX.Element>> = {
   connectors: ConnectorsPage,
   doctor: DoctorPage,
   usage: UsagePage,
+  browser: BrowserPage,
   notifications: NotificationsPage,
   appearance: AppearancePage,
   shortcuts: ShortcutsPage,

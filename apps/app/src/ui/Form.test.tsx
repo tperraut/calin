@@ -61,4 +61,14 @@ describe("Failure", () => {
     ).toBe("Not paired");
     expect(mount(() => <Failure message={undefined} />).querySelector('[role="alert"]')).toBeNull();
   });
+
+  it("links the refusal of a browser that is not paired to how to pair it", () => {
+    const refused = "this browser is not paired with Calin: pair it in Settings, This browser";
+    const link = find<HTMLAnchorElement>(
+      mount(() => <Failure message={refused} />),
+      '[role="alert"] a',
+    );
+    expect(link.getAttribute("href")).toBe("/settings/browser");
+    expect(mount(() => <Failure message="Not paired" />).querySelector("a")).toBeNull();
+  });
 });

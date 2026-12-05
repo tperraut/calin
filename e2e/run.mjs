@@ -428,7 +428,7 @@ try {
   check("Esc returns where the user was", true);
   check("the list, settings and search console is clean", list.errors.length === 0, JSON.stringify(list.errors).slice(0, 300));
 
-  // ---- A browser that is not paired reads but cannot act; once paired with a code, it can.
+  // ---- A browser that is not paired reads but cannot act; once paired with a link, it can.
   const stranger = await open(DESKTOP, "stranger", { paired: false });
   current = stranger;
   page = stranger.page;
@@ -443,10 +443,38 @@ try {
     questionId,
   );
   check("the server refuses its archive", strangerArchive === 403, String(strangerArchive));
-  const pairedLater = await open(DESKTOP, "paired-later");
-  current = pairedLater;
-  page = pairedLater.page;
-  await page.goto(`${base}/`);
+
+  // The first browser makes a pairing link; the stranger opens it and pairs on a press (GitHub
+  // work spec, section 7). What the server says of the stranger, with the key it keeps, if any.
+  const strangerStatus = () =>
+    page.evaluate(() => {
+      const key = JSON.parse(localStorage.getItem("calin.browserKey.v1") ?? "null");
+      const headers = typeof key === "string" ? { "x-calin-browser-key": key } : {};
+      return fetch("/api/v1/browser", { headers }).then((r) => r.json());
+    });
+  await list.page.goto(`${base}/settings/browser`);
+  await list.page.getByRole("button", { name: "Make a pairing link" }).click();
+  const linkText = list.page.locator('[data-part="pairing-link"]');
+  await linkText.waitFor({ timeout: 10000 });
+  const link = (await linkText.innerText()).trim();
+  const linkCode = new URLSearchParams(new URL(link).hash.slice(1)).get("code");
+  check("a paired browser makes a pairing link with the code after #", link === `${base}/pair#code=${linkCode}` && /^[A-Z2-9]{8}$/.test(linkCode ?? ""), link);
+  check("and its QR code", (await list.page.locator('svg[data-part="pairing-qr"]').count()) === 1);
+  await list.shot("pairing-link");
+  await page.goto(link);
+  await stranger.bodyHas("Pair this browser with Calin", 15000);
+  check("the link's page takes the code out of the address", new URL(page.url()).hash === "", page.url());
+  check("opening the link pairs nothing by itself", (await strangerStatus()).paired === false);
+  await stranger.shot("pair");
+  await page.getByRole("button", { name: "Pair this browser" }).click();
+  await page.waitForURL(`${base}/`, { timeout: 10000 });
+  check("pressing Pair pairs the browser and opens the task list", (await strangerStatus()).paired === true);
+  const reused = await fetch(`${base}/api/v1/browser/pair`, {
+    method: "POST",
+    headers: { origin: base, "content-type": "application/json" },
+    body: JSON.stringify({ code: linkCode }),
+  });
+  check("the link's code pairs no other browser", reused.status === 403, String(reused.status));
   const laterTasks = page.getByRole("region", { name: "Current tasks" });
   await laterTasks.getByRole("link", { name: "Which database should we use? demo: ask" }).first().waitFor({ timeout: 15000 });
   await laterTasks
@@ -460,7 +488,7 @@ try {
     laterArchived = (await api("GET", `/sessions/${questionId}`)).body.session.archived;
     if (!laterArchived) await new Promise((r) => setTimeout(r, 250));
   }
-  check("a browser paired with a code from the first one can archive", laterArchived);
+  check("the browser paired with the link can archive", laterArchived);
   const unexpected = (errors) => errors.filter((e) => !/403|Failed to load resource/.test(e));
   check("the console of the browser that is not paired has no unexpected error", unexpected(stranger.errors).length === 0, JSON.stringify(unexpected(stranger.errors)).slice(0, 300));
 
