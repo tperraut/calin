@@ -507,6 +507,39 @@ try {
     if (!laterArchived) await new Promise((r) => setTimeout(r, 250));
   }
   check("the browser paired with the link can archive", laterArchived);
+
+  // The first browser lists both, revokes the one paired with the link, and that one is refused
+  // at once (GitHub work spec, section 7.2). Its id, as the server lists it to itself.
+  const strangerId = await page.evaluate(() => {
+    const key = JSON.parse(localStorage.getItem("calin.browserKey.v1") ?? "null");
+    return fetch("/api/v1/browsers", { headers: { "x-calin-browser-key": key } })
+      .then((r) => r.json())
+      .then((listed) => listed.find((one) => one.current)?.id);
+  });
+  await list.page.goto(`${base}/settings/browser`);
+  const devices = list.page.locator('[data-part="device"]');
+  await devices.first().waitFor({ timeout: 15000 });
+  const strangerRow = list.page.locator(`[data-part="device"][data-device-id="${strangerId}"]`);
+  await strangerRow.waitFor({ timeout: 10000 });
+  check("the first browser lists itself and the browser paired with the link", (await devices.count()) >= 2 && (await list.page.locator('[data-part="device"]', { hasText: "This browser" }).count()) === 1, String(await devices.count()));
+  check("and says the other was paired with a code", /Paired with a code/.test(await strangerRow.innerText()));
+  await list.shot("devices");
+  await strangerRow.getByRole("button", { name: /^Revoke / }).click();
+  const revokeDialog = list.page.getByRole("dialog");
+  await revokeDialog.waitFor({ timeout: 10000 });
+  await list.shot("revoke-dialog");
+  await revokeDialog.getByRole("button", { name: "Revoke the browser" }).click();
+  await strangerRow.waitFor({ state: "detached", timeout: 10000 });
+  check("revoking it takes it off the list", true);
+  check("the revoked browser is not paired any more", (await strangerStatus()).paired === false);
+  const revokedArchive = await page.evaluate((id) => {
+    const key = JSON.parse(localStorage.getItem("calin.browserKey.v1") ?? "null");
+    return fetch(`/api/v1/sessions/${id}/unarchive`, {
+      method: "POST",
+      headers: { "x-calin-browser-key": key },
+    }).then((r) => r.status);
+  }, questionId);
+  check("and the server refuses what it could do a moment ago", revokedArchive === 403, String(revokedArchive));
   const unexpected = (errors) => errors.filter((e) => !/403|Failed to load resource/.test(e));
   check("the console of the browser that is not paired has no unexpected error", unexpected(stranger.errors).length === 0, JSON.stringify(unexpected(stranger.errors)).slice(0, 300));
 

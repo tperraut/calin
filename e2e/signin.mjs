@@ -101,12 +101,24 @@ try {
     policy,
   );
 
-  // A device token (the app has no page for them yet: asked as the signed-in browser) works without cookies.
-  const created = await page.evaluate(() =>
-    fetch("/api/v1/tokens", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "e2e laptop" }) }).then((r) => r.json()),
-  );
-  const token = created.token;
+  // A device token, made on Settings, This browser: its secret shows once, and works without cookies.
+  await page.goto(`${base}/settings/browser`);
+  await page.getByRole("textbox", { name: "Name of the new token" }).fill("e2e laptop");
+  await page.getByRole("button", { name: "Create token" }).click();
+  const secret = page.getByRole("region", { name: "New device token" });
+  await secret.waitFor({ timeout: 10000 });
+  const token = (await secret.locator("code").innerText()).trim();
   check("the signed-in browser can create a device token", /^calin_[A-Za-z0-9_-]+$/.test(token ?? ""));
+  await phone.shot("token-created");
+  await secret.getByRole("button", { name: "Done" }).click();
+  check("its secret is gone once Done is pressed", !(await page.locator("main").innerText()).includes(token));
+  const devices = page.locator('[data-part="device"]');
+  await devices.filter({ hasText: "e2e laptop" }).waitFor({ timeout: 10000 });
+  check(
+    "the browser session and the token are listed as authorised devices",
+    (await devices.filter({ hasText: "This browser" }).count()) === 1 && (await devices.count()) === 2,
+    String(await devices.count()),
+  );
   const viaToken = await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${token}` } }).then((r) => r.json());
   check("the device token authenticates without a cookie", viaToken.identity === USER && viaToken.device_token === true);
   await phone.shot("account");
@@ -121,13 +133,24 @@ try {
   await page.getByRole("img", { name: "Permission", exact: true }).first().waitFor({ timeout: 20000 });
   check("events stream to a signed-in browser", true);
 
+  // Revoking the token on Settings, This browser, after asking: it stops working at once.
+  const bearer = { headers: { authorization: `Bearer ${token}` } };
+  check("the device token still works until it is revoked", (await status("/me", bearer)) === 200);
+  await page.goto(`${base}/settings/browser`);
+  await page.getByRole("button", { name: "Revoke the token e2e laptop" }).click();
+  const revokeDialog = page.getByRole("dialog");
+  await revokeDialog.waitFor({ timeout: 10000 });
+  await phone.shot("revoke-token");
+  await revokeDialog.getByRole("button", { name: "Revoke the token" }).click();
+  await devices.filter({ hasText: "e2e laptop" }).waitFor({ state: "detached", timeout: 10000 });
+  check("a revoked device token is refused", (await status("/me", bearer)) === 401);
+
   // Signing out ends it, for the cookie and for the page.
   await page.goto(`${base}/settings`);
   await page.getByRole("button", { name: /^sign out$/i }).first().click();
   await page.getByRole("button", { name: /^sign in$/i }).waitFor({ timeout: 10000 });
   const after = await page.evaluate(() => fetch("/api/v1/me").then((r) => r.status));
   check("after signing out the browser is refused", after === 401);
-  check("the device token still works until it is revoked", (await status("/me", { headers: { authorization: `Bearer ${token}` } })) === 200);
   check("no unexpected console error", realErrors().length === 0, JSON.stringify(realErrors()).slice(0, 300));
 
   failed = env.results.some((result) => !result.ok);
