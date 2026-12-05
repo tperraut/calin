@@ -43,6 +43,11 @@ pub(crate) fn git_repo(parent: &Path, name: &str) -> PathBuf {
     let path = parent.join(name);
     std::fs::create_dir_all(&path).unwrap();
     git(&path, &["init", "-q", "-b", "main"]);
+    // The code under test commits here with its own git, which reads no test
+    // environment: the identity must live in the repo, or a machine with no
+    // global git identity (a CI runner) fails every delivery.
+    git(&path, &["config", "user.name", "Calin Test"]);
+    git(&path, &["config", "user.email", "test@calin.invalid"]);
     write_file(&path, "README.md", "# readme\n");
     git(&path, &["add", "-A"]);
     git(&path, &["commit", "-q", "-m", "initial"]);

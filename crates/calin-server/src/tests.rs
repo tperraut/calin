@@ -403,6 +403,10 @@ fn git_repo(parent: &Path, name: &str) -> PathBuf {
     let path = parent.join(name);
     std::fs::create_dir_all(path.join("src")).unwrap();
     git(&path, &["init", "-q", "-b", "main"]);
+    // The server commits here with its own git: the identity must live in the repo
+    // (see calin-core's testing::git_repo).
+    git(&path, &["config", "user.name", "Calin Test"]);
+    git(&path, &["config", "user.email", "test@calin.invalid"]);
     std::fs::write(path.join("README.md"), "# readme\n").unwrap();
     std::fs::write(path.join("src/lib.rs"), "pub fn one() -> u8 {\n    1\n}\n").unwrap();
     git(&path, &["add", "-A"]);
