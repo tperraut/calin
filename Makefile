@@ -14,7 +14,7 @@ APP := apps/app
 CLIENT := packages/client
 GEN := $(CLIENT)/src/gen
 
-.PHONY: help setup check check-rust check-client check-app gen gen-check fmt build dev-server dev-app install e2e
+.PHONY: help setup check ci check-rust check-client check-app build-app gen gen-check fmt build dev-server dev-app install e2e
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
@@ -26,7 +26,9 @@ install: ## install web dependencies
 	cd $(CLIENT) && vp install
 	cd $(APP) && vp install
 
-check: check-rust gen-check check-client check-app ## the validation gate: run before every commit
+check: ci build-app ## the validation gate: run before every commit
+
+ci: check-rust gen-check check-client check-app ## the gate without the web build: what CI runs
 
 check-rust: ## format, lint and test the Rust workspace
 	cargo fmt --all --check
@@ -36,8 +38,11 @@ check-rust: ## format, lint and test the Rust workspace
 check-client: ## format, lint, type-check and test the shared wire types and API client
 	cd $(CLIENT) && vp check && vp test run
 
-check-app: ## format, lint, type-check, test and build the web app
-	cd $(APP) && vp check && vp test run && vp build
+check-app: ## format, lint, type-check and test the web app
+	cd $(APP) && vp check && vp test run
+
+build-app: ## build the web app (a check that it compiles, part of make check)
+	cd $(APP) && vp build
 
 gen: ## regenerate the TypeScript wire types from calin-proto
 	rm -rf $(GEN)

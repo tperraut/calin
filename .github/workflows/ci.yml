@@ -1,0 +1,42 @@
+# Lint and test only. The steps are the Makefile's `ci` target, so the local gate
+# (`make check`) and CI share one definition. No build, release or browser run.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Same install as scripts/setup.sh: the version pinned in rust-toolchain.toml.
+      - name: Install Rust
+        run: |
+          toolchain="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$toolchain" --profile minimal --component rustfmt --component clippy --no-self-update
+
+      # After the toolchain: the cache key includes the rustc version.
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          cache: true
+          cache-dependency-path: apps/app/bun.lock
+          run-install: false
+
+      - run: make install
+      - run: make ci

@@ -15,6 +15,7 @@ Everything goes through `make`, which puts the toolchains on `PATH` itself. Do n
 | Command | What it does |
 | --- | --- |
 | `make check` | The validation gate: Rust format, clippy, tests, generated-type drift, shared client check and tests, then check, tests and build of the web app |
+| `make ci` | `make check` without the web app build: what the CI workflow runs |
 | `make gen` | Regenerate `packages/client/src/gen/` from `crates/calin-proto` |
 | `make fmt` | Format Rust and web code |
 | `make dev-server` | Server with the mock runner on `127.0.0.1:4680` |
@@ -24,6 +25,12 @@ Everything goes through `make`, which puts the toolchains on `PATH` itself. Do n
 
 `make check` must pass before any commit. If you need a narrower loop, run the underlying command
 with the same `PATH` the Makefile exports.
+
+## CI
+
+`.github/workflows/ci.yml` runs `make ci` (lint and tests, no build and no browser) on every push to
+`main` and every pull request. It installs Rust and Vite+ the way `make setup` does, so the gate
+has one definition, in the Makefile. Change a check there, not in the workflow.
 
 ## Layout
 
