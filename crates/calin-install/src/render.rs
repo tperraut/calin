@@ -401,6 +401,41 @@ pub(crate) mod tests {
         assert_ne!(normalize_unit(&unit), normalize_unit(&changed));
     }
 
+    /// The lines of `systemd-analyze verify` that complain about the unit at
+    /// `unit`. It exits 0 even on warnings, so any line is a complaint, except:
+    /// the service user does not exist on this machine, and a line that starts
+    /// with the path of another unit file is about that machine's own units.
+    fn complaints_about<'a>(stderr: &'a str, unit: &std::path::Path) -> Vec<&'a str> {
+        let unit = unit.to_string_lossy();
+        stderr
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .filter(|l| !l.starts_with('/') || l.starts_with(unit.as_ref()))
+            .filter(|l| {
+                let lower = l.to_lowercase();
+                !(lower.contains("user")
+                    && !lower.contains("failed to parse")
+                    && !lower.contains("unknown"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_complaint_about_another_units_file_is_not_about_ours() {
+        let ours = std::path::Path::new("/tmp/x/calin.service");
+        let stderr = "/usr/lib/systemd/system/xfs_scrub_all.service:26: Support for option \
+                      CPUAccounting= has been removed and it is ignored\n\
+                      /tmp/x/calin.service:4: Unknown key 'Nope' in section [Service], ignoring.\n\
+                      calin.service: Command /usr/bin/nope is not executable\n";
+        assert_eq!(
+            complaints_about(stderr, ours),
+            [
+                "/tmp/x/calin.service:4: Unknown key 'Nope' in section [Service], ignoring.",
+                "calin.service: Command /usr/bin/nope is not executable",
+            ]
+        );
+    }
+
     /// `systemd-analyze verify` on the rendered unit, with a binary that
     /// exists here. Skipped when the tool is absent.
     #[test]
@@ -427,19 +462,7 @@ pub(crate) mod tests {
                 .output()
                 .unwrap();
             let stderr = String::from_utf8_lossy(&output.stderr);
-            // The service user, its home and the env file do not exist here.
-            // It exits 0 even on warnings, so any line is a complaint, except
-            // that the service user does not exist on this machine.
-            let unexpected: Vec<&str> = stderr
-                .lines()
-                .filter(|l| !l.trim().is_empty())
-                .filter(|l| {
-                    let lower = l.to_lowercase();
-                    !(lower.contains("user")
-                        && !lower.contains("failed to parse")
-                        && !lower.contains("unknown"))
-                })
-                .collect();
+            let unexpected = complaints_about(&stderr, &path);
             assert!(
                 output.status.success() && unexpected.is_empty(),
                 "systemd-analyze verify complained:\n{stderr}"
