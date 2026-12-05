@@ -6,7 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-calin-proto = { version = "0.0.1", path = "../calin-proto" }
+calin-proto = { path = "../calin-proto" }
 # Plain HTTP to Calin's own tool endpoint on loopback, for the mock's demo
 # directives. No TLS: nothing else is ever called.
 http-body-util = "0.1.5"
