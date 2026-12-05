@@ -65,9 +65,9 @@ impl PrivateNetwork {
             .collect()
     }
 
-    fn mark_listening(&self, addr: SocketAddr) {
+    fn mark_listening(&self, addr: SocketAddr, up: bool) {
         if let Some(listening) = self.listeners.iter().find(|l| l.addr == addr) {
-            listening.up.store(true, Ordering::Relaxed);
+            listening.up.store(up, Ordering::Relaxed);
         }
     }
 
@@ -132,7 +132,7 @@ impl PrivateNetwork {
     ) -> std::io::Result<Option<TcpListener>> {
         let bound = bind_or_wait(addr).await;
         if let Ok(Some(_)) = &bound {
-            self.mark_listening(addr);
+            self.mark_listening(addr, true);
         }
         bound
     }
@@ -191,7 +191,7 @@ pub(crate) async fn serve(
         Some(listener) => listener,
         None => match bind_when_available(addr, &closing).await {
             Some(listener) => {
-                network.mark_listening(addr);
+                network.mark_listening(addr, true);
                 listener
             }
             None => return,
@@ -206,6 +206,7 @@ pub(crate) async fn serve(
         .await;
     if let Err(error) = served {
         tracing::error!(%addr, %error, "the private address stopped serving");
+        network.mark_listening(addr, false);
     }
 }
 
@@ -260,7 +261,7 @@ mod tests {
                 listening: false
             }]
         );
-        network.mark_listening(addr);
+        network.mark_listening(addr, true);
         assert!(network.status().listeners[0].listening);
     }
 

@@ -36,12 +36,18 @@ pub fn client_address<'a>(
 pub(crate) enum AddressKey {
     V4(Ipv4Addr),
     V6Prefix(u64),
+    /// A tailnet address: every device of a tailnet shares one /64 there.
+    V6(u128),
 }
 
 impl AddressKey {
     pub(crate) fn of(address: IpAddr) -> Self {
         match address.to_canonical() {
             IpAddr::V4(v4) => Self::V4(v4),
+            // Tailscale's range (private network spec, section 6): one device each.
+            IpAddr::V6(v6) if crate::config::in_tailscale_range(IpAddr::V6(v6)) => {
+                Self::V6(u128::from(v6))
+            }
             // The upper 64 bits: the network prefix.
             IpAddr::V6(v6) => Self::V6Prefix((u128::from(v6) >> 64) as u64),
         }
@@ -67,6 +73,16 @@ mod tests {
 
     fn ip(text: &str) -> IpAddr {
         text.parse().unwrap()
+    }
+
+    #[test]
+    fn tailnet_ipv6_addresses_count_one_by_one_and_others_by_their_64() {
+        let key = |text: &str| AddressKey::of(ip(text));
+        assert_ne!(key("fd7a:115c:a1e0::7"), key("fd7a:115c:a1e0::8"));
+        assert_eq!(key("fd7a:115c:a1e0::7"), key("fd7a:115c:a1e0::7"));
+        assert_eq!(key("2001:db8::1"), key("2001:db8::2"));
+        assert_ne!(key("2001:db8::1"), key("2001:db8:0:1::1"));
+        assert_eq!(key("::ffff:100.64.0.5"), key("100.64.0.5"));
     }
 
     #[test]

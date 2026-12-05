@@ -12,10 +12,11 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
-use calin_auth::PrivateOrigin;
+use calin_auth::{PrivateOrigin, is_private_peer};
 
 use crate::AppState;
 use crate::api::ApiFailure;
+use crate::auth::peer_ip;
 use crate::confirm::paired_browser;
 use crate::private::{PrivateArrival, ThroughPrivateOrigin, open_without_pairing};
 
@@ -66,6 +67,8 @@ enum Arrival {
 
 const NO_SUCH_HOST: &str = "this server does not answer for that host";
 const NOT_THIS_ORIGIN: &str = "requests from this origin are not allowed";
+const NOT_THE_PRIVATE_NETWORK: &str = "this address answers the private network only";
+const FORWARDED_ELSEWHERE: &str = "a forwarded request must name a private origin";
 
 pub(crate) async fn guard(
     State(state): State<AppState>,
@@ -76,6 +79,11 @@ pub(crate) async fn guard(
         Some(PrivateArrival) => Arrival::Private,
         None => Arrival::Loopback,
     };
+    // Linux takes a packet for a local address on any interface: only the
+    // tailnet and this machine may talk to a private listener (spec section 1).
+    if arrival == Arrival::Private && !peer_ip(request.extensions()).is_some_and(is_private_peer) {
+        return ApiFailure::new(StatusCode::FORBIDDEN, NOT_THE_PRIVATE_NETWORK).into_response();
+    }
     let path = request.uri().path();
     // A private listener serves nothing, not even the app's files, to a
     // Host it was not told about.
@@ -127,8 +135,31 @@ fn place<'s>(
             Ok(Some(origin))
         }
         (None, Arrival::Private) => Err(NO_SUCH_HOST),
+        // A proxy on this machine (the one an https private origin needs)
+        // passes on whatever Host its client chose: a forwarded request
+        // that does not name a private origin never gets local mode's rules
+        // (private network spec, section 3).
+        (None, Arrival::Loopback) if !sites.private.is_empty() && is_forwarded(headers) => {
+            Err(FORWARDED_ELSEWHERE)
+        }
         (None, Arrival::Loopback) => check(method, headers, sites.public).map(|()| None),
     }
+}
+
+/// What a reverse proxy adds to a request it passes on. One of them on a
+/// request means it did not start on this machine.
+pub(crate) const FORWARDING_HEADERS: [&str; 5] = [
+    "forwarded",
+    "x-forwarded-for",
+    "x-forwarded-host",
+    "x-forwarded-proto",
+    "x-real-ip",
+];
+
+pub(crate) fn is_forwarded(headers: &HeaderMap) -> bool {
+    FORWARDING_HEADERS
+        .iter()
+        .any(|name| headers.contains_key(*name))
 }
 
 fn check(

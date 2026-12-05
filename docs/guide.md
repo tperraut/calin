@@ -877,8 +877,15 @@ The rules:
   the same port.
 - If the private network is not up yet when Calin starts, Calin serves loopback at once and tries
   the address again every few seconds. **Settings → Doctor → Network** says whether it listens.
-- Plain `http` is fine inside the tunnel: the private network encrypts it. `https` origins are
-  accepted for later, served by a TLS proxy on the same machine; Calin never terminates TLS.
+- Plain `http` is encrypted inside the tunnel. Outside it, it is not: keep the VPN always on on
+  your phone and laptop. With the VPN off, a hostile Wi-Fi can answer for `100.x.y.z` (or for a
+  name public DNS resolves) and steal the pairing. Prefer the address origin, or a name in a
+  domain you own.
+- `https` origins are accepted for later, served by a TLS proxy on the same machine that keeps
+  the `Host` and adds `X-Forwarded-For`; Calin never terminates TLS. In this mode Calin refuses a
+  forwarded request on `127.0.0.1` that does not name a private origin.
+- Only devices of the private network (and this computer) are answered on the private address,
+  even if another machine on your LAN routes it here.
 - Wrong pairing codes are limited per device; five in a row end every open code.
 - The same browser on `127.0.0.1`, on the address and on the name is three pairings: cookies and
   storage belong to each name.

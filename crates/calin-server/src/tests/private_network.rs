@@ -589,3 +589,138 @@ async fn a_real_private_listener_serves_paired_sockets_and_only_its_hosts() {
         .unwrap()
         .unwrap();
 }
+
+#[tokio::test]
+async fn the_private_listener_answers_only_peers_on_the_tailnet_or_this_machine() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await.with_private_network(network(URLS)));
+    let from = |peer: &str, path: &str| {
+        Request::builder()
+            .uri(path)
+            .header(HOST, PRIVATE)
+            .extension(PrivateArrival)
+            .extension(ConnectInfo(SocketAddr::new(peer.parse().unwrap(), 41_000)))
+            .body(Body::empty())
+            .unwrap()
+    };
+    // A LAN neighbour that routes the tailnet address to this machine.
+    for peer in ["192.168.50.2", "10.0.0.3", "203.0.113.9", "fd00::1"] {
+        for path in ["/", "/api/v1/browser"] {
+            let reply = call(&app, as_stranger(from(peer, path))).await;
+            reply.assert_error(StatusCode::FORBIDDEN);
+            assert!(
+                reply.text().contains("private network only"),
+                "{peer} {path}"
+            );
+        }
+    }
+    for peer in [
+        "100.64.0.7",
+        "fd7a:115c:a1e0::7",
+        "127.0.0.1",
+        "::ffff:100.64.0.7",
+    ] {
+        let reply = call(&app, as_stranger(from(peer, "/api/v1/browser"))).await;
+        assert_eq!(reply.status, StatusCode::OK, "{peer}: {}", reply.text());
+    }
+}
+
+#[tokio::test]
+async fn a_forwarded_request_on_loopback_never_gets_local_rules_in_this_mode() {
+    let dir = TempDir::new().unwrap();
+    // A fresh home, where local rules would pair the first browser silently.
+    let app = router(
+        state_with_browsers(&dir, no_paired_browser())
+            .await
+            .with_private_network(network(URLS)),
+    );
+    for name in crate::guard::FORWARDING_HEADERS {
+        for (method, path) in [
+            (Method::GET, "/api/v1/sessions"),
+            (Method::GET, "/api/v1/settings"),
+            (Method::POST, "/api/v1/browser/pair"),
+        ] {
+            let request = json_body(
+                request(method.clone(), path)
+                    .header(ORIGIN, format!("http://{LOCAL}"))
+                    .header(name, "100.64.0.9"),
+                "{}",
+            );
+            let reply = call(&app, request).await;
+            reply.assert_error(StatusCode::FORBIDDEN);
+            assert!(
+                reply.text().contains("must name a private origin"),
+                "{name} {method} {path}: {}",
+                reply.text()
+            );
+        }
+    }
+    // Forwarded with a private origin's Host: that origin's rules.
+    let reply = call(
+        &app,
+        json_body(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/browser/pair")
+                .header(HOST, "secure.tail.example")
+                .header(ORIGIN, "https://secure.tail.example")
+                .header("x-forwarded-for", "100.64.0.9"),
+            "{}",
+        ),
+    )
+    .await;
+    assert!(
+        reply.text().contains("pairs with a code"),
+        "{}",
+        reply.text()
+    );
+    // Not forwarded: local mode as before.
+    assert_eq!(get(&app, "/api/v1/sessions").await.status, StatusCode::OK);
+    // Without private network mode a forwarded loopback request is unchanged.
+    let dir = TempDir::new().unwrap();
+    let local = router(state(&dir, true).await);
+    let forwarded = call(
+        &local,
+        request(Method::GET, "/api/v1/sessions")
+            .header("x-forwarded-for", "192.0.2.1")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(forwarded.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn tailnet_ipv6_devices_are_limited_one_by_one() {
+    let dir = TempDir::new().unwrap();
+    let app = router(
+        state_with_browsers(&dir, no_paired_browser())
+            .await
+            .with_private_network(network("http://[fd7a:115c:a1e0::5]:4680")),
+    );
+    Page::pair_first(&app).await;
+    let try_code = |peer: &str| {
+        let request = json_body(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/browser/pair")
+                .header(HOST, "[fd7a:115c:a1e0::5]:4680")
+                .header(ORIGIN, "http://[fd7a:115c:a1e0::5]:4680")
+                .extension(PrivateArrival)
+                .extension(ConnectInfo(SocketAddr::new(peer.parse().unwrap(), 41_000))),
+            r#"{"code":"WRONGWRO"}"#,
+        );
+        call(&app, request)
+    };
+    for _ in 0..10 {
+        try_code("fd7a:115c:a1e0::7")
+            .await
+            .assert_error(StatusCode::FORBIDDEN);
+    }
+    try_code("fd7a:115c:a1e0::7")
+        .await
+        .assert_error(StatusCode::TOO_MANY_REQUESTS);
+    try_code("fd7a:115c:a1e0::8")
+        .await
+        .assert_error(StatusCode::FORBIDDEN);
+}

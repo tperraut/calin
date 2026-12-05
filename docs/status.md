@@ -592,6 +592,10 @@ Known gaps of the new app:
       sockets need a paired browser except `GET /browser` and `POST /browser/pair`; no browser is
       ever the first there; wrong codes are limited per peer address (10 per 10 minutes); the tool
       endpoint never answers; the cookie gets `Secure` over `https`; CSP names that origin's socket
+- [x] After two security reviews: the private listener answers tailnet and loopback peers only
+      (a LAN neighbour routing the address here is refused); in this mode a forwarded request on
+      loopback that names no private origin is refused (a local TLS proxy cannot open local
+      mode's rules); tailnet IPv6 peers are rate-limited one by one, not per /64
 - [x] `Health.private_network` (origins, and whether each address listens) and
       `BrowserStatus.private_origin`, both optional
 - [x] The app: an unpaired browser through a private origin gets a pairing screen in place of the

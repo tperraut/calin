@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use crate::AppState;
 use crate::api::ApiFailure;
 use crate::auth::peer_ip;
-use crate::guard::is_loopback_authority;
+use crate::guard::{is_forwarded, is_loopback_authority};
 use crate::private::{PrivateArrival, ThroughPrivateOrigin};
 
 /// The protocol revisions this endpoint speaks, newest first. Nothing it
@@ -47,16 +47,6 @@ const INSTRUCTIONS: &str = "Calin's own tools for the agent of one session. Use 
     show the user the steps of the task. Messages that start with \
     [Calin] are deliveries from Calin (a report, a note, an answer), not from the user.";
 
-/// What a reverse proxy adds to a request it passes on. One of them on a
-/// request means it did not start on this machine.
-const FORWARDING_HEADERS: [&str; 5] = [
-    "forwarded",
-    "x-forwarded-for",
-    "x-forwarded-host",
-    "x-forwarded-proto",
-    "x-real-ip",
-];
-
 /// Whether a request came straight from this machine, where the agents run
 /// (remote-access spec, section 1): a loopback peer and no forwarding
 /// header. Agents are given a loopback URL, so the Host is loopback too; a
@@ -71,12 +61,7 @@ fn came_straight_from_loopback(extensions: &Extensions, headers: &HeaderMap) -> 
     // checks above: through a private origin is never straight from here.
     let private = extensions.get::<ThroughPrivateOrigin>().is_some()
         || extensions.get::<PrivateArrival>().is_some();
-    loopback_peer
-        && loopback_host
-        && !private
-        && FORWARDING_HEADERS
-            .iter()
-            .all(|name| !headers.contains_key(*name))
+    loopback_peer && loopback_host && !private && !is_forwarded(headers)
 }
 
 pub(crate) async fn call(

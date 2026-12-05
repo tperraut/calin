@@ -67,6 +67,11 @@ Rules of the private listener:
   at once and retries the private address every 5 seconds, then every 30, logging a warning once
   and an info line when it binds. Doctor shows the address as waiting. Any other bind error (the
   port is taken, permission denied) stops the server at start, naming the address.
+- **Only tailnet peers.** Linux takes a packet for a local address on any interface (the "weak
+  host" model), so a LAN neighbour that routes `100.64.0.5` to this machine's LAN address would
+  reach a socket bound to it. The private listener therefore answers only peers in the Tailscale
+  ranges or on this machine (loopback); any other peer gets 403 "this address answers the private
+  network only", for the app's files too. (Security review, 2026-12-05.)
 - **The agents' tool endpoint stays loopback-only.** It already needs a loopback peer, a loopback
   `Host` and no forwarding header; it now also refuses any request that came through a private
   origin, which covers a loopback stand-in such as `127.0.0.2`.
@@ -86,8 +91,9 @@ example `http://calin-perso.tail.example:4680,http://100.64.0.5:4680`.
   port) is an error.
 - A name host may not be `localhost`: that would make this machine's own browser a private one.
 - `https` entries are accepted for later: Calin never terminates TLS, so such an origin is served
-  only by a TLS proxy on this machine that forwards to the loopback address and keeps the `Host`
-  (section 3). Calin binds nothing for them.
+  only by a TLS proxy on this machine that forwards to the loopback address, keeps the `Host` and
+  adds `X-Forwarded-For` (section 3). Calin binds nothing for them. Such a proxy passes on the
+  `Host` its client chose; section 3 is what keeps that from being a way into local mode.
 - **Mutually exclusive with public mode.** Both set is an error at start. Public mode has its own
   credentials (sessions, device tokens) and no paired browsers; mixing the two would need rules
   for which credential holds where, for no use the owner has.
@@ -103,15 +109,24 @@ Each request is first placed:
    **through that private origin**. On the private listener only `http` origins match.
 2. Otherwise, on the private listener: refused, 403 "this server does not answer for that host".
    No loopback or other `Host` is ever served there.
-3. Otherwise, on the loopback listener: the rules of local or public mode, unchanged.
+3. Otherwise, on the loopback listener, when the request carries a forwarding header
+   (`Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Real-IP`):
+   refused, 403 "a forwarded request must name a private origin". A proxy on this machine passes
+   on whatever `Host` its client chose, and a tailnet device that sent `Host: 127.0.0.1:4680` would
+   otherwise get local mode's rules, open reads and the silent first pairing included. This is the
+   hole that ruled out relay (b) in section 1; it applies in private network mode only, so local
+   and public mode are unchanged. A proxy that adds none of these headers is not supported.
+4. Otherwise, on the loopback listener: the rules of local or public mode, unchanged.
 
 A request through a private origin on the loopback listener is possible (a TLS proxy, later, or a
 local process that chooses that `Host`); it gets the private rules, which are stricter.
 
-**Origin.** Through a private origin, a request that can change state (any method but `GET`,
-`HEAD`, `OPTIONS`) and every WebSocket handshake must carry an `Origin` equal to exactly that
-private origin, scheme and port included; any other `Origin`, loopback ones included, is refused.
-Reads pass the Origin check as in the other modes; they need a paired browser anyway (section 4).
+**Origin.** Through a private origin, every `Origin` a request that can change state (any method
+but `GET`, `HEAD`, `OPTIONS`) or a WebSocket handshake carries must equal exactly that private
+origin, scheme and port included; any other `Origin`, loopback ones included, is refused. A
+request with no `Origin` is not a browser's, as in the other modes; it still needs both halves of a
+paired browser's secret, and pairing needs an `Origin` (`from_the_app`). Reads pass the Origin
+check as in the other modes; they need a paired browser anyway (section 4).
 
 **DNS rebinding** stays covered: the `Host` must be one of the configured authorities exactly,
 never a wildcard or a suffix, so a hostile name pointed at the private address is refused. The
@@ -166,7 +181,8 @@ codes per batch the owner makes: about 2^-35 per batch. That is enough against g
 What the network adds is pressure: a device on the tailnet can send wrong codes to end the
 owner's codes, again and again. So pairing through a private origin also counts failed attempts
 per client address, with the limiter of sign-in callbacks (`FailureLimiter`: 10 failures per 10
-minutes, IPv6 per /64; a success gives its slot back): beyond that, 429 before the code is looked
+minutes, IPv6 per /64 except in `fd7a:115c:a1e0::/48`, where every device of a tailnet shares one
+/64 and each address counts on its own; a success gives its slot back): beyond that, 429 before the code is looked
 at. The address is the TCP peer on the private listener; `X-Forwarded-For` is read only when the
 peer is loopback (a local TLS proxy, later), as for sign-in. A device that keeps ending codes can
 still stop a new browser from pairing for a while; it can never pair itself.
@@ -175,7 +191,10 @@ still stop a new browser from pairing for a while; it can never pair itself.
 
 | Who | What they can do | What stops the rest |
 | --- | --- | --- |
-| Someone outside the tailnet | Nothing: Calin listens on the tailnet address only, which WireGuard and the Headscale ACL guard. | Bind validation (section 1). |
+| Someone outside the tailnet | Nothing: Calin listens on the tailnet address only, which WireGuard and the Headscale ACL guard. | Bind validation and the peer check (section 1). |
+| A LAN neighbour that routes the tailnet address to this machine | Nothing: its peer address is not a tailnet one. | The peer check (section 1). |
+| A hostile network the paired phone joins with the VPN off | Answer for `100.64.0.5` (ordinary CGNAT space) or for a MagicDNS name that public DNS resolves, as that exact origin: read the key from storage, receive the cookie (not `Secure` over `http`), plant a cached page that later runs against the real Calin. | Nothing in Calin over plain `http`. Keep the VPN always on, use names in a domain you own or the IP origin, and move to `https` once Headscale issues certificates. |
+| A local TLS proxy that passes a client's `Host: 127.0.0.1` (for an `https` origin) | Nothing: a forwarded request that names no private origin is refused. | Section 3, rule 3. |
 | A device on the tailnet, owner's or not (ACL allowing) | Load the app's files; ask `GET /browser`; try codes, rate-limited. | Every other route needs a paired browser (256-bit secret in two halves); no first pairing through the private origin. |
 | A compromised device of the owner that is paired | Everything a paired browser can: start agents, read every transcript, open a terminal. | Revoke it in Settings, This browser, from another paired browser. Out of Calin's reach otherwise. |
 | A malicious web page in a paired browser | Nothing: it cannot read the key (origin storage), the cookie is `SameSite=Strict`, a custom header needs a CORS preflight Calin never answers, and the Origin guard refuses its writes and sockets. | Sections 3 and 5. |

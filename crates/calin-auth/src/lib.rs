@@ -162,7 +162,7 @@ pub use clock::{Clock, ManualClock, SystemClock};
 pub use config::{
     AuthMode, CALLBACK_PATH, ConfigError, ConfigProblem, ENV_ALLOWED_USERS, ENV_OIDC_CLIENT_ID,
     ENV_OIDC_CLIENT_SECRET, ENV_OIDC_ISSUER, ENV_PRIVATE_URLS, ENV_PUBLIC_URL, LoopbackHttp,
-    PrivateConfig, PrivateOrigin, PublicConfig,
+    PrivateConfig, PrivateOrigin, PublicConfig, is_private_peer,
 };
 pub use confirm::{
     BROWSER_COOKIE, BROWSER_KEY_HEADER, BrowserSecret, BrowsersLoaded, CONFIRMATION_LIFETIME_SECS,

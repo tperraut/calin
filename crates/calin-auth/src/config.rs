@@ -427,25 +427,36 @@ pub(crate) fn check_private_address(ip: IpAddr) -> Result<(), &'static str> {
     if ip.is_unspecified() {
         return Err("is the unspecified address: Calin never listens on every interface");
     }
-    if ip.is_loopback() {
+    if ip.is_loopback() || in_tailscale_range(ip) {
         return Ok(());
     }
     match ip {
+        IpAddr::V4(v4) if v4.is_private() => {
+            Err("is a LAN address (RFC 1918): anyone on that network could reach it")
+        }
+        _ => Err(NOT_TAILSCALE),
+    }
+}
+
+/// `100.64.0.0/10` or `fd7a:115c:a1e0::/48`, as written (an IPv4-mapped IPv6
+/// address is not one).
+pub(crate) fn in_tailscale_range(ip: IpAddr) -> bool {
+    match ip {
         IpAddr::V4(v4) => {
             let [a, b, ..] = v4.octets();
-            if a == 100 && b & 0xc0 == 64 {
-                Ok(())
-            } else if v4.is_private() {
-                Err("is a LAN address (RFC 1918): anyone on that network could reach it")
-            } else {
-                Err(NOT_TAILSCALE)
-            }
+            a == 100 && b & 0xc0 == 64
         }
-        IpAddr::V6(v6) => match v6.segments() {
-            [0xfd7a, 0x115c, 0xa1e0, ..] => Ok(()),
-            _ => Err(NOT_TAILSCALE),
-        },
+        IpAddr::V6(v6) => matches!(v6.segments(), [0xfd7a, 0x115c, 0xa1e0, ..]),
     }
+}
+
+/// Whether a peer may talk to a private listener: a tailnet address, or
+/// this machine. Linux takes a packet for a local address on any interface,
+/// so a LAN neighbour that routes the tailnet address to this machine would
+/// otherwise reach it (private network spec, section 1).
+pub fn is_private_peer(peer: IpAddr) -> bool {
+    let peer = peer.to_canonical();
+    peer.is_loopback() || in_tailscale_range(peer)
 }
 
 #[derive(Clone)]
@@ -1217,6 +1228,39 @@ mod tests {
         ] {
             assert_eq!(private(url).listen_addrs().len(), 1, "{url}");
         }
+    }
+
+    #[test]
+    fn a_private_peer_is_on_the_tailnet_or_this_machine() {
+        for peer in [
+            "100.64.0.9",
+            "100.127.255.255",
+            "fd7a:115c:a1e0::9",
+            "127.0.0.1",
+            "::1",
+            "::ffff:100.64.0.9",
+            "::ffff:127.0.0.1",
+        ] {
+            assert!(is_private_peer(peer.parse().unwrap()), "{peer}");
+        }
+        for peer in [
+            "192.168.50.2",
+            "10.0.0.1",
+            "100.128.0.1",
+            "8.8.8.8",
+            "fe80::1",
+            "fd00::1",
+        ] {
+            assert!(!is_private_peer(peer.parse().unwrap()), "{peer}");
+        }
+    }
+
+    #[test]
+    fn ipv4_shorthand_names_the_same_address() {
+        assert_eq!(
+            private("http://100.64.5:4680").listen_addrs(),
+            vec!["100.64.0.5:4680".parse::<SocketAddr>().unwrap()]
+        );
     }
 
     #[test]
