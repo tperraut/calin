@@ -847,6 +847,46 @@ when the session tree costs more.
 
 ## 9. Running on a server
 
+### Reaching Calin over a private network
+
+Calin can also answer your own devices over a private network such as
+[Tailscale](https://tailscale.com) or [Headscale](https://headscale.net), without sign-in and
+without a domain. Each machine on that network has an address (`100.x.y.z`) and, with MagicDNS, a
+name. Give Calin the exact origins your phone or laptop will type:
+
+```sh
+tailscale ip -4                     # on the machine Calin runs on, say 100.64.0.5
+CALIN_PRIVATE_URLS=http://calin-perso.tail.example:4680,http://100.64.0.5:4680 calin serve
+```
+
+Calin keeps listening on `127.0.0.1:4680` and also listens on `100.64.0.5:4680`. Through these
+origins **only a paired browser gets anything**: an unpaired one sees a "Pair this browser" screen
+and nothing else. Then:
+
+1. On the machine itself, open `http://127.0.0.1:4680`. That browser pairs by itself if it is
+   the first; a browser on the private network never does.
+2. There, open **Settings → This browser → Make a pairing link**. The link and its QR code use the
+   first private origin; pick another when you set several.
+3. Scan the QR code with the phone, or open the link there, and press **Pair this browser**.
+
+The rules:
+
+- Each `http` origin whose host is an address is an address Calin listens on. It must be a
+  Tailscale address (`100.64.0.0/10` or `fd7a:115c:a1e0::/48`); a LAN address (`192.168.x.y`),
+  a public one or `0.0.0.0` stops the server at start. A name (MagicDNS) needs an address entry on
+  the same port.
+- If the private network is not up yet when Calin starts, Calin serves loopback at once and tries
+  the address again every few seconds. **Settings → Doctor → Network** says whether it listens.
+- Plain `http` is fine inside the tunnel: the private network encrypts it. `https` origins are
+  accepted for later, served by a TLS proxy on the same machine; Calin never terminates TLS.
+- Wrong pairing codes are limited per device; five in a row end every open code.
+- The same browser on `127.0.0.1`, on the address and on the name is three pairings: cookies and
+  storage belong to each name.
+- It cannot be combined with public mode. Notifications are not sent in this mode.
+- Who reaches the address at all is your network's access rules (Headscale ACLs), not Calin's.
+
+The design and the threat model are in `docs/specs/2026-12-05-private-network.md`.
+
 ### Public mode
 
 Setting `CALIN_PUBLIC_URL` switches Calin to public mode. The server still listens only on
@@ -925,7 +965,7 @@ yet; the generated Caddy file has never been checked by Caddy.
 
 | Command | What it does |
 | --- | --- |
-| `calin` or `calin serve [--bind ADDR:PORT] [--home DIR]` | Run the server. `--bind` defaults to `127.0.0.1:4680` and must be a loopback address. |
+| `calin` or `calin serve [--bind ADDR:PORT] [--home DIR]` | Run the server. `--bind` defaults to `127.0.0.1:4680` and must be a loopback address; private network addresses come from `CALIN_PRIVATE_URLS`. |
 | `calin home init [DIR] [--scan DIR]...` | Scaffold a home repo (section 3). |
 | `calin server install ...` | Write the service files and print the root commands (section 9). |
 | `calin server check ...` | Verify an installation. |
@@ -944,6 +984,7 @@ yet; the generated Caddy file has never been checked by Caddy.
 | `CALIN_CODEX_BIN` | Path of the Codex CLI. Default `codex` on `PATH`. |
 | `CALIN_GH_BIN` | Path of the GitHub CLI. Default `gh` on `PATH`. Never run in dry run. |
 | `CALIN_LOG` | Log filter, for example `debug` or `calin_core=trace`. Default `info`. Logs go to stderr. |
+| `CALIN_PRIVATE_URLS` | Private network mode: the origins your other devices type, comma-separated (section 9). |
 | `CALIN_PUBLIC_URL`, `CALIN_OIDC_ISSUER`, `CALIN_OIDC_CLIENT_ID`, `CALIN_OIDC_CLIENT_SECRET`, `CALIN_ALLOWED_USERS` | Public mode and sign-in (section 9). |
 | `CALIN_PUSH_CONTACT` | Public mode, optional: a `mailto:` address push services can reach the operator at. Default: the public URL. |
 | `CALIN_UNSAFE_DEV_ALLOW_HTTP_LOOPBACK=1` | Development and browser tests only: allows plain `http` on loopback for the public URL, the provider and push. Never on a real server. |

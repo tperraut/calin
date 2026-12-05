@@ -580,6 +580,30 @@ Known gaps of the new app:
   an agent; the timeline; workflows and their editor; impact reports; the GitHub project board;
   linking issues and pull requests by hand; deleting an attachment; the light theme
 
+## Private network mode (2026-12-05, spec `docs/specs/2026-12-05-private-network.md`)
+
+- [x] `CALIN_PRIVATE_URLS` names the trusted private origins (a tailnet address and its MagicDNS
+      name; `https` ones accepted for a later local TLS proxy). Calin also listens on each `http`
+      address entry, which must be in `100.64.0.0/10` or `fd7a:115c:a1e0::/48` (or loopback, for
+      tests); a LAN, public or unspecified address stops the start. An address on no interface yet
+      is retried (5 s, then 30 s) while loopback serves. Not with `CALIN_PUBLIC_URL`
+- [x] Through a private origin (the private listener, or that Host on loopback), the guard wants
+      the exact Host and, for writes and sockets, the exact Origin; every `/api` route and both
+      sockets need a paired browser except `GET /browser` and `POST /browser/pair`; no browser is
+      ever the first there; wrong codes are limited per peer address (10 per 10 minutes); the tool
+      endpoint never answers; the cookie gets `Secure` over `https`; CSP names that origin's socket
+- [x] `Health.private_network` (origins, and whether each address listens) and
+      `BrowserStatus.private_origin`, both optional
+- [x] The app: an unpaired browser through a private origin gets a pairing screen in place of the
+      app (prefilled from a pairing link); Settings → This browser makes links to the private
+      origin, with a choice when there are several; Doctor has a Network check that warns while an
+      address is not listening
+- [x] Tests: the route list walked through a private origin, unpaired and paired; the first-browser
+      rule; the Host and Origin matrix of the private listener; a real listener on `127.0.0.2` with
+      both sockets; `make e2e` pairs a phone through `127.0.0.2` with a link made on loopback
+- Not checked: a real Headscale network, a real phone over it, macOS, and an address that
+  disappears and comes back while Calin runs (the socket is expected to survive; not verified)
+
 ## Team model for the redesign (2026-12-04)
 
 The server side of the validated redesign (`docs/design/redesign/`): a task is a team of agents.
