@@ -1,5 +1,5 @@
 // Settings, Scheduled tasks: the automations (docs/guide.md, "Automations"): list them, run one
-// now, switch one on or off, and make a new one that fires on a schedule.
+// now, switch one on or off, delete one, and make a new one that fires on a schedule.
 import type { Automation } from "@calin/client/gen/Automation";
 import type { AutomationRequest } from "@calin/client/gen/AutomationRequest";
 import type { CronPreview } from "@calin/client/gen/CronPreview";
@@ -10,6 +10,8 @@ import { taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
+import { ConfirmDialog } from "../../ui/Dialog";
+import { IconButton } from "../../ui/IconButton";
 import { agoOf } from "../github/model";
 import { Card, Choice, Field, Page } from "../../ui/Form";
 import { Note, Table, TextArea, TextInput } from "./controls";
@@ -162,13 +164,19 @@ function NewTask(props: {
 
 /** `/settings/scheduled`. */
 export function ScheduledPage() {
-  const { api } = useContext(AppDataContext);
+  const { api, setScheduled } = useContext(AppDataContext);
   const [list, setList] = createSignal<readonly Automation[] | undefined>();
   const [repos, setRepos] = createSignal<readonly Repo[]>([]);
   const [problem, setProblem] = createSignal<string | undefined>();
   const [adding, setAdding] = createSignal(false);
   const reload = () =>
-    api.listAutomations().then(setList, (error: unknown) => setProblem(messageOf(error)));
+    api.listAutomations().then(
+      (automations) => {
+        setList(automations);
+        setScheduled(automations.length);
+      },
+      (error: unknown) => setProblem(messageOf(error)),
+    );
   onSettled(() => {
     void reload();
     api.listRepos().then(setRepos, () => undefined);
@@ -192,6 +200,26 @@ export function ScheduledPage() {
         session: automation.session,
       }),
     );
+  // The scheduled task the dialog asks about deleting.
+  const [deleting, setDeleting] = createSignal<Automation | undefined>();
+  const [busy, setBusy] = createSignal(false);
+  const [deleteProblem, setDeleteProblem] = createSignal<string | undefined>();
+  const remove = async () => {
+    const target = deleting();
+    if (target === undefined) return;
+    setBusy(true);
+    setDeleteProblem(undefined);
+    try {
+      await api.deleteAutomation(target.id);
+      setList((known) => known?.filter((one) => one.id !== target.id));
+      setDeleting(undefined);
+      void reload();
+    } catch (error) {
+      setDeleteProblem(`Not deleted: ${messageOf(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Page
       title="Scheduled tasks"
@@ -222,7 +250,7 @@ export function ScheduledPage() {
                 { head: "When", width: "160px" },
                 { head: "Repos", width: "128px" },
                 { head: "Last run", width: "176px" },
-                { head: "", width: "176px" },
+                { head: "", width: "216px" },
               ]}
               rows={automations()}
               cells={(automation) => [
@@ -241,7 +269,7 @@ export function ScheduledPage() {
                     "none"}
                 </span>,
                 <LastRun automation={automation} />,
-                <span class="flex flex-wrap gap-2">
+                <span class="flex flex-wrap items-center gap-2">
                   <Button
                     size="small"
                     onClick={() => void act(() => api.runAutomation(automation.id, {}))}
@@ -251,6 +279,16 @@ export function ScheduledPage() {
                   <Button size="small" onClick={() => void toggle(automation)}>
                     {automation.enabled ? "Switch off" : "Switch on"}
                   </Button>
+                  <IconButton
+                    icon="delete"
+                    label={`Delete ${automation.name}`}
+                    tooltip="Delete the scheduled task"
+                    variant="boxed"
+                    onClick={() => {
+                      setDeleteProblem(undefined);
+                      setDeleting(automation);
+                    }}
+                  />
                 </span>,
               ]}
             />
@@ -260,6 +298,20 @@ export function ScheduledPage() {
           </>
         )}
       </Show>
+      <ConfirmDialog
+        open={deleting() !== undefined}
+        title={`Delete “${deleting()?.name ?? ""}”?`}
+        confirm="Delete the scheduled task"
+        busy={busy()}
+        problem={deleteProblem()}
+        onConfirm={() => void remove()}
+        onClose={() => setDeleting(undefined)}
+      >
+        <p class="m-0 text-muted">
+          It starts no task any more, and its run history goes with it. The tasks it already started
+          stay.
+        </p>
+      </ConfirmDialog>
     </Page>
   );
 }

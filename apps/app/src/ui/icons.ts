@@ -16,6 +16,7 @@ import checkCircle from "@material-symbols/svg-400/outlined/check_circle.svg?raw
 import close from "@material-symbols/svg-400/outlined/close.svg?raw";
 import code from "@material-symbols/svg-400/outlined/code.svg?raw";
 import contentCopy from "@material-symbols/svg-400/outlined/content_copy.svg?raw";
+import deleteIcon from "@material-symbols/svg-400/outlined/delete.svg?raw";
 import difference from "@material-symbols/svg-400/outlined/difference.svg?raw";
 import draft from "@material-symbols/svg-400/outlined/draft.svg?raw";
 import fitScreen from "@material-symbols/svg-400/outlined/fit_screen.svg?raw";
@@ -80,6 +81,7 @@ const MATERIAL = {
   pin: ["keep", keep],
   archive: ["archive", archive],
   unarchive: ["unarchive", unarchive],
+  delete: ["delete", deleteIcon],
   folded: ["arrow_right", arrowRight],
   unfolded: ["arrow_drop_down", arrowDropDown],
   openExternal: ["open_in_new", openInNew],

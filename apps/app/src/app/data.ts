@@ -22,6 +22,8 @@ export type AppData = {
   health: Accessor<Health | undefined>;
   /** How many scheduled tasks (automations) exist, once read. */
   scheduled: Accessor<number | undefined>;
+  /** The Scheduled tasks page read the list again: the count follows it. */
+  setScheduled: (count: number) => void;
   /** Starts reading and following the server; the returned function stops. */
   start(): () => void;
 };
@@ -42,6 +44,7 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
     auth: createAuth(api),
     health,
     scheduled,
+    setScheduled,
     start() {
       api.health().then(setHealth, () => undefined);
       api.listAutomations().then(

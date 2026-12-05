@@ -1,6 +1,7 @@
 import type { Api } from "@calin/client/api/http";
 import type { Settings } from "@calin/client/gen/Settings";
 import { badRequest, makeRepo, mockRunnerInfo } from "@calin/client/testing/fixtures";
+import { makeAutomation } from "@calin/client/testing/integrations";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
@@ -141,5 +142,55 @@ describe("the settings menu", () => {
     expect(
       find(host, 'nav[aria-label="Settings"] a[href="/settings/doctor"]').textContent,
     ).toContain("1 warning");
+  });
+});
+
+describe("Scheduled tasks", () => {
+  const nightly = makeAutomation("a1", { name: "Nightly deps" });
+  const weekly = makeAutomation("a2", { name: "Weekly report" });
+  const deleteButton = (host: HTMLElement, name: string) =>
+    find<HTMLButtonElement>(host, `[aria-label="Delete ${name}"]`);
+
+  it.each([
+    ["desk", undefined],
+    ["phone", PHONE],
+  ])("deletes one after a confirmation; its row leaves the list (%s)", async (_, width) => {
+    let listed = [nightly, weekly];
+    const deleteAutomation = vi.fn((id: string) => {
+      listed = listed.filter((one) => one.id !== id);
+      return Promise.resolve();
+    });
+    const { host, data } = await mountApp("/settings/scheduled", {
+      width,
+      api: server({ listAutomations: () => Promise.resolve(listed), deleteAutomation }),
+    });
+    await until(() => host.textContent?.includes("Nightly deps") === true);
+    await click(deleteButton(host, "Nightly deps"));
+    const dialog = find(document.body, '[role="dialog"]');
+    expect(dialog.getAttribute("aria-label")).toBe("Delete “Nightly deps”?");
+    expect(deleteAutomation).not.toHaveBeenCalled();
+    await click(button(dialog as HTMLElement, "Delete the scheduled task"));
+    await until(() => document.querySelector('[role="dialog"]') === null);
+    expect(deleteAutomation).toHaveBeenCalledWith("a1");
+    await until(() => host.textContent?.includes("Nightly deps") === false);
+    expect(host.textContent).toContain("Weekly report");
+    expect(data.scheduled()).toBe(1);
+  });
+
+  it("keeps the row and says why the server refused", async () => {
+    const { host } = await mountApp("/settings/scheduled", {
+      api: server({
+        listAutomations: () => Promise.resolve([nightly]),
+        deleteAutomation: () => Promise.reject(new Error("unknown automation a1")),
+      }),
+    });
+    await until(() => host.textContent?.includes("Nightly deps") === true);
+    await click(deleteButton(host, "Nightly deps"));
+    await click(button(find(document.body, '[role="dialog"]'), "Delete the scheduled task"));
+    await until(() => document.querySelector('[role="dialog"] [role="alert"]') !== null);
+    expect(find(document.body, '[role="dialog"] [role="alert"]').textContent).toBe(
+      "Not deleted: unknown automation a1",
+    );
+    expect(host.textContent).toContain("Nightly deps");
   });
 });
