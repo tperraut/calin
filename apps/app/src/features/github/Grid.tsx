@@ -12,11 +12,11 @@ import { Splitter } from "../../ui/Splitter";
 export type GridColumn = { head: string; width: number | "fluid"; id?: string };
 
 /** A fluid column never shrinks below this, in px; the others stay within `COLUMN_WIDTH`. */
-const FLUID_MIN = 96;
+const FLUID_MIN = 240;
 const { min: MIN, max: MAX } = COLUMN_WIDTH;
-/** The gap between cells (`gap-3`) and the row's side padding (`px-4` twice), in px. */
-const GAP = 12;
-const PADDING = 32;
+/** The gap between cells (`gap-2`) and the row's side padding (`px-3` twice), in px. */
+const GAP = 8;
+const PADDING = 24;
 
 const idOf = (column: GridColumn, index: number): string =>
   column.id ?? (column.head === "" ? `column-${index}` : column.head);
@@ -32,6 +32,8 @@ export function Grid(props: {
   table: string;
   columns: readonly GridColumn[];
   bare?: boolean;
+  /** Least width of the fluid column in px (default 240); a narrow place may ask for less. */
+  fluidMin?: number;
   children: JSX.Element;
 }) {
   const { ui } = useContext(AppDataContext);
@@ -43,14 +45,14 @@ export function Grid(props: {
     props.columns
       .map((column, index) => {
         const size = width(column, index);
-        return size === "fluid" ? `minmax(${FLUID_MIN}px,1fr)` : `${size}px`;
+        return size === "fluid" ? `minmax(${props.fluidMin ?? FLUID_MIN}px,1fr)` : `${size}px`;
       })
       .join(" ");
   const minimum = () =>
     props.columns.reduce<number>(
       (total, column, index) => {
         const size = width(column, index);
-        return total + (size === "fluid" ? FLUID_MIN : size);
+        return total + (size === "fluid" ? (props.fluidMin ?? FLUID_MIN) : size);
       },
       PADDING + GAP * (props.columns.length - 1),
     );
@@ -82,7 +84,7 @@ export function Grid(props: {
     >
       <div
         role="row"
-        class="hidden items-center gap-3 px-4 py-2 text-caption uppercase text-muted desk:grid desk:min-w-(--grid-min) desk:grid-cols-(--grid-columns)"
+        class="hidden items-center gap-2 px-3 py-2 text-caption uppercase text-muted desk:grid desk:min-w-(--grid-min) desk:grid-cols-(--grid-columns)"
       >
         <For each={props.columns}>
           {(column, index) => (
@@ -121,7 +123,7 @@ export function GridRow(props: { children: JSX.Element }) {
   return (
     <div
       role="row"
-      class="grid min-w-(--grid-min) grid-cols-(--grid-columns) items-center gap-3 border-t border-line px-4 py-2"
+      class="grid min-w-(--grid-min) grid-cols-(--grid-columns) items-center gap-2 border-t border-line px-3 py-2"
     >
       {props.children}
     </div>

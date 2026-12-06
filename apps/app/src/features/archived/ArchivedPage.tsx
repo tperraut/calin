@@ -76,7 +76,7 @@ export function ArchivedPage() {
                 <div
                   role="row"
                   class={[
-                    "flex flex-col gap-2 border-t border-line p-4 desk:grid desk:items-center desk:gap-3 desk:py-2",
+                    "flex flex-col gap-2 border-t border-line p-4 desk:grid desk:items-center desk:gap-2 desk:px-3 desk:py-2",
                     GRID_ROW,
                   ]}
                 >

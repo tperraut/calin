@@ -10,15 +10,15 @@ import { REVIEW_LOOK, previewParam } from "./model";
 import type { WorkStore } from "./work";
 
 const COLUMNS: readonly GridColumn[] = [
-  { head: "Repo", width: 56 },
+  { head: "Repo", width: 80 },
   { head: "Pull request", width: "fluid" },
-  { head: "State", width: 88 },
-  { head: "CI", width: 120 },
-  { head: "Review", width: 128 },
-  { head: "Created", width: 88 },
-  { head: "Updated", width: 88 },
-  { head: "Task", width: 200 },
-  { head: "Deployed", width: 112 },
+  { head: "State", width: 64 },
+  { head: "CI", width: 72 },
+  { head: "Review", width: 80 },
+  { head: "Created", width: 72 },
+  { head: "Updated", width: 72 },
+  { head: "Task", width: 88 },
+  { head: "Deployed", width: 88 },
 ];
 
 const previewHref = (work: WorkStore, pull: WorkPullRequest): string =>

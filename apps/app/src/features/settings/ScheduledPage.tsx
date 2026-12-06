@@ -247,10 +247,10 @@ export function ScheduledPage() {
               label="Scheduled tasks"
               columns={[
                 { head: "Task", width: "fluid" },
-                { head: "When", width: 160 },
-                { head: "Repos", width: 128 },
-                { head: "Last run", width: 176 },
-                { head: "", width: 216 },
+                { head: "When", width: 144 },
+                { head: "Repos", width: 112 },
+                { head: "Last run", width: 160 },
+                { head: "", width: 200 },
               ]}
               rows={automations()}
               cells={(automation) => [

@@ -414,6 +414,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     for (const [name, path] of [
       ["new-task", "/new"],
       ["github", "/github/issues"],
+      ["pulls", "/github/pulls"],
       ["archived", "/archived"],
       ["settings-projects", "/settings/projects"],
       ["settings-usage", "/settings/usage"],
@@ -424,7 +425,12 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
       await page.locator("main, [role=table]").first().waitFor();
       await page.waitForTimeout(800);
       check(`${path} does not scroll sideways at ${width} px`, !(await overflows(page)));
-      if (width >= 1024 && path !== "/github/issues") {
+      if (width >= 1280) {
+        // At default widths no table scrolls inside its card: that is for tables the user widened.
+        const scrolling = await page.locator("[role=table]").evaluateAll((tables) => tables.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.getAttribute("aria-label")));
+        check(`${path} has no table scrolling inside its card at ${width} px`, scrolling.length === 0, JSON.stringify(scrolling));
+      }
+      if (width >= 1024 && !path.startsWith("/github")) {
         // A page fills the centre: its content box is as wide as the area less its padding.
         const [main, content] = await Promise.all([
           page.locator("main").evaluate((el) => el.clientWidth),

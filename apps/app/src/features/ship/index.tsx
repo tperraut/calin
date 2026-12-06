@@ -35,11 +35,11 @@ import { SHIP_REFRESH_MS, createShip, type Ship } from "./useShip";
 
 const COLUMNS: readonly GridColumn[] = [
   { head: "#", width: 32 },
-  { head: "Repo", width: 48 },
+  { head: "Repo", width: 80 },
   { head: "Pull request", width: "fluid" },
   { head: "State", width: 72 },
   { head: "CI", width: 96 },
-  { head: "Review", width: 160 },
+  { head: "Review", width: 96 },
   { head: "Deploy", width: 56 },
 ];
 
@@ -119,7 +119,7 @@ function PullsView(props: { pulls: readonly ShipPull[]; ship: Ship }) {
         </For>
       }
     >
-      <Grid label="Pull requests in merge order" table="ship" columns={COLUMNS}>
+      <Grid label="Pull requests in merge order" table="ship" columns={COLUMNS} fluidMin={160}>
         <For each={props.pulls}>
           {(one, index) => (
             <GridRow>

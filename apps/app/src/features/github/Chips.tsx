@@ -32,7 +32,11 @@ export function StateChip(props: { state: PullRequestState | IssueState; plain?:
 
 /** The repo's short name, in code type. */
 export function RepoName(props: { name: string }) {
-  return <span class="font-code text-mono">{props.name}</span>;
+  return (
+    <span title={props.name} class="block truncate font-code text-mono">
+      {props.name}
+    </span>
+  );
 }
 
 /**

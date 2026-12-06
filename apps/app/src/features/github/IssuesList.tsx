@@ -12,15 +12,15 @@ import { linkedPulls, previewParam } from "./model";
 import type { WorkStore } from "./work";
 
 const COLUMNS: readonly GridColumn[] = [
-  { head: "Repo", width: 48 },
+  { head: "Repo", width: 80 },
   { head: "Issue", width: "fluid" },
-  { head: "State", width: 72 },
-  { head: "Label", width: 104 },
-  { head: "Created", width: 88 },
-  { head: "Updated", width: 88 },
-  { head: "Pull requests", width: 176 },
-  { head: "Task", width: 216 },
-  { head: "Action", width: 136 },
+  { head: "State", width: 64 },
+  { head: "Label", width: 72 },
+  { head: "Created", width: 72 },
+  { head: "Updated", width: 72 },
+  { head: "Pull requests", width: 80 },
+  { head: "Task", width: 80 },
+  { head: "Action", width: 96 },
 ];
 
 /** The address that opens the new-task form with this issue's link in its text. */
