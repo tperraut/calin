@@ -8,6 +8,7 @@ import type { QuestionOutcome, SessionView } from "@calin/client/sessionView";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show, useContext } from "solid-js";
 import { createAction } from "../../app/action";
+import { createDraft } from "../../app/drafts";
 import { AppDataContext } from "../../app/data";
 import { PairLink } from "../../app/NotPaired";
 import { Button } from "../../ui/Button";
@@ -60,17 +61,24 @@ export function QuestionCard(props: {
 }) {
   const { api } = useContext(AppDataContext);
   const action = createAction();
-  const [draft, setDraft] = createSignal("");
-  const [comment, setComment] = createSignal("");
+  const asked = () => `${props.sessionId}:${props.block.question.id}`;
+  const typed = createDraft(() => `answer:${asked()}`);
+  const noted = createDraft(() => `comment:${asked()}`);
+  const draft = typed.text;
+  const setDraft = typed.set;
+  const comment = noted.text;
+  const setComment = noted.set;
   const answer = (text: string) =>
-    action.run(() =>
-      api.answerQuestion(props.sessionId, props.block.question.id, {
+    action.run(async () => {
+      await api.answerQuestion(props.sessionId, props.block.question.id, {
         answer: text,
         ...(props.block.question.gate && comment().trim() !== ""
           ? { comment: comment().trim() }
           : {}),
-      }),
-    );
+      });
+      typed.clear();
+      noted.clear();
+    });
   return (
     <Show
       when={props.block.outcome.state === "pending"}

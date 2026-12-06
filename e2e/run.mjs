@@ -82,6 +82,14 @@ try {
   await what.waitFor();
   check("dry run is announced in the top bar", await page.locator("header").getByText(/dry run/i).first().isVisible());
   await what.fill("Add a health check endpoint\nand cover it with a test.");
+  // The text is a draft: it survives leaving the page, and the box is empty once the task starts.
+  await page.goto(`${base}/settings`);
+  await page.goto(`${base}/new`);
+  await what.waitFor();
+  check(
+    "the text typed in the new task box is still there after leaving and coming back",
+    (await what.inputValue()) === "Add a health check endpoint\nand cover it with a test.",
+  );
   const runners = (await api("GET", "/runners")).body;
   const mock = runners.find((r) => r.id === "mock");
   const models = page.getByRole("group", { name: "Model" }).getByRole("button");
@@ -121,6 +129,12 @@ try {
 
   await agentLink(page).click();
   await page.waitForURL(/[?&]agent=/, { timeout: 10000 });
+  // Leaving the task and opening it again from a bare link returns to the agent's conversation.
+  const inAgent = page.url();
+  await page.goto(`${base}/archived`);
+  await page.goto(`${base}/tasks/${askId}`);
+  await page.waitForURL(/[?&]agent=/, { timeout: 10000 });
+  check("coming back to a task restores the agent open in it", page.url() === inAgent, page.url());
   const allowOnce = page.getByRole("button", { name: "Allow once" });
   await allowOnce.first().waitFor({ timeout: 20000 });
   check("the permission request shows what the agent asks to run", await page.getByLabel("What the agent asks to run").first().isVisible());

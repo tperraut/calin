@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
+import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { SEND_KEYS } from "../../app/keys";
 import { canInterrupt } from "../../model/task";
@@ -8,6 +9,7 @@ import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
 import { Blocks, Card, type Names } from "./Blocks";
+import { Composer } from "./Composer";
 import { conversationOf } from "./conversation";
 import { NotPaired, PermissionCard, QuestionCard, ResumeCard, stopOf } from "./NeedsYou";
 import { agentColor, runsOn, type FlowAgent } from "./team";
@@ -47,6 +49,7 @@ export function reachOf(agent: FlowAgent | undefined, agentId: string, leadName?
  * with the other agents, and what waits for the user; then a box to write to it.
  */
 export function AgentConversation(props: {
+  task: string;
   agentId: string;
   team: TeamData;
   /** The graph, without `?agent=`. */
@@ -54,7 +57,7 @@ export function AgentConversation(props: {
   /** Another agent's conversation. */
   agentHref: (agentId: string) => string;
 }) {
-  const { api, sessions } = useContext(AppDataContext);
+  const { api, sessions, ui } = useContext(AppDataContext);
   const node = createMemo(() =>
     props.team.graph()?.nodes.find((one) => one.agent?.id === props.agentId),
   );
@@ -100,10 +103,29 @@ export function AgentConversation(props: {
   // The list follows the newest only while the user reads the end of it.
   let end: HTMLDivElement | undefined;
   let stick = true;
+  // Where this conversation's scroll position is kept; read by handlers, set when the agent changes.
+  let restored = false;
+  let slot = { task: "", key: "" };
+  createEffect(
+    () => ({ task: props.task, key: `scroll:${props.agentId}` }),
+    (next) => {
+      if (slot.key !== next.key) {
+        restored = false;
+        stick = true;
+      }
+      slot = next;
+    },
+  );
   onSettled(() => {
     if (!end) return;
     const scroller = scrollerOf(end);
     let lastTop = scroller.scrollTop;
+    // Where the user stopped reading, kept for the next visit; at the end, nothing to keep.
+    let saving: ReturnType<typeof setTimeout> | undefined;
+    const savePlace = () => {
+      clearTimeout(saving);
+      ui.setPlace(slot.task, slot.key, stick ? undefined : String(Math.round(lastTop)));
+    };
     // Only the user moving up stops the following: new content and the list's own jump to
     // the end only ever move down.
     const onScroll = () => {
@@ -111,23 +133,42 @@ export function AgentConversation(props: {
       if (scroller.scrollHeight - top - scroller.clientHeight <= AT_END) stick = true;
       else if (top < lastTop) stick = false;
       lastTop = top;
+      clearTimeout(saving);
+      saving = setTimeout(savePlace, 300);
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => scroller.removeEventListener("scroll", onScroll);
+    return () => {
+      scroller.removeEventListener("scroll", onScroll);
+      if (restored) savePlace();
+    };
   });
-  createEffect(blocks, () => {
-    if (!stick || !end) return;
+  createEffect(blocks, (shown) => {
+    if (!end) return;
+    // Once the conversation is there, a visit that left it mid-way comes back to that line.
+    if (!restored && shown.length > 0) {
+      restored = true;
+      const saved = Number(ui.place(slot.task, slot.key));
+      if (Number.isFinite(saved) && saved > 0) {
+        stick = false;
+        const scroller = scrollerOf(end);
+        requestAnimationFrame(() => {
+          scroller.scrollTop = saved;
+        });
+        return;
+      }
+    }
+    if (!stick) return;
     const scroller = scrollerOf(end);
     requestAnimationFrame(() => {
       scroller.scrollTop = scroller.scrollHeight;
     });
   });
 
-  const [draft, setDraft] = createSignal("");
+  const draft = createDraft(() => `chat:${props.agentId}`);
   const [sending, setSending] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>();
   const send = () => {
-    const text = draft().trim();
+    const text = draft.text().trim();
     const id = sessionId();
     if (text === "" || id === undefined || sending() || !reach().ok) return;
     setSending(true);
@@ -135,7 +176,7 @@ export function AgentConversation(props: {
     stick = true;
     api.sendMessage(id, { text }).then(
       () => {
-        setDraft("");
+        draft.clear();
         setSending(false);
       },
       (error: unknown) => {
@@ -270,19 +311,11 @@ export function AgentConversation(props: {
           }
         >
           <div class="flex items-end gap-2 rounded-box border border-line bg-card px-3 py-2">
-            <textarea
-              aria-label={`Message ${name()}`}
-              placeholder={`Message ${name()}`}
-              rows={2}
-              value={draft()}
-              onInput={(event) => setDraft(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-                  event.preventDefault();
-                  send();
-                }
-              }}
-              class="min-h-11 min-w-0 flex-1 resize-none border-0 bg-transparent text-body text-text outline-none placeholder:text-muted"
+            <Composer
+              label={`Message ${name()}`}
+              value={draft.text()}
+              onInput={draft.set}
+              onSend={send}
             />
             <IconButton
               icon="send"
@@ -290,7 +323,7 @@ export function AgentConversation(props: {
               shortcut={SEND_KEYS}
               variant="primary"
               tooltipPlacement="above"
-              disabled={draft().trim() === "" || sending()}
+              disabled={draft.text().trim() === "" || sending()}
               onClick={send}
             />
           </div>

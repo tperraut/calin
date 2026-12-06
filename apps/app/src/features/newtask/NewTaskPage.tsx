@@ -8,6 +8,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
 import { href, taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
+import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { SEND_KEYS } from "../../app/keys";
 import { useAddress } from "../../app/useAddress";
@@ -88,7 +89,9 @@ export function NewTaskPage() {
   const navigate = useNavigate();
   const address = useAddress();
   const machine = useMachine();
-  const [text, setText] = createSignal("");
+  const draft = createDraft(() => "new");
+  const text = draft.text;
+  const setText = draft.set;
   const [chosen, setChosen] = createSignal<Planner | undefined>();
   const [permission, setPermission] = createSignal<PermissionMode | undefined>();
   const [files, setFiles] = createSignal<readonly Attachment[]>([]);
@@ -193,6 +196,7 @@ export function NewTaskPage() {
           attachments: files().map((file) => file.id),
         }),
       );
+      draft.clear();
       navigate(taskHref(detail.session.id));
     } catch (error) {
       setFailure(`Could not start the task: ${messageOf(error)}`);

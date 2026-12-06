@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
 import { createEffect, Show, useContext } from "solid-js";
 import { ArtifactsTool } from "../features/artifacts";
@@ -12,6 +13,8 @@ import { Tabs } from "../ui/Tabs";
 import { taskHref, TOOLS, type Tool } from "./address";
 import { TOOL_LOOK } from "./tools";
 import { AppDataContext } from "./data";
+import { isBare, placeOf, restoredAddress } from "./place";
+import { TASK_AT } from "./ui";
 import { useAddress } from "./useAddress";
 
 /** What each tool shows, from the lot that owns it. */
@@ -28,6 +31,7 @@ const TOOL_VIEW = {
 export function TaskPage() {
   const { sessions, ui } = useContext(AppDataContext);
   const address = useAddress();
+  const navigate = useNavigate();
   const task = () => {
     const here = address();
     return here.view === "task" ? here.task : "";
@@ -48,6 +52,22 @@ export function TaskPage() {
       if (id !== undefined) ui.openTask(id);
     },
   );
+  // Coming back to a task (from another screen or task) with a bare address opens it where the
+  // user left it; moving inside the task never does, so a click on "Flow" still shows the flow.
+  let arrivedAt: string | undefined;
+  createEffect(address, (here) => {
+    if (here.view !== "task") return;
+    const arriving = arrivedAt !== here.task;
+    arrivedAt = here.task;
+    if (arriving && isBare(here)) {
+      const back = restoredAddress(here.task, ui.place(here.task, TASK_AT));
+      if (back !== undefined) {
+        navigate(back, { replace: true });
+        return;
+      }
+    }
+    ui.setPlace(here.task, TASK_AT, placeOf(here));
+  });
   return (
     <div class="flex min-h-0 flex-1 flex-col">
       <div class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">

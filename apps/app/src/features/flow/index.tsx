@@ -81,6 +81,7 @@ export function FlowTool(props: { task: string }) {
       when={agent() === undefined}
       fallback={
         <AgentConversation
+          task={props.task}
           agentId={agent() ?? ""}
           team={team}
           flowHref={flowHref()}

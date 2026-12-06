@@ -12,7 +12,7 @@ import {
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, until } from "../../test/app";
-import { find, settle } from "../../test/render";
+import { find, settle, unmountAll } from "../../test/render";
 
 const web = makeRepo("web", { remote_url: "git@github.com:acme/web.git" });
 const issue: IssueDetail = {
@@ -84,6 +84,24 @@ describe("the new task page", () => {
     expect(box(host).value).toBe("Fix the build\n");
     await settle();
     expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it("keeps the text when the user leaves and comes back, and clears it once the task starts", async () => {
+    const first = await mountApp("/new", { api: api() });
+    type(box(first.host), "Fix the build");
+    unmountAll();
+
+    const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("s9", 1))));
+    const back = await mountApp("/new", { api: api({ createSession }) });
+    expect(box(back.host).value).toBe("Fix the build");
+    await until(() => !start(back.host).disabled);
+    start(back.host).click();
+    await until(() => createSession.mock.calls.length === 1);
+    expect(back.data.ui.draft("new")).toBe("");
+    unmountAll();
+
+    const later = await mountApp("/new", { api: api() });
+    expect(box(later.host).value).toBe("");
   });
 
   it("shows the linked issue only while the text holds its link", async () => {

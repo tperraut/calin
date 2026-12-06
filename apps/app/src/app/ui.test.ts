@@ -2,7 +2,16 @@ import { readStored } from "@calin/client/storage";
 import { flush } from "solid-js";
 import { describe, expect, it } from "vite-plus/test";
 import { DEFAULT_VIEW } from "../features/github/model";
-import { createUiStore, loadUi, MAX_OPEN_TASKS, UI_KEY } from "./ui";
+import {
+  createUiStore,
+  loadUi,
+  MAX_DRAFT_CHARS,
+  MAX_DRAFTS,
+  MAX_OPEN_TASKS,
+  MAX_PLACES,
+  TASK_AT,
+  UI_KEY,
+} from "./ui";
 
 // Writes happen in event handlers in the app; here, outside any owner, as they would there.
 function withStore(run: (store: ReturnType<typeof createUiStore>) => void) {
@@ -72,7 +81,56 @@ describe("the UI store", () => {
       hidden: { left: false, right: false },
       openTasks: ["t1"],
       lists: { issues: DEFAULT_VIEW, pulls: DEFAULT_VIEW },
+      drafts: {},
+      places: {},
     });
     expect(loadUi("garbage").openTasks).toEqual([]);
+    expect(
+      loadUi({
+        drafts: { a: "text", b: 3, c: "" },
+        places: { t1: { at: "/tasks/t1/ship", bad: 4 }, t2: "no", t3: { x: 1 } },
+      }),
+    ).toMatchObject({ drafts: { a: "text" }, places: { t1: { at: "/tasks/t1/ship" } } });
+  });
+
+  it("keeps a draft until it is emptied, and the newest few", () => {
+    withStore((store) => {
+      store.setDraft("new", "Fix the build");
+      flush();
+      expect(store.draft("new")).toBe("Fix the build");
+      expect(store.draft("chat:a1")).toBe("");
+      store.setDraft("new", "");
+      flush();
+      expect(store.draft("new")).toBe("");
+      for (let n = 0; n <= MAX_DRAFTS; n += 1) store.setDraft(`k${n}`, `text ${n}`);
+      store.setDraft("k1", "again");
+      store.setDraft("long", "x".repeat(MAX_DRAFT_CHARS + 5));
+      flush();
+      expect(store.draft("k0")).toBe("");
+      expect(store.draft("k2")).toBe("");
+      expect(store.draft("k3")).toBe("text 3");
+      expect(store.draft("k1")).toBe("again");
+      expect(store.draft("long")).toHaveLength(MAX_DRAFT_CHARS);
+    });
+    expect(Object.keys(loadUi().drafts)).toHaveLength(MAX_DRAFTS);
+  });
+
+  it("keeps where the user was in each task", () => {
+    withStore((store) => {
+      store.setPlace("t1", TASK_AT, "/tasks/t1/changes");
+      store.setPlace("t1", "artifact", "a7");
+      store.setPlace("t2", TASK_AT, "/tasks/t2/ship");
+      flush();
+      expect(store.place("t1", "artifact")).toBe("a7");
+      store.setPlace("t1", "artifact", undefined);
+      flush();
+      expect(store.place("t1", "artifact")).toBeUndefined();
+      expect(store.place("t1", TASK_AT)).toBe("/tasks/t1/changes");
+      for (let n = 0; n <= MAX_PLACES; n += 1) store.setPlace(`p${n}`, TASK_AT, "x");
+      flush();
+      expect(store.place("t1", TASK_AT)).toBeUndefined();
+      expect(store.place(`p${MAX_PLACES}`, TASK_AT)).toBe("x");
+    });
+    expect(Object.keys(loadUi().places)).toHaveLength(MAX_PLACES);
   });
 });

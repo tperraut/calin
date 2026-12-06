@@ -6,6 +6,7 @@ import type { WorkComment } from "@calin/client/gen/WorkComment";
 import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
+import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
@@ -145,12 +146,15 @@ function Checks(props: {
 
 /** The box that adds a comment, posted on GitHub as the user. */
 function CommentBox(props: {
+  /** The draft's key: one per pull request or issue. */
+  draftKey: string;
   onPost: (text: string) => Promise<void>;
   openUrl?: string;
   /** A phone puts the button under the box, across the width. */
   phone: boolean;
 }) {
-  const [text, setText] = createSignal("");
+  const draft = createDraft(() => props.draftKey);
+  const text = draft.text;
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>();
   const post = async () => {
@@ -160,7 +164,7 @@ function CommentBox(props: {
     setError(undefined);
     try {
       await props.onPost(body);
-      setText("");
+      draft.clear();
     } catch (problem) {
       setError(messageOf(problem));
     } finally {
@@ -186,7 +190,7 @@ function CommentBox(props: {
           placeholder="Add a comment"
           class="w-full resize-none bg-transparent text-text outline-none placeholder:text-muted"
           value={text()}
-          onInput={(event) => setText(event.currentTarget.value)}
+          onInput={(event) => draft.set(event.currentTarget.value)}
         />
         <Failure message={error()} />
         <Show when={!props.phone}>
@@ -422,7 +426,12 @@ export function Preview(props: {
               <For each={one().comments}>
                 {(entry) => <Message who={authored(entry)}>{entry.body}</Message>}
               </For>
-              <CommentBox onPost={comment} openUrl={one().url} phone={props.phone} />
+              <CommentBox
+                draftKey={`comment:${props.list}:${repoId() ?? ""}:${ref()?.repoKey ?? ""}:${ref()?.number ?? ""}`}
+                onPost={comment}
+                openUrl={one().url}
+                phone={props.phone}
+              />
             </>
           )}
         </Show>
