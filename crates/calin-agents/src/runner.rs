@@ -47,6 +47,9 @@ pub struct StartParams {
     /// Text to add to the agent's system prompt: where it runs and what the
     /// orchestrator's tools are for.
     pub system_prompt: Option<String>,
+    /// The name of a Claude Code agent definition to run as. Only the Claude
+    /// runner has such a thing: any other ignores it.
+    pub agent: Option<String>,
 }
 
 /// The endpoint holds the agent's token, which must never reach a log.
@@ -68,6 +71,7 @@ impl std::fmt::Debug for StartParams {
                 &self.tool_endpoint.as_ref().map(|_| "<redacted>"),
             )
             .field("system_prompt", &self.system_prompt)
+            .field("agent", &self.agent)
             .finish()
     }
 }

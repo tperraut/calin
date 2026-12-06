@@ -40,12 +40,13 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A runner the test plays by hand: every start hands over the agent's end.
 struct Puppet {
+    id: &'static str,
     starts: mpsc::UnboundedSender<(StartParams, AgentIo)>,
 }
 
 impl Runner for Puppet {
     fn id(&self) -> &str {
-        "puppet"
+        self.id
     }
 
     fn start(&self, params: StartParams) -> std::result::Result<AgentHandle, RunnerError> {
@@ -80,6 +81,11 @@ struct Fixture {
 }
 
 fn registry(dry_run: bool) -> (RunnerRegistry, Starts) {
+    registry_of(dry_run, "puppet")
+}
+
+/// [`registry`] with the puppet under another id, to be taken for a runner by name.
+fn registry_of(dry_run: bool, puppet: &'static str) -> (RunnerRegistry, Starts) {
     let mut registry = RunnerRegistry::new(RegistryConfig {
         dry_run,
         mock: MockConfig {
@@ -89,7 +95,7 @@ fn registry(dry_run: bool) -> (RunnerRegistry, Starts) {
         codex: None,
     });
     let (starts, started) = mpsc::unbounded_channel();
-    registry.register(Arc::new(Puppet { starts }));
+    registry.register(Arc::new(Puppet { id: puppet, starts }));
     registry.register(Arc::new(Broken));
     (registry, started)
 }

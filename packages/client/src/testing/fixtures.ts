@@ -15,6 +15,7 @@ import type { SessionDetail } from "../gen/SessionDetail";
 import type { Settings } from "../gen/Settings";
 import type { SessionRepo } from "../gen/SessionRepo";
 import type { SessionStatus } from "../gen/SessionStatus";
+import type { CatalogEntry } from "../gen/CatalogEntry";
 import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 
@@ -242,6 +243,16 @@ export function makeRunner(id: string, models: string[] = [], isDefault = false)
   };
 }
 
+/** An entry as `GET /catalog` lists it. */
+export function makeCatalogEntry(
+  kind: CatalogEntry["kind"],
+  name: string,
+  description = "",
+  source: CatalogEntry["source"] = "user",
+): CatalogEntry {
+  return { kind, name, description, source };
+}
+
 /** The settings of a machine that changed nothing. */
 export function makeSettings(patch: Partial<Settings> = {}): Settings {
   return {
@@ -346,6 +357,8 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     getUsageLimits: () => Promise.resolve([]),
     // No runner catalog unless a test says so: the composer then offers what health lists.
     listRunners: () => Promise.resolve([]),
+    // Nothing found in Claude Code's folders unless a test says so.
+    listCatalog: () => Promise.resolve([]),
     listAutomations: missing("listAutomations"),
     createAutomation: missing("createAutomation"),
     previewCron: missing("previewCron"),

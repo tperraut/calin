@@ -495,6 +495,7 @@ mod tests {
                     effort: None,
                     role: None,
                     instructions: None,
+                    agent: None,
                     runner: "mock".to_owned(),
                     permission_mode: PermissionMode::Ask,
                     workflow: None,

@@ -531,6 +531,22 @@ and effort are defaults: what the request or the `dispatch` call names wins, and
 and effort apply only on the role's own runner. Each session and its lead agent carry the role
 name (`Session.role`, `Agent.team_role`); `Agent.role` stays `lead` for a session's lead.
 
+**Agents and skills.** **Settings → Agents** lists every Claude Code agent, skill and slash command
+with its description and where it comes from (`GET /catalog`): your Claude Code folder (`~/.claude`,
+or `CLAUDE_CONFIG_DIR`), the home repo's `.claude` folder and installed plugins (their names read
+`plugin:name`). Only the `name` and `description` of each file's front matter are read. A file that
+is too large or malformed, and a link that leads out of those folders and the home repo, is left
+out. A project entry hides a user entry of the same name. Built-in agents such as `general-purpose`
+are not files and are not listed.
+
+A role can name one of the agents (`agent` in the role, **Edit** on the role in Settings). A session
+or child started in that role on Claude runs as that agent (`claude --agent`). Without a choice
+nothing changes, and another runner ignores it. A role whose agent no longer exists is refused when
+a Claude session starts in it, with the agent's name in the message. The planner, coder, reviewer
+and tester roles are the steps of the main workflow: the lead of a session is the planner and
+dispatches the others. A workflow file's own `agent` nodes still name a runner and a model, not a
+role.
+
 Subagents that Claude Code runs inside its own process are shown as agents of their own too.
 Child sessions appear in the session list, nested under their parent.
 

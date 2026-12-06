@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { makeAutomation, makeIssue, makeLimits, makeRun, makeUsage } from "../testing/integrations";
+import { makeCatalogEntry } from "../testing/fixtures";
 import { createApi, HttpError, type FetchLike } from "./http";
 
 const json = (body: unknown, status = 200): Response =>
@@ -113,5 +114,18 @@ describe("http api: usage, issues and automations", () => {
       .catch((error: unknown) => error);
     expect(invalid).toMatchObject({ status: 400, message: "cron expression: expected 5 fields" });
     await expect(api.runAutomation("a", {})).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("http api: the catalog", () => {
+  it("reads the agents, skills and commands from one read-only route", async () => {
+    const entries = [
+      makeCatalogEntry("agent", "reviewer", "Reads a diff."),
+      makeCatalogEntry("skill", "archify", "Draws diagrams.", "project"),
+      makeCatalogEntry("command", "tools:go", "", "plugin"),
+    ];
+    const { api, calls } = setup(() => json(entries));
+    await expect(api.listCatalog()).resolves.toEqual(entries);
+    expect(calls()).toEqual([["GET", "/api/v1/catalog", undefined]]);
   });
 });

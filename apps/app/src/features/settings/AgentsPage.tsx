@@ -1,5 +1,6 @@
 // Settings, Agents: the default runner, model and effort, the fallback at a plan limit, and the
 // roles (docs/guide.md, "Effort", "When a plan runs out"; Settings.roles).
+import type { CatalogEntry } from "@calin/client/gen/CatalogEntry";
 import type { Effort } from "@calin/client/gen/Effort";
 import type { Role } from "@calin/client/gen/Role";
 import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
@@ -23,7 +24,29 @@ function useRunners() {
   return runners;
 }
 
+/** What Claude Code finds in its folders on this machine. Undefined until the server answers. */
+function useCatalog() {
+  const { api } = useContext(AppDataContext);
+  const [entries, setEntries] = createSignal<readonly CatalogEntry[] | undefined>(undefined);
+  onSettled(() => {
+    api.listCatalog().then(setEntries, () => undefined);
+  });
+  return entries;
+}
+
 const CLI_DEFAULT = "CLI default";
+
+const SOURCES: Readonly<Record<CatalogEntry["source"], string>> = {
+  user: "Yours",
+  project: "Home repo",
+  plugin: "Plugin",
+};
+
+const KINDS: readonly { kind: CatalogEntry["kind"]; title: string; prefix: string }[] = [
+  { kind: "agent", title: "Agents", prefix: "" },
+  { kind: "skill", title: "Skills", prefix: "/" },
+  { kind: "command", title: "Slash commands", prefix: "/" },
+];
 
 /** One runner: its default model and effort, as buttons. */
 function RunnerDefaults(props: { runner: RunnerInfo; store: SettingsStore }) {
@@ -156,11 +179,58 @@ function Fallback(props: { store: SettingsStore; runners: readonly RunnerInfo[] 
   );
 }
 
+/** Every agent, skill and slash command Claude Code finds, with its description. */
+function Catalog(props: { entries: readonly CatalogEntry[] | undefined }) {
+  return (
+    <Card title="Agents and skills" count={props.entries?.length}>
+      <Show
+        when={props.entries && props.entries.length > 0}
+        fallback={
+          <Note>
+            {props.entries === undefined
+              ? "Reading Claude Code's folders…"
+              : "None found in Claude Code's folders on the computer where Calin runs."}
+          </Note>
+        }
+      >
+        <For each={KINDS}>
+          {(group) => (
+            <Show when={props.entries?.some((entry) => entry.kind === group.kind)}>
+              <div class="border-t border-line first:border-t-0">
+                <div class="px-4 pt-3 text-caption uppercase text-muted">{group.title}</div>
+                <For each={props.entries?.filter((entry) => entry.kind === group.kind)}>
+                  {(entry) => (
+                    <div class="px-4 py-3">
+                      <div class="flex flex-wrap items-baseline gap-x-3">
+                        <span class="min-w-0 break-words font-code text-mono font-medium text-accent">
+                          {group.prefix}
+                          {entry.name}
+                        </span>
+                        <span class="text-small text-muted">{SOURCES[entry.source]}</span>
+                      </div>
+                      <Show when={entry.description !== ""}>
+                        <p class="m-0 mt-1 line-clamp-2 text-small text-muted">
+                          {entry.description}
+                        </p>
+                      </Show>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </Show>
+          )}
+        </For>
+      </Show>
+    </Card>
+  );
+}
+
 /** One role as a row; Edit opens its fields under it. */
 function RoleRow(props: {
   roles: readonly Role[];
   index: number;
   runners: readonly RunnerInfo[];
+  catalog: readonly CatalogEntry[] | undefined;
   store: SettingsStore;
 }) {
   const [open, setOpen] = createSignal(false);
@@ -170,6 +240,18 @@ function RoleRow(props: {
       roles: props.roles.map((one, at) => (at === props.index ? { ...one, ...patch } : one)),
     });
   const runner = () => props.runners.find((one) => one.id === role().runner);
+  // The agents Claude Code has, and the role's own when the catalog no longer lists it.
+  const agents = () => {
+    const names = (props.catalog ?? [])
+      .filter((one) => one.kind === "agent")
+      .map((one) => one.name);
+    const options = names.map((name) => ({ value: name, label: name }));
+    const chosen = role().agent;
+    if (chosen && !names.includes(chosen)) {
+      options.push({ value: chosen, label: `${chosen} (not found)` });
+    }
+    return options;
+  };
   // The server writes an unset runner, model or effort as null, though the type says absent.
   const runsOn = () => {
     const current = role();
@@ -183,6 +265,7 @@ function RoleRow(props: {
         <span class="min-w-0 flex-1 text-small text-muted">
           {runsOn()}
           {role().effort ? ` · ${role().effort} effort` : ""}
+          {role().agent ? ` · agent ${role().agent}` : ""}
         </span>
         <Button size="small" selected={open()} onClick={() => setOpen(!open())}>
           {open() ? "Close" : "Edit"}
@@ -221,6 +304,17 @@ function RoleRow(props: {
             options={[{ value: "", label: CLI_DEFAULT }, ...EFFORTS]}
             onChange={(value) => set({ effort: value === "" ? undefined : value })}
           />
+          <Show when={props.catalog !== undefined && agents().length > 0}>
+            <div class="text-small text-muted">
+              Claude Code agent (when the role runs on Claude):
+            </div>
+            <Choice
+              label={`Agent of ${role().name}`}
+              value={role().agent ?? ""}
+              options={[{ value: "", label: "None" }, ...agents()]}
+              onChange={(value) => set({ agent: value === "" ? undefined : value })}
+            />
+          </Show>
           <TextArea
             label={`Instructions of ${role().name}`}
             value={role().instructions}
@@ -244,7 +338,11 @@ function RoleRow(props: {
 }
 
 /** The roles a task's agents can be started in, and a form for a new one. */
-function Roles(props: { store: SettingsStore; runners: readonly RunnerInfo[] }) {
+function Roles(props: {
+  store: SettingsStore;
+  runners: readonly RunnerInfo[];
+  catalog: readonly CatalogEntry[] | undefined;
+}) {
   const roles = (): readonly Role[] => props.store.draft()?.roles ?? [];
   const [name, setName] = createSignal("");
   const taken = () => roles().some((role) => role.name === name().trim());
@@ -256,7 +354,13 @@ function Roles(props: { store: SettingsStore; runners: readonly RunnerInfo[] }) 
     <Card title="Roles" count={roles().length}>
       <For each={roles()} keyed={false}>
         {(_, index) => (
-          <RoleRow roles={roles()} index={index} runners={props.runners} store={props.store} />
+          <RoleRow
+            roles={roles()}
+            index={index}
+            runners={props.runners}
+            catalog={props.catalog}
+            store={props.store}
+          />
         )}
       </For>
       <Show when={roles().length === 0}>
@@ -283,6 +387,7 @@ function Roles(props: { store: SettingsStore; runners: readonly RunnerInfo[] }) 
 export function AgentsPage() {
   const store = useSettingsStore();
   const runners = useRunners();
+  const catalog = useCatalog();
   return (
     <Page title="Agents">
       <WhenLoaded store={store}>
@@ -305,7 +410,8 @@ export function AgentsPage() {
               </For>
             </Card>
             <Fallback store={store} runners={runners()} />
-            <Roles store={store} runners={runners()} />
+            <Roles store={store} runners={runners()} catalog={catalog()} />
+            <Catalog entries={catalog()} />
             <SaveBar store={store} />
           </>
         )}

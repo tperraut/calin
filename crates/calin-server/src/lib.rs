@@ -306,6 +306,7 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Get, "/usage", SignedIn, integrations::usage),
         route(Get, "/usage/limits", SignedIn, integrations::limits),
         route(Get, "/runners", SignedIn, integrations::runners),
+        route(Get, "/catalog", SignedIn, integrations::catalog),
         route(
             Get,
             "/automations",

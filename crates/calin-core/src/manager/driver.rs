@@ -220,6 +220,9 @@ pub(super) struct ChildWith {
     /// The child lead's role and its instructions.
     pub role: Option<String>,
     pub instructions: Option<String>,
+    /// The agent its role names, unchecked: `Inner::role_agent` checks it
+    /// against the runner the child gets.
+    pub agent: Option<String>,
     /// The event that caused the dispatch; the running `dispatch` tool
     /// call when `None`.
     pub cause: Option<String>,
@@ -1490,6 +1493,7 @@ impl Driver {
             start_seq: self.head_seq,
             tool_endpoint,
             system_prompt: Some(system_prompt),
+            agent: self.setup.agent.clone(),
         });
         match started {
             Ok(handle) => {
@@ -2508,6 +2512,10 @@ impl Driver {
             .reserve_named(given.iter().map(|repo| repo.repo_id.as_str()))
             .await?;
         let runner = self.child_runner(with.runner.as_deref())?;
+        let agent = match &with.role {
+            Some(role) => self.inner.role_agent(role, with.agent, runner.id()).await?,
+            None => None,
+        };
         // The parent's model and effort mean nothing to another runner.
         let same = with.runner.as_deref().is_none_or(|r| r == self.runner_id);
         let link = Dispatch {
@@ -2544,6 +2552,7 @@ impl Driver {
                     .or_else(|| same.then_some(self.setup.effort).flatten()),
                 role: with.role,
                 instructions: with.instructions,
+                agent,
                 repos,
                 dispatch: Some(link.clone()),
                 // A child's work is its parent's: the parent's pull request closes the issue.

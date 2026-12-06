@@ -15,6 +15,7 @@ fn role(name: &str, runner: Option<&str>, model: Option<&str>, effort: Option<Ef
         runner: runner.map(str::to_owned),
         model: model.map(str::to_owned),
         effort,
+        agent: None,
         instructions: format!("Act as the {name}."),
     }
 }
@@ -115,4 +116,127 @@ async fn a_child_is_dispatched_in_a_role() {
     let refused = manager.agent_dispatch_on(&lead.agent, "Part B", "Do B.", None, spec);
     let refused = within(refused).await.unwrap_err().to_string();
     assert!(refused.contains("no role is named poet"), "{refused}");
+}
+
+/// A manager whose Claude folder holds the agent `checker`, and whose runner
+/// named `claude` is the puppet.
+async fn claude_manager(dir: &TempDir, claude: &TempDir) -> (SessionManager, Starts) {
+    std::fs::create_dir_all(claude.path().join("agents")).unwrap();
+    std::fs::write(
+        claude.path().join("agents/checker.md"),
+        "---\nname: checker\ndescription: Checks.\n---\n",
+    )
+    .unwrap();
+    let store = Store::open(Home::new(dir.path())).await.unwrap();
+    let (registry, starts) = registry_of(false, "claude");
+    let config = ManagerConfig {
+        claude_dir: Some(claude.path().to_owned()),
+        ..config()
+    };
+    let manager = SessionManager::start_with(store, registry, config)
+        .await
+        .unwrap();
+    (manager, starts)
+}
+
+fn agent_role(name: &str, runner: Option<&str>, agent: &str) -> Role {
+    Role {
+        agent: Some(agent.to_owned()),
+        ..role(name, runner, None, None)
+    }
+}
+
+#[tokio::test]
+async fn a_role_runs_a_session_as_its_claude_agent_only_on_claude() {
+    let (dir, claude) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let (manager, mut starts) = claude_manager(&dir, &claude).await;
+    manager.set_tool_endpoint(TOOLS);
+    let roles = vec![
+        agent_role("planner", Some("claude"), "checker"),
+        agent_role("other", Some("broken"), "checker"),
+        role("plain", Some("claude"), None, None),
+    ];
+    with_roles(&manager, roles).await;
+
+    // The planner is the default role: its agent reaches the runner.
+    manager.create_session(request("go", None)).await.unwrap();
+    let played = play(&mut starts).await;
+    assert_eq!(played.params.agent.as_deref(), Some("checker"));
+
+    // A role without an agent changes nothing.
+    let mut wanted = request("go", None);
+    wanted.role = Some("plain".to_owned());
+    manager.create_session(wanted).await.unwrap();
+    assert_eq!(play(&mut starts).await.params.agent, None);
+
+    // The agent goes only to Claude: any other runner never sees it, and the
+    // session is not refused for it.
+    let mut wanted = request("go", None);
+    wanted.role = Some("other".to_owned());
+    let created = manager.create_session(wanted).await.unwrap().session;
+    assert_eq!(created.runner, "broken");
+}
+
+#[tokio::test]
+async fn a_role_whose_agent_is_gone_is_refused_on_claude() {
+    let (dir, claude) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let (manager, mut starts) = claude_manager(&dir, &claude).await;
+    manager.set_tool_endpoint(TOOLS);
+    with_roles(
+        &manager,
+        vec![
+            agent_role("planner", Some("claude"), "ghost"),
+            role("coder", Some("claude"), None, None),
+        ],
+    )
+    .await;
+
+    let refused = manager.create_session(request("go", None)).await;
+    let refused = refused.unwrap_err();
+    assert!(
+        matches!(&refused, Error::Invalid(why) if why.contains("the role planner runs as the agent ghost")),
+        "{refused}"
+    );
+
+    // The same goes for a child dispatched in that role.
+    let mut wanted = request("go", None);
+    wanted.role = Some("coder".to_owned());
+    manager.create_session(wanted).await.unwrap();
+    let lead = play(&mut starts).await;
+    with_roles(&manager, vec![agent_role("coder", Some("claude"), "ghost")]).await;
+    let spec = ChildSpec {
+        role: Some("coder".to_owned()),
+        ..ChildSpec::default()
+    };
+    let refused = manager.agent_dispatch_on(&lead.agent, "Part", "Do it.", None, spec);
+    let refused = within(refused).await.unwrap_err().to_string();
+    assert!(refused.contains("runs as the agent ghost"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_child_in_a_role_runs_as_the_roles_agent() {
+    let (dir, claude) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let (manager, mut starts) = claude_manager(&dir, &claude).await;
+    manager.set_tool_endpoint(TOOLS);
+    with_roles(
+        &manager,
+        vec![agent_role("coder", Some("claude"), "checker")],
+    )
+    .await;
+    manager
+        .create_session(request("start", Some("claude")))
+        .await
+        .unwrap();
+    let lead = play(&mut starts).await;
+    assert_eq!(lead.params.agent, None);
+    let spec = ChildSpec {
+        role: Some("coder".to_owned()),
+        ..ChildSpec::default()
+    };
+    let dispatched = manager.agent_dispatch_on(&lead.agent, "Part A", "Do A.", None, spec);
+    within(dispatched).await.unwrap();
+    assert_eq!(
+        play(&mut starts).await.params.agent.as_deref(),
+        Some("checker")
+    );
 }

@@ -675,6 +675,7 @@ impl Driver {
                     effort: None,
                     role: None,
                     instructions: None,
+                    agent: None,
                     cause: Some(started.clone()),
                 };
                 let (title, prompt) = (brief.title, brief.prompt.trim().to_owned());

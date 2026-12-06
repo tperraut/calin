@@ -235,6 +235,9 @@ struct Meta {
     /// The instructions of the lead's role, as they were at creation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     instructions: Option<String>,
+    /// The Claude Code agent the lead runs as, as it was at creation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent: Option<String>,
 }
 
 pub(super) struct Writer {
@@ -465,6 +468,7 @@ impl Writer {
             attachments: new.attachments,
             branches: new.branches,
             instructions: new.instructions,
+            agent: new.agent,
         };
         // Disk before index, like events: a reindex must be able to find the session.
         std::fs::create_dir_all(self.home.session_dir(&id))?;
@@ -686,6 +690,7 @@ impl Writer {
                 effort: meta.session.effort,
                 role: meta.session.role,
                 instructions: meta.instructions,
+                agent: meta.agent,
                 repos: meta.repos,
                 dispatch: meta.dispatch,
                 context: meta.context,

@@ -3,6 +3,7 @@ import type { Settings } from "@calin/client/gen/Settings";
 import {
   badRequest,
   makeBrowserStatus,
+  makeCatalogEntry,
   makeRepo,
   mockRunnerInfo,
 } from "@calin/client/testing/fixtures";
@@ -117,6 +118,69 @@ describe("Agents", () => {
     flush();
     await click(button(host, "Save"));
     expect(putSettings.mock.calls[0]?.[0].roles?.[0]?.instructions).toBe("Plan it well.");
+  });
+
+  it("lists every agent, skill and slash command with its description", async () => {
+    const listCatalog = () =>
+      Promise.resolve([
+        makeCatalogEntry("agent", "reviewer", "Reads a diff."),
+        makeCatalogEntry("skill", "archify", "Draws diagrams.", "project"),
+        makeCatalogEntry("command", "tools:go", "", "plugin"),
+      ]);
+    const { host } = await mountApp("/settings/agents", { api: server({ listCatalog }) });
+    await until(() => host.textContent?.includes("Draws diagrams.") === true);
+    const card = find(host, '[aria-label="Agents and skills"]');
+    for (const text of ["Agents", "Skills", "Slash commands", "reviewer", "Reads a diff."]) {
+      expect(card.textContent).toContain(text);
+    }
+    expect(card.textContent).toContain("/archify");
+    expect(card.textContent).toContain("Home repo");
+    expect(card.textContent).toContain("/tools:go");
+    expect(card.textContent).toContain("Plugin");
+  });
+
+  it("says so when Claude Code has nothing, and offers no agent to a role", async () => {
+    const { host } = await mountApp("/settings/agents", { api: server() });
+    await until(() => host.textContent?.includes("None found") === true);
+    await click(button(host, "Edit"));
+    expect(host.querySelector('[aria-label="Agent of planner"]')).toBeNull();
+  });
+
+  it("picks an agent for a role, saves it, and saves none when it is cleared", async () => {
+    const listCatalog = () =>
+      Promise.resolve([
+        makeCatalogEntry("agent", "reviewer", "Reads a diff."),
+        makeCatalogEntry("agent", "toolsmith"),
+      ]);
+    const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
+    const { host } = await mountApp("/settings/agents", {
+      api: server({ listCatalog, putSettings }),
+    });
+    await until(() => host.textContent?.includes("Plan it.") === true);
+    await click(button(host, "Edit"));
+    await click(button(find(host, '[aria-label="Agent of planner"]'), "reviewer"));
+    expect(host.textContent).toContain("agent reviewer");
+    await click(button(host, "Save"));
+    expect(putSettings.mock.calls[0]?.[0].roles?.[0]?.agent).toBe("reviewer");
+
+    await click(button(find(host, '[aria-label="Agent of planner"]'), "None"));
+    await click(button(host, "Save"));
+    expect(putSettings.mock.calls[1]?.[0].roles?.[0]?.agent).toBeUndefined();
+  });
+
+  it("marks the agent of a role that Claude Code no longer lists", async () => {
+    const getSettings = () =>
+      Promise.resolve(
+        settings({ roles: [{ name: "planner", instructions: "Plan it.", agent: "gone" }] }),
+      );
+    const listCatalog = () => Promise.resolve([makeCatalogEntry("agent", "reviewer")]);
+    const { host } = await mountApp("/settings/agents", {
+      api: server({ getSettings, listCatalog }),
+    });
+    await until(() => host.textContent?.includes("agent gone") === true);
+    await click(button(host, "Edit"));
+    const group = find(host, '[aria-label="Agent of planner"]');
+    expect(button(group, "gone (not found)").getAttribute("aria-pressed")).toBe("true");
   });
 });
 

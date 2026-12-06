@@ -200,6 +200,7 @@ fn seeded_roles() -> Vec<Role> {
         runner: None,
         model: None,
         effort: None,
+        agent: None,
         instructions: instructions.to_owned(),
     };
     vec![
@@ -258,11 +259,16 @@ fn checked_roles(roles: Vec<Role>) -> Result<Vec<Role>> {
         if let Some(model) = &model {
             crate::manager::check_model(model)?;
         }
+        let agent = filled(role.agent);
+        if let Some(agent) = &agent {
+            crate::claude_catalog::check_name(agent)?;
+        }
         checked.push(Role {
             name,
             runner: filled(role.runner),
             model,
             effort: role.effort,
+            agent,
             instructions: role.instructions.trim().to_owned(),
         });
     }
@@ -408,6 +414,7 @@ mod tests {
             runner: None,
             model: None,
             effort: None,
+            agent: None,
             instructions: String::new(),
         };
         let roles = |list: Vec<Role>| checked_roles(list).unwrap_err().to_string();
@@ -429,6 +436,13 @@ mod tests {
             ..role("sly")
         };
         assert!(checked_roles(vec![option]).is_err());
+        for bad in ["--dangerously", "two words", "a/b"] {
+            let agent = Role {
+                agent: Some(bad.to_owned()),
+                ..role("sly")
+            };
+            assert!(roles(vec![agent]).contains("not an agent name"), "{bad}");
+        }
         // The same runner with two models is two pairs.
         let two = order(vec![pair("codex", Some("a")), pair("codex", Some("b"))]);
         assert_eq!(fallback(two.clone()).unwrap(), two);
@@ -484,6 +498,7 @@ mod tests {
                     runner: Some(" ".to_owned()),
                     model: Some(" opus ".to_owned()),
                     effort: None,
+                    agent: Some(" reviewer ".to_owned()),
                     instructions: " Be blunt. ".to_owned(),
                 }]),
                 worktree_retention: Some(WorktreeRetention {
@@ -515,6 +530,7 @@ mod tests {
                 runner: None,
                 model: Some("opus".to_owned()),
                 effort: None,
+                agent: Some("reviewer".to_owned()),
                 instructions: "Be blunt.".to_owned(),
             }]),
             worktree_retention: Some(WorktreeRetention {

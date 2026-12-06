@@ -3,8 +3,8 @@
 //! itself is never asked.
 
 use calin_proto::{
-    Automation, AutomationOutcome, AutomationRun, CronPreview, Issue, IssueDetail, RunnerInfo,
-    RunnerLimits, Usage, UsageBy,
+    Automation, AutomationOutcome, AutomationRun, CatalogEntry, CronPreview, Issue, IssueDetail,
+    RunnerInfo, RunnerLimits, Usage, UsageBy,
 };
 
 use super::*;
@@ -382,4 +382,42 @@ async fn the_cron_preview_answers_whatever_the_expression() {
         assert_eq!(preview.next, Vec::<i64>::new());
         assert!(preview.problem.is_some(), "{query}");
     }
+}
+
+#[tokio::test]
+async fn the_catalog_lists_what_claude_code_finds_and_is_empty_without_a_folder() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let none: Vec<CatalogEntry> = get(&app, "/api/v1/catalog").await.json();
+    assert_eq!(none, []);
+
+    let claude = TempDir::new().unwrap();
+    std::fs::create_dir_all(claude.path().join("agents")).unwrap();
+    std::fs::write(
+        claude.path().join("agents/checker.md"),
+        "---\nname: checker\ndescription: Checks things.\n---\nBody\n",
+    )
+    .unwrap();
+    std::fs::write(
+        claude.path().join("agents/broken.md"),
+        "---\nname: [oops\n---\n",
+    )
+    .unwrap();
+    let config = ManagerConfig {
+        claude_dir: Some(claude.path().to_owned()),
+        ..config()
+    };
+    let dir = TempDir::new().unwrap();
+    let app = router(state_on(&dir, true, None, config).await);
+    let reply = get(&app, "/api/v1/catalog").await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    assert_eq!(
+        reply.json::<serde_json::Value>(),
+        json!([{
+            "kind": "agent",
+            "name": "checker",
+            "description": "Checks things.",
+            "source": "user",
+        }])
+    );
 }

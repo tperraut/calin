@@ -42,6 +42,7 @@
 //! | GET | `/usage?from=&to=&by=` | | [`Usage`] |
 //! | GET | `/usage/limits` | | `Vec<RunnerLimits>` |
 //! | GET | `/runners` | | `Vec<RunnerInfo>`, the default first |
+//! | GET | `/catalog` | | `Vec<CatalogEntry>`: agents, skills and slash commands Claude Code finds in files, by kind then name |
 //! | GET | `/automations` | | `Vec<Automation>`, by name |
 //! | POST | `/automations` | [`AutomationRequest`] | `201` [`Automation`] |
 //! | GET | `/automations/cron?expr=` | | [`CronPreview`] |
@@ -333,7 +334,17 @@
 //!   The role's runner, model and effort fill in what the request does not
 //!   name (its model and effort only on its own runner), and its
 //!   instructions are added to the agent's system prompt. An unknown role
-//!   is a 400, or a tool error that lists the roles.
+//!   is a 400, or a tool error that lists the roles. A role's `agent` names
+//!   a Claude Code agent (`GET /catalog`): a lead or child started in the
+//!   role on Claude runs as that agent (`claude --agent`). A role that
+//!   names an agent the catalog no longer lists is a 400 for a session on
+//!   Claude; on another runner the agent is ignored.
+//! - **Catalog**: `GET /catalog` reads only the name and description from
+//!   the front matter of Claude Code's agent, skill and command files, in
+//!   `~/.claude` (or `CLAUDE_CONFIG_DIR`), the home repo's `.claude` and
+//!   installed plugins. A file that is too large, malformed or reached
+//!   through a link that leaves those folders is left out. A project entry
+//!   hides a user entry of the same kind and name.
 //! - **Resume** runs the turn a session holds because its lead's plan
 //!   allowance ran out (`waiting` with the reason `limit`; integrations
 //!   spec, section 1). 409 unless the session waits on it. With a

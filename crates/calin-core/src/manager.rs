@@ -33,11 +33,11 @@ use std::time::{Duration, Instant};
 use calin_agents::{Runner, RunnerRegistry};
 use calin_git::GitHub;
 use calin_proto::{
-    AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CreateSessionRequest, DecisionSource,
-    Effort, EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision,
-    PullRequest, RegisterRepoRequest, Repo, RepoMode, RepoSet, Role, RunnerLimits, Session,
-    SessionDetail, SessionRepo, SessionStatus, Settings, ShipRequest, Step, Timeline, Usage,
-    UsageBy, WorkflowInfo, WorkflowRun, WorkflowStatus,
+    AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CatalogEntry, CatalogKind,
+    CreateSessionRequest, DecisionSource, Effort, EventBody, Graph, IssueRef, MessageKind,
+    NodePhase, NodeRunState, PermissionDecision, PullRequest, RegisterRepoRequest, Repo, RepoMode,
+    RepoSet, Role, RunnerLimits, Session, SessionDetail, SessionRepo, SessionStatus, Settings,
+    ShipRequest, Step, Timeline, Usage, UsageBy, WorkflowInfo, WorkflowRun, WorkflowStatus,
 };
 use calin_proto::{
     CheckState, PullRequestState, RemoveWorktreesRequest, RemoveWorktreesResult, ReviewState,
@@ -54,6 +54,7 @@ use self::queue::Queue;
 use crate::attachments::AttachmentStore;
 use crate::automations::AutomationStore;
 use crate::briefing;
+use crate::claude_catalog;
 use crate::clock::{SharedClock, TimeZone, now_ms};
 use crate::error::{Error, Result};
 use crate::limits::LimitBoard;
@@ -138,6 +139,10 @@ pub struct ManagerConfig {
     pub commit_timeout: Duration,
     /// How long a push may take before git and what it started are killed.
     pub push_timeout: Duration,
+    /// Claude Code's configuration folder, where its agents, skills and
+    /// commands are read from (`GET /catalog`). `None` reads none: tests
+    /// never look at the real one.
+    pub claude_dir: Option<PathBuf>,
 }
 
 impl Default for ManagerConfig {
@@ -153,6 +158,7 @@ impl Default for ManagerConfig {
             automations: true,
             commit_timeout: COMMIT_TIMEOUT,
             push_timeout: PUSH_TIMEOUT,
+            claude_dir: None,
         }
     }
 }
@@ -267,6 +273,41 @@ struct Inner {
 }
 
 impl Inner {
+    /// The agents, skills and commands Claude Code finds on this machine.
+    async fn claude_catalog(&self) -> Result<Vec<CatalogEntry>> {
+        let roots = claude_catalog::Roots {
+            claude_dir: self.config.claude_dir.clone(),
+            home_repo: self.settings.get().await.home_repo.map(PathBuf::from),
+        };
+        blocking(move || Ok(claude_catalog::read(&roots))).await
+    }
+
+    /// The Claude Code agent a role's session runs as, if any. It goes with
+    /// the role only on Claude, like a model goes only with its own runner;
+    /// and `Invalid` when the catalog no longer lists it, because Claude
+    /// Code would refuse to start.
+    async fn role_agent(
+        &self,
+        role: &str,
+        agent: Option<String>,
+        runner_id: &str,
+    ) -> Result<Option<String>> {
+        let Some(agent) = agent.filter(|_| runner_id == calin_agents::CLAUDE_RUNNER_ID) else {
+            return Ok(None);
+        };
+        let listed = self
+            .claude_catalog()
+            .await?
+            .iter()
+            .any(|entry| entry.kind == CatalogKind::Agent && entry.name == agent);
+        if !listed {
+            return Err(Error::Invalid(format!(
+                "the role {role} runs as the agent {agent}, which Claude Code does not list here"
+            )));
+        }
+        Ok(Some(agent))
+    }
+
     fn drivers(&self) -> MutexGuard<'_, Drivers> {
         // The map stays consistent even if a holder panicked: every critical
         // section is a single insert, remove or send.
@@ -606,6 +647,12 @@ impl SessionManager {
         Ok(stored)
     }
 
+    /// The agents, skills and slash commands Claude Code finds in files:
+    /// agents first, then skills, then commands, each by name.
+    pub async fn catalog(&self) -> Result<Vec<CatalogEntry>> {
+        self.inner.claude_catalog().await
+    }
+
     /// The workflows a session can run: the built-in `quick` first, then the
     /// home repo's by id. A file that does not validate is listed with its
     /// problems and no graph. The files are read again when they changed.
@@ -791,6 +838,15 @@ impl SessionManager {
             apply_role(role, runner, model, &mut request.effort);
         }
         let (runner, model, effort) = self.runner_and_model(&mut request).await?;
+        let agent = match &role {
+            Some(role) => {
+                let named = role.agent.clone();
+                self.inner
+                    .role_agent(&role.name, named, runner.id())
+                    .await?
+            }
+            None => None,
+        };
         let (issue, context) = self.start_from_issue(&mut request, blank_prompt).await?;
         let title = filled(request.title.take()).unwrap_or_else(|| default_title(&request.prompt));
         let attachments = self.staged(&request.attachments).await?;
@@ -818,6 +874,7 @@ impl SessionManager {
                 effort,
                 role: role.as_ref().map(|role| role.name.clone()),
                 instructions: role.and_then(|role| filled(Some(role.instructions))),
+                agent,
                 repos: request.repos,
                 dispatch: None,
                 issue,
@@ -1528,6 +1585,7 @@ impl SessionManager {
                 runner: filled(runner),
                 model,
                 effort,
+                agent: role.as_ref().and_then(|role| role.agent.clone()),
                 role: role.as_ref().map(|role| role.name.clone()),
                 instructions: role.and_then(|role| filled(Some(role.instructions))),
                 cause: None,

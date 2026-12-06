@@ -359,9 +359,14 @@ fn push_setup(
     })
 }
 
-/// The defaults, with `gh` replaced by `CALIN_GH_BIN` when that is set.
+/// The defaults, with `gh` replaced by `CALIN_GH_BIN` when that is set, and
+/// Claude Code's configuration folder where the agent catalog reads from.
 fn manager_config() -> ManagerConfig {
-    with_gh_bin(ManagerConfig::default(), std::env::var_os(ENV_GH_BIN))
+    let config = ManagerConfig {
+        claude_dir: calin_core::claude_config_dir(),
+        ..ManagerConfig::default()
+    };
+    with_gh_bin(config, std::env::var_os(ENV_GH_BIN))
 }
 
 fn with_gh_bin(mut config: ManagerConfig, gh_bin: Option<OsString>) -> ManagerConfig {

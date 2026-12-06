@@ -97,6 +97,12 @@ pub struct Role {
     #[serde(default)]
     #[ts(optional)]
     pub effort: Option<Effort>,
+    /// The Claude Code agent this role runs as (`CatalogKind::Agent`): its
+    /// name as `GET /catalog` lists it. Absent runs the role as before.
+    /// Applies only when the agent runs on Claude.
+    #[serde(default)]
+    #[ts(optional)]
+    pub agent: Option<String>,
     /// Added to the agent's system prompt.
     #[serde(default)]
     pub instructions: String,

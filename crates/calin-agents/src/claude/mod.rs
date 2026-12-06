@@ -141,6 +141,12 @@ fn command_args(config: &ClaudeConfig, params: &StartParams) -> Vec<OsString> {
     if let Some(effort) = params.effort {
         args.extend(["--effort".into(), effort.as_str().into()]);
     }
+    // `claude --help` (2.1.333): "--agent <agent>  Agent for the current
+    // session". An unknown name makes the CLI print the agents it has and
+    // exit, so the orchestrator only passes names it has listed.
+    if let Some(agent) = &params.agent {
+        args.extend(["--agent".into(), agent.into()]);
+    }
     if let Some(conversation) = &params.resume {
         args.extend(["--resume".into(), conversation.into()]);
     }
@@ -229,6 +235,21 @@ mod tests {
         assert!(tail(args(&config, &params)).contains("--model haiku --resume"));
         params.effort = Some(calin_proto::Effort::Xhigh);
         assert!(tail(args(&config, &params)).contains("--model haiku --effort xhigh --resume"));
+    }
+
+    #[test]
+    fn an_agent_is_passed_as_one_argument_and_none_adds_nothing() {
+        let params = StartParams {
+            agent: Some("reviewer".into()),
+            ..StartParams::default()
+        };
+        let named = args(&ClaudeConfig::default(), &params);
+        assert_eq!(
+            named[9..],
+            ["--permission-mode", "default", "--agent", "reviewer"]
+        );
+        let plain = args(&ClaudeConfig::default(), &StartParams::default());
+        assert!(!plain.iter().any(|arg| arg == "--agent"));
     }
 
     #[test]

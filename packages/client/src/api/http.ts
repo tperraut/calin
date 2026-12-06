@@ -8,6 +8,7 @@ import type { AutomationRequest } from "../gen/AutomationRequest";
 import type { AutomationRun } from "../gen/AutomationRun";
 import type { BrowserKey } from "../gen/BrowserKey";
 import type { BrowserStatus } from "../gen/BrowserStatus";
+import type { CatalogEntry } from "../gen/CatalogEntry";
 import type { ConfirmAction } from "../gen/ConfirmAction";
 import type { Confirmation } from "../gen/Confirmation";
 import type { CreateDeviceTokenRequest } from "../gen/CreateDeviceTokenRequest";
@@ -220,6 +221,12 @@ export interface Api {
   getUsageLimits(): Promise<RunnerLimits[]>;
   /** The runners and the models their CLIs list, the default first; cached a minute by the server. */
   listRunners(): Promise<RunnerInfo[]>;
+  /**
+   * The agents, skills and slash commands Claude Code finds in files (name, description, source),
+   * agents first, then skills, then commands, each by name. Read only; the chat's `/` list and
+   * the role settings both read it.
+   */
+  listCatalog(): Promise<CatalogEntry[]>;
   /** By name. */
   listAutomations(): Promise<Automation[]>;
   /** 400 with the reason when it does not validate. */
@@ -652,6 +659,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     getUsage: (wanted) => json<Usage>("GET", usagePath(wanted)),
     getUsageLimits: () => json<RunnerLimits[]>("GET", "/usage/limits"),
     listRunners: () => json<RunnerInfo[]>("GET", "/runners"),
+    listCatalog: () => json<CatalogEntry[]>("GET", "/catalog"),
     listAutomations: () => json<Automation[]>("GET", "/automations"),
     createAutomation: (body) => json<Automation>("POST", "/automations", body),
     previewCron: (expr) => json<CronPreview>("GET", `/automations/cron${queryString({ expr })}`),

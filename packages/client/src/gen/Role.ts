@@ -19,6 +19,12 @@ model?: string,
  */
 effort?: Effort, 
 /**
+ * The Claude Code agent this role runs as (`CatalogKind::Agent`): its
+ * name as `GET /catalog` lists it. Absent runs the role as before.
+ * Applies only when the agent runs on Claude.
+ */
+agent?: string, 
+/**
  * Added to the agent's system prompt.
  */
 instructions: string, };

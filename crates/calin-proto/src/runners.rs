@@ -1,4 +1,5 @@
-//! What each runner offers: `GET /api/v1/runners`.
+//! What each runner offers: `GET /api/v1/runners`; and what Claude Code reads from files:
+//! `GET /api/v1/catalog`.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -37,4 +38,43 @@ pub struct RunnerInfo {
     pub checked_at: Option<i64>,
     /// Why the last probe failed, when it did.
     pub problem: Option<String>,
+}
+
+/// What a catalog entry is.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CatalogKind {
+    /// A subagent definition, `agents/<name>.md`. A role can run as one.
+    Agent,
+    /// A skill, `skills/<name>/SKILL.md`.
+    Skill,
+    /// A slash command, `commands/<name>.md`.
+    Command,
+}
+
+/// Where a catalog entry comes from.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CatalogSource {
+    /// Claude Code's own folder on this machine (`~/.claude`).
+    User,
+    /// The home repo's `.claude` folder.
+    Project,
+    /// An installed Claude Code plugin.
+    Plugin,
+}
+
+/// One agent, skill or slash command that Claude Code finds in files.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CatalogEntry {
+    pub kind: CatalogKind,
+    /// What Claude Code calls it: the one `--agent` takes, or what follows
+    /// the `/` of a skill or command. A plugin's entries read `plugin:name`.
+    pub name: String,
+    /// The description in the file's front matter; empty when it has none.
+    pub description: String,
+    pub source: CatalogSource,
 }

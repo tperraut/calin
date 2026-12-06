@@ -53,6 +53,8 @@ pub struct NewSession {
     /// The lead's role (`Settings::roles`) and its instructions, if it has one.
     pub role: Option<String>,
     pub instructions: Option<String>,
+    /// The Claude Code agent the lead runs as (`Role::agent`), already checked.
+    pub agent: Option<String>,
     /// The repos the request asked for, in order.
     pub repos: Vec<AttachRepoRequest>,
     /// Set for a child session: who dispatched it, and from where.
@@ -100,6 +102,8 @@ pub struct SessionSetup {
     /// The lead's role and its instructions, as at creation.
     pub role: Option<String>,
     pub instructions: Option<String>,
+    /// The Claude Code agent the lead runs as, as at creation.
+    pub agent: Option<String>,
     pub repos: Vec<AttachRepoRequest>,
     pub dispatch: Option<Dispatch>,
     /// What the agent is handed after the prompt ([`NewSession::context`]).

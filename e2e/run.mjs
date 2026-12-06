@@ -4,7 +4,8 @@
 // Drives the web app the binary serves (apps/app) in local mode with the mock runner. Elements are
 // found by role, label and address rather than by their exact words where the app allows it.
 
-import { resolve } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, start } from "./harness.mjs";
 
 const binary = resolve(process.argv[2] ?? "../target/debug/calin");
@@ -12,7 +13,20 @@ const shots = resolve(process.argv[3] ?? "./shots");
 
 let env;
 try {
-  env = await start({ binary, shots });
+  env = await start({
+    binary,
+    shots,
+    // A Claude Code folder of its own, so that Settings lists known agents and skills and never
+    // this machine's.
+    serverEnv: (_port, { scratch }) => {
+      const claude = join(scratch, "claude");
+      mkdirSync(join(claude, "agents"), { recursive: true });
+      mkdirSync(join(claude, "skills", "e2e-skill"), { recursive: true });
+      writeFileSync(join(claude, "agents", "e2e-reviewer.md"), "---\nname: e2e-reviewer\ndescription: Reviews the e2e diff.\n---\nBody\n");
+      writeFileSync(join(claude, "skills", "e2e-skill", "SKILL.md"), "---\nname: e2e-skill\ndescription: Does the e2e thing.\n---\nBody\n");
+      return { CLAUDE_CONFIG_DIR: claude };
+    },
+  });
 } catch (error) {
   if (error instanceof NoBrowser) {
     console.log(`\nE2E SKIPPED: ${error.message}\nThis is not a pass.\n`);
@@ -422,6 +436,23 @@ try {
     "a new task starts with the default permissions saved",
     (await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Accept edits", exact: true }).getAttribute("aria-pressed")) === "true",
   );
+
+  // ---- Settings, Agents: what Claude Code has is listed, and a role can run as one of its agents.
+  await page.goto(`${base}/settings/agents`);
+  const catalog = page.getByRole("region", { name: "Agents and skills" });
+  await catalog.waitFor({ timeout: 15000 });
+  await catalog.getByText("Reviews the e2e diff.").waitFor({ timeout: 10000 });
+  check("Settings lists an agent and a skill with their descriptions", (await catalog.innerText()).includes("Does the e2e thing."));
+  const planner = page.getByRole("region", { name: "Roles" }).locator("div").filter({ hasText: /^planner/ }).first();
+  await planner.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("group", { name: "Agent of planner" }).getByRole("button", { name: "e2e-reviewer", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: /saved/i }).first().waitFor({ timeout: 10000 });
+  const plannerRole = (await api("GET", "/settings")).body.roles.find((role) => role.name === "planner");
+  check("a role's agent is saved on the server", plannerRole.agent === "e2e-reviewer");
+  await page.reload();
+  await page.getByRole("region", { name: "Roles" }).getByText(/agent e2e-reviewer/).waitFor({ timeout: 15000 });
+  check("the saved agent is shown after a reload", true);
 
   // ---- Search: CTRL K, a task by its words, Enter opens it, Esc goes back.
   await page.goto(`${base}/archived`);

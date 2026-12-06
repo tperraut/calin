@@ -5,8 +5,8 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use calin_proto::{
-    Automation, AutomationRequest, AutomationRun, CronPreview, Issue, IssueDetail, IssueState,
-    RunAutomationRequest, RunnerInfo, RunnerLimits, Settings, Usage, UsageBy,
+    Automation, AutomationRequest, AutomationRun, CatalogEntry, CronPreview, Issue, IssueDetail,
+    IssueState, RunAutomationRequest, RunnerInfo, RunnerLimits, Settings, Usage, UsageBy,
 };
 use serde::Deserialize;
 
@@ -73,6 +73,11 @@ pub(crate) async fn usage(
 /// `GET /usage/limits`: the newest limits of each runner since the start.
 pub(crate) async fn limits(State(state): State<AppState>) -> Json<Vec<RunnerLimits>> {
     Json(state.manager.limits())
+}
+
+/// `GET /catalog`: the agents, skills and commands Claude Code finds in files.
+pub(crate) async fn catalog(State(state): State<AppState>) -> ApiResult<Json<Vec<CatalogEntry>>> {
+    Ok(Json(state.manager.catalog().await?))
 }
 
 /// `GET /runners`: what each runner's CLI says about itself, the default first.
