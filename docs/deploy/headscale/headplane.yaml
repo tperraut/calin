@@ -1,0 +1,37 @@
+# Headplane configuration: the web interface for Headscale.
+# Written for Headplane 0.8.2. Reference:
+# https://github.com/tale/headplane/blob/v0.8.2/config.example.yaml
+#
+# In Dokploy this is the File Mount "headplane.yaml". It holds no secret.
+
+server:
+  host: 0.0.0.0
+  port: 3000
+  # The interface is at https://network.p5t.fr/admin. Headscale itself does
+  # not use the /admin path, so both share one domain.
+  base_path: /admin
+  base_url: https://network.p5t.fr
+  # The secret that signs the session cookie: exactly 32 characters, in the
+  # File Mount "headplane-cookie-secret". It is never written in this file.
+  cookie_secret_path: /etc/headplane/cookie-secret
+  # Traefik serves HTTPS, so the cookie is sent over HTTPS only.
+  cookie_secure: true
+  data_path: /var/lib/headplane
+
+headscale:
+  # Inside the Docker network, plain HTTP to the headscale service.
+  url: http://headscale:8080
+  # The address shown to you in the interface (in "tailscale up" commands).
+  public_url: https://network.p5t.fr
+  # Mounted read-only: settings are shown, not changed.
+  config_path: /etc/headscale/config.yaml
+  # No api_key here. You paste a Headscale API key on the sign-in page.
+
+integration:
+  # Off: the agent would join the network as one more device.
+  agent:
+    enabled: false
+  # Off: no Docker socket, so Headplane cannot restart Headscale or rewrite
+  # its configuration.
+  docker:
+    enabled: false

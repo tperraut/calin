@@ -45,11 +45,12 @@
   ],
 
   // Assertions that prove the rules above. "accept" must be allowed, "deny"
-  // must be blocked. Headscale runs them on "headscale policy check" and when
-  // it reloads this file after a change: one false assertion and Headscale
-  // logs an error and does not apply the change. At start-up a failure is
-  // only a warning. They need the user owner, one personal device and one device
-  // per tag; before that they fail with "resolved to no IP addresses".
+  // must be blocked. Headscale runs them on "headscale policy check" and each
+  // time a policy is saved ("headscale policy set", or Save in the web
+  // interface): one false assertion and Headscale refuses the change. They
+  // need the user owner, one personal device and one device per tag; before
+  // that they fail with "resolved to no IP addresses". So this file is loaded
+  // after the devices are registered (README, section 6).
   "tests": [
     {
       // The owner reaches Calin on both machines, and only on its port.

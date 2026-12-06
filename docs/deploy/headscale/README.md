@@ -8,9 +8,10 @@ the normal Tailscale app, pointed at that server.
 
 | File | What it is |
 | --- | --- |
-| `compose.yml` | The Docker Compose service for Dokploy. Headscale v0.29.8, pinned by digest. |
+| `compose.yml` | The Docker Compose services for Dokploy: Headscale v0.29.8 and its web interface, Headplane 0.8.2, both pinned by digest. |
 | `config.yaml` | The Headscale configuration. Each choice is explained in a comment. |
-| `policy.hujson` | Who may talk to whom (the access policy), with tests that prove it. |
+| `policy.hujson` | Who may talk to whom (the starting access policy), with tests that prove it. |
+| `headplane.yaml` | The Headplane configuration. It holds no secret. |
 | `README.md` | This guide. |
 
 Everything here was checked against Headscale v0.29.8 (released 2026-11-26), its docs and its
@@ -73,9 +74,16 @@ Sources: [Headscale registration and identity model](https://headscale.net/stabl
   prove this each time it is checked.
 - **Key expiry: 180 days for personal devices.** Tagged nodes never expire. A phone must log in
   again after 180 days.
-- **No web admin interface.** You manage Headscale with its command line. Community web interfaces
-  exist ([list](https://headscale.net/stable/ref/integration/web-ui/), for example Headplane or
-  headscale-ui). Each one is another container with admin access. Add one only if you need it.
+- **A web interface: Headplane**, at `https://network.p5t.fr/admin` (section 3.9). You manage
+  devices, keys and access rules there. The command line stays available. Three limits keep it
+  safe on a public address:
+  - It has no access to the Docker socket and reads Headscale's configuration read-only. So it
+    shows the network settings (DNS, MagicDNS) but cannot change them: you change `config.yaml`.
+  - A password asked by the reverse proxy comes before Headplane's own sign-in page.
+  - You sign in with a Headscale API key that expires after 90 days.
+- **Access rules live in the database** (`policy.mode: database`), so that the interface can
+  change them. `policy.hujson` is the starting policy, loaded once (section 6.2). After that, the
+  database is the truth, not the file.
 
 Sources: [config-example.yaml at v0.29.8](https://github.com/juanfont/headscale/blob/v0.29.8/config-example.yaml),
 the `isSafeServerURL` check in
@@ -124,48 +132,69 @@ little.
 Sources: [Dokploy Docker Compose](https://docs.dokploy.com/docs/core/docker-compose),
 [Dokploy source: add-compose.tsx](https://github.com/Dokploy/dokploy/blob/canary/apps/dokploy/src/components/dashboard/project/add-compose.tsx).
 
-### 3.4 Add the two configuration files
+### 3.4 Add the four configuration files
 
-1. Open **Advanced**, then **Mounts**. Add a mount of type **File Mount**.
-2. **File Path**: `config.yaml`. **Content**: paste `config.yaml` from this folder. Save.
-3. Add a second **File Mount**. **File Path**: `policy.hujson`. **Content**: paste
-   `policy.hujson`. Save.
+Open **Advanced**, then **Mounts**. Add four mounts of type **File Mount**:
+
+| File Path | Content |
+| --- | --- |
+| `config.yaml` | paste `config.yaml` from this folder |
+| `policy.hujson` | paste `policy.hujson` from this folder |
+| `headplane.yaml` | paste `headplane.yaml` from this folder |
+| `headplane-cookie-secret` | one line of exactly 32 characters, with no space. Make it with `openssl rand -hex 16`. |
+
+The cookie secret signs the sessions of the web interface. It is a secret: keep it out of git.
+**NOT VERIFIED**: that a line break added by Dokploy at the end of the file is accepted. If
+Headplane's log complains about the secret's length, remove the line break.
 
 Dokploy stores file mounts in the service's `files` folder. `compose.yml` mounts them from
-`../files/config.yaml` and `../files/policy.hujson`. They survive redeploys.
+`../files/`. They survive redeploys.
 
 Sources: [Dokploy volumes and mounts](https://docs.dokploy.com/docs/core/troubleshooting/volumes-mounts),
 [Dokploy source: add-volumes.tsx](https://github.com/Dokploy/dokploy/blob/canary/apps/dokploy/src/components/dashboard/application/advanced/volumes/add-volumes.tsx).
 
-### 3.5 Add the domain
+### 3.5 Add the two domains
 
-Open the **Domains** tab and click **Add Domain**:
+Open the **Domains** tab and click **Add Domain**, twice:
 
-| Field | Value |
-| --- | --- |
-| Service Name | `headscale` |
-| Host | `network.p5t.fr` |
-| Path | `/` |
-| Container Port | `8080` |
-| HTTPS | on |
-| Certificate Provider | Let's Encrypt |
+| Field | Headscale | Web interface |
+| --- | --- | --- |
+| Service Name | `headscale` | `headplane` |
+| Host | `network.p5t.fr` | `network.p5t.fr` |
+| Path | `/` | `/admin` |
+| Container Port | `8080` | `3000` |
+| HTTPS | on | on |
+| Certificate Provider | Let's Encrypt | Let's Encrypt |
+| Middlewares | empty | `headplane-auth@file` (section 3.9) |
 
-Leave **Middlewares** and **Custom Entrypoint** empty. Dokploy then adds the Traefik labels, the
-`dokploy-network` and the redirect from HTTP to HTTPS when it deploys. Use **Preview Compose** to
-see them.
+Leave **Custom Entrypoint**, **Strip Path** and **Internal Path** empty for both. Dokploy then
+adds the Traefik labels, the `dokploy-network` and the redirect from HTTP to HTTPS when it
+deploys. Use **Preview Compose** to see them.
+
+Traefik sends a request to the route with the longest rule, so `/admin` goes to Headplane and
+everything else to Headscale. Dokploy's source builds the second rule as
+`Host(...) && PathPrefix(/admin)`. **NOT VERIFIED** on a live Dokploy: section 3.9 gives the
+test.
 
 Sources: [Dokploy Compose domains](https://docs.dokploy.com/docs/core/docker-compose/domains),
 [Dokploy domains](https://docs.dokploy.com/docs/core/domains),
-[Dokploy source: handle-domain.tsx](https://github.com/Dokploy/dokploy/blob/canary/apps/dokploy/src/components/dashboard/application/domains/handle-domain.tsx).
+[Dokploy source: handle-domain.tsx](https://github.com/Dokploy/dokploy/blob/canary/apps/dokploy/src/components/dashboard/application/domains/handle-domain.tsx),
+[Dokploy source: createDomainLabels](https://github.com/Dokploy/dokploy/blob/canary/packages/server/src/utils/docker/domain.ts),
+[Traefik: rule priority](https://doc.traefik.io/traefik/routing/routers/#priority).
 
 ### 3.6 Deploy and check
 
+Create the password of section 3.9 first: a route that names a middleware that does not exist
+does not work.
+
 1. Click **Deploy**.
-2. Open the logs. You must see `listening and serving HTTP on: 0.0.0.0:8080`. The warning
-   `listening without TLS but ServerURL does not start with http://` is expected: Traefik does
-   TLS. The warning `policy tests failed at boot` is also expected now: the tests need devices
-   that do not exist yet (section 6).
-3. From any computer: `curl https://network.p5t.fr/health`. It must answer with HTTP 200.
+2. Open the logs of `headscale`. You must see `listening and serving HTTP on: 0.0.0.0:8080`. The
+   warning `listening without TLS but ServerURL does not start with http://` is expected:
+   Traefik does TLS.
+3. Open the logs of `headplane`. You must see `Connected to Headscale 0.29.8` and
+   `Listening on http://0.0.0.0:3000`. The warning that the Headscale configuration file `is not
+   writable` is expected: it is mounted read-only on purpose.
+4. From any computer: `curl https://network.p5t.fr/health`. It must answer with HTTP 200.
 
 ### 3.7 What the reverse proxy must do
 
@@ -208,6 +237,75 @@ If another Compose service on the server is also called `headscale`, the filter 
 Pick the one of this service.
 
 Sources: [Headscale getting started, "Container" tabs](https://headscale.net/stable/usage/getting-started/).
+
+### 3.9 The web interface (Headplane)
+
+The interface is at `https://network.p5t.fr/admin`. Two locks protect it: a password asked by
+Traefik, then a Headscale API key asked by Headplane. The password matters because no limit on
+sign-in attempts was found in Headplane (**NOT VERIFIED**: its source was only searched for the
+words "rate limit").
+
+**1. Create the password (once).** On any computer, make a password line for the name `owner`.
+The command asks for the password and prints `owner:$2y$...`:
+
+```sh
+htpasswd -nB owner            # from the package apache2-utils or httpd-tools
+```
+
+In Dokploy, open **Traefik File System** (side menu). Open `dynamic/middlewares.yml` and add
+`headplane-auth` under the existing `middlewares:` key. Keep what is already there.
+
+```yaml
+http:
+  middlewares:
+    headplane-auth:
+      basicAuth:
+        removeHeader: true
+        users:
+          - "owner:$2y$05$REPLACE-WITH-YOUR-LINE"
+```
+
+Save. Traefik reads the file again by itself. The line holds a hash of the password, not the
+password. Still, keep it out of git. **NOT VERIFIED**: the exact name and place of this file in
+your Dokploy version. The name to put in the domain is `<name>@file`.
+
+**2. Create an API key.** It is the second secret. It expires after 90 days; create a new one
+the same way then.
+
+```sh
+hs apikeys create --expiration 90d
+```
+
+**3. Sign in.** Open `https://network.p5t.fr/admin`. The browser asks for the name `owner` and
+the password. Then Headplane asks for the API key. The session lasts as long as the key.
+
+This is also the test of the route: if you get a Headscale "not found" page, the `/admin`
+domain is missing or wrong (section 3.5). If the browser does not ask for a password, the
+middleware is not applied: do not use the interface until it is.
+
+To close every session at once, expire the key: `hs apikeys list`, then
+`hs apikeys expire --prefix <PREFIX>`.
+
+| You can | Where |
+| --- | --- |
+| List, rename, tag, expire, remove a device | **Machines** |
+| Create and revoke pre-auth keys, approve a device that shows a command | **Machines**, **Settings** |
+| Create and remove users | **Users** |
+| Change the access rules, with a visual editor or the file editor | **Access Control** |
+| See the DNS settings (read-only) | **DNS** |
+
+**NOT VERIFIED**: the page names above come from Headplane's docs. In the test run, the pages
+Machines, Users, Access Control and Settings loaded after sign-in with the API key, and the
+Machines page listed the test devices; nothing was clicked.
+
+The visual editor of the access rules removes the comments of the policy. The file editor keeps
+them. Each save runs the tests of the policy (section 6.2): a change that breaks a test is
+refused.
+
+Sources: [Headplane Docker install](https://github.com/tale/headplane/blob/v0.8.2/docs/install/docker.md),
+[Headplane access control](https://github.com/tale/headplane/blob/v0.8.2/docs/features/acls.md),
+[Traefik BasicAuth](https://doc.traefik.io/traefik/middlewares/http/basicauth/),
+`headscale apikeys --help` in v0.29.8.
 
 ## 4. Create the user and the keys
 
@@ -346,33 +444,44 @@ with their tag in the **Tags** column.
 
 ### 6.1 Tags
 
-The tagged keys put the tags on the Calin machines at registration. If a Calin machine joined as
-a personal node, tag it now:
+The tagged keys put the tags on the Calin machines at registration. This works before any policy
+is loaded.
 
-```sh
-hs nodes list                                   # note its ID
-hs nodes tag -i <ID> -t tag:calin-perso         # or tag:calin-pro for the Mac
-```
+If a Calin machine joined as a personal node, remove it (`hs nodes delete -i <ID>`) and register
+it again with a tagged key. Headscale refuses `hs nodes tag` for a tag that the loaded policy
+does not name, and no policy is loaded yet. After section 6.2, you can also change tags with
+`hs nodes tag -i <ID> -t tag:calin-perso`, or on the **Machines** page of the web interface.
 
-The node then belongs to `tagged-devices` and no longer expires.
+A tagged node belongs to `tagged-devices` and does not expire.
 
 Sources: [Headscale tags](https://headscale.net/stable/ref/tags/).
 
-### 6.2 Apply a change to the policy
+### 6.2 Load the policy, then change it
 
-Headscale reads `policy.hujson` at start. After you change it:
+Headscale keeps the policy in its database. A new server has none. **Load the starting policy as
+soon as one personal device and both Calin machines are registered:**
 
-1. Edit the **File Mount** `policy.hujson` in Dokploy (**Advanced**, **Mounts**). Keep the copy
-   in this folder the same.
-2. Check it against the live devices: `hs policy check -f /etc/headscale/policy.hujson`. It must
-   print `Policy is valid`.
-3. Tell Headscale to reload it: `docker kill --signal=HUP <CONTAINER>`. Restarting the service in
-   Dokploy also works.
-4. Read the logs. `Received SIGHUP, reloading ACL policy` with no `ERR` line after it means the
-   new policy is live.
+```sh
+hs policy set -f /etc/headscale/policy.hujson      # must print "Policy updated."
+hs policy get                                      # shows what is live
+```
 
-The tests in the policy need user `owner`, one personal device, and both Calin machines. Before
-all of them exist, the check fails with `resolved to no IP addresses`.
+Do not wait. **NOT VERIFIED**: what devices may do while no policy is loaded. Headscale's policy
+page is the reference; assume that every device can reach every port of every other device.
+
+Headscale runs the tests of the policy on each save and refuses a policy with a failing test. The
+tests need user `owner`, one personal device, and both Calin machines. Before all of them exist,
+`hs policy set` fails with `resolved to no IP addresses`. That is why the devices come first.
+
+To change the policy later, use one of two ways:
+
+- **The web interface**, page **Access Control** (section 3.9).
+- **The file**: edit the **File Mount** `policy.hujson` in Dokploy, redeploy so that the
+  container sees it, then run `hs policy check -f /etc/headscale/policy.hujson` (it must print
+  `Policy is valid`) and `hs policy set -f /etc/headscale/policy.hujson`.
+
+After a change in the web interface, the file in this folder is out of date. To bring it back in
+line, save the output of `hs policy get` as `policy.hujson`.
 
 Sources: [Headscale policy](https://headscale.net/stable/ref/policy/), and the run in section 14.
 
@@ -532,6 +641,12 @@ The 0.30.0 release (not yet out) changes the command line. Its CHANGELOG says, a
 `headscale configtest` becomes `headscale check config`, and `headscale nodes tag -i 13 -t …`
 becomes `headscale nodes tags set 13 …`. The commands in this guide are for 0.29.
 
+Upgrade Headplane on its own, not in the same deploy as Headscale. Read its release notes on
+<https://github.com/tale/headplane/releases>: they say which Headscale versions it supports.
+Before a Headscale upgrade, check that a Headplane release supports the new version. Get the
+digest with `skopeo inspect --format '{{.Digest}}' docker://ghcr.io/tale/headplane:X.Y.Z`.
+Compare `headplane.yaml` with the new version's `config.example.yaml`.
+
 Sources: [Headscale upgrade](https://headscale.net/stable/setup/upgrade/),
 [Headscale CHANGELOG on main](https://github.com/juanfont/headscale/blob/main/CHANGELOG.md).
 
@@ -543,7 +658,11 @@ What to keep:
 | --- | --- | --- |
 | `db.sqlite` (and `db.sqlite-wal`, `db.sqlite-shm`) | volume `headscale-data` | users, devices, keys, addresses |
 | `noise_private.key` | volume `headscale-data` | the server's identity. If you lose it, every device must log in again. |
-| `config.yaml`, `policy.hujson` | Dokploy file mounts, and this folder in git | the configuration |
+| the access policy | inside `db.sqlite` | the rules that are live. `policy.hujson` is only the starting policy. |
+| `config.yaml`, `policy.hujson`, `headplane.yaml` | Dokploy file mounts, and this folder in git | the configuration |
+
+The volume `headplane-data` and the cookie secret need no backup. If you lose them, create a new
+secret and sign in again with the API key.
 
 In Dokploy, open **Volume Backups** and create one for service `headscale`, volume
 `headscale-data`, with an S3 destination. Turn on **Turn off Container**: SQLite files copied
@@ -582,7 +701,8 @@ Sources: `headscale nodes --help` and `headscale preauthkeys --help` in v0.29.8,
 - `curl https://network.p5t.fr/health` must answer. If not: check the DNS record, the Dokploy
   domain (port 8080, HTTPS on) and the service logs.
 - Check that Cloudflare's proxy is off (section 3.1).
-- Check that the Dokploy domain has no middleware. The proxy must pass the POST upgrade
+- Check that the Dokploy domain of `headscale` (path `/`) has no middleware. Only the `/admin`
+  domain has one. The proxy must pass the POST upgrade
   `tailscale-control-protocol` (section 3.7). The Headscale log then shows the request; if
   nothing reaches Headscale, the proxy drops it.
 - Check the client version: v1.80.0 or newer.
@@ -626,4 +746,22 @@ On 2026-12-05, with rootless Podman (Docker was not available), on the pinned im
 - `headscale preauthkeys create --tags tag:calin-perso` (no user) and `--user 1` both worked.
 - The digest was read from Docker Hub and ghcr.io with `skopeo inspect`.
 
-Not checked: a deploy on Dokploy, a real Tailscale client, and Proton VPN.
+On 2026-12-06, after Headplane and the database policy mode were added, with rootless Podman on
+both pinned images and the files of this folder:
+
+- Headscale started with `policy.mode: database`. Headplane started with a read-only root file
+  system, logged `Connected to Headscale 0.29.8`, and served its sign-in page at `/admin/login`.
+- A sign-in with a key from `headscale apikeys create --expiration 90d` was accepted. The pages
+  Machines, Users, Access Control and Settings then answered with HTTP 200, and the Machines page
+  named the test devices. A wrong key was not accepted.
+- Three real Tailscale clients (image `tailscale/tailscale:stable`) registered with pre-auth
+  keys while no policy was loaded: two with tagged keys, one with a key of user `owner`.
+- `headscale policy set -f /etc/headscale/policy.hujson` was refused before these devices
+  existed, and printed `Policy updated.` after. `headscale nodes tag` was refused while no policy
+  was loaded.
+- The digest of Headplane was read from the ghcr.io registry. Its index lists linux/amd64 and
+  linux/arm64.
+
+Not checked: a deploy on Dokploy, the `/admin` route and the password through Traefik, the
+buttons of the web interface, traffic between devices (a test between the client containers
+gave no result either way), and Proton VPN.

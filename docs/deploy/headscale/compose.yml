@@ -43,6 +43,35 @@ services:
       retries: 3
       start_period: 20s
 
+  headplane:
+    # Headplane 0.8.2, released 2026-10-22: the web interface for Headscale,
+    # served at https://network.p5t.fr/admin. The digest is the multi-arch
+    # index (linux/amd64 and linux/arm64) on ghcr.io. To upgrade, change both
+    # the tag and the digest (README, "Upgrade").
+    image: ghcr.io/tale/headplane:0.8.2@sha256:b053a0a6699d0a67be3f0d9bae8e7dbe35ed67ae8448412adcbad7ea49866faa
+    restart: unless-stopped
+    # The image is distroless. Headplane writes only to its data volume.
+    read_only: true
+    depends_on:
+      headscale:
+        condition: service_healthy
+    # Reachable by Traefik over the Docker network only (second Dokploy
+    # domain: path /admin, container port 3000). The image has its own
+    # healthcheck.
+    expose:
+      - "3000"
+    volumes:
+      # File Mounts created in Dokploy, as for headscale.
+      - ../files/headplane.yaml:/etc/headplane/config.yaml:ro
+      - ../files/headplane-cookie-secret:/etc/headplane/cookie-secret:ro
+      # Headscale's configuration, read-only: the interface shows the network
+      # settings but cannot change them. The Docker socket is not mounted on
+      # purpose: it would give this public web page control of the server.
+      - ../files/config.yaml:/etc/headscale/config.yaml:ro
+      # Headplane's own database (its users and roles).
+      - headplane-data:/var/lib/headplane
+
 volumes:
-  # A named volume, so that Dokploy's "Volume Backups" can back it up.
+  # Named volumes, so that Dokploy's "Volume Backups" can back them up.
   headscale-data:
+  headplane-data:

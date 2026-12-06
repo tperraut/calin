@@ -111,10 +111,11 @@ log:
   format: text
 
 policy:
-  # The access rules live in a file, not in the database, so they are
-  # reviewed in git and copied into Dokploy.
-  mode: file
-  path: /etc/headscale/policy.hujson
+  # The access rules live in the database, so that the web interface
+  # (Headplane) can change them. policy.hujson is the starting policy: it is
+  # mounted at /etc/headscale/policy.hujson and loaded once with
+  # "headscale policy set" (README, section 4).
+  mode: database
 
 dns:
   magic_dns: true
