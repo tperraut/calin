@@ -302,6 +302,15 @@ try {
   await page.goto(`${base}/github/issues`);
   const issues = page.getByRole("table", { name: "My issues" });
   await issues.waitFor({ timeout: 20000 });
+  check("the issues table has a created and an updated column", (await issues.getByRole("columnheader", { name: "Created" }).count()) === 1 && (await issues.getByRole("columnheader", { name: "Updated" }).count()) === 1);
+  const issueRows = async () => (await issues.getByRole("row").count()) - 1;
+  const allIssues = await issueRows();
+  await page.getByRole("group", { name: "Label" }).getByRole("button", { name: "bug", exact: true }).click();
+  check("filtering issues by a label keeps fewer of them", (await issueRows()) > 0 && (await issueRows()) < allIssues, `${await issueRows()} of ${allIssues}`);
+  await page.getByRole("group", { name: "Label" }).getByRole("button", { name: "Any label" }).click();
+  await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Mine" }).click();
+  check("Mine keeps the sample user's issues", (await issueRows()) === allIssues);
+  await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "All" }).click();
   await issues.getByRole("link", { name: /Start a task/ }).first().click();
   await page.waitForURL(/\/new\?text=/, { timeout: 10000 });
   const filled = await page.getByRole("textbox", { name: "What should be done" }).inputValue();

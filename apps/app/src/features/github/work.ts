@@ -25,6 +25,7 @@ const pullKey = (pull: Pick<WorkPullRequest, "repo_id" | "number" | "updated_at"
 export function createWork(api: WorkApi) {
   const [pulls, setPulls] = createSignal<readonly WorkPullRequest[] | undefined>();
   const [issues, setIssues] = createSignal<readonly WorkIssue[] | undefined>();
+  const [viewer, setViewer] = createSignal<string | undefined>();
   const [problems, setProblems] = createSignal<readonly RepoProblem[]>([]);
   const [error, setError] = createSignal<string | undefined>();
   const [names, setNames] = createSignal<ReadonlyMap<string, string>>(new Map());
@@ -64,6 +65,7 @@ export function createWork(api: WorkApi) {
       ]);
       setPulls(pullList.items);
       setIssues(issueList.items);
+      setViewer(pullList.viewer ?? issueList.viewer);
       setProblems([...pullList.problems, ...issueList.problems]);
       setNames(new Map(repos.map((repo) => [repo.id, repo.name])));
       const found = new Map<string, string>();
@@ -90,6 +92,8 @@ export function createWork(api: WorkApi) {
     pulls,
     /** Open issues of every repo; `undefined` until the first answer. */
     issues,
+    /** The signed-in GitHub login, once the server says it: what "mine" means. */
+    viewer,
     /** Repos GitHub could not be asked about, with why. */
     problems,
     /** Why the lists could not be read, until they can. */

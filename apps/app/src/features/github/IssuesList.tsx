@@ -1,20 +1,17 @@
 import type { WorkIssue } from "@calin/client/gen/WorkIssue";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
-import { For, Show, useContext } from "solid-js";
+import { For } from "solid-js";
 import { href } from "../../app/address";
-import { AppDataContext } from "../../app/data";
-import { FormFactorContext } from "../../app/formFactor";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
-import { Section } from "../../ui/Section";
-import { RepoName, StateChip, TaskLink } from "./Chips";
+import { RepoName, StateChip, TaskLink, When } from "./Chips";
+import { WorkList } from "./WorkList";
 import { Cell, Grid, GridRow } from "./Grid";
-import { ListNote } from "./PullRequestsList";
 import { linkedPulls, previewParam } from "./model";
 import type { WorkStore } from "./work";
 
-const COLUMNS = "48px minmax(0,1fr) 72px 104px 176px 216px 136px";
+const COLUMNS = "48px minmax(0,1fr) 72px 104px 88px 88px 176px 216px 136px";
 
 /** The address that opens the new-task form with this issue's link in its text. */
 export const startFromIssue = (issue: WorkIssue["issue"]): string =>
@@ -82,6 +79,8 @@ function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
         <Cell head>Issue</Cell>
         <Cell head>State</Cell>
         <Cell head>Label</Cell>
+        <Cell head>Created</Cell>
+        <Cell head>Updated</Cell>
         <Cell head>Pull requests</Cell>
         <Cell head>Task</Cell>
         <Cell head>Action</Cell>
@@ -101,6 +100,12 @@ function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
             </Cell>
             <Cell>
               <Labels labels={item.issue.labels} />
+            </Cell>
+            <Cell>
+              <When at={item.issue.created_at} />
+            </Cell>
+            <Cell>
+              <When at={item.issue.updated_at} />
             </Cell>
             <Cell class="flex flex-col gap-1">
               <For
@@ -137,6 +142,10 @@ function IssueCards(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
             <StateChip state={item.issue.state} />
             <Labels labels={item.issue.labels} />
           </span>
+          <span class="text-small text-muted">
+            Created <When at={item.issue.created_at} /> · updated{" "}
+            <When at={item.issue.updated_at} />
+          </span>
           <span class="flex flex-col gap-1 text-small">
             <For each={linkedPulls(item, props.work.pulls() ?? [])}>
               {(pull) => <LinkedPull pull={pull} work={props.work} />}
@@ -154,35 +163,17 @@ function IssueCards(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
 
 /** The open issues of every repo: a table on the desk, a foldable section on a phone. */
 export function IssuesList(props: { work: WorkStore }) {
-  const { ui } = useContext(AppDataContext);
-  const { desk } = useContext(FormFactorContext);
-  const issues = () => props.work.issues();
-  const note = () => (
-    <ListNote
-      loading={issues() === undefined}
-      error={issues() === undefined ? props.work.error() : undefined}
-      empty="No open issue."
-    />
-  );
   return (
-    <Show
-      when={desk()}
-      fallback={
-        <Section
-          title="My issues"
-          count={issues()?.length}
-          open={!ui.isFolded("github:issues")}
-          onToggle={() => ui.toggleFold("github:issues")}
-        >
-          <Show when={(issues()?.length ?? 0) > 0} fallback={note()}>
-            <IssueCards issues={issues() ?? []} work={props.work} />
-          </Show>
-        </Section>
-      }
-    >
-      <Show when={(issues()?.length ?? 0) > 0} fallback={note()}>
-        <IssuesTable issues={issues() ?? []} work={props.work} />
-      </Show>
-    </Show>
+    <WorkList
+      table="issues"
+      title="My issues"
+      items={props.work.issues()}
+      of={(item) => item.issue}
+      work={props.work}
+      empty="No open issue."
+      noMatch="No issue matches."
+      drawTable={(issues) => <IssuesTable issues={issues} work={props.work} />}
+      cards={(issues) => <IssueCards issues={issues} work={props.work} />}
+    />
   );
 }

@@ -9,6 +9,12 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   agoOf,
   checksSignature,
+  DEFAULT_VIEW,
+  labelsIn,
+  narrow,
+  parseView,
+  type ListView,
+  type Listed,
   failedRunsOf,
   failingName,
   firstTask,
@@ -122,5 +128,82 @@ describe("how long ago", () => {
     [40 * 86_400_000, "2026-10-25"],
   ])("says %d ms as %s", (age, text) => {
     expect(agoOf(now - age, now)).toBe(text);
+  });
+});
+
+describe("narrowing a list", () => {
+  const item = (patch: Partial<Listed>): Listed => ({ updated_at: 1000, ...patch });
+  const named = (name: string, patch: Partial<Listed>) => ({ name, ...item(patch) });
+  const names = (list: { name: string }[]) => list.map((one) => one.name);
+  const view = (patch: Partial<ListView> = {}): ListView => ({ ...DEFAULT_VIEW, ...patch });
+  const list = [
+    named("a", { author: "Me", created_at: 10, updated_at: 500, labels: ["bug"] }),
+    named("b", { author: "other", assignees: ["me"], created_at: 30, updated_at: 100 }),
+    named("c", { author: "other", created_at: 20, updated_at: 900, labels: ["bug", "ui"] }),
+    named("d", { author: null, updated_at: 700 }),
+  ];
+
+  it("keeps everything in the default view, most recently updated first", () => {
+    expect(names(narrow(list, DEFAULT_VIEW, "me", (one) => one))).toEqual(["c", "d", "a", "b"]);
+  });
+
+  it("keeps what I wrote or what is assigned to me, ignoring the case of a login", () => {
+    expect(names(narrow(list, view({ mine: true }), "ME", (one) => one))).toEqual(["a", "b"]);
+  });
+
+  it("keeps nothing as mine when the viewer is unknown", () => {
+    expect(narrow(list, view({ mine: true }), undefined, (one) => one)).toEqual([]);
+  });
+
+  it("keeps what carries the label, and combines with mine", () => {
+    expect(names(narrow(list, view({ label: "bug" }), "me", (one) => one))).toEqual(["c", "a"]);
+    expect(names(narrow(list, view({ label: "bug", mine: true }), "me", (one) => one))).toEqual([
+      "a",
+    ]);
+  });
+
+  it("orders by creation date either way, and puts an undated item last", () => {
+    expect(names(narrow(list, view({ sort: "created-desc" }), "me", (one) => one))).toEqual([
+      "b",
+      "c",
+      "a",
+      "d",
+    ]);
+    expect(names(narrow(list, view({ sort: "created-asc" }), "me", (one) => one))).toEqual([
+      "a",
+      "c",
+      "b",
+      "d",
+    ]);
+  });
+
+  it("orders by update date, oldest first", () => {
+    expect(names(narrow(list, view({ sort: "updated-asc" }), "me", (one) => one))).toEqual([
+      "b",
+      "a",
+      "d",
+      "c",
+    ]);
+  });
+
+  it("does not change the list it is given, and keeps the server's order for equal dates", () => {
+    const same = [named("x", {}), named("y", {}), named("z", {})];
+    const before = [...same];
+    expect(names(narrow(same, DEFAULT_VIEW, undefined, (one) => one))).toEqual(["x", "y", "z"]);
+    expect(same).toEqual(before);
+  });
+
+  it("lists each label once, alphabetically", () => {
+    expect(labelsIn(list, (one) => one)).toEqual(["bug", "ui"]);
+  });
+
+  it("reads a stored view field by field and falls back to the default", () => {
+    expect(parseView({ mine: true, label: "ui", sort: "created-asc" })).toEqual({
+      mine: true,
+      label: "ui",
+      sort: "created-asc",
+    });
+    expect(parseView({ mine: "yes", label: 3, sort: "sideways" })).toEqual(DEFAULT_VIEW);
+    expect(parseView(null)).toEqual(DEFAULT_VIEW);
   });
 });

@@ -12,7 +12,7 @@ import { CiTag } from "../../ui/CiTag";
 import { StateLabel } from "../../ui/StateIcon";
 import { Tooltip } from "../../ui/Tooltip";
 import { DEPLOYMENTS_UNAVAILABLE, deployedOf } from "../../model/deployments";
-import { ISSUE_LOOK, PULL_LOOK, firstTask } from "./model";
+import { ISSUE_LOOK, PULL_LOOK, agoOf, firstTask } from "./model";
 
 /**
  * A pull request's or an issue's state, in GitHub's colour: a chip, or with `plain` its word
@@ -99,6 +99,22 @@ export function CiCell(props: { state: CheckState; note?: string }) {
       }
     >
       <CiTag compact state={props.state} note={props.note} />
+    </Show>
+  );
+}
+
+/** When something happened, as a few words with the full date on hover; a dash when unknown. */
+export function When(props: { at: number | undefined }) {
+  return (
+    <Show when={props.at} fallback={<span class="text-muted">—</span>}>
+      {(at) => (
+        <span
+          class="text-muted"
+          title={new Date(at()).toISOString().slice(0, 16).replace("T", " ")}
+        >
+          {agoOf(at())}
+        </span>
+      )}
     </Show>
   );
 }

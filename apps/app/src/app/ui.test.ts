@@ -1,6 +1,7 @@
 import { readStored } from "@calin/client/storage";
 import { flush } from "solid-js";
 import { describe, expect, it } from "vite-plus/test";
+import { DEFAULT_VIEW } from "../features/github/model";
 import { createUiStore, loadUi, MAX_OPEN_TASKS, UI_KEY } from "./ui";
 
 // Writes happen in event handlers in the app; here, outside any owner, as they would there.
@@ -26,6 +27,18 @@ describe("the UI store", () => {
       flush();
       expect(store.isFolded("tasks:archived", true)).toBe(false);
     });
+  });
+
+  it("remembers how each GitHub table is filtered and sorted", () => {
+    withStore((store) => {
+      store.setListView("issues", { mine: true, label: "bug" });
+      store.setListView("issues", { sort: "created-asc" });
+      flush();
+      expect(store.listView("issues")).toEqual({ mine: true, label: "bug", sort: "created-asc" });
+      expect(store.listView("pulls").mine).toBe(false);
+    });
+    expect(loadUi().lists.issues).toEqual({ mine: true, label: "bug", sort: "created-asc" });
+    expect(loadUi({ lists: { pulls: { sort: 4 } } }).lists.pulls.sort).toBe("updated-desc");
   });
 
   it("hides and shows a panel", () => {
@@ -58,6 +71,7 @@ describe("the UI store", () => {
       folded: { b: true },
       hidden: { left: false, right: false },
       openTasks: ["t1"],
+      lists: { issues: DEFAULT_VIEW, pulls: DEFAULT_VIEW },
     });
     expect(loadUi("garbage").openTasks).toEqual([]);
   });

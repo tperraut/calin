@@ -224,7 +224,8 @@ describe("the preview", () => {
     box.value = "On it";
     box.dispatchEvent(new Event("input", { bubbles: true }));
     flush();
-    find<HTMLButtonElement>(host, "button.border-accent").click();
+    // The comment button is the page's one primary (filled) button; the filters are outlined.
+    find<HTMLButtonElement>(host, "button.bg-accent").click();
     await until(() => commentWork.mock.calls.length === 1);
     expect(commentWork).toHaveBeenCalledWith("infra", "issue", 33, "On it");
   });
@@ -401,5 +402,148 @@ describe("on a phone", () => {
     expect(host.querySelector('section[aria-label="Pull requests"]')).toBeNull();
     expect(host.querySelector('textarea[aria-label="Add a comment"]')).not.toBeNull();
     expect(text(find(host, "main"))).toContain("Re-run CI");
+  });
+});
+
+describe("filtering and sorting the tables", () => {
+  const DAY = 86_400_000;
+  const mixed = (): Partial<Api> => ({
+    ...lists(),
+    listWorkIssues: () =>
+      Promise.resolve({
+        viewer: "me",
+        problems: [],
+        updated_at: 1,
+        items: [
+          makeWorkIssue("api", 1, { title: "Mine by author", author: "me", created_at: 10 * DAY }),
+          makeWorkIssue("api", 2, {
+            title: "Mine by assignment",
+            author: "other",
+            assignees: ["me"],
+            labels: ["feature"],
+            created_at: 30 * DAY,
+            updated_at: 5 * DAY,
+          }),
+          makeWorkIssue("api", 3, { title: "Not mine", author: "other", created_at: 20 * DAY }),
+        ],
+      }),
+    listWorkPullRequests: () =>
+      Promise.resolve({
+        viewer: "me",
+        problems: [],
+        updated_at: 1,
+        items: [
+          makeWorkPull("api", 7, { title: "Old pull", author: "me", created_at: 1 * DAY }),
+          makeWorkPull("api", 8, {
+            title: "New pull",
+            author: "other",
+            assignees: ["me"],
+            labels: ["bug"],
+            created_at: 9 * DAY,
+          }),
+          makeWorkPull("api", 9, { title: "Stranger pull", author: "other", created_at: 5 * DAY }),
+        ],
+      }),
+  });
+  const titles = (host: HTMLElement) => rows(host).map((row) => text(row));
+  const press = async (host: HTMLElement, group: string, name: string) => {
+    const button = [
+      ...find(host, `[role="group"][aria-label="${group}"]`).querySelectorAll("button"),
+    ].find((one) => one.textContent === name);
+    button?.click();
+    await settle();
+  };
+
+  it("shows a created and an updated date in both tables", async () => {
+    const issuesPage = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(issuesPage.host).length === 3);
+    const head = text(find(issuesPage.host, '[role="row"]'));
+    expect(head).toContain("Created");
+    expect(head).toContain("Updated");
+    expect(text(rows(issuesPage.host)[0])).toContain("1970-01-31");
+    expect(text(rows(issuesPage.host)[0])).toContain("1970-01-06");
+    const pullsPage = await mountApp("/github/pulls", { api: mixed() });
+    await until(() => rows(pullsPage.host).length === 3);
+    expect(text(find(pullsPage.host, '[role="row"]'))).toContain("Created");
+    expect(text(rows(pullsPage.host)[0])).toContain("1970-01-02");
+  });
+
+  it("keeps only my issues, assigned to me or written by me", async () => {
+    const { host } = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(host).length === 3);
+    await press(host, "Show", "Mine");
+    expect(rows(host).length).toBe(2);
+    expect(titles(host).join()).not.toContain("Not mine");
+    await press(host, "Show", "All");
+    expect(rows(host).length).toBe(3);
+  });
+
+  it("keeps only the issues with a label", async () => {
+    const { host } = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(host).length === 3);
+    await press(host, "Label", "feature");
+    expect(titles(host)).toHaveLength(1);
+    expect(titles(host)[0]).toContain("Mine by assignment");
+  });
+
+  it("filters pull requests by label and by mine", async () => {
+    const { host } = await mountApp("/github/pulls", { api: mixed() });
+    await until(() => rows(host).length === 3);
+    await press(host, "Label", "bug");
+    expect(titles(host)).toHaveLength(1);
+    await press(host, "Label", "Any label");
+    await press(host, "Show", "Mine");
+    expect(titles(host).join()).not.toContain("Stranger pull");
+    expect(rows(host).length).toBe(2);
+  });
+
+  it("sorts by creation date, newest and oldest first", async () => {
+    const { host } = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(host).length === 3);
+    await press(host, "Sort", "Newest");
+    const order = titles(host).map((row) =>
+      ["by assignment", "Not mine", "by author"].findIndex((part) => row.includes(part)),
+    );
+    expect(order).toEqual([0, 1, 2]);
+    await press(host, "Sort", "Oldest");
+    expect(titles(host)[0]).toContain("Mine by author");
+  });
+
+  it("keeps the choice when the page is left and opened again", async () => {
+    const { host } = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(host).length === 3);
+    await press(host, "Show", "Mine");
+    await press(host, "Sort", "Oldest");
+    const again = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(again.host).length === 2);
+    expect(titles(again.host)[0]).toContain("Mine by author");
+  });
+
+  it("says so when nothing matches, and offers no Mine without a known viewer", async () => {
+    const { host } = await mountApp("/github/issues", {
+      api: {
+        ...mixed(),
+        listWorkPullRequests: () => Promise.resolve({ items: [], problems: [], updated_at: 1 }),
+        listWorkIssues: () =>
+          Promise.resolve({
+            problems: [],
+            updated_at: 1,
+            items: [makeWorkIssue("api", 3, { title: "Not mine", author: "other" })],
+          }),
+      },
+    });
+    await until(() => rows(host).length === 1);
+    const mine = [
+      ...find(host, '[role="group"][aria-label="Show"]').querySelectorAll("button"),
+    ].find((one) => one.textContent === "Mine");
+    expect(mine?.disabled).toBe(true);
+  });
+
+  it("shows the same controls above the cards on a phone", async () => {
+    const { host } = await mountApp("/github/pulls", { api: mixed(), width: PHONE });
+    await until(() => text(host).includes("New pull"));
+    await press(host, "Label", "bug");
+    expect(text(host)).toContain("New pull");
+    expect(text(host)).not.toContain("Old pull");
   });
 });

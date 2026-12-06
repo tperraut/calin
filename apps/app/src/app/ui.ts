@@ -1,5 +1,6 @@
 import { readStored, writeStored } from "@calin/client/storage";
 import { createSignal } from "solid-js";
+import { DEFAULT_VIEW, parseView, type ListView } from "../features/github/model";
 
 /**
  * What this browser remembers of the screen (not of the work): folded sections, hidden panels,
@@ -11,7 +12,11 @@ export type UiState = {
   hidden: { left: boolean; right: boolean };
   /** Task ids open as tabs in the top bar, oldest first. */
   openTasks: string[];
+  /** How each GitHub table is filtered and sorted, kept across navigation. */
+  lists: Record<GithubTable, ListView>;
 };
+
+export type GithubTable = "issues" | "pulls";
 
 export const UI_KEY = "calin.app.ui.v1";
 /** At most this many tasks stay open as tabs; opening another closes the oldest. */
@@ -22,7 +27,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /** What is stored, checked field by field: it may come from another build. */
 export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
-  const state: UiState = { folded: {}, hidden: { left: false, right: false }, openTasks: [] };
+  const state: UiState = {
+    folded: {},
+    hidden: { left: false, right: false },
+    openTasks: [],
+    lists: { issues: DEFAULT_VIEW, pulls: DEFAULT_VIEW },
+  };
   if (!isRecord(stored)) return state;
   if (isRecord(stored.folded)) {
     for (const [key, value] of Object.entries(stored.folded)) {
@@ -32,6 +42,9 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
   if (isRecord(stored.hidden)) {
     state.hidden.left = stored.hidden.left === true;
     state.hidden.right = stored.hidden.right === true;
+  }
+  if (isRecord(stored.lists)) {
+    state.lists = { issues: parseView(stored.lists.issues), pulls: parseView(stored.lists.pulls) };
   }
   if (Array.isArray(stored.openTasks)) {
     state.openTasks = stored.openTasks
@@ -62,6 +75,14 @@ export function createUiStore(initial: UiState = loadUi()) {
       change((from) => ({
         ...from,
         folded: { ...from.folded, [key]: !(from.folded[key] ?? byDefault) },
+      }));
+    },
+    listView: (table: GithubTable): ListView => state().lists[table],
+    /** Changes some of what narrows or orders a table; the rest stays. */
+    setListView(table: GithubTable, patch: Partial<ListView>): void {
+      change((from) => ({
+        ...from,
+        lists: { ...from.lists, [table]: { ...from.lists[table], ...patch } },
       }));
     },
     isHidden: (side: "left" | "right"): boolean => state().hidden[side],

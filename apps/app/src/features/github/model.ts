@@ -151,3 +151,83 @@ export function agoOf(then: number, now: number = Date.now()): string {
   if (age < 30 * DAY) return `${Math.floor(age / DAY)} d ago`;
   return new Date(then).toISOString().slice(0, 10);
 }
+
+/** How a list is ordered: by creation or by last update, newest or oldest first. */
+export type SortKey = "updated-desc" | "updated-asc" | "created-desc" | "created-asc";
+
+export const SORT_LABEL: Readonly<Record<SortKey, string>> = {
+  "updated-desc": "Recently updated",
+  "updated-asc": "Least recently updated",
+  "created-desc": "Newest",
+  "created-asc": "Oldest",
+};
+
+/** What narrows and orders one table: the same for issues and pull requests. */
+export type ListView = {
+  /** Only what is assigned to me or written by me. */
+  mine: boolean;
+  /** Only what carries this label. */
+  label?: string;
+  sort: SortKey;
+};
+
+/** The server's own order: most recently updated first, nothing filtered. */
+export const DEFAULT_VIEW: ListView = { mine: false, sort: "updated-desc" };
+
+/** A view read back from storage, field by field: it may come from another build. */
+export function parseView(stored: unknown): ListView {
+  if (typeof stored !== "object" || stored === null) return DEFAULT_VIEW;
+  const raw = stored as Record<string, unknown>;
+  const sort = Object.keys(SORT_LABEL).find((key) => key === raw.sort) as SortKey | undefined;
+  return {
+    mine: raw.mine === true,
+    ...(typeof raw.label === "string" && raw.label !== "" ? { label: raw.label } : {}),
+    sort: sort ?? DEFAULT_VIEW.sort,
+  };
+}
+
+/** What an item of either table says that the view reads. */
+export type Listed = {
+  author?: string | null;
+  assignees?: readonly string[];
+  labels?: readonly string[];
+  created_at?: number;
+  updated_at: number;
+};
+
+const sameLogin = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/** Whether an item is mine: assigned to the viewer or written by them. Nobody's when unknown. */
+export const isMine = (item: Listed, viewer: string | undefined): boolean =>
+  viewer !== undefined &&
+  ((item.author != null && sameLogin(item.author, viewer)) ||
+    (item.assignees ?? []).some((login) => sameLogin(login, viewer)));
+
+/**
+ * The items the view keeps, in its order. The sort is stable, so equal dates keep the server's
+ * order; an item without the date asked for goes last either way.
+ */
+export function narrow<T>(
+  items: readonly T[],
+  view: ListView,
+  viewer: string | undefined,
+  of: (item: T) => Listed,
+): T[] {
+  const [by, direction] = view.sort.split("-") as ["created" | "updated", "asc" | "desc"];
+  const when = (item: T): number | undefined =>
+    by === "created" ? of(item).created_at : of(item).updated_at;
+  const sign = direction === "asc" ? 1 : -1;
+  return items
+    .filter((item) => !view.mine || isMine(of(item), viewer))
+    .filter((item) => view.label === undefined || (of(item).labels ?? []).includes(view.label))
+    .sort((a, b) => {
+      const [x, y] = [when(a), when(b)];
+      if (x === undefined || y === undefined)
+        return Number(x === undefined) - Number(y === undefined);
+      return (x - y) * sign;
+    });
+}
+
+/** Every label the items carry, once each, in alphabetical order. */
+export const labelsIn = <T>(items: readonly T[], of: (item: T) => Listed): string[] =>
+  [...new Set(items.flatMap((item) => of(item).labels ?? []))].sort((a, b) => a.localeCompare(b));
