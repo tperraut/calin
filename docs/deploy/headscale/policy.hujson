@@ -50,7 +50,7 @@
   // interface): one false assertion and Headscale refuses the change. They
   // need the user owner, one personal device and one device per tag; before
   // that they fail with "resolved to no IP addresses". So this file is loaded
-  // after the devices are registered (README, section 6).
+  // after the devices are registered (README, step 8).
   "tests": [
     {
       // The owner reaches Calin on both machines, and only on its port.

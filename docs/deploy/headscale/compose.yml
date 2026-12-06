@@ -15,7 +15,7 @@ services:
     # index (linux/amd64 and linux/arm64), the same on Docker Hub and on
     # ghcr.io/juanfont/headscale. Pinning the digest means a re-pushed tag can
     # never change what runs. To upgrade, change both the tag and the digest
-    # (README, "Upgrade").
+    # (reference.md, "Upgrade").
     image: docker.io/headscale/headscale:v0.29.8@sha256:f549a444481d7ab0ad8b506a7ee43cadb00001a20fbaec34b56f8ccb136735e0
     command: serve
     restart: unless-stopped
@@ -47,7 +47,7 @@ services:
     # Headplane 0.8.2, released 2026-10-22: the web interface for Headscale,
     # served at https://network.p5t.fr/admin. The digest is the multi-arch
     # index (linux/amd64 and linux/arm64) on ghcr.io. To upgrade, change both
-    # the tag and the digest (README, "Upgrade").
+    # the tag and the digest (reference.md, "Upgrade").
     image: ghcr.io/tale/headplane:0.8.2@sha256:b053a0a6699d0a67be3f0d9bae8e7dbe35ed67ae8448412adcbad7ea49866faa
     restart: unless-stopped
     # The image is distroless. Headplane writes only to its data volume.

@@ -5,7 +5,7 @@
 # from that tag's config-example.yaml:
 #   https://github.com/juanfont/headscale/blob/v0.29.8/config-example.yaml
 # Every key that is not set here keeps the default of that example. Read the
-# README in this folder before you change a value.
+# reference.md in this folder before you change a value.
 #
 # Inside the container this file is /etc/headscale/config.yaml, the first
 # place Headscale looks for it.
@@ -57,7 +57,7 @@ prefixes:
 # - Relayed traffic stays end-to-end encrypted with WireGuard. A relay cannot
 #   read it. It can see which devices exchange packets, and when (inferred
 #   from how relays work, not stated in Tailscale's docs).
-# The README explains how to add the embedded server later.
+# reference.md explains how to add the embedded server later.
 derp:
   server:
     enabled: false
@@ -114,7 +114,7 @@ policy:
   # The access rules live in the database, so that the web interface
   # (Headplane) can change them. policy.hujson is the starting policy: it is
   # mounted at /etc/headscale/policy.hujson and loaded once with
-  # "headscale policy set" (README, section 4).
+  # "headscale policy set" (README, step 8).
   mode: database
 
 dns:
