@@ -42,7 +42,7 @@ function CopyButton(props: { text: string }) {
       title={copied() ? "Copied" : "Copy message"}
       onClick={() => void copy()}
       // Shown on a phone (no hover there); on the desk when the card is hovered or focused.
-      class="-my-2 -mr-2 flex min-h-11 min-w-11 items-center justify-center rounded-small text-muted hover:bg-selected hover:text-text focus-visible:opacity-100 desk:min-h-0 desk:min-w-0 desk:p-1 desk:opacity-0 desk:group-hover:opacity-100"
+      class="-my-2 -mr-2 flex min-h-11 min-w-11 items-center justify-center rounded-small text-muted hover:bg-selected hover:text-text focus-visible:opacity-100 desk:min-h-0 desk:min-w-0 desk:p-1 desk:opacity-0 desk:[.group:hover_&]:opacity-100"
     >
       <Icon name={copied() ? "copied" : "copy"} />
     </button>
