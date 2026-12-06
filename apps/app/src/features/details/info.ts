@@ -1,5 +1,5 @@
 // What the right panel's Info tab says about a task: its steps, its to-dos, its pull requests
-// repo by repo, the issues it is linked to, its artifacts. Pure; InfoPanel only draws it.
+// repo by repo, the issues it is linked to. Pure; InfoPanel only draws it.
 import type { IssueRef } from "@calin/client/gen/IssueRef";
 import type { PlanEntry } from "@calin/client/gen/PlanEntry";
 import type { SessionRepo } from "@calin/client/gen/SessionRepo";
@@ -100,12 +100,4 @@ export function issuesOf(
     });
   }
   return issues;
-}
-
-/**
- * A task's artifacts. The server has no model of artifacts yet (README "Not designed yet": how
- * an artifact is made), so there are none to list; the panel says so.
- */
-export function artifactsOf(): { available: false } {
-  return { available: false };
 }

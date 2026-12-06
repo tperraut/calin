@@ -33,6 +33,7 @@ use tower::ServiceExt;
 
 use super::*;
 
+mod artifacts;
 mod attachments;
 mod catalog;
 mod delivery;

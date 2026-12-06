@@ -1,0 +1,102 @@
+import type { Artifact } from "@calin/client/gen/Artifact";
+import { makeSession } from "@calin/client/testing/fixtures";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { mountApp, until } from "../../test/app";
+import { find, settle } from "../../test/render";
+
+const artifact = (over: Partial<Artifact>): Artifact => ({
+  session_id: "t1",
+  session_title: "Export invoices",
+  session_repo_id: "r1",
+  repo: "api",
+  path: "docs/plan.md",
+  kind: "markdown",
+  size: 10,
+  modified: 1,
+  ...over,
+});
+
+const found = [
+  artifact({ path: ".archify/architecture-x-1/x.html", kind: "html" }),
+  artifact({ path: "docs/flow.svg", kind: "svg", session_id: "c1", session_title: "coder api" }),
+  artifact({ path: "docs/plan.md" }),
+];
+
+const sessions = () => [
+  makeSession("t1", 1000, { title: "Export invoices", status: "running" }),
+  makeSession("c1", 2000, {
+    title: "coder api",
+    status: "running",
+    parent_session_id: "t1",
+    root_session_id: "t1",
+  }),
+];
+
+const buttons = (host: HTMLElement, name: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>("button")].filter(
+    (button) => button.textContent === name,
+  );
+
+describe("the Artifacts tool", () => {
+  it("lists what the task and its child sessions produced, with who made each", async () => {
+    const listArtifacts = vi.fn(() => Promise.resolve(found));
+    const { host } = await mountApp("/tasks/t1/artifacts", {
+      sessions: sessions(),
+      api: { listArtifacts },
+    });
+    await until(() => find(host, "main").textContent?.includes("x.html") === true);
+    expect(listArtifacts).toHaveBeenCalledWith("t1");
+    const text = find(host, "main").textContent ?? "";
+    expect(text).toContain("Page · api/.archify/architecture-x-1/x.html · by Export invoices");
+    expect(text).toContain("Diagram · api/docs/flow.svg · by coder api");
+    expect(text).toContain("Document · api/docs/plan.md");
+    // A diagram is shown as a picture, from a route that sandboxes it.
+    const picture = find<HTMLImageElement>(host, "main img");
+    expect(picture.getAttribute("src")).toBe(
+      "/api/v1/sessions/c1/artifacts/file?repo=r1&path=docs%2Fflow.svg",
+    );
+  });
+
+  it("opens a page in a sandboxed frame with no access to the app's origin", async () => {
+    const { host } = await mountApp("/tasks/t1/artifacts", {
+      sessions: sessions(),
+      api: { listArtifacts: () => Promise.resolve(found) },
+    });
+    await until(() => buttons(host, "Open full size").length === 3);
+    buttons(host, "Open full size")[0]!.click();
+    await settle();
+    const frame = find<HTMLIFrameElement>(document.body, '[role="dialog"] iframe');
+    expect(frame.getAttribute("src")).toBe(
+      "/api/v1/sessions/t1/artifacts/file?repo=r1&path=.archify%2Farchitecture-x-1%2Fx.html",
+    );
+    // Scripts may run; the same origin is never granted, so no cookie and no `/api` call.
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+    buttons(document.body, "Close")[0]!.click();
+    await settle();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("reads a Markdown artifact as Markdown, never as HTML", async () => {
+    const readArtifactText = vi.fn(() => Promise.resolve("# Plan\n\n<img src=x onerror=alert(1)>"));
+    const { host } = await mountApp("/tasks/t1/artifacts", {
+      sessions: sessions(),
+      api: { listArtifacts: () => Promise.resolve(found), readArtifactText },
+    });
+    await until(() => buttons(host, "Open full size").length === 3);
+    buttons(host, "Open full size")[2]!.click();
+    await until(() => readArtifactText.mock.calls.length > 0);
+    expect(readArtifactText).toHaveBeenCalledWith("t1", "r1", "docs/plan.md");
+    const dialog = find(document.body, '[role="dialog"]');
+    await until(() => dialog.textContent?.includes("onerror") === true);
+    expect(dialog.querySelector("img")).toBeNull();
+  });
+
+  it("says when nothing was produced", async () => {
+    const { host } = await mountApp("/tasks/t1/artifacts", {
+      sessions: sessions(),
+      api: { listArtifacts: () => Promise.resolve([]) },
+    });
+    await until(() => find(host, "main").textContent?.includes("Nothing produced yet") === true);
+  });
+});

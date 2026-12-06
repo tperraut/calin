@@ -516,6 +516,18 @@ fn api_routes() -> Vec<ApiRoute> {
         ),
         route(
             Get,
+            "/sessions/{id}/artifacts",
+            SignedIn,
+            api::session_artifacts,
+        ),
+        route(
+            Get,
+            "/sessions/{id}/artifacts/file",
+            SignedIn,
+            api::get_artifact_file,
+        ),
+        route(
+            Get,
             "/sessions/{id}/repos/{session_repo_id}/diff",
             SignedIn,
             api::file_diff,

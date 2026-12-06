@@ -1,5 +1,6 @@
 import type { AnswerQuestionRequest } from "../gen/AnswerQuestionRequest";
 import type { ApiError } from "../gen/ApiError";
+import type { Artifact } from "../gen/Artifact";
 import type { AttachRepoRequest } from "../gen/AttachRepoRequest";
 import type { Attachment } from "../gen/Attachment";
 import type { AuthSessionInfo } from "../gen/AuthSessionInfo";
@@ -379,6 +380,10 @@ export interface Api {
   unlinkWork(id: string, item: WorkRef): Promise<void>;
   /** What the session and the sessions it dispatched opened, each once, for its row's card; 404 for an unknown session. */
   sessionPullRequests(id: string): Promise<WorkPullRequest[]>;
+  /** What the session and the sessions it dispatched produced (pages, graphs, images, Markdown), newest first. */
+  listArtifacts(id: string): Promise<Artifact[]>;
+  /** An artifact's text, for Markdown; `sessionRepoId` is absent for the session's work folder. */
+  readArtifactText(id: string, sessionRepoId: string | undefined, path: string): Promise<string>;
   /** What the session changed, one entry per attached repo. */
   getChanges(id: string): Promise<RepoChanges[]>;
   /** Both sides of one changed file. `path` is relative to the repo root (api.rs, Semantics). */
@@ -431,6 +436,12 @@ const attachmentPath = (id: string, attachmentId: string) =>
 /** Where a browser loads a sent attachment: an image's `src`, a download's `href`. */
 export const attachmentUrl = (id: string, attachmentId: string): string =>
   API_BASE + attachmentPath(id, attachmentId);
+/**
+ * Where a browser loads an artifact: an image's `src`, a page's sandboxed frame. Served with a
+ * sandbox of its own; `sessionRepoId` is absent for the session's work folder.
+ */
+export const artifactUrl = (id: string, sessionRepoId: string | undefined, path: string): string =>
+  `${API_BASE}${sessionPath(id)}/artifacts/file${queryString({ repo: sessionRepoId, path })}`;
 const repoPath = (id: string) => `/repos/${encodeURIComponent(id)}`;
 const automationPath = (id: string) => `/automations/${encodeURIComponent(id)}`;
 const tokenPath = (id: string) => `/tokens/${encodeURIComponent(id)}`;
@@ -820,6 +831,9 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
         `${sessionPath(id)}/links${queryString({ repo_id: item.repo_id, kind: item.kind, number: item.number })}`,
       ),
     sessionPullRequests: (id) => json<WorkPullRequest[]>("GET", `${sessionPath(id)}/pull-requests`),
+    listArtifacts: (id) => json<Artifact[]>("GET", `${sessionPath(id)}/artifacts`),
+    readArtifactText: async (id, repo, path) =>
+      (await http.sendTo(artifactUrl(id, repo, path), "GET")).text(),
     getChanges: (id) => json<RepoChanges[]>("GET", `${sessionPath(id)}/changes`),
     getDiff: (id, repo, path) => json<FileDiff>("GET", inRepoPath(id, repo, "diff", path)),
     listTree: (id, repo, path) => json<TreeEntry[]>("GET", inRepoPath(id, repo, "tree", path)),

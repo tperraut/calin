@@ -1214,9 +1214,15 @@ agent open (or the planner's) from its next message.
 
 The right panel's Info tab lists the steps the planner declared with their time, the lead's
 to-do list, the pull requests repo by repo with their state and CI, and the linked issues.
-Artifacts says "not available yet": the server keeps none
-(`apps/app/src/features/details/info.ts`, `artifactsOf`). On a phone, the Flow page shows the
+Artifacts lists what the task and its child sessions produced (workspace spec, section 7), each a
+link to the Artifacts tool. On a phone, the Flow page shows the
 Agents list and the Info sections under the graph.
+
+The Artifacts tool (`/tasks/{task}/artifacts`) shows each artifact as a card with its kind, where it
+is and which session made it. Open full size shows a page in a sandboxed frame (it runs its own
+script and can reach neither the app nor the network), a diagram or image as a picture, and Markdown
+as text. What counts as an artifact, and why `.gitignore` does not matter, is in the workspace spec,
+section 7.
 
 ### GitHub and Ship
 

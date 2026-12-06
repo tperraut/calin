@@ -2,17 +2,18 @@
 // artifacts, each a foldable outlined section (README "Decisions": every section folds).
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
-import { href } from "../../app/address";
+import { href, taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
-import { sessionVersion, useSessionDetail } from "../../app/sessionDetail";
+import { taskTreeVersion, useSessionDetail } from "../../app/sessionDetail";
 import { CiTag } from "../../ui/CiTag";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
+import { KIND_LABEL, artifactName } from "../artifacts/model";
+import { useTaskArtifacts } from "../artifacts/useTaskArtifacts";
 import { useSessionView } from "../flow/useSessionView";
 import { StateChip } from "../github/Chips";
 import { ownerRepoOf, previewParam, repoKeyOf } from "../github/model";
 import {
-  artifactsOf,
   currentStep,
   issuesOf,
   pullsByRepo,
@@ -60,16 +61,11 @@ export function InfoPanel(props: { task: string }) {
   const { api, sessions, ui } = useContext(AppDataContext);
   const detail = useSessionDetail(() => props.task);
   const events = useSessionView(() => props.task);
+  const artifacts = useTaskArtifacts(() => props.task);
 
   // The pull requests of the task and of the sessions it dispatched, read again when one moves.
   const [pulls, setPulls] = createSignal<readonly WorkPullRequest[]>([]);
-  const treeVersion = createMemo(() =>
-    sessions
-      .list()
-      .filter((session) => session.root_session_id === props.task)
-      .map(sessionVersion)
-      .join("|"),
-  );
+  const treeVersion = createMemo(() => taskTreeVersion(sessions.list(), props.task));
   createEffect(
     () => [props.task, treeVersion()] as const,
     ([id]) => {
@@ -242,14 +238,29 @@ export function InfoPanel(props: { task: string }) {
           )}
         </For>
       </Section>
-      <Section title="Artifacts" {...fold("artifacts")}>
-        <Show when={!artifactsOf().available}>
-          <Row>
-            <span class="text-muted">
-              Not available yet: Calin does not keep artifacts (diagrams, documents) yet.
-            </span>
-          </Row>
-        </Show>
+      <Section title="Artifacts" count={(artifacts.list() ?? []).length} {...fold("artifacts")}>
+        <For
+          each={artifacts.list() ?? []}
+          fallback={
+            <Row>
+              <span class="text-muted">
+                {artifacts.problem() ??
+                  "Nothing produced yet: pages, diagrams, images and documents show here."}
+              </span>
+            </Row>
+          }
+        >
+          {(artifact) => (
+            <Row href={taskHref(props.task, "artifacts")} class="items-start">
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="min-w-0 break-words text-accent">{artifactName(artifact)}</span>
+                <span class="text-small text-muted">
+                  {KIND_LABEL[artifact.kind]} · by {artifact.session_title}
+                </span>
+              </span>
+            </Row>
+          )}
+        </For>
       </Section>
     </div>
   );

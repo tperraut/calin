@@ -76,5 +76,5 @@ default `#a9b7c6`.
 
 ## Not designed yet
 
-Deployments (how one starts and how Calin knows it is live), connectors, and how an artifact is
-made. The prototypes show them with sample data only.
+Deployments (how one starts and how Calin knows it is live) and connectors. How an artifact is made
+is decided: workspace spec, section 7. The prototypes show the rest with sample data only.

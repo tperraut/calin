@@ -12,6 +12,7 @@
 //!   older event logs keep parsing.
 
 mod api;
+mod artifact;
 mod attachment;
 mod auth;
 mod confirm;
@@ -33,6 +34,7 @@ mod worktree;
 mod ws;
 
 pub use api::*;
+pub use artifact::*;
 pub use attachment::*;
 pub use auth::*;
 pub use confirm::*;

@@ -731,6 +731,30 @@ async fn a_child_starts_on_its_own_branch_at_the_parents_commit() {
     // Measured against where it started: nothing yet.
     let changes = manager.changes(&child.id).await.unwrap();
     assert!(changes[0].files.is_empty());
+    // What a child writes is an artifact of its task too, ignored folder or not, and says whose
+    // it is.
+    std::fs::write(dir.join(".gitignore"), ".archify/\n").unwrap();
+    std::fs::create_dir_all(dir.join(".archify/graph")).unwrap();
+    std::fs::write(dir.join(".archify/graph/graph.html"), "<html/>").unwrap();
+    let artifacts = manager.artifacts(&root_id).await.unwrap();
+    let graph: Vec<_> = artifacts
+        .iter()
+        .filter(|artifact| artifact.path.ends_with("graph.html"))
+        .collect();
+    assert_eq!(graph.len(), 1, "{artifacts:?}");
+    assert_eq!(graph[0].session_id, child.id);
+    assert_eq!(graph[0].session_title, "Write the docs");
+    assert!(
+        manager
+            .artifacts(&child.id)
+            .await
+            .unwrap()
+            .iter()
+            .any(|a| a.path == graph[0].path)
+    );
+    std::fs::remove_file(dir.join(".gitignore")).unwrap();
+    std::fs::remove_dir_all(dir.join(".archify")).unwrap();
+
     // The parent's own work was not touched.
     assert_eq!(git(&work, &["rev-parse", "HEAD"]), commit);
     assert!(work.join("scratch.txt").is_file());

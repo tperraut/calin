@@ -8,6 +8,7 @@
 //! race.
 
 mod actions;
+mod artifacts;
 mod automate;
 mod delivery;
 mod driver;

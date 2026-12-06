@@ -104,6 +104,8 @@
 //! | POST | `/sessions/{id}/links` | [`WorkRef`] | `201` [`WorkLink`] |
 //! | DELETE | `/sessions/{id}/links?repo_id=&kind=&number=` | | `204` |
 //! | GET | `/sessions/{id}/changes` | | `Vec<RepoChanges>`, one per attached repo |
+//! | GET | `/sessions/{id}/artifacts` | | `Vec<Artifact>`: what the session and those it dispatched produced, newest first |
+//! | GET | `/sessions/{id}/artifacts/file?repo=&path=` | | the artifact's bytes, sandboxed; no `repo` means the session's work folder |
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/diff?path=` | | [`FileDiff`] |
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/tree?path=` | | `Vec<TreeEntry>`, one level |
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/file?path=` | | [`FileContent`] |

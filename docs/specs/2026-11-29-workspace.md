@@ -368,3 +368,71 @@ and the scan live in `calin-core` (`home_init`), `git init` in `calin-git`.
   Set-up and adding repos create files outside the data directory, but overwrite nothing,
   never commit and are undone by deleting what they made, so they are `Paired`, not
   `Confirmed`: the page's own confirm step shows exactly what will be written.
+
+## 7. Artifacts (2026-12-06)
+
+The Artifacts tool and the Artifacts section of the Info panel show what a task produced: reports,
+Markdown, pages, diagrams and images, whatever wrote them (a skill's shell command, a tool, an
+agent, a child session).
+
+### Why a file was missed (issue 8)
+
+Until this section Calin had no model of an artifact at all: the tool was a placeholder and the
+Info panel said "Not available yet". The only list of a session's files is `changes`, which is
+git's view: a file git ignores is not in it. A skill such as archify writes
+`.archify/<type>-<slug>-<time>/<slug>.html` from a shell command, in a folder repos ignore, so
+neither the agent's file-write events nor `git status` ever name it.
+
+### The rule
+
+An artifact is a file **of an artifact kind** in a directory a session works in that is **new or
+changed against the session's base** and **last modified since the session was created**.
+`.gitignore` is not consulted: ignored files count.
+
+- **Kinds**, by extension only: Markdown (`.md`, `.markdown`), page (`.html`, `.htm`), diagram
+  (`.svg`), image (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`). Any other file is never an artifact.
+- **Directories**: the worktree of each `write` or `live` repo of the session, and its own work
+  folder (where a session with no repo works). A repo attached `read` is not the session's to
+  change. A repo whose worktree was deleted has none listed.
+- **New or changed**: not in the base commit's tracked files, or tracked and different from the
+  base (`git ls-files` and `git diff --name-only <base>`). Committed work counts like work in
+  progress. Without a base (the work folder), every file of a kind counts.
+- **Since the session began**: modification time at or after the session's `created_at`. This
+  drops what a `live` repo already held and what a worktree checkout wrote.
+- **Not entered**: `.git` and the folders that hold other people's files: `node_modules`,
+  `target`, `dist`, `build`, `vendor`, `.venv`, `venv`, `__pycache__`, `.cache`. Symbolic links
+  are neither followed nor listed.
+- **The task**: a task's artifacts are those of its root session and of every session it
+  dispatched, each marked with the session that owns it. At most 200, newest first.
+
+The list is read from disk each time, so it follows the files and no event is added to the log.
+The web app reads it again when a session of the task moves. A file an agent deletes leaves the
+list. A Markdown file the agent merely edited (a README) is listed too: the rule does not tell
+a report from a changed doc.
+
+### Routes
+
+`GET /sessions/{id}/artifacts` answers `Vec<Artifact>` (`session_id`, `session_title`,
+`session_repo_id` and `repo`, both absent for the work folder, `path` relative to that root,
+`kind`, `size`, `modified`). `GET /sessions/{id}/artifacts/file?repo=&path=` answers the bytes
+(`repo` absent: the work folder). Both are `SignedIn` reads. The file route:
+
+- sends only a regular file of an artifact kind (so it cannot fetch `.env` or source), at most
+  25 MiB, through the same path-safety function as the other file routes: no `..`, no `.git`, no
+  link that leads outside the root, whatever the path the agent wrote;
+- takes the type from the extension, never from the file, with `nosniff`;
+- sends a policy that makes the file inert (next section).
+
+### Showing an agent's file
+
+The file is untrusted. A page is shown in an `iframe` with `sandbox="allow-scripts"` and no
+`allow-same-origin`: its origin is opaque, so it has no cookie, no storage and no access to the
+app or its API. The route's own policy repeats it for anyone who opens the address directly:
+`default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;
+font-src data:; media-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self';
+sandbox allow-scripts`. A page runs its own inline script and style and nothing else: it loads
+nothing from the network (an archify page that pulls a font or a script from a CDN shows without
+it) and connects nowhere. A diagram or image is drawn by an `img`, where no script runs; Markdown
+is parsed by the app's Markdown parser, which never makes HTML. The app's own policy gains
+`frame-src 'self'`; the route sets `X-Frame-Options: SAMEORIGIN` where every other answer says
+`DENY`.

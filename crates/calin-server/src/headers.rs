@@ -31,16 +31,18 @@ use crate::guard::{Sites, is_api_path, is_auth_path, is_loopback_authority};
 /// - `manifest-src` and `worker-src 'self'`: the installable app of the
 ///   remote-access spec, section 6, and the `/sw.js` that retires the old
 ///   app's service worker.
+/// - `frame-src 'self'`: the Artifacts view frames an agent's page, served by
+///   this server with a sandbox of its own (`api::ARTIFACT_PAGE_CSP`).
 /// - `form-action 'self'`: no form posts to the provider.
 const CSP_BEFORE_SOCKET: &str = "default-src 'none'; script-src 'self'; \
     style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; \
     connect-src 'self'";
-const CSP_AFTER_SOCKET: &str = "; manifest-src 'self'; worker-src 'self'; \
+const CSP_AFTER_SOCKET: &str = "; manifest-src 'self'; worker-src 'self'; frame-src 'self'; \
     frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 /// The policy when the request's Host is not one the server knows.
 const CSP_WITHOUT_SOCKET: &str = "default-src 'none'; script-src 'self'; \
     style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; \
-    connect-src 'self'; manifest-src 'self'; worker-src 'self'; \
+    connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src 'self'; \
     frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
 /// One year, as the remote-access spec asks. Only the host itself: its
@@ -100,7 +102,10 @@ pub(crate) async fn security_headers(
     let headers = response.headers_mut();
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("same-origin"));
-    headers.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    // An artifact is framed by the app (`api::get_artifact_file`); everything else never is.
+    headers
+        .entry(X_FRAME_OPTIONS)
+        .or_insert(HeaderValue::from_static("DENY"));
     // An attachment brings a stricter policy of its own (`api::get_attachment`).
     headers.entry(CONTENT_SECURITY_POLICY).or_insert(policy);
     // Never in private network mode (its spec, section 5).
@@ -223,7 +228,8 @@ mod tests {
             "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
              img-src 'self' data:; font-src 'self' data:; \
              connect-src 'self' wss://calin.example.com; manifest-src 'self'; \
-             worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+             worker-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; \
+             form-action 'self'"
         );
         let unknown = content_security_policy(Some("evil.example"), on(Some(SITE)));
         assert_eq!(unknown.to_str().unwrap(), CSP_WITHOUT_SOCKET);

@@ -2,15 +2,7 @@ import type { TaskStep } from "@calin/client/gen/TaskStep";
 import type { WorkLink } from "@calin/client/gen/WorkLink";
 import { makeWorkPull } from "@calin/client/testing/work";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  artifactsOf,
-  currentStep,
-  issuesOf,
-  pullsByRepo,
-  pullsCount,
-  stepTime,
-  todosOf,
-} from "./info";
+import { currentStep, issuesOf, pullsByRepo, pullsCount, stepTime, todosOf } from "./info";
 
 const step = (title: string, patch: Partial<TaskStep> = {}): TaskStep => ({
   title,
@@ -85,9 +77,5 @@ describe("the Info tab", () => {
       ["repo api", 401],
       ["repo api", 402],
     ]);
-  });
-
-  it("has no artifacts to list: the server keeps none yet", () => {
-    expect(artifactsOf().available).toBe(false);
   });
 });

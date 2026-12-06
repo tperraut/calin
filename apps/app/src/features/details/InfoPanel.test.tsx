@@ -37,13 +37,26 @@ const api = {
     Promise.resolve([
       makeWorkPull("api", 412, { title: "Export invoices as PDF", state: "draft" as const }),
     ]),
+  listArtifacts: () =>
+    Promise.resolve([
+      {
+        session_id: "s1",
+        session_title: "Export invoices",
+        session_repo_id: "r1",
+        repo: "api",
+        path: ".archify/architecture-x-1/x.html",
+        kind: "html" as const,
+        size: 10,
+        modified: 1,
+      },
+    ]),
   getGraph: () => Promise.resolve(makeGraph()),
   getTeam: () => Promise.resolve([makeTeamMember("s1", { agent_id: "a1", role: "planner" })]),
 };
 const text = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
 
 describe("the Info tab", () => {
-  it("shows the steps, the pull requests repo by repo, and says artifacts are not available", async () => {
+  it("shows the steps, the pull requests repo by repo, and the artifacts", async () => {
     const { host } = await mountApp("/tasks/s1", { sessions: [session], api });
     await until(() => text(host).includes("Export invoices as PDF"));
     const panel = host.querySelector('[aria-label="Task details"]')!;
@@ -52,7 +65,10 @@ describe("the Info tab", () => {
     expect(text(panel)).toContain("1 of 2 repos");
     expect(text(panel)).toContain("Draft");
     expect(text(panel)).toContain("No pull request yet");
-    expect(text(panel)).toContain("Not available yet");
+    await until(() => text(panel).includes("x.html"));
+    expect(text(panel)).toContain("Page · by Export invoices");
+    const artifact = [...panel.querySelectorAll("a")].find((one) => text(one).includes("x.html"));
+    expect(artifact?.getAttribute("href")).toBe("/tasks/s1/artifacts");
     const link = [...panel.querySelectorAll("a")].find((one) => text(one).includes("#412"));
     expect(link?.getAttribute("href")).toBe("/github/pulls?preview=acme%2Fapi%2F412");
   });

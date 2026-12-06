@@ -5,7 +5,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request, State};
 use axum::http::header::{
     CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
-    X_CONTENT_TYPE_OPTIONS,
+    X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
@@ -18,6 +18,7 @@ use calin_proto::{
     SetEffortRequest, Settings, ShipRequest, Timeline, TreeEntry, WorkflowInfo, WorkflowRun,
     WriteFileRequest,
 };
+use calin_proto::{Artifact, ArtifactKind};
 use calin_proto::{ConfirmAction, RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo};
 use calin_proto::{RenameSessionRequest, ResumeRequest, TeamMember};
 use calin_proto::{
@@ -505,6 +506,63 @@ pub(crate) async fn read_file(
         .read_file(&session_id, &session_repo_id, &query.path)
         .await?;
     Ok(Json(content))
+}
+
+pub(crate) async fn session_artifacts(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+) -> ApiResult<Json<Vec<Artifact>>> {
+    Ok(Json(state.manager.artifacts(&session_id).await?))
+}
+
+/// The query of `GET /sessions/{id}/artifacts/file`: the repo (absent for the
+/// session's work folder) and the path inside it.
+#[derive(Deserialize)]
+pub(crate) struct ArtifactQuery {
+    #[serde(default)]
+    repo: String,
+    #[serde(default)]
+    path: String,
+}
+
+/// What the agent wrote is untrusted. A page runs in a sandbox with an
+/// opaque origin (no `allow-same-origin`): no cookie, no storage and no
+/// access to this app or its API. Its policy lets it run its own inline
+/// script and style and show data URLs, and nothing else: it cannot load
+/// from or connect to any server, submit a form or navigate away.
+pub(crate) const ARTIFACT_PAGE_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; \
+    style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; \
+    base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts";
+
+/// Any other artifact: shown as an image or as text, with no script at all.
+/// An SVG opened on its own cannot run its scripts under this policy.
+pub(crate) const ARTIFACT_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; \
+    img-src data:; frame-ancestors 'self'; sandbox";
+
+/// One artifact's bytes, with the type its extension gives and a sandbox
+/// (`ARTIFACT_PAGE_CSP`). The app may frame it, and no other site.
+pub(crate) async fn get_artifact_file(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+    ApiQuery(query): ApiQuery<ArtifactQuery>,
+) -> ApiResult<Response> {
+    let repo = Some(query.repo.as_str()).filter(|repo| !repo.is_empty());
+    let (content_type, bytes) = state
+        .manager
+        .artifact_file(&session_id, repo, &query.path)
+        .await?;
+    let policy = match ArtifactKind::of(&query.path) {
+        Some(ArtifactKind::Html) => ARTIFACT_PAGE_CSP,
+        _ => ARTIFACT_CSP,
+    };
+    let headers = [
+        (CONTENT_TYPE, HeaderValue::from_static(content_type)),
+        (CONTENT_DISPOSITION, HeaderValue::from_static("inline")),
+        (X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+        (X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN")),
+        (CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy)),
+    ];
+    Ok((headers, bytes).into_response())
 }
 
 pub(crate) async fn write_file(

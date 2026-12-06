@@ -78,6 +78,7 @@
 //! # }
 //! ```
 
+mod artifacts;
 mod branch;
 mod changes;
 mod clone;
@@ -96,6 +97,7 @@ mod state;
 mod testing;
 mod worktree;
 
+pub use artifacts::{FoundArtifact, MAX_ARTIFACTS, find_artifacts, read_artifact};
 pub use branch::{session_branch_name, session_folder_name, session_folder_suffix};
 pub use changes::{changes, committed_changes, committed_file_diff, file_diff};
 pub use clone::clone_repo;

@@ -283,8 +283,34 @@ try {
     await page.evaluate(() => /\.worktrees\//.test(document.querySelector(".xterm")?.textContent ?? "")),
   );
   await tools.shot("terminal");
+
+  // ---- Artifacts: a page a shell command wrote into an ignored folder (what archify does) shows,
+  // and runs in a sandbox that reaches neither the app's API nor its cookies.
+  const graphDir = join(alphaWt.path, ".archify", "architecture-x-1");
+  mkdirSync(graphDir, { recursive: true });
+  writeFileSync(join(alphaWt.path, ".gitignore"), ".archify/\n");
+  writeFileSync(
+    join(graphDir, "x.html"),
+    `<html><body><h1 id="t">Graph</h1><script>
+document.getElementById("t").textContent = "Graph ran";
+fetch("/api/v1/sessions").then(() => document.body.append(" LEAK"), () => document.body.append(" blocked"));
+try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { document.body.append(" cookie:denied"); }
+</script></body></html>`,
+  );
+  await page.goto(`${base}/tasks/${workId}/artifacts`);
+  await page.getByText("x.html", { exact: true }).first().waitFor({ timeout: 15000 });
+  check("a page written into an ignored folder is an artifact", true);
+  await page.getByRole("button", { name: "Open full size" }).first().click();
+  const graph = page.frameLocator('[role="dialog"] iframe');
+  await graph.getByText("Graph ran").waitFor({ timeout: 15000 });
+  const framed = await graph.locator("body").innerText();
+  check("the page's own script runs in its frame", framed.includes("Graph ran"));
+  check("the page cannot call the app's API", framed.includes("blocked") && !framed.includes("LEAK"), framed);
+  check("the page sees no cookie", !/cookie:\[[^\]]/.test(framed), framed);
+  await tools.shot("artifact");
   // The save refused on purpose answers 409.
-  const toolErrors = tools.errors.filter((e) => !/409/.test(e));
+  // The artifact page's refused request is the policy working: the frame reports it.
+  const toolErrors = tools.errors.filter((e) => !/409|Content Security Policy/.test(e));
   check("the tools console has no unexpected error", toolErrors.length === 0, JSON.stringify(toolErrors).slice(0, 300));
 
   // ---- The GitHub page in dry run: lists, a preview in the address, Start a task from an issue.

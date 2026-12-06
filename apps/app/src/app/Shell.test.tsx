@@ -40,9 +40,9 @@ describe("the desk layout", () => {
     expect(status).not.toContain("5 h");
   });
 
-  it("names the lot of every screen it does not fill", async () => {
+  it("fills every screen: none shows a placeholder any more", async () => {
     const { host } = await mountApp("/tasks/s1/artifacts?panel=agents", { sessions: tasks() });
-    expect(placeholder(host)).toEqual(["Artifacts of task s1Built by a later lot."]);
+    expect(placeholder(host)).toEqual([]);
   });
 
   it("shows the settings menu in the left panel on a settings page", async () => {

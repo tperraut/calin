@@ -433,6 +433,8 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     linkWork: missing("linkWork"),
     unlinkWork: missing("unlinkWork"),
     sessionPullRequests: missing("sessionPullRequests"),
+    listArtifacts: missing("listArtifacts"),
+    readArtifactText: missing("readArtifactText"),
     getChanges: missing("getChanges"),
     getDiff: missing("getDiff"),
     listTree: missing("listTree"),

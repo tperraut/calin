@@ -13,7 +13,7 @@ import {
 import { makeGraph, makeTimeline } from "../testing/orchestration";
 import { specGraph, workflowInfo } from "../testing/workflows";
 import type { WorkflowRun } from "../gen/WorkflowRun";
-import { createApi, HttpError, type FetchLike } from "./http";
+import { artifactUrl, createApi, HttpError, type FetchLike } from "./http";
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
@@ -470,6 +470,25 @@ describe("http api", () => {
       size: 13,
       hash: "h1",
     };
+    it("lists artifacts and reads one as text, a path being one query value", async () => {
+      const { api, fetchFn } = setup((input) =>
+        Promise.resolve(input.includes("/file") ? new Response("# plan\n") : json([])),
+      );
+
+      await expect(api.listArtifacts("s 1")).resolves.toEqual([]);
+      await expect(api.readArtifactText("s 1", "sr/1", "docs/a b.md")).resolves.toBe("# plan\n");
+      // No repo: the session's work folder.
+      await api.readArtifactText("s 1", undefined, "plan.md");
+
+      expect(fetchFn.mock.calls.map(([input]) => input)).toEqual([
+        "/api/v1/sessions/s%201/artifacts",
+        "/api/v1/sessions/s%201/artifacts/file?repo=sr%2F1&path=docs%2Fa%20b.md",
+        "/api/v1/sessions/s%201/artifacts/file?path=plan.md",
+      ]);
+      expect(artifactUrl("s", "r", "a.html")).toBe(
+        "/api/v1/sessions/s/artifacts/file?repo=r&path=a.html",
+      );
+    });
 
     it("calls changes, diff, tree and file with their method, path and body", async () => {
       const { api, fetchFn } = setup((input) =>
