@@ -39,7 +39,12 @@ export function ArtifactsTool(props: { task: string }) {
   const artifacts = useTaskArtifacts(() => props.task);
   // The open artifact is part of the user's place in the task: kept, and open again on return.
   const { ui } = useContext(AppDataContext);
-  const [open, show] = createSignal(ui.place(untrack(() => props.task), OPEN_ARTIFACT));
+  const [open, show] = createSignal(
+    ui.place(
+      untrack(() => props.task),
+      OPEN_ARTIFACT,
+    ),
+  );
   const setOpen = (key: string | undefined) => {
     show(key);
     ui.setPlace(props.task, OPEN_ARTIFACT, key);
