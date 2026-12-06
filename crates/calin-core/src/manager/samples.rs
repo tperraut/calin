@@ -119,6 +119,16 @@ fn summary(repo: &Repo, sample: &Sample) -> WorkPullRequest {
         title: sample.title.to_owned(),
         state: sample.state,
         author: Some(SAMPLE_AUTHOR.to_owned()),
+        created_at: Some(SAMPLE_TIME + i64::from(sample.number) * DAY_MS - DAY_MS),
+        assignees: Some(vec![SAMPLE_AUTHOR.to_owned()]),
+        labels: Some(vec![
+            (if sample.number.is_multiple_of(2) {
+                "bug"
+            } else {
+                "enhancement"
+            })
+            .to_owned(),
+        ]),
         updated_at: SAMPLE_TIME + i64::from(sample.number) * DAY_MS,
         url: sample_url(repo, "pull", u64::from(sample.number)),
         branch: Some(sample.branch.to_owned()),
@@ -142,6 +152,9 @@ fn recorded_summary(repo: &Repo, recorded: &RecordedPullRequest) -> WorkPullRequ
         title: pull_request.title.clone(),
         state: pull_request.state,
         author: None,
+        created_at: None,
+        assignees: None,
+        labels: None,
         updated_at: pull_request.updated_at,
         url: pull_request.url.clone(),
         branch: recorded.branch.clone(),

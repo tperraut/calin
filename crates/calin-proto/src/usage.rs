@@ -119,6 +119,14 @@ pub struct Issue {
     pub state_reason: Option<IssueStateReason>,
     pub labels: Vec<String>,
     pub author: Option<String>,
+    /// Unix milliseconds; absent when GitHub did not say.
+    #[serde(default)]
+    #[ts(optional, type = "number")]
+    pub created_at: Option<i64>,
+    /// Logins of the people it is assigned to; absent when GitHub did not say.
+    #[serde(default)]
+    #[ts(optional)]
+    pub assignees: Option<Vec<String>>,
     #[ts(type = "number")]
     pub updated_at: i64,
     pub url: String,

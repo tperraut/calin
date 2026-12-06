@@ -39,6 +39,9 @@ fn pull(overrides: Value) -> Value {
             {"__typename": "StatusContext", "context": "deploy/preview", "state": "PENDING",
              "targetUrl": "https://preview.example.com/12"}
         ],
+        "assignees": [{"login": "hubot"}],
+        "labels": [{"name": "bug"}],
+        "createdAt": "2026-11-27T10:00:00Z",
         "title": "Fix the login",
         "updatedAt": "2026-11-28T14:22:25Z",
         "url": "https://github.com/acme/api/pull/12",
@@ -78,6 +81,9 @@ fn pull_requests_are_listed_with_their_checks_review_and_branch() {
     assert_eq!(first.branch.as_deref(), Some("fix/login"));
     assert_eq!(first.base.as_deref(), Some("main"));
     assert_eq!(first.updated_at, 1_795_875_745_000);
+    assert_eq!(first.created_at, Some(1_795_773_600_000));
+    assert_eq!(first.assignees, Some(vec!["hubot".to_owned()]));
+    assert_eq!(first.labels, Some(vec!["bug".to_owned()]));
     assert_eq!(first.repository.as_deref(), Some("acme/api"));
     assert_eq!((first.additions, first.deletions), (Some(40), Some(7)));
     // A fork's branch is not the repository's; a merged one is merged.
@@ -98,7 +104,7 @@ fn pull_requests_are_listed_with_their_checks_review_and_branch() {
             "--state=all",
             "--limit=30",
             "--json=number,title,state,isDraft,author,updatedAt,url,headRefName,baseRefName,\
-             isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions",
+             isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions,assignees,createdAt,labels",
         ]
     );
 }

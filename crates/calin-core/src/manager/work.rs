@@ -70,6 +70,7 @@ impl SessionManager {
         Ok(WorkPullRequests {
             items,
             problems,
+            viewer: self.inner.github_viewer().await,
             updated_at: oldest,
         })
     }
@@ -98,6 +99,7 @@ impl SessionManager {
         Ok(WorkIssues {
             items,
             problems,
+            viewer: self.inner.github_viewer().await,
             updated_at: now_ms(),
         })
     }

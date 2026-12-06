@@ -412,6 +412,8 @@ mod tests {
                 state_reason: None,
                 labels: vec![],
                 author: None,
+                created_at: None,
+                assignees: None,
                 updated_at: 0,
                 url: "https://github.com/acme/api/issues/12".into(),
             },

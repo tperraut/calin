@@ -7,6 +7,10 @@ import type { WorkPullRequest } from "./WorkPullRequest";
  */
 export type WorkPullRequests = { items: Array<WorkPullRequest>, problems: Array<RepoProblem>, 
 /**
+ * The signed-in GitHub login, when known: what "mine" means.
+ */
+viewer?: string, 
+/**
  * When GitHub was asked, in Unix milliseconds.
  */
 updated_at: number, };

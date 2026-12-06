@@ -106,6 +106,18 @@ pub struct WorkPullRequest {
     pub title: String,
     pub state: PullRequestState,
     pub author: Option<String>,
+    /// Unix milliseconds; absent when GitHub did not say.
+    #[serde(default)]
+    #[ts(optional, type = "number")]
+    pub created_at: Option<i64>,
+    /// Logins of the people it is assigned to; absent when GitHub did not say.
+    #[serde(default)]
+    #[ts(optional)]
+    pub assignees: Option<Vec<String>>,
+    /// Label names; absent when GitHub did not say.
+    #[serde(default)]
+    #[ts(optional)]
+    pub labels: Option<Vec<String>>,
     #[ts(type = "number")]
     pub updated_at: i64,
     pub url: String,
@@ -180,6 +192,10 @@ pub struct RepoProblem {
 pub struct WorkPullRequests {
     pub items: Vec<WorkPullRequest>,
     pub problems: Vec<RepoProblem>,
+    /// The signed-in GitHub login, when known: what "mine" means.
+    #[serde(default)]
+    #[ts(optional)]
+    pub viewer: Option<String>,
     /// When GitHub was asked, in Unix milliseconds.
     #[ts(type = "number")]
     pub updated_at: i64,
@@ -191,6 +207,10 @@ pub struct WorkPullRequests {
 pub struct WorkIssues {
     pub items: Vec<WorkIssue>,
     pub problems: Vec<RepoProblem>,
+    /// The signed-in GitHub login, when known: what "mine" means.
+    #[serde(default)]
+    #[ts(optional)]
+    pub viewer: Option<String>,
     #[ts(type = "number")]
     pub updated_at: i64,
 }

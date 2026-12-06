@@ -9,4 +9,12 @@ export type Issue = { number: number, title: string, state: IssueState,
 /**
  * Why it was closed; absent while open, and when GitHub did not say.
  */
-state_reason?: IssueStateReason, labels: Array<string>, author: string | null, updated_at: number, url: string, };
+state_reason?: IssueStateReason, labels: Array<string>, author: string | null, 
+/**
+ * Unix milliseconds; absent when GitHub did not say.
+ */
+created_at?: number, 
+/**
+ * Logins of the people it is assigned to; absent when GitHub did not say.
+ */
+assignees?: Array<string>, updated_at: number, url: string, };

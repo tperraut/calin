@@ -7,7 +7,19 @@ import type { ReviewState } from "./ReviewState";
 /**
  * A pull request of a repo, opened by Calin or not.
  */
-export type WorkPullRequest = { repo_id: string, number: number, title: string, state: PullRequestState, author: string | null, updated_at: number, url: string, 
+export type WorkPullRequest = { repo_id: string, number: number, title: string, state: PullRequestState, author: string | null, 
+/**
+ * Unix milliseconds; absent when GitHub did not say.
+ */
+created_at?: number, 
+/**
+ * Logins of the people it is assigned to; absent when GitHub did not say.
+ */
+assignees?: Array<string>, 
+/**
+ * Label names; absent when GitHub did not say.
+ */
+labels?: Array<string>, updated_at: number, url: string, 
 /**
  * The head branch, when it is the repo's own (not a fork's).
  */

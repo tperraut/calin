@@ -5,4 +5,8 @@ import type { WorkIssue } from "./WorkIssue";
 /**
  * `GET /work/issues`.
  */
-export type WorkIssues = { items: Array<WorkIssue>, problems: Array<RepoProblem>, updated_at: number, };
+export type WorkIssues = { items: Array<WorkIssue>, problems: Array<RepoProblem>, 
+/**
+ * The signed-in GitHub login, when known: what "mine" means.
+ */
+viewer?: string, updated_at: number, };

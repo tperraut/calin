@@ -25,6 +25,8 @@ fn issue(overrides: Value) -> Value {
         "state": "OPEN",
         "labels": [{"id": "L1", "name": "bug", "color": "d73a4a", "description": ""}],
         "author": {"id": "U1", "is_bot": false, "login": "octocat", "name": "Mona"},
+        "assignees": [{"id": "U2", "login": "hubot"}],
+        "createdAt": "2026-11-19T08:30:00Z",
         "updatedAt": "2026-11-20T08:30:00Z",
         "url": "https://github.com/acme/api/issues/12",
         "body": "Steps:\n1. open\n2. tap",
@@ -68,6 +70,8 @@ fn issues_are_listed_with_gh_and_mapped_field_by_field() {
                     state_reason: None,
                     labels: vec!["bug".into()],
                     author: Some("octocat".into()),
+                    created_at: Some(1_795_077_000_000),
+                    assignees: Some(vec!["hubot".into()]),
                     updated_at: 1_795_163_400_000,
                     url: "https://github.com/acme/api/issues/12".into(),
                 },
@@ -82,6 +86,8 @@ fn issues_are_listed_with_gh_and_mapped_field_by_field() {
                     state_reason: None,
                     labels: vec![],
                     author: None,
+                    created_at: Some(1_795_077_000_000),
+                    assignees: Some(vec!["hubot".into()]),
                     updated_at: 1_795_163_400_000,
                     url: "https://github.com/acme/api/issues/3".into(),
                 },
@@ -97,7 +103,7 @@ fn issues_are_listed_with_gh_and_mapped_field_by_field() {
             "list",
             "--state=open",
             "--limit=50",
-            "--json=number,title,state,stateReason,labels,author,updatedAt,url,body",
+            "--json=number,title,state,stateReason,labels,author,assignees,createdAt,updatedAt,url,body",
         ]
     );
     // Run in the clone, without prompts.
@@ -193,7 +199,7 @@ fn one_issue_is_viewed_with_its_body() {
             "issue",
             "view",
             "12",
-            "--json=number,title,state,stateReason,labels,author,updatedAt,url,body,comments",
+            "--json=number,title,state,stateReason,labels,author,assignees,createdAt,updatedAt,url,body,comments",
         ]
     );
 

@@ -16,10 +16,11 @@ use crate::repo::remote_url;
 /// The remote whose host decides whether a repository is on GitHub.
 const REMOTE: &str = "origin";
 /// What is asked of `gh` about an issue, in its `--json` vocabulary.
-const ISSUE_FIELDS: &str = "number,title,state,stateReason,labels,author,updatedAt,url,body";
+const ISSUE_FIELDS: &str =
+    "number,title,state,stateReason,labels,author,assignees,createdAt,updatedAt,url,body";
 /// And about one issue, with its conversation.
 const ISSUE_DETAIL_FIELDS: &str =
-    "number,title,state,stateReason,labels,author,updatedAt,url,body,comments";
+    "number,title,state,stateReason,labels,author,assignees,createdAt,updatedAt,url,body,comments";
 /// And about a pull request that may start an automation.
 const PULL_REQUEST_FIELDS: &str =
     "number,title,body,url,author,updatedAt,headRefName,isCrossRepository";
@@ -250,6 +251,9 @@ struct RawIssue {
     state_reason: Option<String>,
     labels: Vec<RawLabel>,
     author: Option<RawAuthor>,
+    /// A stand-in or an older `gh` may leave these two out.
+    assignees: Option<Vec<RawAuthor>>,
+    created_at: Option<String>,
     updated_at: String,
     url: String,
     body: Option<String>,
@@ -266,8 +270,8 @@ enum RawIssueState {
 }
 
 #[derive(Deserialize)]
-struct RawLabel {
-    name: String,
+pub(super) struct RawLabel {
+    pub(super) name: String,
 }
 
 #[derive(Deserialize)]
@@ -308,6 +312,8 @@ impl RawIssue {
                 },
                 labels: self.labels.into_iter().map(|label| label.name).collect(),
                 author: self.author.map(|author| author.login),
+                created_at: self.created_at.map(|at| timestamp(what, &at)).transpose()?,
+                assignees: logins(self.assignees),
                 updated_at: timestamp(what, &self.updated_at)?,
                 url: self.url,
             },
@@ -346,3 +352,8 @@ pub(super) fn timestamp(what: &str, text: &str) -> Result<i64> {
 
 #[cfg(test)]
 mod tests;
+
+/// The logins of the assignees `gh` listed; `None` when it did not list any field.
+pub(super) fn logins(assignees: Option<Vec<RawAuthor>>) -> Option<Vec<String>> {
+    assignees.map(|list| list.into_iter().map(|one| one.login).collect())
+}

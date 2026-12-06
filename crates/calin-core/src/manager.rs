@@ -233,6 +233,9 @@ struct Inner {
     /// the pair when it could), and when. Held while checking, so that a
     /// burst of requests asks `gh` once.
     github_status: tokio::sync::Mutex<Option<(Instant, Option<String>)>>,
+    /// The login `gh` is signed in as, and when it was read; `None` in the pair
+    /// when it could not be read.
+    github_viewer: tokio::sync::Mutex<Option<(Instant, Option<String>)>>,
     /// Looks at the pull requests of `shipping` sessions. `None` in dry run.
     watcher: Mutex<Option<JoinHandle<()>>>,
     tokens: Arc<Tokens>,
@@ -274,6 +277,29 @@ impl Inner {
         // One read or one write of the value per critical section.
         let endpoint = self.tool_endpoint.lock();
         endpoint.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// The GitHub login lists call "mine": the sample user in dry run, else the
+    /// one `gh` is signed in as, remembered for a minute. `None` when unknown:
+    /// a list still answers.
+    async fn github_viewer(&self) -> Option<String> {
+        if self.registry.dry_run() {
+            return Some(samples::SAMPLE_AUTHOR.to_owned());
+        }
+        let mut kept = self.github_viewer.lock().await;
+        if let Some((at, login)) = &*kept
+            && at.elapsed() < GITHUB_STATUS_TTL
+        {
+            return login.clone();
+        }
+        let github = self.github.clone();
+        let login = tokio::task::spawn_blocking(move || github.viewer())
+            .await
+            .ok()
+            .and_then(|read| read.ok())
+            .filter(|login| !login.is_empty());
+        *kept = Some((Instant::now(), login.clone()));
+        login
     }
 
     /// Why pull requests cannot be opened from this server, or `None` when
@@ -508,6 +534,7 @@ impl SessionManager {
                 config,
                 github,
                 github_status: tokio::sync::Mutex::new(None),
+                github_viewer: tokio::sync::Mutex::new(None),
                 watcher: Mutex::new(None),
                 tokens: Arc::default(),
                 tool_endpoint: Mutex::new(None),

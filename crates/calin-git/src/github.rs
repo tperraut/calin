@@ -120,6 +120,12 @@ impl GitHub {
         }
     }
 
+    /// The login `gh` is signed in as: what "mine" means on a list.
+    pub fn viewer(&self) -> Result<String> {
+        let out = self.gh_anywhere("api user", &["api", "user", "--jq=.login"])?;
+        Ok(out.trim().to_owned())
+    }
+
     /// The open pull request of this repository whose head is `branch`, if
     /// there is one. One opened from a fork's branch of the same name is not it.
     pub fn find_open_pull_request(
@@ -548,6 +554,14 @@ exit 0
         let slow = fake.github().with_timeout(Duration::from_millis(200));
         let reason = slow.status().unwrap_err();
         assert!(reason.contains("did not answer"), "{reason}");
+    }
+
+    #[test]
+    fn the_viewer_is_the_login_gh_prints() {
+        let fake = Fake::new();
+        fake.set("out-api-user", "octocat\n");
+        assert_eq!(fake.github().viewer().unwrap(), "octocat");
+        assert_eq!(fake.args("api-user"), ["api", "user", "--jq=.login"]);
     }
 
     #[test]

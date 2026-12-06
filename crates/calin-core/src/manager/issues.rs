@@ -227,6 +227,12 @@ pub(crate) fn sample_issues(repo: &str) -> Vec<IssueDetail> {
             state_reason: closed,
             labels: labels.iter().map(|label| (*label).to_owned()).collect(),
             author: Some(SAMPLE_AUTHOR.to_owned()),
+            created_at: Some(SAMPLE_TIME + i64::from(number) * DAY_MS - DAY_MS),
+            assignees: Some(if number.is_multiple_of(2) {
+                vec![SAMPLE_AUTHOR.to_owned()]
+            } else {
+                vec![]
+            }),
             updated_at: SAMPLE_TIME + i64::from(number) * DAY_MS,
             url: format!("{SAMPLE_ROOT}{repo}/issues/{number}"),
         },

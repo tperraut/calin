@@ -64,6 +64,13 @@ repo filter ("All repos" first) and three tabs.
   session whose branch is a pull request's head branch (section 1).
 - At most 50 pull requests and issues and 30 runs per repo; the newest first across repos.
 - A run belongs to the pull request of its head branch (the open one, else the newest).
+- Issues and pull requests also carry `created_at`, `assignees` and, for pull requests, `labels`
+  (all optional: a stand-in or an older `gh` may leave them out), and both lists carry `viewer`,
+  the login `gh` is signed in as (read with `gh api user`, kept for a minute; the sample user in
+  dry run). The page uses them to narrow and sort each table: Mine (written by or assigned to the
+  viewer; off when `viewer` is unknown), one label, and a sort by update or creation date, newest
+  or oldest first (an item without a creation date goes last). The choice is kept in this
+  browser's UI state, per table, and the filtering and sorting happen in the app.
 - `GET /repos/{id}/pull-requests/{number}` gives one pull request in full: body, comments,
   reviews, the reviewers asked, each check with its state and an `https` link, and the changed
   paths. `GET /repos/{id}/issues/{number}` now also carries the comments.

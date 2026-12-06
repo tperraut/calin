@@ -56,6 +56,15 @@ async fn the_work_lists_agree_with_each_other_and_name_their_sessions() {
         .unwrap();
     assert_eq!(four.sessions[0].origin, LinkOrigin::StartedFrom);
     assert_eq!(four.sessions[0].title, "Fix it");
+    // "Mine" needs who "me" is, and the dates and assignees to filter on.
+    assert_eq!(issues.viewer.as_deref(), Some("sample-user"));
+    assert_eq!(all.viewer.as_deref(), Some("sample-user"));
+    assert!(
+        four.issue
+            .created_at
+            .is_some_and(|at| at < four.issue.updated_at)
+    );
+    assert!(four.issue.assignees.is_some());
 
     let runs = manager.work_runs(None, false).await.unwrap();
     let failing = runs

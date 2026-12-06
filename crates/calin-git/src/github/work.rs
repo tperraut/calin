@@ -10,13 +10,13 @@ use calin_proto::{
 };
 use serde::Deserialize;
 
-use super::issues::{RawAuthor, on_github, timestamp};
+use super::issues::{RawAuthor, RawLabel, logins, on_github, timestamp};
 use super::{GitHub, RawCheck, RawState, check_state, parse, review_state};
 use crate::error::{Error, Result};
 
 /// What a list asks of `gh` about each pull request, in its `--json` vocabulary.
 const LIST_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
-     baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions";
+     baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions,assignees,createdAt,labels";
 /// What `gh repo view` is asked for the merge methods the repository allows.
 const MERGE_FIELDS: &str = "mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed";
 
@@ -214,6 +214,9 @@ struct RawWorkPullRequest {
     state: RawState,
     is_draft: bool,
     author: Option<RawAuthor>,
+    assignees: Option<Vec<RawAuthor>>,
+    created_at: Option<String>,
+    labels: Option<Vec<RawLabel>>,
     updated_at: String,
     url: String,
     head_ref_name: String,
@@ -238,6 +241,11 @@ impl RawWorkPullRequest {
             title: self.title,
             state: self.state.with_draft(self.is_draft),
             author: self.author.map(|author| author.login),
+            created_at: self.created_at.map(|at| timestamp(what, &at)).transpose()?,
+            assignees: logins(self.assignees),
+            labels: self
+                .labels
+                .map(|list| list.into_iter().map(|label| label.name).collect()),
             updated_at: timestamp(what, &self.updated_at)?,
             // A fork's branch of the same name is not one of the repository's.
             branch: Some(self.head_ref_name)
