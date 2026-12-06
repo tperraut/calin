@@ -16,9 +16,12 @@ export const artifactName = (artifact: Artifact): string => artifact.path.split(
 
 /** Where it is, then who made it: `Page · api/.archify/x/x.html · by Fix the login`. */
 export function artifactMeta(artifact: Artifact): string {
-  const where = artifact.repo === null ? artifact.path : `${artifact.repo}/${artifact.path}`;
-  return `${KIND_LABEL[artifact.kind]} · ${where} · by ${artifact.session_title}`;
+  return `${KIND_LABEL[artifact.kind]} · ${artifactWhere(artifact)} · by ${artifact.session_title}`;
 }
+
+/** Its path as the user reads it: under its repo's name, or alone in a work folder. */
+export const artifactWhere = (artifact: Artifact): string =>
+  artifact.repo === null ? artifact.path : `${artifact.repo}/${artifact.path}`;
 
 /** One artifact among the task's: the session, the repo (none for the work folder) and the path. */
 export const artifactKey = (artifact: Artifact): string =>

@@ -1,6 +1,6 @@
 import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { Artifact } from "@calin/client/gen/Artifact";
-import { makeSession } from "@calin/client/testing/fixtures";
+import { makeDetail, makeSession, makeSessionRepo } from "@calin/client/testing/fixtures";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, until } from "../../test/app";
 import { find, settle, unmountAll } from "../../test/render";
@@ -56,6 +56,57 @@ describe("the Artifacts tool", () => {
     expect(picture.getAttribute("src")).toBe(
       "/api/v1/sessions/c1/artifacts/file?repo=r1&path=docs%2Fflow.svg",
     );
+  });
+
+  describe("editor links", () => {
+    const repoOf = (id: string) =>
+      makeSessionRepo("r1", { session_id: id, name: "api", path: `/code/api/.worktrees/${id}` });
+    const open = async () => {
+      const getSession = vi.fn((id: string) =>
+        Promise.resolve(makeDetail(makeSession(id), [repoOf(id)])),
+      );
+      const { host } = await mountApp("/tasks/t1/artifacts", {
+        sessions: sessions(),
+        api: { listArtifacts: () => Promise.resolve(found), getSession },
+      });
+      await until(() => find(host, "main").textContent?.includes("x.html") === true);
+      await settle();
+      return { host, getSession };
+    };
+
+    it("links each path to its own session's worktree, reading each session once", async () => {
+      const { host, getSession } = await open();
+      const hrefs = (scheme: string) =>
+        [...host.querySelectorAll<HTMLAnchorElement>(`main a[href^="${scheme}"]`)].map((a) =>
+          a.getAttribute("href"),
+        );
+      expect(hrefs("vscode://")).toEqual([
+        "vscode://file/code/api/.worktrees/t1/.archify/architecture-x-1/x.html",
+        "vscode://file/code/api/.worktrees/c1/docs/flow.svg",
+        "vscode://file/code/api/.worktrees/t1/docs/plan.md",
+      ]);
+      expect(hrefs("zed://")[1]).toBe("zed://file/code/api/.worktrees/c1/docs/flow.svg");
+      // Three artifacts, two sessions: only the child session's detail is the tool's alone.
+      expect(getSession.mock.calls.filter(([id]) => id === "c1")).toHaveLength(1);
+    });
+
+    it("keeps a path as text on a browser that is not on the server's computer", async () => {
+      const dom = (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM;
+      const here = window.location.href;
+      dom.setURL("http://calin.tail1234.ts.net/tasks/t1/artifacts");
+      try {
+        const { host } = await open();
+        expect(
+          host.querySelectorAll('main a[href^="vscode://"], main a[href^="zed://"]'),
+        ).toHaveLength(0);
+        expect(find(host, "main").textContent).toContain(
+          "Page · api/.archify/architecture-x-1/x.html",
+        );
+        unmountAll();
+      } finally {
+        dom.setURL(here);
+      }
+    });
   });
 
   it("opens a page in a sandboxed frame with no access to the app's origin", async () => {
