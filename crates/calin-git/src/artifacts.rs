@@ -12,12 +12,16 @@ use calin_proto::ArtifactKind;
 use crate::cmd::{Git, require_commit, work_dir};
 use crate::content::read_capped;
 use crate::error::{Error, Result};
-use crate::path::{is_dot_git, resolve};
+use crate::path::{is_dot_git, metadata_no_follow, resolve_no_follow};
 
 /// Folders that hold other people's files: dependencies and build output.
 /// They are ignored by every repo and are full of pages and Markdown that no
 /// session wrote.
-const SKIPPED_DIRS: [&str; 9] = [
+///
+/// `.worktrees` is where Calin keeps other sessions' worktrees: a `live` repo is
+/// the clone itself, and those checkouts are not its files.
+const SKIPPED_DIRS: [&str; 10] = [
+    ".worktrees",
     "node_modules",
     "target",
     "dist",
@@ -31,6 +35,10 @@ const SKIPPED_DIRS: [&str; 9] = [
 
 /// At most this many artifacts are listed, the most recently changed first.
 pub const MAX_ARTIFACTS: usize = 200;
+
+/// The walk looks at no more than this many directory entries, files and
+/// folders alike, so a huge tree cannot make one listing run for long.
+const MAX_VISITED: usize = 50_000;
 
 /// One artifact found in a work directory.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,12 +62,23 @@ pub struct FoundArtifact {
 ///   the session's output. Without a `base` (a folder that is no repository)
 ///   every such file counts.
 ///
-/// Dependency and build folders ([`SKIPPED_DIRS`]) and `.git` are not
-/// entered. Symbolic links are never followed or listed. Newest first, at
+/// Dependency and build folders ([`SKIPPED_DIRS`]), `.git`, and any folder
+/// that holds a `.git` of its own (a nested checkout, which is another
+/// repository's files) are not entered. Symbolic links are never followed or
+/// listed. At most [`MAX_VISITED`] entries are looked at. Newest first, at
 /// most [`MAX_ARTIFACTS`].
 ///
 /// With a `base`, `dir` must be the root of a work tree and `base` a commit.
 pub fn find_artifacts(dir: &Path, base: Option<&str>, since: i64) -> Result<Vec<FoundArtifact>> {
+    find_in(dir, base, since, MAX_VISITED)
+}
+
+fn find_in(
+    dir: &Path,
+    base: Option<&str>,
+    since: i64,
+    max_visited: usize,
+) -> Result<Vec<FoundArtifact>> {
     let dir = work_dir(dir)?;
     let tracked = match base {
         Some(base) => Some(Tracked::read(&dir, &require_commit(&dir, base)?)?),
@@ -67,11 +86,21 @@ pub fn find_artifacts(dir: &Path, base: Option<&str>, since: i64) -> Result<Vec<
     };
     let mut found = Vec::new();
     let mut folders = vec![String::new()];
-    while let Some(folder) = folders.pop() {
-        let Ok(read) = fs::read_dir(dir.join(&folder)) else {
+    let mut visited = 0usize;
+    'walk: while let Some(folder) = folders.pop() {
+        let here = dir.join(&folder);
+        // The root has the checkout's own `.git`; below it, one marks another repository.
+        if !folder.is_empty() && here.join(".git").symlink_metadata().is_ok() {
+            continue;
+        }
+        let Ok(read) = fs::read_dir(&here) else {
             continue; // gone while we walk: an agent deletes folders
         };
         for entry in read.flatten() {
+            visited += 1;
+            if visited > max_visited {
+                break 'walk;
+            }
             let (Ok(name), Ok(kind)) = (entry.file_name().into_string(), entry.file_type()) else {
                 continue;
             };
@@ -159,24 +188,28 @@ impl Tracked {
 
 /// The bytes of the artifact `path` inside the work directory `dir`.
 ///
-/// `path` goes through [`resolve_path`](crate::resolve_path): it cannot
-/// leave `dir`, reach `.git`, or go through a symbolic link that leads
-/// outside. Only a regular file of an artifact kind is read, so the route
-/// that serves it cannot be used to fetch any other file of the checkout.
+/// `path` goes through the same checks as [`resolve_path`](crate::resolve_path):
+/// it cannot leave `dir`, reach `.git`, or go through a symbolic link on the
+/// way that leads outside. The file itself must not be a symbolic link at
+/// all, whatever it points at: a link named `x.html` to `.env` would
+/// otherwise pass the kind check on its name. Only a regular file of an
+/// artifact kind is read, so the route that serves it cannot be used to
+/// fetch any other file of the checkout.
 ///
-/// [`Error::InvalidPath`] for an unsafe path, another kind of file or a file
-/// larger than `max_bytes`; [`Error::NotFound`] when there is no such file.
+/// [`Error::InvalidPath`] for an unsafe path, a link, another kind of file or
+/// a file larger than `max_bytes`; [`Error::NotFound`] when there is no such
+/// file.
 pub fn read_artifact(dir: &Path, path: &str, max_bytes: u64) -> Result<Vec<u8>> {
-    let at = resolve(dir, path)?;
+    let at = resolve_no_follow(dir, path)?;
     if ArtifactKind::of(&at.rel).is_none() {
         return Err(Error::invalid_path(path, "is not an artifact"));
     }
-    let meta = fs::metadata(&at.abs).map_err(|e| match e.kind() {
-        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => {
-            Error::NotFound(at.abs.display().to_string())
-        }
-        _ => Error::io(&at.abs, e),
-    })?;
+    let Some(meta) = metadata_no_follow(&at.abs)? else {
+        return Err(Error::NotFound(at.abs.display().to_string()));
+    };
+    if meta.is_symlink() {
+        return Err(Error::invalid_path(path, "is a symlink"));
+    }
     if !meta.is_file() {
         return Err(Error::invalid_path(path, "is not a regular file"));
     }
@@ -283,6 +316,62 @@ mod tests {
             write(&work, &format!("{n}.md"), "x");
         }
         assert_eq!(find_artifacts(&work, None, 0).unwrap().len(), MAX_ARTIFACTS);
+    }
+
+    #[test]
+    fn another_sessions_worktree_under_a_live_clone_is_not_entered() {
+        let sandbox = Sandbox::new();
+        let clone = sandbox.repo("clone");
+        let base = git(&clone, &["rev-parse", "HEAD"]);
+        write(&clone, ".gitignore", ".worktrees/\n");
+        write(&clone, ".worktrees/other-session/page.html", "<html/>");
+        write(&clone, "mine.html", "<html/>");
+        let found = find_artifacts(&clone, Some(&base), 0).unwrap();
+        assert_eq!(paths(&found), ["mine.html"]);
+    }
+
+    #[test]
+    fn a_nested_checkout_is_not_entered() {
+        let sandbox = Sandbox::new();
+        let work = sandbox.dir("work");
+        write(&work, "repo-a/.git", "gitdir: /elsewhere");
+        write(&work, "repo-a/plan.md", "# a\n");
+        write(&work, "repo-b/.git/HEAD", "ref");
+        write(&work, "repo-b/plan.md", "# b\n");
+        write(&work, "notes/plan.md", "# mine\n");
+        let found = find_artifacts(&work, None, 0).unwrap();
+        assert_eq!(paths(&found), ["notes/plan.md"]);
+    }
+
+    #[test]
+    fn the_walk_stops_after_the_entries_it_may_visit() {
+        let sandbox = Sandbox::new();
+        let work = sandbox.dir("work");
+        for n in 0..20 {
+            write(&work, &format!("dir/{n}.md"), "x");
+        }
+        let found = find_in(&work, None, 0, 5).unwrap();
+        assert!(found.len() <= 5, "{}", found.len());
+        assert_eq!(find_in(&work, None, 0, 1000).unwrap().len(), 20);
+    }
+
+    #[test]
+    fn a_link_inside_the_directory_is_refused_whatever_it_points_at() {
+        let sandbox = Sandbox::new();
+        let repo = sandbox.repo("repo");
+        write(&repo, ".env", "SECRET=1");
+        write(&repo, "a.html", "<html/>");
+        std::os::unix::fs::symlink(".env", repo.join("x.html")).unwrap();
+        std::os::unix::fs::symlink("a.html", repo.join("b.html")).unwrap();
+        for link in ["x.html", "b.html"] {
+            assert!(
+                matches!(
+                    read_artifact(&repo, link, 100),
+                    Err(Error::InvalidPath { .. })
+                ),
+                "{link}"
+            );
+        }
     }
 
     #[test]

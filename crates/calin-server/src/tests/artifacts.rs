@@ -111,6 +111,9 @@ async fn an_artifact_is_served_inert_and_only_from_inside_the_worktree() {
     let secret = ws.clones.path().join("secret.html");
     std::fs::write(&secret, "secret\n").unwrap();
     std::os::unix::fs::symlink(&secret, ws.worktree.join("link.html")).unwrap();
+    // A link inside the worktree to a file that is no artifact: its name passes, its target does not.
+    std::fs::write(ws.worktree.join(".env"), "secret\n").unwrap();
+    std::os::unix::fs::symlink(".env", ws.worktree.join("inroot.html")).unwrap();
     std::os::unix::fs::symlink(ws.clones.path(), ws.worktree.join("outside")).unwrap();
     std::os::unix::fs::symlink(ws.worktree.join(".git"), ws.worktree.join("dotgit")).unwrap();
     for escape in [
@@ -119,6 +122,7 @@ async fn an_artifact_is_served_inert_and_only_from_inside_the_worktree() {
         "../secret.html",
         "/etc/passwd.html",
         "link.html",
+        "inroot.html",
         "outside/secret.html",
         "dotgit/config.html",
         ".git/x.html",
@@ -174,4 +178,46 @@ async fn a_session_without_a_repo_has_its_work_folder_listed() {
     .await;
     assert_eq!(page.status, StatusCode::OK, "{}", page.text());
     assert_eq!(page.body, b"<html/>");
+}
+
+/// A page opened on its own in a tab would run at Calin's address and could show a fake
+/// sign-in form. Only the app's frame may load it.
+#[tokio::test]
+async fn a_page_opens_in_the_apps_frame_and_not_as_a_document_of_its_own() {
+    let ws = workspace().await;
+    let app = &ws.app;
+    std::fs::write(ws.worktree.join("page.html"), "<form>sign in</form>").unwrap();
+    std::fs::write(ws.worktree.join("shot.svg"), "<svg/>").unwrap();
+    let repo = ws.api_url.rsplit('/').next().unwrap().to_owned();
+    let fetched = |path: String, dest: Option<&'static str>| async move {
+        let mut request = request(Method::GET, &path);
+        if let Some(dest) = dest {
+            request = request.header("Sec-Fetch-Dest", dest);
+        }
+        call(app, request.body(Body::empty()).unwrap()).await
+    };
+
+    let tab = fetched(file_url(&ws, &repo, "page.html"), Some("document")).await;
+    assert_eq!(tab.status, StatusCode::FORBIDDEN);
+    assert!(!tab.text().contains("sign in"));
+    for dest in [Some("iframe"), None] {
+        let framed = fetched(file_url(&ws, &repo, "page.html"), dest).await;
+        assert_eq!(framed.status, StatusCode::OK, "{dest:?}");
+        assert_eq!(framed.body, b"<form>sign in</form>");
+    }
+    // A diagram runs no script under its policy, so it may open on its own.
+    let svg = fetched(file_url(&ws, &repo, "shot.svg"), Some("document")).await;
+    assert_eq!(svg.status, StatusCode::OK);
+}
+
+/// The list skips a repo attached `read`; the file route must not serve from one either.
+#[tokio::test]
+async fn a_repo_attached_read_only_has_no_artifacts_to_fetch() {
+    let ws = workspace().await;
+    std::fs::write(ws.docs.join("draft.html"), "<html/>").unwrap();
+    let docs = ws.docs_url.rsplit('/').next().unwrap().to_owned();
+    assert!(listed(&ws).await.iter().all(|a| a.path != "draft.html"));
+    get(&ws.app, &file_url(&ws, &docs, "draft.html"))
+        .await
+        .assert_error(StatusCode::CONFLICT);
 }

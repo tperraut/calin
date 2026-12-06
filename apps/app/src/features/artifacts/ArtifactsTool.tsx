@@ -37,6 +37,10 @@ export function ArtifactsTool(props: { task: string }) {
   const opened = () => (artifacts.list() ?? []).find((one) => artifactKey(one) === open());
   return (
     <div class="p-4">
+      {/* The list is read when a session's status changes, not on every event: Refresh reads it now. */}
+      <div class="mb-4 flex justify-end">
+        <Button onClick={artifacts.refresh}>Refresh</Button>
+      </div>
       <Show
         when={(artifacts.list() ?? []).length > 0}
         fallback={

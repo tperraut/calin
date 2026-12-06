@@ -1,6 +1,7 @@
 // What the Artifacts tool and the Info panel say about an artifact. Pure.
 import type { Artifact } from "@calin/client/gen/Artifact";
 import type { ArtifactKind } from "@calin/client/gen/ArtifactKind";
+import type { Session } from "@calin/client/gen/Session";
 
 /** How each kind is named to the user. */
 export const KIND_LABEL: Record<ArtifactKind, string> = {
@@ -25,3 +26,14 @@ export const artifactKey = (artifact: Artifact): string =>
 
 /** Shown as a picture the browser draws itself: scripts in it cannot run in an `img`. */
 export const isPicture = (kind: ArtifactKind): boolean => kind === "svg" || kind === "image";
+
+/**
+ * What the list of a task's artifacts is read again on: which sessions the task has and the
+ * status of each. Not its events: reading the list walks the disk and runs git, so it must not
+ * run on every event of a running agent. The tool's Refresh button reads it on demand.
+ */
+export const artifactsVersion = (sessions: readonly Session[], task: string): string =>
+  sessions
+    .filter((session) => session.root_session_id === task)
+    .map((session) => `${session.id}:${session.status}`)
+    .join("|");

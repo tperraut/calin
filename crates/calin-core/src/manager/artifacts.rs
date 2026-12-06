@@ -20,6 +20,13 @@ struct Root {
     base: Option<String>,
 }
 
+/// Newest first, then by path.
+fn newest_first(a: &Artifact, b: &Artifact) -> std::cmp::Ordering {
+    b.modified
+        .cmp(&a.modified)
+        .then_with(|| a.path.cmp(&b.path))
+}
+
 impl SessionManager {
     /// The artifacts of the session and of every session it dispatched,
     /// newest first. `NotFound` for an unknown session.
@@ -29,11 +36,8 @@ impl SessionManager {
         for session in std::iter::once(root).chain(self.descendants(session_id).await?) {
             found.extend(self.session_artifacts(&session).await?);
         }
-        found.sort_by(|a, b| {
-            b.modified
-                .cmp(&a.modified)
-                .then_with(|| a.path.cmp(&b.path))
-        });
+        found.sort_by(newest_first);
+        found.truncate(calin_git::MAX_ARTIFACTS);
         Ok(found)
     }
 
@@ -62,12 +66,19 @@ impl SessionManager {
         let Some(id) = session_repo_id else {
             return Ok(self.store().home().work_dir(session_id));
         };
-        detail
+        let repo = detail
             .repos
             .into_iter()
             .find(|repo| repo.id == id)
-            .map(|repo| PathBuf::from(repo.path))
-            .ok_or_else(|| Error::Missing(format!("session {session_id} has no repo {id}")))
+            .ok_or_else(|| Error::Missing(format!("session {session_id} has no repo {id}")))?;
+        // The list skips a repo attached `read`, so the file route must too.
+        if repo.mode == RepoMode::Read {
+            return Err(Error::Conflict(format!(
+                "{} is attached read-only",
+                repo.name
+            )));
+        }
+        Ok(PathBuf::from(repo.path))
     }
 
     async fn session_artifacts(&self, session: &Session) -> Result<Vec<Artifact>> {
@@ -121,6 +132,9 @@ impl SessionManager {
                     modified: file.modified,
                 }));
             }
+            // Each root was capped on its own; the session's list is capped as a whole.
+            found.sort_by(newest_first);
+            found.truncate(calin_git::MAX_ARTIFACTS);
             Ok(found)
         })
         .await

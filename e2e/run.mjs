@@ -309,8 +309,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the page sees no cookie", !/cookie:\[[^\]]/.test(framed), framed);
   await tools.shot("artifact");
   // The save refused on purpose answers 409.
-  // The artifact page's refused request is the policy working: the frame reports it.
-  const toolErrors = tools.errors.filter((e) => !/409|Content Security Policy/.test(e));
+  // The artifact page's refused request and its refused storage are the sandbox working: the frame reports both.
+  const toolErrors = tools.errors.filter((e) => !/409|Content Security Policy|sandboxed and lacks the/.test(e));
   check("the tools console has no unexpected error", toolErrors.length === 0, JSON.stringify(toolErrors).slice(0, 300));
 
   // ---- The GitHub page in dry run: lists, a preview in the address, Start a task from an issue.

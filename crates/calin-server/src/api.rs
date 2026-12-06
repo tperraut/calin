@@ -8,7 +8,7 @@ use axum::http::header::{
     X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
 use axum::http::request::Parts;
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use calin_proto::{
@@ -541,11 +541,27 @@ pub(crate) const ARTIFACT_CSP: &str = "default-src 'none'; style-src 'unsafe-inl
 
 /// One artifact's bytes, with the type its extension gives and a sandbox
 /// (`ARTIFACT_PAGE_CSP`). The app may frame it, and no other site.
+///
+/// A page opened on its own in a tab would run at this address, where it
+/// could show a fake sign-in form, so a browser that says it is navigating
+/// to the page itself (`Sec-Fetch-Dest: document`) is refused; the app's
+/// frame says `iframe`.
 pub(crate) async fn get_artifact_file(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
+    headers: HeaderMap,
     ApiQuery(query): ApiQuery<ArtifactQuery>,
 ) -> ApiResult<Response> {
+    let navigating = headers
+        .get("sec-fetch-dest")
+        .is_some_and(|dest| dest.as_bytes() == b"document");
+    if navigating && ArtifactKind::of(&query.path) == Some(ArtifactKind::Html) {
+        return Ok((
+            StatusCode::FORBIDDEN,
+            "A page opens only inside Calin's Artifacts view.",
+        )
+            .into_response());
+    }
     let repo = Some(query.repo.as_str()).filter(|repo| !repo.is_empty());
     let (content_type, bytes) = state
         .manager

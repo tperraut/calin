@@ -1219,7 +1219,7 @@ link to the Artifacts tool. On a phone, the Flow page shows the
 Agents list and the Info sections under the graph.
 
 The Artifacts tool (`/tasks/{task}/artifacts`) shows each artifact as a card with its kind, where it
-is and which session made it. Open full size shows a page in a sandboxed frame (it runs its own
+is and which session made it. Refresh reads the list again (it is read when a session starts or changes status, not on every event). Open full size shows a page in a sandboxed frame (it runs its own
 script and can reach neither the app nor the network), a diagram or image as a picture, and Markdown
 as text. What counts as an artifact, and why `.gitignore` does not matter, is in the workspace spec,
 section 7.

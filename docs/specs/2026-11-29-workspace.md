@@ -399,14 +399,19 @@ changed against the session's base** and **last modified since the session was c
   progress. Without a base (the work folder), every file of a kind counts.
 - **Since the session began**: modification time at or after the session's `created_at`. This
   drops what a `live` repo already held and what a worktree checkout wrote.
-- **Not entered**: `.git` and the folders that hold other people's files: `node_modules`,
-  `target`, `dist`, `build`, `vendor`, `.venv`, `venv`, `__pycache__`, `.cache`. Symbolic links
-  are neither followed nor listed.
+- **Not entered**: `.git`, `.worktrees` (a `live` repo is the clone itself, and Calin keeps other
+  sessions' worktrees there), the folders that hold other people's files (`node_modules`, `target`,
+  `dist`, `build`, `vendor`, `.venv`, `venv`, `__pycache__`, `.cache`), and any folder below the
+  root that holds a `.git` of its own (a nested checkout is another repository's files). Symbolic
+  links are neither followed nor listed. The walk looks at 50 000 directory entries at most.
+  A session's list, all its roots together, has at most 200 files.
 - **The task**: a task's artifacts are those of its root session and of every session it
   dispatched, each marked with the session that owns it. At most 200, newest first.
 
 The list is read from disk each time, so it follows the files and no event is added to the log.
-The web app reads it again when a session of the task moves. A file an agent deletes leaves the
+Reading it walks the disk and runs git, so the web app reads it when it opens, when a session of
+the task starts or changes status, and when the user presses Refresh in the Artifacts tool; not on
+every event of a running agent. A file an agent deletes leaves the
 list. A Markdown file the agent merely edited (a README) is listed too: the rule does not tell
 a report from a changed doc.
 
@@ -418,8 +423,14 @@ a report from a changed doc.
 (`repo` absent: the work folder). Both are `SignedIn` reads. The file route:
 
 - sends only a regular file of an artifact kind (so it cannot fetch `.env` or source), at most
-  25 MiB, through the same path-safety function as the other file routes: no `..`, no `.git`, no
-  link that leads outside the root, whatever the path the agent wrote;
+  25 MiB, and never a symbolic link, whatever it points at (a link `x.html` to `.env` has the
+  name of a page and the content of a secret), through the same path-safety function as the
+  other file routes: no `..`, no `.git`, no link that leads outside the root, whatever the path
+  the agent wrote;
+- refuses a repo attached `read` (409), as the list skips it;
+- refuses an HTML page (403) when the browser says it is navigating to it (`Sec-Fetch-Dest:
+  document`): opened in a tab, a page would run at Calin's address and could show a fake sign-in
+  form. The app's frame says `iframe`, and the Open full size dialog uses that frame;
 - takes the type from the extension, never from the file, with `nosniff`;
 - sends a policy that makes the file inert (next section).
 

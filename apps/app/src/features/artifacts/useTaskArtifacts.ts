@@ -1,20 +1,22 @@
 import type { Api } from "@calin/client/api/http";
 import type { Artifact } from "@calin/client/gen/Artifact";
-import { createEffect, createSignal, useContext, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, useContext, type Accessor } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
-import { taskTreeVersion } from "../../app/sessionDetail";
+import { artifactsVersion } from "./model";
 
 export type TaskArtifacts = {
   /** Undefined until the first answer. */
   list: Accessor<readonly Artifact[] | undefined>;
   /** Why the last read failed, until one works. */
   problem: Accessor<string | undefined>;
+  /** Reads the list again now. */
+  refresh: () => void;
 };
 
 /**
  * What the task and the sessions it dispatched produced (`GET /sessions/{id}/artifacts`), read
- * again whenever `version` moves.
+ * again whenever `version` moves and whenever `refresh` is called.
  */
 export function createTaskArtifacts(
   api: Pick<Api, "listArtifacts">,
@@ -23,8 +25,9 @@ export function createTaskArtifacts(
 ): TaskArtifacts {
   const [list, setList] = createSignal<readonly Artifact[] | undefined>();
   const [problem, setProblem] = createSignal<string | undefined>();
+  const [reads, setReads] = createSignal(0);
   createEffect(
-    () => [task(), version()] as const,
+    () => [task(), version(), reads()] as const,
     ([id]) => {
       let current = true;
       api.listArtifacts(id).then(
@@ -42,11 +45,13 @@ export function createTaskArtifacts(
       };
     },
   );
-  return { list, problem };
+  return { list, problem, refresh: () => setReads((count) => count + 1) };
 }
 
-/** The task's artifacts, read again when a session of the task moves. */
+/** The task's artifacts, read again when a session of the task starts or changes status. */
 export function useTaskArtifacts(task: Accessor<string>): TaskArtifacts {
   const { api, sessions } = useContext(AppDataContext);
-  return createTaskArtifacts(api, task, () => taskTreeVersion(sessions.list(), task()));
+  // A memo: the string stays the same while events move on, so nothing reads again.
+  const version = createMemo(() => artifactsVersion(sessions.list(), task()));
+  return createTaskArtifacts(api, task, version);
 }

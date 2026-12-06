@@ -1,3 +1,4 @@
+import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { Artifact } from "@calin/client/gen/Artifact";
 import { makeSession } from "@calin/client/testing/fixtures";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -98,5 +99,34 @@ describe("the Artifacts tool", () => {
       api: { listArtifacts: () => Promise.resolve([]) },
     });
     await until(() => find(host, "main").textContent?.includes("Nothing produced yet") === true);
+  });
+});
+
+describe("reading the list again", () => {
+  it("reads it on Refresh and not when the session's events move on", async () => {
+    const listArtifacts = vi.fn(() => Promise.resolve(found));
+    const { host, socket } = await mountApp("/tasks/t1/artifacts", {
+      sessions: sessions(),
+      api: { listArtifacts },
+    });
+    await until(() => listArtifacts.mock.calls.length >= 1);
+    await settle();
+    const reads = listArtifacts.mock.calls.length;
+
+    // The running agent writes more events: the tasks list moves, the artifacts are not read.
+    socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: makeSession("t1", 1000, {
+        title: "Export invoices",
+        status: "running",
+        head_seq: 99,
+        updated_at: 99,
+      }),
+    });
+    await settle();
+    expect(listArtifacts).toHaveBeenCalledTimes(reads);
+
+    buttons(host, "Refresh")[0]!.click();
+    await until(() => listArtifacts.mock.calls.length === reads + 1);
   });
 });
