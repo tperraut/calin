@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, useContext } from "solid-js";
+import { createMemo, createSignal, onCleanup, useContext } from "solid-js";
 import { AppDataContext } from "./data";
 
 /** Typing is saved this long after its last key, and at once when the input goes away. */
@@ -12,8 +12,11 @@ const SAVE_AFTER_MS = 300;
  */
 export function createDraft(key: () => string) {
   const { ui } = useContext(AppDataContext);
+  // The key as a value: what it is computed from (a block, a session) changes far more often
+  // than the key does, and only another key may replace what is typed.
+  const at = createMemo(key);
   // Seeded from the store, and again when the key changes; a typed value stands until then.
-  const [text, setText] = createSignal(() => ui.draft(key()));
+  const [text, setText] = createSignal(() => ui.draft(at()));
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: { key: string; text: string } | undefined;
   const flush = () => {
