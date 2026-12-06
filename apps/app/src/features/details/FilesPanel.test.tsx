@@ -42,12 +42,13 @@ describe("the right panel's Files tab", () => {
     ]);
   });
 
-  it("shows Zed and VS Code with their marks, not available yet", async () => {
+  it("opens each worktree in Zed and VS Code, with their marks", async () => {
     const { host } = await mountFiles();
-    const zed = find(panel(host), 'button[aria-label="Open in Zed"]');
-    expect(zed.getAttribute("aria-disabled")).toBe("true");
+    const zed = find(panel(host), 'a[aria-label="Open in Zed"]');
+    expect(zed.getAttribute("href")).toBe("zed://file/code/api/.worktrees/export-pdf");
     expect(find(zed, "svg").getAttribute("data-icon")).toBe("zed");
-    const code = find(panel(host), 'button[aria-label="Open in VS Code"]');
+    const code = find(panel(host), 'a[aria-label="Open in VS Code"]');
+    expect(code.getAttribute("href")).toBe("vscode://file/code/api/.worktrees/export-pdf");
     expect(find(code, "svg").getAttribute("data-icon")).toBe("vscode");
   });
 

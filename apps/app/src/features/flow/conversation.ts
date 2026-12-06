@@ -28,6 +28,8 @@ export type ToolCall = {
   /** The turn ended while it ran: it will not finish. */
   interrupted: boolean;
   output: string | null;
+  /** Absolute paths of the files it reads or writes, when known. */
+  locations: readonly string[];
   ts: number;
   /** Decisions taken on it, oldest first. */
   permissions: readonly ToolPermission[];
@@ -70,6 +72,7 @@ const callOf = (entry: Extract<TranscriptEntry, { kind: "item" }>): ToolCall | u
     status: entry.item.status,
     interrupted: entry.interrupted,
     output: content.output,
+    locations: content.locations,
     ts: entry.ts,
     permissions: entry.permissions ?? [],
   };

@@ -1,18 +1,31 @@
 import { IconButton } from "../../ui/IconButton";
-import { EDITOR_NAME, externalEditorGap, type ExternalEditor } from "../../model/externalEditor";
+import {
+  EDITOR_NAME,
+  editorUrl,
+  externalEditorGap,
+  type EditorTarget,
+  type ExternalEditor,
+} from "../../model/externalEditor";
 
-/** Zed or VS Code: its own mark, its tooltip, and why it cannot open the worktree yet. */
-export function OpenIn(props: { editor: ExternalEditor }) {
+/**
+ * Zed or VS Code: its own mark and tooltip. Given the `target` (a worktree, a file, a file at a
+ * line) it is the editor's link; it is disabled, with the reason, where a link cannot work.
+ */
+export function OpenIn(props: { editor: ExternalEditor; target?: EditorTarget; plain?: boolean }) {
   const name = () => EDITOR_NAME[props.editor];
-  const gap = () => externalEditorGap(props.editor);
+  const url = () =>
+    props.target === undefined ? undefined : editorUrl(props.editor, props.target);
+  const gap = () =>
+    externalEditorGap() ?? (url() === undefined ? "there is no path to open" : undefined);
   return (
     <IconButton
       icon={props.editor}
-      variant="boxed"
-      size={14}
+      variant={props.plain === true ? "plain" : "boxed"}
+      size={props.plain === true ? 12 : 14}
       label={`Open in ${name()}`}
       tooltip={gap() === undefined ? `Open in ${name()}` : `Open in ${name()}: ${gap()}`}
       disabled={gap() !== undefined}
+      href={gap() === undefined ? url() : undefined}
     />
   );
 }

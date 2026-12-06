@@ -13,17 +13,19 @@ import { Button } from "../../ui/Button";
 import { CiTag } from "../../ui/CiTag";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon } from "../../ui/StateIcon";
+import { useSessionDetail } from "../../app/sessionDetail";
 import { OpenIn } from "../details/OpenIn";
 import { StateChip } from "../github/Chips";
 import { previewParam } from "../github/model";
 import { workStoreOf } from "../github/work";
 
 /** The editor buttons of a line: a desk can open the repo's worktree, a phone cannot. */
-function Editors() {
+function Editors(props: { path: string | undefined }) {
+  const target = () => (props.path === undefined ? undefined : { path: props.path });
   return (
     <>
-      <OpenIn editor="zed" />
-      <OpenIn editor="vscode" />
+      <OpenIn editor="zed" target={target()} />
+      <OpenIn editor="vscode" target={target()} />
     </>
   );
 }
@@ -32,7 +34,7 @@ function Editors() {
  * One pull request, or the lack of one: its number, state and CI tag, then Zed, VS Code and the
  * button that opens it (README: every line of a repo has them, as the prototype draws).
  */
-function PullRow(props: { repoId: string; pull?: PullLine; desk: boolean }) {
+function PullRow(props: { repoId: string; pull?: PullLine; desk: boolean; worktree?: string }) {
   const { api } = useContext(AppDataContext);
   const work = workStoreOf(api);
   const link = (number: number) =>
@@ -58,7 +60,7 @@ function PullRow(props: { repoId: string; pull?: PullLine; desk: boolean }) {
         )}
       </Show>
       <Show when={props.desk}>
-        <Editors />
+        <Editors path={props.worktree} />
       </Show>
       <Show when={props.pull}>
         {(pull) => (
@@ -93,6 +95,9 @@ export function TaskDetails(props: { session: Session; desk: boolean; onOpen: ()
   const { api } = useContext(AppDataContext);
   const work = workStoreOf(api);
   const repos = () => repoLines(props.session, (repoId) => work.repoName({ repo_id: repoId }));
+  const detail = useSessionDetail(() => props.session.id);
+  const worktreeOf = (repoId: string) =>
+    detail.detail()?.repos.find((repo) => repo.repo_id === repoId)?.path;
   return (
     <div
       class="flex flex-col gap-3 text-small desk:gap-2"
@@ -110,7 +115,16 @@ export function TaskDetails(props: { session: Session; desk: boolean; onOpen: ()
         {(repo) => (
           <div class="flex flex-col gap-1">
             <span class="font-code text-mono text-text">{repo.name}</span>
-            <For each={repo.pulls} fallback={<PullRow repoId={repo.repoId} desk={props.desk} />}>
+            <For
+              each={repo.pulls}
+              fallback={
+                <PullRow
+                  repoId={repo.repoId}
+                  desk={props.desk}
+                  worktree={worktreeOf(repo.repoId)}
+                />
+              }
+            >
               {(pull) => <PullRow repoId={repo.repoId} pull={pull} desk={props.desk} />}
             </For>
           </div>

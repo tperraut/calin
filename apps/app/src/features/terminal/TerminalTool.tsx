@@ -33,6 +33,10 @@ export function TerminalTool(props: { task: string }) {
       repos()[0]
     );
   };
+  const worktree = () => {
+    const path = current()?.path;
+    return path === undefined ? undefined : { path };
+  };
   // The worktree to show, once the task's repos are known ("" when it has none).
   const place = () => (session.detail() === undefined ? undefined : (current()?.id ?? ""));
 
@@ -96,8 +100,8 @@ export function TerminalTool(props: { task: string }) {
           </For>
         </Show>
         <span class="flex-1" />
-        <OpenIn editor="zed" />
-        <OpenIn editor="vscode" />
+        <OpenIn editor="zed" target={worktree()} />
+        <OpenIn editor="vscode" target={worktree()} />
         <Button
           disabled={place() === undefined || mine().length >= MAX_SHELLS}
           onClick={() => {

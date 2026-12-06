@@ -11,9 +11,40 @@ import {
 } from "@calin/client/markdown";
 import type { Language } from "@codemirror/language";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
+import { codePath, linkPaths } from "../../model/externalEditor";
+import { PathLink } from "../details/PathLink";
+import { PathIndexContext } from "./pathIndex";
 import { highlightLines } from "../editor/code";
 import { loadLanguageId } from "../editor/languages";
+
+const CODE_LOOK = "rounded-small bg-panel px-1 font-code text-mono text-code-default";
+
+/** Plain text, with the files of the session's listing that it names as editor links. */
+function Text(props: { text: string }) {
+  const index = useContext(PathIndexContext);
+  return (
+    <For each={index === null ? [{ text: props.text }] : linkPaths(props.text, index())}>
+      {(part) =>
+        "target" in part ? <PathLink target={part.target}>{part.text}</PathLink> : part.text
+      }
+    </For>
+  );
+}
+
+function Code(props: { text: string }) {
+  const index = useContext(PathIndexContext);
+  const target = () => (index === null ? undefined : codePath(props.text, index()));
+  return (
+    <Show when={target()} fallback={<code class={CODE_LOOK}>{props.text}</code>}>
+      {(found) => (
+        <PathLink target={found()}>
+          <code class={CODE_LOOK}>{props.text}</code>
+        </PathLink>
+      )}
+    </Show>
+  );
+}
 
 function inlines(nodes: readonly Inline[]): JSX.Element {
   return (
@@ -21,13 +52,9 @@ function inlines(nodes: readonly Inline[]): JSX.Element {
       {(node) => {
         switch (node.kind) {
           case "text":
-            return node.text;
+            return <Text text={node.text} />;
           case "code":
-            return (
-              <code class="rounded-small bg-panel px-1 font-code text-mono text-code-default">
-                {node.text}
-              </code>
-            );
+            return <Code text={node.text} />;
           case "strong":
             return <strong class="font-semibold">{inlines(node.children)}</strong>;
           case "em":

@@ -10,6 +10,7 @@ import { IconButton } from "../../ui/IconButton";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
 import { Blocks, Card, type Names } from "./Blocks";
 import { Composer } from "./Composer";
+import { PathIndexContext, pathIndexOf } from "./pathIndex";
 import { conversationOf } from "./conversation";
 import { NotPaired, PermissionCard, QuestionCard, ResumeCard, stopOf } from "./NeedsYou";
 import { agentColor, runsOn, type FlowAgent } from "./team";
@@ -66,6 +67,7 @@ export function AgentConversation(props: {
     props.team.model().agents.find((agent) => agent.sessionId === sessionId()),
   );
   const session = useSessionView(sessionId);
+  const pathIndex = createMemo(() => pathIndexOf(session.view()));
   const subagent = () => node()?.agent?.kind === "subagent";
   const name = () =>
     subagent()
@@ -238,29 +240,31 @@ export function AgentConversation(props: {
         <Show when={session.caughtUp() && blocks().length === 0}>
           <p class="m-0 text-muted">Nothing said yet.</p>
         </Show>
-        <Blocks
-          blocks={blocks()}
-          agentName={name()}
-          agentColor={color()}
-          names={names}
-          asks={(block) =>
-            block.kind === "question" ? (
-              <QuestionCard
-                block={block}
-                sessionId={sessionId() ?? ""}
-                askedBy={name()}
-                paired={paired()}
-              />
-            ) : (
-              <PermissionCard
-                block={block}
-                sessionId={sessionId() ?? ""}
-                askedBy={name()}
-                paired={paired()}
-              />
-            )
-          }
-        />
+        <PathIndexContext value={pathIndex}>
+          <Blocks
+            blocks={blocks()}
+            agentName={name()}
+            agentColor={color()}
+            names={names}
+            asks={(block) =>
+              block.kind === "question" ? (
+                <QuestionCard
+                  block={block}
+                  sessionId={sessionId() ?? ""}
+                  askedBy={name()}
+                  paired={paired()}
+                />
+              ) : (
+                <PermissionCard
+                  block={block}
+                  sessionId={sessionId() ?? ""}
+                  askedBy={name()}
+                  paired={paired()}
+                />
+              )
+            }
+          />
+        </PathIndexContext>
         <Show when={stop()}>
           {(stopped) => (
             <ResumeCard

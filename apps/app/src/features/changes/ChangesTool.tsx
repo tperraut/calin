@@ -14,7 +14,8 @@ import { LineCounts } from "./LineCounts";
 import { OpenPullRequests } from "./OpenPullRequests";
 import { anchorOf, type LineAnchor } from "./lineDiff";
 import { createReview, reviewMessage, reviewTargets, type ReviewTarget } from "./review";
-import { sessionVersion } from "../../app/sessionDetail";
+import { sessionVersion, useSessionDetail } from "../../app/sessionDetail";
+import { PathLink } from "../details/PathLink";
 import { useTaskChanges } from "./useTaskChanges";
 
 const commentsLabel = (count: number): string =>
@@ -31,6 +32,7 @@ export function ChangesTool(props: { task: string }) {
   const address = useAddress();
   const navigate = useNavigate();
   const changes = useTaskChanges(() => props.task);
+  const detail = useSessionDetail(() => props.task);
   const review = createMemo(() => createReview(props.task));
 
   const repos = () =>
@@ -42,6 +44,11 @@ export function ChangesTool(props: { task: string }) {
   const target = createMemo(() => readFileParam(fileParamHere(), repos()), {
     equals: (a: FileTarget | undefined, b: FileTarget | undefined) =>
       a?.sessionRepoId === b?.sessionRepoId && a?.path === b?.path,
+  });
+  // The file in the editors: its path is relative to its repo's worktree.
+  const editorTarget = (file: FileTarget) => ({
+    path: file.path,
+    root: detail.detail()?.repos.find((repo) => repo.id === file.sessionRepoId)?.path,
   });
   const changed = () =>
     changedFiles(changes.list() ?? []).find(
@@ -262,7 +269,9 @@ export function ChangesTool(props: { task: string }) {
               <>
                 <div class="flex flex-wrap items-center gap-2 px-4 py-2">
                   <span class="min-w-0 flex-1 font-code text-mono break-all">
-                    {file().repo}/{file().path}
+                    <PathLink target={editorTarget(file())}>
+                      {file().repo}/{file().path}
+                    </PathLink>
                   </span>
                   <Show when={changed()}>
                     {(entry) => <LineCounts added={entry().added} removed={entry().removed} />}
@@ -289,7 +298,13 @@ export function ChangesTool(props: { task: string }) {
       <div class="flex h-full min-h-0 flex-col">
         <div class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
           <span class="min-w-0 flex-1 truncate font-code text-mono" title={target()?.path}>
-            {target() === undefined ? "" : `${target()?.repo}/${target()?.path}`}
+            <Show when={target()}>
+              {(file) => (
+                <PathLink target={editorTarget(file())}>
+                  {file().repo}/{file().path}
+                </PathLink>
+              )}
+            </Show>
           </span>
           <SendTo />
         </div>

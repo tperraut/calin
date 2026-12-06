@@ -152,6 +152,7 @@ describe("an agent's conversation", () => {
       status: "completed",
       interrupted: false,
       output: null,
+      locations: [],
       ts: 0,
       permissions: [],
     });

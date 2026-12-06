@@ -95,8 +95,8 @@ export function FilesPanel(props: { task: string }) {
                 {worktreeLabel(repo)}
               </a>
               <span class="flex flex-wrap gap-2">
-                <OpenIn editor="zed" />
-                <OpenIn editor="vscode" />
+                <OpenIn editor="zed" target={{ path: repo.path }} />
+                <OpenIn editor="vscode" target={{ path: repo.path }} />
                 <IconButton
                   icon="terminal"
                   variant="boxed"

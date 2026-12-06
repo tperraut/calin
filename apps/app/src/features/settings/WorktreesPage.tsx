@@ -8,6 +8,7 @@ import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { agoOf } from "../github/model";
 import { Card, Field, Page } from "../../ui/Form";
+import { PathLink } from "../details/PathLink";
 import { Note, NumberInput, SaveBar, WhenLoaded } from "./controls";
 import { retentionOf, sizeOf, worktreeState, type WorktreeState } from "./model";
 import { useSettingsStore } from "./store";
@@ -31,7 +32,9 @@ function WorktreeRow(props: { worktree: WorktreeInfo }) {
           {state().label}
         </span>
       </div>
-      <div class="font-code text-small break-all text-muted">{props.worktree.path}</div>
+      <div class="font-code text-small break-all text-muted">
+        <PathLink target={{ path: props.worktree.path }} />
+      </div>
       <div class="flex flex-wrap gap-x-3 text-small text-muted">
         <a href={taskHref(props.worktree.session_id)} class="min-w-0 wrap-anywhere">
           {props.worktree.session_title}

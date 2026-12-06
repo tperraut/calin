@@ -9,7 +9,7 @@ import { useSessionDetail } from "../../app/sessionDetail";
 import { useAddress } from "../../app/useAddress";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
-import { fileParam, readFileParam } from "../changes/changes";
+import { fileParam, readFileParam, type FileTarget } from "../changes/changes";
 import { useTaskChanges } from "../changes/useTaskChanges";
 import { OpenIn } from "../details/OpenIn";
 import { bufferKey, createBuffers, isDirty, type Buffer } from "./buffers";
@@ -61,6 +61,10 @@ export function EditorTool(props: { task: string }) {
       if (now.target !== undefined) now.buffers.open(now.target, now.readOnly);
     },
   );
+  const fileInEditor = (file: FileTarget) => ({
+    path: file.path,
+    root: repos().find((repo) => repo.id === file.sessionRepoId)?.path,
+  });
   const activeKey = () => {
     const file = target();
     return file === undefined ? undefined : bufferKey(file);
@@ -217,8 +221,8 @@ export function EditorTool(props: { task: string }) {
                 Save
               </Button>
             </Show>
-            <OpenIn editor="zed" />
-            <OpenIn editor="vscode" />
+            <OpenIn editor="zed" target={fileInEditor(buffer().target)} />
+            <OpenIn editor="vscode" target={fileInEditor(buffer().target)} />
           </span>
         )}
       </Show>

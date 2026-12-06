@@ -4,7 +4,10 @@ import type { AgentMessage } from "@calin/client/gen/AgentMessage";
 import { counted } from "@calin/client/words";
 import type { JSX } from "@solidjs/web";
 import { Dynamic } from "@solidjs/web";
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show, useContext } from "solid-js";
+import { relativeTo } from "../../model/externalEditor";
+import { PathLink } from "../details/PathLink";
+import { PathIndexContext } from "./pathIndex";
 import { copyText } from "../../app/clipboard";
 import { Chip } from "../../ui/Chip";
 import { Icon } from "../../ui/Icon";
@@ -124,6 +127,7 @@ const STATUS_COLOR: Record<ToolCall["status"], string> = {
 };
 
 function Call(props: { call: ToolCall }) {
+  const index = useContext(PathIndexContext);
   const [open, setOpen] = createSignal(false);
   const status = () =>
     props.call.interrupted
@@ -149,6 +153,15 @@ function Call(props: { call: ToolCall }) {
           <span class="flex-none text-muted">{status()}</span>
         </Show>
       </button>
+      <Show when={props.call.locations.length > 0}>
+        <span class="flex flex-wrap gap-x-3 gap-y-1 pl-5 font-code text-small text-muted">
+          <For each={props.call.locations}>
+            {(path) => (
+              <PathLink target={{ path }}>{relativeTo(path, index?.().roots ?? [])}</PathLink>
+            )}
+          </For>
+        </span>
+      </Show>
       <Show when={open()}>
         <pre class="m-0 max-h-80 overflow-auto rounded-box border border-line bg-panel px-3 py-2 font-code text-mono whitespace-pre-wrap text-code-default">
           {props.call.output ?? (props.call.status === "running" ? "Running…" : "No output.")}
