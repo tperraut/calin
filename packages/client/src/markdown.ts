@@ -3,7 +3,8 @@
 // source is ever treated as HTML: tags are text, like everything else.
 //
 // What it knows: paragraphs, ATX headings, fenced code, bullet and numbered
-// lists (nested by indentation), rules, inline code, bold, italics, links and
+// lists (nested by indentation, with `[ ]` / `[x]` task items), block quotes, tables,
+// rules, inline code, bold, italics, links and
 // bare http(s) addresses. Whatever else Markdown has shows as written.
 //
 // It runs on every streamed chunk, over text an agent chose, so every scan is
@@ -17,7 +18,12 @@ export type Inline =
   /** `href` is always an absolute http(s) address. */
   | { kind: "link"; href: string; children: Inline[] };
 
-export type ListItem = { content: Inline[]; lists: ListBlock[] };
+export type ListItem = {
+  content: Inline[];
+  lists: ListBlock[];
+  /** A task item (`[ ]` or `[x]`): whether it is ticked. Absent for an ordinary item. */
+  checked?: boolean;
+};
 
 export type ListBlock = {
   kind: "list";
@@ -35,10 +41,24 @@ export type Block =
   /** `closed` is false while the closing fence has not arrived: the text so far is still code. */
   | { kind: "code"; raw: string; text: string; lang: string; closed: boolean }
   | { kind: "rule"; raw: string }
+  | { kind: "quote"; raw: string; blocks: Block[] }
+  | TableBlock
   | ListBlock;
+
+export type TableAlign = "left" | "center" | "right" | null;
+
+export type TableBlock = {
+  kind: "table";
+  raw: string;
+  align: TableAlign[];
+  header: Inline[][];
+  /** Every row has as many cells as the header. */
+  rows: Inline[][][];
+};
 
 const MAX_INLINE_DEPTH = 6;
 const MAX_LIST_DEPTH = 6;
+const MAX_QUOTE_DEPTH = 6;
 /** Longest link destination or bare address looked at. */
 const MAX_URL = 2048;
 
@@ -501,16 +521,31 @@ function buildList(bullets: readonly Bullet[], raw: string): ListBlock {
       level = { indent: bullet.indent, list: nested };
       open.push(level);
     }
-    level.list.items.push({ content: parseInline(bullet.text), lists: [] });
+    level.list.items.push(itemOf(bullet.text));
   }
   return root;
+}
+
+const TASK = /^\[([ xX])\](?:[ \t]+|$)/;
+
+function itemOf(text: string): ListItem {
+  const task = TASK.exec(text);
+  if (!task) return { content: parseInline(text), lists: [] };
+  return {
+    content: parseInline(text.slice(task[0].length)),
+    lists: [],
+    checked: task[1] !== " ",
+  };
 }
 
 const isBlank = (line: string): boolean => line.trim() === "";
 
 /** A line that starts a block of its own, ending the paragraph or list before it. */
 const startsBlock = (line: string): boolean =>
-  fenceAt(line) !== undefined || headingAt(line) !== undefined || isRule(line);
+  fenceAt(line) !== undefined ||
+  headingAt(line) !== undefined ||
+  isRule(line) ||
+  quoteText(line) !== undefined;
 
 const rawOf = (lines: readonly string[], from: number, to: number): string =>
   lines.slice(from, to).join("\n");
@@ -519,7 +554,7 @@ const rawOf = (lines: readonly string[], from: number, to: number): string =>
 type Read = { block: Block; next: number };
 
 /** Reads the blocks of `source`. Incomplete text reads as what it is so far; nothing throws. */
-export function parseMarkdown(source: string): Block[] {
+export function parseMarkdown(source: string, depth = 0): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
   let index = 0;
@@ -528,7 +563,7 @@ export function parseMarkdown(source: string): Block[] {
       index += 1;
       continue;
     }
-    const read = readBlock(lines, index);
+    const read = readBlock(lines, index, depth);
     blocks.push(read.block);
     index = read.next;
   }
@@ -536,7 +571,7 @@ export function parseMarkdown(source: string): Block[] {
 }
 
 /** The block that starts at the line `from`, which is not blank. */
-function readBlock(lines: readonly string[], from: number): Read {
+function readBlock(lines: readonly string[], from: number, depth: number): Read {
   const line = lines[from];
   const fence = fenceAt(line);
   if (fence) return readFence(lines, from, fence);
@@ -546,9 +581,90 @@ function readBlock(lines: readonly string[], from: number): Read {
     return { block: { kind: "heading", raw: line, level: heading.level, content }, next: from + 1 };
   }
   if (isRule(line)) return { block: { kind: "rule", raw: line }, next: from + 1 };
+  if (depth < MAX_QUOTE_DEPTH && quoteText(line) !== undefined)
+    return readQuote(lines, from, depth);
+  const table = readTable(lines, from);
+  if (table) return table;
   const first = bulletAt(line);
   if (first) return readList(lines, from, first);
   return readParagraph(lines, from);
+}
+
+const QUOTE = /^ {0,3}>[ ]?/;
+
+/** The text of a block quote's line without its `>`; undefined when the line is not one. */
+const quoteText = (line: string): string | undefined => {
+  const match = QUOTE.exec(line);
+  return match ? line.slice(match[0].length) : undefined;
+};
+
+/** A run of `>` lines: its text, read as blocks of its own. */
+function readQuote(lines: readonly string[], from: number, depth: number): Read {
+  const inner: string[] = [];
+  let index = from;
+  while (index < lines.length) {
+    const text = quoteText(lines[index]);
+    if (text === undefined) break;
+    inner.push(text);
+    index += 1;
+  }
+  const block: Block = {
+    kind: "quote",
+    raw: rawOf(lines, from, index),
+    blocks: parseMarkdown(inner.join("\n"), depth + 1),
+  };
+  return { block, next: index };
+}
+
+/** The cells of a table row, split at the `|` that is not escaped; `\|` is a `|` in a cell. */
+function tableCells(line: string): string[] {
+  let text = line.trim();
+  if (text.startsWith("|")) text = text.slice(1);
+  if (text.endsWith("|") && !text.endsWith("\\|")) text = text.slice(0, -1);
+  return text.split(/(?<!\\)\|/).map((cell) => cell.replace(/\\\|/g, "|").trim());
+}
+
+const DELIMITER_CELL = /^(:)?-+(:)?$/;
+
+function alignOf(cell: string): TableAlign | undefined {
+  const match = DELIMITER_CELL.exec(cell);
+  if (!match) return undefined;
+  if (match[1] && match[2]) return "center";
+  return match[2] ? "right" : match[1] ? "left" : null;
+}
+
+/** The alignments of a delimiter row (`|---|:-:|`) with `columns` cells; undefined when it is not one. */
+function delimiterRow(line: string | undefined, columns: number): TableAlign[] | undefined {
+  if (line === undefined || !line.includes("-")) return undefined;
+  const cells = tableCells(line);
+  const align = cells.map(alignOf);
+  if (cells.length !== columns || align.some((one) => one === undefined)) return undefined;
+  return align as TableAlign[];
+}
+
+/** A header row, a delimiter row, then rows up to a blank line or another block. */
+function readTable(lines: readonly string[], from: number): Read | undefined {
+  const head = lines[from];
+  if (!head.includes("|") || bulletAt(head) !== undefined) return undefined;
+  const header = tableCells(head);
+  const align = delimiterRow(lines[from + 1], header.length);
+  if (!align) return undefined;
+  const rows: Inline[][][] = [];
+  let index = from + 2;
+  while (index < lines.length && !isBlank(lines[index]) && !startsBlock(lines[index])) {
+    // A short row is padded and a long one cut, as GitHub does.
+    const cells = tableCells(lines[index]);
+    rows.push(header.map((_, column) => parseInline(cells[column] ?? "")));
+    index += 1;
+  }
+  const block: TableBlock = {
+    kind: "table",
+    raw: rawOf(lines, from, index),
+    align,
+    header: header.map((cell) => parseInline(cell)),
+    rows,
+  };
+  return { block, next: index };
 }
 
 function readFence(lines: readonly string[], from: number, fence: Fence): Read {

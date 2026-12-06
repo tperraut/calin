@@ -30,7 +30,12 @@ const inl = (nodes: readonly Inline[]): string =>
 
 const listOf = (list: ListBlock): string =>
   `${list.ordered ? `ol${list.start}` : "ul"}[${list.items
-    .map((item) => inl(item.content) + item.lists.map(listOf).join(""))
+    .map(
+      (item) =>
+        (item.checked === undefined ? "" : item.checked ? "[x]" : "[ ]") +
+        inl(item.content) +
+        item.lists.map(listOf).join(""),
+    )
     .join("|")}]`;
 
 const block = (one: Block): string => {
@@ -45,6 +50,13 @@ const block = (one: Block): string => {
       return "hr";
     case "list":
       return listOf(one);
+    case "quote":
+      return `q(${one.blocks.map(block).join(";")})`;
+    case "table": {
+      const row = (cells: Inline[][]) => cells.map(inl).join("|");
+      const align = one.align.map((a) => a ?? "-").join(",");
+      return `table[${align}][${row(one.header)}]${one.rows.map((r) => `[${row(r)}]`).join("")}`;
+    }
   }
 };
 
@@ -306,8 +318,32 @@ describe("Markdown blocks", () => {
     ["above\n\n---\n\nbelow", ["p:above", "hr", "p:below"]],
     ["--", ["p:--"]],
     // What this reader does not know shows as written.
-    ["> quoted", ["p:> quoted"]],
-    ["| a | b |\n|---|---|\n| 1 | 2 |", ["p:| a | b |\n|---|---|\n| 1 | 2 |"]],
+    // Block quotes.
+    ["> quoted", ["q(p:quoted)"]],
+    [">tight\n> two **lines**", ["q(p:tight\ntwo <b>lines</b>)"]],
+    ["> # Title\n> - a\n> - b", ["q(h1:Title;ul[a|b])"]],
+    ["> outer\n> > inner", ["q(p:outer;q(p:inner))"]],
+    ["Before\n> quoted\n\nAfter", ["p:Before", "q(p:quoted)", "p:After"]],
+    ["> ```\n> code\n> ```", ["q(code():code)"]],
+    ["    > indented is text", ["p:    > indented is text"]],
+    // Tables.
+    ["| a | b |\n|---|---|\n| 1 | 2 |", ["table[-,-][a|b][1|2]"]],
+    ["a | b\n:-|-:\n1 | 2\n3", ["table[left,right][a|b][1|2][3|]"]],
+    [
+      "| a | b |\n|:-:|---|\n| **x** | `y` |\n\nAfter",
+      ["table[center,-][a|b][<b>x</b>|<c>y</c>]", "p:After"],
+    ],
+    ["| a | b |\n|---|---|\n| 1 \\| x | 2 | extra |", ["table[-,-][a|b][1 | x|2]"]],
+    ["| a | b |", ["p:| a | b |"]],
+    ["| a | b |\n|---|", ["p:| a | b |\n|---|"]],
+    ["| a |\n| b |\n|---|", ["p:| a |\n| b |\n|---|"]],
+    ["| a | b |\n|---|---|", ["table[-,-][a|b]"]],
+    // Task lists.
+    [
+      "- [ ] todo\n- [x] done\n- [X] also\n- [y] no\n- [x]no",
+      ["ul[[ ]todo|[x]done|[x]also|[y] no|[x]no]"],
+    ],
+    ["- [x]\n  - [ ] nested", ["ul[[x]ul[[ ]nested]]"]],
     ["<div>\n<script>alert(1)</script>\n</div>", ["p:<div>\n<script>alert(1)</script>\n</div>"]],
   ])("%j", (source, expected) => {
     expect(blocks(source)).toEqual(expected);

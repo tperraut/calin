@@ -122,6 +122,11 @@ try {
   const conversation = async () => (await page.locator("main").innerText()).replace(/\s+/g, " ");
   const before = await conversation();
   check("the conversation shows the prompt", before.includes("Add a health check endpoint"));
+  // Hovering a message shows its copy button (hidden at rest on the desk).
+  const copyButton = page.getByRole("button", { name: "Copy message" }).first();
+  await copyButton.locator("xpath=ancestor::div[contains(@class,'group')][1]").hover();
+  const copyOpacity = await copyButton.evaluate((el) => getComputedStyle(el).opacity);
+  check("hovering a message shows its copy button", copyOpacity === "1", `(opacity ${copyOpacity})`);
   await page.reload();
   await desk.bodyHas("Add a health check endpoint", 15000);
   await page.waitForTimeout(800);

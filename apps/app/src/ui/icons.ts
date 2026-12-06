@@ -12,6 +12,7 @@ import arrowUpward from "@material-symbols/svg-400/outlined/arrow_upward.svg?raw
 import attachFile from "@material-symbols/svg-400/outlined/attach_file.svg?raw";
 import book2 from "@material-symbols/svg-400/outlined/book_2.svg?raw";
 import cancel from "@material-symbols/svg-400/outlined/cancel.svg?raw";
+import check from "@material-symbols/svg-400/outlined/check.svg?raw";
 import checkCircle from "@material-symbols/svg-400/outlined/check_circle.svg?raw";
 import close from "@material-symbols/svg-400/outlined/close.svg?raw";
 import code from "@material-symbols/svg-400/outlined/code.svg?raw";
@@ -106,6 +107,7 @@ const MATERIAL = {
   zoomOut: ["remove", remove],
   fit: ["fit_screen", fitScreen],
   copy: ["content_copy", contentCopy],
+  copied: ["check", check],
   close: ["close", close],
 } as const satisfies Record<string, readonly [string, string]>;
 

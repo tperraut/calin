@@ -84,7 +84,7 @@ export function QuestionCard(props: {
           }
         >
           {(text) => (
-            <Card who="You" color="var(--c-accent)">
+            <Card who="You" color="var(--c-accent)" own copy={text()}>
               <span class="text-small text-muted">{props.block.question.text}</span>
               <span class="break-words whitespace-pre-wrap">{text()}</span>
             </Card>

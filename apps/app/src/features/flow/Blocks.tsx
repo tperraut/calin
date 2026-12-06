@@ -4,7 +4,8 @@ import type { AgentMessage } from "@calin/client/gen/AgentMessage";
 import { counted } from "@calin/client/words";
 import type { JSX } from "@solidjs/web";
 import { Dynamic } from "@solidjs/web";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
+import { copyText } from "../../app/clipboard";
 import { Chip } from "../../ui/Chip";
 import { Icon } from "../../ui/Icon";
 import { ariaBool } from "../../ui/aria";
@@ -20,17 +21,56 @@ export type Names = {
   color(sessionId: string, agentId: string | null): string;
 };
 
+/** How long the check mark stays after a copy. */
+const COPIED_MS = 1500;
+
+/** A copy icon: puts `text` on the clipboard and shows a check mark for a moment. */
+function CopyButton(props: { text: string }) {
+  const [copied, setCopied] = createSignal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
+  const copy = async () => {
+    if (!(await copyText(props.text))) return;
+    setCopied(true);
+    clearTimeout(timer);
+    timer = setTimeout(() => setCopied(false), COPIED_MS);
+  };
+  return (
+    <button
+      type="button"
+      aria-label={copied() ? "Copied" : "Copy message"}
+      title={copied() ? "Copied" : "Copy message"}
+      onClick={() => void copy()}
+      // Shown on a phone (no hover there); on the desk when the card is hovered or focused.
+      class="-my-2 -mr-2 flex min-h-11 min-w-11 items-center justify-center rounded-small text-muted hover:bg-selected hover:text-text focus-visible:opacity-100 desk:min-h-0 desk:min-w-0 desk:p-1 desk:opacity-0 desk:group-hover:opacity-100"
+    >
+      <Icon name={copied() ? "copied" : "copy"} />
+    </button>
+  );
+}
+
 /** A message card: who in their colour, then what. */
 export function Card(props: {
   who: JSX.Element;
   color?: string;
   /** The card's outline and a tint: a card that waits for the user. */
   tone?: string;
+  /** The user's own message: a slightly different background from the agents'. */
+  own?: boolean;
+  /** The message as written; given, hovering the card shows a button that copies it. */
+  copy?: string;
   children: JSX.Element;
 }) {
   return (
     <div
-      class="flex flex-col gap-1 rounded-box border border-line bg-card px-4 py-3"
+      data-own={props.own === true ? "" : undefined}
+      class={[
+        "group flex flex-col gap-1 rounded-box border border-line px-4 py-3",
+        // The user's own: the card colour with a touch of the accent, subtle but visible.
+        props.own === true
+          ? "bg-[color-mix(in_srgb,var(--c-accent)_12%,var(--c-card))]"
+          : "bg-card",
+      ]}
       style={
         props.tone === undefined
           ? undefined
@@ -40,8 +80,11 @@ export function Card(props: {
             }
       }
     >
-      <div class="text-small font-medium" style={{ color: props.color ?? props.tone }}>
-        {props.who}
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-small font-medium" style={{ color: props.color ?? props.tone }}>
+          {props.who}
+        </div>
+        <Show when={props.copy}>{(text) => <CopyButton text={text()} />}</Show>
       </div>
       {props.children}
     </div>
@@ -148,6 +191,7 @@ function MessageCard(props: { block: Extract<Block, { kind: "message" }>; names:
   const color = () => LINK_LOOK[props.block.link].color;
   return (
     <Card
+      copy={m().body}
       who={
         <span class="flex flex-wrap items-center gap-2">
           <Chip color={color()}>{KIND_WORDS[m().kind]}</Chip>
@@ -179,7 +223,7 @@ type BlocksContext = {
 
 const VIEWS: { [K in Block["kind"]]: (props: ViewProps<K>) => JSX.Element } = {
   user: (props) => (
-    <Card who="You" color="var(--c-accent)">
+    <Card who="You" color="var(--c-accent)" own copy={props.block.text}>
       <span class="break-words whitespace-pre-wrap">{props.block.text}</span>
       <Show when={props.block.attachments.length > 0}>
         <span class="text-small text-muted">
@@ -189,7 +233,7 @@ const VIEWS: { [K in Block["kind"]]: (props: ViewProps<K>) => JSX.Element } = {
     </Card>
   ),
   text: (props) => (
-    <Card who={props.ctx.agentName} color={props.ctx.agentColor}>
+    <Card who={props.ctx.agentName} color={props.ctx.agentColor} copy={props.block.text}>
       <Markdown text={props.block.text} streaming={props.block.streaming} />
       <Show when={props.block.streaming}>
         <span class="text-small text-muted">Writing…</span>
