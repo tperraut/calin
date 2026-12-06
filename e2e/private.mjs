@@ -16,8 +16,10 @@ const shots = resolve(process.argv[3] ?? "./shots");
 /** The status line of `GET /` to `url`'s address naming `host`: fetch never sends a Host of its own. */
 function statusFor(url, host) {
   return new Promise((done, fail) => {
+    // Written, not ended: the server closes after its answer (`Connection: close`). Closing
+    // this side first races with that answer.
     const socket = connect(Number(url.port), url.hostname, () =>
-      socket.end(`GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`),
+      socket.write(`GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`),
     );
     let answer = "";
     socket.on("data", (chunk) => (answer += chunk));
@@ -63,7 +65,8 @@ try {
   });
   check("and none pairs there without a code", silent.status === 403);
   check("the tool endpoint does not answer there", (await status(`${privateBase}/api/v1/mcp/x`, { method: "POST" })) !== 200);
-  check("the private listener answers no other host", (await statusFor(new URL(privateBase), "localhost")).includes(" 403 "));
+  const otherHost = await statusFor(new URL(privateBase), "localhost");
+  check("the private listener answers no other host", otherHost.includes(" 403 "), otherHost);
   check("loopback still reads as before", (await status(`${base}/api/v1/sessions`)) === 200);
 
   // The phone opens the private origin: the pairing screen, nothing of the app.
