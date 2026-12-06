@@ -11,7 +11,7 @@ import { DEPLOYMENTS_UNAVAILABLE } from "../../model/deployments";
 import { OpenPullRequests } from "../changes/OpenPullRequests";
 import { CiCell, Deployed, RepoName, StateChip } from "../github/Chips";
 import { SendCi } from "../github/SendCi";
-import { Cell, Grid, GridRow } from "../github/Grid";
+import { Cell, Grid, GridRow, type GridColumn } from "../github/Grid";
 import { failingName } from "../github/model";
 import { DeleteDialog, MergeDialog } from "./Dialogs";
 import {
@@ -33,7 +33,15 @@ import {
 } from "./model";
 import { SHIP_REFRESH_MS, createShip, type Ship } from "./useShip";
 
-const COLUMNS = "24px 48px minmax(0,1fr) 72px 96px 160px 56px";
+const COLUMNS: readonly GridColumn[] = [
+  { head: "#", width: 32 },
+  { head: "Repo", width: 48 },
+  { head: "Pull request", width: "fluid" },
+  { head: "State", width: 72 },
+  { head: "CI", width: 96 },
+  { head: "Review", width: 160 },
+  { head: "Deploy", width: 56 },
+];
 
 const TONE_COLOR: Readonly<Record<Plan["tone"], string>> = {
   info: "var(--c-accent)",
@@ -111,19 +119,10 @@ function PullsView(props: { pulls: readonly ShipPull[]; ship: Ship }) {
         </For>
       }
     >
-      <Grid label="Pull requests in merge order">
-        <GridRow columns={COLUMNS} head>
-          <Cell head>#</Cell>
-          <Cell head>Repo</Cell>
-          <Cell head>Pull request</Cell>
-          <Cell head>State</Cell>
-          <Cell head>CI</Cell>
-          <Cell head>Review</Cell>
-          <Cell head>Deploy</Cell>
-        </GridRow>
+      <Grid label="Pull requests in merge order" table="ship" columns={COLUMNS}>
         <For each={props.pulls}>
           {(one, index) => (
-            <GridRow columns={COLUMNS}>
+            <GridRow>
               <Cell class="font-code text-mono text-muted">{index() + 1}</Cell>
               <Cell>
                 <RepoName name={props.ship.repoName(one.pull)} />

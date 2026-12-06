@@ -371,6 +371,72 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("Start a task from an issue fills the new task with its link", /\/issues\/\d+/.test(filled), filled);
   check("the GitHub console is clean", gh.errors.length === 0, JSON.stringify(gh.errors).slice(0, 300));
 
+  // ---- Resizing: panels and table columns follow a drag, and keep their size after a reload.
+  const sizing = await open(DESKTOP, "resize");
+  current = sizing;
+  page = sizing.page;
+  const drag = async (separator, dx) => {
+    const box = await separator.boundingBox();
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + dx, y, { steps: 5 });
+    await page.mouse.up();
+  };
+  const widthOf = async (locator) => Math.round((await locator.boundingBox()).width);
+  await page.goto(`${base}/github/issues`);
+  const sizedIssues = page.getByRole("table", { name: "My issues" });
+  await sizedIssues.waitFor({ timeout: 20000 });
+  const work = page.getByRole("navigation", { name: "Work" });
+  const leftBefore = await widthOf(work);
+  await drag(page.getByRole("separator", { name: "Left panel" }), 60);
+  const leftAfter = await widthOf(work);
+  check("dragging the left panel's separator widens it", leftAfter > leftBefore + 40, `${leftBefore} -> ${leftAfter}`);
+  const stateColumn = sizedIssues.getByRole("separator", { name: "State column" });
+  const stateBefore = Number(await stateColumn.getAttribute("aria-valuenow"));
+  await drag(stateColumn, -40);
+  const stateAfter = Number(await stateColumn.getAttribute("aria-valuenow"));
+  check("dragging a column border before the fluid column's end widens the column", stateAfter > stateBefore + 20, `${stateBefore} -> ${stateAfter}`);
+  await page.reload();
+  await page.getByRole("table", { name: "My issues" }).waitFor({ timeout: 20000 });
+  check("panel and column sizes survive a reload", Math.abs((await widthOf(page.getByRole("navigation", { name: "Work" }))) - leftAfter) <= 1 && Number(await page.getByRole("separator", { name: "State column" }).getAttribute("aria-valuenow")) === stateAfter);
+  // The separator has no width of its own, so click where it is rather than on it.
+  const edge = await page.getByRole("separator", { name: "Left panel" }).boundingBox();
+  await page.mouse.dblclick(edge.x, edge.y + edge.height / 2);
+  check("a double click on a separator brings the default size back", Math.abs((await widthOf(page.getByRole("navigation", { name: "Work" }))) - leftBefore) <= 1);
+  check("the resizing console is clean", sizing.errors.length === 0, JSON.stringify(sizing.errors).slice(0, 300));
+
+  // ---- Every page fills the window at a phone, laptop and wide width, with no sideways scroll.
+  for (const width of [390, 1280, 1920]) {
+    const wideWindow = await open({ width, height: 900 }, `tp-resizable-layout-${width}`);
+    current = wideWindow;
+    page = wideWindow.page;
+    for (const [name, path] of [
+      ["new-task", "/new"],
+      ["github", "/github/issues"],
+      ["archived", "/archived"],
+      ["settings-projects", "/settings/projects"],
+      ["settings-usage", "/settings/usage"],
+      ["settings-behaviour", "/settings/behaviour"],
+      ["setup", "/setup"],
+    ]) {
+      await page.goto(`${base}${path}`);
+      await page.locator("main, [role=table]").first().waitFor();
+      await page.waitForTimeout(800);
+      check(`${path} does not scroll sideways at ${width} px`, !(await overflows(page)));
+      if (width >= 1024 && path !== "/github/issues") {
+        // A page fills the centre: its content box is as wide as the area less its padding.
+        const [main, content] = await Promise.all([
+          page.locator("main").evaluate((el) => el.clientWidth),
+          page.locator("main > div").first().evaluate((el) => el.clientWidth),
+        ]);
+        check(`${path} fills the window at ${width} px`, content >= main - 1, `${content} of ${main}`);
+      }
+      await wideWindow.shot(name);
+    }
+    check(`the console is clean at ${width} px`, wideWindow.errors.length === 0, JSON.stringify(wideWindow.errors).slice(0, 300));
+  }
+
   // ---- Ship: from a task's pull request up to the merge dialog; nothing merges without a click.
   const shipId = await startTask("Write the release notes", [alpha]);
   await settled(shipId, "review");

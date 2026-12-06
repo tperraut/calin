@@ -246,11 +246,11 @@ export function ScheduledPage() {
             <Table
               label="Scheduled tasks"
               columns={[
-                { head: "Task", width: "minmax(0,1fr)" },
-                { head: "When", width: "160px" },
-                { head: "Repos", width: "128px" },
-                { head: "Last run", width: "176px" },
-                { head: "", width: "216px" },
+                { head: "Task", width: "fluid" },
+                { head: "When", width: 160 },
+                { head: "Repos", width: 128 },
+                { head: "Last run", width: 176 },
+                { head: "", width: 216 },
               ]}
               rows={automations()}
               cells={(automation) => [

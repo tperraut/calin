@@ -3,12 +3,14 @@ import { flush } from "solid-js";
 import { describe, expect, it } from "vite-plus/test";
 import { DEFAULT_VIEW } from "../features/github/model";
 import {
+  COLUMN_WIDTH,
   createUiStore,
   loadUi,
   MAX_DRAFT_CHARS,
   MAX_DRAFTS,
   MAX_OPEN_TASKS,
   MAX_PLACES,
+  PANEL_WIDTH,
   TASK_AT,
   UI_KEY,
 } from "./ui";
@@ -60,6 +62,41 @@ describe("the UI store", () => {
     expect(readStored(UI_KEY)).toMatchObject({ hidden: { left: false, right: true } });
   });
 
+  it("remembers the width of a panel and of a column, and resets them", () => {
+    withStore((store) => {
+      expect(store.panelWidth("left")).toBe(PANEL_WIDTH.left.initial);
+      store.setPanelWidth("left", 333.4);
+      store.setColumnWidth("issues", "State", 120);
+      flush();
+      expect(store.panelWidth("left")).toBe(333);
+      expect(store.panelWidth("right")).toBe(PANEL_WIDTH.right.initial);
+      expect(store.columnWidths("issues")).toEqual({ State: 120 });
+      expect(store.columnWidths("pulls")).toEqual({});
+    });
+    expect(loadUi().panels).toEqual({ left: 333 });
+    expect(loadUi().columns).toEqual({ issues: { State: 120 } });
+    withStore((store) => {
+      store.setPanelWidth("left", undefined);
+      store.setColumnWidth("issues", "State", undefined);
+      flush();
+      expect(store.panelWidth("left")).toBe(PANEL_WIDTH.left.initial);
+      expect(store.columnWidths("issues")).toEqual({});
+    });
+  });
+
+  it("clamps sizes on load and ignores what is not a size", () => {
+    const state = loadUi({
+      panels: { left: 99999, right: "wide" },
+      columns: { issues: { State: 1, Issue: 99999, Label: "x", Task: null }, pulls: 4 },
+    });
+    expect(state.panels).toEqual({ left: PANEL_WIDTH.left.max });
+    expect(state.columns).toEqual({
+      issues: { State: COLUMN_WIDTH.min, Issue: COLUMN_WIDTH.max },
+    });
+    expect(loadUi({ panels: { left: Number.NaN } }).panels).toEqual({});
+    expect(loadUi({ panels: "x", columns: [] })).toMatchObject({ panels: {}, columns: {} });
+  });
+
   it("keeps the last open tasks, each once", () => {
     withStore((store) => {
       for (let n = 0; n <= MAX_OPEN_TASKS; n += 1) {
@@ -83,6 +120,8 @@ describe("the UI store", () => {
       lists: { issues: DEFAULT_VIEW, pulls: DEFAULT_VIEW },
       drafts: {},
       places: {},
+      panels: {},
+      columns: {},
     });
     expect(loadUi("garbage").openTasks).toEqual([]);
     expect(

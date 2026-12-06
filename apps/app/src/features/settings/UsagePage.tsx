@@ -137,10 +137,10 @@ export function UsagePage() {
             <Table
               label="Usage"
               columns={[
-                { head: "Name", width: "minmax(0,1fr)" },
-                { head: "Cost", width: "96px" },
-                { head: "Tokens in", width: "96px" },
-                { head: "Tokens out", width: "96px" },
+                { head: "Name", width: "fluid" },
+                { head: "Cost", width: 96 },
+                { head: "Tokens in", width: 96 },
+                { head: "Tokens out", width: 96 },
               ]}
               rows={rows()}
               cells={(row) => [

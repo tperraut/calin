@@ -4,12 +4,22 @@ import { href } from "../../app/address";
 import { CiTag } from "../../ui/CiTag";
 import { Chip } from "../../ui/Chip";
 import { CiCell, Deployed, RepoName, StateChip, TaskLink, When } from "./Chips";
-import { Cell, Grid, GridRow } from "./Grid";
+import { Cell, Grid, GridRow, type GridColumn } from "./Grid";
 import { WorkList } from "./WorkList";
 import { REVIEW_LOOK, previewParam } from "./model";
 import type { WorkStore } from "./work";
 
-const COLUMNS = "56px minmax(0,1fr) 88px 120px 128px 88px 88px 200px 112px";
+const COLUMNS: readonly GridColumn[] = [
+  { head: "Repo", width: 56 },
+  { head: "Pull request", width: "fluid" },
+  { head: "State", width: 88 },
+  { head: "CI", width: 120 },
+  { head: "Review", width: 128 },
+  { head: "Created", width: 88 },
+  { head: "Updated", width: 88 },
+  { head: "Task", width: 200 },
+  { head: "Deployed", width: 112 },
+];
 
 const previewHref = (work: WorkStore, pull: WorkPullRequest): string =>
   href({
@@ -21,21 +31,10 @@ const previewHref = (work: WorkStore, pull: WorkPullRequest): string =>
 /** The pull requests on the desk: repo, title, state, CI, review, task, deployed. */
 function PullRequestsTable(props: { pulls: readonly WorkPullRequest[]; work: WorkStore }) {
   return (
-    <Grid label="Pull requests">
-      <GridRow columns={COLUMNS} head>
-        <Cell head>Repo</Cell>
-        <Cell head>Pull request</Cell>
-        <Cell head>State</Cell>
-        <Cell head>CI</Cell>
-        <Cell head>Review</Cell>
-        <Cell head>Created</Cell>
-        <Cell head>Updated</Cell>
-        <Cell head>Task</Cell>
-        <Cell head>Deployed</Cell>
-      </GridRow>
+    <Grid label="Pull requests" table="pulls" columns={COLUMNS}>
       <For each={props.pulls}>
         {(pull) => (
-          <GridRow columns={COLUMNS}>
+          <GridRow>
             <Cell>
               <RepoName name={props.work.repoName(pull)} />
             </Cell>

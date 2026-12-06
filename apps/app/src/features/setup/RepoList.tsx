@@ -6,10 +6,17 @@ import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Card } from "../../ui/Form";
+import { Grid, GRID_ROW, type GridColumn } from "../github/Grid";
 import type { Machine } from "./machine";
 
 /** The columns of a repo's row on the desk: name, folder, base, set-up command, checks. */
-const COLUMNS = "desk:grid-cols-[96px_minmax(0,1fr)_72px_160px_160px]";
+const COLUMNS: readonly GridColumn[] = [
+  { head: "Repo", width: 96 },
+  { head: "Folder", width: "fluid" },
+  { head: "Base", width: 72 },
+  { head: "Set-up", width: 160 },
+  { head: "Checks", width: 160 },
+];
 
 const None = () => <span class="text-muted">none</span>;
 
@@ -61,48 +68,37 @@ export function RepoList(props: { machine: Machine }) {
   return (
     <>
       <Card title="Repos" count={repos().length}>
-        <div
-          role="row"
-          class={[
-            "hidden items-center gap-3 px-4 py-2 text-caption uppercase text-muted desk:grid",
-            COLUMNS,
-          ]}
-        >
-          <span role="columnheader">Repo</span>
-          <span role="columnheader">Folder</span>
-          <span role="columnheader">Base</span>
-          <span role="columnheader">Set-up</span>
-          <span role="columnheader">Checks</span>
-        </div>
-        <For each={repos()}>
-          {(repo) => (
-            <div
-              role="row"
-              class={[
-                "flex flex-col gap-1 border-t border-line p-4 desk:grid desk:items-center desk:gap-3 desk:py-2",
-                COLUMNS,
-              ]}
-            >
-              <span class="font-code text-mono">
-                {repo.name}
-                <Show when={repo.home}>
-                  <span class="font-ui text-small text-muted"> · home repo</span>
+        <Grid label="Repos" table="repos" columns={COLUMNS} bare>
+          <For each={repos()}>
+            {(repo) => (
+              <div
+                role="row"
+                class={[
+                  "flex flex-col gap-1 border-t border-line p-4 desk:grid desk:items-center desk:gap-3 desk:py-2",
+                  GRID_ROW,
+                ]}
+              >
+                <span class="font-code text-mono">
+                  {repo.name}
+                  <Show when={repo.home}>
+                    <span class="font-ui text-small text-muted"> · home repo</span>
+                  </Show>
+                </span>
+                <Folder repo={repo} onClone={clone} />
+                <Cell label="Base">{repo.default_branch ?? <None />}</Cell>
+                <Cell label="Set-up">{repo.setup ?? <None />}</Cell>
+                <Cell label="Checks">
+                  <Show when={repo.checks.length > 0} fallback={<None />}>
+                    {repo.checks.join(", ")}
+                  </Show>
+                </Cell>
+                <Show when={repo.problem}>
+                  {(why) => <span class="text-small text-error desk:col-span-5">{why()}</span>}
                 </Show>
-              </span>
-              <Folder repo={repo} onClone={clone} />
-              <Cell label="Base">{repo.default_branch ?? <None />}</Cell>
-              <Cell label="Set-up">{repo.setup ?? <None />}</Cell>
-              <Cell label="Checks">
-                <Show when={repo.checks.length > 0} fallback={<None />}>
-                  {repo.checks.join(", ")}
-                </Show>
-              </Cell>
-              <Show when={repo.problem}>
-                {(why) => <span class="text-small text-error desk:col-span-5">{why()}</span>}
-              </Show>
-            </div>
-          )}
-        </For>
+              </div>
+            )}
+          </For>
+        </Grid>
       </Card>
       <Failure message={problem()} />
       <p class="m-0 text-small text-muted">

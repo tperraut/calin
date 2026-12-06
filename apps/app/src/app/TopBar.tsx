@@ -7,6 +7,7 @@ import { StateIcon } from "../ui/StateIcon";
 import { href, taskHref } from "./address";
 import { AppDataContext } from "./data";
 import { keysFor } from "./keys";
+import { panelStyle } from "./panels";
 import { useAddress } from "./useAddress";
 
 /** The desk's top bar: name and version, New task, the open tasks as tabs, Search. */
@@ -25,7 +26,10 @@ export function TopBar() {
   };
   return (
     <header class="flex min-h-9 flex-none items-stretch border-b border-line bg-panel">
-      <div class="flex w-70 flex-none items-center gap-2 border-r border-line px-4 text-[length:var(--t-title)] font-semibold">
+      <div
+        style={panelStyle(ui.panelWidth("left"), "left")}
+        class="flex flex-none items-center gap-2 border-r border-line px-4 text-[length:var(--t-title)] font-semibold"
+      >
         <a href={href({ view: "inbox" })} class="text-text hover:text-text">
           Calin
         </a>

@@ -64,6 +64,31 @@ describe("the desk layout", () => {
     expect(localStorage.getItem("calin.app.ui.v1")).toContain('"left":true');
   });
 
+  it("resizes both panels from their separators, and remembers the sizes", async () => {
+    const { host } = await mountApp("/tasks/s1", { sessions: tasks() });
+    const press = (label: string, key: string) => {
+      find(host, `[role="separator"][aria-label="${label}"]`).dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true }),
+      );
+      flush();
+    };
+    const work = find<HTMLElement>(host, 'nav[aria-label="Work"]');
+    const details = find<HTMLElement>(host, 'aside[aria-label="Task details"]');
+    expect(work.style.width).toBe("280px");
+    expect(details.style.width).toBe("360px");
+    press("Left panel", "ArrowRight");
+    press("Right panel", "ArrowLeft");
+    expect(work.style.width).toBe("296px");
+    expect(find<HTMLElement>(host, "header > div").style.width).toBe("296px");
+    expect(details.style.width).toBe("376px");
+    expect(localStorage.getItem("calin.app.ui.v1")).toContain('"panels":{"left":296,"right":376}');
+    find(host, '[role="separator"][aria-label="Right panel"]').dispatchEvent(
+      new MouseEvent("dblclick", { bubbles: true }),
+    );
+    flush();
+    expect(details.style.width).toBe("360px");
+  });
+
   it("opens a new task on ALT N", async () => {
     const { host } = await mountApp("/", { sessions: tasks() });
     document.dispatchEvent(

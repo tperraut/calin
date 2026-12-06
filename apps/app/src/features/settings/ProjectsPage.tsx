@@ -65,11 +65,11 @@ export function ProjectsPage() {
             <Table
               label="Repos"
               columns={[
-                { head: "Repo", width: "120px" },
-                { head: "Folder", width: "minmax(0,1fr)" },
-                { head: "Base", width: "96px" },
-                { head: "Set-up", width: "160px" },
-                { head: "Checks", width: "160px" },
+                { head: "Repo", width: 120 },
+                { head: "Folder", width: "fluid" },
+                { head: "Base", width: 96 },
+                { head: "Set-up", width: 160 },
+                { head: "Checks", width: 160 },
               ]}
               rows={list()}
               cells={(repo) => [

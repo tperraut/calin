@@ -7,11 +7,21 @@ import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
 import { RepoName, StateChip, TaskLink, When } from "./Chips";
 import { WorkList } from "./WorkList";
-import { Cell, Grid, GridRow } from "./Grid";
+import { Cell, Grid, GridRow, type GridColumn } from "./Grid";
 import { linkedPulls, previewParam } from "./model";
 import type { WorkStore } from "./work";
 
-const COLUMNS = "48px minmax(0,1fr) 72px 104px 88px 88px 176px 216px 136px";
+const COLUMNS: readonly GridColumn[] = [
+  { head: "Repo", width: 48 },
+  { head: "Issue", width: "fluid" },
+  { head: "State", width: 72 },
+  { head: "Label", width: 104 },
+  { head: "Created", width: 88 },
+  { head: "Updated", width: 88 },
+  { head: "Pull requests", width: 176 },
+  { head: "Task", width: 216 },
+  { head: "Action", width: 136 },
+];
 
 /** The address that opens the new-task form with this issue's link in its text. */
 export const startFromIssue = (issue: WorkIssue["issue"]): string =>
@@ -73,21 +83,10 @@ function Labels(props: { labels: readonly string[] }) {
 
 function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
   return (
-    <Grid label="My issues">
-      <GridRow columns={COLUMNS} head>
-        <Cell head>Repo</Cell>
-        <Cell head>Issue</Cell>
-        <Cell head>State</Cell>
-        <Cell head>Label</Cell>
-        <Cell head>Created</Cell>
-        <Cell head>Updated</Cell>
-        <Cell head>Pull requests</Cell>
-        <Cell head>Task</Cell>
-        <Cell head>Action</Cell>
-      </GridRow>
+    <Grid label="My issues" table="issues" columns={COLUMNS}>
       <For each={props.issues}>
         {(item) => (
-          <GridRow columns={COLUMNS}>
+          <GridRow>
             <Cell>
               <RepoName name={props.work.repoName(item)} />
             </Cell>

@@ -14,8 +14,8 @@ export function ShortcutsPage() {
       <Table
         label="Shortcuts"
         columns={[
-          { head: "Action", width: "minmax(0,1fr)" },
-          { head: "Keys", width: "200px" },
+          { head: "Action", width: "fluid" },
+          { head: "Keys", width: 200 },
         ]}
         rows={SHORTCUTS}
         cells={(shortcut) => [

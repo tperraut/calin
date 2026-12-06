@@ -5,13 +5,20 @@ import { isTask } from "../../model/task";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Page } from "../../ui/Form";
+import { Grid, GRID_ROW, type GridColumn } from "../github/Grid";
 import { agoOf } from "../github/model";
 import { workStoreOf } from "../github/work";
 import { useTaskActions } from "../tasks/actions";
 import { pullSummary, repoNames } from "./model";
 
 /** The columns of a row on the desk: repos, task, last activity, pull requests, the button. */
-const COLUMNS = "desk:grid-cols-[160px_minmax(0,1fr)_128px_200px_96px]";
+const COLUMNS: readonly GridColumn[] = [
+  { head: "Repos", width: 160 },
+  { head: "Task", width: "fluid" },
+  { head: "Last activity", width: 128 },
+  { head: "Pull requests", width: 200 },
+  { head: "", width: 96 },
+];
 
 /**
  * `/archived`: every archived task, newest first, each with Unarchive. An unarchived row stays
@@ -41,7 +48,6 @@ export function ArchivedPage() {
   return (
     <Page
       title="Archived tasks"
-      width="full"
       actions={<span class="hidden text-muted desk:inline">{count()} archived</span>}
     >
       <Failure message={failed()} />
@@ -54,27 +60,10 @@ export function ArchivedPage() {
           </p>
         }
       >
-        <div
-          role="table"
-          aria-label="Archived tasks"
-          class="overflow-hidden rounded-box border border-line bg-card"
-        >
+        <Grid label="Archived tasks" table="archived" columns={COLUMNS}>
           <div class="flex items-center justify-between gap-2 bg-window px-4 py-3 text-caption uppercase text-muted desk:hidden">
             <span>Archived tasks</span>
             <span>{count()}</span>
-          </div>
-          <div
-            role="row"
-            class={[
-              "hidden items-center gap-3 px-4 py-2 text-caption uppercase text-muted desk:grid",
-              COLUMNS,
-            ]}
-          >
-            <span role="columnheader">Repos</span>
-            <span role="columnheader">Task</span>
-            <span role="columnheader">Last activity</span>
-            <span role="columnheader">Pull requests</span>
-            <span role="columnheader" />
           </div>
           <For each={rows()}>
             {(session) => {
@@ -88,7 +77,7 @@ export function ArchivedPage() {
                   role="row"
                   class={[
                     "flex flex-col gap-2 border-t border-line p-4 desk:grid desk:items-center desk:gap-3 desk:py-2",
-                    COLUMNS,
+                    GRID_ROW,
                   ]}
                 >
                   <span class="flex flex-wrap items-baseline gap-x-2 desk:contents">
@@ -124,7 +113,7 @@ export function ArchivedPage() {
               );
             }}
           </For>
-        </div>
+        </Grid>
       </Show>
       <p class="m-0 text-muted">
         An unarchived task goes back to the Current tasks list with its conversation.

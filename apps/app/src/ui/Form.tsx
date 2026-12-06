@@ -5,33 +5,23 @@ import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { Button } from "./Button";
 
-/** A page, as wide as its content needs and no wider: its title (the phone's top bar names the page, so only the desk shows it) and a line under it. */
+/** A page that fills the whole centre, at any window size: its title (the phone's top bar names the page, so only the desk shows it) and a line under it. */
 export function Page(props: {
   title: string;
   lead?: string;
   actions?: JSX.Element;
-  /** 960 px at most (default); `narrow` is a form's 880 px, `full` the whole centre (a table). */
-  width?: "narrow" | "full";
   children: JSX.Element;
 }) {
   return (
-    <div
-      class={[
-        "flex w-full flex-col gap-4 p-4 desk:p-6",
-        props.width === "narrow"
-          ? "max-w-220"
-          : props.width === "full"
-            ? "max-w-none"
-            : "max-w-240",
-      ]}
-    >
+    <div class="flex w-full flex-col gap-4 p-4 desk:p-6">
       <div class="flex flex-wrap items-center gap-3">
         <h1 class="m-0 hidden min-w-0 flex-1 text-heading font-semibold desk:block">
           {props.title}
         </h1>
         {props.actions}
       </div>
-      <Show when={props.lead}>{(lead) => <p class="m-0 text-muted">{lead()}</p>}</Show>
+      {/* A line of prose keeps a reading width; everything else fills the page. */}
+      <Show when={props.lead}>{(lead) => <p class="m-0 max-w-prose text-muted">{lead()}</p>}</Show>
       {props.children}
     </div>
   );

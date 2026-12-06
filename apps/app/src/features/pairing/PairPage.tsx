@@ -27,7 +27,7 @@ export function PairPage() {
     api.getBrowser().then(setStatus, (error: unknown) => setProblem(messageOf(error)));
   });
   return (
-    <Page title="Pair this browser" width="narrow">
+    <Page title="Pair this browser">
       <Failure message={problem()} />
       <Switch>
         <Match when={status()?.public === true}>

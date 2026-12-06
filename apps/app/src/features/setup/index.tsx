@@ -51,7 +51,6 @@ export function FirstRun(props: { machine: Machine }) {
     <Page
       title="Set up Calin on this machine"
       lead="Calin needs a home repo, the repos to work in, and a coding tool."
-      width="narrow"
     >
       <Steps machine={props.machine} />
       <Show when={(props.machine.repos() ?? []).length > 0}>

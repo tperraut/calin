@@ -519,6 +519,35 @@ describe("filtering and sorting the tables", () => {
     expect(titles(again.host)[0]).toContain("Mine by author");
   });
 
+  it("resizes a column from its header border and keeps it when the page is opened again", async () => {
+    const { host } = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(host).length === 3);
+    const table = find(host, '[role="table"]');
+    const columns = () => (table.style.getPropertyValue("--grid-columns") as string).split(" ");
+    expect(columns()[2]).toBe("72px");
+    const state = find(table, '[role="separator"][aria-label="State column"]');
+    expect(state.getAttribute("aria-valuenow")).toBe("72");
+    // The Issue column is the fluid one, so the border before State moves left to widen State.
+    state.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    flush();
+    expect(columns()[2]).toBe("88px");
+    // The table is the same element: a drag in progress is never cut by a rebuild.
+    expect(table.isConnected).toBe(true);
+    const again = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(again.host).length === 3);
+    expect(
+      find(again.host, '[role="table"]').style.getPropertyValue("--grid-columns").split(" ")[2],
+    ).toBe("88px");
+    // A double click on the border brings the first width back.
+    find(again.host, '[role="separator"][aria-label="State column"]').dispatchEvent(
+      new MouseEvent("dblclick", { bubbles: true }),
+    );
+    flush();
+    expect(
+      find(again.host, '[role="table"]').style.getPropertyValue("--grid-columns").split(" ")[2],
+    ).toBe("72px");
+  });
+
   it("says so when nothing matches, and offers no Mine without a known viewer", async () => {
     const { host } = await mountApp("/github/issues", {
       api: {

@@ -1,6 +1,7 @@
 import { readStored, writeStored } from "@calin/client/storage";
 import { createSignal } from "solid-js";
 import { DEFAULT_VIEW, parseView, type ListView } from "../features/github/model";
+import { clampSize } from "../ui/clamp";
 
 /**
  * What this browser remembers of the screen (not of the work): folded sections, hidden panels,
@@ -18,9 +19,23 @@ export type UiState = {
   drafts: Record<string, string>;
   /** Task id → where the user was in it (`TASK_AT`, the open item of a tool, a scroll position). */
   places: Record<string, Record<string, string>>;
+  /** Width in px of a panel the user dragged; a panel not in here has its default. */
+  panels: Partial<Record<PanelSide, number>>;
+  /** Table id → column id → width in px, for the columns the user dragged. */
+  columns: Record<string, Record<string, number>>;
 };
 
 export type GithubTable = "issues" | "pulls";
+export type PanelSide = "left" | "right";
+
+/** Width limits of each side panel, in px. The layout also caps a panel at a share of the window. */
+export const PANEL_WIDTH = {
+  left: { min: 200, max: 560, initial: 280 },
+  right: { min: 260, max: 720, initial: 360 },
+} as const satisfies Record<PanelSide, { min: number; max: number; initial: number }>;
+
+/** Width limits of any table column, in px: a stored width outside them is clamped on load. */
+export const COLUMN_WIDTH = { min: 32, max: 960 } as const;
 
 export const UI_KEY = "calin.app.ui.v1";
 /** At most this many tasks stay open as tabs; opening another closes the oldest. */
@@ -47,6 +62,8 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
     lists: { issues: DEFAULT_VIEW, pulls: DEFAULT_VIEW },
     drafts: {},
     places: {},
+    panels: {},
+    columns: {},
   };
   if (!isRecord(stored)) return state;
   if (isRecord(stored.drafts)) {
@@ -65,6 +82,30 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
         if (typeof value === "string") kept[key] = value.slice(0, MAX_PLACE_CHARS);
       }
       if (Object.keys(kept).length > 0) state.places[task] = kept;
+    }
+  }
+  if (isRecord(stored.panels)) {
+    for (const side of ["left", "right"] as const) {
+      const width = stored.panels[side];
+      if (typeof width === "number" && Number.isFinite(width)) {
+        state.panels[side] = clampSize(
+          Math.round(width),
+          PANEL_WIDTH[side].min,
+          PANEL_WIDTH[side].max,
+        );
+      }
+    }
+  }
+  if (isRecord(stored.columns)) {
+    for (const [table, widths] of Object.entries(stored.columns)) {
+      if (!isRecord(widths)) continue;
+      const kept: Record<string, number> = {};
+      for (const [column, width] of Object.entries(widths)) {
+        if (typeof width === "number" && Number.isFinite(width)) {
+          kept[column] = clampSize(Math.round(width), COLUMN_WIDTH.min, COLUMN_WIDTH.max);
+        }
+      }
+      state.columns[table] = kept;
     }
   }
   if (isRecord(stored.folded)) {
@@ -91,26 +132,62 @@ export type UiStore = ReturnType<typeof createUiStore>;
 
 /** The one store of screen state, saved in this browser at each change. */
 export function createUiStore(initial: UiState = loadUi()) {
-  const [state, setState] = createSignal<UiState>(initial);
+  // One signal per field: a screen that reads the width of a column is not re-run when a section
+  // folds, and a table is never rebuilt under the finger that drags one of its columns.
+  const signals = {
+    folded: createSignal(initial.folded),
+    hidden: createSignal(initial.hidden),
+    openTasks: createSignal(initial.openTasks),
+    lists: createSignal(initial.lists),
+    drafts: createSignal(initial.drafts),
+    places: createSignal(initial.places),
+    panels: createSignal(initial.panels),
+    columns: createSignal(initial.columns),
+  } satisfies { [K in keyof UiState]: unknown };
+  const state = {
+    get folded() {
+      return signals.folded[0]();
+    },
+    get hidden() {
+      return signals.hidden[0]();
+    },
+    get openTasks() {
+      return signals.openTasks[0]();
+    },
+    get lists() {
+      return signals.lists[0]();
+    },
+    // drafts and places are read from `current`, untracked, so they have no getter here.
+    get panels() {
+      return signals.panels[0]();
+    },
+    get columns() {
+      return signals.columns[0]();
+    },
+  };
+  const publish = <K extends keyof UiState>(key: K, from: UiState, to: UiState) => {
+    if (to[key] !== from[key]) (signals[key][1] as (value: UiState[K]) => void)(to[key]);
+  };
   // What writers decide from: a plain copy, so a write (from an effect, say) never reads the
-  // signal, and screens alone track it.
+  // signals, and screens alone track them.
   let current = initial;
   const change = (next: (from: UiState) => UiState) => {
     const updated = next(current);
     if (updated === current) return;
+    const before = current;
     current = updated;
     writeStored(UI_KEY, updated);
-    setState(updated);
+    for (const key of Object.keys(signals) as (keyof UiState)[]) publish(key, before, updated);
   };
   return {
-    isFolded: (key: string, byDefault = false): boolean => state().folded[key] ?? byDefault,
+    isFolded: (key: string, byDefault = false): boolean => state.folded[key] ?? byDefault,
     toggleFold(key: string, byDefault = false): void {
       change((from) => ({
         ...from,
         folded: { ...from.folded, [key]: !(from.folded[key] ?? byDefault) },
       }));
     },
-    listView: (table: GithubTable): ListView => state().lists[table],
+    listView: (table: GithubTable): ListView => state.lists[table],
     /** Changes some of what narrows or orders a table; the rest stays. */
     setListView(table: GithubTable, patch: Partial<ListView>): void {
       change((from) => ({
@@ -151,11 +228,33 @@ export function createUiStore(initial: UiState = loadUi()) {
         return { ...from, places };
       });
     },
-    isHidden: (side: "left" | "right"): boolean => state().hidden[side],
-    togglePanel(side: "left" | "right"): void {
+    panelWidth: (side: PanelSide): number => state.panels[side] ?? PANEL_WIDTH[side].initial,
+    /** Keeps a dragged width; `undefined` goes back to the default. */
+    setPanelWidth(side: PanelSide, width: number | undefined): void {
+      change((from) => {
+        const panels = { ...from.panels };
+        if (width === undefined) delete panels[side];
+        else
+          panels[side] = clampSize(Math.round(width), PANEL_WIDTH[side].min, PANEL_WIDTH[side].max);
+        return { ...from, panels };
+      });
+    },
+    /** The widths the user dragged in one table, by column id. */
+    columnWidths: (table: string): Readonly<Record<string, number>> => state.columns[table] ?? {},
+    /** Keeps a dragged column width; `undefined` goes back to the column's default. */
+    setColumnWidth(table: string, column: string, width: number | undefined): void {
+      change((from) => {
+        const widths = { ...from.columns[table] };
+        if (width === undefined) delete widths[column];
+        else widths[column] = clampSize(Math.round(width), COLUMN_WIDTH.min, COLUMN_WIDTH.max);
+        return { ...from, columns: { ...from.columns, [table]: widths } };
+      });
+    },
+    isHidden: (side: PanelSide): boolean => state.hidden[side],
+    togglePanel(side: PanelSide): void {
       change((from) => ({ ...from, hidden: { ...from.hidden, [side]: !from.hidden[side] } }));
     },
-    openTasks: (): readonly string[] => state().openTasks,
+    openTasks: (): readonly string[] => state.openTasks,
     /** Adds a task to the open tabs; one already open keeps its place. */
     openTask(id: string): void {
       change((from) =>

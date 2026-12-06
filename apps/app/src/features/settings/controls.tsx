@@ -7,7 +7,7 @@ import { FormFactorContext } from "../../app/formFactor";
 import { PairLink } from "../../app/NotPaired";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Form";
-import { Cell, GridRow } from "../github/Grid";
+import { Cell, Grid, GridRow, type GridColumn } from "../github/Grid";
 import type { SettingsStore } from "./store";
 
 const INPUT =
@@ -173,29 +173,22 @@ export function WhenLoaded(props: {
   );
 }
 
-export type Column = { head: string; width: string };
-
 /**
- * Rows of cells: a table on the desk, and on a phone one block per row (first cell as its title,
- * the others under it, each named by its column). `last` is the cell with the row's action.
+ * Rows of cells: a table on the desk (its columns resize, and the sizes are kept under the
+ * table's label), and on a phone one block per row (first cell as its title, the others under
+ * it, each named by its column).
  */
 export function Table<T>(props: {
   label: string;
-  columns: readonly Column[];
+  columns: readonly GridColumn[];
   rows: readonly T[];
   cells: (row: T) => JSX.Element[];
 }) {
   const { desk } = useContext(FormFactorContext);
-  const template = () => props.columns.map((column) => column.width).join(" ");
   return (
     <Show when={props.rows.length > 0}>
       <Card>
-        <div role="table" aria-label={props.label}>
-          <Show when={desk()}>
-            <GridRow columns={template()} head>
-              <For each={props.columns}>{(column) => <Cell head>{column.head}</Cell>}</For>
-            </GridRow>
-          </Show>
+        <Grid label={props.label} table={`settings:${props.label}`} columns={props.columns} bare>
           <For each={props.rows}>
             {(row) => (
               <Show
@@ -215,13 +208,13 @@ export function Table<T>(props: {
                   </div>
                 }
               >
-                <GridRow columns={template()}>
+                <GridRow>
                   <For each={props.cells(row)}>{(cell) => <Cell>{cell}</Cell>}</For>
                 </GridRow>
               </Show>
             )}
           </For>
-        </div>
+        </Grid>
       </Card>
     </Show>
   );
