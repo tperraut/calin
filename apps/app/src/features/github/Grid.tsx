@@ -12,7 +12,7 @@ import { Splitter } from "../../ui/Splitter";
 export type GridColumn = { head: string; width: number | "fluid"; id?: string };
 
 /** A fluid column never shrinks below this, in px; the others stay within `COLUMN_WIDTH`. */
-const FLUID_MIN = 240;
+const FLUID_MIN = 220;
 const { min: MIN, max: MAX } = COLUMN_WIDTH;
 /** The gap between cells (`gap-2`) and the row's side padding (`px-3` twice), in px. */
 const GAP = 8;
@@ -32,7 +32,7 @@ export function Grid(props: {
   table: string;
   columns: readonly GridColumn[];
   bare?: boolean;
-  /** Least width of the fluid column in px (default 240); a narrow place may ask for less. */
+  /** Least width of the fluid column in px (default 220); a narrow place may ask for less. */
   fluidMin?: number;
   children: JSX.Element;
 }) {

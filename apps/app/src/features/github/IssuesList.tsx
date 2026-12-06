@@ -15,11 +15,11 @@ const COLUMNS: readonly GridColumn[] = [
   { head: "Repo", width: 80 },
   { head: "Issue", width: "fluid" },
   { head: "State", width: 64 },
-  { head: "Label", width: 72 },
-  { head: "Created", width: 72 },
-  { head: "Updated", width: 72 },
-  { head: "Pull requests", width: 80 },
-  { head: "Task", width: 80 },
+  { head: "Label", width: 96 },
+  { head: "Created", width: 80 },
+  { head: "Updated", width: 80 },
+  { head: "Pull requests", width: 72 },
+  { head: "Task", width: 64 },
   { head: "Action", width: 96 },
 ];
 

@@ -15,9 +15,9 @@ const COLUMNS: readonly GridColumn[] = [
   { head: "State", width: 64 },
   { head: "CI", width: 72 },
   { head: "Review", width: 80 },
-  { head: "Created", width: 72 },
-  { head: "Updated", width: 72 },
-  { head: "Task", width: 88 },
+  { head: "Created", width: 80 },
+  { head: "Updated", width: 80 },
+  { head: "Task", width: 64 },
   { head: "Deployed", width: 88 },
 ];
 
