@@ -199,3 +199,66 @@ describe("Scheduled tasks", () => {
     expect(host.textContent).toContain("Nightly deps");
   });
 });
+
+describe("Projects and repos", () => {
+  it("adds a repo from a typed path and lists it afterwards", async () => {
+    let repos = [makeRepo("api")];
+    const listFolders = vi.fn((path?: string) =>
+      Promise.resolve({
+        path: path ?? "/home/me",
+        parent: "/home/me/code",
+        home: "/home/me",
+        git: path === "/home/me/code/web",
+        folders: [],
+        truncated: false,
+      }),
+    );
+    const scanFolder = vi.fn(() =>
+      Promise.resolve({
+        path: "/home/me/code",
+        repos: [
+          { name: "api", path: "/home/me/code/api", url: null, declared: true },
+          { name: "web", path: "/home/me/code/web", url: null, declared: false },
+        ],
+        notes: [],
+      }),
+    );
+    const addRepos = vi.fn(() => {
+      repos = [...repos, makeRepo("web")];
+      return Promise.resolve({
+        added: ["web"],
+        status: { home_repo: "/home/me/home", repos_file_uncommitted: false },
+      });
+    });
+    const { host } = await mountApp("/settings/projects", {
+      api: server({
+        getSettings: () => Promise.resolve(settings({ home_repo: "/home/me/home" })),
+        listRepos: () => Promise.resolve(repos),
+        homeStatus: () => Promise.resolve({ home_repo: null, repos_file_uncommitted: false }),
+        listFolders,
+        scanFolder,
+        addRepos,
+      }),
+    });
+    await until(() => button(host, "Scan a folder").disabled === false);
+    await click(button(host, "Scan a folder"));
+    await until(() => host.querySelector('[aria-label="Go to a path"]') !== null);
+    const input = find<HTMLInputElement>(host, '[aria-label="Go to a path"]');
+    input.value = "/home/me/code/web";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await settle();
+    await click(button(host, "Go"));
+    await until(() => listFolders.mock.calls.some(([path]) => path === "/home/me/code/web"));
+    await click(button(host, "Scan this folder"));
+    // A git repo is added alone: its parent is scanned and only the repo is ticked.
+    await until(() => scanFolder.mock.calls.length === 1);
+    expect(scanFolder).toHaveBeenCalledWith("/home/me/code");
+    await until(() => button(host, "Add 1 repo") !== undefined);
+    await click(button(host, "Add 1 repo"));
+    expect(addRepos).toHaveBeenCalledWith({
+      folder: "/home/me/code",
+      paths: ["/home/me/code/web"],
+    });
+    await until(() => host.textContent?.includes("/code/web") === true);
+  });
+});

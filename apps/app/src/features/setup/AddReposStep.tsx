@@ -70,12 +70,23 @@ export function AddReposStep(props: { machine: Machine }) {
     api.homeStatus().then(setStatus, () => undefined);
   });
 
-  const scanFolder = async (path: string): Promise<void> => {
+  // A folder that is a repo itself is added alone: the scan of its parent finds it, and only it
+  // is ticked.
+  const scanFolder = async (path: string, git: boolean): Promise<void> => {
     setProblem(undefined);
     try {
-      const found = await api.scanFolder(path);
+      const listing = git ? await api.listFolders(path, false) : undefined;
+      const found = await api.scanFolder(listing?.parent ?? path);
       setScan(found);
-      setTicked(new Set(found.repos.filter((repo) => !repo.declared).map((repo) => repo.path)));
+      setTicked(
+        new Set(
+          found.repos
+            .filter(
+              (repo) => !repo.declared && (listing === undefined || repo.path === listing.path),
+            )
+            .map((repo) => repo.path),
+        ),
+      );
       setAdded(undefined);
       setBrowsing(false);
     } catch (error) {
@@ -132,7 +143,7 @@ export function AddReposStep(props: { machine: Machine }) {
         <FolderBrowser
           label="Choose the folder to scan"
           useLabel="Scan this folder"
-          onPick={(path) => void scanFolder(path)}
+          onPick={(path, git) => void scanFolder(path, git)}
           onCancel={() => setBrowsing(false)}
         />
       </Show>

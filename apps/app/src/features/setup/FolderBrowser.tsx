@@ -21,13 +21,15 @@ export function FolderBrowser(props: {
   label: string;
   useLabel: string;
   create?: boolean;
-  onPick: (path: string) => void;
+  /** `git`: the folder picked is itself a git repo. */
+  onPick: (path: string, git: boolean) => void;
   onCancel: () => void;
 }) {
   const { api } = useContext(AppDataContext);
   const [listing, setListing] = createSignal<FolderListing | undefined>();
   const [problem, setProblem] = createSignal<string | undefined>();
   const [name, setName] = createSignal("");
+  const [typed, setTyped] = createSignal("");
   const open = (path: string | undefined) => {
     setProblem(undefined);
     api.listFolders(path, false).then(setListing, (error: unknown) => setProblem(messageOf(error)));
@@ -92,10 +94,27 @@ export function FolderBrowser(props: {
         </For>
       </ul>
       <Show when={listing()?.truncated}>
-        <span class="text-small text-muted">
-          More folders than are listed. Type a path in the folder name.
-        </span>
+        <span class="text-small text-muted">More folders than are listed. Type a path below.</span>
       </Show>
+      <form
+        class="flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          // The server resolves the path and refuses one that is no folder.
+          if (typed().trim() !== "") open(typed().trim());
+        }}
+      >
+        <input
+          aria-label="Go to a path"
+          placeholder="Or type a path, such as /home/me/code"
+          class="min-h-11 min-w-0 flex-1 rounded-box border border-line bg-panel px-3 py-2 font-code text-mono text-text placeholder:text-disabled desk:min-h-0 desk:py-1"
+          value={typed()}
+          onInput={(event) => setTyped(event.currentTarget.value)}
+        />
+        <Button type="submit" disabled={typed().trim() === ""}>
+          Go
+        </Button>
+      </form>
       <Show when={props.create}>
         <input
           aria-label="Name of the new folder"
@@ -113,7 +132,8 @@ export function FolderBrowser(props: {
           disabled={target() === undefined}
           onClick={() => {
             const path = target();
-            if (path !== undefined) props.onPick(path);
+            if (path !== undefined)
+              props.onPick(path, listing()?.git === true && props.create !== true);
           }}
         >
           {props.useLabel}
