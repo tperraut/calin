@@ -3,7 +3,7 @@ import type { Artifact } from "@calin/client/gen/Artifact";
 import { makeSession } from "@calin/client/testing/fixtures";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, until } from "../../test/app";
-import { find, settle } from "../../test/render";
+import { find, settle, unmountAll } from "../../test/render";
 
 const artifact = (over: Partial<Artifact>): Artifact => ({
   session_id: "t1",
@@ -75,6 +75,31 @@ describe("the Artifacts tool", () => {
     expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
     buttons(document.body, "Close")[0]!.click();
     await settle();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("opens again the artifact that was open when the user left the task", async () => {
+    const mount = () =>
+      mountApp("/tasks/t1/artifacts", {
+        sessions: sessions(),
+        api: { listArtifacts: () => Promise.resolve(found) },
+      });
+    const first = await mount();
+    await until(() => buttons(first.host, "Open full size").length === 3);
+    buttons(first.host, "Open full size")[1]!.click();
+    await settle();
+    unmountAll();
+
+    await mount();
+    await until(() => document.body.querySelector('[role="dialog"] img') !== null);
+    expect(find<HTMLImageElement>(document.body, '[role="dialog"] img').src).toContain("flow.svg");
+
+    // Closed, it stays closed the next time.
+    buttons(document.body, "Close")[0]!.click();
+    await settle();
+    unmountAll();
+    const again = await mount();
+    await until(() => buttons(again.host, "Open full size").length === 3);
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
   });
 

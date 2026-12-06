@@ -1,12 +1,16 @@
 import { artifactUrl } from "@calin/client/api/http";
 import type { Artifact } from "@calin/client/gen/Artifact";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show, untrack, useContext } from "solid-js";
+import { AppDataContext } from "../../app/data";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
 import { ArtifactView } from "./ArtifactView";
 import { artifactKey, artifactMeta, artifactName, isPicture, KIND_LABEL } from "./model";
 import { useTaskArtifacts } from "./useTaskArtifacts";
+
+/** The place key (`ui.place`) that holds the artifact open at full size. */
+const OPEN_ARTIFACT = "artifact";
 
 function Preview(props: { artifact: Artifact }) {
   return (
@@ -33,7 +37,13 @@ function Preview(props: { artifact: Artifact }) {
  */
 export function ArtifactsTool(props: { task: string }) {
   const artifacts = useTaskArtifacts(() => props.task);
-  const [open, setOpen] = createSignal<string | undefined>();
+  // The open artifact is part of the user's place in the task: kept, and open again on return.
+  const { ui } = useContext(AppDataContext);
+  const [open, show] = createSignal(ui.place(untrack(() => props.task), OPEN_ARTIFACT));
+  const setOpen = (key: string | undefined) => {
+    show(key);
+    ui.setPlace(props.task, OPEN_ARTIFACT, key);
+  };
   const opened = () => (artifacts.list() ?? []).find((one) => artifactKey(one) === open());
   return (
     <div class="p-4">
