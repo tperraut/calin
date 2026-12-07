@@ -53,7 +53,7 @@ async function openConversation() {
 
 const folds = (host: HTMLElement) =>
   [...host.querySelectorAll<HTMLButtonElement>("main button[aria-expanded]")].filter((button) =>
-    /^Ran /.test(button.textContent ?? ""),
+    (button.textContent ?? "").startsWith("Ran "),
   );
 const callRow = (host: HTMLElement, title: string) =>
   [...host.querySelectorAll<HTMLButtonElement>("main button[aria-expanded]")].find((button) =>

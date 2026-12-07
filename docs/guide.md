@@ -1322,7 +1322,8 @@ meaning to its Material name; a screen names the meaning. Zed and VS Code keep t
 | To review | `visibility` | Archive | `archive` |
 | Working | `play_circle` | Unarchive | `unarchive` |
 | Done | `check_circle` | Folded, unfolded | `arrow_right`, `arrow_drop_down` |
-| New task, zoom in | `add` | Open externally | `open_in_new` |
+| New task | `edit_square` | Open externally | `open_in_new` |
+| Zoom in | `add` | Go to the agent that made it | `arrow_outward` |
 | Search | `search` | Flow | `account_tree` |
 | Inbox | `inbox` | Changes | `difference` |
 | Settings | `tune` | Ship | `upload` |

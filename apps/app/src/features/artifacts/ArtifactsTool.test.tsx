@@ -95,7 +95,9 @@ describe("the Artifacts tool", () => {
     });
     await until(() => host.querySelector('main a[href*="agent=a2"]') !== null);
     const link = find<HTMLAnchorElement>(host, 'main a[href*="agent=a2"]');
-    expect(link.textContent).toBe("coder api");
+    // An arrow at the card's bottom right; the agent's name is its tooltip.
+    expect(link.querySelector("svg")).not.toBeNull();
+    expect(link.getAttribute("aria-label")).toBe("Open the conversation of coder api");
     expect(link.getAttribute("href")).toBe("/tasks/t1?agent=a2");
   });
 

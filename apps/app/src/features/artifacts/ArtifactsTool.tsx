@@ -17,6 +17,7 @@ import { Markdown } from "../flow/Markdown";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
+import { IconButton } from "../../ui/IconButton";
 import { PathLink } from "../details/PathLink";
 import { ArtifactView, useArtifactText } from "./ArtifactView";
 import {
@@ -208,26 +209,30 @@ export function ArtifactsTool(props: { task: string }) {
                   <div class="text-small break-words text-muted" title={artifactMeta(artifact)}>
                     {KIND_LABEL[artifact.kind]} ·{" "}
                     <ArtifactPath artifact={artifact} root={rootOf(artifact)} /> · by{" "}
-                    <Show when={agentOf(artifact)} fallback={artifact.session_title}>
-                      {(agent) => (
-                        <a
-                          href={href({
-                            view: "task",
-                            task: props.task,
-                            tool: "flow",
-                            panel: "info",
-                            agent: agent(),
-                          })}
-                        >
-                          {artifact.session_title}
-                        </a>
-                      )}
-                    </Show>
+                    {artifact.session_title}
                   </div>
                 </div>
                 <Preview artifact={artifact} onOpen={() => setOpen(artifactKey(artifact))} />
-                <div>
+                <div class="flex items-center justify-between gap-2">
                   <Button onClick={() => setOpen(artifactKey(artifact))}>Open full size</Button>
+                  {/* Bottom right: to the conversation of the agent that made it, named on hover. */}
+                  <Show when={agentOf(artifact)}>
+                    {(agent) => (
+                      <IconButton
+                        icon="goToAgent"
+                        label={`Open the conversation of ${artifact.session_title}`}
+                        tooltip={artifact.session_title}
+                        tooltipPlacement="above"
+                        href={href({
+                          view: "task",
+                          task: props.task,
+                          tool: "flow",
+                          panel: "info",
+                          agent: agent(),
+                        })}
+                      />
+                    )}
+                  </Show>
                 </div>
               </li>
             )}

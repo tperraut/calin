@@ -8,6 +8,7 @@ import archive from "@material-symbols/svg-400/outlined/archive.svg?raw";
 import arrowBack from "@material-symbols/svg-400/outlined/arrow_back.svg?raw";
 import arrowDropDown from "@material-symbols/svg-400/outlined/arrow_drop_down.svg?raw";
 import arrowRight from "@material-symbols/svg-400/outlined/arrow_right.svg?raw";
+import arrowOutward from "@material-symbols/svg-400/outlined/arrow_outward.svg?raw";
 import arrowUpward from "@material-symbols/svg-400/outlined/arrow_upward.svg?raw";
 import editSquare from "@material-symbols/svg-400/outlined/edit_square.svg?raw";
 import attachFile from "@material-symbols/svg-400/outlined/attach_file.svg?raw";
@@ -89,6 +90,7 @@ const MATERIAL = {
   folded: ["arrow_right", arrowRight],
   unfolded: ["arrow_drop_down", arrowDropDown],
   openExternal: ["open_in_new", openInNew],
+  goToAgent: ["arrow_outward", arrowOutward],
 
   // Task tools
   flow: ["account_tree", accountTree],
