@@ -12,6 +12,12 @@ import { keysFor } from "./keys";
 import { panelStyle } from "./panels";
 import { useAddress } from "./useAddress";
 
+/** The most characters of a task's title a tab shows; the tab's tooltip has the whole title. */
+const MAX_TAB_CHARS = 32;
+
+const tabTitle = (title: string): string =>
+  title.length > MAX_TAB_CHARS ? `${title.slice(0, MAX_TAB_CHARS).trimEnd()}…` : title;
+
 /** The desk's top bar: name and version, Search, New task, then the open tasks as tabs. */
 export function TopBar() {
   const { health, sessions, ui } = useContext(AppDataContext);
@@ -71,6 +77,7 @@ export function TopBar() {
             <a
               href={taskHref(session.id, "flow", address())}
               aria-current={current() === session.id ? "page" : undefined}
+              title={session.title}
               class={[
                 "flex flex-none items-center gap-2 border-r border-line px-4 py-2 whitespace-nowrap",
                 current() === session.id
@@ -79,7 +86,7 @@ export function TopBar() {
               ]}
             >
               <StateIcon state={taskStateOf(session)} size={14} />
-              {session.title}
+              {tabTitle(session.title)}
             </a>
           )}
         </For>

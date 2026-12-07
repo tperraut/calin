@@ -40,6 +40,16 @@ describe("the desk layout", () => {
     expect(status).not.toContain("5 h");
   });
 
+  it("cuts a tab's title at 32 characters and keeps the whole title as its tooltip", async () => {
+    const title = "there was an issue on pony client app, can you investigate?";
+    const { host } = await mountApp("/tasks/s9", {
+      sessions: [makeSession("s9", 1000, { title, status: "review", updated_at: 5 })],
+    });
+    const tab = find(host, 'nav[aria-label="Open tasks"] a');
+    expect(tab.textContent).toBe("there was an issue on pony clien…");
+    expect(tab.getAttribute("title")).toBe(title);
+  });
+
   it("fills every screen: none shows a placeholder any more", async () => {
     const { host } = await mountApp("/tasks/s1/artifacts?panel=agents", { sessions: tasks() });
     expect(placeholder(host)).toEqual([]);
