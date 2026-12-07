@@ -478,42 +478,67 @@ describe("filtering and sorting the tables", () => {
     expect(rows(host).length).toBe(3);
   });
 
-  it("keeps only the issues with a label", async () => {
-    const { host } = await mountApp("/github/issues", { api: mixed() });
-    await until(() => rows(host).length === 3);
-    await press(host, "Label", "feature");
-    expect(titles(host)).toHaveLength(1);
-    expect(titles(host)[0]).toContain("Mine by assignment");
-  });
+  const header = (host: HTMLElement, name: string) =>
+    [...host.querySelectorAll<HTMLElement>('[role="columnheader"]')].find((one) =>
+      one.textContent.startsWith(name),
+    )!;
+  const sortBy = async (host: HTMLElement, name: string) => {
+    header(host, name).querySelector("button")?.click();
+    await settle();
+  };
 
-  it("filters pull requests by label and by mine", async () => {
+  it("narrows by All or Mine only: no label and no sort buttons", async () => {
     const { host } = await mountApp("/github/pulls", { api: mixed() });
     await until(() => rows(host).length === 3);
-    await press(host, "Label", "bug");
-    expect(titles(host)).toHaveLength(1);
-    await press(host, "Label", "Any label");
+    const groups = [...host.querySelectorAll('[role="group"]')].map((one) =>
+      one.getAttribute("aria-label"),
+    );
+    expect(groups).toContain("Show");
+    expect(groups).not.toContain("Label");
+    expect(groups).not.toContain("Sort");
     await press(host, "Show", "Mine");
     expect(titles(host).join()).not.toContain("Stranger pull");
     expect(rows(host).length).toBe(2);
   });
 
-  it("sorts by creation date, newest and oldest first", async () => {
+  it("sorts by a column from its header: ascending, descending, then the first order", async () => {
     const { host } = await mountApp("/github/issues", { api: mixed() });
     await until(() => rows(host).length === 3);
-    await press(host, "Sort", "Newest");
-    const order = titles(host).map((row) =>
-      ["by assignment", "Not mine", "by author"].findIndex((part) => row.includes(part)),
-    );
-    expect(order).toEqual([0, 1, 2]);
-    await press(host, "Sort", "Oldest");
-    expect(titles(host)[0]).toContain("Mine by author");
+    const order = () =>
+      titles(host).map((row) =>
+        ["by author", "Not mine", "by assignment"].findIndex((part) => row.includes(part)),
+      );
+    const first = order();
+    expect(header(host, "Created").getAttribute("aria-sort")).toBe("none");
+    await sortBy(host, "Created");
+    expect(order()).toEqual([0, 1, 2]);
+    expect(header(host, "Created").getAttribute("aria-sort")).toBe("ascending");
+    await sortBy(host, "Created");
+    expect(order()).toEqual([2, 1, 0]);
+    expect(header(host, "Created").getAttribute("aria-sort")).toBe("descending");
+    await sortBy(host, "Created");
+    expect(order()).toEqual(first);
+    // Text sorts too, and the header of another column takes the order over.
+    await sortBy(host, "Issue");
+    expect(order()).toEqual([2, 0, 1]);
+    expect(header(host, "Created").getAttribute("aria-sort")).toBe("none");
+    // A column with nothing to order by has no button.
+    expect(header(host, "Action").querySelector("button")).toBeNull();
+  });
+
+  it("sorts the pull requests the same way", async () => {
+    const { host } = await mountApp("/github/pulls", { api: mixed() });
+    await until(() => rows(host).length === 3);
+    await sortBy(host, "Pull request");
+    expect(titles(host)[0]).toContain("New pull");
+    expect(titles(host)[2]).toContain("Stranger pull");
   });
 
   it("keeps the choice when the page is left and opened again", async () => {
     const { host } = await mountApp("/github/issues", { api: mixed() });
     await until(() => rows(host).length === 3);
     await press(host, "Show", "Mine");
-    await press(host, "Sort", "Oldest");
+    await sortBy(host, "Created");
     const again = await mountApp("/github/issues", { api: mixed() });
     await until(() => rows(again.host).length === 2);
     expect(titles(again.host)[0]).toContain("Mine by author");
@@ -571,8 +596,8 @@ describe("filtering and sorting the tables", () => {
   it("shows the same controls above the cards on a phone", async () => {
     const { host } = await mountApp("/github/pulls", { api: mixed(), width: PHONE });
     await until(() => text(host).includes("New pull"));
-    await press(host, "Label", "bug");
+    await press(host, "Show", "Mine");
     expect(text(host)).toContain("New pull");
-    expect(text(host)).not.toContain("Old pull");
+    expect(text(host)).not.toContain("Stranger pull");
   });
 });

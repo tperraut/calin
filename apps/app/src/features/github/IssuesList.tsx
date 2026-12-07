@@ -6,22 +6,34 @@ import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
 import { RepoName, StateChip, TaskLink, When } from "./Chips";
-import { WorkList } from "./WorkList";
+import { WorkList, useSort } from "./WorkList";
 import { Cell, Grid, GridRow, type GridColumn } from "./Grid";
-import { linkedPulls, previewParam } from "./model";
+import { linkedPulls, previewParam, type SortKeys } from "./model";
 import type { WorkStore } from "./work";
 
 const COLUMNS: readonly GridColumn[] = [
-  { head: "Repo", width: 80 },
-  { head: "Issue", width: "fluid" },
-  { head: "State", width: 64 },
-  { head: "Label", width: 96 },
-  { head: "Created", width: 80 },
-  { head: "Updated", width: 80 },
-  { head: "Pull requests", width: 72 },
-  { head: "Task", width: 64 },
+  { head: "Repo", width: 80, sortable: true },
+  { head: "Issue", width: "fluid", sortable: true },
+  { head: "State", width: 64, sortable: true },
+  { head: "Label", width: 96, sortable: true },
+  { head: "Created", width: 80, sortable: true },
+  { head: "Updated", width: 80, sortable: true },
+  { head: "Pull requests", width: 72, sortable: true },
+  { head: "Task", width: 64, sortable: true },
   { head: "Action", width: 96 },
 ];
+
+/** What each sortable column orders by, keyed by its header. */
+const sortKeys = (work: WorkStore): SortKeys<WorkIssue> => ({
+  Repo: (item) => work.repoName(item),
+  Issue: (item) => item.issue.title,
+  State: (item) => item.issue.state,
+  Label: (item) => item.issue.labels.join(", ") || undefined,
+  Created: (item) => item.issue.created_at,
+  Updated: (item) => item.issue.updated_at,
+  "Pull requests": (item) => linkedPulls(item, work.pulls() ?? []).length,
+  Task: (item) => item.sessions.length,
+});
 
 /** The address that opens the new-task form with this issue's link in its text. */
 export const startFromIssue = (issue: WorkIssue["issue"]): string =>
@@ -82,8 +94,15 @@ function Labels(props: { labels: readonly string[] }) {
 }
 
 function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
+  const order = useSort("issues");
   return (
-    <Grid label="My issues" table="issues" columns={COLUMNS}>
+    <Grid
+      label="My issues"
+      table="issues"
+      columns={COLUMNS}
+      sort={order.sort()}
+      onSort={order.onSort}
+    >
       <For each={props.issues}>
         {(item) => (
           <GridRow>
@@ -168,6 +187,7 @@ export function IssuesList(props: { work: WorkStore }) {
       title="My issues"
       items={props.work.issues()}
       of={(item) => item.issue}
+      sortKeys={sortKeys(props.work)}
       work={props.work}
       empty="No open issue."
       noMatch="No issue matches."

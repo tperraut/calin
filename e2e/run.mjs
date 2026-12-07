@@ -374,9 +374,15 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the issues table has a created and an updated column", (await issues.getByRole("columnheader", { name: "Created" }).count()) === 1 && (await issues.getByRole("columnheader", { name: "Updated" }).count()) === 1);
   const issueRows = async () => (await issues.getByRole("row").count()) - 1;
   const allIssues = await issueRows();
-  await page.getByRole("group", { name: "Label" }).getByRole("button", { name: "bug", exact: true }).click();
-  check("filtering issues by a label keeps fewer of them", (await issueRows()) > 0 && (await issueRows()) < allIssues, `${await issueRows()} of ${allIssues}`);
-  await page.getByRole("group", { name: "Label" }).getByRole("button", { name: "Any label" }).click();
+  const firstIssue = () => issues.getByRole("row").nth(1).getByRole("link").first().innerText();
+  const created = issues.getByRole("columnheader", { name: "Issue" });
+  await created.getByRole("button").click();
+  const ascending = await firstIssue();
+  await created.getByRole("button").click();
+  check("a click on a header sorts the issues, a second click reverses them", (await created.getAttribute("aria-sort")) === "descending" && (allIssues < 2 || (await firstIssue()) !== ascending), `${ascending} / ${await firstIssue()}`);
+  await created.getByRole("button").click();
+  check("the issues have no label and no sort buttons", (await page.getByRole("group", { name: "Label" }).count()) === 0 && (await page.getByRole("group", { name: "Sort" }).count()) === 0);
+  await gh.shot("issues");
   await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Mine" }).click();
   check("Mine keeps the sample user's issues", (await issueRows()) === allIssues);
   await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "All" }).click();

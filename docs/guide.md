@@ -716,7 +716,11 @@ when it changed, its checks and review, and names the sessions linked to it; a c
 session. States look as on GitHub, an icon and a word in GitHub's color: a pull request open in
 green, draft in gray, merged in purple, closed in red; an issue open in green, closed as completed
 in purple, closed as not planned in gray (a closed issue whose reason GitHub did not give reads
-as completed). A repo that GitHub would not answer for is named above the list with the reason. Click a
+as completed). A repo that GitHub would not answer for is named above the list with the reason; a
+repo whose issues are turned off simply has none. **All** or **Mine** (assigned to you or written
+by you) narrows a table. On a wide screen, click a column's header to sort by it: once for
+ascending, again for descending, a third time for the first order (most recently updated first).
+Click a
 row for the item in full: its description and comments (shown as text, never as HTML), each
 check with a link to its log, the reviews and reviewers asked, and the changed files. The pull
 request popover of a session's repo strip leads there too. In dry run the page shows made-up

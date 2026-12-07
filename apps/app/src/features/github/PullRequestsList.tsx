@@ -5,21 +5,33 @@ import { CiTag } from "../../ui/CiTag";
 import { Chip } from "../../ui/Chip";
 import { CiCell, Deployed, RepoName, StateChip, TaskLink, When } from "./Chips";
 import { Cell, Grid, GridRow, type GridColumn } from "./Grid";
-import { WorkList } from "./WorkList";
-import { REVIEW_LOOK, previewParam } from "./model";
+import { WorkList, useSort } from "./WorkList";
+import { REVIEW_LOOK, previewParam, type SortKeys } from "./model";
 import type { WorkStore } from "./work";
 
 const COLUMNS: readonly GridColumn[] = [
-  { head: "Repo", width: 80 },
-  { head: "Pull request", width: "fluid" },
-  { head: "State", width: 64 },
-  { head: "CI", width: 72 },
-  { head: "Review", width: 80 },
-  { head: "Created", width: 80 },
-  { head: "Updated", width: 80 },
-  { head: "Task", width: 64 },
+  { head: "Repo", width: 80, sortable: true },
+  { head: "Pull request", width: "fluid", sortable: true },
+  { head: "State", width: 64, sortable: true },
+  { head: "CI", width: 72, sortable: true },
+  { head: "Review", width: 80, sortable: true },
+  { head: "Created", width: 80, sortable: true },
+  { head: "Updated", width: 80, sortable: true },
+  { head: "Task", width: 64, sortable: true },
   { head: "Deployed", width: 88 },
 ];
+
+/** What each sortable column orders by, keyed by its header. */
+const sortKeys = (work: WorkStore): SortKeys<WorkPullRequest> => ({
+  Repo: (pull) => work.repoName(pull),
+  "Pull request": (pull) => pull.title,
+  State: (pull) => pull.state,
+  CI: (pull) => pull.checks,
+  Review: (pull) => REVIEW_LOOK[pull.review].label,
+  Created: (pull) => pull.created_at,
+  Updated: (pull) => pull.updated_at,
+  Task: (pull) => pull.sessions.length,
+});
 
 const previewHref = (work: WorkStore, pull: WorkPullRequest): string =>
   href({
@@ -30,8 +42,15 @@ const previewHref = (work: WorkStore, pull: WorkPullRequest): string =>
 
 /** The pull requests on the desk: repo, title, state, CI, review, task, deployed. */
 function PullRequestsTable(props: { pulls: readonly WorkPullRequest[]; work: WorkStore }) {
+  const order = useSort("pulls");
   return (
-    <Grid label="Pull requests" table="pulls" columns={COLUMNS}>
+    <Grid
+      label="Pull requests"
+      table="pulls"
+      columns={COLUMNS}
+      sort={order.sort()}
+      onSort={order.onSort}
+    >
       <For each={props.pulls}>
         {(pull) => (
           <GridRow>
@@ -112,6 +131,7 @@ export function PullRequestsList(props: { work: WorkStore }) {
       title="Pull requests"
       items={props.work.pulls()}
       of={(pull) => pull}
+      sortKeys={sortKeys(props.work)}
       work={props.work}
       empty="No open pull request."
       noMatch="No pull request matches."

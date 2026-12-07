@@ -4,13 +4,19 @@ import { AppDataContext } from "../../app/data";
 import { COLUMN_WIDTH } from "../../app/ui";
 import { clampSize } from "../../ui/clamp";
 import { Splitter } from "../../ui/Splitter";
+import type { Sort } from "./model";
 
 /**
  * A column of a table. `width` is its first width in px, or `"fluid"` for the one column that
  * takes what the others leave. `id` names it in the saved sizes (default: its title).
  */
-export type GridColumn = { head: string; width: number | "fluid"; id?: string };
-
+export type GridColumn = {
+  head: string;
+  width: number | "fluid";
+  id?: string;
+  /** Its header orders the table, when the table is given `onSort`. */
+  sortable?: boolean;
+};
 /** A fluid column never shrinks below this, in px; the others stay within `COLUMN_WIDTH`. */
 const FLUID_MIN = 220;
 const { min: MIN, max: MAX } = COLUMN_WIDTH;
@@ -34,9 +40,15 @@ export function Grid(props: {
   bare?: boolean;
   /** Least width of the fluid column in px (default 220); a narrow place may ask for less. */
   fluidMin?: number;
+  /** The order the rows are in, shown on the header of its column. */
+  sort?: Sort;
+  /** A click on the header of a sortable column, with the column's id. */
+  onSort?: (column: string) => void;
   children: JSX.Element;
 }) {
   const { ui } = useContext(AppDataContext);
+  const direction = (column: GridColumn, index: number): "asc" | "desc" | undefined =>
+    props.sort?.column === idOf(column, index) ? props.sort.direction : undefined;
   const width = (column: GridColumn, index: number): number | "fluid" =>
     column.width === "fluid"
       ? "fluid"
@@ -90,7 +102,30 @@ export function Grid(props: {
           {(column, index) => (
             // The separator is a sibling of the header, so it does not become part of its name.
             <div role="presentation" class="relative min-w-0 break-words">
-              <div role="columnheader">{column.head}</div>
+              <Show
+                when={column.sortable === true && props.onSort !== undefined}
+                fallback={<div role="columnheader">{column.head}</div>}
+              >
+                <div
+                  role="columnheader"
+                  aria-sort={
+                    { asc: "ascending", desc: "descending", none: "none" }[
+                      direction(column, index()) ?? "none"
+                    ] as "ascending" | "descending" | "none"
+                  }
+                >
+                  <button
+                    type="button"
+                    class="cursor-pointer text-left uppercase hover:text-text"
+                    onClick={() => props.onSort?.(idOf(column, index()))}
+                  >
+                    {column.head}
+                    <Show when={direction(column, index())}>
+                      {(way) => <span aria-hidden="true"> {way() === "asc" ? "↑" : "↓"}</span>}
+                    </Show>
+                  </button>
+                </div>
+              </Show>
               <Show when={sized(index())}>
                 {(target) => (
                   <div class="absolute inset-y-0 -right-1.5 flex">

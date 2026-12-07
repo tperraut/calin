@@ -10,10 +10,11 @@ import {
   agoOf,
   checksSignature,
   DEFAULT_VIEW,
-  labelsIn,
   narrow,
+  nextSort,
   parseView,
   type ListView,
+  type SortKeys,
   type Listed,
   failedRunsOf,
   failingName,
@@ -137,9 +138,9 @@ describe("narrowing a list", () => {
   const names = (list: { name: string }[]) => list.map((one) => one.name);
   const view = (patch: Partial<ListView> = {}): ListView => ({ ...DEFAULT_VIEW, ...patch });
   const list = [
-    named("a", { author: "Me", created_at: 10, updated_at: 500, labels: ["bug"] }),
+    named("a", { author: "Me", created_at: 10, updated_at: 500 }),
     named("b", { author: "other", assignees: ["me"], created_at: 30, updated_at: 100 }),
-    named("c", { author: "other", created_at: 20, updated_at: 900, labels: ["bug", "ui"] }),
+    named("c", { author: "other", created_at: 20, updated_at: 900 }),
     named("d", { author: null, updated_at: 700 }),
   ];
 
@@ -155,35 +156,36 @@ describe("narrowing a list", () => {
     expect(narrow(list, view({ mine: true }), undefined, (one) => one)).toEqual([]);
   });
 
-  it("keeps what carries the label, and combines with mine", () => {
-    expect(names(narrow(list, view({ label: "bug" }), "me", (one) => one))).toEqual(["c", "a"]);
-    expect(names(narrow(list, view({ label: "bug", mine: true }), "me", (one) => one))).toEqual([
-      "a",
-    ]);
+  type Row = (typeof list)[number];
+  const keys: SortKeys<Row> = {
+    Created: (one) => one.created_at,
+    Name: (one) => one.name,
+    Size: (one) => ({ a: "File 10", b: "file 9", c: "File 2", d: undefined })[one.name],
+  };
+  const by = (column: string, direction: "asc" | "desc") =>
+    names(narrow(list, view({ sort: { column, direction } }), "me", (one) => one, keys));
+
+  it("orders by a column either way, and puts an item without the value last", () => {
+    expect(by("Created", "desc")).toEqual(["b", "c", "a", "d"]);
+    expect(by("Created", "asc")).toEqual(["a", "c", "b", "d"]);
+    expect(by("Name", "desc")).toEqual(["d", "c", "b", "a"]);
   });
 
-  it("orders by creation date either way, and puts an undated item last", () => {
-    expect(names(narrow(list, view({ sort: "created-desc" }), "me", (one) => one))).toEqual([
-      "b",
-      "c",
-      "a",
-      "d",
-    ]);
-    expect(names(narrow(list, view({ sort: "created-asc" }), "me", (one) => one))).toEqual([
-      "a",
-      "c",
-      "b",
-      "d",
-    ]);
+  it("orders text without regard to case, and the numbers in it by their value", () => {
+    expect(by("Size", "asc")).toEqual(["c", "b", "a", "d"]);
   });
 
-  it("orders by update date, oldest first", () => {
-    expect(names(narrow(list, view({ sort: "updated-asc" }), "me", (one) => one))).toEqual([
-      "b",
-      "a",
-      "d",
-      "c",
-    ]);
+  it("falls back to the most recently updated first for a column it does not know", () => {
+    expect(by("Gone", "asc")).toEqual(["c", "d", "a", "b"]);
+  });
+
+  it("goes from ascending to descending to no order on the clicks on one header", () => {
+    const up = nextSort(undefined, "Created");
+    expect(up).toEqual({ column: "Created", direction: "asc" });
+    const down = nextSort(up, "Created");
+    expect(down).toEqual({ column: "Created", direction: "desc" });
+    expect(nextSort(down, "Created")).toBeUndefined();
+    expect(nextSort(down, "Name")).toEqual({ column: "Name", direction: "asc" });
   });
 
   it("does not change the list it is given, and keeps the server's order for equal dates", () => {
@@ -193,17 +195,12 @@ describe("narrowing a list", () => {
     expect(same).toEqual(before);
   });
 
-  it("lists each label once, alphabetically", () => {
-    expect(labelsIn(list, (one) => one)).toEqual(["bug", "ui"]);
-  });
-
   it("reads a stored view field by field and falls back to the default", () => {
-    expect(parseView({ mine: true, label: "ui", sort: "created-asc" })).toEqual({
-      mine: true,
-      label: "ui",
-      sort: "created-asc",
-    });
-    expect(parseView({ mine: "yes", label: 3, sort: "sideways" })).toEqual(DEFAULT_VIEW);
+    const sort = { column: "Created", direction: "asc" };
+    expect(parseView({ mine: true, label: "ui", sort })).toEqual({ mine: true, sort });
+    // A view an earlier build kept: its sort was a word.
+    expect(parseView({ mine: "yes", sort: "created-asc" })).toEqual(DEFAULT_VIEW);
+    expect(parseView({ sort: { column: 3, direction: "up" } })).toEqual(DEFAULT_VIEW);
     expect(parseView(null)).toEqual(DEFAULT_VIEW);
   });
 });

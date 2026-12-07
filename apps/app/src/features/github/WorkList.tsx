@@ -5,7 +5,7 @@ import { FormFactorContext } from "../../app/formFactor";
 import type { GithubTable } from "../../app/ui";
 import { Choice } from "../../ui/Form";
 import { Section } from "../../ui/Section";
-import { SORT_LABEL, labelsIn, narrow, type Listed, type SortKey } from "./model";
+import { narrow, nextSort, type Listed, type Sort, type SortKeys } from "./model";
 import type { WorkStore } from "./work";
 
 /** The text of a list that has no row: loading, an error, or nothing. */
@@ -24,28 +24,17 @@ export function ListNote(props: { loading: boolean; error?: string; empty: strin
   );
 }
 
-const SORTS = Object.keys(SORT_LABEL) as SortKey[];
-
 /**
- * What narrows and orders a table, the same for issues and pull requests: mine or all, one
- * label, and the sort. The choice is kept by the UI store, so it survives navigation.
+ * What narrows a table, the same for issues and pull requests: mine or all. The order is chosen
+ * on the table's headers (`useSort`). Both are kept by the UI store, so they survive navigation.
  */
 export function ListControls(props: {
   table: GithubTable;
-  /** Every label the table's items carry. */
-  labels: readonly string[];
   /** Who "mine" is; without it, "Mine" cannot be chosen. */
   viewer: string | undefined;
 }) {
   const { ui } = useContext(AppDataContext);
   const view = () => ui.listView(props.table);
-  // The chosen label stays on the list when no item carries it any more, so it can be cleared.
-  const labels = () => {
-    const chosen = view().label;
-    return chosen === undefined || props.labels.includes(chosen)
-      ? props.labels
-      : [...props.labels, chosen];
-  };
   return (
     <div class="flex flex-col gap-2 px-3 py-3 desk:mb-3 desk:flex-row desk:flex-wrap desk:items-center desk:gap-4 desk:px-0 desk:py-0">
       <Choice
@@ -57,27 +46,20 @@ export function ListControls(props: {
         value={view().mine ? "mine" : "all"}
         onChange={(value) => ui.setListView(props.table, { mine: value === "mine" })}
       />
-      <Show when={labels().length > 0}>
-        <Choice
-          label="Label"
-          options={[
-            { value: "", label: "Any label" },
-            ...labels().map((label) => ({ value: label, label })),
-          ]}
-          value={view().label ?? ""}
-          onChange={(value) =>
-            ui.setListView(props.table, { label: value === "" ? undefined : value })
-          }
-        />
-      </Show>
-      <Choice
-        label="Sort"
-        options={SORTS.map((value) => ({ value, label: SORT_LABEL[value] }))}
-        value={view().sort}
-        onChange={(sort) => ui.setListView(props.table, { sort })}
-      />
     </div>
   );
+}
+
+/** What a `Grid` needs to order one of the two tables from its headers. */
+export function useSort(table: GithubTable): {
+  sort: () => Sort | undefined;
+  onSort: (column: string) => void;
+} {
+  const { ui } = useContext(AppDataContext);
+  return {
+    sort: () => ui.listView(table).sort,
+    onSort: (column) => ui.setListView(table, { sort: nextSort(ui.listView(table).sort, column) }),
+  };
 }
 
 /**
@@ -91,6 +73,8 @@ export function WorkList<T>(props: {
   title: string;
   items: readonly T[] | undefined;
   of: (item: T) => Listed;
+  /** What each sortable column orders by. */
+  sortKeys: SortKeys<T>;
   work: WorkStore;
   /** Said when GitHub has no item at all. */
   empty: string;
@@ -102,14 +86,16 @@ export function WorkList<T>(props: {
   const { ui } = useContext(AppDataContext);
   const { desk } = useContext(FormFactorContext);
   const shown = () =>
-    narrow(props.items ?? [], ui.listView(props.table), props.work.viewer(), props.of);
+    narrow(
+      props.items ?? [],
+      ui.listView(props.table),
+      props.work.viewer(),
+      props.of,
+      props.sortKeys,
+    );
   const controls = () => (
     <Show when={(props.items?.length ?? 0) > 0}>
-      <ListControls
-        table={props.table}
-        labels={labelsIn(props.items ?? [], props.of)}
-        viewer={props.work.viewer()}
-      />
+      <ListControls table={props.table} viewer={props.work.viewer()} />
     </Show>
   );
   const note = () => (

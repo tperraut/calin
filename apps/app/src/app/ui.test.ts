@@ -42,14 +42,18 @@ describe("the UI store", () => {
 
   it("remembers how each GitHub table is filtered and sorted", () => {
     withStore((store) => {
-      store.setListView("issues", { mine: true, label: "bug" });
-      store.setListView("issues", { sort: "created-asc" });
+      const sort = { column: "Created", direction: "asc" } as const;
+      store.setListView("issues", { mine: true });
+      store.setListView("issues", { sort });
       flush();
-      expect(store.listView("issues")).toEqual({ mine: true, label: "bug", sort: "created-asc" });
+      expect(store.listView("issues")).toEqual({ mine: true, sort });
       expect(store.listView("pulls").mine).toBe(false);
     });
-    expect(loadUi().lists.issues).toEqual({ mine: true, label: "bug", sort: "created-asc" });
-    expect(loadUi({ lists: { pulls: { sort: 4 } } }).lists.pulls.sort).toBe("updated-desc");
+    expect(loadUi().lists.issues).toEqual({
+      mine: true,
+      sort: { column: "Created", direction: "asc" },
+    });
+    expect(loadUi({ lists: { pulls: { sort: 4 } } }).lists.pulls.sort).toBeUndefined();
   });
 
   it("hides and shows a panel", () => {
