@@ -72,9 +72,21 @@ export const SHORTCUTS: readonly Shortcut[] = [
 /** The letter of a physical key: `KeyK` is "K". */
 const letterOf = (code: string): string => code.replace(/^Key/, "");
 
-/** A shortcut as the tooltips write it: "CTRL K", "ALT N". */
-export const keysOf = (shortcut: Shortcut): string =>
-  `${shortcut.ctrl === true ? "CTRL " : ""}${shortcut.alt === true ? "ALT " : ""}${letterOf(shortcut.code)}`;
+/**
+ * This browser runs on an Apple system, where ⌘ does what Ctrl does elsewhere and Option sits
+ * where Alt is. An iPad says it is a Mac, which is right for a keyboard.
+ */
+export const APPLE = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+
+/** The names of the two modifiers, as this platform's keyboards print them. */
+const modifiers = (apple: boolean) =>
+  apple ? { ctrl: "⌘", alt: "⌥" } : { ctrl: "CTRL", alt: "ALT" };
+
+/** A shortcut as the tooltips write it: "CTRL K", "ALT N"; on a Mac "⌘ K", "⌥ N". */
+export const keysOf = (shortcut: Shortcut, apple = APPLE): string => {
+  const names = modifiers(apple);
+  return `${shortcut.ctrl === true ? `${names.ctrl} ` : ""}${shortcut.alt === true ? `${names.alt} ` : ""}${letterOf(shortcut.code)}`;
+};
 
 /** The keys of one shortcut, as a tooltip writes them. */
 export const keysFor = (id: ShortcutId): string =>
@@ -109,4 +121,5 @@ export function keyAction(
 }
 
 /** Sends a message or starts a task from a text box; not in the table because it is not a shortcut of the app's own. */
-export const SEND_KEYS = "CTRL ENTER";
+export const sendKeys = (apple = APPLE): string => `${modifiers(apple).ctrl} ENTER`;
+export const SEND_KEYS = sendKeys();

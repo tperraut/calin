@@ -23,7 +23,7 @@ describe("the desk layout", () => {
     expect(top.textContent).toContain("Calin");
     expect(top.textContent).toContain("v9.9.9");
     expect(find(top, 'a[aria-label="New task"]').getAttribute("href")).toBe("/new");
-    expect(find(top, 'a[aria-label="Search"]').getAttribute("aria-keyshortcuts")).toBe("CTRL+K");
+    expect(find(top, 'a[aria-label="Search"]').getAttribute("aria-keyshortcuts")).toBe("Control+K");
     expect(find(host, 'nav[aria-label="Open tasks"]').textContent).toContain(
       "Export invoices as PDF",
     );

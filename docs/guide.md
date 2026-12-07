@@ -1165,7 +1165,8 @@ Search (`/search`) finds tasks, pull requests, issues and actions by every word 
 Esc goes back.
 
 Keys: ALT N new task, CTRL K search, ALT E left panel, ALT A right panel, and on a task ALT C
-Changes, ALT S Ship, ALT T Terminal. Keys are matched by their physical place, so they work on
+Changes, ALT S Ship, ALT T Terminal. On a Mac, Option is the Alt key and ⌘ does what Ctrl does;
+the tooltips and the Shortcuts page then print ⌥ and ⌘. Keys are matched by their physical place, so they work on
 every keyboard layout.
 
 ### Where each screen lives

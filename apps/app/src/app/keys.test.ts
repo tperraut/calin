@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Address } from "./address";
-import { isTyping, keyAction, keysFor, keysOf, SHORTCUTS, type Shortcut } from "./keys";
+import { isTyping, keyAction, keysFor, keysOf, sendKeys, SHORTCUTS, type Shortcut } from "./keys";
 
 const press = (
   code: string,
@@ -45,11 +45,22 @@ describe("keyAction", () => {
 
 describe("the shortcut table", () => {
   it("has one entry per key, each written in the tooltips' words", () => {
-    const keys = SHORTCUTS.map(keysOf);
+    const keys = SHORTCUTS.map((one) => keysOf(one));
     expect(new Set(keys).size).toBe(keys.length);
     expect(keysFor("search")).toBe("CTRL K");
     expect(keysFor("new")).toBe("ALT N");
     expect(keysFor("terminal")).toBe("ALT T");
+  });
+
+  it("is written with the Mac's own signs on a Mac, where Option is the Alt key", () => {
+    const find = (id: string) => SHORTCUTS.find((one) => one.id === id) as Shortcut;
+    expect(keysOf(find("search"), true)).toBe("⌘ K");
+    expect(keysOf(find("new"), true)).toBe("⌥ N");
+    expect(sendKeys(true)).toBe("⌘ ENTER");
+    expect(sendKeys(false)).toBe("CTRL ENTER");
+    // Option N types a dead key on a Mac: the press is known by its place, not by its letter.
+    const option = { ...press("KeyN", { alt: true }), key: "Dead" };
+    expect(keyAction(option, inbox)).toEqual({ go: "/new" });
   });
 
   it("is what the handler runs: every entry fires from its own keys", () => {

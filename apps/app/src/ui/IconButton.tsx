@@ -32,6 +32,15 @@ export type IconButtonProps = {
   children?: JSX.Element;
 };
 
+/** A modifier as a tooltip prints it → its name in `aria-keyshortcuts`. */
+const KEY_NAMES: Record<string, string> = {
+  CTRL: "Control",
+  ALT: "Alt",
+  ENTER: "Enter",
+  "⌘": "Meta",
+  "⌥": "Alt",
+};
+
 const VARIANT = {
   plain: "rounded-small p-1 text-muted hover:bg-selected hover:text-text",
   boxed: "rounded-small border border-line p-1 text-text hover:bg-selected desk:min-w-6",
@@ -57,7 +66,12 @@ export function IconButton(props: IconButtonProps) {
     },
     props.class,
   ];
-  const keys = () => props.shortcut?.replace(/ /g, "+");
+  // `aria-keyshortcuts` wants the standard key names, whatever the tooltip prints for this platform.
+  const keys = () =>
+    props.shortcut
+      ?.split(" ")
+      .map((key) => KEY_NAMES[key] ?? key)
+      .join("+");
   const content = () => (
     <>
       <Icon name={props.icon} size={props.size ?? 16} muted={props.disabled === true} />

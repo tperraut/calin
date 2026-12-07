@@ -11,7 +11,7 @@ describe("IconButton", () => {
     ));
     const button = find(host, "button");
     expect(button.getAttribute("aria-label")).toBe("New task");
-    expect(button.getAttribute("aria-keyshortcuts")).toBe("ALT+N");
+    expect(button.getAttribute("aria-keyshortcuts")).toBe("Alt+N");
     button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
     flush();
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("New task · ALT N");
