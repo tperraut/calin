@@ -336,6 +336,10 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.goto(`${base}/tasks/${workId}/artifacts`);
   await page.getByText("x.html", { exact: true }).first().waitFor({ timeout: 15000 });
   check("a page written into an ignored folder is an artifact", true);
+  const cardFrame = page.frameLocator('main [data-part="preview"] iframe').first();
+  await cardFrame.getByText("Graph ran").waitFor({ timeout: 15000 });
+  check("a page's card previews the page itself", true);
+  await tools.shot("artifact-cards");
   await page.getByRole("button", { name: "Open full size" }).first().click();
   const graph = page.frameLocator('[role="dialog"] iframe');
   await graph.getByText("Graph ran").waitFor({ timeout: 15000 });

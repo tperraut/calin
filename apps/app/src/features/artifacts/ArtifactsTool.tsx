@@ -1,13 +1,24 @@
 import { artifactUrl } from "@calin/client/api/http";
 import type { Artifact } from "@calin/client/gen/Artifact";
 import type { SessionRepo } from "@calin/client/gen/SessionRepo";
-import { createEffect, createSignal, For, Show, untrack, useContext } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  For,
+  Match,
+  Show,
+  Switch,
+  untrack,
+  useContext,
+} from "solid-js";
+import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
+import { Markdown } from "../flow/Markdown";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
 import { PathLink } from "../details/PathLink";
-import { ArtifactView } from "./ArtifactView";
+import { ArtifactView, useArtifactText } from "./ArtifactView";
 import {
   artifactKey,
   artifactMeta,
@@ -21,20 +32,77 @@ import { useTaskArtifacts } from "./useTaskArtifacts";
 /** The place key (`ui.place`) that holds the artifact open at full size. */
 const OPEN_ARTIFACT = "artifact";
 
-function Preview(props: { artifact: Artifact }) {
+/** How many lines of a document its card shows: enough to fill the box, not the whole file. */
+const PREVIEW_LINES = 30;
+
+/** The start of a document, small. */
+function DocumentPreview(props: { artifact: Artifact }) {
+  const { text, problem } = useArtifactText(() => props.artifact);
+  const start = () => text()?.split("\n").slice(0, PREVIEW_LINES).join("\n");
   return (
-    <div class="flex h-40 items-center justify-center overflow-hidden rounded-small border border-dashed border-line text-muted">
-      <Show when={isPicture(props.artifact.kind)} fallback={<Icon name="artifacts" size={32} />}>
-        <img
-          src={artifactUrl(
-            props.artifact.session_id,
-            props.artifact.session_repo_id ?? undefined,
-            props.artifact.path,
-          )}
-          alt=""
-          loading="lazy"
-          class="max-h-full max-w-full object-contain"
-        />
+    <div class="h-full w-full">
+      <Show
+        when={start()}
+        fallback={
+          <div class="flex h-full items-center justify-center text-small text-muted">
+            {problem() === undefined ? "Loading…" : <Icon name="artifacts" size={32} />}
+          </div>
+        }
+      >
+        {(read) => (
+          // Drawn at three quarters: more of the page in the same box.
+          <div class="w-[133.4%] origin-top-left scale-75 px-4 py-3">
+            <Markdown text={read()} />
+          </div>
+        )}
+      </Show>
+    </div>
+  );
+}
+
+/** What the artifact looks like, in a box of the card; a click opens it at full size. */
+function Preview(props: { artifact: Artifact; onOpen: () => void }) {
+  const url = () =>
+    artifactUrl(
+      props.artifact.session_id,
+      props.artifact.session_repo_id ?? undefined,
+      props.artifact.path,
+    );
+  return (
+    // Not a button: a frame cannot sit in one. "Open full size" below is the keyboard's way in.
+    <div
+      data-part="preview"
+      onClick={() => props.onOpen()}
+      class="relative h-40 cursor-pointer overflow-hidden rounded-small border border-line bg-window hover:border-accent"
+    >
+      {/* Nothing inside takes the pointer: the click is the box's. */}
+      <div class="pointer-events-none h-full w-full">
+        <Switch>
+          <Match when={isPicture(props.artifact.kind)}>
+            <div class="flex h-full items-center justify-center">
+              <img src={url()} alt="" loading="lazy" class="max-h-full max-w-full object-contain" />
+            </div>
+          </Match>
+          <Match when={props.artifact.kind === "html"}>
+            {/* The page at a quarter of its size, sandboxed as at full size (ArtifactView.tsx). */}
+            <iframe
+              src={url()}
+              title=""
+              tabindex={-1}
+              loading="lazy"
+              sandbox="allow-scripts"
+              referrerpolicy="no-referrer"
+              class="h-[400%] w-[400%] origin-top-left scale-25 border-0 bg-white"
+            />
+          </Match>
+          <Match when={props.artifact.kind === "markdown"}>
+            <DocumentPreview artifact={props.artifact} />
+          </Match>
+        </Switch>
+      </div>
+      {/* A document goes on under the box: it fades out instead of being cut. */}
+      <Show when={props.artifact.kind === "markdown"}>
+        <div class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-b from-transparent to-window" />
       </Show>
     </div>
   );
@@ -93,6 +161,26 @@ export function ArtifactsTool(props: { task: string }) {
     one.session_repo_id === null
       ? undefined
       : repos()[one.session_id]?.find((repo) => repo.id === one.session_repo_id)?.path;
+  // Who made each artifact: the lead of its session, whose conversation the card links to.
+  const [leads, setLeads] = createSignal<Readonly<Record<string, string>>>({});
+  createEffect(
+    () => ({ task: props.task, sessions: (artifacts.list() ?? []).map((one) => one.session_id) }),
+    ({ task, sessions }) => {
+      if (sessions.every((id) => untrack(leads)[id] !== undefined)) return;
+      api.getTeam(task).then(
+        (team) =>
+          setLeads(
+            Object.fromEntries(
+              team.flatMap((member) =>
+                member.agent_id === null ? [] : [[member.session_id, member.agent_id]],
+              ),
+            ),
+          ),
+        () => undefined,
+      );
+    },
+  );
+  const agentOf = (one: Artifact): string | undefined => leads()[one.session_id];
   const opened = () => (artifacts.list() ?? []).find((one) => artifactKey(one) === open());
   return (
     <div class="p-4">
@@ -120,10 +208,24 @@ export function ArtifactsTool(props: { task: string }) {
                   <div class="text-small break-words text-muted" title={artifactMeta(artifact)}>
                     {KIND_LABEL[artifact.kind]} ·{" "}
                     <ArtifactPath artifact={artifact} root={rootOf(artifact)} /> · by{" "}
-                    {artifact.session_title}
+                    <Show when={agentOf(artifact)} fallback={artifact.session_title}>
+                      {(agent) => (
+                        <a
+                          href={href({
+                            view: "task",
+                            task: props.task,
+                            tool: "flow",
+                            panel: "info",
+                            agent: agent(),
+                          })}
+                        >
+                          {artifact.session_title}
+                        </a>
+                      )}
+                    </Show>
                   </div>
                 </div>
-                <Preview artifact={artifact} />
+                <Preview artifact={artifact} onOpen={() => setOpen(artifactKey(artifact))} />
                 <div>
                   <Button onClick={() => setOpen(artifactKey(artifact))}>Open full size</Button>
                 </div>

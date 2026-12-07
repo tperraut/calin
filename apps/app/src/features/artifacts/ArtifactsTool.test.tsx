@@ -1,6 +1,7 @@
 import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { Artifact } from "@calin/client/gen/Artifact";
 import { makeDetail, makeSession, makeSessionRepo } from "@calin/client/testing/fixtures";
+import { makeTeamMember } from "@calin/client/testing/orchestration";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, until } from "../../test/app";
 import { find, settle, unmountAll } from "../../test/render";
@@ -56,6 +57,46 @@ describe("the Artifacts tool", () => {
     expect(picture.getAttribute("src")).toBe(
       "/api/v1/sessions/c1/artifacts/file?repo=r1&path=docs%2Fflow.svg",
     );
+  });
+
+  it("previews a document by its first lines and a page in a sandboxed frame", async () => {
+    const readArtifactText = vi.fn(() =>
+      Promise.resolve("# Plan\n\nFirst the API.\n\n<img src=x onerror=alert(1)>"),
+    );
+    const { host } = await mountApp("/tasks/t1/artifacts", {
+      sessions: sessions(),
+      api: { listArtifacts: () => Promise.resolve(found), readArtifactText },
+    });
+    await until(() => find(host, "main").textContent?.includes("First the API.") === true);
+    expect(readArtifactText).toHaveBeenCalledWith("t1", "r1", "docs/plan.md");
+    const previews = [...host.querySelectorAll<HTMLElement>('main [data-part="preview"]')];
+    expect(previews).toHaveLength(3);
+    // The agent's Markdown never becomes HTML, in the preview as at full size.
+    expect(previews[2].querySelector("p.font-semibold")?.textContent).toBe("Plan");
+    expect(previews[2].querySelector("img")).toBeNull();
+    const frame = find<HTMLIFrameElement>(previews[0], "iframe");
+    // As at full size: scripts may draw the page, in an opaque origin that cannot reach the app.
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getAttribute("src")).toContain("x.html");
+    // A click on a preview opens the artifact at full size.
+    previews[2].click();
+    await until(() => document.body.querySelector('[role="dialog"]') !== null);
+  });
+
+  it("links each artifact to the conversation of the agent that made it", async () => {
+    const getTeam = () =>
+      Promise.resolve([
+        makeTeamMember("t1", { agent_id: "a1", name: "Export invoices" }),
+        makeTeamMember("c1", { agent_id: "a2", name: "coder api" }),
+      ]);
+    const { host } = await mountApp("/tasks/t1/artifacts", {
+      sessions: sessions(),
+      api: { listArtifacts: () => Promise.resolve(found), getTeam },
+    });
+    await until(() => host.querySelector('main a[href*="agent=a2"]') !== null);
+    const link = find<HTMLAnchorElement>(host, 'main a[href*="agent=a2"]');
+    expect(link.textContent).toBe("coder api");
+    expect(link.getAttribute("href")).toBe("/tasks/t1?agent=a2");
   });
 
   describe("editor links", () => {
