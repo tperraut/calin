@@ -16,7 +16,6 @@ import { codePath, linkPaths } from "../../model/externalEditor";
 import { PathLink } from "../details/PathLink";
 import { PathIndexContext } from "./pathIndex";
 import { highlightLines } from "../editor/code";
-import { loadLanguageId } from "../editor/languages";
 
 const CODE_LOOK = "rounded-small bg-panel px-1 font-code text-mono text-code-default";
 
@@ -147,7 +146,14 @@ export function CodeBlock(props: { text: string; lang: string }) {
     () => props.lang,
     (lang) => {
       let current = true;
-      void loadLanguageId(languageOfFence(lang)).then((loaded) => {
+      // The grammars need CodeMirror: loaded with the first block that names a known language,
+      // so the app starts without it.
+      const id = languageOfFence(lang);
+      void (
+        id === undefined
+          ? Promise.resolve(undefined)
+          : import("../editor/languages").then((m) => m.loadLanguageId(id))
+      ).then((loaded) => {
         if (current) setLanguage(() => loaded);
       });
       return () => {
