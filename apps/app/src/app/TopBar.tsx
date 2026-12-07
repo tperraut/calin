@@ -50,10 +50,11 @@ export function TopBar() {
             href={href({ view: "search" })}
             aria-label="Search"
             aria-keyshortcuts={ariaKeys(keysFor("search"))}
-            class="flex min-w-0 flex-1 items-center gap-2 rounded-small border border-line bg-window px-2 py-1 text-small font-normal text-muted hover:border-accent hover:text-muted"
+            // A container: the word shows only where it fits whole, else the magnifier stands alone.
+            class="@container flex min-w-8 flex-1 items-center gap-2 rounded-small border border-line bg-window px-2 py-1 text-small font-normal text-muted hover:border-accent hover:text-muted"
           >
             <Icon name="search" size={14} />
-            <span class="min-w-0 flex-1 truncate">Search</span>
+            <span class="hidden whitespace-nowrap @min-[4.5rem]:inline">Search</span>
           </a>
         </Tooltip>
         <IconButton
