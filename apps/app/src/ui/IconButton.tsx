@@ -14,11 +14,10 @@ export type IconButtonProps = {
   /** A tooltip other than "label · shortcut", when the label alone says too little. */
   tooltip?: string;
   /**
-   * plain: icon only (status bar, rows). boxed: outlined (New task, editors).
-   * accent: boxed, drawn in the accent (New task of the top bar).
-   * large: outlined with more room (composer). primary: filled with the accent (Send).
+   * plain: icon only (status bar, rows). boxed: outlined (editors).
+   * large: outlined with more room (composer). primary: filled with the accent (Send, New task).
    */
-  variant?: "plain" | "boxed" | "accent" | "large" | "primary";
+  variant?: "plain" | "boxed" | "large" | "primary";
   /** A link to an address of the app instead of an action. */
   href?: string;
   onClick?: (event: MouseEvent) => void;
@@ -52,8 +51,6 @@ export const ariaKeys = (shortcut: string | undefined): string | undefined =>
 const VARIANT = {
   plain: "rounded-small p-1 text-muted hover:bg-selected hover:text-text",
   boxed: "rounded-small border border-line p-1 text-text hover:bg-selected desk:min-w-6",
-  accent:
-    "rounded-small border border-accent p-1 text-accent hover:bg-selected hover:text-accent desk:min-w-6",
   large: "rounded-box border border-line p-2 text-muted hover:bg-selected hover:text-text",
   primary: "rounded-box border border-accent bg-accent p-2 text-on-accent",
 } as const;

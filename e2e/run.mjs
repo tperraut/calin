@@ -80,7 +80,7 @@ try {
   await page.goto(`${base}/new`);
   const what = page.getByRole("textbox", { name: "What should be done" });
   await what.waitFor();
-  check("dry run is announced in the top bar", await page.locator("header").getByText(/dry run/i).first().isVisible());
+  check("the status bar names the app", await page.locator("footer").getByText("Calin", { exact: true }).isVisible());
   await what.fill("Add a health check endpoint\nand cover it with a test.");
   // The text is a draft: it survives leaving the page, and the box is empty once the task starts.
   await page.goto(`${base}/settings`);

@@ -20,8 +20,10 @@ describe("the desk layout", () => {
   it("shows the top bar, both panels of a task and the status bar", async () => {
     const { host } = await mountApp("/tasks/s1", { sessions: tasks() });
     const top = find(host, "header");
-    expect(top.textContent).toContain("Calin");
-    expect(top.textContent).toContain("v9.9.9");
+    // The name and the version are in the status bar, not in the top bar.
+    expect(top.textContent).not.toContain("Calin");
+    expect(find(host, "footer").textContent).toContain("Calin");
+    expect(find(host, "footer").textContent).toContain("v9.9.9");
     expect(find(top, 'a[aria-label="New task"]').getAttribute("href")).toBe("/new");
     expect(find(top, 'a[aria-label="Search"]').getAttribute("aria-keyshortcuts")).toBe("Control+K");
     expect(find(host, 'nav[aria-label="Open tasks"]').textContent).toContain(
