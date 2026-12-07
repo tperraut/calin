@@ -305,6 +305,12 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Delete, "/browsers/{id}", Paired, confirm::revoke_browser),
         route(Get, "/usage", SignedIn, integrations::usage),
         route(Get, "/usage/limits", SignedIn, integrations::limits),
+        route(
+            Get,
+            "/usage/sessions/{id}",
+            SignedIn,
+            integrations::session_usage,
+        ),
         route(Get, "/runners", SignedIn, integrations::runners),
         route(Get, "/catalog", SignedIn, integrations::catalog),
         route(

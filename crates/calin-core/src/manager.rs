@@ -38,7 +38,8 @@ use calin_proto::{
     CreateSessionRequest, DecisionSource, Effort, EventBody, Graph, IssueRef, MessageKind,
     NodePhase, NodeRunState, PermissionDecision, PullRequest, RegisterRepoRequest, Repo, RepoMode,
     RepoSet, Role, RunnerLimits, Session, SessionDetail, SessionRepo, SessionStatus, Settings,
-    ShipRequest, Step, Timeline, Usage, UsageBy, WorkflowInfo, WorkflowRun, WorkflowStatus,
+    ShipRequest, Step, Timeline, Usage, UsageBy, UsageSession, WorkflowInfo, WorkflowRun,
+    WorkflowStatus,
 };
 use calin_proto::{
     CheckState, PullRequestState, RemoveWorktreesRequest, RemoveWorktreesResult, ReviewState,
@@ -62,8 +63,8 @@ use crate::limits::LimitBoard;
 use crate::repos::{RepoRegistry, Reservation, blocking};
 use crate::settings::{self, DEFAULT_MAX_PARALLEL, SettingsStore, default_permission_mode, filled};
 use crate::store::{
-    EventDraft, NewSession, OpenPermission, OpenQuestion, Store, UsageQuery, agent_ended,
-    resolve_range,
+    EventDraft, NewSession, OpenPermission, OpenQuestion, Store, UsageFilter, UsageQuery,
+    agent_ended, resolve_range,
 };
 use crate::title::{TASK_NAME_CHARS, default_title};
 use crate::tokens::{AgentRef, Tokens};
@@ -1814,18 +1815,55 @@ impl SessionManager {
     }
 
     /// What agents spent in `[from, to)` (Unix milliseconds; the last 30
-    /// days by default, at most 366), in total and broken down `by` day in
-    /// the server's time zone, root session, primary repo, runner or model
-    /// (integrations spec, section 1). `Invalid` for a range that ends
-    /// before it starts.
-    pub async fn usage(&self, from: Option<i64>, to: Option<i64>, by: UsageBy) -> Result<Usage> {
+    /// days by default, at most 366, or since the first record for
+    /// `from=0`), narrowed by `filter`, in total and broken down `by` day
+    /// (or week or month, for a long range) in the server's time zone, root
+    /// session, primary repo, runner, model or role (integrations spec,
+    /// section 1). `Invalid` for a range that ends before it starts.
+    pub async fn usage(
+        &self,
+        from: Option<i64>,
+        to: Option<i64>,
+        by: UsageBy,
+        filter: UsageFilter,
+    ) -> Result<Usage> {
+        let query = self.usage_query(from, to, by, filter)?;
+        self.inner.store.usage(query).await
+    }
+
+    /// What one root session spent in the same range and filters, by role
+    /// and agent. `NotFound` for a session that is not a root.
+    pub async fn session_usage(
+        &self,
+        session_id: &str,
+        from: Option<i64>,
+        to: Option<i64>,
+        filter: UsageFilter,
+    ) -> Result<UsageSession> {
+        let query = self.usage_query(from, to, UsageBy::Day, filter)?;
+        self.inner
+            .store
+            .session_usage(query, session_id.to_owned())
+            .await
+    }
+
+    fn usage_query(
+        &self,
+        from: Option<i64>,
+        to: Option<i64>,
+        by: UsageBy,
+        filter: UsageFilter,
+    ) -> Result<UsageQuery> {
         let now = self.inner.config.clock.now_ms();
         let (from, to) = resolve_range(from, to, now)?;
         let zone = self.inner.config.time_zone.clone();
-        self.inner
-            .store
-            .usage(UsageQuery { from, to, by, zone })
-            .await
+        Ok(UsageQuery {
+            from,
+            to,
+            by,
+            zone,
+            filter,
+        })
     }
 
     /// The newest plan limits each runner reported since the server started.

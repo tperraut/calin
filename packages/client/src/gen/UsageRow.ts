@@ -3,8 +3,9 @@ import type { UsageTotals } from "./UsageTotals";
 
 export type UsageRow = { 
 /**
- * What the row is about: a local date `YYYY-MM-DD`, a session id, a repo
- * id (empty for sessions without a repo), a runner id or a model name.
+ * What the row is about: the first local date `YYYY-MM-DD` of a day,
+ * week or month, a session id, a repo id (empty for sessions without a
+ * repo), a runner id, a model name or a role (empty for none).
  */
 key: string, 
 /**

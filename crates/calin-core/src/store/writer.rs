@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use calin_proto::{
     AttachRepoRequest, Attachment, Event, EventBody, Graph, Session, SessionDetail, SessionStatus,
-    SessionUsage, TeamMember, Timeline, Usage, WorkLink, WorkflowRun,
+    SessionUsage, TeamMember, Timeline, Usage, UsageSession, WorkLink, WorkflowRun,
 };
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -130,6 +130,11 @@ pub(super) enum Cmd {
     Usage {
         query: UsageQuery,
         reply: Reply<Usage>,
+    },
+    SessionUsage {
+        query: UsageQuery,
+        session_id: String,
+        reply: Reply<UsageSession>,
     },
     Links {
         filter: LinkFilter,
@@ -376,6 +381,13 @@ impl Writer {
                 }
                 Cmd::Usage { query, reply } => {
                     let _ = reply.send(usage::usage(&self.db, &query));
+                }
+                Cmd::SessionUsage {
+                    query,
+                    session_id,
+                    reply,
+                } => {
+                    let _ = reply.send(usage::session_usage(&self.db, &query, &session_id));
                 }
                 Cmd::Links { filter, reply } => {
                     let _ = reply.send(links::links(&self.db, &filter));

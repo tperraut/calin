@@ -119,7 +119,10 @@ async fn a_dry_run_reports_usage_and_limits() {
             .id;
         events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
     }
-    let usage = manager.usage(None, None, UsageBy::Day).await.unwrap();
+    let usage = manager
+        .usage(None, None, UsageBy::Day, Default::default())
+        .await
+        .unwrap();
     assert_eq!(usage.totals.sessions, 2);
     assert_eq!(
         (usage.totals.tokens_in, usage.totals.tokens_out),
@@ -135,7 +138,10 @@ async fn a_dry_run_reports_usage_and_limits() {
     );
     let last = usage.rows.last().unwrap();
     assert_eq!(last.totals.sessions, 2);
-    let by_runner = manager.usage(None, None, UsageBy::Runner).await.unwrap();
+    let by_runner = manager
+        .usage(None, None, UsageBy::Runner, Default::default())
+        .await
+        .unwrap();
     assert_eq!(by_runner.rows.len(), 1);
     assert_eq!(by_runner.rows[0].key, "mock");
 
@@ -144,6 +150,8 @@ async fn a_dry_run_reports_usage_and_limits() {
     assert_eq!(limits[0].runner, "mock");
     assert_eq!(limits[0].windows[0].name, "five_hour");
 
-    let backwards = manager.usage(Some(10), Some(5), UsageBy::Day).await;
+    let backwards = manager
+        .usage(Some(10), Some(5), UsageBy::Day, Default::default())
+        .await;
     assert!(matches!(backwards, Err(Error::Invalid(_))), "{backwards:?}");
 }

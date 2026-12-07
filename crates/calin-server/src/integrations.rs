@@ -4,9 +4,11 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use calin_core::UsageFilter;
 use calin_proto::{
     Automation, AutomationRequest, AutomationRun, CatalogEntry, CronPreview, Issue, IssueDetail,
     IssueState, RunAutomationRequest, RunnerInfo, RunnerLimits, Settings, Usage, UsageBy,
+    UsageSession,
 };
 use serde::Deserialize;
 
@@ -59,15 +61,57 @@ pub(crate) struct UsageQuery {
     to: Option<i64>,
     #[serde(default)]
     by: Option<UsageBy>,
+    /// Each filter is a comma-separated list; `~` stands for none.
+    #[serde(default)]
+    repo: Option<String>,
+    #[serde(default)]
+    runner: Option<String>,
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    role: Option<String>,
 }
 
-/// `GET /usage?from=&to=&by=`.
+impl UsageQuery {
+    fn filter(&self) -> UsageFilter {
+        UsageFilter {
+            repos: UsageFilter::values(self.repo.as_deref()),
+            runners: UsageFilter::values(self.runner.as_deref()),
+            models: UsageFilter::values(self.model.as_deref()),
+            roles: UsageFilter::values(self.role.as_deref()),
+        }
+    }
+}
+
+/// `GET /usage?from=&to=&by=&repo=&runner=&model=&role=`.
 pub(crate) async fn usage(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<UsageQuery>,
 ) -> ApiResult<Json<Usage>> {
     let by = query.by.unwrap_or_default();
-    Ok(Json(state.manager.usage(query.from, query.to, by).await?))
+    let filter = query.filter();
+    Ok(Json(
+        state
+            .manager
+            .usage(query.from, query.to, by, filter)
+            .await?,
+    ))
+}
+
+/// `GET /usage/sessions/{id}`: one task's use by role and agent, in the
+/// same range and filters.
+pub(crate) async fn session_usage(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    ApiQuery(query): ApiQuery<UsageQuery>,
+) -> ApiResult<Json<UsageSession>> {
+    let filter = query.filter();
+    Ok(Json(
+        state
+            .manager
+            .session_usage(&id, query.from, query.to, filter)
+            .await?,
+    ))
 }
 
 /// `GET /usage/limits`: the newest limits of each runner since the start.

@@ -37,13 +37,28 @@ pub enum UsageBy {
     Repo,
     Runner,
     Model,
+    /// By the role of the session's lead (empty for a session without one).
+    Role,
+}
+
+/// How long one point of a `by=day` breakdown and of the series is: the
+/// server picks it from the length of the range so a chart stays readable.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum UsageBucket {
+    Day,
+    /// From Monday.
+    Week,
+    Month,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
 pub struct UsageRow {
-    /// What the row is about: a local date `YYYY-MM-DD`, a session id, a repo
-    /// id (empty for sessions without a repo), a runner id or a model name.
+    /// What the row is about: the first local date `YYYY-MM-DD` of a day,
+    /// week or month, a session id, a repo id (empty for sessions without a
+    /// repo), a runner id, a model name or a role (empty for none).
     pub key: String,
     /// The same, for display: the date, the session's title, the repo's name.
     pub label: String,
@@ -62,6 +77,115 @@ pub struct Usage {
     pub by: UsageBy,
     pub totals: UsageTotals,
     pub rows: Vec<UsageRow>,
+    /// What the same range's length before `from` used, with the same
+    /// filters. Absent when the range starts at the first record (`from=0`).
+    #[serde(default)]
+    #[ts(optional)]
+    pub previous: Option<UsageTotals>,
+    /// The grouping over time, for a chart.
+    #[serde(default)]
+    #[ts(optional)]
+    pub series: Option<UsageSeries>,
+    /// The values each filter can take in the range, whatever the filters.
+    #[serde(default)]
+    #[ts(optional)]
+    pub options: Option<UsageOptions>,
+}
+
+/// One value a filter offers: what to send and what to show.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct UsageOption {
+    /// The value to send back; `~` stands for "none" (no repo, no role, no model).
+    pub value: String,
+    pub label: String,
+}
+
+/// The values that exist in the range, for each filter.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
+#[ts(export)]
+pub struct UsageOptions {
+    pub repos: Vec<UsageOption>,
+    pub runners: Vec<UsageOption>,
+    pub models: Vec<UsageOption>,
+    pub roles: Vec<UsageOption>,
+}
+
+/// A group of the chart: one of the biggest ones, or the rest.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct UsageSeriesKey {
+    pub key: String,
+    pub label: String,
+    /// True for the one group that adds up everything not in the top.
+    pub other: bool,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct UsageGroup {
+    pub key: String,
+    pub cost_usd: f64,
+    #[ts(type = "number")]
+    pub tokens_in: u64,
+    #[ts(type = "number")]
+    pub tokens_out: u64,
+}
+
+/// One bucket of the range: its first local date and what each group used
+/// in it. A group that used nothing is left out.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct UsagePoint {
+    pub date: String,
+    pub groups: Vec<UsageGroup>,
+}
+
+/// The range over time, split by the grouping: the biggest groups first,
+/// the rest as one "Other". For `by=day` there is one group, `all`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct UsageSeries {
+    pub bucket: UsageBucket,
+    pub keys: Vec<UsageSeriesKey>,
+    /// Every bucket of the range in order, the empty ones included.
+    pub points: Vec<UsagePoint>,
+}
+
+/// One agent's use inside a task, in the range.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct UsageAgent {
+    pub agent_id: String,
+    pub session_id: String,
+    pub session_title: String,
+    /// The agent's own role: `lead` for the one that talks to the user.
+    pub agent_role: String,
+    pub runner: String,
+    pub model: Option<String>,
+    pub totals: UsageTotals,
+}
+
+/// What one role of a task used, with the agents behind it, the most
+/// expensive first.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct UsageRole {
+    /// Empty for sessions without a role.
+    pub role: String,
+    pub totals: UsageTotals,
+    pub agents: Vec<UsageAgent>,
+}
+
+/// `GET /api/v1/usage/sessions/{id}`. Subagents are not listed: their use
+/// is in the totals of the agent that ran them.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct UsageSession {
+    pub id: String,
+    pub title: String,
+    pub totals: UsageTotals,
+    pub roles: Vec<UsageRole>,
 }
 
 /// One window of the agent plan's limits, as the agent CLI reports it.

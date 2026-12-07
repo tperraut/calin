@@ -20,7 +20,7 @@ use std::time::Instant;
 
 use calin_proto::{
     AttachRepoRequest, Attachment, Event, EventBody, Graph, IssueRef, PermissionMode, Session,
-    SessionDetail, SessionUsage, TeamMember, Timeline, Usage, WorkLink, WorkflowRun,
+    SessionDetail, SessionUsage, TeamMember, Timeline, Usage, UsageSession, WorkLink, WorkflowRun,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -31,6 +31,7 @@ use crate::home::Home;
 
 pub(crate) use self::index::agent_ended;
 pub use self::links::{LinkFilter, RecordedPullRequest};
+pub use self::usage::UsageFilter;
 pub(crate) use self::usage::{UsageQuery, resolve_range};
 
 /// Commands waiting for the writer thread. A full queue slows callers down
@@ -409,6 +410,20 @@ impl Store {
     /// index's usage projection.
     pub(crate) async fn usage(&self, query: UsageQuery) -> Result<Usage> {
         self.call(|reply| Cmd::Usage { query, reply }).await
+    }
+
+    /// What one root session's agents spent in the range, by role.
+    pub(crate) async fn session_usage(
+        &self,
+        query: UsageQuery,
+        session_id: String,
+    ) -> Result<UsageSession> {
+        self.call(|reply| Cmd::SessionUsage {
+            query,
+            session_id,
+            reply,
+        })
+        .await
     }
 
     /// What every agent of the tree the session belongs to has cost so far,

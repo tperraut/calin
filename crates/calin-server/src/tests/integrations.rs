@@ -4,7 +4,7 @@
 
 use calin_proto::{
     Automation, AutomationOutcome, AutomationRun, CatalogEntry, CronPreview, Issue, IssueDetail,
-    RunnerInfo, RunnerLimits, Usage, UsageBy,
+    RunnerInfo, RunnerLimits, Usage, UsageBy, UsageSession,
 };
 
 use super::*;
@@ -200,6 +200,36 @@ async fn usage_and_limits_are_served() {
         .json();
     assert_eq!(ranged.from, from);
     assert_eq!(ranged.rows[0].key, "mock-1");
+    // Filters are comma-separated lists; `~` is "none"; `from=0` is "all".
+    let kept: Usage = get(&s.app, "/api/v1/usage?runner=claude,mock&model=mock-1")
+        .await
+        .json();
+    assert_eq!(kept.totals.sessions, 1);
+    let none: Usage = get(&s.app, "/api/v1/usage?runner=claude").await.json();
+    assert_eq!(none.totals.sessions, 0);
+    assert_eq!(none.options.unwrap().runners[0].value, "mock");
+    let all: Usage = get(&s.app, "/api/v1/usage?from=0").await.json();
+    assert_eq!(all.previous, None);
+    assert_eq!(all.totals.sessions, 1);
+    let by_role: Usage = get(&s.app, "/api/v1/usage?by=role").await.json();
+    assert_eq!(by_role.by, UsageBy::Role);
+
+    let detail = get(&s.app, &format!("/api/v1/usage/sessions/{}", session.id)).await;
+    assert_eq!(detail.status, StatusCode::OK, "{}", detail.text());
+    let detail: UsageSession = detail.json();
+    assert_eq!(detail.title, session.title);
+    assert_eq!(detail.totals.tokens_in, 1200);
+    assert_eq!(detail.roles[0].agents[0].runner, "mock");
+    let empty: UsageSession = get(
+        &s.app,
+        &format!("/api/v1/usage/sessions/{}?runner=claude", session.id),
+    )
+    .await
+    .json();
+    assert_eq!(empty.roles, []);
+    get(&s.app, "/api/v1/usage/sessions/nobody")
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
     let limits: Vec<RunnerLimits> = get(&s.app, "/api/v1/usage/limits").await.json();
     assert_eq!(limits.len(), 1);
     assert_eq!(limits[0].runner, "mock");

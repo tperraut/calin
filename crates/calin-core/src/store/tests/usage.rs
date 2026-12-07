@@ -2,11 +2,12 @@
 //! Logs are written by hand here, so that every event has the time the
 //! test needs, and indexed the way a restart indexes them.
 
-use calin_proto::{IssueRef, UsageBy, UsageRow, UsageTotals};
+use calin_proto::{IssueRef, UsageBucket, UsageBy, UsageRow, UsageTotals};
 use jiff::civil::DateTime;
 
 use super::*;
 use crate::clock::TimeZone;
+use crate::store::UsageFilter;
 use crate::store::index::usage_delta;
 use crate::store::usage::MAX_SESSION_ROWS;
 
@@ -84,6 +85,7 @@ fn query(from: &str, to: &str, by: UsageBy) -> UsageQuery {
         to: local(to),
         by,
         zone: zone(),
+        filter: UsageFilter::default(),
     }
 }
 
@@ -112,8 +114,13 @@ struct Spent {
 async fn spent() -> Spent {
     let dir = TempDir::new().unwrap();
     let store = open(&dir).await;
-    let a = store.create_session(new_session("a")).await.unwrap().id;
+    let planner = NewSession {
+        role: Some("planner".to_owned()),
+        ..new_session("a")
+    };
+    let a = store.create_session(planner).await.unwrap().id;
     let child = NewSession {
+        role: Some("coder".to_owned()),
         dispatch: Some(Dispatch {
             parent_session_id: a.clone(),
             root_session_id: a.clone(),
@@ -522,6 +529,7 @@ async fn the_default_range_includes_what_was_spent_just_now() {
         to,
         by: UsageBy::Runner,
         zone: zone(),
+        filter: UsageFilter::default(),
     };
     let usage = spent.store.usage(query).await.unwrap();
     assert_eq!(usage.totals.sessions, 1);
@@ -546,9 +554,11 @@ fn the_range_defaults_to_30_days_and_is_cut_to_366() {
     );
     // Longer than 366 days: cut at the start.
     assert_eq!(
-        resolve_range(Some(0), Some(now), now).unwrap(),
+        resolve_range(Some(1), Some(now), now).unwrap(),
         (now - 366 * DAY, now)
     );
+    // `from=0` is "all": not cut.
+    assert_eq!(resolve_range(Some(0), Some(now), now).unwrap(), (0, now));
     assert_eq!(
         resolve_range(Some(now - 366 * DAY), Some(now), now).unwrap(),
         (now - 366 * DAY, now)
@@ -597,4 +607,291 @@ async fn the_issue_and_the_automation_of_a_session_survive_a_reindex() {
     let setup = reopened.setup(&created.id).await.unwrap();
     assert_eq!(setup.context.as_deref(), Some("the issue's text"));
     assert_eq!(reopened.sessions().await.unwrap()[0], session);
+}
+
+fn filtered(filter: &str, value: &str) -> UsageQuery {
+    let list = vec![value.to_owned()];
+    let mut query = query(FROM, TO, UsageBy::Day);
+    match filter {
+        "repo" => query.filter.repos = list,
+        "runner" => query.filter.runners = list,
+        "model" => query.filter.models = list,
+        _ => query.filter.roles = list,
+    }
+    query
+}
+
+async fn cost(spent: &Spent, query: UsageQuery) -> f64 {
+    spent.store.usage(query).await.unwrap().totals.cost_usd
+}
+
+#[tokio::test]
+async fn each_filter_alone_keeps_what_matches_and_none_is_a_value() {
+    let spent = spent().await;
+    for (filter, value, expected) in [
+        ("runner", "claude", 4.375),
+        ("runner", "mock", 0.25),
+        ("repo", "web", 2.0),
+        ("repo", "~", 0.25),
+        ("model", "opus", 2.375),
+        ("model", "~", 0.25),
+        ("role", "coder", 2.0),
+        ("role", "planner", 2.375),
+        ("role", "~", 0.25),
+        ("role", "nobody", 0.0),
+    ] {
+        assert_eq!(
+            cost(&spent, filtered(filter, value)).await,
+            expected,
+            "{filter}={value}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn values_of_a_filter_are_alternatives_and_filters_are_combined() {
+    let spent = spent().await;
+    let mut query = query(FROM, TO, UsageBy::Day);
+    query.filter.runners = vec!["claude".to_owned(), "mock".to_owned()];
+    assert_eq!(cost(&spent, query.clone()).await, 4.625);
+    query.filter.roles = vec!["planner".to_owned(), "~".to_owned()];
+    assert_eq!(cost(&spent, query.clone()).await, 2.625);
+    query.filter.runners = vec!["mock".to_owned()];
+    query.filter.roles = vec!["planner".to_owned()];
+    let usage = spent.store.usage(query).await.unwrap();
+    assert_eq!(usage.totals, UsageTotals::default());
+    // What the filters offer does not shrink with them.
+    let options = usage.options.unwrap();
+    let values = |list: &[calin_proto::UsageOption]| -> Vec<String> {
+        list.iter()
+            .map(|o| format!("{}:{}", o.value, o.label))
+            .collect()
+    };
+    assert_eq!(
+        values(&options.repos),
+        ["api:api-name", "web:web-name", "~:No repo"]
+    );
+    assert_eq!(values(&options.runners), ["claude:claude", "mock:mock"]);
+    assert_eq!(
+        values(&options.models),
+        ["opus:opus", "sonnet:sonnet", "~:Unknown model"]
+    );
+    assert_eq!(
+        values(&options.roles),
+        ["coder:coder", "planner:planner", "~:No role"]
+    );
+}
+
+#[tokio::test]
+async fn usage_by_role_and_the_series_of_a_grouping() {
+    let spent = spent().await;
+    let usage = spent
+        .store
+        .usage(query(FROM, TO, UsageBy::Role))
+        .await
+        .unwrap();
+    assert_eq!(
+        usage.rows,
+        [
+            row("planner", "planner", 2.375, (205, 22), 1),
+            row("coder", "coder", 2.0, (200, 20), 1),
+            row("", "No role", 0.25, (40, 4), 1),
+        ]
+    );
+    let series = usage.series.unwrap();
+    assert_eq!(series.bucket, UsageBucket::Day);
+    let keys: Vec<&str> = series.keys.iter().map(|k| k.key.as_str()).collect();
+    assert_eq!(keys, ["planner", "coder", ""]);
+    let days: Vec<(&str, Vec<(&str, f64)>)> = series
+        .points
+        .iter()
+        .map(|p| {
+            let groups = p
+                .groups
+                .iter()
+                .map(|g| (g.key.as_str(), g.cost_usd))
+                .collect();
+            (p.date.as_str(), groups)
+        })
+        .collect();
+    assert_eq!(
+        days,
+        [
+            ("2026-11-10", vec![("planner", 1.0)]),
+            ("2026-11-11", vec![("planner", 0.875)]),
+            (
+                "2026-11-12",
+                vec![("planner", 0.5), ("coder", 2.0), ("", 0.25)]
+            ),
+        ]
+    );
+    // By day: one group, the plain bars.
+    let by_day = spent
+        .store
+        .usage(query(FROM, TO, UsageBy::Day))
+        .await
+        .unwrap();
+    let series = by_day.series.unwrap();
+    assert_eq!(series.keys.len(), 1);
+    assert_eq!(series.points[2].groups[0].cost_usd, 2.75);
+}
+
+#[tokio::test]
+async fn the_series_names_the_six_biggest_groups_and_adds_up_the_rest() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let mut ids = Vec::new();
+    for n in 0..8 {
+        ids.push(
+            store
+                .create_session(new_session(&format!("s{n}")))
+                .await
+                .unwrap()
+                .id,
+        );
+    }
+    store.close().await;
+    let home = Home::new(dir.path());
+    let at = local("2026-11-11T12:00:00");
+    for (n, id) in ids.iter().enumerate() {
+        let lines = vec![
+            (at, None, spawned("lead", id, "mock", None)),
+            (at, Some("lead"), totals(0.25 * (n + 1) as f64, 10, 1)),
+        ];
+        write_log(&home, id, lines);
+    }
+    let store = open(&dir).await;
+    let usage = store
+        .usage(query(FROM, TO, UsageBy::Session))
+        .await
+        .unwrap();
+    let series = usage.series.unwrap();
+    assert_eq!(series.keys.len(), 7);
+    assert_eq!(series.keys[0].key, ids[7]);
+    assert_eq!(series.keys[0].label, "title of s7");
+    let other = &series.keys[6];
+    assert!(other.other);
+    assert_eq!(other.label, "Other");
+    let day = &series.points[1];
+    assert_eq!(day.date, "2026-11-11");
+    assert_eq!(day.groups.len(), 7);
+    let last = day.groups.last().unwrap();
+    assert_eq!(
+        (last.key.as_str(), last.cost_usd, last.tokens_in),
+        (other.key.as_str(), 0.75, 20)
+    );
+    // Nothing is lost: the groups add up to the total.
+    let sum: f64 = day.groups.iter().map(|g| g.cost_usd).sum();
+    assert_eq!(sum, usage.totals.cost_usd);
+}
+
+#[tokio::test]
+async fn the_previous_period_has_the_same_length_and_all_has_none() {
+    let spent = spent().await;
+    let usage = spent
+        .store
+        .usage(query("2026-11-11T00:00:00", TO, UsageBy::Day))
+        .await
+        .unwrap();
+    assert_eq!(usage.totals.cost_usd, 3.625);
+    // The 9th and 10th: only `a`'s first report.
+    assert_eq!(usage.previous, Some(row("", "", 1.0, (100, 10), 1).totals));
+    let mut narrowed = query("2026-11-11T00:00:00", TO, UsageBy::Day);
+    narrowed.filter.runners = vec!["mock".to_owned()];
+    let usage = spent.store.usage(narrowed).await.unwrap();
+    assert_eq!(usage.previous.unwrap(), UsageTotals::default());
+
+    let mut all = query(FROM, TO, UsageBy::Day);
+    all.from = 0;
+    let usage = spent.store.usage(all).await.unwrap();
+    assert_eq!(usage.previous, None);
+    // From the first record, not from 1970 and not cut to a year.
+    assert_eq!(usage.from, local("2026-10-01T09:00:00"));
+    assert_eq!(usage.totals.cost_usd, 13.625);
+    assert_eq!(usage.rows.len(), 43);
+}
+
+#[tokio::test]
+async fn a_long_range_is_by_week_and_a_longer_one_by_month() {
+    let spent = spent().await;
+    let weekly = spent
+        .store
+        .usage(query("2026-07-01T00:00:00", TO, UsageBy::Day))
+        .await
+        .unwrap();
+    assert_eq!(weekly.series.as_ref().unwrap().bucket, UsageBucket::Week);
+    // Weeks start on Monday: the 28th of September and the 9th of November.
+    let at = |rows: &[UsageRow], key: &str| {
+        rows.iter()
+            .find(|r| r.key == key)
+            .map(|r| r.totals.cost_usd)
+    };
+    assert_eq!(at(&weekly.rows, "2026-09-28"), Some(9.0));
+    assert_eq!(at(&weekly.rows, "2026-11-09"), Some(4.625));
+    assert_eq!(weekly.rows[0].key, "2026-06-29");
+    let monthly = spent
+        .store
+        .usage(query("2025-09-01T00:00:00", TO, UsageBy::Day))
+        .await
+        .unwrap();
+    assert_eq!(monthly.series.as_ref().unwrap().bucket, UsageBucket::Month);
+    assert_eq!(at(&monthly.rows, "2026-10-01"), Some(9.0));
+    assert_eq!(at(&monthly.rows, "2026-11-01"), Some(4.625));
+    assert_eq!(monthly.rows.len(), 15);
+}
+
+#[tokio::test]
+async fn one_tasks_use_by_role_and_agent_with_the_same_filters() {
+    let spent = spent().await;
+    let detail = spent
+        .store
+        .session_usage(query(FROM, TO, UsageBy::Day), spent.a.clone())
+        .await
+        .unwrap();
+    assert_eq!(detail.title, "title of a");
+    assert_eq!(detail.totals.cost_usd, 4.375);
+    let roles: Vec<(&str, f64)> = detail
+        .roles
+        .iter()
+        .map(|r| (r.role.as_str(), r.totals.cost_usd))
+        .collect();
+    assert_eq!(roles, [("planner", 2.375), ("coder", 2.0)]);
+    let agent = &detail.roles[1].agents[0];
+    assert_eq!(
+        (
+            agent.agent_id.as_str(),
+            agent.session_title.as_str(),
+            agent.agent_role.as_str()
+        ),
+        ("b1", "title of b", "lead")
+    );
+    assert_eq!(
+        (agent.runner.as_str(), agent.model.as_deref()),
+        ("claude", Some("sonnet"))
+    );
+    assert_eq!(agent.totals.tokens_in, 200);
+    // A filter narrows the detail too.
+    let narrowed = spent
+        .store
+        .session_usage(filtered("role", "coder"), spent.a.clone())
+        .await
+        .unwrap();
+    assert_eq!(narrowed.roles.len(), 1);
+    assert_eq!(narrowed.totals.cost_usd, 2.0);
+    // A task with no role at all.
+    let plain = spent
+        .store
+        .session_usage(query(FROM, TO, UsageBy::Day), spent.c.clone())
+        .await
+        .unwrap();
+    assert_eq!(plain.roles[0].role, "");
+    // Not a root, or not a session.
+    for id in ["nobody".to_owned()] {
+        let err = spent
+            .store
+            .session_usage(query(FROM, TO, UsageBy::Day), id)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::NotFound(_)), "{err:?}");
+    }
 }

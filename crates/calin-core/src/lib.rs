@@ -42,7 +42,7 @@ pub use manager::{
 };
 pub use store::{
     Dispatch, EventDraft, LinkFilter, Live, LiveEnd, NewSession, OpenPermission, OpenQuestion,
-    SessionSetup, Store, Subscription,
+    SessionSetup, Store, Subscription, UsageFilter,
 };
 pub use tokens::AgentRef;
 pub use workspace::MAX_FILE_BYTES;
