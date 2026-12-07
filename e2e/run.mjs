@@ -99,6 +99,13 @@ try {
     offered.length === (mock?.models.length ?? -1) + 1,
     JSON.stringify(offered),
   );
+  check(
+    "the planner is the role selected for a new task",
+    (await page
+      .getByRole("group", { name: "Role" })
+      .getByRole("button", { name: "planner", exact: true })
+      .getAttribute("aria-pressed")) === "true",
+  );
   const second = mock.models[1];
   await page.getByRole("group", { name: "Model" }).getByRole("button", { name: second.label, exact: true }).click();
   await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Ask", exact: true }).click();

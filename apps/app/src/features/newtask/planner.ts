@@ -5,6 +5,7 @@ import type { CreateSessionRequest } from "@calin/client/gen/CreateSessionReques
 import type { Effort } from "@calin/client/gen/Effort";
 import type { FromIssue } from "@calin/client/gen/FromIssue";
 import type { PermissionMode } from "@calin/client/gen/PermissionMode";
+import type { Role } from "@calin/client/gen/Role";
 import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
 import type { Settings } from "@calin/client/gen/Settings";
 import { runnerLabel } from "../../model/choices";
@@ -15,27 +16,49 @@ export type Planner = {
   effort: Effort | undefined;
 };
 
-/** The model and effort the settings choose for `runner`; a model the runner does not list is dropped. */
+/** The role a new task's first agent takes unless the user chooses another (the server's rule too). */
+const PLANNER = "planner";
+
+/** The role selected first: the planner when the settings have it, else none. */
+export function firstRole(settings: Settings | undefined): string | undefined {
+  return settings?.roles?.some((role) => role.name === PLANNER) === true ? PLANNER : undefined;
+}
+
+/**
+ * The model and effort chosen for `runner`: the role's own when the role runs on this runner
+ * (as the server applies them), else the settings'. A model the runner does not list is dropped.
+ */
 function defaultsOf(
   runner: RunnerInfo | undefined,
   settings: Settings | undefined,
+  role: Role | undefined,
 ): Pick<Planner, "model" | "effort"> {
   const id = runner?.id;
-  const model = id === undefined ? undefined : settings?.default_models[id];
+  if (id === undefined) return { model: undefined, effort: undefined };
+  const own = role !== undefined && (role.runner === undefined || role.runner === id);
+  const model = (own ? role.model : undefined) ?? settings?.default_models[id];
   return {
     model: runner?.models.some((known) => known.id === model) === true ? model : undefined,
-    effort: id === undefined ? undefined : settings?.default_efforts?.[id],
+    effort: (own ? role.effort : undefined) ?? settings?.default_efforts?.[id],
   };
 }
 
-/** The runner the settings name when this server has it, else the server's default (listed first). */
+/**
+ * The runner the role names, else the one the settings name, when this server has it; else the
+ * server's default (listed first).
+ */
 export function firstPlanner(
   runners: readonly RunnerInfo[],
   settings: Settings | undefined,
+  role?: Role,
 ): Planner {
-  const named = runners.find((runner) => runner.id === settings?.default_runner);
-  const runner = named ?? runners.find((one) => one.default) ?? runners[0];
-  return { runner: runner?.id, ...defaultsOf(runner, settings) };
+  const has = (id: string | null | undefined) => runners.find((runner) => runner.id === id);
+  const runner =
+    has(role?.runner) ??
+    has(settings?.default_runner) ??
+    runners.find((one) => one.default) ??
+    runners[0];
+  return { runner: runner?.id, ...defaultsOf(runner, settings, role) };
 }
 
 /** Another tool: its models are not the old tool's, so its own defaults replace the choice. */
@@ -43,12 +66,14 @@ export function withRunner(
   runners: readonly RunnerInfo[],
   settings: Settings | undefined,
   id: string,
+  role?: Role,
 ): Planner {
   return {
     runner: id,
     ...defaultsOf(
       runners.find((runner) => runner.id === id),
       settings,
+      role,
     ),
   };
 }
@@ -68,6 +93,8 @@ export function plannerSummary(planner: Planner, runners: readonly RunnerInfo[])
 export function startRequest(input: {
   text: string;
   planner: Planner;
+  /** The role chosen on the page; absent leaves the server's rule. */
+  role?: string;
   permission: PermissionMode | undefined;
   issue: FromIssue | undefined;
   attachments: readonly string[];
@@ -79,6 +106,7 @@ export function startRequest(input: {
     ...(planner.runner === undefined ? {} : { runner: planner.runner }),
     ...(planner.model === undefined ? {} : { model: planner.model }),
     ...(planner.effort === undefined ? {} : { effort: planner.effort }),
+    ...(input.role === undefined ? {} : { role: input.role }),
     ...(input.permission === undefined ? {} : { permission_mode: input.permission }),
     ...(input.issue === undefined ? {} : { issue: input.issue }),
     ...(input.attachments.length === 0 ? {} : { attachments: [...input.attachments] }),

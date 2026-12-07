@@ -20,7 +20,14 @@ import { IconButton } from "../../ui/IconButton";
 import { StateChip } from "../github/Chips";
 import { realRunners, useMachine, workRepos } from "../setup/machine";
 import { issueLinkIn, repoOfLink, sameLink, type IssueLink } from "./issueLink";
-import { firstPlanner, plannerSummary, startRequest, withRunner, type Planner } from "./planner";
+import {
+  firstPlanner,
+  firstRole,
+  plannerSummary,
+  startRequest,
+  withRunner,
+  type Planner,
+} from "./planner";
 
 /** The sentinel of a choice that leaves the tool's own default. */
 const DEFAULT = "";
@@ -36,7 +43,7 @@ const kilobytes = (bytes: number): string =>
     ? `${Math.max(1, Math.round(bytes / 1024))} kB`
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
-/** One line of the planner field: its step and name, then its buttons. */
+/** One line of the agent field: its step and name, then its buttons. */
 function Step(props: { name: string; children: JSX.Element }) {
   return (
     <div class="flex flex-col gap-2 desk:flex-row desk:items-center desk:gap-4">
@@ -80,9 +87,9 @@ function LinkedIssue(props: { label: string; number: number; view: IssueView | u
 }
 
 /**
- * `/new`: one box for what should be done, the planner chosen as tool, model and effort, and a
- * Start button. An issue is linked only when its link is in the text. The planner picks the
- * repos. `?text=` fills the box and never starts anything.
+ * `/new`: one box for what should be done, the first agent's role (the planner unless changed),
+ * its tool, model and effort, and a Start button. An issue is linked only when its link is in
+ * the text. The agent picks the repos. `?text=` fills the box and never starts anything.
  */
 export function NewTaskPage() {
   const { api, health } = useContext(AppDataContext);
@@ -93,6 +100,7 @@ export function NewTaskPage() {
   const text = draft.text;
   const setText = draft.set;
   const [chosen, setChosen] = createSignal<Planner | undefined>();
+  const [pickedRole, setPickedRole] = createSignal<string | undefined>();
   const [permission, setPermission] = createSignal<PermissionMode | undefined>();
   const [files, setFiles] = createSignal<readonly Attachment[]>([]);
   const [uploading, setUploading] = createSignal(0);
@@ -114,8 +122,12 @@ export function NewTaskPage() {
   );
 
   const tools = () => realRunners(machine.runners() ?? [], health());
-  // Until the user picks, the planner is the settings' choice; the choice is read where it is shown.
-  const planner = (): Planner => chosen() ?? firstPlanner(tools(), machine.settings());
+  const roles = () => machine.settings()?.roles ?? [];
+  // Until the user picks, the role is the planner, when the settings have that role.
+  const roleName = () => pickedRole() ?? firstRole(machine.settings());
+  const role = () => roles().find((one) => one.name === roleName());
+  // Until the user picks, the agent is the role's and the settings' choice; read where it is shown.
+  const planner = (): Planner => chosen() ?? firstPlanner(tools(), machine.settings(), role());
   const runner = () => tools().find((one) => one.id === planner().runner);
   const mode = (): PermissionMode =>
     permission() ?? machine.settings()?.default_permission_mode ?? "autonomous";
@@ -143,7 +155,7 @@ export function NewTaskPage() {
       if (repo === undefined) {
         setIssue({
           state: "unread",
-          reason: `${found.owner}/${found.repo} is not among your repos, so Calin cannot read it. The planner still gets your text, link included.`,
+          reason: `${found.owner}/${found.repo} is not among your repos, so Calin cannot read it. The agent still gets your text, link included.`,
         });
         return;
       }
@@ -188,6 +200,7 @@ export function NewTaskPage() {
         startRequest({
           text: text(),
           planner: planner(),
+          role: roleName(),
           permission: permission(),
           issue:
             found?.state === "found"
@@ -298,7 +311,7 @@ export function NewTaskPage() {
           {(found) => (
             <Field
               label="Linked issue"
-              hint="Found in your text. Its description, comments and images go to the planner."
+              hint="Found in your text. Its description, comments and images go to the agent."
             >
               <LinkedIssue
                 label={`${found().owner}/${found().repo}`}
@@ -308,10 +321,24 @@ export function NewTaskPage() {
             </Field>
           )}
         </Show>
-        <Field
-          label="Planner"
-          hint="It gives out the work to other agents. Choose its tool first, then its model and effort."
-        >
+        <Show when={roles().length > 0}>
+          <Field
+            label="Role"
+            hint="What the task's first agent is told to be. The planner gives out the work to other agents; another role does the work itself. Roles are set in Settings."
+          >
+            <Choice
+              label="Role"
+              value={roleName() ?? DEFAULT}
+              options={roles().map((one) => ({ value: one.name, label: one.name }))}
+              onChange={(name) => {
+                setPickedRole(name);
+                // Another role has its own tool, model and effort to start from.
+                setChosen(undefined);
+              }}
+            />
+          </Field>
+        </Show>
+        <Field label="Agent" hint="Choose its tool first, then its model and effort.">
           <Show
             when={tools().length > 0 || machine.runners() === undefined || health() === undefined}
             fallback={
@@ -327,7 +354,7 @@ export function NewTaskPage() {
                   label="Tool"
                   value={planner().runner}
                   options={tools().map((one) => ({ value: one.id, label: runnerLabel(one.id) }))}
-                  onChange={(id) => setChosen(withRunner(tools(), machine.settings(), id))}
+                  onChange={(id) => setChosen(withRunner(tools(), machine.settings(), id, role()))}
                 />
               </Step>
               <Step name="2 · Model">
@@ -349,7 +376,7 @@ export function NewTaskPage() {
                 />
               </Step>
               <p class="m-0 text-muted">
-                The planner will run on{" "}
+                The {roleName() ?? "agent"} will run on{" "}
                 <span class="text-text">{plannerSummary(planner(), tools())}</span>. The models
                 listed are those of the tool you chose.
               </p>
@@ -372,7 +399,7 @@ export function NewTaskPage() {
 
       <Show when={machine.repos() !== undefined && workRepos(machine.repos() ?? []).length === 0}>
         <p class="m-0 text-small text-muted">
-          No repo is set up yet, so the planner works in an empty folder.{" "}
+          No repo is set up yet, so the agent works in an empty folder.{" "}
           <a href={href({ view: "setup" })}>Add repos in Set up</a>.
         </p>
       </Show>

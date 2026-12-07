@@ -150,6 +150,49 @@ describe("the new task page", () => {
     });
   });
 
+  it("selects the planner role, lets the user choose another, and starts the task in it", async () => {
+    const createSession = vi.fn(() =>
+      Promise.resolve(makeDetail(makeSession("new1", 1, { title: "Fix the build" }))),
+    );
+    const getSettings = () =>
+      Promise.resolve(
+        makeSettings({
+          default_models: { claude: "opus" },
+          roles: [
+            { name: "planner", instructions: "" },
+            { name: "coder", runner: "claude", model: "sonnet", effort: "low", instructions: "" },
+          ],
+        }),
+      );
+    const { host } = await mountApp("/new", { api: api({ createSession, getSettings }) });
+    await until(() => choice(host, "Role", "planner") !== undefined);
+    expect(choice(host, "Role", "planner").getAttribute("aria-pressed")).toBe("true");
+    expect(choice(host, "Model", "opus").getAttribute("aria-pressed")).toBe("true");
+    choice(host, "Role", "coder").click();
+    flush();
+    // The role's own model and effort are the first choice.
+    expect(choice(host, "Model", "sonnet").getAttribute("aria-pressed")).toBe("true");
+    expect(choice(host, "Effort", "low").getAttribute("aria-pressed")).toBe("true");
+    expect(page(host).textContent).toContain("The coder will run on");
+    type(box(host), "Fix the build");
+    start(host).click();
+    await settle();
+    expect(createSession).toHaveBeenCalledWith({
+      prompt: "Fix the build",
+      repos: [],
+      runner: "claude",
+      model: "sonnet",
+      effort: "low",
+      role: "coder",
+    });
+  });
+
+  it("shows no role choice when the settings have no role", async () => {
+    const { host } = await mountApp("/new", { api: api() });
+    await until(() => choice(host, "Tool", "Claude Code") !== undefined);
+    expect(host.querySelector('[role="group"][aria-label="Role"]')).toBeNull();
+  });
+
   it("gives another tool its own models and defaults", async () => {
     const { host } = await mountApp("/new", { api: api() });
     await until(() => choice(host, "Tool", "Codex") !== undefined);

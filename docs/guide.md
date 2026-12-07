@@ -1266,10 +1266,12 @@ confirmation, and the first failure stops the rest. Nothing runs without a click
 
 ### New task
 
-`/new` is one box for what should be done, the planner chosen as tool, model and effort (the tools
-and their models are what `GET /runners` reports; a first choice comes from the settings'
-defaults, and "Default" leaves it to the tool), and the permission mode. There is no repo picker:
-the planner picks the repos. A "Linked issue" appears only while the text holds a
+`/new` is one box for what should be done, the role of the task's first agent (one of the
+settings' roles; the planner is selected until another is chosen, and the choice is hidden when
+the settings have no role), the agent's tool, model and effort (the tools and their models are
+what `GET /runners` reports; a first choice comes from the role's own values, then from the
+settings' defaults, and "Default" leaves it to the tool), and the permission mode. There is no
+repo picker: the agent picks the repos. A "Linked issue" appears only while the text holds a
 `github.com/<owner>/<repo>/issues/<n>` link: the issue is read through the registered repo whose
 remote names that repo, and the task starts from it (`CreateSessionRequest.issue`). A link to a
 repo that is not registered is still sent as text. `/new?text=` fills the box and starts nothing.
