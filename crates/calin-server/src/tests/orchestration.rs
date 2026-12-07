@@ -80,7 +80,7 @@ async fn an_agent_dispatches_a_child_and_gets_its_report() {
     assert_eq!(listed.title, "Write the docs");
     wait_for(&app, &child.session_id, SessionStatus::Running).await;
 
-    // A child has `report`, and cannot dispatch.
+    // A child has `report`, and without the planner role cannot dispatch.
     let (text, is_error) = call_tool(
         &app,
         &child.endpoint,
@@ -89,7 +89,7 @@ async fn an_agent_dispatches_a_child_and_gets_its_report() {
     )
     .await;
     assert!(
-        is_error && text.contains("a child session cannot dispatch"),
+        is_error && text.contains("can dispatch only when its role is `planner`"),
         "{text}"
     );
     let (text, is_error) = call_tool(&app, &child.endpoint, "report", json!({})).await;
@@ -136,6 +136,44 @@ async fn an_agent_dispatches_a_child_and_gets_its_report() {
         "{text}"
     );
     assert!(text.contains("End your turn"), "{text}");
+}
+
+#[tokio::test]
+async fn a_child_planner_dispatches_through_its_tools_and_a_coder_does_not() {
+    let mut lead = agent().await;
+    let app = lead.app.clone();
+    let as_role =
+        |title: &str, role: &str| json!({ "title": title, "brief": "Do the thing.", "role": role });
+    let mut started = Vec::new();
+    for (title, role) in [("Plan", "planner"), ("Code", "coder")] {
+        let (text, is_error) = lead.tool("dispatch", as_role(title, role)).await;
+        assert!(!is_error, "{text}");
+        let (params, io) = tokio::time::timeout(TIMEOUT, lead.starts.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        started.push((endpoint_of(&params), io));
+    }
+    let [(planner, _planner_io), (coder, _coder_io)] = &started[..] else {
+        unreachable!()
+    };
+
+    let (text, is_error) = call_tool(&app, coder, "dispatch", as_role("No", "coder")).await;
+    assert!(
+        is_error && text.contains("can dispatch only when its role is `planner`"),
+        "{text}"
+    );
+    let (text, is_error) = call_tool(&app, planner, "dispatch", as_role("Nested", "coder")).await;
+    assert!(!is_error, "{text}");
+    let sessions: Vec<Session> = get(&app, "/api/v1/sessions").await.json();
+    let nested = sessions.iter().find(|session| session.title == "Nested");
+    let nested = nested.expect("the planner's child is listed");
+    let plan = sessions.iter().find(|session| session.title == "Plan");
+    assert_eq!(
+        nested.parent_session_id.as_ref(),
+        plan.map(|session| &session.id)
+    );
+    assert_eq!(nested.root_session_id, lead.session_id);
 }
 
 #[tokio::test]

@@ -831,11 +831,11 @@ async fn dispatching_is_limited_and_validated() {
     assert_eq!(repos.len(), 1);
     assert!(repos[0].primary && repos[0].name == "web");
 
-    // A child cannot dispatch.
+    // A child without the planner role cannot dispatch.
     let nested = manager.agent_dispatch(&first.agent, "nested", "brief", None);
     let nested = within(nested).await;
     assert!(matches!(nested, Err(Error::Conflict(_))));
-    assert!(refusal(nested).contains("a child session cannot dispatch"));
+    assert!(refusal(nested).contains("can dispatch only when its role is `planner`"));
 
     // Four at a time.
     let fourth = tree.dispatch("four").await;
@@ -2097,4 +2097,204 @@ async fn the_lead_names_the_task_once_and_never_over_a_title_someone_chose() {
     let after_user = within(manager.agent_name_task(&lead, "Another name")).await;
     assert!(!after_user.unwrap());
     assert_eq!(title(tree.root.id.clone()).await, "My own title");
+}
+
+impl Tree {
+    /// Dispatches a child of the session `parent` in `role` and takes its
+    /// agent, which has started and whose first turn is still running.
+    async fn dispatch_in(&mut self, parent: &AgentRef, title: &str, role: &str) -> Played {
+        let spec = ChildSpec {
+            role: Some(role.to_owned()),
+            ..ChildSpec::default()
+        };
+        let dispatched = self
+            .manager
+            .agent_dispatch_on(parent, title, "Do the thing.", None, spec);
+        let dispatched = within(dispatched).await.unwrap();
+        let child = play(&mut self.starts).await;
+        assert_eq!(child.id, dispatched.session.id);
+        until_label(&self.manager, &child.id, 0, "agent_spawned").await;
+        child
+    }
+
+    /// The refusal of a dispatch by `parent` in `role`.
+    async fn refused_in(&self, parent: &AgentRef, role: Option<&str>) -> String {
+        let spec = ChildSpec {
+            role: role.map(str::to_owned),
+            ..ChildSpec::default()
+        };
+        let refused = self
+            .manager
+            .agent_dispatch_on(parent, "Nested", "Do it.", None, spec);
+        match within(refused).await {
+            Err(Error::Conflict(said)) => said,
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn only_a_child_whose_role_is_planner_can_dispatch() {
+    let mut tree = tree().await;
+    let root = tree.root.agent.clone();
+    let planner = tree.dispatch_in(&root, "Plan", "planner").await;
+    let coder = tree.dispatch_in(&root, "Code", "coder").await;
+    let bare = tree.dispatch("No role").await;
+    until_label(&tree.manager, &bare.id, 0, "agent_spawned").await;
+
+    for agent in [&coder.agent, &bare.agent] {
+        let said = tree.refused_in(agent, Some("coder")).await;
+        assert!(said.contains("`planner`"), "{said}");
+        assert!(said.contains("Do the work yourself"), "{said}");
+    }
+    assert_eq!(tree.manager.list().await.unwrap().len(), 4);
+
+    // The planner may, and what it starts is a child of its own.
+    let nested = tree.dispatch_in(&planner.agent, "Nested", "coder").await;
+    let detail = tree.manager.get(&nested.id).await.unwrap().session;
+    assert_eq!(detail.parent_session_id.as_ref(), Some(&planner.id));
+    assert_eq!(detail.root_session_id, tree.root.id);
+}
+
+#[tokio::test]
+async fn a_session_three_levels_below_the_task_cannot_dispatch() {
+    let mut tree = tree().await;
+    let root = tree.root.agent.clone();
+    let first = tree.dispatch_in(&root, "Level 1", "planner").await;
+    let second = tree.dispatch_in(&first.agent, "Level 2", "planner").await;
+    let third = tree.dispatch_in(&second.agent, "Level 3", "planner").await;
+    assert_eq!(tree.manager.list().await.unwrap().len(), 4);
+
+    let said = tree.refused_in(&third.agent, Some("coder")).await;
+    assert!(said.contains("3 levels below the task"), "{said}");
+    assert!(said.contains("Do the work yourself"), "{said}");
+    assert_eq!(tree.manager.list().await.unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn a_child_planner_is_told_how_to_dispatch_and_a_coder_that_it_cannot() {
+    let mut tree = tree().await;
+    let root = tree.root.agent.clone();
+    let planner = tree.dispatch_in(&root, "Plan", "planner").await;
+    let coder = tree.dispatch_in(&root, "Code", "coder").await;
+
+    let prompt = planner.params.system_prompt.clone().unwrap();
+    assert!(prompt.contains("You are a child session"), "{prompt}");
+    assert!(prompt.contains("call the `report` tool"), "{prompt}");
+    assert!(
+        prompt.contains("`dispatch` starts a child session"),
+        "{prompt}"
+    );
+    assert!(
+        prompt.contains("`send_message` sends a note to a child"),
+        "{prompt}"
+    );
+    assert!(!prompt.contains("cannot dispatch"), "{prompt}");
+
+    let prompt = coder.params.system_prompt.clone().unwrap();
+    assert!(
+        prompt.contains("You cannot dispatch child sessions"),
+        "{prompt}"
+    );
+    assert!(
+        !prompt.contains("`dispatch` starts a child session"),
+        "{prompt}"
+    );
+}
+
+#[tokio::test]
+async fn reports_go_up_one_level_at_a_time() {
+    let mut tree = tree().await;
+    let manager = tree.manager.clone();
+    let root_agent = tree.root.agent.clone();
+    let mut planner = tree
+        .dispatch_in(&root_agent, "Plan the docs", "planner")
+        .await;
+    let mut coder = tree
+        .dispatch_in(&planner.agent, "Write the page", "coder")
+        .await;
+    let mut root = tree.root;
+    end_turn(&manager, &root).await;
+
+    // The planner rests first: its report goes to the root.
+    end_turn(&manager, &planner).await;
+    let handed = input(&mut root).await;
+    assert!(handed.starts_with("[Calin] Report from child session \"Plan the docs\" (review)"));
+    end_turn(&manager, &root).await;
+
+    // The coder's report reaches the planner and not the root.
+    manager
+        .agent_report(&coder.agent, "Wrote the page.")
+        .await
+        .unwrap();
+    end_turn(&manager, &coder).await;
+    let handed = input(&mut planner).await;
+    assert!(
+        handed.starts_with(
+            "[Calin] Report from child session \"Write the page\" (review)\n\nWrote the page.\n"
+        ),
+        "{handed}"
+    );
+    nothing_for(&mut root);
+
+    // The planner answers it, and its own report reaches the root.
+    manager
+        .agent_report(&planner.agent, "The page is in.")
+        .await
+        .unwrap();
+    end_turn(&manager, &planner).await;
+    let handed = input(&mut root).await;
+    assert!(
+        handed.starts_with(
+            "[Calin] Report from child session \"Plan the docs\" (review)\n\nThe page is in.\n"
+        ),
+        "{handed}"
+    );
+
+    let to = |events: &[Event]| -> Vec<String> {
+        received(events)
+            .iter()
+            .map(|(_, message)| message.from_session_id.clone())
+            .collect()
+    };
+    assert_eq!(
+        to(&all_events(&manager, &root.id).await),
+        [planner.id.clone(), planner.id.clone()]
+    );
+    assert_eq!(
+        to(&all_events(&manager, &planner.id).await),
+        [root.id.clone(), coder.id.clone()]
+    );
+    nothing_for(&mut coder);
+}
+
+#[tokio::test]
+async fn stopping_the_root_stops_every_level_deepest_first_and_nobody_reports() {
+    let mut tree = tree().await;
+    let manager = tree.manager.clone();
+    let root_agent = tree.root.agent.clone();
+    let mut planner = tree.dispatch_in(&root_agent, "Plan", "planner").await;
+    let mut coder = tree.dispatch_in(&planner.agent, "Code", "coder").await;
+    let mut root = tree.root;
+
+    let stopping = tokio::spawn({
+        let (manager, id) = (manager.clone(), root.id.clone());
+        async move { manager.stop(&id).await }
+    });
+    exit_on_stop(&mut coder).await;
+    exit_on_stop(&mut planner).await;
+    exit_on_stop(&mut root).await;
+    within(stopping).await.unwrap().unwrap();
+
+    for id in [&coder.id, &planner.id, &root.id] {
+        assert_eq!(status(&manager, id).await, SessionStatus::Cancelled);
+    }
+    assert!(sent(&all_events(&manager, &coder.id).await).is_empty());
+    let planner_events = all_events(&manager, &planner.id).await;
+    assert!(
+        sent(&planner_events)
+            .iter()
+            .all(|(_, message)| message.kind == MessageKind::Dispatch)
+    );
+    assert!(received(&all_events(&manager, &root.id).await).is_empty());
 }

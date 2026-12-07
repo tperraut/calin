@@ -20,10 +20,16 @@ pub(crate) fn mode_name(mode: RepoMode) -> &'static str {
 /// sessions" semantics in `calin-proto/src/api.rs`).
 pub(crate) const MAX_RUNNING_CHILDREN: usize = 4;
 
+/// How many levels of child sessions may lie below the root session (the
+/// root is level 0): a session at this level cannot dispatch.
+pub(crate) const MAX_DISPATCH_DEPTH: usize = 3;
+
 /// What a child session's agent is told about where it comes from.
 pub(crate) struct ChildOf<'a> {
     /// The title of the session that dispatched it.
     pub parent_title: &'a str,
+    /// The child may dispatch sessions of its own (its role is the planner).
+    pub can_dispatch: bool,
 }
 
 /// The text added to the system prompt of an agent started in `cwd` with
@@ -72,37 +78,48 @@ pub(crate) fn system_prompt(
         );
     }
     match (&child, tools) {
-        (Some(child), _) => text.push_str(&child_briefing(child, tools)),
-        (None, true) => text.push_str(&format!(
-            "\n## Working with other agents\n\n\
-             The `calin` tool server also lets you delegate and talk:\n\
-             - `dispatch` starts a child session: another agent, with a fresh context, on \
-             its own branch that starts at your current commit of each repository it is \
-             given. Use it for independent pieces of work that can proceed in parallel, or \
-             that are better done with a fresh context. At most {MAX_RUNNING_CHILDREN} \
-             children run at a time. The child knows nothing of your conversation: write \
-             a brief that stands on its own (the goal, the files or areas involved, what \
-             done looks like, what to report back). Commit your own work first if the child \
-             needs it: it starts from your last commit.\n\
-             - After dispatching, do not wait in a loop and do not poll: finish what you \
-             can do yourself, then end your turn. Each child's report is delivered to you \
-             as a message that starts with `[Calin] Report from child session`, and it \
-             starts your next turn. The report names the child's branch in each \
-             repository; bring the work in with `git merge <branch>` from your own \
-             worktree of that repository, then check the result.\n\
-             - `send_message` sends a note to a child session (by the id `dispatch` \
-             returned) or to the user. A note to the user only shows in the transcript; \
-             it does not wait for an answer.\n\
-             - `ask_user` puts a question to the user when you are blocked on a decision \
-             only they can make. After calling it, end your turn: the answer arrives as \
-             your next message. Do not use it for things you can decide or find out \
-             yourself.\n\
-             Messages that start with `[Calin]` come from Calin itself (a report, a note \
-             from another agent, the user's answer to a question), not from the user.\n"
-        )),
+        (Some(child), _) => {
+            text.push_str(&child_briefing(child, tools));
+            if child.can_dispatch && tools {
+                text.push_str(&working_with_agents());
+            }
+        }
+        (None, true) => text.push_str(&working_with_agents()),
         (None, false) => {}
     }
     text
+}
+
+/// What a session that may dispatch is told about delegating and talking: a
+/// root session's, and a child planner's.
+fn working_with_agents() -> String {
+    format!(
+        "\n## Working with other agents\n\n\
+         The `calin` tool server also lets you delegate and talk:\n\
+         - `dispatch` starts a child session: another agent, with a fresh context, on \
+         its own branch that starts at your current commit of each repository it is \
+         given. Use it for independent pieces of work that can proceed in parallel, or \
+         that are better done with a fresh context. At most {MAX_RUNNING_CHILDREN} \
+         children run at a time. The child knows nothing of your conversation: write \
+         a brief that stands on its own (the goal, the files or areas involved, what \
+         done looks like, what to report back). Commit your own work first if the child \
+         needs it: it starts from your last commit.\n\
+         - After dispatching, do not wait in a loop and do not poll: finish what you \
+         can do yourself, then end your turn. Each child's report is delivered to you \
+         as a message that starts with `[Calin] Report from child session`, and it \
+         starts your next turn. The report names the child's branch in each \
+         repository; bring the work in with `git merge <branch>` from your own \
+         worktree of that repository, then check the result.\n\
+         - `send_message` sends a note to a child session (by the id `dispatch` \
+         returned) or to the user. A note to the user only shows in the transcript; \
+         it does not wait for an answer.\n\
+         - `ask_user` puts a question to the user when you are blocked on a decision \
+         only they can make. After calling it, end your turn: the answer arrives as \
+         your next message. Do not use it for things you can decide or find out \
+         yourself.\n\
+         Messages that start with `[Calin]` come from Calin itself (a report, a note \
+         from another agent, the user's answer to a question), not from the user.\n"
+    )
 }
 
 /// The role the agent was started in, from the settings.
@@ -130,9 +147,16 @@ fn child_briefing(child: &ChildOf<'_>, tools: bool) -> String {
              without calling `report`, your last message is sent as the report instead. \
              Use `send_message` with `to` set to `parent` for a note to that agent while you \
              are still working, and `ask_user` only when you are blocked on a decision only \
-             the user can make. You cannot dispatch child sessions of your own. Messages \
-             that start with `[Calin]` come from Calin itself, not from the user.\n",
+             the user can make.",
         );
+        // A planner's guidance ends with the note on `[Calin]` messages.
+        if !child.can_dispatch {
+            text.push_str(
+                " You cannot dispatch child sessions of your own. Messages that start with \
+                 `[Calin]` come from Calin itself, not from the user.",
+            );
+        }
+        text.push('\n');
     }
     text
 }
@@ -504,13 +528,14 @@ mod tests {
 
     #[test]
     fn a_child_is_told_who_dispatched_it_and_to_report() {
-        let child = || {
+        let child = |can_dispatch| {
             Some(ChildOf {
                 parent_title: "Ship the release",
+                can_dispatch,
             })
         };
         let repos = [repo("api", RepoMode::Write, true)];
-        let text = system_prompt(&repos, Path::new("/w"), true, child());
+        let text = system_prompt(&repos, Path::new("/w"), true, child(false));
         assert!(text.contains("You are a child session"));
         assert!(text.contains("\"Ship the release\""));
         assert!(text.contains("call the `report` tool"));
@@ -518,9 +543,28 @@ mod tests {
         assert!(text.contains("cannot dispatch"));
         assert!(!text.contains("`dispatch` starts a child session"));
         // Without tools it still knows what it is, and nothing about tools.
-        let text = system_prompt(&repos, Path::new("/w"), false, child());
+        let text = system_prompt(&repos, Path::new("/w"), false, child(false));
         assert!(text.contains("You are a child session"));
         assert!(!text.contains("`report`"));
+        let text = system_prompt(&repos, Path::new("/w"), false, child(true));
+        assert!(!text.contains("`dispatch`") && !text.contains("`report`"));
+    }
+
+    #[test]
+    fn a_child_that_may_dispatch_is_told_so_and_still_reports() {
+        let child = Some(ChildOf {
+            parent_title: "Ship the release",
+            can_dispatch: true,
+        });
+        let text = system_prompt(&[], Path::new("/w"), true, child);
+        assert!(text.contains("You are a child session"));
+        assert!(text.contains("call the `report` tool"));
+        assert!(text.contains("`to` set to `parent`"));
+        assert!(!text.contains("cannot dispatch"));
+        // The same instructions a lead gets.
+        let lead = system_prompt(&[], Path::new("/w"), true, None);
+        let shared = lead.split_once("## Working with other agents").unwrap().1;
+        assert!(text.contains(shared), "{text}");
     }
 
     #[test]

@@ -1530,8 +1530,9 @@ impl SessionManager {
     ///
     /// `Invalid` for a blank title or brief and for a repo that is not
     /// attached `write`; `Missing` for a repo the parent does not have;
-    /// `Conflict` when the agent's session is itself a child, when four
-    /// children of it are still running, and when it is over.
+    /// `Conflict` when the agent's session is a child whose role is not the
+    /// planner, when it is three levels below the root, when four children
+    /// of it are still running, and when it is over.
     pub async fn agent_dispatch(
         &self,
         agent: &AgentRef,

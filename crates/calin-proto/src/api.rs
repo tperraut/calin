@@ -213,9 +213,14 @@
 //!   `report` message and is delivered to the dispatching agent as its next
 //!   input, with the child's branch names. A child stopped because its parent
 //!   was stopped sends nothing.
-//!   At most four children of one session run at a time and a child cannot
-//!   dispatch (both are tool errors). Stopping a session stops its running
-//!   descendants. Children appear in `GET /sessions` like any session.
+//!   At most four children of one session run at a time (a tool error
+//!   beyond that). A child can dispatch only when its role is `planner`, so a
+//!   planner that dispatches planners makes a tree, at most three levels of
+//!   children below the root; a session at the third level and a child of
+//!   another role cannot dispatch (tool errors). A report goes to the
+//!   session that dispatched the child, one level up. Stopping a session
+//!   stops its running descendants, at every level. Children appear in
+//!   `GET /sessions` like any session.
 //! - **Notes.** `send_message` on the tool endpoint sends a `note` to the
 //!   parent session's agent, to the agent of any other session of the same
 //!   tree (same root: a child, a sibling, the root) by id, or to the user.

@@ -221,8 +221,10 @@ fn tools() -> Value {
                 stand on its own. It returns the child's id at once; the child's report is \
                 delivered to you later as a message that starts your next turn, so after \
                 dispatching finish what you can do yourself and end your turn instead of \
-                waiting or polling. At most 4 children run at a time. Uncommitted changes \
-                in your worktree are not given to the child: commit first if it needs them.",
+                waiting or polling. At most 4 children run at a time. A child session can \
+                dispatch only in the planner role, and not from the third level below the \
+                task. Uncommitted changes in your worktree are not given to the child: \
+                commit first if it needs them.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

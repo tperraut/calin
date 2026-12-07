@@ -44,6 +44,7 @@ use crate::clock::now_ms;
 use crate::error::{Error, Result};
 use crate::policy::{self, Target, Verdict};
 use crate::repos::{Reservation, blocking};
+use crate::settings;
 use crate::store::attention::{WAITING_FOR_ANSWER, WAITING_FOR_PERMISSION};
 use crate::store::{Dispatch, EventDraft, NewSession, OpenQuestion, SessionSetup, agent_ended};
 use crate::tokens::{AgentRef, Token};
@@ -1569,6 +1570,7 @@ impl Driver {
         let parent_title = self.parent_title().await;
         let child = self.setup.dispatch.as_ref().map(|_| ChildOf {
             parent_title: parent_title.as_deref().unwrap_or_default(),
+            can_dispatch: self.may_have_children(),
         });
         let mut text = briefing::system_prompt(&self.repos, cwd, tools, child);
         if let (Some(role), Some(instructions)) = (&self.setup.role, &self.setup.instructions) {
@@ -2598,21 +2600,46 @@ impl Driver {
         })
     }
 
+    /// A child session may dispatch only in the planner role; a root
+    /// session always may.
+    fn may_have_children(&self) -> bool {
+        self.setup.dispatch.is_none() || self.setup.role.as_deref() == Some(settings::PLANNER)
+    }
+
     /// Refuses a dispatch the "Child sessions" semantics do not allow: from
-    /// a child, from a session that is over, or past the running children's
-    /// limit.
+    /// a child that is not a planner, from a session too deep in the tree,
+    /// from a session that is over, or past the running children's limit.
     async fn may_dispatch(&self) -> Result<()> {
-        if self.setup.dispatch.is_some() {
-            return Err(Error::Conflict(
-                "this session is itself a child session, and a child session cannot dispatch. \
-                 Do the work yourself, or say in your report what else should be dispatched."
-                    .to_owned(),
-            ));
+        if !self.may_have_children() {
+            return Err(Error::Conflict(format!(
+                "this session is a child session, and a child session can dispatch only when \
+                 its role is `{}`. Do the work yourself, or say in your report what else \
+                 should be dispatched.",
+                settings::PLANNER
+            )));
         }
         if is_closed(self.status) {
             return Err(closed(self.status));
         }
         let sessions = self.inner.store.sessions().await?;
+        let parents: HashMap<&str, &str> = sessions
+            .iter()
+            .filter_map(|s| Some((s.id.as_str(), s.parent_session_id.as_deref()?)))
+            .collect();
+        // The hops up to the root; bounded, so that a broken link cannot loop.
+        let depth = std::iter::successors(Some(self.session_id.as_str()), |id| {
+            parents.get(id).copied()
+        })
+        .take(briefing::MAX_DISPATCH_DEPTH + 1)
+        .count()
+            - 1;
+        if depth >= briefing::MAX_DISPATCH_DEPTH {
+            return Err(Error::Conflict(format!(
+                "this session is {depth} levels below the task, which is as deep as sessions \
+                 go: it cannot dispatch. Do the work yourself, or say in your report what \
+                 else should be dispatched."
+            )));
+        }
         let running = sessions
             .iter()
             .filter(|session| session.parent_session_id.as_deref() == Some(&self.session_id))

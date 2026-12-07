@@ -503,10 +503,12 @@ Agents talk to Calin through a tool endpoint it serves on loopback, scoped to th
   branches starting at the parent's current commits, and runs with the parent's permission
   mode and, unless the agent names others, the parent's runner and model: `dispatch` takes an
   optional `runner`, `model` and `effort`, so a Claude lead can have Codex review its work, or
-  the reverse. At most four children of one session run at a time, and a child cannot
-  dispatch.
+  the reverse. At most four children of one session run at a time. A child can dispatch only
+  when its role is the planner, so a planner can dispatch planners and make a tree; the tree goes
+  at most three levels of children below the task, and a session at the third level cannot
+  dispatch. Stopping a session stops everything below it.
 - **Reports** (`report`): when a child reaches review or fails, its report (or its last text) and
-  its branch names go back to the agent that dispatched it.
+  its branch names go back to the agent that dispatched it, one level up.
 - **Notes and questions** (`send_message`): a note to the parent, to any other session of the
   same team (a child, a sibling, the root, by id), or to you. A note to an agent becomes its next
   input; a note to you only appears in the transcript. With `question`, a message to another
