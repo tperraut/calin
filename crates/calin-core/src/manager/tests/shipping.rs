@@ -1500,6 +1500,8 @@ async fn a_session_from_an_issue_hands_the_agent_its_text_and_keeps_the_users_ow
     })
     .await;
     assert!(labels(&events).contains(&"user_message:Fix it, tests first.".to_owned()));
+    // The task is named after its issue, not after the first line of the prompt.
+    assert_eq!(created.session.title, "Login fails");
     assert_eq!(d.gh.calls("api\tissue view 12"), 1);
 
     // What GitHub does not have is the request's fault; what keeps GitHub
@@ -1525,7 +1527,7 @@ async fn a_session_from_an_issue_hands_the_agent_its_text_and_keeps_the_users_ow
     unknown.prompt = "  ".to_owned();
     let stood_in = d.manager.create_session(unknown.clone()).await.unwrap();
     assert_eq!(stood_in.session.prompt, "Work on issue #12: Login fails");
-    assert_eq!(stood_in.session.title, "Work on issue #12: Login fails");
+    assert_eq!(stood_in.session.title, "Login fails");
     unknown.issue = None;
     let err = d.manager.create_session(unknown).await.unwrap_err();
     assert!(matches!(err, Error::Invalid(_)), "{err:?}");

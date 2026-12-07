@@ -55,7 +55,8 @@ async fn the_work_lists_agree_with_each_other_and_name_their_sessions() {
         .find(|item| item.issue.number == 4)
         .unwrap();
     assert_eq!(four.sessions[0].origin, LinkOrigin::StartedFrom);
-    assert_eq!(four.sessions[0].title, "Fix it");
+    // A session started from an issue is named after it.
+    assert_eq!(four.sessions[0].title, four.issue.title);
     // "Mine" needs who "me" is, and the dates and assignees to filter on.
     assert_eq!(issues.viewer.as_deref(), Some("sample-user"));
     assert_eq!(all.viewer.as_deref(), Some("sample-user"));

@@ -12,7 +12,8 @@ export type CreateSessionRequest = {
  */
 prompt: string, 
 /**
- * Shown in lists. Derived from the prompt when absent.
+ * Shown in lists. When absent: the title of `issue`, else the first
+ * line of the prompt.
  */
 title?: string, 
 /**

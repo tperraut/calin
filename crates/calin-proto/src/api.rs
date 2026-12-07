@@ -417,7 +417,8 @@ pub struct CreateSessionRequest {
     /// then it is optional extra instructions, and a blank one becomes
     /// "Work on issue #<number>: <title>".
     pub prompt: String,
-    /// Shown in lists. Derived from the prompt when absent.
+    /// Shown in lists. When absent: the title of `issue`, else the first
+    /// line of the prompt.
     #[serde(default)]
     #[ts(optional)]
     pub title: Option<String>,

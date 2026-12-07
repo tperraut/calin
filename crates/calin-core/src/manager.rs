@@ -849,7 +849,10 @@ impl SessionManager {
             None => None,
         };
         let (issue, context) = self.start_from_issue(&mut request, blank_prompt).await?;
-        let title = filled(request.title.take()).unwrap_or_else(|| default_title(&request.prompt));
+        // A given title stands; else the issue names the task; else its prompt does.
+        let title = filled(request.title.take()).unwrap_or_else(|| {
+            default_title(issue.as_ref().map_or(&request.prompt, |issue| &issue.title))
+        });
         let attachments = self.staged(&request.attachments).await?;
         let permission_mode = match request.permission_mode {
             Some(named) => named,
@@ -969,7 +972,7 @@ impl SessionManager {
             })?;
         put_first(&mut request.repos, &from.repo_id);
         if blank_prompt {
-            // The transcript and the title need something to show.
+            // The transcript needs something to show.
             request.prompt = format!(
                 "Work on issue #{}: {}",
                 detail.issue.number, detail.issue.title

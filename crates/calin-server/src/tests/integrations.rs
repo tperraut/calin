@@ -151,7 +151,11 @@ async fn a_session_starts_from_an_issue_or_is_refused() {
     assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.text());
     let created: SessionDetail = reply.json();
     assert!(created.session.prompt.starts_with("Work on issue #4: "));
-    assert!(created.session.title.starts_with("Work on issue #4"));
+    assert!(
+        created.session.title.starts_with("Sample issue: "),
+        "{}",
+        created.session.title
+    );
     post(&s.app, "/api/v1/sessions", json!({ "prompt": " " }))
         .await
         .assert_error(StatusCode::BAD_REQUEST);
