@@ -1156,6 +1156,9 @@ back when the input opens again and goes when the text is sent. The 12 newest dr
 each cut to 8000 characters. A task's place is its last address, plus small values a tool
 saves for itself with `ui.setPlace(task, key, value)` (a chat's scroll position, a selected
 item); opening a task by a bare link (`/tasks/{task}`) from elsewhere goes to that address.
+A chat also keeps the last block this browser showed: when a later visit finds more, a wavy
+**New** line stands before the first block that came since, and the chat opens there. What
+arrives while the chat is open and visible counts as read.
 Search and filter fields and secrets are never kept.
 
 Search (`/search`) finds tasks, pull requests, issues and actions by every word of the query; ↑ ↓ move, Enter opens,

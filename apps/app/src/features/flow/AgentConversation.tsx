@@ -144,6 +144,44 @@ export function AgentConversation(props: {
       if (restored) savePlace();
     };
   });
+  // The New mark: where the last visit of this conversation ended, when this visit finds more.
+  // Decided once per visit, when the replay is complete; what arrives after that is read as it
+  // comes, and the last block shown is kept as the end of this visit.
+  const [marked, setMarked] = createSignal<{ visit: string; from: string | undefined }>();
+  const visit = () => `${props.task}/${props.agentId}`;
+  const newFrom = () => (marked()?.visit === visit() ? marked()?.from : undefined);
+  let decided = "";
+  createEffect(
+    () => ({
+      visit: visit(),
+      task: props.task,
+      key: `seen:${props.agentId}`,
+      scroll: `scroll:${props.agentId}`,
+      ready: session.caughtUp(),
+      shown: blocks(),
+    }),
+    (now) => {
+      const last = now.shown.at(-1);
+      if (!now.ready || last === undefined) return;
+      if (decided !== now.visit) {
+        decided = now.visit;
+        const seen = ui.place(now.task, now.key);
+        const left = now.shown.findIndex((block) => block.key === seen);
+        const from = left === -1 ? undefined : now.shown[left + 1]?.key;
+        setMarked({ visit: now.visit, from });
+        // A visit that was reading the end starts at the mark, not past what is new.
+        if (from !== undefined && end && ui.place(now.task, now.scroll) === undefined) {
+          stick = false;
+          const list = end.parentElement;
+          requestAnimationFrame(() => {
+            list?.querySelector('[data-part="new-mark"]')?.scrollIntoView({ block: "start" });
+          });
+        }
+      }
+      // A hidden tab reads nothing: what it gets stays new.
+      if (document.visibilityState === "visible") ui.setPlace(now.task, now.key, last.key);
+    },
+  );
   createEffect(blocks, (shown) => {
     if (!end) return;
     // Once the conversation is there, a visit that left it mid-way comes back to that line.
@@ -246,6 +284,7 @@ export function AgentConversation(props: {
             agentName={name()}
             agentColor={color()}
             names={names}
+            newFrom={newFrom()}
             asks={(block) =>
               block.kind === "question" ? (
                 <QuestionCard

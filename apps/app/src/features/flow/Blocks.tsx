@@ -286,16 +286,37 @@ const VIEWS: { [K in Block["kind"]]: (props: ViewProps<K>) => JSX.Element } = {
   event: (props) => <span class="px-1 text-small text-muted">{props.block.text}</span>,
 };
 
-function BlockList(props: { blocks: readonly Block[]; ctx: BlocksContext }) {
+/** The line across a conversation where the user's last visit ended: what follows is new. */
+function NewMark() {
+  return (
+    <div
+      role="separator"
+      aria-label="New since your last visit"
+      data-part="new-mark"
+      class="flex items-center gap-3 py-1 text-small text-muted"
+    >
+      <span class="wavy-line flex-1" />
+      New
+      <span class="wavy-line flex-1" />
+    </div>
+  );
+}
+
+function BlockList(props: { blocks: readonly Block[]; ctx: BlocksContext; newFrom?: string }) {
   // Keyed by the block's own key: a streamed text updates its card, the others stay.
   return (
     <For each={props.blocks} keyed={(block) => block.key}>
       {(block) => (
-        <Dynamic
-          component={VIEWS[block().kind] as (props: ViewProps<Block["kind"]>) => JSX.Element}
-          block={block()}
-          ctx={props.ctx}
-        />
+        <>
+          <Show when={block().key === props.newFrom}>
+            <NewMark />
+          </Show>
+          <Dynamic
+            component={VIEWS[block().kind] as (props: ViewProps<Block["kind"]>) => JSX.Element}
+            block={block()}
+            ctx={props.ctx}
+          />
+        </>
       )}
     </For>
   );
@@ -309,6 +330,8 @@ export function Blocks(props: {
   agentColor: string;
   names: Names;
   asks: (block: Extract<Block, { kind: "question" | "permission" }>) => JSX.Element;
+  /** Key of the first block that came after the user's last visit: the New mark goes before it. */
+  newFrom?: string;
 }) {
   const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
   const ctx: BlocksContext = {
@@ -330,5 +353,5 @@ export function Blocks(props: {
         return next;
       }),
   };
-  return <BlockList blocks={props.blocks} ctx={ctx} />;
+  return <BlockList blocks={props.blocks} ctx={ctx} newFrom={props.newFrom} />;
 }

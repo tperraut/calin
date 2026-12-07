@@ -235,6 +235,21 @@ try {
   check("a line comment reaches the agent's conversation as a message", commented);
   await settled(workId, "review");
 
+  // While the user is elsewhere the conversation goes on: back in it, a mark shows where the
+  // last visit ended.
+  await page.goto(`${base}/tasks/${workId}/changes`);
+  await tools.bodyHas("calin-mock-notes.md", 15000);
+  const more = await api("POST", `/sessions/${workId}/messages`, { text: "One more thing, from elsewhere." });
+  if (more.status >= 300) throw new Error(`the message was refused: ${more.status}`);
+  await page.goto(`${base}/tasks/${workId}?agent=${workDetail.agents[0].id}`);
+  const newMark = page.getByRole("separator", { name: "New since your last visit" });
+  check(
+    "back in a conversation, a New mark shows where the last visit ended",
+    await newMark.waitFor({ timeout: 15000 }).then(() => true, () => false),
+  );
+  await tools.shot("new-mark");
+  await settled(workId, "review");
+
   // The editor: a save reaches the worktree; a file changed on disk meanwhile is never overwritten
   // without a click.
   await page.goto(`${base}/tasks/${workId}/editor?file=alpha-svc/README.md`);
