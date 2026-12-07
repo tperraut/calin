@@ -305,6 +305,17 @@ fn a_repository_that_is_not_on_github_is_refused_without_running_gh() {
 }
 
 #[test]
+fn a_repository_with_issues_turned_off_has_no_issue_and_is_no_error() {
+    let (fake, repo) = fake();
+    fake.set("code-issue-list", "1");
+    fake.set(
+        "err-issue-list",
+        "the 'octo/site' repository has disabled issues",
+    );
+    assert_eq!(fake.github().list_issues(&repo, &query()).unwrap(), []);
+}
+
+#[test]
 fn a_failing_gh_is_an_error_with_what_it_said() {
     let (fake, repo) = fake();
     fake.set("code-issue-list", "1");

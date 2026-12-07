@@ -55,6 +55,9 @@ pub struct PullRequestItem {
     pub branch: Option<String>,
 }
 
+/// What `gh issue list` says of a repository whose issues are turned off (seen with gh 2.x).
+const ISSUES_OFF: &str = "has disabled issues";
+
 impl GitHub {
     /// The issues of the repository `dir` is a clone of, with their bodies,
     /// newest first.
@@ -81,7 +84,11 @@ impl GitHub {
             args.push(format!("--label={}", label.trim()));
         }
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let ran = self.gh(&dir, "issue list", &args, None)?;
+        let ran = match self.gh(&dir, "issue list", &args, None) {
+            // A repository with issues turned off has none: that is not a failure to report.
+            Err(Error::Git { stderr, .. }) if stderr.contains(ISSUES_OFF) => return Ok(Vec::new()),
+            ran => ran?,
+        };
         let listed: Vec<RawIssue> = parse("issue list", &ran.stdout)?;
         let mut issues = listed
             .into_iter()
