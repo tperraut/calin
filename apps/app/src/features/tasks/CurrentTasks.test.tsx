@@ -47,6 +47,31 @@ describe("Current tasks", () => {
     expect(row.querySelector('button[aria-label="Archive"]')).not.toBeNull();
   });
 
+  it("keeps a title on one line and says how long ago a task stopped, not for one that works", async () => {
+    const stopped = Date.now() - 5 * 60 * 1000;
+    const { host } = await mountApp("/", {
+      sessions: [
+        makeSession("ask", 1000, {
+          title: "Export invoices",
+          status: "waiting",
+          updated_at: stopped,
+        }),
+        makeSession("run", 1000, {
+          title: "Nightly check",
+          status: "running",
+          updated_at: stopped,
+        }),
+      ],
+    });
+    const link = find(list(host), 'a[href="/tasks/ask"]');
+    expect(link.getAttribute("title")).toBe("Export invoices");
+    expect(find(link, "span.truncate").textContent).toBe("Export invoices");
+    const row = link.parentElement as HTMLElement;
+    expect(find(row, '[aria-label="Stopped"]').textContent).toBe("5 min ago");
+    const working = find(list(host), 'a[href="/tasks/run"]').parentElement as HTMLElement;
+    expect(working.querySelector('[aria-label="Stopped"]')).toBeNull();
+  });
+
   it("pins a task through the server and moves it to Pinned", async () => {
     const setPinned = vi.fn(() => Promise.resolve());
     const { host } = await mountApp("/", { sessions: tasks(), api: { setPinned } });

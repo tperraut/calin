@@ -7,6 +7,7 @@ import { pullRequestCount, taskStateOf } from "../../model/task";
 import { IconButton } from "../../ui/IconButton";
 import { Popover } from "../../ui/Popover";
 import { StateIcon } from "../../ui/StateIcon";
+import { When } from "../github/Chips";
 import { TaskDetails } from "./TaskDetails";
 
 /** How long the pointer rests on a row before its card opens, and how long the card waits to close. */
@@ -16,8 +17,9 @@ export const CARD_CLOSE_MS = 250;
 type Card = "closed" | "hover" | "held";
 
 /**
- * One task in the list, on two lines: its state and full title (a link to the task), then its
- * repo count, pull request count, pin and archive. On a desk the pointer resting on the row opens
+ * One task in the list, on two lines: its state and title (a link to the task; one line, cut
+ * when too long, whole in its tooltip), then its repo count, pull request count, the time since
+ * it last stopped, pin and archive. On a desk the pointer resting on the row opens
  * the task's card to the right (repos, pull requests, editors); the counts hold it open. On a
  * phone the counts open the same content under the row.
  */
@@ -69,12 +71,13 @@ export function TaskRow(props: {
       <a
         href={taskHref(props.session.id, "flow", address())}
         aria-current={selected() ? "page" : undefined}
-        class="flex items-start gap-2 px-3 pt-3 pb-1 text-body text-text hover:text-text desk:pt-2 desk:pr-2"
+        title={props.session.title}
+        class="flex items-center gap-2 px-3 pt-3 pb-1 text-body text-text hover:text-text desk:pt-2 desk:pr-2"
       >
         <span class="flex h-5 flex-none items-center">
           <StateIcon state={taskStateOf(props.session)} />
         </span>
-        <span class="min-w-0">{props.session.title}</span>
+        <span class="min-w-0 truncate">{props.session.title}</span>
       </a>
       <div class="flex items-center gap-1 pr-1 pb-1 pl-7 desk:pr-2 desk:pl-2">
         <IconButton icon="repo" label="Repos" tooltip="Repos and worktrees" onClick={toggleCard}>
@@ -84,6 +87,12 @@ export function TaskRow(props: {
           {pullRequestCount(props.session)}
         </IconButton>
         <span class="flex-1" />
+        {/* A task that works has not stopped: the time is that of its last stop. */}
+        <Show when={props.session.status !== "running"}>
+          <span class="px-1 text-small" aria-label="Stopped">
+            <When at={props.session.updated_at} />
+          </span>
+        </Show>
         <IconButton
           icon="pin"
           label={pinned() ? "Unpin" : "Pin to the top"}
