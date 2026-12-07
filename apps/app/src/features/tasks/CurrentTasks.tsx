@@ -47,22 +47,24 @@ export function CurrentTasks() {
           </span>
         </Row>
       </Show>
-      <For each={list().groups}>
+      {/* Keyed: every event of a working agent announces its task again, and a row drawn again
+          would lose its open card and what the pointer rests on. */}
+      <For each={list().groups} keyed={(entry) => entry.group}>
         {(entry) => (
           <SubSection
-            title={GROUP_LABEL[entry.group]}
-            count={entry.tasks.length}
+            title={GROUP_LABEL[entry().group]}
+            count={entry().tasks.length}
             dot={
-              entry.group === "needs-you"
+              entry().group === "needs-you"
                 ? { color: STATE_LOOK.question.color, label: "Something waits for you" }
                 : undefined
             }
-            open={!ui.isFolded(groupKey(entry.group))}
-            onToggle={() => ui.toggleFold(groupKey(entry.group))}
+            open={!ui.isFolded(groupKey(entry().group))}
+            onToggle={() => ui.toggleFold(groupKey(entry().group))}
           >
-            <For each={entry.tasks}>
+            <For each={entry().tasks} keyed={(session) => session.id}>
               {(session) => (
-                <TaskRow session={session} onArchive={actions.archive} onPin={actions.pin} />
+                <TaskRow session={session()} onArchive={actions.archive} onPin={actions.pin} />
               )}
             </For>
           </SubSection>

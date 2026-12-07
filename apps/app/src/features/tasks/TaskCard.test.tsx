@@ -1,3 +1,4 @@
+import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import { makeSession } from "@calin/client/testing/fixtures";
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -48,6 +49,23 @@ describe("a task's card on a desk", () => {
     expect(shown.textContent).toContain("#409");
     expect(shown.textContent).toContain("linked");
     expect(shown.textContent).toContain("No pull request yet");
+  });
+
+  it("stays open, the same card, when the task is announced again while the pointer rests", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { host, socket } = await mountApp("/", { sessions: [task()] });
+    enter(rowOf(host));
+    vi.advanceTimersByTime(CARD_OPEN_MS);
+    flush();
+    const shown = card();
+    expect(shown).not.toBeNull();
+    // What every event of a working agent brings: the same task, a moment later.
+    socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: { ...task(), updated_at: 2000, head_seq: 12 },
+    });
+    flush();
+    expect(card()).toBe(shown);
   });
 
   it("has Zed and VS Code on every line, and Open the pull request on each pull request", async () => {
