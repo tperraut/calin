@@ -2,15 +2,17 @@ import type { Session } from "@calin/client/gen/Session";
 import { For, Show, useContext } from "solid-js";
 import { taskStateOf } from "../model/task";
 import { Chip } from "../ui/Chip";
-import { IconButton } from "../ui/IconButton";
+import { Icon } from "../ui/Icon";
+import { ariaKeys, IconButton } from "../ui/IconButton";
 import { StateIcon } from "../ui/StateIcon";
+import { Tooltip } from "../ui/Tooltip";
 import { href, taskHref } from "./address";
 import { AppDataContext } from "./data";
 import { keysFor } from "./keys";
 import { panelStyle } from "./panels";
 import { useAddress } from "./useAddress";
 
-/** The desk's top bar: name and version, New task, the open tasks as tabs, Search. */
+/** The desk's top bar: name and version, Search, New task, then the open tasks as tabs. */
 export function TopBar() {
   const { health, sessions, ui } = useContext(AppDataContext);
   const address = useAddress();
@@ -39,15 +41,26 @@ export function TopBar() {
             <span class="font-code text-mono font-normal text-muted">v{known().version}</span>
           )}
         </Show>
-        <span class="flex-1" />
         <Show when={health()?.dry_run}>
           <Chip>dry run</Chip>
         </Show>
+        {/* It looks like a field and opens the search page, whose own field takes the typing. */}
+        <Tooltip text={`Search · ${keysFor("search")}`}>
+          <a
+            href={href({ view: "search" })}
+            aria-label="Search"
+            aria-keyshortcuts={ariaKeys(keysFor("search"))}
+            class="flex min-w-0 flex-1 items-center gap-2 rounded-small border border-line bg-window px-2 py-1 text-small font-normal text-muted hover:border-accent hover:text-muted"
+          >
+            <Icon name="search" size={14} />
+            <span class="min-w-0 flex-1 truncate">Search</span>
+          </a>
+        </Tooltip>
         <IconButton
           icon="newTask"
           label="New task"
           shortcut={keysFor("new")}
-          variant="boxed"
+          variant="accent"
           href={href({ view: "new" })}
         />
       </div>
@@ -70,14 +83,6 @@ export function TopBar() {
           )}
         </For>
       </nav>
-      <span class="flex-1" />
-      <IconButton
-        icon="search"
-        label="Search"
-        shortcut={keysFor("search")}
-        href={href({ view: "search" })}
-        class="rounded-none px-4 py-2"
-      />
     </header>
   );
 }

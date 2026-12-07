@@ -15,9 +15,10 @@ export type IconButtonProps = {
   tooltip?: string;
   /**
    * plain: icon only (status bar, rows). boxed: outlined (New task, editors).
+   * accent: boxed, drawn in the accent (New task of the top bar).
    * large: outlined with more room (composer). primary: filled with the accent (Send).
    */
-  variant?: "plain" | "boxed" | "large" | "primary";
+  variant?: "plain" | "boxed" | "accent" | "large" | "primary";
   /** A link to an address of the app instead of an action. */
   href?: string;
   onClick?: (event: MouseEvent) => void;
@@ -41,9 +42,18 @@ const KEY_NAMES: Record<string, string> = {
   "⌥": "Alt",
 };
 
+/** A shortcut as a tooltip prints it ("CTRL K") → the value of `aria-keyshortcuts` ("Control+K"). */
+export const ariaKeys = (shortcut: string | undefined): string | undefined =>
+  shortcut
+    ?.split(" ")
+    .map((key) => KEY_NAMES[key] ?? key)
+    .join("+");
+
 const VARIANT = {
   plain: "rounded-small p-1 text-muted hover:bg-selected hover:text-text",
   boxed: "rounded-small border border-line p-1 text-text hover:bg-selected desk:min-w-6",
+  accent:
+    "rounded-small border border-accent p-1 text-accent hover:bg-selected hover:text-accent desk:min-w-6",
   large: "rounded-box border border-line p-2 text-muted hover:bg-selected hover:text-text",
   primary: "rounded-box border border-accent bg-accent p-2 text-on-accent",
 } as const;
@@ -67,11 +77,7 @@ export function IconButton(props: IconButtonProps) {
     props.class,
   ];
   // `aria-keyshortcuts` wants the standard key names, whatever the tooltip prints for this platform.
-  const keys = () =>
-    props.shortcut
-      ?.split(" ")
-      .map((key) => KEY_NAMES[key] ?? key)
-      .join("+");
+  const keys = () => ariaKeys(props.shortcut);
   const content = () => (
     <>
       <Icon name={props.icon} size={props.size ?? 16} muted={props.disabled === true} />

@@ -9,6 +9,7 @@ import arrowBack from "@material-symbols/svg-400/outlined/arrow_back.svg?raw";
 import arrowDropDown from "@material-symbols/svg-400/outlined/arrow_drop_down.svg?raw";
 import arrowRight from "@material-symbols/svg-400/outlined/arrow_right.svg?raw";
 import arrowUpward from "@material-symbols/svg-400/outlined/arrow_upward.svg?raw";
+import editSquare from "@material-symbols/svg-400/outlined/edit_square.svg?raw";
 import attachFile from "@material-symbols/svg-400/outlined/attach_file.svg?raw";
 import book2 from "@material-symbols/svg-400/outlined/book_2.svg?raw";
 import cancel from "@material-symbols/svg-400/outlined/cancel.svg?raw";
@@ -66,7 +67,7 @@ const MATERIAL = {
   done: ["check_circle", checkCircle],
 
   // Top bar, bottom bar and status bar
-  newTask: ["add", add],
+  newTask: ["edit_square", editSquare],
   search: ["search", search],
   inbox: ["inbox", inbox],
   github: ["pull_request", pullRequest],
