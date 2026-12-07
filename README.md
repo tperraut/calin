@@ -3,9 +3,11 @@
 A self-hosted orchestrator for coding agents. One small server runs Claude Code or Codex in git
 worktrees, records what they do, and shows it live in a web app that also works on a phone.
 
-![A task that waits for an answer: the tasks on the left, the conversation in the middle, the task's details on the right](docs/screenshots/desk-question.png)
-
 **Status: an early MVP that changes fast.** Inspired by [cezar](https://github.com/open-mercato/cezar).
+
+A planner agent gives the work out to child agents, and you see who talks to whom:
+
+![A task's agent graph: a planner with two child agents and the messages between them, next to the task's steps, to-do list, pull requests, issue and artifacts](docs/screenshots/flow.png)
 
 ## What it does
 
@@ -19,9 +21,21 @@ worktrees, records what they do, and shows it live in a web app that also works 
 - **GitHub work in one table.** Your issues, pull requests and deployments across repos; start a
   task from an issue.
 
-| Start a task | GitHub issues | On a phone |
-| --- | --- | --- |
-| ![The new task page: the text, the role, the agent and the permissions](docs/screenshots/desk-new-task.png) | ![The issues of every repo in one table](docs/screenshots/github-issues.png) | ![A task's agents drawn as a graph on a phone](docs/screenshots/phone-task.png) |
+One task can change several repos, and you review every diff in one place before the pull requests:
+
+![The Changes tool: the files changed in the api and web repos, and the diff of one of them](docs/screenshots/changes.png)
+
+Edit a file without leaving the task:
+
+![The built-in editor with a Rust file open in the task's worktree](docs/screenshots/editor.png)
+
+Run commands in the task's worktree:
+
+![The built-in terminal showing git log, git show and the contents of two files](docs/screenshots/terminal.png)
+
+It works on a phone too:
+
+<img src="docs/screenshots/phone.png" alt="A task's agent graph on a phone" width="280">
 
 ## Try it
 

@@ -14,7 +14,7 @@ APP := apps/app
 CLIENT := packages/client
 GEN := $(CLIENT)/src/gen
 
-.PHONY: help setup check ci check-rust check-client check-app build-app gen gen-check fmt build dev-server dev-app install e2e
+.PHONY: help setup check ci check-rust check-client check-app build-app gen gen-check fmt build dev-server dev-app install e2e readme-shots
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
@@ -76,3 +76,12 @@ e2e: ## browser end-to-end checks against the built binary with the mock runner 
 	  && node signin.mjs ../target/debug/calin ../target/debug/examples/test-provider \
 	  && node private.mjs ../target/debug/calin
 
+
+readme-shots: ## retake the README pictures in docs/screenshots from the built binary in dry run (needs a browser and ImageMagick)
+	cd $(APP) && vp build
+	cargo build -q -p calin-cli
+	cd e2e && vp install && rm -rf shots/readme && node readme-shots.mjs ../target/debug/calin shots/readme
+	@mkdir -p docs/screenshots
+	@for name in flow changes editor terminal; do \
+	  magick e2e/shots/readme/desk-$$name.png -resize 1600x -colors 256 -dither None -strip docs/screenshots/$$name.png || exit 1; done
+	magick e2e/shots/readme/phone-task.png -strip docs/screenshots/phone.png
