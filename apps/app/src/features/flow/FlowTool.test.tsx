@@ -73,6 +73,29 @@ describe("the Flow tool", () => {
     );
   });
 
+  it("keeps the user's link when the address changes inside the task", async () => {
+    const { host, socket } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { getGraph: () => Promise.resolve(makeGraph()), getTeam: () => Promise.resolve(team) },
+    });
+    await until(() => host.querySelectorAll("[data-node]").length === 4);
+    socket.emit(sessionTopic("s1"), {
+      op: "event",
+      topic: sessionTopic("s1"),
+      event: makeEvent(1, { type: "user_message", text: "Ship it" }),
+    });
+    const links = () => host.querySelectorAll('[aria-label^="Graph of the team"] svg g').length;
+    await until(() => links() === 4);
+    // Another tab of the right panel: the same task, the same graph.
+    const tab = [...host.querySelectorAll<HTMLElement>('aside[aria-label="Task details"] a')].find(
+      (link) => link.textContent === "Agents",
+    )!;
+    tab.click();
+    await until(() => window.location.search.includes("panel=agents"));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(links()).toBe(4);
+  });
+
   it("works on a phone", async () => {
     const { host } = await mountApp("/tasks/s1", {
       sessions: [session],

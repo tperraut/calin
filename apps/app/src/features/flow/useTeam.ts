@@ -114,8 +114,10 @@ export function useTeam(task: Accessor<string>): TeamData {
       }
     for (const id of ids) if (!followed.has(id)) followed.set(id, follow(id));
   });
-  // A new task starts from nothing: its sessions are other sessions.
-  createEffect(task, () => {
+  // A new task starts from nothing: its sessions are other sessions. Through a memo: an effect
+  // does not compare, and the task's accessor also moves when another part of the address does,
+  // which would drop the counts of sessions that are still followed and never replay.
+  createEffect(createMemo(task), () => {
     setTraffic({});
   });
   onSettled(() => () => {
