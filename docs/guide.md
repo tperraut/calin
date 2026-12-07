@@ -58,6 +58,7 @@ A few words in the prompt make the simulated agent do more:
 | --- | --- |
 | `demo: orchestrate` | Dispatches two child sessions, tells you so, answers each child's report and then sums up. |
 | `demo: orchestrate demo: note` | The same, and the second child also sends its parent a note before reporting. |
+| `demo: orchestrate demo: steps` | The same, and the lead also declares the task's three steps and its to-do list. |
 | `demo: ask` | Asks you a question with two suggested answers, then repeats your answer. |
 | `demo: limit` | Starts on the work, then runs out of its plan's 5-hour window: the session goes on with the fallback in Settings, or waits for you to resume it. Once per agent, so the resumed turn works. |
 

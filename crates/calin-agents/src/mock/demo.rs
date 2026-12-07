@@ -77,10 +77,12 @@ impl Directive {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Script {
     /// Dispatch two children and tell the user. With an extra, the second
-    /// child is asked to send a note or a question before it reports.
+    /// child is asked to send a note or a question before it reports. With
+    /// `steps`, the lead also declares the task's steps and its to-do list.
     Orchestrate {
         subject: String,
         extra: Extra,
+        steps: bool,
     },
     /// Edit the notes file, optionally send a note or a question to the
     /// parent, report.
@@ -256,7 +258,12 @@ fn requested(request: &str) -> Option<Script> {
         Extra::None
     };
     if found.contains(&Directive::Orchestrate) {
-        return Some(Script::Orchestrate { subject, extra });
+        let steps = found.contains(&Directive::Steps);
+        return Some(Script::Orchestrate {
+            subject,
+            extra,
+            steps,
+        });
     }
     found.first().map(|directive| match directive {
         Directive::Child | Directive::Orchestrate | Directive::Note | Directive::Question => {
@@ -306,7 +313,11 @@ impl MockAgent {
             return self.streamed(Prose::Text, &[&text]).await;
         }
         match script {
-            Script::Orchestrate { subject, extra } => self.orchestrate(&subject, extra).await,
+            Script::Orchestrate {
+                subject,
+                extra,
+                steps,
+            } => self.orchestrate(&subject, extra, steps).await,
             Script::Child { subject, extra } => self.child(&subject, extra).await,
             Script::Ask { subject } => self.ask_user(&subject).await,
             Script::Steps { subject } => self.steps(&subject).await,
@@ -334,7 +345,12 @@ impl MockAgent {
         }
     }
 
-    async fn orchestrate(&mut self, subject: &str, extra: Extra) -> Result<(), Cut> {
+    async fn orchestrate(&mut self, subject: &str, extra: Extra, steps: bool) -> Result<(), Cut> {
+        if steps {
+            self.declare_steps(["running", "pending", "pending"])
+                .await?;
+            self.plan(1).await?;
+        }
         self.streamed(
             Prose::Text,
             &[
@@ -388,6 +404,9 @@ impl MockAgent {
         let arguments = json!({ "to": "user", "text": text });
         self.calin_tool("send_message", "Note to the user".to_owned(), arguments)
             .await?;
+        if steps {
+            self.declare_steps(["done", "running", "pending"]).await?;
+        }
         Ok(())
     }
 
@@ -417,27 +436,28 @@ impl MockAgent {
         Ok(())
     }
 
+    /// One `set_steps` call with the three steps in these states.
+    async fn declare_steps(&mut self, states: [&str; 3]) -> Result<(), Cut> {
+        let steps: Vec<Value> = ["Plan", "Implement", "Test"]
+            .iter()
+            .zip(states)
+            .map(|(title, state)| json!({ "title": title, "state": state }))
+            .collect();
+        let shown = "Steps of the task".to_owned();
+        self.calin_tool("set_steps", shown, json!({ "steps": steps }))
+            .await?;
+        Ok(())
+    }
+
     /// Declares a plan of three steps and works through the first two, the
     /// way a planner lead keeps the user up to date.
     async fn steps(&mut self, subject: &str) -> Result<(), Cut> {
-        let list = |states: [&str; 3]| {
-            let titles = ["Plan", "Implement", "Test"];
-            let steps: Vec<Value> = titles
-                .iter()
-                .zip(states)
-                .map(|(title, state)| json!({ "title": title, "state": state }))
-                .collect();
-            json!({ "steps": steps })
-        };
-        let shown = || "Steps of the task".to_owned();
-        let first = list(["running", "pending", "pending"]);
-        self.calin_tool("set_steps", shown(), first).await?;
+        self.declare_steps(["running", "pending", "pending"])
+            .await?;
         self.streamed(Prose::Text, &["Planned \"", subject, "\" in three steps."])
             .await?;
-        let second = list(["done", "running", "pending"]);
-        self.calin_tool("set_steps", shown(), second).await?;
-        let third = list(["done", "done", "running"]);
-        self.calin_tool("set_steps", shown(), third).await?;
+        self.declare_steps(["done", "running", "pending"]).await?;
+        self.declare_steps(["done", "done", "running"]).await?;
         self.streamed(Prose::Text, &["Implemented; the tests are next."])
             .await
     }

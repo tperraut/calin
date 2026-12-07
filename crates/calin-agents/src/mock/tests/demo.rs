@@ -255,21 +255,32 @@ fn what_calin_hands_an_agent_is_recognized_before_any_directive() {
         script("Ship the health check demo: orchestrate"),
         Some(Script::Orchestrate {
             subject: "Ship the health check".into(),
-            extra: Extra::None
+            extra: Extra::None,
+            steps: false
+        })
+    );
+    assert_eq!(
+        script("Ship the health check demo: steps demo: orchestrate"),
+        Some(Script::Orchestrate {
+            subject: "Ship the health check".into(),
+            extra: Extra::None,
+            steps: true
         })
     );
     assert_eq!(
         script("Two parts demo: note demo: orchestrate"),
         Some(Script::Orchestrate {
             subject: "Two parts".into(),
-            extra: Extra::Note
+            extra: Extra::Note,
+            steps: false
         })
     );
     assert_eq!(
         script("Two parts demo: question demo: orchestrate"),
         Some(Script::Orchestrate {
             subject: "Two parts".into(),
-            extra: Extra::Question
+            extra: Extra::Question,
+            steps: false
         })
     );
     let asked = "[Calin] Question from \"Two parts: part B\" (session 01X) of your team. \
@@ -411,6 +422,31 @@ async fn orchestrate_with_note_asks_the_second_child_for_a_note() {
         .collect();
     assert!(briefs[0].ends_with("demo: child"), "{briefs:?}");
     assert!(briefs[1].ends_with("demo: note"), "{briefs:?}");
+}
+
+#[tokio::test]
+async fn orchestrate_with_steps_declares_the_steps_and_a_plan() {
+    let endpoint = fake(canned).await;
+    let mut handle = start_with(
+        Some(&endpoint.url),
+        PermissionMode::Autonomous,
+        "Ship the health check demo: orchestrate demo: steps",
+    );
+    let turn = collect_turn(&mut handle).await;
+    assert_eq!(
+        endpoint.tools(),
+        [
+            "set_steps",
+            "dispatch",
+            "dispatch",
+            "send_message",
+            "set_steps"
+        ]
+    );
+    assert!(
+        turn.iter()
+            .any(|body| matches!(body, EventBody::PlanUpdated { .. }))
+    );
 }
 
 #[tokio::test]
