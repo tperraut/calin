@@ -76,6 +76,8 @@ export function WorkList<T>(props: {
   /** What each sortable column orders by. */
   sortKeys: SortKeys<T>;
   work: WorkStore;
+  /** True while only part of the items is shown and the rest is still being read. */
+  loadingOthers?: boolean;
   /** Said when GitHub has no item at all. */
   empty: string;
   /** Said when items exist but the view keeps none. */
@@ -100,14 +102,18 @@ export function WorkList<T>(props: {
   );
   const note = () => (
     <ListNote
-      loading={props.items === undefined}
+      loading={props.items === undefined || (props.loadingOthers === true && !props.items.length)}
       error={props.items === undefined ? props.work.error() : undefined}
       empty={(props.items?.length ?? 0) > 0 ? props.noMatch : props.empty}
     />
   );
+  // The others are still on their way: said under the rows, in the view that would show them.
   const body = (draw: (items: readonly T[]) => JSX.Element) => (
     <Show when={shown().length > 0} fallback={note()}>
       {draw(shown())}
+      <Show when={props.loadingOthers === true && !ui.listView(props.table).mine}>
+        <p class="m-0 px-4 py-3 text-small text-muted">Loading the others…</p>
+      </Show>
     </Show>
   );
   return (

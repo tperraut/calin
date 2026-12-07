@@ -722,7 +722,14 @@ as completed). A repo that GitHub would not answer for is named above the list w
 repo whose issues are turned off simply has none. **All** or **Mine** (assigned to you or written
 by you) narrows a table. On a wide screen, click a column's header to sort by it: once for
 ascending, again for descending, a third time for the first order (most recently updated first).
-Click a
+The issues load in two steps: the ones assigned to you show at once, and the others join in the
+background (a "Loading the others…" line says so under the **All** view; `GET /work/issues` takes
+`assignee=me` for the first step). When a GitHub project is set (see below), the issues table also
+has **Sprint** and **Priority** columns, taken from that project's `Sprint` iteration field (sorted
+by start date) and `Priority` single-select field (sorted by the order of its options); an issue
+without a value sorts last. They come from one GraphQL call per repo, and an issue shows them only
+for that project. Without a project, or when the `project` scope is missing or the read fails, the
+columns are left out and the list shows no error. Click a
 row for the item in full: its description and comments (shown as text, never as HTML), each
 check with a link to its log, the reviews and reviewers asked, and the changed files. The pull
 request popover of a session's repo strip leads there too. In dry run the page shows made-up

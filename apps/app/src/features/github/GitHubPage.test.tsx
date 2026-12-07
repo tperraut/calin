@@ -601,3 +601,184 @@ describe("filtering and sorting the tables", () => {
     expect(text(host)).not.toContain("Stranger pull");
   });
 });
+
+describe("the Sprint and Priority columns", () => {
+  const withFields = (extra: Partial<Awaited<ReturnType<Api["listWorkIssues"]>>> = {}) => {
+    const sprint = (title: string, start_date: string) => ({ title, start_date });
+    return {
+      problems: [],
+      updated_at: 1,
+      project_fields: true,
+      items: [
+        makeWorkIssue("api", 1, { title: "Early sprint, low" }),
+        makeWorkIssue("api", 2, { title: "No fields" }),
+        makeWorkIssue("api", 3, { title: "Late sprint, urgent" }),
+      ].map((item, at) => ({
+        ...item,
+        // Titles that sort the other way round than their dates, so a sort by title shows.
+        ...(at === 0
+          ? {
+              sprint: sprint("Sprint B", "2026-12-07"),
+              priority: { name: "Low", rank: 2 },
+            }
+          : at === 2
+            ? {
+                sprint: sprint("Sprint A", "2026-12-21"),
+                priority: { name: "Urgent", rank: 0 },
+              }
+            : {}),
+      })),
+      ...extra,
+    };
+  };
+  const api = (answer: ReturnType<typeof withFields>): Partial<Api> => ({
+    ...lists(),
+    listWorkIssues: () => Promise.resolve(answer),
+  });
+  const heads = (host: HTMLElement) =>
+    [...host.querySelectorAll('[role="columnheader"]')].map((one) => text(one));
+  const header = (host: HTMLElement, name: string) =>
+    [...host.querySelectorAll<HTMLElement>('[role="columnheader"]')].find((one) =>
+      one.textContent.startsWith(name),
+    )!;
+  const order = (host: HTMLElement) =>
+    rows(host).map((row) => ["Early", "No fields", "Late"].findIndex((p) => text(row).includes(p)));
+  const sortBy = async (host: HTMLElement, name: string) => {
+    header(host, name).querySelector("button")?.click();
+    await settle();
+  };
+
+  it("shows both after the data columns and before Action, with their values", async () => {
+    const { host } = await mountApp("/github/issues", { api: api(withFields()) });
+    await until(() => rows(host).length === 3);
+    const names = heads(host);
+    expect(names.slice(-3)).toEqual(["Sprint", "Priority", "Action"]);
+    expect(names.indexOf("Task")).toBe(names.indexOf("Sprint") - 1);
+    expect(text(rows(host)[0])).toContain("Sprint BLow");
+    expect(text(rows(host)[2])).toContain("Sprint AUrgent");
+  });
+
+  it("are not there without a project, or when it could not be read", async () => {
+    for (const answer of [
+      withFields({ project_fields: undefined }),
+      withFields({ project_fields: false }),
+    ]) {
+      const { host } = await mountApp("/github/issues", { api: api(answer) });
+      await until(() => rows(host).length === 3);
+      expect(heads(host)).not.toContain("Sprint");
+      expect(heads(host)).not.toContain("Priority");
+      expect(find(host, "main").querySelector('[role="alert"]')).toBeNull();
+    }
+  });
+
+  it("sort by start date and by the priority's place, the issues without a value last", async () => {
+    const { host } = await mountApp("/github/issues", { api: api(withFields()) });
+    await until(() => rows(host).length === 3);
+    await sortBy(host, "Sprint");
+    expect(order(host)).toEqual([0, 2, 1]);
+    await sortBy(host, "Sprint");
+    expect(order(host)).toEqual([2, 0, 1]);
+    await sortBy(host, "Sprint");
+    await sortBy(host, "Priority");
+    expect(order(host)).toEqual([2, 0, 1]);
+    await sortBy(host, "Priority");
+    expect(order(host)).toEqual([0, 2, 1]);
+  });
+
+  it("sort by name when the server could not tell the order of the options", async () => {
+    const answer = withFields();
+    for (const item of answer.items) {
+      if (item.priority !== undefined) item.priority = { name: item.priority.name };
+    }
+    const { host } = await mountApp("/github/issues", { api: api(answer) });
+    await until(() => rows(host).length === 3);
+    await sortBy(host, "Priority");
+    expect(order(host)).toEqual([0, 2, 1]);
+  });
+});
+
+describe("loading the issues", () => {
+  const mine = () => [makeWorkIssue("api", 401, { title: "Assigned to me", assignees: ["me"] })];
+  const everyone = () => [
+    ...mine(),
+    makeWorkIssue("infra", 33, { title: "Somebody else's", author: "other" }),
+  ];
+  const answer = (items: ReturnType<typeof mine>) => ({
+    items,
+    problems: [],
+    updated_at: 1,
+    viewer: "me",
+  });
+
+  it("shows the viewer's issues at once, then every issue when it arrives", async () => {
+    const asked: unknown[] = [];
+    let release: (value: ReturnType<typeof answer>) => void = () => undefined;
+    const { host } = await mountApp("/github/issues", {
+      api: {
+        ...lists(),
+        listWorkIssues: (query) => {
+          asked.push(query);
+          return query?.assignee === "me"
+            ? Promise.resolve(answer(mine()))
+            : new Promise((resolve) => (release = resolve));
+        },
+      },
+    });
+    await until(() => rows(host).length === 1 && text(host).includes("Loading the others…"));
+    expect(text(rows(host)[0])).toContain("Assigned to me");
+    expect(asked).toEqual([{ assignee: "me" }, undefined]);
+    release(answer(everyone()));
+    await until(() => rows(host).length === 2);
+    expect(text(host)).not.toContain("Loading the others…");
+    // Rows already shown are never covered by a loading note.
+    expect(text(host)).not.toContain("Loading…");
+  });
+
+  it("does not offer the line in the Mine view, where the others do not belong", async () => {
+    const { host } = await mountApp("/github/issues", {
+      api: {
+        ...lists(),
+        listWorkIssues: (query) =>
+          query?.assignee === "me" ? Promise.resolve(answer(mine())) : new Promise(() => undefined),
+      },
+    });
+    await until(() => text(host).includes("Loading the others…"));
+    const mineButton = [
+      ...find(host, '[role="group"][aria-label="Show"]').querySelectorAll("button"),
+    ].find((one) => one.textContent === "Mine");
+    mineButton?.click();
+    await settle();
+    expect(text(host)).not.toContain("Loading the others…");
+    expect(rows(host).length).toBe(1);
+  });
+
+  it("still shows every issue when the first request fails", async () => {
+    const { host } = await mountApp("/github/issues", {
+      api: {
+        ...lists(),
+        listWorkIssues: (query) =>
+          query?.assignee === "me"
+            ? Promise.reject(new Error("gh is slow"))
+            : Promise.resolve(answer(everyone())),
+      },
+    });
+    await until(() => rows(host).length === 2);
+    expect(text(find(host, "main"))).not.toContain("gh is slow");
+  });
+
+  it("keeps the viewer's rows when the full read fails", async () => {
+    const { host } = await mountApp("/github/issues", {
+      api: {
+        ...lists(),
+        listWorkIssues: (query) =>
+          query?.assignee === "me"
+            ? Promise.resolve(answer(mine()))
+            : Promise.reject(new Error("gh is slow")),
+      },
+    });
+    await until(() => rows(host).length === 1);
+    await settle();
+    expect(rows(host).length).toBe(1);
+    expect(text(host)).not.toContain("Loading the others…");
+  });
+});

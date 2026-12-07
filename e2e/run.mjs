@@ -393,6 +393,24 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Mine" }).click();
   check("Mine keeps the sample user's issues", (await issueRows()) === allIssues);
   await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "All" }).click();
+  const projectColumns = async () => (await issues.getByRole("columnheader", { name: /^(Sprint|Priority)/ }).count());
+  check("the issues table has no Sprint or Priority column without a project", (await projectColumns()) === 0);
+  const settings = (await api("GET", "/settings")).body;
+  await api("PUT", "/settings", { ...settings, github_project: "acme/1" });
+  await page.reload();
+  await issues.waitFor({ timeout: 20000 });
+  await issues.getByRole("columnheader", { name: /^Sprint/ }).waitFor({ timeout: 20000 });
+  check("with a project the issues table has a Sprint and a Priority column before Action", (await projectColumns()) === 2 && (await issues.getByRole("columnheader").allInnerTexts()).slice(-3).join().toLowerCase() === "sprint,priority,action");
+  await issues.getByRole("columnheader", { name: /^Sprint/ }).getByRole("button").click();
+  const sprintCell = (row) => issues.getByRole("row").nth(row).getByRole("cell").nth(8).innerText();
+  const lastRow = (await issues.getByRole("row").count()) - 1;
+  check("sorting by Sprint puts the issues without a sprint last", (await issues.getByRole("columnheader", { name: /^Sprint/ }).getAttribute("aria-sort")) === "ascending" && /^Sprint \d+$/.test(await sprintCell(1)) && (await sprintCell(lastRow)) === "None", `${await sprintCell(1)} / ${await sprintCell(lastRow)}`);
+  // Two more clicks bring the first order back, and the project goes away again.
+  await issues.getByRole("columnheader", { name: /^Sprint/ }).getByRole("button").click();
+  await issues.getByRole("columnheader", { name: /^Sprint/ }).getByRole("button").click();
+  await api("PUT", "/settings", { ...settings, github_project: null });
+  await page.reload();
+  await issues.waitFor({ timeout: 20000 });
   await issues.getByRole("link", { name: /Start a task/ }).first().click();
   await page.waitForURL(/\/new\?text=/, { timeout: 10000 });
   const filled = await page.getByRole("textbox", { name: "What should be done" }).inputValue();

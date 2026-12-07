@@ -4,6 +4,7 @@
 import type { Api } from "@calin/client/api/http";
 import type { RepoProblem } from "@calin/client/gen/RepoProblem";
 import type { WorkIssue } from "@calin/client/gen/WorkIssue";
+import type { WorkIssues } from "@calin/client/gen/WorkIssues";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { createSignal } from "solid-js";
 import { messageOf } from "../../app/errors";
@@ -26,7 +27,13 @@ export function createWork(api: WorkApi) {
   const [pulls, setPulls] = createSignal<readonly WorkPullRequest[] | undefined>();
   const [issues, setIssues] = createSignal<readonly WorkIssue[] | undefined>();
   const [viewer, setViewer] = createSignal<string | undefined>();
-  const [problems, setProblems] = createSignal<readonly RepoProblem[]>([]);
+  const [pullProblems, setPullProblems] = createSignal<readonly RepoProblem[]>([]);
+  const [issueProblems, setIssueProblems] = createSignal<readonly RepoProblem[]>([]);
+  // True once the server read the settings' project: only then do the issues have a Sprint and
+  // a Priority column.
+  const [projectFields, setProjectFields] = createSignal(false);
+  // True while only the viewer's own issues are shown and the full list is still on its way.
+  const [othersLoading, setOthersLoading] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>();
   const [names, setNames] = createSignal<ReadonlyMap<string, string>>(new Map());
   // The first failing check's name of a failing pull request, found once per change of it.
@@ -56,29 +63,68 @@ export function createWork(api: WorkApi) {
     }
   };
 
+  // The lists as last read, kept apart from the signals: a signal read right after it was set
+  // still has its old value in Solid 2.
+  let pullItems: readonly WorkPullRequest[] = [];
+  let issueItems: readonly WorkIssue[] = [];
+
+  const learnRepositories = (): void => {
+    const found = new Map<string, string>();
+    for (const issue of issueItems) {
+      const key = ownerRepoOf(issue.issue.url);
+      if (key !== undefined) found.set(issue.repo_id, key);
+    }
+    for (const pull of pullItems) {
+      if (pull.repository !== undefined) found.set(pull.repo_id, pull.repository);
+    }
+    setRepositories(found);
+  };
+
+  const showIssues = (list: WorkIssues): void => {
+    issueItems = list.items;
+    setIssues(list.items);
+    if (list.viewer !== undefined) setViewer(list.viewer);
+    setIssueProblems(list.problems);
+    setProjectFields(list.project_fields === true);
+    learnRepositories();
+  };
+
+  /**
+   * The first time, the viewer's own issues come alone and show at once; then every issue is
+   * read in the background and replaces them. Later reads go straight to every issue, so rows
+   * already shown never shrink to the viewer's own.
+   */
+  const loadIssues = async (): Promise<void> => {
+    if (issues() === undefined) {
+      setOthersLoading(true);
+      // If this fails the full read below fails too, and says why.
+      await api.listWorkIssues({ assignee: "me" }).then(showIssues, () => undefined);
+    }
+    try {
+      showIssues(await api.listWorkIssues());
+    } finally {
+      setOthersLoading(false);
+    }
+  };
+
+  const loadPulls = async (): Promise<void> => {
+    const [pullList, repos] = await Promise.all([
+      api.listWorkPullRequests(),
+      api.listRepos().catch(() => []),
+    ]);
+    pullItems = pullList.items;
+    setPulls(pullList.items);
+    if (pullList.viewer !== undefined) setViewer(pullList.viewer);
+    setPullProblems(pullList.problems);
+    setNames(new Map(repos.map((repo) => [repo.id, repo.name])));
+    learnRepositories();
+    findFailing(pullList.items);
+  };
+
   const load = async (): Promise<void> => {
     try {
-      const [pullList, issueList, repos] = await Promise.all([
-        api.listWorkPullRequests(),
-        api.listWorkIssues(),
-        api.listRepos().catch(() => []),
-      ]);
-      setPulls(pullList.items);
-      setIssues(issueList.items);
-      setViewer(pullList.viewer ?? issueList.viewer);
-      setProblems([...pullList.problems, ...issueList.problems]);
-      setNames(new Map(repos.map((repo) => [repo.id, repo.name])));
-      const found = new Map<string, string>();
-      for (const issue of issueList.items) {
-        const key = ownerRepoOf(issue.issue.url);
-        if (key !== undefined) found.set(issue.repo_id, key);
-      }
-      for (const pull of pullList.items) {
-        if (pull.repository !== undefined) found.set(pull.repo_id, pull.repository);
-      }
-      setRepositories(found);
+      await Promise.all([loadIssues(), loadPulls()]);
       setError(undefined);
-      findFailing(pullList.items);
     } catch (problem) {
       setError(messageOf(problem));
     }
@@ -95,7 +141,11 @@ export function createWork(api: WorkApi) {
     /** The signed-in GitHub login, once the server says it: what "mine" means. */
     viewer,
     /** Repos GitHub could not be asked about, with why. */
-    problems,
+    problems: (): readonly RepoProblem[] => [...pullProblems(), ...issueProblems()],
+    /** Whether the issues have the settings' project's fields (Sprint, Priority) to show. */
+    projectFields,
+    /** Whether the issues shown are the viewer's own only, the others still being read. */
+    othersLoading,
     /** Why the lists could not be read, until they can. */
     error,
     /** Asks again; a call while one runs shares it. */

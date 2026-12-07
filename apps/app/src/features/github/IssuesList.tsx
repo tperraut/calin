@@ -1,6 +1,6 @@
 import type { WorkIssue } from "@calin/client/gen/WorkIssue";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 import { href } from "../../app/address";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
@@ -11,7 +11,7 @@ import { Cell, Grid, GridRow, type GridColumn } from "./Grid";
 import { linkedPulls, previewParam, type SortKeys } from "./model";
 import type { WorkStore } from "./work";
 
-const COLUMNS: readonly GridColumn[] = [
+const DATA_COLUMNS: readonly GridColumn[] = [
   { head: "Repo", width: 80, sortable: true },
   { head: "Issue", width: "fluid", sortable: true },
   { head: "State", width: 64, sortable: true },
@@ -20,7 +20,20 @@ const COLUMNS: readonly GridColumn[] = [
   { head: "Updated", width: 80, sortable: true },
   { head: "Pull requests", width: 72, sortable: true },
   { head: "Task", width: 64, sortable: true },
-  { head: "Action", width: 96 },
+];
+
+/** Only when the settings name a GitHub project the server could read. */
+const PROJECT_COLUMNS: readonly GridColumn[] = [
+  { head: "Sprint", width: 88, sortable: true },
+  { head: "Priority", width: 80, sortable: true },
+];
+
+const ACTION_COLUMN: GridColumn = { head: "Action", width: 96 };
+
+const columnsOf = (work: WorkStore): readonly GridColumn[] => [
+  ...DATA_COLUMNS,
+  ...(work.projectFields() ? PROJECT_COLUMNS : []),
+  ACTION_COLUMN,
 ];
 
 /** What each sortable column orders by, keyed by its header. */
@@ -33,6 +46,10 @@ const sortKeys = (work: WorkStore): SortKeys<WorkIssue> => ({
   Updated: (item) => item.issue.updated_at,
   "Pull requests": (item) => linkedPulls(item, work.pulls() ?? []).length,
   Task: (item) => item.sessions.length,
+  // Sprints go by their start date, priorities by their place in the project's options (their
+  // name when the server could not read it).
+  Sprint: (item) => item.sprint?.start_date,
+  Priority: (item) => item.priority?.rank ?? item.priority?.name,
 });
 
 /** The address that opens the new-task form with this issue's link in its text. */
@@ -99,7 +116,7 @@ function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
     <Grid
       label="My issues"
       table="issues"
-      columns={COLUMNS}
+      columns={columnsOf(props.work)}
       sort={order.sort()}
       onSort={order.onSort}
     >
@@ -136,6 +153,10 @@ function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
             <Cell>
               <TaskLink sessions={item.sessions} showState />
             </Cell>
+            <Show when={props.work.projectFields()}>
+              <Cell>{item.sprint?.title ?? <span class="text-muted">None</span>}</Cell>
+              <Cell>{item.priority?.name ?? <span class="text-muted">None</span>}</Cell>
+            </Show>
             <Cell>
               <StartButton issue={item.issue} hasTask={item.sessions.length > 0} />
             </Cell>
@@ -160,6 +181,11 @@ function IssueCards(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
             <StateChip state={item.issue.state} />
             <Labels labels={item.issue.labels} />
           </span>
+          <Show when={props.work.projectFields()}>
+            <span class="text-small text-muted">
+              {item.sprint?.title ?? "No sprint"} · {item.priority?.name ?? "no priority"}
+            </span>
+          </Show>
           <span class="text-small text-muted">
             Created <When at={item.issue.created_at} /> · updated{" "}
             <When at={item.issue.updated_at} />
@@ -189,6 +215,7 @@ export function IssuesList(props: { work: WorkStore }) {
       of={(item) => item.issue}
       sortKeys={sortKeys(props.work)}
       work={props.work}
+      loadingOthers={props.work.othersLoading()}
       empty="No open issue."
       noMatch="No issue matches."
       drawTable={(issues) => <IssuesTable issues={issues} work={props.work} />}
