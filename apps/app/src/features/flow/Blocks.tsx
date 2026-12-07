@@ -126,9 +126,11 @@ const STATUS_COLOR: Record<ToolCall["status"], string> = {
   declined: "var(--c-muted)",
 };
 
-function Call(props: { call: ToolCall }) {
+function Call(props: { call: ToolCall; ctx: BlocksContext }) {
   const index = useContext(PathIndexContext);
-  const [open, setOpen] = createSignal(false);
+  // Kept with the runs' state, by the call's key: every event rebuilds the calls.
+  const openKey = () => `call:${props.call.key}`;
+  const open = () => props.ctx.isOpen(openKey());
   const status = () =>
     props.call.interrupted
       ? "interrupted"
@@ -140,7 +142,7 @@ function Call(props: { call: ToolCall }) {
       <button
         type="button"
         aria-expanded={ariaBool(open())}
-        onClick={() => setOpen((was) => !was)}
+        onClick={() => props.ctx.toggle(openKey())}
         class="flex min-h-11 min-w-0 items-center gap-2 rounded-small px-1 text-left text-small hover:bg-selected desk:min-h-0"
       >
         <span
@@ -232,7 +234,17 @@ type BlocksContext = {
   asks: (block: Extract<Block, { kind: "question" | "permission" }>) => JSX.Element;
   isOpen: (key: string) => boolean;
   toggle: (key: string) => void;
+  close: (keys: readonly string[]) => void;
 };
+
+/**
+ * A run's key is its first call's, and runs split and join as a permission is asked and
+ * answered. So a run is open when the run of any of its calls was opened: joined to another, it
+ * stays open.
+ */
+const runKeys = (calls: readonly ToolCall[]): string[] => calls.map((call) => `tools:${call.key}`);
+const runOpen = (ctx: BlocksContext, calls: readonly ToolCall[]): boolean =>
+  runKeys(calls).some((key) => ctx.isOpen(key));
 
 const VIEWS: { [K in Block["kind"]]: (props: ViewProps<K>) => JSX.Element } = {
   user: (props) => (
@@ -256,10 +268,17 @@ const VIEWS: { [K in Block["kind"]]: (props: ViewProps<K>) => JSX.Element } = {
   tools: (props) => (
     <Fold
       label={toolSummary(props.block.calls)}
-      open={props.ctx.isOpen(props.block.key)}
-      onToggle={() => props.ctx.toggle(props.block.key)}
+      open={runOpen(props.ctx, props.block.calls)}
+      onToggle={() =>
+        runOpen(props.ctx, props.block.calls)
+          ? props.ctx.close(runKeys(props.block.calls))
+          : props.ctx.toggle(runKeys(props.block.calls)[0])
+      }
     >
-      <For each={props.block.calls}>{(call) => <Call call={call} />}</For>
+      {/* Keyed: a call that changes updates its row, the other rows stay as they are. */}
+      <For each={props.block.calls} keyed={(call) => call.key}>
+        {(call) => <Call call={call()} ctx={props.ctx} />}
+      </For>
     </Fold>
   ),
   message: (props) => <MessageCard block={props.block} names={props.ctx.names} />,
@@ -350,6 +369,12 @@ export function Blocks(props: {
       setOpened((was) => {
         const next = new Set(was);
         if (!next.delete(key)) next.add(key);
+        return next;
+      }),
+    close: (keys) =>
+      setOpened((was) => {
+        const next = new Set(was);
+        for (const key of keys) next.delete(key);
         return next;
       }),
   };
