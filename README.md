@@ -1,65 +1,54 @@
 # Calin
 
-A self-hosted orchestrator for coding agents. One small server runs agent CLIs in git worktrees,
-records what they do, and shows it live in a web app you can use from a phone.
+A self-hosted orchestrator for coding agents. One small server runs Claude Code or Codex in git
+worktrees, records what they do, and shows it live in a web app that also works on a phone.
 
-Calin is inspired by [cezar](https://github.com/open-mercato/cezar) and differs in three ways:
+![A task that waits for an answer: the tasks on the left, the conversation in the middle, the task's details on the right](docs/screenshots/desk-question.png)
 
-- **A session spans several repositories.** Start from a home repo, attach the repos the work
-  touches, and review every change in one place.
-- **Orchestration is a graph.** Who spawned whom and who said what to whom is recorded and drawn.
-- **The workbench is built in.** Editor, diff, terminal and search are part of the app.
+**Status: an early MVP that changes fast.** Inspired by [cezar](https://github.com/open-mercato/cezar).
 
-**Status: early, and moving fast.** Sessions across several repos, workflows, the orchestration
-graph and sign-in work; nothing has been run on a real server or a real phone yet. See
-[docs/status.md](docs/status.md) and the [design spec](docs/specs/2026-11-26-calin-design.md).
+## What it does
 
-## Getting started
+- **Tasks, not chats.** Describe the work; a planner agent gives it out to coder, reviewer and
+  tester agents. You see who started whom, and each one's cost.
+- **It calls you only when needed.** A task that needs an answer or a permission moves to
+  "Needs you"; finished work moves to "To review".
+- **Several repos in one task.** Each repo gets its own worktree; you review every change in one
+  place and open the pull requests from there.
+- **The workbench is built in.** Diff, editor, terminal and search are part of the app.
+- **GitHub work in one table.** Your issues, pull requests and deployments across repos; start a
+  task from an issue.
 
-Build and start Calin (see [Running it](#running-it)), then open <http://127.0.0.1:4680>. On a
-first run the home page offers **Set up a home repo**: the repository every session starts from,
-with your repo list and workflows. In **Settings**, pick or create its folder, see exactly what
-will be written, confirm; then pick a folder that holds your clones and add the ones you want.
-Calin never overwrites a file and never commits for you: **Commit** is a separate button.
+| Start a task | GitHub issues | On a phone |
+| --- | --- | --- |
+| ![The new task page: the text, the role, the agent and the permissions](docs/screenshots/desk-new-task.png) | ![The issues of every repo in one table](docs/screenshots/github-issues.png) | ![A task's agents drawn as a graph on a phone](docs/screenshots/phone-task.png) |
 
-The [user guide](docs/guide.md) covers running Calin, sessions, workflows and running it on a
-server. The same set-up from a shell:
+## Try it
 
-```sh
-calin home init ~/code/home --scan ~/code
-```
-
-It writes `.calin/repos.yaml` from the clones it finds, starter workflows, a README and a
-script that links your skills into `~/.claude`. It never overwrites a file and never commits.
-
-## Development
-
-You need git, curl and a C compiler. `make setup` installs the rest for your user: Rust (the
-version in `rust-toolchain.toml`) and [Vite+](https://viteplus.dev), which
-brings its own Node and Bun.
+You need git, curl and a C compiler.
 
 ```sh
-make setup       # once per machine: Rust, Vite+ and the web dependencies
-make install     # web dependencies only
-make check       # the validation gate
-make dev-server  # server with the mock agent on 127.0.0.1:4680
-make dev-app     # web app dev server on port 5174, proxying /api to the server
+make setup                                  # once: Rust, Vite+ and the web dependencies
+make build                                  # the web app, then the binary that embeds it
+CALIN_DRY_RUN=1 target/release/calin serve  # every agent is simulated: no login, no cost
 ```
 
-`make help` lists every target. [AGENTS.md](AGENTS.md) describes the layout and the rules.
+Open <http://127.0.0.1:4680>. Without `CALIN_DRY_RUN`, Calin runs the `claude` or `codex` CLI it
+finds on `PATH`, and `gh` with your login for GitHub.
 
-## Running it
+## Use it from your other devices
 
-```sh
-make build                       # web app, then the binary that embeds it
-CALIN_DRY_RUN=1 target/release/calin serve
-```
+The server listens on this computer only. Two ways to open it up:
 
-Open <http://127.0.0.1:4680>. With `CALIN_DRY_RUN=1` every agent is simulated, so no agent CLI or
-login is needed. The server listens on a loopback address. To reach it from your other devices,
-either name its address on a private network such as Tailscale or Headscale in
-`CALIN_PRIVATE_URLS` (paired browsers only: see the [guide](docs/guide.md#reaching-calin-over-a-private-network)),
-or run it behind a reverse proxy with sign-in: see [Running on a server](#running-on-a-server).
+| Way | How |
+| --- | --- |
+| Private network (Tailscale, Headscale) | Set `CALIN_PRIVATE_URLS`. Only browsers you paired get in. [Guide](docs/guide.md#reaching-calin-over-a-private-network) |
+| Public domain with sign-in | `calin server install` writes the service files behind Caddy and an OpenID Connect provider. [Guide](docs/guide.md#9-running-on-a-server) |
+
+Whoever gets in can run a shell on that machine, and agents are not sandboxed.
+
+<details>
+<summary>Every environment variable</summary>
 
 | Variable | Effect |
 | --- | --- |
@@ -80,42 +69,13 @@ or run it behind a reverse proxy with sign-in: see [Running on a server](#runnin
 | `CALIN_UNSAFE_DEV_ALLOW_HTTP_LOOPBACK=1` | **Unsafe, for development and automated browser tests only.** Lets `CALIN_PUBLIC_URL` and `CALIN_OIDC_ISSUER` be plain `http` on `localhost` or `127.0.0.1` with an explicit port, and push subscriptions point at a push service on `http://127.0.0.1:<port>`. Never set it on a real server: sign-in over plain HTTP protects nothing. Any value other than `1` is an error. |
 | `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` | Not Calin's own: it is passed on to Claude Code, which then offers its task tools to every model. A session shows the agent's plan only when the agent has those tools. |
 
-### Trying orchestration without an agent
+</details>
 
-In dry run the simulated agent follows a few words in the prompt, so you can see child sessions,
-notes, reports and questions in the graph and timeline without using any plan:
+## Documentation
 
-| In the prompt | What the simulated agent does |
-| --- | --- |
-| `demo: orchestrate` | Dispatches two child sessions, tells you so, answers each child's report and then sums up. |
-| `demo: orchestrate demo: note` | The same, and the second child also sends its parent a note before reporting. |
-| `demo: ask` | Asks you a question with two suggested answers, then repeats your answer. |
-| `demo: limit` | Starts on the work, then runs out of its plan's 5-hour window: the session goes on with the fallback in Settings, or waits for you to resume it. Once per agent, so the resumed turn works. |
-
-A child session receives `demo: child` (or `demo: note`) in its brief: it changes a notes file and
-reports back.
-
-## Running on a server
-
-Calin can run on a small Linux machine behind a domain, with sign-in through any OpenID Connect
-provider (Auth0, for example) and an allow-list of who may sign in.
-
-```sh
-calin server install --domain calin.example.com \
-  --issuer https://your-tenant.eu.auth0.com/ --client-id <id> --allow you@example.com
-```
-
-This writes a systemd unit, an environment file and a Caddy site to a staging folder, and prints
-the commands to run as root. It changes nothing itself. `calin server check` verifies the result
-and `calin server uninstall` prints how to remove it.
-
-Whoever signs in gets a shell on that machine, so keep the allow-list short. Agents run as the
-service user and are not sandboxed. If you use a reverse proxy other than Caddy, it must keep the
-`Host` header and set `X-Forwarded-For`; a proxy that does neither makes outside requests look
-local. The design is in [docs/specs/2026-11-27-remote-access.md](docs/specs/2026-11-27-remote-access.md).
-
-Once it is served from its domain, the web app can be added to a phone's home screen. The server
-can send notifications when a task needs you, but the app cannot subscribe a browser to them yet.
+- [User guide](docs/guide.md): tasks, review, workflows, GitHub, running on a server.
+- [AGENTS.md](AGENTS.md): layout, rules and `make` targets for whoever changes the code.
+- [Design spec](docs/specs/2026-11-26-calin-design.md) and [status](docs/status.md).
 
 ## License
 
