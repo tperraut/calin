@@ -134,9 +134,13 @@ fn the_repository_is_read_from_a_pull_request_address() {
         of("https://ghe.example.com/acme/web/pull/3/files").as_deref(),
         Some("acme/web")
     );
+    assert_eq!(
+        of("https://github.com/acme/api/issues/12").as_deref(),
+        Some("acme/api")
+    );
     for other in [
         "https://example.invalid/api/pull/5",
-        "https://github.com/acme/api/issues/12",
+        "https://github.com/acme/api/issues/x",
         "https://github.com/acme/api/pull/x",
         "https://github.com//api/pull/1",
         "not a url",

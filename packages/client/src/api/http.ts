@@ -128,7 +128,7 @@ export const UNREACHABLE_MESSAGE = "Cannot reach the server";
 export type IssueQuery = { state?: IssueState; q?: string };
 
 /** What the `/work` lists are asked for: one repo or every one, and a state the list knows. */
-export type WorkQuery = { repo?: string; state?: string; fresh?: boolean };
+export type WorkQuery = { repo?: string; state?: string; assignee?: "me"; fresh?: boolean };
 
 /** What `GET /links` is asked for; every field that is set must match. */
 export type LinkQuery = {

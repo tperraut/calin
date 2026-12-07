@@ -18,7 +18,7 @@ use crate::repos::blocking;
 
 impl SessionManager {
     /// The project the settings name, if they name one.
-    async fn project_ref(&self) -> Result<Option<ProjectRef>> {
+    pub(super) async fn project_ref(&self) -> Result<Option<ProjectRef>> {
         let Some(named) = self.inner.settings.get().await.github_project else {
             return Ok(None);
         };

@@ -34,6 +34,7 @@ impl SessionManager {
             state,
             search: q,
             label: None,
+            assignee_me: false,
             limit: MAX_ISSUES,
         };
         let found = self.find_issues(repo_id, query).await?;
@@ -67,6 +68,7 @@ impl SessionManager {
             state: IssueState::Open,
             search: None,
             label,
+            assignee_me: false,
             limit: TRIGGER_WINDOW,
         };
         self.find_issues(repo_id, query).await
@@ -134,7 +136,11 @@ impl SessionManager {
         found.map_err(|err| named(err, &repo))
     }
 
-    async fn find_issues(&self, repo_id: &str, query: IssueQuery) -> Result<Vec<IssueDetail>> {
+    pub(super) async fn find_issues(
+        &self,
+        repo_id: &str,
+        query: IssueQuery,
+    ) -> Result<Vec<IssueDetail>> {
         let repo = self.issue_repo(repo_id).await?;
         if self.inner.registry.dry_run() {
             return Ok(filtered_samples(self.sample_issues_now(&repo), &query));
@@ -296,6 +302,15 @@ fn filtered_samples(samples: Vec<IssueDetail>, query: &IssueQuery) -> Vec<IssueD
                 .as_ref()
                 .is_none_or(|label| detail.issue.labels.contains(label))
         })
+        // In dry run the viewer is the sample user.
+        .filter(|detail| {
+            !query.assignee_me
+                || detail
+                    .issue
+                    .assignees
+                    .as_ref()
+                    .is_some_and(|logins| logins.iter().any(|login| login == SAMPLE_AUTHOR))
+        })
         .filter(|detail| {
             let text = format!("{}\n{}", detail.issue.title, detail.body).to_lowercase();
             words.split_whitespace().all(|word| text.contains(word))
@@ -318,6 +333,7 @@ mod tests {
             state,
             search: search.map(str::to_owned),
             label: label.map(str::to_owned),
+            assignee_me: false,
             limit: MAX_ISSUES,
         }
     }

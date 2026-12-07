@@ -86,6 +86,9 @@ pub(crate) struct WorkQuery {
     repo: Option<String>,
     #[serde(default)]
     state: Option<String>,
+    /// `assignee=me`: only what is assigned to the signed-in user (issues).
+    #[serde(default)]
+    assignee: Option<String>,
     /// `fresh=true` reads GitHub again instead of what the server kept.
     #[serde(default)]
     fresh: bool,
@@ -99,7 +102,7 @@ pub(crate) async fn pull_requests(
     let states = match query.state.as_deref() {
         None | Some("open") => PullRequestStates::Open,
         Some("all") => PullRequestStates::All,
-        Some(other) => return Err(bad_state(other, "open or all")),
+        Some(other) => return Err(bad_param("state", other, "open or all")),
     };
     let listed = state
         .manager
@@ -108,7 +111,8 @@ pub(crate) async fn pull_requests(
     Ok(Json(listed))
 }
 
-/// `GET /work/issues?repo=&state=`: `open` (the default) or `closed`.
+/// `GET /work/issues?repo=&state=&assignee=`: `open` (the default) or `closed`; `me` for the
+/// issues assigned to the signed-in user.
 pub(crate) async fn issues(
     State(state): State<AppState>,
     ApiQuery(query): ApiQuery<WorkQuery>,
@@ -116,11 +120,16 @@ pub(crate) async fn issues(
     let wanted = match query.state.as_deref() {
         None | Some("open") => IssueState::Open,
         Some("closed") => IssueState::Closed,
-        Some(other) => return Err(bad_state(other, "open or closed")),
+        Some(other) => return Err(bad_param("state", other, "open or closed")),
+    };
+    let assignee_me = match query.assignee.as_deref() {
+        None => false,
+        Some("me") => true,
+        Some(other) => return Err(bad_param("assignee", other, "me")),
     };
     let listed = state
         .manager
-        .work_issues(query.repo.as_deref(), wanted)
+        .work_issues(query.repo.as_deref(), wanted, assignee_me)
         .await?;
     Ok(Json(listed))
 }
@@ -161,10 +170,10 @@ pub(crate) fn item_number(text: &str) -> ApiResult<u32> {
         })
 }
 
-fn bad_state(given: &str, allowed: &str) -> ApiFailure {
+fn bad_param(name: &str, given: &str, allowed: &str) -> ApiFailure {
     ApiFailure::new(
         StatusCode::BAD_REQUEST,
-        format!("state must be {allowed}, not {given:?}"),
+        format!("{name} must be {allowed}, not {given:?}"),
     )
 }
 

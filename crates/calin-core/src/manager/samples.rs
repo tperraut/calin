@@ -4,16 +4,16 @@
 //! reaches a network.
 
 use calin_proto::{
-    ChangedPath, CheckState, CiCheck, CiRun, IssueDetail, IssueState, IssueStateReason,
-    ProjectBoard, ProjectItem, ProjectStatus, PullRequestDetail, PullRequestState, Repo,
-    ReviewState, RunState, WorkComment, WorkKind, WorkPullRequest, WorkRef, WorkReview,
-    WorkReviewState,
+    ChangedPath, CheckState, CiCheck, CiRun, IssueDetail, IssuePriority, IssueSprint, IssueState,
+    IssueStateReason, ProjectBoard, ProjectItem, ProjectStatus, PullRequestDetail,
+    PullRequestState, Repo, ReviewState, RunState, WorkComment, WorkKind, WorkPullRequest, WorkRef,
+    WorkReview, WorkReviewState,
 };
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use calin_git::{FailedJob, PullRequestItem};
+use calin_git::{FailedJob, ProjectFields, PullRequestItem};
 
 use crate::store::RecordedPullRequest;
 
@@ -468,6 +468,25 @@ pub(crate) fn failed_log(jobs: &[FailedJob]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// The made-up sprint and priority of a sample issue in a dry run's project: every third issue
+/// has neither, so that a sort by them shows the empty ones last.
+pub(crate) fn issue_fields(number: u32) -> ProjectFields {
+    let at = number % 3;
+    if at == 0 {
+        return ProjectFields::default();
+    }
+    ProjectFields {
+        sprint: Some(IssueSprint {
+            title: format!("Sprint {}", 24 + at),
+            start_date: ["2026-12-07", "2026-12-21"][at as usize - 1].to_owned(),
+        }),
+        priority: Some(IssuePriority {
+            name: ["High", "Low"][at as usize - 1].to_owned(),
+            rank: Some(at - 1),
+        }),
+    }
 }
 
 /// The made-up project of a dry run: four columns, and items for the first

@@ -48,7 +48,10 @@ async fn the_work_lists_agree_with_each_other_and_name_their_sessions() {
     let numbers: Vec<u32> = open.items.iter().map(|pull| pull.number).collect();
     assert_eq!(numbers, [1, 6, 5], "the merged one is left out");
 
-    let issues = manager.work_issues(None, IssueState::Open).await.unwrap();
+    let issues = manager
+        .work_issues(None, IssueState::Open, false)
+        .await
+        .unwrap();
     let four = issues
         .items
         .iter()
@@ -216,7 +219,7 @@ async fn each_action_shows_on_the_samples_and_a_merge_needs_its_confirmation() {
         .await
         .unwrap();
     let closed = manager
-        .work_issues(Some(id), IssueState::Closed)
+        .work_issues(Some(id), IssueState::Closed, false)
         .await
         .unwrap();
     let four = closed.items.iter().find(|item| item.issue.number == 4);
@@ -378,11 +381,49 @@ async fn a_project_shows_only_once_named_and_its_items_move_and_join() {
         manager.update_settings(bad).await,
         Err(Error::Invalid(_))
     ));
+    // The Work page's issues show sprint and priority only with a project; every third sample
+    // issue has none.
+    let issues = manager
+        .work_issues(None, IssueState::Open, false)
+        .await
+        .unwrap();
+    assert_eq!(issues.project_fields, None);
+    assert!(issues.items.iter().all(|item| item.sprint.is_none()));
     let named = Settings {
         github_project: Some("acme/1".to_owned()),
         ..Settings::default()
     };
     manager.update_settings(named).await.unwrap();
+
+    let issues = manager
+        .work_issues(None, IssueState::Open, false)
+        .await
+        .unwrap();
+    assert_eq!(issues.project_fields, Some(true));
+    let sprint_of = |number: u32| {
+        issues
+            .items
+            .iter()
+            .find(|item| item.issue.number == number)
+            .map(|item| item.sprint.clone())
+    };
+    assert_eq!(
+        sprint_of(4).flatten().map(|s| s.title),
+        Some("Sprint 25".to_owned())
+    );
+    assert_eq!(sprint_of(3), Some(None));
+    // Mine alone: the sample issues assigned to the sample user.
+    let mine = manager
+        .work_issues(None, IssueState::Open, true)
+        .await
+        .unwrap();
+    assert!(mine.items.iter().all(|item| {
+        item.issue
+            .assignees
+            .as_ref()
+            .is_some_and(|logins| logins.iter().any(|login| login == "sample-user"))
+    }));
+    assert!(!mine.items.is_empty() && mine.items.len() < issues.items.len());
 
     let view = manager.project_view().await.unwrap();
     assert_eq!(view.project.as_deref(), Some("acme/1"));

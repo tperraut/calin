@@ -108,8 +108,8 @@ pub use delivery::{
 pub use error::{Error, Result};
 pub use files::{list_dir, read_file, write_file};
 pub use github::{
-    FailedJob, GitHub, IssueQuery, MISSING_SCOPE, ProjectRead, ProjectRef, PullRequestInfo,
-    PullRequestItem, PullRequestStates, SCOPE_COMMAND, on_github, repository_of,
+    FailedJob, GitHub, IssueQuery, MISSING_SCOPE, ProjectFields, ProjectRead, ProjectRef,
+    PullRequestInfo, PullRequestItem, PullRequestStates, SCOPE_COMMAND, on_github, repository_of,
 };
 pub use inventory::{WorktreeStatus, has_uncommitted, size_within, worktree_status};
 pub use path::resolve_path;

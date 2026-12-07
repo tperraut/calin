@@ -9,4 +9,9 @@ export type WorkIssues = { items: Array<WorkIssue>, problems: Array<RepoProblem>
 /**
  * The signed-in GitHub login, when known: what "mine" means.
  */
-viewer?: string, updated_at: number, };
+viewer?: string, 
+/**
+ * True when the settings name a GitHub project and it could be read: the
+ * page shows the Sprint and Priority columns only then.
+ */
+project_fields?: boolean, updated_at: number, };

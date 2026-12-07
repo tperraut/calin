@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use calin_git::PullRequestStates;
+use calin_git::{IssueQuery, ProjectFields, ProjectRef, PullRequestStates};
 use calin_proto::{
     CiRun, Issue, IssueState, LinkedSession, PullRequestDetail, Repo, RepoProblem, WorkIssue,
     WorkIssues, WorkKind, WorkPullRequest, WorkPullRequests, WorkRuns,
@@ -75,23 +75,34 @@ impl SessionManager {
         })
     }
 
-    /// The issues of one repo or of every repo on GitHub, newest first.
+    /// The issues of one repo or of every repo on GitHub, newest first; with
+    /// `assignee_me`, only those assigned to the signed-in user. With a
+    /// project in the settings, each issue also carries its sprint and
+    /// priority there; a project that cannot be read leaves them out and is
+    /// not a problem of the list.
     pub async fn work_issues(
         &self,
         repo_id: Option<&str>,
         state: IssueState,
+        assignee_me: bool,
     ) -> Result<WorkIssues> {
         let (asked, mut problems) = self.asked(repo_id).await?;
+        // A project that cannot be understood is no project here: it has a page of its own.
+        let project = self.project_ref().await.ok().flatten();
         let mut items = Vec::new();
+        let mut project_fields = false;
         for (repo, found) in self
-            .each_repo(
-                asked,
-                move |m, a| async move { m.repo_issues(a, state).await },
-            )
+            .each_repo(asked, move |m, a| {
+                let project = project.clone();
+                async move { m.repo_issues(a, state, assignee_me, project).await }
+            })
             .await
         {
             match found {
-                Ok(mut issues) => items.append(&mut issues),
+                Ok((mut issues, read)) => {
+                    items.append(&mut issues);
+                    project_fields |= read;
+                }
                 Err(err) => problems.push(problem(&repo, err)),
             }
         }
@@ -100,6 +111,7 @@ impl SessionManager {
             items,
             problems,
             viewer: self.inner.github_viewer().await,
+            project_fields: project_fields.then_some(true),
             updated_at: now_ms(),
         })
     }
@@ -311,26 +323,82 @@ impl SessionManager {
         }
     }
 
-    async fn repo_issues(&self, asked: Asked, state: IssueState) -> Result<Vec<WorkIssue>> {
+    /// A repo's issues with their sessions and, when `project` is given, their project fields;
+    /// the flag says whether those could be read.
+    async fn repo_issues(
+        &self,
+        asked: Asked,
+        state: IssueState,
+        assignee_me: bool,
+        project: Option<ProjectRef>,
+    ) -> Result<(Vec<WorkIssue>, bool)> {
         let repo_id = asked.repo.id.clone();
+        let query = IssueQuery {
+            state,
+            search: None,
+            label: None,
+            assignee_me,
+            limit: MAX_ISSUES,
+        };
         let issues: Vec<Issue> = self
-            .list_issues(&repo_id, state, None)
+            .find_issues(&repo_id, query.clone())
             .await?
             .into_iter()
-            .take(MAX_ISSUES as usize)
+            .map(|detail| detail.issue)
             .collect();
+        let fields = match project {
+            Some(project) => self.issue_fields(&issues, project, query).await,
+            None => None,
+        };
         let sessions = self.sessions_by_item(&repo_id).await?;
-        Ok(issues
+        let read = fields.is_some();
+        let mut fields = fields.unwrap_or_default();
+        let items = issues
             .into_iter()
-            .map(|issue| WorkIssue {
-                repo_id: repo_id.clone(),
-                sessions: sessions
-                    .get(&(WorkKind::Issue, issue.number))
-                    .cloned()
-                    .unwrap_or_default(),
-                issue,
+            .map(|issue| {
+                let ProjectFields { sprint, priority } =
+                    fields.remove(&issue.number).unwrap_or_default();
+                WorkIssue {
+                    repo_id: repo_id.clone(),
+                    sessions: sessions
+                        .get(&(WorkKind::Issue, issue.number))
+                        .cloned()
+                        .unwrap_or_default(),
+                    issue,
+                    sprint,
+                    priority,
+                }
             })
-            .collect())
+            .collect();
+        Ok((items, read))
+    }
+
+    /// The project's sprint and priority of `issues`, which are one repo's, by number. `None`
+    /// when they could not be read (no scope, no answer): the list shows without them.
+    async fn issue_fields(
+        &self,
+        issues: &[Issue],
+        project: ProjectRef,
+        query: IssueQuery,
+    ) -> Option<HashMap<u32, ProjectFields>> {
+        if self.inner.registry.dry_run() {
+            return Some(
+                issues
+                    .iter()
+                    .map(|issue| (issue.number, samples::issue_fields(issue.number)))
+                    .collect(),
+            );
+        }
+        let repository = calin_git::repository_of(&issues.first()?.url)?;
+        let github = self.inner.github.clone();
+        let read = blocking(move || {
+            github
+                .project_fields(&project, &repository, &query)
+                .map_err(from_github)
+        })
+        .await;
+        read.map_err(|err| tracing::debug!(%err, "could not read the project fields of the issues"))
+            .ok()
     }
 
     async fn repo_runs(&self, asked: Asked, fresh: bool) -> Result<(Vec<CiRun>, i64)> {

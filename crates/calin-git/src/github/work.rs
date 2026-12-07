@@ -129,12 +129,13 @@ impl GitHub {
     }
 }
 
-/// `owner/repo` of a pull request's address (`https://<host>/<owner>/<repo>/pull/<n>`), or
-/// `None` for an address of another shape.
+/// `owner/repo` of a pull request's or an issue's address
+/// (`https://<host>/<owner>/<repo>/pull/<n>` or `…/issues/<n>`), or `None` for an address of
+/// another shape.
 pub fn repository_of(url: &str) -> Option<String> {
     let path = url.split_once("://")?.1.split_once('/')?.1;
     match path.split('/').collect::<Vec<_>>()[..] {
-        [owner, repo, "pull", number, ..]
+        [owner, repo, "pull" | "issues", number, ..]
             if !owner.is_empty() && !repo.is_empty() && number.parse::<u32>().is_ok() =>
         {
             Some(format!("{owner}/{repo}"))

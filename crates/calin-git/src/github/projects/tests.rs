@@ -203,3 +203,149 @@ fn project_one_is_a_project_and_the_status_field_is_the_one_named_so_with_option
     let err = fake.github().project(&project()).unwrap_err();
     assert!(err.to_string().contains("project view"), "{err}");
 }
+
+fn issue_query(assignee_me: bool) -> IssueQuery {
+    IssueQuery {
+        state: IssueState::Open,
+        search: None,
+        label: None,
+        assignee_me,
+        limit: 50,
+    }
+}
+
+/// What `gh api graphql` printed for the real project on 2026-12-07: a field that is not set is
+/// `null` or `{}`, and an issue can sit in several projects.
+fn fields_answer() -> serde_json::Value {
+    let options = json!({"options": [
+        {"id": "p1", "name": "Urgent"}, {"id": "p2", "name": "High"}, {"id": "p3", "name": "Low"}
+    ]});
+    let item = |number: u32,
+                owner: &str,
+                sprint: serde_json::Value,
+                priority: serde_json::Value| {
+        json!({"project": {"number": number, "owner": {"login": owner}, "priorityField": options},
+               "sprint": sprint, "priority": priority})
+    };
+    json!({"data": {"search": {"issueCount": 5, "nodes": [
+        // Both set.
+        {"number": 1, "projectItems": {"nodes": [
+            item(3, "acme", json!({"title": "Sprint 25", "startDate": "2026-12-07"}),
+                 json!({"name": "High", "optionId": "p2"}))]}},
+        // Unset as `{}` and as null.
+        {"number": 2, "projectItems": {"nodes": [item(3, "acme", json!({}), json!({}))]}},
+        {"number": 3, "projectItems": {"nodes": [item(3, "acme", json!(null), json!(null))]}},
+        // In another project first, then ours (owner compared without regard to case).
+        {"number": 4, "projectItems": {"nodes": [
+            item(9, "acme", json!({"title": "Other", "startDate": "2026-01-01"}), json!({})),
+            item(3, "ACME", json!({"title": "Sprint 26", "startDate": "2026-12-21"}),
+                 json!({"name": "Low", "optionId": "p3"}))]}},
+        // Not in our project at all (same number, another owner), and in none.
+        {"number": 5, "projectItems": {"nodes": [
+            item(3, "other", json!({"title": "Nope", "startDate": "2026-01-01"}), json!({}))]}},
+        {"number": 6, "projectItems": {"nodes": []}},
+        {}
+    ]}}})
+}
+
+#[test]
+fn the_sprint_and_the_priority_of_each_issue_come_from_one_graphql_call() {
+    let fake = Fake::new();
+    fake.set("out-api-graphql", fields_answer().to_string());
+    let found = fake
+        .github()
+        .project_fields(&project(), "acme/api", &issue_query(true))
+        .unwrap();
+    let sprint = |title: &str, start: &str| {
+        Some(IssueSprint {
+            title: title.into(),
+            start_date: start.into(),
+        })
+    };
+    let priority = |name: &str, rank: u32| {
+        Some(IssuePriority {
+            name: name.into(),
+            rank: Some(rank),
+        })
+    };
+    assert_eq!(found[&1].sprint, sprint("Sprint 25", "2026-12-07"));
+    assert_eq!(found[&1].priority, priority("High", 1));
+    assert_eq!(found[&4].sprint, sprint("Sprint 26", "2026-12-21"));
+    assert_eq!(found[&4].priority, priority("Low", 2));
+    // Unset (`{}` or null), another project's, another owner's, or none: no value.
+    for number in [2, 3, 5, 6] {
+        assert_eq!(
+            found.get(&number).cloned().unwrap_or_default(),
+            ProjectFields::default(),
+            "#{number}"
+        );
+    }
+    let args = fake.args("api-graphql");
+    assert_eq!(&args[..3], ["api", "graphql", "-f"]);
+    assert!(
+        args[3].starts_with("query=query($q:String!)"),
+        "{}",
+        args[3]
+    );
+    assert_eq!(
+        args[4..],
+        [
+            "-f",
+            "q=repo:acme/api is:issue is:open sort:created-desc assignee:@me"
+        ]
+    );
+    assert_eq!(fake.log(), ["api-graphql"]);
+
+    // Everyone's issues, and the closed ones, are other words of the same search.
+    let closed = IssueQuery {
+        state: IssueState::Closed,
+        ..issue_query(false)
+    };
+    std::fs::remove_file(fake.bin.with_file_name("args-api-graphql")).unwrap();
+    fake.github()
+        .project_fields(&project(), "acme/api", &closed)
+        .unwrap();
+    assert_eq!(
+        fake.args("api-graphql")[5],
+        "q=repo:acme/api is:issue is:closed sort:created-desc"
+    );
+}
+
+#[test]
+fn a_priority_whose_options_are_not_listed_has_a_name_and_no_rank() {
+    let fake = Fake::new();
+    let answer = json!({"data": {"search": {"nodes": [{"number": 1, "projectItems": {"nodes": [
+        {"project": {"number": 3, "owner": {"login": "acme"}, "priorityField": null},
+         "sprint": null, "priority": {"name": "High", "optionId": "p2"}}
+    ]}}]}}});
+    fake.set("out-api-graphql", answer.to_string());
+    let found = fake
+        .github()
+        .project_fields(&project(), "acme/api", &issue_query(false))
+        .unwrap();
+    assert_eq!(
+        found[&1].priority,
+        Some(IssuePriority {
+            name: "High".into(),
+            rank: None
+        })
+    );
+}
+
+#[test]
+fn project_fields_without_the_scope_are_a_conflict_that_names_the_command() {
+    let fake = Fake::new();
+    fake.set("code-api-graphql", "1");
+    fake.set(
+        "err-api-graphql",
+        "error: your authentication token is missing required scopes [read:project]",
+    );
+    let err = fake
+        .github()
+        .project_fields(&project(), "acme/api", &issue_query(false))
+        .unwrap_err();
+    let Error::Conflict(reason) = err else {
+        panic!("expected a conflict, got {err:?}");
+    };
+    assert!(reason.contains(SCOPE_COMMAND), "{reason}");
+}

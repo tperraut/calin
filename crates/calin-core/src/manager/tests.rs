@@ -33,6 +33,7 @@ mod roles;
 mod shipping;
 mod unreported;
 mod work;
+mod work_project;
 mod workflow;
 mod worktrees;
 

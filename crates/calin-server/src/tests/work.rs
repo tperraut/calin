@@ -112,11 +112,16 @@ async fn the_work_lists_and_a_pull_request_answer_with_the_documented_statuses()
     assert_eq!(open.items.len(), 2);
     let issues: WorkIssues = get(&app, "/api/v1/work/issues?state=closed").await.json();
     assert_eq!(issues.items.len(), 2);
+    // Only the issues assigned to the signed-in user (the sample user in dry run).
+    let all: WorkIssues = get(&app, "/api/v1/work/issues").await.json();
+    let mine: WorkIssues = get(&app, "/api/v1/work/issues?assignee=me").await.json();
+    assert!(!mine.items.is_empty() && mine.items.len() < all.items.len());
     let runs: WorkRuns = get(&app, "/api/v1/work/runs").await.json();
     assert!(!runs.items.is_empty());
     for bad in [
         "/api/v1/work/pull-requests?state=closed",
         "/api/v1/work/issues?state=all",
+        "/api/v1/work/issues?assignee=you",
     ] {
         get(&app, bad).await.assert_error(StatusCode::BAD_REQUEST);
     }

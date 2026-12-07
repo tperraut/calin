@@ -152,6 +152,36 @@ pub struct WorkIssue {
     pub repo_id: String,
     pub issue: Issue,
     pub sessions: Vec<LinkedSession>,
+    /// The iteration of the settings' GitHub project the issue is in; absent
+    /// without a project, without a value, or when it could not be read.
+    #[serde(default)]
+    #[ts(optional)]
+    pub sprint: Option<IssueSprint>,
+    /// The issue's priority in that project; absent as `sprint` is.
+    #[serde(default)]
+    #[ts(optional)]
+    pub priority: Option<IssuePriority>,
+}
+
+/// An iteration of a GitHub project (its `Sprint` field).
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct IssueSprint {
+    pub title: String,
+    /// `YYYY-MM-DD`: what the sprints sort by.
+    pub start_date: String,
+}
+
+/// A choice of a GitHub project's single-select field (its `Priority` field).
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct IssuePriority {
+    pub name: String,
+    /// Where the choice sits among the field's options, first is 0: what the
+    /// priorities sort by. Absent when the options could not be read.
+    #[serde(default)]
+    #[ts(optional)]
+    pub rank: Option<u32>,
 }
 
 /// A GitHub Actions run of a repo.
@@ -211,6 +241,11 @@ pub struct WorkIssues {
     #[serde(default)]
     #[ts(optional)]
     pub viewer: Option<String>,
+    /// True when the settings name a GitHub project and it could be read: the
+    /// page shows the Sprint and Priority columns only then.
+    #[serde(default)]
+    #[ts(optional)]
+    pub project_fields: Option<bool>,
     #[ts(type = "number")]
     pub updated_at: i64,
 }

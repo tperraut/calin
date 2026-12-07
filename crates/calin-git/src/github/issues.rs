@@ -35,6 +35,8 @@ pub struct IssueQuery {
     pub search: Option<String>,
     /// Only issues with this label.
     pub label: Option<String>,
+    /// Only issues assigned to the signed-in user.
+    pub assignee_me: bool,
     /// At most this many, newest first.
     pub limit: u32,
 }
@@ -82,6 +84,9 @@ impl GitHub {
         }
         if let Some(label) = query.label.as_deref().filter(|l| !l.trim().is_empty()) {
             args.push(format!("--label={}", label.trim()));
+        }
+        if query.assignee_me {
+            args.push("--assignee=@me".to_owned());
         }
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let ran = match self.gh(&dir, "issue list", &args, None) {

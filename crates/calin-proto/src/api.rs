@@ -60,7 +60,7 @@
 //! | GET | `/worktrees` | | `Vec<WorktreeInfo>`, newest session first |
 //! | POST | `/worktrees/remove` | [`RemoveWorktreesRequest`] | [`RemoveWorktreesResult`] |
 //! | GET | `/links?session=&repo=&kind=&number=` | | `Vec<WorkLink>`, oldest first |
-//! | GET | `/work/issues?repo=&state=` | | [`WorkIssues`] |
+//! | GET | `/work/issues?repo=&state=&assignee=` | | [`WorkIssues`]; `assignee=me` keeps the issues assigned to the signed-in user |
 //! | GET | `/work/pull-requests?repo=&state=&fresh=` | | [`WorkPullRequests`] |
 //! | GET | `/work/runs?repo=&fresh=` | | [`WorkRuns`] |
 //! | GET | `/project` | | [`ProjectView`] |

@@ -43,6 +43,7 @@ fn query() -> IssueQuery {
         state: IssueState::Open,
         search: None,
         label: None,
+        assignee_me: false,
         limit: 50,
     }
 }
@@ -122,6 +123,7 @@ fn the_state_the_search_and_the_label_are_passed_as_flags() {
         state: IssueState::Closed,
         search: Some("  --crash on start ".into()),
         label: Some("agent".into()),
+        assignee_me: true,
         limit: 0,
     };
     assert_eq!(fake.github().list_issues(&repo, &wanted).unwrap(), []);
@@ -135,6 +137,7 @@ fn the_state_the_search_and_the_label_are_passed_as_flags() {
             &format!("--json={ISSUE_FIELDS}"),
             "--search=--crash on start",
             "--label=agent",
+            "--assignee=@me",
         ]
     );
     // Blank filters are no filters.
