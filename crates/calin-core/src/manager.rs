@@ -65,7 +65,7 @@ use crate::store::{
     EventDraft, NewSession, OpenPermission, OpenQuestion, Store, UsageQuery, agent_ended,
     resolve_range,
 };
-use crate::title::default_title;
+use crate::title::{TASK_NAME_CHARS, default_title};
 use crate::tokens::{AgentRef, Tokens};
 use crate::workflows::WorkflowCatalog;
 use crate::worktree_sizes::{Lookup, WALK_LIMIT, shown};
@@ -1662,6 +1662,39 @@ impl SessionManager {
         let event = EventDraft::new(EventBody::StepsSet { steps }).agent(agent.agent_id.clone());
         self.inner.store.append(&agent.session_id, event).await?;
         Ok(())
+    }
+
+    /// Names the task as its lead summarizes the request (`name_task`): a
+    /// `session_renamed` event by the agent. Only while the title is still
+    /// the first line of the prompt: a title the user gave or changed, an
+    /// issue's title and an earlier name all stand, and the answer is then
+    /// `false`. `Conflict` for a child session, `Invalid` for a title that is
+    /// blank, not one line or longer than 60 characters.
+    pub async fn agent_name_task(&self, agent: &AgentRef, title: &str) -> Result<bool> {
+        let title = title.trim();
+        if title.is_empty()
+            || title.contains(['\n', '\r'])
+            || title.chars().count() > TASK_NAME_CHARS
+        {
+            return Err(Error::Invalid(format!(
+                "the title must be one line of at most {TASK_NAME_CHARS} characters"
+            )));
+        }
+        let session = self.get(&agent.session_id).await?.session;
+        if session.parent_session_id.is_some() {
+            return Err(Error::Conflict(
+                "only the lead of the team names the task: this is a child session".to_owned(),
+            ));
+        }
+        if session.title != default_title(&session.prompt) {
+            return Ok(false);
+        }
+        let event = EventBody::SessionRenamed {
+            title: title.to_owned(),
+        };
+        let event = EventDraft::new(event).agent(agent.agent_id.clone());
+        self.inner.store.append(&agent.session_id, event).await?;
+        Ok(true)
     }
 
     /// Keeps `summary` as what the agent's child session reports when it

@@ -203,7 +203,8 @@ pub enum EventBody {
     StepsSet {
         steps: Vec<Step>,
     },
-    /// The user renamed the session.
+    /// The session got another title: the user's, or with an agent id the
+    /// lead's summary of the request (`name_task`).
     SessionRenamed {
         title: String,
     },

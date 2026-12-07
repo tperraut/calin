@@ -323,6 +323,12 @@
 //!   records `effort_changed` and applies from the lead's next message: a
 //!   running agent is stopped between turns and started again on its own
 //!   conversation with the new effort. 409 for an archived session.
+//! - **Title.** `CreateSessionRequest::title`, else the title of its `issue`,
+//!   else the first line of the prompt. `name_task` on the tool endpoint
+//!   (`title`: one line of at most 60 characters) lets the lead of a root
+//!   session replace that first line, once, with its summary of the request:
+//!   `session_renamed` with the agent's id. A title the user gave or changed
+//!   and an issue's title are kept; a child session's call is a tool error.
 //! - **Steps.** `set_steps` on the tool endpoint (`steps`: the whole list,
 //!   each `title`, `state` of `pending`, `running`, `done`, `failed` or
 //!   `needs_user`, optional `detail`) records `steps_set` in a root session;

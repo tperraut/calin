@@ -31,6 +31,7 @@ const SEND_MESSAGE: &str = "send_message";
 const REPORT: &str = "report";
 const ASK_USER: &str = "ask_user";
 const SET_STEPS: &str = "set_steps";
+const NAME_TASK: &str = "name_task";
 
 // JSON-RPC 2.0 error codes.
 const PARSE_ERROR: i64 = -32700;
@@ -44,7 +45,8 @@ const INSTRUCTIONS: &str = "Calin's own tools for the agent of one session. Use 
     repositories exist. Use dispatch to hand an independent piece of work to a child session, \
     report (in a child session) to hand the result back, send_message for a note to another \
     agent or to the user, ask_user when only the user can decide, and set_steps (as the lead) to \
-    show the user the steps of the task. Messages that start with \
+    show the user the steps of the task. As the lead, call name_task once, first thing on your \
+    first turn, to give the task a short title. Messages that start with \
     [Calin] are deliveries from Calin (a report, a note, an answer), not from the user.";
 
 /// Whether a request came straight from this machine, where the agents run
@@ -389,6 +391,26 @@ fn tools() -> Value {
                 "additionalProperties": false,
             },
         },
+        {
+            "name": NAME_TASK,
+            "description": "As the lead of the task (not in a child session): give the task \
+                the short title the user sees in lists and tabs. Call it once, first thing on \
+                your first turn, with a summary of what the user asked for. A title the user \
+                chose, or the title of the task's issue, is kept as it is.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "maxLength": 60,
+                        "description": "One line of at most 60 characters that says what the \
+                            task is, for example `Export invoices as CSV`. No final period.",
+                    },
+                },
+                "required": ["title"],
+                "additionalProperties": false,
+            },
+        },
     ])
 }
 
@@ -413,6 +435,7 @@ async fn call_tool(
         REPORT => report(state, agent, arguments).await,
         ASK_USER => ask_user(state, agent, arguments).await,
         SET_STEPS => set_steps(state, agent, arguments).await,
+        NAME_TASK => name_task(state, agent, arguments).await,
         _ => return Err((INVALID_PARAMS, format!("unknown tool: {name}"))),
     };
     Ok(tool_result(outcome))
@@ -692,6 +715,21 @@ async fn set_steps(
     let kept = state.manager.agent_set_steps(agent, steps).await;
     kept.map_err(failure)?;
     Ok(format!("Recorded {count} steps. The user sees them now."))
+}
+
+async fn name_task(
+    state: &AppState,
+    agent: &AgentRef,
+    arguments: &Value,
+) -> Result<String, String> {
+    let title = text_argument(arguments, NAME_TASK, "title")?;
+    let named = state.manager.agent_name_task(agent, title).await;
+    Ok(if named.map_err(failure)? {
+        "The task has this title now. Carry on with the work."
+    } else {
+        "The task keeps the title it has: the user or its issue chose it. Carry on with the work."
+    }
+    .to_owned())
 }
 
 async fn ask_user(state: &AppState, agent: &AgentRef, arguments: &Value) -> Result<String, String> {

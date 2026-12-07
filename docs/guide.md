@@ -353,6 +353,11 @@ both.
 `PUT /sessions/{id}/title` renames a session (one line, at most 200 characters): a
 `session_renamed` event, shown in the list at once. The agents' branch names stay as they were.
 
+A session that was given no title is named after its issue when it starts from one, else after
+the first line of its prompt. The lead of a root session then replaces that first line, once,
+with a summary of the request of at most 60 characters (`name_task`). A title you gave or
+changed, and an issue's title, are never replaced.
+
 ### Pinning a session
 
 **Pin** keeps a session at the top of the task list, whatever its state; **Unpin** puts it back

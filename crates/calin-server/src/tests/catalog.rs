@@ -840,7 +840,8 @@ async fn the_tool_endpoint_speaks_the_handshake_a_client_expects() {
             "send_message",
             "report",
             "ask_user",
-            "set_steps"
+            "set_steps",
+            "name_task"
         ]
     );
     for tool in tools {
@@ -911,6 +912,16 @@ async fn an_agent_lists_and_attaches_repos_through_its_tools() {
         .await;
     assert_eq!(bare["result"]["isError"], false);
 
+    // The lead names its task, once.
+    let (text, is_error) = agent
+        .tool("name_task", json!({ "title": "Wire the web repo" }))
+        .await;
+    assert!(!is_error && text.contains("has this title now"), "{text}");
+    let (text, is_error) = agent.tool("name_task", json!({ "title": "Again" })).await;
+    assert!(!is_error && text.contains("keeps the title"), "{text}");
+    let (text, is_error) = agent.tool("name_task", json!({ "title": " " })).await;
+    assert!(is_error, "{text}");
+
     let (text, is_error) = agent.tool("attach_repo", json!({ "name": "web" })).await;
     assert!(!is_error, "{text}");
     let detail: SessionDetail = get(
@@ -919,6 +930,7 @@ async fn an_agent_lists_and_attaches_repos_through_its_tools() {
     )
     .await
     .json();
+    assert_eq!(detail.session.title, "Wire the web repo");
     let attached = &detail.repos[1];
     assert_eq!(
         (attached.repo_id.as_str(), attached.mode),

@@ -14,6 +14,10 @@ pub(crate) fn default_title(prompt: &str) -> String {
         .collect()
 }
 
+/// Longest title the lead gives its task (`name_task`), in characters: what
+/// reads at a glance in a tab or a list row.
+pub(crate) const TASK_NAME_CHARS: usize = 60;
+
 /// Longest excerpt of a message, in characters: what fits on a graph edge.
 const EXCERPT_CHARS: usize = 80;
 

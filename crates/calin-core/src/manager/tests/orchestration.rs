@@ -2061,3 +2061,40 @@ async fn the_lead_declares_steps_and_the_root_serves_them_with_their_times() {
     let by_child = manager.agent_set_steps(&child.agent, vec![step("X", StepState::Pending)]);
     assert!(matches!(within(by_child).await, Err(Error::Conflict(_))));
 }
+
+#[tokio::test]
+async fn the_lead_names_the_task_once_and_never_over_a_title_someone_chose() {
+    let mut tree = tree().await;
+    let manager = tree.manager.clone();
+    let lead = tree.root.agent.clone();
+    let title = |id: String| {
+        let manager = manager.clone();
+        async move { manager.get(&id).await.unwrap().session.title }
+    };
+    let first_line = title(tree.root.id.clone()).await;
+
+    // Refused: blank, two lines, more than 60 characters, and a child's lead.
+    for bad in [" ", "Two\nlines", &"é".repeat(61)] {
+        let named = within(manager.agent_name_task(&lead, bad)).await;
+        assert!(matches!(named, Err(Error::Invalid(_))), "{bad:?}");
+    }
+    let child = tree.dispatch("Helper").await;
+    let by_child = within(manager.agent_name_task(&child.agent, "Mine")).await;
+    assert!(matches!(by_child, Err(Error::Conflict(_))));
+    assert_eq!(title(tree.root.id.clone()).await, first_line);
+
+    // The first line of the request gives way to the lead's summary.
+    let named = within(manager.agent_name_task(&lead, " Export invoices as CSV ")).await;
+    assert!(named.unwrap());
+    assert_eq!(title(tree.root.id.clone()).await, "Export invoices as CSV");
+    let events = all_events(&manager, &tree.root.id).await;
+    assert!(labels(&events).contains(&"session_renamed:Export invoices as CSV".to_owned()));
+
+    // Once: a second name changes nothing, and neither does one after the user's own.
+    let again = within(manager.agent_name_task(&lead, "Another name")).await;
+    assert!(!again.unwrap());
+    manager.rename(&tree.root.id, "My own title").await.unwrap();
+    let after_user = within(manager.agent_name_task(&lead, "Another name")).await;
+    assert!(!after_user.unwrap());
+    assert_eq!(title(tree.root.id.clone()).await, "My own title");
+}
