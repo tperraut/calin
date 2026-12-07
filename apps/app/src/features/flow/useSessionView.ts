@@ -15,14 +15,17 @@ export function useSessionView(session: Accessor<string | undefined>): {
 } {
   const { socket } = useContext(AppDataContext);
   const [view, setView] = createSignal<SessionView>(emptySessionView);
-  const [caughtUp, setCaughtUp] = createSignal(false);
+  // The session whose replay is complete: a change of session is not caught up at once, before
+  // the effect below starts its fold.
+  const [caughtUpFor, setCaughtUpFor] = createSignal<string | undefined>();
   // Effects do not compare: only a change of session starts the fold again.
   const current = createMemo(session);
   createEffect(current, (id) => {
     let folded = emptySessionView;
-    let head = 0;
+    // Unknown until the server says the replay is complete: it sends the replay first (ws.rs).
+    let head: number | undefined;
     setView(folded);
-    setCaughtUp(false);
+    setCaughtUpFor(undefined);
     if (id === undefined) return;
     const topic = sessionTopic(id);
     return socket.subscribe(
@@ -30,7 +33,7 @@ export function useSessionView(session: Accessor<string | undefined>): {
       (msg) => {
         if (msg.op === "subscribed") {
           head = msg.head_seq;
-          if (folded.seq >= head) setCaughtUp(true);
+          if (folded.seq >= head) setCaughtUpFor(id);
           return;
         }
         if (msg.op !== "event") return;
@@ -42,10 +45,11 @@ export function useSessionView(session: Accessor<string | undefined>): {
         if (result.outcome === "duplicate") return;
         folded = result.view;
         setView(folded);
-        if (folded.seq >= head) setCaughtUp(true);
+        if (head !== undefined && folded.seq >= head) setCaughtUpFor(id);
       },
       () => (folded.seq === 0 ? undefined : folded.seq),
     );
   });
+  const caughtUp = () => caughtUpFor() !== undefined && caughtUpFor() === current();
   return { view, caughtUp };
 }
