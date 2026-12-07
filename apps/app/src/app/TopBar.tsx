@@ -28,7 +28,8 @@ export function TopBar() {
     <header class="flex min-h-9 flex-none items-stretch border-b border-line bg-panel">
       <div
         style={panelStyle(ui.panelWidth("left"), "left")}
-        class="flex flex-none items-center gap-2 border-r border-line px-4 text-[length:var(--t-title)] font-semibold"
+        // The right padding is the margin of the sections below (Section.tsx): New task ends where they end.
+        class="flex flex-none items-center gap-2 border-r border-line pr-2 pl-4 text-[length:var(--t-title)] font-semibold"
       >
         <a href={href({ view: "inbox" })} class="text-text hover:text-text">
           Calin
