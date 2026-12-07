@@ -847,6 +847,11 @@ is what the agent CLI reports; on a subscription it is an estimate, not a bill. 
 only after an agent has run since the server started. The home page shows a summary line: what
 needs you, what is running, and the limit closest to full.
 
+The status bar (and the phone's inbox line) shows the 5-hour and 7-day windows as a small ring
+with the percentage used inside, then the time before the window resets ("3 h 10 min", "2 d 5 h").
+The ring turns orange from 80% and red while requests are refused. Hover the window for the exact local
+reset time. The countdown updates every minute without a reload.
+
 ### When a plan runs out
 
 When the lead agent's plan runs out in the middle of a turn (Claude's 5-hour or weekly window,

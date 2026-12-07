@@ -1,8 +1,9 @@
-import { For, Show, useContext } from "solid-js";
+import { createSignal, onSettled, Show, useContext } from "solid-js";
 import { countTasks } from "../model/task";
+import { ProgressRing } from "../ui/ProgressRing";
 import { STATE_LOOK } from "../ui/states";
 import { AppDataContext } from "./data";
-import { formatCost, formatPercent } from "./usage";
+import { formatCost, formatPercent, formatReset, formatResetAt, type Quota } from "./usage";
 
 function Count(props: { color: string; count: number; label: string }) {
   return (
@@ -30,27 +31,45 @@ export function TaskCounts() {
   );
 }
 
-/** The plan's 5-hour and 7-day use, each when a runner reported it; joined by "·" when compact. */
-export function Quotas(props: { compact?: boolean }) {
-  const { usage } = useContext(AppDataContext);
-  const parts = () => {
-    const label = props.compact === true ? "" : ":";
-    const shown: string[] = [];
-    const fiveHour = usage.fiveHour();
-    const sevenDay = usage.sevenDay();
-    if (fiveHour !== undefined) shown.push(`5 h${label} ${formatPercent(fiveHour)}`);
-    if (sevenDay !== undefined) shown.push(`7 d${label} ${formatPercent(sevenDay)}`);
-    return shown;
-  };
+/** How often a countdown is recomputed; a minute is its smallest unit. */
+const TICK_MS = 30_000;
+
+function Window(props: { label: string; hours: string; quota: Quota | undefined; now: number }) {
+  const left = () => formatReset(props.quota?.resets_at, props.now);
+  const resetAt = () => props.quota?.resets_at ?? undefined;
   return (
-    <Show
-      when={props.compact === true}
-      fallback={<For each={parts()}>{(part) => <span class="whitespace-nowrap">{part}</span>}</For>}
-    >
-      <Show when={parts().length > 0}>
-        <span class="whitespace-nowrap">{parts().join(" · ")}</span>
-      </Show>
+    <Show when={props.quota}>
+      {(quota) => (
+        <span
+          class="inline-flex items-center gap-1 whitespace-nowrap"
+          title={resetAt() === undefined ? undefined : `Resets ${formatResetAt(resetAt() ?? 0)}`}
+        >
+          {props.label}
+          <ProgressRing
+            value={quota().used}
+            refused={quota().refused}
+            label={`${props.hours} limit: ${formatPercent(quota().used)} used`}
+          />
+          <Show when={left()}>{(text) => <span>{text()}</span>}</Show>
+        </span>
+      )}
     </Show>
+  );
+}
+
+/** The plan's 5-hour and 7-day use as rings, each when a runner reported it, with time to reset. */
+export function Quotas() {
+  const { usage } = useContext(AppDataContext);
+  const [now, setNow] = createSignal(Date.now());
+  onSettled(() => {
+    const timer = setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => clearInterval(timer);
+  });
+  return (
+    <>
+      <Window label="5 h" hours="5 hour" quota={usage.fiveHour()} now={now()} />
+      <Window label="7 d" hours="7 day" quota={usage.sevenDay()} now={now()} />
+    </>
   );
 }
 

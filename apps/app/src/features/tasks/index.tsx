@@ -36,7 +36,7 @@ export function InboxPage() {
     >
       <div class="flex flex-wrap gap-x-4 gap-y-1 border-b border-line px-4 py-3 text-small text-muted">
         <TaskCounts />
-        <Quotas compact />
+        <Quotas />
       </div>
       <Show when={unset()}>
         <p class="m-0 border-b border-line px-4 py-3 text-small">

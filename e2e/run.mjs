@@ -167,6 +167,13 @@ try {
   await page.waitForTimeout(800);
   check("the conversation is the same after a reload", (await conversation()) === before, `(${before.length} vs ${(await conversation()).length} chars)`);
 
+  // The agent has run, so the plan window is known: the status bar shows its ring and countdown.
+  const fiveHour = page.locator("footer").getByRole("img", { name: /^5 hour limit: \d+% used$/ });
+  await fiveHour.waitFor({ timeout: 15000 }).catch(() => {});
+  check("the status bar shows the 5 hour ring with its percentage inside", /^\d+$/.test(((await fiveHour.textContent().catch(() => "")) ?? "").trim()));
+  check("and the time before it resets", /\d+ (h \d+ min|min)/.test(await page.locator("footer").innerText()));
+  await desk.shot("status-bar");
+
   // Back and forward return exactly where the user was: the agent, the tool, the right panel.
   const conversationUrl = page.url();
   await page.getByRole("tablist", { name: "Task tools" }).getByRole("tab", { name: "Changes" }).click();

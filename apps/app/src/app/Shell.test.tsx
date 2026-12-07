@@ -114,8 +114,18 @@ describe("the desk layout", () => {
 describe("the phone layout", () => {
   it("shows the task list as the inbox, with the five places at the bottom", async () => {
     const windows = [
-      { name: "five_hour", used: 0.38, resets_at: null, refused: false },
-      { name: "seven_day", used: 0.12, resets_at: null, refused: false },
+      {
+        name: "five_hour",
+        used: 0.38,
+        resets_at: Date.now() + 3 * 3_600_000 + 630_000,
+        refused: false,
+      },
+      {
+        name: "seven_day",
+        used: 0.12,
+        resets_at: Date.now() + 2 * 86_400_000 + 5 * 3_600_000 + 630_000,
+        refused: false,
+      },
     ];
     const { host } = await mountApp("/", {
       sessions: tasks(),
@@ -125,7 +135,12 @@ describe("the phone layout", () => {
       },
     });
     expect(host.querySelector("footer")).toBeNull();
-    expect(find(host, "main").textContent).toContain("5 h 38% · 7 d 12%");
+    const main = find(host, "main");
+    expect(main.textContent).toContain("5 h38");
+    expect(main.textContent).toContain("3 h 10 min");
+    expect(main.textContent).toContain("7 d12");
+    expect(main.textContent).toContain("2 d 5 h");
+    expect(find(main, '[aria-label="5 hour limit: 38% used"]').textContent).toBe("38");
     const places = [...host.querySelectorAll('nav[aria-label="Sections"] a')];
     expect(places.map((place) => place.getAttribute("aria-label"))).toEqual([
       "Inbox",

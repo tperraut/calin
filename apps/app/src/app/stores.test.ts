@@ -5,7 +5,11 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { settle } from "../test/render";
 import { createSessions, upsertSession } from "./sessions";
 import { phoneHeading } from "./titles";
-import { createUsage, formatCost, formatPercent, quotas, startOfDay } from "./usage";
+import { createUsage, formatCost, formatPercent, formatReset, quotas, startOfDay } from "./usage";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 describe("the sessions store", () => {
   it("replaces a session by id, or adds it", () => {
@@ -52,19 +56,39 @@ describe("usage", () => {
         {
           runner: "mock",
           reported_at: 1,
-          windows: [{ name: "five_hour", used: 0.2, resets_at: null, refused: false }],
+          windows: [{ name: "five_hour", used: 0.2, resets_at: 111, refused: false }],
         },
         {
           runner: "claude",
           reported_at: 1,
           windows: [
-            { name: "five_hour", used: 0.38, resets_at: null, refused: false },
+            { name: "five_hour", used: 0.38, resets_at: 222, refused: true },
             { name: "seven_day", used: 0.12, resets_at: null, refused: false },
           ],
         },
       ]),
-    ).toEqual({ fiveHour: 0.38, sevenDay: 0.12 });
+    ).toEqual({
+      fiveHour: { used: 0.38, resets_at: 222, refused: true },
+      sevenDay: { used: 0.12, resets_at: null, refused: false },
+    });
     expect(quotas([])).toEqual({ fiveHour: undefined, sevenDay: undefined });
+  });
+
+  it("writes the time before a reset with days and hours, hours and minutes, or minutes", () => {
+    const now = 1_000_000_000_000;
+    const after = (ms: number) => formatReset(now + ms, now);
+    expect(after(2 * DAY + 5 * HOUR + 59 * MINUTE)).toBe("2 d 5 h");
+    expect(after(DAY)).toBe("1 d 0 h");
+    expect(after(3 * HOUR + 10 * MINUTE)).toBe("3 h 10 min");
+    expect(after(59 * MINUTE + 59_000)).toBe("59 min");
+    expect(after(10_000)).toBe("1 min");
+  });
+
+  it("writes nothing for a reset that is unknown or past", () => {
+    expect(formatReset(null, 5)).toBeUndefined();
+    expect(formatReset(undefined, 5)).toBeUndefined();
+    expect(formatReset(5, 5)).toBeUndefined();
+    expect(formatReset(4, 5)).toBeUndefined();
   });
 
   it("asks for the cost since the browser's midnight", () => {
