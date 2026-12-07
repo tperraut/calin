@@ -119,4 +119,8 @@ can send notifications when a task needs you, but the app cannot subscribe a bro
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Copyright (c) 2026 Thomas P.
+
+Calin is free software under the GNU Affero General Public License, version 3 or (at your option)
+any later version. See [LICENSE](LICENSE). If you run a modified Calin as a service that others
+reach over a network, the license requires you to offer them its source.
