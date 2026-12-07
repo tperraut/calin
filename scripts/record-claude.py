@@ -38,6 +38,11 @@ A scenario is a JSON object. Only `turns` is required.
       },
       "resume_from": "edit-existing-file",  continue the conversation of that scenario's raw
                                             recording (same --out directory), in its directory
+      "context_usage": {                    ask for the context usage (`get_context_usage`) ...
+        "at_start": true,                   ... before the first turn ...
+        "during_tool_use": "Bash",          ... right after the CLI reported a call of this tool ...
+        "after_result": true                ... and after each turn's `result`
+      },
       "persist": true,                      keep the conversation on disk so it can be resumed
       "timeout": 180                        give up after this many seconds, default 180
     }
@@ -167,6 +172,20 @@ def main() -> int:
     turn = 1
     asked = 0
     interrupted = False
+    contexts = 0
+    # The last turn's answer to a context request is still to come.
+    last_context = None
+    probe = scenario.get("context_usage") or {}
+
+    def ask_context() -> str:
+        nonlocal contexts
+        contexts += 1
+        request_id = f"calin-context-{contexts}"
+        send({"type": "control_request", "request_id": request_id, "request": {"subtype": "get_context_usage"}})
+        return request_id
+
+    if probe.get("at_start"):
+        ask_context()
     user(turns[0])
     for line in proc.stdout:
         line = line.strip()
@@ -218,10 +237,27 @@ def main() -> int:
 
             threading.Thread(target=later, daemon=True).start()
 
+        if (
+            kind == "assistant"
+            and probe.get("during_tool_use")
+            and any(
+                block.get("type") == "tool_use" and block.get("name") == probe["during_tool_use"]
+                for block in msg.get("message", {}).get("content", [])
+            )
+        ):
+            ask_context()
+
+        if kind == "control_response" and msg.get("response", {}).get("request_id") == last_context:
+            break
+
         if kind == "result":
+            if probe.get("after_result"):
+                request_id = ask_context()
             if turn < len(turns):
                 turn += 1
                 user(turns[turn - 1])
+            elif probe.get("after_result"):
+                last_context = request_id
             else:
                 break
 

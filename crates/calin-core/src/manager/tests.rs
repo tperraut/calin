@@ -242,6 +242,7 @@ fn label(event: &Event) -> String {
         EventBody::PlanUpdated { .. } => "plan_updated".to_owned(),
         EventBody::Usage { .. } => "usage".to_owned(),
         EventBody::Limits { .. } => "limits".to_owned(),
+        EventBody::ContextUsage { .. } => "context_usage".to_owned(),
         EventBody::SessionArchived { archived } => format!("session_archived:{archived}"),
         EventBody::SessionPinned { pinned } => format!("session_pinned:{pinned}"),
         EventBody::EffortChanged { effort } => format!("effort_changed:{effort:?}"),
@@ -476,6 +477,7 @@ async fn a_new_session_runs_one_turn_and_waits_for_review() {
             | EventBody::ItemCompleted { .. }
             | EventBody::PlanUpdated { .. }
             | EventBody::Usage { .. }
+            | EventBody::ContextUsage { .. }
             | EventBody::Limits { .. } => {
                 // The prompt caused the turn.
                 assert_eq!(event.parent_id.as_ref(), Some(&events[1].id));

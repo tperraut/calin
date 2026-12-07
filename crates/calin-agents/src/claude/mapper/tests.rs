@@ -231,7 +231,9 @@ fn every_fixture_keeps_the_invariants() {
                 assert!(
                     matches!(
                         output,
-                        RunnerOutput::SubagentEnded { ok: false, .. }
+                        // The answer to the question asked as the turn ended.
+                        RunnerOutput::Event(EventBody::ContextUsage { .. })
+                            | RunnerOutput::SubagentEnded { ok: false, .. }
                             | RunnerOutput::SubagentEvent {
                                 body: EventBody::ItemCompleted { .. },
                                 ..
@@ -279,6 +281,12 @@ fn the_mapper_writes_what_the_recordings_wrote() {
                     assert_eq!(written, Some(message.clone()), "{name}");
                     // Answered once; a second decision has nothing to answer.
                     assert_eq!(mapper.permission_response(request_id, decision, None), None);
+                }
+                Some("control_request") if message["request"]["subtype"] == "get_context_usage" => {
+                    // Numbered by the mapper, in the order it asked.
+                    let mut written = mapper.context_request();
+                    written["request_id"] = message["request_id"].clone();
+                    assert_eq!(written, message, "{name}");
                 }
                 Some("control_request") => {
                     let mut written = mapper.interrupt_request();
@@ -2438,4 +2446,98 @@ fn the_clis_words_alone_say_the_allowance_ran_out() {
         ],
     );
     assert!(limit_reached(&feed(&mut mapper, &[failed_result("Overloaded")])).is_empty());
+}
+
+fn context_fixture() -> PathBuf {
+    golden::fixtures_dir("claude")
+        .join("2.1.333")
+        .join("context-usage.jsonl")
+}
+
+/// The usage events of a recorded conversation, in order.
+fn context_events(outputs: &[RunnerOutput]) -> Vec<&EventBody> {
+    outputs
+        .iter()
+        .filter_map(|output| match output {
+            RunnerOutput::Event(body @ EventBody::ContextUsage { .. }) => Some(body),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_recorded_context_answer_becomes_a_context_usage_event() {
+    let outputs = replay(&context_fixture());
+    let events = context_events(&outputs);
+    // At the start, in the middle of the first turn, and after each of the two turns.
+    assert_eq!(events.len(), 4);
+    let EventBody::ContextUsage {
+        used_tokens,
+        max_tokens,
+        categories,
+        details,
+        estimated,
+    } = events[2]
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        (*used_tokens, *max_tokens, *estimated),
+        (43072, 1_000_000, false)
+    );
+    let used: u64 = categories
+        .iter()
+        .filter(|c| c.kind == calin_proto::ContextKind::Used)
+        .map(|c| c.tokens)
+        .sum();
+    assert_eq!(used, *used_tokens);
+    assert!(categories.iter().any(|c| c.id == "free_space"));
+    let named = |name: &str| details.iter().find(|d| d.name == name).map(|d| d.tokens);
+    assert_eq!(named("Read"), Some(40 + 23));
+    assert_eq!(named("Bash"), Some(47 + 26));
+    assert_eq!(named("Your messages"), Some(42));
+    assert!(details.iter().all(|d| !d.name.contains('/')));
+}
+
+#[test]
+fn the_runner_asks_at_the_start_and_after_each_turn_and_never_otherwise() {
+    let mut mapper = mapper();
+    let opening = Protocol::open(&mut mapper, "hello");
+    assert_eq!(opening[0]["request"]["subtype"], "get_context_usage");
+    assert_eq!(opening[0]["request_id"], "calin-context-1");
+    assert_eq!(opening[1], Mapper::user_message("hello"));
+    let mut asked = Vec::new();
+    for (dir, message) in records(&context_fixture()) {
+        if dir == Dir::Out {
+            let reply = Protocol::line(&mut mapper, &message.to_string());
+            let ended = reply.outputs.contains(&RunnerOutput::TurnEnded);
+            assert_eq!(reply.writes.is_empty(), !ended, "{message}");
+            asked.extend(reply.writes);
+        }
+    }
+    let ids: Vec<_> = asked.iter().map(|w| w["request_id"].clone()).collect();
+    assert_eq!(ids, ["calin-context-2", "calin-context-3"]);
+}
+
+#[test]
+fn a_context_answer_that_fails_or_is_garbage_is_ignored() {
+    let mut mapper = mapper();
+    let answers = [
+        json!({ "type": "control_response", "response": {
+            "subtype": "error", "request_id": "calin-context-1", "error": "nope" } }),
+        json!({ "type": "control_response", "response": {
+            "subtype": "success", "request_id": "calin-context-2", "response": "garbage" } }),
+        json!({ "type": "control_response", "response": {
+            "subtype": "success", "request_id": "calin-context-3", "response": {} } }),
+        json!({ "type": "control_response", "response": {
+            "subtype": "success", "request_id": "calin-context-4" } }),
+        json!({ "type": "control_response" }),
+        // Not ours: the answer to another request.
+        json!({ "type": "control_response", "response": {
+            "subtype": "success", "request_id": "calin-interrupt-1",
+            "response": { "totalTokens": 1, "maxTokens": 2 } } }),
+    ];
+    assert_eq!(feed(&mut mapper, &answers), []);
+    // The next turn goes on as usual.
+    assert!(!feed(&mut mapper, &[failed_result("x")]).is_empty());
 }

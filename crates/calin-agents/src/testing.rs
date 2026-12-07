@@ -25,7 +25,13 @@ for arg in "$@"; do printf '%s\n' "$arg"; done > "$dir/args"
 while IFS= read -r step <&3; do
   case "$step" in
     "O "*) printf '%s\n' "${step#O }" ;;
-    "I") IFS= read -r line || exit 0; printf '%s\n' "$line" >> "$dir/stdin" ;;
+    "I") got=
+      # A context question is read on the way: recordings made before it existed have no step for it.
+      while IFS= read -r line; do
+        printf '%s\n' "$line" >> "$dir/stdin"
+        case "$line" in *get_context_usage*) ;; *) got=1; break ;; esac
+      done
+      [ -n "$got" ] || exit 0 ;;
     "E "*) printf '%s\n' "${step#E }" >&2 ;;
     "X "*) exit "${step#X }" ;;
     "S") sleep 1000 & echo $! > "$dir/child" ;;
@@ -139,6 +145,14 @@ impl FakeCli {
             .iter()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect()
+    }
+
+    /// [`Self::stdin`] without the context-usage questions, which the older
+    /// recordings predate.
+    pub(crate) fn stdin_but_context(&self) -> Vec<Value> {
+        let mut lines = self.stdin();
+        lines.retain(|line| line["request"]["subtype"] != "get_context_usage");
+        lines
     }
 
     /// The arguments the fake was started with.

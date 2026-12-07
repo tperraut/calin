@@ -1,8 +1,10 @@
 {"native_session":{"id":"uuid-0001","model":"gpt-6-luna"}}
 {"event":{"cost_usd":0.0,"tokens_in":41911,"tokens_out":169,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14094}}
 {"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0003","status":"running"},"type":"item_started"}}
 {"event":{"delta":{"kind":"text","text":"one"},"item_id":"codex-1-msg-0003","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"one"},"id":"codex-1-msg-0003","status":"completed"},"type":"item_completed"}}
 {"event":{"cost_usd":0.0,"tokens_in":56028,"tokens_out":174,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14122}}
 {"limits":[{"name":"five_hour","refused":false,"resets_at":1795995473000,"used":0.0},{"name":"seven_day","refused":false,"resets_at":1796582273000,"used":0.0}]}
 "turn_ended"

@@ -1,0 +1,8 @@
+{
+  "files": { "notes.txt": "one\n" },
+  "turns": [
+    "Use the Read tool on notes.txt, then run this exact shell command with the Bash tool: sleep 5; echo done. Then reply with the single word ok.",
+    "Reply with the single word ok."
+  ],
+  "context_usage": { "at_start": true, "during_tool_use": "Bash", "after_result": true }
+}

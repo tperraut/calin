@@ -1,4 +1,5 @@
 import { sessionTopic } from "@calin/client/api/socket";
+import { contextOf, type ContextUsage } from "@calin/client/sessionView";
 import type { Graph } from "@calin/client/gen/Graph";
 import type { TeamMember } from "@calin/client/gen/TeamMember";
 import {
@@ -21,6 +22,8 @@ export type TeamData = {
   graph: Accessor<Graph | undefined>;
   model: Accessor<FlowModel>;
   team: Accessor<readonly TeamMember[]>;
+  /** The newest context report of each lead agent, by agent id. */
+  contexts: Accessor<Readonly<Record<string, ContextUsage>>>;
   /** Read at least once. */
   loaded: Accessor<boolean>;
   /** Why the graph or the team could not be read, until they can. */
@@ -37,6 +40,7 @@ export function useTeam(task: Accessor<string>): TeamData {
   const [graph, setGraph] = createSignal<Graph | undefined>();
   const [team, setTeam] = createSignal<readonly TeamMember[]>([]);
   const [traffic, setTraffic] = createSignal<Readonly<Record<string, UserTraffic>>>({});
+  const [contexts, setContexts] = createSignal<Readonly<Record<string, ContextUsage>>>({});
   const [problem, setProblem] = createSignal<string | undefined>();
   const [ask, setAsk] = createSignal(0);
 
@@ -88,6 +92,10 @@ export function useTeam(task: Accessor<string>): TeamData {
         if (msg.op === "subscribed") head = msg.head_seq;
         if (msg.op !== "event" || msg.event.seq <= seen) return;
         seen = msg.event.seq;
+        const { body, agent_id: agent } = msg.event;
+        if (body.type === "context_usage" && agent !== null) {
+          setContexts((all) => ({ ...all, [agent]: contextOf(body) }));
+        }
         const next = foldUserTraffic(counted, msg.event.body);
         if (next !== counted) {
           counted = next;
@@ -119,6 +127,7 @@ export function useTeam(task: Accessor<string>): TeamData {
   // which would drop the counts of sessions that are still followed and never replay.
   createEffect(createMemo(task), () => {
     setTraffic({});
+    setContexts({});
   });
   onSettled(() => () => {
     clearTimeout(timer);
@@ -133,5 +142,5 @@ export function useTeam(task: Accessor<string>): TeamData {
       ? { agents: [], links: [] }
       : flowModel(read, team(), (id) => counts[id] ?? NO_TRAFFIC);
   });
-  return { graph, model, team, loaded: () => graph() !== undefined, problem };
+  return { graph, model, team, contexts, loaded: () => graph() !== undefined, problem };
 }

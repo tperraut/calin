@@ -24,6 +24,15 @@ import { finishRun, foldNode, isFailurePort, startRun } from "./workflowRun";
 /** Running totals, in the shape of the `usage` event. */
 export type Usage = Omit<Extract<EventBody, { type: "usage" }>, "type">;
 
+/** How full an agent's context window is, in the shape of the `context_usage` event. */
+export type ContextUsage = Omit<Extract<EventBody, { type: "context_usage" }>, "type">;
+
+/** The report a `context_usage` event carries, without its `type`. */
+export function contextOf(body: Extract<EventBody, { type: "context_usage" }>): ContextUsage {
+  const { type: _type, ...report } = body;
+  return report;
+}
+
 /** Who can answer a request; `expired` is nobody answering in time. */
 export type Answerer = Exclude<DecisionSource, "expired">;
 
@@ -192,6 +201,8 @@ export type SessionView = {
   /** Sum of the latest totals of every agent that reported usage. */
   readonly usage: Usage | null;
   readonly usageByAgent: Readonly<Record<string, Usage>>;
+  /** The newest context report of each agent that made one; a subagent of a Claude agent makes none. */
+  readonly contextByAgent: Readonly<Record<string, ContextUsage>>;
   readonly transcript: readonly TranscriptEntry[];
   readonly plan: readonly PlanEntry[];
   /** Repos attached by events, the primary one first. The store adds those the REST record lists. */
@@ -234,6 +245,7 @@ export const emptySessionView: SessionView = {
   agents: [],
   usage: null,
   usageByAgent: {},
+  contextByAgent: {},
   transcript: [],
   plan: [],
   repos: [],
@@ -835,6 +847,16 @@ const folds: { [K in EventType]: Fold<K> } = {
       tokens_in: body.tokens_in,
       tokens_out: body.tokens_out,
     }),
+  context_usage: (view, event, body) =>
+    event.agent_id === null
+      ? view
+      : {
+          ...view,
+          contextByAgent: {
+            ...view.contextByAgent,
+            [event.agent_id]: contextOf(body),
+          },
+        },
   repo_attached: (view, event, body) => attachRepo(view, event, body.repo),
   permission_requested: (view, event, body) => requestPermission(view, event, body.request),
   permission_resolved: (view, _event, body) => resolvePermission(view, body),

@@ -173,6 +173,17 @@ try {
   check("the status bar shows the 5 hour ring with its percentage inside", /^\d+$/.test(((await fiveHour.textContent().catch(() => "")) ?? "").trim()));
   check("and the time before it resets", /\d+ (h \d+ min|min)/.test(await page.locator("footer").innerText()));
   await desk.shot("status-bar");
+  // The agent's conversation shows how full its context is; the ring opens what fills it.
+  const contextRing = page.locator("main").getByRole("img", { name: /^Context: \d+% used/ });
+  await contextRing.waitFor({ timeout: 15000 }).catch(() => {});
+  check("an agent's conversation shows its context ring with the percentage inside", /^\d+$/.test(((await contextRing.textContent().catch(() => "")) ?? "").trim()));
+  check("and its size", /\d+k \/ \d+k/.test(await page.locator("main").innerText()));
+  await page.locator("main").getByRole("button", { name: /\d+k \/ \d+k/ }).click();
+  const contextCard = page.getByRole("dialog", { name: "Context" });
+  await contextCard.waitFor({ timeout: 5000 }).catch(() => {});
+  check("the ring opens what uses the context, with the messages' details", (await contextCard.innerText().catch(() => "")).includes("Messages") && (await contextCard.innerText().catch(() => "")).includes("Free space"));
+  await desk.shot("context-popover");
+  await page.keyboard.press("Escape");
 
   // Back and forward return exactly where the user was: the agent, the tool, the right panel.
   const conversationUrl = page.url();
@@ -848,6 +859,11 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const phoneLead = (await api("GET", `/sessions/${phoneWork}`)).body.agents[0].id;
   await page.goto(`${base}/tasks/${phoneWork}?agent=${phoneLead}`);
   check("on a phone a line comment reaches the agent", await phone.bodyHas("Shorter, please.", 15000).then(() => true, () => false));
+  // The context's breakdown is a section under the header on a phone, and nothing scrolls sideways.
+  await page.getByRole("button", { name: /\d+k \/ \d+k/ }).click({ timeout: 10000 }).catch(() => {});
+  check("on a phone the context opens as a section under the header", await page.locator('section[aria-label="Context"]').isVisible());
+  if (await overflows(page)) wide.push("context");
+  await phone.shot("context");
 
   // The GitHub preview and a comment, on a phone.
   await page.goto(`${base}/github/pulls`);

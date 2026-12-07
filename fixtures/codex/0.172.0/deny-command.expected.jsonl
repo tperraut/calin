@@ -22,6 +22,7 @@
 {"access":{"files":["/work/hello.txt"],"write":true},"permission_request":{"id":"codex-1-request-0","input":{"grantRoot":null,"itemId":"exec-uuid-0004","reason":null,"startedAtMs":1795977524477,"threadId":"uuid-0001","turnId":"uuid-0002"},"item_id":"codex-1-exec-uuid-0004","title":"/work/hello.txt","tool_kind":"edit","tool_name":"apply_patch"}}
 {"event":{"item":{"content":{"input":{"changes":[{"diff":"hi\n","kind":{"type":"add"},"path":"/work/hello.txt"}]},"kind":"tool","locations":["/work/hello.txt"],"name":"apply_patch","output":null,"title":"/work/hello.txt","tool_kind":"edit"},"id":"codex-1-exec-uuid-0004","status":"declined"},"type":"item_completed"}}
 {"event":{"cost_usd":0.0,"tokens_in":14054,"tokens_out":75,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14129}}
 {"limits":[{"name":"five_hour","refused":false,"resets_at":1795995473000,"used":0.0},{"name":"seven_day","refused":false,"resets_at":1796582273000,"used":0.0}]}
 {"event":{"item":{"content":{"kind":"reasoning","text":""},"id":"codex-1-rs_00d985e3fedfe964016b0c713546fc87d29f9ec73d02cae389","status":"running"},"type":"item_started"}}
 {"event":{"delta":{"kind":"reasoning","text":"**Edit remains blocked**"},"item_id":"codex-1-rs_00d985e3fedfe964016b0c713546fc87d29f9ec73d02cae389","type":"item_delta"}}
@@ -49,5 +50,6 @@
 {"event":{"delta":{"kind":"text","text":"t`."},"item_id":"codex-1-msg-0002","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"The patch to create `hello.txt` was rejected, so I couldn’t run `rm hello.txt`."},"id":"codex-1-msg-0002","status":"completed"},"type":"item_completed"}}
 {"event":{"cost_usd":0.0,"tokens_in":28213,"tokens_out":210,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14294}}
 {"limits":[{"name":"five_hour","refused":false,"resets_at":1795995473000,"used":0.0},{"name":"seven_day","refused":false,"resets_at":1796582273000,"used":0.0}]}
 "turn_ended"

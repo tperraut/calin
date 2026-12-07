@@ -62,15 +62,6 @@ pub(crate) struct Reply {
     pub fatal: Option<String>,
 }
 
-impl Reply {
-    pub(crate) fn outputs(outputs: Vec<RunnerOutput>) -> Self {
-        Self {
-            outputs,
-            ..Self::default()
-        }
-    }
-}
-
 /// Lines read ahead of the protocol. Small: a full buffer stops the reader,
 /// then the pipe fills and the CLI waits for the orchestrator to catch up.
 const LINE_BUFFER: usize = 16;

@@ -14,6 +14,7 @@
 {"event":{"item":{"content":{"kind":"text","text":"I’ll run the requested 20-second sleep now."},"id":"codex-1-msg-0001","status":"completed"},"type":"item_completed"}}
 {"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'sleep 20'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":null,"title":"/bin/bash -lc 'sleep 20'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0004","status":"running"},"type":"item_started"}}
 {"event":{"cost_usd":0.0,"tokens_in":13845,"tokens_out":65,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":13910}}
 {"limits":[{"name":"five_hour","refused":false,"resets_at":1796050971000,"used":0.0},{"name":"seven_day","refused":false,"resets_at":1796582273000,"used":0.0}]}
 {"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'sleep 20'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":null,"title":"/bin/bash -lc 'sleep 20'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0004","status":"failed"},"type":"item_completed"}}
 "turn_ended"
@@ -21,5 +22,6 @@
 {"event":{"delta":{"kind":"text","text":"ok"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"ok"},"id":"codex-1-msg-0002","status":"completed"},"type":"item_completed"}}
 {"event":{"cost_usd":0.0,"tokens_in":29253,"tokens_out":70,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":15413}}
 {"limits":[{"name":"five_hour","refused":false,"resets_at":1796050974000,"used":0.0},{"name":"seven_day","refused":false,"resets_at":1796582273000,"used":0.0}]}
 "turn_ended"

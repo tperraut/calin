@@ -1246,6 +1246,16 @@ lead: a subagent cannot be written to, and says so. Answering, writing and resum
 paired browser. The task header renames the task (click its title) and changes the effort of the
 agent open (or the planner's) from its next message.
 
+The conversation's header shows how full the agent's context window is: a ring with the
+percentage inside and the size ("182k / 1M"). It opens a card titled Context that lists what
+uses the window, largest first: each category with its tokens and share, the buffer kept for
+compaction and the free space last, and under Messages the tool calls by tool, your messages,
+the agent's messages and the attachments. A phone shows the same list as a section under the
+header. The Agents tab shows a small ring per agent. Claude reports all of it, asked after every
+turn (`get_context_usage`, no model call); Codex reports only the size, so its card says it has
+no breakdown; a tool that reports nothing, and a subagent, show nothing. Calin does not
+estimate what a tool does not say. The log keeps the newest report as a `context_usage` event.
+
 The right panel's Info tab lists the steps the planner declared with their time, the lead's
 to-do list, the pull requests repo by repo with their state and CI, and the linked issues.
 Artifacts lists what the task and its child sessions produced (workspace spec, section 7), each a

@@ -8,6 +8,7 @@ import { useAddress } from "../../app/useAddress";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
+import { ContextRing } from "../flow/ContextUsage";
 import { agentColor, runsOn, type FlowAgent } from "../flow/team";
 import { useTeam, type TeamData } from "../flow/useTeam";
 
@@ -77,6 +78,13 @@ export function AgentList(props: { task: string; team: TeamData }) {
                   style={{ background: agentColor(agent) }}
                 />
                 <span class="min-w-0 flex-1 font-medium break-words">{agent.name}</span>
+                <Show
+                  when={
+                    agent.agentId === undefined ? undefined : props.team.contexts()[agent.agentId]
+                  }
+                >
+                  {(usage) => <ContextRing usage={usage()} />}
+                </Show>
                 <StateIcon state={agent.state} />
                 <StateLabel state={agent.state} class="flex-none text-small" />
               </span>

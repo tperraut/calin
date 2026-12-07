@@ -10,8 +10,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use calin_proto::{
-    EventBody, Item, ItemContent, ItemDelta, ItemStatus, LimitWindow, ModelInfo,
-    PermissionDecision, PermissionMode, PermissionRequest, PlanEntry, PlanStatus, ToolKind,
+    ContextCategory, ContextDetail, ContextKind, EventBody, Item, ItemContent, ItemDelta,
+    ItemStatus, LimitWindow, ModelInfo, PermissionDecision, PermissionMode, PermissionRequest,
+    PlanEntry, PlanStatus, ToolKind,
 };
 use serde_json::json;
 use tokio::sync::mpsc::error::TryRecvError;
@@ -367,6 +368,8 @@ impl MockAgent {
     }
 
     async fn report_usage(&mut self) -> Result<(), Cut> {
+        // Before `Usage`, which closes the turn's events.
+        self.emit(mock_context(self.turns)).await?;
         self.emit(EventBody::Usage {
             cost_usd: 0.0125 * self.turns as f64,
             tokens_in: 1200 * self.turns,
@@ -792,6 +795,64 @@ fn mock_window(turns: u64, now_ms: i64) -> LimitWindow {
     }
 }
 
+/// A plausible context window: a fixed start that the conversation grows by a few
+/// thousand tokens each turn.
+fn mock_context(turns: u64) -> EventBody {
+    const WINDOW: u64 = 200_000;
+    const BUFFER: u64 = 33_000;
+    let messages = 4_000 * turns;
+    let fixed = [
+        ("system_prompt", "System prompt", 3_400),
+        ("system_tools", "System tools", 6_800),
+        ("memory_files", "Memory files", 1_200),
+        ("skills", "Skills", 900),
+    ];
+    let used = fixed.iter().map(|(_, _, tokens)| tokens).sum::<u64>() + messages;
+    let category = |id: &str, name: &str, tokens, kind| ContextCategory {
+        id: id.into(),
+        name: name.into(),
+        tokens,
+        kind,
+    };
+    let mut categories: Vec<ContextCategory> = fixed
+        .iter()
+        .map(|(id, name, tokens)| category(id, name, *tokens, ContextKind::Used))
+        .collect();
+    categories.extend([
+        category("messages", "Messages", messages, ContextKind::Used),
+        category(
+            "autocompact_buffer",
+            "Autocompact buffer",
+            BUFFER,
+            ContextKind::Buffer,
+        ),
+        category(
+            "free_space",
+            "Free space",
+            (WINDOW - BUFFER).saturating_sub(used),
+            ContextKind::Free,
+        ),
+    ]);
+    let detail = |category: &str, name: &str, tokens| ContextDetail {
+        category: category.into(),
+        name: name.into(),
+        tokens,
+    };
+    EventBody::ContextUsage {
+        used_tokens: used,
+        max_tokens: WINDOW,
+        categories,
+        details: vec![
+            detail("messages", "Read", messages / 2),
+            detail("messages", "Bash", messages / 4),
+            detail("messages", "Agent's messages", messages / 5),
+            detail("messages", "Your messages", messages / 20),
+            detail("memory_files", "User", 1_200),
+        ],
+        estimated: false,
+    }
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1008,7 +1069,7 @@ mod tests {
                     completed.push(item.clone());
                 }
                 EventBody::PlanUpdated { entries } => assert_eq!(entries.len(), PLAN.len()),
-                EventBody::Usage { .. } => {}
+                EventBody::Usage { .. } | EventBody::ContextUsage { .. } => {}
                 other => panic!("the mock runner must not emit {other:?}"),
             }
         }
@@ -1082,6 +1143,51 @@ mod tests {
 
     fn allow(_: &PermissionRequest) -> (PermissionDecision, Option<String>) {
         (PermissionDecision::Allow, None)
+    }
+
+    #[tokio::test]
+    async fn every_turn_reports_a_context_that_grows_and_adds_up() {
+        let mut handle = start(Duration::ZERO, "first");
+        let mut seen = Vec::new();
+        for turn in 0..2 {
+            if turn > 0 {
+                handle.send_message("again").unwrap();
+            }
+            let outputs = run_turn(&mut handle, allow).await.outputs;
+            let [context] = outputs
+                .iter()
+                .filter_map(|output| match output {
+                    RunnerOutput::Event(body @ EventBody::ContextUsage { .. }) => Some(body),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()[..]
+            else {
+                panic!("one context report per turn");
+            };
+            let EventBody::ContextUsage {
+                used_tokens,
+                max_tokens,
+                categories,
+                details,
+                estimated,
+            } = context
+            else {
+                unreachable!()
+            };
+            assert!(!estimated && categories.len() >= 4 && !details.is_empty());
+            let sum = |kind| -> u64 {
+                categories
+                    .iter()
+                    .filter(|c| c.kind == kind)
+                    .map(|c| c.tokens)
+                    .sum()
+            };
+            assert_eq!(sum(ContextKind::Used), *used_tokens);
+            let all: u64 = categories.iter().map(|c| c.tokens).sum();
+            assert_eq!(all, *max_tokens);
+            seen.push(*used_tokens);
+        }
+        assert!(seen[1] > seen[0], "{seen:?}");
     }
 
     #[tokio::test]

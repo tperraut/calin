@@ -290,6 +290,26 @@ describe("applyEvent", () => {
     expect(view.usage).toEqual({ cost_usd: 5, tokens_in: 50, tokens_out: 5 });
   });
 
+  it("keeps the newest context report of each agent and ignores one without an agent", () => {
+    const report = (used: number): EventBody => ({
+      type: "context_usage",
+      used_tokens: used,
+      max_tokens: 1000,
+      categories: [{ id: "messages", name: "Messages", tokens: used, kind: "used" }],
+      details: [{ category: "messages", name: "Read", tokens: 5 }],
+      estimated: false,
+    });
+    expect(emptySessionView.contextByAgent).toEqual({});
+    const view = fold(
+      log(["a1", report(10)], ["a2", report(20)], ["a1", report(30)], [null, report(99)]),
+    );
+    expect(Object.keys(view.contextByAgent)).toEqual(["a1", "a2"]);
+    expect(view.contextByAgent["a1"]?.used_tokens).toBe(30);
+    expect(view.contextByAgent["a2"]?.categories[0]?.name).toBe("Messages");
+    // It is not part of the cost totals.
+    expect(view.usage).toBeNull();
+  });
+
   it("records session status and its reason", () => {
     const view = fold(
       log(

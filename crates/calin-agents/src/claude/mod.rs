@@ -1,6 +1,7 @@
 //! The Claude Code runner: one long-lived `claude -p` process per agent,
 //! spoken to over its stream-json protocol.
 
+mod context;
 pub(crate) mod mapper;
 mod tools;
 

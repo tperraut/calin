@@ -14,7 +14,7 @@ use calin_proto::{
 };
 use serde_json::{Value, json};
 
-use super::tools;
+use super::{context, tools};
 use crate::process::{Protocol, Reply};
 use crate::prose::Prose;
 use crate::runner::{DirGrant, LimitReached, PermissionAsk, RunnerOutput, SubagentStart};
@@ -34,6 +34,7 @@ pub(crate) struct Mapper {
     id_prefix: String,
     minted: u64,
     interrupts: u64,
+    contexts: u64,
     /// The conversation id and model last announced.
     native: Option<(String, Option<String>)>,
     /// Streaming state per `parent_tool_use_id`: the lead agent's stream and
@@ -145,11 +146,24 @@ impl Protocol for Mapper {
     }
 
     fn open(&mut self, prompt: &str) -> Vec<Value> {
-        vec![Self::user_message(prompt)]
+        // Asked first, as recorded: the answer is the context before the prompt
+        // (a resumed conversation's size, or the fixed cost of a new one).
+        vec![self.context_request(), Self::user_message(prompt)]
     }
 
     fn line(&mut self, line: &str) -> Reply {
-        Reply::outputs(Mapper::line(self, line))
+        let outputs = Mapper::line(self, line);
+        // The window is as full as it will be once a turn ends.
+        let writes = if outputs.contains(&RunnerOutput::TurnEnded) {
+            vec![self.context_request()]
+        } else {
+            Vec::new()
+        };
+        Reply {
+            outputs,
+            writes,
+            fatal: None,
+        }
     }
 
     fn user_message(&mut self, text: &str) -> Vec<Value> {
@@ -183,6 +197,7 @@ impl Mapper {
             id_prefix,
             minted: 0,
             interrupts: 0,
+            contexts: 0,
             native: None,
             scopes: BTreeMap::new(),
             subagents: Vec::new(),
@@ -222,6 +237,7 @@ impl Mapper {
             Some("user") => self.user(message, &mut out),
             Some("control_request") => self.control_request(message, &mut out),
             Some("control_cancel_request") => self.cancel_request(message),
+            Some("control_response") => self.control_response(message, &mut out),
             Some("result") => self.result(message, &mut out),
             Some("rate_limit_event") => self.rate_limits(message, &mut out),
             _ => {}
@@ -301,6 +317,38 @@ impl Mapper {
             "request_id": format!("calin-interrupt-{}", self.interrupts),
             "request": { "subtype": "interrupt" },
         })
+    }
+
+    /// The stdin line that asks how full the context window is. The CLI
+    /// answers without a model call, also while a turn runs (recorded in
+    /// `context-usage`), with a `control_response` among the other output.
+    pub(crate) fn context_request(&mut self) -> Value {
+        self.contexts += 1;
+        json!({
+            "type": "control_request",
+            "request_id": format!("{}{}", context::REQUEST_PREFIX, self.contexts),
+            "request": { "subtype": "get_context_usage" },
+        })
+    }
+
+    /// The answer to a context request. Any other answer, and a failed or odd
+    /// one, is ignored: the figures are a nicety, never a reason to fail a turn.
+    fn control_response(&mut self, message: &Value, out: &mut Vec<RunnerOutput>) {
+        let response = message.get("response");
+        let ours = response
+            .and_then(|r| str_field(r, "request_id"))
+            .is_some_and(|id| id.starts_with(context::REQUEST_PREFIX));
+        if !ours {
+            return;
+        }
+        let answer = response
+            .filter(|r| str_field(r, "subtype") == Some("success"))
+            .and_then(|r| r.get("response"))
+            .and_then(context::usage);
+        match answer {
+            Some(body) => out.push(event(body)),
+            None => tracing::debug!("ignored a context answer from claude that holds no usage"),
+        }
     }
 
     fn system(&mut self, message: &Value, out: &mut Vec<RunnerOutput>) {

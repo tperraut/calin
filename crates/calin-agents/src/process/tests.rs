@@ -221,8 +221,15 @@ async fn two_turns_run_in_one_process_and_a_permission_is_allowed() {
     assert_eq!(until_exit(&mut handle).await, (vec![], Exit::Ok));
     // The CLI read exactly what the recording wrote: the two prompts in
     // order, one per turn, and the allow with the request's own input.
-    assert_eq!(fake.stdin(), records(&recording, "in"));
-    let allowed = &fake.stdin()[1]["response"];
+    assert_eq!(fake.stdin_but_context(), records(&recording, "in"));
+    // And asked for the context size once at the start and once after each turn.
+    let asked: Vec<_> = fake
+        .stdin()
+        .iter()
+        .map(|line| line["request"]["subtype"] == "get_context_usage")
+        .collect();
+    assert_eq!(asked, [true, false, false, true, false, true]);
+    let allowed = &fake.stdin_but_context()[1]["response"];
     assert_eq!(allowed["subtype"], "success");
     assert_eq!(
         allowed["response"],
@@ -259,8 +266,8 @@ async fn a_denial_reaches_the_cli_and_the_call_is_declined() {
 
     handle.stop().unwrap();
     assert_eq!(until_exit(&mut handle).await.1, Exit::Ok);
-    assert_eq!(fake.stdin(), records(&recording, "in"));
-    for denied in &fake.stdin()[1..] {
+    assert_eq!(fake.stdin_but_context(), records(&recording, "in"));
+    for denied in &fake.stdin_but_context()[1..] {
         assert_eq!(denied["type"], "control_response");
         assert_eq!(
             denied["response"]["response"],
@@ -301,7 +308,7 @@ async fn interrupt_ends_the_turn_and_the_process_takes_the_next_one() {
     let mut expected = records(&recording, "in");
     assert_eq!(expected[2]["request"]["subtype"], "interrupt");
     expected[2]["request_id"] = json!("calin-interrupt-1");
-    assert_eq!(fake.stdin(), expected);
+    assert_eq!(fake.stdin_but_context(), expected);
 }
 
 #[tokio::test]
@@ -335,7 +342,7 @@ async fn the_cli_is_started_as_the_start_asks() {
     // The prompt, then the stop: the unfinished turn is interrupted before
     // stdin closes, so that the CLI winds down instead of being cut off.
     assert_eq!(
-        fake.stdin(),
+        fake.stdin_but_context(),
         [
             json!({
                 "type": "user",

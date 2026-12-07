@@ -19,6 +19,7 @@
 {"access":"other","permission_request":{"id":"codex-1-request-0","input":{"availableDecisions":["accept",{"acceptWithExecpolicyAmendment":{"execpolicy_amendment":["cat","notes.txt"]}},"cancel"],"command":"/bin/bash -lc 'cat notes.txt'","commandActions":[{"command":"cat notes.txt","name":"notes.txt","path":"/work/notes.txt","type":"read"}],"cwd":"/work","environmentId":"local","itemId":"exec-uuid-0004","kind":"command","proposedExecpolicyAmendment":["cat","notes.txt"],"startedAtMs":1795977472987,"threadId":"uuid-0001","turnId":"uuid-0002"},"item_id":"codex-1-exec-uuid-0004","title":"/bin/bash -lc 'cat notes.txt'","tool_kind":"execute","tool_name":"shell"}}
 {"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'cat notes.txt'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":"one\n","title":"/bin/bash -lc 'cat notes.txt'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0004","status":"completed"},"type":"item_completed"}}
 {"event":{"cost_usd":0.0,"tokens_in":13876,"tokens_out":62,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":13938}}
 {"limits":[{"name":"five_hour","refused":false,"resets_at":1795995471000,"used":0.0},{"name":"seven_day","refused":false,"resets_at":1796582271000,"used":0.0}]}
 {"event":{"item":{"content":{"kind":"reasoning","text":""},"id":"codex-1-rs_080ea80a33d9195d016b0c71025e9087d2bdf089e997b93fd7","status":"running"},"type":"item_started"}}
 {"event":{"delta":{"kind":"reasoning","text":"**Preparing the file patch**"},"item_id":"codex-1-rs_080ea80a33d9195d016b0c71025e9087d2bdf089e997b93fd7","type":"item_delta"}}
@@ -27,6 +28,7 @@
 {"access":{"files":["/work/notes.txt"],"write":true},"permission_request":{"id":"codex-1-request-1","input":{"grantRoot":null,"itemId":"exec-uuid-0005","reason":null,"startedAtMs":1795977480152,"threadId":"uuid-0001","turnId":"uuid-0002"},"item_id":"codex-1-exec-uuid-0005","title":"/work/notes.txt","tool_kind":"edit","tool_name":"apply_patch"}}
 {"event":{"item":{"content":{"input":{"changes":[{"diff":"@@ -1 +1 @@\n-one\n+two\n","kind":{"move_path":null,"type":"update"},"path":"/work/notes.txt"}]},"kind":"tool","locations":["/work/notes.txt"],"name":"apply_patch","output":null,"title":"/work/notes.txt","tool_kind":"edit"},"id":"codex-1-exec-uuid-0005","status":"completed"},"type":"item_completed"}}
 {"event":{"cost_usd":0.0,"tokens_in":27839,"tokens_out":147,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14048}}
 {"limits":[{"name":"five_hour","refused":false,"resets_at":1795995473000,"used":0.0},{"name":"seven_day","refused":false,"resets_at":1796582273000,"used":0.0}]}
 {"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0002","status":"running"},"type":"item_started"}}
 {"event":{"delta":{"kind":"text","text":"I re"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
@@ -47,5 +49,6 @@
 {"event":{"delta":{"kind":"text","text":"`."},"item_id":"codex-1-msg-0002","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"I read `notes.txt` (`one`) and patched its only line to `two`."},"id":"codex-1-msg-0002","status":"completed"},"type":"item_completed"}}
 {"event":{"cost_usd":0.0,"tokens_in":41911,"tokens_out":169,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14094}}
 {"limits":[{"name":"five_hour","refused":false,"resets_at":1795995473000,"used":0.0},{"name":"seven_day","refused":false,"resets_at":1796582273000,"used":0.0}]}
 "turn_ended"

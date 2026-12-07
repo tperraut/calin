@@ -84,6 +84,20 @@ pub enum EventBody {
         #[ts(type = "number")]
         tokens_out: u64,
     },
+    /// How full the emitting agent's context window is and what fills it. The
+    /// newest one replaces the one before. Not every runner can report it.
+    ContextUsage {
+        #[ts(type = "number")]
+        used_tokens: u64,
+        #[ts(type = "number")]
+        max_tokens: u64,
+        /// Empty when the runner reports only the two totals.
+        categories: Vec<ContextCategory>,
+        /// Finer rows for some categories, for example the messages by tool.
+        details: Vec<ContextDetail>,
+        /// True when Calin computed the figures itself rather than the runner.
+        estimated: bool,
+    },
     /// A repo joined the session's repo set.
     RepoAttached {
         repo: SessionRepo,
@@ -351,6 +365,41 @@ pub enum PlanStatus {
     Pending,
     InProgress,
     Completed,
+}
+
+/// Whether a context category fills the window, could be loaded on demand, is
+/// kept back for compaction, or is still free.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ContextKind {
+    Used,
+    Deferred,
+    Buffer,
+    Free,
+}
+
+/// One part of the context window, for example the system prompt or the messages.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct ContextCategory {
+    /// The runner's own id; an id Calin does not know is shown by its `name`.
+    pub id: String,
+    pub name: String,
+    #[ts(type = "number")]
+    pub tokens: u64,
+    pub kind: ContextKind,
+}
+
+/// A finer row under a category: one tool's calls and results, the user's messages.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct ContextDetail {
+    /// The `id` of the category it belongs to.
+    pub category: String,
+    pub name: String,
+    #[ts(type = "number")]
+    pub tokens: u64,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

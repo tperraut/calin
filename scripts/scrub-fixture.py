@@ -185,6 +185,15 @@ class Scrubber:
                 }
             )
 
+        # The answer to `get_context_usage` lists the account's memory files and MCP tools
+        # and a screen grid of no use to a runner: keep the sizes, not the names.
+        inner = (msg.get("response") or {}).get("response")
+        if kind == "control_response" and isinstance(inner, dict) and "categories" in inner:
+            inner = {k: v for k, v in inner.items() if k not in ("gridRows", "mcpTools")}
+            files = inner.get("memoryFiles") or []
+            inner["memoryFiles"] = [dict(f, path=f"/home/user/memory-{i}.md") for i, f in enumerate(files)]
+            return self.value(dict(msg, response=dict(msg["response"], response=inner)))
+
         return self.value(msg)
 
 

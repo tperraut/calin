@@ -10,6 +10,7 @@ import { IconButton } from "../../ui/IconButton";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
 import { Blocks, Card, type Names } from "./Blocks";
 import { Composer } from "./Composer";
+import { ContextBadge } from "./ContextUsage";
 import { PathIndexContext, pathIndexOf } from "./pathIndex";
 import { conversationOf } from "./conversation";
 import { NotPaired, PermissionCard, QuestionCard, ResumeCard, stopOf } from "./NeedsYou";
@@ -75,6 +76,8 @@ export function AgentConversation(props: {
       : (member()?.name ?? "Agent");
   const color = () =>
     member() === undefined || subagent() ? "var(--c-muted)" : agentColor(member()!);
+  // A subagent of a Claude agent has no report of its own: the lead's covers the process.
+  const context = () => (subagent() ? undefined : session.view().contextByAgent[props.agentId]);
   const blocks = createMemo(() =>
     conversationOf(session.view(), { agentId: props.agentId, lead: !subagent() }),
   );
@@ -263,6 +266,7 @@ export function AgentConversation(props: {
         <Show when={member()}>
           {(agent) => <span class="text-small text-muted">{runsOn(agent())}</span>}
         </Show>
+        <Show when={context()}>{(usage) => <ContextBadge usage={usage()} />}</Show>
         <span class="flex-1" />
         <span class="hidden text-small text-muted desk:inline">
           Select another agent in the graph or the Agents tab

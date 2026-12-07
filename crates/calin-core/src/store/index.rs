@@ -980,6 +980,7 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         | EventBody::ItemDelta { .. }
         | EventBody::PlanUpdated { .. }
         | EventBody::Limits { .. }
+        | EventBody::ContextUsage { .. }
         | EventBody::AttachmentsDeleted { .. }
         | EventBody::WorktreeRemoved { .. }
         | EventBody::WorktreeRestored { .. }
@@ -1886,6 +1887,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::ItemCompleted { .. } => "item_completed",
         EventBody::PlanUpdated { .. } => "plan_updated",
         EventBody::Usage { .. } => "usage",
+        EventBody::ContextUsage { .. } => "context_usage",
         EventBody::RepoAttached { .. } => "repo_attached",
         EventBody::PermissionRequested { .. } => "permission_requested",
         EventBody::PermissionResolved { .. } => "permission_resolved",
@@ -2112,6 +2114,13 @@ mod tests {
                 status: AgentStatus::Idle,
             },
             EventBody::PlanUpdated { entries: vec![] },
+            EventBody::ContextUsage {
+                used_tokens: 1,
+                max_tokens: 2,
+                categories: vec![],
+                details: vec![],
+                estimated: false,
+            },
             EventBody::Usage {
                 cost_usd: 0.0,
                 tokens_in: 0,

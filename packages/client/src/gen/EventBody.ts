@@ -3,6 +3,8 @@ import type { Agent } from "./Agent";
 import type { AgentMessage } from "./AgentMessage";
 import type { AgentStatus } from "./AgentStatus";
 import type { Attachment } from "./Attachment";
+import type { ContextCategory } from "./ContextCategory";
+import type { ContextDetail } from "./ContextDetail";
 import type { DecisionSource } from "./DecisionSource";
 import type { Effort } from "./Effort";
 import type { FileOp } from "./FileOp";
@@ -23,7 +25,19 @@ import type { WorkRef } from "./WorkRef";
 import type { WorkflowGraph } from "./WorkflowGraph";
 import type { WorkflowStatus } from "./WorkflowStatus";
 
-export type EventBody = { "type": "session_status", status: SessionStatus, reason: string | null, } | { "type": "user_message", text: string, attachments?: Array<Attachment>, } | { "type": "agent_spawned", agent: Agent, } | { "type": "agent_status", status: AgentStatus, } | { "type": "agent_session", native_session_id: string, model: string | null, } | { "type": "item_started", item: Item, } | { "type": "item_delta", item_id: string, delta: ItemDelta, } | { "type": "item_completed", item: Item, } | { "type": "plan_updated", entries: Array<PlanEntry>, } | { "type": "usage", cost_usd: number, tokens_in: number, tokens_out: number, } | { "type": "repo_attached", repo: SessionRepo, } | { "type": "permission_requested", request: PermissionRequest, } | { "type": "permission_resolved", request_id: string, decision: PermissionDecision, by: DecisionSource, message: string | null, } | { "type": "file_changed", 
+export type EventBody = { "type": "session_status", status: SessionStatus, reason: string | null, } | { "type": "user_message", text: string, attachments?: Array<Attachment>, } | { "type": "agent_spawned", agent: Agent, } | { "type": "agent_status", status: AgentStatus, } | { "type": "agent_session", native_session_id: string, model: string | null, } | { "type": "item_started", item: Item, } | { "type": "item_delta", item_id: string, delta: ItemDelta, } | { "type": "item_completed", item: Item, } | { "type": "plan_updated", entries: Array<PlanEntry>, } | { "type": "usage", cost_usd: number, tokens_in: number, tokens_out: number, } | { "type": "context_usage", used_tokens: number, max_tokens: number, 
+/**
+ * Empty when the runner reports only the two totals.
+ */
+categories: Array<ContextCategory>, 
+/**
+ * Finer rows for some categories, for example the messages by tool.
+ */
+details: Array<ContextDetail>, 
+/**
+ * True when Calin computed the figures itself rather than the runner.
+ */
+estimated: boolean, } | { "type": "repo_attached", repo: SessionRepo, } | { "type": "permission_requested", request: PermissionRequest, } | { "type": "permission_resolved", request_id: string, decision: PermissionDecision, by: DecisionSource, message: string | null, } | { "type": "file_changed", 
 /**
  * Absent when the path is outside every attached repo.
  */

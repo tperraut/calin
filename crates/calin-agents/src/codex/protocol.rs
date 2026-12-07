@@ -712,12 +712,28 @@ fn report(method: &str, params: &Value) -> Option<Vec<RunnerOutput>> {
         }
         "thread/tokenUsage/updated" => {
             let total = &params["tokenUsage"]["total"];
-            Some(vec![event(EventBody::Usage {
+            let mut reports = vec![event(EventBody::Usage {
                 // A ChatGPT plan has no price per call; Codex reports none.
                 cost_usd: 0.0,
                 tokens_in: total["inputTokens"].as_u64().unwrap_or(0),
                 tokens_out: total["outputTokens"].as_u64().unwrap_or(0),
-            })])
+            })];
+            // The newest model call carried the whole conversation, so its size is the
+            // context's. Codex names no parts of it: no categories.
+            let usage = &params["tokenUsage"];
+            if let (Some(used), Some(max)) = (
+                usage["last"]["totalTokens"].as_u64(),
+                usage["modelContextWindow"].as_u64(),
+            ) {
+                reports.push(event(EventBody::ContextUsage {
+                    used_tokens: used,
+                    max_tokens: max,
+                    categories: Vec::new(),
+                    details: Vec::new(),
+                    estimated: false,
+                }));
+            }
+            Some(reports)
         }
         "account/rateLimits/updated" => {
             let windows = limit_windows(&params["rateLimits"]);
