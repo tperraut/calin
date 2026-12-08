@@ -1800,6 +1800,8 @@ async fn a_message_nobody_could_take_starts_a_turn_when_the_run_has_ended_well()
         [
             "session_status:running",
             "agent_status:running",
+            // It waited for the run (`input_queued:workflow`), and has it now.
+            "input_handed",
             "item_started",
             "item_completed",
             "agent_status:idle",

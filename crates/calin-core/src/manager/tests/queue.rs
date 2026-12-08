@@ -277,10 +277,14 @@ async fn a_session_that_runs_again_takes_a_slot_or_waits_for_one() {
     let events = events_until(&manager, &a, head, is_status(Queued)).await;
     assert_eq!(
         labels(&events),
-        ["user_message:one more thing", "session_status:queued"]
+        [
+            "user_message:one more thing",
+            "input_queued:slot",
+            "session_status:queued"
+        ]
     );
     assert_eq!(
-        events[1].body,
+        events[2].body,
         EventBody::SessionStatus {
             status: Queued,
             reason: Some(WAITING_FOR_SLOT.to_owned()),

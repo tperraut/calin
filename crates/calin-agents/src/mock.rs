@@ -91,6 +91,11 @@ impl Runner for MockRunner {
         MOCK_RUNNER_ID
     }
 
+    /// Like Claude Code: a message sent mid-turn is read after the next tool call.
+    fn takes_input_mid_turn(&self) -> bool {
+        true
+    }
+
     fn model(&self) -> Option<String> {
         Some(MOCK_MODEL.to_owned())
     }
@@ -186,7 +191,9 @@ struct MockAgent {
     /// The item of the call that runs that subagent. It stays open, and the
     /// agent's own, until the subagent has ended.
     calling: Option<Item>,
-    /// Messages that arrived mid-turn; each starts a turn of its own.
+    /// Messages that arrived mid-turn and are not read yet. The next tool
+    /// call of the agent's own reads them; past the last one, each starts
+    /// a turn of its own, as Claude Code does.
     queued: VecDeque<String>,
     /// Calin's tool endpoint, or why the demo directives cannot use it.
     tools: Result<tools::Endpoint, String>,
@@ -211,6 +218,15 @@ impl MockAgent {
         }
         let mut next = Some(prompt);
         while let Some(text) = next.take() {
+            if self
+                .io
+                .outputs
+                .send(RunnerOutput::InputTaken)
+                .await
+                .is_err()
+            {
+                return;
+            }
             let cut = self.turn(&text).await.err();
             if matches!(cut, Some(Cut::Detached)) || !self.close_open_items().await {
                 return;
@@ -264,10 +280,7 @@ impl MockAgent {
         let Some(mut item) = self.open.take() else {
             return true;
         };
-        item.status = match item.content {
-            ItemContent::Tool { .. } => ItemStatus::Failed,
-            ItemContent::Text { .. } | ItemContent::Reasoning { .. } => ItemStatus::Completed,
-        };
+        item.status = crate::runner::cut_status(&item.content);
         let completed = self.attributed(EventBody::ItemCompleted { item });
         self.io.outputs.send(completed).await.is_ok()
     }
@@ -714,9 +727,33 @@ impl MockAgent {
         let Some(mut item) = self.open.clone() else {
             return Ok(());
         };
+        let call = matches!(item.content, ItemContent::Tool { .. });
         item.status = status;
         self.emit(EventBody::ItemCompleted { item }).await?;
         self.open = None;
+        // A tool call of the agent's own is its next step: what was sent meanwhile is read.
+        if call && self.inside.is_none() {
+            Box::pin(self.read_queued()).await?;
+        }
+        Ok(())
+    }
+
+    /// Reads the messages sent during the turn, and says so in the turn. One
+    /// that plays a demo script (a report, a note, an answer) is left, with
+    /// those after it, for a turn of its own: the script is a whole turn.
+    async fn read_queued(&mut self) -> Result<(), Cut> {
+        while let Some(text) = self
+            .queued
+            .pop_front_if(|text| demo::script(text).is_none())
+        {
+            self.send(RunnerOutput::InputTaken).await?;
+            let quote = quote(&text);
+            self.streamed(
+                Prose::Text,
+                &["Noted: \"", &quote, "\". I'll take it into account."],
+            )
+            .await?;
+        }
         Ok(())
     }
 
@@ -1005,7 +1042,17 @@ mod tests {
         start_in(PermissionMode::Autonomous, delay, prompt)
     }
 
+    /// The next output but `InputTaken`, which [`run_turn`] counts.
     async fn next(handle: &mut AgentHandle) -> Option<RunnerOutput> {
+        loop {
+            let output = next_raw(handle).await;
+            if output != Some(RunnerOutput::InputTaken) {
+                return output;
+            }
+        }
+    }
+
+    async fn next_raw(handle: &mut AgentHandle) -> Option<RunnerOutput> {
         tokio::time::timeout(TIMEOUT, handle.next_output())
             .await
             .expect("the mock agent went quiet")
@@ -1022,6 +1069,8 @@ mod tests {
         access: Vec<ToolAccess>,
         /// What the agent reported of the plan's limits.
         limits: Vec<Vec<LimitWindow>>,
+        /// How many texts the agent read in the turn.
+        taken: usize,
     }
 
     async fn run_turn(
@@ -1034,9 +1083,10 @@ mod tests {
             requests: Vec::new(),
             access: Vec::new(),
             limits: Vec::new(),
+            taken: 0,
         };
         loop {
-            match next(handle).await {
+            match next_raw(handle).await {
                 Some(RunnerOutput::Event(body)) => {
                     turn.outputs.push(RunnerOutput::Event(body.clone()));
                     turn.events.push(body);
@@ -1066,6 +1116,7 @@ mod tests {
                 }
                 Some(RunnerOutput::NativeSession { .. }) => {}
                 Some(RunnerOutput::Limits(windows)) => turn.limits.push(windows),
+                Some(RunnerOutput::InputTaken) => turn.taken += 1,
                 Some(RunnerOutput::TurnEnded) => return turn,
                 other => panic!("unexpected output {other:?}"),
             }
@@ -1752,6 +1803,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_message_mid_turn_is_read_at_the_next_tool_call_and_answered_in_the_turn() {
+        assert!(MockRunner::new(MockConfig::default()).takes_input_mid_turn());
+        let mut handle = start(Duration::from_millis(5), "first");
+        // Sent as the turn begins, before its first tool call.
+        assert!(matches!(
+            next(&mut handle).await,
+            Some(RunnerOutput::NativeSession { .. })
+        ));
+        handle.send_message("mind the docs").unwrap();
+        let turn = run_turn(&mut handle, allow).await;
+        // The prompt and the message, both read in this one turn.
+        assert_eq!(turn.taken, 2);
+        let items = check_turn(&turn.events);
+        let first_call = items
+            .iter()
+            .position(|item| matches!(item.content, ItemContent::Tool { .. }))
+            .unwrap();
+        let answer = items
+            .iter()
+            .position(|item| {
+                matches!(&item.content, ItemContent::Text { text } if text.contains("mind the docs"))
+            })
+            .expect("the message is answered in the turn");
+        assert!(answer > first_call, "read at a tool boundary, not before");
+        // Nothing waits: the agent takes no turn by itself.
+        handle.stop().unwrap();
+        assert_eq!(
+            next(&mut handle).await,
+            Some(RunnerOutput::Exited(Exit::Ok))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_message_after_the_last_tool_call_gets_a_turn_of_its_own() {
+        let mut handle = start(Duration::ZERO, "first");
+        let first = run_turn(&mut handle, allow).await;
+        assert_eq!(first.taken, 1);
+        // Between turns, as the CLI would after a turn that ended unread.
+        handle.send_message("second").unwrap();
+        let second = run_turn(&mut handle, allow).await;
+        assert_eq!(second.taken, 1);
+        assert_eq!(check_turn(&second.events).len(), 8);
+    }
+
+    #[tokio::test]
     async fn stop_closes_the_waiting_call_and_exits() {
         let mut handle = start_in(PermissionMode::Ask, Duration::ZERO, "stop me");
         let mut events = Vec::new();
@@ -1937,7 +2033,10 @@ mod tests {
                     return outputs;
                 }
                 let started = matches!(output, RunnerOutput::SubagentStarted(_));
-                if !matches!(output, RunnerOutput::NativeSession { .. }) {
+                if !matches!(
+                    output,
+                    RunnerOutput::NativeSession { .. } | RunnerOutput::InputTaken
+                ) {
                     outputs.push(output);
                 }
                 if started && let Some(input) = sent.take() {
@@ -2001,7 +2100,7 @@ mod tests {
             match agent.next().await {
                 Some(RunnerOutput::TurnEnded) => break,
                 // Reported for the process, not part of the turn's work.
-                Some(RunnerOutput::Limits(_)) => {}
+                Some(RunnerOutput::Limits(_) | RunnerOutput::InputTaken) => {}
                 Some(output) => second.push(output),
                 None => panic!("the agent ended early"),
             }

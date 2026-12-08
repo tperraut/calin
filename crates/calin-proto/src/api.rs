@@ -133,12 +133,20 @@
 //!
 //! ## Semantics
 //!
-//! - **Messages** are accepted while the session is `running` (delivered after
-//!   the current turn), `review`, `waiting`, `failed` or `cancelled`. For the
-//!   last two the lead agent is restarted and continues its conversation. A
-//!   `done` session answers 409.
-//! - **Interrupt** ends the current turn and leaves the session in `review`.
-//!   409 unless the session is `running` or `waiting`.
+//! - **Messages** are accepted while the session is `running`, `review`,
+//!   `waiting`, `failed` or `cancelled`. For the last two the lead agent is
+//!   restarted and continues its conversation. A `done` session answers 409.
+//!   During a turn a message goes to an agent whose runner takes input
+//!   mid-turn (Claude Code, the mock) at once: it reads it at its next step,
+//!   in that turn. A message that has to wait (for the turn of any other
+//!   runner, the repos, a ship, a slot, a workflow node) is followed by an
+//!   `input_queued` event saying what for, and by `input_handed` once the
+//!   agent has it. Reports, notes and answers are delivered the same way.
+//! - **Interrupt** ends the current turn. What waits then starts the next
+//!   turn at once; with nothing waiting the session goes to `review`. A turn
+//!   that has not ended 15 s after the interrupt has its agent stopped and
+//!   started again on its conversation. 409 unless the session is `running`
+//!   or `waiting`.
 //! - **Stop** ends the agent and sets `cancelled`. 409 once the session is
 //!   `done`, `failed` or `cancelled`.
 //! - **Permissions**: 404 for an unknown `request_id`, 409 when it was already answered.

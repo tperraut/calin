@@ -92,6 +92,12 @@ impl Runner for ClaudeRunner {
         self.config.model.clone()
     }
 
+    /// Verified on CLI 2.1.333: a message written during a turn is read
+    /// after the running tool call returns, in the same turn.
+    fn takes_input_mid_turn(&self) -> bool {
+        true
+    }
+
     fn discover(&self) -> DiscoveryFuture {
         crate::discovery::claude(self.config.binary().to_owned())
     }
@@ -132,6 +138,9 @@ fn command_args(config: &ClaudeConfig, params: &StartParams) -> Vec<OsString> {
         "stream-json",
         "--verbose",
         "--include-partial-messages",
+        // Each user message is echoed when the CLI reads it: how a message
+        // written mid-turn is known to be taken (`RunnerOutput::InputTaken`).
+        "--replay-user-messages",
         // Permission prompts arrive as control requests on stdout.
         "--permission-prompt-tool",
         "stdio",
@@ -215,7 +224,8 @@ mod tests {
         assert_eq!(
             args.join(" "),
             "-p --input-format stream-json --output-format stream-json --verbose \
-             --include-partial-messages --permission-prompt-tool stdio --permission-mode default"
+             --include-partial-messages --replay-user-messages --permission-prompt-tool stdio \
+             --permission-mode default"
         );
     }
 
@@ -231,7 +241,7 @@ mod tests {
             add_dirs: vec!["/repos/a".into(), "/repos/b".into()],
             ..StartParams::default()
         };
-        let tail = |args: Vec<String>| args[9..].join(" ");
+        let tail = |args: Vec<String>| args[10..].join(" ");
         assert_eq!(
             tail(args(&config, &params)),
             "--permission-mode acceptEdits --model sonnet --resume conversation-1 \
@@ -253,7 +263,7 @@ mod tests {
         };
         let named = args(&ClaudeConfig::default(), &params);
         assert_eq!(
-            named[9..],
+            named[10..],
             ["--permission-mode", "default", "--agent", "reviewer"]
         );
         let plain = args(&ClaudeConfig::default(), &StartParams::default());
@@ -271,7 +281,7 @@ mod tests {
         };
         let args = args(&ClaudeConfig::default(), &params);
         assert_eq!(
-            args[11..],
+            args[12..],
             [
                 "--add-dir",
                 "/repos/a",
@@ -282,7 +292,7 @@ mod tests {
             ]
         );
         // The server name is what makes its tools `mcp__calin__<tool>`.
-        let config: serde_json::Value = serde_json::from_str(&args[14]).unwrap();
+        let config: serde_json::Value = serde_json::from_str(&args[15]).unwrap();
         assert_eq!(config["mcpServers"][tools::TOOL_SERVER]["type"], "http");
 
         // Without either, nothing is added; an empty prompt is no prompt.

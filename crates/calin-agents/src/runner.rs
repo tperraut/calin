@@ -4,8 +4,8 @@ use std::future::Future;
 use std::pin::Pin;
 
 use calin_proto::{
-    Effort, EventBody, LimitWindow, ModelInfo, PermissionDecision, PermissionMode,
-    PermissionRequest,
+    Effort, EventBody, ItemContent, ItemStatus, LimitWindow, ModelInfo, PermissionDecision,
+    PermissionMode, PermissionRequest,
 };
 use tokio::sync::mpsc;
 
@@ -177,6 +177,11 @@ pub enum RunnerOutput {
     /// finish its work. Sent before that turn's `TurnEnded`. A throttle that
     /// the CLI retries is not this (integrations spec, section 1).
     LimitReached(LimitReached),
+    /// The agent read the oldest text it was handed and had not read yet:
+    /// the prompt, then each [`RunnerInput::UserMessage`], in order. Only a
+    /// runner that [takes input mid-turn](Runner::takes_input_mid_turn)
+    /// sends it, exactly once per text; see "Input during a turn".
+    InputTaken,
     /// The agent answered the current user message and waits for the next one.
     TurnEnded,
     /// The agent is gone. Always the last output.
@@ -192,6 +197,15 @@ pub struct LimitReached {
     pub resets_at: Option<i64>,
 }
 
+/// How an item that was still running completes when its turn is cut short
+/// (see "Items" on [`Runner`]): a tool call failed, prose keeps what was written.
+pub fn cut_status(content: &ItemContent) -> ItemStatus {
+    match content {
+        ItemContent::Tool { .. } => ItemStatus::Failed,
+        ItemContent::Text { .. } | ItemContent::Reasoning { .. } => ItemStatus::Completed,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Exit {
     /// The agent finished or honored a stop request.
@@ -203,7 +217,8 @@ pub enum Exit {
 /// What the orchestrator tells an agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunnerInput {
-    /// Starts another turn. A message sent during a turn waits for its end.
+    /// Starts another turn. During a turn, only a runner that takes input
+    /// mid-turn may be sent one: it goes into that turn.
     UserMessage(String),
     /// Answers the [`RunnerOutput::PermissionRequest`] with this id. Ignored
     /// when no such request is waiting.
@@ -261,6 +276,18 @@ pub enum RunnerError {
 /// in the background (a subagent, a watched command) may report `Event`s
 /// whenever it has some. They never come with a `TurnEnded` of their own.
 ///
+/// # Input during a turn
+///
+/// A runner that [takes input mid-turn](Runner::takes_input_mid_turn) may
+/// be sent a `UserMessage` while a turn runs. Nothing is interrupted: the
+/// agent reads it at its next step and goes on in the same turn, with one
+/// `TurnEnded` at the end. Each text it reads yields an `InputTaken`, the
+/// prompt included. A message the turn ended before reading is read in a
+/// turn the agent starts by itself: an `InputTaken`, that turn's outputs
+/// and its own `TurnEnded` follow. So a `TurnEnded` with texts not yet
+/// taken means another turn follows. Any other runner is sent a message
+/// only between turns, and sends no `InputTaken`.
+///
 /// # Items
 ///
 /// Every item a runner starts, it completes before the `TurnEnded` or
@@ -311,6 +338,13 @@ pub trait Runner: Send + Sync + 'static {
     /// [`RunnerOutput::NativeSession`] reports the one actually in use.
     fn model(&self) -> Option<String> {
         None
+    }
+
+    /// True when its agents take a message during a turn, the way Claude
+    /// Code reads one at its next tool call: see "Input during a turn".
+    /// False, the default, means a message waits for the turn to end.
+    fn takes_input_mid_turn(&self) -> bool {
+        false
     }
 
     /// What the runner's CLI says about itself: whether it is signed in and

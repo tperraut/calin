@@ -1,6 +1,7 @@
 // The blocks of a conversation as a person reads them: messages in cards, each run of tool
 // calls folded to one line that opens to the calls, each call to its result.
 import type { AgentMessage } from "@calin/client/gen/AgentMessage";
+import type { InputWait } from "@calin/client/gen/InputWait";
 import { counted } from "@calin/client/words";
 import type { JSX } from "@solidjs/web";
 import { Dynamic } from "@solidjs/web";
@@ -204,6 +205,16 @@ export const DECISION_WORDS = {
   deny: "denied",
 } as const;
 
+/** When a message that waits reaches the agent, after "Queued: delivered when". */
+const QUEUED_WORDS: Record<InputWait, string> = {
+  preparing: "the repos are ready",
+  shipping: "the ship is done",
+  slot: "a slot frees up",
+  turn_end: "the agent's turn ends",
+  next_step: "the agent finishes its current step",
+  workflow: "the workflow gives the agent its turn",
+};
+
 const KIND_WORDS: Record<AgentMessage["kind"], string> = {
   dispatch: "Prompt",
   note: "Note",
@@ -268,6 +279,13 @@ const VIEWS: { [K in Block["kind"]]: (props: ViewProps<K>) => JSX.Element } = {
         <span class="text-small text-muted">
           {counted(props.block.attachments.length, "file attached", "files attached")}
         </span>
+      </Show>
+      <Show when={props.block.queued}>
+        {(until) => (
+          <span data-part="queued" class="text-small text-muted">
+            Queued: delivered when {QUEUED_WORDS[until()]}
+          </span>
+        )}
       </Show>
     </Card>
   ),

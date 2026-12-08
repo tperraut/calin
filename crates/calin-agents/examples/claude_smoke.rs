@@ -8,7 +8,8 @@
 //! ```
 //!
 //! Options: `--cwd DIR` (required), `--model NAME`, `--mode ask|accept_edits|autonomous`,
-//! `--resume CONVERSATION`, `--deny`, `--interrupt-after SECONDS`, `--stop-after SECONDS`.
+//! `--resume CONVERSATION`, `--deny`, `--interrupt-after SECONDS`, `--stop-after SECONDS`,
+//! `--message TEXT` with `--message-after SECONDS` (sent during the turn).
 //! The binary is `claude` on `PATH`, or `CALIN_CLAUDE_BIN`.
 
 use std::path::PathBuf;
@@ -28,6 +29,8 @@ struct Options {
     decision: PermissionDecision,
     interrupt_after: Option<Duration>,
     stop_after: Option<Duration>,
+    message: Option<String>,
+    message_after: Option<Duration>,
 }
 
 fn options() -> Result<Options, String> {
@@ -42,6 +45,8 @@ fn options() -> Result<Options, String> {
         decision: PermissionDecision::Allow,
         interrupt_after: None,
         stop_after: None,
+        message: None,
+        message_after: None,
     };
     let mut cwd = None;
     let mut prompt = Vec::new();
@@ -68,6 +73,8 @@ fn options() -> Result<Options, String> {
             "--deny" => options.decision = PermissionDecision::Deny,
             "--interrupt-after" => options.interrupt_after = Some(seconds(value()?)?),
             "--stop-after" => options.stop_after = Some(seconds(value()?)?),
+            "--message" => options.message = Some(value()?),
+            "--message-after" => options.message_after = Some(seconds(value()?)?),
             flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
             _ => prompt.push(arg),
         }
@@ -108,6 +115,7 @@ fn describe(output: &RunnerOutput) -> String {
             Err(err) => format!("limits that do not serialize: {err}"),
         },
         RunnerOutput::LimitReached(hit) => format!("limit_reached {hit:?}"),
+        RunnerOutput::InputTaken => "input_taken".to_owned(),
         RunnerOutput::TurnEnded => "turn_ended".to_owned(),
         RunnerOutput::Exited(exit) => format!("exited {exit:?}"),
     };
@@ -154,11 +162,19 @@ async fn main() -> ExitCode {
 
     let interrupt = elapsed(options.interrupt_after);
     let stop = elapsed(options.stop_after);
-    tokio::pin!(interrupt, stop);
-    let (mut interrupted, mut stopped) = (false, false);
+    let message = elapsed(options.message.as_ref().and(options.message_after));
+    tokio::pin!(interrupt, stop, message);
+    let (mut interrupted, mut stopped, mut told) = (false, false, false);
     loop {
         let output = tokio::select! {
             output = handle.next_output() => output,
+            () = &mut message, if !told => {
+                told = true;
+                let text = options.message.clone().unwrap_or_default();
+                println!("# message {text:?}");
+                let _ = handle.send_message(text);
+                continue;
+            }
             () = &mut interrupt, if !interrupted => {
                 interrupted = true;
                 println!("# interrupt");

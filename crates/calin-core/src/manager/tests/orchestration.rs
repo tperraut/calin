@@ -1578,6 +1578,12 @@ async fn stopping_a_session_stops_its_running_children_first_and_interrupt_does_
         Some(RunnerInput::Interrupt)
     );
     emit(&root.io, RunnerOutput::TurnEnded).await;
+    // The report that waited runs at once, in a turn of its own.
+    assert!(matches!(
+        within(root.io.inputs.recv()).await,
+        Some(RunnerInput::UserMessage(text)) if text.contains("Rested")
+    ));
+    emit(&root.io, RunnerOutput::TurnEnded).await;
     until_label(&manager, &root_id, 0, "session_status:review").await;
     assert_eq!(status(&manager, &busy.id).await, SessionStatus::Running);
     nothing_for(&mut busy);

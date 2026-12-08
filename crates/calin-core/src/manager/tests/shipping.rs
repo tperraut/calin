@@ -972,9 +972,10 @@ async fn one_ship_runs_at_a_time_and_a_message_waits_for_it() {
     let events = events_until(&d.manager, &id, head, is_status(SessionStatus::Review)).await;
     let labels = labels(&events);
     assert_eq!(
-        labels[..5],
+        labels[..6],
         [
             "user_message:meanwhile".to_owned(),
+            "input_queued:shipping".to_owned(),
             opened("api", 1),
             "session_status:shipping".to_owned(),
             "session_status:running".to_owned(),
@@ -1125,7 +1126,11 @@ async fn shipping_again_pushes_new_commits_and_reuses_the_pull_requests() {
     let quiet = events_until(&d.manager, &id, head, is_status(SessionStatus::Running)).await;
     assert_eq!(
         labels(&quiet),
-        ["user_message:and another", "session_status:running"]
+        [
+            "user_message:and another",
+            "input_queued:shipping",
+            "session_status:running"
+        ]
     );
     events_until(&d.manager, &id, head, is_status(SessionStatus::Review)).await;
     assert_eq!(d.gh.read("api", 1, "body"), body);

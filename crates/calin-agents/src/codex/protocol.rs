@@ -492,10 +492,7 @@ impl Codex {
     /// what was written.
     fn close_open(&mut self, out: &mut Vec<RunnerOutput>) {
         for (_, mut item) in self.open.drain(..) {
-            item.status = match item.content {
-                ItemContent::Tool { .. } => ItemStatus::Failed,
-                _ => ItemStatus::Completed,
-            };
+            item.status = crate::runner::cut_status(&item.content);
             out.push(event(EventBody::ItemCompleted { item }));
         }
     }

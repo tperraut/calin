@@ -29,6 +29,7 @@ mod home_pull;
 mod issues;
 mod limits;
 mod links;
+mod live_input;
 mod orchestration;
 mod queue;
 mod roles;
@@ -42,15 +43,24 @@ mod worktrees;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
+/// The puppet runner whose agents take input during a turn.
+const LIVE_PUPPET: &str = "live";
+
 /// A runner the test plays by hand: every start hands over the agent's end.
 struct Puppet {
     id: &'static str,
     starts: mpsc::UnboundedSender<(StartParams, AgentIo)>,
+    /// Takes messages during a turn, as Claude Code does: registered as `live`.
+    mid_turn: bool,
 }
 
 impl Runner for Puppet {
     fn id(&self) -> &str {
         self.id
+    }
+
+    fn takes_input_mid_turn(&self) -> bool {
+        self.mid_turn
     }
 
     fn start(&self, params: StartParams) -> std::result::Result<AgentHandle, RunnerError> {
@@ -100,7 +110,16 @@ fn registry_of(dry_run: bool, puppet: &'static str) -> (RunnerRegistry, Starts) 
         codex: None,
     });
     let (starts, started) = mpsc::unbounded_channel();
-    registry.register(Arc::new(Puppet { id: puppet, starts }));
+    registry.register(Arc::new(Puppet {
+        id: LIVE_PUPPET,
+        starts: starts.clone(),
+        mid_turn: true,
+    }));
+    registry.register(Arc::new(Puppet {
+        id: puppet,
+        starts,
+        mid_turn: false,
+    }));
     registry.register(Arc::new(Broken));
     (registry, started)
 }
@@ -242,6 +261,10 @@ fn label(event: &Event) -> String {
             format!("agent_status:{}", format!("{status:?}").to_lowercase())
         }
         EventBody::UserMessage { text, .. } => format!("user_message:{text}"),
+        EventBody::InputQueued { until, .. } => {
+            format!("input_queued:{}", format!("{until:?}").to_lowercase())
+        }
+        EventBody::InputHanded { .. } => "input_handed".to_owned(),
         EventBody::AgentSpawned { .. } => "agent_spawned".to_owned(),
         EventBody::ItemStarted { .. } => "item_started".to_owned(),
         EventBody::ItemDelta { .. } => "item_delta".to_owned(),
@@ -703,9 +726,12 @@ async fn a_message_sent_while_running_waits_for_the_current_turn() {
             "agent_spawned",
             "item_started",
             "user_message:second",
+            // This agent cannot take it mid-turn.
+            "input_queued:turnend",
             // One turn ends and the next begins: the timeline reads both.
             "agent_status:idle",
             "agent_status:running",
+            "input_handed",
             "item_started",
             "agent_status:idle",
             "session_status:review",
@@ -713,9 +739,9 @@ async fn a_message_sent_while_running_waits_for_the_current_turn() {
     );
     // Each turn's events point at the message that caused it.
     assert_eq!(events[4].parent_id.as_ref(), Some(&events[1].id));
-    assert_eq!(events[6].parent_id.as_ref(), Some(&events[1].id));
-    assert_eq!(events[7].parent_id.as_ref(), Some(&events[5].id));
+    assert_eq!(events[7].parent_id.as_ref(), Some(&events[1].id));
     assert_eq!(events[8].parent_id.as_ref(), Some(&events[5].id));
+    assert_eq!(events[10].parent_id.as_ref(), Some(&events[5].id));
 }
 
 #[tokio::test]
@@ -1015,6 +1041,7 @@ async fn a_message_that_waited_for_an_agent_that_takes_no_input_fails_the_sessio
         labels(&events),
         [
             "user_message:next",
+            "input_queued:turnend",
             "agent_status:idle",
             "agent_status:running",
             "error:the agent is no longer running",
@@ -2329,7 +2356,7 @@ async fn a_restart_expires_the_requests_a_crash_left_open() {
 // --- Interrupt and continue ---
 
 #[tokio::test]
-async fn interrupt_ends_the_turn_and_holds_queued_messages_for_the_next_one() {
+async fn interrupt_ends_the_turn_and_runs_the_waiting_message_at_once() {
     let Fixture {
         manager,
         mut starts,
@@ -2360,50 +2387,32 @@ async fn interrupt_ends_the_turn_and_holds_queued_messages_for_the_next_one() {
         SessionStatus::Running
     );
     emit(&io, RunnerOutput::TurnEnded).await;
+    // What waited runs at once: the user does not have to write again.
+    assert_eq!(
+        within(io.inputs.recv()).await,
+        Some(RunnerInput::UserMessage("queued".to_owned()))
+    );
+    emit(&io, RunnerOutput::TurnEnded).await;
     let events = events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
     assert_eq!(
         labels(&events)[4..],
         [
             "item_started",
             "user_message:queued",
+            "input_queued:turnend",
+            // The interrupted turn ends, the waiting message's turn begins.
+            "agent_status:idle",
+            "agent_status:running",
+            "input_handed",
             "agent_status:idle",
             "session_status:review",
         ]
     );
-    // Interrupted means review: the queued message did not start a turn.
     assert!(io.inputs.try_recv().is_err());
     assert!(matches!(
         manager.interrupt(&id).await,
         Err(Error::Conflict(_))
     ));
-
-    // It runs first when the user speaks again, then the new message.
-    manager.send_message(&id, "next").await.unwrap();
-    assert_eq!(
-        within(io.inputs.recv()).await,
-        Some(RunnerInput::UserMessage("queued".to_owned()))
-    );
-    emit(&io, RunnerOutput::TurnEnded).await;
-    assert_eq!(
-        within(io.inputs.recv()).await,
-        Some(RunnerInput::UserMessage("next".to_owned()))
-    );
-    emit(&io, RunnerOutput::TurnEnded).await;
-    let seen = events.len() as u64;
-    let rest = events_until(&manager, &id, seen, is_status(SessionStatus::Review)).await;
-    assert_eq!(
-        labels(&rest),
-        [
-            "user_message:next",
-            "session_status:running",
-            "agent_status:running",
-            // The held message's turn ends, the new message's turn begins.
-            "agent_status:idle",
-            "agent_status:running",
-            "agent_status:idle",
-            "session_status:review",
-        ]
-    );
 }
 
 #[tokio::test]

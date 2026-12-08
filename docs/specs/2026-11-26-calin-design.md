@@ -220,7 +220,13 @@ One interface, these implementations:
 
 The Claude runner passes `--add-dir` for each attached repo, `--mcp-config` for Calin's tools,
 `--permission-prompt-tool` so that permission requests appear in the UI, and `--resume` to continue.
-All of these flags exist in the installed CLI (2.1.332).
+All of these flags exist in the installed CLI (2.1.332). It also passes `--replay-user-messages`:
+the CLI echoes each user message when it reads it. A message written during a turn is read after
+the running tool call returns, in the same turn; one written after the last tool call is read in a
+turn the CLI starts by itself once the first ends (both observed on 2.1.333). The echo is how Calin
+knows a message was handed over (`input_handed`) and whether another turn follows. Codex is sent a
+message only between turns: its app-server has a `turn/steer` request (0.172.0 schema) that Calin
+does not use yet.
 
 The Codex runner keeps one `codex app-server` per agent. It sends `initialize`, then
 `thread/start` (or `thread/resume` to continue) in the agent's working directory with the model,

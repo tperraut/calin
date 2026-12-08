@@ -102,6 +102,10 @@ const COMMIT_TIMEOUT: Duration = Duration::from_secs(120);
 /// How long a push may take: a large first push over a slow link, but not
 /// a remote that never answers.
 const PUSH_TIMEOUT: Duration = Duration::from_secs(300);
+/// How long an interrupted turn may take to end before its agent is
+/// restarted on its conversation: a tool call the CLI cannot cut short
+/// must not keep the session `running` for good.
+const INTERRUPT_GRACE: Duration = Duration::from_secs(15);
 
 const RESTART_REASON: &str = "server restarted";
 /// Recorded with a request that nobody answered while it could be answered.
@@ -162,6 +166,9 @@ pub struct ManagerConfig {
     pub home_pull_poll: Option<Duration>,
     /// How long a pull of the home repo may take before git is killed.
     pub home_pull_limit: Duration,
+    /// How long an interrupted turn may take to end before the agent is
+    /// restarted on its conversation and what waits runs.
+    pub interrupt_grace: Duration,
 }
 
 impl Default for ManagerConfig {
@@ -181,6 +188,7 @@ impl Default for ManagerConfig {
             auto_resume: AutoResumeTiming::default(),
             home_pull_poll: Some(home_pull::HOME_PULL_POLL),
             home_pull_limit: home_pull::HOME_PULL_LIMIT,
+            interrupt_grace: INTERRUPT_GRACE,
         }
     }
 }

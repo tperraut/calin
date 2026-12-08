@@ -99,6 +99,7 @@ pub(crate) fn to_json(output: &RunnerOutput) -> Value {
         RunnerOutput::LimitReached(hit) => {
             json!({ "limit_reached": { "window": hit.window, "resets_at": hit.resets_at } })
         }
+        RunnerOutput::InputTaken => json!("input_taken"),
         RunnerOutput::TurnEnded => json!("turn_ended"),
         RunnerOutput::Exited(exit) => json!({ "exited": format!("{exit:?}") }),
     }
