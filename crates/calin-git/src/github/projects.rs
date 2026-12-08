@@ -9,7 +9,9 @@
 
 use std::collections::HashMap;
 
-use calin_proto::{IssueChoice, IssueSprint, IssueState, ProjectItem, ProjectStatus, WorkKind};
+use calin_proto::{
+    ChoiceColor, IssueChoice, IssueSprint, IssueState, ProjectItem, ProjectStatus, WorkKind,
+};
 use serde::Deserialize;
 
 use super::{GitHub, IssueQuery, parse};
@@ -53,11 +55,11 @@ const STATUS_FIELD: &str = "Status";
 /// `gh project item-list` takes 17 s and stops at 200 items.
 const FIELDS_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{... on Issue{number \
 projectItems(first:10){nodes{project{number owner{... on Organization{login} ... on User{login}} \
-priorityField:field(name:\"Priority\"){... on ProjectV2SingleSelectField{options{id name}}} \
-statusField:field(name:\"Status\"){... on ProjectV2SingleSelectField{options{id name}}}} \
+priorityField:field(name:\"Priority\"){... on ProjectV2SingleSelectField{options{id name color}}} \
+statusField:field(name:\"Status\"){... on ProjectV2SingleSelectField{options{id name color}}}} \
 sprint:fieldValueByName(name:\"Sprint\"){... on ProjectV2ItemFieldIterationValue{title startDate}} \
-priority:fieldValueByName(name:\"Priority\"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}} \
-status:fieldValueByName(name:\"Status\"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}}}}}}}";
+priority:fieldValueByName(name:\"Priority\"){... on ProjectV2ItemFieldSingleSelectValue{name optionId color}} \
+status:fieldValueByName(name:\"Status\"){... on ProjectV2ItemFieldSingleSelectValue{name optionId color}}}}}}}}";
 
 /// Asks for the project's title, by an owner that is an organization or a user. One query per
 /// kind, so that the kind that does not match cannot fail the other.
@@ -395,6 +397,8 @@ struct RawSprint {
 struct RawChoice {
     name: Option<String>,
     option_id: Option<String>,
+    /// GitHub's colour name of the value (`BLUE`); null when it has none.
+    color: Option<String>,
 }
 
 /// The answer to [`title_query`]: whichever owner kind was asked, under `owner`.
@@ -457,14 +461,23 @@ impl RawProjectItem {
 fn choice(value: Option<RawChoice>, field: Option<RawFieldOptions>) -> Option<IssueChoice> {
     let value = value?;
     let name = value.name?;
-    let rank = field.and_then(|field| {
-        let at = field
+    let option = field.as_ref().and_then(|field| {
+        field
             .options
             .iter()
-            .position(|option| Some(&option.id) == value.option_id.as_ref())?;
-        u32::try_from(at).ok()
+            .enumerate()
+            .find(|(_, option)| Some(&option.id) == value.option_id.as_ref())
     });
-    Some(IssueChoice { name, rank })
+    let rank = option.and_then(|(at, _)| u32::try_from(at).ok());
+    // The value's own colour first, the option's when the value has none.
+    let color = [
+        value.color.as_deref(),
+        option.and_then(|(_, option)| option.color.as_deref()),
+    ]
+    .into_iter()
+    .flatten()
+    .find_map(ChoiceColor::from_github);
+    Some(IssueChoice { name, rank, color })
 }
 
 #[derive(Deserialize)]
@@ -494,6 +507,7 @@ struct RawField {
 struct RawOption {
     id: String,
     name: String,
+    color: Option<String>,
 }
 
 #[derive(Deserialize)]

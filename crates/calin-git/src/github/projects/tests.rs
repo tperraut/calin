@@ -291,10 +291,12 @@ fn issue_query(assignee_me: bool) -> IssueQuery {
 /// `null` or `{}`, and an issue can sit in several projects.
 fn fields_answer() -> serde_json::Value {
     let options = json!({"options": [
-        {"id": "p1", "name": "Urgent"}, {"id": "p2", "name": "High"}, {"id": "p3", "name": "Low"}
+        {"id": "p1", "name": "Urgent"}, {"id": "p2", "name": "High", "color": "ORANGE"},
+        {"id": "p3", "name": "Low", "color": "GREEN"}
     ]});
     let statuses = json!({"options": [
-        {"id": "s1", "name": "Backlog"}, {"id": "s2", "name": "In progress"}, {"id": "s3", "name": "Done"}
+        {"id": "s1", "name": "Backlog"}, {"id": "s2", "name": "In progress", "color": "YELLOW"},
+        {"id": "s3", "name": "Done"}
     ]});
     // An item whose priority is set is "In progress"; otherwise its status is as unset as it.
     let item =
@@ -312,7 +314,7 @@ fn fields_answer() -> serde_json::Value {
         // Both set.
         {"number": 1, "projectItems": {"nodes": [
             item(3, "acme", json!({"title": "Sprint 25", "startDate": "2026-12-07"}),
-                 json!({"name": "High", "optionId": "p2"}))]}},
+                 json!({"name": "High", "optionId": "p2", "color": "RED"}))]}},
         // Unset as `{}` and as null.
         {"number": 2, "projectItems": {"nodes": [item(3, "acme", json!({}), json!({}))]}},
         {"number": 3, "projectItems": {"nodes": [item(3, "acme", json!(null), json!(null))]}},
@@ -343,19 +345,34 @@ fn the_sprint_and_the_priority_of_each_issue_come_from_one_graphql_call() {
             start_date: start.into(),
         })
     };
-    let priority = |name: &str, rank: u32| {
+    let priority = |name: &str, rank: u32, color: Option<ChoiceColor>| {
         Some(IssueChoice {
             name: name.into(),
             rank: Some(rank),
+            color,
         })
     };
     assert_eq!(found[&1].sprint, sprint("Sprint 25", "2026-12-07"));
-    assert_eq!(found[&1].priority, priority("High", 1));
-    // The status is ranked by its own field's options, not by the priority's.
-    assert_eq!(found[&1].status, priority("In progress", 1));
-    assert_eq!(found[&4].status, priority("In progress", 1));
+    // The value's own colour (red) wins over its option's (orange).
+    assert_eq!(
+        found[&1].priority,
+        priority("High", 1, Some(ChoiceColor::Red))
+    );
+    // The status is ranked by its own field's options, not by the priority's; the value has
+    // no colour, so its option's (yellow) is used.
+    assert_eq!(
+        found[&1].status,
+        priority("In progress", 1, Some(ChoiceColor::Yellow))
+    );
+    assert_eq!(
+        found[&4].status,
+        priority("In progress", 1, Some(ChoiceColor::Yellow))
+    );
     assert_eq!(found[&4].sprint, sprint("Sprint 26", "2026-12-21"));
-    assert_eq!(found[&4].priority, priority("Low", 2));
+    assert_eq!(
+        found[&4].priority,
+        priority("Low", 2, Some(ChoiceColor::Green))
+    );
     // Unset (`{}` or null), another project's, another owner's, or none: no value.
     for number in [2, 3, 5, 6] {
         assert_eq!(
@@ -417,6 +434,7 @@ fn a_choice_whose_options_are_not_listed_has_a_name_and_no_rank() {
         Some(IssueChoice {
             name: name.into(),
             rank: None,
+            color: None,
         })
     };
     assert_eq!(found[&1].priority, named("High"));
@@ -433,10 +451,12 @@ fn the_single_select_helper_ranks_by_option_id_and_needs_a_name() {
                 RawOption {
                     id: "a".into(),
                     name: "First".into(),
+                    color: Some("TEAL".into()),
                 },
                 RawOption {
                     id: "b".into(),
                     name: "Second".into(),
+                    color: Some("PINK".into()),
                 },
             ],
         })
@@ -445,6 +465,7 @@ fn the_single_select_helper_ranks_by_option_id_and_needs_a_name() {
         Some(RawChoice {
             name: name.map(Into::into),
             option_id: id.map(Into::into),
+            color: None,
         })
     };
     let ranked = choice(value(Some("Second"), Some("b")), options());
@@ -452,9 +473,14 @@ fn the_single_select_helper_ranks_by_option_id_and_needs_a_name() {
         ranked,
         Some(IssueChoice {
             name: "Second".into(),
-            rank: Some(1)
+            rank: Some(1),
+            color: Some(ChoiceColor::Pink)
         })
     );
+    // A colour this enum does not know, on the value and on the option, is no colour.
+    let mut unknown = value(Some("First"), Some("a")).unwrap();
+    unknown.color = Some("MAUVE".into());
+    assert_eq!(choice(Some(unknown), options()).unwrap().color, None);
     assert_eq!(choice(value(None, Some("a")), options()), None);
     assert_eq!(choice(None, options()), None);
     assert_eq!(

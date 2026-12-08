@@ -187,6 +187,44 @@ pub struct IssueChoice {
     #[serde(default)]
     #[ts(optional)]
     pub rank: Option<u32>,
+    /// The colour GitHub gives the choice. Absent when it has none or GitHub
+    /// sent one this enum does not know.
+    #[serde(default)]
+    #[ts(optional)]
+    pub color: Option<ChoiceColor>,
+}
+
+/// The colours of a GitHub project's single-select options, by GitHub's names
+/// (`ProjectV2SingleSelectFieldOptionColor`).
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ChoiceColor {
+    Gray,
+    Blue,
+    Green,
+    Yellow,
+    Orange,
+    Red,
+    Pink,
+    Purple,
+}
+
+impl ChoiceColor {
+    /// The colour GitHub's GraphQL names (`BLUE`); `None` for a name this enum lacks.
+    pub fn from_github(name: &str) -> Option<Self> {
+        Some(match name {
+            "GRAY" => Self::Gray,
+            "BLUE" => Self::Blue,
+            "GREEN" => Self::Green,
+            "YELLOW" => Self::Yellow,
+            "ORANGE" => Self::Orange,
+            "RED" => Self::Red,
+            "PINK" => Self::Pink,
+            "PURPLE" => Self::Purple,
+            _ => return None,
+        })
+    }
 }
 
 /// A GitHub Actions run of a repo.
@@ -544,4 +582,33 @@ pub struct ImpactReport {
     pub status: SessionStatus,
     /// Markdown: the lead agent's last finished text. Absent until there is one.
     pub markdown: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_choice_colour_round_trips_by_its_lower_case_name_and_may_be_absent() {
+        let all = [
+            (ChoiceColor::Gray, "gray", "GRAY"),
+            (ChoiceColor::Blue, "blue", "BLUE"),
+            (ChoiceColor::Green, "green", "GREEN"),
+            (ChoiceColor::Yellow, "yellow", "YELLOW"),
+            (ChoiceColor::Orange, "orange", "ORANGE"),
+            (ChoiceColor::Red, "red", "RED"),
+            (ChoiceColor::Pink, "pink", "PINK"),
+            (ChoiceColor::Purple, "purple", "PURPLE"),
+        ];
+        for (color, wire, github) in all {
+            let json = serde_json::to_string(&color).unwrap();
+            assert_eq!(json, format!("\"{wire}\""));
+            assert_eq!(serde_json::from_str::<ChoiceColor>(&json).unwrap(), color);
+            assert_eq!(ChoiceColor::from_github(github), Some(color));
+        }
+        assert_eq!(ChoiceColor::from_github("TEAL"), None);
+        // An old log or server has no colour: the field is optional.
+        let old: IssueChoice = serde_json::from_str(r#"{"name":"High"}"#).unwrap();
+        assert_eq!(old.color, None);
+    }
 }

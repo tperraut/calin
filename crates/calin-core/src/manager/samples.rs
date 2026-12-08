@@ -4,8 +4,8 @@
 //! reaches a network.
 
 use calin_proto::{
-    ChangedPath, CheckState, CiCheck, CiRun, IssueChoice, IssueDetail, IssueSprint, IssueState,
-    IssueStateReason, ProjectBoard, ProjectItem, ProjectStatus, PullRequestDetail,
+    ChangedPath, CheckState, ChoiceColor, CiCheck, CiRun, IssueChoice, IssueDetail, IssueSprint,
+    IssueState, IssueStateReason, ProjectBoard, ProjectItem, ProjectStatus, PullRequestDetail,
     PullRequestState, Repo, ReviewState, RunState, WorkComment, WorkKind, WorkPullRequest, WorkRef,
     WorkReview, WorkReviewState,
 };
@@ -490,11 +490,13 @@ pub(crate) fn issue_fields(number: u32) -> ProjectFields {
         priority: Some(IssueChoice {
             name: ["High", "Low"][at as usize - 1].to_owned(),
             rank: Some(at - 1),
+            color: Some([ChoiceColor::Red, ChoiceColor::Green][at as usize - 1]),
         }),
         // Of the sample board's columns, "In progress" and "In review".
         status: Some(IssueChoice {
             name: ["In progress", "In review"][at as usize - 1].to_owned(),
             rank: Some(at),
+            color: Some([ChoiceColor::Yellow, ChoiceColor::Purple][at as usize - 1]),
         }),
     }
 }

@@ -412,6 +412,27 @@ async fn a_project_shows_only_once_named_and_its_items_move_and_join() {
         Some("Sprint 25".to_owned())
     );
     assert_eq!(sprint_of(3), Some(None));
+    // The sample statuses and priorities have colours, as GitHub's do.
+    let coloured = |number: u32| {
+        issues
+            .items
+            .iter()
+            .find(|item| item.issue.number == number)
+            .map(|item| {
+                (
+                    item.priority.as_ref().and_then(|p| p.color),
+                    item.status.as_ref().and_then(|s| s.color),
+                )
+            })
+    };
+    assert_eq!(
+        coloured(4),
+        Some((
+            Some(calin_proto::ChoiceColor::Red),
+            Some(calin_proto::ChoiceColor::Yellow)
+        ))
+    );
+    assert_eq!(coloured(3), Some((None, None)));
     // Mine alone: the sample issues assigned to the sample user.
     let mine = manager
         .work_issues(None, IssueState::Open, true)
