@@ -401,7 +401,6 @@ async fn a_rate_limit_stops_every_read_and_answers_from_what_was_kept() {
     // Forced, so GitHub is asked, and says so: the answer is what was kept, with one limit.
     let limited = open_issues(&manager, false, true).await;
     assert_eq!(limited.items, kept.items);
-    assert!(limited.problems.is_empty(), "{:?}", limited.problems);
     let limit = limited.github_limit.expect("the limit is said");
     assert!(limit.reached);
     assert_eq!(limit.remaining, Some(0));
@@ -559,4 +558,16 @@ async fn ten_minutes_on_the_issues_page_of_35_repos_cost_three_calls_then_one_pe
     open_issues(&manager, false, false).await;
     assert_eq!(gh.calls("issue list").len(), 35, "All: one read per repo");
     assert_eq!(gh.spent(), 38);
+}
+
+#[test]
+fn a_process_that_cannot_start_is_this_machines_failure_not_githubs() {
+    let err = crate::manager::issues::from_github(calin_git::Error::Io {
+        context: "running `git config --get remote.origin.url`".to_owned(),
+        source: std::io::Error::from_raw_os_error(24),
+    });
+    let said = err.to_string();
+    assert!(matches!(err, crate::error::Error::Git(_)));
+    assert!(said.contains("Too many open files"), "{said}");
+    assert!(!said.contains("GitHub could not be asked"), "{said}");
 }

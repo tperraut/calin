@@ -121,6 +121,7 @@ impl SessionManager {
         }
         let mut items = Vec::new();
         let mut reads = Vec::new();
+        let mut oldest = now_ms();
         for (repo, found) in self
             .each_repo(asked, {
                 let project = project.clone();
@@ -132,9 +133,10 @@ impl SessionManager {
             .await
         {
             match found {
-                Ok((mut issues, read)) => {
+                Ok((mut issues, read, at)) => {
                     items.append(&mut issues);
                     reads.extend(read);
+                    oldest = oldest.min(at);
                 }
                 Err(err) => problems.push(problem(&repo, err)),
             }
@@ -152,7 +154,7 @@ impl SessionManager {
             viewer: self.inner.github_viewer().await,
             project_fields: project_fields.then_some(true),
             project_problem,
-            updated_at: now_ms(),
+            updated_at: oldest,
         })
     }
 
@@ -478,9 +480,9 @@ impl SessionManager {
         assignee_me: bool,
         project: Option<ProjectRef>,
         fresh: bool,
-    ) -> Result<(Vec<WorkIssue>, Option<ProjectRead<bool>>)> {
+    ) -> Result<(Vec<WorkIssue>, Option<ProjectRead<bool>>, i64)> {
         let repo_id = asked.repo.id.clone();
-        let (read, _) = self
+        let (read, at) = self
             .read_issues(&asked, state, assignee_me, project, fresh)
             .await?;
         let sessions = self.sessions_by_item(&repo_id).await?;
@@ -513,7 +515,7 @@ impl SessionManager {
                 }
             })
             .collect();
-        Ok((items, found))
+        Ok((items, found, at))
     }
 
     /// A repo's issues and their project fields as GitHub said them: from the board while the

@@ -191,7 +191,7 @@ impl SessionManager {
 
 /// What `gh` said, in the terms of the routes: a number that names nothing
 /// is missing, and anything else that keeps GitHub from answering is a
-/// state the user can fix, never an internal error.
+/// state the user can fix, except a process that cannot be started: that is this machine's.
 pub(super) fn from_github(err: calin_git::Error) -> Error {
     use calin_git::Error as Git;
     match err {
@@ -201,6 +201,9 @@ pub(super) fn from_github(err: calin_git::Error) -> Error {
             Error::Missing(format!("there is no {what}"))
         }
         Git::Conflict(reason) => Error::Conflict(reason),
+        // A process that cannot be started (out of file descriptors, say) is this machine's
+        // failure, not GitHub's: the list says so apart from what GitHub answered.
+        Git::Io { .. } => Error::Git(format!("this machine could not start a process: {err}")),
         other => Error::Conflict(format!("GitHub could not be asked: {other}")),
     }
 }
