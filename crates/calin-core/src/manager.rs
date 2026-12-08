@@ -36,12 +36,12 @@ use std::time::{Duration, Instant};
 use calin_agents::{Runner, RunnerRegistry};
 use calin_git::GitHub;
 use calin_proto::{
-    AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CatalogEntry, CatalogKind,
-    CreateSessionRequest, DecisionSource, Effort, EventBody, Graph, IssueRef, MessageKind,
-    NodePhase, NodeRunState, PermissionDecision, PullRequest, RegisterRepoRequest, Repo, RepoMode,
-    RepoSet, Role, RunnerLimits, Session, SessionDetail, SessionRepo, SessionStatus, Settings,
-    ShipRequest, Step, Timeline, Usage, UsageBy, UsageSession, WorkflowInfo, WorkflowRun,
-    WorkflowStatus,
+    AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CatalogEntry, CatalogFile,
+    CatalogKind, CatalogSource, CreateSessionRequest, DecisionSource, Effort, EventBody, Graph,
+    IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision, PullRequest,
+    RegisterRepoRequest, Repo, RepoMode, RepoSet, Role, RunnerLimits, Session, SessionDetail,
+    SessionRepo, SessionStatus, Settings, ShipRequest, Step, Timeline, Usage, UsageBy,
+    UsageSession, WorkflowInfo, WorkflowRun, WorkflowStatus,
 };
 use calin_proto::{
     CheckState, PullRequestState, RemoveWorktreesRequest, RemoveWorktreesResult, ReviewState,
@@ -314,11 +314,15 @@ struct Inner {
 impl Inner {
     /// The agents, skills and commands Claude Code finds on this machine.
     async fn claude_catalog(&self) -> Result<Vec<CatalogEntry>> {
-        let roots = claude_catalog::Roots {
+        let roots = self.catalog_roots().await;
+        blocking(move || Ok(claude_catalog::read(&roots))).await
+    }
+
+    async fn catalog_roots(&self) -> claude_catalog::Roots {
+        claude_catalog::Roots {
             claude_dir: self.config.claude_dir.clone(),
             home_repo: self.settings.get().await.home_repo.map(PathBuf::from),
-        };
-        blocking(move || Ok(claude_catalog::read(&roots))).await
+        }
     }
 
     /// The Claude Code agent a role's session runs as, if any. It goes with
@@ -706,6 +710,18 @@ impl SessionManager {
     /// agents first, then skills, then commands, each by name.
     pub async fn catalog(&self) -> Result<Vec<CatalogEntry>> {
         self.inner.claude_catalog().await
+    }
+
+    /// The text of the file of one catalog entry, found by the catalog's own
+    /// resolution (`Missing` when it lists no such entry).
+    pub async fn catalog_file(
+        &self,
+        kind: CatalogKind,
+        name: String,
+        source: CatalogSource,
+    ) -> Result<CatalogFile> {
+        let roots = self.inner.catalog_roots().await;
+        blocking(move || claude_catalog::read_file(&roots, kind, &name, source)).await
     }
 
     /// The workflows a session can run: the built-in `quick` first, then the

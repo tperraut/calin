@@ -457,8 +457,58 @@ async fn the_catalog_lists_what_claude_code_finds_and_is_empty_without_a_folder(
             "name": "checker",
             "description": "Checks things.",
             "source": "user",
+            "path": claude.path().canonicalize().unwrap().join("agents/checker.md"),
         }])
     );
+}
+
+#[tokio::test]
+async fn a_catalog_entry_file_is_read_by_identity_and_never_by_path() {
+    let claude = TempDir::new().unwrap();
+    std::fs::create_dir_all(claude.path().join("agents")).unwrap();
+    let text = "---\nname: checker\ndescription: Checks things.\n---\nBody\n";
+    std::fs::write(claude.path().join("agents/checker.md"), text).unwrap();
+    std::fs::write(claude.path().join("secret.md"), "secret").unwrap();
+    let config = ManagerConfig {
+        claude_dir: Some(claude.path().to_owned()),
+        ..config()
+    };
+    let dir = TempDir::new().unwrap();
+    let app = router(state_on(&dir, true, None, config).await);
+
+    let reply = get(
+        &app,
+        "/api/v1/catalog/file?kind=agent&name=checker&source=user",
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    assert_eq!(
+        reply.json::<serde_json::Value>(),
+        json!({ "text": text, "truncated": false })
+    );
+
+    for (query, status) in [
+        ("kind=agent&name=nobody&source=user", StatusCode::NOT_FOUND),
+        ("kind=skill&name=checker&source=user", StatusCode::NOT_FOUND),
+        (
+            "kind=agent&name=checker&source=plugin",
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "kind=agent&name=..%2Fsecret&source=user",
+            StatusCode::BAD_REQUEST,
+        ),
+        ("kind=agent&name=a%2Fb&source=user", StatusCode::BAD_REQUEST),
+        ("kind=agent&name=a%00b&source=user", StatusCode::BAD_REQUEST),
+        ("kind=agent&name=checker", StatusCode::BAD_REQUEST),
+        (
+            "kind=agent&path=secret.md&source=user",
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let reply = get(&app, &format!("/api/v1/catalog/file?{query}")).await;
+        assert_eq!(reply.status, status, "{query}: {}", reply.text());
+    }
 }
 
 #[tokio::test]

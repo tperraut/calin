@@ -10,6 +10,7 @@ import type { AutomationRun } from "../gen/AutomationRun";
 import type { BrowserKey } from "../gen/BrowserKey";
 import type { BrowserStatus } from "../gen/BrowserStatus";
 import type { CatalogEntry } from "../gen/CatalogEntry";
+import type { CatalogFile } from "../gen/CatalogFile";
 import type { ConfirmAction } from "../gen/ConfirmAction";
 import type { Confirmation } from "../gen/Confirmation";
 import type { CreateDeviceTokenRequest } from "../gen/CreateDeviceTokenRequest";
@@ -247,6 +248,15 @@ export interface Api {
    * the role settings both read it.
    */
   listCatalog(): Promise<CatalogEntry[]>;
+  /**
+   * The text of one catalog entry's file, addressed as the catalog lists it (never by a path):
+   * 404 when it lists none, 400 when the file is not text; a file over 512 KiB comes cut.
+   */
+  readCatalogFile(
+    kind: CatalogEntry["kind"],
+    name: string,
+    source: CatalogEntry["source"],
+  ): Promise<CatalogFile>;
   /** By name. */
   listAutomations(): Promise<Automation[]>;
   /** 400 with the reason when it does not validate. */
@@ -711,6 +721,8 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
       ),
     listRunners: () => json<RunnerInfo[]>("GET", "/runners"),
     listCatalog: () => json<CatalogEntry[]>("GET", "/catalog"),
+    readCatalogFile: (kind, name, source) =>
+      json<CatalogFile>("GET", `/catalog/file${queryString({ kind, name, source })}`),
     listAutomations: () => json<Automation[]>("GET", "/automations"),
     createAutomation: (body) => json<Automation>("POST", "/automations", body),
     previewCron: (expr) => json<CronPreview>("GET", `/automations/cron${queryString({ expr })}`),

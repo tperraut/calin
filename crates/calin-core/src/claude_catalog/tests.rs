@@ -22,6 +22,12 @@ fn roots(claude: &tempfile::TempDir, home: Option<&tempfile::TempDir>) -> Roots 
     }
 }
 
+/// The absolute, link-free path an entry reports for a file of `dir`.
+fn at(dir: &tempfile::TempDir, file: &str) -> Option<String> {
+    let path = dir.path().join(file).canonicalize().unwrap();
+    Some(path.to_str().unwrap().to_owned())
+}
+
 fn names(entries: &[CatalogEntry], kind: CatalogKind) -> Vec<&str> {
     entries
         .iter()
@@ -58,24 +64,28 @@ fn agents_skills_and_commands_are_read_by_front_matter() {
                 name: "reviewer".into(),
                 description: "Reads a diff.".into(),
                 source: CatalogSource::User,
+                path: at(&claude, "agents/reviewer.md"),
             },
             CatalogEntry {
                 kind: CatalogKind::Skill,
                 name: "archify".into(),
                 description: "Draws diagrams.".into(),
                 source: CatalogSource::User,
+                path: at(&claude, "skills/archify/SKILL.md"),
             },
             CatalogEntry {
                 kind: CatalogKind::Command,
                 name: "plain".into(),
                 description: String::new(),
                 source: CatalogSource::User,
+                path: at(&claude, "commands/plain.md"),
             },
             CatalogEntry {
                 kind: CatalogKind::Command,
                 name: "ship".into(),
                 description: "Ship it".into(),
                 source: CatalogSource::User,
+                path: at(&claude, "commands/ship.md"),
             },
         ]
     );
@@ -359,4 +369,145 @@ fn agent_names_that_could_read_as_options_are_refused() {
     for bad in ["", "-x", ".x", "a b", "a/b", "a\nb", &"x".repeat(101)] {
         assert!(check_name(bad).is_err(), "{bad:?}");
     }
+}
+
+fn file_of(roots: &Roots, kind: CatalogKind, name: &str) -> Result<CatalogFile> {
+    read_file(roots, kind, name, CatalogSource::User)
+}
+
+#[test]
+fn the_whole_file_of_an_agent_a_skill_and_a_command_is_read() {
+    let claude = tempfile::tempdir().unwrap();
+    let agent_text = "---\nname: reviewer\ndescription: Reads a diff.\n---\nBody.\n";
+    let skill_text = "---\nname: archify\n---\n# Archify\n";
+    let command_text = "Just a prompt.\n";
+    agent(claude.path(), "reviewer.md", agent_text);
+    put(claude.path().join("skills/archify/SKILL.md"), skill_text);
+    put(claude.path().join("commands/plain.md"), command_text);
+    let roots = roots(&claude, None);
+
+    for (kind, name, text) in [
+        (CatalogKind::Agent, "reviewer", agent_text),
+        (CatalogKind::Skill, "archify", skill_text),
+        (CatalogKind::Command, "plain", command_text),
+    ] {
+        let file = file_of(&roots, kind, name).unwrap();
+        assert_eq!(
+            (file.text.as_str(), file.truncated),
+            (text, false),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn an_entry_the_catalog_does_not_list_is_missing() {
+    let claude = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    agent(claude.path(), "coder.md", "---\nname: coder\n---\nUser.\n");
+    agent(
+        &home.path().join(".claude"),
+        "coder.md",
+        "---\nname: coder\n---\nProject.\n",
+    );
+    let roots = roots(&claude, Some(&home));
+
+    for (kind, name, source) in [
+        (CatalogKind::Agent, "nobody", CatalogSource::User),
+        // The kind is part of the identity.
+        (CatalogKind::Skill, "coder", CatalogSource::Project),
+        // The project entry hides the user entry: only the listed one reads.
+        (CatalogKind::Agent, "coder", CatalogSource::User),
+    ] {
+        let err = read_file(&roots, kind, name, source).unwrap_err();
+        assert!(matches!(err, Error::Missing(_)), "{name}: {err:?}");
+    }
+    let listed = read_file(&roots, CatalogKind::Agent, "coder", CatalogSource::Project).unwrap();
+    assert!(listed.text.ends_with("Project.\n"));
+}
+
+#[test]
+fn a_name_that_is_not_a_name_is_refused_before_any_lookup() {
+    let claude = tempfile::tempdir().unwrap();
+    agent(claude.path(), "x.md", "---\nname: x\n---\n");
+    put(claude.path().join("secret.md"), "secret");
+    let roots = roots(&claude, None);
+
+    for bad in ["../secret", "a/b", "..", "x\0y", "", "-x"] {
+        let err = file_of(&roots, CatalogKind::Agent, bad).unwrap_err();
+        assert!(matches!(err, Error::Invalid(_)), "{bad:?}: {err:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_that_leaves_the_known_folders_is_not_read() {
+    use std::os::unix::fs::symlink;
+    let claude = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    put(
+        elsewhere.path().join("outside.md"),
+        "---\nname: outside\n---\nPrivate.\n",
+    );
+    fs::create_dir_all(claude.path().join("agents")).unwrap();
+    symlink(
+        elsewhere.path().join("outside.md"),
+        claude.path().join("agents/outside.md"),
+    )
+    .unwrap();
+
+    let err = file_of(&roots(&claude, None), CatalogKind::Agent, "outside").unwrap_err();
+
+    assert!(matches!(err, Error::Missing(_)), "{err:?}");
+}
+
+#[test]
+fn a_file_over_the_cap_is_cut_and_says_so() {
+    let claude = tempfile::tempdir().unwrap();
+    // A file of `name` that is `MAX_FILE_BYTES - short` bytes before `tail`.
+    let sized = |name: &str, short: usize, tail: &str| {
+        let head = format!("---\nname: {name}\n---\n");
+        let fill = MAX_FILE_BYTES as usize - head.len() - short;
+        agent(
+            claude.path(),
+            &format!("{name}.md"),
+            &format!("{head}{}{tail}", "x".repeat(fill)),
+        );
+    };
+    sized("big", 0, "");
+    sized("bigger", 0, "tail");
+    // A two-byte character that straddles the cap.
+    sized("split", 1, "é");
+    let roots = roots(&claude, None);
+
+    let at_cap = file_of(&roots, CatalogKind::Agent, "big").unwrap();
+    assert_eq!(
+        (at_cap.text.len() as u64, at_cap.truncated),
+        (MAX_FILE_BYTES, false)
+    );
+    let over = file_of(&roots, CatalogKind::Agent, "bigger").unwrap();
+    assert_eq!(
+        (over.text.len() as u64, over.truncated),
+        (MAX_FILE_BYTES, true)
+    );
+    assert!(!over.text.ends_with("tail"));
+    let cut = file_of(&roots, CatalogKind::Agent, "split").unwrap();
+    assert!(cut.truncated);
+    assert_eq!(cut.text.len() as u64, MAX_FILE_BYTES - 1);
+}
+
+#[test]
+fn a_file_that_is_not_text_is_refused() {
+    let claude = tempfile::tempdir().unwrap();
+    let mut bytes = b"---\nname: odd\n---\n".to_vec();
+    bytes.extend([0xff, 0xfe, 0x00]);
+    fs::create_dir_all(claude.path().join("agents")).unwrap();
+    fs::write(claude.path().join("agents/odd.md"), bytes).unwrap();
+
+    let err = file_of(&roots(&claude, None), CatalogKind::Agent, "odd").unwrap_err();
+
+    assert!(
+        matches!(&err, Error::Invalid(text) if text.contains("not text")),
+        "{err:?}"
+    );
 }

@@ -45,7 +45,8 @@
 //! | GET | `/usage/sessions/{id}?from=&to=&repo=&runner=&model=&role=` | | [`UsageSession`]: one task's roles and agents, same filters |
 //! | GET | `/usage/limits?fresh=` | | `Vec<RunnerLimits>`; `fresh=true` asks every runner's CLI now and waits for the answers (a runner forced less than 10 s ago is left as it is) |
 //! | GET | `/runners` | | `Vec<RunnerInfo>`, the default first |
-//! | GET | `/catalog` | | `Vec<CatalogEntry>`: agents, skills and slash commands Claude Code finds in files, by kind then name |
+//! | GET | `/catalog` | | `Vec<CatalogEntry>`: agents, skills and slash commands Claude Code finds in files, by kind then name, each with the absolute `path` of its file |
+//! | GET | `/catalog/file?kind=&name=&source=` | | [`CatalogFile`]: the text of the one entry the catalog lists under that kind, name and source (never a path); 404 when it lists none, 400 for a bad name or a file that is not text; at most 512 KiB, then `truncated` |
 //! | GET | `/automations` | | `Vec<Automation>`, by name |
 //! | POST | `/automations` | [`AutomationRequest`] | `201` [`Automation`] |
 //! | GET | `/automations/cron?expr=` | | [`CronPreview`] |
@@ -375,7 +376,10 @@
 //!   `~/.claude` (or `CLAUDE_CONFIG_DIR`), the home repo's `.claude` and
 //!   installed plugins. A file that is too large, malformed or reached
 //!   through a link that leaves those folders is left out. A project entry
-//!   hides a user entry of the same kind and name.
+//!   hides a user entry of the same kind and name. `GET /catalog/file` reads
+//!   the whole file of one entry, found by that same listing (same folders,
+//!   same link rule, same name check), and is `SignedIn` like the session
+//!   file reads.
 //! - **Resume** runs the turn a session holds because its lead's plan
 //!   allowance ran out (`waiting` with the reason `limit`; integrations
 //!   spec, section 1). 409 unless the session waits on it. With a

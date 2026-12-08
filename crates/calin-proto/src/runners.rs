@@ -77,4 +77,18 @@ pub struct CatalogEntry {
     /// The description in the file's front matter; empty when it has none.
     pub description: String,
     pub source: CatalogSource,
+    /// Absolute path of the file on this machine, links resolved: what an
+    /// editor link opens. Shown to the same readers as a session repo's `path`.
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+/// The text of one catalog entry's file (`GET /catalog/file`).
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CatalogFile {
+    /// The whole file, or its first part when `truncated`.
+    pub text: String,
+    /// True when the file is larger than the server reads and `text` stops short.
+    pub truncated: bool,
 }

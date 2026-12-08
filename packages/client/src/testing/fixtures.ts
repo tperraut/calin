@@ -251,7 +251,8 @@ export function makeCatalogEntry(
   description = "",
   source: CatalogEntry["source"] = "user",
 ): CatalogEntry {
-  return { kind, name, description, source };
+  const file = kind === "skill" ? `skills/${name}/SKILL.md` : `${kind}s/${name}.md`;
+  return { kind, name, description, source, path: `/home/me/.claude/${file}` };
 }
 
 /** The settings of a machine that changed nothing. */
