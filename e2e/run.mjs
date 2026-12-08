@@ -605,7 +605,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the issues table has a created and an updated column", (await issues.getByRole("columnheader", { name: "Created" }).count()) === 1 && (await issues.getByRole("columnheader", { name: "Updated" }).count()) === 1);
   const issueRows = async () => (await issues.getByRole("row").count()) - 1;
   const allIssues = await issueRows();
-  const firstIssue = () => issues.getByRole("row").nth(1).getByRole("link").first().innerText();
+  // The row's first link is its New task icon: the issue's title is the first link to a preview.
+  const firstIssue = () => issues.getByRole("row").nth(1).locator('a[href*="preview="]').first().innerText();
   const created = issues.getByRole("columnheader", { name: "Issue" });
   await created.getByRole("button").click();
   const ascending = await firstIssue();
@@ -631,9 +632,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await issues.waitFor({ timeout: 20000 });
   await issues.getByRole("columnheader", { name: /^Sprint/ }).waitFor({ timeout: 20000 });
   const projectHeads = (await issues.getByRole("columnheader").allInnerTexts()).map((text) => text.toLowerCase());
-  check("with a project the issues table has Priority as its second column, then Status and Sprint after Task", (await projectColumns()) === 3 && projectHeads[1] === "priority" && projectHeads.slice(-4).join() === "task,status,sprint,action", projectHeads.join());
+  check("with a project the issues table has Priority as its second column, then Status and Sprint after Task", (await projectColumns()) === 3 && projectHeads[1] === "priority" && projectHeads.slice(-3).join() === "task,status,sprint", projectHeads.join());
   const issueLines = await tableLines(page, "My issues");
-  check("the issues table's header separators and body lines are on the same x, with the same height, and every cell has 12 px each side", issueLines.counts[0] === 11 && issueLines.counts[1] === 11 && Math.max(...issueLines.gaps) <= 0.5 && issueLines.heights.length === 1 && issueLines.heights[0] === issueLines.headerHeight && issueLines.pads.join() === "12px", JSON.stringify(issueLines));
+  check("the issues table's header separators and body lines are on the same x, with the same height, and every cell has 12 px each side", issueLines.counts[0] === 10 && issueLines.counts[1] === 10 && Math.max(...issueLines.gaps) <= 0.5 && issueLines.heights.length === 1 && issueLines.heights[0] === issueLines.headerHeight && issueLines.pads.join() === "12px", JSON.stringify(issueLines));
   await gh.shot("issues-project-columns");
   const statusCell = (row) => issues.getByRole("row").nth(row).getByRole("cell").nth(9).innerText();
   const statusLast = (await issues.getByRole("row").count()) - 1;
@@ -722,7 +723,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("dragging Updated in front of Issue moves it in the header and in the first row", (await headsOf(sizedIssues)).join() === movedHeads.join() && afterCells.join("|") === expectedCells.join("|"), `${(await headsOf(sizedIssues)).join()} / ${afterCells.join("|")}`);
   check("a drag does not sort the table", (await sizedIssues.locator('[aria-sort="ascending"], [aria-sort="descending"]').count()) === 0);
   const movedLines = await tableLines(page, "My issues");
-  check("after a reorder the header separators and body lines are still on the same x", movedLines.counts[0] === 8 && movedLines.counts[1] === 8 && Math.max(...movedLines.gaps) <= 0.5, JSON.stringify(movedLines));
+  check("after a reorder the header separators and body lines are still on the same x", movedLines.counts[0] === 7 && movedLines.counts[1] === 7 && Math.max(...movedLines.gaps) <= 0.5, JSON.stringify(movedLines));
   await sizing.shot("issues-reordered");
   await page.reload();
   await sizedIssues.waitFor({ timeout: 20000 });

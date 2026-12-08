@@ -5,6 +5,7 @@ import { href } from "../../app/address";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
+import { IconButton } from "../../ui/IconButton";
 import { ChoiceChip, RepoName, StateChip, TaskLink, When } from "./Chips";
 import { WorkList, useSort } from "./WorkList";
 import { Grid, GridRow, type GridColumn } from "../../ui/Grid";
@@ -13,7 +14,8 @@ import { choiceKey, linkedPulls, previewParam } from "./model";
 import { ProjectNotice } from "./ProjectNotice";
 import type { WorkStore } from "./work";
 
-const REPO_COLUMN: GridColumn = { head: "Repo", width: 72, sortable: true };
+/** The repo's name, after the New task icon of the row (16 px and its gap). */
+const REPO_COLUMN: GridColumn = { head: "Repo", width: 96, sortable: true };
 
 const DATA_COLUMNS: readonly GridColumn[] = [
   { head: "Issue", width: "fluid", sortable: true },
@@ -32,15 +34,12 @@ const PROJECT_COLUMNS: readonly GridColumn[] = [
   { head: "Sprint", width: 88, sortable: true },
 ];
 
-const ACTION_COLUMN: GridColumn = { head: "Action", width: 96 };
-
 /** Priority is the second column, right after the repo, when a project is readable. */
 const columnsOf = (work: WorkStore): readonly GridColumn[] => [
   REPO_COLUMN,
   ...(work.projectFields() ? [PRIORITY_COLUMN] : []),
   ...DATA_COLUMNS,
   ...(work.projectFields() ? PROJECT_COLUMNS : []),
-  ACTION_COLUMN,
 ];
 
 /** The pull requests loaded on the page that are tied to the issue. */
@@ -79,14 +78,19 @@ export function StartButton(props: {
 }) {
   return (
     <Button size={props.long === true ? "normal" : "small"} href={startFromIssue(props.issue)}>
-      {props.long === true
-        ? "Start a task from this issue"
-        : props.hasTask
-          ? "New task"
-          : "Start a task"}
+      {startLabel(props.hasTask, props.long === true)}
     </Button>
   );
 }
+
+/**
+ * What starting a task from an issue is called: "Start a task", or "New task" when the issue has
+ * one already; `long` adds "from this issue" (the preview's button, the table's icon).
+ */
+const startLabel = (hasTask: boolean, long: boolean): string => {
+  const words = hasTask ? "New task" : "Start a task";
+  return long ? `${words} from this issue` : words;
+};
 
 const issueHref = (work: WorkStore, item: WorkIssue): string =>
   href({
@@ -136,7 +140,18 @@ function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
         {(item) => (
           <GridRow
             cells={{
-              Repo: () => <RepoName name={props.work.repoName(item)} />,
+              Repo: () => (
+                <span class="flex items-center gap-2">
+                  <IconButton
+                    icon="newTask"
+                    label={startLabel(item.sessions.length > 0, true)}
+                    href={startFromIssue(item.issue)}
+                  />
+                  <span class="min-w-0 flex-1">
+                    <RepoName name={props.work.repoName(item)} />
+                  </span>
+                </span>
+              ),
               Priority: () => <ChoiceChip choice={item.priority} />,
               Issue: () => (
                 <>
@@ -159,7 +174,6 @@ function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
               Task: () => <TaskLink sessions={item.sessions} showState />,
               Status: () => <ChoiceChip choice={item.status} />,
               Sprint: () => item.sprint?.title ?? <span class="text-muted">None</span>,
-              Action: () => <StartButton issue={item.issue} hasTask={item.sessions.length > 0} />,
             }}
           />
         )}

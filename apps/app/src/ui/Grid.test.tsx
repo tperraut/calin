@@ -30,17 +30,7 @@ const api = (): Partial<Api> => ({
   listRepos: () => Promise.resolve([makeRepo("api")]),
 });
 
-const DEFAULT = [
-  "Repo",
-  "Issue",
-  "State",
-  "Label",
-  "Created",
-  "Updated",
-  "Pull requests",
-  "Task",
-  "Action",
-];
+const DEFAULT = ["Repo", "Issue", "State", "Label", "Created", "Updated", "Pull requests", "Task"];
 
 const table = (host: HTMLElement) => find(host, '[role="table"]');
 const headers = (host: HTMLElement) =>
@@ -89,17 +79,7 @@ function drag(host: HTMLElement, id: string, x: number, drop = true, y = 20) {
   if (drop) fire(cell, "pointerup", { clientX: x, clientY: y });
 }
 
-const MOVED = [
-  "Repo",
-  "Updated",
-  "Issue",
-  "State",
-  "Label",
-  "Created",
-  "Pull requests",
-  "Task",
-  "Action",
-];
+const MOVED = ["Repo", "Updated", "Issue", "State", "Label", "Created", "Pull requests", "Task"];
 
 async function issues() {
   const app = await mountApp("/github/issues", { api: api() });
@@ -116,16 +96,16 @@ describe("dragging a header's label on the issues table", () => {
     expect(headers(host)).toEqual(MOVED);
     for (const row of bodyRows(host)) {
       const cells = cellsOf(row);
-      expect(cells).toHaveLength(9);
+      expect(cells).toHaveLength(8);
       expect(cells[1].textContent).not.toContain("issue");
       expect(cells[2].textContent).toContain("issue #");
       expect(cells[0].textContent).toContain("api");
-      expect(cells[8].textContent).toContain("Start a task");
+      expect(cells[7].textContent).toContain("No task");
     }
-    // The lines and the template follow too: nine tracks, the fluid one now third.
-    expect(tracks(host)).toHaveLength(9);
+    // The lines and the template follow too: eight tracks, the fluid one now third.
+    expect(tracks(host)).toHaveLength(8);
     expect(tracks(host)[2]).toContain("minmax");
-    expect(table(host).querySelectorAll('[role="separator"]')).toHaveLength(8);
+    expect(table(host).querySelectorAll('[role="separator"]')).toHaveLength(7);
   });
 
   it("shows where the column will land while it is dragged, and nothing after it ends", async () => {
@@ -225,11 +205,11 @@ describe("dragging a header's label on the issues table", () => {
   it("resizes the two columns that are next to each other in the new order", async () => {
     const { host } = await issues();
     drag(host, "Updated", 120);
-    // Repo (72) and Updated (72) are now neighbours: the border between them moves 16 px.
+    // Repo (96) and Updated (72) are now neighbours: the border between them moves 16 px.
     const border = find(table(host), '[role="separator"][aria-label="Resize Repo and Updated"]');
-    expect(tracks(host).slice(0, 2)).toEqual(["96px", "96px"]);
+    expect(tracks(host).slice(0, 2)).toEqual(["120px", "96px"]);
     key(border, "ArrowRight");
-    expect(tracks(host).slice(0, 2)).toEqual(["112px", "80px"]);
+    expect(tracks(host).slice(0, 2)).toEqual(["136px", "80px"]);
     expect(
       table(host).querySelector('[role="separator"][aria-label="Resize Updated and Issue"]'),
     ).not.toBeNull();
@@ -245,7 +225,7 @@ describe("moving a column with the keyboard", () => {
     key(button, "ArrowLeft", { altKey: true });
     expect(headers(host).slice(0, 3)).toEqual(["Repo", "State", "Issue"]);
     expect(find(host, '[role="status"][aria-live="polite"]').textContent).toBe(
-      "State moved to position 2 of 9",
+      "State moved to position 2 of 8",
     );
     expect(document.activeElement).toBe(button);
     key(button, "ArrowRight", { altKey: true });
@@ -257,7 +237,7 @@ describe("moving a column with the keyboard", () => {
     const first = header(host, "Repo").querySelector("button")!;
     key(first, "ArrowLeft", { altKey: true });
     expect(headers(host)).toEqual(DEFAULT);
-    expect(find(host, '[role="status"]').textContent).toBe("Repo stays at position 1 of 9");
+    expect(find(host, '[role="status"]').textContent).toBe("Repo stays at position 1 of 8");
   });
 });
 
@@ -275,7 +255,7 @@ describe("resetting the columns", () => {
     reset().click();
     flush();
     expect(headers(host)).toEqual(DEFAULT);
-    expect(tracks(host).slice(0, 2)).toEqual(["96px", expect.stringContaining("minmax")]);
+    expect(tracks(host).slice(0, 2)).toEqual(["120px", expect.stringContaining("minmax")]);
     expect(reset().disabled).toBe(true);
     expect(stored().columnOrder).toEqual({});
     expect(stored().columns).toEqual({});
@@ -292,15 +272,14 @@ describe("resetting the columns", () => {
 
 describe("a saved order", () => {
   it("leaves out columns that are gone and puts a new one at its default place", async () => {
-    store({ columnOrder: { issues: ["Action", "Gone", "Updated", "Repo", "Issue", "Label"] } });
+    store({ columnOrder: { issues: ["Task", "Gone", "Updated", "Repo", "Issue", "Label"] } });
     const { host } = await issues();
-    // State, Created, Pull requests and Task are not in the saved list: each goes after its
-    // default predecessor.
+    // State, Created and Pull requests are not in the saved list: each goes after its default
+    // predecessor.
     expect(headers(host)).toEqual([
-      "Action",
+      "Task",
       "Updated",
       "Pull requests",
-      "Task",
       "Repo",
       "Issue",
       "State",

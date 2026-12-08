@@ -117,11 +117,20 @@ describe("the issues table", () => {
     const { host } = await mountApp("/github/issues", { sessions: sessions(), api: lists() });
     await until(() => rows(host).length === 2);
     const [withTask, without] = rows(host);
-    const start = find(without, 'a[href^="/new"]');
-    expect(start.textContent).toBe("Start a task");
+    // No Action column: the New task icon opens the row, before the repo's name.
+    expect(find(host, '[role="table"]').querySelector('[data-column="Action"]')).toBeNull();
+    const first = without.querySelector('[role="cell"]')!;
+    const start = find(first, 'a[href^="/new"]');
+    const name = find(first, '[title="infra"]');
+    expect(start.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(start.getAttribute("aria-label")).toBe("Start a task from this issue");
+    expect(find(start, "[data-icon]").dataset.icon).toBe("newTask");
+    expect(first.textContent).toContain("infra");
     const address = new URL(start.getAttribute("href") ?? "", "http://calin.test");
     expect(address.searchParams.get("text")).toBe("https://github.com/acme/infra/issues/33\n");
-    expect(find(withTask, 'a[href^="/new"]').textContent).toBe("New task");
+    expect(find(withTask, 'a[href^="/new"]').getAttribute("aria-label")).toBe(
+      "New task from this issue",
+    );
   });
 
   it("names the pull requests and the task that share a task with the issue", async () => {
@@ -660,8 +669,6 @@ describe("filtering and sorting the tables", () => {
     await sortBy(host, "Issue");
     expect(order()).toEqual([2, 0, 1]);
     expect(header(host, "Created").getAttribute("aria-sort")).toBe("none");
-    // A column with nothing to order by has no button.
-    expect(header(host, "Action").querySelector("button")).toBeNull();
   });
 
   it("sorts the cards on a phone from Sort by, and its direction button flips the order", async () => {
@@ -785,7 +792,6 @@ describe("filtering and sorting the tables", () => {
       "Resize Created and Updated",
       "Resize Updated and Pull requests",
       "Resize Pull requests and Task",
-      "Resize Task and Action",
     ]);
   });
 
@@ -884,10 +890,10 @@ describe("the Status, Sprint and Priority columns", () => {
     await until(() => rows(host).length === 3);
     const names = heads(host);
     expect(names.slice(0, 3)).toEqual(["Repo", "Priority", "Issue"]);
-    expect(names.slice(-4)).toEqual(["Task", "Status", "Sprint", "Action"]);
+    expect(names.slice(-3)).toEqual(["Task", "Status", "Sprint"]);
     // The issue's own State column stays where it was.
     expect(names).toContain("State");
-    const values = (row: Element) => [1, -3, -2].map((at) => text(cells(row).at(at)!));
+    const values = (row: Element) => [1, -2, -1].map((at) => text(cells(row).at(at)!));
     expect(values(rows(host)[0])).toEqual(["Low", "In progress", "Sprint B"]);
     expect(values(rows(host)[1])).toEqual(["None", "None", "None"]);
     expect(values(rows(host)[2])).toEqual(["Urgent", "Backlog", "Sprint A"]);
@@ -898,7 +904,7 @@ describe("the Status, Sprint and Priority columns", () => {
     await until(() => rows(host).length === 3);
     const chip = (row: Element, at: number) => cells(row).at(at)!.querySelector("span")!;
     expect(chip(rows(host)[0], 1).style.color).toBe("var(--c-choice-green)");
-    expect(chip(rows(host)[0], -3).style.color).toBe("var(--c-choice-yellow)");
+    expect(chip(rows(host)[0], -2).style.color).toBe("var(--c-choice-yellow)");
     // A choice without a colour is the neutral chip: no colour of its own.
     expect(chip(rows(host)[2], 1).getAttribute("style")).toBeNull();
     expect(chip(rows(host)[2], 1).className).toContain("border");
