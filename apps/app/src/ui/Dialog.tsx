@@ -9,6 +9,8 @@ export type DialogProps = {
   label: string;
   /** Escape, or a press on the dimmed page around the card. */
   onClose: () => void;
+  /** On a phone the card fills the screen, with no margin, border or corners. */
+  fill?: boolean;
   class?: string;
   children: JSX.Element;
 };
@@ -33,7 +35,10 @@ function Overlay(props: DialogProps) {
   return (
     <Portal>
       <div
-        class="fixed inset-0 z-40 flex items-center justify-center bg-scrim p-4"
+        class={[
+          "fixed inset-0 z-40 flex items-center justify-center bg-scrim",
+          props.fill === true ? "desk:p-4" : "p-4",
+        ]}
         onClick={(event) => {
           if (event.target === event.currentTarget) props.onClose();
         }}
@@ -45,7 +50,10 @@ function Overlay(props: DialogProps) {
           aria-label={props.label}
           tabindex={-1}
           class={[
-            "flex max-h-full w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-box border border-line bg-card p-4 shadow-raised",
+            "flex max-h-full w-full max-w-lg flex-col gap-3 overflow-y-auto border-line bg-card p-4 shadow-raised",
+            props.fill === true
+              ? "rounded-none desk:rounded-box desk:border"
+              : "rounded-box border",
             props.class,
           ]}
         >

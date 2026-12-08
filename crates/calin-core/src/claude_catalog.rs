@@ -11,13 +11,15 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use calin_proto::{CatalogEntry, CatalogKind, CatalogSource};
+use calin_proto::{CatalogEntry, CatalogFile, CatalogKind, CatalogSource};
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
 
 /// A file's front matter must close within this many bytes.
 const MAX_HEAD_BYTES: u64 = 64 * 1024;
+/// What `GET /catalog/file` reads of a file; the rest is cut.
+const MAX_FILE_BYTES: u64 = 512 * 1024;
 /// `installed_plugins.json` is a few lines; more is not one.
 const MAX_PLUGINS_FILE_BYTES: u64 = 1024 * 1024;
 /// Entries read per folder, plugins read, and entries listed in all.
@@ -109,6 +111,47 @@ pub(crate) fn read(roots: &Roots) -> Vec<CatalogEntry> {
     found
 }
 
+/// The text of one entry's file. The entry is found by the listing itself, so
+/// the same folders, links and name rule apply and no path comes from the
+/// caller; `Missing` when the listing has no such entry, `Invalid` for a bad
+/// name or a file that is not text. A file over [`MAX_FILE_BYTES`] is cut.
+/// Reads the disk: call it from a blocking task.
+pub(crate) fn read_file(
+    roots: &Roots,
+    kind: CatalogKind,
+    name: &str,
+    source: CatalogSource,
+) -> Result<CatalogFile> {
+    check_name(name)?;
+    let path = read(roots)
+        .into_iter()
+        .find(|entry| entry.kind == kind && entry.name == name && entry.source == source)
+        .and_then(|entry| entry.path)
+        .ok_or_else(|| Error::Missing(format!("Claude Code lists no {name} here")))?;
+    let mut bytes = Vec::new();
+    File::open(&path)?
+        .take(MAX_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    let truncated = bytes.len() as u64 > MAX_FILE_BYTES;
+    bytes.truncate(MAX_FILE_BYTES as usize);
+    let text = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        // The cut may fall inside a character: keep what came before it.
+        Err(err) if truncated && err.utf8_error().error_len().is_none() => {
+            let valid = err.utf8_error().valid_up_to();
+            let mut bytes = err.into_bytes();
+            bytes.truncate(valid);
+            String::from_utf8(bytes).map_err(|_| not_text(name))?
+        }
+        Err(_) => return Err(not_text(name)),
+    };
+    Ok(CatalogFile { text, truncated })
+}
+
+fn not_text(name: &str) -> Error {
+    Error::Invalid(format!("the file of {name} is not text"))
+}
+
 /// Each installed plugin: its name and its folder, which must lie inside
 /// `<claude>/plugins`.
 fn plugins(claude: &Path) -> Vec<(String, PathBuf)> {
@@ -177,6 +220,7 @@ fn scan(
                 name,
                 description,
                 source,
+                path: path.to_str().map(str::to_owned),
             });
         }
     }

@@ -138,4 +138,17 @@ describe("http api: the catalog", () => {
     await expect(api.listCatalog()).resolves.toEqual(entries);
     expect(calls()).toEqual([["GET", "/api/v1/catalog", undefined]]);
   });
+
+  it("reads one entry's file by kind, name and source, never by a path", async () => {
+    const file = { text: "---\nname: tools:go\n---\nGo.\n", truncated: false };
+    const { api, calls } = setup(() => json(file));
+    await expect(api.readCatalogFile("agent", "tools:go", "plugin")).resolves.toEqual(file);
+    expect(calls()).toEqual([
+      ["GET", "/api/v1/catalog/file?kind=agent&name=tools%3Ago&source=plugin", undefined],
+    ]);
+    const refused = setup(() => json({ error: "the file of x is not text" }, 400));
+    await expect(refused.api.readCatalogFile("skill", "x", "user")).rejects.toMatchObject({
+      status: 400,
+    });
+  });
 });

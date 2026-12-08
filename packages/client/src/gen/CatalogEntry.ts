@@ -14,4 +14,9 @@ name: string,
 /**
  * The description in the file's front matter; empty when it has none.
  */
-description: string, source: CatalogSource, };
+description: string, source: CatalogSource, 
+/**
+ * Absolute path of the file on this machine, links resolved: what an
+ * editor link opens. Shown to the same readers as a session repo's `path`.
+ */
+path: string | null, };

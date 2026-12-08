@@ -316,6 +316,8 @@ fn api_routes() -> Vec<ApiRoute> {
         ),
         route(Get, "/runners", SignedIn, integrations::runners),
         route(Get, "/catalog", SignedIn, integrations::catalog),
+        // Like the session file reads below: SignedIn, not Paired (it starts nothing).
+        route(Get, "/catalog/file", SignedIn, integrations::catalog_file),
         route(
             Get,
             "/automations",

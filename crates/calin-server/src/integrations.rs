@@ -6,9 +6,9 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use calin_core::UsageFilter;
 use calin_proto::{
-    Automation, AutomationRequest, AutomationRun, CatalogEntry, CronPreview, Issue, IssueDetail,
-    IssueState, RunAutomationRequest, RunnerInfo, RunnerLimits, Settings, Usage, UsageBy,
-    UsageSession,
+    Automation, AutomationRequest, AutomationRun, CatalogEntry, CatalogFile, CatalogKind,
+    CatalogSource, CronPreview, Issue, IssueDetail, IssueState, RunAutomationRequest, RunnerInfo,
+    RunnerLimits, Settings, Usage, UsageBy, UsageSession,
 };
 use serde::Deserialize;
 
@@ -137,6 +137,26 @@ pub(crate) async fn limits(
 /// `GET /catalog`: the agents, skills and commands Claude Code finds in files.
 pub(crate) async fn catalog(State(state): State<AppState>) -> ApiResult<Json<Vec<CatalogEntry>>> {
     Ok(Json(state.manager.catalog().await?))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct CatalogFileQuery {
+    kind: CatalogKind,
+    name: String,
+    source: CatalogSource,
+}
+
+/// `GET /catalog/file?kind=&name=&source=`: the text of one catalog entry's
+/// file. The entry is addressed as the catalog lists it, never by a path.
+pub(crate) async fn catalog_file(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<CatalogFileQuery>,
+) -> ApiResult<Json<CatalogFile>> {
+    let file = state
+        .manager
+        .catalog_file(query.kind, query.name, query.source)
+        .await?;
+    Ok(Json(file))
 }
 
 /// `GET /runners`: what each runner's CLI says about itself, the default first.

@@ -459,3 +459,111 @@ describe("sorting the tables of the settings", () => {
     expect(names()).toEqual(["web", "infra", "api"]);
   });
 });
+
+describe("an agent's file at full size", () => {
+  const FILE = {
+    text: "---\nname: reviewer\ndescription: Reads a diff.\n---\n\n# Reviewer\n\nChecks **every** line <b>x</b>.\n",
+    truncated: false,
+  };
+  const entries = [
+    makeCatalogEntry("agent", "reviewer", "Reads a diff."),
+    makeCatalogEntry("skill", "archify", "Draws diagrams.", "project"),
+  ];
+  const catalogApi = (patch: Partial<Api> = {}) =>
+    server({
+      listCatalog: () => Promise.resolve(entries),
+      readCatalogFile: vi.fn(() => Promise.resolve(FILE)),
+      ...patch,
+    });
+  const dialog = () => find(document.body, '[role="dialog"]');
+  const dialogOpen = () => document.body.querySelector('[role="dialog"]') !== null;
+  const press = (key: string) => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    flush();
+  };
+
+  it("opens the file by its identity, shows the front matter and the Markdown, and closes", async () => {
+    const api = catalogApi();
+    const { host } = await mountApp("/settings/agents", { api });
+    await until(() => host.textContent?.includes("Reads a diff.") === true);
+    expect(dialogOpen()).toBe(false);
+    await click(find(host, 'a[href="/settings/agents?open=agent%2Fuser%2Freviewer"]'));
+    await until(() => dialog().textContent?.includes("Checks") === true);
+    expect(api.readCatalogFile).toHaveBeenCalledWith("agent", "reviewer", "user");
+    expect(window.location.search).toBe("?open=agent%2Fuser%2Freviewer");
+    const text = dialog().textContent ?? "";
+    expect(text).toContain("reviewer");
+    expect(text).toContain("agent · Yours");
+    expect(find(dialog(), '[aria-label="Front matter"]').textContent).toContain("name: reviewer");
+    // The Markdown is drawn, and what looks like HTML in it stays text.
+    expect(find(dialog(), "strong").textContent).toBe("every");
+    expect(dialog().querySelector("b")).toBeNull();
+    expect(text).toContain("<b>x</b>");
+
+    await click(button(dialog(), "Raw"));
+    expect(find(dialog(), '[aria-label="Raw text"]').textContent).toBe(FILE.text);
+    expect(dialog().querySelector('[aria-label="Front matter"]')).toBeNull();
+
+    await click(button(dialog(), "Close"));
+    expect(dialogOpen()).toBe(false);
+    expect(window.location.search).toBe("");
+  });
+
+  it("opens again from a link, such as after a reload, and Escape closes it", async () => {
+    const api = catalogApi();
+    const { host } = await mountApp("/settings/agents?open=skill%2Fproject%2Farchify", { api });
+    await until(dialogOpen);
+    await until(() => dialog().textContent?.includes("Checks") === true);
+    expect(api.readCatalogFile).toHaveBeenCalledWith("skill", "archify", "project");
+    expect(dialog().textContent).toContain("skill · Home repo");
+    press("Escape");
+    expect(dialogOpen()).toBe(false);
+    expect(window.location.search).toBe("");
+    expect(host.textContent).toContain("Draws diagrams.");
+  });
+
+  it("offers Zed and VS Code for the entry's file, in the row and in the dialog", async () => {
+    const { host } = await mountApp("/settings/agents", { api: catalogApi() });
+    await until(() => host.textContent?.includes("Reads a diff.") === true);
+    const zed = 'a[aria-label="Open in Zed"]';
+    expect(find(host, zed).getAttribute("href")).toBe(
+      "zed://file/home/me/.claude/agents/reviewer.md",
+    );
+    expect(find(host, 'a[aria-label="Open in VS Code"]').getAttribute("href")).toBe(
+      "vscode://file/home/me/.claude/agents/reviewer.md",
+    );
+    await click(find(host, 'a[href="/settings/agents?open=agent%2Fuser%2Freviewer"]'));
+    await until(() => dialog().querySelector(zed) !== null);
+    expect(find(dialog(), 'a[aria-label="Open in VS Code"]').getAttribute("href")).toBe(
+      "vscode://file/home/me/.claude/agents/reviewer.md",
+    );
+  });
+
+  it("says that the file is cut, and shows what the server said when it cannot be read", async () => {
+    const readCatalogFile = vi.fn(() => Promise.resolve({ text: "# Big\n", truncated: true }));
+    const first = await mountApp("/settings/agents?open=agent%2Fuser%2Freviewer", {
+      api: catalogApi({ readCatalogFile }),
+    });
+    await until(() => dialog().textContent?.includes("Big") === true);
+    expect(find(dialog(), '[role="status"]').textContent).toContain("first part");
+    first.host.remove();
+    press("Escape");
+
+    const refused = () => Promise.reject(badRequest("the file of reviewer is not text"));
+    await mountApp("/settings/agents?open=agent%2Fuser%2Freviewer", {
+      api: catalogApi({ readCatalogFile: refused }),
+    });
+    await until(() => dialog().querySelector('[role="alert"]') !== null);
+    expect(find(dialog(), '[role="alert"]').textContent).toBe("the file of reviewer is not text");
+  });
+
+  it("fills the screen on a phone", async () => {
+    const { host } = await mountApp("/settings/agents?open=agent%2Fuser%2Freviewer", {
+      api: catalogApi(),
+      width: PHONE,
+    });
+    await until(dialogOpen);
+    expect(host).toBeDefined();
+    expect(find(document.body, '[role="dialog"]').parentElement?.className).not.toContain(" p-4");
+  });
+});

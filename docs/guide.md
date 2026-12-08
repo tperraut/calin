@@ -645,6 +645,18 @@ is too large or malformed, and a link that leads out of those folders and the ho
 out. A project entry hides a user entry of the same name. Built-in agents such as `general-purpose`
 are not files and are not listed.
 
+**Reading an agent's file.** Each row has **Open** (the name is the same link). It opens the whole
+file at full size (the screen on a phone): the front matter in a small block, the Markdown drawn as
+a document (never as HTML), **Raw** for the exact text, and **Close** or Escape to leave. The
+entry is in the address (`/settings/agents?open=agent/user/reviewer`, that is kind, source and
+name), so a reload or a shared link opens it again. The server finds the file from that identity
+with the same folders, links and name check as the list (`GET /catalog/file?kind=&name=&source=`),
+never from a path the browser sends; it reads at most 512 KiB (a note says when the rest is cut)
+and refuses a file that is not text. Each row and the dialog carry the Zed and VS Code buttons for
+the file (its absolute `path` is in `GET /catalog`, as a session repo's path is); like the other
+editor buttons they are disabled with the reason when this browser is not on the computer that runs
+Calin.
+
 A role can name one of the agents (`agent` in the role, **Edit** on the role in Settings). A session
 or child started in that role on Claude runs as that agent (`claude --agent`). Without a choice
 nothing changes, and another runner ignores it. A role whose agent no longer exists is refused when
@@ -1381,7 +1393,7 @@ address can be shared. Defaults are left out, so one view has one address.
 | `/search` | Search (also CTRL K) |
 | `/terminal` | The home terminal: a shell in the home repo, owned by no task (also ALT H) |
 | `/settings` | The settings menu |
-| `/settings/{page}` | A settings page: `projects`, `agents`, `worktrees`, `behaviour`, `scheduled`, `connectors`, `doctor`, `usage`, `browser` (This browser), `notifications`, `appearance`, `shortcuts`, `export` (Export and import); `usage` also reads `period`, `by`, `measure`, `repo`, `runner`, `model` and `role` from the query |
+| `/settings/{page}` | A settings page: `projects`, `agents`, `worktrees`, `behaviour`, `scheduled`, `connectors`, `doctor`, `usage`, `browser` (This browser), `notifications`, `appearance`, `shortcuts`, `export` (Export and import); `usage` also reads `period`, `by`, `measure`, `repo`, `runner`, `model` and `role` from the query; `agents` reads `open` (`<kind>/<source>/<name>`) for the file open at full size |
 | `/pair` | Pair this browser; a pairing link adds `#code={code}`, which the page takes out of the address |
 | `/dev/components` | Every base component in every state, for visual checks |
 

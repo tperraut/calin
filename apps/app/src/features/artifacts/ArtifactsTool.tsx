@@ -15,7 +15,7 @@ import { AppDataContext } from "../../app/data";
 import { useSessionRepos } from "../../app/sessionDetail";
 import { Markdown } from "../flow/Markdown";
 import { Button } from "../../ui/Button";
-import { Dialog } from "../../ui/Dialog";
+import { FullSizeDialog } from "../../ui/FullSizeDialog";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { PathLink } from "../details/PathLink";
@@ -225,29 +225,26 @@ export function ArtifactsTool(props: { task: string }) {
           </For>
         </ul>
       </Show>
-      <Dialog
-        open={opened() !== undefined}
-        label="Artifact, full size"
-        onClose={() => setOpen(undefined)}
-        class="h-full max-w-6xl!"
-      >
-        <Show when={opened()}>
-          {(artifact) => (
-            <>
-              <div class="flex flex-none flex-wrap items-center gap-2">
-                <span class="font-semibold break-words">{artifactName(artifact())}</span>
+      <Show when={opened()}>
+        {(artifact) => (
+          <FullSizeDialog
+            open
+            label="Artifact, full size"
+            onClose={() => setOpen(undefined)}
+            title={artifactName(artifact())}
+            meta={
+              <>
                 <span class="text-small text-muted">{KIND_LABEL[artifact().kind]}</span>
                 <span class="text-small text-muted">
                   <ArtifactPath artifact={artifact()} root={rootOf(artifact())} />
                 </span>
-                <span class="flex-1" />
-                <Button onClick={() => setOpen(undefined)}>Close</Button>
-              </div>
-              <ArtifactView artifact={artifact()} />
-            </>
-          )}
-        </Show>
-      </Dialog>
+              </>
+            }
+          >
+            <ArtifactView artifact={artifact()} />
+          </FullSizeDialog>
+        )}
+      </Show>
     </div>
   );
 }

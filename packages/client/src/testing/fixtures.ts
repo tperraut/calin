@@ -251,7 +251,8 @@ export function makeCatalogEntry(
   description = "",
   source: CatalogEntry["source"] = "user",
 ): CatalogEntry {
-  return { kind, name, description, source };
+  const file = kind === "skill" ? `skills/${name}/SKILL.md` : `${kind}s/${name}.md`;
+  return { kind, name, description, source, path: `/home/me/.claude/${file}` };
 }
 
 /** The settings of a machine that changed nothing. */
@@ -378,6 +379,7 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     listRunners: () => Promise.resolve([]),
     // Nothing found in Claude Code's folders unless a test says so.
     listCatalog: () => Promise.resolve([]),
+    readCatalogFile: () => Promise.resolve({ text: "", truncated: false }),
     listAutomations: missing("listAutomations"),
     createAutomation: missing("createAutomation"),
     previewCron: missing("previewCron"),
