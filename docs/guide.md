@@ -792,7 +792,9 @@ rows already shown stay. When a GitHub project is set (see below), the issues ta
 has **Priority** (the second column, right after **Repo**), **Status** and **Sprint** (after
 **Task**), taken from that project's `Priority` and `Status` single-select fields (sorted by the
 order of their options, which for Status is the board's order) and `Sprint` iteration field
-(sorted by start date); an issue without a value sorts last. They come from one GraphQL call per
+(sorted by start date); an issue without a value sorts last. An issue's own `Priority` field
+(GitHub's organisation issue fields, which a project's `Priority` field can mirror with no options
+of its own) is used first, in its own options' order; the project's field is the fallback. They come from one GraphQL call per
 repo, and an issue shows them only for that project. Status and Priority are chips in the colour
 GitHub gives the option (gray, blue, green, yellow, orange, red, pink or purple: coloured text on
 a faint background of that colour); an option with no colour is a neutral chip, and no value is
