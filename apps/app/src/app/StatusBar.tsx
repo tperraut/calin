@@ -1,18 +1,18 @@
 import { onSettled, Show, useContext } from "solid-js";
 import { doctorOf } from "../features/settings/doctor";
 import { IconButton } from "../ui/IconButton";
-import { TaskCounts, UsageArea } from "./Counts";
+import { TaskCounts, TodayCost, UsageArea } from "./Counts";
 import { href } from "./address";
 import { AppDataContext } from "./data";
 import { keysFor } from "./keys";
 
 /**
- * The desk's status bar: panel toggles, running / need you / to review, the app's name and
- * version in the middle, the day's cost and the plan's quotas, scheduled tasks, Doctor and
- * Settings.
+ * The desk's status bar: panel toggles, running / need you / to review, the plan's use per
+ * provider in the middle (each window with its time left), then the day's cost, the home
+ * terminal, scheduled tasks, Doctor and Settings.
  */
 export function StatusBar() {
-  const { ui, scheduled, api, health } = useContext(AppDataContext);
+  const { ui, scheduled, api } = useContext(AppDataContext);
   const scheduledTip = () => {
     const count = scheduled();
     return count === undefined ? "Scheduled tasks" : `Scheduled tasks: ${count}`;
@@ -28,7 +28,7 @@ export function StatusBar() {
       : `Doctor: ${warnings()} ${warnings() === 1 ? "warning" : "warnings"}`;
   return (
     <footer class="flex flex-none items-center gap-4 border-t border-line bg-panel px-4 py-1 text-small text-muted">
-      {/* Both sides take the same share of the bar, so the name stays in its middle. */}
+      {/* Both sides take the same share of the bar, so the plan's use stays in its middle. */}
       <div class="flex flex-1 items-center gap-4">
         <IconButton
           icon="leftPanel"
@@ -40,17 +40,16 @@ export function StatusBar() {
         />
         <TaskCounts />
       </div>
-      <a
-        href={href({ view: "inbox" })}
-        class="flex flex-none items-baseline gap-2 text-muted hover:text-text"
-      >
-        <span class="font-semibold">Calin</span>
-        <Show when={health()}>
-          {(known) => <span class="font-code text-mono">v{known().version}</span>}
-        </Show>
-      </a>
+      {/* The plan's use sits in the middle, each window with its time left beside it. */}
+      <UsageArea cost={false} times class="flex-none" />
       <div class="flex min-w-0 flex-1 items-center justify-end gap-4">
-        <UsageArea />
+        <a
+          href={href({ view: "settings", page: "usage" })}
+          class="text-muted hover:text-text"
+          data-usage-cost=""
+        >
+          <TodayCost />
+        </a>
         <div class="flex gap-1">
           <IconButton
             icon="terminal"

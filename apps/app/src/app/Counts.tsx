@@ -111,15 +111,18 @@ function ProviderGroup(props: { provider: Provider; now: number; times: string }
  * narrow for them: 1 runner below 340 px, 2 or more below 620 px (measured with the desk's
  * status bar, where two runners with their times first need about 620 px beside the day's cost).
  */
-export function Quotas() {
+export function Quotas(props: { always?: boolean }) {
   const { usage } = useContext(AppDataContext);
   const [now, setNow] = createSignal(Date.now());
   onSettled(() => {
     const timer = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => clearInterval(timer);
   });
-  const times = () =>
-    usage.providers().length > 1 ? "@max-[620px]:hidden" : "@max-[340px]:hidden";
+  // `always`: the desk's status bar gives the area the room it needs, so the times stay.
+  const times = () => {
+    if (props.always === true) return "";
+    return usage.providers().length > 1 ? "@max-[620px]:hidden" : "@max-[340px]:hidden";
+  };
   return (
     <For each={usage.providers()} keyed={(provider) => provider.runner}>
       {(provider) => <ProviderGroup provider={provider()} now={now()} times={times()} />}
@@ -168,11 +171,20 @@ function RefreshUsage() {
  * button beside it (a button inside a link is not valid). It is the container the times of the
  * groups measure themselves against, so it takes the room its parent leaves it.
  */
-export function UsageArea(props: { class?: string; align?: "start" | "end" }) {
+export function UsageArea(props: {
+  class?: string;
+  align?: "start" | "end";
+  /** False where the day's cost is shown elsewhere (the desk's status bar, on its right). */
+  cost?: boolean;
+  /** True where the times always show: the area takes the room it needs (the status bar). */
+  times?: boolean;
+}) {
   return (
     <div
       class={[
-        "@container flex min-w-0 flex-1 items-center gap-2",
+        "flex min-w-0 items-center gap-2",
+        // Without `times` it is the container the groups' times measure themselves against.
+        props.times === true ? undefined : "@container flex-1",
         props.align === "start" ? "justify-start" : "justify-end",
         props.class,
       ]}
@@ -182,8 +194,10 @@ export function UsageArea(props: { class?: string; align?: "start" | "end" }) {
         class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-muted hover:text-text"
         data-usage-link=""
       >
-        <TodayCost />
-        <Quotas />
+        <Show when={props.cost !== false}>
+          <TodayCost />
+        </Show>
+        <Quotas always={props.times} />
         <span class="sr-only">Usage</span>
       </a>
       <RefreshUsage />

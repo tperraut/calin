@@ -956,10 +956,15 @@ time: `[mark] (18) 2 h 43 | (53) 2 d 5 h`. Times read "2 h 43", "2 d 5 h", "12 m
 runner does not have is left out. Claude and Codex have their brand marks; another runner shows
 its initial in a small circle. The ring turns orange from 80% and red while requests are refused.
 Hover a group for the full words ("Claude Code: 5-hour window 18% used, resets Tue 14:59; 7-day
-window 53% used, resets Fri 18:59"). When the bar is narrow the times go first (below 340 px for
-the usage area with one runner, 620 px with two or more; on a 1280 px desk two runners show their
-rings and marks only), and the tooltip keeps them. The countdown updates every minute without a
-reload. Clicking the cost or a group opens Settings → Usage.
+window 53% used, resets Fri 18:59"). In the status bar the groups sit in the middle, always with
+their times, and today's cost is on the right, before the buttons. On the phone's line the times
+go first when it is narrow (below 340 px with one runner, 620 px with two or more), and the
+tooltip keeps them. The countdown updates every minute without a reload. Clicking the cost or a
+group opens Settings → Usage.
+
+The top bar starts with two buttons, **Search** (CTRL K) and **New task** (ALT N), above the left
+panel, then the tabs of the open tasks, and ends with the name Calin and the version, a link to
+the inbox.
 
 The **refresh** button after the groups (Refresh the usage) asks every agent CLI for its limits
 now, instead of waiting for the five-minute rule, and reads today's cost again. The icon spins

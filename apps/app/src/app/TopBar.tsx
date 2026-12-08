@@ -1,10 +1,8 @@
 import type { Session } from "@calin/client/gen/Session";
-import { For, useContext } from "solid-js";
+import { For, Show, useContext } from "solid-js";
 import { taskStateOf } from "../model/task";
-import { Icon } from "../ui/Icon";
-import { ariaKeys, IconButton } from "../ui/IconButton";
+import { IconButton } from "../ui/IconButton";
 import { StateIcon } from "../ui/StateIcon";
-import { Tooltip } from "../ui/Tooltip";
 import { href, taskHref } from "./address";
 import { AppDataContext } from "./data";
 import { keysFor } from "./keys";
@@ -17,9 +15,12 @@ const MAX_TAB_CHARS = 32;
 const tabTitle = (title: string): string =>
   title.length > MAX_TAB_CHARS ? `${title.slice(0, MAX_TAB_CHARS).trimEnd()}…` : title;
 
-/** The desk's top bar: Search and New task over the left panel, then the open tasks as tabs. */
+/**
+ * The desk's top bar: Search and New task over the left panel, the open tasks as tabs, then the
+ * app's name and version on the right.
+ */
 export function TopBar() {
-  const { sessions, ui } = useContext(AppDataContext);
+  const { health, sessions, ui } = useContext(AppDataContext);
   const address = useAddress();
   // An open tab whose task is gone or archived closes by itself.
   const open = () =>
@@ -39,20 +40,15 @@ export function TopBar() {
         // and New task ends where they do.
         class="flex flex-none items-center gap-2 border-r border-line p-2"
       >
-        {/* It looks like a field and opens the search page, whose own field takes the typing. */}
-        <Tooltip text={`Search · ${keysFor("search")}`}>
-          <a
-            href={href({ view: "search" })}
-            aria-label="Search"
-            aria-keyshortcuts={ariaKeys(keysFor("search"))}
-            // A container: the word shows only where it fits whole, else the magnifier stands alone.
-            // The same height as New task beside it, and the same space on every side of the pair.
-            class="@container flex h-9 min-w-8 flex-1 items-center gap-2 rounded-box border border-line bg-card px-3 text-muted hover:border-accent hover:text-muted"
-          >
-            <Icon name="search" size={16} />
-            <span class="hidden whitespace-nowrap @min-[4.5rem]:inline">Search</span>
-          </a>
-        </Tooltip>
+        {/* Two buttons of one size: Search opens the search page, New task the form. */}
+        <IconButton
+          icon="search"
+          label="Search"
+          shortcut={keysFor("search")}
+          variant="large"
+          class="size-9"
+          href={href({ view: "search" })}
+        />
         <IconButton
           icon="newTask"
           label="New task"
@@ -62,7 +58,7 @@ export function TopBar() {
           href={href({ view: "new" })}
         />
       </div>
-      <nav aria-label="Open tasks" class="flex min-w-0 overflow-x-auto">
+      <nav aria-label="Open tasks" class="flex min-w-0 flex-1 overflow-x-auto">
         <For each={open()}>
           {(session) => (
             <a
@@ -82,6 +78,16 @@ export function TopBar() {
           )}
         </For>
       </nav>
+      {/* The app's name and version close the bar, on the right; the name goes home. */}
+      <a
+        href={href({ view: "inbox" })}
+        class="flex flex-none items-baseline gap-2 self-center border-l border-line px-4 text-muted hover:text-text"
+      >
+        <span class="font-semibold">Calin</span>
+        <Show when={health()}>
+          {(known) => <span class="font-code text-mono">v{known().version}</span>}
+        </Show>
+      </a>
     </header>
   );
 }
