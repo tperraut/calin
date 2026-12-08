@@ -2,6 +2,7 @@
 // issues, from the server. One store per API client, so the section on the left and the page
 // share one set of requests.
 import type { Api } from "@calin/client/api/http";
+import type { GithubLimit } from "@calin/client/gen/GithubLimit";
 import type { ProjectProblem } from "@calin/client/gen/ProjectProblem";
 import type { RepoProblem } from "@calin/client/gen/RepoProblem";
 import type { WorkIssue } from "@calin/client/gen/WorkIssue";
@@ -37,6 +38,12 @@ export function createWork(api: WorkApi) {
   const [projectProblem, setProjectProblem] = createSignal<ProjectProblem | undefined>();
   // True while only the viewer's own issues are shown and the full list is still on its way.
   const [othersLoading, setOthersLoading] = createSignal(false);
+  // Whether GitHub's hourly budget keeps the server from asking, as each list last said, and
+  // when each list was read: the lists then show what was kept.
+  const [pullLimit, setPullLimit] = createSignal<GithubLimit | undefined>();
+  const [issueLimit, setIssueLimit] = createSignal<GithubLimit | undefined>();
+  const [pullsAt, setPullsAt] = createSignal<number | undefined>();
+  const [issuesAt, setIssuesAt] = createSignal<number | undefined>();
   const [error, setError] = createSignal<string | undefined>();
   const [names, setNames] = createSignal<ReadonlyMap<string, string>>(new Map());
   // The first failing check's name of a failing pull request, found once per change of it.
@@ -49,6 +56,15 @@ export function createWork(api: WorkApi) {
   const [rerunAsked, setRerunAsked] = createSignal<ReadonlyMap<string, string>>(new Map());
   const asked = new Set<string>();
   let inFlight: Promise<void> | undefined;
+  // Who needs every issue, not only the viewer's own: the Issues table when "All" is chosen, the
+  // search. Asking for every issue costs GitHub a read per repo, so nobody else asks for it.
+  const wantsEvery = new Set<string>();
+  // The issues shown are everyone's, not only the viewer's.
+  let showingEvery = false;
+  // Someone began to need every issue while a read was under way: read again when it ends.
+  let again = false;
+  // The server could not say who the viewer is: "Mine" is no list, so every issue is read.
+  let noViewer = false;
 
   /** The failing check's name needs the pull request in full: one request per failing one. */
   const findFailing = (list: readonly WorkPullRequest[]): void => {
@@ -83,29 +99,36 @@ export function createWork(api: WorkApi) {
     setRepositories(found);
   };
 
-  const showIssues = (list: WorkIssues): void => {
+  const showIssues = (list: WorkIssues, every: boolean): void => {
     issueItems = list.items;
+    showingEvery = every;
     setIssues(list.items);
     if (list.viewer !== undefined) setViewer(list.viewer);
     setIssueProblems(list.problems);
+    setIssueLimit(list.github_limit);
+    setIssuesAt(list.updated_at);
     setProjectFields(list.project_fields === true);
     setProjectProblem(list.project_problem);
     learnRepositories();
   };
 
   /**
-   * The first time, the viewer's own issues come alone and show at once; then every issue is
-   * read in the background and replaces them. Later reads go straight to every issue, so rows
-   * already shown never shrink to the viewer's own.
+   * The viewer's own issues are one search on the server; every issue is a read per repo, so it
+   * is asked for only while someone needs it. The first time, the viewer's own come alone and
+   * show at once. When nobody knows who the viewer is, "Mine" cannot be chosen, so every issue
+   * is read.
    */
   const loadIssues = async (): Promise<void> => {
-    if (issues() === undefined) {
-      setOthersLoading(true);
-      // If this fails the full read below fails too, and says why.
-      await api.listWorkIssues({ assignee: "me" }).then(showIssues, () => undefined);
+    if (wantsEvery.size === 0 && !noViewer) {
+      const mine = await api.listWorkIssues({ assignee: "me" });
+      showIssues(mine, false);
+      noViewer = mine.viewer === undefined;
+      if (!noViewer) return;
     }
+    // The rows of a smaller list stay until the full one replaces them.
+    setOthersLoading(!showingEvery);
     try {
-      showIssues(await api.listWorkIssues());
+      showIssues(await api.listWorkIssues(), true);
     } finally {
       setOthersLoading(false);
     }
@@ -120,6 +143,8 @@ export function createWork(api: WorkApi) {
     setPulls(pullList.items);
     if (pullList.viewer !== undefined) setViewer(pullList.viewer);
     setPullProblems(pullList.problems);
+    setPullLimit(pullList.github_limit);
+    setPullsAt(pullList.updated_at);
     setNames(new Map(repos.map((repo) => [repo.id, repo.name])));
     learnRepositories();
     findFailing(pullList.items);
@@ -132,6 +157,17 @@ export function createWork(api: WorkApi) {
     } catch (problem) {
       setError(messageOf(problem));
     }
+  };
+
+  const refresh = (): Promise<void> => {
+    inFlight ??= load().finally(() => {
+      inFlight = undefined;
+      if (again) {
+        again = false;
+        void refresh();
+      }
+    });
+    return inFlight;
   };
 
   const repoKey = (item: { repo_id: string; repository?: string }): string =>
@@ -154,12 +190,30 @@ export function createWork(api: WorkApi) {
     othersLoading,
     /** Why the lists could not be read, until they can. */
     error,
+    /** The limit GitHub's budget puts on the server now, when it does: the reached one first. */
+    limit: (): GithubLimit | undefined => {
+      const [pull, issue] = [pullLimit(), issueLimit()];
+      return pull?.reached ? pull : issue?.reached ? issue : (pull ?? issue);
+    },
+    /** When the oldest of the lists on screen was read, in Unix milliseconds. */
+    keptAt: (): number | undefined => {
+      const known = [pullsAt(), issuesAt()].filter((at) => at !== undefined);
+      return known.length === 0 ? undefined : Math.min(...known);
+    },
     /** Asks again; a call while one runs shares it. */
-    refresh(): Promise<void> {
-      inFlight ??= load().finally(() => {
-        inFlight = undefined;
-      });
-      return inFlight;
+    refresh,
+    /**
+     * `who` needs every issue (`yes`), or no longer does. The server reads each repo for them,
+     * so the lists ask for them only while someone does.
+     */
+    needEveryIssue(who: string, yes: boolean): void {
+      const was = wantsEvery.size > 0;
+      if (yes) wantsEvery.add(who);
+      else wantsEvery.delete(who);
+      if (yes && !was && !showingEvery) {
+        if (inFlight === undefined) void refresh();
+        else again = true;
+      }
     },
     /** The repo as `owner/repo` when known, else its catalog id: what `?preview=` carries. */
     repoKey,

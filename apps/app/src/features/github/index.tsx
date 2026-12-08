@@ -1,6 +1,6 @@
 // The GitHub lot's screens: the left panel's GitHub section and the GitHub view. The router and
 // the left panel import them from here; nothing else of this folder is imported outside it.
-import { For, Show, onSettled, useContext } from "solid-js";
+import { For, Show, createEffect, onSettled, useContext } from "solid-js";
 import { GITHUB_LABEL, GITHUB_LISTS, href, type GithubList } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
@@ -11,11 +11,23 @@ import { Section } from "../../ui/Section";
 import { Deployments } from "./Deployments";
 import { IssuesList } from "./IssuesList";
 import { Preview } from "./Preview";
+import { Problems } from "./Problems";
 import { PullRequestsList } from "./PullRequestsList";
 import { REFRESH_MS, workStoreOf, type WorkStore } from "./work";
 
-/** Reads the lists now and again every `REFRESH_MS` while the caller is on screen. */
-function followWork(work: WorkStore): void {
+/**
+ * Reads the lists now and again every `REFRESH_MS` while the caller is on screen. Every issue
+ * is read only while the Issues table shows "All": "Mine" is one cheap search on the server.
+ */
+function followWork(work: WorkStore, who: string): void {
+  const { ui } = useContext(AppDataContext);
+  createEffect(
+    () => !ui.listView("issues").mine,
+    (every) => {
+      work.needEveryIssue(who, every);
+      return () => work.needEveryIssue(who, false);
+    },
+  );
   onSettled(() => {
     void work.refresh();
     const timer = setInterval(() => void work.refresh(), REFRESH_MS);
@@ -28,7 +40,7 @@ export function GitHubSection() {
   const { ui, api } = useContext(AppDataContext);
   const address = useAddress();
   const work = workStoreOf(api);
-  followWork(work);
+  followWork(work, "left panel");
   const current = () => {
     const here = address();
     return here.view === "github" ? here.list : undefined;
@@ -68,26 +80,13 @@ function ListView(props: { list: GithubList; work: WorkStore }) {
   );
 }
 
-/** Repos GitHub could not be asked about: one line each, above the list. */
-function Problems(props: { work: WorkStore }) {
-  return (
-    <For each={props.work.problems()}>
-      {(problem) => (
-        <p role="alert" class="m-0 mb-3 text-small text-error">
-          {problem.name}: {problem.problem}
-        </p>
-      )}
-    </For>
-  );
-}
-
 /** `/github/:list`: issues, pull requests or deployments, with an optional preview. */
 export function GitHubPage() {
   const { api } = useContext(AppDataContext);
   const { desk } = useContext(FormFactorContext);
   const address = useAddress();
   const work = workStoreOf(api);
-  followWork(work);
+  followWork(work, "page");
   const here = () => {
     const now = address();
     return now.view === "github" ? now : undefined;

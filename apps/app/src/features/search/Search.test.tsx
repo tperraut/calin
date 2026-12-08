@@ -127,6 +127,16 @@ describe("the search page", () => {
     expect(host.textContent).toContain("No result.");
   });
 
+  it("looks through every issue, which the lists read only while someone needs them", async () => {
+    const asked: unknown[] = [];
+    const listWorkIssues: typeof api.listWorkIssues = (query?: unknown) => {
+      asked.push(query);
+      return api.listWorkIssues();
+    };
+    await mountApp("/search", { sessions, api: { ...api, listWorkIssues } });
+    await until(() => asked.includes(undefined));
+  });
+
   it("is opened by the top bar's magnifier, named with its key", async () => {
     const { host } = await mountApp("/", { sessions, api });
     const link = find(host, 'header a[aria-label="Search"]');

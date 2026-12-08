@@ -965,8 +965,35 @@ describe("loading the issues", () => {
     updated_at: 1,
     viewer: "me",
   });
+  const choose = async (host: HTMLElement, label: "Mine" | "All") => {
+    [...find(host, '[role="group"][aria-label="Show"]').querySelectorAll("button")]
+      .find((one) => one.textContent === label)
+      ?.click();
+    await settle();
+  };
 
-  it("shows the viewer's issues at once, then every issue when it arrives", async () => {
+  it("reads only the viewer's issues in the Mine view, which is one cheap search", async () => {
+    localStorage.removeItem(UI_KEY);
+    const asked: unknown[] = [];
+    const { host } = await mountApp("/github/issues", {
+      api: {
+        ...lists(),
+        listWorkIssues: (query) => {
+          asked.push(query);
+          return Promise.resolve(answer(mine()));
+        },
+      },
+    });
+    await until(() => rows(host).length === 1);
+    await settle();
+    expect(text(rows(host)[0])).toContain("Assigned to me");
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((query) => (query as { assignee?: string })?.assignee === "me")).toBe(true);
+    expect(text(host)).not.toContain("Loading the others…");
+  });
+
+  it("reads every issue only when All is chosen, the viewer's rows staying meanwhile", async () => {
+    localStorage.removeItem(UI_KEY);
     const asked: unknown[] = [];
     let release: (value: ReturnType<typeof answer>) => void = () => undefined;
     const { host } = await mountApp("/github/issues", {
@@ -980,9 +1007,12 @@ describe("loading the issues", () => {
         },
       },
     });
-    await until(() => rows(host).length === 1 && text(host).includes("Loading the others…"));
-    expect(text(rows(host)[0])).toContain("Assigned to me");
+    await until(() => rows(host).length === 1);
+    expect(asked).toEqual([{ assignee: "me" }]);
+    await choose(host, "All");
+    await until(() => text(host).includes("Loading the others…"));
     expect(asked).toEqual([{ assignee: "me" }, undefined]);
+    expect(rows(host).length).toBe(1);
     release(answer(everyone()));
     await until(() => rows(host).length === 2);
     expect(text(host)).not.toContain("Loading the others…");
@@ -990,39 +1020,19 @@ describe("loading the issues", () => {
     expect(text(host)).not.toContain("Loading…");
   });
 
-  it("does not offer the line in the Mine view, where the others do not belong", async () => {
+  it("says why when the first read fails and nothing is shown yet", async () => {
+    localStorage.removeItem(UI_KEY);
     const { host } = await mountApp("/github/issues", {
       api: {
         ...lists(),
-        listWorkIssues: (query) =>
-          query?.assignee === "me" ? Promise.resolve(answer(mine())) : new Promise(() => undefined),
+        listWorkIssues: () => Promise.reject(new Error("gh is slow")),
       },
     });
-    await until(() => text(host).includes("Loading the others…"));
-    const mineButton = [
-      ...find(host, '[role="group"][aria-label="Show"]').querySelectorAll("button"),
-    ].find((one) => one.textContent === "Mine");
-    mineButton?.click();
-    await settle();
-    expect(text(host)).not.toContain("Loading the others…");
-    expect(rows(host).length).toBe(1);
-  });
-
-  it("still shows every issue when the first request fails", async () => {
-    const { host } = await mountApp("/github/issues", {
-      api: {
-        ...lists(),
-        listWorkIssues: (query) =>
-          query?.assignee === "me"
-            ? Promise.reject(new Error("gh is slow"))
-            : Promise.resolve(answer(everyone())),
-      },
-    });
-    await until(() => rows(host).length === 2);
-    expect(text(find(host, "main"))).not.toContain("gh is slow");
+    await until(() => text(find(host, "main")).includes("gh is slow"));
   });
 
   it("keeps the viewer's rows when the full read fails", async () => {
+    localStorage.removeItem(UI_KEY);
     const { host } = await mountApp("/github/issues", {
       api: {
         ...lists(),
@@ -1033,8 +1043,84 @@ describe("loading the issues", () => {
       },
     });
     await until(() => rows(host).length === 1);
+    await choose(host, "All");
     await settle();
     expect(rows(host).length).toBe(1);
     expect(text(host)).not.toContain("Loading the others…");
+  });
+});
+
+describe("GitHub's budget and the repos that could not be read", () => {
+  const readAt = new Date(2026, 11, 8, 14, 5).getTime();
+  const limit = {
+    reached: true,
+    resumes_at: new Date(2026, 11, 8, 15, 30).getTime(),
+    remaining: 0,
+    limit: 5000,
+  };
+  const mainOf = (host: HTMLElement) => find(host, "main");
+
+  it("says a reached limit once, muted, with both times, and keeps the rows", async () => {
+    const { host } = await mountApp("/github/issues", {
+      api: {
+        ...lists(),
+        listWorkPullRequests: () =>
+          Promise.resolve({
+            items: pulls(),
+            problems: [],
+            updated_at: readAt,
+            github_limit: limit,
+          }),
+        listWorkIssues: () =>
+          Promise.resolve({
+            items: issues(),
+            problems: [],
+            updated_at: readAt,
+            github_limit: limit,
+          }),
+      },
+    });
+    await until(() => rows(host).length > 0);
+    const lines = [...host.querySelectorAll("p")].filter((one) =>
+      text(one).includes("hourly limit"),
+    );
+    expect(lines.length).toBe(1);
+    expect(text(lines[0])).toMatch(
+      /^GitHub's hourly limit is reached\. The lists show what was read at .+; reads resume at .+\.$/,
+    );
+    expect(lines[0].getAttribute("role")).toBeNull();
+    expect(lines[0].className).toContain("text-muted");
+    expect(lines[0].className).not.toContain("text-error");
+    expect(mainOf(host).querySelector('[role="alert"]')).toBeNull();
+    expect(rows(host).length).toBeGreaterThan(0);
+  });
+
+  it("groups the repos that failed alike into one line with their names in a fold", async () => {
+    const reason = "GitHub could not be asked: `gh pr list` failed: HTTP 502";
+    const names = Array.from({ length: 12 }, (_, index) => `repo${index}`);
+    const { host } = await mountApp("/github/issues", {
+      api: {
+        ...lists(),
+        listWorkPullRequests: () =>
+          Promise.resolve({
+            items: [],
+            problems: names.map((name) => ({ repo_id: name, name, problem: reason })),
+            updated_at: 1,
+          }),
+        listWorkIssues: () =>
+          Promise.resolve({
+            items: issues(),
+            problems: [{ repo_id: "web", name: "web", problem: "no clone" }],
+            updated_at: 1,
+          }),
+      },
+    });
+    await until(() => mainOf(host).querySelectorAll('[role="alert"]').length === 2);
+    const [many, one] = [...mainOf(host).querySelectorAll('[role="alert"]')];
+    expect(text(many.querySelector("summary")!)).toBe(`Could not read 12 repos: ${reason}`);
+    expect(text(many.querySelector("details p")!)).toBe(names.join(", "));
+    // A repo's own problem names it, once.
+    expect(text(one)).toBe("web: no clone");
+    expect(text(mainOf(host)).match(/web: web/)).toBeNull();
   });
 });

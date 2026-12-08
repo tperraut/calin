@@ -24,8 +24,11 @@ export function SearchPage() {
   const [chosen, setChosen] = createSignal(0);
   let input: HTMLInputElement | undefined;
   onSettled(() => {
+    // The search looks through every issue, not only the viewer's own.
+    work.needEveryIssue("search", true);
     void work.refresh();
     input?.focus();
+    return () => work.needEveryIssue("search", false);
   });
   const all = createMemo((): Result[] => [
     ...taskResults(sessions.list()),
