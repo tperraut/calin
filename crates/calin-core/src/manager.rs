@@ -477,6 +477,11 @@ enum Command {
         enabled: bool,
         reply: Reply,
     },
+    /// The lead's advisor from its next start.
+    SetAdvisor {
+        enabled: bool,
+        reply: Reply,
+    },
     Stop {
         /// Stopped because an ancestor is: its report would go to an agent
         /// that is going away, so none is sent.
@@ -947,6 +952,7 @@ impl SessionManager {
                 model,
                 effort,
                 auto_resume: request.auto_resume,
+                advisor: request.advisor,
                 role: role.as_ref().map(|role| role.name.clone()),
                 instructions: role.and_then(|role| filled(Some(role.instructions))),
                 agent,
@@ -1517,6 +1523,26 @@ impl SessionManager {
             ));
         }
         self.command(session_id, |reply| Command::SetEffort { effort, reply })
+            .await
+    }
+
+    /// `PUT /sessions/{id}/advisor`: lets the lead of a root session use its
+    /// advisor, or not, from its next start; a running agent is not
+    /// restarted. An `advisor_changed` event unless unchanged. `Conflict`
+    /// for a child session, which never has one.
+    pub async fn set_advisor(&self, session_id: &str, enabled: bool) -> Result<()> {
+        if self
+            .get(session_id)
+            .await?
+            .session
+            .parent_session_id
+            .is_some()
+        {
+            return Err(Error::Conflict(
+                "a child session never has an advisor: it is the task's option".to_owned(),
+            ));
+        }
+        self.command(session_id, |reply| Command::SetAdvisor { enabled, reply })
             .await
     }
 

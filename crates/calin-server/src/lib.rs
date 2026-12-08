@@ -478,6 +478,8 @@ fn api_routes() -> Vec<ApiRoute> {
             Paired,
             api::set_auto_resume,
         ),
+        // It changes what an agent costs and can consult: a paired browser's choice.
+        route(Put, "/sessions/{id}/advisor", Paired, api::set_advisor),
         // A title is quoted into what other agents of the team are handed.
         route(Put, "/sessions/{id}/title", Paired, api::rename_session),
         route(Post, "/sessions/{id}/pin", SignedIn, api::pin_session),

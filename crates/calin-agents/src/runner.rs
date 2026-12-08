@@ -50,6 +50,10 @@ pub struct StartParams {
     /// The name of a Claude Code agent definition to run as. Only the Claude
     /// runner has such a thing: any other ignores it.
     pub agent: Option<String>,
+    /// The agent may use its advisor, a stronger model it can consult, where
+    /// its runner has one. Off by default: only the Claude runner has one,
+    /// and any other ignores it.
+    pub advisor: bool,
 }
 
 /// The endpoint holds the agent's token, which must never reach a log.
@@ -72,6 +76,7 @@ impl std::fmt::Debug for StartParams {
             )
             .field("system_prompt", &self.system_prompt)
             .field("agent", &self.agent)
+            .field("advisor", &self.advisor)
             .finish()
     }
 }
@@ -345,6 +350,13 @@ pub trait Runner: Send + Sync + 'static {
     /// False, the default, means a message waits for the turn to end.
     fn takes_input_mid_turn(&self) -> bool {
         false
+    }
+
+    /// Why [`StartParams::advisor`] cannot give its agents an advisor, when
+    /// the runner has one that the server's own setup turns off. `None`, the
+    /// default, means nothing prevents it, or the runner has none.
+    fn advisor_problem(&self) -> Option<String> {
+        None
     }
 
     /// What the runner's CLI says about itself: whether it is signed in and

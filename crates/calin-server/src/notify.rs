@@ -494,6 +494,7 @@ mod tests {
                     prompt: "fix it".to_owned(),
                     effort: None,
                     auto_resume: None,
+                    advisor: None,
                     role: None,
                     instructions: None,
                     agent: None,

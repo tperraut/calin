@@ -27,16 +27,43 @@ export const PERMISSIONS: readonly { value: PermissionMode; label: string; hint:
   { value: "autonomous", label: "Autonomous", hint: "Nothing waits for you." },
 ];
 
-/** What a task does when it waits on a usage limit (integrations spec, section 1). */
-export const LIMIT_BEHAVIOURS: readonly {
-  value: "continue" | "wait";
+/** One side of a per-task option that is on or off: what the user reads and which state it sets. */
+export interface OnOffChoice<V extends string> {
+  value: V;
+  /** The state this choice sets. */
+  on: boolean;
   label: string;
   hint: string;
-}[] = [
+}
+
+/** What a task does when it waits on a usage limit (integrations spec, section 1). */
+export const LIMIT_BEHAVIOURS: readonly OnOffChoice<"continue" | "wait">[] = [
   {
     value: "continue",
+    on: true,
     label: "Continue when usage is back",
     hint: "Calin resumes the task by itself once the limit has reset.",
   },
-  { value: "wait", label: "Wait for me", hint: "The task stays paused until you resume it." },
+  {
+    value: "wait",
+    on: false,
+    label: "Wait for me",
+    hint: "The task stays paused until you resume it.",
+  },
+];
+
+/** Whether the task's main agent may consult the advisor (docs/guide.md, "Advisor"). */
+export const ADVISOR_CHOICES: readonly OnOffChoice<"off" | "main">[] = [
+  {
+    value: "off",
+    on: false,
+    label: "Off",
+    hint: "No agent of this task consults an advisor.",
+  },
+  {
+    value: "main",
+    on: true,
+    label: "On for the main agent",
+    hint: "The main agent may consult a stronger model, which costs more. Child sessions never do.",
+  },
 ];

@@ -518,6 +518,7 @@ async fn health_reports_version_dry_run_and_runners() {
             dry_run: true,
             runners: vec!["mock".to_owned()],
             github_problem: None,
+            advisor_problem: None,
             private_network: None,
         }
     );
@@ -572,6 +573,30 @@ async fn health_lists_the_claude_runner_first_when_its_cli_is_available() {
         get(&app, "/api/v1/health").await.json::<Health>().runners,
         ["mock"]
     );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn health_says_when_the_servers_environment_turns_the_advisor_off() {
+    let bin = TempDir::new().unwrap();
+    let dir = TempDir::new().unwrap();
+    let app = router(state_with(&dir, false, Some(fake_claude(bin.path()))).await);
+    let health: Health = get(&app, "/api/v1/health").await.json();
+    assert_eq!(health.advisor_problem, None);
+
+    let off = ClaudeConfig {
+        advisor_off_in_server: true,
+        ..fake_claude(bin.path())
+    };
+    let dir = TempDir::new().unwrap();
+    let app = router(state_with(&dir, false, Some(off.clone())).await);
+    let health: Health = get(&app, "/api/v1/health").await.json();
+    assert!(health.advisor_problem.unwrap().contains("DISABLE_ADVISOR"));
+    // In dry run there is no advisor to prevent.
+    let dir = TempDir::new().unwrap();
+    let app = router(state_with(&dir, true, Some(off)).await);
+    let health: Health = get(&app, "/api/v1/health").await.json();
+    assert_eq!(health.advisor_problem, None);
 }
 
 #[tokio::test]
@@ -1095,6 +1120,7 @@ async fn new_session(state: &AppState, prompt: &str) -> String {
     let request = CreateSessionRequest {
         effort: None,
         auto_resume: None,
+        advisor: None,
         role: None,
         prompt: prompt.to_owned(),
         title: None,
@@ -2875,6 +2901,29 @@ async fn automatic_resume_is_set_at_creation_and_changed_by_its_route() {
         .assert_error(StatusCode::BAD_REQUEST);
     let missing = "/api/v1/sessions/nosuch/auto-resume";
     send_json(&app, Method::PUT, missing, json!({ "enabled": false }))
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_advisor_is_set_at_creation_and_changed_by_its_route_for_a_root_session_only() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let plain = create_with(&app, json!({ "prompt": "plain" })).await;
+    assert_eq!(plain.session.advisor, None);
+    let created = create_with(&app, json!({ "prompt": "ask", "advisor": true })).await;
+    assert_eq!(created.session.advisor, Some(true));
+    let id = created.session.id;
+    let path = format!("/api/v1/sessions/{id}/advisor");
+    let reply = send_json(&app, Method::PUT, &path, json!({ "enabled": false })).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.text());
+    let detail: SessionDetail = get(&app, &format!("/api/v1/sessions/{id}")).await.json();
+    assert_eq!(detail.session.advisor, Some(false));
+    send_json(&app, Method::PUT, &path, json!({ "enabled": "yes" }))
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    let missing = "/api/v1/sessions/nosuch/advisor";
+    send_json(&app, Method::PUT, missing, json!({ "enabled": true }))
         .await
         .assert_error(StatusCode::NOT_FOUND);
 }

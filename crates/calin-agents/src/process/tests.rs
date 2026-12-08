@@ -325,6 +325,21 @@ async fn interrupt_ends_the_turn_and_the_process_takes_the_next_one() {
 }
 
 #[tokio::test]
+async fn a_start_with_the_advisor_leaves_the_cli_environment_alone() {
+    let fake = FakeCli::new(&[]);
+    let mut handle = start_with(
+        fake.config(),
+        StartParams {
+            advisor: true,
+            ..params(&fake, "hello")
+        },
+    );
+    handle.stop().unwrap();
+    assert_eq!(until_exit(&mut handle).await, (vec![], Exit::Ok));
+    assert_eq!(fake.env_var("CLAUDE_CODE_DISABLE_ADVISOR_TOOL"), None);
+}
+
+#[tokio::test]
 async fn the_cli_is_started_as_the_start_asks() {
     let fake = FakeCli::new(&[]);
     let other = tempfile::tempdir().unwrap();
@@ -349,6 +364,11 @@ async fn the_cli_is_started_as_the_start_asks() {
         other.path().display()
     );
     assert_eq!(fake.args().join(" "), expected);
+    // The advisor is off unless the start asks for it.
+    assert_eq!(
+        fake.env_var("CLAUDE_CODE_DISABLE_ADVISOR_TOOL").as_deref(),
+        Some("1")
+    );
     assert_eq!(
         fake.cwd().canonicalize().unwrap(),
         fake.workdir().canonicalize().unwrap()

@@ -144,6 +144,25 @@ describe("the new task page", () => {
     expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ auto_resume: false }));
   });
 
+  it("has the advisor off by default, says what it is, and sends the choice only when it is on", async () => {
+    const createSession = vi.fn(() =>
+      Promise.resolve(makeDetail(makeSession("new1", 1, { title: "Ask" }))),
+    );
+    const { host } = await mountApp("/new", { api: api({ createSession }) });
+    await until(() => choice(host, "Advisor", "Off") !== undefined);
+    expect(choice(host, "Advisor", "Off").getAttribute("aria-pressed")).toBe("true");
+    expect(page(host).textContent).toContain("costs more");
+    choice(host, "Advisor", "On for the main agent").click();
+    flush();
+    expect(choice(host, "Advisor", "On for the main agent").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    type(box(host), "Fix the build");
+    start(host).click();
+    await settle();
+    expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ advisor: true }));
+  });
+
   it("starts the planner on the settings' choice and lets the user change tool, model and effort", async () => {
     const createSession = vi.fn(() =>
       Promise.resolve(makeDetail(makeSession("new1", 1, { title: "Fix the build" }))),

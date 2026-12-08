@@ -255,6 +255,7 @@ mod tests {
             pinned: false,
             effort: None,
             auto_resume: None,
+            advisor: None,
             role: None,
             attention: None,
         }

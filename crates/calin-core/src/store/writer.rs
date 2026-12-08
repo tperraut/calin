@@ -446,6 +446,7 @@ impl Writer {
             model: new.model,
             effort: new.effort,
             auto_resume: new.auto_resume,
+            advisor: new.advisor,
             role: new.role,
             permission_mode: new.permission_mode,
             workflow: new.workflow,
@@ -828,6 +829,7 @@ impl Writer {
             model: None,
             effort: None,
             auto_resume: None,
+            advisor: None,
             role: None,
             permission_mode: Default::default(),
             // Which file it was is not in the log; the run itself still is.

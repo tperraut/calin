@@ -12,6 +12,7 @@ import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { KIND_LABEL, artifactName } from "../artifacts/model";
 import { useTaskArtifacts } from "../artifacts/useTaskArtifacts";
+import { AdvisorChoice } from "../flow/Advisor";
 import { AutoResumeChoice } from "../flow/AutoResume";
 import { useSessionView } from "../flow/useSessionView";
 import { OpenOnGitHub, StateChip } from "../github/Chips";
@@ -321,6 +322,16 @@ export function InfoPanel(props: { task: string }) {
           <AutoResumeChoice sessionId={props.task} />
         </Row>
       </Section>
+      {/* The option is the task's: a child session has nothing to change. */}
+      <Show
+        when={detail.detail() !== undefined && detail.detail()?.session.parent_session_id == null}
+      >
+        <Section title="Advisor" {...fold("advisor")}>
+          <Row class="flex-col items-start">
+            <AdvisorChoice sessionId={props.task} />
+          </Row>
+        </Section>
+      </Show>
     </div>
   );
 }

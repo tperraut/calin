@@ -18,6 +18,7 @@ use super::*;
 use crate::home::Home;
 use crate::testing::{git, git_repo, write_file};
 
+mod advisor;
 mod attach;
 mod attachments;
 mod attention;
@@ -176,6 +177,7 @@ fn request_in(mode: PermissionMode, prompt: &str, runner: Option<&str>) -> Creat
         model: None,
         effort: None,
         auto_resume: None,
+        advisor: None,
         role: None,
         permission_mode: Some(mode),
         workflow: None,
@@ -277,6 +279,7 @@ fn label(event: &Event) -> String {
         EventBody::SessionPinned { pinned } => format!("session_pinned:{pinned}"),
         EventBody::EffortChanged { effort } => format!("effort_changed:{effort:?}"),
         EventBody::AutoResumeChanged { enabled } => format!("auto_resume_changed:{enabled}"),
+        EventBody::AdvisorChanged { enabled } => format!("advisor_changed:{enabled}"),
         EventBody::AutoResumeArmed { at } => format!("auto_resume_armed:{at}"),
         EventBody::StepsSet { steps } => format!("steps_set:{}", steps.len()),
         EventBody::SessionRenamed { title } => format!("session_renamed:{title}"),

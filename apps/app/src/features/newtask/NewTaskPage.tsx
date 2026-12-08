@@ -12,7 +12,14 @@ import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { SEND_KEYS } from "../../app/keys";
 import { useAddress } from "../../app/useAddress";
-import { EFFORTS, LIMIT_BEHAVIOURS, PERMISSIONS, runnerLabel } from "../../model/choices";
+import {
+  ADVISOR_CHOICES,
+  EFFORTS,
+  LIMIT_BEHAVIOURS,
+  PERMISSIONS,
+  runnerLabel,
+} from "../../model/choices";
+import { ADVISOR_HELP, useAdvisorProblem } from "../flow/Advisor";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Card, Choice, Field, Page } from "../../ui/Form";
@@ -103,6 +110,8 @@ export function NewTaskPage() {
   const [pickedRole, setPickedRole] = createSignal<string | undefined>();
   const [permission, setPermission] = createSignal<PermissionMode | undefined>();
   const [atLimit, setAtLimit] = createSignal<"continue" | "wait">("continue");
+  const [advisor, setAdvisor] = createSignal<"off" | "main">("off");
+  const advisorProblem = useAdvisorProblem();
   const [files, setFiles] = createSignal<readonly Attachment[]>([]);
   const [uploading, setUploading] = createSignal(0);
   const [dragging, setDragging] = createSignal(false);
@@ -209,6 +218,7 @@ export function NewTaskPage() {
               : undefined,
           attachments: files().map((file) => file.id),
           autoResume: atLimit() === "continue",
+          advisor: advisor() === "main",
         }),
       );
       draft.clear();
@@ -410,6 +420,21 @@ export function NewTaskPage() {
           <span class="text-small text-muted">
             {LIMIT_BEHAVIOURS.find((one) => one.value === atLimit())?.hint}
           </span>
+        </Field>
+        <Field label="Advisor" hint="For this task; you can change it later.">
+          <Choice
+            label="Advisor"
+            value={advisor()}
+            options={ADVISOR_CHOICES.map((one) => ({
+              ...one,
+              disabled: one.on && advisorProblem() !== undefined,
+            }))}
+            onChange={setAdvisor}
+          />
+          <span class="text-small text-muted">{ADVISOR_HELP}</span>
+          <Show when={advisorProblem()}>
+            {(why) => <span class="text-small text-error">Unavailable: {why()}.</span>}
+          </Show>
         </Field>
       </Card>
 

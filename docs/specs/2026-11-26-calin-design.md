@@ -296,7 +296,9 @@ A thin `calin` CLI offers the same operations for agents without MCP support.
 
 - **Child session.** A separate agent process with its own worktrees, forked from the parent's
   branch, and a budget carved out of the parent's. It reports back into the parent's conversation.
-  This is cezar's dispatch model and it is the safe way to run work in parallel.
+  This is cezar's dispatch model and it is the safe way to run work in parallel. A child session
+  never has the Claude Code advisor, a costly stronger model each call of which reads the whole
+  transcript uncached; the task's option (`advisor`, off by default) gives it to the root's lead only.
 - **In-session agent.** An agent's own subagents, or a reviewer, sharing the session's worktrees.
   The runner reports them from the CLI's stream, so they appear in the graph without extra work.
 

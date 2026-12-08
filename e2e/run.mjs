@@ -429,6 +429,36 @@ try {
   await page.getByRole("button", { name: /^Resume now/ }).first().click();
   check("Resume now still continues it", (await settled(waitingId, "review")) === "review");
 
+  // ---- The advisor: off unless the task turns it on, and changeable from the Info panel. The mock
+  // runner has no advisor, so this checks the page and the session field, not an agent's tools.
+  const advisorChoice = (scope, label) =>
+    scope.getByRole("group", { name: "Advisor" }).getByRole("button", { name: label, exact: true });
+  await page.goto(`${base}/new`);
+  await what.fill("Tidy the readme");
+  check("a new task has the advisor off", (await advisorChoice(page, "Off").getAttribute("aria-pressed")) === "true");
+  await page.getByRole("group", { name: "Advisor" }).scrollIntoViewIfNeeded();
+  await desk.shot("new-task-advisor");
+  await advisorChoice(page, "On for the main agent").click();
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  const advisorId = taskOf(page.url());
+  check("the choice is on the session", (await api("GET", `/sessions/${advisorId}`)).body.session.advisor === true);
+  const infoPanel = page.locator("aside[aria-label=\"Task details\"]");
+  await page.getByRole("tablist", { name: "Task details" }).getByRole("tab", { name: "Info" }).click();
+  await infoPanel.getByRole("group", { name: "Advisor" }).waitFor({ timeout: 15000 });
+  check(
+    "the Info panel shows it on, and when a change applies",
+    (await advisorChoice(infoPanel, "On for the main agent").getAttribute("aria-pressed")) === "true" &&
+      (await infoPanel.innerText()).includes("applies from the main agent's next start"),
+  );
+  await advisorChoice(infoPanel, "Off").click();
+  await advisorChoice(infoPanel, "Off").and(page.locator('[aria-pressed="true"]')).waitFor({ timeout: 15000 });
+  check("turning it off is recorded on the server", (await api("GET", `/sessions/${advisorId}`)).body.session.advisor === false);
+  await infoPanel.getByRole("group", { name: "Advisor" }).scrollIntoViewIfNeeded();
+  await desk.shot("info-advisor");
+  const advised = (await api("PUT", `/sessions/${advisorId}/advisor`, { enabled: true })).status;
+  check("the route turns it on again", advised === 204, String(advised));
+
   // ---- A message sent while the agent works reaches it in the turn that runs, as in Claude Code.
   const liveId = await startTask("Tidy the logging");
   const extra = "Also keep the debug lines.";

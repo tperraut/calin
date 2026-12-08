@@ -313,6 +313,11 @@ export interface Api {
   setEffort(id: string, effort: Effort | null): Promise<void>;
   /** Whether the task continues by itself when a usage limit it waits on has reset. */
   setAutoResume(id: string, enabled: boolean): Promise<void>;
+  /**
+   * Whether the lead agent of a task may use its advisor, from its next start (a running agent is
+   * not restarted). Refused for a child session.
+   */
+  setAdvisor(id: string, enabled: boolean): Promise<void>;
   /** Archives a settled session, or brings it back (workspace spec, section 5). */
   setArchived(id: string, archived: boolean): Promise<void>;
   /** Pins a task to the top of the list, or unpins it; any signed-in browser may. */
@@ -660,6 +665,9 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
   const json = <T>(method: Method, path: string, body?: unknown) =>
     http.json<T>(method, path, body);
   const empty = (method: Method, path: string, body?: unknown) => http.empty(method, path, body);
+  /** A per-task option that is on or off: the same body for every one. */
+  const setOption = (option: string) => (id: string, enabled: boolean) =>
+    empty("PUT", `${sessionPath(id)}/${option}`, { enabled });
   const confirm = (action: ConfirmAction) => json<Confirmation>("POST", "/confirmations", action);
   const confirmed = <T>(action: ConfirmAction, method: Method, path: string, body?: unknown) =>
     sendConfirmed<T>(http, confirm, action, method, base + path, body);
@@ -781,7 +789,8 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     resumeSession: (id, body) => empty("POST", `${sessionPath(id)}/resume`, body),
     renameSession: (id, title) => empty("PUT", `${sessionPath(id)}/title`, { title }),
     setEffort: (id, effort) => empty("PUT", `${sessionPath(id)}/effort`, { effort }),
-    setAutoResume: (id, enabled) => empty("PUT", `${sessionPath(id)}/auto-resume`, { enabled }),
+    setAutoResume: setOption("auto-resume"),
+    setAdvisor: setOption("advisor"),
     setArchived: (id, archived) =>
       empty("POST", `${sessionPath(id)}/${archived ? "archive" : "unarchive"}`),
     setPinned: (id, pinned) => empty("POST", `${sessionPath(id)}/${pinned ? "pin" : "unpin"}`),

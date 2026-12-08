@@ -6,7 +6,7 @@ pub(crate) mod mapper;
 mod tools;
 pub(crate) mod usage;
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -18,6 +18,9 @@ use crate::runner::{AgentHandle, DiscoveryFuture, LimitsFuture, Runner, RunnerEr
 pub const CLAUDE_RUNNER_ID: &str = "claude";
 /// Path of the CLI to run instead of `claude` on `PATH`.
 const ENV_BIN: &str = "CALIN_CLAUDE_BIN";
+
+/// Set to `1`, the CLI leaves its advisor tool out.
+const ENV_NO_ADVISOR: &str = "CLAUDE_CODE_DISABLE_ADVISOR_TOOL";
 
 const DEFAULT_BIN: &str = "claude";
 
@@ -33,6 +36,9 @@ pub struct ClaudeConfig {
     pub model: Option<String>,
     /// How long a stopped agent has to exit after its input closed, before it is killed.
     pub stop_grace: Duration,
+    /// The server's own environment turns the advisor off, so every agent
+    /// inherits that and no setting of a task can turn it on.
+    pub advisor_off_in_server: bool,
 }
 
 impl Default for ClaudeConfig {
@@ -41,6 +47,7 @@ impl Default for ClaudeConfig {
             bin: None,
             model: None,
             stop_grace: DEFAULT_STOP_GRACE,
+            advisor_off_in_server: false,
         }
     }
 }
@@ -50,12 +57,17 @@ impl ClaudeConfig {
     /// everything else receives a config, so tests never touch the process
     /// environment.
     pub fn from_env() -> Self {
-        Self::from_values(std::env::var_os(ENV_BIN))
+        Self::from_values(
+            std::env::var_os(ENV_BIN),
+            std::env::var_os(ENV_NO_ADVISOR).as_deref(),
+        )
     }
 
-    fn from_values(bin: Option<OsString>) -> Self {
+    fn from_values(bin: Option<OsString>, no_advisor: Option<&OsStr>) -> Self {
         Self {
             bin: bin.filter(|path| !path.is_empty()).map(PathBuf::from),
+            // The CLI documents `1`; any other spelling is not taken to turn it off.
+            advisor_off_in_server: no_advisor.is_some_and(|value| value == "1"),
             ..Self::default()
         }
     }
@@ -98,6 +110,14 @@ impl Runner for ClaudeRunner {
         true
     }
 
+    fn advisor_problem(&self) -> Option<String> {
+        self.config.advisor_off_in_server.then(|| {
+            format!(
+                "{ENV_NO_ADVISOR}=1 is set in the environment of this server, so no agent has an advisor"
+            )
+        })
+    }
+
     fn discover(&self) -> DiscoveryFuture {
         crate::discovery::claude(self.config.binary().to_owned())
     }
@@ -120,6 +140,7 @@ impl Runner for ClaudeRunner {
             program: self.config.binary().to_owned(),
             args: command_args(&self.config, &params),
             cwd: params.cwd.clone(),
+            env: command_env(&params),
             stop_grace: self.config.stop_grace,
             tap: None,
         };
@@ -185,6 +206,18 @@ fn command_args(config: &ClaudeConfig, params: &StartParams) -> Vec<OsString> {
         args.extend(["--append-system-prompt".into(), text.into()]);
     }
     args
+}
+
+/// The CLI's environment on top of the server's. Without the advisor the
+/// CLI starts with `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` (verified on 2.1.333:
+/// the `/advisor` command is gone from its `init` line). With it the variable
+/// stays unset, so the user's own Claude Code settings decide.
+fn command_env(params: &StartParams) -> Vec<(OsString, OsString)> {
+    if params.advisor {
+        Vec::new()
+    } else {
+        vec![(ENV_NO_ADVISOR.into(), "1".into())]
+    }
 }
 
 /// The CLI mode that asks exactly when Calin's mode wants to be asked.
@@ -271,6 +304,25 @@ mod tests {
     }
 
     #[test]
+    fn the_advisor_is_off_unless_the_start_asks_for_it_and_only_the_environment_differs() {
+        let off = command_env(&StartParams::default());
+        assert_eq!(
+            off,
+            [(
+                OsString::from("CLAUDE_CODE_DISABLE_ADVISOR_TOOL"),
+                OsString::from("1")
+            )]
+        );
+        let on = StartParams {
+            advisor: true,
+            ..StartParams::default()
+        };
+        assert!(command_env(&on).is_empty());
+        let config = ClaudeConfig::default();
+        assert_eq!(args(&config, &on), args(&config, &StartParams::default()));
+    }
+
+    #[test]
     fn the_tool_endpoint_and_the_system_prompt_are_passed_as_single_arguments() {
         let prompt = "You run inside Calin.\nRepos: \"api\" at /repos/api --not-a-flag";
         let params = StartParams {
@@ -319,20 +371,34 @@ mod tests {
     fn the_binary_comes_from_the_config_then_the_environment_value_then_path() {
         assert_eq!(ClaudeConfig::default().binary(), Path::new("claude"));
         assert_eq!(
-            ClaudeConfig::from_values(None).binary(),
+            ClaudeConfig::from_values(None, None).binary(),
             Path::new("claude")
         );
         assert_eq!(
-            ClaudeConfig::from_values(Some("".into())).binary(),
+            ClaudeConfig::from_values(Some("".into()), None).binary(),
             Path::new("claude")
         );
-        let from_env = ClaudeConfig::from_values(Some("/opt/claude".into()));
+        let from_env = ClaudeConfig::from_values(Some("/opt/claude".into()), None);
         assert_eq!(from_env.binary(), Path::new("/opt/claude"));
         let explicit = ClaudeConfig {
             bin: Some("/usr/local/bin/claude".into()),
             ..from_env
         };
         assert_eq!(explicit.binary(), Path::new("/usr/local/bin/claude"));
+    }
+
+    #[test]
+    fn a_server_that_turns_the_advisor_off_is_reported_as_a_problem() {
+        let free = ClaudeRunner::new(ClaudeConfig::from_values(None, None));
+        assert_eq!(free.advisor_problem(), None);
+        let other = ClaudeRunner::new(ClaudeConfig::from_values(None, Some("0".as_ref())));
+        assert_eq!(other.advisor_problem(), None);
+        let off = ClaudeRunner::new(ClaudeConfig::from_values(None, Some("1".as_ref())));
+        assert!(
+            off.advisor_problem()
+                .unwrap()
+                .contains("CLAUDE_CODE_DISABLE_ADVISOR_TOOL")
+        );
     }
 
     #[test]

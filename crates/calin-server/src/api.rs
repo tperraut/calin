@@ -15,8 +15,8 @@ use calin_proto::{
     AnswerQuestionRequest, ApiError, AttachRepoRequest, Attachment, CreateSessionRequest,
     FileContent, FileDiff, Graph, Health, PublicHealth, RegisterRepoRequest, Repo, RepoChanges,
     RepoSet, ResolvePermissionRequest, SendMessageRequest, Session, SessionDetail, SessionRepo,
-    SetAutoResumeRequest, SetEffortRequest, Settings, ShipRequest, Timeline, TreeEntry,
-    WorkflowInfo, WorkflowRun, WriteFileRequest,
+    SetEffortRequest, SetEnabledRequest, Settings, ShipRequest, Timeline, TreeEntry, WorkflowInfo,
+    WorkflowRun, WriteFileRequest,
 };
 use calin_proto::{Artifact, ArtifactKind};
 use calin_proto::{ConfirmAction, RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo};
@@ -158,6 +158,7 @@ pub(crate) async fn health(
         runners: registry.ids(),
         // Asked of `gh` at most once a minute, however often clients poll.
         github_problem: state.manager.github_problem().await,
+        advisor_problem: registry.advisor_problem(),
         private_network: state.private.as_deref().map(PrivateNetwork::status),
     })
     .into_response()
@@ -353,11 +354,24 @@ pub(crate) async fn set_effort(
 pub(crate) async fn set_auto_resume(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
-    ApiJson(request): ApiJson<SetAutoResumeRequest>,
+    ApiJson(request): ApiJson<SetEnabledRequest>,
 ) -> ApiResult<StatusCode> {
     state
         .manager
         .set_auto_resume(&session_id, request.enabled)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /sessions/{id}/advisor`.
+pub(crate) async fn set_advisor(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+    ApiJson(request): ApiJson<SetEnabledRequest>,
+) -> ApiResult<StatusCode> {
+    state
+        .manager
+        .set_advisor(&session_id, request.enabled)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

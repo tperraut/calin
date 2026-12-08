@@ -128,6 +128,11 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub auto_resume: Option<bool>,
+    /// Whether the lead agent may use its advisor, where its runner has one
+    /// (root sessions only). Absent means off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub advisor: Option<bool>,
     /// The role its lead was started in (`Settings::roles`), when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
