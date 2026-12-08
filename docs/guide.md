@@ -636,7 +636,10 @@ Agents talk to Calin through a tool endpoint it serves on loopback, scoped to th
   agent is a question (`question` messages), which that agent answers with a note; questions to
   you go through `ask_user`.
 - **Questions** (`ask_user`): the session becomes `waiting` and shows the question, with
-  suggested answers if the agent gave some. Your answer is the agent's next input.
+  suggested answers if the agent gave some. Your answer is the agent's next input. The question
+  is drawn as Markdown (it can be a whole plan). **Another answer** takes several lines: Enter
+  is a new line, CTRL or CMD with Enter sends. Once answered, the question stays as it was
+  asked, with your answer under it, also drawn as Markdown.
 
 **Steps** (`set_steps`): the lead of a root session declares the task's steps, each with a title,
 a state (pending, running, done, failed, needs user) and an optional detail, and sends the whole

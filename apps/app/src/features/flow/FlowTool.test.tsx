@@ -317,7 +317,8 @@ describe("the Flow tool", () => {
       }),
     });
     await until(() => !text(host).includes("Top or bottom?Top"));
-    expect(text(host)).toContain("Top or bottom?Bottom");
+    // The question stays as asked, with the answer under it.
+    expect(text(host)).toContain("Top or bottom?You answeredBottom");
   });
 
   describe("a task that waits on a usage limit", () => {
@@ -363,7 +364,8 @@ describe("the Flow tool", () => {
 
     it("says when it continues by itself and lets the user turn that off, resume now staying", async () => {
       const { host, setAutoResume } = await waitingOnLimit(undefined, Date.now() + 5 * 60_000);
-      await until(() => /Continues automatically at \d/.test(text(host)));
+      // Five minutes ahead is tomorrow in the last minutes of a day: then the day is named too.
+      await until(() => /Continues automatically at [^.]*\d/.test(text(host)));
       expect(text(host)).toContain("Resume now on mock");
       click(host, "Turn off for this task");
       await until(() => setAutoResume.mock.calls.length === 1);
