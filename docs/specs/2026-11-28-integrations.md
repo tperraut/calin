@@ -22,11 +22,13 @@ plan limits that the agent CLI reports while it runs.
 
 ### What can be asked
 
-`GET /api/v1/usage?from=&to=&by=` returns totals and a breakdown over a time range.
+`GET /api/v1/usage?from=&to=&by=&repo=&runner=&model=&role=` returns totals, a breakdown, a
+series and the previous period over a time range (the filters and the extra answers are the
+2026-12-07 revision below).
 
 - `from` and `to` are Unix milliseconds; the default range is the last 30 days. The range is at
-  most 366 days.
-- `by` is `day` (default), `session`, `repo`, `runner` or `model`.
+  most 366 days, except `from=0`, which means "all": since the first usage record, not cut.
+- `by` is `day` (default), `session`, `repo`, `runner`, `model` or `role`.
 - Cost and tokens are attributed to the moment they were reported, by taking the difference
   between consecutive `usage` events of an agent (totals are cumulative per agent process and may
   restart from zero when a process restarts without resuming; a decrease is treated as a restart,
@@ -40,11 +42,36 @@ plan limits that the agent CLI reports while it runs.
 `GET /api/v1/usage/limits` returns the newest limit windows per runner, with when they were
 reported.
 
+### Filters, the series and one task's detail (2026-12-07)
+
+- **Filters** are `repo` (a repo id: the session's primary repo), `runner`, `model` and `role`
+  (the role of the session's lead). Each is a comma-separated list: the values of one filter are
+  alternatives (OR), the filters together all have to hold (AND). `~` stands for "none" (no repo,
+  no model, no role). `by` stays one choice and is independent of the filters.
+- **Answers added** to `Usage`, all optional: `previous`, the totals of the period of the same
+  length right before `from` with the same filters (absent for `from=0`); `series`, the use per
+  bucket split by the current grouping, as the top six groups by cost plus one `Other` group
+  (`by=day` has one group, `all`); `options`, the values that exist in the range for each filter,
+  whatever the filters, so a page can offer them.
+- **Buckets**: the days of the series, and the rows of `by=day`, are one per day up to 92 days
+  of range, one per week (from Monday) up to 400 days, one per month beyond. `series.bucket`
+  says which; row and point keys are the first local date of the bucket.
+- **Roles** come from the session's `role` (its lead's role); a session without one is grouped
+  under the empty key.
+- `GET /api/v1/usage/sessions/{id}?from=&to=&repo=&runner=&model=&role=` answers for one root
+  session (`404` for any other id) with the same range and filters: its use per role, and under
+  each role its agents (session title, agent role, runner, model, cost, tokens) most expensive
+  first. A subagent (Claude's Task tool) is not listed: the runner reports its tokens only inside
+  the running totals of the agent that ran it, with no cost of its own, so its use is part of that
+  agent's line. Listing subagents needs a runner event that does not exist yet.
+
 ### What the user sees
 
-A Usage page: total cost and tokens for the range with a range picker (7, 30, 90 days), a bar per
-day, a table by session with a link to each, a breakdown by repo and by model, and the plan
-limits as labelled meters with their reset times ("5-hour window: 62% used, resets at 18:00").
+A Usage page: three figures (today, this period, the change against the period before), the plan
+limits as labelled meters with their reset times ("5-hour window: 62% used, resets at 18:00"),
+filters (a period of today, 7, 30, 90 days or all, and chips for repo, runner, model and role),
+a "group by" choice of its own, a stacked bar chart per day (cost or tokens) and a table of the
+groups, sortable, where a task unfolds to its roles and agents. The view is in the address.
 When a window is refusing requests the app says so wherever sessions are started, with the reset
 time. Cost is what the agent CLI reports; on a subscription plan it is an estimate of value used,
 not a bill, and the page says so.

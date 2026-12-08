@@ -474,6 +474,67 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("a double click on a separator brings the default size back", Math.abs((await widthOf(page.getByRole("navigation", { name: "Work" }))) - leftBefore) <= 1);
   check("the resizing console is clean", sizing.errors.length === 0, JSON.stringify(sizing.errors).slice(0, 300));
 
+  // ---- Usage: filters add up, the grouping is a choice of its own, a task unfolds to its roles.
+  // A coder task on the second model gives the page a second role, repo and model to tell apart.
+  const coderTask = await api("POST", "/sessions", {
+    prompt: "Review the beta page",
+    permission_mode: "autonomous",
+    role: "coder",
+    model: mock.models[1].id,
+    repos: [{ repo_id: beta.id }],
+  });
+  if (coderTask.status !== 201) throw new Error(`could not start the coder task: ${JSON.stringify(coderTask.body)}`);
+  await settled(coderTask.body.session.id, "review");
+  const spend = await open(DESKTOP, "usage-desk");
+  current = spend;
+  page = spend.page;
+  await page.goto(`${base}/settings/usage?period=30`);
+  const chart = page.locator("svg[role=img]");
+  await chart.waitFor({ timeout: 20000 });
+  const usageRows = () => page.getByRole("table", { name: "Usage" }).getByRole("row");
+  const pressed = async (group, name) => (await page.getByRole("group", { name: group }).getByRole("button", { name, exact: true }).getAttribute("aria-pressed")) === "true";
+  check("the usage chart has a text alternative and a bar for each of the 30 days", /^Cost per day/.test((await chart.getAttribute("aria-label")) ?? "") && (await page.locator("[data-bar]").count()) >= 30);
+  check("the three figures are there", (await page.locator("section[aria-label=Today], section[aria-label='This period'], section[aria-label=Change]").count()) === 3);
+  await spend.shot("overview");
+  // Chips are filters that add up; the grouping is the segmented control, and neither changes the other.
+  const repoChips = page.getByRole("group", { name: "Repo" });
+  await repoChips.getByRole("button", { name: "beta-web", exact: true }).click();
+  await page.waitForURL(/repo=/, { timeout: 10000 });
+  check("a chip that is on says so", await pressed("Repo", "beta-web"));
+  await page.getByRole("group", { name: "Group by" }).getByRole("button", { name: "Role", exact: true }).click();
+  await page.waitForURL(/by=role/, { timeout: 10000 });
+  check("the grouping kept the filter and the filter kept the grouping", new URL(page.url()).search.includes("repo=") && (await pressed("Group by", "Role")) && (await pressed("Repo", "beta-web")));
+  await page.getByRole("group", { name: "Role" }).getByRole("button", { name: "coder", exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll("[role=table][aria-label=Usage] [role=row]").length === 2, null, { timeout: 10000 });
+  check("beta-web and coder together leave one role in the table", (await usageRows().count()) === 2 && (await usageRows().nth(1).innerText()).includes("coder"));
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await page.waitForFunction(() => !location.search.includes("repo=") && !location.search.includes("role="), null, { timeout: 10000 });
+  check("Clear filters takes every chip off and keeps the grouping", (await pressed("Group by", "Role")) && !(await pressed("Repo", "beta-web")));
+  await page.getByRole("group", { name: "Measure" }).getByRole("button", { name: "Tokens", exact: true }).click();
+  check("the measure switch redraws the chart in tokens", /^Tokens per day/.test((await chart.getAttribute("aria-label")) ?? ""));
+  await page.getByRole("group", { name: "Group by" }).getByRole("button", { name: "Task", exact: true }).click();
+  await page.waitForURL(/by=task/, { timeout: 10000 });
+  const unfold = page.getByRole("button", { name: /^Roles of / }).first();
+  await unfold.waitFor({ timeout: 10000 });
+  await unfold.click();
+  const roleRow = page.getByRole("list", { name: "Roles" }).getByRole("button").first();
+  await roleRow.waitFor({ timeout: 10000 });
+  await roleRow.click();
+  check("a task unfolds to its roles and a role to its agents", (await unfold.getAttribute("aria-expanded")) === "true" && (await page.getByRole("list", { name: /^Agents of / }).first().isVisible()));
+  await spend.shot("by-task");
+  await page.getByRole("group", { name: "Period" }).getByRole("button", { name: "All", exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector("section[aria-label=Change]"), null, { timeout: 10000 });
+  check("All hides the change against the previous period", !(await page.locator("section[aria-label=Change]").count()));
+  check("the usage console is clean", spend.errors.length === 0, JSON.stringify(spend.errors).slice(0, 300));
+  const spendPhone = await open(PHONE, "usage-phone");
+  current = spendPhone;
+  await spendPhone.page.goto(`${base}/settings/usage?by=repo`);
+  await spendPhone.page.locator("svg[role=img]").waitFor({ timeout: 20000 });
+  check("the usage page does not scroll sideways on a phone", !(await overflows(spendPhone.page)));
+  await spendPhone.shot("overview");
+  await spendPhone.page.getByRole("group", { name: "Repo" }).scrollIntoViewIfNeeded();
+  await spendPhone.shot("filters");
+
   // ---- Every page fills the window at a phone, laptop and wide width, with no sideways scroll.
   for (const width of [390, 1280, 1920]) {
     const wideWindow = await open({ width, height: 900 }, `tp-resizable-layout-${width}`);

@@ -841,11 +841,27 @@ Issue and pull request triggers have been tested only against a stand-in for `gh
 
 ### Usage and plan limits
 
-The **Usage** page shows cost and tokens over 7, 30 or 90 days, by day, session, repo and model,
-and the agent plan's limit windows with their reset times ("5-hour window: 62% used"). The cost
-is what the agent CLI reports; on a subscription it is an estimate, not a bill. Limits are known
-only after an agent has run since the server started. The home page shows a summary line: what
-needs you, what is running, and the limit closest to full.
+The **Usage** page (`/settings/usage`) shows three figures (today, this period, and the change
+against the period before it), the agent plan's limit windows with their reset times ("5-hour
+window: 62% used"), then the use over a period. The cost is what the agent CLI reports; on a
+subscription it is an estimate, not a bill. Limits are known only after an agent has run since
+the server started. The home page shows a summary line: what needs you, what is running, and the
+limit closest to full.
+
+- **Filter**: the period (today, 7, 30, 90 days or all) and chips for repo, runner, model and
+  role. A chip that is on is filled and has a cross; click it to take it off, or use **Clear
+  filters**. Filters add up: a task has to match every dimension that has a chip on, and one of
+  that dimension's chips.
+- **Group by**: day, task, repo, runner, model or role. This is one choice and does not change
+  the filters. Over a long range the days become weeks (above 92 days) or months (above 400).
+- **Chart**: cost per day as stacked bars by the grouping (the six biggest groups, the rest as
+  "Other"), with a switch to tokens. Hover or focus a bar for its exact values.
+- **Table**: the groups with cost, share, tokens and tasks; click a header to sort. Grouped by
+  task, a row unfolds to the task's roles and a role to its agents. A subagent's use is counted
+  in the agent that ran it.
+- The period, grouping, measure and filters are in the address
+  (`/settings/usage?period=30&by=task&measure=tokens&repo=api&role=coder,tester`), so a reload or
+  a shared link shows the same view. `by=task` is the root sessions.
 
 The status bar (and the phone's inbox line) shows the 5-hour and 7-day windows as a small ring
 with the percentage used inside, then the time before the window resets ("3 h 10 min", "2 d 5 h").
@@ -1163,7 +1179,7 @@ address can be shared. Defaults are left out, so one view has one address.
 | `/setup` | Set up Calin on this machine |
 | `/search` | Search (also CTRL K) |
 | `/settings` | The settings menu |
-| `/settings/{page}` | A settings page: `projects`, `agents`, `worktrees`, `behaviour`, `scheduled`, `connectors`, `doctor`, `usage`, `browser` (This browser), `notifications`, `appearance`, `shortcuts` |
+| `/settings/{page}` | A settings page: `projects`, `agents`, `worktrees`, `behaviour`, `scheduled`, `connectors`, `doctor`, `usage`, `browser` (This browser), `notifications`, `appearance`, `shortcuts`; `usage` also reads `period`, `by`, `measure`, `repo`, `runner`, `model` and `role` from the query |
 | `/pair` | Pair this browser; a pairing link adds `#code={code}`, which the page takes out of the address |
 | `/dev/components` | Every base component in every state, for visual checks |
 
