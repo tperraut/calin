@@ -10,10 +10,24 @@ import { taskStateOf } from "../../model/task";
 import type { CheckState } from "@calin/client/gen/CheckState";
 import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
+import { IconButton } from "../../ui/IconButton";
 import { StateLabel } from "../../ui/StateIcon";
 import { Tooltip } from "../../ui/Tooltip";
 import { DEPLOYMENTS_UNAVAILABLE, deployedOf } from "../../model/deployments";
 import { CHOICE_COLOR, ISSUE_LOOK, PULL_LOOK, agoOf, firstTask } from "./model";
+
+/** Opens a pull request or an issue on GitHub itself, in a new tab, without the preview. */
+export function OpenOnGitHub(props: { pull: { number: number; url: string } }) {
+  return (
+    <IconButton
+      icon="openExternal"
+      size={14}
+      label={`Open #${props.pull.number} on GitHub`}
+      href={props.pull.url}
+      external
+    />
+  );
+}
 
 /**
  * A pull request's or an issue's state, in GitHub's colour: a chip, or with `plain` its word

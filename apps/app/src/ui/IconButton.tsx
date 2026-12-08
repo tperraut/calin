@@ -20,6 +20,8 @@ export type IconButtonProps = {
   variant?: "plain" | "boxed" | "large" | "primary";
   /** A link to an address of the app instead of an action. */
   href?: string;
+  /** With `href`: a link out of the app, opened in a new tab. */
+  external?: boolean;
   onClick?: (event: MouseEvent) => void;
   disabled?: boolean;
   /** A toggle that is on (a pinned task): accent colour, and `aria-pressed`. */
@@ -110,7 +112,14 @@ export function IconButton(props: IconButtonProps) {
           </button>
         }
       >
-        <a href={props.href} class={classes()} aria-label={props.label} aria-keyshortcuts={keys()}>
+        <a
+          href={props.href}
+          target={props.external === true ? "_blank" : undefined}
+          rel={props.external === true ? "noopener noreferrer" : undefined}
+          class={classes()}
+          aria-label={props.label}
+          aria-keyshortcuts={keys()}
+        >
           {content()}
         </a>
       </Show>

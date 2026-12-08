@@ -3,7 +3,7 @@ import { For, Show } from "solid-js";
 import { href } from "../../app/address";
 import { CiTag } from "../../ui/CiTag";
 import { Chip } from "../../ui/Chip";
-import { CiCell, Deployed, RepoName, StateChip, TaskLink, When } from "./Chips";
+import { CiCell, Deployed, OpenOnGitHub, RepoName, StateChip, TaskLink, When } from "./Chips";
 import { Grid, GridRow, type GridColumn } from "../../ui/Grid";
 import type { SortKeys } from "../../ui/sort";
 import { WorkList, useSort } from "./WorkList";
@@ -90,7 +90,10 @@ function PullRequestsTable(props: { pulls: readonly WorkPullRequest[]; work: Wor
               "Pull request": () => (
                 <>
                   <a href={previewHref(props.work, pull)}>{pull.title}</a>{" "}
-                  <span class="text-muted">#{pull.number}</span>
+                  <span class="text-muted">#{pull.number}</span>{" "}
+                  <span class="inline-flex align-middle">
+                    <OpenOnGitHub pull={pull} />
+                  </span>
                 </>
               ),
               Issue: () => <IssueLinks pull={pull} work={props.work} />,

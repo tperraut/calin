@@ -24,6 +24,21 @@ describe("IconButton", () => {
     const link = find<HTMLAnchorElement>(host, "a");
     expect(link.getAttribute("href")).toBe("/search");
     expect(link.getAttribute("aria-label")).toBe("Search");
+    expect(link.getAttribute("target")).toBeNull();
+  });
+
+  it("opens a link out of the app in a new tab", () => {
+    const host = mount(() => (
+      <IconButton
+        icon="openExternal"
+        label="Open on GitHub"
+        href="https://github.com/a/b"
+        external
+      />
+    ));
+    const link = find<HTMLAnchorElement>(host, "a");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
   it("says when it is pressed", () => {

@@ -71,6 +71,11 @@ describe("the Info tab", () => {
     expect(artifact?.getAttribute("href")).toBe("/tasks/s1/artifacts");
     const link = [...panel.querySelectorAll("a")].find((one) => text(one).includes("#412"));
     expect(link?.getAttribute("href")).toBe("/github/pulls?preview=acme%2Fapi%2F412");
+    // Straight to GitHub, beside the link to the preview and not inside it.
+    const out = panel.querySelector('[data-pull="412"] a[aria-label="Open #412 on GitHub"]');
+    expect(out?.getAttribute("href")).toBe("https://github.com/acme/api/pull/412");
+    expect(out?.getAttribute("target")).toBe("_blank");
+    expect(link?.contains(out ?? null)).toBe(false);
   });
 
   it("puts the editor buttons on each pull request, for the worktree of its own session", async () => {
