@@ -7,8 +7,9 @@ import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
 import { RepoName, StateChip, TaskLink, When } from "./Chips";
 import { WorkList, useSort } from "./WorkList";
-import { Cell, Grid, GridRow, type GridColumn } from "./Grid";
-import { linkedPulls, previewParam, type SortKeys } from "./model";
+import { Cell, Grid, GridRow, type GridColumn } from "../../ui/Grid";
+import type { SortKeys } from "../../ui/sort";
+import { linkedPulls, previewParam } from "./model";
 import type { WorkStore } from "./work";
 
 const DATA_COLUMNS: readonly GridColumn[] = [
@@ -113,13 +114,7 @@ function Labels(props: { labels: readonly string[] }) {
 function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
   const order = useSort("issues");
   return (
-    <Grid
-      label="My issues"
-      table="issues"
-      columns={columnsOf(props.work)}
-      sort={order.sort()}
-      onSort={order.onSort}
-    >
+    <Grid label="My issues" table="issues" columns={columnsOf(props.work)} order={order}>
       <For each={props.issues}>
         {(item) => (
           <GridRow>
@@ -214,6 +209,7 @@ export function IssuesList(props: { work: WorkStore }) {
       items={props.work.issues()}
       of={(item) => item.issue}
       sortKeys={sortKeys(props.work)}
+      columns={columnsOf(props.work)}
       work={props.work}
       loadingOthers={props.work.othersLoading()}
       empty="No open issue."

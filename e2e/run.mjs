@@ -537,6 +537,37 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await spendPhone.page.getByRole("table", { name: "Usage" }).scrollIntoViewIfNeeded();
   await spendPhone.shot("table");
 
+  // ---- A table sorts by a header (arrow and aria-sort follow, a third click restores the order); a phone sorts from "Sort by".
+  const sorting = await open(DESKTOP, "tables-desk");
+  current = sorting;
+  await sorting.page.goto(`${base}/settings/shortcuts`);
+  const shortcuts = sorting.page.getByRole("table", { name: "Shortcuts" });
+  await shortcuts.waitFor({ timeout: 20000 });
+  const firstCells = (page) => page.evaluate(() => [...document.querySelectorAll("[role=table][aria-label=Shortcuts] [role=row]")].slice(1).map((row) => row.querySelector("[role=cell]").textContent));
+  const actionHead = shortcuts.getByRole("columnheader", { name: /^Action/ });
+  const given = await firstCells(sorting.page);
+  await actionHead.getByRole("button").click();
+  const up = await firstCells(sorting.page);
+  const upArrow = (await actionHead.innerText()).includes("↑");
+  await sorting.shot("shortcuts-ascending");
+  await actionHead.getByRole("button").click();
+  const down = await firstCells(sorting.page);
+  await actionHead.getByRole("button").click();
+  check("a header sorts a settings table: ascending with an arrow, descending reversed, a third click restores the order", given.length >= 2 && upArrow && JSON.stringify(up) !== JSON.stringify(given) && JSON.stringify(down) === JSON.stringify([...up].reverse()) && JSON.stringify(await firstCells(sorting.page)) === JSON.stringify(given) && (await actionHead.getAttribute("aria-sort")) === "none", `${given[0]} / ${up[0]} / ${down[0]}`);
+  const sortingPhone = await open(PHONE, "tables-phone");
+  current = sortingPhone;
+  await sortingPhone.page.goto(`${base}/settings/shortcuts`);
+  const sortBy = sortingPhone.page.getByRole("combobox", { name: "Sort by" });
+  await sortBy.waitFor({ timeout: 20000 });
+  const phoneGiven = await firstCells(sortingPhone.page);
+  await sortBy.selectOption({ label: "Action" });
+  const phoneUp = await firstCells(sortingPhone.page);
+  await sortingPhone.page.getByRole("button", { name: /^Direction/ }).click();
+  const phoneDown = await firstCells(sortingPhone.page);
+  await sortingPhone.shot("sort-by");
+  check("on a phone, Sort by and its direction button order the cards, with no sideways scroll", JSON.stringify(phoneUp) !== JSON.stringify(phoneGiven) && JSON.stringify(phoneDown) === JSON.stringify([...phoneUp].reverse()) && !(await overflows(sortingPhone.page)));
+  check("the sorting pages are clean", sorting.errors.length === 0 && sortingPhone.errors.length === 0, JSON.stringify([...sorting.errors, ...sortingPhone.errors]).slice(0, 300));
+
   // ---- Every page fills the window at a phone, laptop and wide width, with no sideways scroll.
   for (const width of [390, 1280, 1920]) {
     const wideWindow = await open({ width, height: 900 }, `tp-resizable-layout-${width}`);

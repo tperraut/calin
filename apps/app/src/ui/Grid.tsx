@@ -1,10 +1,12 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show, useContext } from "solid-js";
-import { AppDataContext } from "../../app/data";
-import { COLUMN_WIDTH } from "../../app/ui";
-import { clampSize } from "../../ui/clamp";
-import { Splitter } from "../../ui/Splitter";
-import type { Sort } from "./model";
+import { AppDataContext } from "../app/data";
+import { FormFactorContext } from "../app/formFactor";
+import { COLUMN_WIDTH } from "../app/ui";
+import { clampSize } from "./clamp";
+import type { TableOrder } from "./sort";
+import { SortBy, type SortChoice } from "./SortBy";
+import { Splitter } from "./Splitter";
 
 /**
  * A column of a table. `width` is its first width in px, or `"fluid"` for the one column that
@@ -14,7 +16,7 @@ export type GridColumn = {
   head: string;
   width: number | "fluid";
   id?: string;
-  /** Its header orders the table, when the table is given `onSort`. */
+  /** Its header orders the table, when the table is given an `order`. */
   sortable?: boolean;
 };
 /** A fluid column never shrinks below this, in px; the others stay within `COLUMN_WIDTH`. */
@@ -26,6 +28,14 @@ const PADDING = 24;
 
 const idOf = (column: GridColumn, index: number): string =>
   column.id ?? (column.head === "" ? `column-${index}` : column.head);
+
+/** The sortable columns as a phone's "Sort by" lists them; `undefined` when one choice is no choice. */
+export function sortChoices(columns: readonly GridColumn[]): SortChoice[] | undefined {
+  const choices = columns.flatMap((column, index) =>
+    column.sortable === true ? [{ id: idOf(column, index), label: column.head }] : [],
+  );
+  return choices.length > 1 ? choices : undefined;
+}
 
 /**
  * A bordered card for a table on the desk. It draws the header row from `columns` and gives every
@@ -40,15 +50,18 @@ export function Grid(props: {
   bare?: boolean;
   /** Least width of the fluid column in px (default 220); a narrow place may ask for less. */
   fluidMin?: number;
-  /** The order the rows are in, shown on the header of its column. */
-  sort?: Sort;
-  /** A click on the header of a sortable column, with the column's id. */
-  onSort?: (column: string) => void;
+  /**
+   * The order of the rows, shown on the header of its column and changed by a click on the
+   * header of a sortable column. The caller orders the rows; on a phone, where the headers are
+   * gone, "Sort by" above the cards does the same.
+   */
+  order?: TableOrder;
   children: JSX.Element;
 }) {
   const { ui } = useContext(AppDataContext);
+  const { desk } = useContext(FormFactorContext);
   const direction = (column: GridColumn, index: number): "asc" | "desc" | undefined =>
-    props.sort?.column === idOf(column, index) ? props.sort.direction : undefined;
+    props.order?.sort()?.column === idOf(column, index) ? props.order.sort()?.direction : undefined;
   const width = (column: GridColumn, index: number): number | "fluid" =>
     column.width === "fluid"
       ? "fluid"
@@ -103,7 +116,7 @@ export function Grid(props: {
             // The separator is a sibling of the header, so it does not become part of its name.
             <div role="presentation" class="relative min-w-0 break-words">
               <Show
-                when={column.sortable === true && props.onSort !== undefined}
+                when={column.sortable === true && props.order !== undefined}
                 fallback={<div role="columnheader">{column.head}</div>}
               >
                 <div
@@ -117,7 +130,7 @@ export function Grid(props: {
                   <button
                     type="button"
                     class="cursor-pointer text-left uppercase hover:text-text"
-                    onClick={() => props.onSort?.(idOf(column, index()))}
+                    onClick={() => props.order?.onSort(idOf(column, index()))}
                   >
                     {column.head}
                     <Show when={direction(column, index())}>
@@ -145,6 +158,9 @@ export function Grid(props: {
           )}
         </For>
       </div>
+      <Show when={!desk() && props.order !== undefined && sortChoices(props.columns)}>
+        {(choices) => <SortBy choices={choices()} order={props.order!} />}
+      </Show>
       {props.children}
     </div>
   );

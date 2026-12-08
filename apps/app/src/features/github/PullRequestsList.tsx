@@ -4,9 +4,10 @@ import { href } from "../../app/address";
 import { CiTag } from "../../ui/CiTag";
 import { Chip } from "../../ui/Chip";
 import { CiCell, Deployed, RepoName, StateChip, TaskLink, When } from "./Chips";
-import { Cell, Grid, GridRow, type GridColumn } from "./Grid";
+import { Cell, Grid, GridRow, type GridColumn } from "../../ui/Grid";
+import type { SortKeys } from "../../ui/sort";
 import { WorkList, useSort } from "./WorkList";
-import { REVIEW_LOOK, previewParam, type SortKeys } from "./model";
+import { CHECK_ORDER, PULL_STATE_ORDER, REVIEW_LOOK, REVIEW_ORDER, previewParam } from "./model";
 import type { WorkStore } from "./work";
 
 const COLUMNS: readonly GridColumn[] = [
@@ -25,9 +26,9 @@ const COLUMNS: readonly GridColumn[] = [
 const sortKeys = (work: WorkStore): SortKeys<WorkPullRequest> => ({
   Repo: (pull) => work.repoName(pull),
   "Pull request": (pull) => pull.title,
-  State: (pull) => pull.state,
-  CI: (pull) => pull.checks,
-  Review: (pull) => REVIEW_LOOK[pull.review].label,
+  State: (pull) => PULL_STATE_ORDER.indexOf(pull.state),
+  CI: (pull) => CHECK_ORDER.indexOf(pull.checks),
+  Review: (pull) => REVIEW_ORDER.indexOf(pull.review),
   Created: (pull) => pull.created_at,
   Updated: (pull) => pull.updated_at,
   Task: (pull) => pull.sessions.length,
@@ -44,13 +45,7 @@ const previewHref = (work: WorkStore, pull: WorkPullRequest): string =>
 function PullRequestsTable(props: { pulls: readonly WorkPullRequest[]; work: WorkStore }) {
   const order = useSort("pulls");
   return (
-    <Grid
-      label="Pull requests"
-      table="pulls"
-      columns={COLUMNS}
-      sort={order.sort()}
-      onSort={order.onSort}
-    >
+    <Grid label="Pull requests" table="pulls" columns={COLUMNS} order={order}>
       <For each={props.pulls}>
         {(pull) => (
           <GridRow>
@@ -132,6 +127,7 @@ export function PullRequestsList(props: { work: WorkStore }) {
       items={props.work.pulls()}
       of={(pull) => pull}
       sortKeys={sortKeys(props.work)}
+      columns={COLUMNS}
       work={props.work}
       empty="No open pull request."
       noMatch="No pull request matches."

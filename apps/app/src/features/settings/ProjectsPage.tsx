@@ -6,6 +6,7 @@ import { Button } from "../../ui/Button";
 import { Card, Field, Page } from "../../ui/Form";
 import { AddReposStep } from "../setup/AddReposStep";
 import { useMachine } from "../setup/machine";
+import { REPO_SORT_KEYS } from "../setup/RepoList";
 import { Note, Table } from "./controls";
 
 const mono = "font-code text-mono";
@@ -65,13 +66,14 @@ export function ProjectsPage() {
             <Table
               label="Repos"
               columns={[
-                { head: "Repo", width: 120 },
-                { head: "Folder", width: "fluid" },
-                { head: "Base", width: 96 },
-                { head: "Set-up", width: 160 },
-                { head: "Checks", width: 160 },
+                { head: "Repo", width: 120, sortable: true },
+                { head: "Folder", width: "fluid", sortable: true },
+                { head: "Base", width: 96, sortable: true },
+                { head: "Set-up", width: 160, sortable: true },
+                { head: "Checks", width: 160, sortable: true },
               ]}
               rows={list()}
+              keys={REPO_SORT_KEYS}
               cells={(repo) => [
                 <span class={mono}>{repo.name}</span>,
                 <span class={[mono, "text-muted"]}>

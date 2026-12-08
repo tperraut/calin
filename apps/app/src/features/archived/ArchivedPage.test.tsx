@@ -3,6 +3,7 @@ import { makeSession } from "@calin/client/testing/fixtures";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE } from "../../test/app";
 import { find, settle } from "../../test/render";
+import { clickHeader, expectSortCycle } from "../../test/sorting";
 
 const sessions = () => [
   makeSession("a", 1000, {
@@ -50,6 +51,25 @@ describe("the archived page", () => {
     expect(first.textContent).toContain("api #409 · Merged");
     expect(rows(host)[1]?.textContent).toContain("No pull request");
     expect(find(first, "a").getAttribute("href")).toBe("/tasks/a");
+  });
+
+  it("sorts by a header: ascending, descending, then the newest-first order again", async () => {
+    const archived = (id: string, title: string, updated_at: number) =>
+      makeSession(id, 1000, { title, status: "done", archived: true, updated_at });
+    const { host } = await mountApp("/archived", {
+      sessions: [archived("x", "Bravo", 9), archived("y", "Charlie", 5), archived("z", "Alpha", 1)],
+    });
+    const titles = () => rows(host).map((row) => row.querySelector("a")?.textContent ?? "");
+    await expectSortCycle(
+      host,
+      "Task",
+      titles,
+      ["Alpha", "Bravo", "Charlie"],
+      ["Charlie", "Bravo", "Alpha"],
+    );
+    // Descending by last activity is the default order, so only the ascending click shows.
+    await clickHeader(host, "Last activity");
+    expect(titles()).toEqual(["Alpha", "Charlie", "Bravo"]);
   });
 
   it("unarchives through the server and keeps the row, greyed, until the page is left", async () => {

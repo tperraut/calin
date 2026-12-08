@@ -246,13 +246,21 @@ export function ScheduledPage() {
             <Table
               label="Scheduled tasks"
               columns={[
-                { head: "Task", width: "fluid" },
-                { head: "When", width: 144 },
-                { head: "Repos", width: 112 },
-                { head: "Last run", width: 160 },
+                { head: "Task", width: "fluid", sortable: true },
+                { head: "When", width: 144, sortable: true },
+                { head: "Repos", width: 112, sortable: true },
+                { head: "Last run", width: 160, sortable: true },
                 { head: "", width: 200 },
               ]}
               rows={automations()}
+              keys={{
+                Task: (automation) => automation.name,
+                When: (automation) => automation.trigger_text,
+                Repos: (automation) =>
+                  automation.session.repos.map((repo) => repoName(repo.repo_id)).join(", ") ||
+                  undefined,
+                "Last run": (automation) => automation.last_run?.at,
+              }}
               cells={(automation) => [
                 <span>
                   {automation.name}

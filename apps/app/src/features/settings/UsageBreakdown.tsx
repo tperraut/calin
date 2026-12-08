@@ -20,8 +20,8 @@ import { messageOf } from "../../app/errors";
 import { formatCost } from "../../app/usage";
 import { ariaBool } from "../../ui/aria";
 import { Icon } from "../../ui/Icon";
-import type { GridColumn } from "../github/Grid";
-import { narrow, nextSort, type Sort, type SortKeys } from "../github/model";
+import type { GridColumn } from "../../ui/Grid";
+import type { SortKeys } from "../../ui/sort";
 import { runnerLabel } from "../../model/choices";
 import { Table } from "./controls";
 import { dateLabel, formatTokens } from "./usageModel";
@@ -136,7 +136,6 @@ export function UsageBreakdown(props: {
   /** The page's request without a grouping, for the detail of a task. */
   query: Accessor<UsageQuery>;
 }) {
-  const [sort, setSort] = createSignal<Sort | undefined>();
   const [open, setOpen] = createSignal<ReadonlySet<string>>(new Set());
   const toggle = (id: string) =>
     setOpen((now) => {
@@ -157,17 +156,15 @@ export function UsageBreakdown(props: {
     Tasks: (row) => row.totals.sessions,
   };
   // The server's order is the default (cost; days oldest first); a day table reads newest first.
-  const ordered = createMemo(() => {
-    const given = props.view.by === "day" ? [...props.rows].reverse() : [...props.rows];
-    return narrow(given, { mine: false, sort: sort() }, undefined, () => ({ updated_at: 0 }), keys);
-  });
+  const given = createMemo(() =>
+    props.view.by === "day" ? [...props.rows].reverse() : [...props.rows],
+  );
   return (
     <Table
       label="Usage"
       columns={COLUMNS}
-      rows={ordered()}
-      sort={sort()}
-      onSort={(column) => setSort(nextSort(sort(), column))}
+      rows={given()}
+      keys={keys}
       cells={(row) => [
         props.view.by === "session" ? (
           <span class="flex min-w-0 items-center gap-1">

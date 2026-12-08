@@ -12,6 +12,7 @@ import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
+import { clickHeader, expectSortCycle } from "../../test/sorting";
 
 const settings = (patch: Partial<Settings> = {}): Settings => ({
   home_repo: null,
@@ -324,5 +325,83 @@ describe("Projects and repos", () => {
       paths: ["/home/me/code/web"],
     });
     await until(() => host.textContent?.includes("/code/web") === true);
+  });
+});
+
+describe("sorting the tables of the settings", () => {
+  const cells = (host: HTMLElement, table: string) =>
+    [...host.querySelectorAll(`[role="table"][aria-label="${table}"] [role="row"]`)]
+      .slice(1)
+      .map((row) => row.querySelector('[role="cell"]')?.textContent?.trim() ?? "");
+
+  it("sorts the shortcuts by action and by keys", async () => {
+    const { host } = await mountApp("/settings/shortcuts", { api: server() });
+    const actions = () => cells(host, "Shortcuts");
+    const collate = (a: string, b: string) =>
+      a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+    const original = actions();
+    await expectSortCycle(
+      host,
+      "Action",
+      actions,
+      [...original].sort(collate),
+      [...original].sort(collate).reverse(),
+    );
+    await clickHeader(host, "Keys");
+    expect(actions()).not.toEqual(original);
+    expect([...actions()].sort()).toEqual([...original].sort());
+  });
+
+  it("sorts the scheduled tasks by name, and a task never run goes last by its last run", async () => {
+    const ran = {
+      id: "r1",
+      at: 5,
+      cause: "schedule",
+      outcome: "started",
+      session_id: null,
+      session_status: null,
+      detail: null,
+    } as const;
+    const list = [
+      makeAutomation("a1", { name: "Nightly deps", last_run: ran }),
+      makeAutomation("a2", { name: "Weekly report", last_run: null }),
+      makeAutomation("a3", { name: "Audit", last_run: { ...ran, at: 2 } }),
+    ];
+    const { host } = await mountApp("/settings/scheduled", {
+      api: server({ listAutomations: () => Promise.resolve(list) }),
+    });
+    await until(() => cells(host, "Scheduled tasks").length === 3);
+    const names = () => cells(host, "Scheduled tasks");
+    await expectSortCycle(
+      host,
+      "Task",
+      names,
+      ["Audit", "Nightly deps", "Weekly report"],
+      ["Weekly report", "Nightly deps", "Audit"],
+    );
+    await clickHeader(host, "Last run");
+    expect(names()).toEqual(["Audit", "Nightly deps", "Weekly report"]);
+    await clickHeader(host, "Last run");
+    expect(names()).toEqual(["Nightly deps", "Audit", "Weekly report"]);
+  });
+
+  it("sorts the repos of the projects page, those without a value last", async () => {
+    const { host } = await mountApp("/settings/projects", {
+      api: server({
+        listRepos: () =>
+          Promise.resolve([
+            makeRepo("web", { default_branch: "main" }),
+            makeRepo("api", { default_branch: null }),
+            makeRepo("infra", { default_branch: "develop" }),
+          ]),
+      }),
+    });
+    const names = () => cells(host, "Repos");
+    await until(() => names().length === 3);
+    await expectSortCycle(host, "Repo", names, ["api", "infra", "web"], ["web", "infra", "api"]);
+    await clickHeader(host, "Base");
+    expect(names()).toEqual(["infra", "web", "api"]);
+    await clickHeader(host, "Base");
+    expect(names()).toEqual(["web", "infra", "api"]);
   });
 });

@@ -5,7 +5,9 @@ import { isTask } from "../../model/task";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Page } from "../../ui/Form";
-import { Grid, GRID_ROW, type GridColumn } from "../github/Grid";
+import type { Session } from "@calin/client/gen/Session";
+import { Grid, GRID_ROW, type GridColumn } from "../../ui/Grid";
+import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import { agoOf } from "../github/model";
 import { workStoreOf } from "../github/work";
 import { useTaskActions } from "../tasks/actions";
@@ -13,10 +15,10 @@ import { pullSummary, repoNames } from "./model";
 
 /** The columns of a row on the desk: repos, task, last activity, pull requests, the button. */
 const COLUMNS: readonly GridColumn[] = [
-  { head: "Repos", width: 160 },
-  { head: "Task", width: "fluid" },
-  { head: "Last activity", width: 128 },
-  { head: "Pull requests", width: 200 },
+  { head: "Repos", width: 160, sortable: true },
+  { head: "Task", width: "fluid", sortable: true },
+  { head: "Last activity", width: 128, sortable: true },
+  { head: "Pull requests", width: 200, sortable: true },
   { head: "", width: 96 },
 ];
 
@@ -36,6 +38,21 @@ export function ArchivedPage() {
         (session) => isTask(session) && (session.archived === true || restored().has(session.id)),
       )
       .sort((a, b) => b.updated_at - a.updated_at);
+  const order = useTableSort();
+  const pullsOf = (session: Session) =>
+    pullSummary(session, (repoId) =>
+      repoId === undefined ? "Repo unknown" : work.repoName({ repo_id: repoId }),
+    );
+  // `rows` is the default order (newest first); a sort goes over it.
+  const keys: SortKeys<Session> = {
+    Repos: (session) => repoNames(session) || undefined,
+    Task: (session) => session.title,
+    "Last activity": (session) => session.updated_at,
+    "Pull requests": (session) =>
+      session.pull_requests.length + session.linked_pull_requests.length === 0
+        ? undefined
+        : pullsOf(session).text,
+  };
   const count = () => rows().filter((session) => session.archived === true).length;
   const restore = (id: string) => {
     const session = sessions.get(id);
@@ -60,17 +77,14 @@ export function ArchivedPage() {
           </p>
         }
       >
-        <Grid label="Archived tasks" table="archived" columns={COLUMNS}>
+        <Grid label="Archived tasks" table="archived" columns={COLUMNS} order={order}>
           <div class="flex items-center justify-between gap-2 bg-window px-4 py-3 text-caption uppercase text-muted desk:hidden">
             <span>Archived tasks</span>
             <span>{count()}</span>
           </div>
-          <For each={rows()}>
+          <For each={sorted(rows(), order.sort(), keys)}>
             {(session) => {
-              const pulls = () =>
-                pullSummary(session, (repoId) =>
-                  repoId === undefined ? "Repo unknown" : work.repoName({ repo_id: repoId }),
-                );
+              const pulls = () => pullsOf(session);
               const archived = () => session.archived === true;
               return (
                 <div

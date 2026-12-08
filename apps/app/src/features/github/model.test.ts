@@ -6,15 +6,14 @@ import {
   makeWorkPull,
 } from "@calin/client/testing/work";
 import { describe, expect, it } from "vite-plus/test";
+import type { SortKeys } from "../../ui/sort";
 import {
   agoOf,
   checksSignature,
   DEFAULT_VIEW,
   narrow,
-  nextSort,
   parseView,
   type ListView,
-  type SortKeys,
   type Listed,
   failedRunsOf,
   failingName,
@@ -160,32 +159,28 @@ describe("narrowing a list", () => {
   const keys: SortKeys<Row> = {
     Created: (one) => one.created_at,
     Name: (one) => one.name,
-    Size: (one) => ({ a: "File 10", b: "file 9", c: "File 2", d: undefined })[one.name],
   };
   const by = (column: string, direction: "asc" | "desc") =>
     names(narrow(list, view({ sort: { column, direction } }), "me", (one) => one, keys));
 
-  it("orders by a column either way, and puts an item without the value last", () => {
+  // How a column orders is `sorted`'s job (ui/sort.test.ts); here only that the view's sort reaches it.
+  it("orders by the column of the view, and keeps the filter", () => {
     expect(by("Created", "desc")).toEqual(["b", "c", "a", "d"]);
-    expect(by("Created", "asc")).toEqual(["a", "c", "b", "d"]);
-    expect(by("Name", "desc")).toEqual(["d", "c", "b", "a"]);
-  });
-
-  it("orders text without regard to case, and the numbers in it by their value", () => {
-    expect(by("Size", "asc")).toEqual(["c", "b", "a", "d"]);
+    expect(
+      names(
+        narrow(
+          list,
+          view({ mine: true, sort: { column: "Name", direction: "desc" } }),
+          "me",
+          (one) => one,
+          keys,
+        ),
+      ),
+    ).toEqual(["b", "a"]);
   });
 
   it("falls back to the most recently updated first for a column it does not know", () => {
     expect(by("Gone", "asc")).toEqual(["c", "d", "a", "b"]);
-  });
-
-  it("goes from ascending to descending to no order on the clicks on one header", () => {
-    const up = nextSort(undefined, "Created");
-    expect(up).toEqual({ column: "Created", direction: "asc" });
-    const down = nextSort(up, "Created");
-    expect(down).toEqual({ column: "Created", direction: "desc" });
-    expect(nextSort(down, "Created")).toBeUndefined();
-    expect(nextSort(down, "Name")).toEqual({ column: "Name", direction: "asc" });
   });
 
   it("does not change the list it is given, and keeps the server's order for equal dates", () => {

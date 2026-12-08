@@ -4,8 +4,11 @@ import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
 import type { GithubTable } from "../../app/ui";
 import { Choice } from "../../ui/Form";
+import { sortChoices, type GridColumn } from "../../ui/Grid";
 import { Section } from "../../ui/Section";
-import { narrow, nextSort, type Listed, type Sort, type SortKeys } from "./model";
+import { nextSort, type SortKeys, type TableOrder } from "../../ui/sort";
+import { SortBy } from "../../ui/SortBy";
+import { narrow, type Listed } from "./model";
 import type { WorkStore } from "./work";
 
 /** The text of a list that has no row: loading, an error, or nothing. */
@@ -50,15 +53,13 @@ export function ListControls(props: {
   );
 }
 
-/** What a `Grid` needs to order one of the two tables from its headers. */
-export function useSort(table: GithubTable): {
-  sort: () => Sort | undefined;
-  onSort: (column: string) => void;
-} {
+/** The order of one of the two tables, kept in the UI store (the shape `Grid` and "Sort by" read). */
+export function useSort(table: GithubTable): TableOrder {
   const { ui } = useContext(AppDataContext);
   return {
     sort: () => ui.listView(table).sort,
     onSort: (column) => ui.setListView(table, { sort: nextSort(ui.listView(table).sort, column) }),
+    set: (sort) => ui.setListView(table, { sort }),
   };
 }
 
@@ -75,6 +76,8 @@ export function WorkList<T>(props: {
   of: (item: T) => Listed;
   /** What each sortable column orders by. */
   sortKeys: SortKeys<T>;
+  /** The table's columns: a phone lists the sortable ones in "Sort by". */
+  columns: readonly GridColumn[];
   work: WorkStore;
   /** True while only part of the items is shown and the rest is still being read. */
   loadingOthers?: boolean;
@@ -95,9 +98,13 @@ export function WorkList<T>(props: {
       props.of,
       props.sortKeys,
     );
+  const order = useSort(props.table);
   const controls = () => (
     <Show when={(props.items?.length ?? 0) > 0}>
       <ListControls table={props.table} viewer={props.work.viewer()} />
+      <Show when={!desk() && sortChoices(props.columns)}>
+        {(choices) => <SortBy choices={choices()} order={order} />}
+      </Show>
     </Show>
   );
   const note = () => (

@@ -12,6 +12,7 @@ import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
+import { chooseSortBy, flipDirection } from "../../test/sorting";
 import { RERUN_POLL_MS } from "./Preview";
 
 const task = makeLinkedSession("s1", { title: "Export invoices as PDF" });
@@ -524,6 +525,36 @@ describe("filtering and sorting the tables", () => {
     expect(header(host, "Created").getAttribute("aria-sort")).toBe("none");
     // A column with nothing to order by has no button.
     expect(header(host, "Action").querySelector("button")).toBeNull();
+  });
+
+  it("sorts the cards on a phone from Sort by, and its direction button flips the order", async () => {
+    const { host } = await mountApp("/github/pulls", { api: mixed(), width: PHONE });
+    const cards = () =>
+      host.querySelectorAll("section[aria-label='Pull requests'] a.items-baseline");
+    await until(() => cards().length === 3);
+    const order = () => [...cards()].map((link) => text(link));
+    const original = order();
+    expect(host.querySelector('[role="columnheader"]')).toBeNull();
+    const direction = () => find(host, 'button[aria-label^="Direction"]');
+    expect(direction().hasAttribute("disabled")).toBe(true);
+    await chooseSortBy(host, "Pull request");
+    expect(order().map((one) => one.replace(/^.*?(New|Old|Stranger).*$/, "$1"))).toEqual([
+      "New",
+      "Old",
+      "Stranger",
+    ]);
+    expect(direction().getAttribute("aria-label")).toBe("Direction: ascending");
+    expect(direction().textContent).toBe("↑");
+    await flipDirection(host);
+    expect(order().map((one) => one.replace(/^.*?(New|Old|Stranger).*$/, "$1"))).toEqual([
+      "Stranger",
+      "Old",
+      "New",
+    ]);
+    expect(direction().textContent).toBe("↓");
+    await chooseSortBy(host, "Default order");
+    expect(order()).toEqual(original);
+    expect(direction().hasAttribute("disabled")).toBe(true);
   });
 
   it("sorts the pull requests the same way", async () => {

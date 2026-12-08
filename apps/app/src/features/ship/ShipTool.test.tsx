@@ -13,6 +13,7 @@ import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find } from "../../test/render";
+import { chooseSortBy, clickHeader, expectSortCycle } from "../../test/sorting";
 
 const session = makeSession("s1", 1000, { title: "Export invoices as PDF", status: "review" });
 const repos = [
@@ -468,6 +469,42 @@ describe("the Ship tool", () => {
       await until(() => text(host).includes("No pull request yet"));
       expect(button(host, /Open draft pull requests/)).toBeUndefined();
     });
+  });
+
+  it("sorts the pull requests by a header and keeps each one's place in the merge order", async () => {
+    const { api } = task([
+      pull("infra", 34, { state: "open", checks: "pending" }),
+      pull("api", 412, { state: "draft" }),
+      pull("web", 7, { state: "merged", checks: "failing" }),
+    ]);
+    const { host } = await mountApp(open().path, { sessions: [session], api });
+    await until(() => host.querySelectorAll('[role="row"]').length === 4);
+    const rows = () => [...host.querySelectorAll('[role="row"]')].slice(1);
+    const numbers = () => rows().map((row) => /#(\d+)/.exec(text(row))?.[1] ?? "");
+    expect(numbers()).toEqual(["34", "412", "7"]);
+    await expectSortCycle(host, "Repo", numbers, ["412", "34", "7"], ["7", "34", "412"]);
+    // State goes by the life of a pull request (draft, open, merged), not the alphabet.
+    await expectSortCycle(host, "State", numbers, ["412", "34", "7"], ["7", "34", "412"]);
+    // CI goes by need for attention: failing, pending, passing.
+    await expectSortCycle(host, "CI", numbers, ["7", "34", "412"], ["412", "34", "7"]);
+    await clickHeader(host, "Repo");
+    expect(text(rows()[0])).toMatch(/^2 ?api/);
+  });
+
+  it("sorts the cards on a phone from Sort by", async () => {
+    const { api } = task([
+      pull("infra", 34, { state: "draft" }),
+      pull("api", 412, { state: "draft" }),
+    ]);
+    const { host } = await mountApp(open().path, { sessions: [session], api, width: PHONE });
+    await until(() => text(host).includes("Mark 2 pull requests ready"));
+    const order = () =>
+      [...text(find(host, "main")).matchAll(/(\d) · (infra|api)/g)].map((m) => m[2]);
+    expect(order()).toEqual(["infra", "api"]);
+    await chooseSortBy(host, "Repo");
+    expect(order()).toEqual(["api", "infra"]);
+    // The card keeps its merge position.
+    expect(text(find(host, "main"))).toContain("2 · api");
   });
 
   it("shows a card for each pull request on a phone, and no table", async () => {

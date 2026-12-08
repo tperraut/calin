@@ -14,10 +14,11 @@ export function ShortcutsPage() {
       <Table
         label="Shortcuts"
         columns={[
-          { head: "Action", width: "fluid" },
-          { head: "Keys", width: 200 },
+          { head: "Action", width: "fluid", sortable: true },
+          { head: "Keys", width: 200, sortable: true },
         ]}
         rows={SHORTCUTS}
+        keys={{ Action: (shortcut) => shortcut.action, Keys: keysOf }}
         cells={(shortcut) => [
           <span>
             {shortcut.action}

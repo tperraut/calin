@@ -721,9 +721,8 @@ green, draft in gray, merged in purple, closed in red; an issue open in green, c
 in purple, closed as not planned in gray (a closed issue whose reason GitHub did not give reads
 as completed). A repo that GitHub would not answer for is named above the list with the reason; a
 repo whose issues are turned off simply has none. **All** or **Mine** (assigned to you or written
-by you) narrows a table. On a wide screen, click a column's header to sort by it: once for
-ascending, again for descending, a third time for the first order (most recently updated first).
-The issues load in two steps: the ones assigned to you show at once, and the others join in the
+by you) narrows a table. The tables sort by a column as in section 12 (the first order is most
+recently updated first). The issues load in two steps: the ones assigned to you show at once, and the others join in the
 background (a "Loading the others…" line says so under the **All** view; `GET /work/issues` takes
 `assignee=me` for the first step). When a GitHub project is set (see below), the issues table also
 has **Sprint** and **Priority** columns, taken from that project's `Sprint` iteration field (sorted
@@ -856,7 +855,7 @@ limit closest to full.
   the filters. Over a long range the days become weeks (above 92 days) or months (above 400).
 - **Chart**: cost per day as stacked bars by the grouping (the six biggest groups, the rest as
   "Other"), with a switch to tokens. Hover or focus a bar for its exact values.
-- **Table**: the groups with cost, share, tokens and tasks; click a header to sort. Grouped by
+- **Table**: the groups with cost, share, tokens and tasks. Grouped by
   task, a row unfolds to the task's roles and a role to its agents. A subagent's use is counted
   in the agent that ran it.
 - The period, grouping, measure and filters are in the address
@@ -1156,6 +1155,12 @@ and makes a token. `make check` checks, tests and builds the new app too.
 The layout follows the window: 1024 px wide and more is the desk (top bar, left panel, centre,
 right panel, status bar); below, the phone (one column, a top bar with Back, a bottom bar with
 Inbox, GitHub, New task, Search and Settings). Both serve the same addresses and the same data.
+
+Every table of the app sorts by any of its data columns. Click a column's header: once for
+ascending (an arrow ↑ shows), again for descending (↓), a third time for the table's first order.
+On a phone, where a table is a list of cards without headers, **Sort by** above the cards and its
+direction button do the same. Issues and pull requests keep their order when you leave the page;
+the other tables keep it until you leave.
 
 ### Addresses
 

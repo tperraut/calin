@@ -7,8 +7,8 @@ import { FormFactorContext } from "../../app/formFactor";
 import { PairLink } from "../../app/NotPaired";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Form";
-import { Cell, Grid, GridRow, type GridColumn } from "../github/Grid";
-import type { Sort } from "../github/model";
+import { Cell, Grid, GridRow, type GridColumn } from "../../ui/Grid";
+import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import type { SettingsStore } from "./store";
 
 const INPUT =
@@ -177,19 +177,22 @@ export function WhenLoaded(props: {
 /**
  * Rows of cells: a table on the desk (its columns resize, and the sizes are kept under the
  * table's label), and on a phone one block per row (first cell as its title, the others under
- * it, each named by its column). `sort` and `onSort` make the headers of the columns marked
- * `sortable` order the rows; `below` draws more under a row, such as what unfolds from it.
+ * it, each named by its column). `keys` says what each column marked `sortable` orders by: its
+ * header (or "Sort by" on a phone) then orders the rows, and no sort keeps the order of `rows`,
+ * for as long as the table is on screen. `below` draws more under a row, such as what unfolds
+ * from it.
  */
 export function Table<T>(props: {
   label: string;
   columns: readonly GridColumn[];
   rows: readonly T[];
   cells: (row: T) => JSX.Element[];
-  sort?: Sort;
-  onSort?: (column: string) => void;
+  keys?: SortKeys<T>;
   below?: (row: T) => JSX.Element;
 }) {
   const { desk } = useContext(FormFactorContext);
+  const order = useTableSort();
+  const ordered = () => sorted(props.rows, order.sort(), props.keys ?? {});
   return (
     <Show when={props.rows.length > 0}>
       <Card>
@@ -197,11 +200,10 @@ export function Table<T>(props: {
           label={props.label}
           table={`settings:${props.label}`}
           columns={props.columns}
-          sort={props.sort}
-          onSort={props.onSort}
+          order={props.keys === undefined ? undefined : order}
           bare
         >
-          <For each={props.rows}>
+          <For each={ordered()}>
             {(row) => (
               <>
                 <Show

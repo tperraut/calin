@@ -9,6 +9,7 @@ import type { PullRequestState } from "@calin/client/gen/PullRequestState";
 import type { ReviewState } from "@calin/client/gen/ReviewState";
 import type { WorkIssue } from "@calin/client/gen/WorkIssue";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
+import { sorted, type Sort, type SortKeys } from "../../ui/sort";
 
 type Look = { label: string; color: string };
 
@@ -42,6 +43,14 @@ export const RUN_LOOK: Readonly<Record<CiCheck["state"], Look>> = {
   skipped: { label: "skipped", color: "var(--c-muted)" },
   neutral: { label: "neutral", color: "var(--c-muted)" },
 };
+
+/**
+ * The order a state column sorts by, first to last: the life of a pull request, the need for
+ * attention of its checks, the progress of its review. Not the alphabet.
+ */
+export const PULL_STATE_ORDER: readonly PullRequestState[] = ["draft", "open", "merged", "closed"];
+export const CHECK_ORDER: readonly CheckState[] = ["failing", "pending", "passing", "none"];
+export const REVIEW_ORDER: readonly ReviewState[] = ["changes_requested", "none", "approved"];
 
 /** Open and draft pull requests are the ones still in flight. */
 export const isInFlight = (state: PullRequestState): boolean =>
@@ -152,9 +161,6 @@ export function agoOf(then: number, now: number = Date.now()): string {
   return new Date(then).toISOString().slice(0, 10);
 }
 
-/** The column a table is ordered by (its header's text), and which way. */
-export type Sort = { column: string; direction: "asc" | "desc" };
-
 /** What narrows and orders one table: the same for issues and pull requests. */
 export type ListView = {
   /** Only what is assigned to me or written by me. */
@@ -182,21 +188,8 @@ export function parseView(stored: unknown): ListView {
   };
 }
 
-/** What a click on a column's header makes of the order: ascending, descending, then none. */
-export function nextSort(current: Sort | undefined, column: string): Sort | undefined {
-  if (current?.column !== column) return { column, direction: "asc" };
-  return current.direction === "asc" ? { column, direction: "desc" } : undefined;
-}
-
-/** What a row is ordered by in one column; a row without it goes last either way. */
-export type SortValue = string | number | undefined;
-/** What each sortable column of a table orders its rows by, keyed by the header's text. */
-export type SortKeys<T> = Readonly<Record<string, (item: T) => SortValue>>;
-
-const compare = (x: string | number, y: string | number): number =>
-  typeof x === "number" && typeof y === "number"
-    ? x - y
-    : String(x).localeCompare(String(y), undefined, { sensitivity: "base", numeric: true });
+/** GitHub's own default: most recently updated first. */
+const NEWEST_FIRST: Sort = { column: "updated_at", direction: "desc" };
 
 /** What an item of either table says that the view reads. */
 export type Listed = {
@@ -226,15 +219,8 @@ export function narrow<T>(
   of: (item: T) => Listed,
   keys: SortKeys<T> = {},
 ): T[] {
-  const chosen = view.sort === undefined ? undefined : keys[view.sort.column];
-  const value = chosen ?? ((item: T): SortValue => of(item).updated_at);
-  const sign = chosen !== undefined && view.sort?.direction === "asc" ? 1 : -1;
-  return items
-    .filter((item) => !view.mine || isMine(of(item), viewer))
-    .sort((a, b) => {
-      const [x, y] = [value(a), value(b)];
-      if (x === undefined || y === undefined)
-        return Number(x === undefined) - Number(y === undefined);
-      return compare(x, y) * sign;
-    });
+  const kept = items.filter((item) => !view.mine || isMine(of(item), viewer));
+  if (view.sort !== undefined && keys[view.sort.column] !== undefined)
+    return sorted(kept, view.sort, keys);
+  return sorted(kept, NEWEST_FIRST, { [NEWEST_FIRST.column]: (item) => of(item).updated_at });
 }

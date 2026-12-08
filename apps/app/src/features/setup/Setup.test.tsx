@@ -12,6 +12,7 @@ import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
+import { expectSortCycle } from "../../test/sorting";
 
 const listing = (path: string, folders: { name: string; git: boolean }[] = []): FolderListing => ({
   path,
@@ -222,6 +223,27 @@ describe("the set-up page", () => {
     expect(text).toContain("Not on this machine");
     expect(text).toContain("Editing them here is not available yet");
     expect(main(host).querySelectorAll("input")).toHaveLength(0);
+  });
+});
+
+describe("the repo table", () => {
+  it("sorts by a header and goes back to the listed order", async () => {
+    const { host } = await mountApp("/setup", {
+      api: api({
+        listRepos: () =>
+          Promise.resolve([
+            makeRepo("web", { default_branch: "main" }),
+            makeRepo("api"),
+            makeRepo("infra", { available: false, path: "" }),
+          ]),
+      }),
+    });
+    const names = () =>
+      [...main(host).querySelectorAll('[role="table"] [role="row"]')]
+        .slice(1)
+        .map((row) => row.querySelector("span")?.textContent ?? "");
+    await until(() => names().length === 3);
+    await expectSortCycle(host, "Repo", names, ["api", "infra", "web"], ["web", "infra", "api"]);
   });
 });
 

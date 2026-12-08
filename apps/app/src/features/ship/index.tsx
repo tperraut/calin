@@ -11,8 +11,10 @@ import { DEPLOYMENTS_UNAVAILABLE } from "../../model/deployments";
 import { OpenPullRequests } from "../changes/OpenPullRequests";
 import { CiCell, Deployed, RepoName, StateChip } from "../github/Chips";
 import { SendCi } from "../github/SendCi";
-import { Cell, Grid, GridRow, type GridColumn } from "../github/Grid";
-import { failingName } from "../github/model";
+import { Cell, Grid, GridRow, sortChoices, type GridColumn } from "../../ui/Grid";
+import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
+import { SortBy } from "../../ui/SortBy";
+import { CHECK_ORDER, PULL_STATE_ORDER, REVIEW_ORDER, failingName } from "../github/model";
 import { DeleteDialog, MergeDialog } from "./Dialogs";
 import {
   METHOD_LABEL,
@@ -34,12 +36,12 @@ import {
 import { SHIP_REFRESH_MS, createShip, type Ship } from "./useShip";
 
 const COLUMNS: readonly GridColumn[] = [
-  { head: "#", width: 32 },
-  { head: "Repo", width: 80 },
-  { head: "Pull request", width: "fluid" },
-  { head: "State", width: 72 },
-  { head: "CI", width: 96 },
-  { head: "Review", width: 96 },
+  { head: "#", width: 32, sortable: true },
+  { head: "Repo", width: 80, sortable: true },
+  { head: "Pull request", width: "fluid", sortable: true },
+  { head: "State", width: 72, sortable: true },
+  { head: "CI", width: 96, sortable: true },
+  { head: "Review", width: 96, sortable: true },
   { head: "Deploy", width: 56 },
 ];
 
@@ -79,9 +81,31 @@ function Steps(props: { plan: Plan; pulls: readonly ShipPull[] }) {
   );
 }
 
-/** The task's pull requests in merge order: a table on the desk, a card each on a phone. */
+/** A pull request with its place in the merge order, which a sort of the table does not change. */
+type Placed = { one: ShipPull; position: number };
+
+/**
+ * The task's pull requests: a table on the desk, a card each on a phone. The default order is
+ * the merge order; the third click on a sorted header returns to it. The Deploy column has no
+ * value to sort by yet.
+ */
 function PullsView(props: { pulls: readonly ShipPull[]; ship: Ship }) {
   const { desk } = useContext(FormFactorContext);
+  const order = useTableSort();
+  const keys: SortKeys<Placed> = {
+    "#": (row) => row.position,
+    Repo: (row) => props.ship.repoName(row.one.pull),
+    "Pull request": (row) => row.one.pull.title,
+    State: (row) => PULL_STATE_ORDER.indexOf(row.one.pull.state),
+    CI: (row) => CHECK_ORDER.indexOf(row.one.pull.checks),
+    Review: (row) => REVIEW_ORDER.indexOf(row.one.pull.review),
+  };
+  const rows = () =>
+    sorted(
+      props.pulls.map((one, index) => ({ one, position: index + 1 })),
+      order.sort(),
+      keys,
+    );
   const review = (one: ShipPull) => reviewLook(one);
   const ci = (one: ShipPull) => (
     <CiCell
@@ -93,37 +117,48 @@ function PullsView(props: { pulls: readonly ShipPull[]; ship: Ship }) {
     <Show
       when={desk()}
       fallback={
-        <For each={props.pulls}>
-          {(one, index) => (
-            <div class="flex flex-col gap-2 rounded-box border border-line bg-card px-4 py-3">
-              <span class="flex items-baseline gap-2">
-                <span class="font-code text-mono text-muted">
-                  {index() + 1} · {props.ship.repoName(one.pull)}
+        <>
+          <Show when={sortChoices(COLUMNS)}>
+            {(choices) => <SortBy choices={choices()} order={order} />}
+          </Show>
+          <For each={rows()}>
+            {({ one, position }) => (
+              <div class="flex flex-col gap-2 rounded-box border border-line bg-card px-4 py-3">
+                <span class="flex items-baseline gap-2">
+                  <span class="font-code text-mono text-muted">
+                    {position} · {props.ship.repoName(one.pull)}
+                  </span>
+                  <span class="min-w-0 flex-1">{one.pull.title}</span>
+                  <span class="text-small text-muted">#{one.pull.number}</span>
                 </span>
-                <span class="min-w-0 flex-1">{one.pull.title}</span>
-                <span class="text-small text-muted">#{one.pull.number}</span>
-              </span>
-              <span class="flex flex-wrap items-center gap-2">
-                <StateChip state={one.pull.state} />
-                <CiTag state={one.pull.checks} />
-                <Chip color={review(one).color}>{review(one).label}</Chip>
-              </span>
-              <SendCi
-                repoId={one.pull.repo_id}
-                number={one.pull.number}
-                checks={one.pull.checks}
-                wide
-              />
-            </div>
-          )}
-        </For>
+                <span class="flex flex-wrap items-center gap-2">
+                  <StateChip state={one.pull.state} />
+                  <CiTag state={one.pull.checks} />
+                  <Chip color={review(one).color}>{review(one).label}</Chip>
+                </span>
+                <SendCi
+                  repoId={one.pull.repo_id}
+                  number={one.pull.number}
+                  checks={one.pull.checks}
+                  wide
+                />
+              </div>
+            )}
+          </For>
+        </>
       }
     >
-      <Grid label="Pull requests in merge order" table="ship" columns={COLUMNS} fluidMin={160}>
-        <For each={props.pulls}>
-          {(one, index) => (
+      <Grid
+        label="Pull requests in merge order"
+        table="ship"
+        columns={COLUMNS}
+        order={order}
+        fluidMin={160}
+      >
+        <For each={rows()}>
+          {({ one, position }) => (
             <GridRow>
-              <Cell class="font-code text-mono text-muted">{index() + 1}</Cell>
+              <Cell class="font-code text-mono text-muted">{position}</Cell>
               <Cell>
                 <RepoName name={props.ship.repoName(one.pull)} />
               </Cell>

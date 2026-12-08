@@ -6,17 +6,27 @@ import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Card } from "../../ui/Form";
-import { Grid, GRID_ROW, type GridColumn } from "../github/Grid";
+import { Grid, GRID_ROW, type GridColumn } from "../../ui/Grid";
+import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import type { Machine } from "./machine";
 
 /** The columns of a repo's row on the desk: name, folder, base, set-up command, checks. */
 const COLUMNS: readonly GridColumn[] = [
-  { head: "Repo", width: 96 },
-  { head: "Folder", width: "fluid" },
-  { head: "Base", width: 72 },
-  { head: "Set-up", width: 160 },
-  { head: "Checks", width: 160 },
+  { head: "Repo", width: 96, sortable: true },
+  { head: "Folder", width: "fluid", sortable: true },
+  { head: "Base", width: 72, sortable: true },
+  { head: "Set-up", width: 160, sortable: true },
+  { head: "Checks", width: 160, sortable: true },
 ];
+
+/** What each of those columns orders by, for every table of repos (a repo without it goes last). */
+export const REPO_SORT_KEYS: SortKeys<Repo> = {
+  Repo: (repo) => repo.name,
+  Folder: (repo) => repo.path || undefined,
+  Base: (repo) => repo.default_branch ?? undefined,
+  "Set-up": (repo) => repo.setup ?? undefined,
+  Checks: (repo) => repo.checks.join(", ") || undefined,
+};
 
 const None = () => <span class="text-muted">none</span>;
 
@@ -58,6 +68,7 @@ export function RepoList(props: { machine: Machine }) {
   const { api } = useContext(AppDataContext);
   const [problem, setProblem] = createSignal<string | undefined>();
   const repos = () => props.machine.repos() ?? [];
+  const order = useTableSort();
   const clone = (repo: Repo) => {
     setProblem(undefined);
     api.cloneRepo(repo.id).then(
@@ -68,8 +79,8 @@ export function RepoList(props: { machine: Machine }) {
   return (
     <>
       <Card title="Repos" count={repos().length}>
-        <Grid label="Repos" table="repos" columns={COLUMNS} bare>
-          <For each={repos()}>
+        <Grid label="Repos" table="repos" columns={COLUMNS} order={order} bare>
+          <For each={sorted(repos(), order.sort(), REPO_SORT_KEYS)}>
             {(repo) => (
               <div
                 role="row"
