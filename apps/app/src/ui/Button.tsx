@@ -14,6 +14,11 @@ export type ButtonProps = {
   /** With `href`: a link out of the app, opened in a new tab. */
   external?: boolean;
   onClick?: (event: MouseEvent) => void;
+  /**
+   * The text is free (an agent's or a user's words, of any length): it wraps inside the
+   * button, which never grows past its container. A fixed label stays on one line.
+   */
+  wrap?: boolean;
   class?: string;
   children: JSX.Element;
 };
@@ -21,7 +26,10 @@ export type ButtonProps = {
 /** A text button: outlined, or filled with the accent for the one main action of a screen. */
 export function Button(props: ButtonProps) {
   const classes = () => [
-    "inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-box border desk:min-h-0",
+    "inline-flex min-h-11 items-center gap-2 rounded-box border desk:min-h-0",
+    props.wrap === true
+      ? "max-w-full justify-start break-words text-left"
+      : "justify-center whitespace-nowrap",
     props.size === "small"
       ? "px-3 py-2 text-button-small desk:px-2 desk:py-0"
       : "px-4 py-3 text-button desk:px-3 desk:py-1",

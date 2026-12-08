@@ -106,7 +106,8 @@ export function QuestionCard(props: {
         <div class="mt-2 flex flex-col gap-2 desk:flex-row desk:flex-wrap">
           <For each={props.block.question.options}>
             {(option) => (
-              <Button disabled={action.busy() || !props.paired} onClick={() => answer(option)}>
+              // The agent wrote the option: it can be a whole sentence.
+              <Button wrap disabled={action.busy() || !props.paired} onClick={() => answer(option)}>
                 {props.block.question.gate ? (option === "approve" ? "Approve" : "Reject") : option}
               </Button>
             )}

@@ -322,6 +322,16 @@ try {
   await agentLink(page).click();
   const another = page.getByRole("textbox", { name: "Another answer" });
   await another.waitFor({ timeout: 20000 });
+  // The long option the agent wrote wraps inside the card: no button is wider than the card or
+  // sticks out of it, and the long one takes more than one line.
+  const optionBoxes = await page.getByRole("button", { name: /^The (simple|thorough|careful) way/ }).evaluateAll((buttons) => {
+    const card = buttons[0].parentElement.parentElement.getBoundingClientRect();
+    return buttons.map((button) => {
+      const box = button.getBoundingClientRect();
+      return { inside: box.left >= card.left - 0.5 && box.right <= card.right + 0.5, height: Math.round(box.height) };
+    });
+  });
+  check("a long answer option wraps inside the question card", optionBoxes.length === 3 && optionBoxes.every((box) => box.inside) && optionBoxes[2].height > optionBoxes[0].height, JSON.stringify(optionBoxes));
   await desk.shot("question");
   await another.fill("Postgres, please");
   await page.getByRole("button", { name: "Answer", exact: true }).click();

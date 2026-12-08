@@ -546,7 +546,12 @@ async fn ask_puts_a_question_and_echoes_the_answer() {
             "ask_user",
             json!({
                 "question": "Which way should I go for \"Which database?\"?",
-                "options": ["The simple way", "The thorough way"],
+                "options": [
+                    "The simple way",
+                    "The thorough way",
+                    "The careful way: read every module the change touches first, write the \
+                     tests that describe what must stay true, then make the change in small steps",
+                ],
             })
         )]
     );
