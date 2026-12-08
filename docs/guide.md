@@ -1497,8 +1497,9 @@ neither. Both do what the Ship tool does, with its words for why not: Mark ready
 CI to pass; Merge waits for the CI and for requested changes to be dealt with (a missing second
 review does not stop it: the dialog is the confirmation). The merge opens the Ship tool's dialog,
 which names the pull request, the method and the head commit, keeps the branch, and refuses if the
-head moved. An error shows in place, as the server said it. An issue's "Start a task" opens
-`/new?text={issue link}`. Comments and bodies are shown as plain text. Deployments is an empty
+head moved. An error shows in place, as the server said it. An issue's "Start a task" (the New
+task icon before the repo's name in the issues table, the button in the preview and on a phone's
+card) opens `/new?text={issue link}`. Comments and bodies are shown as plain text. Deployments is an empty
 state: the server has no deployment data (`apps/app/src/model/deployments.ts`).
 
 The Ship tool (`/tasks/{task}/ship`) reads `GET /sessions/{id}/pull-requests` and each pull
