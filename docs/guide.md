@@ -621,6 +621,12 @@ and effort are defaults: what the request or the `dispatch` call names wins, and
 and effort apply only on the role's own runner. Each session and its lead agent carry the role
 name (`Session.role`, `Agent.team_role`); `Agent.role` stays `lead` for a session's lead.
 
+**Staying available.** Whatever its role, the lead of a task (not a child session) is also told,
+in Calin's own part of the system prompt, that it is your contact: it must not wait on a long
+command itself (it dispatches that work to a child session or runs it in the background), it
+ends its turn instead of waiting, and it answers a message you send while it works before it
+goes on. This text is not in the role's instructions, so it holds when you rewrite a role.
+
 **Agents and skills.** **Settings → Agents** lists every Claude Code agent, skill and slash command
 with its description and where it comes from (`GET /catalog`): your Claude Code folder (`~/.claude`,
 or `CLAUDE_CONFIG_DIR`), the home repo's `.claude` folder and installed plugins (their names read
