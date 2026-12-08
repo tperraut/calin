@@ -4,6 +4,7 @@
 // Drives the web app the binary serves (apps/app) in local mode with the mock runner. Elements are
 // found by role, label and address rather than by their exact words where the app allows it.
 
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, start } from "./harness.mjs";
@@ -458,6 +459,14 @@ try {
   const changed = (await api("GET", `/sessions/${workId}/changes`)).body;
   const firstFile = changed.flatMap((r) => r.files.map((f) => ({ repo: r.repo_name ?? r.name, path: f.path })))[0];
   check("the agent's edit is a change of the task", firstFile !== undefined, JSON.stringify(changed).slice(0, 200));
+  // Measured against the commit the task started from while the repo has no remote; against the
+  // branch a pull request would target once it has one (the panel names it).
+  check("without a remote the changes name no target branch", changed.every((r) => r.target === undefined));
+  const alphaGit = (...args) => execFileSync("git", ["-C", alpha.path, ...args], { stdio: "ignore" });
+  alphaGit("remote", "add", "origin", "https://example.invalid/alpha-svc.git");
+  await page.reload();
+  await tools.bodyHas("Changes against main (no pull request yet)", 15000);
+  alphaGit("remote", "remove", "origin");
   const fileName = firstFile.path.split("/").pop();
   await page.getByText(fileName, { exact: false }).first().click();
   await page.waitForURL(/[?&]file=/, { timeout: 10000 });

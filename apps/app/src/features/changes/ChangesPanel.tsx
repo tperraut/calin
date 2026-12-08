@@ -5,6 +5,7 @@ import { useAddress } from "../../app/useAddress";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { fileParam } from "./changes";
+import { ChangesAgainst } from "./ChangesAgainst";
 import { LineCounts } from "./LineCounts";
 import { useTaskChanges } from "./useTaskChanges";
 
@@ -49,6 +50,7 @@ export function ChangesPanel(props: { task: string }) {
             open={!ui.isFolded(`changes:${repo.name}`)}
             onToggle={() => ui.toggleFold(`changes:${repo.name}`)}
           >
+            <ChangesAgainst repo={repo} class="block px-4 py-1" />
             <For
               each={repo.files}
               fallback={

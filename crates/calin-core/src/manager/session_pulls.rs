@@ -70,7 +70,7 @@ impl SessionManager {
 
     /// What is known of a repo's pull requests without asking GitHub: the
     /// watcher's last list, or the made-up ones in dry run; none otherwise.
-    async fn seen_pulls(&self, repo_id: &str) -> Vec<WorkPullRequest> {
+    pub(crate) async fn seen_pulls(&self, repo_id: &str) -> Vec<WorkPullRequest> {
         if !self.inner.registry.dry_run() {
             return self
                 .inner

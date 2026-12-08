@@ -83,6 +83,7 @@ mod branch;
 mod changes;
 mod clone;
 mod cmd;
+mod compare;
 mod content;
 mod delivery;
 mod error;
@@ -102,6 +103,7 @@ pub use artifacts::{FoundArtifact, MAX_ARTIFACTS, find_artifacts, read_artifact}
 pub use branch::{session_branch_name, session_folder_name, session_folder_suffix};
 pub use changes::{changes, committed_changes, committed_file_diff, file_diff};
 pub use clone::clone_repo;
+pub use compare::{Tip, target_merge_base};
 pub use delivery::{
     CommitOutcome, commit_all, commit_file, commits_ahead, current_branch, default_branch,
     fetch_branch, has_remote, has_unpushed_commits, is_dirty, push_branch,

@@ -59,6 +59,37 @@ describe("the right panel's Changes tab", () => {
     expect(find(panel(host), 'section[aria-label="infra"]').textContent).toContain("No change yet");
   });
 
+  it("says which branch each repo's changes are measured against", async () => {
+    const [api, infra] = sampleChanges();
+    const list = [
+      { ...api, target: "dev", pull_request: 7 },
+      { ...infra, target: "main" },
+    ];
+    const { host } = await mountApp("/tasks/t1?panel=changes", {
+      sessions: [makeSession("t1")],
+      api: { getChanges: () => Promise.resolve(list) },
+    });
+    await settle();
+    expect(find(panel(host), 'section[aria-label="api"]').textContent).toContain(
+      "Changes against dev",
+    );
+    expect(find(panel(host), 'section[aria-label="api"]').textContent).not.toContain(
+      "no pull request yet",
+    );
+    expect(find(panel(host), 'section[aria-label="infra"]').textContent).toContain(
+      "Changes against main (no pull request yet)",
+    );
+  });
+
+  it("says nothing when the changes are measured against the commit the session started from", async () => {
+    const { host } = await mountApp("/tasks/t1?panel=changes", {
+      sessions: [makeSession("t1")],
+      api: { getChanges: () => Promise.resolve(sampleChanges()) },
+    });
+    await settle();
+    expect(panel(host).textContent).not.toContain("Changes against");
+  });
+
   it("opens the Changes tool on a file and marks its row", async () => {
     const { host } = await mountApp("/tasks/t1/changes?panel=changes&file=api%2Fsrc%2Froutes.rs", {
       sessions: [makeSession("t1")],

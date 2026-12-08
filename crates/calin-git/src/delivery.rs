@@ -260,7 +260,7 @@ fn count(dir: &Path, range: &str) -> Result<u32> {
 }
 
 /// `refs/heads/<branch>`, for a name that can be one.
-fn local_ref(branch: &str) -> Result<String> {
+pub(crate) fn local_ref(branch: &str) -> Result<String> {
     if branch.is_empty() || branch.starts_with(['-', '+']) || branch.contains(['\n', ':', ' ']) {
         return Err(Error::Git {
             command: "git push".to_owned(),
