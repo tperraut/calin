@@ -179,11 +179,11 @@ pub struct RepoChanges {
     /// The branch the changes are measured against: the base of the session's
     /// pull request, or the one it would open against. Absent when they are
     /// measured against the commit the session started from.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub target: Option<String>,
     /// The number of the session's pull request in this repo, when it has one.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub pull_request: Option<u32>,
     pub files: Vec<ChangedFile>,

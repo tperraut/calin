@@ -461,9 +461,11 @@ try {
   check("the agent's edit is a change of the task", firstFile !== undefined, JSON.stringify(changed).slice(0, 200));
   // Measured against the commit the task started from while the repo has no remote; against the
   // branch a pull request would target once it has one (the panel names it).
-  check("without a remote the changes name no target branch", changed.every((r) => r.target === undefined));
+  check("without a remote the changes name no target branch", changed.every((r) => !r.target));
   const alphaGit = (...args) => execFileSync("git", ["-C", alpha.path, ...args], { stdio: "ignore" });
   alphaGit("remote", "add", "origin", "https://example.invalid/alpha-svc.git");
+  const withRemote = (await api("GET", `/sessions/${workId}/changes`)).body;
+  check("with a remote the API names the target", withRemote[0].target === "main", JSON.stringify(withRemote).slice(0, 300));
   await page.reload();
   await tools.bodyHas("Changes against main (no pull request yet)", 15000);
   alphaGit("remote", "remove", "origin");
