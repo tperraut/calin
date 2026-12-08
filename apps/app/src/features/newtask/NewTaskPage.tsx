@@ -354,8 +354,8 @@ export function NewTaskPage() {
             label={views().length === 1 ? "Linked issue" : "Linked issues"}
             hint={
               views().length === 1
-                ? "Found in your text. Its description, comments and images go to the agent."
-                : "Found in your text, in this order. Each one's description, comments and images go to the agent."
+                ? "Found in your text. Its title and description go to the agent, with its link."
+                : "Found in your text, in this order. Each one's title and description go to the agent, with its link."
             }
           >
             <ul class="m-0 flex list-none flex-col gap-2 p-0" aria-label="Linked issues">
