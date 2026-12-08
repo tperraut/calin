@@ -2710,9 +2710,12 @@ async fn with_no_fallback_left_the_session_waits_and_resumes_the_same_turn() {
     // Fallback on, but the only pair is the spent runner.
     fallback(&flow, &[("puppet", None)]).await;
     let mut starts = flow.starts;
+    // Automatic resume off: the user's word is what resumes it.
+    let mut wanted = request("Make a flag", Some("puppet"));
+    wanted.auto_resume = Some(false);
     let id = flow
         .manager
-        .create_session(request("Make a flag", Some("puppet")))
+        .create_session(wanted)
         .await
         .unwrap()
         .session

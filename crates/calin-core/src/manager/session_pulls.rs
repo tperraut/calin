@@ -252,6 +252,7 @@ mod tests {
             archived: false,
             pinned: false,
             effort: None,
+            auto_resume: None,
             role: None,
             attention: None,
         }

@@ -106,6 +106,8 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
         ...process.env,
         CALIN_DRY_RUN: "1",
         CALIN_MOCK_DELAY_MS: process.env.CALIN_MOCK_DELAY_MS ?? "30",
+        // `demo: limit` resets in seconds, not hours, so a task is seen to continue by itself.
+        CALIN_MOCK_LIMIT_RESET_MS: process.env.CALIN_MOCK_LIMIT_RESET_MS ?? "3000",
         ...(await serverEnv(port, { scratch, children })),
       },
       stdio: "ignore",

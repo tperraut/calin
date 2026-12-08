@@ -79,6 +79,7 @@ async fn state_on(
         dry_run,
         mock: MockConfig {
             delay: Duration::ZERO,
+            ..MockConfig::default()
         },
         claude,
         codex: None,
@@ -1087,6 +1088,7 @@ async fn read_session(
 async fn new_session(state: &AppState, prompt: &str) -> String {
     let request = CreateSessionRequest {
         effort: None,
+        auto_resume: None,
         role: None,
         prompt: prompt.to_owned(),
         title: None,
@@ -2690,6 +2692,29 @@ async fn a_session_is_pinned_in_any_state_once_and_unpinned() {
         "one session_pinned event"
     );
     post_empty(&app, "/api/v1/sessions/01ARZ3NDEKTSV4RRFFQ69G5FAV/pin")
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn automatic_resume_is_set_at_creation_and_changed_by_its_route() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let plain = create_with(&app, json!({ "prompt": "plain" })).await;
+    assert_eq!(plain.session.auto_resume, None);
+    let created = create_with(&app, json!({ "prompt": "wait", "auto_resume": false })).await;
+    assert_eq!(created.session.auto_resume, Some(false));
+    let id = created.session.id;
+    let path = format!("/api/v1/sessions/{id}/auto-resume");
+    let reply = send_json(&app, Method::PUT, &path, json!({ "enabled": true })).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.text());
+    let detail: SessionDetail = get(&app, &format!("/api/v1/sessions/{id}")).await.json();
+    assert_eq!(detail.session.auto_resume, Some(true));
+    send_json(&app, Method::PUT, &path, json!({ "enabled": "yes" }))
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    let missing = "/api/v1/sessions/nosuch/auto-resume";
+    send_json(&app, Method::PUT, missing, json!({ "enabled": false }))
         .await
         .assert_error(StatusCode::NOT_FOUND);
 }

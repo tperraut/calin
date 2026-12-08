@@ -21,6 +21,7 @@ use crate::testing::{git, git_repo, write_file};
 mod attach;
 mod attachments;
 mod attention;
+mod auto_resume;
 mod automations;
 mod demo;
 mod effort;
@@ -91,6 +92,7 @@ fn registry_of(dry_run: bool, puppet: &'static str) -> (RunnerRegistry, Starts) 
         dry_run,
         mock: MockConfig {
             delay: Duration::ZERO,
+            ..MockConfig::default()
         },
         claude: None,
         codex: None,
@@ -150,6 +152,7 @@ fn request_in(mode: PermissionMode, prompt: &str, runner: Option<&str>) -> Creat
         runner: runner.map(str::to_owned),
         model: None,
         effort: None,
+        auto_resume: None,
         role: None,
         permission_mode: Some(mode),
         workflow: None,
@@ -246,6 +249,8 @@ fn label(event: &Event) -> String {
         EventBody::SessionArchived { archived } => format!("session_archived:{archived}"),
         EventBody::SessionPinned { pinned } => format!("session_pinned:{pinned}"),
         EventBody::EffortChanged { effort } => format!("effort_changed:{effort:?}"),
+        EventBody::AutoResumeChanged { enabled } => format!("auto_resume_changed:{enabled}"),
+        EventBody::AutoResumeArmed { at } => format!("auto_resume_armed:{at}"),
         EventBody::StepsSet { steps } => format!("steps_set:{}", steps.len()),
         EventBody::SessionRenamed { title } => format!("session_renamed:{title}"),
         EventBody::Ignored => "ignored".to_owned(),
@@ -789,6 +794,7 @@ async fn stop_mid_turn_of_a_slow_agent_is_prompt() {
         dry_run: false,
         mock: MockConfig {
             delay: Duration::from_secs(60),
+            ..MockConfig::default()
         },
         claude: None,
         codex: None,
@@ -821,6 +827,7 @@ async fn interrupt_mid_turn_of_a_slow_agent_is_prompt_and_leaves_the_session_in_
         dry_run: false,
         mock: MockConfig {
             delay: Duration::from_secs(60),
+            ..MockConfig::default()
         },
         claude: None,
         codex: None,
@@ -1035,6 +1042,7 @@ async fn a_runner_gone_after_a_restart_fails_the_next_turn() {
         dry_run: false,
         mock: MockConfig {
             delay: Duration::ZERO,
+            ..MockConfig::default()
         },
         claude: None,
         codex: None,

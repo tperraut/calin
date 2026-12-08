@@ -98,6 +98,8 @@ export function startRequest(input: {
   permission: PermissionMode | undefined;
   issue: FromIssue | undefined;
   attachments: readonly string[];
+  /** False to wait for the user at a usage limit; the default (on) is not sent. */
+  autoResume?: boolean;
 }): CreateSessionRequest {
   const { planner } = input;
   return {
@@ -110,5 +112,6 @@ export function startRequest(input: {
     ...(input.permission === undefined ? {} : { permission_mode: input.permission }),
     ...(input.issue === undefined ? {} : { issue: input.issue }),
     ...(input.attachments.length === 0 ? {} : { attachments: [...input.attachments] }),
+    ...(input.autoResume === false ? { auto_resume: false } : {}),
   };
 }

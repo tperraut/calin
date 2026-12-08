@@ -105,6 +105,46 @@ and:
   board. `POST /sessions/{id}/resume` runs the cut turn again on the current lead (a 409 unless
   the session waits on a limit). A message sent meanwhile starts a turn as usual.
 
+### Automatic resume (2026-12-08)
+
+A session that **waits** on a limit continues by itself when the limit has reset. Fallback keeps
+priority: this applies only to the waiting case above.
+
+- **The setting is per task and on by default.** `Session::auto_resume` (a boolean; absent means
+  on) is set at creation (`CreateSessionRequest::auto_resume`) and changed later with
+  `PUT /sessions/{id}/auto-resume` (`{ "enabled": bool }`, any session state, `204`), which logs
+  `auto_resume_changed`. The log stays the source of truth: the index column is rebuilt from it.
+  A child session takes its root's value when it is dispatched; changing the root later does not
+  move children that exist already.
+- **When.** One timer per session, armed when the session starts waiting on a limit with the
+  setting on. It fires at the refused window's reset time plus a margin of 45 seconds. When the
+  runner gave no reset time, it fires after 30 minutes, at most 4 times in a row, and the session
+  then stays waiting for the user. A timer never fires sooner than 60 seconds after it was armed,
+  so a turn that hits the limit again at once cannot loop. The timer is a tokio task, not a
+  thread, and is dropped when the session is resumed, messaged, or its setting turned off.
+- **What it does.** When the timer fires it first checks that the session still waits with the
+  reason `limit`, is not archived and still has the setting on; otherwise it does nothing. Then
+  it does what `POST /sessions/{id}/resume` does, through the manager: one code path. The
+  transcript says "Usage is back: continued automatically." A turn that hits the limit again
+  waits again and the timer is armed from the new reset time.
+- **Before.** When the session starts waiting, the transcript says "`claude` reached its 5-hour
+  limit. No fallback is free: Calin will continue this task at 18:02." (the server's local
+  time; "on 2026-12-09 at 09:30" when it is not today), or "... in about 30 minutes." when no
+  reset time is known. With the setting off, or the unknown-reset waits used up, the line is the
+  one above: "resume it once the limit has reset". An `auto_resume_armed { at }` event follows
+  the `waiting` status with the due time (Unix ms), so that the app can say it; a later status,
+  or `auto_resume_changed { enabled: false }`, ends it. Turning the setting on while the session
+  waits arms it from the board's reset, else the last refused window in the log (a reset
+  already past resumes after the minimum wait), and says the same line.
+- **Restart.** A session that waits on a limit is no longer failed by a restart, since it has no
+  agent to lose: it stays waiting. At start the timers of those with the setting on are armed
+  again, from the board when it knows the reset (it does not after a restart), else from the last
+  `limits` event of the session's log, else after the 30 minutes. The resumed turn asks the lead
+  to go on, as a resume after a restart always did.
+- **Dry run.** `demo: limit` makes the mock hit the limit once. `CALIN_MOCK_LIMIT_RESET_MS` sets
+  how far ahead the mock says the window resets (default: the end of the 5-hour stretch), and
+  shortens the margin to 1 second, so that a test of the real binary does not wait for hours.
+
 ### No session budgets (2026-11-30)
 
 Session budgets (a cap on a tree's tokens or cost, with a notice at 80 % and a hold at 100 %)

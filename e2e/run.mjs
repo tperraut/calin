@@ -229,6 +229,50 @@ try {
   check("the conversation keeps the answer", true);
   check("the desk console is clean", desk.errors.length === 0, JSON.stringify(desk.errors).slice(0, 300));
 
+  // ---- A usage limit: the task waits, says when it continues, and continues by itself; one told
+  // to wait for the user stays waiting. (The mock's window resets after CALIN_MOCK_LIMIT_RESET_MS.)
+  const atLimit = page.getByRole("group", { name: "When the usage limit is reached" });
+  await page.goto(`${base}/new`);
+  await what.fill("Refactor the parser. demo: limit");
+  check(
+    "a new task continues at a usage limit unless told otherwise",
+    (await atLimit.getByRole("button", { name: "Continue when usage is back" }).getAttribute("aria-pressed")) === "true",
+  );
+  await desk.shot("new-task-limit");
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  const limitId = taskOf(page.url());
+  check("a task that runs out of its allowance waits", (await settled(limitId, "waiting")) === "waiting");
+  await agentLink(page).click();
+  await page.getByText(/Continues automatically at/).waitFor({ timeout: 15000 });
+  await desk.shot("limit-waiting");
+  check("it continues by itself once the limit has reset", (await settled(limitId, "review")) === "review");
+  await desk.bodyHas("Usage is back: continued automatically.", 15000);
+  check("the conversation says it continued by itself", true);
+
+  await page.goto(`${base}/new`);
+  await what.fill("Refactor the parser again. demo: limit");
+  await atLimit.getByRole("button", { name: "Wait for me" }).click();
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  const waitingId = taskOf(page.url());
+  check("a task told to wait for the user waits on the limit", (await settled(waitingId, "waiting")) === "waiting");
+  check(
+    "its setting is off on the server",
+    (await api("GET", `/sessions/${waitingId}`)).body.session.auto_resume === false,
+  );
+  await agentLink(page).click();
+  await page.getByText("Automatic resume is off for this task.").waitFor({ timeout: 15000 });
+  await desk.shot("limit-waiting-off");
+  // Past the mock's reset and the margin: a task armed would have continued by now.
+  await new Promise((r) => setTimeout(r, 6000));
+  check(
+    "it is still waiting after the limit reset",
+    (await api("GET", `/sessions/${waitingId}`)).body.session.status === "waiting",
+  );
+  await page.getByRole("button", { name: /^Resume now/ }).first().click();
+  check("Resume now still continues it", (await settled(waitingId, "review")) === "review");
+
   // ---- A task with two repos: changes and a line comment, the editor, a terminal.
   const workId = await startTask("Tidy the notes", [alpha, beta]);
   await settled(workId, "review");
@@ -927,6 +971,23 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("textbox", { name: "Another answer" }).fill("The durable one");
   await page.getByRole("button", { name: "Answer", exact: true }).click();
   check("on a phone a question is answered and the task moves on", (await settled(phoneQuestion, "review")) === "review");
+  // A usage limit on a phone: the field, then the card that says when the task continues.
+  await page.goto(`${base}/new`);
+  await page.getByRole("textbox", { name: "What should be done" }).fill("Tune the parser. demo: limit");
+  await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Autonomous", exact: true }).click();
+  await page.getByRole("group", { name: "When the usage limit is reached" }).waitFor({ timeout: 15000 });
+  check("on a phone the new task page does not scroll sideways with the limit field", !(await overflows(page)));
+  await page.getByRole("group", { name: "When the usage limit is reached" }).scrollIntoViewIfNeeded();
+  await phone.shot("new-task-limit");
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  const phoneLimit = taskOf(page.url());
+  await settled(phoneLimit, "waiting");
+  await agentLink(page).click();
+  await page.getByText(/Continues automatically at/).waitFor({ timeout: 15000 });
+  check("on a phone the usage-limit card does not scroll sideways", !(await overflows(page)));
+  await phone.shot("limit-waiting");
+  check("on a phone a task continues by itself at its limit", (await settled(phoneLimit, "review")) === "review");
   // Back, on the phone's top bar, leads from a task to the inbox; the browser's Back returns.
   const inConversation = page.url();
   await page.getByRole("banner").getByRole("link", { name: /^Back/ }).click();

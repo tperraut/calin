@@ -9,6 +9,7 @@
 
 mod actions;
 mod artifacts;
+mod auto_resume;
 mod automate;
 mod delivery;
 mod driver;
@@ -50,6 +51,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 
+pub use self::auto_resume::AutoResumeTiming;
 use self::automate::Scheduler;
 use self::driver::Driver;
 use self::queue::Queue;
@@ -145,6 +147,8 @@ pub struct ManagerConfig {
     /// commands are read from (`GET /catalog`). `None` reads none: tests
     /// never look at the real one.
     pub claude_dir: Option<PathBuf>,
+    /// When a session that waits on a usage limit continues by itself.
+    pub auto_resume: AutoResumeTiming,
 }
 
 impl Default for ManagerConfig {
@@ -161,6 +165,7 @@ impl Default for ManagerConfig {
             commit_timeout: COMMIT_TIMEOUT,
             push_timeout: PUSH_TIMEOUT,
             claude_dir: None,
+            auto_resume: AutoResumeTiming::default(),
         }
     }
 }
@@ -272,6 +277,8 @@ struct Inner {
     /// Sessions with a setup Retry on its way: one at a time, so that
     /// Retries never pile up in front of a Stop.
     retrying: Mutex<std::collections::HashSet<String>>,
+    /// The sessions armed to resume themselves when a usage limit resets.
+    auto_resumes: auto_resume::Timers,
 }
 
 impl Inner {
@@ -426,8 +433,14 @@ enum Command {
         model: Option<String>,
         reply: Reply,
     },
-    /// Run the turn held for a usage limit.
+    /// Run the turn held for a usage limit; `automatic` when the timer
+    /// of automatic resume asks, which the transcript says.
     Resume {
+        automatic: bool,
+        reply: Reply,
+    },
+    SetAutoResume {
+        enabled: bool,
         reply: Reply,
     },
     Stop {
@@ -591,6 +604,7 @@ impl SessionManager {
                 attachments,
                 worktree_sizes: crate::worktree_sizes::SizeCache::default(),
                 retrying: Mutex::default(),
+                auto_resumes: auto_resume::Timers::default(),
             }),
         };
         manager.recover().await?;
@@ -877,6 +891,7 @@ impl SessionManager {
                 workflow: workflow.as_ref().map(|workflow| workflow.id().to_owned()),
                 model,
                 effort,
+                auto_resume: request.auto_resume,
                 role: role.as_ref().map(|role| role.name.clone()),
                 instructions: role.and_then(|role| filled(Some(role.instructions))),
                 agent,
@@ -1021,6 +1036,8 @@ impl SessionManager {
         let attachments = self.staged(attachment_ids).await?;
         self.take_attachments(session_id, attachments.clone())
             .await?;
+        // A message starts a turn of its own: the timer has nothing to resume.
+        self.disarm_auto_resume(session_id);
         let text = text.to_owned();
         self.command(session_id, |reply| Command::Message {
             text,
@@ -1361,6 +1378,7 @@ impl SessionManager {
                 status_name(status)
             )));
         }
+        self.disarm_auto_resume(session_id);
         self.command(session_id, |reply| Command::ResumeOn {
             runner,
             model,
@@ -1372,6 +1390,13 @@ impl SessionManager {
     /// Runs the turn the session holds because its lead's allowance ran out
     /// (integrations spec, section 1). 409 unless it waits on that.
     pub async fn resume(&self, session_id: &str) -> Result<()> {
+        // The user got there first: nothing is left for the timer to do.
+        self.disarm_auto_resume(session_id);
+        self.resume_with(session_id, false).await
+    }
+
+    /// [`Self::resume`], also for the timer of automatic resume.
+    async fn resume_with(&self, session_id: &str, automatic: bool) -> Result<()> {
         let session = self.get(session_id).await?.session;
         if session.archived {
             return Err(Error::Conflict(
@@ -1385,7 +1410,7 @@ impl SessionManager {
                 status_name(status)
             )));
         }
-        self.command(session_id, |reply| Command::Resume { reply })
+        self.command(session_id, |reply| Command::Resume { automatic, reply })
             .await
     }
 
@@ -2054,7 +2079,12 @@ impl SessionManager {
         let mut open = by_session(store.open_permissions(None).await?, |r| &r.session_id);
         let mut asked = by_session(store.open_questions(None).await?, |q| &q.session_id);
         for session in store.sessions().await? {
-            let lost = at_work(session.status);
+            // Waiting on a limit, nothing runs: no agent was lost, and the
+            // session goes on by itself or by the user's word.
+            let lost = at_work(session.status) && !auto_resume::waits_on_limit(&session);
+            if let Err(err) = self.rearm_after_restart(&session).await {
+                tracing::warn!(session = %session.id, %err, "could not arm automatic resume");
+            }
             let requests = open.remove(&session.id).unwrap_or_default();
             // A question only outlives its agent with the session: one that
             // is not lost keeps its question for the user to answer.

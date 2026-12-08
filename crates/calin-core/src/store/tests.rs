@@ -32,6 +32,7 @@ fn new_session(prompt: &str) -> NewSession {
         workflow: None,
         model: None,
         effort: None,
+        auto_resume: None,
         role: None,
         instructions: None,
         agent: None,
@@ -1147,6 +1148,50 @@ async fn a_session_without_its_metadata_file_is_rebuilt_from_its_events() {
     assert_eq!(after.session.runner, before.session.runner);
     assert_eq!(after.session.status, before.session.status);
     assert_eq!(after.session.head_seq, before.session.head_seq);
+}
+
+#[tokio::test]
+async fn the_auto_resume_setting_survives_a_rebuild_of_the_index() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let off = NewSession {
+        auto_resume: Some(false),
+        ..new_session("off")
+    };
+    let off = store.create_session(off).await.unwrap().id;
+    let changed = store
+        .create_session(new_session("changed"))
+        .await
+        .unwrap()
+        .id;
+    let untouched = store
+        .create_session(new_session("untouched"))
+        .await
+        .unwrap()
+        .id;
+    let enabled = EventBody::AutoResumeChanged { enabled: false };
+    store
+        .append(&changed, EventDraft::new(enabled))
+        .await
+        .unwrap();
+    store.close().await;
+    let db = store.home().db_path();
+    std::fs::remove_file(&db).unwrap();
+    for suffix in ["-wal", "-shm"] {
+        let mut side = db.clone().into_os_string();
+        side.push(suffix);
+        let _ = std::fs::remove_file(side);
+    }
+
+    let reopened = open(&dir).await;
+    let setting = |id: String| {
+        let store = reopened.clone();
+        async move { store.session(&id).await.unwrap().session.auto_resume }
+    };
+    assert_eq!(setting(off).await, Some(false));
+    assert_eq!(setting(changed).await, Some(false));
+    // Absent is on: nothing was ever said.
+    assert_eq!(setting(untouched).await, None);
 }
 
 #[tokio::test]

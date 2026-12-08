@@ -352,6 +352,7 @@ describe("http api", () => {
     await expect(api.renameSession("s 1", "New title")).resolves.toBeUndefined();
     await expect(api.setEffort("s 1", "xhigh")).resolves.toBeUndefined();
     await expect(api.setEffort("s 1", null)).resolves.toBeUndefined();
+    await expect(api.setAutoResume("s 1", false)).resolves.toBeUndefined();
     await expect(api.resumeSession("s 1")).resolves.toBeUndefined();
     await expect(
       api.resumeSession("s 1", { runner: "codex", model: "gpt-6" }),
@@ -363,6 +364,7 @@ describe("http api", () => {
       ["PUT", "/api/v1/sessions/s%201/title", '{"title":"New title"}'],
       ["PUT", "/api/v1/sessions/s%201/effort", '{"effort":"xhigh"}'],
       ["PUT", "/api/v1/sessions/s%201/effort", '{"effort":null}'],
+      ["PUT", "/api/v1/sessions/s%201/auto-resume", '{"enabled":false}'],
       ["POST", "/api/v1/sessions/s%201/resume", undefined],
       ["POST", "/api/v1/sessions/s%201/resume", '{"runner":"codex","model":"gpt-6"}'],
     ]);

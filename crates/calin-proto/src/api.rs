@@ -91,6 +91,7 @@
 //! | POST | `/sessions/{id}/archive` | | `204`; 409 while its agent may still act |
 //! | POST | `/sessions/{id}/unarchive` | | `204` |
 //! | PUT | `/sessions/{id}/effort` | [`SetEffortRequest`] | `204`; the lead's effort from its next message |
+//! | PUT | `/sessions/{id}/auto-resume` | [`SetAutoResumeRequest`] | `204`; appends `auto_resume_changed` unless unchanged |
 //! | POST | `/sessions/{id}/pin` | | `204`; appends `session_pinned` unless already pinned |
 //! | POST | `/sessions/{id}/unpin` | | `204` |
 //! | POST | `/sessions/{id}/permissions/{request_id}` | [`ResolvePermissionRequest`] | `202`, empty body |
@@ -329,6 +330,11 @@
 //!   records `effort_changed` and applies from the lead's next message: a
 //!   running agent is stopped between turns and started again on its own
 //!   conversation with the new effort. 409 for an archived session.
+//! - **Automatic resume** (integrations spec, section 1): `CreateSessionRequest::auto_resume`
+//!   (absent = on) says whether a session that waits on a usage limit
+//!   continues by itself once the limit has reset. `PUT /sessions/{id}/auto-resume`
+//!   changes it in any state; `Session::auto_resume` absent means on. A child
+//!   session takes its root's value when dispatched.
 //! - **Title.** `CreateSessionRequest::title`, else the title of its `issue`,
 //!   else the first line of the prompt. `name_task` on the tool endpoint
 //!   (`title`: one line of at most 60 characters) lets the lead of a root
@@ -447,6 +453,11 @@ pub struct CreateSessionRequest {
     #[serde(default)]
     #[ts(optional)]
     pub effort: Option<Effort>,
+    /// Whether the session continues by itself when a usage limit it waits
+    /// on has reset. On when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub auto_resume: Option<bool>,
     /// The lead's role, from `Settings::roles`: its runner, model, effort
     /// and instructions are the defaults that `runner`, `model` and
     /// `effort` override. `planner` when absent and that role exists; an
@@ -510,6 +521,13 @@ pub struct SetEffortRequest {
     /// Absent goes back to the runner's own default.
     #[serde(default)]
     pub effort: Option<Effort>,
+}
+
+/// `PUT /sessions/{id}/auto-resume`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct SetAutoResumeRequest {
+    pub enabled: bool,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

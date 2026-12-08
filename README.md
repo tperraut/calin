@@ -69,6 +69,7 @@ Whoever gets in can run a shell on that machine, and agents are not sandboxed.
 | `CALIN_HOME` | Data directory. Default `~/.calin`. `calin serve --home <dir>` overrides it. A session's worktrees are not in it: each lives in its repo, at `<repo>/.worktrees/`, which Calin adds to that repo's `.git/info/exclude`. |
 | `CALIN_DRY_RUN=1` | Run every agent on the built-in mock runner. |
 | `CALIN_MOCK_DELAY_MS` | Delay between the mock runner's chunks. Default 40. |
+| `CALIN_MOCK_LIMIT_RESET_MS` | Dry run, for tests of the real binary: how many milliseconds ahead the mock runner's `demo: limit` says its usage window resets (default: the end of the current 5-hour stretch). When set, a task that waits on that limit also continues by itself one second after the reset instead of 45 seconds. |
 | `CALIN_CLAUDE_BIN` | Path of the Claude Code CLI. Default `claude` on `PATH`. When it runs, `claude` is the default runner; without it sessions run on the mock runner. |
 | `CALIN_CODEX_BIN` | Path of the Codex CLI. Default `codex` on `PATH`. When it runs, `codex` is offered as a runner, and is the default when Claude Code is missing. Dry run never starts it. |
 | `CALIN_GH_BIN` | Path of the GitHub CLI, which opens and watches pull requests with your `gh` login. Default `gh` on `PATH`. Never run in dry run, where pull requests are made up. |

@@ -10,6 +10,7 @@ import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { KIND_LABEL, artifactName } from "../artifacts/model";
 import { useTaskArtifacts } from "../artifacts/useTaskArtifacts";
+import { AutoResumeChoice } from "../flow/AutoResume";
 import { useSessionView } from "../flow/useSessionView";
 import { StateChip } from "../github/Chips";
 import { ownerRepoOf, previewParam, repoKeyOf } from "../github/model";
@@ -262,6 +263,12 @@ export function InfoPanel(props: { task: string }) {
             </Row>
           )}
         </For>
+      </Section>
+      <Section title="Usage limit" {...fold("limit")}>
+        <Row class="flex-col items-start">
+          <span class="text-muted">When the usage limit is reached, this task:</span>
+          <AutoResumeChoice sessionId={props.task} />
+        </Row>
       </Section>
     </div>
   );

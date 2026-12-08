@@ -60,7 +60,7 @@ A few words in the prompt make the simulated agent do more:
 | `demo: orchestrate demo: note` | The same, and the second child also sends its parent a note before reporting. |
 | `demo: orchestrate demo: steps` | The same, and the lead also declares the task's three steps and its to-do list. |
 | `demo: ask` | Asks you a question with two suggested answers, then repeats your answer. |
-| `demo: limit` | Starts on the work, then runs out of its plan's 5-hour window: the session goes on with the fallback in Settings, or waits for you to resume it. Once per agent, so the resumed turn works. |
+| `demo: limit` | Starts on the work, then runs out of its plan's 5-hour window: the session goes on with the fallback in Settings, or waits and then continues by itself (unless the task is set to wait for you). Once per agent, so the resumed turn works. |
 
 Start a session with `demo: orchestrate` and open the **Graph** panel to see the tree grow.
 
@@ -881,6 +881,19 @@ With the fallback off (the default), empty, or with no pair left, the session wa
 the message box says which window is spent and when it resets, and **Resume** runs the turn
 again. Calin recognizes a spent plan from what each CLI says; that reading comes from the CLIs'
 own code and schema, and has not been seen on a real spent plan yet.
+
+**It continues by itself.** Each task has a setting, **When the usage limit is reached**, on by
+default: *Continue when usage is back* or *Wait for me*. Choose it on the New task page, and change
+it any time in the task's Info tab (section **Usage limit**) or on the card that shows in the
+conversation when it waits. With it on, the transcript says "Calin will continue this task at
+18:02" and the card says "Continues automatically at 18:02". Calin waits for the reset plus 45
+seconds, then runs the held turn, as **Resume now** would, and says "Usage is back: continued
+automatically." If the CLI gave no reset time, Calin tries again after 30 minutes, at most four
+times, then leaves the task waiting for you. A turn that hits the limit again waits again, never
+sooner than a minute. Resuming, messaging or stopping the task first cancels the timer. A task
+that waits on a limit survives a server restart and is armed again. A child task takes its root's
+setting when an agent dispatches it. Fallback keeps priority: this only applies when the task
+waits.
 
 ### What a session costs, and your plan's use
 

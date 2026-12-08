@@ -57,12 +57,17 @@ const PLAN: [&str; 3] = [
 pub struct MockConfig {
     /// Pause before each chunk, so a turn looks like a live agent.
     pub delay: Duration,
+    /// How far ahead `demo: limit` says its window resets; the end of the
+    /// current 5-hour stretch when `None`. Lets a test of the real binary
+    /// see a session continue by itself without waiting for hours.
+    pub limit_reset: Option<Duration>,
 }
 
 impl Default for MockConfig {
     fn default() -> Self {
         Self {
             delay: DEFAULT_DELAY,
+            limit_reset: None,
         }
     }
 }
@@ -119,6 +124,7 @@ impl MockRunner {
         let agent = MockAgent {
             io,
             delay: self.config.delay,
+            limit_reset: self.config.limit_reset,
             start_seq: params.start_seq,
             permission_mode: params.permission_mode,
             // `locations` are absolute by contract; without a real directory there are none.
@@ -156,6 +162,7 @@ enum Cut {
 struct MockAgent {
     io: AgentIo,
     delay: Duration,
+    limit_reset: Option<Duration>,
     start_seq: u64,
     permission_mode: PermissionMode,
     /// The file the scripted edit appends to, when the working directory is known.
@@ -354,6 +361,9 @@ impl MockAgent {
         let mut window = mock_window(self.turns, now_ms());
         window.used = 1.0;
         window.refused = true;
+        if let Some(after) = self.limit_reset {
+            window.resets_at = Some(now_ms() + after.as_millis() as i64);
+        }
         let hit = LimitReached {
             window: Some(window.name.clone()),
             resets_at: window.resets_at,
@@ -931,17 +941,20 @@ mod tests {
         delay: Duration,
         prompt: &str,
     ) -> Started {
-        let handle = MockRunner::new(MockConfig { delay })
-            .start(StartParams {
-                session_id: "s1".into(),
-                agent_id: "a1".into(),
-                prompt: prompt.into(),
-                cwd: dir.path().to_owned(),
-                permission_mode: mode,
-                start_seq: 3,
-                ..StartParams::default()
-            })
-            .unwrap();
+        let handle = MockRunner::new(MockConfig {
+            delay,
+            ..MockConfig::default()
+        })
+        .start(StartParams {
+            session_id: "s1".into(),
+            agent_id: "a1".into(),
+            prompt: prompt.into(),
+            cwd: dir.path().to_owned(),
+            permission_mode: mode,
+            start_seq: 3,
+            ..StartParams::default()
+        })
+        .unwrap();
         Started { handle, dir }
     }
 
@@ -1393,6 +1406,7 @@ mod tests {
     async fn without_a_real_directory_the_edit_names_and_writes_nothing() {
         let mut handle = MockRunner::new(MockConfig {
             delay: Duration::ZERO,
+            ..MockConfig::default()
         })
         .start(StartParams {
             permission_mode: PermissionMode::Autonomous,
@@ -1428,6 +1442,7 @@ mod tests {
 
         let mut resumed = MockRunner::new(MockConfig {
             delay: Duration::ZERO,
+            ..MockConfig::default()
         })
         .start(StartParams {
             agent_id: "a1".into(),
@@ -1842,6 +1857,7 @@ mod tests {
             };
             MockRunner::new(MockConfig {
                 delay: Duration::ZERO,
+                ..MockConfig::default()
             })
             .spawn(params, io);
             Self {

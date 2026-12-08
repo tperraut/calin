@@ -30,6 +30,11 @@ model?: string,
  */
 effort?: Effort, 
 /**
+ * Whether the session continues by itself when a usage limit it waits
+ * on has reset (integrations spec, section 1). Absent means on.
+ */
+auto_resume?: boolean, 
+/**
  * The role its lead was started in (`Settings::roles`), when it has one.
  */
 role?: string, 

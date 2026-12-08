@@ -293,6 +293,8 @@ export interface Api {
   renameSession(id: string, title: string): Promise<void>;
   /** The lead's effort from its next message; `null` goes back to the runner's default. */
   setEffort(id: string, effort: Effort | null): Promise<void>;
+  /** Whether the task continues by itself when a usage limit it waits on has reset. */
+  setAutoResume(id: string, enabled: boolean): Promise<void>;
   /** Archives a settled session, or brings it back (workspace spec, section 5). */
   setArchived(id: string, archived: boolean): Promise<void>;
   /** Pins a task to the top of the list, or unpins it; any signed-in browser may. */
@@ -753,6 +755,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     resumeSession: (id, body) => empty("POST", `${sessionPath(id)}/resume`, body),
     renameSession: (id, title) => empty("PUT", `${sessionPath(id)}/title`, { title }),
     setEffort: (id, effort) => empty("PUT", `${sessionPath(id)}/effort`, { effort }),
+    setAutoResume: (id, enabled) => empty("PUT", `${sessionPath(id)}/auto-resume`, { enabled }),
     setArchived: (id, archived) =>
       empty("POST", `${sessionPath(id)}/${archived ? "archive" : "unarchive"}`),
     setPinned: (id, pinned) => empty("POST", `${sessionPath(id)}/${pinned ? "pin" : "unpin"}`),

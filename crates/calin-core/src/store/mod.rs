@@ -51,6 +51,8 @@ pub struct NewSession {
     pub model: Option<String>,
     /// The lead's effort, if one was asked for or is the default.
     pub effort: Option<calin_proto::Effort>,
+    /// Automatic resume after a usage limit; `None` is on.
+    pub auto_resume: Option<bool>,
     /// The lead's role (`Settings::roles`) and its instructions, if it has one.
     pub role: Option<String>,
     pub instructions: Option<String>,

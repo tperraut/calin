@@ -15,6 +15,7 @@ import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { StateIcon } from "../../ui/StateIcon";
 import { STATE_LOOK, type TaskState } from "../../ui/states";
+import { resumeTime, useAutoResume } from "./AutoResume";
 import { Card, DECISION_WORDS } from "./Blocks";
 import type { Block } from "./conversation";
 import { runnerName } from "./team";
@@ -262,9 +263,12 @@ export function ResumeCard(props: {
   runner: string;
   model: string | undefined;
   paired: boolean;
+  /** When Calin continues this session by itself (Unix ms), when it is armed to. */
+  resumeAt?: number | null;
 }) {
   const { api } = useContext(AppDataContext);
   const action = createAction();
+  const auto = useAutoResume(() => props.sessionId);
   const [runners, setRunners] = createSignal<readonly RunnerInfo[]>([]);
   void api.listRunners().then(setRunners, () => undefined);
   const [runner, setRunner] = createSignal<string | undefined>();
@@ -283,9 +287,28 @@ export function ResumeCard(props: {
       <span>
         Nothing is lost: the worktrees keep the work.{" "}
         {props.stop.kind === "limit"
-          ? "Resume now once the limit has reset, or go on with another runner."
+          ? "Resume now, or go on with another runner."
           : "Resume where it stopped, or go on with another runner."}
       </span>
+      <Show when={props.stop.kind === "limit"}>
+        <div class="flex flex-wrap items-center gap-2">
+          <span>
+            {!auto.on()
+              ? "Automatic resume is off for this task."
+              : typeof props.resumeAt === "number"
+                ? `Continues automatically at ${resumeTime(props.resumeAt, Date.now())}.`
+                : "Calin cannot tell when usage is back, so it waits for you."}
+          </span>
+          <Button
+            size="small"
+            disabled={auto.busy() || !props.paired}
+            onClick={() => auto.set(!auto.on())}
+          >
+            {auto.on() ? "Turn off for this task" : "Continue when usage is back"}
+          </Button>
+        </div>
+        <Failure message={auto.problem()} />
+      </Show>
       <div class="mt-2 flex flex-col gap-2 desk:flex-row desk:flex-wrap">
         <Button
           disabled={action.busy() || !props.paired}

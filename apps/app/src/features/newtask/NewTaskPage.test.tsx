@@ -125,6 +125,25 @@ describe("the new task page", () => {
     expect(page(host).textContent).toContain("acme/web");
   });
 
+  it("continues at a usage limit by default and sends the choice only when it is to wait", async () => {
+    const createSession = vi.fn(() =>
+      Promise.resolve(makeDetail(makeSession("new1", 1, { title: "Wait" }))),
+    );
+    const { host } = await mountApp("/new", { api: api({ createSession }) });
+    const field = "When the usage limit is reached";
+    await until(() => choice(host, field, "Continue when usage is back") !== undefined);
+    expect(choice(host, field, "Continue when usage is back").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    choice(host, field, "Wait for me").click();
+    flush();
+    expect(choice(host, field, "Wait for me").getAttribute("aria-pressed")).toBe("true");
+    type(box(host), "Fix the build");
+    start(host).click();
+    await settle();
+    expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ auto_resume: false }));
+  });
+
   it("starts the planner on the settings' choice and lets the user change tool, model and effort", async () => {
     const createSession = vi.fn(() =>
       Promise.resolve(makeDetail(makeSession("new1", 1, { title: "Fix the build" }))),

@@ -467,6 +467,12 @@ fn api_routes() -> Vec<ApiRoute> {
             api::unarchive_session,
         ),
         route(Put, "/sessions/{id}/effort", Paired, api::set_effort),
+        route(
+            Put,
+            "/sessions/{id}/auto-resume",
+            Paired,
+            api::set_auto_resume,
+        ),
         // A title is quoted into what other agents of the team are handed.
         route(Put, "/sessions/{id}/title", Paired, api::rename_session),
         route(Post, "/sessions/{id}/pin", SignedIn, api::pin_session),

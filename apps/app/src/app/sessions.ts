@@ -20,7 +20,7 @@ export type SessionsStore = ReturnType<typeof createSessions>;
  * Each (re)subscription reloads the list, so nothing missed while the socket was down is lost.
  */
 export function createSessions(
-  api: Pick<Api, "listSessions" | "setArchived" | "setPinned" | "stopSession">,
+  api: Pick<Api, "listSessions" | "setArchived" | "setPinned" | "setAutoResume" | "stopSession">,
   socket: SocketClient,
 ) {
   const [list, setList] = createSignal<readonly Session[]>([]);
@@ -70,6 +70,11 @@ export function createSessions(
     async setPinned(id: string, pinned: boolean): Promise<void> {
       await api.setPinned(id, pinned);
       mark(id, { pinned });
+    },
+    /** Turns the task's automatic resume at a usage limit on or off; shown at once. */
+    async setAutoResume(id: string, enabled: boolean): Promise<void> {
+      await api.setAutoResume(id, enabled);
+      mark(id, { auto_resume: enabled });
     },
     /**
      * Stops a task and every session it started. The list is read again: the server has

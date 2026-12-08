@@ -15,8 +15,8 @@ use calin_proto::{
     AnswerQuestionRequest, ApiError, AttachRepoRequest, Attachment, CreateSessionRequest,
     FileContent, FileDiff, Graph, Health, PublicHealth, RegisterRepoRequest, Repo, RepoChanges,
     RepoSet, ResolvePermissionRequest, SendMessageRequest, Session, SessionDetail, SessionRepo,
-    SetEffortRequest, Settings, ShipRequest, Timeline, TreeEntry, WorkflowInfo, WorkflowRun,
-    WriteFileRequest,
+    SetAutoResumeRequest, SetEffortRequest, Settings, ShipRequest, Timeline, TreeEntry,
+    WorkflowInfo, WorkflowRun, WriteFileRequest,
 };
 use calin_proto::{Artifact, ArtifactKind};
 use calin_proto::{ConfirmAction, RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo};
@@ -345,6 +345,19 @@ pub(crate) async fn set_effort(
     state
         .manager
         .set_effort(&session_id, request.effort)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /sessions/{id}/auto-resume`.
+pub(crate) async fn set_auto_resume(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+    ApiJson(request): ApiJson<SetAutoResumeRequest>,
+) -> ApiResult<StatusCode> {
+    state
+        .manager
+        .set_auto_resume(&session_id, request.enabled)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

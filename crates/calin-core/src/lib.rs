@@ -38,7 +38,8 @@ pub use clock::{Clock, ManualClock, SharedClock, SystemClock, TimeZone};
 pub use error::{Error, Result};
 pub use home::{ENV_HOME, Home, HomeError, resolve_home};
 pub use manager::{
-    AgentRepo, ChildSpec, Dispatched, DispatchedRepo, ManagerConfig, NoteOutcome, SessionManager,
+    AgentRepo, AutoResumeTiming, ChildSpec, Dispatched, DispatchedRepo, ManagerConfig, NoteOutcome,
+    SessionManager,
 };
 pub use store::{
     Dispatch, EventDraft, LinkFilter, Live, LiveEnd, NewSession, OpenPermission, OpenQuestion,

@@ -614,6 +614,7 @@ pub(super) async fn capturing_state(dir: &TempDir) -> (AppState, Starts) {
     let mut registry = RunnerRegistry::new(RegistryConfig {
         mock: MockConfig {
             delay: Duration::ZERO,
+            ..MockConfig::default()
         },
         ..RegistryConfig::default()
     });

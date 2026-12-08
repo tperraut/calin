@@ -493,6 +493,7 @@ mod tests {
                     title: "Fix the login bug".to_owned(),
                     prompt: "fix it".to_owned(),
                     effort: None,
+                    auto_resume: None,
                     role: None,
                     instructions: None,
                     agent: None,

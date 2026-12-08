@@ -7,6 +7,7 @@ use calin_proto::{RunnerInfo, RunnerModel};
 
 use super::*;
 
+use crate::manager::auto_resume;
 use crate::store::attention::WAITING_FOR_RESET;
 /// What a lead is told when it resumes a turn after a restart lost it.
 const GO_ON: &str = "Continue where you stopped.";
@@ -75,11 +76,67 @@ impl Driver {
         self.in_turn = false;
         self.end_lead_turn().await?;
         let paused = Paused { text, cause };
-        let line = format!(
-            "{reached}. No fallback is free, so the session waits: resume it once the limit \
-             has reset."
-        );
-        self.hold(paused, line, WAITING_FOR_RESET).await
+        let manager = self.manager();
+        let reset = manager.known_reset(self.lead_runner_name());
+        let due = manager.auto_resume_due(&self.session_id, reset).await?;
+        let line = match due {
+            Some(due) => format!(
+                "{reached}. No fallback is free: Calin will continue this task {}.",
+                manager.when_words(due)
+            ),
+            None => format!(
+                "{reached}. No fallback is free, so the session waits: resume it once the limit \
+                 has reset."
+            ),
+        };
+        // Armed before the status says it waits, so that whoever sees it
+        // waiting finds it armed; the timer re-checks before it acts.
+        if let Some(due) = due {
+            manager.arm_auto_resume(&self.session_id, due);
+        }
+        self.hold(paused, line, WAITING_FOR_RESET).await?;
+        match due {
+            // After the status: the app reads it as that status's.
+            Some(due) if self.status == SessionStatus::Waiting => self
+                .append(EventDraft::new(EventBody::AutoResumeArmed {
+                    at: due.at_ms,
+                }))
+                .await
+                .map(|_| ()),
+            _ => Ok(()),
+        }
+    }
+
+    /// `PUT /sessions/{id}/auto-resume`: records the change; a session that
+    /// waits on a limit is armed or disarmed to match.
+    pub(super) async fn set_auto_resume(&mut self, enabled: bool) -> Result<()> {
+        let manager = self.manager();
+        let session = self.inner.store.session(&self.session_id).await?.session;
+        if auto_resume::is_on(&session) == enabled {
+            return Ok(());
+        }
+        self.append(EventDraft::new(EventBody::AutoResumeChanged { enabled }))
+            .await?;
+        if !enabled {
+            manager.disarm_auto_resume(&self.session_id);
+            return Ok(());
+        }
+        let session = self.inner.store.session(&self.session_id).await?.session;
+        if !auto_resume::waits_on_limit(&session) {
+            return Ok(());
+        }
+        let reset = manager.reset_of(&session).await?;
+        if let Some(due) = manager.auto_resume_due(&self.session_id, reset).await? {
+            self.say(format!(
+                "Calin will continue this task {}.",
+                manager.when_words(due)
+            ))
+            .await?;
+            manager.arm_auto_resume(&self.session_id, due);
+            let armed = EventBody::AutoResumeArmed { at: due.at_ms };
+            self.append(EventDraft::new(armed)).await?;
+        }
+        Ok(())
     }
 
     /// The session waits with `paused` for the user, saying why. A turn
@@ -118,11 +175,15 @@ impl Driver {
 
     /// The user's word to go on: the turn that was held runs now. After a
     /// restart nothing is held, and the lead is asked to go on.
-    pub(super) async fn resume(&mut self) -> Result<()> {
+    pub(super) async fn resume(&mut self, automatic: bool) -> Result<()> {
         if self.status != SessionStatus::Waiting || self.waits_on_user() || self.in_turn {
             return Err(Error::Conflict(
                 "the session does not wait on a usage limit".to_owned(),
             ));
+        }
+        if automatic {
+            self.say("Usage is back: continued automatically.".to_owned())
+                .await?;
         }
         if self.paused.is_none() {
             // A restart lost what was held: the lead is asked to go on.

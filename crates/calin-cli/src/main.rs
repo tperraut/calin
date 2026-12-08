@@ -28,6 +28,9 @@ const ENV_LOG: &str = "CALIN_LOG";
 const DEFAULT_LOG: &str = "info";
 /// Path of the GitHub CLI that opens and reads pull requests.
 const ENV_GH_BIN: &str = "CALIN_GH_BIN";
+/// Dry run: when the window of the mock's `demo: limit` resets (read by the
+/// runner registry too).
+const ENV_MOCK_LIMIT_RESET_MS: &str = "CALIN_MOCK_LIMIT_RESET_MS";
 /// Development only, and unsafe anywhere else: set to `1`, the public URL
 /// and the sign-in provider may be plain `http` on `localhost` or
 /// `127.0.0.1`. Browser tests need it; a real server never does.
@@ -366,7 +369,18 @@ fn manager_config() -> ManagerConfig {
         claude_dir: calin_core::claude_config_dir(),
         ..ManagerConfig::default()
     };
-    with_gh_bin(config, std::env::var_os(ENV_GH_BIN))
+    let config = with_gh_bin(config, std::env::var_os(ENV_GH_BIN));
+    with_short_resume(config, std::env::var_os(ENV_MOCK_LIMIT_RESET_MS))
+}
+
+/// A dry run that makes the mock's limit reset in milliseconds (a test of
+/// the real binary) also waits a second, not minutes, after the reset.
+fn with_short_resume(mut config: ManagerConfig, mock_reset: Option<OsString>) -> ManagerConfig {
+    if mock_reset.is_some_and(|value| !value.is_empty()) {
+        config.auto_resume.margin = std::time::Duration::from_secs(1);
+        config.auto_resume.min_delay = std::time::Duration::from_secs(1);
+    }
+    config
 }
 
 fn with_gh_bin(mut config: ManagerConfig, gh_bin: Option<OsString>) -> ManagerConfig {
@@ -504,6 +518,20 @@ mod tests {
         let named = with_gh_bin(default.clone(), Some("/opt/gh/bin/gh".into()));
         assert_eq!(named.gh_bin, PathBuf::from("/opt/gh/bin/gh"));
         assert_eq!(named.setup_limit, default.setup_limit);
+    }
+
+    #[test]
+    fn a_mock_limit_reset_shortens_the_wait_after_the_reset() {
+        let default = ManagerConfig::default();
+        assert_eq!(with_short_resume(default.clone(), None), default);
+        assert_eq!(with_short_resume(default.clone(), Some("".into())), default);
+        let short = with_short_resume(default.clone(), Some("2000".into()));
+        assert_eq!(short.auto_resume.margin.as_secs(), 1);
+        assert_eq!(short.auto_resume.min_delay.as_secs(), 1);
+        assert_eq!(
+            short.auto_resume.unknown_tries,
+            default.auto_resume.unknown_tries
+        );
     }
 
     #[test]

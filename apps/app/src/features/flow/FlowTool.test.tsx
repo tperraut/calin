@@ -281,6 +281,70 @@ describe("the Flow tool", () => {
     expect(text(host)).toContain("Top or bottom?Bottom");
   });
 
+  describe("a task that waits on a usage limit", () => {
+    const click = (host: Element, label: string) =>
+      [...host.querySelectorAll("button")]
+        .find((one) => one.textContent?.trim() === label)!
+        .click();
+
+    async function waitingOnLimit(autoResume: boolean | undefined, resumeAt: number | undefined) {
+      const setAutoResume = vi.fn(() => Promise.resolve());
+      const waiting = makeSession("s2", 1001, {
+        title: "API: add /health",
+        status: "waiting",
+        ...(autoResume === undefined ? {} : { auto_resume: autoResume }),
+      });
+      const mounted = await mountApp("/tasks/s1?agent=a2", {
+        sessions: [session, waiting],
+        api: {
+          getGraph: () => Promise.resolve(makeGraph()),
+          getTeam: () => Promise.resolve(team),
+          getBrowser: () => Promise.resolve(makeBrowserStatus()),
+          listRunners: () => Promise.resolve([]),
+          setAutoResume,
+        },
+      });
+      await until(() => mounted.socket.subscriberCount(sessionTopic("s2")) > 0);
+      const topic = sessionTopic("s2");
+      const bodies: EventBody[] = [
+        { type: "session_status", status: "waiting", reason: "limit" },
+        ...(resumeAt === undefined ? [] : [{ type: "auto_resume_armed", at: resumeAt } as const]),
+      ];
+      mounted.socket.emit(topic, { op: "subscribed", topic, head_seq: bodies.length });
+      bodies.forEach((body, index) =>
+        mounted.socket.emit(topic, {
+          op: "event",
+          topic,
+          event: makeEvent(index + 1, body, "a2"),
+        }),
+      );
+      await until(() => text(mounted.host).includes("Usage limit reached"));
+      return { ...mounted, setAutoResume };
+    }
+
+    it("says when it continues by itself and lets the user turn that off, resume now staying", async () => {
+      const { host, setAutoResume } = await waitingOnLimit(undefined, Date.now() + 5 * 60_000);
+      await until(() => /Continues automatically at \d/.test(text(host)));
+      expect(text(host)).toContain("Resume now on mock");
+      click(host, "Turn off for this task");
+      await until(() => setAutoResume.mock.calls.length === 1);
+      expect(setAutoResume).toHaveBeenCalledWith("s2", false);
+      await until(() => text(host).includes("Automatic resume is off for this task."));
+      expect(text(host)).not.toContain("Continues automatically");
+      expect(text(host)).toContain("Resume now on mock");
+    });
+
+    it("offers to turn it on when it is off, and still resumes now", async () => {
+      const { host, setAutoResume } = await waitingOnLimit(false, undefined);
+      await until(() => text(host).includes("Automatic resume is off for this task."));
+      expect(text(host)).toContain("Resume now on mock");
+      click(host, "Continue when usage is back");
+      await until(() => setAutoResume.mock.calls.length === 1);
+      expect(setAutoResume).toHaveBeenCalledWith("s2", true);
+      await until(() => !text(host).includes("Automatic resume is off"));
+    });
+  });
+
   it("says when this browser is not paired", async () => {
     const { host } = await mountApp("/tasks/s1?agent=a2", {
       sessions: [session],

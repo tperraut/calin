@@ -19,6 +19,8 @@ const CODEX_TESTED_VERSION: &str = "0.172.0";
 const ENV_DRY_RUN: &str = "CALIN_DRY_RUN";
 /// Milliseconds the mock runner waits before each chunk.
 const ENV_MOCK_DELAY_MS: &str = "CALIN_MOCK_DELAY_MS";
+/// Milliseconds until the window of the mock's `demo: limit` resets.
+const ENV_MOCK_LIMIT_RESET_MS: &str = "CALIN_MOCK_LIMIT_RESET_MS";
 
 /// How long what the CLIs said about themselves is reused before asking again.
 const CATALOG_TTL: Duration = Duration::from_secs(60);
@@ -47,11 +49,16 @@ impl RegistryConfig {
             ..Self::from_values(
                 std::env::var(ENV_DRY_RUN).ok().as_deref(),
                 std::env::var(ENV_MOCK_DELAY_MS).ok().as_deref(),
+                std::env::var(ENV_MOCK_LIMIT_RESET_MS).ok().as_deref(),
             )
         }
     }
 
-    fn from_values(dry_run: Option<&str>, mock_delay_ms: Option<&str>) -> Self {
+    fn from_values(
+        dry_run: Option<&str>,
+        mock_delay_ms: Option<&str>,
+        mock_limit_reset_ms: Option<&str>,
+    ) -> Self {
         let mut config = Self {
             dry_run: dry_run.is_some_and(|value| value.trim() == "1"),
             ..Self::default()
@@ -60,6 +67,8 @@ impl RegistryConfig {
         if let Some(ms) = mock_delay_ms.and_then(|value| value.trim().parse().ok()) {
             config.mock.delay = Duration::from_millis(ms);
         }
+        let reset = mock_limit_reset_ms.and_then(|value| value.trim().parse().ok());
+        config.mock.limit_reset = reset.map(Duration::from_millis);
         config
     }
 }
@@ -448,14 +457,16 @@ mod tests {
     #[test]
     fn config_is_read_from_environment_values() {
         assert_eq!(
-            RegistryConfig::from_values(None, None),
+            RegistryConfig::from_values(None, None, None),
             RegistryConfig::default()
         );
-        let config = RegistryConfig::from_values(Some("1"), Some("0"));
+        let config = RegistryConfig::from_values(Some("1"), Some("0"), Some("2000"));
         assert!(config.dry_run);
         assert_eq!(config.mock.delay, Duration::ZERO);
-        let config = RegistryConfig::from_values(Some("true"), Some("soon"));
+        assert_eq!(config.mock.limit_reset, Some(Duration::from_secs(2)));
+        let config = RegistryConfig::from_values(Some("true"), Some("soon"), Some("later"));
         assert!(!config.dry_run);
         assert_eq!(config.mock.delay, MockConfig::default().delay);
+        assert_eq!(config.mock.limit_reset, None);
     }
 }

@@ -269,6 +269,15 @@ Known gaps carried forward from M6:
       real CLI: `claude -p --resume <id> --model sonnet` after a haiku turn keeps the
       conversation and answers on the new model.
 
+- [x] Automatic resume at the plan limit (integrations spec, section 1): a task that waits on a
+      limit continues by itself at the reset plus 45 s (30 min, 4 times, when no reset is known);
+      per task, on by default (`auto_resume` on the session and its creation request,
+      `PUT /sessions/{id}/auto-resume`, `auto_resume_changed` and `auto_resume_armed` events); a
+      limit wait survives a restart and is armed again. The New task page, the stop card and the
+      Info tab show and change it. `CALIN_MOCK_LIMIT_RESET_MS` shortens the mock's reset for
+      `make e2e`, which covers a task that continues and one that waits for the user. Not seen
+      with the real CLIs' limit signal.
+
 - [x] Session budgets and use always in view (integrations spec, section 1): a budget in tokens,
       reported cost or both, from the composer's Budget pill or Settings' default, editable in
       the session (`PUT /sessions/{id}/budget`, `budget_set` events, index schema 9); 80 %
@@ -294,7 +303,8 @@ Known gaps:
 - How Claude Code and Codex say a plan is spent was read from Claude Code 2.1.332's own code and
   Codex 0.172.0's app-server schema; no recording holds one. A first real run out should be
   recorded into `fixtures/`.
-- A turn held for a limit is lost on a server restart; Resume then asks the lead to go on.
+- A turn held for a limit is lost on a server restart, but the session stays waiting (and is armed
+  again); the resume then asks the lead to go on.
 - In `cross-review` each move to the other runner starts a new agent, so the implementer that
   fixes after a review is not the one that implemented: it works from the handoff summary.
 - After a server restart a lead that was moved to another model starts again on the session's

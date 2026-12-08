@@ -386,6 +386,7 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     resumeSession: missing("resumeSession"),
     renameSession: missing("renameSession"),
     setEffort: missing("setEffort"),
+    setAutoResume: missing("setAutoResume"),
     setArchived: missing("setArchived"),
     setPinned: missing("setPinned"),
     stopSession: missing("stopSession"),

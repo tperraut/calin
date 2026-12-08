@@ -323,6 +323,7 @@ export function AgentConversation(props: {
               runner={member()?.runner ?? "mock"}
               model={member()?.model}
               paired={paired()}
+              resumeAt={session.view().resumeAt}
             />
           )}
         </Show>

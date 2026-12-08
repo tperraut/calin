@@ -195,6 +195,11 @@ export type SessionView = {
   readonly seq: number;
   readonly status: SessionStatus | null;
   readonly statusReason: string | null;
+  /**
+   * When Calin will continue the session by itself (Unix ms): set while it waits on a usage
+   * limit with automatic resume armed, ended by any later status or by turning the setting off.
+   */
+  readonly resumeAt: number | null;
   /** True once an agent turn began: repos attached from then on were added to a session under way. */
   readonly turnStarted: boolean;
   readonly agents: readonly Agent[];
@@ -241,6 +246,7 @@ export const emptySessionView: SessionView = {
   seq: 0,
   status: null,
   statusReason: null,
+  resumeAt: null,
   turnStarted: false,
   agents: [],
   usage: null,
@@ -773,6 +779,7 @@ function setStatus(view: SessionView, body: Body<"session_status">): SessionView
     ...view,
     status: body.status,
     statusReason: body.reason,
+    resumeAt: null,
     // manager: the session is `running` from its first turn on, after its starting repos are attached.
     turnStarted: view.turnStarted || body.status === "running",
   };
@@ -817,6 +824,9 @@ const folds: { [K in EventType]: Fold<K> } = {
   session_pinned: (view) => view,
   // The session and agent records carry it.
   effort_changed: (view) => view,
+  // The session record carries the setting; turning it off ends the armed time.
+  auto_resume_changed: (view, _event, body) => (body.enabled ? view : { ...view, resumeAt: null }),
+  auto_resume_armed: (view, _event, body) => ({ ...view, resumeAt: body.at }),
   // The session detail serves the steps with their times.
   steps_set: (view) => view,
   // The session record carries the new title.

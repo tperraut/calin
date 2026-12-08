@@ -321,6 +321,22 @@ describe("applyEvent", () => {
     expect(view.statusReason).toBe("runner exited");
   });
 
+  it("keeps the time automatic resume is armed for until the next status or the setting is off", () => {
+    const waiting: [null, EventBody] = [
+      null,
+      { type: "session_status", status: "waiting", reason: "limit" },
+    ];
+    const armed: [null, EventBody] = [null, { type: "auto_resume_armed", at: 1_800_000_000_000 }];
+    const view = fold(log(waiting, armed));
+    expect(view.resumeAt).toBe(1_800_000_000_000);
+    const on = fold(log(waiting, armed, [null, { type: "auto_resume_changed", enabled: true }]));
+    expect(on.resumeAt).toBe(1_800_000_000_000);
+    const off = fold(log(waiting, armed, [null, { type: "auto_resume_changed", enabled: false }]));
+    expect(off.resumeAt).toBeNull();
+    expect(off.status).toBe("waiting");
+    expect(fold(log(waiting, armed, status("running"))).resumeAt).toBeNull();
+  });
+
   it("ignores deltas for an unknown item without throwing", () => {
     const [event] = log({
       type: "item_delta",

@@ -26,3 +26,17 @@ export const PERMISSIONS: readonly { value: PermissionMode; label: string; hint:
   },
   { value: "autonomous", label: "Autonomous", hint: "Nothing waits for you." },
 ];
+
+/** What a task does when it waits on a usage limit (integrations spec, section 1). */
+export const LIMIT_BEHAVIOURS: readonly {
+  value: "continue" | "wait";
+  label: string;
+  hint: string;
+}[] = [
+  {
+    value: "continue",
+    label: "Continue when usage is back",
+    hint: "Calin resumes the task by itself once the limit has reset.",
+  },
+  { value: "wait", label: "Wait for me", hint: "The task stays paused until you resume it." },
+];

@@ -123,6 +123,11 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub effort: Option<Effort>,
+    /// Whether the session continues by itself when a usage limit it waits
+    /// on has reset (integrations spec, section 1). Absent means on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub auto_resume: Option<bool>,
     /// The role its lead was started in (`Settings::roles`), when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

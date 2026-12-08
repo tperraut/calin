@@ -167,6 +167,7 @@ fn start_with(endpoint: Option<&str>, mode: PermissionMode, prompt: &str) -> Sta
     let dir = std::sync::Arc::new(tempfile::tempdir().unwrap());
     let handle = MockRunner::new(MockConfig {
         delay: Duration::ZERO,
+        ..MockConfig::default()
     })
     .start(StartParams {
         session_id: "s1".into(),

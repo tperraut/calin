@@ -12,7 +12,7 @@ import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { SEND_KEYS } from "../../app/keys";
 import { useAddress } from "../../app/useAddress";
-import { EFFORTS, PERMISSIONS, runnerLabel } from "../../model/choices";
+import { EFFORTS, LIMIT_BEHAVIOURS, PERMISSIONS, runnerLabel } from "../../model/choices";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Card, Choice, Field, Page } from "../../ui/Form";
@@ -102,6 +102,7 @@ export function NewTaskPage() {
   const [chosen, setChosen] = createSignal<Planner | undefined>();
   const [pickedRole, setPickedRole] = createSignal<string | undefined>();
   const [permission, setPermission] = createSignal<PermissionMode | undefined>();
+  const [atLimit, setAtLimit] = createSignal<"continue" | "wait">("continue");
   const [files, setFiles] = createSignal<readonly Attachment[]>([]);
   const [uploading, setUploading] = createSignal(0);
   const [dragging, setDragging] = createSignal(false);
@@ -207,6 +208,7 @@ export function NewTaskPage() {
               ? { repo_id: found.repo.id, number: found.detail.issue.number }
               : undefined,
           attachments: files().map((file) => file.id),
+          autoResume: atLimit() === "continue",
         }),
       );
       draft.clear();
@@ -393,6 +395,20 @@ export function NewTaskPage() {
           />
           <span class="text-small text-muted">
             {PERMISSIONS.find((one) => one.value === mode())?.hint}
+          </span>
+        </Field>
+        <Field
+          label="When the usage limit is reached"
+          hint="For this task; you can change it later."
+        >
+          <Choice
+            label="When the usage limit is reached"
+            value={atLimit()}
+            options={LIMIT_BEHAVIOURS}
+            onChange={setAtLimit}
+          />
+          <span class="text-small text-muted">
+            {LIMIT_BEHAVIOURS.find((one) => one.value === atLimit())?.hint}
           </span>
         </Field>
       </Card>

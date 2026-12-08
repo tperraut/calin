@@ -36,6 +36,27 @@ describe("the sessions store", () => {
     expect(socket.subscriberCount(TOPIC_SESSIONS)).toBe(0);
   });
 
+  it("shows the automatic resume setting at once, and keeps it when the route refuses", async () => {
+    const setAutoResume = vi.fn(() => Promise.resolve());
+    const api = fakeApi({ listSessions: () => Promise.resolve([makeSession("a")]), setAutoResume });
+    const sessions = createSessions(api, new FakeSocket());
+    sessions.start();
+    await settle();
+    expect(sessions.get("a")?.auto_resume).toBeUndefined();
+    await sessions.setAutoResume("a", false);
+    expect(setAutoResume).toHaveBeenCalledWith("a", false);
+    expect(sessions.get("a")?.auto_resume).toBe(false);
+    const refused = fakeApi({
+      listSessions: () => Promise.resolve([makeSession("b")]),
+      setAutoResume: () => Promise.reject(new Error("refused")),
+    });
+    const other = createSessions(refused, new FakeSocket());
+    other.start();
+    await settle();
+    await expect(other.setAutoResume("b", false)).rejects.toThrow("refused");
+    expect(other.get("b")?.auto_resume).toBeUndefined();
+  });
+
   it("keeps the list when archiving fails", async () => {
     const api = fakeApi({
       listSessions: () => Promise.resolve([makeSession("a")]),

@@ -1,7 +1,7 @@
 import { makeDetail, makeSession, makeSessionRepo } from "@calin/client/testing/fixtures";
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { makeWorkPull } from "@calin/client/testing/work";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 
 const session = makeSession("s1", 1000, {
@@ -71,6 +71,23 @@ describe("the Info tab", () => {
     expect(artifact?.getAttribute("href")).toBe("/tasks/s1/artifacts");
     const link = [...panel.querySelectorAll("a")].find((one) => text(one).includes("#412"));
     expect(link?.getAttribute("href")).toBe("/github/pulls?preview=acme%2Fapi%2F412");
+  });
+
+  it("shows the usage-limit setting of the task and changes it", async () => {
+    const setAutoResume = vi.fn(() => Promise.resolve());
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { ...api, setAutoResume },
+    });
+    const panel = () => host.querySelector('[aria-label="Task details"]')!;
+    const button = (label: string) =>
+      [...panel().querySelectorAll("button")].find((one) => text(one) === label)!;
+    await until(() => text(panel()).includes("Usage limit"));
+    expect(button("Continue when usage is back").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Wait for me").getAttribute("aria-pressed")).toBe("false");
+    button("Wait for me").click();
+    await until(() => button("Wait for me").getAttribute("aria-pressed") === "true");
+    expect(setAutoResume).toHaveBeenCalledWith("s1", false);
   });
 
   it("folds a section", async () => {

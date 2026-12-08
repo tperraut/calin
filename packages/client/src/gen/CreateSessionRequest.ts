@@ -30,6 +30,11 @@ model?: string,
  */
 effort?: Effort, 
 /**
+ * Whether the session continues by itself when a usage limit it waits
+ * on has reset. On when absent.
+ */
+auto_resume?: boolean, 
+/**
  * The lead's role, from `Settings::roles`: its runner, model, effort
  * and instructions are the defaults that `runner`, `model` and
  * `effort` override. `planner` when absent and that role exists; an

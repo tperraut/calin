@@ -790,9 +790,13 @@ impl Driver {
                 let result = self.resume_on(runner, model).await;
                 self.answer(reply, result)
             }
-            Command::Resume { reply } => {
-                let result = self.resume().await;
+            Command::Resume { automatic, reply } => {
+                let result = self.resume(automatic).await;
                 self.answer(reply, result)
+            }
+            Command::SetAutoResume { enabled, reply } => {
+                let result = self.set_auto_resume(enabled).await;
+                self.answer_with(reply, result)
             }
             Command::Stop { cascade, reply } => {
                 let result = self.stop(cascade).await;
@@ -2535,11 +2539,20 @@ impl Driver {
                 mode: Some(RepoMode::Write),
             })
             .collect();
+        // The root's setting as it is now, which the user may have changed.
+        let auto_resume = self
+            .inner
+            .store
+            .session(&self.root_session_id)
+            .await?
+            .session
+            .auto_resume;
         let child = self
             .inner
             .store
             .create_session(NewSession {
                 title,
+                auto_resume,
                 prompt: brief.clone(),
                 // The runner that actually runs, which in dry run is the mock.
                 runner: runner.id().to_owned(),

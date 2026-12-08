@@ -212,6 +212,18 @@ pub enum EventBody {
     EffortChanged {
         effort: Option<crate::Effort>,
     },
+    /// The user turned automatic resume after a usage limit on or off
+    /// (`PUT /sessions/{id}/auto-resume`; integrations spec, section 1).
+    AutoResumeChanged {
+        enabled: bool,
+    },
+    /// A session that waits on a usage limit will continue by itself at
+    /// this time, Unix milliseconds. Follows the `waiting` status it is for;
+    /// a later status, or the setting turned off, ends it.
+    AutoResumeArmed {
+        #[ts(type = "number")]
+        at: i64,
+    },
     /// The lead declared the task's steps (`set_steps`). Always the full
     /// list, in order.
     StepsSet {

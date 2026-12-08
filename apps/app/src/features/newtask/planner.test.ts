@@ -82,6 +82,19 @@ describe("startRequest", () => {
     });
   });
 
+  it("sends the usage-limit choice only when it is to wait", () => {
+    const base = {
+      text: "Fix it",
+      planner: { runner: undefined, model: undefined, effort: undefined },
+      permission: undefined,
+      issue: undefined,
+      attachments: [],
+    };
+    expect(startRequest({ ...base, autoResume: true })).not.toHaveProperty("auto_resume");
+    expect(startRequest(base)).not.toHaveProperty("auto_resume");
+    expect(startRequest({ ...base, autoResume: false })).toHaveProperty("auto_resume", false);
+  });
+
   it("sends the linked issue and the staged files", () => {
     const request = startRequest({
       text: "https://github.com/acme/web/issues/85",

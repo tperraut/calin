@@ -445,6 +445,7 @@ impl Writer {
             runner: new.runner,
             model: new.model,
             effort: new.effort,
+            auto_resume: new.auto_resume,
             role: new.role,
             permission_mode: new.permission_mode,
             workflow: new.workflow,
@@ -826,6 +827,7 @@ impl Writer {
             runner: start.runner.unwrap_or_else(|| "unknown".to_owned()),
             model: None,
             effort: None,
+            auto_resume: None,
             role: None,
             permission_mode: Default::default(),
             // Which file it was is not in the log; the run itself still is.

@@ -21,12 +21,12 @@ pub(super) struct Played {
 
 /// A root session ("start") with `api` attached for writing, its agent
 /// started and its first turn still running; children are dispatched from it.
-struct Tree {
-    manager: SessionManager,
+pub(super) struct Tree {
+    pub(super) manager: SessionManager,
     starts: Starts,
     _dir: TempDir,
     clones: TempDir,
-    root: Played,
+    pub(super) root: Played,
 }
 
 /// Takes the agent the puppet runner was just asked to start.
@@ -65,12 +65,12 @@ async fn tree_in(mode: PermissionMode) -> Tree {
     }
 }
 
-async fn tree() -> Tree {
+pub(super) async fn tree() -> Tree {
     tree_in(PermissionMode::Autonomous).await
 }
 
 impl Tree {
-    async fn dispatch_with(
+    pub(super) async fn dispatch_with(
         &mut self,
         title: &str,
         brief: &str,
