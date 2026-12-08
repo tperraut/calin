@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
-import { href, parseAddress, taskHref, type Address } from "./address";
+import {
+  DEFAULT_USAGE_VIEW,
+  href,
+  parseAddress,
+  taskHref,
+  type Address,
+  type UsageView,
+} from "./address";
 
 const read = (url: string): Address => {
   const parsed = new URL(url, "http://calin.test");
@@ -44,6 +51,32 @@ describe("addresses", () => {
     expect(href({ view: "github", list: "pulls", preview: "acme/api/412" })).toBe(
       "/github/pulls?preview=acme%2Fapi%2F412",
     );
+  });
+
+  it("keeps the usage view in the query and leaves its defaults out", () => {
+    const plain: Address = { view: "settings", page: "usage", usage: DEFAULT_USAGE_VIEW };
+    expect(href(plain)).toBe("/settings/usage");
+    expect(read("/settings/usage")).toEqual(plain);
+    const view: UsageView = {
+      period: "30",
+      by: "session",
+      measure: "tokens",
+      repo: ["api", "~"],
+      runner: ["claude"],
+      model: [],
+      role: ["coder", "tester"],
+    };
+    const address: Address = { view: "settings", page: "usage", usage: view };
+    expect(href(address)).toBe(
+      "/settings/usage?period=30&by=task&measure=tokens&repo=api%2C%7E&runner=claude&role=coder%2Ctester",
+    );
+    expect(read(href(address))).toEqual(address);
+    // What the app does not know falls back to the default, field by field.
+    expect(read("/settings/usage?period=3&by=nope&measure=x&repo=,a,")).toEqual({
+      view: "settings",
+      page: "usage",
+      usage: { ...DEFAULT_USAGE_VIEW, repo: ["a"] },
+    });
   });
 
   it("encodes a task id that needs it", () => {

@@ -1,6 +1,7 @@
 // Every view of the app has an address (docs/guide.md, "Addresses of the new app"). What the
 // user looks at — view, task, tool, agent, right-panel tab, preview — is in the URL, so back
 // and forward return exactly where they were. Paths are built and read only here.
+import type { UsageBy } from "@calin/client/gen/UsageBy";
 
 /** The tools of a task, in the order of their tabs. */
 export const TOOLS = ["flow", "changes", "ship", "terminal", "editor", "artifacts"] as const;
@@ -59,6 +60,81 @@ export const SETTINGS_LABEL: Readonly<Record<SettingsPage, string>> = {
   shortcuts: "Shortcuts",
 };
 
+/** The periods of the Usage page; "all" starts at the first record. */
+export const USAGE_PERIODS = ["today", "7", "30", "90", "all"] as const;
+export type UsagePeriod = (typeof USAGE_PERIODS)[number];
+export const USAGE_MEASURES = ["cost", "tokens"] as const;
+export type UsageMeasure = (typeof USAGE_MEASURES)[number];
+/** What the groups of the Usage page are; the address calls a session a "task". */
+export const USAGE_GROUPS = ["day", "session", "repo", "runner", "model", "role"] as const;
+const USAGE_GROUP_NAME: Readonly<Record<UsageBy, string>> = {
+  day: "day",
+  session: "task",
+  repo: "repo",
+  runner: "runner",
+  model: "model",
+  role: "role",
+};
+
+/** What the Usage page shows: the period, the grouping, the measure and the filters. */
+export type UsageView = {
+  period: UsagePeriod;
+  by: UsageBy;
+  measure: UsageMeasure;
+  /** The values kept, per filter; none means no filter. `~` is "none" (no repo, no role). */
+  repo: readonly string[];
+  runner: readonly string[];
+  model: readonly string[];
+  role: readonly string[];
+};
+export const FILTERS = ["repo", "runner", "model", "role"] as const;
+export type UsageFilter = (typeof FILTERS)[number];
+
+export const DEFAULT_USAGE_VIEW: UsageView = {
+  period: "7",
+  by: "day",
+  measure: "cost",
+  repo: [],
+  runner: [],
+  model: [],
+  role: [],
+};
+
+/** The address's search part for a view; what is the default is left out. */
+function usageQuery(view: UsageView): string {
+  const list = (values: readonly string[]) => (values.length === 0 ? undefined : values.join(","));
+  const differs = <K extends keyof UsageView>(key: K) =>
+    view[key] === DEFAULT_USAGE_VIEW[key] ? undefined : String(view[key]);
+  return query({
+    period: differs("period"),
+    by: view.by === DEFAULT_USAGE_VIEW.by ? undefined : USAGE_GROUP_NAME[view.by],
+    measure: differs("measure"),
+    repo: list(view.repo),
+    runner: list(view.runner),
+    model: list(view.model),
+    role: list(view.role),
+  });
+}
+
+function parseUsageView(params: URLSearchParams): UsageView {
+  const one = <T extends string>(values: readonly T[], key: string, fallback: T): T => {
+    const value = params.get(key) ?? undefined;
+    return isOneOf(values, value) ? value : fallback;
+  };
+  const list = (key: string): string[] =>
+    (params.get(key) ?? "").split(",").filter((value) => value !== "");
+  const named = params.get("by") === "task" ? "session" : params.get("by");
+  return {
+    period: one(USAGE_PERIODS, "period", DEFAULT_USAGE_VIEW.period),
+    by: isOneOf(USAGE_GROUPS, named ?? undefined) ? (named as UsageBy) : DEFAULT_USAGE_VIEW.by,
+    measure: one(USAGE_MEASURES, "measure", DEFAULT_USAGE_VIEW.measure),
+    repo: list("repo"),
+    runner: list("runner"),
+    model: list("model"),
+    role: list("role"),
+  };
+}
+
 /** Where the user is: what the URL says, checked. */
 export type Address =
   | { view: "inbox" }
@@ -78,7 +154,7 @@ export type Address =
   | { view: "archived" }
   | { view: "setup" }
   | { view: "search" }
-  | { view: "settings"; page?: SettingsPage }
+  | { view: "settings"; page?: SettingsPage; usage?: UsageView }
   /** Pairs this browser; a pairing link carries its code in the fragment, which no route reads. */
   | { view: "pair" }
   | { view: "components" }
@@ -111,7 +187,8 @@ export function href(address: Address): string {
     case "github":
       return `/github/${address.list}${query({ preview: address.preview })}`;
     case "settings":
-      return address.page === undefined ? "/settings" : `/settings/${address.page}`;
+      if (address.page === undefined) return "/settings";
+      return `/settings/${address.page}${address.usage === undefined ? "" : usageQuery(address.usage)}`;
     case "new":
       return `/new${query({ text: address.text })}`;
     case "components":
@@ -171,9 +248,10 @@ export function parseAddress(pathname: string, search: string): Address {
   }
   if (first === "settings" && parts.length <= 2) {
     if (second === undefined) return { view: "settings" };
-    return isOneOf(SETTINGS_PAGES, second)
-      ? { view: "settings", page: second }
-      : { view: "unknown" };
+    if (!isOneOf(SETTINGS_PAGES, second)) return { view: "unknown" };
+    return second === "usage"
+      ? { view: "settings", page: second, usage: parseUsageView(params) }
+      : { view: "settings", page: second };
   }
   if (first === "dev" && second === "components" && parts.length === 2)
     return { view: "components" };

@@ -39,6 +39,15 @@
   --c-agent-3: #ab7df8;
   --c-agent-4: #39c5cf;
   --c-agent-5: #a6e22e;
+  /* Chart series, in this order: after Okabe-Ito, so they stay apart for the common colour
+     blindnesses, and light enough for the dark theme. "Other" is a muted grey. */
+  --c-series-1: #56b4e9;
+  --c-series-2: #e69f00;
+  --c-series-3: #2fbf8f;
+  --c-series-4: #cc79a7;
+  --c-series-5: #f0e442;
+  --c-series-6: #a99bf5;
+  --c-series-other: #6e7681;
   /* Pull request and issue states keep GitHub's colours */
   --c-gh-open: #56d364;
   --c-gh-draft: #9198a1;

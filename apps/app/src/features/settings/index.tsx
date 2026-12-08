@@ -1,7 +1,7 @@
 // The Settings lot's screens: the settings menu (the left panel on a desk, the page on a phone)
 // and each settings page (`/settings/:page`).
 import type { JSX } from "@solidjs/web";
-import { For, onSettled, Show, useContext } from "solid-js";
+import { createMemo, For, onSettled, Show, useContext } from "solid-js";
 import { href, SETTINGS_LABEL, type SettingsPage as PageName } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
@@ -118,12 +118,13 @@ export function SettingsMenu() {
 export function SettingsPage() {
   const address = useAddress();
   const { desk } = useContext(FormFactorContext);
-  const page = () => {
+  // Memos, so that a page whose own query changes (Usage) is not drawn again from scratch.
+  const page = createMemo(() => {
     const here = address();
     return here.view === "settings" ? here.page : undefined;
-  };
+  });
   // On a desk the menu is the left panel, and `/settings` opens Behaviour.
-  const shown = (): PageName => page() ?? "behaviour";
+  const shown = createMemo((): PageName => page() ?? "behaviour");
   return (
     <Show when={page() !== undefined || desk()} fallback={<SettingsMenu />}>
       {PAGES[shown()]()}

@@ -8,6 +8,7 @@ import { PairLink } from "../../app/NotPaired";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Form";
 import { Cell, Grid, GridRow, type GridColumn } from "../github/Grid";
+import type { Sort } from "../github/model";
 import type { SettingsStore } from "./store";
 
 const INPUT =
@@ -176,42 +177,56 @@ export function WhenLoaded(props: {
 /**
  * Rows of cells: a table on the desk (its columns resize, and the sizes are kept under the
  * table's label), and on a phone one block per row (first cell as its title, the others under
- * it, each named by its column).
+ * it, each named by its column). `sort` and `onSort` make the headers of the columns marked
+ * `sortable` order the rows; `below` draws more under a row, such as what unfolds from it.
  */
 export function Table<T>(props: {
   label: string;
   columns: readonly GridColumn[];
   rows: readonly T[];
   cells: (row: T) => JSX.Element[];
+  sort?: Sort;
+  onSort?: (column: string) => void;
+  below?: (row: T) => JSX.Element;
 }) {
   const { desk } = useContext(FormFactorContext);
   return (
     <Show when={props.rows.length > 0}>
       <Card>
-        <Grid label={props.label} table={`settings:${props.label}`} columns={props.columns} bare>
+        <Grid
+          label={props.label}
+          table={`settings:${props.label}`}
+          columns={props.columns}
+          sort={props.sort}
+          onSort={props.onSort}
+          bare
+        >
           <For each={props.rows}>
             {(row) => (
-              <Show
-                when={desk()}
-                fallback={
-                  <div role="row" class="flex flex-col gap-1 border-t border-line px-4 py-3">
-                    <For each={props.cells(row)}>
-                      {(cell, index) => (
-                        <div
-                          role="cell"
-                          class={index() === 0 ? "font-medium" : "text-small text-muted"}
-                        >
-                          {cell}
-                        </div>
-                      )}
-                    </For>
-                  </div>
-                }
-              >
-                <GridRow>
-                  <For each={props.cells(row)}>{(cell) => <Cell>{cell}</Cell>}</For>
-                </GridRow>
-              </Show>
+              <>
+                <Show
+                  when={desk()}
+                  fallback={
+                    <div role="row" class="flex flex-col gap-1 border-t border-line px-4 py-3">
+                      <For each={props.cells(row)}>
+                        {(cell, index) => (
+                          <div
+                            role="cell"
+                            class={index() === 0 ? "font-medium" : "text-small text-muted"}
+                          >
+                            {cell}
+                          </div>
+                        )}
+                      </For>
+                    </div>
+                  }
+                >
+                  <GridRow>
+                    <For each={props.cells(row)}>{(cell) => <Cell>{cell}</Cell>}</For>
+                  </GridRow>
+                </Show>
+                {props.below?.(row)}
+              </>
             )}
           </For>
         </Grid>

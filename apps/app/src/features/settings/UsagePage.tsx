@@ -1,40 +1,44 @@
-// Settings, Usage: what the status bar summarises. Cost and tokens over 7, 30 or 90 days, split
-// by day, task, repo, runner or model, and the plan's limit windows with their reset times
-// (docs/guide.md, "Usage and plan limits"). The cost is what the agent CLI reports: an estimate
-// on a subscription, not a bill.
+// Settings, Usage: what the status bar summarises. Three figures, the plan's limit windows with
+// their reset times, then the use over a period: filtered (they add up), grouped (one at a time),
+// drawn per day and listed (docs/guide.md, "Usage and plan limits"). The view lives in the
+// address, so a reload or a shared link shows the same page. The cost is what the agent CLI
+// reports: an estimate on a subscription, not a bill.
+import { useNavigate } from "@solidjs/router";
+import type { UsageQuery } from "@calin/client/api/http";
 import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
 import type { Usage } from "@calin/client/gen/Usage";
 import type { UsageBy } from "@calin/client/gen/UsageBy";
-import { createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { DEFAULT_USAGE_VIEW, href, type UsageView } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { formatCost, formatPercent } from "../../app/usage";
-import { agoOf } from "../github/model";
+import { useAddress } from "../../app/useAddress";
 import { runnerLabel } from "../../model/choices";
-import { Card, Choice, Page } from "../../ui/Form";
-import { Note, Table } from "./controls";
+import { Card, Page } from "../../ui/Form";
+import { Segmented } from "../../ui/Segmented";
+import { Note } from "./controls";
 import { resetsIn, windowLabel } from "./model";
+import { UsageBreakdown } from "./UsageBreakdown";
+import { UsageChart } from "./UsageChart";
+import { UsageFilters } from "./UsageFilters";
+import { BUCKET_NOUN, change, formatTokens, usageQuery } from "./usageModel";
 
-const DAY = 24 * 60 * 60 * 1000;
-const PERIODS = [
-  { value: "7", label: "7 days" },
-  { value: "30", label: "30 days" },
-  { value: "90", label: "90 days" },
-] as const;
-const SPLITS: readonly { value: UsageBy; label: string }[] = [
-  { value: "day", label: "By day" },
-  { value: "session", label: "By task" },
-  { value: "repo", label: "By repo" },
-  { value: "runner", label: "By runner" },
-  { value: "model", label: "By model" },
+const GROUPS: readonly { value: UsageBy; label: string }[] = [
+  { value: "day", label: "Day" },
+  { value: "session", label: "Task" },
+  { value: "repo", label: "Repo" },
+  { value: "runner", label: "Runner" },
+  { value: "model", label: "Model" },
+  { value: "role", label: "Role" },
 ];
-
-const tokens = (count: number): string =>
-  count >= 1_000_000
-    ? `${(count / 1_000_000).toFixed(1)}M`
-    : count >= 1000
-      ? `${Math.round(count / 1000)}k`
-      : String(count);
+const PERIOD_NAME = {
+  today: "Today",
+  "7": "Last 7 days",
+  "30": "Last 30 days",
+  "90": "Last 90 days",
+  all: "Since the first record",
+} as const;
 
 function Limits(props: { limits: readonly RunnerLimits[] }) {
   return (
@@ -70,52 +74,100 @@ function Limits(props: { limits: readonly RunnerLimits[] }) {
   );
 }
 
+/** One figure: a small title, the number, and a line under it. */
+function Figure(props: { title: string; value: string; note: string }) {
+  return (
+    <section
+      aria-label={props.title}
+      class="flex min-w-0 flex-col gap-1 rounded-box border border-line bg-card p-4"
+    >
+      <div class="text-caption uppercase text-muted">{props.title}</div>
+      <div class="text-heading font-semibold">{props.value}</div>
+      <div class="min-h-4 text-small text-muted">{props.note}</div>
+    </section>
+  );
+}
+
 /** `/settings/usage`. */
 export function UsagePage() {
   const { api, usage: summary } = useContext(AppDataContext);
-  const [days, setDays] = createSignal<string>("7");
-  const [by, setBy] = createSignal<UsageBy>("day");
+  const navigate = useNavigate();
+  const address = useAddress();
   const [usage, setUsage] = createSignal<Usage | undefined>();
   const [limits, setLimits] = createSignal<readonly RunnerLimits[]>([]);
   const [problem, setProblem] = createSignal<string | undefined>();
-  const load = () => {
+
+  const view = createMemo((): UsageView => {
+    const here = address();
+    return here.view === "settings" && here.usage !== undefined ? here.usage : DEFAULT_USAGE_VIEW;
+  });
+  /** Changes the view by changing the address; the request follows from the address. */
+  const go = (patch: Partial<UsageView>) =>
+    navigate(href({ view: "settings", page: "usage", usage: { ...view(), ...patch } }));
+
+  // What the request depends on, as text: a change of measure does not ask again.
+  const wanted = createMemo(() => JSON.stringify(usageQuery(view(), new Date())));
+  const query = createMemo((): UsageQuery => JSON.parse(wanted()));
+  let generation = 0;
+  createEffect(wanted, (asked) => {
+    const mine = ++generation;
     setProblem(undefined);
-    api
-      .getUsage({ from: Date.now() - Number(days()) * DAY, by: by() })
-      .then(setUsage, (error: unknown) => setProblem(messageOf(error)));
-  };
+    api.getUsage(JSON.parse(asked) as UsageQuery).then(
+      (found) => mine === generation && setUsage(found),
+      (error: unknown) => mine === generation && setProblem(messageOf(error)),
+    );
+  });
   onSettled(() => {
-    load();
     api.getUsageLimits().then(setLimits, () => undefined);
   });
-  const rows = createMemo(() => usage()?.rows ?? []);
+
+  const bucket = () => usage()?.series?.bucket ?? "day";
+  const periodNote = () => {
+    const totals = usage()?.totals;
+    return totals === undefined
+      ? PERIOD_NAME[view().period]
+      : `${PERIOD_NAME[view().period]} · ${formatTokens(totals.tokens_in)} in · ${formatTokens(totals.tokens_out)} out · ${totals.sessions} tasks`;
+  };
+  const delta = () => change(usage()?.totals.cost_usd ?? 0, usage()?.previous?.cost_usd);
   return (
     <Page
       title="Usage"
       lead="Today's cost and the plan's limits, as the status bar shows them, and the days behind them. Costs are estimates from the agent CLIs, not a bill."
     >
-      <Show when={summary.todayCost() !== undefined}>
-        <p class="m-0">Today: ≈ {formatCost(summary.todayCost() ?? 0)}</p>
-      </Show>
-      <Limits limits={limits()} />
-      <div class="flex flex-wrap gap-3">
-        <Choice
-          label="Period"
-          value={days()}
-          options={PERIODS}
-          onChange={(value) => {
-            setDays(value);
-            load();
-          }}
+      <div class="grid grid-cols-1 gap-4 desk:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
+        <Figure
+          title="Today"
+          value={
+            summary.todayCost() === undefined ? "—" : `≈ ${formatCost(summary.todayCost() ?? 0)}`
+          }
+          note="All tasks"
         />
-        <Choice
-          label="Split"
-          value={by()}
-          options={SPLITS}
-          onChange={(value) => {
-            setBy(value);
-            load();
-          }}
+        <Figure
+          title="This period"
+          value={usage() === undefined ? "—" : `≈ ${formatCost(usage()?.totals.cost_usd ?? 0)}`}
+          note={periodNote()}
+        />
+        <Show when={view().period !== "all"}>
+          <Figure
+            title="Change"
+            value={delta() === undefined ? "—" : `${delta()?.up ? "↑" : "↓"} ${delta()?.percent}%`}
+            note={
+              usage()?.previous === undefined
+                ? "Nothing used in the period before"
+                : `Against ≈ ${formatCost(usage()?.previous?.cost_usd ?? 0)} in the period before`
+            }
+          />
+        </Show>
+      </div>
+      <Limits limits={limits()} />
+      <UsageFilters view={view()} options={usage()?.options} onChange={go} />
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span class="text-caption uppercase text-muted">Group by</span>
+        <Segmented
+          label="Group by"
+          value={view().by}
+          options={GROUPS}
+          onChange={(by) => go({ by })}
         />
       </div>
       <Show when={problem()}>
@@ -125,34 +177,29 @@ export function UsagePage() {
           </p>
         )}
       </Show>
-      <Show when={usage()}>
+      <Show when={usage()} fallback={<p class="m-0 text-muted">Reading the usage…</p>}>
         {(shown) => (
           <>
-            <p class="m-0">
-              {days()} days: ≈ {formatCost(shown().totals.cost_usd)} ·{" "}
-              {tokens(shown().totals.tokens_in)} in · {tokens(shown().totals.tokens_out)} out ·{" "}
-              {shown().totals.sessions} tasks
-              <span class="text-muted"> (since {agoOf(shown().from)})</span>
-            </p>
-            <Table
-              label="Usage"
-              columns={[
-                { head: "Name", width: "fluid" },
-                { head: "Cost", width: 96 },
-                { head: "Tokens in", width: 96 },
-                { head: "Tokens out", width: 96 },
-              ]}
-              rows={rows()}
-              cells={(row) => [
-                <span>{row.label}</span>,
-                <span>≈ {formatCost(row.totals.cost_usd)}</span>,
-                <span>{tokens(row.totals.tokens_in)} in</span>,
-                <span>{tokens(row.totals.tokens_out)} out</span>,
-              ]}
+            <Card>
+              <Show
+                when={shown().series !== undefined && shown().totals.sessions > 0}
+                fallback={<Note>Nothing used in this period.</Note>}
+              >
+                <UsageChart
+                  series={shown().series!}
+                  measure={view().measure}
+                  onMeasure={(measure) => go({ measure })}
+                  noun={BUCKET_NOUN[bucket()]}
+                />
+              </Show>
+            </Card>
+            <UsageBreakdown
+              rows={shown().rows}
+              totals={shown().totals}
+              view={view()}
+              bucket={bucket()}
+              query={query}
             />
-            <Show when={rows().length === 0}>
-              <Note>Nothing used in this period.</Note>
-            </Show>
           </>
         )}
       </Show>
