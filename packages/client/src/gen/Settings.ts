@@ -58,6 +58,11 @@ default_permission_mode?: PermissionMode,
  */
 github_refresh_minutes?: number, 
 /**
+ * Pull the home repo every 5 minutes (workspace spec, section 8).
+ * Absent means on. Never in dry run.
+ */
+home_pull?: boolean, 
+/**
  * The one GitHub project of the home repo, as `owner/number` or its URL.
  * Optional: without it nothing of projects shows.
  */

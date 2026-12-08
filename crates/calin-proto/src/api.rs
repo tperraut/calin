@@ -30,6 +30,8 @@
 //! | POST | `/home/repos` | [`AddReposRequest`] | [`AddedRepos`] |
 //! | GET | `/home/status` | | [`HomeStatus`] |
 //! | POST | `/home/commit` | | [`HomeCommit`]: commits `.calin/repos.yaml` alone |
+//! | GET | `/home/pull` | | [`HomePull`] |
+//! | POST | `/home/pull` | | [`HomePull`] after pulling the home repo now (a pull already running is waited for); 409 without a home repo; in dry run a made-up `up_to_date`, no git |
 //! | GET | `/repo-sets` | | `Vec<RepoSet>`, in the home repo's order |
 //! | GET | `/repos/{id}/issues?state=&q=` | | `Vec<Issue>`, newest first, at most 50 |
 //! | GET | `/repos/{id}/issues/{number}` | | [`IssueDetail`] |

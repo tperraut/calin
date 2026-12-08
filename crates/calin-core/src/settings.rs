@@ -154,6 +154,7 @@ fn validate(wanted: Settings) -> Result<Settings> {
             .collect(),
         default_permission_mode: wanted.default_permission_mode,
         github_refresh_minutes: wanted.github_refresh_minutes,
+        home_pull: wanted.home_pull,
         github_project,
         project_auto_move: wanted.project_auto_move,
         fallback: fallback(wanted.fallback)?,
@@ -508,6 +509,7 @@ mod tests {
                 }),
                 default_permission_mode: Some(PermissionMode::AcceptEdits),
                 github_refresh_minutes: Some(10),
+                home_pull: Some(false),
                 github_project: Some(" https://github.com/orgs/acme/projects/3 ".to_owned()),
                 project_auto_move: Some(true),
                 fallback: Fallback {
@@ -540,6 +542,7 @@ mod tests {
             }),
             default_permission_mode: Some(PermissionMode::AcceptEdits),
             github_refresh_minutes: Some(10),
+            home_pull: Some(false),
             github_project: Some("https://github.com/orgs/acme/projects/3".to_owned()),
             project_auto_move: Some(true),
             fallback: Fallback {

@@ -115,6 +115,53 @@ pub struct HomeStatus {
     pub repos_file_uncommitted: bool,
 }
 
+/// `GET /home/pull` and `POST /home/pull`: the automatic pull of the home
+/// repo (workspace spec, section 8).
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct HomePull {
+    /// A home repo is set and `Settings::home_pull` is not off.
+    pub enabled: bool,
+    /// A pull is running now.
+    pub running: bool,
+    /// Unix milliseconds. Absent until the first pull of this run ends.
+    #[ts(type = "number | null")]
+    pub last_attempt_at: Option<i64>,
+    /// Unix milliseconds of the last pull that ended well (`up_to_date` or
+    /// `pulled`), kept across restarts.
+    #[ts(type = "number | null")]
+    pub last_pulled_at: Option<i64>,
+    /// The short hash the home repo's `HEAD` was on at the last attempt, or
+    /// at the last good pull when none ran yet.
+    pub head: Option<String>,
+    /// How the last attempt of this run ended.
+    pub outcome: Option<HomePullOutcome>,
+    /// Unix milliseconds of the next automatic pull; absent when off.
+    #[ts(type = "number | null")]
+    pub next_at: Option<i64>,
+}
+
+/// How a pull of the home repo ended.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct HomePullOutcome {
+    pub kind: HomePullKind,
+    /// Git's words, or the reason there was nothing to pull; absent for
+    /// `up_to_date` and `pulled`.
+    pub message: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum HomePullKind {
+    UpToDate,
+    Pulled,
+    NothingToPull,
+    Conflict,
+    Failed,
+}
+
 /// `POST /home/commit`.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
 #[ts(export)]

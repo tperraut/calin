@@ -447,3 +447,39 @@ it) and connects nowhere. A diagram or image is drawn by an `img`, where no scri
 is parsed by the app's Markdown parser, which never makes HTML. The app's own policy gains
 `frame-src 'self'`; the route sets `X-Frame-Options: SAMEORIGIN` where every other answer says
 `DENY`.
+
+## 8. Pulling the home repo (2026-12-08)
+
+The home repo is configuration that several machines share, so it is pulled on its own: a change
+made elsewhere (a repo added, a workflow edited) applies here without a restart. Only the home
+repo is pulled, never the repos it lists.
+
+- **When.** At server start and then every 5 minutes (one constant), while a home repo is set and
+  `Settings::home_pull` is not `false` (absent is on). Never in dry run: there the status is a
+  made-up "up to date" with no git call, so the page and `make e2e` work without a remote. One
+  pull runs at a time: `POST /home/pull` while one runs waits for it and answers its result.
+- **What it runs.** `git pull --rebase --autostash --no-edit` in `calin-git` (`pull_home`), with a
+  time limit (a hung remote is killed with what it started), no terminal prompt and no editor.
+  Uncommitted changes are set aside and put back by git, local commits are replayed on the
+  remote's, untracked files stay. A dirty tree or local commits never make it skip.
+- **What it never does.** `reset`, a forced checkout, `clean`, a dropped stash, a force of any
+  kind. A rebase or merge the user started, or unresolved conflicts, are left alone: the outcome
+  says so.
+- **Outcomes.** `up_to_date`; `pulled` (new commits came in); `nothing_to_pull` with a reason (not
+  a git repository, no commits, detached `HEAD`, no upstream branch, work in progress);
+  `conflict` with git's words, first lines only: a rebase that stopped is aborted with
+  `git rebase --abort`, so the checkout is as it was; when git cannot put the uncommitted changes
+  back, they stay in the stash and the working files hold conflict markers, and the message says
+  so; `failed` with git's words (offline, refused, timed out).
+- **What it reloads.** When `HEAD` moved: the workflow files and the repo list (`.calin/repos.yaml`,
+  with a rescan), the same as `POST /repos/refresh`. The Claude catalog is read from the files at
+  each request and needs nothing.
+- **Status.** `GET /home/pull` answers `enabled`, `running`, `last_attempt_at`, `last_pulled_at`
+  (the last time a pull finished well, `up_to_date` or `pulled`), `head` (short hash), `outcome`
+  and `next_at`. The time and hash of the last good pull are kept in `<data dir>/home-pull.json`
+  so they survive a restart; the rest lives in memory. Settings shows them under the home repo,
+  with the on/off choice and **Pull now**.
+- **Access.** `GET /home/pull` is `SignedIn`. `POST /home/pull` is `Paired`: a pull rewrites the
+  user's checkout and runs the repo's git hooks, which is code from the repo, so it needs the
+  paired browser like the other routes that write in the home repo. It is not `Confirmed`: it
+  discards nothing, and the timer does the same on its own.

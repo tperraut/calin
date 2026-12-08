@@ -51,6 +51,11 @@ pub struct Settings {
     #[serde(default)]
     #[ts(optional)]
     pub github_refresh_minutes: Option<u32>,
+    /// Pull the home repo every 5 minutes (workspace spec, section 8).
+    /// Absent means on. Never in dry run.
+    #[serde(default)]
+    #[ts(optional)]
+    pub home_pull: Option<bool>,
     /// The one GitHub project of the home repo, as `owner/number` or its URL.
     /// Optional: without it nothing of projects shows.
     #[serde(default)]
