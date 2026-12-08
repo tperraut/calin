@@ -90,6 +90,7 @@ mod files;
 mod github;
 mod inventory;
 mod path;
+mod pull;
 mod repo;
 mod setup;
 mod state;
@@ -113,6 +114,7 @@ pub use github::{
 };
 pub use inventory::{WorktreeStatus, has_uncommitted, size_within, worktree_status};
 pub use path::resolve_path;
+pub use pull::{PullKind, PullOutcome, pull_home};
 pub use repo::{CloneInfo, git_version, head_commit, init_repository, inspect_clone};
 pub use setup::{
     CHECK_OUTPUT_CAP, CheckEnd, CheckRun, LiveOutput, SetupEnd, SetupRun, run_check, run_setup,
