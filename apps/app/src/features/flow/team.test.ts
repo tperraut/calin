@@ -3,7 +3,9 @@ import { describe, expect, it } from "vite-plus/test";
 import { boxGap } from "./layout";
 import { flowScene, pillSize } from "./scene";
 import {
+  agentColor,
   flowModel,
+  modelAndEffort,
   foldUserTraffic,
   linkKindOf,
   NO_TRAFFIC,
@@ -47,7 +49,8 @@ describe("the team model", () => {
     const model = flowModel(makeGraph(), team());
     expect(model.agents.map((agent) => [agent.id, agent.name, agent.centre, agent.state])).toEqual([
       ["session:s1", "planner", true, "working"],
-      ["session:s2", "API: add /health", false, "review"],
+      // It reported to its parent: nothing of it waits for the user.
+      ["session:s2", "API: add /health", false, "done"],
       ["session:s3", "Web: status badge", false, "error"],
     ]);
     expect(model.agents[0]).toMatchObject({ agentId: "a1", messages: 4, subagents: 2 });
@@ -90,6 +93,33 @@ describe("the team model", () => {
     });
     traffic = foldUserTraffic(traffic, { type: "agent_status", status: "idle" });
     expect(traffic).toEqual({ prompts: 1, questions: 1 });
+  });
+
+  it("shows as done a child that ended its turn and reported to its parent; the root stays to review", () => {
+    const reported = flowModel(makeGraph(), team());
+    expect(reported.agents.find((agent) => agent.sessionId === "s2")?.state).toBe("done");
+    const root = [
+      makeTeamMember("s1", { agent_id: "a1", name: "Ship", role: "planner", state: "review" }),
+      makeTeamMember("s2", { agent_id: "a2", name: "API", state: "review" }),
+    ];
+    const silent = flowModel(makeGraph({ edges: [] }), root);
+    expect(silent.agents.map((agent) => agent.state)).toEqual(["review", "review"]);
+  });
+
+  it("gives every agent of a role the same colour, and names the model and effort alone", () => {
+    const planner = { role: "planner", centre: false };
+    expect(agentColor(planner)).toBe(agentColor({ role: "planner", centre: true }));
+    expect(agentColor(planner)).toBe("var(--c-accent)");
+    expect(agentColor({ role: "coder", centre: false })).toBe(
+      agentColor({ role: "coder", centre: false }),
+    );
+    expect(agentColor({ role: "coder", centre: false })).not.toBe(agentColor(planner));
+    // An agent without a role: the root's is the planner's, the others share one.
+    expect(agentColor({ role: undefined, centre: true })).toBe("var(--c-accent)");
+    expect(modelAndEffort({ runner: "claude", model: "opus", effort: "high" })).toBe("opus · high");
+    expect(modelAndEffort({ runner: "claude", model: undefined, effort: undefined })).toBe(
+      "Claude Code",
+    );
   });
 
   it("says what an agent runs on", () => {

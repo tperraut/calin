@@ -16,7 +16,15 @@ import {
   type View,
 } from "./layout";
 import { flowScene } from "./scene";
-import { agentColor, runsOn, USER, type FlowAgent, type FlowModel, type LinkKind } from "./team";
+import { formatCost } from "../../app/usage";
+import {
+  agentColor,
+  modelAndEffort,
+  USER,
+  type FlowAgent,
+  type FlowModel,
+  type LinkKind,
+} from "./team";
 
 /** The colour of each kind of link, and the words for its count. */
 export const LINK_LOOK: Readonly<
@@ -38,10 +46,8 @@ const ZOOM_STEP = 1.2;
 
 function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
   const look = () => STATE_LOOK[props.agent.state];
+  // The outline says who (the role's colour), the strip on the left says how it stands (the state's).
   const color = () => agentColor(props.agent);
-  // A node that waits for the user, or works, wears its state's colour.
-  const border = () =>
-    props.agent.state === "done" || props.agent.state === "review" ? undefined : look().color;
   const body = () => (
     <>
       <span class="flex items-center gap-2">
@@ -53,7 +59,7 @@ function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
       <Show when={props.agent.role !== undefined}>
         <span class="line-clamp-2 text-muted">{props.agent.title}</span>
       </Show>
-      <span class="text-muted">{runsOn(props.agent)}</span>
+      <span class="text-muted">{modelAndEffort(props.agent)}</span>
       <StateLabel state={props.agent.state} />
       <span class="text-muted">
         {counted(props.agent.messages, "message", "messages")} ·{" "}
@@ -63,15 +69,16 @@ function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
           {counted(props.agent.subagents, "subagent", "subagents")}
         </Show>
       </span>
+      <span data-part="cost">≈ {formatCost(props.agent.cost)}</span>
     </>
   );
   const classes = () => [
-    "flex w-max max-w-52 flex-col gap-0 rounded-box border border-line bg-card p-3 text-small text-text",
+    "flex w-max max-w-52 flex-col gap-0 rounded-box border border-line bg-card py-3 pr-3 pl-4 text-small text-text",
     { "hover:bg-selected": props.href !== undefined },
   ];
   const style = () => ({
-    "border-color": border(),
-    "box-shadow": `inset 0 3px 0 ${color()}`,
+    "border-color": color(),
+    "box-shadow": `inset 4px 0 0 ${look().color}`,
   });
   return (
     <Show

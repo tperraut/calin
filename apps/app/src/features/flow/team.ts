@@ -37,8 +37,6 @@ export type FlowAgent = {
   subagents: number;
   /** The planner: the root session's lead, in the centre. */
   centre: boolean;
-  /** Its place in the team, from 0 (the planner): picks its colour. */
-  index: number;
 };
 
 export type FlowLink = { from: string; to: string; kind: LinkKind; count: number };
@@ -109,7 +107,7 @@ export function flowModel(
     return false;
   };
 
-  const agents = team.map((member, index): FlowAgent => {
+  const agents = team.map((member): FlowAgent => {
     const node = member.agent_id === null ? undefined : nodes.get(`agent:${member.agent_id}`);
     const subagents = graph.nodes.filter(
       (one) => one.agent?.kind === "subagent" && one.session_id === member.session_id,
@@ -130,7 +128,6 @@ export function flowModel(
       cost: member.cost_usd,
       subagents,
       centre: member.session_id === graph.root_session_id,
-      index,
     };
   });
 
@@ -154,7 +151,16 @@ export function flowModel(
     add(USER, agent.id, "prompt", own.prompts);
     add(agent.id, USER, "question", own.questions);
   }
-  return { agents, links: [...counts.values()] };
+  const links = [...counts.values()];
+  // A child that ended its turn and reported has handed its work to its parent: nothing of it
+  // waits for the user, who reviews the root's result.
+  const reported = new Set(links.filter((link) => link.kind === "report").map((link) => link.from));
+  const shown = agents.map((agent) =>
+    !agent.centre && agent.state === "review" && reported.has(agent.id)
+      ? { ...agent, state: "done" as const }
+      : agent,
+  );
+  return { agents: shown, links };
 }
 
 /** "Claude Code", "Codex", or the runner's own id. */
@@ -171,6 +177,30 @@ export function runsOn(agent: Pick<FlowAgent, "runner" | "model" | "effort">): s
     .join(" · ");
 }
 
-/** The colour of an agent of the team: the planner the accent, the others one each in turn. */
-export const agentColor = (agent: Pick<FlowAgent, "centre" | "index">): string =>
-  agent.centre ? "var(--c-accent)" : `var(--c-agent-${((agent.index - 1) % 5) + 1})`;
+/** "opus · high": the model and the effort alone, for a node of the graph; the tool when no model is known. */
+export function modelAndEffort(agent: Pick<FlowAgent, "runner" | "model" | "effort">): string {
+  if (agent.model === undefined) return runnerName(agent.runner);
+  return agent.effort === undefined ? agent.model : `${agent.model} · ${agent.effort}`;
+}
+
+/** The colours of the roles a new install has; another role takes one by its name. */
+const ROLE_COLOR: Readonly<Record<string, string>> = {
+  planner: "var(--c-accent)",
+  coder: "var(--c-agent-4)",
+  reviewer: "var(--c-agent-2)",
+  tester: "var(--c-agent-1)",
+};
+const OTHER_COLORS = ["var(--c-agent-3)", "var(--c-agent-5)", "var(--c-agent-1)"];
+
+/**
+ * The colour of an agent of the team: its role's, the same for every agent of that role (all
+ * the planners are the accent). Without a role, the root is the planner and the others share one.
+ */
+export function agentColor(agent: Pick<FlowAgent, "role" | "centre">): string {
+  const role = agent.role ?? (agent.centre ? "planner" : "");
+  const known = ROLE_COLOR[role];
+  if (known !== undefined) return known;
+  let sum = 0;
+  for (const letter of role) sum += letter.charCodeAt(0);
+  return OTHER_COLORS[sum % OTHER_COLORS.length];
+}
