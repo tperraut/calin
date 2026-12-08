@@ -778,12 +778,17 @@ when it changed, its checks and review, and names the sessions linked to it; a c
 session. States look as on GitHub, an icon and a word in GitHub's color: a pull request open in
 green, draft in gray, merged in purple, closed in red; an issue open in green, closed as completed
 in purple, closed as not planned in gray (a closed issue whose reason GitHub did not give reads
-as completed). A repo that GitHub would not answer for is named above the list with the reason; a
-repo whose issues are turned off simply has none. **Mine** (assigned to you or written
+as completed). Repos that GitHub would not answer for are named above the list with the reason,
+grouped by reason ("Could not read 12 repos: …", the names in a fold; a single repo is named
+once); a repo whose issues are turned off simply has none. When GitHub's hourly limit is reached,
+one muted line says so ("GitHub's hourly limit is reached. The lists show what was read at 14:05;
+reads resume at 15:30."): the lists keep what was read and Calin asks GitHub for nothing until
+then. **Mine** (assigned to you or written
 by you; the view a table opens on) or **All** narrows a table; the choice is kept. The tables sort by a column as in section 12 (the first order is most
-recently updated first). The issues load in two steps: the ones assigned to you show at once, and the others join in the
-background (a "Loading the others…" line says so under the **All** view; `GET /work/issues` takes
-`assignee=me` for the first step). When a GitHub project is set (see below), the issues table also
+recently updated first). The page asks GitHub for the issues assigned to you only, which is one search for all repos
+(`GET /work/issues?assignee=me`). Everyone's issues are read, one call per repo, only when you
+choose **All** or open the search; a "Loading the others…" line says so while they come, and the
+rows already shown stay. When a GitHub project is set (see below), the issues table also
 has **Priority** (the second column, right after **Repo**), **Status** and **Sprint** (after
 **Task**), taken from that project's `Priority` and `Status` single-select fields (sorted by the
 order of their options, which for Status is the board's order) and `Sprint` iteration field
@@ -865,9 +870,13 @@ program running as you that drives your browser or reads its cookies.
 Pull request and CI state stays current outside shipping: every few minutes Calin reads again
 the repos of pull requests linked to sessions that are not over, and the repos the Work page
 showed lately, once per repo. **Settings → GitHub refresh, in minutes** sets how often (default
-5; 0 turns it off). The Work page says when GitHub last answered and has **Refresh** to ask
-now. When GitHub's rate limit is reached Calin waits 15 minutes; a repo that keeps failing is
-asked less and less often. Session rows show each pull request's state ("#12 Checks failing").
+5; 0 turns that off). What the Work page reads (issues too) is kept for that long and for 2
+minutes at least, even with 0, so the page's own refresh every 30 seconds costs GitHub nothing
+between two reads. The Work page says when GitHub last answered and has **Refresh** to ask now.
+At most 4 repos are asked at once. When GitHub's rate limit is reached Calin asks `gh api
+rate_limit` (free) when the hour ends and reads nothing until then; with less than a tenth of the
+hour's budget left it keeps what was read until the hour ends. A repo that keeps failing is asked
+less and less often by the watcher. Session rows show each pull request's state ("#12 Checks failing").
 
 ### Impact reports
 

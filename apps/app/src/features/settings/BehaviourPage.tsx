@@ -49,7 +49,7 @@ export function BehaviourPage() {
             <Card title="GitHub">
               <Field
                 label="Read GitHub again every"
-                hint="Pull requests and CI runs of linked tasks, and the GitHub page. 0 turns it off. Never in dry run."
+                hint="Pull requests and CI runs of linked tasks, and the GitHub page. 0 turns the background reads off; the page still keeps what it read for 2 minutes. Never in dry run."
               >
                 <NumberInput
                   label="Minutes between GitHub reads"

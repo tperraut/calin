@@ -158,13 +158,50 @@ that already looks at shipping sessions), repo by repo.
   Showing open pull requests reads the open list (or cuts it from a fresh list of every state);
   only the "All" filter, the CI tab (a run's pull request may be merged) and a repo with linked
   sessions (a merge must be seen) read every state. The Work page answers from the board while a
-  list is younger than the interval, and `fresh=true` (the page's Refresh) reads again.
-  `updated_at` of a list is when its oldest part was read: the page shows "updated … ago". The
-  page reads the server's lists again every minute while it is open.
-- **Interval**: `Settings.github_refresh_minutes`, 0 to 120, default 5; 0 turns the watcher and
-  the board off. Off in dry run, which never calls `gh`.
-- **Back-off**: a repo whose read fails waits the interval doubled per failure in a row, at most
-  30 minutes. When `gh` says GitHub's rate limit is reached, nothing is read for 15 minutes.
+  list is younger than the keeping time (below), and `fresh=true` (on `GET /work/pull-requests`,
+  `/work/runs` and `/work/issues`; the page's Refresh) reads again. `updated_at` of a list is
+  when its oldest part was read: the page shows "updated … ago". The page reads the server's
+  lists again every 30 seconds while it is open, which costs GitHub nothing between two due reads.
+- **Issues are kept like pull requests**: each repo's issues, per state and per "assigned to me"
+  or everyone's, and the project fields read with them, are one entry of the board, reused while
+  younger than the keeping time. An entry is of the project that was set when it was read: a
+  changed project is a new read. A failed read of the project fields is kept with the entry, so a
+  missing scope is asked about again after the keeping time, or at once with `fresh=true`.
+- **The viewer's issues are one search**: `GET /work/issues?assignee=me` over every repo asks
+  `gh api graphql` once, `search(query:"is:issue is:open assignee:@me archived:false
+  sort:created-desc", type:ISSUE, first:100)`, with each issue's repository and, when a project is
+  set, its project fields in the same query, and keeps what it finds for each registered repo
+  (matched on the `owner/name` of its `origin`, not case sensitive; other repos' issues are
+  dropped). Repos with none get an empty entry. A repo whose remote names no repository is read
+  by its own `gh issue list`, and so is every repo when GitHub has more than 100 such issues
+  (`pageInfo.hasNextPage`). If GitHub refuses the project part (no scope), the search is asked
+  again without it and the listing carries the `project_problem`. A repo that was renamed on
+  GitHub since its `origin` was set cannot be matched to the search's answer and shows no issue
+  until its remote is updated. Issues of an archived repo are not in "mine".
+- **Interval**: `Settings.github_refresh_minutes`, 0 to 120, default 5 (a fresh install keeps what
+  the Work page read for 5 minutes); 0 turns the watcher off. Off in dry run, which never calls
+  `gh`.
+- **Keeping floor**: what the Work page reads is kept for at least 2 minutes
+  (`WORK_KEEP_FLOOR`) even when the interval is 0 (watcher off). The keeping time is the interval
+  or the floor, whichever is longer, and longer still while the budget is low (below).
+- **Back-off**: the watcher waits the interval doubled per failure in a row for a repo, at most
+  30 minutes. Reads for the Work page do not back off on a plain failure.
+- **Parallel reads**: the Work lists read at most 4 repos at a time (`GITHUB_PARALLEL`), across
+  every list being read, so that the process stays within its file descriptors and GitHub's
+  secondary limits. A process that cannot be started is this machine's failure and is worded so,
+  not as GitHub's.
+- **The limit**: when any read says GitHub's rate limit is reached (`is_rate_limit`), the board
+  records it for every Work read and for the watcher, and Calin reads `gh api rate_limit` (free)
+  once to learn when the window resets. Until then (the reset plus 5 seconds; 15 minutes when the
+  window cannot be read or still has requests left, as for a secondary limit) no read reaches
+  GitHub, `fresh` included. Every list answers from what was kept, of any age, with no problem
+  per repo and one `github_limit` (`reached: true`, `resumes_at`, `remaining`, `limit`).
+  Repos never read answer nothing.
+- **The reserve**: after a list that read GitHub, and at most once a minute, `gh api rate_limit`
+  is read; with fewer than 10 % of the GraphQL window left, the keeping time and the watcher's
+  interval stretch until the window resets, and the lists carry `github_limit` with
+  `reached: false`. `fresh=true` still reads: it is a deliberate act.
+- **Names**: a repo's problem is not led by the repo's name; the list names it.
 - **Sessions**: a pull request a session opened that GitHub now describes differently goes to
   that session's driver, which appends `pull_request_updated`, the event shipping already uses.
   Shipping sessions keep their own per-pull-request look and are skipped here. Reading a repo's
@@ -213,7 +250,7 @@ that already looks at shipping sessions), repo by repo.
   for a read, `gh auth refresh -s project` for a move or an addition); Calin never runs it.
 - `GET /work/issues` adds, to each issue in the project, its `status`, `sprint` and `priority`
   (`Status` and `Priority` are single-select fields, each with its `rank`: the option's place in
-  the field, which is the board's order for Status), from one GraphQL search per repo. When the
+  the field, which is the board's order for Status), from one GraphQL search per repo (in the one search for the viewer's issues, section 4). When the
   project is set but those reads fail, the answer carries one `project_problem` for the listing
   (`kind`: `scope`, `not_found` or `unreadable`; `message`; `command` for `scope`), never a
   per-repo problem and never a red line: the web app shows it as a muted line. When no issue of

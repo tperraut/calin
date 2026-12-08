@@ -551,6 +551,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Mine" }).click();
   check("Mine keeps the sample user's issues", (await issueRows()) === allIssues);
   await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "All" }).click();
+  // Every issue is read only now: Mine is one cheap search, All a read per repo.
+  await issues.getByRole("row").nth(allIssues + 1).waitFor({ timeout: 20000 });
+  check("All shows more issues than Mine, and the page has no problem line or limit note", (await issueRows()) > allIssues && (await page.locator('main [role="alert"]').count()) === 0 && (await page.getByText(/hourly limit/).count()) === 0);
   const projectColumns = async () => (await issues.getByRole("columnheader", { name: /^(Status|Sprint|Priority)/ }).count());
   check("the issues table has no Status, Sprint or Priority column without a project", (await projectColumns()) === 0);
   check("no project, no note about hidden columns", (await page.getByText(/are hidden/).count()) === 0);
