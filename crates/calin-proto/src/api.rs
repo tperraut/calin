@@ -366,10 +366,13 @@
 //!   one the catalog does not list is a tool error that lists the agents.
 //! - **Built-in tools**: `Settings::default_tools["claude"]`, when set, is
 //!   passed to every Claude agent as `--tools` (comma-joined; an empty list
-//!   allows no built-in tool); Calin's own tools stay. Absent keeps the
-//!   CLI's default set. It is read at each start of an agent. Without both
+//!   allows no built-in tool); Calin's own tools stay. Absent, or
+//!   `["default"]`, keeps the CLI's default set; `default` takes no other
+//!   name. A name is ASCII letters, digits and `_`, at most 64 of them; any
+//!   other is a 400. It is read at each start of an agent. Without both
 //!   `Read` and `Edit` in it, the system prompt tells the agent to read and
-//!   edit files with shell commands. Other runners ignore it.
+//!   edit files with shell commands, or, without `Bash` either, that it
+//!   cannot read or edit files itself. Other runners ignore it.
 //! - **Advisor**: the agent of a child session runs Claude Code with
 //!   `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`, so only a top-level session has
 //!   the advisor tool.

@@ -278,13 +278,19 @@ fn checked_roles(roles: Vec<Role>) -> Result<Vec<Role>> {
     Ok(checked)
 }
 
-/// At most this many tools in one runner's list.
+/// At most this many tools in one runner's list, and this long a name.
 const MAX_TOOLS: usize = 64;
+const MAX_TOOL_CHARS: usize = 64;
+
+/// Claude Code's `--tools` value for its default set (`claude --help`).
+pub(crate) const DEFAULT_TOOL_SET: &str = "default";
 
 /// Each name trimmed and kept once. The list is joined with commas into one
-/// argument, so a name may not hold a comma, nor read as an option. An
-/// empty list stays: it allows no built-in tool.
+/// argument, so a name is letters, digits and `_` only. `default` stands
+/// alone: mixed with names its meaning is the CLI's guess. An empty list
+/// stays: it allows no built-in tool.
 fn checked_tools(wanted: BTreeMap<String, Vec<String>>) -> Result<BTreeMap<String, Vec<String>>> {
+    let allowed = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let mut checked = BTreeMap::new();
     for (runner, names) in wanted {
         if names.len() > MAX_TOOLS {
@@ -295,11 +301,7 @@ fn checked_tools(wanted: BTreeMap<String, Vec<String>>) -> Result<BTreeMap<Strin
         let mut tools: Vec<String> = Vec::with_capacity(names.len());
         for name in names {
             let name = name.trim().to_owned();
-            if name.is_empty()
-                || name.starts_with('-')
-                || name.contains(',')
-                || name.chars().any(char::is_control)
-            {
+            if name.is_empty() || name.len() > MAX_TOOL_CHARS || !name.chars().all(allowed) {
                 return Err(Error::Invalid(format!(
                     "default_tools.{runner}: {name:?} is not a tool name"
                 )));
@@ -307,6 +309,12 @@ fn checked_tools(wanted: BTreeMap<String, Vec<String>>) -> Result<BTreeMap<Strin
             if !tools.contains(&name) {
                 tools.push(name);
             }
+        }
+        if tools.len() > 1 && tools.iter().any(|name| name == DEFAULT_TOOL_SET) {
+            return Err(Error::Invalid(format!(
+                "default_tools.{runner}: `{DEFAULT_TOOL_SET}` is the whole default set and \
+                 takes no other name"
+            )));
         }
         checked.insert(runner, tools);
     }
@@ -668,15 +676,29 @@ mod tests {
             default_tools: tools(&[("claude", &["Bash", name])]),
             ..good.clone()
         };
+        // The CLI's default set, alone.
+        let default_set = Settings {
+            default_tools: tools(&[("claude", &["default"])]),
+            ..good.clone()
+        };
+        store.replace(default_set.clone()).await.unwrap();
+        assert_eq!(store.get().await.default_tools, default_set.default_tools);
         let before = store.replace(good.clone()).await.unwrap();
+        let long = "T".repeat(65);
         let bad = [
             with_limit(0),
             with_limit(65),
-            // A tool name that cannot be one entry of `--tools a,b`.
+            // A tool name is letters, digits and `_`, within bounds.
             with_tool(" "),
             with_tool("Read,Edit"),
+            with_tool("Read Edit"),
+            with_tool("Bash(git *)"),
+            with_tool("\"Bash\""),
             with_tool("--model"),
             with_tool("Bash\nRead"),
+            with_tool(&long),
+            // `default` is the whole set: it takes no other name.
+            with_tool("default"),
             // Not the root of a work tree, in each way a path can fail to be.
             with_home(&text(&repo.join("src"))),
             with_home(&text(work.path())),

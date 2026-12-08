@@ -302,10 +302,11 @@ starts, top-level or child. The Settings pages have no editor for it yet: set it
 running server rewrites that file whole on every save). For example
 `"default_tools": {"claude": ["Bash", "Skill", "ToolSearch"]}`. It becomes Claude Code's
 `--tools Bash,Skill,ToolSearch`; Calin's own tools (`dispatch`, `report` and the others) stay.
-Without it the CLI keeps its default set; an empty list allows no built-in tool. It is read each
-time an agent starts, so a change applies from an agent's next start. When the list lacks
-`Read` or `Edit`, the agent is told to read and edit files with shell commands. Other runners
-ignore it.
+Without it, or with `["default"]`, the CLI keeps its default set; an empty list allows no
+built-in tool. Tool names are letters, digits and `_`; `default` takes no other name. It is read
+each time an agent starts, so a change applies from an agent's next start. When the list lacks
+`Read` or `Edit`, the agent is told to read and edit files with shell commands, or, without
+`Bash` either, that it cannot read or edit files itself. Other runners ignore it.
 
 Only the top-level session has Claude Code's advisor tool: a child session's agent runs with
 `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`.

@@ -39,7 +39,7 @@ use super::{
     SessionManager, closed, expired, is_closed, no_attaching, no_longer_active, no_shipping,
     no_turn, ships, status_name, takes_messages, takes_repos, unanswered,
 };
-use crate::briefing::{self, ChildOf, MAX_RUNNING_CHILDREN, ReportedBranch};
+use crate::briefing::{self, ChildOf, FileAccess, MAX_RUNNING_CHILDREN, ReportedBranch};
 use crate::clock::now_ms;
 use crate::error::{Error, Result};
 use crate::policy::{self, Target, Verdict};
@@ -1576,7 +1576,6 @@ impl Driver {
         }
     }
 
-    /// The system prompt of an agent that starts in `cwd`.
     /// The built-in tools the settings give an agent on this runner, as they
     /// are now. Only Claude Code takes such a list (`--tools`).
     async fn start_tools(&self, runner_id: &str) -> Option<Vec<String>> {
@@ -1587,19 +1586,15 @@ impl Driver {
         settings.default_tools.get(runner_id).cloned()
     }
 
+    /// The system prompt of an agent that starts in `cwd`.
     async fn start_prompt(&self, cwd: &Path, tools: bool, built_in: Option<&[String]>) -> String {
         let parent_title = self.parent_title().await;
         let child = self.setup.dispatch.as_ref().map(|_| ChildOf {
             parent_title: parent_title.as_deref().unwrap_or_default(),
             can_dispatch: self.may_have_children(),
         });
-        // The sentence about file tools says "read and edit": it needs both.
-        let file_tools = built_in.is_none_or(|names| {
-            ["Read", "Edit"]
-                .iter()
-                .all(|tool| names.iter().any(|name| name == tool))
-        });
-        let mut text = briefing::system_prompt(&self.repos, cwd, tools, file_tools, child);
+        let files = FileAccess::of(built_in);
+        let mut text = briefing::system_prompt(&self.repos, cwd, tools, files, child);
         if let (Some(role), Some(instructions)) = (&self.setup.role, &self.setup.instructions) {
             text.push_str(&briefing::role(role, instructions));
         }

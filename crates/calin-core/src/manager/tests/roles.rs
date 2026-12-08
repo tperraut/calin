@@ -338,29 +338,34 @@ async fn the_settings_tools_reach_every_claude_agent_and_only_children_lose_the_
     assert_eq!(child.params.tools.as_ref(), Some(&tools));
     assert!(child.params.child);
 
-    // Read and Edit both listed: the file tools sentence holds again.
-    let settings = Settings {
-        default_tools: [(
-            "claude".to_owned(),
-            vec!["Read".to_owned(), "Edit".to_owned()],
-        )]
-        .into(),
-        ..Settings::default()
-    };
-    manager.update_settings(settings).await.unwrap();
-    manager
-        .create_session(request("again", Some("claude")))
-        .await
-        .unwrap();
-    let prompt = play(&mut starts)
-        .await
-        .params
-        .system_prompt
-        .unwrap_or_default();
-    assert!(
-        prompt.contains("file tools rather than with shell commands"),
-        "{prompt}"
-    );
+    // Read and Edit both listed, or the CLI's whole default set: the file
+    // tools sentence holds again. No shell either: nothing to touch files with.
+    for (names, said) in [
+        (
+            &["Read", "Edit"][..],
+            "file tools rather than with shell commands",
+        ),
+        (
+            &["default"][..],
+            "file tools rather than with shell commands",
+        ),
+        (&["Skill"][..], "you cannot read or edit files yourself"),
+    ] {
+        let list: Vec<String> = names.iter().map(|name| name.to_string()).collect();
+        let settings = Settings {
+            default_tools: [("claude".to_owned(), list.clone())].into(),
+            ..Settings::default()
+        };
+        manager.update_settings(settings).await.unwrap();
+        manager
+            .create_session(request("again", Some("claude")))
+            .await
+            .unwrap();
+        let params = play(&mut starts).await.params;
+        assert_eq!(params.tools, Some(list));
+        let prompt = params.system_prompt.unwrap_or_default();
+        assert!(prompt.contains(said), "{names:?}: {prompt}");
+    }
 }
 
 #[tokio::test]
