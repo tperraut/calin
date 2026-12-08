@@ -58,6 +58,12 @@ impl Home {
         self.root.join("settings.json")
     }
 
+    /// When the home repo was last pulled well, and the hash it was on
+    /// (workspace spec, section 8).
+    pub fn home_pull_path(&self) -> PathBuf {
+        self.root.join("home-pull.json")
+    }
+
     /// Where declared repos are cloned to when the settings name no place.
     pub fn default_clone_root(&self) -> PathBuf {
         self.root.join("repos")
@@ -205,6 +211,7 @@ mod tests {
             home.automations_path(),
             PathBuf::from("/data/automations.json")
         );
+        assert_eq!(home.home_pull_path(), PathBuf::from("/data/home-pull.json"));
         assert_eq!(home.default_clone_root(), PathBuf::from("/data/repos"));
     }
 }

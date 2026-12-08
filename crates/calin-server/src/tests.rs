@@ -135,10 +135,12 @@ fn as_stranger(mut request: Request<Body>) -> Request<Body> {
 }
 
 /// The defaults, except that the GitHub CLI is one that does not exist: no
-/// test may run the one this machine has.
+/// test may run the one this machine has, and no pull of the home repo runs
+/// on its own.
 fn config() -> ManagerConfig {
     ManagerConfig {
         gh_bin: PathBuf::from("/nonexistent/calin/gh"),
+        home_pull_poll: None,
         ..ManagerConfig::default()
     }
 }

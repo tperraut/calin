@@ -13,6 +13,7 @@ mod auto_resume;
 mod automate;
 mod delivery;
 mod driver;
+mod home_pull;
 mod home_setup;
 mod impact;
 mod issues;
@@ -149,6 +150,12 @@ pub struct ManagerConfig {
     pub claude_dir: Option<PathBuf>,
     /// When a session that waits on a usage limit continues by itself.
     pub auto_resume: AutoResumeTiming,
+    /// How often the background task checks whether the home repo is due
+    /// for a pull (every 5 minutes by the clock). `None` runs none: tests
+    /// drive it with a manual clock.
+    pub home_pull_poll: Option<Duration>,
+    /// How long a pull of the home repo may take before git is killed.
+    pub home_pull_limit: Duration,
 }
 
 impl Default for ManagerConfig {
@@ -166,6 +173,8 @@ impl Default for ManagerConfig {
             push_timeout: PUSH_TIMEOUT,
             claude_dir: None,
             auto_resume: AutoResumeTiming::default(),
+            home_pull_poll: Some(home_pull::HOME_PULL_POLL),
+            home_pull_limit: home_pull::HOME_PULL_LIMIT,
         }
     }
 }
@@ -279,6 +288,8 @@ struct Inner {
     retrying: Mutex<std::collections::HashSet<String>>,
     /// The sessions armed to resume themselves when a usage limit resets.
     auto_resumes: auto_resume::Timers,
+    /// What the last pull of the home repo said, and when the next is due.
+    home_pull: home_pull::HomePullState,
 }
 
 impl Inner {
@@ -579,6 +590,7 @@ impl SessionManager {
         .await?;
         // Nothing missed before the start is made up (integrations spec, section 3).
         let scheduler = Scheduler::new(config.clock.now_ms());
+        let home_pull = home_pull::HomePullState::load(store.home().home_pull_path()).await;
         let manager = Self {
             inner: Arc::new(Inner {
                 store,
@@ -605,11 +617,15 @@ impl SessionManager {
                 worktree_sizes: crate::worktree_sizes::SizeCache::default(),
                 retrying: Mutex::default(),
                 auto_resumes: auto_resume::Timers::default(),
+                home_pull,
             }),
         };
         manager.recover().await?;
         if manager.inner.config.automations {
             automate::start(&manager);
+        }
+        if let Some(poll) = manager.inner.config.home_pull_poll {
+            tokio::spawn(home_pull::run(Arc::downgrade(&manager.inner), poll));
         }
         // Dry run has made-up pull requests: there is nothing to look at.
         if !manager.inner.registry.dry_run() {
