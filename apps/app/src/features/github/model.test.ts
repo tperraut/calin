@@ -135,7 +135,8 @@ describe("narrowing a list", () => {
   const item = (patch: Partial<Listed>): Listed => ({ updated_at: 1000, ...patch });
   const named = (name: string, patch: Partial<Listed>) => ({ name, ...item(patch) });
   const names = (list: { name: string }[]) => list.map((one) => one.name);
-  const view = (patch: Partial<ListView> = {}): ListView => ({ ...DEFAULT_VIEW, ...patch });
+  // The All view unless a test asks for Mine: most checks here are about the order of a whole list.
+  const view = (patch: Partial<ListView> = {}): ListView => ({ mine: false, ...patch });
   const list = [
     named("a", { author: "Me", created_at: 10, updated_at: 500 }),
     named("b", { author: "other", assignees: ["me"], created_at: 30, updated_at: 100 }),
@@ -143,16 +144,28 @@ describe("narrowing a list", () => {
     named("d", { author: null, updated_at: 700 }),
   ];
 
-  it("keeps everything in the default view, most recently updated first", () => {
-    expect(names(narrow(list, DEFAULT_VIEW, "me", (one) => one))).toEqual(["c", "d", "a", "b"]);
+  it("keeps mine in the default view, and everything in All, most recently updated first", () => {
+    expect(DEFAULT_VIEW.mine).toBe(true);
+    expect(names(narrow(list, DEFAULT_VIEW, "me", (one) => one))).toEqual(["a", "b"]);
+    expect(names(narrow(list, view({ mine: false }), "me", (one) => one))).toEqual([
+      "c",
+      "d",
+      "a",
+      "b",
+    ]);
+  });
+
+  it("keeps everything while nobody is known to be me", () => {
+    expect(names(narrow(list, DEFAULT_VIEW, undefined, (one) => one))).toEqual([
+      "c",
+      "d",
+      "a",
+      "b",
+    ]);
   });
 
   it("keeps what I wrote or what is assigned to me, ignoring the case of a login", () => {
     expect(names(narrow(list, view({ mine: true }), "ME", (one) => one))).toEqual(["a", "b"]);
-  });
-
-  it("keeps nothing as mine when the viewer is unknown", () => {
-    expect(narrow(list, view({ mine: true }), undefined, (one) => one)).toEqual([]);
   });
 
   type Row = (typeof list)[number];
@@ -193,6 +206,9 @@ describe("narrowing a list", () => {
   it("reads a stored view field by field and falls back to the default", () => {
     const sort = { column: "Created", direction: "asc" };
     expect(parseView({ mine: true, label: "ui", sort })).toEqual({ mine: true, sort });
+    // All stays only where the user chose it: an older build kept `mine: false` unasked.
+    expect(parseView({ mine: false })).toEqual(DEFAULT_VIEW);
+    expect(parseView({ mine: false, picked: true })).toEqual({ mine: false, picked: true });
     // A view an earlier build kept: its sort was a word.
     expect(parseView({ mine: "yes", sort: "created-asc" })).toEqual(DEFAULT_VIEW);
     expect(parseView({ sort: { column: 3, direction: "up" } })).toEqual(DEFAULT_VIEW);

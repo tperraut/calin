@@ -43,14 +43,16 @@ describe("the UI store", () => {
   it("remembers how each GitHub table is filtered and sorted", () => {
     withStore((store) => {
       const sort = { column: "Created", direction: "asc" } as const;
-      store.setListView("issues", { mine: true });
+      // All is kept only as a choice; a table nobody touched stays on Mine, the default.
+      store.setListView("issues", { mine: false, picked: true });
       store.setListView("issues", { sort });
       flush();
-      expect(store.listView("issues")).toEqual({ mine: true, sort });
-      expect(store.listView("pulls").mine).toBe(false);
+      expect(store.listView("issues")).toEqual({ mine: false, picked: true, sort });
+      expect(store.listView("pulls").mine).toBe(true);
     });
     expect(loadUi().lists.issues).toEqual({
-      mine: true,
+      mine: false,
+      picked: true,
       sort: { column: "Created", direction: "asc" },
     });
     expect(loadUi({ lists: { pulls: { sort: 4 } } }).lists.pulls.sort).toBeUndefined();

@@ -9,11 +9,19 @@ import {
   makeWorkPull,
 } from "@calin/client/testing/work";
 import { flush } from "solid-js";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { UI_KEY } from "../../app/ui";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
 import { chooseSortBy, flipDirection } from "../../test/sorting";
 import { RERUN_POLL_MS } from "./Preview";
+
+// Most tests here read whole lists: they start on All, as a user who chose it. The default,
+// Mine, has its own test.
+const ALL = { mine: false, picked: true };
+const chooseAll = () =>
+  localStorage.setItem(UI_KEY, JSON.stringify({ lists: { issues: ALL, pulls: ALL } }));
+beforeEach(chooseAll);
 
 const task = makeLinkedSession("s1", { title: "Export invoices as PDF" });
 const sessions = () => [
@@ -467,6 +475,23 @@ describe("filtering and sorting the tables", () => {
     await until(() => rows(pullsPage.host).length === 3);
     expect(text(find(pullsPage.host, '[role="row"]'))).toContain("Created");
     expect(text(rows(pullsPage.host)[0])).toContain("1970-01-02");
+  });
+
+  it("opens on Mine by default, for issues and for pull requests", async () => {
+    localStorage.clear();
+    const { host } = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(host).length === 2);
+    expect(titles(host).join()).not.toContain("Not mine");
+    const chosen = () =>
+      find(host, '[role="group"][aria-label="Show"] button[aria-pressed="true"]').textContent;
+    expect(chosen()).toBe("Mine");
+    // A choice an older build kept without being asked is not a choice.
+    localStorage.setItem(UI_KEY, JSON.stringify({ lists: { issues: { mine: false } } }));
+    const again = await mountApp("/github/issues", { api: mixed() });
+    await until(() => again.host.querySelectorAll('[role="row"]').length > 0);
+    expect(
+      find(again.host, '[role="group"][aria-label="Show"] button[aria-pressed="true"]').textContent,
+    ).toBe("Mine");
   });
 
   it("keeps only my issues, assigned to me or written by me", async () => {

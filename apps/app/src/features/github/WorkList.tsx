@@ -46,8 +46,9 @@ export function ListControls(props: {
           { value: "all", label: "All" },
           { value: "mine", label: "Mine", disabled: props.viewer === undefined },
         ]}
-        value={view().mine ? "mine" : "all"}
-        onChange={(value) => ui.setListView(props.table, { mine: value === "mine" })}
+        // Mine is the default, and shown as chosen only once the server says who "me" is.
+        value={view().mine && props.viewer !== undefined ? "mine" : "all"}
+        onChange={(value) => ui.setListView(props.table, { mine: value === "mine", picked: true })}
       />
     </div>
   );

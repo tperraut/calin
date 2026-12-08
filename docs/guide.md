@@ -720,8 +720,8 @@ session. States look as on GitHub, an icon and a word in GitHub's color: a pull 
 green, draft in gray, merged in purple, closed in red; an issue open in green, closed as completed
 in purple, closed as not planned in gray (a closed issue whose reason GitHub did not give reads
 as completed). A repo that GitHub would not answer for is named above the list with the reason; a
-repo whose issues are turned off simply has none. **All** or **Mine** (assigned to you or written
-by you) narrows a table. The tables sort by a column as in section 12 (the first order is most
+repo whose issues are turned off simply has none. **Mine** (assigned to you or written
+by you; the view a table opens on) or **All** narrows a table; the choice is kept. The tables sort by a column as in section 12 (the first order is most
 recently updated first). The issues load in two steps: the ones assigned to you show at once, and the others join in the
 background (a "Loading the others…" line says so under the **All** view; `GET /work/issues` takes
 `assignee=me` for the first step). When a GitHub project is set (see below), the issues table also

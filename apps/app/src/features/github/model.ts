@@ -165,12 +165,14 @@ export function agoOf(then: number, now: number = Date.now()): string {
 export type ListView = {
   /** Only what is assigned to me or written by me. */
   mine: boolean;
+  /** The user chose All or Mine: a stored `mine: false` without it is an older build's default. */
+  picked?: boolean;
   /** Absent: most recently updated first. */
   sort?: Sort;
 };
 
-/** Most recently updated first, nothing filtered. */
-export const DEFAULT_VIEW: ListView = { mine: false };
+/** Mine, most recently updated first. */
+export const DEFAULT_VIEW: ListView = { mine: true };
 
 /** A view read back from storage, field by field: it may come from another build. */
 export function parseView(stored: unknown): ListView {
@@ -182,8 +184,10 @@ export function parseView(stored: unknown): ListView {
     sort !== null &&
     typeof sort.column === "string" &&
     (sort.direction === "asc" || sort.direction === "desc");
+  const picked = raw.picked === true;
   return {
-    mine: raw.mine === true,
+    mine: picked ? raw.mine === true : DEFAULT_VIEW.mine,
+    ...(picked ? { picked } : {}),
     ...(valid ? { sort: { column: sort.column!, direction: sort.direction! } } : {}),
   };
 }
@@ -219,7 +223,10 @@ export function narrow<T>(
   of: (item: T) => Listed,
   keys: SortKeys<T> = {},
 ): T[] {
-  const kept = items.filter((item) => !view.mine || isMine(of(item), viewer));
+  // Without a known viewer nothing is "mine": the view keeps everything rather than nothing.
+  const kept = items.filter(
+    (item) => !view.mine || viewer === undefined || isMine(of(item), viewer),
+  );
   if (view.sort !== undefined && keys[view.sort.column] !== undefined)
     return sorted(kept, view.sort, keys);
   return sorted(kept, NEWEST_FIRST, { [NEWEST_FIRST.column]: (item) => of(item).updated_at });
