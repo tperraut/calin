@@ -18,7 +18,8 @@ path: string,
  */
 branch: string | null, 
 /**
- * The commit the session's changes are measured against.
+ * The commit the session's worktree started from. Changes are measured against the branch
+ * a pull request targets instead when it is known (`RepoChanges::target`).
  */
 base_ref: string | null, 
 /**

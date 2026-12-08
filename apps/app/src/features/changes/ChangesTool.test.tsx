@@ -81,6 +81,18 @@ describe("the Changes tool", () => {
     expect(find(host, "main").textContent).toContain("api/src/main.rs");
   });
 
+  it("names the branch the diff is against above the file", async () => {
+    const { host } = await mountApp(FILE_URL, {
+      sessions: team(),
+      api: {
+        getChanges: () => Promise.resolve([{ ...changes()[0], target: "dev" }]),
+        getDiff: () => Promise.resolve(diff()),
+      },
+    });
+    await until(() => lineButton(host, "let rows") !== undefined);
+    expect(find(host, "main").textContent).toContain("Changes against dev (no pull request yet)");
+  });
+
   it("opens the first changed file when none is named", async () => {
     const getDiff = vi.fn(() => Promise.resolve(diff()));
     await mountApp("/tasks/t1/changes", {

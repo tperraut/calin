@@ -3,9 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
+use calin_git::Tip;
 use calin_proto::{
-    EventBody, FileContent, FileDiff, FileOp, RepoChanges, RepoMode, SessionRepo, TreeEntry,
-    WriteFileRequest,
+    EventBody, FileContent, FileDiff, FileOp, PullRequest, RepoChanges, RepoMode, SessionDetail,
+    SessionRepo, TreeEntry, WorkPullRequest, WriteFileRequest,
 };
 
 use crate::error::{Error, Result};
@@ -16,16 +17,145 @@ use crate::store::EventDraft;
 /// The largest file, or side of a diff, whose content is sent to a client.
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
+/// The remote whose branches a pull request targets (the one a ship pushes to).
+const REMOTE: &str = "origin";
+
+/// What one repo's changes are measured against.
+struct Reference {
+    /// The commit.
+    base: String,
+    /// The branch it is the merge base of, when it is one.
+    target: Option<String>,
+    /// The session's pull request in the repo.
+    pull_request: Option<u32>,
+}
+
+/// Which branch a repo's changes are measured against, before git is asked.
+#[derive(Debug, PartialEq)]
+enum Target<'a> {
+    /// The commit the session started from: a child session without a pull
+    /// request of its own (its parent merges its work), or nothing to say.
+    Started,
+    /// The branch of the pull request.
+    Branch(&'a str),
+    /// The branch a pull request would open against, as a ship picks it.
+    Default,
+}
+
+/// The one rule of "what did this session change": the changes are those a
+/// pull request of the session's branch shows, so they are measured against
+/// its base branch when it has a pull request, else the branch it would
+/// open against. A child session without a pull request of its own keeps the
+/// commit it started from: its work is merged by its parent, not by a pull
+/// request, and a base that moved on would hide the parent's commits it
+/// depends on (design spec, "Child sessions").
+fn target_of<'a>(
+    child: bool,
+    recorded: Option<&PullRequest>,
+    branch: &str,
+    listed: &'a [WorkPullRequest],
+) -> (Target<'a>, Option<u32>) {
+    let pull = recorded
+        .and_then(|recorded| listed.iter().find(|one| one.number == recorded.number))
+        .or_else(|| {
+            let own = |one: &&WorkPullRequest| one.branch.as_deref() == Some(branch);
+            // A draft is as much the branch's pull request as an open one.
+            let open = |one: &&WorkPullRequest| {
+                use calin_proto::PullRequestState::{Draft, Open};
+                matches!(one.state, Draft | Open)
+            };
+            listed.iter().filter(own).find(open)
+        });
+    let number = recorded
+        .map(|pull| pull.number)
+        .or(pull.map(|pull| pull.number));
+    match (pull.and_then(|pull| pull.base.as_deref()), number, child) {
+        (Some(base), ..) => (Target::Branch(base), number),
+        (None, Some(_), _) => (Target::Default, number),
+        (None, None, true) => (Target::Started, None),
+        (None, None, false) => (Target::Default, None),
+    }
+}
+
 impl SessionManager {
+    /// What the commit to measure `repo`'s changes against is, and why. The
+    /// remote-tracking branch is read as it is: nothing is fetched here. Falls
+    /// back to the commit the session started from, never to an error, for a
+    /// repo that is not `write`, has no remote, is on a detached head, or
+    /// whose target branch is not known.
+    async fn reference(&self, detail: &SessionDetail, repo: &SessionRepo) -> Option<Reference> {
+        let started = repo.base_ref.clone()?;
+        let plain = Reference {
+            base: started,
+            target: None,
+            pull_request: None,
+        };
+        let Some(branch) = repo.branch.clone().filter(|_| repo.mode == RepoMode::Write) else {
+            return Some(plain);
+        };
+        let listed = self.seen_pulls(&repo.repo_id).await;
+        let recorded = detail
+            .pull_requests
+            .iter()
+            .find(|pull| pull.session_repo_id == repo.id);
+        let child = detail.session.parent_session_id.is_some();
+        let (target, number) = target_of(child, recorded, &branch, &listed);
+        let named = match target {
+            Target::Started => return Some(plain),
+            Target::Branch(base) => Some(base.to_owned()),
+            Target::Default => None,
+        };
+        // The clone itself when the worktree is gone: only the branch is left.
+        let gone = self.deleted_worktree(repo).await;
+        let dir = match &gone {
+            Some((clone, _)) => clone.clone(),
+            None => PathBuf::from(&repo.path),
+        };
+        let found = blocking(move || {
+            if !calin_git::has_remote(&dir, REMOTE)? {
+                return Ok(None);
+            }
+            let Some(target) = (match named {
+                Some(named) => Some(named),
+                None => calin_git::default_branch(&dir, REMOTE)?,
+            }) else {
+                return Ok(None);
+            };
+            let tip = match &gone {
+                Some((_, branch)) => Tip::Branch(branch),
+                None => Tip::WorktreeHead,
+            };
+            let base = calin_git::target_merge_base(&dir, REMOTE, &target, tip)?;
+            Ok(base.map(|base| (base, target)))
+        })
+        .await;
+        match found {
+            Ok(Some((base, target))) => Some(Reference {
+                base,
+                target: Some(target),
+                pull_request: number,
+            }),
+            Ok(None) => Some(Reference {
+                pull_request: number,
+                ..plain
+            }),
+            Err(err) => {
+                tracing::debug!(repo = %repo.name, %err, "no target branch to measure against");
+                Some(plain)
+            }
+        }
+    }
+
     /// What the session changed, one entry per attached repo, primary first.
     /// A repo without a base, or attached `read`, has no files.
     pub async fn changes(&self, session_id: &str) -> Result<Vec<RepoChanges>> {
-        let repos = self.get(session_id).await?.repos;
-        let mut all = Vec::with_capacity(repos.len());
-        for repo in repos {
-            let files = match &repo.base_ref {
-                Some(base) if repo.mode != RepoMode::Read => {
-                    let (dir, base) = (PathBuf::from(&repo.path), base.clone());
+        let detail = self.get(session_id).await?;
+        let mut all = Vec::with_capacity(detail.repos.len());
+        for repo in detail.repos.clone() {
+            let reference = self.reference(&detail, &repo).await;
+            let files = match &reference {
+                Some(reference) if repo.mode != RepoMode::Read => {
+                    let (dir, base) = (PathBuf::from(&repo.path), reference.base.clone());
                     match self.deleted_worktree(&repo).await {
                         // Only what was committed is left to show.
                         Some((clone, branch)) => {
@@ -45,7 +175,11 @@ impl SessionManager {
                 session_repo_id: repo.id,
                 name: repo.name,
                 branch: repo.branch,
-                base_ref: repo.base_ref,
+                base_ref: reference.as_ref().map(|reference| reference.base.clone()),
+                target: reference
+                    .as_ref()
+                    .and_then(|reference| reference.target.clone()),
+                pull_request: reference.and_then(|reference| reference.pull_request),
                 files,
             });
         }
@@ -59,8 +193,18 @@ impl SessionManager {
         session_repo_id: &str,
         path: &str,
     ) -> Result<FileDiff> {
-        let repo = self.session_repo(session_id, session_repo_id).await?;
-        let Some(base) = repo.base_ref.clone() else {
+        let detail = self.get(session_id).await?;
+        let repo = detail
+            .repos
+            .iter()
+            .find(|repo| repo.id == session_repo_id)
+            .cloned()
+            .ok_or_else(|| {
+                Error::Missing(format!(
+                    "session {session_id} has no repo {session_repo_id}"
+                ))
+            })?;
+        let Some(Reference { base, .. }) = self.reference(&detail, &repo).await else {
             return Err(Error::Conflict(format!(
                 "{} has no commit to compare with",
                 repo.name
@@ -278,6 +422,8 @@ pub(crate) fn locate(repos: &[SessionRepo], location: &str) -> (Option<String>, 
 
 #[cfg(test)]
 mod tests {
+    use calin_proto::{CheckState, PullRequestState, ReviewState};
+
     use super::*;
 
     fn repo(id: &str, path: &str) -> SessionRepo {
@@ -292,6 +438,92 @@ mod tests {
             base_ref: None,
             primary: false,
         }
+    }
+
+    fn listed(
+        number: u32,
+        branch: &str,
+        base: Option<&str>,
+        state: PullRequestState,
+    ) -> WorkPullRequest {
+        WorkPullRequest {
+            repo_id: "r".into(),
+            number,
+            title: String::new(),
+            state,
+            author: None,
+            created_at: None,
+            assignees: None,
+            labels: None,
+            updated_at: 0,
+            url: format!("https://github.com/o/r/pull/{number}"),
+            branch: Some(branch.into()),
+            base: base.map(Into::into),
+            checks: CheckState::None,
+            review: ReviewState::None,
+            sessions: Vec::new(),
+            repository: None,
+            additions: None,
+            deletions: None,
+            issues: None,
+            unread: None,
+        }
+    }
+
+    fn recorded(number: u32) -> PullRequest {
+        PullRequest {
+            session_repo_id: "r1".into(),
+            number,
+            url: format!("https://github.com/o/r/pull/{number}"),
+            title: String::new(),
+            state: PullRequestState::Open,
+            checks: CheckState::None,
+            review: ReviewState::None,
+            updated_at: 0,
+        }
+    }
+
+    #[test]
+    fn a_pull_request_with_its_own_base_sets_the_target() {
+        let pulls = [listed(7, "calin/x", Some("dev"), PullRequestState::Open)];
+        let (target, number) = target_of(false, Some(&recorded(7)), "calin/x", &pulls);
+        assert_eq!((target, number), (Target::Branch("dev"), Some(7)));
+        // Found by its branch when the session has not recorded it.
+        let (target, number) = target_of(false, None, "calin/x", &pulls);
+        assert_eq!((target, number), (Target::Branch("dev"), Some(7)));
+        // A child with a pull request of its own is measured the same way.
+        let (target, _) = target_of(true, Some(&recorded(7)), "calin/x", &pulls);
+        assert_eq!(target, Target::Branch("dev"));
+    }
+
+    #[test]
+    fn without_a_pull_request_the_target_is_where_one_would_open() {
+        let (target, number) = target_of(false, None, "calin/x", &[]);
+        assert_eq!((target, number), (Target::Default, None));
+        // A closed pull request of the branch does not say where the next one goes.
+        let closed = [listed(3, "calin/x", Some("dev"), PullRequestState::Closed)];
+        assert_eq!(
+            target_of(false, None, "calin/x", &closed).0,
+            Target::Default
+        );
+        // A draft the agent opened itself (not on record) counts like an open one.
+        let draft = [listed(5, "calin/x", Some("dev"), PullRequestState::Draft)];
+        assert_eq!(
+            target_of(false, None, "calin/x", &draft),
+            (Target::Branch("dev"), Some(5))
+        );
+        // Another branch's pull request is not ours.
+        let other = [listed(4, "other", Some("dev"), PullRequestState::Open)];
+        assert_eq!(target_of(false, None, "calin/x", &other).0, Target::Default);
+        // On record but not listed (or listed without a base): the default branch.
+        let (target, number) = target_of(false, Some(&recorded(9)), "calin/x", &[]);
+        assert_eq!((target, number), (Target::Default, Some(9)));
+    }
+
+    #[test]
+    fn a_child_without_a_pull_request_stays_on_the_commit_it_started_from() {
+        let (target, number) = target_of(true, None, "calin/child", &[]);
+        assert_eq!((target, number), (Target::Started, None));
     }
 
     #[test]

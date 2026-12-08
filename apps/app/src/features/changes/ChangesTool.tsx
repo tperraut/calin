@@ -7,6 +7,7 @@ import { FormFactorContext } from "../../app/formFactor";
 import { useAddress } from "../../app/useAddress";
 import { Button } from "../../ui/Button";
 import { changedFiles, fileParam, readFileParam, type FileTarget } from "./changes";
+import { ChangesAgainst } from "./ChangesAgainst";
 import { ChangesPanel } from "./ChangesPanel";
 import { DiffLines } from "./DiffLines";
 import type { FileDiffView } from "./fileDiff";
@@ -50,6 +51,8 @@ export function ChangesTool(props: { task: string }) {
     path: file.path,
     root: detail.detail()?.repos.find((repo) => repo.id === file.sessionRepoId)?.path,
   });
+  const repoOfTarget = () =>
+    changes.list()?.find((repo) => repo.session_repo_id === target()?.sessionRepoId);
   const changed = () =>
     changedFiles(changes.list() ?? []).find(
       (entry) =>
@@ -276,6 +279,7 @@ export function ChangesTool(props: { task: string }) {
                   <Show when={changed()}>
                     {(entry) => <LineCounts added={entry().added} removed={entry().removed} />}
                   </Show>
+                  <ChangesAgainst repo={repoOfTarget()} class="basis-full" />
                 </div>
                 <div class="pb-2">
                   <Diff />
@@ -306,6 +310,7 @@ export function ChangesTool(props: { task: string }) {
               )}
             </Show>
           </span>
+          <ChangesAgainst repo={repoOfTarget()} />
           <SendTo />
         </div>
         <OpenPullRequests task={props.task} class="border-b border-line px-4 py-2" />

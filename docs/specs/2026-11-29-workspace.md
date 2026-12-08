@@ -174,7 +174,7 @@ stop the others.
 ### Afterwards
 
 The session stays readable: its transcript, and its changes and diffs, which are read from the
-branch in the clone (`base..branch`) while the worktree is gone and the branch exists. Its repo
+branch in the clone (against the same base, section 8) while the worktree is gone and the branch exists. Its repo
 strip marks the repo "worktree deleted" with **Recreate worktree** while the branch exists:
 `POST /sessions/{id}/repos/{session_repo_id}/worktree` puts the worktree back on the same branch
 at the same path, appends `worktree_restored`, then runs the repo's setup command in it as a first
@@ -510,3 +510,40 @@ Terminal tool (the section "The panels" of the guide) with another owner.
   a reload ends them, as it does a task's shells). Where it is reached from: a status-bar button,
   the key ALT H, the search action **Home terminal**, and on a phone the same action (the bottom
   bar keeps its five places).
+
+## 8. What a session's changes are measured against (2026-12-08)
+
+`SessionRepo.base_ref` is the commit a session's worktree started from: the merge base of the
+session's branch and the start point (the repo's `HEAD` for a root session, the parent's commit at
+the dispatch for a child). It stays as recorded. Measured against it alone, a pull request's view
+and Calin's view of the same session drift apart: commits that landed on the target after the
+session started show as the session's changes, and so does everything a rebase or a merge of the
+target brought in.
+
+So the changes of a `write` repo (`GET /sessions/{id}/changes`, `GET .../diff`, and everything
+that counts or lists them) are what GitHub shows for a pull request: the changes since the merge
+base of the target branch and the session's branch (three dots), plus the uncommitted work in the
+worktree. One function holds the rule (`SessionManager::reference`, `calin-core/src/workspace.rs`):
+
+- **A pull request exists** for the session's branch in the repo, on record or open on that head
+  branch in the last list the work watcher read: its base branch.
+- **None yet**: the branch a ship would open one against, `calin_git::default_branch` (the
+  remote's `HEAD` as last fetched, else the branch checked out in the clone).
+- **A child session** without a pull request of its own keeps `base_ref`, the parent's commit it
+  started from: its work is merged by its parent, not by a pull request, and the parent's commits
+  it builds on must not show as its own. With a pull request of its own it is measured like a root.
+- **Fallback, never an error**: `read` and `live` repos, a repo without an `origin` remote, a
+  detached `HEAD`, a target branch that exists neither as `origin/<target>` nor locally, or git
+  failing: `base_ref` as before.
+
+The target is read from what the clone already has, with no network: `origin/<target>` when it
+exists (the freshest copy), else the local branch. Nothing here fetches. The clone's remote-tracking
+refs move when something else fetches (a session started from a pull request, the user's own `git
+fetch`); a read never does. A branch name from GitHub or from git reaches git only inside a full ref
+name, after the same checks a push gets, so a name that starts with `-` is not read as an option.
+While the worktree is deleted the branch in the clone stands for it, against the same merge base.
+
+`RepoChanges` says what it did: `base_ref` is the commit used, `target` the branch it is the merge
+base of, and `pull_request` the pull request's number. Both are absent when `base_ref` is the
+session's start. The Changes panel and the Changes tool name it: "Changes against `dev`", or
+"Changes against `main` (no pull request yet)".

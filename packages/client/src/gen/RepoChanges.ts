@@ -3,6 +3,23 @@ import type { ChangedFile } from "./ChangedFile";
 
 /**
  * Everything a session changed in one repo: committed on its branch,
- * staged, unstaged and untracked, all measured against `base_ref`.
+ * staged, unstaged and untracked, all measured against `base_ref`: the
+ * merge base of the branch the pull request targets (`target`) and the
+ * session's branch, or the commit the session started from when no target
+ * is known (see `SessionRepo::base_ref`).
  */
-export type RepoChanges = { session_repo_id: string, name: string, branch: string | null, base_ref: string | null, files: Array<ChangedFile>, added: number, removed: number, };
+export type RepoChanges = { session_repo_id: string, name: string, branch: string | null, 
+/**
+ * The commit the changes below are measured against.
+ */
+base_ref: string | null, 
+/**
+ * The branch the changes are measured against: the base of the session's
+ * pull request, or the one it would open against. Absent when they are
+ * measured against the commit the session started from.
+ */
+target?: string, 
+/**
+ * The number of the session's pull request in this repo, when it has one.
+ */
+pull_request?: number, files: Array<ChangedFile>, added: number, removed: number, };

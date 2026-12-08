@@ -505,6 +505,16 @@ The lines come from the same list the Changes panel reads. It is read again when
 a repo is attached, and while the Changes panel is on screen; between those, the strip can lag
 behind the files the agent is writing.
 
+**What the changes are against.** The Changes panel shows what a pull request of the session's
+branch would show: the changes since the point where the branch left its target, plus uncommitted
+work, so commits that landed on the target meanwhile do not count, and a branch that was rebased
+or merged with the target shows only its own work. The panel names the target: "Changes against
+`dev`" when the repo has a pull request into `dev`, "Changes against `main` (no pull request yet)"
+for the branch a pull request would go to. Calin uses the copy of the target it already has
+(`origin/<branch>`), and never fetches to draw this. A child session without a pull request of its
+own is measured against the commit it started from. Repos attached read-only or live, a repo without
+an `origin` remote and a detached head keep the start commit, and say nothing.
+
 ### The panels
 
 Beside the transcript a session has these panels:

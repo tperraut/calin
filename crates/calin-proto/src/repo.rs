@@ -72,7 +72,8 @@ pub struct SessionRepo {
     pub path: String,
     /// The session's branch in this repo. Absent for `read` and `live`.
     pub branch: Option<String>,
-    /// The commit the session's changes are measured against.
+    /// The commit the session's worktree started from. Changes are measured against the branch
+    /// a pull request targets instead when it is known (`RepoChanges::target`).
     pub base_ref: Option<String>,
     /// True for the repo the agent's working directory is in.
     pub primary: bool,
@@ -163,14 +164,28 @@ pub struct ChangedFile {
 }
 
 /// Everything a session changed in one repo: committed on its branch,
-/// staged, unstaged and untracked, all measured against `base_ref`.
+/// staged, unstaged and untracked, all measured against `base_ref`: the
+/// merge base of the branch the pull request targets (`target`) and the
+/// session's branch, or the commit the session started from when no target
+/// is known (see `SessionRepo::base_ref`).
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
 pub struct RepoChanges {
     pub session_repo_id: String,
     pub name: String,
     pub branch: Option<String>,
+    /// The commit the changes below are measured against.
     pub base_ref: Option<String>,
+    /// The branch the changes are measured against: the base of the session's
+    /// pull request, or the one it would open against. Absent when they are
+    /// measured against the commit the session started from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub target: Option<String>,
+    /// The number of the session's pull request in this repo, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pull_request: Option<u32>,
     pub files: Vec<ChangedFile>,
     pub added: u32,
     pub removed: u32,

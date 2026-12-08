@@ -2,7 +2,7 @@
 //! hold, removed only when nothing would be lost or the user says so, the
 //! branch kept, the diffs read from it, and the worktree put back.
 
-use calin_proto::{RemoveWorktreesRequest, WorktreeRef};
+use calin_proto::{RemoveWorktreesRequest, RepoChanges, WorktreeRef};
 
 use super::*;
 
@@ -298,4 +298,53 @@ async fn a_worktree_lists_the_pull_requests_linked_to_its_session_with_their_las
         (found[1].checks, found[1].updated_at),
         (CheckState::None, 5)
     );
+}
+
+#[tokio::test]
+async fn changes_are_measured_against_the_branch_a_pull_request_would_target() {
+    let session = settled().await;
+    let worktree = Path::new(&session.repo.path);
+    let clone = session
+        .manager
+        .clone_path(&session.repo.repo_id)
+        .await
+        .unwrap();
+    let paths = |changes: &[RepoChanges]| -> Vec<String> {
+        changes[0].files.iter().map(|f| f.path.clone()).collect()
+    };
+
+    // No remote: the commit the session started from, and no target to name.
+    write_file(worktree, "notes.md", "draft\n");
+    git(worktree, &["add", "-A"]);
+    git(worktree, &["commit", "-q", "-m", "notes"]);
+    let before = session.manager.changes(&session.id).await.unwrap();
+    assert_eq!(before[0].target, None);
+    assert_eq!(before[0].base_ref, session.repo.base_ref);
+    assert_eq!(paths(&before), ["notes.md"]);
+
+    // A remote, and the target branch moves on without the session.
+    git(
+        &clone,
+        &["remote", "add", "origin", "https://example.invalid/api.git"],
+    );
+    write_file(&clone, "theirs.md", "landed\n");
+    git(&clone, &["add", "-A"]);
+    git(&clone, &["commit", "-q", "-m", "landed"]);
+    git(&clone, &["update-ref", "refs/remotes/origin/main", "main"]);
+    git(worktree, &["rebase", "-q", "main"]);
+    write_file(worktree, "notes.md", "draft\nmore\n");
+
+    let after = session.manager.changes(&session.id).await.unwrap();
+    assert_eq!(after[0].target.as_deref(), Some("main"));
+    assert_eq!(after[0].pull_request, None);
+    assert_eq!(paths(&after), ["notes.md"]);
+    assert_eq!((after[0].added, after[0].removed), (2, 0));
+    // The diff of a file is read against the same commit.
+    let diff = session
+        .manager
+        .file_diff(&session.id, &session.repo.id, "notes.md")
+        .await
+        .unwrap();
+    assert_eq!(diff.old, None);
+    assert_eq!(diff.new.as_deref(), Some("draft\nmore\n"));
 }
