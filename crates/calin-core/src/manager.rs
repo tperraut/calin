@@ -621,6 +621,8 @@ impl SessionManager {
             }),
         };
         manager.recover().await?;
+        // After a restart the board is empty: the usage must not wait for an agent to run.
+        manager.ask_limits();
         if manager.inner.config.automations {
             automate::start(&manager);
         }
@@ -1907,9 +1909,48 @@ impl SessionManager {
         })
     }
 
-    /// The newest plan limits each runner reported since the server started.
+    /// The newest plan limits of each runner: what an agent reported, or what
+    /// the runner's CLI said when asked. Answers at once with what is known; a
+    /// report older than five minutes starts a question in the background.
     pub fn limits(&self) -> Vec<RunnerLimits> {
+        self.ask_limits();
         self.inner.limits.newest()
+    }
+
+    /// Asks each runner that can report its limits with no agent (integrations
+    /// spec, section 1) for them, in the background: only those with nothing
+    /// newer than five minutes, one question at a time per runner. No session
+    /// is involved, so nothing is logged; a failure is a debug line.
+    fn ask_limits(&self) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let inner = &self.inner;
+        for runner in inner.registry.limit_runners() {
+            let Some(question) = runner.limits_now() else {
+                continue;
+            };
+            let runner = runner.id().to_owned();
+            let asked_at = inner.config.clock.now_ms();
+            if !inner.limits.begin_question(&runner, asked_at) {
+                continue;
+            }
+            let inner = Arc::downgrade(inner);
+            runtime.spawn(async move {
+                let found = question.await;
+                let Some(inner) = inner.upgrade() else {
+                    return;
+                };
+                match found {
+                    Ok(windows) => {
+                        let now = inner.config.clock.now_ms();
+                        inner.limits.answer(&runner, windows, asked_at, now);
+                    }
+                    Err(why) => tracing::debug!(%runner, %why, "no plan limits from the CLI"),
+                }
+                inner.limits.end_question(&runner);
+            });
+        }
     }
 
     /// Why pull requests cannot be opened from this server (`gh` is missing

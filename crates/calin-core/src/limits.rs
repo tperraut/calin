@@ -2,7 +2,7 @@
 //! newest report of each runner, kept in memory for `GET /usage/limits`,
 //! and the rule that decides which reports go into a session's log.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use calin_proto::{LimitWindow, RunnerLimits};
@@ -14,6 +14,9 @@ const LOG_STEP: f64 = 0.01;
 /// What an agent last logged is forgotten after this long, so the map does
 /// not keep every agent that ever ran.
 const FORGET_AFTER_MS: i64 = 60 * 60 * 1000;
+/// A runner's CLI is asked for its limits again when neither a report nor a
+/// question is newer than this (integrations spec, section 1).
+const STALE_AFTER_MS: i64 = 5 * 60 * 1000;
 
 #[derive(Default)]
 pub(crate) struct LimitBoard {
@@ -24,8 +27,24 @@ pub(crate) struct LimitBoard {
 struct State {
     /// By runner id.
     newest: BTreeMap<String, RunnerLimits>,
+    /// By runner id: when the CLI was last asked for its limits, even if it failed.
+    asked: BTreeMap<String, i64>,
+    /// The runners whose CLI is being asked now.
+    asking: HashSet<String>,
     /// By session and agent: when its limits were last logged, and what they were.
     logged: HashMap<(String, String), (i64, Vec<LimitWindow>)>,
+}
+
+impl State {
+    /// `windows` as `runner`'s newest report.
+    fn keep(&mut self, runner: &str, windows: Vec<LimitWindow>, now: i64) {
+        let report = RunnerLimits {
+            runner: runner.to_owned(),
+            windows,
+            reported_at: now,
+        };
+        self.newest.insert(runner.to_owned(), report);
+    }
 }
 
 impl LimitBoard {
@@ -46,14 +65,7 @@ impl LimitBoard {
         now: i64,
     ) -> bool {
         let mut state = self.state();
-        state.newest.insert(
-            runner.to_owned(),
-            RunnerLimits {
-                runner: runner.to_owned(),
-                windows: windows.to_vec(),
-                reported_at: now,
-            },
-        );
+        state.keep(runner, windows.to_vec(), now);
         let key = (session_id.to_owned(), agent_id.to_owned());
         if !worth_logging(state.logged.get(&key), windows, now) {
             return false;
@@ -62,6 +74,55 @@ impl LimitBoard {
             .logged
             .retain(|_, (at, _)| now.saturating_sub(*at) < FORGET_AFTER_MS);
         state.logged.insert(key, (now, windows.to_vec()));
+        true
+    }
+
+    /// Whether `runner`'s CLI is due to be asked for its limits at `now`: no
+    /// report and no question in the last five minutes, and none running. When
+    /// it is, the question counts as running until [`Self::end_question`].
+    pub(crate) fn begin_question(&self, runner: &str, now: i64) -> bool {
+        let mut state = self.state();
+        let last = state
+            .newest
+            .get(runner)
+            .map(|report| report.reported_at)
+            .into_iter()
+            .chain(state.asked.get(runner).copied())
+            .max();
+        let stale = last.is_none_or(|at| now.saturating_sub(at) >= STALE_AFTER_MS);
+        if !stale || state.asking.contains(runner) {
+            return false;
+        }
+        state.asking.insert(runner.to_owned());
+        state.asked.insert(runner.to_owned(), now);
+        true
+    }
+
+    /// The question [`Self::begin_question`] allowed is over.
+    pub(crate) fn end_question(&self, runner: &str) {
+        self.state().asking.remove(runner);
+    }
+
+    /// Replaces `runner`'s windows with what its CLI said when asked at
+    /// `asked_at`: a window it no longer calls locked stops refusing, one it
+    /// calls locked refuses. An agent's report or refusal that came after the
+    /// question is newer, so the answer is dropped; returns whether it was kept.
+    pub(crate) fn answer(
+        &self,
+        runner: &str,
+        windows: Vec<LimitWindow>,
+        asked_at: i64,
+        now: i64,
+    ) -> bool {
+        let mut state = self.state();
+        if state
+            .newest
+            .get(runner)
+            .is_some_and(|report| report.reported_at > asked_at)
+        {
+            return false;
+        }
+        state.keep(runner, windows, now);
         true
     }
 
@@ -248,6 +309,58 @@ mod tests {
         board.report("mock", "s1", "a1", &windows, 0);
         board.report("mock", "s2", "a2", &windows, FORGET_AFTER_MS + 1);
         assert_eq!(board.state().logged.len(), 1);
+    }
+
+    #[test]
+    fn a_cli_is_asked_when_nothing_newer_than_five_minutes_is_known_and_one_question_at_a_time() {
+        let board = LimitBoard::default();
+        assert!(board.begin_question("claude", 1_000));
+        // One at a time, and not again while the answer is awaited.
+        assert!(!board.begin_question("claude", 1_000 + STALE_AFTER_MS));
+        board.end_question("claude");
+        // A failed question counts as an attempt: the next is five minutes after it.
+        assert!(!board.begin_question("claude", 1_000 + STALE_AFTER_MS - 1));
+        assert!(board.begin_question("claude", 1_000 + STALE_AFTER_MS));
+        board.end_question("claude");
+        // An agent's report is as good as an answer.
+        let at = 10 * STALE_AFTER_MS;
+        board.report("claude", "s1", "a1", &[window("five_hour", 0.1, false)], at);
+        assert!(!board.begin_question("claude", at + STALE_AFTER_MS - 1));
+        assert!(board.begin_question("claude", at + STALE_AFTER_MS));
+        // Each runner has its own.
+        assert!(board.begin_question("codex", at));
+    }
+
+    #[test]
+    fn an_answer_replaces_the_windows_so_a_stale_refusal_is_cleared_and_a_locked_window_refuses() {
+        let board = LimitBoard::default();
+        board.refuse("claude", Some("five_hour"), Some(5_000), 10);
+        board.refuse("claude", None, None, 11);
+        assert!(board.refusing("claude", 20).is_some());
+        // The CLI says nothing is locked: both refusals go, the unnamed one too.
+        let open = vec![window("five_hour", 0.3, false)];
+        assert!(board.answer("claude", open.clone(), 100, 120));
+        assert_eq!(board.refusing("claude", 130), None);
+        assert_eq!(board.newest()[0].windows, open);
+        assert_eq!(board.newest()[0].reported_at, 120);
+        // Locked: refuses until the reset it names.
+        let locked = vec![window("five_hour", 1.0, true)];
+        assert!(board.answer("claude", locked, 200, 220));
+        assert_eq!(board.refusing("claude", 230).unwrap().name, "five_hour");
+    }
+
+    #[test]
+    fn an_answer_older_than_what_an_agent_reported_since_is_dropped() {
+        let board = LimitBoard::default();
+        // Asked at 100; the agent was refused at 150 and the answer came at 200.
+        board.refuse("claude", Some("five_hour"), Some(9_000), 150);
+        assert!(!board.answer("claude", vec![window("five_hour", 0.3, false)], 100, 200));
+        assert!(board.refusing("claude", 210).is_some());
+        board.report("codex", "s1", "a1", &[window("five_hour", 0.5, false)], 150);
+        assert!(!board.answer("codex", vec![window("five_hour", 0.1, false)], 100, 200));
+        assert_eq!(board.newest()[1].windows[0].used, 0.5);
+        // A first answer has nothing to be older than.
+        assert!(board.answer("mock", vec![window("five_hour", 0.1, false)], 100, 200));
     }
 
     #[test]

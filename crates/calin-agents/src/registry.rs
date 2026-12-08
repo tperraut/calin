@@ -171,6 +171,18 @@ impl RunnerRegistry {
         list
     }
 
+    /// The runners whose CLI may be asked for the plan's limits: every one but
+    /// the mock, which has no plan to show outside dry run. In dry run only the
+    /// mock, so the status bar has its ring and no real CLI runs.
+    pub fn limit_runners(&self) -> Vec<Arc<dyn Runner>> {
+        if self.dry_run {
+            return vec![Arc::clone(&self.mock)];
+        }
+        let mut runners = self.runners.clone();
+        runners.retain(|runner| !Arc::ptr_eq(runner, &self.mock));
+        runners
+    }
+
     /// The runner for `id`, or the default runner when `id` is absent.
     /// `None` when the id is unknown. In dry run every id is the mock runner.
     pub fn resolve(&self, id: Option<&str>) -> Option<Arc<dyn Runner>> {
@@ -351,6 +363,23 @@ mod tests {
         registry.register(Arc::new(Other));
         let ids: Vec<String> = registry.catalog().await.into_iter().map(|r| r.id).collect();
         assert_eq!(ids, ["mock"]);
+    }
+
+    #[test]
+    fn the_mock_is_asked_for_limits_in_dry_run_only_and_then_nothing_else_is() {
+        let ids = |registry: &RunnerRegistry| -> Vec<String> {
+            let runners = registry.limit_runners();
+            runners.iter().map(|r| r.id().to_owned()).collect()
+        };
+        let mut live = RunnerRegistry::new(RegistryConfig::default());
+        live.register(Arc::new(Other));
+        assert_eq!(ids(&live), ["other"]);
+        let mut dry = RunnerRegistry::new(RegistryConfig {
+            dry_run: true,
+            ..RegistryConfig::default()
+        });
+        dry.register(Arc::new(Other));
+        assert_eq!(ids(&dry), ["mock"]);
     }
 
     #[test]

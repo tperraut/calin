@@ -875,8 +875,11 @@ Issue and pull request triggers have been tested only against a stand-in for `gh
 The **Usage** page (`/settings/usage`) shows three figures (today, this period, and the change
 against the period before it), the agent plan's limit windows with their reset times ("5-hour
 window: 62% used"), then the use over a period. The cost is what the agent CLI reports; on a
-subscription it is an estimate, not a bill. Limits are known only after an agent has run since
-the server started. The home page shows a summary line: what needs you, what is running, and the
+subscription it is an estimate, not a bill. Limits are not kept on disk: the server asks each
+agent CLI for them when it starts (Claude Code and Codex answer without running an agent or a
+model), and again when a page asks and the last answer is more than five minutes old. Agents that
+run report them too. A CLI that is signed out or uses an API key has none to report: the Usage page
+then shows its note instead of meters. The home page shows a summary line: what needs you, what is running, and the
 limit closest to full.
 
 - **Filter**: the period (today, 7, 30, 90 days or all) and chips for repo, runner, model and

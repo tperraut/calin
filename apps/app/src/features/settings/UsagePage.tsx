@@ -48,8 +48,9 @@ function Limits(props: { limits: readonly RunnerLimits[] }) {
         when={props.limits.some((runner) => runner.windows.length > 0)}
         fallback={
           <Note>
-            No runner has reported a limit yet. Limits are known only after an agent has run since
-            the server started.
+            No runner has reported a limit yet. Calin asks each agent CLI for its limits when the
+            server starts, and again every few minutes. A CLI that is signed out or uses an API key
+            has none to give.
           </Note>
         }
       >

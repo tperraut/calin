@@ -81,6 +81,13 @@ try {
   const what = page.getByRole("textbox", { name: "What should be done" });
   await what.waitFor();
   check("the status bar names the app", await page.locator("footer").getByText("Calin", { exact: true }).isVisible());
+  // No task has run yet: the server asked the runner for the plan's limits when it started.
+  const startRing = page.locator("footer").getByRole("img", { name: /^5 hour limit: \d+% used$/ });
+  await startRing.waitFor({ timeout: 15000 }).catch(() => {});
+  check(
+    "right after the start, with no task run, the status bar shows the 5 hour ring",
+    /^\d+$/.test(((await startRing.textContent().catch(() => "")) ?? "").trim()),
+  );
   await what.fill("Add a health check endpoint\nand cover it with a test.");
   // The text is a draft: it survives leaving the page, and the box is empty once the task starts.
   await page.goto(`${base}/settings`);
@@ -167,7 +174,7 @@ try {
   await page.waitForTimeout(800);
   check("the conversation is the same after a reload", (await conversation()) === before, `(${before.length} vs ${(await conversation()).length} chars)`);
 
-  // The agent has run, so the plan window is known: the status bar shows its ring and countdown.
+  // The agent has run and reported its window: the status bar shows its ring and countdown.
   const fiveHour = page.locator("footer").getByRole("img", { name: /^5 hour limit: \d+% used$/ });
   await fiveHour.waitFor({ timeout: 15000 }).catch(() => {});
   check("the status bar shows the 5 hour ring with its percentage inside", /^\d+$/.test(((await fiveHour.textContent().catch(() => "")) ?? "").trim()));

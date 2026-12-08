@@ -40,6 +40,22 @@ The first two predate `scripts/record-claude.py` and have no scenario file.
 CLI 2.1.332 has no `TodoWrite` tool, so no recording holds a plan; the mapper's
 plan handling is covered by a unit test instead.
 
+## Claude Code probes
+
+`claude-probes/<cli version>/<name>.jsonl` holds one question put to the CLI with no turn and no
+model call, in the same record format. They are not replayed through the mapper (which needs a
+turn), so they have no `.expected.jsonl`: `calin-agents` tests parse them directly.
+
+| Recording | What it holds |
+| --- | --- |
+| `usage` | `get_usage` answered for a signed-in plan: the five-hour and seven-day windows. The scrubber keeps only those two windows, with made-up figures, and drops the plan, spend and model details |
+| `usage-signed-out` | The same request with a config directory that holds no sign-in: `rate_limits_available: false` |
+
+Record them with `usage: true` in the scenario (`claude-probes/scenarios/`), for example
+`scripts/record-claude.py fixtures/claude-probes/scenarios/usage.json --out
+fixtures/raw/claude-<version>/usage.jsonl --scrub fixtures/claude-probes/<version>/usage.jsonl`.
+A window that is locked (`locked_reason` set) has never been observed, so no recording shows one.
+
 ## Adding or refreshing a recording
 
 Never edit a fixture by hand. Record it again:

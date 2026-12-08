@@ -179,8 +179,17 @@ async fn usage_and_limits_are_served() {
     assert_eq!(empty.by, UsageBy::Day);
     assert_eq!(empty.totals.sessions, 0);
     assert!((30..=31).contains(&empty.rows.len()));
-    let limits: Vec<RunnerLimits> = get(&s.app, "/api/v1/usage/limits").await.json();
-    assert_eq!(limits, []);
+    // Known before any session: the server asked the runner at start (the mock, in dry run).
+    let limits = loop {
+        let limits: Vec<RunnerLimits> = get(&s.app, "/api/v1/usage/limits").await.json();
+        if !limits.is_empty() {
+            break limits;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    };
+    assert_eq!(limits[0].runner, "mock");
+    assert_eq!(limits[0].windows[0].name, "five_hour");
+    assert_eq!(empty.totals.sessions, 0, "no session is involved");
 
     let session = create(&s.app, "spend something").await.session;
     wait_for(&s.app, &session.id, SessionStatus::Review).await;
