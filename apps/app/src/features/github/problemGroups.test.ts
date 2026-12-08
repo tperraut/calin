@@ -1,6 +1,6 @@
 import type { RepoProblem } from "@calin/client/gen/RepoProblem";
 import { describe, expect, it } from "vite-plus/test";
-import { groupProblems, groupSummary, limitSummary } from "./problems";
+import { groupProblems, groupSummary, limitSummary } from "./problemGroups";
 
 const problem = (name: string, reason: string): RepoProblem => ({
   repo_id: name,
