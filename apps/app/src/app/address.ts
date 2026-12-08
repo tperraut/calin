@@ -42,6 +42,7 @@ export const SETTINGS_PAGES = [
   "notifications",
   "appearance",
   "shortcuts",
+  "export",
 ] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
@@ -58,6 +59,7 @@ export const SETTINGS_LABEL: Readonly<Record<SettingsPage, string>> = {
   notifications: "Notifications",
   appearance: "Appearance",
   shortcuts: "Shortcuts",
+  export: "Export and import",
 };
 
 /** The periods of the Usage page; "all" starts at the first record. */

@@ -101,6 +101,15 @@ export function Note(props: { children: JSX.Element }) {
   return <p class="m-0 px-4 py-3 text-small text-muted">{props.children}</p>;
 }
 
+/** Why a browser that is not paired cannot change settings. */
+export function NotPairedNote() {
+  return (
+    <span role="status" class="text-small text-question">
+      This browser is not paired with Calin, so it cannot change settings. <PairLink />.
+    </span>
+  );
+}
+
 /**
  * Save and Discard for the settings edited so far, and what happened to the last save. The
  * browser must be paired to save; when it is not, the bar says so instead of failing.
@@ -123,9 +132,7 @@ export function SaveBar(props: { store: SettingsStore }) {
         <span class="text-small text-muted">Not saved yet.</span>
       </Show>
       <Show when={!props.store.canSave()}>
-        <span role="status" class="text-small text-question">
-          This browser is not paired with Calin, so it cannot change settings. <PairLink />.
-        </span>
+        <NotPairedNote />
       </Show>
       <Show when={notice()}>
         {(shown) => (

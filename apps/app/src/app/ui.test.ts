@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { DEFAULT_VIEW } from "../features/github/model";
 import {
   COLUMN_WIDTH,
+  CONFIG_KEYS,
   createUiStore,
   loadUi,
   MAX_DRAFT_CHARS,
@@ -177,5 +178,22 @@ describe("the UI store", () => {
       expect(store.place(`p${MAX_PLACES}`, TASK_AT)).toBe("x");
     });
     expect(Object.keys(loadUi().places)).toHaveLength(MAX_PLACES);
+  });
+});
+
+describe("configuration", () => {
+  it("applies imported configuration live, saves it, and leaves working state alone", () => {
+    withStore((store) => {
+      store.openTask("s1");
+      store.setDraft("k", "typed");
+      store.applyConfig({ columns: { issues: { title: 500 } }, openTasks: ["zzz"], bogus: 1 });
+      flush();
+      expect(store.columnWidths("issues")).toEqual({ title: 500 });
+      expect(store.openTasks()).toEqual(["s1"]);
+      expect(store.draft("k")).toBe("typed");
+      expect(Object.keys(store.config()).sort()).toEqual([...CONFIG_KEYS].sort());
+    });
+    expect(loadUi().columns).toEqual({ issues: { title: 500 } });
+    expect(loadUi().openTasks).toEqual(["s1"]);
   });
 });

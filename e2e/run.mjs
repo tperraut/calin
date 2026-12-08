@@ -4,7 +4,7 @@
 // Drives the web app the binary serves (apps/app) in local mode with the mock runner. Elements are
 // found by role, label and address rather than by their exact words where the app allows it.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, start } from "./harness.mjs";
 
@@ -542,6 +542,51 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.mouse.dblclick(edge.x, edge.y + edge.height / 2);
   check("a double click on a separator brings the default size back", Math.abs((await widthOf(page.getByRole("navigation", { name: "Work" }))) - leftBefore) <= 1);
   check("the resizing console is clean", sizing.errors.length === 0, JSON.stringify(sizing.errors).slice(0, 300));
+
+  // ---- Export and import: the layout and the settings leave one browser as a file and arrive in another.
+  const originalSettings = (await api("GET", "/settings")).body;
+  await api("PUT", "/settings", { ...originalSettings, max_parallel: 3 });
+  await page.goto(`${base}/settings/export`);
+  await page.getByRole("button", { name: "Export the configuration" }).waitFor({ timeout: 20000 });
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export the configuration" }).click()]);
+  const exportPath = await download.path();
+  check("the export downloads calin-config-<date>.json", /^calin-config-\d{4}-\d{2}-\d{2}\.json$/.test(download.suggestedFilename()), download.suggestedFilename());
+  await sizing.shot("export");
+  const exportedText = readFileSync(exportPath, "utf8");
+  const exportedFile = JSON.parse(exportedText);
+  check("the file holds the dragged column width and the server's settings, and no working state", exportedFile.calin_config === 1 && exportedFile.interface.columns.issues !== undefined && exportedFile.server.max_parallel === 3 && !/openTasks|drafts|places|token|secret/i.test(exportedText));
+  await api("PUT", "/settings", { ...originalSettings, max_parallel: 5 });
+  // The server pairs at most 16 browsers and this run is near that, so the same browser takes the
+  // file after forgetting its layout, as a new one would.
+  const importing = sizing;
+  await page.evaluate(() => localStorage.removeItem("calin.app.ui.v1"));
+  await importing.page.goto(`${base}/settings/export`);
+  await importing.page.getByLabel("Configuration file").setInputFiles(exportPath);
+  await importing.bodyHas("Nothing changes until you apply", 15000);
+  const importText = await importing.page.locator("main").innerText();
+  check("the preview lists the setting that differs, old to new", importText.includes("Tasks at once") && /5\s*→\s*3/.test(importText), importText.slice(0, 300));
+  await importing.shot("import-preview");
+  await importing.page.getByRole("button", { name: "Apply" }).click();
+  await importing.bodyHas("settings are saved", 15000);
+  check("applying saves the file's setting on the server", (await api("GET", "/settings")).body.max_parallel === 3);
+  await importing.page.goto(`${base}/github/issues`);
+  await importing.page.getByRole("table", { name: "My issues" }).waitFor({ timeout: 20000 });
+  check("the other browser has the dragged column width, with no reload", Number(await importing.page.getByRole("separator", { name: "Resize Issue and State" }).getAttribute("aria-valuenow")) === stateKept);
+  await importing.page.goto(`${base}/settings/export`);
+  await importing.page.getByLabel("Configuration file").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{nope") });
+  await importing.bodyHas("not valid JSON", 15000);
+  check("a broken file is refused and says nothing changed", (await importing.page.locator("main").innerText()).includes("Nothing was changed."));
+  await api("PUT", "/settings", originalSettings);
+  // The same browser at a phone's width: the server allows only so many paired browsers.
+  await importing.page.setViewportSize(PHONE);
+  await importing.page.goto(`${base}/settings/export`);
+  await importing.page.getByLabel("Configuration file").setInputFiles(exportPath);
+  await importing.bodyHas("Nothing changes until you apply", 15000);
+  check("export and import do not scroll sideways on a phone", !(await overflows(importing.page)));
+  await importing.shot("import-preview-phone");
+  check("the export and import console is clean", importing.errors.length === 0, JSON.stringify(importing.errors).slice(0, 300));
+  await importing.page.setViewportSize(DESKTOP);
+  current = sizing;
 
   // ---- Usage: filters add up, the grouping is a choice of its own, a task unfolds to its roles.
   // A coder task on the second model gives the page a second role, repo and model to tell apart.

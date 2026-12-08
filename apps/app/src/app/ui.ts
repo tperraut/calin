@@ -128,6 +128,51 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
   return state;
 }
 
+/**
+ * The keys of `UiState` that are configuration (layout and preferences): the ones "Export and
+ * import" in Settings carries between browsers. A key that is working state (`openTasks`,
+ * `drafts`, `places`) stays out. A new configuration key (a column order per table, say) is added
+ * HERE and in `loadUi`, and nowhere else: export and import both read this list.
+ */
+export const CONFIG_KEYS = [
+  "folded",
+  "hidden",
+  "lists",
+  "panels",
+  "columns",
+] as const satisfies readonly (keyof UiState)[];
+
+/** The configuration keys of a state, and nothing else. */
+export function pickConfig(
+  state: UiState,
+  keys: readonly string[] = CONFIG_KEYS,
+): Record<string, unknown> {
+  const from = state as Record<string, unknown>;
+  return Object.fromEntries(keys.filter((key) => key in from).map((key) => [key, from[key]]));
+}
+
+/**
+ * The configuration an imported file holds, checked by `loadUi`'s own reader. Only the keys the
+ * file has, and has in the shape the state has them, come out: a missing or broken key leaves
+ * what the browser has instead of resetting it. Working state in the file is never read.
+ */
+export function readConfig(
+  file: unknown,
+  keys: readonly string[] = CONFIG_KEYS,
+  load: (stored: unknown) => Record<string, unknown> = loadUi,
+): Record<string, unknown> {
+  if (!isRecord(file)) return {};
+  const checked = load(file);
+  const defaults = load({});
+  const sameShape = (a: unknown, b: unknown) =>
+    typeof a === typeof b && Array.isArray(a) === Array.isArray(b);
+  return Object.fromEntries(
+    keys
+      .filter((key) => key in file && key in checked && sameShape(file[key], defaults[key]))
+      .map((key) => [key, checked[key]]),
+  );
+}
+
 export type UiStore = ReturnType<typeof createUiStore>;
 
 /** The one store of screen state, saved in this browser at each change. */
@@ -249,6 +294,14 @@ export function createUiStore(initial: UiState = loadUi()) {
         else widths[column] = clampSize(Math.round(width), COLUMN_WIDTH.min, COLUMN_WIDTH.max);
         return { ...from, columns: { ...from.columns, [table]: widths } };
       });
+    },
+    /** The configuration part of the state (`CONFIG_KEYS`), as it is now. */
+    config: (): Record<string, unknown> => pickConfig(current),
+    /** Replaces the configuration keys of `patch` (from `readConfig`); the rest stays. Screens follow live. */
+    applyConfig(patch: Record<string, unknown>): void {
+      const keys = CONFIG_KEYS as readonly string[];
+      const kept = Object.entries(patch).filter(([key]) => keys.includes(key));
+      change((from) => (kept.length === 0 ? from : { ...from, ...Object.fromEntries(kept) }));
     },
     isHidden: (side: PanelSide): boolean => state.hidden[side],
     togglePanel(side: PanelSide): void {

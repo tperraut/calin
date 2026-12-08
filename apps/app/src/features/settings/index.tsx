@@ -17,6 +17,7 @@ import { BehaviourPage } from "./BehaviourPage";
 import { ConnectorsPage } from "./ConnectorsPage";
 import { doctorOf } from "./doctor";
 import { DoctorPage } from "./DoctorPage";
+import { ExportPage } from "./ExportPage";
 import { NotificationsPage } from "./NotificationsPage";
 import { ProjectsPage } from "./ProjectsPage";
 import { ScheduledPage } from "./ScheduledPage";
@@ -32,7 +33,11 @@ const GROUPS: readonly { id: string; title: string; pages: readonly PageName[] }
     pages: ["projects", "agents", "worktrees", "behaviour", "scheduled"],
   },
   { id: "machine", title: "This machine", pages: ["connectors", "doctor", "usage", "browser"] },
-  { id: "interface", title: "Interface", pages: ["notifications", "appearance", "shortcuts"] },
+  {
+    id: "interface",
+    title: "Interface",
+    pages: ["notifications", "appearance", "shortcuts", "export"],
+  },
 ];
 
 const PAGES: Readonly<Record<PageName, () => JSX.Element>> = {
@@ -48,6 +53,7 @@ const PAGES: Readonly<Record<PageName, () => JSX.Element>> = {
   notifications: NotificationsPage,
   appearance: AppearancePage,
   shortcuts: ShortcutsPage,
+  export: ExportPage,
 };
 
 /** What a menu row says after its name: a count, or the warnings of Doctor. */

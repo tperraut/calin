@@ -66,6 +66,29 @@ export function createSettingsStore(api: SettingsApi) {
       setDraft(saved());
       setNotice(undefined);
     },
+    /** What the server stores, as last read or saved (not the unsaved edits of `draft`). */
+    saved,
+    /**
+     * Saves `patch` over the stored settings, not over the draft: edits not saved yet stay edits.
+     * Answers the server's refusal in words, or `undefined` when it kept them.
+     */
+    async saveStored(patch: Partial<Settings>): Promise<string | undefined> {
+      const base = saved();
+      if (base === undefined) return "The settings were not read yet.";
+      const wasDirty = dirty();
+      try {
+        const stored = await api.putSettings({ ...base, ...patch });
+        setSaved(stored);
+        const changed = Object.fromEntries(
+          Object.keys(patch).map((key) => [key, stored[key as keyof Settings]]),
+        );
+        setDraft(wasDirty ? ({ ...draft(), ...changed } as Settings) : stored);
+        setNotice(undefined);
+        return undefined;
+      } catch (error) {
+        return messageOf(error);
+      }
+    },
     /** Sends the draft; the notice says whether the server kept it, and why not when it did not. */
     async save(): Promise<void> {
       const current = draft();

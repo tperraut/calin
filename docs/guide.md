@@ -200,6 +200,33 @@ refused. Saving the settings re-reads `repos.yaml` and rescans. Settings also ha
 does just that, and it shows what the home repo declares, what was found locally, what is not
 cloned, and each workflow with its problems if it has any.
 
+### Export and import the configuration
+
+**Settings, Export and import** (`/settings/export`) moves your configuration to another browser
+or machine as one JSON file, `calin-config-<date>.json`: `calin_config` (the format, 1),
+`exported_at`, `app_version`, `interface` and `server`. Two check boxes choose the parts:
+
+- **This browser's layout** (`interface`): column widths, the sorts and views of the issue and pull
+  request tables, folded sections, panel sizes and hidden panels. The interface layout is never
+  stored on the server; the file is its only copy.
+- **This server's settings** (`server`): the object `GET /settings` returns.
+
+Never in the file: drafts, tasks open as tabs, where you were in each task, review comments, this
+browser's pairing key, sign-in sessions, device tokens, and the OIDC and push environment
+variables. Scheduled tasks (`automations.json`) are not exported; workflows are files of the home
+repo, which git keeps.
+
+**Import** reads the file and shows what it holds before anything changes: its date and version, the
+layout parts, and each server setting that differs from the current one (old → new). The paths
+(`home_repo`, `scan_roots`, `clone_root`) are marked as paths on the machine that exported the file
+and are unchecked by default, because the file does not say which machine it came from. **Apply**
+replaces only the checked parts: the layout takes effect at once, without a reload, and keeps drafts
+and open tasks; the settings go through the same `PUT /settings` as the Settings pages, so the
+server's own checks decide and its refusal is shown on the page. A browser that is not paired cannot
+save settings (it can still import a layout). A file that is not valid JSON, is not a Calin
+configuration, or has a newer `calin_config` than this Calin reads is refused and changes nothing;
+keys it does not know are ignored.
+
 ### The repo list
 
 ```yaml
@@ -1253,7 +1280,7 @@ address can be shared. Defaults are left out, so one view has one address.
 | `/search` | Search (also CTRL K) |
 | `/terminal` | The home terminal: a shell in the home repo, owned by no task (also ALT H) |
 | `/settings` | The settings menu |
-| `/settings/{page}` | A settings page: `projects`, `agents`, `worktrees`, `behaviour`, `scheduled`, `connectors`, `doctor`, `usage`, `browser` (This browser), `notifications`, `appearance`, `shortcuts`; `usage` also reads `period`, `by`, `measure`, `repo`, `runner`, `model` and `role` from the query |
+| `/settings/{page}` | A settings page: `projects`, `agents`, `worktrees`, `behaviour`, `scheduled`, `connectors`, `doctor`, `usage`, `browser` (This browser), `notifications`, `appearance`, `shortcuts`, `export` (Export and import); `usage` also reads `period`, `by`, `measure`, `repo`, `runner`, `model` and `role` from the query |
 | `/pair` | Pair this browser; a pairing link adds `#code={code}`, which the page takes out of the address |
 | `/dev/components` | Every base component in every state, for visual checks |
 
@@ -1269,6 +1296,14 @@ A chat also keeps the last block this browser showed: when a later visit finds m
 **New** line stands before the first block that came since, and the chat opens there. What
 arrives while the chat is open and visible counts as read.
 Search and filter fields and secrets are never kept.
+
+This browser keeps three things in local storage: the store above (`calin.app.ui.v1`), the line
+comments written in a task's Changes tool and not sent yet (`calin.app.review.v1.<task>`), and its
+pairing key (`calin.browserKey.v1`). Of these only part of the store is configuration, listed in
+`CONFIG_KEYS` in `apps/app/src/app/ui.ts` (folded sections, hidden panels, issue and pull request
+views, panel sizes, column widths): Settings, Export and import carries it. A new configuration
+key is added to `CONFIG_KEYS` and to `loadUi`, and is then exported and imported with no other
+change. The rest is working state and is never exported.
 
 Search (`/search`) finds tasks, pull requests, issues and actions by every word of the query; ↑ ↓ move, Enter opens,
 Esc goes back.
