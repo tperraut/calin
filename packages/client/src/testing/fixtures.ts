@@ -5,6 +5,7 @@ import type { ConnectionState, Cursor, SocketClient, TopicHandler, TopicMsg } fr
 import type { Attention } from "../gen/Attention";
 import type { BrowserStatus } from "../gen/BrowserStatus";
 import type { Health } from "../gen/Health";
+import type { HomePull } from "../gen/HomePull";
 import type { Event } from "../gen/Event";
 import type { Me } from "../gen/Me";
 import type { EventBody } from "../gen/EventBody";
@@ -307,6 +308,21 @@ export function makeHealth(patch: Partial<Health> = {}): Health {
   };
 }
 
+/** `GET /home/pull` after a good pull at `T`, unless `patch` says otherwise. */
+export function makeHomePull(patch: Partial<HomePull> = {}): HomePull {
+  const at = Date.parse("2026-12-08T09:00:00Z");
+  return {
+    enabled: true,
+    running: false,
+    last_attempt_at: at,
+    last_pulled_at: at,
+    head: "a1b2c3d",
+    outcome: { kind: "up_to_date", message: null },
+    next_at: at + 5 * 60_000,
+    ...patch,
+  };
+}
+
 /**
  * An `Api` whose routes all fail unless the test supplies them. It is in local
  * mode unless `me` says otherwise, and like the real one it reports any 401 a
@@ -343,6 +359,8 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     scanFolder: missing("scanFolder"),
     addRepos: missing("addRepos"),
     homeStatus: missing("homeStatus"),
+    homePull: missing("homePull"),
+    pullHome: missing("pullHome"),
     commitHomeRepos: missing("commitHomeRepos"),
     cloneRepo: missing("cloneRepo"),
     removeRepo: missing("removeRepo"),

@@ -7,7 +7,9 @@ import { Card, Field, Page } from "../../ui/Form";
 import { AddReposStep } from "../setup/AddReposStep";
 import { useMachine } from "../setup/machine";
 import { REPO_SORT_KEYS } from "../setup/RepoList";
-import { Note, Table } from "./controls";
+import { Check, Note, SaveBar, Table } from "./controls";
+import { HomePullStatus } from "./HomePullStatus";
+import { useSettingsStore } from "./store";
 
 const mono = "font-code text-mono";
 
@@ -15,6 +17,8 @@ const mono = "font-code text-mono";
 export function ProjectsPage() {
   // The machine is what the add step refreshes, so the list and the folders below follow an add.
   const machine = useMachine();
+  // The on/off choice is a setting like those of Behaviour: edited here, kept by Save.
+  const store = useSettingsStore();
   return (
     <Page
       title="Projects and repos"
@@ -36,9 +40,27 @@ export function ProjectsPage() {
                 when={settings().home_repo}
                 fallback={<span class="text-muted">None yet.</span>}
               >
-                {(path) => <span class={mono}>{path()}</span>}
+                {(path) => (
+                  <>
+                    <span class={[mono, "break-all"]}>{path()}</span>
+                    <HomePullStatus saved={store.notice()?.kind === "saved"} />
+                  </>
+                )}
               </Show>
             </Field>
+            <Show when={settings().home_repo}>
+              <Field
+                label="Keep it up to date"
+                hint="Pulls the home repo every 5 minutes, so a change made on another machine applies here. Never in dry run."
+              >
+                <Check
+                  label="Pull the home repo automatically"
+                  checked={store.draft()?.home_pull !== false}
+                  disabled={store.draft() === undefined}
+                  onChange={(home_pull) => store.edit({ home_pull })}
+                />
+              </Field>
+            </Show>
             <Field label="Folders searched for clones">
               <Show
                 when={settings().scan_roots.length > 0}
@@ -52,6 +74,9 @@ export function ProjectsPage() {
             </Field>
           </Card>
         )}
+      </Show>
+      <Show when={machine.settings()?.home_repo}>
+        <SaveBar store={store} />
       </Show>
       <Show when={machine.problem()}>
         {(why) => (

@@ -9,6 +9,7 @@ import {
   makeSession,
   makeSessionRepo,
   makeHealth,
+  makeHomePull,
 } from "../testing/fixtures";
 import { makeGraph, makeTimeline } from "../testing/orchestration";
 import { specGraph, workflowInfo } from "../testing/workflows";
@@ -272,6 +273,20 @@ describe("http api", () => {
       ["POST", "/api/v1/repos/r%2F1/clone", undefined],
       ["GET", "/api/v1/repo-sets", undefined],
       ["POST", "/api/v1/sessions/s%201/repos", '{"repo_id":"web","mode":"read"}'],
+    ]);
+  });
+
+  it("reads the home repo's pull and pulls it now", async () => {
+    const pull = makeHomePull({ head: "0f1e2d3" });
+    const { api, fetchFn } = setup(() => Promise.resolve(json(pull)));
+
+    await expect(api.homePull()).resolves.toEqual(pull);
+    await expect(api.pullHome()).resolves.toEqual(pull);
+
+    const calls = fetchFn.mock.calls.map(([input, init]) => [init?.method, input, init?.body]);
+    expect(calls).toEqual([
+      ["GET", "/api/v1/home/pull", undefined],
+      ["POST", "/api/v1/home/pull", undefined],
     ]);
   });
 

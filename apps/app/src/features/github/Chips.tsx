@@ -107,8 +107,11 @@ export function CiCell(props: { state: CheckState; note?: string }) {
   );
 }
 
-/** When something happened, as a few words with the full date on hover; a dash when unknown. */
-export function When(props: { at: number | undefined }) {
+/**
+ * When something happened, as a few words with the full date on hover; a dash when unknown.
+ * `now` moves the clock the words are counted from: a page that refreshes passes its own.
+ */
+export function When(props: { at: number | undefined; now?: number }) {
   return (
     <Show when={props.at} fallback={<span class="text-muted">—</span>}>
       {(at) => (
@@ -116,7 +119,7 @@ export function When(props: { at: number | undefined }) {
           class="text-muted"
           title={new Date(at()).toISOString().slice(0, 16).replace("T", " ")}
         >
-          {agoOf(at())}
+          {agoOf(at(), props.now)}
         </span>
       )}
     </Show>

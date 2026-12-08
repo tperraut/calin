@@ -92,6 +92,7 @@ import type { FolderScan } from "../gen/FolderScan";
 import type { HomeCommit } from "../gen/HomeCommit";
 import type { HomeSetup } from "../gen/HomeSetup";
 import type { HomeSetupPlan } from "../gen/HomeSetupPlan";
+import type { HomePull } from "../gen/HomePull";
 import type { HomeStatus } from "../gen/HomeStatus";
 import { forgetBrowserKey, loadBrowserKey, saveBrowserKey } from "../storage";
 
@@ -205,6 +206,10 @@ export interface Api {
   /** Adds clones to the home repo's `repos.yaml` and the folder to the scan roots; never commits. */
   addRepos(body: AddReposRequest): Promise<AddedRepos>;
   homeStatus(): Promise<HomeStatus>;
+  /** When the home repo was last pulled, what it is on and how the last pull ended (workspace spec, section 8). */
+  homePull(): Promise<HomePull>;
+  /** Pulls the home repo now, waiting for a pull that runs; answers with the status after it. A paired browser only. */
+  pullHome(): Promise<HomePull>;
   /** Commits `.calin/repos.yaml` alone, as `chore(home): add repos`: a confirmed action. */
   commitHomeRepos(): Promise<HomeCommit>;
   /** Hand-registered repos and those the home repo declares: the home repo first, then by name. */
@@ -684,6 +689,8 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     scanFolder: (path) => json<FolderScan>("POST", "/home/scan", { path }),
     addRepos: (body) => json<AddedRepos>("POST", "/home/repos", body),
     homeStatus: () => json<HomeStatus>("GET", "/home/status"),
+    homePull: () => json<HomePull>("GET", "/home/pull"),
+    pullHome: () => json<HomePull>("POST", "/home/pull"),
     commitHomeRepos: () =>
       confirmed<HomeCommit>({ action: "commit_home_repos" }, "POST", "/home/commit"),
     cloneRepo: (id) => empty("POST", `${repoPath(id)}/clone`),

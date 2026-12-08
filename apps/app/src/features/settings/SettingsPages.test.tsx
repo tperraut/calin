@@ -4,6 +4,7 @@ import {
   badRequest,
   makeBrowserStatus,
   makeCatalogEntry,
+  makeHomePull,
   makeRepo,
   mockRunnerInfo,
 } from "@calin/client/testing/fixtures";
@@ -36,6 +37,8 @@ const server = (patch: Partial<Api> = {}): Partial<Api> => ({
   listRunners: () => Promise.resolve([mockRunnerInfo]),
   listRepos: () => Promise.resolve([makeRepo("api")]),
   listWorktrees: () => Promise.resolve([]),
+  homePull: () => Promise.resolve(makeHomePull()),
+  pullHome: () => Promise.resolve(makeHomePull()),
   ...patch,
 });
 
