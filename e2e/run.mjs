@@ -443,7 +443,8 @@ try {
   await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
   const advisorId = taskOf(page.url());
   check("the choice is on the session", (await api("GET", `/sessions/${advisorId}`)).body.session.advisor === true);
-  const infoPanel = page.getByRole("region", { name: "Task details" });
+  const infoPanel = page.locator("aside[aria-label=\"Task details\"]");
+  await page.getByRole("tablist", { name: "Task details" }).getByRole("tab", { name: "Info" }).click();
   await infoPanel.getByRole("group", { name: "Advisor" }).waitFor({ timeout: 15000 });
   check(
     "the Info panel shows it on, and when a change applies",
