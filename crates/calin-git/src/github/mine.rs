@@ -6,7 +6,9 @@ use calin_proto::{Issue, IssueState, IssueStateReason};
 use serde::Deserialize;
 
 use super::issues::{RawAuthor, RawLabel, logins, timestamp};
-use super::projects::{Access, ProjectFields, ProjectRef, RawProjectItems, project_items};
+use super::projects::{
+    Access, ProjectFields, ProjectRef, RawIssueFieldValues, RawProjectItems, project_items,
+};
 use super::{GitHub, parse};
 use crate::error::Result;
 
@@ -113,6 +115,7 @@ struct RawMineIssue {
     assignees: Option<Nodes<RawAuthor>>,
     repository: Option<RawRepository>,
     project_items: Option<RawProjectItems>,
+    issue_field_values: Option<RawIssueFieldValues>,
 }
 
 #[derive(Deserialize)]
@@ -143,7 +146,7 @@ impl RawMineIssue {
                 .into_iter()
                 .flatten()
                 .find(|item| item.project.is_in(project))
-                .map(super::projects::RawProjectItem::into_fields)
+                .map(|item| item.into_fields(self.issue_field_values))
         });
         let issue = || -> Result<Issue> {
             Ok(Issue {
