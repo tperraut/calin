@@ -259,12 +259,37 @@ pub struct RepoProblem {
     pub problem: String,
 }
 
+/// GitHub's hourly request budget, when it keeps Calin from asking (GitHub work spec, section 4).
+/// The lists then show what was read before, and say so once instead of one problem per repo.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct GithubLimit {
+    /// True when GitHub refused a read and nothing is asked until `resumes_at`; false when the
+    /// budget is nearly spent and what was read is kept until then, so that it does not run dry.
+    pub reached: bool,
+    /// When reads resume, in Unix milliseconds.
+    #[ts(type = "number")]
+    pub resumes_at: i64,
+    /// The requests left in the window, when GitHub said.
+    #[serde(default)]
+    #[ts(optional)]
+    pub remaining: Option<u32>,
+    /// The requests the window allows, when GitHub said.
+    #[serde(default)]
+    #[ts(optional)]
+    pub limit: Option<u32>,
+}
+
 /// `GET /work/pull-requests`.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
 pub struct WorkPullRequests {
     pub items: Vec<WorkPullRequest>,
     pub problems: Vec<RepoProblem>,
+    /// Set while GitHub's budget keeps Calin from asking.
+    #[serde(default)]
+    #[ts(optional)]
+    pub github_limit: Option<GithubLimit>,
     /// The signed-in GitHub login, when known: what "mine" means.
     #[serde(default)]
     #[ts(optional)]
@@ -305,6 +330,10 @@ pub struct ProjectProblem {
 pub struct WorkIssues {
     pub items: Vec<WorkIssue>,
     pub problems: Vec<RepoProblem>,
+    /// Set while GitHub's budget keeps Calin from asking.
+    #[serde(default)]
+    #[ts(optional)]
+    pub github_limit: Option<GithubLimit>,
     /// The signed-in GitHub login, when known: what "mine" means.
     #[serde(default)]
     #[ts(optional)]
@@ -329,6 +358,10 @@ pub struct WorkIssues {
 pub struct WorkRuns {
     pub items: Vec<CiRun>,
     pub problems: Vec<RepoProblem>,
+    /// Set while GitHub's budget keeps Calin from asking.
+    #[serde(default)]
+    #[ts(optional)]
+    pub github_limit: Option<GithubLimit>,
     #[ts(type = "number")]
     pub updated_at: i64,
 }

@@ -109,9 +109,10 @@ pub use delivery::{
 pub use error::{Error, Result};
 pub use files::{list_dir, read_file, write_file};
 pub use github::{
-    FailedJob, GitHub, IssueQuery, MISSING_SCOPE, NOT_FOUND_WORDS, ProjectFields, ProjectRead,
-    ProjectRef, PullRequestInfo, PullRequestItem, PullRequestStates, SCOPE_COMMAND, on_github,
-    repository_of, scope_command_in,
+    FailedJob, GitHub, IssueQuery, MINE_LIMIT, MISSING_SCOPE, Mine, MineIssue, NOT_FOUND_WORDS,
+    ProjectFields, ProjectRead, ProjectRef, PullRequestInfo, PullRequestItem, PullRequestStates,
+    RateLimit, RateWindow, SCOPE_COMMAND, github_origin, on_github, repository_of,
+    scope_command_in,
 };
 pub use inventory::{WorktreeStatus, has_uncommitted, size_within, worktree_status};
 pub use path::resolve_path;

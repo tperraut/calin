@@ -188,15 +188,39 @@ const PULL_REQUEST_VIEW: View = View {
 /// `dir`, canonical, when its `origin` is on GitHub. `Conflict` with the
 /// reason otherwise: nothing else can answer for its issues.
 pub fn on_github(dir: &Path) -> Result<std::path::PathBuf> {
+    github_origin(dir).map(|(dir, _)| dir)
+}
+
+/// [`on_github`], with the `owner/name` the `origin` remote names (`None` for a URL of another
+/// shape): one `git` call for both.
+pub fn github_origin(dir: &Path) -> Result<(std::path::PathBuf, Option<String>)> {
     let dir = work_dir(dir)?;
     match remote_url(&dir, REMOTE)? {
         None => Err(Error::Conflict(format!(
             "the repository has no `{REMOTE}` remote, so it has no GitHub issues"
         ))),
-        Some(url) if is_github_url(&url) => Ok(dir),
+        Some(url) if is_github_url(&url) => {
+            let repository = repository_of_remote(&url);
+            Ok((dir, repository))
+        }
         Some(_) => Err(Error::Conflict(format!(
             "the repository's `{REMOTE}` remote is not on GitHub"
         ))),
+    }
+}
+
+/// `owner/name` of a remote URL in any of git's forms
+/// (`https://host/owner/name.git`, `git@host:owner/name`, `ssh://git@host/owner/name`).
+pub(crate) fn repository_of_remote(url: &str) -> Option<String> {
+    let url = url.trim().trim_end_matches('/');
+    let path = match url.split_once("://") {
+        Some((_, rest)) => rest.split_once('/')?.1,
+        None => url.split_once(':')?.1,
+    };
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    match path.split('/').collect::<Vec<_>>()[..] {
+        [owner, name] if !owner.is_empty() && !name.is_empty() => Some(format!("{owner}/{name}")),
+        _ => None,
     }
 }
 

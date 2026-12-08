@@ -35,7 +35,7 @@ const SCOPE_WORDS: [&str; 2] = [
 
 /// What a project call needs of the token.
 #[derive(Clone, Copy)]
-enum Access {
+pub(super) enum Access {
     Read,
     Write,
 }
@@ -55,17 +55,29 @@ const ITEM_LIMIT: &str = "--limit=200";
 /// The field whose single-select options are the board's columns.
 const STATUS_FIELD: &str = "Status";
 
-/// What one GraphQL search asks of a repository's issues: for each, the values of the
-/// project fields the Work page shows and, once per item, the options of `Priority` and `Status`,
-/// whose order is the choices' rank. Measured on the real project: 1.6 s where
-/// `gh project item-list` takes 17 s and stops at 200 items.
-const FIELDS_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{... on Issue{number \
-projectItems(first:10){nodes{project{number owner{... on Organization{login} ... on User{login}} \
+/// What an issue says of the project fields: shared with the one search that lists the viewer's
+/// own issues (`mine.rs`), which asks for them in the same query.
+macro_rules! project_items {
+    () => {
+        "projectItems(first:10){nodes{project{number owner{... on Organization{login} ... on User{login}} \
 priorityField:field(name:\"Priority\"){... on ProjectV2SingleSelectField{options{id name color}}} \
 statusField:field(name:\"Status\"){... on ProjectV2SingleSelectField{options{id name color}}}} \
 sprint:fieldValueByName(name:\"Sprint\"){... on ProjectV2ItemFieldIterationValue{title startDate}} \
 priority:fieldValueByName(name:\"Priority\"){... on ProjectV2ItemFieldSingleSelectValue{name optionId color}} \
-status:fieldValueByName(name:\"Status\"){... on ProjectV2ItemFieldSingleSelectValue{name optionId color}}}}}}}}";
+status:fieldValueByName(name:\"Status\"){... on ProjectV2ItemFieldSingleSelectValue{name optionId color}}}}"
+    };
+}
+pub(super) use project_items;
+
+/// What one GraphQL search asks of a repository's issues: for each, the values of the
+/// project fields the Work page shows and, once per item, the options of `Priority` and `Status`,
+/// whose order is the choices' rank. Measured on the real project: 1.6 s where
+/// `gh project item-list` takes 17 s and stops at 200 items.
+const FIELDS_QUERY: &str = concat!(
+    "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{... on Issue{number ",
+    project_items!(),
+    "}}}}"
+);
 
 /// Asks for the project's title, by an owner that is an organization or a user. One query per
 /// kind, so that the kind that does not match cannot fail the other.
@@ -312,7 +324,7 @@ impl GitHub {
     /// Runs `gh project …` outside any repository. A refusal for want of the scope `access`
     /// needs becomes [`MISSING_SCOPE`]; a GraphQL `NOT_FOUND` is a `Conflict` that keeps gh's
     /// words, which carry [`NOT_FOUND_WORDS`].
-    fn project_call(&self, access: Access, args: &[&str]) -> Result<String> {
+    pub(super) fn project_call(&self, access: Access, args: &[&str]) -> Result<String> {
         let what = format!("project {}", args.get(1).copied().unwrap_or_default());
         match self.gh_anywhere(&what, args) {
             Err(Error::Git { stderr, .. }) if SCOPE_WORDS.iter().any(|w| stderr.contains(w)) => {
@@ -357,13 +369,13 @@ struct RawIssueFields {
 }
 
 #[derive(Deserialize)]
-struct RawProjectItems {
-    nodes: Vec<Option<RawProjectItem>>,
+pub(super) struct RawProjectItems {
+    pub(super) nodes: Vec<Option<RawProjectItem>>,
 }
 
 #[derive(Deserialize)]
-struct RawProjectItem {
-    project: RawItemProject,
+pub(super) struct RawProjectItem {
+    pub(super) project: RawItemProject,
     sprint: Option<RawSprint>,
     priority: Option<RawChoice>,
     status: Option<RawChoice>,
@@ -371,7 +383,7 @@ struct RawProjectItem {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RawItemProject {
+pub(super) struct RawItemProject {
     number: u32,
     owner: Option<RawOwner>,
     /// The options of the `Priority` field, in the project's order.
@@ -432,7 +444,7 @@ struct RawTitle {
 
 impl RawItemProject {
     /// Whether this is `project`; GitHub logins are not case sensitive.
-    fn is_in(&self, project: &ProjectRef) -> bool {
+    pub(super) fn is_in(&self, project: &ProjectRef) -> bool {
         self.number == project.number
             && self
                 .owner
@@ -443,7 +455,7 @@ impl RawItemProject {
 }
 
 impl RawProjectItem {
-    fn into_fields(self) -> ProjectFields {
+    pub(super) fn into_fields(self) -> ProjectFields {
         let RawItemProject {
             priority_field,
             status_field,

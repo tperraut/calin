@@ -72,6 +72,7 @@ impl SessionManager {
         }
         items.sort_by_key(|item| std::cmp::Reverse(item.updated_at));
         Ok(WorkPullRequests {
+            github_limit: None,
             items,
             problems,
             viewer: self.inner.github_viewer().await,
@@ -119,6 +120,7 @@ impl SessionManager {
             None => (false, None),
         };
         Ok(WorkIssues {
+            github_limit: None,
             items,
             problems,
             viewer: self.inner.github_viewer().await,
@@ -173,6 +175,7 @@ impl SessionManager {
         }
         items.sort_by_key(|item| std::cmp::Reverse(item.updated_at));
         Ok(WorkRuns {
+            github_limit: None,
             items,
             problems,
             updated_at: oldest,
