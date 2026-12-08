@@ -53,6 +53,12 @@ describe("http api: usage, issues and automations", () => {
     await expect(api.getIssue("api", 12)).resolves.toEqual({ issue, body: "text" });
     await expect(api.getUsage({ from: 10.4, to: 20, by: "session" })).resolves.toEqual(usage);
     await expect(api.getUsage()).resolves.toEqual(usage);
+    await expect(
+      api.getUsage({ from: 0, by: "role", repo: ["api", "~"], runner: [], model: ["a b"] }),
+    ).resolves.toEqual(usage);
+    await expect(api.getUsageSession("s 1", { from: 10, by: "repo", role: ["coder"] })).resolves.toEqual(
+      usage,
+    );
     await expect(api.getUsageLimits()).resolves.toEqual(limits);
     await expect(api.listAutomations()).resolves.toEqual([automation]);
     await expect(api.createAutomation(request)).resolves.toEqual(automation);
@@ -71,6 +77,8 @@ describe("http api: usage, issues and automations", () => {
       ["GET", "/api/v1/repos/api/issues/12", undefined],
       ["GET", "/api/v1/usage?from=10&to=20&by=session", undefined],
       ["GET", "/api/v1/usage", undefined],
+      ["GET", "/api/v1/usage?from=0&by=role&repo=api%2C~&model=a%20b", undefined],
+      ["GET", "/api/v1/usage/sessions/s%201?from=10&role=coder", undefined],
       ["GET", "/api/v1/usage/limits", undefined],
       ["GET", "/api/v1/automations", undefined],
       ["POST", "/api/v1/automations", request],

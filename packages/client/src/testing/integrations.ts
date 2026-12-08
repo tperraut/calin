@@ -22,7 +22,12 @@ export const row = (key: string, cost: number, label = key): UsageRow => ({
   totals: totals(cost),
 });
 
-export function makeUsage(by: Usage["by"], rows: UsageRow[], total?: UsageTotals): Usage {
+export function makeUsage(
+  by: Usage["by"],
+  rows: UsageRow[],
+  total?: UsageTotals,
+  extra: Partial<Usage> = {},
+): Usage {
   const sum = rows.reduce(
     (all, one) => ({
       cost_usd: all.cost_usd + one.totals.cost_usd,
@@ -32,7 +37,7 @@ export function makeUsage(by: Usage["by"], rows: UsageRow[], total?: UsageTotals
     }),
     totals(0),
   );
-  return { from: 0, to: 1, by, totals: total ?? sum, rows };
+  return { from: 0, to: 1, by, totals: total ?? sum, rows, ...extra };
 }
 
 export const makeWindow = (name: string, patch: Partial<LimitWindow> = {}): LimitWindow => ({

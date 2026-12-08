@@ -56,6 +56,7 @@ import type { Timeline } from "../gen/Timeline";
 import type { TreeEntry } from "../gen/TreeEntry";
 import type { Usage } from "../gen/Usage";
 import type { UsageBy } from "../gen/UsageBy";
+import type { UsageSession } from "../gen/UsageSession";
 import type { SavedWorkflow } from "../gen/SavedWorkflow";
 import type { SaveWorkflowRequest } from "../gen/SaveWorkflowRequest";
 import type { WorkflowCheck } from "../gen/WorkflowCheck";
@@ -139,8 +140,16 @@ export type LinkQuery = {
   branch?: string;
 };
 
-/** What `GET /usage` is asked for, in Unix milliseconds; the server's defaults apply to what is absent. */
-export type UsageQuery = { from?: number; to?: number; by?: UsageBy };
+/** The filters of a usage query: values of one are alternatives, `~` stands for none. */
+export type UsageFilters = {
+  repo?: readonly string[];
+  runner?: readonly string[];
+  model?: readonly string[];
+  role?: readonly string[];
+};
+
+/** What `GET /usage` is asked for, in Unix milliseconds; the server's defaults apply to what is absent. `from: 0` is "since the first record". */
+export type UsageQuery = { from?: number; to?: number; by?: UsageBy } & UsageFilters;
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -218,6 +227,8 @@ export interface Api {
   getIssue(repoId: string, number: number): Promise<IssueDetail>;
   /** Totals and one breakdown over a range (integrations spec, section 1). 400 for an invalid query. */
   getUsage(query?: UsageQuery): Promise<Usage>;
+  /** One task's use by role and agent in the same range and filters; 404 for a session that is not a root. */
+  getUsageSession(id: string, query?: UsageQuery): Promise<UsageSession>;
   /** The newest limit windows each runner reported; none after a restart until an agent runs. */
   getUsageLimits(): Promise<RunnerLimits[]>;
   /** The runners and the models their CLIs list, the default first; cached a minute by the server. */
@@ -476,8 +487,20 @@ function issuesPath(repoId: string, wanted: IssueQuery = {}): string {
 const rounded = (value: number | undefined) =>
   value === undefined ? undefined : Math.round(value);
 
-function usagePath(wanted: UsageQuery = {}): string {
-  return `/usage${queryString({ from: rounded(wanted.from), to: rounded(wanted.to), by: wanted.by })}`;
+function usagePath(wanted: UsageQuery = {}, session?: string): string {
+  const list = (values: readonly string[] | undefined) =>
+    values === undefined || values.length === 0 ? undefined : values.join(",");
+  const query = queryString({
+    from: rounded(wanted.from),
+    to: rounded(wanted.to),
+    // A task's detail has no grouping of its own.
+    by: session === undefined ? wanted.by : undefined,
+    repo: list(wanted.repo),
+    runner: list(wanted.runner),
+    model: list(wanted.model),
+    role: list(wanted.role),
+  });
+  return `/usage${session === undefined ? "" : `/sessions/${encodeURIComponent(session)}`}${query}`;
 }
 
 function graphPath(id: string, at: number | undefined): string {
@@ -668,6 +691,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     getIssue: (repoId, number) =>
       json<IssueDetail>("GET", `${repoPath(repoId)}/issues/${encodeURIComponent(String(number))}`),
     getUsage: (wanted) => json<Usage>("GET", usagePath(wanted)),
+    getUsageSession: (id, wanted) => json<UsageSession>("GET", usagePath(wanted, id)),
     getUsageLimits: () => json<RunnerLimits[]>("GET", "/usage/limits"),
     listRunners: () => json<RunnerInfo[]>("GET", "/runners"),
     listCatalog: () => json<CatalogEntry[]>("GET", "/catalog"),

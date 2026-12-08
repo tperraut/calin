@@ -353,6 +353,7 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     listIssues: missing("listIssues"),
     getIssue: missing("getIssue"),
     getUsage: missing("getUsage"),
+    getUsageSession: missing("getUsageSession"),
     // No runner has reported limits unless a test says so.
     getUsageLimits: () => Promise.resolve([]),
     // No runner catalog unless a test says so: the composer then offers what health lists.
