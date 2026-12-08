@@ -18,6 +18,7 @@ import { STATE_LOOK, type TaskState } from "../../ui/states";
 import { resumeTime, useAutoResume } from "./AutoResume";
 import { Card, DECISION_WORDS } from "./Blocks";
 import type { Block } from "./conversation";
+import { Markdown } from "./Markdown";
 import { runnerName } from "./team";
 
 /** A card that waits for the user: its state's icon and colour, what is asked, by whom. */
@@ -50,6 +51,9 @@ export function NotPaired(props: { paired: boolean }) {
   );
 }
 
+/** The most lines the answer box grows to before it scrolls. */
+const ANSWER_MAX_ROWS = 12;
+
 const answered = (outcome: QuestionOutcome) =>
   outcome.state === "answered" ? outcome.answer : undefined;
 
@@ -80,6 +84,11 @@ export function QuestionCard(props: {
       typed.clear();
       noted.clear();
     });
+  // A long answer shows whole while it is typed: the box grows with its lines, within limits.
+  const rows = () => Math.min(ANSWER_MAX_ROWS, Math.max(2, draft().split("\n").length));
+  const send = () => {
+    if (draft().trim() !== "") answer(draft().trim());
+  };
   return (
     <Show
       when={props.block.outcome.state === "pending"}
@@ -93,63 +102,91 @@ export function QuestionCard(props: {
           }
         >
           {(text) => (
-            <Card who="You" color="var(--c-accent)" own copy={text()}>
-              <span class="text-small text-muted">{props.block.question.text}</span>
-              <span class="break-words whitespace-pre-wrap">{text()}</span>
-            </Card>
+            // The question stays as it was asked (it may be a whole plan), with the answer
+            // under it, both drawn as the agents' texts are.
+            <div data-part="question" class="contents">
+              <Card who={`Question from ${props.askedBy}`} copy={text()}>
+                <Markdown text={props.block.question.text} />
+                <div
+                  data-part="answer"
+                  class="mt-2 flex flex-col gap-1 rounded-box border border-line bg-[color-mix(in_srgb,var(--c-accent)_12%,var(--c-card))] px-3 py-2"
+                >
+                  <span class="text-small font-medium text-accent">You answered</span>
+                  <Markdown text={text()} />
+                </div>
+              </Card>
+            </div>
           )}
         </Show>
       }
     >
-      <Asking state="question" title={`Needs you · question from ${props.askedBy}`}>
-        <span class="break-words whitespace-pre-wrap">{props.block.question.text}</span>
-        <div class="mt-2 flex flex-col gap-2 desk:flex-row desk:flex-wrap">
-          <For each={props.block.question.options}>
-            {(option) => (
-              // The agent wrote the option: it can be a whole sentence.
-              <Button wrap disabled={action.busy() || !props.paired} onClick={() => answer(option)}>
-                {props.block.question.gate ? (option === "approve" ? "Approve" : "Reject") : option}
-              </Button>
-            )}
-          </For>
-        </div>
-        <Show
-          when={props.block.question.gate}
-          fallback={
-            <form
-              class="mt-2 flex items-end gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (draft().trim() !== "") answer(draft().trim());
-              }}
-            >
-              <input
-                aria-label="Another answer"
-                placeholder="Another answer"
-                value={draft()}
-                onInput={(event) => setDraft(event.currentTarget.value)}
-                class="min-h-11 min-w-0 flex-1 rounded-box border border-line bg-window px-3 text-body text-text placeholder:text-muted desk:min-h-8"
-              />
-              <Button
-                type="submit"
-                disabled={action.busy() || !props.paired || draft().trim() === ""}
+      <div data-part="question" class="contents">
+        <Asking state="question" title={`Needs you · question from ${props.askedBy}`}>
+          <Markdown text={props.block.question.text} />
+          <div class="mt-2 flex flex-col gap-2 desk:flex-row desk:flex-wrap">
+            <For each={props.block.question.options}>
+              {(option) => (
+                // The agent wrote the option: it can be a whole sentence.
+                <Button
+                  wrap
+                  disabled={action.busy() || !props.paired}
+                  onClick={() => answer(option)}
+                >
+                  {props.block.question.gate
+                    ? option === "approve"
+                      ? "Approve"
+                      : "Reject"
+                    : option}
+                </Button>
+              )}
+            </For>
+          </div>
+          <Show
+            when={props.block.question.gate}
+            fallback={
+              <form
+                class="mt-2 flex items-end gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  send();
+                }}
               >
-                Answer
-              </Button>
-            </form>
-          }
-        >
-          <input
-            aria-label="A comment with the decision"
-            placeholder="A comment with the decision (optional)"
-            value={comment()}
-            onInput={(event) => setComment(event.currentTarget.value)}
-            class="mt-2 min-h-11 rounded-box border border-line bg-window px-3 text-body text-text placeholder:text-muted desk:min-h-8"
-          />
-        </Show>
-        <NotPaired paired={props.paired} />
-        <Failure message={action.problem()} />
-      </Asking>
+                {/* Several lines, as in the composer: Enter is a new line, Ctrl or Cmd with
+                  Enter sends. */}
+                <textarea
+                  aria-label="Another answer"
+                  placeholder="Another answer"
+                  rows={rows()}
+                  value={draft()}
+                  onInput={(event) => setDraft(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+                    event.preventDefault();
+                    send();
+                  }}
+                  class="min-h-11 min-w-0 flex-1 resize-none rounded-box border border-line bg-window px-3 py-2 text-body text-text placeholder:text-muted"
+                />
+                <Button
+                  type="submit"
+                  disabled={action.busy() || !props.paired || draft().trim() === ""}
+                >
+                  Answer
+                </Button>
+              </form>
+            }
+          >
+            <input
+              aria-label="A comment with the decision"
+              placeholder="A comment with the decision (optional)"
+              value={comment()}
+              onInput={(event) => setComment(event.currentTarget.value)}
+              class="mt-2 min-h-11 rounded-box border border-line bg-window px-3 text-body text-text placeholder:text-muted desk:min-h-8"
+            />
+          </Show>
+          <NotPaired paired={props.paired} />
+          <Failure message={action.problem()} />
+        </Asking>
+      </div>
     </Show>
   );
 }

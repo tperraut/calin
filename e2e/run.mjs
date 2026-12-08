@@ -333,11 +333,17 @@ try {
   });
   check("a long answer option wraps inside the question card", optionBoxes.length === 3 && optionBoxes.every((box) => box.inside) && optionBoxes[2].height > optionBoxes[0].height, JSON.stringify(optionBoxes));
   await desk.shot("question");
-  await another.fill("Postgres, please");
+  await another.fill("Postgres, please:\n\n- **one** database\n- no cache yet");
+  check("the answer box takes several lines", (await another.evaluate((box) => box.tagName)) === "TEXTAREA" && (await another.inputValue()).includes("\n"));
   await page.getByRole("button", { name: "Answer", exact: true }).click();
   check("the answer reaches the agent and the task moves on", (await settled(questionId, "review")) === "review");
   await desk.bodyHas("Postgres, please", 15000);
   check("the conversation keeps the answer", true);
+  // The question stays as it was asked, with the answer under it, both drawn as Markdown.
+  const answeredCard = page.locator('[data-part="question"]').filter({ hasText: "You answered" });
+  await answeredCard.waitFor({ timeout: 10000 });
+  check("an answered question keeps its text, with the formatted answer under it", (await answeredCard.innerText()).includes("Which way should I go") && (await answeredCard.locator('[data-part="answer"] li').count()) === 2 && (await answeredCard.locator('[data-part="answer"] strong').innerText()) === "one", await answeredCard.innerText());
+  await desk.shot("question-answered");
   check("the desk console is clean", desk.errors.length === 0, JSON.stringify(desk.errors).slice(0, 300));
 
   // ---- What an agent does now: a long command stays open, and the graph, the Agents tab and the
