@@ -41,6 +41,10 @@ describe("addresses", () => {
     ["/terminal", { view: "terminal" }],
     ["/settings", { view: "settings" }],
     ["/settings/doctor", { view: "settings", page: "doctor" }],
+    [
+      "/settings/agents?open=agent%2Fplugin%2Ftools%3Areviewer",
+      { view: "settings", page: "agents", open: "agent/plugin/tools:reviewer" },
+    ],
     ["/dev/components", { view: "components" }],
   ])("reads %s and writes it back the same", (url, address) => {
     expect(read(url)).toEqual(address);

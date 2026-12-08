@@ -23,7 +23,7 @@ try {
       const claude = join(scratch, "claude");
       mkdirSync(join(claude, "agents"), { recursive: true });
       mkdirSync(join(claude, "skills", "e2e-skill"), { recursive: true });
-      writeFileSync(join(claude, "agents", "e2e-reviewer.md"), "---\nname: e2e-reviewer\ndescription: Reviews the e2e diff.\n---\nBody\n");
+      writeFileSync(join(claude, "agents", "e2e-reviewer.md"), "---\nname: e2e-reviewer\ndescription: Reviews the e2e diff.\n---\n\n# E2E reviewer\n\nReads the **whole** file.\n");
       writeFileSync(join(claude, "skills", "e2e-skill", "SKILL.md"), "---\nname: e2e-skill\ndescription: Does the e2e thing.\n---\nBody\n");
       return { CLAUDE_CONFIG_DIR: claude };
     },
@@ -1103,6 +1103,32 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.reload();
   await page.getByRole("region", { name: "Roles" }).getByText(/agent e2e-reviewer/).waitFor({ timeout: 15000 });
   check("the saved agent is shown after a reload", true);
+
+  // ---- Settings, Agents: a file opens at full size, in the address, with its editor links.
+  const reviewerRow = page.getByRole("region", { name: "Agents and skills" }).locator("div").filter({ hasText: /^e2e-reviewer/ }).first();
+  const zedLink = reviewerRow.getByRole("link", { name: "Open in Zed" });
+  check("an agent's row links to Zed with its file", /^zed:\/\/file\/.*\/claude\/agents\/e2e-reviewer\.md$/.test((await zedLink.getAttribute("href")) ?? ""));
+  await reviewerRow.getByRole("link", { name: "Open", exact: true }).click();
+  const fileDialog = page.getByRole("dialog", { name: "e2e-reviewer, full size" });
+  await fileDialog.getByText("Reads the whole file.").waitFor({ timeout: 10000 });
+  check("an agent's file opens at full size, rendered, with its front matter", (await fileDialog.locator("strong").innerText()) === "whole" && (await fileDialog.getByLabel("Front matter").innerText()).includes("name: e2e-reviewer"));
+  check("the open file is in the address", new URL(page.url()).searchParams.get("open") === "agent/user/e2e-reviewer");
+  check("the dialog has both editor links", (await fileDialog.getByRole("link", { name: "Open in VS Code" }).getAttribute("href"))?.startsWith("vscode://file/") === true);
+  await list.shot("agent-file");
+  await fileDialog.getByRole("button", { name: "Raw", exact: true }).click();
+  check("Raw shows the exact text", (await fileDialog.getByLabel("Raw text").innerText()).startsWith("---\nname: e2e-reviewer"));
+  await page.reload();
+  await page.getByRole("dialog", { name: "e2e-reviewer, full size" }).getByText("Reads the whole file.").waitFor({ timeout: 15000 });
+  check("a reload opens the same file", true);
+  await page.setViewportSize(PHONE);
+  await page.getByRole("dialog", { name: "e2e-reviewer, full size" }).getByText("Reads the whole file.").waitFor({ timeout: 10000 });
+  const phoneCard = await page.getByRole("dialog", { name: "e2e-reviewer, full size" }).boundingBox();
+  check("the file fills the screen on a phone and does not scroll sideways", phoneCard.width === PHONE.width && !(await overflows(page)));
+  await list.shot("agent-file-phone");
+  await page.setViewportSize(DESKTOP);
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached", timeout: 10000 });
+  check("Escape closes the file and takes it out of the address", new URL(page.url()).searchParams.get("open") === null);
 
   // ---- Search: CTRL K, a task by its words, Enter opens it, Esc goes back.
   await page.goto(`${base}/archived`);

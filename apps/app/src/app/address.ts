@@ -158,7 +158,13 @@ export type Address =
   | { view: "search" }
   /** A shell in the home repo, owned by no task. */
   | { view: "terminal" }
-  | { view: "settings"; page?: SettingsPage; usage?: UsageView }
+  | {
+      view: "settings";
+      page?: SettingsPage;
+      usage?: UsageView;
+      /** On Agents: the entry open at full size, `<kind>/<source>/<name>` (catalogEntry.ts). */
+      open?: string;
+    }
   /** Pairs this browser; a pairing link carries its code in the fragment, which no route reads. */
   | { view: "pair" }
   | { view: "components" }
@@ -192,7 +198,7 @@ export function href(address: Address): string {
       return `/github/${address.list}${query({ preview: address.preview })}`;
     case "settings":
       if (address.page === undefined) return "/settings";
-      return `/settings/${address.page}${address.usage === undefined ? "" : usageQuery(address.usage)}`;
+      return `/settings/${address.page}${address.usage === undefined ? query({ open: address.open }) : usageQuery(address.usage)}`;
     case "new":
       return `/new${query({ text: address.text })}`;
     case "components":
@@ -261,9 +267,13 @@ export function parseAddress(pathname: string, search: string): Address {
   if (first === "settings" && parts.length <= 2) {
     if (second === undefined) return { view: "settings" };
     if (!isOneOf(SETTINGS_PAGES, second)) return { view: "unknown" };
-    return second === "usage"
-      ? { view: "settings", page: second, usage: parseUsageView(params) }
-      : { view: "settings", page: second };
+    if (second === "usage") {
+      return { view: "settings", page: second, usage: parseUsageView(params) };
+    }
+    const open = second === "agents" ? optional("open") : undefined;
+    return open === undefined
+      ? { view: "settings", page: second }
+      : { view: "settings", page: second, open };
   }
   if (first === "dev" && second === "components" && parts.length === 2)
     return { view: "components" };

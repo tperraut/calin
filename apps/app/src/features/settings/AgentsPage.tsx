@@ -5,9 +5,15 @@ import type { Effort } from "@calin/client/gen/Effort";
 import type { Role } from "@calin/client/gen/Role";
 import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
 import type { RunnerModel } from "@calin/client/gen/RunnerModel";
-import { createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { useNavigate } from "@solidjs/router";
+import { createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
+import { useAddress } from "../../app/useAddress";
 import { Button } from "../../ui/Button";
+import { Editors } from "../details/OpenIn";
+import { CatalogFileDialog } from "./CatalogFileDialog";
+import { entryParam, parseEntryParam, SOURCES, type EntryId } from "./catalogEntry";
 import { EFFORTS, runnerLabel } from "../../model/choices";
 import { Card, Choice, Field, Page } from "../../ui/Form";
 import { Check, Note, SaveBar, TextArea, TextInput, WhenLoaded } from "./controls";
@@ -35,12 +41,6 @@ function useCatalog() {
 }
 
 const CLI_DEFAULT = "CLI default";
-
-const SOURCES: Readonly<Record<CatalogEntry["source"], string>> = {
-  user: "Yours",
-  project: "Home repo",
-  plugin: "Plugin",
-};
 
 const KINDS: readonly { kind: CatalogEntry["kind"]; title: string; prefix: string }[] = [
   { kind: "agent", title: "Agents", prefix: "" },
@@ -179,8 +179,20 @@ function Fallback(props: { store: SettingsStore; runners: readonly RunnerInfo[] 
   );
 }
 
+const openHref = (entry: EntryId): string =>
+  href({ view: "settings", page: "agents", open: entryParam(entry) });
+
 /** Every agent, skill and slash command Claude Code finds, with its description. */
 function Catalog(props: { entries: readonly CatalogEntry[] | undefined }) {
+  const address = useAddress();
+  const navigate = useNavigate();
+  // The open entry is in the address: a reload or a shared link opens it again.
+  const open = createMemo(() => {
+    const here = address();
+    return here.view === "settings" && here.open !== undefined
+      ? parseEntryParam(here.open)
+      : undefined;
+  });
   return (
     <Card title="Agents and skills" count={props.entries?.length}>
       <Show
@@ -201,12 +213,20 @@ function Catalog(props: { entries: readonly CatalogEntry[] | undefined }) {
                 <For each={props.entries?.filter((entry) => entry.kind === group.kind)}>
                   {(entry) => (
                     <div class="px-4 py-3">
-                      <div class="flex flex-wrap items-baseline gap-x-3">
-                        <span class="min-w-0 break-words font-code text-mono font-medium text-accent">
+                      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <a
+                          href={openHref(entry)}
+                          class="min-w-0 break-words font-code text-mono font-medium text-accent"
+                        >
                           {group.prefix}
                           {entry.name}
-                        </span>
+                        </a>
                         <span class="text-small text-muted">{SOURCES[entry.source]}</span>
+                        <span class="flex-1" />
+                        <Editors path={entry.path ?? undefined} plain />
+                        <Button size="small" href={openHref(entry)}>
+                          Open
+                        </Button>
                       </div>
                       <Show when={entry.description !== ""}>
                         <p class="m-0 mt-1 line-clamp-2 text-small text-muted">
@@ -220,6 +240,15 @@ function Catalog(props: { entries: readonly CatalogEntry[] | undefined }) {
             </Show>
           )}
         </For>
+      </Show>
+      <Show when={open()}>
+        {(id) => (
+          <CatalogFileDialog
+            id={id()}
+            entry={props.entries?.find((entry) => entryParam(entry) === entryParam(id()))}
+            onClose={() => navigate(href({ view: "settings", page: "agents" }), { replace: true })}
+          />
+        )}
       </Show>
     </Card>
   );
