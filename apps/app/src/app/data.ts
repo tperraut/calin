@@ -4,6 +4,7 @@ import type { SocketClient } from "@calin/client/api/socket";
 import type { Health } from "@calin/client/gen/Health";
 import { createContext, createSignal, type Accessor } from "solid-js";
 import { createAuth, type Auth } from "./auth";
+import { createMemory, type MemoryStore } from "./memory";
 import { createSessions, type SessionsStore } from "./sessions";
 import { createUiStore, type UiStore } from "./ui";
 import { createUsage, type UsageStore } from "./usage";
@@ -15,6 +16,8 @@ export type AppData = {
   socket: SocketClient;
   sessions: SessionsStore;
   usage: UsageStore;
+  /** What this page and the server use in memory. */
+  memory: MemoryStore;
   ui: UiStore;
   /** Local mode, or who is signed in (public mode); the shell starts it. */
   auth: Auth;
@@ -33,6 +36,7 @@ export const AppDataContext = createContext<AppData>();
 export function createAppData(api: Api, socket: SocketClient): AppData {
   const sessions = createSessions(api, socket);
   const usage = createUsage(api);
+  const memoryStore = createMemory(api);
   const [health, setHealth] = createSignal<Health | undefined>();
   const [scheduled, setScheduled] = createSignal<number | undefined>();
   return {
@@ -40,6 +44,7 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
     socket,
     sessions,
     usage,
+    memory: memoryStore,
     ui: createUiStore(),
     auth: createAuth(api),
     health,
@@ -57,9 +62,11 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
       });
       const stopSessions = sessions.start();
       const stopUsage = usage.start();
+      const stopMemory = memoryStore.start();
       return () => {
         stopSessions();
         stopUsage();
+        stopMemory();
         socket.close();
       };
     },

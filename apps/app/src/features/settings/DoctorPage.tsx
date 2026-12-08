@@ -2,6 +2,7 @@
 import { For, onSettled, Show, useContext } from "solid-js";
 import { copyText } from "../../app/clipboard";
 import { AppDataContext } from "../../app/data";
+import { memoryTip } from "../../app/memory";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { StateIcon } from "../../ui/StateIcon";
@@ -60,6 +61,24 @@ function CheckRow(props: { check: Check }) {
   );
 }
 
+/** What this page and the server use in memory, in full words; absent before the first read. */
+function MemoryRow() {
+  const { memory } = useContext(AppDataContext);
+  return (
+    <Show when={memory.server() !== undefined || memory.web() !== undefined}>
+      <div class="flex items-start gap-3 border-t border-line px-4 py-3" data-memory-row="">
+        <span class="flex h-5 items-center text-muted">
+          <Icon name="memory" />
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="font-medium">Memory</div>
+          <div class="text-muted">{memoryTip(memory.web(), memory.server())}</div>
+        </div>
+      </div>
+    </Show>
+  );
+}
+
 /** `/settings/doctor`. */
 export function DoctorPage() {
   const { api } = useContext(AppDataContext);
@@ -86,6 +105,7 @@ export function DoctorPage() {
         {(checks) => (
           <Card title="Checks">
             <For each={checks()}>{(check) => <CheckRow check={check} />}</For>
+            <MemoryRow />
           </Card>
         )}
       </Show>

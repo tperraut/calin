@@ -1,0 +1,15 @@
+import { describe, expect, it } from "vite-plus/test";
+import { sizeParts, sizeWords } from "./sizes";
+
+describe("sizes", () => {
+  it("writes bytes, kilobytes, megabytes and gigabytes", () => {
+    expect(sizeWords(12)).toBe("12 B");
+    expect(sizeWords(1025)).toBe("2 KB");
+    expect(sizeWords(1.5 * 1024 * 1024)).toBe("1.5 MB");
+    expect(sizeWords(1.25 * 1024 ** 3)).toBe("1.3 GB");
+  });
+
+  it("splits the number from the unit", () => {
+    expect(sizeParts(85 * 1024 * 1024)).toEqual({ value: "85.0", unit: "MB" });
+  });
+});

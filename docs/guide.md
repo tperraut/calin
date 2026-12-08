@@ -1063,6 +1063,19 @@ go first when it is narrow (below 340 px with one runner, 620 px with two or mor
 tooltip keeps them. The countdown updates every minute without a reload. Clicking the cost or a
 group opens Settings → Usage.
 
+The status bar also shows the memory in use, on the right, before today's cost: the `memory` icon
+and `web 85.0 MB · server 142.0 MB`. **web** is this browser tab's JavaScript heap, where the
+browser says (Chrome, Edge and other Chromium browsers; Safari and Firefox do not, and then only
+the server is shown). **server** is the resident memory of the Calin server process. The tooltip
+gives both in full words and adds what the processes Calin started use (agent CLIs, terminals,
+git, with their children: "1.2 GB, 5 processes"); that sum is not in the headline. The numbers are
+read every 10 seconds while the tab is visible and once when it shows again; a failed read keeps
+the last value. When the bar is narrow the labels go first (`85.0 · 142.0 MB`), then the
+numbers, leaving the icon. On a phone, which has no status bar, **Settings → Doctor** has a
+**Memory** row with the same numbers in full words; the desk's Doctor has it too. The server reads
+`/proc` on Linux and runs `ps` on macOS (at most once every 5 seconds); `GET /system/memory`
+answers any signed-in browser.
+
 The top bar starts, above the left panel, with the name Calin and the version in the corner (a
 link to the inbox), then two buttons at the panel's other edge, **Search** (CTRL K) and **New
 task** (ALT N). The tabs of the open tasks follow.
@@ -1673,3 +1686,4 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Stop the task | `stop_circle` | Interrupt the turn | `stop` |
 | Delete | `delete` | Revoke a device | `link_off` |
 | Refresh the usage | `refresh` | Claude, Codex | their own marks (simple-icons 15.0.0, CC0) |
+| Memory | `memory` | | |

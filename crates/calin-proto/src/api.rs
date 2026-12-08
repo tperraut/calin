@@ -3,6 +3,7 @@
 //! | Method | Path | Request | Response |
 //! | --- | --- | --- | --- |
 //! | GET | `/health` | | [`Health`], or [`PublicHealth`] when sign-in is required and absent |
+//! | GET | `/system/memory` | | [`SystemMemory`]: resident memory of the server process, and of the processes it started (read at most every 5 s: macOS runs `ps`) |
 //! | GET | `/me` | | [`Me`]; 401 when sign-in is required and absent |
 //! | GET | `/auth/sessions` | | `Vec<AuthSessionInfo>`, the current one first |
 //! | DELETE | `/auth/sessions/{id}` | | `204` |
@@ -441,6 +442,25 @@ pub struct Health {
     /// (private network spec, section 8).
     #[serde(default)]
     pub private_network: Option<PrivateNetworkStatus>,
+}
+
+/// The memory the Calin server uses, as the operating system counts it
+/// (`GET /system/memory`).
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct SystemMemory {
+    /// Resident memory of the `calin` process, in bytes.
+    #[ts(type = "number")]
+    pub server_bytes: u64,
+    /// Resident memory of every process Calin started and that still runs
+    /// (agent CLIs, terminals, git), children and grandchildren; absent when
+    /// the system could not list them.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub children_bytes: Option<u64>,
+    /// How many processes `children_bytes` adds up.
+    #[serde(default)]
+    pub children_count: Option<u32>,
 }
 
 /// What `Health` says of private network mode.

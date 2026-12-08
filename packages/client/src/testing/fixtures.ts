@@ -376,6 +376,8 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     getUsageSession: missing("getUsageSession"),
     // No runner has reported limits unless a test says so.
     getUsageLimits: () => Promise.resolve([]),
+    // The memory read fails unless a test says so: the status bar then shows nothing of it.
+    getSystemMemory: missing("getSystemMemory"),
     // No runner catalog unless a test says so: the composer then offers what health lists.
     listRunners: () => Promise.resolve([]),
     // Nothing found in Claude Code's folders unless a test says so.

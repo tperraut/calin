@@ -30,6 +30,7 @@ import keep from "@material-symbols/svg-400/outlined/keep.svg?raw";
 import leftPanelClose from "@material-symbols/svg-400/outlined/left_panel_close.svg?raw";
 import linkOff from "@material-symbols/svg-400/outlined/link_off.svg?raw";
 import lock from "@material-symbols/svg-400/outlined/lock.svg?raw";
+import memory from "@material-symbols/svg-400/outlined/memory.svg?raw";
 import monitorHeart from "@material-symbols/svg-400/outlined/monitor_heart.svg?raw";
 import openInNew from "@material-symbols/svg-400/outlined/open_in_new.svg?raw";
 import playCircle from "@material-symbols/svg-400/outlined/play_circle.svg?raw";
@@ -80,6 +81,7 @@ const MATERIAL = {
   rightPanel: ["right_panel_close", rightPanelClose],
   scheduled: ["schedule", schedule],
   doctor: ["monitor_heart", monitorHeart],
+  memory: ["memory", memory],
   refreshUsage: ["refresh", refresh],
   back: ["arrow_back", arrowBack],
 

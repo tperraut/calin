@@ -35,6 +35,7 @@ import type { PushKey } from "../gen/PushKey";
 import type { PushPreferences } from "../gen/PushPreferences";
 import type { PushSubscriptionInfo } from "../gen/PushSubscriptionInfo";
 import type { PushSubscriptionRequest } from "../gen/PushSubscriptionRequest";
+import type { SystemMemory } from "../gen/SystemMemory";
 import type { RegisterRepoRequest } from "../gen/RegisterRepoRequest";
 import type { RemoveWorktreesRequest } from "../gen/RemoveWorktreesRequest";
 import type { RemoveWorktreesResult } from "../gen/RemoveWorktreesResult";
@@ -240,6 +241,8 @@ export interface Api {
    * `fresh` asks every runner's CLI now and waits for the answers (the refresh button).
    */
   getUsageLimits(options?: { fresh?: boolean }): Promise<RunnerLimits[]>;
+  /** The memory the server process uses, and the processes it started; the server reuses a read for 5 s. */
+  getSystemMemory(): Promise<SystemMemory>;
   /** The runners and the models their CLIs list, the default first; cached a minute by the server. */
   listRunners(): Promise<RunnerInfo[]>;
   /**
@@ -727,6 +730,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
         "GET",
         `/usage/limits${queryString({ fresh: options?.fresh === true ? true : undefined })}`,
       ),
+    getSystemMemory: () => json<SystemMemory>("GET", "/system/memory"),
     listRunners: () => json<RunnerInfo[]>("GET", "/runners"),
     listCatalog: () => json<CatalogEntry[]>("GET", "/catalog"),
     readCatalogFile: (kind, name, source) =>

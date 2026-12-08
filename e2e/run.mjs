@@ -230,7 +230,12 @@ try {
       const counts = bar.querySelector("div").lastElementChild.getBoundingClientRect();
       const middle = (usage.left + usage.right) / 2;
       const times = [...bar.querySelectorAll("a[data-usage-link] [data-provider] > span > span")];
+      // The memory item sits between the usage and the cost and shows a server number (in the text
+      // that is displayed, whichever label length the bar's width picked).
+      const memory = bar.querySelector("[data-memory]");
+      const spot = memory?.getBoundingClientRect();
       return {
+        memory: spot !== undefined && /\d+(\.\d)? (MB|GB)/.test(memory.innerText) && usage.right <= spot.left && spot.right <= cost.left,
         centred: Math.abs(middle - window.innerWidth / 2) <= 2,
         apart: counts.right <= usage.left && usage.right <= cost.left,
         timed: times.length > 0 && times.every((time) => time.getBoundingClientRect().width > 0),
@@ -242,8 +247,10 @@ try {
     current = wide;
     await wide.page.goto(`${base}/new`);
     await wide.page.locator("footer [data-provider=mock]").waitFor({ timeout: 15000 });
+    await wide.page.locator("footer [data-memory]").waitFor({ timeout: 15000 });
     const clear = await barClear(wide.page);
     check(`at ${width} px the usage sits in the middle with its times, between the counts and the cost`, clear.centred && clear.apart && clear.timed && clear.fits, JSON.stringify(clear));
+    check(`at ${width} px the memory item shows the server's memory between the usage and the cost`, clear.memory, JSON.stringify(clear));
     await wide.shot("status-bar");
   }
   // Two real providers cannot run in dry run: the browser is given a made-up limits answer instead.
@@ -263,8 +270,10 @@ try {
     await two.page.route("**/usage/limits*", (route) => route.fulfill({ contentType: "application/json", body: twoProviders }));
     await two.page.goto(`${base}/new`);
     await two.page.locator("footer [data-provider=codex]").waitFor({ timeout: 15000 });
+    await two.page.locator("footer [data-memory]").waitFor({ timeout: 15000 });
     const clear = await barClear(two.page);
     check(`with two providers at ${width} px the usage is still in the middle with its times`, clear.centred && clear.apart && clear.timed && clear.fits, JSON.stringify(clear));
+    check(`with two providers at ${width} px the memory item still shows a number, clear of the cost`, clear.memory, JSON.stringify(clear));
     await two.shot("status-bar");
   }
   const inbox = await open(PHONE, "inbox-phone", { paired: false });
