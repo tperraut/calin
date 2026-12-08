@@ -337,8 +337,8 @@ try {
   await page.getByRole("button", { name: /^Start/ }).click();
   await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
   const busyId = taskOf(page.url());
-  const planner = page.locator('[data-node^="session:"]').first();
-  await planner.getByText(/^Running sleep 600 · /).waitFor({ timeout: 20000 });
+  const busyNode = page.locator('[data-node^="session:"]').first();
+  await busyNode.getByText(/^Running sleep 600 · /).waitFor({ timeout: 20000 });
   check("a node of the graph says which tool the agent runs and for how long", true);
   const busyTeam = (await api("GET", `/sessions/${busyId}/team`)).body;
   const busyActivity = busyTeam[0]?.activity;
@@ -357,7 +357,7 @@ try {
     "the graph's agent node carries the same activity",
     busyGraph.nodes.some((node) => node.activity?.running?.title === "sleep 600"),
   );
-  const tick = await planner.getByText(/^Running sleep 600 · /).innerText();
+  const tick = await busyNode.getByText(/^Running sleep 600 · /).innerText();
   await page.waitForFunction(
     (before) => document.querySelector('[data-node^="session:"]')?.textContent.includes("Running sleep 600") && !document.querySelector('[data-node^="session:"]').textContent.includes(before),
     tick,
@@ -365,7 +365,7 @@ try {
   ).catch(() => {});
   check(
     "the duration on the node ticks without a reload",
-    (await planner.getByText(/^Running sleep 600 · /).innerText()) !== tick,
+    (await busyNode.getByText(/^Running sleep 600 · /).innerText()) !== tick,
     tick,
   );
   await desk.shot("agent-activity");
