@@ -16,8 +16,8 @@ const tabTitle = (title: string): string =>
   title.length > MAX_TAB_CHARS ? `${title.slice(0, MAX_TAB_CHARS).trimEnd()}…` : title;
 
 /**
- * The desk's top bar: Search and New task over the left panel, the open tasks as tabs, then the
- * app's name and version on the right.
+ * The desk's top bar: over the left panel, the app's name and version then Search and New task;
+ * then the open tasks as tabs.
  */
 export function TopBar() {
   const { health, sessions, ui } = useContext(AppDataContext);
@@ -36,10 +36,26 @@ export function TopBar() {
     <header class="flex min-h-9 flex-none items-stretch border-b border-line bg-panel">
       <div
         style={panelStyle(ui.panelWidth("left"), "left")}
-        // The side paddings are the margins of the sections below (Section.tsx): the field starts
-        // and New task ends where they do.
+        // The side paddings are the margins of the sections below (Section.tsx): New task ends
+        // where they do.
         class="flex flex-none items-center gap-2 border-r border-line p-2"
       >
+        {/* The app's name and version, in the corner; the name goes home. It takes the room the
+            buttons leave, which puts them at the other end of the block. */}
+        <a
+          href={href({ view: "inbox" })}
+          class="min-w-0 flex-1 truncate px-2 text-muted hover:text-text"
+        >
+          <span class="font-semibold">Calin</span>
+          <Show when={health()}>
+            {(known) => (
+              <>
+                {" - "}
+                <span class="font-code text-mono">v{known().version}</span>
+              </>
+            )}
+          </Show>
+        </a>
         {/* Two buttons of one size: Search opens the search page, New task the form. */}
         <IconButton
           icon="search"
@@ -78,16 +94,6 @@ export function TopBar() {
           )}
         </For>
       </nav>
-      {/* The app's name and version close the bar, on the right; the name goes home. */}
-      <a
-        href={href({ view: "inbox" })}
-        class="flex flex-none items-baseline gap-2 self-center border-l border-line px-4 text-muted hover:text-text"
-      >
-        <span class="font-semibold">Calin</span>
-        <Show when={health()}>
-          {(known) => <span class="font-code text-mono">v{known().version}</span>}
-        </Show>
-      </a>
     </header>
   );
 }

@@ -20,18 +20,18 @@ describe("the desk layout", () => {
   it("shows the top bar, both panels of a task and the status bar", async () => {
     const { host } = await mountApp("/tasks/s1", { sessions: tasks() });
     const top = find(host, "header");
-    // The name and the version close the top bar, on its right: its last element, a way home.
-    const name = top.lastElementChild as HTMLAnchorElement;
-    expect(name.textContent).toContain("Calin");
-    expect(name.textContent).toContain("v9.9.9");
-    expect(name.getAttribute("href")).toBe("/");
-    expect(find(host, "footer").textContent).not.toContain("Calin");
-    // Search is a button beside New task, not a field.
-    const buttons = [...(top.firstElementChild as HTMLElement).querySelectorAll("a[aria-label]")];
-    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+    // The name and the version open the top bar, in its left corner: a way home. Then, at the
+    // other end of the block over the left panel, Search and New task (buttons, not a field).
+    const corner = [...(top.firstElementChild as HTMLElement).querySelectorAll("a")];
+    expect(corner[0].textContent).toBe("Calin - v9.9.9");
+    expect(corner[0].getAttribute("href")).toBe("/");
+    expect(corner[0].className).toContain("flex-1");
+    expect(corner.slice(1).map((button) => button.getAttribute("aria-label"))).toEqual([
       "Search",
       "New task",
     ]);
+    expect(top.lastElementChild?.tagName).toBe("NAV");
+    expect(find(host, "footer").textContent).not.toContain("Calin");
     expect(top.querySelector("input")).toBeNull();
     expect(find(top, 'a[aria-label="New task"]').getAttribute("href")).toBe("/new");
     expect(find(top, 'a[aria-label="Search"]').getAttribute("aria-keyshortcuts")).toBe("Control+K");
