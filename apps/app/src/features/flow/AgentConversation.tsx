@@ -4,8 +4,6 @@ import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { SEND_KEYS } from "../../app/keys";
 import { canInterrupt } from "../../model/task";
-import { Button } from "../../ui/Button";
-import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
 import { Blocks, Card, type Names } from "./Blocks";
@@ -56,8 +54,6 @@ export function AgentConversation(props: {
   task: string;
   agentId: string;
   team: TeamData;
-  /** The graph, without `?agent=`. */
-  flowHref: string;
   /** Another agent's conversation. */
   agentHref: (agentId: string) => string;
 }) {
@@ -261,10 +257,7 @@ export function AgentConversation(props: {
   return (
     <div class="flex h-full flex-col">
       <div class="flex flex-none flex-wrap items-center gap-2 border-b border-line px-4 py-2">
-        <Button href={props.flowHref} size="small">
-          <Icon name="flow" size={16} />
-          Flow
-        </Button>
+        {/* No way back here: the Flow tab of the task's tools returns to the graph. */}
         <span class="inline-block size-2 flex-none rounded-full" style={{ background: color() }} />
         <span class="min-w-0 font-medium break-words" style={{ color: color() }}>
           {name()}

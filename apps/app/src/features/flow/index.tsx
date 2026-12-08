@@ -70,12 +70,6 @@ export function FlowTool(props: { task: string }) {
       ? href({ ...here, tool: "flow", agent: agentId })
       : href({ view: "task", task: props.task, tool: "flow", panel: "info", agent: agentId });
   };
-  const flowHref = () => {
-    const here = address();
-    return here.view === "task"
-      ? href({ ...here, tool: "flow", agent: undefined })
-      : href({ view: "task", task: props.task, tool: "flow", panel: "info" });
-  };
   return (
     <Show
       when={agent() === undefined}
@@ -84,7 +78,6 @@ export function FlowTool(props: { task: string }) {
           task={props.task}
           agentId={agent() ?? ""}
           team={team}
-          flowHref={flowHref()}
           agentHref={agentHref}
         />
       }

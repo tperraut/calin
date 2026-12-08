@@ -1,4 +1,4 @@
-import { href, taskHref, type Address, type Tool } from "./address";
+import { href, toolHref, type Address, type Tool } from "./address";
 
 /** What a key press asks for: an address to open, or a panel to show or hide. */
 export type KeyAction = { go: string } | { toggle: "left" | "right" };
@@ -32,7 +32,7 @@ const toolKey = (code: string, tool: Tool, action: string): Shortcut => ({
   alt: true,
   where: "In a task",
   run: (address) =>
-    address.view === "task" ? { go: taskHref(address.task, tool, address) } : undefined,
+    address.view === "task" ? { go: toolHref(address.task, tool, address) } : undefined,
 });
 
 export const SHORTCUTS: readonly Shortcut[] = [

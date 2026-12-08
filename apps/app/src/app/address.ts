@@ -217,6 +217,14 @@ export function taskHref(task: string, tool: Tool = "flow", from?: Address): str
   });
 }
 
+/**
+ * Where a tool of the task's own bar (its tab, its shortcut) goes. As `taskHref`, except that
+ * Flow always goes to the graph: from an agent's conversation, the tab is the way back.
+ */
+export function toolHref(task: string, tool: Tool, from: Address): string {
+  return taskHref(task, tool, from.view === "task" ? { ...from, agent: undefined } : from);
+}
+
 /** Reads an address; anything the app does not know reads as `unknown`. */
 export function parseAddress(pathname: string, search: string): Address {
   const parts = pathname

@@ -10,7 +10,7 @@ import { TerminalTool } from "../features/terminal";
 import { taskStateOf } from "../model/task";
 import { StateTag } from "../ui/StateIcon";
 import { Tabs } from "../ui/Tabs";
-import { taskHref, TOOLS, type Tool } from "./address";
+import { toolHref, TOOLS, type Tool } from "./address";
 import { TOOL_LOOK } from "./tools";
 import { AppDataContext } from "./data";
 import { isBare, placeOf, restoredAddress } from "./place";
@@ -93,7 +93,7 @@ export function TaskPage() {
             label: TOOL_LOOK[id].label,
             icon: TOOL_LOOK[id].icon,
             tooltip: TOOL_LOOK[id].tooltip,
-            href: taskHref(task(), id, address()),
+            href: toolHref(task(), id, address()),
           }))}
         />
       </div>

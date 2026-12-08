@@ -4,6 +4,7 @@ import { makeBrowserStatus, makeEvent, makeSession } from "@calin/client/testing
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
+import { find } from "../../test/render";
 
 const session = makeSession("s1", 1000, { title: "Ship the health check", status: "running" });
 const team = [
@@ -116,6 +117,22 @@ describe("the Flow tool", () => {
     answer?.();
     // Once the team is known, an agent that is not in it is said to be so.
     await until(() => text(host).includes("This agent is not part of this task"));
+  });
+
+  it("goes back to the graph from the Flow tab, and has no Flow button of its own", async () => {
+    const { host } = await mountApp("/tasks/s1?agent=a1", {
+      sessions: [session],
+      api: { getGraph: () => Promise.resolve(makeGraph()), getTeam: () => Promise.resolve(team) },
+    });
+    await until(() => text(host).includes("Select another agent"));
+    // The conversation's header names the agent only: the way back is the tool's own tab.
+    const links = [...host.querySelectorAll<HTMLAnchorElement>("main a")];
+    expect(links.filter((link) => link.textContent?.trim() === "Flow")).toHaveLength(0);
+    const tab = find<HTMLAnchorElement>(host, 'a[aria-label="Flow"]');
+    expect(tab.getAttribute("href")).toBe("/tasks/s1");
+    tab.click();
+    await until(() => host.querySelector('[aria-label^="Graph of the team"]') !== null);
+    expect(window.location.search).toBe("");
   });
 
   it("works on a phone", async () => {
