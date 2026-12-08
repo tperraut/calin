@@ -428,6 +428,23 @@ try {
   await page.getByRole("button", { name: /^Resume now/ }).first().click();
   check("Resume now still continues it", (await settled(waitingId, "review")) === "review");
 
+  // ---- A message sent while the agent works reaches it in the turn that runs, as in Claude Code.
+  const liveId = await startTask("Tidy the logging");
+  const extra = "Also keep the debug lines.";
+  const said = await api("POST", `/sessions/${liveId}/messages`, { text: extra });
+  check("a message sent while the agent works is taken", said.status === 202, String(said.status));
+  await settled(liveId, "review");
+  // The mock reports 1200 tokens a turn: one turn means the message did not get one of its own.
+  const liveLead = (await api("GET", `/sessions/${liveId}`)).body.agents.find((a) => a.role === "lead");
+  await page.goto(`${base}/tasks/${liveId}`);
+  await agentLink(page).click();
+  await desk.bodyHas(`Noted: "${extra}"`, 15000);
+  check(
+    "it is answered within that turn, and its card no longer says Queued",
+    liveLead?.tokens_in === 1200 && (await page.locator('[data-part="queued"]').count()) === 0,
+    JSON.stringify(liveLead),
+  );
+
   // ---- A task with two repos: changes and a line comment, the editor, a terminal.
   const workId = await startTask("Tidy the notes", [alpha, beta]);
   await settled(workId, "review");

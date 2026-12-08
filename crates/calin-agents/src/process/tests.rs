@@ -117,6 +117,15 @@ async fn until_exit(handle: &mut AgentHandle) -> (Vec<RunnerOutput>, Exit) {
     }
 }
 
+/// `outputs` but `InputTaken`, which a recording made without the CLI's
+/// echo gets at each turn's end, and the mapper alone never yields.
+fn without_taken(outputs: Vec<RunnerOutput>) -> Vec<RunnerOutput> {
+    outputs
+        .into_iter()
+        .filter(|output| *output != RunnerOutput::InputTaken)
+        .collect()
+}
+
 fn allow(handle: &AgentHandle, request: &PermissionRequest) {
     handle
         .resolve_permission(request.id.clone(), PermissionDecision::Allow, None)
@@ -193,8 +202,6 @@ async fn two_turns_run_in_one_process_and_a_permission_is_allowed() {
     let recording = fixture("two-turns-with-permission");
     let fake = FakeCli::replaying(&recording);
     let mut handle = start(&fake, &prompt(&recording, 0));
-    // Sent at once, in the middle of the first turn: it must wait its turn.
-    handle.send_message(prompt(&recording, 1)).unwrap();
     // Nobody waits for this decision; nothing is written for it.
     handle
         .resolve_permission("no-such-request", PermissionDecision::Deny, None)
@@ -206,7 +213,10 @@ async fn two_turns_run_in_one_process_and_a_permission_is_allowed() {
         allow(handle, request);
     })
     .await;
+    // Recorded between turns: the CLI echoes each prompt as it reads it.
+    handle.send_message(prompt(&recording, 1)).unwrap();
     outputs.extend(turn(&mut handle, no_requests).await);
+    assert_eq!(turn_marks(&outputs), ["taken", "ended", "taken", "ended"]);
     assert_eq!(requests, 1);
     assert_eq!(outputs, mapped(&recording, &fake.workdir()));
     assert_eq!(
@@ -255,7 +265,10 @@ async fn a_denial_reaches_the_cli_and_the_call_is_declined() {
             .unwrap();
     })
     .await;
-    assert_eq!(outputs, mapped(&recording, &fake.workdir()));
+    assert_eq!(
+        without_taken(outputs.clone()),
+        mapped(&recording, &fake.workdir())
+    );
     assert_eq!(
         statuses(&outputs),
         [
@@ -301,7 +314,7 @@ async fn interrupt_ends_the_turn_and_the_process_takes_the_next_one() {
     handle.send_message(prompt(&recording, 1)).unwrap();
     let second = turn(&mut handle, no_requests).await;
     let all: Vec<RunnerOutput> = first.into_iter().chain(second).collect();
-    assert_eq!(all, mapped(&recording, &fake.workdir()));
+    assert_eq!(without_taken(all), mapped(&recording, &fake.workdir()));
 
     handle.stop().unwrap();
     assert_eq!(until_exit(&mut handle).await, (vec![], Exit::Ok));
@@ -330,7 +343,8 @@ async fn the_cli_is_started_as_the_start_asks() {
 
     let expected = format!(
         "-p --input-format stream-json --output-format stream-json --verbose \
-         --include-partial-messages --permission-prompt-tool stdio --permission-mode acceptEdits \
+         --include-partial-messages --replay-user-messages --permission-prompt-tool stdio \
+         --permission-mode acceptEdits \
          --model haiku --resume conversation-0 --add-dir {}",
         other.path().display()
     );
@@ -449,7 +463,7 @@ async fn a_failed_resume_ends_the_turn_then_the_agent() {
     let fake = FakeCli::new(&steps);
     let mut handle = start(&fake, &prompt(&recording, 0));
 
-    let outputs = turn(&mut handle, no_requests).await;
+    let outputs = without_taken(turn(&mut handle, no_requests).await);
     assert!(matches!(
         &outputs[outputs.len() - 2],
         RunnerOutput::Event(EventBody::Error { message })
@@ -485,7 +499,8 @@ async fn a_turn_the_cli_took_by_itself_ends_no_turn_of_ours() {
     let fake = FakeCli::new(&[Step::In, init(), success(), init(), success()]);
     let mut handle = start(&fake, "hello");
     let first = turn(&mut handle, no_requests).await;
-    assert_eq!(first.len(), 3, "conversation, usage, end: {first:?}");
+    // The prompt is taken by the turn's end: this CLI echoes nothing.
+    assert_eq!(first.len(), 4, "conversation, usage, taken, end: {first:?}");
 
     handle.stop().unwrap();
     let (rest, exit) = until_exit(&mut handle).await;
@@ -494,6 +509,132 @@ async fn a_turn_the_cli_took_by_itself_ends_no_turn_of_ours() {
         matches!(rest[..], [RunnerOutput::Event(EventBody::Usage { .. })]),
         "the second result's usage, but no second end: {rest:?}"
     );
+}
+
+/// The CLI's echo of a user message it read (`--replay-user-messages`),
+/// as CLI 2.1.333 prints it.
+fn replay(text: &str) -> Step {
+    Step::out(&json!({
+        "type": "user", "parent_tool_use_id": null, "isReplay": true,
+        "message": { "role": "user", "content": [{ "type": "text", "text": text }] },
+    }))
+}
+
+fn bash_result() -> Step {
+    Step::out(&json!({
+        "type": "user", "parent_tool_use_id": null,
+        "message": { "role": "user", "content": [{
+            "type": "tool_result", "tool_use_id": "toolu_1", "content": "ok",
+        }] },
+    }))
+}
+
+/// The outputs that say where a turn stands, in order.
+fn turn_marks(outputs: &[RunnerOutput]) -> Vec<&'static str> {
+    outputs
+        .iter()
+        .filter_map(|output| match output {
+            RunnerOutput::InputTaken => Some("taken"),
+            RunnerOutput::TurnEnded => Some("ended"),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The user texts the fake read from stdin.
+fn user_texts(fake: &FakeCli) -> Vec<String> {
+    fake.stdin()
+        .iter()
+        .filter(|line| line["type"] == "user")
+        .map(|line| {
+            line["message"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_message_mid_turn_is_written_at_once_and_read_in_that_turn() {
+    let fake = FakeCli::new(&[
+        Step::In,
+        init(),
+        replay("first"),
+        bash_call(),
+        // Read while the command runs: the CLI takes it at the next tool boundary.
+        Step::In,
+        bash_result(),
+        replay("second"),
+        success(),
+    ]);
+    let mut handle = start(&fake, "first");
+    let mut outputs = Vec::new();
+    while !outputs.iter().any(|output| {
+        matches!(output, RunnerOutput::Event(EventBody::ItemStarted { item })
+            if matches!(item.content, ItemContent::Tool { .. }))
+    }) {
+        outputs.push(next(&mut handle).await.unwrap());
+    }
+    handle.send_message("second").unwrap();
+    outputs.extend(turn(&mut handle, no_requests).await);
+    assert_eq!(turn_marks(&outputs), ["taken", "taken", "ended"]);
+    assert_eq!(
+        statuses(&outputs),
+        [("Bash".to_owned(), ItemStatus::Completed)]
+    );
+
+    handle.stop().unwrap();
+    assert_eq!(until_exit(&mut handle).await, (vec![], Exit::Ok));
+    assert_eq!(user_texts(&fake), ["first", "second"]);
+}
+
+#[tokio::test]
+async fn a_message_the_turn_ended_before_reading_gets_a_turn_the_cli_starts_by_itself() {
+    let fake = FakeCli::new(&[
+        Step::In,
+        init(),
+        replay("first"),
+        // Read as the answer is written: there is no tool boundary left.
+        Step::In,
+        success(),
+        init(),
+        replay("second"),
+        success(),
+    ]);
+    let mut handle = start(&fake, "first");
+    assert_eq!(
+        next(&mut handle).await,
+        Some(RunnerOutput::NativeSession {
+            id: "conversation-1".into(),
+            model: Some("m".into())
+        })
+    );
+    assert_eq!(next(&mut handle).await, Some(RunnerOutput::InputTaken));
+    handle.send_message("second").unwrap();
+    let mut outputs = turn(&mut handle, no_requests).await;
+    // The first end is passed on: the orchestrator sees a text not yet
+    // taken and knows another turn follows. That turn's end is not dropped.
+    outputs.extend(turn(&mut handle, no_requests).await);
+    assert_eq!(turn_marks(&outputs), ["ended", "taken", "ended"]);
+
+    handle.stop().unwrap();
+    assert_eq!(until_exit(&mut handle).await, (vec![], Exit::Ok));
+    assert_eq!(user_texts(&fake), ["first", "second"]);
+}
+
+#[tokio::test]
+async fn a_cli_that_never_echoes_what_it_read_has_each_text_taken_by_its_turn_end() {
+    // Recorded before Calin asked for the echo: no replay at all.
+    let fake = FakeCli::new(&[Step::In, init(), success(), Step::In, success()]);
+    let mut handle = start(&fake, "first");
+    let first = turn(&mut handle, no_requests).await;
+    assert_eq!(turn_marks(&first), ["taken", "ended"]);
+    handle.send_message("second").unwrap();
+    let second = turn(&mut handle, no_requests).await;
+    assert_eq!(turn_marks(&second), ["taken", "ended"]);
+    handle.stop().unwrap();
+    assert_eq!(until_exit(&mut handle).await.1, Exit::Ok);
 }
 
 #[tokio::test]

@@ -466,10 +466,32 @@ have Ctrl, Alt or ⌘, and the terminal keeps the keys its shell reads.
 
 ### Interrupt, stop, continue
 
-- **Interrupt** ends the current turn; the session goes to review and you can send a new message.
+- **Interrupt** ends the current turn. A message that waited (yours, or a child's report) starts the
+  next turn at once; with nothing waiting, the session goes to review. An agent that has not ended
+  its turn 15 seconds after the interrupt is stopped and started again on its conversation, and
+  the tool calls it left running show as failed.
 - **Stop** ends the agent and marks the session cancelled. It also stops its child sessions.
 - **Continue**: a message sent to a failed or cancelled session restarts the agent, which resumes
-  its conversation. A message sent while the agent is working is delivered when its turn ends.
+  its conversation.
+
+#### Talking to an agent while it works
+
+A message sent while the agent is working goes to it at once, the way you talk to Claude Code: the
+agent reads it when its current step ends (the tool call that runs), in the same turn, and nothing
+is interrupted. Reports and notes from other sessions reach the lead the same way. Until the agent
+has your message, its card says **Queued** and when it will be delivered:
+
+| Note | Why the message waits |
+| --- | --- |
+| delivered when the agent finishes its current step | It is with the agent, which reads it after the running tool call |
+| delivered when the agent's turn ends | The runner cannot take a message mid-turn (Codex), or the turn was interrupted or ran out of the plan's allowance |
+| delivered when the repos are ready | The session's worktrees are being made |
+| delivered when the ship is done | A ship commits and pushes the worktrees: the agent stays out of them meanwhile |
+| delivered when a slot frees up | The session is queued: as many tasks as the settings allow are running |
+| delivered when the workflow gives the agent its turn | A workflow node that is not the lead's is running |
+
+The note goes away once the agent has the message. A message the agent's turn ended before it could
+read starts the agent's next turn at once.
 
 ### The repo strip
 

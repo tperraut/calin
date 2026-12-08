@@ -2028,3 +2028,49 @@ describe("worktree clean-up", () => {
     expect(back.removedWorktrees).toEqual(["r2"]);
   });
 });
+
+describe("input that waits for the agent", () => {
+  const user = (view: SessionView) => view.transcript.filter((row) => row.kind === "user");
+
+  it("marks a message queued with what it waits for, until the agent has it", () => {
+    const queued = fold(
+      log(
+        [null, { type: "user_message", text: "also this" }],
+        [null, { type: "input_queued", input_id: "e1", until: "next_step" }],
+      ),
+    );
+    expect(user(queued)).toMatchObject([{ text: "also this", queued: "next_step" }]);
+    // Waiting for something else now: the newest reason is the one shown.
+    const later = fold(
+      [
+        {
+          ...log([null, { type: "input_queued", input_id: "e1", until: "slot" }])[0],
+          id: "e3",
+          seq: 3,
+        },
+      ],
+      queued,
+    );
+    expect(user(later)[0]).toMatchObject({ queued: "slot" });
+    const handed = fold(
+      [{ ...log({ type: "input_handed", input_id: "e1" })[0], id: "e4", seq: 4 }],
+      later,
+    );
+    expect(user(handed)[0]).not.toHaveProperty("queued");
+  });
+
+  it("shows a message of an old log, which has neither event, as delivered", () => {
+    const view = fold(log([null, { type: "user_message", text: "hi" }]));
+    expect(user(view)[0]).not.toHaveProperty("queued");
+  });
+
+  it("leaves the rows alone for an input that is not the user's", () => {
+    const view = fold(
+      log(
+        [null, { type: "user_message", text: "hi" }],
+        [null, { type: "input_queued", input_id: "e9", until: "turn_end" }],
+      ),
+    );
+    expect(user(view)[0]).not.toHaveProperty("queued");
+  });
+});

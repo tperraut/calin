@@ -182,7 +182,7 @@ fn check_invariants(name: &str, outputs: &[RunnerOutput]) -> usize {
                 turns += 1;
             }
             (RunnerOutput::Exited(_), _) => panic!("{name}: a mapper never reports an exit"),
-            (RunnerOutput::NativeSession { .. }, _) => {}
+            (RunnerOutput::NativeSession { .. } | RunnerOutput::InputTaken, _) => {}
             (RunnerOutput::LimitReached(_), _) => panic!("{name}: no recording ran out"),
             (RunnerOutput::Limits(windows), _) => {
                 assert!(!windows.is_empty(), "{name}: limits without a window");

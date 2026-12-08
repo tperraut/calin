@@ -5,6 +5,7 @@ import type { DecisionSource } from "./gen/DecisionSource";
 import type { Event } from "./gen/Event";
 import type { EventBody } from "./gen/EventBody";
 import type { FileOp } from "./gen/FileOp";
+import type { InputWait } from "./gen/InputWait";
 import type { Item } from "./gen/Item";
 import type { ItemDelta } from "./gen/ItemDelta";
 import type { PermissionDecision } from "./gen/PermissionDecision";
@@ -93,6 +94,8 @@ export type TranscriptEntry =
       text: string;
       /** The files sent with it (workspace spec, section 1). */
       attachments: readonly Attachment[];
+      /** What it waits for before the agent has it (`input_queued`); absent once handed over. */
+      queued?: InputWait;
     }
   | {
       kind: "item";
@@ -313,6 +316,19 @@ const showsRequest = (entry: TranscriptEntry, requestId: string): boolean =>
     ? entry.request.id === requestId
     : entry.kind === "item" &&
       entry.permissions?.some((asked) => asked.request.id === requestId) === true;
+
+/**
+ * Marks the user's message `inputId` as waiting `until`, or as handed over. An input that is not a
+ * row of the user's (a report, an answer) has no mark; a log without these events shows none.
+ */
+function markQueued(view: SessionView, inputId: string, until: InputWait | undefined): SessionView {
+  const index = view.transcript.findLastIndex((one) => one.key === idKey(inputId));
+  const entry = index === -1 ? undefined : view.transcript[index];
+  if (entry?.kind !== "user") return view;
+  const { queued: _was, ...rest } = entry;
+  const next: TranscriptEntry = until === undefined ? rest : { ...rest, queued: until };
+  return { ...view, transcript: withEntry(view.transcript, index, next) };
+}
 
 function appendRow(view: SessionView, entry: TranscriptEntry): SessionView {
   return { ...view, transcript: [...view.transcript, entry] };
@@ -714,7 +730,9 @@ function finishIsNews(kind: string, port: string, failure: boolean): boolean {
 type EventType = EventBody["type"];
 type Body<K extends EventType> = Extract<EventBody, { type: K }>;
 
-const eventKey = (event: Event): string => `event:${event.id}`;
+/** The key of the row an event made, from the event's id. */
+const idKey = (id: string): string => `event:${id}`;
+const eventKey = (event: Event): string => idKey(event.id);
 
 const workflowEntry = (event: Event, note: WorkflowNote): TranscriptEntry => ({
   kind: "workflow",
@@ -815,6 +833,8 @@ const folds: { [K in EventType]: Fold<K> } = {
       text: body.text,
       attachments: body.attachments ?? [],
     }),
+  input_queued: (view, _event, body) => markQueued(view, body.input_id, body.until),
+  input_handed: (view, _event, body) => markQueued(view, body.input_id, undefined),
   worktree_removed: (view, _event, body) => ({
     ...view,
     removedWorktrees: [...view.removedWorktrees, body.session_repo_id],

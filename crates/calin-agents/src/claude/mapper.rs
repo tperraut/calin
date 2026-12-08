@@ -170,6 +170,10 @@ impl Protocol for Mapper {
         vec![Self::user_message(text)]
     }
 
+    fn acknowledges_input(&self) -> bool {
+        true
+    }
+
     fn decide(
         &mut self,
         request_id: &str,
@@ -641,6 +645,15 @@ impl Mapper {
     }
 
     fn user(&mut self, message: &Value, out: &mut Vec<RunnerOutput>) {
+        // `--replay-user-messages`: the CLI echoes a text it was written when
+        // it reads it, mid-turn at a tool boundary or at a turn's start
+        // (observed on CLI 2.1.333).
+        if message.get("isReplay").and_then(Value::as_bool) == Some(true) {
+            if message.get("parent_tool_use_id").is_none_or(Value::is_null) {
+                out.push(RunnerOutput::InputTaken);
+            }
+            return;
+        }
         let blocks = message
             .get("message")
             .and_then(|inner| inner.get("content"))

@@ -108,6 +108,7 @@ fn describe(output: &RunnerOutput) -> String {
             Err(err) => format!("limits that do not serialize: {err}"),
         },
         RunnerOutput::LimitReached(hit) => format!("limit_reached {hit:?}"),
+        RunnerOutput::InputTaken => "input_taken".to_owned(),
         RunnerOutput::TurnEnded => "turn_ended".to_owned(),
         RunnerOutput::Exited(exit) => format!("exited {exit:?}"),
     };

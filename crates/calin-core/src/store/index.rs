@@ -996,6 +996,8 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
             Ok(())
         }
         EventBody::UserMessage { .. }
+        | EventBody::InputQueued { .. }
+        | EventBody::InputHanded { .. }
         | EventBody::ItemDelta { .. }
         | EventBody::PlanUpdated { .. }
         | EventBody::Limits { .. }
@@ -1906,6 +1908,8 @@ fn kind(body: &EventBody) -> &'static str {
     match body {
         EventBody::SessionStatus { .. } => "session_status",
         EventBody::UserMessage { .. } => "user_message",
+        EventBody::InputQueued { .. } => "input_queued",
+        EventBody::InputHanded { .. } => "input_handed",
         EventBody::AgentSpawned { .. } => "agent_spawned",
         EventBody::AgentStatus { .. } => "agent_status",
         EventBody::AgentSession { .. } => "agent_session",

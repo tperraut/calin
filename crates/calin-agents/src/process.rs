@@ -2,7 +2,6 @@
 //! [`AgentHandle`]. What the lines mean is the [`Protocol`]'s business; this
 //! file only moves them.
 
-use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -30,8 +29,14 @@ pub(crate) trait Protocol: Send + 'static {
     fn open(&mut self, prompt: &str) -> Vec<Value>;
     /// What one output line means, and what to write back right away.
     fn line(&mut self, line: &str) -> Reply;
-    /// The lines that start another turn.
+    /// The lines that start another turn, or that hand the running turn
+    /// one more message.
     fn user_message(&mut self, text: &str) -> Vec<Value>;
+    /// True when the CLI says which texts it read, as
+    /// [`RunnerOutput::InputTaken`] outputs of [`Protocol::line`].
+    fn acknowledges_input(&self) -> bool {
+        false
+    }
     /// The line that answers a waiting permission request; `None` when no
     /// request with this id is waiting.
     fn decide(
@@ -141,7 +146,8 @@ pub(crate) fn spawn<P: Protocol>(
         tap,
         fatal: None,
         in_turn: false,
-        queued: VecDeque::new(),
+        unread: 0,
+        heard: false,
         stopping: false,
         stop_grace: launch.stop_grace,
         escalation: None,
@@ -164,11 +170,14 @@ struct Driver<P> {
     tap: Option<std::fs::File>,
     /// Why the protocol gave up on the agent, when it did.
     fatal: Option<String>,
-    /// True from a user message written to the CLI until its `TurnEnded`.
+    /// True from a user message written to the CLI until the `TurnEnded`
+    /// after which it has no text left to read.
     in_turn: bool,
-    /// Messages that arrived mid-turn. The CLI would fold them into the
-    /// running turn; each one gets a turn of its own instead.
-    queued: VecDeque<String>,
+    /// Texts written to a CLI that acknowledges input and not read yet. The
+    /// CLI reads each one in the running turn, or in one it starts itself.
+    unread: usize,
+    /// The CLI acknowledged a text at least once.
+    heard: bool,
     /// True once the orchestrator asked for a stop: the exit is then expected.
     stopping: bool,
     stop_grace: Duration,
@@ -197,6 +206,7 @@ impl<P: Protocol> Driver<P> {
         for line in self.protocol.open(&prompt) {
             self.write(&line).await;
         }
+        self.handed();
         let status = match self.pump().await {
             End::Exited(status) => status,
             End::Detached => return self.abandon().await,
@@ -278,8 +288,9 @@ impl<P: Protocol> Driver<P> {
 
     async fn input(&mut self, input: RunnerInput) {
         match input {
-            RunnerInput::UserMessage(text) if self.in_turn => self.queued.push_back(text),
-            RunnerInput::UserMessage(text) => self.begin_turn(&text).await,
+            // Mid-turn only for a runner that takes it (see `Runner`): the
+            // CLI reads it at its next step.
+            RunnerInput::UserMessage(text) => self.hand(&text).await,
             RunnerInput::PermissionDecision {
                 request_id,
                 decision,
@@ -308,10 +319,18 @@ impl<P: Protocol> Driver<P> {
         }
     }
 
-    async fn begin_turn(&mut self, text: &str) {
+    async fn hand(&mut self, text: &str) {
         self.in_turn = true;
         for line in self.protocol.user_message(text) {
             self.write(&line).await;
+        }
+        self.handed();
+    }
+
+    /// Counts a text written to a CLI that will say when it read it.
+    fn handed(&mut self) {
+        if self.protocol.acknowledges_input() {
+            self.unread += 1;
         }
     }
 
@@ -366,16 +385,38 @@ impl<P: Protocol> Driver<P> {
             if turn_ended && !self.in_turn {
                 continue;
             }
+            if output == RunnerOutput::InputTaken {
+                self.unread = self.unread.saturating_sub(1);
+                self.heard = true;
+            }
+            if turn_ended && !self.heard && !self.taken_by_turn_end().await {
+                return false;
+            }
             if self.io.outputs.send(output).await.is_err() {
                 return false;
             }
             if turn_ended {
-                self.in_turn = false;
-                if !self.stopping
-                    && let Some(text) = self.queued.pop_front()
-                {
-                    self.begin_turn(&text).await;
-                }
+                // A text still unread starts the CLI's next turn by itself.
+                self.in_turn = self.unread > 0;
+            }
+        }
+        true
+    }
+
+    /// A CLI that never echoed a text (one older than the echo, or a
+    /// recording made without it) read what it was written by the end of
+    /// the turn, as far as anyone can tell. False when nobody listens.
+    async fn taken_by_turn_end(&mut self) -> bool {
+        while self.unread > 0 {
+            self.unread -= 1;
+            if self
+                .io
+                .outputs
+                .send(RunnerOutput::InputTaken)
+                .await
+                .is_err()
+            {
+                return false;
             }
         }
         true

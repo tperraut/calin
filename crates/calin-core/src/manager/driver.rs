@@ -16,12 +16,12 @@ use std::time::Duration;
 
 use calin_agents::{
     AgentHandle, DirGrant, Exit, LimitReached, PermissionAsk, Runner, RunnerOutput, StartParams,
-    SubagentStart, ToolAccess,
+    SubagentStart, ToolAccess, cut_status,
 };
 use calin_proto::{
     Agent, AgentKind, AgentMessage, AgentStatus, AttachRepoRequest, Attachment, DecisionSource,
-    Effort, Event, EventBody, FileOp, IssueRef, Item, ItemContent, ItemStatus, LimitWindow,
-    MessageKind, PermissionDecision, PermissionMode, PermissionRequest, PullRequest,
+    Effort, Event, EventBody, FileOp, InputWait, IssueRef, Item, ItemContent, ItemStatus,
+    LimitWindow, MessageKind, PermissionDecision, PermissionMode, PermissionRequest, PullRequest,
     PullRequestState, Question, Repo, RepoMode, SessionDetail, SessionRepo, SessionStatus,
     ToolKind,
 };
@@ -54,6 +54,9 @@ use crate::workspace::{locate, primary, working_directory};
 /// take to end before the session is cancelled without it.
 const STOP_GRACE: Duration = Duration::from_secs(5);
 pub(super) const LEAD_ROLE: &str = "lead";
+/// Said in the transcript when an interrupted turn did not end in time.
+const UNHEEDED_INTERRUPT: &str = "The agent did not end its turn after the interrupt: Calin \
+     stopped it and started it again on its conversation.";
 /// The body of a child's report when its agent said nothing at all.
 const NO_REPORT: &str = "(The child session ended its turn without a report.)";
 /// The reason of `queued` while every slot is taken (the "queue" semantics
@@ -70,8 +73,8 @@ struct Lead {
     model: Option<String>,
 }
 
-/// An input waiting for the current turn to end: a user message, or what
-/// Calin delivers (a report, a note, an answer).
+/// An input for the lead agent: a user message, or what Calin delivers (a
+/// report, a note, an answer).
 struct Queued {
     /// What the agent is handed.
     text: String,
@@ -85,6 +88,9 @@ struct TurnItem {
     event_id: String,
     /// For a tool call: the tool's name.
     tool: Option<String>,
+    /// As it started, and whose it is: what closes it when its agent never does.
+    item: Item,
+    agent_id: Option<String>,
 }
 
 /// A permission request waiting for the user.
@@ -250,6 +256,8 @@ enum Step {
     /// The queue gave the session a slot; false when it forgot the session.
     Granted(bool),
     Worked(Option<Worked>),
+    /// An interrupted turn did not end in time.
+    Unheeded,
 }
 
 pub(super) struct Driver {
@@ -280,12 +288,21 @@ pub(super) struct Driver {
     handle: Option<AgentHandle>,
     preparation: Option<Preparation>,
     in_turn: bool,
-    /// The current turn was asked to end: it leads to `review` even when
-    /// messages are waiting. They run with the next message.
+    /// The current turn was asked to end. What waits runs once it has.
     interrupted: bool,
+    /// Armed by an interrupt: when it fires before the turn ended, the
+    /// agent is restarted on its conversation.
+    unheeded: Option<Pin<Box<Sleep>>>,
     /// The user message the current turn answers: the parent of its events.
     cause: Option<String>,
+    /// Inputs that wait to be handed to the lead.
     pending: VecDeque<Queued>,
+    /// The running agent takes input mid-turn (`Runner::takes_input_mid_turn`).
+    takes_input: bool,
+    /// What such an agent was handed and has not read yet, oldest first.
+    sent: VecDeque<Queued>,
+    /// The inputs with an `input_queued` on record and no `input_handed` yet.
+    waited: HashSet<String>,
     /// Permission requests of the current turn that wait for the user.
     open: Vec<OpenRequest>,
     /// The running items of the current turn, by item id.
@@ -354,6 +371,14 @@ pub(super) struct Driver {
 async fn next_granted(parked: &mut Option<Parked>) -> bool {
     match parked {
         Some(parked) => (&mut parked.granted).await.is_ok(),
+        None => std::future::pending().await,
+    }
+}
+
+/// Fires once when the timer is armed; never when it is not.
+async fn fired(timer: &mut Option<Pin<Box<Sleep>>>) {
+    match timer {
+        Some(sleep) => sleep.await,
         None => std::future::pending().await,
     }
 }
@@ -427,8 +452,12 @@ impl Driver {
             preparation: None,
             in_turn: false,
             interrupted: false,
+            unheeded: None,
             cause: None,
             pending: VecDeque::new(),
+            takes_input: false,
+            sent: VecDeque::new(),
+            waited: HashSet::new(),
             open: Vec::new(),
             turn_items: HashMap::new(),
             subagents: HashMap::new(),
@@ -552,6 +581,7 @@ impl Driver {
             polled = next_polled(&mut self.polling) => Step::Polled(polled),
             granted = next_granted(&mut self.parked) => Step::Granted(granted),
             worked = next_worked(&mut self.run) => Step::Worked(worked),
+            () = fired(&mut self.unheeded) => Step::Unheeded,
         };
         Some(step)
     }
@@ -586,6 +616,10 @@ impl Driver {
             Step::Worked(worked) => (
                 self.on_worked(worked).await,
                 "could not record a step of the workflow",
+            ),
+            Step::Unheeded => (
+                self.unheeded_interrupt().await,
+                "could not restart an agent that ignored an interrupt",
             ),
         };
         self.or_halt(result, what)
@@ -882,6 +916,7 @@ impl Driver {
                 self.limit_hit = Some(hit);
                 Ok(())
             }
+            Some(RunnerOutput::InputTaken) => self.input_taken().await,
             Some(RunnerOutput::TurnEnded) => self.turn_ended().await,
             Some(RunnerOutput::Exited(Exit::Ok)) => self.agent_exited().await,
             Some(RunnerOutput::Exited(Exit::Error(message))) => self.fail(message).await,
@@ -1001,26 +1036,137 @@ impl Driver {
         self.hand_on(queued).await
     }
 
-    /// Queues an input for the lead, and starts a turn on it unless input
-    /// has to wait.
+    /// Hands an input to the lead: into the turn that runs when its agent
+    /// takes input mid-turn, else in a turn of its own. One that has to
+    /// wait is queued, with what it waits for on record.
     async fn hand_on(&mut self, queued: Queued) -> Result<()> {
-        self.pending.push_back(queued);
-        if self.defers_input() {
+        if let Some(until) = self.input_wait() {
+            self.note_wait(&queued.event_id, until).await?;
+            self.pending.push_back(queued);
             return Ok(());
         }
+        if self.in_turn {
+            return self.hand_mid_turn(queued).await;
+        }
+        self.pending.push_back(queued);
         self.run_pending().await
     }
 
-    /// True while an input for the lead agent has to wait: for the turn in
-    /// progress, for the repos, for a slot, for a ship (which commits and
-    /// pushes what is in the worktrees, so the agent stays out of them), or
-    /// for a workflow node that is not the lead's to end.
+    /// What an input for the lead agent has to wait for now: the repos, a
+    /// ship (which commits and pushes what is in the worktrees, so the agent
+    /// stays out of them), a slot, a workflow node that is not the lead's
+    /// to end, or the turn in progress when its agent cannot take input
+    /// mid-turn or the turn is on its way out (interrupted, or out of the
+    /// plan's allowance). `None` when it may go to the agent now.
+    fn input_wait(&self) -> Option<InputWait> {
+        if self.preparation.is_some() {
+            Some(InputWait::Preparing)
+        } else if self.shipping.is_some() {
+            Some(InputWait::Shipping)
+        } else if self.parked.is_some() {
+            Some(InputWait::Slot)
+        } else if self.run_holds_lead() {
+            Some(InputWait::Workflow)
+        } else if self.in_turn
+            && (!self.takes_input || self.interrupted || self.limit_hit.is_some())
+        {
+            Some(InputWait::TurnEnd)
+        } else {
+            None
+        }
+    }
+
+    /// True while no turn may start on an input: one runs, or the input waits.
     fn defers_input(&self) -> bool {
-        self.in_turn
-            || self.preparation.is_some()
-            || self.shipping.is_some()
-            || self.parked.is_some()
-            || self.run_holds_lead()
+        self.in_turn || self.input_wait().is_some()
+    }
+
+    /// Records that the input `input_id` waits `until`; `input_handed` ends it.
+    async fn note_wait(&mut self, input_id: &str, until: InputWait) -> Result<()> {
+        let queued = EventBody::InputQueued {
+            input_id: input_id.to_owned(),
+            until,
+        };
+        self.append(EventDraft::new(queued).parent(Some(input_id.to_owned())))
+            .await?;
+        self.waited.insert(input_id.to_owned());
+        Ok(())
+    }
+
+    /// Writes `queued` to the agent whose turn runs: it reads it at its next
+    /// step, in this turn. Until then it is on record as waiting for that.
+    async fn hand_mid_turn(&mut self, queued: Queued) -> Result<()> {
+        self.note_wait(&queued.event_id, InputWait::NextStep)
+            .await?;
+        let text = briefing::with_notes(std::mem::take(&mut self.notes), queued.text);
+        // A turn that runs out of the allowance is handed over with all it read.
+        if let Some(turn) = &mut self.turn_text {
+            turn.push_str("\n\n");
+            turn.push_str(&text);
+        }
+        self.send_to_agent(text, queued.event_id).await
+    }
+
+    /// Hands what waits to the agent whose turn just began, when it takes
+    /// input mid-turn and nothing holds it any more.
+    async fn hand_waiting(&mut self) -> Result<()> {
+        while self.in_turn && self.takes_input && self.input_wait().is_none() {
+            let Some(next) = self.pending.pop_front() else {
+                break;
+            };
+            self.hand_mid_turn(next).await?;
+        }
+        Ok(())
+    }
+
+    /// Writes `text`, the input `cause` recorded, to the running agent. An
+    /// agent that is gone fails the session.
+    async fn send_to_agent(&mut self, text: String, cause: String) -> Result<()> {
+        let sent = self
+            .handle
+            .as_ref()
+            .is_some_and(|handle| handle.send_message(text.clone()).is_ok());
+        if !sent {
+            return self.fail("the agent is no longer running".to_owned()).await;
+        }
+        self.handed(Queued {
+            text,
+            event_id: cause,
+        })
+        .await
+    }
+
+    /// The agent was written `queued`. One that takes input mid-turn says
+    /// when it read it (`input_taken`); any other has it with its turn.
+    async fn handed(&mut self, queued: Queued) -> Result<()> {
+        if self.takes_input {
+            self.sent.push_back(queued);
+            return Ok(());
+        }
+        self.input_handed(&queued.event_id).await
+    }
+
+    /// The agent read the oldest text it was handed: what it does next
+    /// answers that input.
+    async fn input_taken(&mut self) -> Result<()> {
+        let Some(taken) = self.sent.pop_front() else {
+            return Ok(());
+        };
+        self.cause = Some(taken.event_id.clone());
+        self.input_handed(&taken.event_id).await
+    }
+
+    /// Ends the wait of the input `input_id`, when one is on record.
+    async fn input_handed(&mut self, input_id: &str) -> Result<()> {
+        if !self.waited.remove(input_id) {
+            return Ok(());
+        }
+        let handed = EventBody::InputHanded {
+            input_id: input_id.to_owned(),
+        };
+        let handed = self.by_agent(handed).parent(Some(input_id.to_owned()));
+        self.append(handed).await?;
+        Ok(())
     }
 
     /// True when the session may be `preparing` or `running`: it holds a
@@ -1059,6 +1205,26 @@ impl Driver {
         Ok(())
     }
 
+    /// Parks a turn on `text` until a slot is free; its input waits for that.
+    async fn wait_for_slot(
+        &mut self,
+        text: String,
+        cause: String,
+        reservation: Option<Reservation>,
+    ) -> Result<()> {
+        // Not for the prompt of a session that starts queued: that is the
+        // session's own state, not a message held back.
+        if self.lead.is_some() {
+            self.note_wait(&cause, InputWait::Slot).await?;
+        }
+        let waits = Resume::Launch {
+            text,
+            cause,
+            reservation,
+        };
+        self.park(waits).await
+    }
+
     /// The session holds a slot now: it goes on with what waited for one.
     async fn on_granted(&mut self, granted: bool) -> Result<()> {
         let Some(parked) = self.parked.take() else {
@@ -1077,7 +1243,7 @@ impl Driver {
             Resume::Turn if self.in_turn => {
                 self.resume_status().await?;
                 self.forward_held();
-                Ok(())
+                self.hand_waiting().await
             }
             Resume::Turn if self.pending.is_empty() || self.run_holds_lead() => self.rest().await,
             Resume::Turn => self.run_pending().await,
@@ -1129,12 +1295,7 @@ impl Driver {
         reservation: Option<Reservation>,
     ) -> Result<()> {
         if !self.take_slot() {
-            let waits = Resume::Launch {
-                text,
-                cause,
-                reservation,
-            };
-            return self.park(waits).await;
+            return self.wait_for_slot(text, cause, reservation).await;
         }
         self.cause = Some(cause.clone());
         // By repo, not by count: repos attached later are in the list too.
@@ -1412,12 +1573,7 @@ impl Driver {
         }
         // A session that waits on the user stays `waiting` through the turn.
         if !self.waits_on_user() && !self.take_slot() {
-            let waits = Resume::Launch {
-                text,
-                cause,
-                reservation: None,
-            };
-            return self.park(waits).await;
+            return self.wait_for_slot(text, cause, None).await;
         }
         self.cause = Some(cause);
         self.interrupted = false;
@@ -1440,12 +1596,24 @@ impl Driver {
         let Some(handle) = &self.handle else {
             return self.start_agent(text).await;
         };
-        if handle.send_message(text).is_err() {
+        if handle.send_message(text.clone()).is_err() {
             return self.fail("the agent is no longer running".to_owned()).await;
         }
         self.set_agent_status(AgentStatus::Running).await?;
         self.in_turn = true;
-        Ok(())
+        self.turn_handed(text).await
+    }
+
+    /// The turn that just began was handed `text`, for its cause; what else
+    /// waits follows it into the turn when the agent takes that.
+    async fn turn_handed(&mut self, text: String) -> Result<()> {
+        let cause = self.cause.clone().unwrap_or_default();
+        self.handed(Queued {
+            text,
+            event_id: cause,
+        })
+        .await?;
+        self.hand_waiting().await
     }
 
     /// The lead's effort from its next message on (`begin_turn` restarts a
@@ -1485,7 +1653,7 @@ impl Driver {
         let started = runner.start(StartParams {
             session_id: self.session_id.clone(),
             agent_id: agent_id.clone(),
-            prompt: text,
+            prompt: text.clone(),
             cwd,
             add_dirs,
             permission_mode,
@@ -1505,12 +1673,13 @@ impl Driver {
                 self.handle = Some(handle);
                 self.granted = granted;
                 self.running_effort = self.setup.effort;
+                self.takes_input = runner.takes_input_mid_turn();
             }
             Err(err) => return self.fail(err.to_string()).await,
         }
         self.record_lead(&runner, agent_id).await?;
         self.in_turn = true;
-        Ok(())
+        self.turn_handed(text).await
     }
 
     /// The directories the agent gets besides its working directory, and
@@ -1625,6 +1794,7 @@ impl Driver {
         self.expire_permissions().await?;
         self.held.clear();
         self.turn_items.clear();
+        self.unheeded = None;
         let interrupted = std::mem::take(&mut self.interrupted);
         // Asked to stop, it stops: running out on the way changes nothing.
         if let Some(hit) = self.limit_hit.take().filter(|_| !interrupted) {
@@ -1632,8 +1802,16 @@ impl Driver {
             return Box::pin(self.ran_out(hit)).await;
         }
         self.capture_lead(interrupted);
-        // An interrupted turn holds what waits until the next message.
-        if interrupted || self.pending.is_empty() {
+        // The turn ended before the agent read what it was sent last: the
+        // agent reads it in a turn it starts by itself (`Runner`, "Input
+        // during a turn"). Nothing is sent again.
+        if let Some(unread) = self.sent.front() {
+            let (cause, text) = (unread.event_id.clone(), unread.text.clone());
+            self.turn_text = Some(text);
+            return self.turn_boundary(cause).await;
+        }
+        // What waits runs now, after an interrupted turn too.
+        if self.pending.is_empty() {
             return self.rest_after_turn().await;
         }
         // The next turn follows at once when the session may run. One that
@@ -1677,23 +1855,22 @@ impl Driver {
         Ok(())
     }
 
-    /// The log has no event for the end of a turn but the agent's status:
-    /// one turn ends and the next begins, each with its cause.
+    /// The next turn begins on `next`, which the agent is handed.
     async fn next_turn(&mut self, next: Queued) -> Result<()> {
-        self.end_lead_turn().await?;
-        self.cause = Some(next.event_id);
-        self.set_agent_status(AgentStatus::Running).await?;
-        self.resume_status().await?;
+        self.turn_boundary(next.event_id.clone()).await?;
         let text = briefing::with_notes(std::mem::take(&mut self.notes), next.text);
         self.turn_text = Some(text.clone());
-        let sent = self
-            .handle
-            .as_ref()
-            .is_some_and(|handle| handle.send_message(text).is_ok());
-        if !sent {
-            return self.fail("the agent is no longer running".to_owned()).await;
-        }
-        Ok(())
+        self.send_to_agent(text, next.event_id).await?;
+        self.hand_waiting().await
+    }
+
+    /// The log has no event for the end of a turn but the agent's status:
+    /// one turn ends and the next begins, caused by `cause`.
+    async fn turn_boundary(&mut self, cause: String) -> Result<()> {
+        self.end_lead_turn().await?;
+        self.cause = Some(cause);
+        self.set_agent_status(AgentStatus::Running).await?;
+        self.resume_status().await
     }
 
     /// Appends a `file_changed` for each change the turn made that no tool
@@ -1788,6 +1965,11 @@ impl Driver {
     /// only ever true of that process.
     fn drop_agent(&mut self) {
         self.handle = None;
+        self.unheeded = None;
+        // What it was handed and never read goes to its next start, first.
+        while let Some(unread) = self.sent.pop_back() {
+            self.pending.push_front(unread);
+        }
         unreported::forget(&self.inner.trackers, &self.session_id);
         self.token = None;
         self.granted.clear();
@@ -1844,8 +2026,9 @@ impl Driver {
         self.ask_to_end_turn().await
     }
 
-    /// Asks the agent to end its turn; the session rests once it has. An
-    /// agent that is gone fails the session.
+    /// Asks the agent to end its turn; what waits runs once it has, else the
+    /// session rests. An agent that is gone fails the session, and one that
+    /// does not end its turn in time is restarted (`unheeded_interrupt`).
     async fn ask_to_end_turn(&mut self) -> Result<()> {
         self.interrupted = true;
         let asked = self
@@ -1855,6 +2038,43 @@ impl Driver {
         if !asked {
             return self.fail("the agent is no longer running".to_owned()).await;
         }
+        let grace = self.inner.config.interrupt_grace;
+        self.unheeded
+            .get_or_insert_with(|| Box::pin(tokio::time::sleep(grace)));
+        Ok(())
+    }
+
+    /// The agent did not end the turn it was asked to end: it is stopped,
+    /// what it left running is closed in the log, and it starts again on
+    /// its conversation with what waits, the way a message after a stop
+    /// starts it. Nothing waiting, the session rests.
+    async fn unheeded_interrupt(&mut self) -> Result<()> {
+        self.unheeded = None;
+        if !self.in_turn || self.handle.is_none() {
+            return Ok(());
+        }
+        self.record_error(UNHEEDED_INTERRUPT.to_owned()).await?;
+        // Boxed: what it says while stopping is recorded like any output.
+        Box::pin(self.stop_agent()).await?;
+        self.close_turn_items().await?;
+        self.agent_exited().await
+    }
+
+    /// Completes the items of the turn that the agent never completed, the
+    /// way a runner completes those of a turn cut short.
+    async fn close_turn_items(&mut self) -> Result<()> {
+        let mut open: Vec<TurnItem> = std::mem::take(&mut self.turn_items).into_values().collect();
+        // Newest first, so that a call ends after what it started.
+        open.sort_unstable_by(|a, b| b.event_id.cmp(&a.event_id));
+        for TurnItem {
+            mut item, agent_id, ..
+        } in open
+        {
+            item.status = cut_status(&item.content);
+            let mut completed = EventDraft::new(EventBody::ItemCompleted { item });
+            completed.agent_id = agent_id;
+            self.append(completed.parent(self.cause.clone())).await?;
+        }
         Ok(())
     }
 
@@ -1862,6 +2082,7 @@ impl Driver {
     fn forget_turn(&mut self) {
         self.in_turn = false;
         self.interrupted = false;
+        self.unheeded = None;
         self.turn_items.clear();
         self.held.clear();
     }
@@ -2380,6 +2601,8 @@ impl Driver {
         let started = TurnItem {
             event_id: event.id.clone(),
             tool,
+            item: item.clone(),
+            agent_id: event.agent_id.clone(),
         };
         self.turn_items.insert(item.id.clone(), started);
     }
@@ -2996,9 +3219,20 @@ impl Driver {
             .await?
             .backlog;
         let lead = self.lead.as_ref().map(|lead| lead.id.as_str());
-        let handed = last_handed(&events, lead);
+        let since = &events[last_handed(&events, lead).map_or(0, |at| at + 1)..];
+        // Read during a turn, after that turn began.
+        let read: HashSet<&str> = since
+            .iter()
+            .filter_map(|event| match &event.body {
+                EventBody::InputHanded { input_id } => Some(input_id.as_str()),
+                _ => None,
+            })
+            .collect();
         let mut notes = Vec::new();
-        for event in &events[handed.map_or(0, |at| at + 1)..] {
+        for event in since
+            .iter()
+            .filter(|event| !read.contains(event.id.as_str()))
+        {
             if let Some(note) = self.report_note(event).await {
                 notes.push(note);
             }
@@ -3120,18 +3354,16 @@ impl Driver {
         if self.run_answered(&question_id, &answer, comment.as_deref()) {
             return Ok(());
         }
-        self.pending.push_back(Queued {
+        self.hand_on(Queued {
             text: briefing::answer_text(&answer),
             event_id: answered.id.clone(),
-        });
-        if self.defers_input() {
-            // The agent has not ended its turn yet: the answer waits for that.
-            if self.in_turn && self.status == SessionStatus::Waiting {
-                self.resume_status().await?;
-            }
-            return Ok(());
+        })
+        .await?;
+        // The agent has not ended its turn yet: it no longer waits on the user.
+        if self.in_turn && self.status == SessionStatus::Waiting {
+            self.resume_status().await?;
         }
-        self.run_pending().await
+        Ok(())
     }
 
     /// One `file_changed` per file a completed edit, delete or move touched,

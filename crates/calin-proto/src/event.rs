@@ -238,6 +238,19 @@ pub enum EventBody {
     SessionPinned {
         pinned: bool,
     },
+    /// An input for the lead agent (a `user_message`, a `message_received`
+    /// or a `question_answered`, the event `input_id`) is not the agent's
+    /// yet: it is handed over `until` says when. `input_handed` follows.
+    /// An input with neither event was handed over at once.
+    InputQueued {
+        input_id: String,
+        until: InputWait,
+    },
+    /// The lead agent has the input `input_id` that an `input_queued` said
+    /// waited. `agent_id` is that agent.
+    InputHanded {
+        input_id: String,
+    },
     /// Something went wrong that the user should see in the transcript.
     Error {
         message: String,
@@ -248,6 +261,27 @@ pub enum EventBody {
     /// reader skips this one.
     #[serde(other)]
     Ignored,
+}
+
+/// What an input for the lead agent waits for (`input_queued`).
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum InputWait {
+    /// The session's repos to be ready.
+    Preparing,
+    /// The ship in progress to end: it commits and pushes the worktrees.
+    Shipping,
+    /// A free slot: the session is queued.
+    Slot,
+    /// The agent's turn to end: its runner cannot take input mid-turn, or
+    /// the turn was interrupted or ran out of the plan's allowance.
+    TurnEnd,
+    /// The agent to read it, at its next step (the end of its current tool
+    /// call) in the turn that runs.
+    NextStep,
+    /// A workflow node that is not the lead's to end.
+    Workflow,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
