@@ -141,6 +141,21 @@ impl SessionManager {
         })
     }
 
+    /// Where the home terminal starts (workspace spec, section 9): the home repo's root, read now
+    /// so a change in Settings applies to the next terminal. The path was resolved to the clone's
+    /// root when the settings were saved; here it only has to be a folder still.
+    pub async fn home_terminal_dir(&self) -> Result<PathBuf> {
+        let home = self.home_repo_path().await?;
+        let folder = home.clone();
+        if blocking(move || Ok(folder.is_dir())).await? {
+            return Ok(home);
+        }
+        Err(Error::Missing(format!(
+            "the home repo {} is not a folder any more",
+            home.display()
+        )))
+    }
+
     async fn home_repo_path(&self) -> Result<PathBuf> {
         self.settings()
             .await

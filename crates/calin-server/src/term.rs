@@ -1,5 +1,5 @@
-//! The terminal socket at `/api/v1/sessions/{id}/terminals/ws`: one socket,
-//! one shell. The protocol is documented in `calin-proto/src/terminal.rs`.
+//! The terminal sockets, `/api/v1/sessions/{id}/terminals/ws` and the home
+//! repo's `/api/v1/terminals/ws`: one socket, one shell. The protocol is documented in `calin-proto/src/terminal.rs`.
 //!
 //! Two tasks per socket, so neither direction can hold up the other: one
 //! reads client frames into the terminal, the other drains the terminal's
@@ -28,7 +28,7 @@ use crate::api::{ApiFailure, ApiQuery};
 use crate::auth::{Caller, close_with_credential};
 use crate::confirm::PairedBy;
 
-/// Shells one session may have open at a time. Each one is a process tree
+/// Shells one session, or the home repo, may have open at a time. Each one is a process tree
 /// and three threads, and nothing else bounds what a client can open.
 pub(crate) const MAX_TERMINALS_PER_SESSION: usize = 8;
 /// A client that accepts nothing for this long is gone.
@@ -48,35 +48,53 @@ pub(crate) struct TerminalCommand {
     pub(crate) args: Vec<OsString>,
 }
 
-/// How many terminals each session has open.
-#[derive(Clone, Default)]
-pub(crate) struct Terminals {
-    open: Arc<Mutex<HashMap<String, usize>>>,
+/// Whom a terminal belongs to: a session, or the home repo (workspace spec, section 9). Each owner
+/// has its own count of open terminals.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Owner {
+    Session(String),
+    Home,
 }
 
-/// One open terminal's place in its session's count, given back on drop.
+impl Owner {
+    /// How a refusal names the owner.
+    fn words(&self) -> &'static str {
+        match self {
+            Self::Session(_) => "this session",
+            Self::Home => "the home repo",
+        }
+    }
+}
+
+/// How many terminals each owner has open.
+#[derive(Clone, Default)]
+pub(crate) struct Terminals {
+    open: Arc<Mutex<HashMap<Owner, usize>>>,
+}
+
+/// One open terminal's place in its owner's count, given back on drop.
 struct Slot {
     terminals: Terminals,
-    session_id: String,
+    owner: Owner,
 }
 
 impl Terminals {
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, usize>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Owner, usize>> {
         // Every critical section is one read or one update of a counter.
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `None` when the session already has as many terminals as it may.
-    fn acquire(&self, session_id: &str) -> Option<Slot> {
+    /// `None` when the owner already has as many terminals as it may.
+    fn acquire(&self, owner: &Owner) -> Option<Slot> {
         let mut open = self.lock();
-        let count = open.entry(session_id.to_owned()).or_insert(0);
+        let count = open.entry(owner.clone()).or_insert(0);
         if *count >= MAX_TERMINALS_PER_SESSION {
             return None;
         }
         *count += 1;
         Some(Slot {
             terminals: self.clone(),
-            session_id: session_id.to_owned(),
+            owner: owner.clone(),
         })
     }
 }
@@ -84,13 +102,20 @@ impl Terminals {
 impl Drop for Slot {
     fn drop(&mut self) {
         let mut open = self.terminals.lock();
-        if let Some(count) = open.get_mut(&self.session_id) {
+        if let Some(count) = open.get_mut(&self.owner) {
             *count = count.saturating_sub(1);
             if *count == 0 {
-                open.remove(&self.session_id);
+                open.remove(&self.owner);
             }
         }
     }
+}
+
+/// The size a client asks for; the library's defaults stand in for what it did not give.
+#[derive(Deserialize)]
+pub(crate) struct HomeQuery {
+    cols: Option<u16>,
+    rows: Option<u16>,
 }
 
 #[derive(Deserialize)]
@@ -102,6 +127,7 @@ pub(crate) struct TerminalQuery {
     rows: Option<u16>,
 }
 
+/// `GET /sessions/{id}/terminals/ws`.
 pub(crate) async fn upgrade(
     State(state): State<AppState>,
     Extension(caller): Extension<Caller>,
@@ -117,18 +143,61 @@ pub(crate) async fn upgrade(
         Ok(dir) => dir,
         Err(err) => return ApiFailure::from(err).into_response(),
     };
+    let config = TerminalConfig::new(dir).env(ENV_SESSION_ID, &session_id);
+    let size = (query.cols, query.rows);
+    open(
+        state,
+        caller,
+        paired,
+        Owner::Session(session_id),
+        config,
+        size,
+        upgrade,
+    )
+}
+
+/// `GET /terminals/ws`: a terminal in the home repo, owned by no session.
+pub(crate) async fn upgrade_home(
+    State(state): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    paired: Option<Extension<PairedBy>>,
+    ApiQuery(query): ApiQuery<HomeQuery>,
+    upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
+) -> Response {
+    // No home repo is a 409 and a vanished folder a 404, before the upgrade.
+    let dir = match state.manager.home_terminal_dir().await {
+        Ok(dir) => dir,
+        Err(err) => return ApiFailure::from(err).into_response(),
+    };
+    let size = (query.cols, query.rows);
+    open(
+        state,
+        caller,
+        paired,
+        Owner::Home,
+        TerminalConfig::new(dir),
+        size,
+        upgrade,
+    )
+}
+
+/// What both kinds of terminal share: the size, the program, the limit and the socket.
+fn open(
+    state: AppState,
+    caller: Caller,
+    paired: Option<Extension<PairedBy>>,
+    owner: Owner,
+    mut config: TerminalConfig,
+    (cols, rows): (Option<u16>, Option<u16>),
+    upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
+) -> Response {
     let upgrade = match upgrade {
         Ok(upgrade) => upgrade,
         Err(rejection) => {
             return ApiFailure::new(StatusCode::BAD_REQUEST, rejection.body_text()).into_response();
         }
     };
-    let mut config = TerminalConfig::new(dir).env(ENV_SESSION_ID, &session_id);
-    // The library's defaults stand in for a size the client did not give.
-    let (cols, rows) = (
-        query.cols.unwrap_or(config.cols),
-        query.rows.unwrap_or(config.rows),
-    );
+    let (cols, rows) = (cols.unwrap_or(config.cols), rows.unwrap_or(config.rows));
     config = config.size(cols, rows);
     if let Some(command) = state.terminal_command.as_deref() {
         config = config.command(&command.program, &command.args);
@@ -136,13 +205,13 @@ pub(crate) async fn upgrade(
     // Counted here rather than on the socket's own task, so two handshakes
     // racing for the last slot cannot both get it. A socket that never
     // finishes its upgrade drops the slot with the callback.
-    let slot = state.terminals.acquire(&session_id);
+    let slot = state.terminals.acquire(&owner);
     upgrade
         .protocols([SOCKET_PROTOCOL])
         .max_message_size(MAX_CLIENT_FRAME)
         .on_upgrade(move |socket| {
             let paired = paired.map(|Extension(by)| by);
-            serve(socket, state, caller, paired, session_id, config, slot)
+            serve(socket, state, caller, paired, owner, config, slot)
         })
 }
 
@@ -151,7 +220,7 @@ async fn serve(
     state: AppState,
     caller: Caller,
     paired: Option<PairedBy>,
-    session_id: String,
+    owner: Owner,
     config: TerminalConfig,
     slot: Option<Slot>,
 ) {
@@ -160,7 +229,8 @@ async fn serve(
     // something that exists and may ask again once a terminal is closed.
     let Some(slot) = slot else {
         let message = format!(
-            "this session already has {MAX_TERMINALS_PER_SESSION} terminals open; close one first"
+            "{} already has {MAX_TERMINALS_PER_SESSION} terminals open; close one first",
+            owner.words()
         );
         refuse(sink, message).await;
         return;
@@ -211,7 +281,7 @@ async fn serve(
         .await
         .is_err()
     {
-        tracing::warn!(session = %session_id, pid = terminal.pid(), "a terminal did not end when killed");
+        tracing::warn!(owner = ?owner, pid = terminal.pid(), "a terminal did not end when killed");
     }
     drop(slot);
 }
@@ -283,20 +353,22 @@ mod tests {
     #[test]
     fn a_session_has_a_bounded_number_of_slots_and_gets_them_back() {
         let terminals = Terminals::default();
+        let session = |id: &str| Owner::Session(id.to_owned());
         let mut slots: Vec<Slot> = (0..MAX_TERMINALS_PER_SESSION)
-            .map(|_| terminals.acquire("s1").expect("a free slot"))
+            .map(|_| terminals.acquire(&session("s1")).expect("a free slot"))
             .collect();
-        assert!(terminals.acquire("s1").is_none());
-        // Another session has slots of its own.
-        let other = terminals.acquire("s2").expect("a free slot");
+        assert!(terminals.acquire(&session("s1")).is_none());
+        // Another session, and the home repo, have slots of their own.
+        let other = terminals.acquire(&session("s2")).expect("a free slot");
+        let home = terminals.acquire(&Owner::Home).expect("a free slot");
         slots.pop();
         slots.push(
             terminals
-                .acquire("s1")
+                .acquire(&session("s1"))
                 .expect("the slot that was given back"),
         );
-        assert!(terminals.acquire("s1").is_none());
-        drop((slots, other));
+        assert!(terminals.acquire(&session("s1")).is_none());
+        drop((slots, other, home));
         // Nothing is kept for a session without terminals.
         assert!(terminals.lock().is_empty());
     }

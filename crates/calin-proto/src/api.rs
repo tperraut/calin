@@ -119,6 +119,7 @@
 //! | GET | `/sessions/{id}/attachments/{attachment_id}` | | the file's bytes |
 //! | DELETE | `/sessions/{id}/attachments/{attachment_id}` | | `204`; appends `attachments_deleted` |
 //! | GET | `/sessions/{id}/terminals/ws` | WebSocket upgrade | see `terminal.rs` |
+//! | GET | `/terminals/ws` | WebSocket upgrade | the home repo's terminal, owned by no session; `409` when no home repo is set (workspace spec, section 9) |
 //! | GET | `/ws` | WebSocket upgrade | frames of `ClientMsg` / `ServerMsg` |
 //! | POST | `/mcp/{token}` | JSON-RPC 2.0 | the tool endpoint agents call; see below |
 //!

@@ -585,6 +585,7 @@ fn api_routes() -> Vec<ApiRoute> {
             api::delete_attachment,
         ),
         route(Get, "/sessions/{id}/terminals/ws", Paired, term::upgrade),
+        route(Get, "/terminals/ws", Paired, term::upgrade_home),
         route(Get, "/ws", Paired, ws::upgrade),
         route(Post, MCP_ROUTE, AgentToken, mcp::call),
     ]

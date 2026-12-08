@@ -2244,12 +2244,23 @@ async fn interrupt_ends_the_turn_and_is_refused_without_one() {
 
 // --- The terminal socket, over a real socket ---
 
+/// The home repo's terminal route (workspace spec, section 9), relative to the API root.
+const HOME_TERMINAL: &str = "/terminals/ws";
+
+fn session_terminal(session_id: &str) -> String {
+    format!("/sessions/{session_id}/terminals/ws")
+}
+
 fn terminal_url(addr: SocketAddr, session_id: &str, query: &str) -> String {
-    format!("ws://{addr}/api/v1/sessions/{session_id}/terminals/ws{query}")
+    format!("ws://{addr}/api/v1{}{query}", session_terminal(session_id))
 }
 
 async fn open_terminal(addr: SocketAddr, session_id: &str, query: &str) -> Client {
-    let url = terminal_url(addr, session_id, query);
+    open_terminal_at(addr, &session_terminal(session_id), query).await
+}
+
+async fn open_terminal_at(addr: SocketAddr, route: &str, query: &str) -> Client {
+    let url = format!("ws://{addr}/api/v1{route}{query}");
     let (client, _) = tokio_tungstenite::connect_async(paired_socket(&url))
         .await
         .unwrap();
@@ -2258,7 +2269,11 @@ async fn open_terminal(addr: SocketAddr, session_id: &str, query: &str) -> Clien
 
 /// The status a terminal handshake is refused with.
 async fn refused_terminal(addr: SocketAddr, session_id: &str, query: &str) -> StatusCode {
-    let url = terminal_url(addr, session_id, query);
+    refused_terminal_at(addr, &session_terminal(session_id), query).await
+}
+
+async fn refused_terminal_at(addr: SocketAddr, route: &str, query: &str) -> StatusCode {
+    let url = format!("ws://{addr}/api/v1{route}{query}");
     match tokio_tungstenite::connect_async(paired_socket(&url)).await {
         Err(tokio_tungstenite::tungstenite::Error::Http(response)) => response.status(),
         Ok(_) => panic!("the handshake was accepted"),
@@ -2487,6 +2502,145 @@ async fn a_session_has_a_bounded_number_of_terminals() {
     tokio::time::timeout(TIMEOUT, async {
         loop {
             let mut client = open_terminal(running.addr, &id, "").await;
+            let mut screen = Screen::default();
+            type_in(&mut client, "echo ok-$((2+3))\n").await;
+            screen
+                .read(&mut client, |screen| screen.text.contains("ok-5"))
+                .await;
+            if !screen.closed {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the closed terminal never gave its slot back");
+}
+
+/// Saves `repo` as the home repo, through the route the Settings page uses.
+async fn set_home_repo(app: &Router, repo: &Path) {
+    let saved = put(app, "/api/v1/settings", json!({ "home_repo": repo })).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text());
+}
+
+/// What a shell in `client` prints for its folder and its session variable.
+async fn where_is(client: &mut Client) -> String {
+    let mut screen = Screen::default();
+    // The arithmetic tells the answer from the echo of what was typed.
+    type_in(
+        client,
+        "echo \"at=$(pwd)= sid=${CALIN_SESSION_ID-none}=$((6*7))\"\n",
+    )
+    .await;
+    screen.until(client, "=42").await;
+    let start = screen.text.rfind("at=").expect("the shell answered");
+    screen.text[start..]
+        .lines()
+        .next()
+        .unwrap()
+        .trim_end()
+        .to_owned()
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_home_terminal_starts_in_the_home_repo_and_follows_the_settings() {
+    let (home, clones) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let running = start(&home).await;
+    let app = router(running.state.clone());
+
+    // No home repo: a plain 409 before the upgrade, with or without a WebSocket.
+    assert_eq!(
+        refused_terminal_at(running.addr, HOME_TERMINAL, "").await,
+        StatusCode::CONFLICT
+    );
+    get(&app, "/api/v1/terminals/ws")
+        .await
+        .assert_error(StatusCode::CONFLICT);
+
+    // With one, the shell is in its folder and belongs to no session.
+    let (first, second) = (
+        git_repo(clones.path(), "first"),
+        git_repo(clones.path(), "second"),
+    );
+    set_home_repo(&app, &first).await;
+    let mut opened = open_terminal_at(running.addr, HOME_TERMINAL, "?cols=90&rows=20").await;
+    let at_first = format!("at={}= sid=none=42", first.display());
+    assert_eq!(where_is(&mut opened).await, at_first);
+    let mut screen = Screen::default();
+    type_in(&mut opened, "echo \"size=$(stty size)=\"\n").await;
+    screen.until(&mut opened, "size=20 90=").await;
+
+    // A change in Settings applies to the next terminal; the open one stays.
+    set_home_repo(&app, &second).await;
+    let mut next = open_terminal_at(running.addr, HOME_TERMINAL, "").await;
+    assert_eq!(
+        where_is(&mut next).await,
+        format!("at={}= sid=none=42", second.display())
+    );
+    assert_eq!(where_is(&mut opened).await, at_first);
+
+    // A home repo whose folder is gone is a 404, not a shell somewhere else.
+    std::fs::remove_dir_all(&second).unwrap();
+    assert_eq!(
+        refused_terminal_at(running.addr, HOME_TERMINAL, "").await,
+        StatusCode::NOT_FOUND
+    );
+
+    // The guard of the session terminal stands in front of it: a page on another site gets none.
+    let mut request = format!("ws://{}/api/v1{HOME_TERMINAL}", running.addr)
+        .into_client_request()
+        .unwrap();
+    request
+        .headers_mut()
+        .insert(ORIGIN, "https://evil.example".parse().unwrap());
+    match tokio_tungstenite::connect_async(request).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+        other => panic!("expected a refused handshake, got {:?}", other.map(|_| ())),
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_home_repo_has_its_own_bounded_number_of_terminals_and_closing_gives_one_back() {
+    let (home, clones) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let running = start(&home).await;
+    let app = router(running.state.clone());
+    set_home_repo(&app, &git_repo(clones.path(), "home")).await;
+    let id = new_session(&running.state, "next to home").await;
+
+    let mut open = Vec::new();
+    for _ in 0..term::MAX_TERMINALS_PER_SESSION {
+        open.push(open_terminal_at(running.addr, HOME_TERMINAL, "").await);
+    }
+    let mut extra = open_terminal_at(running.addr, HOME_TERMINAL, "").await;
+    let mut screen = Screen::default();
+    screen.until_closed(&mut extra).await;
+    assert!(
+        matches!(
+            screen.frames.as_slice(),
+            [TermServerMsg::Error { message }]
+                if message.contains("the home repo already has") && message.contains("terminals open")
+        ),
+        "{:?}",
+        screen.frames
+    );
+
+    // A session's terminals are counted apart and still work.
+    let mut session = open_terminal(running.addr, &id, "").await;
+    let mut screen = Screen::default();
+    type_in(&mut session, "echo ok-$((2+3))\n").await;
+    screen.until(&mut session, "ok-5").await;
+
+    // Closing one makes room again, once its shell is gone.
+    let mut closed = open.pop().unwrap();
+    closed.close(None).await.unwrap();
+    drop(closed);
+    tokio::time::timeout(TIMEOUT, async {
+        loop {
+            let mut client = open_terminal_at(running.addr, HOME_TERMINAL, "").await;
             let mut screen = Screen::default();
             type_in(&mut client, "echo ok-$((2+3))\n").await;
             screen

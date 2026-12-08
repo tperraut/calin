@@ -483,3 +483,30 @@ repo is pulled, never the repos it lists.
   user's checkout and runs the repo's git hooks, which is code from the repo, so it needs the
   paired browser like the other routes that write in the home repo. It is not `Confirmed`: it
   discards nothing, and the timer does the same on its own.
+
+## 9. The home terminal (2026-12-08)
+
+A terminal whose working directory is the home repo and that belongs to no task: a place to run
+`git`, edit the repo's files or start an agent CLI by hand, from any screen. It is the task
+Terminal tool (the section "The panels" of the guide) with another owner.
+
+- **One implementation.** A terminal has an owner: a session, or the home repo. The shell, the
+  environment, the frames and the limits are the same for both; only the starting directory and
+  the variable `CALIN_SESSION_ID` (set for a session, absent for home) differ.
+- **Directory.** The home repo of the settings, read when the terminal opens, so a home repo
+  changed in Settings applies to the next terminal and leaves the open ones where they are. The
+  path was resolved to the clone's root when the settings were saved; opening checks that it
+  is still a folder. No home repo set: `409`, and the app says so with a link to Settings.
+  A home repo whose folder is gone: `404`.
+- **Socket.** `GET /api/v1/terminals/ws`, the protocol of `calin-proto/src/terminal.rs` without
+  the session (`cols`, `rows`). It is `Paired`, like the session terminal and for the same reason:
+  it gives a shell on the machine and sits in the repo that holds the workflows and the repo list.
+- **Limits.** At most 8 open at once (the session limit, counted for home apart from every
+  session); no idle time, as for a session terminal. A terminal ends when the user closes it, when
+  its socket drops (sign-out included) or when the server stops. The refusal is a frame.
+- **In the app.** The address `/terminal` shows it full size, with the tabs, **New terminal** and
+  close of the task tool (one component). Its shells stay alive while the app is open: leaving
+  `/terminal` and coming back shows the same shells with their scrollback (kept in the browser;
+  a reload ends them, as it does a task's shells). Where it is reached from: a status-bar button,
+  the key ALT H, the search action **Home terminal**, and on a phone the same action (the bottom
+  bar keeps its five places).

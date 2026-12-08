@@ -572,15 +572,18 @@ async fn a_real_private_listener_serves_paired_sockets_and_only_its_hosts() {
     send(&mut client, &ClientMsg::Ping).await;
     assert_eq!(next(&mut client).await, ServerMsg::Pong);
     // The terminal socket too: refused unpaired.
-    let terminal = format!("ws://127.0.0.2:{port}/api/v1/sessions/x/terminals/ws");
-    let mut request = terminal.as_str().into_client_request().unwrap();
-    request
-        .headers_mut()
-        .insert(ORIGIN, origin.parse().unwrap());
-    assert_eq!(
-        refused(tokio_tungstenite::connect_async(request).await),
-        StatusCode::FORBIDDEN
-    );
+    for path in ["/sessions/x/terminals/ws", "/terminals/ws"] {
+        let terminal = format!("ws://127.0.0.2:{port}/api/v1{path}");
+        let mut request = terminal.as_str().into_client_request().unwrap();
+        request
+            .headers_mut()
+            .insert(ORIGIN, origin.parse().unwrap());
+        assert_eq!(
+            refused(tokio_tungstenite::connect_async(request).await),
+            StatusCode::FORBIDDEN,
+            "{path}"
+        );
+    }
 
     stop.send(()).unwrap();
     tokio::time::timeout(TIMEOUT, served)

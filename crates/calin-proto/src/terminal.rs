@@ -1,7 +1,10 @@
-//! The terminal socket: `GET /api/v1/sessions/{id}/terminals/ws`.
+//! The terminal socket: `GET /api/v1/sessions/{id}/terminals/ws`, and
+//! `GET /api/v1/terminals/ws` for a shell in the home repo that belongs to no
+//! session (workspace spec, section 9).
 //!
-//! Query parameters: `session_repo_id` (optional; the directory the shell
-//! starts in, the session's working directory when absent), `cols`, `rows`.
+//! Query parameters: `session_repo_id` (optional; session sockets only: the
+//! directory the shell starts in, the session's working directory when
+//! absent), `cols`, `rows`.
 //!
 //! One socket is one shell. Binary frames carry raw terminal bytes in both
 //! directions. Text frames are JSON: [`TermClientMsg`] from the client,
