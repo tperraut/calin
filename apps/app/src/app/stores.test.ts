@@ -5,7 +5,15 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { settle } from "../test/render";
 import { createSessions, upsertSession } from "./sessions";
 import { phoneHeading } from "./titles";
-import { createUsage, formatCost, formatPercent, formatReset, quotas, startOfDay } from "./usage";
+import {
+  createUsage,
+  formatCost,
+  formatPercent,
+  formatReset,
+  providers,
+  REFRESH_NOTE_MS,
+  startOfDay,
+} from "./usage";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -71,28 +79,71 @@ describe("the sessions store", () => {
 });
 
 describe("usage", () => {
-  it("takes the fullest use of each plan window over every runner", () => {
-    expect(
-      quotas([
-        {
-          runner: "mock",
-          reported_at: 1,
-          windows: [{ name: "five_hour", used: 0.2, resets_at: 111, refused: false }],
-        },
-        {
-          runner: "claude",
-          reported_at: 1,
-          windows: [
-            { name: "five_hour", used: 0.38, resets_at: 222, refused: true },
-            { name: "seven_day", used: 0.12, resets_at: null, refused: false },
-          ],
-        },
-      ]),
-    ).toEqual({
-      fiveHour: { used: 0.38, resets_at: 222, refused: true },
-      sevenDay: { used: 0.12, resets_at: null, refused: false },
+  it("makes one provider per runner: Claude, Codex, then the others by id, a missing window absent", () => {
+    const five = { name: "five_hour", used: 0.2, resets_at: 111, refused: false };
+    const seven = { name: "seven_day", used: 0.12, resets_at: null, refused: false };
+    const limits = [
+      { runner: "zed", reported_at: 1, windows: [five] },
+      { runner: "mock", reported_at: 1, windows: [seven] },
+      { runner: "codex", reported_at: 1, windows: [five, seven] },
+      { runner: "claude", reported_at: 1, windows: [{ ...five, used: 0.38, refused: true }] },
+      // A window of another name only: nothing the status bar draws.
+      { runner: "other", reported_at: 1, windows: [{ ...five, name: "opus" }] },
+      { runner: "none", reported_at: 1, windows: [] },
+    ];
+    const found = providers(limits);
+    expect(found.map((provider) => provider.runner)).toEqual(["claude", "codex", "mock", "zed"]);
+    expect(found[0]).toEqual({
+      runner: "claude",
+      fiveHour: { used: 0.38, resets_at: 111, refused: true },
+      sevenDay: undefined,
     });
-    expect(quotas([])).toEqual({ fiveHour: undefined, sevenDay: undefined });
+    expect(found[2].fiveHour).toBeUndefined();
+    expect(found[2].sevenDay).toEqual({ used: 0.12, resets_at: null, refused: false });
+    expect(providers([])).toEqual([]);
+  });
+
+  it("writes the time compactly: hours and minutes without the unit, days, minutes", () => {
+    const now = 1_000_000_000_000;
+    const after = (ms: number) => formatReset(now + ms, now, true);
+    expect(after(2 * HOUR + 43 * MINUTE + 5_000)).toBe("2 h 43");
+    expect(after(2 * HOUR + 3 * MINUTE)).toBe("2 h 03");
+    expect(after(HOUR)).toBe("1 h 00");
+    expect(after(2 * DAY + 5 * HOUR + 59 * MINUTE)).toBe("2 d 5 h");
+    expect(after(12 * MINUTE)).toBe("12 min");
+    expect(formatReset(null, now, true)).toBeUndefined();
+  });
+
+  it("keeps the numbers and shows a note for a few seconds when a forced refresh fails", async () => {
+    vi.useFakeTimers();
+    try {
+      const getUsageLimits = vi
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            runner: "claude",
+            reported_at: 1,
+            windows: [{ name: "five_hour", used: 0.3, resets_at: null, refused: false }],
+          },
+        ])
+        .mockRejectedValueOnce(new Error("the CLI is signed out"));
+      const usage = createUsage(fakeApi({ getUsageLimits, getUsage: () => Promise.reject(1) }));
+      usage.refresh();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(usage.providers()).toHaveLength(1);
+      const pending = usage.refreshNow();
+      flush();
+      expect(usage.refreshing()).toBe(true);
+      await pending;
+      expect(getUsageLimits).toHaveBeenLastCalledWith({ fresh: true });
+      expect(usage.refreshing()).toBe(false);
+      expect(usage.refreshNote()).toBe("the CLI is signed out");
+      expect(usage.providers()[0].fiveHour?.used).toBe(0.3);
+      await vi.advanceTimersByTimeAsync(REFRESH_NOTE_MS);
+      expect(usage.refreshNote()).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("writes the time before a reset with days and hours, hours and minutes, or minutes", () => {

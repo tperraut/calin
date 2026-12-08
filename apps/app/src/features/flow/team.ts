@@ -6,6 +6,7 @@ import type { EventBody } from "@calin/client/gen/EventBody";
 import type { Graph } from "@calin/client/gen/Graph";
 import type { GraphEdge } from "@calin/client/gen/GraphEdge";
 import type { TeamMember } from "@calin/client/gen/TeamMember";
+import { runnerLabel } from "../../model/choices";
 import { stateOfAttention } from "../../model/task";
 import type { TaskState } from "../../ui/states";
 
@@ -164,11 +165,7 @@ export function flowModel(
 }
 
 /** "Claude Code", "Codex", or the runner's own id. */
-export function runnerName(runner: string): string {
-  if (runner === "claude") return "Claude Code";
-  if (runner === "codex") return "Codex";
-  return runner;
-}
+export const runnerName = runnerLabel;
 
 /** What runs an agent: runner, model when known, effort when set. */
 export function runsOn(agent: Pick<FlowAgent, "runner" | "model" | "effort">): string {

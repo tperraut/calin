@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { iconDrawing, iconNames, materialNames, pathOf } from "./icons";
+import { iconDrawing, iconNames, materialNames, pathOf, RUNNER_BRANDS } from "./icons";
 
 describe("the icon set", () => {
   it("has a drawing for every name", () => {
@@ -15,6 +15,15 @@ describe("the icon set", () => {
       materialNames.working,
       materialNames.done,
     ]).toEqual(["help", "lock", "cancel", "visibility", "play_circle", "check_circle"]);
+  });
+
+  it("has the refresh icon and the brand marks of Claude and OpenAI, drawn in 24x24", () => {
+    expect(materialNames.refreshUsage).toBe("refresh");
+    expect(iconNames).toContain("claude");
+    expect(iconNames).toContain("openai");
+    expect(iconDrawing("claude")).toMatchObject({ viewBox: "0 0 24 24", fill: "#d97757" });
+    expect(iconDrawing("openai")).toMatchObject({ viewBox: "0 0 24 24", fill: "var(--c-text)" });
+    expect(RUNNER_BRANDS).toEqual({ claude: "claude", codex: "openai" });
   });
 
   it("reads every path of an SVG file", () => {

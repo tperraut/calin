@@ -940,10 +940,23 @@ limit closest to full.
   (`/settings/usage?period=30&by=task&measure=tokens&repo=api&role=coder,tester`), so a reload or
   a shared link shows the same view. `by=task` is the root sessions.
 
-The status bar (and the phone's inbox line) shows the 5-hour and 7-day windows as a small ring
-with the percentage used inside, then the time before the window resets ("3 h 10 min", "2 d 5 h").
-The ring turns orange from 80% and red while requests are refused. Hover the window for the exact local
-reset time. The countdown updates every minute without a reload.
+The status bar (and the phone's inbox, on its own line) shows one group per runner that reported a
+window, Claude first, then Codex, then the others by id: the runner's mark, the 5-hour ring with the
+percentage used inside and the time before it resets, a thin divider, then the 7-day ring and its
+time: `[mark] (18) 2 h 43 | (53) 2 d 5 h`. Times read "2 h 43", "2 d 5 h", "12 min". A window the
+runner does not have is left out. Claude and Codex have their brand marks; another runner shows
+its initial in a small circle. The ring turns orange from 80% and red while requests are refused.
+Hover a group for the full words ("Claude Code: 5-hour window 18% used, resets Tue 14:59; 7-day
+window 53% used, resets Fri 18:59"). When the bar is narrow the times go first (below 340 px for
+the usage area with one runner, 620 px with two or more; on a 1280 px desk two runners show their
+rings and marks only), and the tooltip keeps them. The countdown updates every minute without a
+reload. Clicking the cost or a group opens Settings → Usage.
+
+The **refresh** button after the groups (Refresh the usage) asks every agent CLI for its limits
+now, instead of waiting for the five-minute rule, and reads today's cost again. The icon spins
+while it runs. If it fails, the old numbers stay and the button's tooltip says "Could not refresh:
+…" for a few seconds. The server refuses to ask the same CLI again within ten seconds of the last
+forced question and then returns what it has (`GET /usage/limits?fresh=true`).
 
 ### When a plan runs out
 
@@ -1464,7 +1477,7 @@ to `/setup`.
 
 Every icon is a Material Symbols icon (outlined, weight 400), bundled as an SVG path from the
 `@material-symbols/svg-400` package, through one `Icon` component. `src/ui/icons.ts` maps each
-meaning to its Material name; a screen names the meaning. Zed and VS Code keep their own marks.
+meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude and OpenAI keep their own marks; a runner with none shows its initial in a circle.
 
 | Meaning | Material Symbols | Meaning | Material Symbols |
 | --- | --- | --- | --- |
@@ -1489,3 +1502,4 @@ meaning to its Material name; a screen names the meaning. Zed and VS Code keep t
 | Close | `close` | Zed, VS Code | their own marks |
 | Stop the task | `stop_circle` | Interrupt the turn | `stop` |
 | Delete | `delete` | Revoke a device | `link_off` |
+| Refresh the usage | `refresh` | Claude, Codex | their own marks (simple-icons 15.0.0, CC0) |

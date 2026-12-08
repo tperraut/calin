@@ -2,7 +2,7 @@
 // the task list on a phone, a short welcome in the centre on a desk. While nothing is set up (no
 // repo, no coding tool) the desk's centre shows the set-up instead, and the phone says so.
 import { Show, useContext } from "solid-js";
-import { Quotas, TaskCounts } from "../../app/Counts";
+import { TaskCounts, UsageArea } from "../../app/Counts";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
@@ -37,7 +37,7 @@ export function InboxPage() {
     >
       <div class="flex flex-wrap gap-x-4 gap-y-1 border-b border-line px-4 py-3 text-small text-muted">
         <TaskCounts />
-        <Quotas />
+        <UsageArea align="start" class="basis-full" />
         {/* The bottom bar has no room for a sixth place; the phone reaches the shell from here. */}
         <a
           href={href({ view: "terminal" })}

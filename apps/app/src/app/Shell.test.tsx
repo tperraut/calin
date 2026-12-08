@@ -136,11 +136,14 @@ describe("the phone layout", () => {
     });
     expect(host.querySelector("footer")).toBeNull();
     const main = find(host, "main");
-    expect(main.textContent).toContain("5 h38");
-    expect(main.textContent).toContain("3 h 10 min");
-    expect(main.textContent).toContain("7 d12");
-    expect(main.textContent).toContain("2 d 5 h");
-    expect(find(main, '[aria-label="5 hour limit: 38% used"]').textContent).toBe("38");
+    // The same usage area as the status bar's, on its own line, with its refresh button.
+    const group = find(main, '[data-provider="claude"]');
+    expect(group.textContent).toContain("3 h 10");
+    expect(group.textContent).toContain("2 d 5 h");
+    expect(find(group, '[aria-label="5 hour limit: 38% used"]').textContent).toBe("38");
+    expect(find(group, '[aria-label="7 day limit: 12% used"]').textContent).toBe("12");
+    expect(find(main, 'button[aria-label="Refresh the usage"]').classList).toContain("min-h-11");
+    expect(find(main, "a[data-usage-link]").getAttribute("href")).toBe("/settings/usage");
     const places = [...host.querySelectorAll('nav[aria-label="Sections"] a')];
     expect(places.map((place) => place.getAttribute("aria-label"))).toEqual([
       "Inbox",

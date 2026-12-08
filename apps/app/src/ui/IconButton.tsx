@@ -24,6 +24,8 @@ export type IconButtonProps = {
   disabled?: boolean;
   /** A toggle that is on (a pinned task): accent colour, and `aria-pressed`. */
   pressed?: boolean;
+  /** An action is running: the icon spins (not under reduced motion) and the button says it is busy. */
+  busy?: boolean;
   /** Icon size in px; 16 by default. */
   size?: number;
   tooltipPlacement?: "below" | "above";
@@ -77,7 +79,12 @@ export function IconButton(props: IconButtonProps) {
   const keys = () => ariaKeys(props.shortcut);
   const content = () => (
     <>
-      <Icon name={props.icon} size={props.size ?? 16} muted={props.disabled === true} />
+      <Icon
+        name={props.icon}
+        size={props.size ?? 16}
+        muted={props.disabled === true}
+        class={props.busy === true ? "animate-spin motion-reduce:animate-none" : undefined}
+      />
       {props.children}
     </>
   );
@@ -94,6 +101,7 @@ export function IconButton(props: IconButtonProps) {
             aria-pressed={props.pressed === undefined ? undefined : ariaBool(props.pressed)}
             // Not the native attribute: a disabled control gets no pointer events, so no tooltip.
             aria-disabled={props.disabled === true ? "true" : undefined}
+            aria-busy={props.busy === true ? "true" : undefined}
             onClick={(event) => {
               if (props.disabled !== true) props.onClick?.(event);
             }}

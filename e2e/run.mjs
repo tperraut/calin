@@ -199,8 +199,72 @@ try {
   const fiveHour = page.locator("footer").getByRole("img", { name: /^5 hour limit: \d+% used$/ });
   await fiveHour.waitFor({ timeout: 15000 }).catch(() => {});
   check("the status bar shows the 5 hour ring with its percentage inside", /^\d+$/.test(((await fiveHour.textContent().catch(() => "")) ?? "").trim()));
-  check("and the time before it resets", /\d+ (h \d+ min|min)/.test(await page.locator("footer").innerText()));
+  check("and the time before it resets", /\d+ (h \d+|min)/.test(await page.locator("footer").innerText()));
   await desk.shot("status-bar");
+  // The usage area groups the plan windows by runner (the mock's, in dry run) and has a refresh button.
+  const mockGroup = page.locator("footer [data-provider=mock]");
+  check(
+    "the status bar has the mock runner's group: its mark, then the ring",
+    (await mockGroup.isVisible()) && (await mockGroup.locator("svg[data-icon=runner-letter]").count()) === 1 && /^mock: 5-hour window \d+% used/.test((await mockGroup.getAttribute("aria-label")) ?? ""),
+  );
+  const refreshButton = page.locator("footer").getByRole("button", { name: "Refresh the usage" });
+  const forced = page.waitForResponse((reply) => reply.url().includes("/usage/limits?fresh=true") && reply.status() === 200);
+  await refreshButton.click();
+  await forced;
+  await page.waitForFunction(() => document.querySelector('footer button[aria-label="Refresh the usage"]')?.getAttribute("aria-busy") === null, null, { timeout: 15000 });
+  check("the refresh button re-reads the limits and the group stays", (await mockGroup.isVisible()) && (await refreshButton.isEnabled()));
+  check("the refresh button is a sibling of the usage link, not inside it", (await page.locator("footer a button").count()) === 0 && (await page.locator("footer a[href='/settings/usage']").count()) === 1);
+  // The bar at 1280 and 1920 px, and the inbox on a phone: nothing overlaps the centred name, nothing scrolls sideways.
+  const barClear = (page) =>
+    page.evaluate(() => {
+      const bar = document.querySelector("footer");
+      const brand = [...bar.querySelectorAll("a")].find((link) => link.textContent.trim().startsWith("Calin")).getBoundingClientRect();
+      const usage = bar.querySelector("a[data-usage-link]").parentElement.getBoundingClientRect();
+      const counts = bar.querySelector("div").getBoundingClientRect();
+      const middle = (brand.left + brand.right) / 2;
+      return {
+        centred: Math.abs(middle - window.innerWidth / 2) <= 2,
+        apart: usage.left >= brand.right && counts.right <= brand.left,
+        fits: bar.scrollWidth <= bar.clientWidth && document.documentElement.scrollWidth <= window.innerWidth + 1,
+      };
+    });
+  for (const width of [1280, 1920]) {
+    const wide = await open({ width, height: 800 }, `bar-${width}`, { paired: false });
+    current = wide;
+    await wide.page.goto(`${base}/new`);
+    await wide.page.locator("footer [data-provider=mock]").waitFor({ timeout: 15000 });
+    const clear = await barClear(wide.page);
+    check(`at ${width} px the usage area fits beside the counts and the centred name`, clear.centred && clear.apart && clear.fits, JSON.stringify(clear));
+    await wide.shot("status-bar");
+  }
+  // Two real providers cannot run in dry run: the browser is given a made-up limits answer instead.
+  const twoProviders = JSON.stringify(
+    [["claude", 0.18, 0.53], ["codex", 0.85, 0.2]].map(([runner, five, seven]) => ({
+      runner,
+      reported_at: Date.now(),
+      windows: [
+        { name: "five_hour", used: five, resets_at: Date.now() + 163 * 60000, refused: false },
+        { name: "seven_day", used: seven, resets_at: Date.now() + 2 * 86400000 + 5 * 3600000, refused: false },
+      ],
+    })),
+  );
+  for (const width of [1280, 1920]) {
+    const two = await open({ width, height: 800 }, `two-${width}`, { paired: false });
+    current = two;
+    await two.page.route("**/usage/limits*", (route) => route.fulfill({ contentType: "application/json", body: twoProviders }));
+    await two.page.goto(`${base}/new`);
+    await two.page.locator("footer [data-provider=codex]").waitFor({ timeout: 15000 });
+    const clear = await barClear(two.page);
+    check(`with two providers at ${width} px the bar still fits beside the centred name`, clear.centred && clear.apart && clear.fits, JSON.stringify(clear));
+    await two.shot("status-bar");
+  }
+  const inbox = await open(PHONE, "inbox-phone", { paired: false });
+  current = inbox;
+  await inbox.page.goto(`${base}/`);
+  await inbox.page.locator("main [data-provider=mock]").waitFor({ timeout: 15000 });
+  check("on a phone the inbox shows the usage area on its own line, with no sideways scroll", !(await overflows(inbox.page)) && (await inbox.page.locator("main button[aria-label='Refresh the usage']").isVisible()));
+  await inbox.shot("usage");
+  current = desk;
   // The agent's conversation shows how full its context is; the ring opens what fills it.
   const contextRing = page.locator("main").getByRole("img", { name: /^Context: \d+% used/ });
   await contextRing.waitFor({ timeout: 15000 }).catch(() => {});

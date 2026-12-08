@@ -1,8 +1,7 @@
 import { onSettled, Show, useContext } from "solid-js";
 import { doctorOf } from "../features/settings/doctor";
 import { IconButton } from "../ui/IconButton";
-import { Tooltip } from "../ui/Tooltip";
-import { Quotas, TaskCounts, TodayCost } from "./Counts";
+import { TaskCounts, UsageArea } from "./Counts";
 import { href } from "./address";
 import { AppDataContext } from "./data";
 import { keysFor } from "./keys";
@@ -50,17 +49,8 @@ export function StatusBar() {
           {(known) => <span class="font-code text-mono">v{known().version}</span>}
         </Show>
       </a>
-      <div class="flex flex-1 items-center justify-end gap-4">
-        <Tooltip text="Usage: today's cost and the plan's limits" placement="above">
-          <a
-            href={href({ view: "settings", page: "usage" })}
-            class="flex items-center gap-4 text-muted hover:text-text"
-          >
-            <TodayCost />
-            <Quotas />
-            <span class="sr-only">Usage</span>
-          </a>
-        </Tooltip>
+      <div class="flex min-w-0 flex-1 items-center justify-end gap-4">
+        <UsageArea />
         <div class="flex gap-1">
           <IconButton
             icon="terminal"

@@ -1,9 +1,22 @@
-import { createSignal, onSettled, Show, useContext } from "solid-js";
+import { createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { windowLabel } from "../features/settings/model";
+import { runnerLabel } from "../model/choices";
 import { countTasks } from "../model/task";
+import { IconButton } from "../ui/IconButton";
 import { ProgressRing } from "../ui/ProgressRing";
+import { ProviderIcon } from "../ui/ProviderIcon";
 import { STATE_LOOK } from "../ui/states";
+import { Tooltip } from "../ui/Tooltip";
+import { href } from "./address";
 import { AppDataContext } from "./data";
-import { formatCost, formatPercent, formatReset, formatResetAt, type Quota } from "./usage";
+import {
+  formatCost,
+  formatPercent,
+  formatReset,
+  formatResetAt,
+  type Provider,
+  type Quota,
+} from "./usage";
 
 function Count(props: { color: string; count: number; label: string }) {
   return (
@@ -34,30 +47,70 @@ export function TaskCounts() {
 /** How often a countdown is recomputed; a minute is its smallest unit. */
 const TICK_MS = 30_000;
 
-function Window(props: { label: string; hours: string; quota: Quota | undefined; now: number }) {
-  const left = () => formatReset(props.quota?.resets_at, props.now);
-  const resetAt = () => props.quota?.resets_at ?? undefined;
+/** One window in full words: "5-hour window 18% used, resets Tue 14:59". */
+function describeWindow(name: string, quota: Quota): string {
+  const reset = quota.resets_at === null ? "" : `, resets ${formatResetAt(quota.resets_at)}`;
+  return `${windowLabel(name)} ${formatPercent(quota.used)} used${quota.refused ? " (refused)" : ""}${reset}`;
+}
+
+/** What a provider's group says in full words, for its tooltip and its accessible name. */
+export function describeProvider(provider: Provider): string {
+  const windows = [
+    provider.fiveHour && describeWindow("five_hour", provider.fiveHour),
+    provider.sevenDay && describeWindow("seven_day", provider.sevenDay),
+  ].filter((text) => text !== undefined);
+  return `${runnerLabel(provider.runner)}: ${windows.join("; ")}`;
+}
+
+/**
+ * A window's ring and the time before its reset. The time hides when the usage area is narrow
+ * (`times`: the container-query class of the group); the tooltip keeps it.
+ */
+function Window(props: { quota: Quota; hours: string; now: number; times: string }) {
+  const left = () => formatReset(props.quota.resets_at, props.now, true);
   return (
-    <Show when={props.quota}>
-      {(quota) => (
-        <span
-          class="inline-flex items-center gap-1 whitespace-nowrap"
-          title={resetAt() === undefined ? undefined : `Resets ${formatResetAt(resetAt() ?? 0)}`}
-        >
-          {props.label}
-          <ProgressRing
-            value={quota().used}
-            refused={quota().refused}
-            label={`${props.hours} limit: ${formatPercent(quota().used)} used`}
-          />
-          <Show when={left()}>{(text) => <span>{text()}</span>}</Show>
-        </span>
-      )}
-    </Show>
+    <span class="inline-flex items-center gap-1 whitespace-nowrap">
+      <ProgressRing
+        value={props.quota.used}
+        refused={props.quota.refused}
+        label={`${props.hours} limit: ${formatPercent(props.quota.used)} used`}
+      />
+      <Show when={left()}>{(text) => <span class={props.times}>{text()}</span>}</Show>
+    </span>
   );
 }
 
-/** The plan's 5-hour and 7-day use as rings, each when a runner reported it, with time to reset. */
+/** `[icon] (18) 2 h 43 | (53) 2 d 5 h`: one runner's 5-hour and 7-day windows, the ones it has. */
+function ProviderGroup(props: { provider: Provider; now: number; times: string }) {
+  const text = () => describeProvider(props.provider);
+  return (
+    <Tooltip text={text()} placement="above">
+      <span
+        role="img"
+        aria-label={text()}
+        data-provider={props.provider.runner}
+        class="inline-flex items-center gap-2 whitespace-nowrap"
+      >
+        <ProviderIcon runner={props.provider.runner} />
+        <Show when={props.provider.fiveHour}>
+          {(quota) => <Window quota={quota()} hours="5 hour" now={props.now} times={props.times} />}
+        </Show>
+        <Show when={props.provider.fiveHour && props.provider.sevenDay}>
+          <span aria-hidden="true" class="h-4 w-px flex-none bg-line" />
+        </Show>
+        <Show when={props.provider.sevenDay}>
+          {(quota) => <Window quota={quota()} hours="7 day" now={props.now} times={props.times} />}
+        </Show>
+      </span>
+    </Tooltip>
+  );
+}
+
+/**
+ * Each runner's plan windows, one group per runner. The times go when the usage area is too
+ * narrow for them: 1 runner below 340 px, 2 or more below 620 px (measured with the desk's
+ * status bar, where two runners with their times first need about 620 px beside the day's cost).
+ */
 export function Quotas() {
   const { usage } = useContext(AppDataContext);
   const [now, setNow] = createSignal(Date.now());
@@ -65,11 +118,12 @@ export function Quotas() {
     const timer = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => clearInterval(timer);
   });
+  const times = () =>
+    usage.providers().length > 1 ? "@max-[620px]:hidden" : "@max-[340px]:hidden";
   return (
-    <>
-      <Window label="5 h" hours="5 hour" quota={usage.fiveHour()} now={now()} />
-      <Window label="7 d" hours="7 day" quota={usage.sevenDay()} now={now()} />
-    </>
+    <For each={usage.providers()} keyed={(provider) => provider.runner}>
+      {(provider) => <ProviderGroup provider={provider()} now={now()} times={times()} />}
+    </For>
   );
 }
 
@@ -80,5 +134,59 @@ export function TodayCost() {
     <Show when={usage.todayCost() !== undefined}>
       <span class="whitespace-nowrap">today ≈ {formatCost(usage.todayCost() ?? 0)}</span>
     </Show>
+  );
+}
+
+/** Forces a read of every CLI's limits: spins while it runs, says why when it fails. */
+function RefreshUsage() {
+  const { usage } = useContext(AppDataContext);
+  const tip = () => {
+    const why = usage.refreshNote();
+    if (why !== undefined) return `Could not refresh: ${why}`;
+    return usage.refreshing() ? "Refreshing the usage…" : "Refresh the usage";
+  };
+  return (
+    <>
+      <IconButton
+        icon="refreshUsage"
+        label="Refresh the usage"
+        tooltip={tip()}
+        tooltipPlacement="above"
+        busy={usage.refreshing()}
+        disabled={usage.refreshing()}
+        onClick={() => void usage.refreshNow()}
+      />
+      <span role="status" class="sr-only">
+        {usage.refreshNote() === undefined ? "" : `Could not refresh: ${usage.refreshNote()}`}
+      </span>
+    </>
+  );
+}
+
+/**
+ * The day's cost and the runners' plan limits, as a link to Settings > Usage, then the refresh
+ * button beside it (a button inside a link is not valid). It is the container the times of the
+ * groups measure themselves against, so it takes the room its parent leaves it.
+ */
+export function UsageArea(props: { class?: string; align?: "start" | "end" }) {
+  return (
+    <div
+      class={[
+        "@container flex min-w-0 flex-1 items-center gap-2",
+        props.align === "start" ? "justify-start" : "justify-end",
+        props.class,
+      ]}
+    >
+      <a
+        href={href({ view: "settings", page: "usage" })}
+        class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-muted hover:text-text"
+        data-usage-link=""
+      >
+        <TodayCost />
+        <Quotas />
+        <span class="sr-only">Usage</span>
+      </a>
+      <RefreshUsage />
+    </div>
   );
 }

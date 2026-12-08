@@ -17,6 +17,7 @@ import { useAddress } from "../../app/useAddress";
 import { runnerLabel } from "../../model/choices";
 import { Card, Page } from "../../ui/Form";
 import { ProgressRing } from "../../ui/ProgressRing";
+import { ProviderIcon } from "../../ui/ProviderIcon";
 import { Segmented } from "../../ui/Segmented";
 import { Note } from "./controls";
 import { resetsIn, windowLabel } from "./model";
@@ -59,6 +60,7 @@ function Limits(props: { limits: readonly RunnerLimits[] }) {
             <For each={runner.windows}>
               {(window) => (
                 <div class="flex flex-wrap items-center gap-x-3 border-t border-line px-4 py-3 first:border-t-0">
+                  <ProviderIcon runner={runner.runner} />
                   <ProgressRing
                     value={window.used}
                     refused={window.refused}

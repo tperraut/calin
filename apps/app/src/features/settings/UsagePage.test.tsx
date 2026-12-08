@@ -277,6 +277,27 @@ describe("usage page chart and table", () => {
     expect(app.host.querySelector("svg[role=img]")).toBeNull();
   });
 
+  it("starts each runner's plan-limit rows with its mark, a letter when it has none", async () => {
+    const windows = [{ name: "five_hour", used: 0.2, resets_at: null, refused: false }];
+    const app = await mountApp("/settings/usage", {
+      api: {
+        getUsage: () => Promise.resolve(sample()),
+        getUsageLimits: () =>
+          Promise.resolve([
+            { runner: "claude", reported_at: 1, windows },
+            { runner: "mock", reported_at: 1, windows },
+          ]),
+      },
+    });
+    await until(() => app.host.textContent?.includes("Plan limits") === true);
+    await until(() => app.host.textContent?.includes("Claude Code · 5-hour window") === true);
+    const rows = [...app.host.querySelectorAll("main svg[data-icon]")].map((icon) =>
+      icon.getAttribute("data-icon"),
+    );
+    expect(rows.filter((name) => name === "claude")).toHaveLength(1);
+    expect(rows.filter((name) => name === "runner-letter")).toHaveLength(1);
+  });
+
   it("hides the change for All and shows it with an arrow otherwise", async () => {
     const page = await mountUsage();
     const change = () => page.app.host.querySelector("section[aria-label=Change]");
