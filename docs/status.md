@@ -483,6 +483,15 @@ From a first try on a second machine (a Mac).
       repo is set. `make e2e` sets up a home repo in a temporary folder, adds two clones through
       the picker, commits and finds them in the Repos pill
 
+- [x] Automatic pull of the home repo (workspace spec, section 8): `calin-git`'s `pull_home`
+      (`git pull --rebase --autostash`, killed at a limit, never discards: a stopped rebase is
+      aborted, an autostash that cannot be put back stays in the stash), a background task in the
+      manager (at start, then every 5 minutes by the injected clock; never in dry run) that reloads
+      the repo list and the workflows when `HEAD` moved, `Settings::home_pull`, `GET` and `POST
+      /home/pull` (`SignedIn` and `Paired`), and Settings > Projects and repos showing the last pull
+      time, the short hash, the last outcome, the next pull, the on/off choice and **Pull now**.
+      Not covered by tests: a real remote over ssh with a passphrase or a credential helper
+
 ## Redesign: the new web app (2026-12-04)
 
 The owner validated a new design (`docs/design/redesign/`). A new app is built in `apps/app`,

@@ -1080,6 +1080,38 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("no page scrolls sideways on a phone", wide.length === 0, wide.join(", "));
   check("the phone console is clean", phone.errors.length === 0, JSON.stringify(phone.errors).slice(0, 300));
 
+  // ---- The home repo's pull (workspace spec, section 8): in dry run the status is made up, with no remote.
+  const homeRepo = await repo("home", { "README.md": "# home\n" }, { under: "homes" });
+  const savedHome = await api("PUT", "/settings", { ...(await api("GET", "/settings")).body, home_repo: homeRepo.path });
+  check("a home repo is saved for the pull", savedHome.status === 200, JSON.stringify(savedHome.body).slice(0, 200));
+  const homePull = await open(DESKTOP, "home-pull");
+  current = homePull;
+  await homePull.page.goto(`${base}/settings/projects`);
+  const whereLooks = homePull.page.getByRole("region", { name: "Where Calin looks" });
+  await whereLooks.getByText(/Last pull:/).waitFor({ timeout: 15000 });
+  const pullText = await whereLooks.innerText();
+  check("Settings shows the home repo's last pull and its short hash", /Last pull: .*· dry-run/.test(pullText), pullText.replace(/\s+/g, " ").slice(0, 200));
+  check("Settings shows the next pull", /Next pull: in \d+ min/.test(pullText));
+  await homePull.shot("home-pull");
+  await whereLooks.getByRole("button", { name: "Pull now" }).click();
+  await whereLooks.getByRole("button", { name: "Pull now" }).waitFor({ timeout: 10000 });
+  check("Pull now answers and the button is back", (await api("GET", "/home/pull")).body.outcome.kind === "up_to_date");
+  await whereLooks.getByRole("checkbox", { name: "Pull the home repo automatically" }).uncheck();
+  await homePull.page.getByRole("button", { name: "Save", exact: true }).click();
+  await homePull.page.getByRole("status").filter({ hasText: /saved/i }).first().waitFor({ timeout: 10000 });
+  check("the automatic pull can be switched off and the status follows", (await api("GET", "/settings")).body.home_pull === false && (await api("GET", "/home/pull")).body.enabled === false);
+  await whereLooks.getByRole("checkbox", { name: "Pull the home repo automatically" }).check();
+  await homePull.page.getByRole("button", { name: "Save", exact: true }).click();
+  await homePull.page.getByRole("status").filter({ hasText: /saved/i }).first().waitFor({ timeout: 10000 });
+  check("the home repo's pull page is clean", homePull.errors.length === 0, JSON.stringify(homePull.errors).slice(0, 300));
+  const pullPhone = await open(PHONE, "home-pull-phone");
+  current = pullPhone;
+  await pullPhone.page.goto(`${base}/settings/projects`);
+  await pullPhone.page.getByRole("button", { name: "Pull now" }).waitFor({ timeout: 15000 });
+  await pullPhone.shot("home-pull");
+  check("the pull status does not scroll sideways on a phone", !(await overflows(pullPhone.page)));
+  check("the phone pull page is clean", pullPhone.errors.length === 0, JSON.stringify(pullPhone.errors).slice(0, 300));
+
   failed = env.results.some((result) => !result.ok);
 } catch (error) {
   console.log(`FAIL  the run broke: ${error.message.split("\n")[0]}`);

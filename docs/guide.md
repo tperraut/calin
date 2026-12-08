@@ -122,6 +122,30 @@ to **Settings → Home repo catalog**:
 **Browse…** also sits beside the Home repo, Scan roots and Clone root fields. Only a paired
 browser can list or scan folders.
 
+### Keep it up to date
+
+Calin pulls the home repo by itself, at start and then every 5 minutes, so a change made on
+another machine (a repo added, a workflow edited) applies here without a restart. Only the home
+repo is pulled, not the repos it lists. **Settings → Projects and repos** shows, under the home
+repo's folder, when it was last pulled (hover for the exact date) and the short hash it is on, how
+the last pull ended when it did not go well, and when the next is due. **Pull now** pulls at once;
+the checkbox **Pull the home repo automatically** (kept by **Save**) switches the timer off. In dry
+run nothing is pulled and the page shows a made-up "up to date".
+
+The pull is `git pull --rebase --autostash`. A dirty tree or local commits never make it skip:
+uncommitted changes are set aside and put back, local commits are replayed on top of the remote's,
+untracked files stay. It never resets, cleans or forces anything.
+
+| Shown | Meaning |
+| --- | --- |
+| Nothing | The pull went well: up to date, or new commits came in. |
+| Nothing to pull: … | Not a git repository, a detached `HEAD`, no upstream branch, or a rebase or merge of yours in progress. |
+| Conflict: … | A rebase stopped on your local commits: it was aborted and the checkout is as it was. Or your uncommitted changes do not fit what came in: they are kept in the stash (`git stash list`) and the files hold conflict markers until you resolve them. Pulling goes on after that. |
+| Failed: … | Git's own words: the remote could not be reached, a login was refused, or the pull timed out. |
+
+Git never asks for a password here: a remote that needs a passphrase or a login must work without
+a prompt (an ssh agent, a credential helper).
+
 ### Create one from a shell
 
 ```sh
