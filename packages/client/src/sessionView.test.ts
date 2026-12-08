@@ -341,7 +341,8 @@ describe("applyEvent", () => {
     const changed = fold(
       log(status("running"), [null, { type: "advisor_changed", enabled: true }]),
     );
-    expect(changed).toEqual(fold(log(status("running"))));
+    // Only the sequence number moved.
+    expect({ ...changed, seq: 1 }).toEqual(fold(log(status("running"))));
   });
 
   it("ignores deltas for an unknown item without throwing", () => {
