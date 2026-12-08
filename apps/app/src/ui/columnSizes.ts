@@ -19,8 +19,9 @@ export function widthOf(
 /**
  * Moves the border between column `index` and the one after it by `delta` px (to the right when
  * positive) and returns the new saved sizes. The left column grows by what the right one loses,
- * so two fixed columns keep their total; the move stops where either leaves its limits and never
- * reaches a third column. The fluid column has no size of its own: next to it, only the fixed
+ * so two fixed columns keep their total while the right one is within its limits; past that the
+ * left one goes on alone, down or up to its own limits, and the table takes up the difference.
+ * The move never reaches a third column. The fluid column has no size of its own: next to it, only the fixed
  * column changes, and the fluid one takes up the difference. Sizes of other columns are kept.
  */
 export function moveBorder(
@@ -36,13 +37,11 @@ export function moveBorder(
   const b = widthOf(right, stored);
   const next = { ...stored };
   if (a !== "fluid" && b !== "fluid") {
-    const move = clampSize(
-      Math.round(delta),
-      Math.max(MIN - a, b - MAX),
-      Math.min(MAX - a, b - MIN),
-    );
-    next[left.id] = a + move;
-    next[right.id] = b - move;
+    // The left column follows the pointer within its own limits; the right one gives or takes
+    // what it can, so a neighbour at its limit never stops the column being sized.
+    const size = clampSize(a + Math.round(delta), MIN, MAX);
+    next[left.id] = size;
+    next[right.id] = clampSize(b - (size - a), MIN, MAX);
   } else if (a === "fluid" && b !== "fluid") {
     next[right.id] = clampSize(b - Math.round(delta), MIN, MAX);
   } else if (a !== "fluid") {

@@ -24,21 +24,24 @@ describe("moveBorder", () => {
     expect(moveBorder(fixed, {}, 0, -500)).toEqual({ A: min, B: 300 - min });
   });
 
-  it("stops where the right column reaches its minimum", () => {
-    expect(moveBorder(fixed, {}, 0, 500)).toEqual({ A: 300 - min, B: min });
+  it("keeps widening the left column once the right one is at its minimum", () => {
+    // The right column gives what it has (200 - min); the left one takes the rest of the move.
+    expect(moveBorder(fixed, {}, 0, 500)).toEqual({ A: 600, B: min });
+    expect(moveBorder(fixed, {}, 0, 5000)).toEqual({ A: max, B: min });
   });
 
-  it("stops where a column reaches its maximum, on either side", () => {
+  it("keeps narrowing the left column once the right one is at its maximum", () => {
+    // The case that stopped a column from shrinking: its neighbour could not take more.
     const wide: SizedColumn[] = [
-      { id: "A", width: 900 },
-      { id: "B", width: 900 },
+      { id: "State", width: 160 },
+      { id: "CI", width: max - 10 },
     ];
-    expect(moveBorder(wide, {}, 0, 500)).toEqual({ A: max, B: 1800 - max });
-    expect(moveBorder(wide, {}, 0, -500)).toEqual({ A: 1800 - max, B: max });
+    expect(moveBorder(wide, {}, 0, -100)).toEqual({ State: 60, CI: max });
+    expect(moveBorder(wide, {}, 0, -5000)).toEqual({ State: min, CI: max });
   });
 
-  it("keeps the total of the two columns", () => {
-    for (const delta of [-999, -17, 0, 5, 64, 999]) {
+  it("keeps the total of the two columns while the right one is within its limits", () => {
+    for (const delta of [-68, -17, 0, 5, 64, 168]) {
       const next = moveBorder(fixed, {}, 1, delta);
       expect((next.B ?? 0) + (next.C ?? 0)).toBe(500);
     }
