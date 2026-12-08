@@ -6,7 +6,7 @@ import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Page } from "../../ui/Form";
 import type { Session } from "@calin/client/gen/Session";
-import { Grid, GRID_ROW, RowLines, type GridColumn } from "../../ui/Grid";
+import { CELL_PAD, Grid, GRID_ROW, RowLines, type GridColumn } from "../../ui/Grid";
 import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import { agoOf } from "../github/model";
 import { workStoreOf } from "../github/work";
@@ -91,35 +91,38 @@ export function ArchivedPage() {
                 <div
                   role="row"
                   class={[
-                    "relative flex flex-col gap-2 border-t border-line p-4 desk:grid desk:items-center desk:gap-2 desk:px-3 desk:py-2",
+                    "relative flex flex-col gap-2 border-t border-line p-4 desk:grid desk:items-center desk:gap-0 desk:px-0 desk:py-2",
                     GRID_ROW,
                   ]}
                 >
                   <span class="flex flex-wrap items-baseline gap-x-2 desk:contents">
-                    <span role="cell" class="flex-none font-code text-mono text-muted desk:w-auto">
+                    <span
+                      role="cell"
+                      class={["flex-none font-code text-mono text-muted desk:w-auto", CELL_PAD]}
+                    >
                       {repoNames(session)}
                     </span>
                     <a
                       role="cell"
                       href={taskHref(session.id)}
-                      class="min-w-0 text-text wrap-anywhere hover:text-text"
+                      class={["min-w-0 text-text wrap-anywhere hover:text-text", CELL_PAD]}
                     >
                       {session.title}
                     </a>
                   </span>
                   <span class="flex flex-wrap gap-x-2 text-muted desk:contents">
-                    <span role="cell">
+                    <span role="cell" class={CELL_PAD}>
                       <span class="desk:hidden">Last activity </span>
                       {agoOf(session.updated_at)}
                     </span>
                     <span role="cell" class="desk:hidden" aria-hidden="true">
                       ·
                     </span>
-                    <span role="cell" style={{ color: pulls().color }}>
+                    <span role="cell" class={CELL_PAD} style={{ color: pulls().color }}>
                       {pulls().text}
                     </span>
                   </span>
-                  <span role="cell" class="desk:text-right">
+                  <span role="cell" class={["desk:text-right", CELL_PAD]}>
                     <Button disabled={!archived()} onClick={() => restore(session.id)}>
                       {archived() ? "Unarchive" : "Unarchived"}
                     </Button>

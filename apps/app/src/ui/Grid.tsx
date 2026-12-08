@@ -23,9 +23,14 @@ export type GridColumn = {
 /** A fluid column never shrinks below this, in px; the others stay within `COLUMN_WIDTH`. */
 const FLUID_MIN = 220;
 const { min: MIN, max: MAX } = COLUMN_WIDTH;
-/** The gap between cells (`gap-2`) and the row's side padding (`px-3` twice), in px. */
-const GAP = 8;
-const PADDING = 24;
+/**
+ * Every cell has `px-3` on both sides, so no text touches a line and the first column's margin
+ * is every column's. A column's width is the width of its content; its track is that plus the
+ * two paddings, in px.
+ */
+const CELL_PADDING = 24;
+/** The padding class of a cell on the desk, for a row that draws its own cells. */
+export const CELL_PAD = "desk:px-3";
 
 const idOf = (column: GridColumn, index: number): string =>
   column.id ?? (column.head === "" ? `column-${index}` : column.head);
@@ -71,17 +76,16 @@ export function Grid(props: {
     props.columns
       .map((column, index) => {
         const size = width(column, index);
-        return size === "fluid" ? `minmax(${props.fluidMin ?? FLUID_MIN}px,1fr)` : `${size}px`;
+        return size === "fluid"
+          ? `minmax(${(props.fluidMin ?? FLUID_MIN) + CELL_PADDING}px,1fr)`
+          : `${size + CELL_PADDING}px`;
       })
       .join(" ");
   const minimum = () =>
-    props.columns.reduce<number>(
-      (total, column, index) => {
-        const size = width(column, index);
-        return total + (size === "fluid" ? (props.fluidMin ?? FLUID_MIN) : size);
-      },
-      PADDING + GAP * (props.columns.length - 1),
-    );
+    props.columns.reduce<number>((total, column, index) => {
+      const size = width(column, index);
+      return total + CELL_PADDING + (size === "fluid" ? (props.fluidMin ?? FLUID_MIN) : size);
+    }, 0);
   const sizable = () =>
     props.columns.map((column, index) => ({ id: idOf(column, index), width: column.width }));
   // The border after column `index` moves the boundary between that column and the next. The
@@ -140,12 +144,11 @@ export function Grid(props: {
     >
       <div
         role="row"
-        class="hidden items-center gap-2 px-3 py-2 text-caption uppercase text-muted desk:grid desk:min-w-(--grid-min) desk:grid-cols-(--grid-columns)"
+        class="relative hidden items-center py-2 text-caption uppercase text-muted desk:grid desk:min-w-(--grid-min) desk:grid-cols-(--grid-columns)"
       >
         <For each={props.columns}>
           {(column, index) => (
-            // The separator is a sibling of the header, so it does not become part of its name.
-            <div role="presentation" class="relative min-w-0 break-words">
+            <div role="presentation" class="min-w-0 break-words px-3">
               <Show
                 when={column.sortable === true && props.order !== undefined}
                 fallback={<div role="columnheader">{column.head}</div>}
@@ -170,26 +173,33 @@ export function Grid(props: {
                   </button>
                 </div>
               </Show>
-              <Show when={border(index())}>
-                {(one) => (
-                  // On the middle of the gap to the next column, over the header's full height.
-                  <div class="absolute -inset-y-2 -right-1 flex">
-                    <Splitter
-                      line
-                      label={one().label}
-                      value={one().value}
-                      min={one().min}
-                      max={one().max}
-                      grows={one().grows}
-                      onChange={(size) => one().onChange(size)}
-                      onReset={() => one().reset()}
-                    />
-                  </div>
-                )}
-              </Show>
             </div>
           )}
         </For>
+        {/* The separators sit in the overlay the rows' lines use, so they share its geometry. */}
+        <RowLines
+          columns={props.columns.length}
+          at={(index) => (
+            <Show when={border(index)}>
+              {(one) => (
+                // `right-[0.5px]`: the splitter's 1 px line is centred on its box, this puts it
+                // on the same 1 px as a row's line, which ends at the cell's right edge.
+                <div class="pointer-events-auto absolute inset-y-0 right-[0.5px] flex">
+                  <Splitter
+                    line
+                    label={one().label}
+                    value={one().value}
+                    min={one().min}
+                    max={one().max}
+                    grows={one().grows}
+                    onChange={(size) => one().onChange(size)}
+                    onReset={() => one().reset()}
+                  />
+                </div>
+              )}
+            </Show>
+          )}
+        />
       </div>
       <Show when={!desk() && props.order !== undefined && sortChoices(props.columns)}>
         {(choices) => <SortBy choices={choices()} order={props.order!} />}
@@ -206,20 +216,32 @@ export function Grid(props: {
 const GridColumns = createContext<() => number>(() => 0);
 
 /**
- * The lines between the columns of a row, in the middle of the gaps and quieter than the
- * header's. Put it in a row that has `relative` and the grid's column template; it only shows
- * from the desk up.
+ * The lines between the columns of a row: one 1 px line on the right edge of each column but the
+ * last, quieter than the header's. Put it in a row that has `relative` and the grid's column
+ * template; it only shows from the desk up. It reaches over the row's top border, so the line
+ * runs on from the header. `at` draws something else on that edge (the header's splitters); the
+ * header and the rows both use this, so their lines share one template and one position.
  */
-export function RowLines() {
+export function RowLines(props: { at?: (index: number) => JSX.Element; columns?: number }) {
   const count = useContext(GridColumns);
   return (
     <span
-      aria-hidden="true"
-      class="pointer-events-none absolute inset-y-0 left-3 right-3 hidden grid-cols-(--grid-columns) gap-2 desk:grid"
+      // Plain lines are decoration; what `at` draws (the splitters) must stay in the tree.
+      aria-hidden={props.at === undefined ? "true" : undefined}
+      class={[
+        "pointer-events-none absolute bottom-0 left-0 right-0 hidden grid-cols-(--grid-columns) desk:grid",
+        props.at === undefined ? "-top-px" : "top-0",
+      ]}
     >
-      <For each={Array.from({ length: Math.max(0, count() - 1) }, (_, at) => at)}>
-        {() => (
-          <span class="relative after:absolute after:inset-y-0 after:-right-1 after:w-px after:bg-divider" />
+      <For
+        each={Array.from({ length: Math.max(0, (props.columns ?? count()) - 1) }, (_, at) => at)}
+      >
+        {(index) => (
+          <span class="relative">
+            {props.at?.(index) ?? (
+              <span data-line class="absolute inset-y-0 right-0 w-px bg-divider" />
+            )}
+          </span>
         )}
       </For>
     </span>
@@ -234,7 +256,7 @@ export function GridRow(props: { children: JSX.Element }) {
   return (
     <div
       role="row"
-      class="relative grid min-w-(--grid-min) grid-cols-(--grid-columns) items-center gap-2 border-t border-line px-3 py-2"
+      class="relative grid min-w-(--grid-min) grid-cols-(--grid-columns) items-center border-t border-line py-2"
     >
       {props.children}
       <RowLines />
@@ -245,7 +267,7 @@ export function GridRow(props: { children: JSX.Element }) {
 /** One cell. */
 export function Cell(props: { class?: string; children?: JSX.Element }) {
   return (
-    <div role="cell" class={["min-w-0 break-words", props.class]}>
+    <div role="cell" class={["min-w-0 break-words px-3", props.class]}>
       {props.children}
     </div>
   );

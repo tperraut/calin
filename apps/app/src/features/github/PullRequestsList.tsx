@@ -11,14 +11,14 @@ import { CHECK_ORDER, PULL_STATE_ORDER, REVIEW_LOOK, REVIEW_ORDER, previewParam 
 import type { WorkStore } from "./work";
 
 const COLUMNS: readonly GridColumn[] = [
-  { head: "Repo", width: 80, sortable: true },
+  { head: "Repo", width: 72, sortable: true },
   { head: "Pull request", width: "fluid", sortable: true },
   { head: "State", width: 64, sortable: true },
   { head: "CI", width: 72, sortable: true },
-  { head: "Review", width: 80, sortable: true },
-  { head: "Created", width: 80, sortable: true },
-  { head: "Updated", width: 80, sortable: true },
-  { head: "Task", width: 64, sortable: true },
+  { head: "Review", width: 76, sortable: true },
+  { head: "Created", width: 72, sortable: true },
+  { head: "Updated", width: 72, sortable: true },
+  { head: "Task", width: 56, sortable: true },
   { head: "Deployed", width: 88 },
 ];
 
@@ -45,7 +45,7 @@ const previewHref = (work: WorkStore, pull: WorkPullRequest): string =>
 function PullRequestsTable(props: { pulls: readonly WorkPullRequest[]; work: WorkStore }) {
   const order = useSort("pulls");
   return (
-    <Grid label="Pull requests" table="pulls" columns={COLUMNS} order={order}>
+    <Grid label="Pull requests" table="pulls" columns={COLUMNS} order={order} fluidMin={160}>
       <For each={props.pulls}>
         {(pull) => (
           <GridRow>

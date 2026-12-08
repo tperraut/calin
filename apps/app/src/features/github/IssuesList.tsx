@@ -5,7 +5,7 @@ import { href } from "../../app/address";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
-import { RepoName, StateChip, TaskLink, When } from "./Chips";
+import { ChoiceChip, RepoName, StateChip, TaskLink, When } from "./Chips";
 import { WorkList, useSort } from "./WorkList";
 import { Cell, Grid, GridRow, type GridColumn } from "../../ui/Grid";
 import type { SortKeys } from "../../ui/sort";
@@ -13,27 +13,31 @@ import { choiceKey, linkedPulls, previewParam } from "./model";
 import { ProjectNotice } from "./ProjectNotice";
 import type { WorkStore } from "./work";
 
+const REPO_COLUMN: GridColumn = { head: "Repo", width: 72, sortable: true };
+
 const DATA_COLUMNS: readonly GridColumn[] = [
-  { head: "Repo", width: 80, sortable: true },
   { head: "Issue", width: "fluid", sortable: true },
   { head: "State", width: 64, sortable: true },
   { head: "Label", width: 96, sortable: true },
-  { head: "Created", width: 80, sortable: true },
-  { head: "Updated", width: 80, sortable: true },
-  { head: "Pull requests", width: 72, sortable: true },
-  { head: "Task", width: 64, sortable: true },
+  { head: "Created", width: 72, sortable: true },
+  { head: "Updated", width: 72, sortable: true },
+  { head: "Pull requests", width: 64, sortable: true },
+  { head: "Task", width: 56, sortable: true },
 ];
 
 /** Only when the settings name a GitHub project the server could read. */
+const PRIORITY_COLUMN: GridColumn = { head: "Priority", width: 80, sortable: true };
 const PROJECT_COLUMNS: readonly GridColumn[] = [
   { head: "Status", width: 96, sortable: true },
   { head: "Sprint", width: 88, sortable: true },
-  { head: "Priority", width: 80, sortable: true },
 ];
 
 const ACTION_COLUMN: GridColumn = { head: "Action", width: 96 };
 
+/** Priority is the second column, right after the repo, when a project is readable. */
 const columnsOf = (work: WorkStore): readonly GridColumn[] => [
+  REPO_COLUMN,
+  ...(work.projectFields() ? [PRIORITY_COLUMN] : []),
   ...DATA_COLUMNS,
   ...(work.projectFields() ? PROJECT_COLUMNS : []),
   ACTION_COLUMN,
@@ -117,13 +121,24 @@ function Labels(props: { labels: readonly string[] }) {
 function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
   const order = useSort("issues");
   return (
-    <Grid label="My issues" table="issues" columns={columnsOf(props.work)} order={order}>
+    <Grid
+      label="My issues"
+      table="issues"
+      columns={columnsOf(props.work)}
+      order={order}
+      fluidMin={140}
+    >
       <For each={props.issues}>
         {(item) => (
           <GridRow>
             <Cell>
               <RepoName name={props.work.repoName(item)} />
             </Cell>
+            <Show when={props.work.projectFields()}>
+              <Cell>
+                <ChoiceChip choice={item.priority} />
+              </Cell>
+            </Show>
             <Cell>
               <a href={issueHref(props.work, item)}>{item.issue.title}</a>{" "}
               <span class="text-muted">#{item.issue.number}</span>
@@ -152,9 +167,10 @@ function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
               <TaskLink sessions={item.sessions} showState />
             </Cell>
             <Show when={props.work.projectFields()}>
-              <Cell>{item.status?.name ?? <span class="text-muted">None</span>}</Cell>
+              <Cell>
+                <ChoiceChip choice={item.status} />
+              </Cell>
               <Cell>{item.sprint?.title ?? <span class="text-muted">None</span>}</Cell>
-              <Cell>{item.priority?.name ?? <span class="text-muted">None</span>}</Cell>
             </Show>
             <Cell>
               <StartButton issue={item.issue} hasTask={item.sessions.length > 0} />
@@ -178,12 +194,15 @@ function IssueCards(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
           </a>
           <span class="flex flex-wrap items-center gap-2">
             <StateChip state={item.issue.state} />
+            <Show when={props.work.projectFields() && item.priority}>
+              <ChoiceChip choice={item.priority} />
+            </Show>
             <Labels labels={item.issue.labels} />
           </span>
           <Show when={props.work.projectFields()}>
-            <span class="text-small text-muted">
-              {item.status?.name ?? "No status"} · {item.sprint?.title ?? "no sprint"} ·{" "}
-              {item.priority?.name ?? "no priority"}
+            <span class="flex flex-wrap items-center gap-2 text-small text-muted">
+              <ChoiceChip choice={item.status} none="No status" />
+              <span>{item.sprint?.title ?? "No sprint"}</span>
             </span>
           </Show>
           <span class="text-small text-muted">

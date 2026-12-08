@@ -784,12 +784,16 @@ by you; the view a table opens on) or **All** narrows a table; the choice is kep
 recently updated first). The issues load in two steps: the ones assigned to you show at once, and the others join in the
 background (a "Loading the others…" line says so under the **All** view; `GET /work/issues` takes
 `assignee=me` for the first step). When a GitHub project is set (see below), the issues table also
-has **Status**, **Sprint** and **Priority** columns, taken from that project's `Status` and
-`Priority` single-select fields (sorted by the order of their options, which for Status is the
-board's order) and `Sprint` iteration field (sorted by start date); an issue without a value sorts
-last. They come from one GraphQL call per repo, and an issue shows them only for that project.
-**Status** is the project's column; the **State** column (open or closed) is the issue's own.
-Without a project, the columns are left out. When a project is set but cannot be read, they are
+has **Priority** (the second column, right after **Repo**), **Status** and **Sprint** (after
+**Task**), taken from that project's `Priority` and `Status` single-select fields (sorted by the
+order of their options, which for Status is the board's order) and `Sprint` iteration field
+(sorted by start date); an issue without a value sorts last. They come from one GraphQL call per
+repo, and an issue shows them only for that project. Status and Priority are chips in the colour
+GitHub gives the option (gray, blue, green, yellow, orange, red, pink or purple: coloured text on
+a faint background of that colour); an option with no colour is a neutral chip, and no value is
+"None" in muted text. On a phone's card the priority chip sits beside the state, and the status
+chip is on the line under. **Status** is the project's column; the **State** column (open or
+closed) is the issue's own. Without a project, the columns are left out. When a project is set but cannot be read, they are
 left out too and the list shows no error: one muted line above the table says why. A token without the
 scope says to run `gh auth refresh -s read:project` on the server's machine (with a button that
 copies it); a project that is not found with this GitHub login says to check it in
@@ -1250,7 +1254,9 @@ direction button do the same. Issues and pull requests keep their order when you
 the other tables keep it until you leave.
 
 On the desk, a thin line separates every two columns, and every second row has a slightly lighter
-background, so a row reads across. Each line is a handle: drag it to move the border between its two
+background, so a row reads across. Every cell, header label included, has the same 12 px margin
+on both sides, so no text touches a line, and the header's lines continue into the rows in one
+straight line. Each line is a handle: drag it to move the border between its two
 columns, so one column grows by what the next one loses (a column can be sized from either edge,
 and the table keeps its width). When one of the two is the wide column that takes the rest of the
 row, only the other one changes. Focus a line and press the arrow keys for steps (Shift for bigger

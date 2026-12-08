@@ -6,7 +6,7 @@ import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Card } from "../../ui/Form";
-import { Grid, GRID_ROW, RowLines, type GridColumn } from "../../ui/Grid";
+import { CELL_PAD, Grid, GRID_ROW, RowLines, type GridColumn } from "../../ui/Grid";
 import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import type { Machine } from "./machine";
 
@@ -35,7 +35,7 @@ function Folder(props: { repo: Repo; onClone: (repo: Repo) => void }) {
     <Show
       when={props.repo.available}
       fallback={
-        <span class="flex flex-wrap items-center gap-2 text-muted">
+        <span class={["flex flex-wrap items-center gap-2 text-muted", CELL_PAD]}>
           {props.repo.cloning ? "Cloning…" : "Not on this machine"}
           <Show when={!props.repo.cloning && props.repo.url !== null}>
             <Button size="small" onClick={() => props.onClone(props.repo)}>
@@ -45,7 +45,7 @@ function Folder(props: { repo: Repo; onClone: (repo: Repo) => void }) {
         </span>
       }
     >
-      <span class="break-all font-code text-mono text-muted">{props.repo.path}</span>
+      <span class={["break-all font-code text-mono text-muted", CELL_PAD]}>{props.repo.path}</span>
     </Show>
   );
 }
@@ -53,7 +53,7 @@ function Folder(props: { repo: Repo; onClone: (repo: Repo) => void }) {
 /** A labelled value: the label shows on a phone only, where the columns are gone. */
 function Cell(props: { label: string; children: JSX.Element }) {
   return (
-    <div class="min-w-0 break-words font-code text-mono">
+    <div class={["min-w-0 break-words font-code text-mono", CELL_PAD]}>
       <span class="font-ui text-small text-muted desk:hidden">{props.label} </span>
       {props.children}
     </div>
@@ -85,11 +85,11 @@ export function RepoList(props: { machine: Machine }) {
               <div
                 role="row"
                 class={[
-                  "relative flex flex-col gap-1 border-t border-line p-4 desk:grid desk:items-center desk:gap-2 desk:px-3 desk:py-2",
+                  "relative flex flex-col gap-1 border-t border-line p-4 desk:grid desk:items-center desk:gap-0 desk:px-0 desk:py-2",
                   GRID_ROW,
                 ]}
               >
-                <span class="font-code text-mono">
+                <span class={["font-code text-mono", CELL_PAD]}>
                   {repo.name}
                   <Show when={repo.home}>
                     <span class="font-ui text-small text-muted"> · home repo</span>
@@ -104,7 +104,9 @@ export function RepoList(props: { machine: Machine }) {
                   </Show>
                 </Cell>
                 <Show when={repo.problem}>
-                  {(why) => <span class="text-small text-error desk:col-span-5">{why()}</span>}
+                  {(why) => (
+                    <span class={["text-small text-error desk:col-span-5", CELL_PAD]}>{why()}</span>
+                  )}
                 </Show>
                 <RowLines />
               </div>

@@ -55,6 +55,18 @@
   --c-gh-merged: #ab7df8;
   --c-gh-closed: #f85149;
 
+  /* The colours of a GitHub project's single-select options (Status, Priority), by GitHub's
+     names. Primer's dark-theme text colours; where one is the same hue as a colour above, it
+     is that token. */
+  --c-choice-gray: var(--c-gh-draft);
+  --c-choice-blue: var(--c-accent);
+  --c-choice-green: #3fb950;
+  --c-choice-yellow: #d29922;
+  --c-choice-orange: var(--c-agent-1);
+  --c-choice-red: var(--c-gh-closed);
+  --c-choice-pink: var(--c-agent-2);
+  --c-choice-purple: var(--c-gh-merged);
+
   /* Diffs: added and removed lines, their background and their sign */
   --c-diff-added: #56d364;
   --c-diff-removed: #f85149;

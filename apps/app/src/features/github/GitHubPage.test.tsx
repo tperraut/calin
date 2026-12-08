@@ -650,20 +650,21 @@ describe("filtering and sorting the tables", () => {
     await until(() => rows(host).length === 3);
     const table = find(host, '[role="table"]');
     const columns = () => (table.style.getPropertyValue("--grid-columns") as string).split(" ");
-    expect(columns()[2]).toBe("64px");
+    // A track is the column's width (64) plus the cell padding on both sides (24).
+    expect(columns()[2]).toBe("88px");
     const state = find(table, '[role="separator"][aria-label="Resize Issue and State"]');
     expect(state.getAttribute("aria-valuenow")).toBe("64");
     // The Issue column is the fluid one, so the border before State moves left to widen State.
     state.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     flush();
-    expect(columns()[2]).toBe("80px");
+    expect(columns()[2]).toBe("104px");
     // The table is the same element: a drag in progress is never cut by a rebuild.
     expect(table.isConnected).toBe(true);
     const again = await mountApp("/github/issues", { api: mixed() });
     await until(() => rows(again.host).length === 3);
     expect(
       find(again.host, '[role="table"]').style.getPropertyValue("--grid-columns").split(" ")[2],
-    ).toBe("80px");
+    ).toBe("104px");
     // A double click on the border brings the first width back.
     find(again.host, '[role="separator"][aria-label="Resize Issue and State"]').dispatchEvent(
       new MouseEvent("dblclick", { bubbles: true }),
@@ -671,7 +672,7 @@ describe("filtering and sorting the tables", () => {
     flush();
     expect(
       find(again.host, '[role="table"]').style.getPropertyValue("--grid-columns").split(" ")[2],
-    ).toBe("64px");
+    ).toBe("88px");
   });
 
   it("moves the border between two fixed columns: one grows by what the other loses, with no sort", async () => {
@@ -687,11 +688,11 @@ describe("filtering and sorting the tables", () => {
     at("pointerdown", 500);
     at("pointermove", 520);
     flush();
-    expect(columns().slice(2, 4)).toEqual(["84px", "76px"]);
+    expect(columns().slice(2, 4)).toEqual(["108px", "100px"]);
     // The drag stops where Label reaches its minimum; the next column does not move.
     at("pointermove", 900);
     flush();
-    expect(columns().slice(2, 4)).toEqual(["128px", "32px"]);
+    expect(columns().slice(2, 4)).toEqual(["152px", "56px"]);
     expect(columns().slice(4)).toEqual(before.slice(4));
     at("pointerup", 900);
     expect(table.querySelector('[aria-sort="ascending"], [aria-sort="descending"]')).toBeNull();
@@ -700,7 +701,7 @@ describe("filtering and sorting the tables", () => {
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
     );
     flush();
-    expect(columns().slice(2, 4)).toEqual(["144px", "32px"]);
+    expect(columns().slice(2, 4)).toEqual(["168px", "56px"]);
   });
 
   it("has a separator between every two columns, and none after the last", async () => {
@@ -778,8 +779,8 @@ describe("the Status, Sprint and Priority columns", () => {
         ...(at === 0
           ? {
               sprint: sprint("Sprint B", "2026-12-07"),
-              priority: { name: "Low", rank: 2 },
-              status: { name: "In progress", rank: 1 },
+              priority: { name: "Low", rank: 2, color: "green" as const },
+              status: { name: "In progress", rank: 1, color: "yellow" as const },
             }
           : at === 2
             ? {
@@ -809,24 +810,52 @@ describe("the Status, Sprint and Priority columns", () => {
     await settle();
   };
 
-  it("shows all three after the data columns and before Action, with their values", async () => {
+  const cells = (row: Element) => [...row.querySelectorAll('[role="cell"]')];
+
+  it("puts Priority second, Status and Sprint after Task, with their values", async () => {
     const { host } = await mountApp("/github/issues", { api: api(withFields()) });
     await until(() => rows(host).length === 3);
     const names = heads(host);
-    expect(names.slice(-4)).toEqual(["Status", "Sprint", "Priority", "Action"]);
-    expect(names.indexOf("Task")).toBe(names.indexOf("Status") - 1);
+    expect(names.slice(0, 3)).toEqual(["Repo", "Priority", "Issue"]);
+    expect(names.slice(-4)).toEqual(["Task", "Status", "Sprint", "Action"]);
     // The issue's own State column stays where it was.
     expect(names).toContain("State");
-    expect(text(rows(host)[0])).toContain("In progressSprint BLow");
-    expect(text(rows(host)[1])).toContain("NoneNoneNone");
-    expect(text(rows(host)[2])).toContain("BacklogSprint AUrgent");
+    const values = (row: Element) => [1, -3, -2].map((at) => text(cells(row).at(at)!));
+    expect(values(rows(host)[0])).toEqual(["Low", "In progress", "Sprint B"]);
+    expect(values(rows(host)[1])).toEqual(["None", "None", "None"]);
+    expect(values(rows(host)[2])).toEqual(["Urgent", "Backlog", "Sprint A"]);
   });
 
-  it("show on a phone's cards too", async () => {
+  it("shows Status and Priority as chips in GitHub's colours, and None as muted text", async () => {
+    const { host } = await mountApp("/github/issues", { api: api(withFields()) });
+    await until(() => rows(host).length === 3);
+    const chip = (row: Element, at: number) => cells(row).at(at)!.querySelector("span")!;
+    expect(chip(rows(host)[0], 1).style.color).toBe("var(--c-choice-green)");
+    expect(chip(rows(host)[0], -3).style.color).toBe("var(--c-choice-yellow)");
+    // A choice without a colour is the neutral chip: no colour of its own.
+    expect(chip(rows(host)[2], 1).getAttribute("style")).toBeNull();
+    expect(chip(rows(host)[2], 1).className).toContain("border");
+    expect(chip(rows(host)[1], 1).className).not.toContain("border");
+  });
+
+  it("gives every header and body cell the same side padding as the first column", async () => {
+    const { host } = await mountApp("/github/issues", { api: api(withFields()) });
+    await until(() => rows(host).length === 3);
+    const head = [...host.querySelectorAll('[role="row"] > [role="presentation"]')];
+    expect(head.length).toBeGreaterThan(5);
+    for (const one of head) expect(one.className).toContain("px-3");
+    for (const row of rows(host))
+      for (const cell of cells(row)) expect(cell.className).toContain("px-3");
+    // The row itself has none, so the first column's margin is its cell's, as every column's.
+    expect(rows(host)[0]!.className).not.toMatch(/(^| )px-3/);
+  });
+
+  it("show on a phone's cards too: the priority beside the state, the status under", async () => {
     const { host } = await mountApp("/github/issues", { api: api(withFields()), width: PHONE });
     await until(() => text(host).includes("Early sprint, low"));
-    expect(text(host)).toContain("In progress · Sprint B · Low");
-    expect(text(host)).toContain("No status · no sprint · no priority");
+    expect(text(host)).toContain("OpenLowbug");
+    expect(text(host)).toContain("In progressSprint B");
+    expect(text(host)).toContain("No statusNo sprint");
   });
 
   it("are not there without a project, or when it could not be read", async () => {

@@ -1,6 +1,7 @@
 // What the GitHub page and the Ship tool say about issues, pull requests and CI: words, colours,
 // and the small rules that tie the lists together. Pure; the screens only draw it.
 import type { CheckState } from "@calin/client/gen/CheckState";
+import type { ChoiceColor } from "@calin/client/gen/ChoiceColor";
 import type { CiCheck } from "@calin/client/gen/CiCheck";
 import type { CiRun } from "@calin/client/gen/CiRun";
 import type { IssueState } from "@calin/client/gen/IssueState";
@@ -24,6 +25,18 @@ export const PULL_LOOK: Readonly<Record<PullRequestState, Look>> = {
 export const ISSUE_LOOK: Readonly<Record<IssueState, Look>> = {
   open: PULL_LOOK.open,
   closed: PULL_LOOK.closed,
+};
+
+/** The colour token of each colour GitHub gives a project's single-select option. */
+export const CHOICE_COLOR: Readonly<Record<ChoiceColor, string>> = {
+  gray: "var(--c-choice-gray)",
+  blue: "var(--c-choice-blue)",
+  green: "var(--c-choice-green)",
+  yellow: "var(--c-choice-yellow)",
+  orange: "var(--c-choice-orange)",
+  red: "var(--c-choice-red)",
+  pink: "var(--c-choice-pink)",
+  purple: "var(--c-choice-purple)",
 };
 
 /** What a pull request's review says: GitHub's decision, as a few words. */

@@ -1,3 +1,4 @@
+import type { IssueChoice } from "@calin/client/gen/IssueChoice";
 import type { IssueState } from "@calin/client/gen/IssueState";
 import type { LinkedSession } from "@calin/client/gen/LinkedSession";
 import type { PullRequestState } from "@calin/client/gen/PullRequestState";
@@ -12,7 +13,7 @@ import { CiTag } from "../../ui/CiTag";
 import { StateLabel } from "../../ui/StateIcon";
 import { Tooltip } from "../../ui/Tooltip";
 import { DEPLOYMENTS_UNAVAILABLE, deployedOf } from "../../model/deployments";
-import { ISSUE_LOOK, PULL_LOOK, agoOf, firstTask } from "./model";
+import { CHOICE_COLOR, ISSUE_LOOK, PULL_LOOK, agoOf, firstTask } from "./model";
 
 /**
  * A pull request's or an issue's state, in GitHub's colour: a chip, or with `plain` its word
@@ -26,6 +27,25 @@ export function StateChip(props: { state: PullRequestState | IssueState; plain?:
   return (
     <Show when={props.plain === true} fallback={<Chip color={look().color}>{look().label}</Chip>}>
       <span style={{ color: look().color }}>{look().label}</span>
+    </Show>
+  );
+}
+
+/**
+ * A project's status or priority as GitHub's project tables show it: a chip in the option's
+ * colour, the neutral chip when it has none. No value is `none` in muted text, not a chip.
+ */
+export function ChoiceChip(props: { choice?: IssueChoice; none?: string }) {
+  return (
+    <Show when={props.choice} fallback={<span class="text-muted">{props.none ?? "None"}</span>}>
+      {(choice) => (
+        <Chip
+          tint={choice().color !== undefined}
+          color={choice().color === undefined ? undefined : CHOICE_COLOR[choice().color!]}
+        >
+          {choice().name}
+        </Chip>
+      )}
     </Show>
   );
 }

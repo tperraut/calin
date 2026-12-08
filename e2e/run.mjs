@@ -35,6 +35,27 @@ try {
   throw error;
 }
 
+/**
+ * What a table's column lines look like: for each column boundary the distance between the
+ * header separator's visible line and the first body row's line, their heights, and the side
+ * padding of every header and body cell.
+ */
+const tableLines = (page, label) =>
+  page.evaluate((name) => {
+    const table = document.querySelector(`[role=table][aria-label="${name}"]`);
+    const head = [...table.querySelectorAll("[role=separator] > span > span")].map((one) => one.getBoundingClientRect());
+    const body = [...table.querySelector("[role=rowgroup] [role=row]").querySelectorAll("[data-line]")].map((one) => one.getBoundingClientRect().x);
+    const cells = [...table.querySelectorAll("[role=presentation][class*=px-3], [role=cell]")];
+    const pads = new Set(cells.flatMap((one) => [getComputedStyle(one).paddingLeft, getComputedStyle(one).paddingRight]));
+    return {
+      counts: [head.length, body.length],
+      gaps: head.map((rect, at) => Math.abs(rect.x - body[at])),
+      heights: [...new Set(head.map((rect) => Math.round(rect.height)))],
+      headerHeight: Math.round(table.querySelector("[role=row]").getBoundingClientRect().height),
+      pads: [...pads],
+    };
+  }, label);
+
 /** The task id in an address of the app: `/tasks/{id}` and anything after it. */
 const taskOf = (url) => new URL(url).pathname.split("/")[2];
 /** A link of the team's graph that opens an agent's conversation. */
@@ -474,16 +495,19 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.reload();
   await issues.waitFor({ timeout: 20000 });
   await issues.getByRole("columnheader", { name: /^Sprint/ }).waitFor({ timeout: 20000 });
-  check("with a project the issues table has a Status, a Sprint and a Priority column before Action", (await projectColumns()) === 3 && (await issues.getByRole("columnheader").allInnerTexts()).slice(-4).join().toLowerCase() === "status,sprint,priority,action");
+  const projectHeads = (await issues.getByRole("columnheader").allInnerTexts()).map((text) => text.toLowerCase());
+  check("with a project the issues table has Priority as its second column, then Status and Sprint after Task", (await projectColumns()) === 3 && projectHeads[1] === "priority" && projectHeads.slice(-4).join() === "task,status,sprint,action", projectHeads.join());
+  const issueLines = await tableLines(page, "My issues");
+  check("the issues table's header separators and body lines are on the same x, with the same height, and every cell has 12 px each side", issueLines.counts[0] === 11 && issueLines.counts[1] === 11 && Math.max(...issueLines.gaps) <= 0.5 && issueLines.heights.length === 1 && issueLines.heights[0] === issueLines.headerHeight && issueLines.pads.join() === "12px", JSON.stringify(issueLines));
   await gh.shot("issues-project-columns");
-  const statusCell = (row) => issues.getByRole("row").nth(row).getByRole("cell").nth(8).innerText();
+  const statusCell = (row) => issues.getByRole("row").nth(row).getByRole("cell").nth(9).innerText();
   const statusLast = (await issues.getByRole("row").count()) - 1;
   await issues.getByRole("columnheader", { name: /^Status/ }).getByRole("button").click();
   check("sorting by Status follows the board's order and puts the issues without one last", (await issues.getByRole("columnheader", { name: /^Status/ }).getAttribute("aria-sort")) === "ascending" && (await statusCell(1)) === "In progress" && (await statusCell(statusLast)) === "None", `${await statusCell(1)} / ${await statusCell(statusLast)}`);
   await issues.getByRole("columnheader", { name: /^Status/ }).getByRole("button").click();
   await issues.getByRole("columnheader", { name: /^Status/ }).getByRole("button").click();
   await issues.getByRole("columnheader", { name: /^Sprint/ }).getByRole("button").click();
-  const sprintCell = (row) => issues.getByRole("row").nth(row).getByRole("cell").nth(9).innerText();
+  const sprintCell = (row) => issues.getByRole("row").nth(row).getByRole("cell").nth(10).innerText();
   const lastRow = (await issues.getByRole("row").count()) - 1;
   check("sorting by Sprint puts the issues without a sprint last", (await issues.getByRole("columnheader", { name: /^Sprint/ }).getAttribute("aria-sort")) === "ascending" && /^Sprint \d+$/.test(await sprintCell(1)) && (await sprintCell(lastRow)) === "None", `${await sprintCell(1)} / ${await sprintCell(lastRow)}`);
   // Two more clicks bring the first order back, and the project goes away again.
@@ -664,6 +688,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const up = await firstCells(sorting.page);
   const upArrow = (await actionHead.innerText()).includes("↑");
   await sorting.shot("shortcuts-ascending");
+  const shortcutLines = await tableLines(sorting.page, "Shortcuts");
+  check("a settings table's header separators and body lines are on the same x, with the same height", shortcutLines.counts[0] > 0 && shortcutLines.counts[0] === shortcutLines.counts[1] && Math.max(...shortcutLines.gaps) <= 0.5 && shortcutLines.heights.length === 1 && shortcutLines.heights[0] === shortcutLines.headerHeight && shortcutLines.pads.join() === "12px", JSON.stringify(shortcutLines));
   // Every second row has the stripe colour; the others and the card have not.
   const rowColours = await sorting.page.evaluate(() => [...document.querySelectorAll("[role=table][aria-label=Shortcuts] [role=rowgroup] > *")].slice(0, 4).map((row) => getComputedStyle(row).backgroundColor));
   const stripe = await sorting.page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--c-stripe").trim());
@@ -708,7 +734,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
       check(`${path} does not scroll sideways at ${width} px`, !(await overflows(page)));
       if (width >= 1280) {
         // At default widths no table scrolls inside its card: that is for tables the user widened.
-        const scrolling = await page.locator("[role=table]").evaluateAll((tables) => tables.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.getAttribute("aria-label")));
+        const scrolling = await page.locator("[role=table]").evaluateAll((tables) => tables.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => `${t.getAttribute("aria-label")} ${t.scrollWidth} > ${t.clientWidth}`));
         check(`${path} has no table scrolling inside its card at ${width} px`, scrolling.length === 0, JSON.stringify(scrolling));
       }
       if (width >= 1024 && !path.startsWith("/github")) {
