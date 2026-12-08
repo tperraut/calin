@@ -689,10 +689,10 @@ describe("filtering and sorting the tables", () => {
     at("pointermove", 520);
     flush();
     expect(columns().slice(2, 4)).toEqual(["108px", "100px"]);
-    // The drag stops where Label reaches its minimum; the next column does not move.
+    // Label stops at its minimum; State goes on with the pointer, and the next column does not move.
     at("pointermove", 900);
     flush();
-    expect(columns().slice(2, 4)).toEqual(["152px", "56px"]);
+    expect(columns().slice(2, 4)).toEqual(["488px", "56px"]);
     expect(columns().slice(4)).toEqual(before.slice(4));
     at("pointerup", 900);
     expect(table.querySelector('[aria-sort="ascending"], [aria-sort="descending"]')).toBeNull();
@@ -701,7 +701,7 @@ describe("filtering and sorting the tables", () => {
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
     );
     flush();
-    expect(columns().slice(2, 4)).toEqual(["168px", "56px"]);
+    expect(columns().slice(2, 4)).toEqual(["504px", "56px"]);
   });
 
   it("has a separator between every two columns, and none after the last", async () => {

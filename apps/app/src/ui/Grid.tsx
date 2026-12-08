@@ -158,13 +158,13 @@ export function Grid(props: {
         onChange: (size: number) => move(a === "fluid" ? fixed - size : size - fixed),
       };
     }
-    // Two fixed columns share a total, so the left one's limits are narrower than a column's.
+    // Two fixed columns: the splitter sizes the left one, within a column's own limits.
     return {
       label,
       reset,
       value: a,
-      min: Math.max(MIN, a + b - MAX),
-      max: Math.min(MAX, a + b - MIN),
+      min: MIN,
+      max: MAX,
       grows: 1 as const,
       onChange: (size: number) => move(size - a),
     };

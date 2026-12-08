@@ -631,6 +631,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await drag(labelBorder, 20);
   check("dragging the border on a column's right grows it and shrinks its neighbour by the same amount", (await headWidth("State")) >= stateWas + 18 && (await headWidth("Label")) <= labelWas - 18 && Math.abs((await sum()) - totalWas) <= 1 && Math.abs((await widthOf(sizedIssues)) - tableWas) <= 1, `${stateWas}/${labelWas} -> ${await headWidth("State")}/${await headWidth("Label")}`);
   check("a drag on a column border does not sort the table", (await sizedIssues.locator('[aria-sort="ascending"], [aria-sort="descending"]').count()) === 0);
+  await drag(labelBorder, -400);
+  check("a column shrinks from its right border down to the smallest width", (await headWidth("State")) === 32, `${await headWidth("State")}`);
   const stateKept = Number(await stateColumn.getAttribute("aria-valuenow"));
   await sizing.shot("issues-columns");
   await page.reload();

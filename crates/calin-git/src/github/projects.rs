@@ -54,12 +54,18 @@ pub fn scope_command_in(reason: &str) -> Option<&'static str> {
 const ITEM_LIMIT: &str = "--limit=200";
 /// The field whose single-select options are the board's columns.
 const STATUS_FIELD: &str = "Status";
+/// The name of the field that is an issue's priority, as a project field and as an issue field.
+const PRIORITY_FIELD: &str = "Priority";
 
 /// What an issue says of the project fields: shared with the one search that lists the viewer's
-/// own issues (`mine.rs`), which asks for them in the same query.
+/// own issues (`mine.rs`), which asks for them in the same query. It also asks for the issue's own
+/// single-select fields (GitHub's organisation "issue fields"): a project's `Priority` field can
+/// mirror one, with no options and no value of its own.
 macro_rules! project_items {
     () => {
-        "projectItems(first:10){nodes{project{number owner{... on Organization{login} ... on User{login}} \
+        "issueFieldValues(first:10){nodes{... on IssueFieldSingleSelectValue{name color optionId \
+field{... on IssueFieldSingleSelect{name options{id name color}}}}}} \
+projectItems(first:10){nodes{project{number owner{... on Organization{login} ... on User{login}} \
 priorityField:field(name:\"Priority\"){... on ProjectV2SingleSelectField{options{id name color}}} \
 statusField:field(name:\"Status\"){... on ProjectV2SingleSelectField{options{id name color}}}} \
 sprint:fieldValueByName(name:\"Sprint\"){... on ProjectV2ItemFieldIterationValue{title startDate}} \
@@ -238,7 +244,7 @@ impl GitHub {
                     .into_iter()
                     .flatten()
                     .find(|item| item.project.is_in(project))?;
-                Some((number, item.into_fields()))
+                Some((number, item.into_fields(node.issue_field_values)))
             })
             .collect())
     }
@@ -366,6 +372,39 @@ struct RawSearch {
 struct RawIssueFields {
     number: Option<u32>,
     project_items: Option<RawProjectItems>,
+    issue_field_values: Option<RawIssueFieldValues>,
+}
+
+/// The single-select fields an issue has itself. A value of another kind of field is `{}`.
+#[derive(Deserialize)]
+pub(super) struct RawIssueFieldValues {
+    nodes: Vec<Option<RawIssueFieldValue>>,
+}
+
+#[derive(Deserialize)]
+struct RawIssueFieldValue {
+    #[serde(flatten)]
+    value: RawChoice,
+    field: Option<RawIssueField>,
+}
+
+#[derive(Deserialize)]
+struct RawIssueField {
+    name: Option<String>,
+    #[serde(flatten)]
+    options: RawFieldOptions,
+}
+
+impl RawIssueFieldValues {
+    /// The issue's own `Priority`, as a value and the options it is ranked among.
+    fn priority(self) -> Option<(RawChoice, RawFieldOptions)> {
+        self.nodes.into_iter().flatten().find_map(|node| {
+            let field = node
+                .field
+                .filter(|f| f.name.as_deref() == Some(PRIORITY_FIELD))?;
+            Some((node.value, field.options))
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -455,15 +494,20 @@ impl RawItemProject {
 }
 
 impl RawProjectItem {
-    pub(super) fn into_fields(self) -> ProjectFields {
+    /// `issue_fields`: the issue's own fields. Its `Priority` wins over the project's, whose
+    /// field then has no options to rank by.
+    pub(super) fn into_fields(self, issue_fields: Option<RawIssueFieldValues>) -> ProjectFields {
         let RawItemProject {
             priority_field,
             status_field,
             ..
         } = self.project;
+        let own_priority = issue_fields
+            .and_then(RawIssueFieldValues::priority)
+            .and_then(|(value, options)| choice(Some(value), Some(options)));
         ProjectFields {
             status: choice(self.status, status_field),
-            priority: choice(self.priority, priority_field),
+            priority: own_priority.or_else(|| choice(self.priority, priority_field)),
             sprint: self.sprint.and_then(|sprint| {
                 Some(IssueSprint {
                     title: sprint.title?,

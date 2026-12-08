@@ -155,3 +155,28 @@ fn the_repository_a_remote_names_is_read_in_every_form_of_url() {
     assert_eq!(of("https://github.com/acme"), None);
     assert_eq!(of("/srv/git/acme"), None);
 }
+
+#[test]
+fn the_issue_level_priority_reaches_the_issues_of_the_viewer() {
+    let fake = Fake::new();
+    let mut issue = node(1, "acme/api", in_project("Sprint 25"));
+    issue["projectItems"]["nodes"][0]["priority"] = Value::Null;
+    issue["projectItems"]["nodes"][0]["project"]["priorityField"] = json!({"options": []});
+    issue["issueFieldValues"] = json!({"nodes": [{
+        "name": "Urgent", "color": "PINK", "optionId": "i1",
+        "field": {"name": "Priority", "options": [
+            {"id": "i1", "name": "Urgent", "color": "PINK"}, {"id": "i2", "name": "Low"}]}}]});
+    fake.set("out-api-graphql", answer(vec![issue], false));
+    let mine = fake
+        .github()
+        .my_issues(IssueState::Open, Some(&project()))
+        .unwrap();
+    let priority = mine.issues[0].fields.as_ref().unwrap().priority.clone();
+    assert_eq!(priority.as_ref().map(|p| p.name.as_str()), Some("Urgent"));
+    assert_eq!(priority.and_then(|p| p.rank), Some(0));
+    assert!(
+        fake.args("api-graphql")
+            .iter()
+            .any(|arg| arg.contains("issueFieldValues"))
+    );
+}

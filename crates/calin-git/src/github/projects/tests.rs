@@ -531,3 +531,56 @@ fn project_fields_without_the_scope_are_a_conflict_that_names_the_command() {
     };
     assert!(reason.contains(READ_SCOPE_COMMAND), "{reason}");
 }
+
+/// An organisation whose project `Priority` field mirrors GitHub's issue-level field: the project
+/// field has no options and no value, the issue holds the value (shape of GitHub's answer,
+/// 2026-12-08). Other issue fields and issues without the field come along.
+fn issue_level_answer() -> serde_json::Value {
+    let field = json!({"name": "Priority", "options": [
+        {"id": "i1", "name": "Urgent", "color": "PINK", "priority": 1},
+        {"id": "i2", "name": "High", "color": "RED", "priority": 2},
+        {"id": "i3", "name": "Low", "color": "GREEN", "priority": 3}
+    ]});
+    let project = json!({"number": 3, "owner": {"login": "acme"},
+                         "priorityField": {"options": []}, "statusField": {"options": []}});
+    let item = json!({"project": project, "sprint": null, "priority": null, "status": null});
+    json!({"data": {"search": {"nodes": [
+        {"number": 1, "projectItems": {"nodes": [item]},
+         "issueFieldValues": {"nodes": [
+            {"__typename": "IssueFieldTextValue"},
+            {"__typename": "IssueFieldSingleSelectValue", "name": "Urgent", "color": "PINK",
+             "optionId": "i1", "field": field}]}},
+        {"number": 2, "projectItems": {"nodes": [item]},
+         "issueFieldValues": {"nodes": [
+            {"name": "Low", "optionId": "i3", "field": {"name": "Severity", "options": []}}]}},
+        {"number": 3, "projectItems": {"nodes": [item]}, "issueFieldValues": {"nodes": []}}
+    ]}}})
+}
+
+#[test]
+fn the_priority_is_the_issues_own_field_when_the_project_field_has_no_options() {
+    let fake = Fake::new();
+    fake.set("out-api-graphql", issue_level_answer().to_string());
+    let found = fake
+        .github()
+        .project_fields(&project(), "acme/api", &issue_query(false))
+        .unwrap();
+    // Urgent is first among the field's options, in the colour of the issue's value.
+    assert_eq!(
+        found[&1].priority,
+        Some(IssueChoice {
+            name: "Urgent".into(),
+            rank: Some(0),
+            color: Some(ChoiceColor::Pink),
+        })
+    );
+    // A single-select issue field of another name is not the priority; none is no priority.
+    assert_eq!(found[&2].priority, None);
+    assert_eq!(found[&3].priority, None);
+    assert!(
+        fake.args("api-graphql")
+            .iter()
+            .any(|arg| arg.contains("issueFieldValues")),
+        "the same call asks for the issue's fields"
+    );
+}
