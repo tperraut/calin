@@ -82,6 +82,21 @@ mod tests {
     }
 
     #[test]
+    fn a_request_from_an_old_client_has_no_issue_list_and_a_new_one_may_send_both() {
+        let old: CreateSessionRequest =
+            serde_json::from_str(r#"{"prompt":"go","issue":{"repo_id":"r","number":4}}"#).unwrap();
+        assert!(old.issues.is_empty());
+        assert_eq!(old.issue.as_ref().map(|issue| issue.number), Some(4));
+        let new: CreateSessionRequest = serde_json::from_str(
+            r#"{"prompt":"go","issues":[{"repo_id":"r","number":4},{"repo_id":"r","number":5}]}"#,
+        )
+        .unwrap();
+        assert!(new.issue.is_none());
+        let numbers: Vec<u32> = new.issues.iter().map(|issue| issue.number).collect();
+        assert_eq!(numbers, [4, 5]);
+    }
+
+    #[test]
     fn event_body_is_tagged_snake_case() {
         let body = EventBody::ItemDelta {
             item_id: "i1".into(),

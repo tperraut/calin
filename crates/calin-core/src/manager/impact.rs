@@ -46,6 +46,7 @@ impl SessionManager {
             permission_mode,
             workflow: None,
             issue: None,
+            issues: Vec::new(),
             repos: vec![AttachRepoRequest {
                 repo_id: repo_id.to_owned(),
                 mode: Some(RepoMode::Read),

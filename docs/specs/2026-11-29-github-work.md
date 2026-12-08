@@ -17,7 +17,7 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
 
 | Origin | Where it comes from |
 | --- | --- |
-| `started_from` | `Session.issue`, the issue the session was started from |
+| `started_from` | `Session.issue`, the issue the session was started from; and, for a session started from several issues, a `work_linked` event for each issue after the first (integrations spec, section 2) |
 | `opened` | a `pull_request_opened` event: the session shipped it |
 | `branch` | a `work_linked` event: a pull request Calin did not open whose head branch is the session's branch in that repo, found when Calin lists the repo's pull requests |
 | `user` | a `work_linked` event: the user linked it (`POST /sessions/{id}/links`) |
@@ -25,7 +25,7 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
 - A session links at most once to an item, and an item may be linked to several sessions.
 - A link is not limited to the session's attached repos: an issue of another repo of the catalog
   can be linked too.
-- `work_unlinked` removes a `branch` or `user` link. The other two cannot be removed (409).
+- `work_unlinked` removes a `branch` or `user` link. The others cannot be removed (409).
 - The `work_links` index table is a projection of the logs: `work_linked` and
   `pull_request_opened`/`pull_request_updated` rows, rebuilt with the rest of the index. The
   `started_from` link is read from the session row. `Store::links(&LinkFilter)` is the one query:
@@ -39,7 +39,8 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
   `user` link; a `user` or `branch` link chip has **Unlink**. Neither is a confirmed action: a
   link changes nothing outside Calin.
 - `Session.linked_issues` gives each issue a session is linked to by hand (repo, number, title),
-  besides `Session.issue`, the one it started from. A session row shows them as "#4" beside its
+  besides `Session.issue`, the one it started from, and the other issues of a session started
+  from several. A session row shows them as "#4" beside its
   pull requests' states, and the repo strip shows them on the entry of their repo.
   `Session.linked_pull_requests` names each pull request the session is linked to and did not
   open (by hand, by branch, or for an impact report), for its row's chip (section 4). Both come

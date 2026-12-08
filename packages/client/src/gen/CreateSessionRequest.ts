@@ -6,9 +6,10 @@ import type { PermissionMode } from "./PermissionMode";
 
 export type CreateSessionRequest = { 
 /**
- * What the agent should do. Must not be blank, unless `issue` is given:
- * then it is optional extra instructions, and a blank one becomes
- * "Work on issue #<number>: <title>".
+ * What the agent should do. Must not be blank, unless `issue` or
+ * `issues` is given: then it is optional extra instructions, and a
+ * blank one becomes "Work on issue #<number>: <title>" (for several:
+ * "Work on issues #<number>: <title>, #<number>: <title>").
  */
 prompt: string, 
 /**
@@ -60,6 +61,14 @@ workflow?: string,
  * pull request will close it.
  */
 issue?: FromIssue, 
+/**
+ * Start from these GitHub issues, in order, at most [`MAX_FROM_ISSUES`]
+ * (more is a 400). `issue`, when given, counts as the first of them;
+ * an issue named twice counts once. Each one's text is given to the
+ * agent, in this order. `Session::issue` is the first; the others are
+ * `started_from` links.
+ */
+issues?: Array<FromIssue>, 
 /**
  * Repos to attach, in order. The first one is the primary repo: the
  * agent's working directory. With none, the agent works in an empty

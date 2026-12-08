@@ -255,9 +255,130 @@ describe("the new task page", () => {
     start(host).click();
     await settle();
     expect(createSession).toHaveBeenCalledWith(
-      expect.objectContaining({ prompt: LINK, issue: { repo_id: "web", number: 85 } }),
+      expect.objectContaining({ prompt: LINK, issues: [{ repo_id: "web", number: 85 }] }),
     );
     await until(() => window.location.pathname === "/tasks/new1");
+  });
+
+  describe("with several linked issues", () => {
+    const apiRepo = makeRepo("api", { remote_url: "git@github.com:acme/api.git" });
+    const detailOf = (repo: string, number: number): IssueDetail => ({
+      ...issue,
+      issue: {
+        ...issue.issue,
+        number,
+        title: `Title ${repo} ${number}`,
+        url: `https://github.com/acme/${repo}/issues/${number}`,
+      },
+    });
+    const several = (patch: Partial<Api> = {}): Partial<Api> =>
+      api({
+        listRepos: () => Promise.resolve([web, apiRepo]),
+        getIssue: (repoId, number) => Promise.resolve(detailOf(repoId, number)),
+        ...patch,
+      });
+    const rows = (host: HTMLElement): string[] =>
+      [...host.querySelectorAll('ul[aria-label="Linked issues"] > li')].map(
+        (row) => row.textContent ?? "",
+      );
+    const linksOf = (...refs: [string, number][]) =>
+      refs.map(([repo, number]) => `https://github.com/acme/${repo}/issues/${number}`).join(" ");
+
+    it("shows one row per issue, in order, two of them in one repo, under a plural label", async () => {
+      const { host } = await mountApp("/new", { api: several() });
+      type(box(host), `Fix ${linksOf(["web", 85], ["api", 7], ["web", 86])}`);
+      await until(() => rows(host).filter((row) => row.includes("Title")).length === 3);
+      expect(rows(host).map((row) => row.match(/Title \w+ \d+/)?.[0])).toEqual([
+        "Title web 85",
+        "Title api 7",
+        "Title web 86",
+      ]);
+      expect(page(host).textContent).toContain("Linked issues");
+      expect(rows(host)[2]).toContain("#86");
+    });
+
+    it("reads each issue once however much more is typed", async () => {
+      const getIssue = vi.fn((repoId: string, number: number) =>
+        Promise.resolve(detailOf(repoId, number)),
+      );
+      const { host } = await mountApp("/new", { api: several({ getIssue }) });
+      type(box(host), linksOf(["web", 85], ["api", 7]));
+      await until(() => rows(host).filter((row) => row.includes("Title")).length === 2);
+      for (const more of [" a", " ab", " abc", " abc d"]) {
+        type(box(host), `${linksOf(["web", 85], ["api", 7])}${more}`);
+        await settle();
+      }
+      // Adding a third reads only the third.
+      type(box(host), `${linksOf(["web", 85], ["api", 7], ["web", 3])} x`);
+      await until(() => rows(host).filter((row) => row.includes("Title")).length === 3);
+      expect(getIssue.mock.calls.map(([repoId, number]) => `${repoId}#${number}`)).toEqual([
+        "web#85",
+        "api#7",
+        "web#3",
+      ]);
+    });
+
+    it("shows a failing read in its own row and keeps the others", async () => {
+      const getIssue = (repoId: string, number: number) =>
+        number === 86
+          ? Promise.reject(new Error("GitHub said no"))
+          : Promise.resolve(detailOf(repoId, number));
+      const { host } = await mountApp("/new", { api: several({ getIssue }) });
+      type(box(host), linksOf(["web", 85], ["web", 86], ["api", 7]));
+      await until(() => rows(host).some((row) => row.includes("Could not read")));
+      await until(() => rows(host).filter((row) => row.includes("Title")).length === 2);
+      expect(rows(host)[0]).toContain("Title web 85");
+      expect(rows(host)[1]).toContain("Could not read: GitHub said no");
+      expect(rows(host)[2]).toContain("Title api 7");
+    });
+
+    it("says on its own row that a repo is not registered, and sends only what it read", async () => {
+      const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("new1", 1))));
+      const getIssue = vi.fn((repoId: string, number: number) =>
+        Promise.resolve(detailOf(repoId, number)),
+      );
+      const { host } = await mountApp("/new", { api: several({ createSession, getIssue }) });
+      const text = `${linksOf(["web", 85])} https://github.com/other/thing/issues/4 ${linksOf(["api", 7])}`;
+      type(box(host), text);
+      await until(() => rows(host).filter((row) => row.includes("Title")).length === 2);
+      expect(rows(host)[1]).toContain("other/thing");
+      expect(rows(host)[1]).toContain("not among your repos");
+      expect(getIssue).toHaveBeenCalledTimes(2);
+      await until(() => !start(host).disabled);
+      start(host).click();
+      await until(() => createSession.mock.calls.length === 1);
+      expect(createSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prompt: text,
+          issues: [
+            { repo_id: "web", number: 85 },
+            { repo_id: "api", number: 7 },
+          ],
+        }),
+      );
+      expect((createSession.mock.calls as unknown[][])[0]?.[0]).not.toHaveProperty("issue");
+    });
+
+    it("shows the first ten and says how many more are not sent", async () => {
+      const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("new1", 1))));
+      const getIssue = vi.fn((repoId: string, number: number) =>
+        Promise.resolve(detailOf(repoId, number)),
+      );
+      const { host } = await mountApp("/new", { api: several({ createSession, getIssue }) });
+      type(
+        box(host),
+        linksOf(...Array.from({ length: 12 }, (_, index): [string, number] => ["web", index + 1])),
+      );
+      await until(() => rows(host).filter((row) => row.includes("Title")).length === 10);
+      expect(rows(host)).toHaveLength(10);
+      expect(page(host).textContent).toContain("and 2 more not sent");
+      expect(getIssue).toHaveBeenCalledTimes(10);
+      await until(() => !start(host).disabled);
+      start(host).click();
+      await until(() => createSession.mock.calls.length === 1);
+      const sent = (createSession.mock.calls[0] as unknown as [{ issues: unknown[] }])[0].issues;
+      expect(sent).toHaveLength(10);
+    });
   });
 
   it("says why the task could not be started, quoting the server", async () => {

@@ -3,7 +3,8 @@
 //! repositories on disk; nothing here reaches a network or the real `gh`.
 
 use calin_proto::{
-    CheckState, FromIssue, IssueRef, PullRequest, PullRequestState, ReviewState, ShipRequest,
+    CheckState, FromIssue, IssueRef, LinkOrigin, MAX_FROM_ISSUES, PullRequest, PullRequestState,
+    ReviewState, ShipRequest, WorkKind, WorkRef,
 };
 
 use super::*;
@@ -1545,6 +1546,151 @@ async fn a_session_from_an_issue_hands_the_agent_its_text_and_keeps_the_users_ow
         matches!(&err, Error::Conflict(why) if why.contains("not on GitHub")),
         "{err:?}"
     );
+}
+
+#[tokio::test]
+async fn a_session_from_several_issues_hands_the_agent_each_in_order_and_records_them_all() {
+    let mut d = delivery().await;
+    let api = d.github_repo("api").await;
+    let web = d.github_repo("web").await;
+    d.gh.issue("api", 12, "Login fails", "First body.");
+    d.gh.issue("web", 7, "Button is off", "Second body.");
+    d.gh.issue("api", 13, "Logout fails", "Third body.");
+    let mut wanted = request("Fix them.", Some("puppet"));
+    // Two issues of one repo and one of another; the lone `issue` stands first
+    // and is not counted again when the list names it.
+    wanted.issue = Some(from_issue(&api, 12));
+    wanted.issues = vec![
+        from_issue(&web, 7),
+        from_issue(&api, 12),
+        from_issue(&api, 13),
+    ];
+    let created = d.manager.create_session(wanted).await.unwrap();
+    let id = created.session.id.clone();
+    let section = |repo: &str, number: u32, title: &str, body: &str| {
+        format!(
+            "[Calin] This session works on GitHub issue #{number}: \
+             https://github.com/acme/{repo}/issues/{number}\n\n\
+             <github-issue>\n# {title}\n\n{body}\n</github-issue>"
+        )
+    };
+    let (params, _io) = within(d.starts.recv()).await.unwrap();
+    assert_eq!(
+        params.prompt,
+        format!(
+            "Fix them.\n\n[Calin] This session works on 3 GitHub issues, given below in order.\n\n{}\n\n{}\n\n{}",
+            section("api", 12, "Login fails", "First body."),
+            section("web", 7, "Button is off", "Second body."),
+            section("api", 13, "Logout fails", "Third body."),
+        )
+    );
+    // The first issue is the session's; the task is named after it.
+    assert_eq!(created.session.issue.as_ref().unwrap().number, 12);
+    assert_eq!(created.session.title, "Login fails");
+    assert_eq!(created.session.prompt, "Fix them.");
+    // The others are `started_from` links, so no one can unlink them.
+    let links: Vec<(String, u32, LinkOrigin)> = d
+        .manager
+        .get(&id)
+        .await
+        .unwrap()
+        .links
+        .iter()
+        .map(|link| (link.repo_id.clone(), link.number, link.origin))
+        .collect();
+    assert_eq!(
+        links,
+        [
+            (api.id.clone(), 12, LinkOrigin::StartedFrom),
+            (web.id.clone(), 7, LinkOrigin::StartedFrom),
+            (api.id.clone(), 13, LinkOrigin::StartedFrom),
+        ]
+    );
+    let other = WorkRef {
+        repo_id: web.id.clone(),
+        kind: WorkKind::Issue,
+        number: 7,
+    };
+    assert!(matches!(
+        d.manager.unlink(&id, other.clone()).await,
+        Err(Error::Conflict(_))
+    ));
+    assert!(matches!(
+        d.manager.link(&id, other).await,
+        Err(Error::Conflict(_))
+    ));
+    // The session row names the issues beyond its own, in short.
+    let short: Vec<u32> = d
+        .manager
+        .list()
+        .await
+        .unwrap()
+        .iter()
+        .find(|session| session.id == id)
+        .unwrap()
+        .linked_issues
+        .iter()
+        .map(|issue| issue.number)
+        .collect();
+    assert_eq!(short, [7, 13]);
+    // Every issue's repo is attached, the first issue's primary.
+    let detail = d.manager.get(&id).await.unwrap();
+    let names: Vec<&str> = detail.repos.iter().map(|repo| repo.name.as_str()).collect();
+    assert_eq!(names, ["api", "web"]);
+    assert!(detail.repos[0].primary);
+    // Each issue is read once.
+    assert_eq!(d.gh.calls("api\tissue view 12"), 1);
+    assert_eq!(d.gh.calls("web\tissue view 7"), 1);
+    assert_eq!(d.gh.calls("api\tissue view 13"), 1);
+}
+
+#[tokio::test]
+async fn a_blank_prompt_is_named_after_all_the_issues_and_the_list_alone_can_start_a_session() {
+    let d = delivery().await;
+    let api = d.github_repo("api").await;
+    d.gh.issue("api", 12, "Login fails", "A.");
+    d.gh.issue("api", 13, "Logout fails", "B.");
+    let mut wanted = request("  ", Some("puppet"));
+    wanted.issues = vec![from_issue(&api, 12), from_issue(&api, 13)];
+    let created = d.manager.create_session(wanted).await.unwrap();
+    assert_eq!(
+        created.session.prompt,
+        "Work on issues #12: Login fails, #13: Logout fails"
+    );
+    assert_eq!(created.session.issue.as_ref().unwrap().number, 12);
+    assert_eq!(created.session.title, "Login fails");
+}
+
+#[tokio::test]
+async fn one_unreadable_issue_among_several_fails_the_start_and_names_it() {
+    let d = delivery().await;
+    let api = d.github_repo("api").await;
+    d.gh.issue("api", 12, "Login fails", "A.");
+    let mut wanted = request("Fix them.", Some("puppet"));
+    wanted.issues = vec![from_issue(&api, 12), from_issue(&api, 99)];
+    let err = d.manager.create_session(wanted).await.unwrap_err();
+    assert!(
+        matches!(&err, Error::Invalid(what) if what.contains("#99")),
+        "{err:?}"
+    );
+    assert_eq!(d.manager.list().await.unwrap(), []);
+}
+
+#[tokio::test]
+async fn more_issues_than_the_cap_is_a_bad_request_and_reads_nothing() {
+    let d = delivery().await;
+    let api = d.github_repo("api").await;
+    let mut wanted = request("Too many.", Some("puppet"));
+    wanted.issues = (1..=MAX_FROM_ISSUES as u32 + 1)
+        .map(|number| from_issue(&api, number))
+        .collect();
+    let err = d.manager.create_session(wanted).await.unwrap_err();
+    assert!(
+        matches!(&err, Error::Invalid(what) if what.contains("at most 10")),
+        "{err:?}"
+    );
+    assert_eq!(d.gh.calls("api\tissue"), 0);
+    assert_eq!(d.manager.list().await.unwrap(), []);
 }
 
 #[tokio::test]

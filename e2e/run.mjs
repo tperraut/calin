@@ -730,6 +730,59 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.waitForURL(/\/new\?text=/, { timeout: 10000 });
   const filled = await page.getByRole("textbox", { name: "What should be done" }).inputValue();
   check("Start a task from an issue fills the new task with its link", /\/issues\/\d+/.test(filled), filled);
+
+  // ---- Several issues in one task: two of one repo and one of another, each on its own row,
+  // all of them on record. The sample issues' own URLs are not on github.com, so the links are
+  // written by hand against two new repos whose remote says GitHub (a repo's remote is read when
+  // it is registered).
+  const onGithub = async (name) => {
+    const made = await repo(name, { "README.md": `# ${name}\n` }, { under: "github-repos" });
+    execFileSync("git", ["-C", made.path, "remote", "add", "origin", `https://github.com/acme/${name}.git`], { stdio: "ignore" });
+    const registered = await api("POST", "/repos", { path: made.path });
+    if (registered.status !== 201) throw new Error(`could not register ${name}: ${JSON.stringify(registered.body)}`);
+    return registered.body;
+  };
+  const alphaGh = await onGithub("gh-alpha");
+  const betaGh = await onGithub("gh-beta");
+  const sampleOf = async (repo) => (await api("GET", `/repos/${repo.id}/issues?state=open`)).body;
+  const [alphaOne, alphaTwo] = await sampleOf(alphaGh);
+  const [betaOne] = await sampleOf(betaGh);
+  const several = [
+    `https://github.com/acme/gh-alpha/issues/${alphaOne.number}`,
+    `https://github.com/acme/gh-beta/issues/${betaOne.number}`,
+    `https://github.com/acme/gh-alpha/issues/${alphaTwo.number}`,
+  ];
+  await page.goto(`${base}/new`);
+  const severalBox = page.getByRole("textbox", { name: "What should be done" });
+  await severalBox.fill(`Fix these:\n${several.join("\n")}\nand ${several[0]} again`);
+  const linkedRows = page.locator('ul[aria-label="Linked issues"] > li');
+  await page.getByText(alphaTwo.title).first().waitFor({ timeout: 15000 });
+  check("three issue links, one of them repeated, are three rows under a plural label", (await linkedRows.count()) === 3 && (await page.getByText("Linked issues", { exact: true }).count()) === 1, await page.locator("main").innerText());
+  check("each row names its repo and number", (await linkedRows.nth(0).innerText()).includes("gh-alpha") && (await linkedRows.nth(1).innerText()).includes("gh-beta") && (await linkedRows.nth(2).innerText()).includes(`#${alphaTwo.number}`), await linkedRows.allInnerTexts().then((all) => all.join(" | ")));
+  await gh.shot("new-task-issues");
+  // The same page at 390 px (another browser would be one more pairing).
+  await page.setViewportSize(PHONE);
+  await page.goto(`${base}/new`);
+  await severalBox.fill(`Fix these:\n${several.join("\n")}`);
+  await linkedRows.nth(2).waitFor({ timeout: 15000 });
+  check("on a phone the issue rows do not scroll the page sideways", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "scrolls sideways");
+  await gh.shot("new-task-issues-phone");
+  await page.setViewportSize(DESKTOP);
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  const severalId = taskOf(page.url());
+  await page.getByRole("tablist", { name: "Task details" }).getByRole("tab", { name: "Info" }).click();
+  const severalPanel = page.locator('aside[aria-label="Task details"]');
+  await severalPanel.getByText(betaOne.title).first().waitFor({ timeout: 15000 });
+  const panelRows = await severalPanel.getByRole("link", { name: /#\d+$/ }).allInnerTexts();
+  const issueNumbers = panelRows.map((row) => Number(/#(\d+)$/.exec(row.trim())?.[1])).filter((n) => [alphaOne.number, betaOne.number, alphaTwo.number].includes(n));
+  check("the Info panel lists every issue the task started from, in order", issueNumbers.join() === [alphaOne.number, betaOne.number, alphaTwo.number].join(), JSON.stringify(panelRows));
+  const severalLinks = (await api("GET", `/sessions/${severalId}`)).body.links.filter((link) => link.origin === "started_from");
+  check("the task records all three issues as started from, in order", severalLinks.map((link) => `${link.repo_id}#${link.number}`).join() === [`${alphaGh.id}#${alphaOne.number}`, `${betaGh.id}#${betaOne.number}`, `${alphaGh.id}#${alphaTwo.number}`].join(), JSON.stringify(severalLinks));
+  // Take the two repos back out, so the later pages see the repos they were written for.
+  await api("POST", `/sessions/${severalId}/stop`);
+  await settled(severalId, "cancelled");
+  for (const gone of [alphaGh, betaGh]) await api("DELETE", `/repos/${gone.id}`);
   check("the GitHub console is clean", gh.errors.length === 0, JSON.stringify(gh.errors).slice(0, 300));
 
   // ---- Resizing: panels and table columns follow a drag, and keep their size after a reload.

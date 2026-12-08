@@ -389,6 +389,20 @@ pub(crate) fn issue_context(issue: &IssueDetail) -> String {
     )
 }
 
+/// The issues a session starts from, one section each in the order given:
+/// a lone issue as [`issue_context`] has it, several after a line that says
+/// how many there are.
+pub(crate) fn issues_context(issues: &[IssueDetail]) -> String {
+    let sections: Vec<String> = issues.iter().map(issue_context).collect();
+    match sections.len() {
+        0 | 1 => sections.concat(),
+        count => format!(
+            "[Calin] This session works on {count} GitHub issues, given below in order.\n\n{}",
+            sections.join("\n\n")
+        ),
+    }
+}
+
 /// The prompt as the user wrote it, then what only the agent is handed.
 pub(crate) fn with_context(prompt: &str, context: Option<&str>) -> String {
     match context.filter(|context| !context.is_empty()) {

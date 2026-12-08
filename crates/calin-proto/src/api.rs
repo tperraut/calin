@@ -312,6 +312,13 @@
 //! - **Starting from an issue**: `CreateSessionRequest::issue` names it. The
 //!   issue's repo is attached as the primary repo unless `repos` already
 //!   lists it. An unknown repo or issue is a 400.
+//! - **Starting from several issues**: `CreateSessionRequest::issues` names
+//!   them, `issue` standing first when both are given, each issue once, at
+//!   most [`MAX_FROM_ISSUES`] (a 400 beyond). The agent gets one section per
+//!   issue, in order; the first issue is `Session::issue`, the others are
+//!   `started_from` links. The first issue's repo is primary, the repos of
+//!   the others are attached after it unless `repos` lists them. An issue
+//!   that cannot be read is a 400 (or 409) that names it, and nothing starts.
 //! - **Runners**: `GET /runners` lists the runners this server can start,
 //!   the default first, each with whether its CLI is signed in and the
 //!   models it lists. The answer is cached for a minute; a probe that fails
@@ -457,12 +464,16 @@ pub struct PrivateListener {
     pub listening: bool,
 }
 
+/// How many issues one session can start from.
+pub const MAX_FROM_ISSUES: usize = 10;
+
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
 pub struct CreateSessionRequest {
-    /// What the agent should do. Must not be blank, unless `issue` is given:
-    /// then it is optional extra instructions, and a blank one becomes
-    /// "Work on issue #<number>: <title>".
+    /// What the agent should do. Must not be blank, unless `issue` or
+    /// `issues` is given: then it is optional extra instructions, and a
+    /// blank one becomes "Work on issue #<number>: <title>" (for several:
+    /// "Work on issues #<number>: <title>, #<number>: <title>").
     pub prompt: String,
     /// Shown in lists. When absent: the title of `issue`, else the first
     /// line of the prompt.
@@ -513,6 +524,14 @@ pub struct CreateSessionRequest {
     #[serde(default)]
     #[ts(optional)]
     pub issue: Option<FromIssue>,
+    /// Start from these GitHub issues, in order, at most [`MAX_FROM_ISSUES`]
+    /// (more is a 400). `issue`, when given, counts as the first of them;
+    /// an issue named twice counts once. Each one's text is given to the
+    /// agent, in this order. `Session::issue` is the first; the others are
+    /// `started_from` links.
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<FromIssue>>")]
+    pub issues: Vec<FromIssue>,
     /// Repos to attach, in order. The first one is the primary repo: the
     /// agent's working directory. With none, the agent works in an empty
     /// folder inside the session's own directory.

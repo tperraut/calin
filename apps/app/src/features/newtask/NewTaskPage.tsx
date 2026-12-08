@@ -26,7 +26,14 @@ import { Card, Choice, Field, Page } from "../../ui/Form";
 import { IconButton } from "../../ui/IconButton";
 import { StateChip } from "../github/Chips";
 import { realRunners, useMachine, workRepos } from "../setup/machine";
-import { issueLinkIn, repoOfLink, sameLink, type IssueLink } from "./issueLink";
+import {
+  issueLinksIn,
+  linkKey,
+  MAX_LINKED_ISSUES,
+  repoOfLink,
+  sameLinks,
+  type IssueLink,
+} from "./issueLink";
 import {
   firstPlanner,
   firstRole,
@@ -39,11 +46,14 @@ import {
 /** The sentinel of a choice that leaves the tool's own default. */
 const DEFAULT = "";
 
-/** What the page knows about the issue the text links. */
-type IssueView =
+/** What one read of an issue came to. */
+type IssueRead =
   | { state: "reading" }
   | { state: "found"; detail: IssueDetail; repo: Repo }
-  | { state: "unread"; reason: string };
+  | { state: "failed"; reason: string };
+
+/** What the page shows of one linked issue: its read, or that its repo is not registered. */
+type IssueView = IssueRead | { state: "unregistered"; reason: string };
 
 const kilobytes = (bytes: number): string =>
   bytes < 1024 * 1024
@@ -60,36 +70,41 @@ function Step(props: { name: string; children: JSX.Element }) {
   );
 }
 
-/** The linked issue: its repo, title and state, or why it could not be read. */
-function LinkedIssue(props: { label: string; number: number; view: IssueView | undefined }) {
+/** One linked issue: its repo, title and state, or why it could not be read. */
+function LinkedIssue(props: { label: string; number: number; view: IssueView }) {
   return (
-    <div class="flex flex-col gap-1">
+    <li class="m-0 flex list-none flex-col gap-1 p-0">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-box bg-window px-3 py-2">
         <Show
-          when={props.view?.state === "found" ? props.view : undefined}
+          when={props.view.state === "found" ? props.view : undefined}
           fallback={
             <>
-              <span class="font-code text-mono text-muted">{props.label}</span>
-              <span class="min-w-0 flex-1 text-muted">
-                {props.view?.state === "unread" ? "Not read" : "Reading the issue…"}
+              <span class="font-code text-mono break-all text-muted">{props.label}</span>
+              <span class="min-w-0 flex-1 break-words text-muted">
+                {props.view.state === "failed"
+                  ? `Could not read: ${props.view.reason}`
+                  : props.view.state === "unregistered"
+                    ? "Not read"
+                    : "Reading the issue…"}
               </span>
+              <span class="text-muted">#{props.number}</span>
             </>
           }
         >
           {(found) => (
             <>
               <span class="font-code text-mono text-muted">{found().repo.name}</span>
-              <span class="min-w-0 flex-1">{found().detail.issue.title}</span>
+              <span class="min-w-0 flex-1 break-words">{found().detail.issue.title}</span>
               <StateChip state={found().detail.issue.state} />
               <span class="text-muted">#{props.number}</span>
             </>
           )}
         </Show>
       </div>
-      <Show when={props.view?.state === "unread" ? props.view : undefined}>
-        {(unread) => <span class="text-small text-muted">{unread().reason}</span>}
+      <Show when={props.view.state === "unregistered" ? props.view : undefined}>
+        {(unregistered) => <span class="text-small text-muted">{unregistered().reason}</span>}
       </Show>
-    </div>
+    </li>
   );
 }
 
@@ -115,7 +130,6 @@ export function NewTaskPage() {
   const [files, setFiles] = createSignal<readonly Attachment[]>([]);
   const [uploading, setUploading] = createSignal(0);
   const [dragging, setDragging] = createSignal(false);
-  const [issue, setIssue] = createSignal<IssueView | undefined>();
   const [busy, setBusy] = createSignal(false);
   const [failure, setFailure] = createSignal<string | undefined>();
   let picker: HTMLInputElement | undefined;
@@ -142,44 +156,57 @@ export function NewTaskPage() {
   const mode = (): PermissionMode =>
     permission() ?? machine.settings()?.default_permission_mode ?? "autonomous";
 
-  // The issue the text links: found among the registered repos, then read from the server.
-  // The same object while the text names the same issue, so only a change of issue reads again.
-  const link = createMemo<IssueLink | undefined>((previous) => {
-    const next = issueLinkIn(text());
-    return sameLink(previous, next) ? previous : next;
+  // The issues the text links, each found among the registered repos, then read from the server.
+  // The same list while the text names the same issues, and each read is kept under its link: a
+  // keystroke that leaves a link alone reads nothing again, and a new link reads only itself.
+  const linked = createMemo<{ links: IssueLink[]; more: number }>((previous) => {
+    const next = issueLinksIn(text());
+    return previous !== undefined &&
+      previous.more === next.more &&
+      sameLinks(previous.links, next.links)
+      ? previous
+      : next;
   });
-  let generation = 0;
+  const [reads, setReads] = createSignal<Readonly<Record<string, IssueRead>>>({});
+  const asked = new Set<string>();
+  const remember = (key: string, read: IssueRead) =>
+    setReads((known) => ({ ...known, [key]: read }));
   createEffect(
-    () => ({ found: link(), repos: machine.repos() }),
-    ({ found, repos }) => {
-      const mine = ++generation;
-      if (found === undefined) {
-        setIssue(undefined);
-        return;
+    () => ({ links: linked().links, repos: machine.repos(), known: reads() }),
+    ({ links, repos, known }) => {
+      if (repos === undefined) return;
+      for (const found of links) {
+        const repo = repoOfLink(repos, found);
+        const key = linkKey(found);
+        if (repo === undefined || asked.has(key)) continue;
+        asked.add(key);
+        remember(key, { state: "reading" });
+        api.getIssue(repo.id, found.number).then(
+          (detail) => remember(key, { state: "found", detail, repo }),
+          (error: unknown) => remember(key, { state: "failed", reason: messageOf(error) }),
+        );
       }
-      if (repos === undefined) {
-        setIssue({ state: "reading" });
-        return;
+      // A failed read is tried again when its link comes back after leaving the text.
+      const here = new Set(links.map(linkKey));
+      for (const [key, read] of Object.entries(known)) {
+        if (read.state === "failed" && !here.has(key)) {
+          asked.delete(key);
+          setReads(({ [key]: _gone, ...rest }) => rest);
+        }
       }
-      const repo = repoOfLink(repos, found);
-      if (repo === undefined) {
-        setIssue({
-          state: "unread",
-          reason: `${found.owner}/${found.repo} is not among your repos, so Calin cannot read it. The agent still gets your text, link included.`,
-        });
-        return;
-      }
-      setIssue({ state: "reading" });
-      api.getIssue(repo.id, found.number).then(
-        (detail) => {
-          if (mine === generation) setIssue({ state: "found", detail, repo });
-        },
-        (error: unknown) => {
-          if (mine === generation) setIssue({ state: "unread", reason: messageOf(error) });
-        },
-      );
     },
   );
+  const viewOf = (found: IssueLink): IssueView => {
+    const repos = machine.repos();
+    if (repos === undefined) return { state: "reading" };
+    if (repoOfLink(repos, found) === undefined)
+      return {
+        state: "unregistered",
+        reason: `${found.owner}/${found.repo} is not among your repos, so Calin cannot read it. The agent still gets your text, link included.`,
+      };
+    return reads()[linkKey(found)] ?? { state: "reading" };
+  };
+  const views = createMemo(() => linked().links.map((found) => ({ found, view: viewOf(found) })));
 
   const upload = async (list: FileList | readonly File[] | null | undefined): Promise<void> => {
     for (const file of Array.from(list ?? [])) {
@@ -199,23 +226,26 @@ export function NewTaskPage() {
     api.forgetAttachment(file.id).catch(() => undefined);
   };
 
-  const ready = () => text().trim() !== "" && uploading() === 0 && issue()?.state !== "reading";
+  const ready = () =>
+    text().trim() !== "" &&
+    uploading() === 0 &&
+    views().every(({ view }) => view.state !== "reading");
   const start = async (): Promise<void> => {
     if (!ready() || busy()) return;
     setBusy(true);
     setFailure(undefined);
     try {
-      const found = issue();
       const detail = await api.createSession(
         startRequest({
           text: text(),
           planner: planner(),
           role: roleName(),
           permission: permission(),
-          issue:
-            found?.state === "found"
-              ? { repo_id: found.repo.id, number: found.detail.issue.number }
-              : undefined,
+          issues: views().flatMap(({ view }) =>
+            view.state === "found"
+              ? [{ repo_id: view.repo.id, number: view.detail.issue.number }]
+              : [],
+          ),
           attachments: files().map((file) => file.id),
           autoResume: atLimit() === "continue",
           advisor: advisor() === "main",
@@ -319,19 +349,33 @@ export function NewTaskPage() {
       </div>
 
       <Card>
-        <Show when={link()}>
-          {(found) => (
-            <Field
-              label="Linked issue"
-              hint="Found in your text. Its description, comments and images go to the agent."
-            >
-              <LinkedIssue
-                label={`${found().owner}/${found().repo}`}
-                number={found().number}
-                view={issue()}
-              />
-            </Field>
-          )}
+        <Show when={views().length > 0}>
+          <Field
+            label={views().length === 1 ? "Linked issue" : "Linked issues"}
+            hint={
+              views().length === 1
+                ? "Found in your text. Its title and description go to the agent, with its link."
+                : "Found in your text, in this order. Each one's title and description go to the agent, with its link."
+            }
+          >
+            <ul class="m-0 flex list-none flex-col gap-2 p-0" aria-label="Linked issues">
+              <For each={views()}>
+                {(one) => (
+                  <LinkedIssue
+                    label={`${one.found.owner}/${one.found.repo}`}
+                    number={one.found.number}
+                    view={one.view}
+                  />
+                )}
+              </For>
+            </ul>
+            <Show when={linked().more > 0}>
+              <span class="text-small text-muted">
+                and {linked().more} more not sent: a task starts from at most {MAX_LINKED_ISSUES}{" "}
+                issues. The agent still gets your text, links included.
+              </span>
+            </Show>
+          </Field>
         </Show>
         <Show when={roles().length > 0}>
           <Field

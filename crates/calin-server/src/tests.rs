@@ -1129,6 +1129,7 @@ async fn new_session(state: &AppState, prompt: &str) -> String {
         permission_mode: Some(PermissionMode::Autonomous),
         workflow: None,
         issue: None,
+        issues: Vec::new(),
         repos: Vec::new(),
         attachments: Vec::new(),
     };

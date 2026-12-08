@@ -70,7 +70,7 @@ describe("startRequest", () => {
         text: "  Fix the build \n",
         planner: { runner: "claude", model: undefined, effort: "high" },
         permission: "accept_edits",
-        issue: undefined,
+        issues: [],
         attachments: [],
       }),
     ).toEqual({
@@ -87,7 +87,7 @@ describe("startRequest", () => {
       text: "Fix it",
       planner: { runner: undefined, model: undefined, effort: undefined },
       permission: undefined,
-      issue: undefined,
+      issues: [],
       attachments: [],
     };
     expect(startRequest({ ...base, autoResume: true })).not.toHaveProperty("auto_resume");
@@ -100,7 +100,7 @@ describe("startRequest", () => {
       text: "Fix it",
       planner: { runner: undefined, model: undefined, effort: undefined },
       permission: undefined,
-      issue: undefined,
+      issues: [],
       attachments: [],
     };
     expect(startRequest({ ...base, advisor: false })).not.toHaveProperty("advisor");
@@ -108,15 +108,24 @@ describe("startRequest", () => {
     expect(startRequest({ ...base, advisor: true })).toHaveProperty("advisor", true);
   });
 
-  it("sends the linked issue and the staged files", () => {
+  it("sends every linked issue in order, never the single `issue`, and the staged files", () => {
     const request = startRequest({
       text: "https://github.com/acme/web/issues/85",
       planner: { runner: undefined, model: undefined, effort: undefined },
       permission: undefined,
-      issue: { repo_id: "r1", number: 85 },
+      issues: [
+        { repo_id: "r1", number: 85 },
+        { repo_id: "r1", number: 86 },
+        { repo_id: "r2", number: 3 },
+      ],
       attachments: ["a1"],
     });
-    expect(request.issue).toEqual({ repo_id: "r1", number: 85 });
+    expect(request.issues).toEqual([
+      { repo_id: "r1", number: 85 },
+      { repo_id: "r1", number: 86 },
+      { repo_id: "r2", number: 3 },
+    ]);
+    expect(request).not.toHaveProperty("issue");
     expect(request.attachments).toEqual(["a1"]);
     expect(request).not.toHaveProperty("runner");
   });

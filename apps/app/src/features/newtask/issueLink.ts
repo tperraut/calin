@@ -1,23 +1,44 @@
-// The issue a task's text links: the first GitHub issue link in it, and which registered repo
-// it points at. The text is outside input, so only a full github.com issue link counts.
+// The issues a task's text links: every GitHub issue link in it, and which registered repo each
+// points at. The text is outside input, so only a full github.com issue link counts.
 
 export type IssueLink = { owner: string; repo: string; number: number };
 
-const ISSUE_LINK = /https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/([1-9][0-9]{0,9})\b/i;
+/** How many issues one task starts from; the server refuses more (`MAX_FROM_ISSUES`). */
+export const MAX_LINKED_ISSUES = 10;
 
-/** The first issue link in `text`; `undefined` when there is none. */
-export function issueLinkIn(text: string): IssueLink | undefined {
-  const found = ISSUE_LINK.exec(text);
-  if (found === null) return undefined;
-  const [, owner, repo, number] = found;
-  return owner === undefined || repo === undefined || number === undefined
-    ? undefined
-    : { owner, repo, number: Number(number) };
+const ISSUE_LINK = /https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/([1-9][0-9]{0,9})\b/gi;
+
+/** `owner/repo#number`, lower case: what makes two links the same issue. */
+export const linkKey = (link: IssueLink): string =>
+  `${link.owner}/${link.repo}#${link.number}`.toLowerCase();
+
+/**
+ * The issue links in `text`, in order of first appearance, each issue once, the first
+ * `MAX_LINKED_ISSUES` of them; `more` counts the others, which are not sent.
+ */
+export function issueLinksIn(text: string): { links: IssueLink[]; more: number } {
+  const seen = new Set<string>();
+  const all: IssueLink[] = [];
+  for (const [, owner, repo, number] of text.matchAll(ISSUE_LINK)) {
+    if (owner === undefined || repo === undefined || number === undefined) continue;
+    const link = { owner, repo, number: Number(number) };
+    if (seen.has(linkKey(link))) continue;
+    seen.add(linkKey(link));
+    all.push(link);
+  }
+  return {
+    links: all.slice(0, MAX_LINKED_ISSUES),
+    more: Math.max(0, all.length - MAX_LINKED_ISSUES),
+  };
 }
 
-/** Whether two reads of the text found the same issue. */
-export const sameLink = (a: IssueLink | undefined, b: IssueLink | undefined): boolean =>
-  a?.owner === b?.owner && a?.repo === b?.repo && a?.number === b?.number;
+/** Whether two reads of the text found the same issues, in the same order. */
+export const sameLinks = (a: readonly IssueLink[], b: readonly IssueLink[]): boolean =>
+  a.length === b.length &&
+  a.every((link, index) => {
+    const other = b[index];
+    return other !== undefined && linkKey(link) === linkKey(other);
+  });
 
 /** `owner/repo`, lower case, of a git remote (`https://github.com/o/r.git`, `git@github.com:o/r`). */
 export function ownerRepoOfRemote(remote: string | null | undefined): string | undefined {
