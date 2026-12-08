@@ -50,7 +50,8 @@ export function ChangesPanel(props: { task: string }) {
             open={!ui.isFolded(`changes:${repo.name}`)}
             onToggle={() => ui.toggleFold(`changes:${repo.name}`)}
           >
-            <ChangesAgainst repo={repo} class="block px-4 py-1" />
+            {/* `px-3`: the side padding of the rows below (Row.tsx), so the texts line up. */}
+            <ChangesAgainst repo={repo} class="block px-3 py-1" />
             <For
               each={repo.files}
               fallback={
