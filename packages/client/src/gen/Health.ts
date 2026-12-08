@@ -20,6 +20,12 @@ runners: Array<string>,
  */
 github_problem: string | null, 
 /**
+ * Why a task's advisor option has no effect (the server's own
+ * environment turns the advisor off for every agent), or absent when it
+ * has one.
+ */
+advisor_problem: string | null, 
+/**
  * Private network mode: the origins other devices reach this server
  * on, and whether it listens on each address. Absent in the other modes
  * (private network spec, section 8).

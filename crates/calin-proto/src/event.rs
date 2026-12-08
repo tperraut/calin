@@ -217,6 +217,11 @@ pub enum EventBody {
     AutoResumeChanged {
         enabled: bool,
     },
+    /// The user turned the lead's advisor on or off (`PUT
+    /// /sessions/{id}/advisor`); it applies from the lead's next start.
+    AdvisorChanged {
+        enabled: bool,
+    },
     /// A session that waits on a usage limit will continue by itself at
     /// this time, Unix milliseconds. Follows the `waiting` status it is for;
     /// a later status, or the setting turned off, ends it.

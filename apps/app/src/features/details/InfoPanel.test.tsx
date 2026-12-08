@@ -1,4 +1,9 @@
-import { makeDetail, makeSession, makeSessionRepo } from "@calin/client/testing/fixtures";
+import {
+  makeDetail,
+  makeHealth,
+  makeSession,
+  makeSessionRepo,
+} from "@calin/client/testing/fixtures";
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { makeWorkPull } from "@calin/client/testing/work";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -142,6 +147,53 @@ describe("the Info tab", () => {
     button("Wait for me").click();
     await until(() => button("Wait for me").getAttribute("aria-pressed") === "true");
     expect(setAutoResume).toHaveBeenCalledWith("s1", false);
+  });
+
+  it("shows the advisor setting of the task, off by default, and changes it", async () => {
+    const setAdvisor = vi.fn(() => Promise.resolve());
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { ...api, setAdvisor },
+    });
+    const panel = () => host.querySelector('[aria-label="Task details"]')!;
+    const button = (label: string) =>
+      [...panel().querySelectorAll("button")].find((one) => text(one) === label)!;
+    await until(() => text(panel()).includes("Advisor"));
+    expect(button("Off").getAttribute("aria-pressed")).toBe("true");
+    expect(button("On for the main agent").getAttribute("aria-pressed")).toBe("false");
+    // Where the change is made, it says when it applies.
+    expect(text(panel())).toContain("applies from the main agent's next start");
+    button("On for the main agent").click();
+    await until(() => button("On for the main agent").getAttribute("aria-pressed") === "true");
+    expect(setAdvisor).toHaveBeenCalledWith("s1", true);
+  });
+
+  it("offers no advisor setting on a child session, and says when the server turns it off", async () => {
+    const child = makeSession("s2", 1000, { parent_session_id: "s1", root_session_id: "s1" });
+    const { host } = await mountApp("/tasks/s2", {
+      sessions: [session, child],
+      api: { ...api, getSession: () => Promise.resolve(makeDetail(child)) },
+    });
+    const panel = () => host.querySelector('[aria-label="Task details"]')!;
+    await until(() => text(panel()).includes("Usage limit"));
+    expect(text(panel())).not.toContain("Advisor");
+
+    const off = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: {
+        ...api,
+        health: () =>
+          Promise.resolve(
+            makeHealth({ advisor_problem: "CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 is set" }),
+          ),
+      },
+    });
+    const shown = () => off.host.querySelector('[aria-label="Task details"]')!;
+    await until(() => text(shown()).includes("Unavailable: CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1"));
+    const on = [...shown().querySelectorAll("button")].find(
+      (one) => text(one) === "On for the main agent",
+    )!;
+    expect(on.hasAttribute("disabled")).toBe(true);
   });
 
   it("folds a section", async () => {

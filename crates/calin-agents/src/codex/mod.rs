@@ -112,6 +112,7 @@ impl Runner for CodexRunner {
             program: self.config.binary().to_owned(),
             args: vec!["app-server".into()],
             cwd: params.cwd.clone(),
+            env: Vec::new(),
             stop_grace: self.config.stop_grace,
             tap: self.config.tap.clone(),
         };

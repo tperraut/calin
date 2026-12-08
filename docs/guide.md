@@ -300,6 +300,34 @@ agent's next message. Claude Code takes its effort once per process, so Calin st
 between turns and starts it again on the same conversation (`--resume`) with the new effort.
 Codex is started again the same way and is also given the effort on every turn.
 
+### Advisor
+
+Claude Code can give an agent an **advisor**: a stronger model the agent consults at key moments,
+for example before it commits to an approach. It costs more, because every consultation reads the
+whole conversation again, with no cache. Calin therefore keeps it off, and each task has an option
+to turn it on for its **main agent**, the lead of the task. Child sessions never have it, whatever
+the task says.
+
+- **Where.** On the new-task page (**Advisor**, off by default) and later in the task's Info tab
+  (section **Advisor**). The task's child sessions show no such option.
+- **What on means.** Calin does not turn the advisor off for the main agent. Whether it has one is
+  then up to your own Claude Code settings (`advisorModel`, `/advisor`): Calin cannot give an
+  advisor that you have not set up. Off means Calin starts Claude Code with
+  `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`.
+- **When a change applies.** The variable is read when the agent's process starts, so a change
+  applies from the main agent's next start (after a stop, a resume or a restart). Calin does not
+  restart a running agent for it.
+- **Limits.** Claude Code's own subagents run inside the main agent's process and inherit its
+  advisor (its documentation: "Subagents inherit the configured advisor"), and nothing lets Calin
+  keep it from them. Only Claude Code has an advisor: other runners ignore the option. When
+  `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` is set in the environment of the Calin server itself, every
+  agent inherits it, so the option cannot turn the advisor on: the page then shows it as
+  unavailable and says why.
+
+The API: `advisor` on `POST /sessions`, `PUT /sessions/{id}/advisor` (a paired browser, like the
+other routes that change what an agent does), `Session::advisor` (absent means off), and the
+`advisor_changed` event.
+
 ### The repo set and the three modes
 
 When you start a session you choose its repos. The first one is the **primary** repo: it is the
@@ -1231,6 +1259,7 @@ yet; the generated Caddy file has never been checked by Caddy.
 | `CALIN_PUSH_CONTACT` | Public mode, optional: a `mailto:` address push services can reach the operator at. Default: the public URL. |
 | `CALIN_UNSAFE_DEV_ALLOW_HTTP_LOOPBACK=1` | Development and browser tests only: allows plain `http` on loopback for the public URL, the provider and push. Never on a real server. |
 | `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` | Claude Code's own, passed through: without it, current models get no task tools and a session shows no plan. |
+| `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` | Claude Code's own. Calin sets it for every agent whose task has the advisor off (the default), see "Advisor". Set in the server's own environment, it turns the advisor off for every agent and the task option cannot turn it on. |
 
 Inside a task's Terminal panel, `CALIN_SESSION_ID` is set to the session's id; the home terminal has none.
 

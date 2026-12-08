@@ -337,6 +337,13 @@ describe("applyEvent", () => {
     expect(fold(log(waiting, armed, status("running"))).resumeAt).toBeNull();
   });
 
+  it("leaves the view as it is for an advisor change: the session record carries it", () => {
+    const changed = fold(
+      log(status("running"), [null, { type: "advisor_changed", enabled: true }]),
+    );
+    expect(changed).toEqual(fold(log(status("running"))));
+  });
+
   it("ignores deltas for an unknown item without throwing", () => {
     const [event] = log({
       type: "item_delta",

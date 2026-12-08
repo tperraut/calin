@@ -35,6 +35,11 @@ effort?: Effort,
  */
 auto_resume?: boolean, 
 /**
+ * Whether the lead agent may use its advisor, where its runner has one
+ * (root sessions only). Absent means off.
+ */
+advisor?: boolean, 
+/**
  * The role its lead was started in (`Settings::roles`), when it has one.
  */
 role?: string, 

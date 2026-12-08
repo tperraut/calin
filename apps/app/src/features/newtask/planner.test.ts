@@ -95,6 +95,19 @@ describe("startRequest", () => {
     expect(startRequest({ ...base, autoResume: false })).toHaveProperty("auto_resume", false);
   });
 
+  it("sends the advisor choice only when it is on", () => {
+    const base = {
+      text: "Fix it",
+      planner: { runner: undefined, model: undefined, effort: undefined },
+      permission: undefined,
+      issue: undefined,
+      attachments: [],
+    };
+    expect(startRequest({ ...base, advisor: false })).not.toHaveProperty("advisor");
+    expect(startRequest(base)).not.toHaveProperty("advisor");
+    expect(startRequest({ ...base, advisor: true })).toHaveProperty("advisor", true);
+  });
+
   it("sends the linked issue and the staged files", () => {
     const request = startRequest({
       text: "https://github.com/acme/web/issues/85",

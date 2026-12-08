@@ -33,6 +33,7 @@ fn new_session(prompt: &str) -> NewSession {
         model: None,
         effort: None,
         auto_resume: None,
+        advisor: None,
         role: None,
         instructions: None,
         agent: None,
@@ -1151,11 +1152,12 @@ async fn a_session_without_its_metadata_file_is_rebuilt_from_its_events() {
 }
 
 #[tokio::test]
-async fn the_auto_resume_setting_survives_a_rebuild_of_the_index() {
+async fn the_per_task_settings_survive_a_rebuild_of_the_index() {
     let dir = TempDir::new().unwrap();
     let store = open(&dir).await;
     let off = NewSession {
         auto_resume: Some(false),
+        advisor: Some(true),
         ..new_session("off")
     };
     let off = store.create_session(off).await.unwrap().id;
@@ -1174,6 +1176,11 @@ async fn the_auto_resume_setting_survives_a_rebuild_of_the_index() {
         .append(&changed, EventDraft::new(enabled))
         .await
         .unwrap();
+    let advisor = EventBody::AdvisorChanged { enabled: true };
+    store
+        .append(&changed, EventDraft::new(advisor))
+        .await
+        .unwrap();
     store.close().await;
     let db = store.home().db_path();
     std::fs::remove_file(&db).unwrap();
@@ -1186,12 +1193,15 @@ async fn the_auto_resume_setting_survives_a_rebuild_of_the_index() {
     let reopened = open(&dir).await;
     let setting = |id: String| {
         let store = reopened.clone();
-        async move { store.session(&id).await.unwrap().session.auto_resume }
+        async move {
+            let session = store.session(&id).await.unwrap().session;
+            (session.auto_resume, session.advisor)
+        }
     };
-    assert_eq!(setting(off).await, Some(false));
-    assert_eq!(setting(changed).await, Some(false));
-    // Absent is on: nothing was ever said.
-    assert_eq!(setting(untouched).await, None);
+    assert_eq!(setting(off).await, (Some(false), Some(true)));
+    assert_eq!(setting(changed).await, (Some(false), Some(true)));
+    // Nothing was ever said: automatic resume is on and the advisor off.
+    assert_eq!(setting(untouched).await, (None, None));
 }
 
 #[tokio::test]

@@ -94,7 +94,8 @@
 //! | POST | `/sessions/{id}/archive` | | `204`; 409 while its agent may still act |
 //! | POST | `/sessions/{id}/unarchive` | | `204` |
 //! | PUT | `/sessions/{id}/effort` | [`SetEffortRequest`] | `204`; the lead's effort from its next message |
-//! | PUT | `/sessions/{id}/auto-resume` | [`SetAutoResumeRequest`] | `204`; appends `auto_resume_changed` unless unchanged |
+//! | PUT | `/sessions/{id}/auto-resume` | [`SetEnabledRequest`] | `204`; appends `auto_resume_changed` unless unchanged |
+//! | PUT | `/sessions/{id}/advisor` | [`SetEnabledRequest`] | `204`; appends `advisor_changed` unless unchanged; applies from the lead's next start; 409 for a child session |
 //! | POST | `/sessions/{id}/pin` | | `204`; appends `session_pinned` unless already pinned |
 //! | POST | `/sessions/{id}/unpin` | | `204` |
 //! | POST | `/sessions/{id}/permissions/{request_id}` | [`ResolvePermissionRequest`] | `202`, empty body |
@@ -347,6 +348,14 @@
 //!   continues by itself once the limit has reset. `PUT /sessions/{id}/auto-resume`
 //!   changes it in any state; `Session::auto_resume` absent means on. A child
 //!   session takes its root's value when dispatched.
+//! - **Advisor**: `CreateSessionRequest::advisor` (absent = off) says whether the
+//!   lead of a root session may use the Claude Code advisor, a stronger model it
+//!   can consult, which costs more. Off starts the CLI with
+//!   `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`; on leaves it unset, so the user's own
+//!   Claude Code settings decide. A child session never has it. `PUT
+//!   /sessions/{id}/advisor` records `advisor_changed` and applies from the
+//!   lead's next start, with no restart; it is a 409 for a child session.
+//!   `Session::advisor` absent means off. Other runners ignore it.
 //! - **Title.** `CreateSessionRequest::title`, else the title of its `issue`,
 //!   else the first line of the prompt. `name_task` on the tool endpoint
 //!   (`title`: one line of at most 60 characters) lets the lead of a root
@@ -415,6 +424,11 @@ pub struct Health {
     /// missing or not signed in), or absent when they can.
     #[serde(default)]
     pub github_problem: Option<String>,
+    /// Why a task's advisor option has no effect (the server's own
+    /// environment turns the advisor off for every agent), or absent when it
+    /// has one.
+    #[serde(default)]
+    pub advisor_problem: Option<String>,
     /// Private network mode: the origins other devices reach this server
     /// on, and whether it listens on each address. Absent in the other modes
     /// (private network spec, section 8).
@@ -473,6 +487,11 @@ pub struct CreateSessionRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub auto_resume: Option<bool>,
+    /// Whether the lead agent of this task may use its advisor, where its
+    /// runner has one. Off when absent. Ignored for a child session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub advisor: Option<bool>,
     /// The lead's role, from `Settings::roles`: its runner, model, effort
     /// and instructions are the defaults that `runner`, `model` and
     /// `effort` override. `planner` when absent and that role exists; an
@@ -538,10 +557,11 @@ pub struct SetEffortRequest {
     pub effort: Option<Effort>,
 }
 
-/// `PUT /sessions/{id}/auto-resume`.
+/// `PUT /sessions/{id}/auto-resume` and `PUT /sessions/{id}/advisor`: a
+/// per-task option turned on or off.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
-pub struct SetAutoResumeRequest {
+pub struct SetEnabledRequest {
     pub enabled: bool,
 }
 

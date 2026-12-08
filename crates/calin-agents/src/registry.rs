@@ -135,6 +135,17 @@ impl RunnerRegistry {
         self.dry_run
     }
 
+    /// Why no task can give its agents an advisor, from the first runner that
+    /// says so. Not in dry run: the mock has none to prevent.
+    pub fn advisor_problem(&self) -> Option<String> {
+        if self.dry_run {
+            return None;
+        }
+        self.runners
+            .iter()
+            .find_map(|runner| runner.advisor_problem())
+    }
+
     /// Runner ids, the default one first.
     pub fn ids(&self) -> Vec<String> {
         self.runners.iter().map(|r| r.id().to_owned()).collect()

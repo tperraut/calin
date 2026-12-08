@@ -271,6 +271,9 @@ pub(super) struct Driver {
     issue: Option<IssueRef>,
     /// The root of the session's tree: the session itself unless it is a child.
     root_session_id: String,
+    /// The lead may use its advisor at its next start: the task's option, and
+    /// only for a root session.
+    advisor: bool,
     runner_id: String,
     /// The runner name a workflow step moved the lead to, when one did. It
     /// can differ from `runner_id`: in dry run every name is the mock.
@@ -440,6 +443,7 @@ impl Driver {
             prompt: String::new(),
             issue: None,
             root_session_id: String::new(),
+            advisor: false,
             runner_id: String::new(),
             lead_runner: None,
             permission_mode: PermissionMode::default(),
@@ -663,6 +667,8 @@ impl Driver {
         self.prompt = detail.session.prompt;
         self.issue = detail.session.issue;
         self.root_session_id = detail.session.root_session_id;
+        self.advisor =
+            detail.session.parent_session_id.is_none() && detail.session.advisor == Some(true);
         self.runner_id = detail.session.runner;
         self.permission_mode = detail.session.permission_mode;
         self.head_seq = detail.session.head_seq;
@@ -830,6 +836,10 @@ impl Driver {
             }
             Command::SetAutoResume { enabled, reply } => {
                 let result = self.set_auto_resume(enabled).await;
+                self.answer_with(reply, result)
+            }
+            Command::SetAdvisor { enabled, reply } => {
+                let result = self.set_advisor(enabled).await;
                 self.answer_with(reply, result)
             }
             Command::Stop { cascade, reply } => {
@@ -1630,6 +1640,18 @@ impl Driver {
         Ok(())
     }
 
+    /// The lead's advisor from its next start on: a running agent keeps what
+    /// it started with.
+    async fn set_advisor(&mut self, enabled: bool) -> Result<()> {
+        if self.advisor == enabled {
+            return Ok(());
+        }
+        self.append(EventDraft::new(EventBody::AdvisorChanged { enabled }))
+            .await?;
+        self.advisor = enabled;
+        Ok(())
+    }
+
     /// Starts the lead agent on `text` in the session's working directory,
     /// with what it may reach; its first start puts it on record.
     async fn start_agent(&mut self, text: String) -> Result<()> {
@@ -1667,6 +1689,7 @@ impl Driver {
             tool_endpoint,
             system_prompt: Some(system_prompt),
             agent: self.setup.agent.clone(),
+            advisor: self.advisor,
         });
         match started {
             Ok(handle) => {
@@ -2776,6 +2799,8 @@ impl Driver {
             .create_session(NewSession {
                 title,
                 auto_resume,
+                // The advisor is the task's option, for its own lead only.
+                advisor: None,
                 prompt: brief.clone(),
                 // The runner that actually runs, which in dry run is the mock.
                 runner: runner.id().to_owned(),

@@ -304,6 +304,7 @@ export function makeHealth(patch: Partial<Health> = {}): Health {
     dry_run: true,
     runners: ["mock"],
     github_problem: null,
+    advisor_problem: null,
     private_network: null,
     ...patch,
   };
@@ -407,6 +408,7 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     renameSession: missing("renameSession"),
     setEffort: missing("setEffort"),
     setAutoResume: missing("setAutoResume"),
+    setAdvisor: missing("setAdvisor"),
     setArchived: missing("setArchived"),
     setPinned: missing("setPinned"),
     stopSession: missing("stopSession"),

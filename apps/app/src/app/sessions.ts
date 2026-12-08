@@ -20,7 +20,10 @@ export type SessionsStore = ReturnType<typeof createSessions>;
  * Each (re)subscription reloads the list, so nothing missed while the socket was down is lost.
  */
 export function createSessions(
-  api: Pick<Api, "listSessions" | "setArchived" | "setPinned" | "setAutoResume" | "stopSession">,
+  api: Pick<
+    Api,
+    "listSessions" | "setArchived" | "setPinned" | "setAutoResume" | "setAdvisor" | "stopSession"
+  >,
   socket: SocketClient,
 ) {
   const [list, setList] = createSignal<readonly Session[]>([]);
@@ -45,6 +48,14 @@ export function createSessions(
       current.map((session) => (session.id === id ? { ...session, ...patch } : session)),
     );
   };
+
+  /** A per-task option that is on or off: the call, then the field it sets on the session. */
+  const option =
+    (field: "auto_resume" | "advisor", call: (id: string, enabled: boolean) => Promise<void>) =>
+    async (id: string, enabled: boolean): Promise<void> => {
+      await call(id, enabled);
+      mark(id, { [field]: enabled });
+    };
 
   return {
     list,
@@ -72,10 +83,9 @@ export function createSessions(
       mark(id, { pinned });
     },
     /** Turns the task's automatic resume at a usage limit on or off; shown at once. */
-    async setAutoResume(id: string, enabled: boolean): Promise<void> {
-      await api.setAutoResume(id, enabled);
-      mark(id, { auto_resume: enabled });
-    },
+    setAutoResume: option("auto_resume", api.setAutoResume),
+    /** Lets the task's main agent use its advisor, or not, from its next start; shown at once. */
+    setAdvisor: option("advisor", api.setAdvisor),
     /**
      * Stops a task and every session it started. The list is read again: the server has
      * cancelled them all by the time it answers. (An interrupt is not read again: its session

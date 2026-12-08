@@ -842,8 +842,9 @@ const folds: { [K in EventType]: Fold<K> } = {
   // The session record carries it: the list and the header read `Session::archived`.
   session_archived: (view) => view,
   session_pinned: (view) => view,
-  // The session and agent records carry it.
+  // The session and agent records carry them.
   effort_changed: (view) => view,
+  advisor_changed: (view) => view,
   // The session record carries the setting; turning it off ends the armed time.
   auto_resume_changed: (view, _event, body) => (body.enabled ? view : { ...view, resumeAt: null }),
   auto_resume_armed: (view, _event, body) => ({ ...view, resumeAt: body.at }),

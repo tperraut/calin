@@ -83,6 +83,7 @@ Whoever gets in can run a shell on that machine, and agents are not sandboxed.
 | `CALIN_PUSH_CONTACT` | Public mode, optional: a `mailto:` address, for example `mailto:admin@example.com`, that push services can reach whoever runs the server at. Default: the public URL. Push notifications keep their key pair in `push-vapid-key.json` and the devices that subscribed in `push-subscriptions.json`, in the data directory. |
 | `CALIN_UNSAFE_DEV_ALLOW_HTTP_LOOPBACK=1` | **Unsafe, for development and automated browser tests only.** Lets `CALIN_PUBLIC_URL` and `CALIN_OIDC_ISSUER` be plain `http` on `localhost` or `127.0.0.1` with an explicit port, and push subscriptions point at a push service on `http://127.0.0.1:<port>`. Never set it on a real server: sign-in over plain HTTP protects nothing. Any value other than `1` is an error. |
 | `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` | Not Calin's own: it is passed on to Claude Code, which then offers its task tools to every model. A session shows the agent's plan only when the agent has those tools. |
+| `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` | Not Calin's own: Calin sets it for Claude Code agents whose task has the advisor off, which is the default and always the case for child sessions, because each advisor call re-reads the whole conversation uncached. A task can turn the advisor on for its main agent; Claude Code's own settings then decide whether one exists. Set in Calin's own environment, it turns the advisor off for every agent and the task option shows as unavailable. |
 
 </details>
 

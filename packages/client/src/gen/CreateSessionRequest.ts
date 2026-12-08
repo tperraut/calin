@@ -35,6 +35,11 @@ effort?: Effort,
  */
 auto_resume?: boolean, 
 /**
+ * Whether the lead agent of this task may use its advisor, where its
+ * runner has one. Off when absent. Ignored for a child session.
+ */
+advisor?: boolean, 
+/**
  * The lead's role, from `Settings::roles`: its runner, model, effort
  * and instructions are the defaults that `runner`, `model` and
  * `effort` override. `planner` when absent and that role exists; an

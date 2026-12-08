@@ -30,7 +30,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 19;
+const SCHEMA_VERSION: i64 = 20;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -66,7 +66,9 @@ CREATE TABLE sessions (
     -- The lead's role from the settings, if it has one.
     role              TEXT,
     -- Automatic resume after a usage limit, as created or last changed; NULL is on.
-    auto_resume       INTEGER
+    auto_resume       INTEGER,
+    -- The lead's advisor, as created or last changed; NULL is off.
+    advisor           INTEGER
 ) WITHOUT ROWID;
 CREATE INDEX sessions_by_root ON sessions (root_session_id);
 CREATE INDEX sessions_by_automation ON sessions (automation_id) WHERE automation_id IS NOT NULL;
@@ -387,7 +389,7 @@ const SESSION_COLUMNS: &str = "id, title, prompt, status, runner, branch, parent
      wait_reason, \
      EXISTS (SELECT 1 FROM questions q WHERE q.session_id = sessions.id AND q.answered = 0), \
      EXISTS (SELECT 1 FROM permissions p WHERE p.session_id = sessions.id AND p.resolved = 0), \
-     pinned, effort, role, auto_resume";
+     pinned, effort, role, auto_resume, advisor";
 
 const AGENT_COLUMNS: &str = "id, session_id, parent_agent_id, kind, role, runner, model, status, \
      cost_usd, tokens_in, tokens_out, native_session_id, effort, team_role";
@@ -446,9 +448,9 @@ pub(super) fn insert_session(db: &Connection, session: &Session) -> Result<()> {
         "INSERT OR REPLACE INTO sessions (id, title, prompt, status, runner, branch, \
          parent_session_id, root_session_id, head_seq, created_at, updated_at, \
          permission_mode, workflow, log_len, issue, automation_id, model, effort, role, \
-         auto_resume) \
+         auto_resume, advisor) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0, ?14, ?15, ?16, ?17, \
-         ?18, ?19)",
+         ?18, ?19, ?20)",
     )?
     .execute(params![
         session.id,
@@ -474,6 +476,7 @@ pub(super) fn insert_session(db: &Connection, session: &Session) -> Result<()> {
         session.effort.map(Effort::as_str),
         session.role,
         session.auto_resume,
+        session.advisor,
     ])?;
     Ok(())
 }
@@ -981,6 +984,11 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         }
         EventBody::AutoResumeChanged { enabled } => {
             db.prepare_cached("UPDATE sessions SET auto_resume = ?1 WHERE id = ?2")?
+                .execute(params![enabled, event.session_id])?;
+            Ok(())
+        }
+        EventBody::AdvisorChanged { enabled } => {
+            db.prepare_cached("UPDATE sessions SET advisor = ?1 WHERE id = ?2")?
                 .execute(params![enabled, event.session_id])?;
             Ok(())
         }
@@ -1941,6 +1949,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::StepsSet { .. } => "steps_set",
         EventBody::EffortChanged { .. } => "effort_changed",
         EventBody::AutoResumeChanged { .. } => "auto_resume_changed",
+        EventBody::AdvisorChanged { .. } => "advisor_changed",
         EventBody::AutoResumeArmed { .. } => "auto_resume_armed",
         EventBody::Ignored => "ignored",
         EventBody::AttachmentsDeleted { .. } => "attachments_deleted",
@@ -2034,6 +2043,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         effort: from_optional_wire_name(row, 23)?,
         role: row.get(24)?,
         auto_resume: row.get(25)?,
+        advisor: row.get(26)?,
         // From `session_repos`: the callers fill it in.
         attached_repos: Vec::new(),
         pull_requests: Vec::new(),

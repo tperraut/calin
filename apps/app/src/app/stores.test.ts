@@ -65,6 +65,27 @@ describe("the sessions store", () => {
     expect(other.get("b")?.auto_resume).toBeUndefined();
   });
 
+  it("shows the advisor setting at once, and keeps it when the route refuses", async () => {
+    const setAdvisor = vi.fn(() => Promise.resolve());
+    const api = fakeApi({ listSessions: () => Promise.resolve([makeSession("a")]), setAdvisor });
+    const sessions = createSessions(api, new FakeSocket());
+    sessions.start();
+    await settle();
+    expect(sessions.get("a")?.advisor).toBeUndefined();
+    await sessions.setAdvisor("a", true);
+    expect(setAdvisor).toHaveBeenCalledWith("a", true);
+    expect(sessions.get("a")?.advisor).toBe(true);
+    const refused = fakeApi({
+      listSessions: () => Promise.resolve([makeSession("b")]),
+      setAdvisor: () => Promise.reject(new Error("refused")),
+    });
+    const other = createSessions(refused, new FakeSocket());
+    other.start();
+    await settle();
+    await expect(other.setAdvisor("b", true)).rejects.toThrow("refused");
+    expect(other.get("b")?.advisor).toBeUndefined();
+  });
+
   it("keeps the list when archiving fails", async () => {
     const api = fakeApi({
       listSessions: () => Promise.resolve([makeSession("a")]),

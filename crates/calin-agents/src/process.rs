@@ -85,6 +85,8 @@ pub(crate) struct Launch {
     pub program: PathBuf,
     pub args: Vec<OsString>,
     pub cwd: PathBuf,
+    /// Set in the CLI's environment on top of the server's own.
+    pub env: Vec<(OsString, OsString)>,
     /// Time a stopped agent has to exit by itself.
     pub stop_grace: Duration,
     /// Where to record both directions of the conversation, one
@@ -101,6 +103,7 @@ pub(crate) fn spawn<P: Protocol>(
     let mut command = Command::new(&launch.program);
     command
         .args(&launch.args)
+        .envs(launch.env.iter().map(|(key, value)| (key, value)))
         .current_dir(&launch.cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

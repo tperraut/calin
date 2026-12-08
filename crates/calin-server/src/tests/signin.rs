@@ -2082,6 +2082,7 @@ async fn in_public_mode_agents_are_still_given_the_loopback_address() {
     let request = CreateSessionRequest {
         effort: None,
         auto_resume: None,
+        advisor: None,
         role: None,
         prompt: "work".to_owned(),
         title: None,
