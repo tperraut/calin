@@ -1126,3 +1126,105 @@ async fn questions_are_projected_as_open_until_they_are_answered() {
     );
     assert!(store.open_questions(None).await.unwrap().is_empty());
 }
+
+fn lead_activity(team: &[calin_proto::TeamMember], session_id: &str) -> calin_proto::AgentActivity {
+    let member = team.iter().find(|m| m.session_id == session_id).unwrap();
+    member.activity.clone().expect("the lead has an activity")
+}
+
+#[tokio::test]
+async fn an_agent_activity_has_its_open_tools_its_last_output_and_the_sessions_it_waits_for() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let root = store.create_session(new_session("plan")).await.unwrap().id;
+    let r = root.as_str();
+    let first = add(&store, r, message(1)).await;
+    add(&store, r, status(SessionStatus::Running)).await;
+    let lead = EventDraft::new(spawned(agent("L", r))).parent(Some(first.id.clone()));
+    add(&store, r, lead).await;
+    let by_lead = |body| EventDraft::new(body).agent("L");
+
+    // Two open calls: the oldest one shows, with how many are open.
+    let long_title = "x".repeat(300);
+    let test = tool("i1", ToolKind::Execute, "cargo test", ItemStatus::Running);
+    let test_event = add(&store, r, by_lead(started(test.clone()))).await;
+    tick().await;
+    let long = tool("i2", ToolKind::Search, &long_title, ItemStatus::Running);
+    let last = add(&store, r, by_lead(started(long))).await;
+    let team = store.team(r).await.unwrap();
+    let activity = lead_activity(&team, r);
+    let running = activity.running.clone().unwrap();
+    assert_eq!(
+        (running.kind, running.title.as_str(), running.started_at),
+        (ToolKind::Execute, "cargo test", test_event.ts)
+    );
+    assert_eq!(activity.open_tools, 2);
+    assert_eq!(activity.last_output_at, Some(last.ts));
+    assert_eq!(activity.turn_started_at, Some(first.ts));
+    assert!(activity.waiting_for.is_empty());
+
+    // The oldest ends: the next one shows, its title cut.
+    tick().await;
+    let done = Item {
+        status: ItemStatus::Completed,
+        ..test
+    };
+    let ended = add(&store, r, by_lead(completed(done))).await;
+    let activity = lead_activity(&store.team(r).await.unwrap(), r);
+    assert_eq!(activity.open_tools, 1);
+    let running = activity.running.unwrap();
+    assert_eq!(running.kind, ToolKind::Search);
+    assert!(running.title.chars().count() <= 121, "{}", running.title);
+    assert_eq!(activity.last_output_at, Some(ended.ts));
+
+    // The graph carries the same thing on the agent's node.
+    let graph = store.graph(r, None).await.unwrap();
+    let node = graph.nodes.iter().find(|n| n.id == "agent:L").unwrap();
+    assert_eq!(node.activity.as_ref().unwrap().open_tools, 1);
+
+    // A child session is dispatched while the lead works: no waiting yet.
+    let child = store
+        .create_session(NewSession {
+            title: "Write the docs".to_owned(),
+            role: Some("coder".to_owned()),
+            dispatch: Some(Dispatch {
+                parent_session_id: root.clone(),
+                root_session_id: root.clone(),
+                agent_id: "L".to_owned(),
+                lead_agent_id: "CL".to_owned(),
+                message_id: "m-dispatch".to_owned(),
+                start_points: BTreeMap::new(),
+            }),
+            ..new_session("Write the docs")
+        })
+        .await
+        .unwrap()
+        .id;
+    add(&store, &child, status(SessionStatus::Running)).await;
+    let team = store.team(r).await.unwrap();
+    assert!(lead_activity(&team, r).waiting_for.is_empty());
+
+    // The lead's turn ends: it waits for the running child.
+    tick().await;
+    add(&store, r, by_lead(agent_status(AgentStatus::Idle))).await;
+    add(&store, r, status(SessionStatus::Review)).await;
+    let team = store.team(r).await.unwrap();
+    let activity = lead_activity(&team, r);
+    assert_eq!(activity.open_tools, 0);
+    assert_eq!(activity.turn_started_at, None);
+    let waiting: Vec<_> = activity
+        .waiting_for
+        .iter()
+        .map(|w| (w.session_id.as_str(), w.role.as_deref(), w.title.as_str()))
+        .collect();
+    assert_eq!(waiting, [(child.as_str(), Some("coder"), "Write the docs")]);
+
+    // The child reached its own end: nothing is left to wait for.
+    add(&store, &child, status(SessionStatus::Review)).await;
+    let team = store.team(r).await.unwrap();
+    assert!(lead_activity(&team, r).waiting_for.is_empty());
+
+    // A graph in the past says nothing about what happens now.
+    let past = store.graph(r, Some(first.ts)).await.unwrap();
+    assert!(past.nodes.iter().all(|n| n.activity.is_none()));
+}

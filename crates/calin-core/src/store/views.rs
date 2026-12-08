@@ -6,11 +6,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use calin_proto::{
-    Agent, AgentKind, AgentStatus, EdgeKind, Graph, GraphEdge, GraphNode, MessageKind, NodeKind,
-    RepoMode, SessionStatus, Timeline, TimelineArrow, TimelineLane, TimelineSpan,
+    Agent, AgentActivity, AgentKind, AgentStatus, EdgeKind, Graph, GraphEdge, GraphNode,
+    MessageKind, NodeKind, RepoMode, SessionStatus, Timeline, TimelineArrow, TimelineLane,
+    TimelineSpan,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use super::activity;
 use super::index::{
     agent_from_row, from_optional_wire_name, from_wire_name, query_all, query_optional, uint,
 };
@@ -443,10 +445,22 @@ pub(super) fn graph(db: &Connection, session_id: &str, at: Option<i64>) -> Resul
     let ordered = spawn_order(&tree, agents, &messages);
     let statuses = session_statuses(db, &tree, at)?;
     let counts = Counts::of(db, &tree, at, &messages)?;
+    // What an agent does now says nothing about a moment in the past.
+    let mut activity = if at >= tree.to_ts {
+        activity::of_tree(db, &tree.root)?
+    } else {
+        HashMap::new()
+    };
 
     let mut edges = Edges::default();
     let mut nodes = vec![user_node()];
-    nodes.extend(agent_nodes(&tree, &ordered, &statuses, &counts, &mut edges));
+    nodes.extend(agent_nodes(
+        &tree,
+        &ordered,
+        (&statuses, &counts),
+        &mut activity,
+        &mut edges,
+    ));
     nodes.extend(repo_nodes(db, &tree, at)?);
 
     // An edge needs both its ends: a message to an agent that had not
@@ -499,6 +513,7 @@ fn user_node() -> GraphNode {
         repo_mode: None,
         message_count: None,
         tool_call_count: None,
+        activity: None,
     }
 }
 
@@ -506,8 +521,8 @@ fn user_node() -> GraphNode {
 fn agent_nodes(
     tree: &Tree,
     ordered: &[Ordered],
-    statuses: &HashMap<&str, SessionStatus>,
-    counts: &Counts,
+    (statuses, counts): (&HashMap<&str, SessionStatus>, &Counts),
+    activity: &mut HashMap<String, AgentActivity>,
     edges: &mut Edges,
 ) -> Vec<GraphNode> {
     let titles: HashMap<&str, &str> = tree
@@ -545,6 +560,7 @@ fn agent_nodes(
             repo_mode: None,
             message_count: Some(counts.messages(&agent.agent.id)),
             tool_call_count: Some(counts.tool_calls(&agent.agent.id)),
+            activity: activity.remove(&agent.agent.id),
         });
     }
     nodes
@@ -634,6 +650,7 @@ fn repo_nodes(db: &Connection, tree: &Tree, at: i64) -> Result<Vec<GraphNode>> {
             repo_mode: Some(mode),
             message_count: None,
             tool_call_count: None,
+            activity: None,
         })
         .collect();
     nodes.sort_by(|a, b| (&a.label, &a.id).cmp(&(&b.label, &b.id)));

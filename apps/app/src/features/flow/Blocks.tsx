@@ -12,6 +12,7 @@ import { copyText } from "../../app/clipboard";
 import { Chip } from "../../ui/Chip";
 import { Icon } from "../../ui/Icon";
 import { ariaBool } from "../../ui/aria";
+import { RunningFor } from "./ActivityLine";
 import { toolSummary, type Block, type ToolCall } from "./conversation";
 import { LINK_LOOK } from "./FlowGraph";
 import { Markdown } from "./Markdown";
@@ -97,6 +98,8 @@ export function Card(props: {
 /** A line under the cards, muted: what happened without a card of its own. */
 function Fold(props: {
   label: string;
+  /** After the label, on the line that stays when the fold is closed. */
+  trailing?: JSX.Element;
   open: boolean;
   onToggle: () => void;
   children: JSX.Element;
@@ -111,6 +114,7 @@ function Fold(props: {
       >
         <Icon name={props.open ? "unfolded" : "folded"} size={16} />
         {props.label}
+        {props.trailing}
       </button>
       <Show when={props.open}>
         <div class="ml-2 flex flex-col gap-1 border-l border-line pl-3">{props.children}</div>
@@ -125,6 +129,9 @@ const STATUS_COLOR: Record<ToolCall["status"], string> = {
   failed: "var(--c-state-error)",
   declined: "var(--c-muted)",
 };
+
+/** A call that runs: not finished, and its turn did not end. */
+const isRunning = (call: ToolCall): boolean => call.status === "running" && !call.interrupted;
 
 function Call(props: { call: ToolCall; ctx: BlocksContext }) {
   const index = useContext(PathIndexContext);
@@ -151,8 +158,15 @@ function Call(props: { call: ToolCall; ctx: BlocksContext }) {
         />
         <span class="flex-none text-muted">{props.call.name}</span>
         <span class="min-w-0 truncate font-code text-mono">{props.call.title}</span>
-        <Show when={status() !== ""}>
-          <span class="flex-none text-muted">{status()}</span>
+        <Show
+          when={isRunning(props.call)}
+          fallback={
+            <Show when={status() !== ""}>
+              <span class="flex-none text-muted">{status()}</span>
+            </Show>
+          }
+        >
+          <RunningFor since={props.call.ts} class="flex-none text-muted" />
         </Show>
       </button>
       <Show when={props.call.locations.length > 0}>
@@ -268,6 +282,16 @@ const VIEWS: { [K in Block["kind"]]: (props: ViewProps<K>) => JSX.Element } = {
   tools: (props) => (
     <Fold
       label={toolSummary(props.block.calls)}
+      trailing={
+        <Show when={props.block.calls.find(isRunning)}>
+          {(call) => (
+            <>
+              {" · "}
+              <RunningFor since={call().ts} />
+            </>
+          )}
+        </Show>
+      }
       open={runOpen(props.ctx, props.block.calls)}
       onToggle={() =>
         runOpen(props.ctx, props.block.calls)

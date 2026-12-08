@@ -9,6 +9,7 @@ import { createAction } from "../../app/action";
 import { copyText } from "../../app/clipboard";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
+import { useNow } from "../../app/useNow";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Card, Choice, Field, Page } from "../../ui/Form";
@@ -93,16 +94,12 @@ function PairAnother() {
   const [code, setCode] = createSignal<PairingCode | undefined>();
   const [copied, setCopied] = createSignal<string | undefined>();
   // The expiry counts down; the clock moves every ten seconds.
-  const [now, setNow] = createSignal(Date.now());
-  onSettled(() => {
-    const timer = setInterval(() => setNow(Date.now()), 10_000);
-    return () => clearInterval(timer);
-  });
+  const [now, refreshNow] = useNow(10_000);
   const make = () =>
     action.run(async () => {
       const made = await api.newPairingCode();
       setCopied(undefined);
-      setNow(Date.now());
+      refreshNow();
       setCode(made);
     });
   const open = (): PairingCode | undefined => {

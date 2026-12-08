@@ -817,3 +817,40 @@ async fn limit_runs_out_of_the_five_hour_window_but_not_after_a_handoff() {
     }
     assert!(!ran_out);
 }
+
+#[tokio::test]
+async fn busy_keeps_a_command_open_until_the_turn_is_interrupted() {
+    assert_eq!(script("Fix it\n\ndemo: busy"), Some(Script::Busy));
+    let mut started = start_with(None, PermissionMode::Autonomous, "Fix it demo: busy");
+    let mut open = None;
+    // The command starts, and nothing completes it while the turn runs.
+    while open.is_none() {
+        match started.handle.next_output().await.unwrap() {
+            RunnerOutput::Event(EventBody::ItemStarted { item })
+                if matches!(item.content, ItemContent::Tool { .. }) =>
+            {
+                open = Some(item);
+            }
+            RunnerOutput::TurnEnded => panic!("the turn ended with the command open"),
+            _ => {}
+        }
+    }
+    let open = open.unwrap();
+    assert_eq!(open.status, ItemStatus::Running);
+    let waited =
+        tokio::time::timeout(Duration::from_millis(200), started.handle.next_output()).await;
+    assert!(waited.is_err(), "nothing happens while the command runs");
+    started.handle.interrupt().unwrap();
+    // The interrupt fails the open command and ends the turn.
+    let mut failed = false;
+    loop {
+        match started.handle.next_output().await.unwrap() {
+            RunnerOutput::Event(EventBody::ItemCompleted { item }) if item.id == open.id => {
+                failed = item.status == ItemStatus::Failed;
+            }
+            RunnerOutput::TurnEnded => break,
+            _ => {}
+        }
+    }
+    assert!(failed);
+}

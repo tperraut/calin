@@ -24,6 +24,7 @@ import difference from "@material-symbols/svg-400/outlined/difference.svg?raw";
 import draft from "@material-symbols/svg-400/outlined/draft.svg?raw";
 import fitScreen from "@material-symbols/svg-400/outlined/fit_screen.svg?raw";
 import help from "@material-symbols/svg-400/outlined/help.svg?raw";
+import hourglassTop from "@material-symbols/svg-400/outlined/hourglass_top.svg?raw";
 import inbox from "@material-symbols/svg-400/outlined/inbox.svg?raw";
 import keep from "@material-symbols/svg-400/outlined/keep.svg?raw";
 import leftPanelClose from "@material-symbols/svg-400/outlined/left_panel_close.svg?raw";
@@ -60,12 +61,13 @@ export function pathOf(svg: string): string {
  * docs/guide.md lists the same table.
  */
 const MATERIAL = {
-  // The six states of a task (README "Colours")
+  // The states of a task (README "Colours"), and "waiting for agents" for an agent of its team
   question: ["help", help],
   permission: ["lock", lock],
   error: ["cancel", cancel],
   review: ["visibility", visibility],
   working: ["play_circle", playCircle],
+  waiting: ["hourglass_top", hourglassTop],
   done: ["check_circle", checkCircle],
 
   // Top bar, bottom bar and status bar

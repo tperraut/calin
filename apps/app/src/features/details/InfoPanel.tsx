@@ -6,6 +6,7 @@ import { href, taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
 import { taskTreeVersion, useSessionDetail, useSessionRepos } from "../../app/sessionDetail";
+import { useNow } from "../../app/useNow";
 import { CiTag } from "../../ui/CiTag";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
@@ -97,11 +98,7 @@ export function InfoPanel(props: { task: string }) {
   );
 
   // A step under way shows how long it has run; the clock moves twice a minute.
-  const [now, setNow] = createSignal(Date.now());
-  onSettled(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  });
+  const [now] = useNow(30_000);
 
   const steps = () => detail.detail()?.steps ?? [];
   const current = () => currentStep(steps());

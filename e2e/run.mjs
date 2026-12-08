@@ -329,6 +329,61 @@ try {
   check("the conversation keeps the answer", true);
   check("the desk console is clean", desk.errors.length === 0, JSON.stringify(desk.errors).slice(0, 300));
 
+  // ---- What an agent does now: a long command stays open, and the graph, the Agents tab and the
+  // conversation say which one and for how long; the server sends it on the graph and the team.
+  await page.goto(`${base}/new`);
+  await what.fill("Run the long build. demo: busy");
+  await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Autonomous", exact: true }).click();
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  const busyId = taskOf(page.url());
+  const busyNode = page.locator('[data-node^="session:"]').first();
+  await busyNode.getByText(/^Running sleep 600 · /).waitFor({ timeout: 20000 });
+  check("a node of the graph says which tool the agent runs and for how long", true);
+  const busyTeam = (await api("GET", `/sessions/${busyId}/team`)).body;
+  const busyActivity = busyTeam[0]?.activity;
+  check(
+    "the team the server sends carries the open tool, its start and the turn's start",
+    busyActivity?.running?.title === "sleep 600" &&
+      busyActivity.running.kind === "execute" &&
+      busyActivity.open_tools === 1 &&
+      typeof busyActivity.running.started_at === "number" &&
+      typeof busyActivity.turn_started_at === "number" &&
+      busyActivity.waiting_for.length === 0,
+    JSON.stringify(busyActivity),
+  );
+  const busyGraph = (await api("GET", `/sessions/${busyId}/graph`)).body;
+  check(
+    "the graph's agent node carries the same activity",
+    busyGraph.nodes.some((node) => node.activity?.running?.title === "sleep 600"),
+  );
+  const tick = await busyNode.getByText(/^Running sleep 600 · /).innerText();
+  await page.waitForFunction(
+    (before) => document.querySelector('[data-node^="session:"]')?.textContent.includes("Running sleep 600") && !document.querySelector('[data-node^="session:"]').textContent.includes(before),
+    tick,
+    { timeout: 20000 },
+  ).catch(() => {});
+  check(
+    "the duration on the node ticks without a reload",
+    (await busyNode.getByText(/^Running sleep 600 · /).innerText()) !== tick,
+    tick,
+  );
+  await desk.shot("agent-activity");
+  await page.goto(`${base}/tasks/${busyId}?panel=agents`);
+  await page.getByRole("region", { name: "Task details" }).getByText(/^Running sleep 600 · /).waitFor({ timeout: 15000 }).catch(() => {});
+  check(
+    "the Agents tab says the same under the agent's state",
+    (await page.getByText(/^Running sleep 600 · /).count()) > 0,
+  );
+  await agentLink(page).click();
+  await page.locator('[data-part="running-for"]').first().waitFor({ timeout: 15000 });
+  check(
+    "the conversation shows a running tool's elapsed time",
+    /^Running… .*\d+ s$/.test((await page.locator('[data-part="running-for"]').first().innerText()).trim()),
+  );
+  await page.getByRole("button", { name: "Interrupt the turn" }).click();
+  check("interrupting the turn ends the long command", (await settled(busyId, "review", "waiting", "failed")) !== "running");
+
   // ---- A usage limit: the task waits, says when it continues, and continues by itself; one told
   // to wait for the user stays waiting. (The mock's window resets after CALIN_MOCK_LIMIT_RESET_MS.)
   const atLimit = page.getByRole("group", { name: "When the usage limit is reached" });

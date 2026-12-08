@@ -15,6 +15,7 @@ import {
   MIN_ZOOM,
   type View,
 } from "./layout";
+import { ActivityText, RunningSubagents, useActivity } from "./ActivityLine";
 import { flowScene } from "./scene";
 import { formatCost } from "../../app/usage";
 import {
@@ -46,6 +47,7 @@ const ZOOM_STEP = 1.2;
 
 function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
   const look = () => STATE_LOOK[props.agent.state];
+  const activity = useActivity(() => props.agent);
   // The outline says who (the role's colour), the strip on the left says how it stands (the state's).
   const color = () => agentColor(props.agent);
   const body = () => (
@@ -61,6 +63,7 @@ function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
       </Show>
       <span class="text-muted">{modelAndEffort(props.agent)}</span>
       <StateLabel state={props.agent.state} />
+      <ActivityText line={activity.line()} />
       <span class="text-muted">
         {counted(props.agent.messages, "message", "messages")} ·{" "}
         {counted(props.agent.toolCalls, "tool call", "tool calls")}
@@ -69,6 +72,7 @@ function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
           {counted(props.agent.subagents, "subagent", "subagents")}
         </Show>
       </span>
+      <RunningSubagents agent={props.agent} now={activity.now()} />
       <span data-part="cost">≈ {formatCost(props.agent.cost)}</span>
     </>
   );
@@ -84,7 +88,7 @@ function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
     <Show
       when={props.href}
       fallback={
-        <div class={classes()} style={style()}>
+        <div class={classes()} style={style()} title={activity.line()?.hint}>
           {body()}
         </div>
       }
@@ -94,6 +98,7 @@ function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
           href={link()}
           class={classes()}
           style={style()}
+          title={activity.line()?.hint}
           draggable={false}
           aria-label={`${props.agent.name}: ${look().label}. Open its conversation`}
         >

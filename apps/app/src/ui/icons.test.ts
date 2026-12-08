@@ -6,15 +6,24 @@ describe("the icon set", () => {
     for (const name of iconNames) expect(iconDrawing(name).d.length, name).toBeGreaterThan(20);
   });
 
-  it("maps the six task states to their Material Symbols", () => {
+  it("maps the task states to their Material Symbols", () => {
     expect([
       materialNames.question,
       materialNames.permission,
       materialNames.error,
       materialNames.review,
       materialNames.working,
+      materialNames.waiting,
       materialNames.done,
-    ]).toEqual(["help", "lock", "cancel", "visibility", "play_circle", "check_circle"]);
+    ]).toEqual([
+      "help",
+      "lock",
+      "cancel",
+      "visibility",
+      "play_circle",
+      "hourglass_top",
+      "check_circle",
+    ]);
   });
 
   it("has the refresh icon and the brand marks of Claude and OpenAI, drawn in 24x24", () => {

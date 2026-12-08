@@ -72,6 +72,48 @@ pub struct AnswerQuestionRequest {
     pub comment: Option<String>,
 }
 
+/// The oldest tool call an agent has open.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct RunningTool {
+    pub kind: ToolKind,
+    /// The call's title, as the conversation shows it, cut to 120 characters.
+    pub title: String,
+    /// Unix time in milliseconds.
+    #[ts(type = "number")]
+    pub started_at: i64,
+}
+
+/// A session an agent dispatched that is still active.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WaitedOn {
+    pub session_id: String,
+    pub role: Option<String>,
+    /// The session's title, cut to 120 characters.
+    pub title: String,
+}
+
+/// What an agent is doing right now, from the index (the newest events).
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
+#[ts(export)]
+pub struct AgentActivity {
+    /// The oldest tool call still open.
+    pub running: Option<RunningTool>,
+    /// How many tool calls are open; `running` is one of them.
+    pub open_tools: u32,
+    /// When the agent last produced anything (text, reasoning, a tool call
+    /// starting or ending), in Unix milliseconds.
+    #[ts(type = "number | null")]
+    pub last_output_at: Option<i64>,
+    /// When the turn that runs now began; absent between turns.
+    #[ts(type = "number | null")]
+    pub turn_started_at: Option<i64>,
+    /// For a session's lead whose own turn ended: the sessions it dispatched
+    /// that are still active.
+    pub waiting_for: Vec<WaitedOn>,
+}
+
 /// One agent of a team, as `GET /sessions/{id}/team` lists it: a session of
 /// the tree and its lead agent.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
@@ -95,6 +137,10 @@ pub struct TeamMember {
     pub cost_usd: f64,
     #[ts(type = "number")]
     pub tokens: u64,
+    /// What the agent does now; absent from an old server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub activity: Option<AgentActivity>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -139,6 +185,10 @@ pub struct GraphNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub tool_call_count: Option<u32>,
+    /// For agent nodes of the newest moment: what the agent does now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub activity: Option<AgentActivity>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Hash)]
