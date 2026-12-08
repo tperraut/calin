@@ -193,14 +193,15 @@ export function InfoPanel(props: { task: string }) {
           }
         >
           {(row) => (
-            <Row class="items-start">
-              <span class="max-w-24 min-w-12 flex-none pt-1 font-code text-mono break-all">
-                {row.repo}
-              </span>
+            <Row>
+              {/* The repo on a line of its own, whole; its pull requests under it. */}
               <span class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate font-code text-mono" title={row.repo}>
+                  {row.repo}
+                </span>
                 <For
                   each={row.pulls}
-                  fallback={<span class="py-1 text-muted">No pull request yet</span>}
+                  fallback={<span class="text-small text-muted">No pull request yet</span>}
                 >
                   {(pull) => <PullItem pull={pull} />}
                 </For>
