@@ -121,7 +121,13 @@ function LinkedPull(props: { pull: WorkPullRequest; work: WorkStore }) {
 function Labels(props: { labels: readonly string[] }) {
   return (
     <span class="flex flex-wrap gap-1">
-      <For each={props.labels}>{(label) => <Chip>{label}</Chip>}</For>
+      <For each={props.labels}>
+        {(label) => (
+          <Chip fit title={label}>
+            {label}
+          </Chip>
+        )}
+      </For>
     </span>
   );
 }

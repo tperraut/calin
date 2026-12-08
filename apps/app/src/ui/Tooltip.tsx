@@ -115,7 +115,7 @@ export function Tooltip(props: TooltipProps) {
             anchor={shown()}
             placement={props.placement ?? "below"}
             role="tooltip"
-            class="pointer-events-none max-w-56 rounded-small border border-line bg-raised px-3 py-2 desk:px-2 desk:py-1 text-label text-text shadow-raised desk:whitespace-nowrap desk:max-w-none"
+            class="pointer-events-none max-w-56 rounded-small border border-line bg-raised px-3 py-2 desk:px-2 desk:py-1 text-label text-text shadow-raised desk:w-max desk:max-w-96"
           >
             {props.text}
           </Floating>

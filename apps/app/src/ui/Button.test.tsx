@@ -50,7 +50,40 @@ describe("Button", () => {
   });
 });
 
+describe("a button that holds free text", () => {
+  it("wraps inside its container instead of running past it", () => {
+    const host = mount(() => (
+      <>
+        <Button>Start</Button>
+        <Button wrap>A long answer the agent wrote, far wider than the card it sits in</Button>
+      </>
+    ));
+    const [fixed, free] = [...host.querySelectorAll("button")];
+    expect(fixed.className).toContain("whitespace-nowrap");
+    expect(free.className).not.toContain("whitespace-nowrap");
+    for (const rule of ["max-w-full", "break-words", "text-left"])
+      expect(free.className).toContain(rule);
+  });
+});
+
 describe("Chip", () => {
+  it("is cut with an ellipsis at its container's width when it holds free text, and keeps the whole text as its title", () => {
+    const host = mount(() => (
+      <>
+        <Chip>Open</Chip>
+        <Chip fit title="In PROD | business to validate">
+          In PROD | business to validate
+        </Chip>
+      </>
+    ));
+    const [fixed, free] = [...host.querySelectorAll("span")];
+    expect(fixed.className).toContain("whitespace-nowrap");
+    expect(fixed.getAttribute("title")).toBeNull();
+    for (const rule of ["max-w-full", "truncate"]) expect(free.className).toContain(rule);
+    expect(free.className).not.toContain("flex-none");
+    expect(free.getAttribute("title")).toBe("In PROD | business to validate");
+  });
+
   it("colours its text and outline", () => {
     const host = mount(() => <Chip color="var(--c-gh-open)">Open</Chip>);
     const chip = find(host, "span");

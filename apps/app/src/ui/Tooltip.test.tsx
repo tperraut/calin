@@ -28,6 +28,9 @@ describe("Tooltip", () => {
     button.dispatchEvent(pointer("pointerover", "mouse"));
     flush();
     expect(tooltip()?.textContent).toBe("New task · ALT N");
+    // A long text wraps at a width instead of one line that runs off the screen.
+    expect(tooltip()?.className).toContain("desk:max-w-96");
+    expect(tooltip()?.className).not.toContain("whitespace-nowrap");
     button.dispatchEvent(pointer("pointerout", "mouse"));
     flush();
     expect(tooltip()).toBeNull();

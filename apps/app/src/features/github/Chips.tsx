@@ -54,6 +54,8 @@ export function ChoiceChip(props: { choice?: IssueChoice; none?: string }) {
     <Show when={props.choice} fallback={<span class="text-muted">{props.none ?? "None"}</span>}>
       {(choice) => (
         <Chip
+          fit
+          title={choice().name}
           tint={choice().color !== undefined}
           color={choice().color === undefined ? undefined : CHOICE_COLOR[choice().color!]}
         >

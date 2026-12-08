@@ -8,13 +8,23 @@ import type { JSX } from "@solidjs/web";
 export function Chip(props: {
   color?: string;
   tint?: boolean;
+  /**
+   * The text is free (a label or a project option from GitHub, of any length): the chip is cut
+   * with an ellipsis at its container's width. Give the whole text as `title`.
+   */
+  fit?: boolean;
+  title?: string;
   class?: string;
   children: JSX.Element;
 }) {
   return (
     <span
+      title={props.title}
       class={[
-        "inline-flex flex-none items-center gap-1 whitespace-nowrap rounded-chip border border-line px-2 py-1 text-label text-muted desk:py-0 desk:leading-5",
+        "rounded-chip border border-line px-2 py-1 text-label text-muted desk:py-0 desk:leading-5",
+        props.fit === true
+          ? "inline-block max-w-full truncate align-middle"
+          : "inline-flex flex-none items-center gap-1 whitespace-nowrap",
         props.class,
       ]}
       style={

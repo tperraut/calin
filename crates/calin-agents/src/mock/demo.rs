@@ -25,6 +25,9 @@ const REPORT: &str = "[Calin] Report from child session \"";
 const CHILD_NOTE: &str = "[Calin] Note from child session \"";
 const QUESTION: &str = "[Calin] Question from \"";
 const ANSWER: &str = "[Calin] The user answered: ";
+/// An option as long as a real agent writes one: the pages must wrap it, not cut it.
+const LONG_OPTION: &str = "The careful way: read every module the change touches first, write the \
+     tests that describe what must stay true, then make the change in small steps";
 /// How `calin-core` opens a handoff to a new lead: one that took over from
 /// an agent that ran out does not run out again, so a dry run shows one
 /// fallback.
@@ -495,7 +498,7 @@ impl MockAgent {
         let question = format!("Which way should I go for \"{subject}\"?");
         let arguments = json!({
             "question": question,
-            "options": ["The simple way", "The thorough way"],
+            "options": ["The simple way", "The thorough way", LONG_OPTION],
         });
         self.calin_tool("ask_user", "Ask the user".to_owned(), arguments)
             .await?;

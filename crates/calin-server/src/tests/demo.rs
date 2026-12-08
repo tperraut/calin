@@ -331,7 +331,14 @@ async fn demo_ask_waits_for_the_user_and_echoes_the_answer() {
         question.text,
         "Which way should I go for \"Which database?\"?"
     );
-    assert_eq!(question.options, ["The simple way", "The thorough way"]);
+    assert_eq!(
+        question.options[..2],
+        ["The simple way", "The thorough way"]
+    );
+    // The third is a long sentence, as a real agent writes one.
+    assert!(
+        question.options[2].starts_with("The careful way: ") && question.options[2].len() > 120
+    );
     wait_for(&app, &id, SessionStatus::Waiting).await;
 
     let path = format!("/api/v1/sessions/{id}/questions/{}", question.id);
