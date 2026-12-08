@@ -11,8 +11,8 @@ use crate::claude::ClaudeConfig;
 use crate::codex::CodexConfig;
 
 /// Plays the file `play` step by step. It answers `--version`, and records
-/// its process id, directory, arguments and every stdin line it reads, all
-/// next to itself.
+/// its process id, directory, arguments, environment and every stdin line it
+/// reads, all next to itself.
 const SCRIPT: &str = r#"#!/bin/sh
 dir=$(dirname "$0")
 if [ "$1" = "--version" ]; then
@@ -22,6 +22,7 @@ fi
 echo $$ > "$dir/pid"
 pwd > "$dir/cwd"
 for arg in "$@"; do printf '%s\n' "$arg"; done > "$dir/args"
+env > "$dir/env"
 while IFS= read -r step <&3; do
   case "$step" in
     "O "*) printf '%s\n' "${step#O }" ;;
@@ -158,6 +159,14 @@ impl FakeCli {
     /// The arguments the fake was started with.
     pub(crate) fn args(&self) -> Vec<String> {
         self.lines("args")
+    }
+
+    /// The value of `name` in the environment the fake was started with.
+    pub(crate) fn env_var(&self, name: &str) -> Option<String> {
+        let prefix = format!("{name}=");
+        self.lines("env")
+            .into_iter()
+            .find_map(|line| line.strip_prefix(&prefix).map(str::to_owned))
     }
 
     /// The directory the fake was started in.

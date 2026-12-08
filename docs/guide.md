@@ -294,6 +294,20 @@ Each lead agent runs at an effort: **low**, **medium**, **high** or **xhigh** (C
 Settings' default for its runner (`default_efforts`), else the runner's own. A child session
 takes the effort `dispatch` names, else its parent's when it runs on the same runner.
 
+### Tools and the advisor
+
+`default_tools` in the settings file (or an imported configuration) limits the built-in tools
+of every Claude Code agent Calin starts, top-level or child, for example
+`"default_tools": {"claude": ["Bash", "Skill", "ToolSearch"]}`. It becomes Claude Code's
+`--tools Bash,Skill,ToolSearch`; Calin's own tools (`dispatch`, `report` and the others) stay.
+Without it the CLI keeps its default set; an empty list allows no built-in tool. It is read each
+time an agent starts, so a change applies from an agent's next start. When the list lacks
+`Read` or `Edit`, the agent is told to read and edit files with shell commands. Other runners
+ignore it.
+
+Only the top-level session has Claude Code's advisor tool: a child session's agent runs with
+`CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`.
+
 You can change a running agent's effort (`PUT /sessions/{id}/effort`); it applies from the
 agent's next message. Claude Code takes its effort once per process, so Calin stops the agent
 between turns and starts it again on the same conversation (`--resume`) with the new effort.
@@ -609,7 +623,9 @@ are not files and are not listed.
 A role can name one of the agents (`agent` in the role, **Edit** on the role in Settings). A session
 or child started in that role on Claude runs as that agent (`claude --agent`). Without a choice
 nothing changes, and another runner ignores it. A role whose agent no longer exists is refused when
-a Claude session starts in it, with the agent's name in the message. The planner, coder, reviewer
+a Claude session starts in it, with the agent's name in the message. A planner can also name the
+agent of one child (`agent` in `dispatch`), over its role's; an agent the catalog does not list
+is refused with the list of agents. The planner, coder, reviewer
 and tester roles are the steps of the main workflow: the lead of a session is the planner and
 dispatches the others. A workflow file's own `agent` nodes still name a runner and a model, not a
 role.

@@ -50,6 +50,13 @@ pub struct StartParams {
     /// The name of a Claude Code agent definition to run as. Only the Claude
     /// runner has such a thing: any other ignores it.
     pub agent: Option<String>,
+    /// The built-in tools the agent may use, by the runner's own names;
+    /// `None` keeps the CLI's default set, an empty list allows none. Only
+    /// the Claude runner has such a list: any other ignores it.
+    pub tools: Option<Vec<String>>,
+    /// The agent leads a child session, which a runner may start leaner than
+    /// a top-level one: the Claude runner leaves out its advisor tool.
+    pub child: bool,
 }
 
 /// The endpoint holds the agent's token, which must never reach a log.
@@ -72,6 +79,8 @@ impl std::fmt::Debug for StartParams {
             )
             .field("system_prompt", &self.system_prompt)
             .field("agent", &self.agent)
+            .field("tools", &self.tools)
+            .field("child", &self.child)
             .finish()
     }
 }

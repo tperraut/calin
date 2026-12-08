@@ -224,6 +224,8 @@ pub(super) struct ChildWith {
     /// The agent its role names, unchecked: `Inner::role_agent` checks it
     /// against the runner the child gets.
     pub agent: Option<String>,
+    /// The agent the dispatch names itself, over the role's; unchecked too.
+    pub named_agent: Option<String>,
     /// The event that caused the dispatch; the running `dispatch` tool
     /// call when `None`.
     pub cause: Option<String>,
@@ -1481,7 +1483,10 @@ impl Driver {
         let permission_mode = self.start_mode();
         let agent_id = self.start_agent_id();
         let tool_endpoint = self.issue_token(&agent_id);
-        let system_prompt = self.start_prompt(&cwd, tool_endpoint.is_some()).await;
+        let tools = self.start_tools(runner.id()).await;
+        let system_prompt = self
+            .start_prompt(&cwd, tool_endpoint.is_some(), tools.as_deref())
+            .await;
         let started = runner.start(StartParams {
             session_id: self.session_id.clone(),
             agent_id: agent_id.clone(),
@@ -1499,6 +1504,8 @@ impl Driver {
             tool_endpoint,
             system_prompt: Some(system_prompt),
             agent: self.setup.agent.clone(),
+            tools,
+            child: self.setup.dispatch.is_some(),
         });
         match started {
             Ok(handle) => {
@@ -1570,13 +1577,29 @@ impl Driver {
     }
 
     /// The system prompt of an agent that starts in `cwd`.
-    async fn start_prompt(&self, cwd: &Path, tools: bool) -> String {
+    /// The built-in tools the settings give an agent on this runner, as they
+    /// are now. Only Claude Code takes such a list (`--tools`).
+    async fn start_tools(&self, runner_id: &str) -> Option<Vec<String>> {
+        if runner_id != calin_agents::CLAUDE_RUNNER_ID {
+            return None;
+        }
+        let settings = self.inner.settings.get().await;
+        settings.default_tools.get(runner_id).cloned()
+    }
+
+    async fn start_prompt(&self, cwd: &Path, tools: bool, built_in: Option<&[String]>) -> String {
         let parent_title = self.parent_title().await;
         let child = self.setup.dispatch.as_ref().map(|_| ChildOf {
             parent_title: parent_title.as_deref().unwrap_or_default(),
             can_dispatch: self.may_have_children(),
         });
-        let mut text = briefing::system_prompt(&self.repos, cwd, tools, child);
+        // The sentence about file tools says "read and edit": it needs both.
+        let file_tools = built_in.is_none_or(|names| {
+            ["Read", "Edit"]
+                .iter()
+                .all(|tool| names.iter().any(|name| name == tool))
+        });
+        let mut text = briefing::system_prompt(&self.repos, cwd, tools, file_tools, child);
         if let (Some(role), Some(instructions)) = (&self.setup.role, &self.setup.instructions) {
             text.push_str(&briefing::role(role, instructions));
         }
@@ -2518,10 +2541,11 @@ impl Driver {
             .reserve_named(given.iter().map(|repo| repo.repo_id.as_str()))
             .await?;
         let runner = self.child_runner(with.runner.as_deref())?;
-        let agent = match &with.role {
-            Some(role) => self.inner.role_agent(role, with.agent, runner.id()).await?,
-            None => None,
+        let (whose, agent) = match with.named_agent {
+            Some(named) => (None, Some(named)),
+            None => (with.role.as_deref(), with.agent),
         };
+        let agent = self.inner.role_agent(whose, agent, runner.id()).await?;
         // The parent's model and effort mean nothing to another runner.
         let same = with.runner.as_deref().is_none_or(|r| r == self.runner_id);
         let link = Dispatch {

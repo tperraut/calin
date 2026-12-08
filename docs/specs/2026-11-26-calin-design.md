@@ -278,7 +278,7 @@ per-session token:
 | Tool | Effect |
 | --- | --- |
 | `attach_repo` | Add a repo to the session and receive its worktree path |
-| `dispatch` | Start a child session with a brief, a repo subset and a budget |
+| `dispatch` | Start a child session with a brief, a repo subset and a budget; optionally a role, runner, model, effort and Claude Code agent |
 | `send_message` | Message another agent in the session tree, or the user |
 | `report` | Return a result or a verdict to the parent |
 | `ask_user` | Ask a question and park until answered |
@@ -290,7 +290,10 @@ A thin `calin` CLI offers the same operations for agents without MCP support.
 
 - **Child session.** A separate agent process with its own worktrees, forked from the parent's
   branch, and a budget carved out of the parent's. It reports back into the parent's conversation.
-  This is cezar's dispatch model and it is the safe way to run work in parallel.
+  This is cezar's dispatch model and it is the safe way to run work in parallel. To keep children
+  cheap, a child's Claude Code runs without the advisor tool (`CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`);
+  only the top-level session has it. The settings' `default_tools` limit the built-in tools of
+  every Claude agent, top-level or child (`--tools`); Calin's own tools are never removed.
 - **In-session agent.** An agent's own subagents, or a reviewer, sharing the session's worktrees.
   The runner reports them from the CLI's stream, so they appear in the graph without extra work.
 

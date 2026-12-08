@@ -224,7 +224,9 @@ fn tools() -> Value {
                 waiting or polling. At most 4 children run at a time. A child session can \
                 dispatch only in the planner role, and not from the third level below the \
                 task. Uncommitted changes in your worktree are not given to the child: \
-                commit first if it needs them.",
+                commit first if it needs them. Pick what each child runs as to fit its \
+                work: a role, and over the role's choices a runner, a model, an effort and \
+                a Claude Code agent.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -270,6 +272,13 @@ fn tools() -> Value {
                         "description": "How hard the child thinks: more effort for hard \
                             design or review, less for mechanical work. Yours when omitted \
                             and the runner is yours, else that runner's default.",
+                    },
+                    "agent": {
+                        "type": "string",
+                        "description": "The Claude Code agent the child runs as (`claude \
+                            --agent`), over its role's: one of the agents Calin's catalog \
+                            lists. Applies only when the child runs on Claude. An unknown \
+                            agent is refused with the list of agents.",
                     },
                 },
                 "required": ["title", "brief"],
@@ -594,6 +603,7 @@ async fn dispatch(state: &AppState, agent: &AgentRef, arguments: &Value) -> Resu
         model: optional_text(arguments, "model"),
         effort: effort_argument(arguments)?,
         role: optional_text(arguments, "role"),
+        agent: optional_text(arguments, "agent"),
     };
     let dispatched = state
         .manager

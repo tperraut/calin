@@ -204,6 +204,9 @@ pub struct ChildSpec {
     /// A role from `Settings::roles`: its runner, model, effort and
     /// instructions are the defaults the fields above override.
     pub role: Option<String>,
+    /// The Claude Code agent the child runs as, over its role's: a name the
+    /// catalog lists. Applies only when the child runs on Claude.
+    pub agent: Option<String>,
 }
 
 /// One repo of a child session, as it was when the child was dispatched.
@@ -313,30 +316,40 @@ impl Inner {
         blocking(move || Ok(claude_catalog::read(&roots))).await
     }
 
-    /// The Claude Code agent a role's session runs as, if any. It goes with
-    /// the role only on Claude, like a model goes only with its own runner;
-    /// and `Invalid` when the catalog no longer lists it, because Claude
-    /// Code would refuse to start.
+    /// The Claude Code agent a session runs as, if any: the one its role
+    /// names (`role` is that role), or one named directly (`role` is
+    /// `None`). It goes only to Claude, like a model goes only with its own
+    /// runner; and `Invalid`, with the agents listed, when the catalog does
+    /// not list it, because Claude Code would refuse to start.
     async fn role_agent(
         &self,
-        role: &str,
+        role: Option<&str>,
         agent: Option<String>,
         runner_id: &str,
     ) -> Result<Option<String>> {
         let Some(agent) = agent.filter(|_| runner_id == calin_agents::CLAUDE_RUNNER_ID) else {
             return Ok(None);
         };
-        let listed = self
-            .claude_catalog()
-            .await?
+        let catalog = self.claude_catalog().await?;
+        let agents: Vec<&str> = catalog
             .iter()
-            .any(|entry| entry.kind == CatalogKind::Agent && entry.name == agent);
-        if !listed {
-            return Err(Error::Invalid(format!(
-                "the role {role} runs as the agent {agent}, which Claude Code does not list here"
-            )));
+            .filter(|entry| entry.kind == CatalogKind::Agent)
+            .map(|entry| entry.name.as_str())
+            .collect();
+        if agents.contains(&agent.as_str()) {
+            return Ok(Some(agent));
         }
-        Ok(Some(agent))
+        let whose = match role {
+            Some(role) => format!("the role {role} runs as the agent {agent}"),
+            None => format!("there is no agent named {agent}"),
+        };
+        let listed = match agents.as_slice() {
+            [] => "it lists none".to_owned(),
+            agents => format!("the agents are: {}", agents.join(", ")),
+        };
+        Err(Error::Invalid(format!(
+            "{whose}, which Claude Code does not list here; {listed}"
+        )))
     }
 
     fn drivers(&self) -> MutexGuard<'_, Drivers> {
@@ -889,7 +902,7 @@ impl SessionManager {
             Some(role) => {
                 let named = role.agent.clone();
                 self.inner
-                    .role_agent(&role.name, named, runner.id())
+                    .role_agent(Some(&role.name), named, runner.id())
                     .await?
             }
             None => None,
@@ -1601,8 +1614,9 @@ impl SessionManager {
             .await
     }
 
-    /// [`Self::agent_dispatch`] on the runner, model and effort named,
-    /// where the session's would otherwise run.
+    /// [`Self::agent_dispatch`] on the runner, model, effort and Claude Code
+    /// agent named, where the session's would otherwise run. `Invalid` for
+    /// an agent the catalog does not list, when the child runs on Claude.
     pub async fn agent_dispatch_on(
         &self,
         agent: &AgentRef,
@@ -1616,6 +1630,7 @@ impl SessionManager {
             mut model,
             mut effort,
             role,
+            agent: named_agent,
         } = spec;
         let role = match filled(role) {
             Some(name) => Some(find_role(&settings::roles(&self.settings().await), &name)?),
@@ -1648,6 +1663,7 @@ impl SessionManager {
                 model,
                 effort,
                 agent: role.as_ref().and_then(|role| role.agent.clone()),
+                named_agent: filled(named_agent),
                 role: role.as_ref().map(|role| role.name.clone()),
                 instructions: role.and_then(|role| filled(Some(role.instructions))),
                 cause: None,

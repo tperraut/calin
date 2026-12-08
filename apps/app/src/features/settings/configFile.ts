@@ -16,6 +16,7 @@ export const SETTING_LABELS: Readonly<Record<keyof Settings, string>> = {
   default_runner: "Default runner",
   default_models: "Default models",
   default_efforts: "Default efforts",
+  default_tools: "Default tools",
   default_permission_mode: "Default permissions",
   github_refresh_minutes: "GitHub read every (minutes)",
   home_pull: "Pull the home repo",

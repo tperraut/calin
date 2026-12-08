@@ -322,6 +322,8 @@ async fn the_cli_is_started_as_the_start_asks() {
             model: Some("haiku".into()),
             resume: Some("conversation-0".into()),
             add_dirs: vec![other.path().to_owned()],
+            tools: Some(vec!["Bash".into(), "Skill".into()]),
+            child: true,
             ..params(&fake, "hello")
         },
     );
@@ -331,10 +333,15 @@ async fn the_cli_is_started_as_the_start_asks() {
     let expected = format!(
         "-p --input-format stream-json --output-format stream-json --verbose \
          --include-partial-messages --permission-prompt-tool stdio --permission-mode acceptEdits \
-         --model haiku --resume conversation-0 --add-dir {}",
+         --model haiku --tools Bash,Skill --resume conversation-0 --add-dir {}",
         other.path().display()
     );
     assert_eq!(fake.args().join(" "), expected);
+    // A child session's CLI runs without the advisor tool.
+    assert_eq!(
+        fake.env_var("CLAUDE_CODE_DISABLE_ADVISOR_TOOL").as_deref(),
+        Some("1")
+    );
     assert_eq!(
         fake.cwd().canonicalize().unwrap(),
         fake.workdir().canonicalize().unwrap()

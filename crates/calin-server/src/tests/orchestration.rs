@@ -177,6 +177,22 @@ async fn a_child_planner_dispatches_through_its_tools_and_a_coder_does_not() {
 }
 
 #[tokio::test]
+async fn dispatch_takes_an_agent_that_only_claude_runs_as() {
+    let mut lead = agent().await;
+    // `capture` is not Claude: the agent is accepted, unchecked, and not passed on.
+    let arguments = json!({ "title": "Code", "brief": "Do it.", "agent": "reviewer" });
+    let (text, is_error) = lead.tool("dispatch", arguments).await;
+    assert!(!is_error, "{text}");
+    let (params, _io) = tokio::time::timeout(TIMEOUT, lead.starts.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(params.agent, None);
+    assert!(params.child);
+    assert!(!lead.params.child);
+}
+
+#[tokio::test]
 async fn the_orchestration_tools_say_what_is_wrong_in_words_a_model_can_act_on() {
     let mut lead = agent().await;
     let app = lead.app.clone();

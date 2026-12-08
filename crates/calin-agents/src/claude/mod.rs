@@ -114,6 +114,7 @@ impl Runner for ClaudeRunner {
             program: self.config.binary().to_owned(),
             args: command_args(&self.config, &params),
             cwd: params.cwd.clone(),
+            env: command_env(&params),
             stop_grace: self.config.stop_grace,
             tap: None,
         };
@@ -155,6 +156,12 @@ fn command_args(config: &ClaudeConfig, params: &StartParams) -> Vec<OsString> {
     if let Some(agent) = &params.agent {
         args.extend(["--agent".into(), agent.into()]);
     }
+    // `claude --help` (2.1.326): "--tools <tools...>  Built-in tools to make
+    // available: "" for none, ... or tool names (e.g. "Bash,Edit,Read")". One
+    // argument, so the variadic option takes nothing else; MCP tools stay.
+    if let Some(tools) = &params.tools {
+        args.extend(["--tools".into(), tools.join(",").into()]);
+    }
     if let Some(conversation) = &params.resume {
         args.extend(["--resume".into(), conversation.into()]);
     }
@@ -176,6 +183,20 @@ fn command_args(config: &ClaudeConfig, params: &StartParams) -> Vec<OsString> {
         args.extend(["--append-system-prompt".into(), text.into()]);
     }
     args
+}
+
+/// Leaves the advisor tool out of the CLI.
+const ENV_NO_ADVISOR: &str = "CLAUDE_CODE_DISABLE_ADVISOR_TOOL";
+
+/// The CLI's environment on top of the server's. A child session has no
+/// advisor: only the top-level session pays for one (verified on 2.1.326,
+/// the variable removes the `advisor` tool).
+fn command_env(params: &StartParams) -> Vec<(OsString, OsString)> {
+    if params.child {
+        vec![(ENV_NO_ADVISOR.into(), "1".into())]
+    } else {
+        Vec::new()
+    }
 }
 
 /// The CLI mode that asks exactly when Calin's mode wants to be asked.
@@ -258,6 +279,50 @@ mod tests {
         );
         let plain = args(&ClaudeConfig::default(), &StartParams::default());
         assert!(!plain.iter().any(|arg| arg == "--agent"));
+    }
+
+    #[test]
+    fn a_tool_list_is_passed_as_one_comma_joined_argument_and_none_adds_nothing() {
+        let params = StartParams {
+            tools: Some(vec!["Bash".into(), "Skill".into(), "ToolSearch".into()]),
+            agent: Some("reviewer".into()),
+            ..StartParams::default()
+        };
+        let listed = args(&ClaudeConfig::default(), &params);
+        assert_eq!(
+            listed[11..],
+            ["--agent", "reviewer", "--tools", "Bash,Skill,ToolSearch"]
+        );
+        // An empty list is the CLI's "" for no built-in tool at all.
+        let none = StartParams {
+            tools: Some(Vec::new()),
+            ..StartParams::default()
+        };
+        assert_eq!(args(&ClaudeConfig::default(), &none)[11..], ["--tools", ""]);
+        let plain = args(&ClaudeConfig::default(), &StartParams::default());
+        assert!(!plain.iter().any(|arg| arg == "--tools"));
+    }
+
+    #[test]
+    fn a_child_session_starts_without_the_advisor_and_a_top_level_one_with_it() {
+        let child = StartParams {
+            child: true,
+            ..StartParams::default()
+        };
+        assert_eq!(
+            command_env(&child),
+            [(
+                OsString::from("CLAUDE_CODE_DISABLE_ADVISOR_TOOL"),
+                OsString::from("1")
+            )]
+        );
+        assert!(command_env(&StartParams::default()).is_empty());
+        // The environment is all that differs: the arguments are the same.
+        let config = ClaudeConfig::default();
+        assert_eq!(
+            args(&config, &child),
+            args(&config, &StartParams::default())
+        );
     }
 
     #[test]

@@ -35,11 +35,14 @@ pub(crate) struct ChildOf<'a> {
 /// The text added to the system prompt of an agent started in `cwd` with
 /// `repos` attached. `tools` says whether the agent can reach Calin's tools;
 /// without them there is nothing to say about attaching or orchestrating.
-/// `child` is set for the agent of a child session.
+/// `file_tools` says whether it can read and edit files with tools of its
+/// own rather than through its shell. `child` is set for the agent of a
+/// child session.
 pub(crate) fn system_prompt(
     repos: &[SessionRepo],
     cwd: &Path,
     tools: bool,
+    file_tools: bool,
     child: Option<ChildOf<'_>>,
 ) -> String {
     let mut text = format!(
@@ -71,11 +74,16 @@ pub(crate) fn system_prompt(
              of the `calin` tool server with the repository's name. It returns the path to \
              work in. The `list_repos` tool shows every repository Calin knows. Do not look \
              for clones elsewhere on disk and do not clone a repository yourself: only \
-             changes made in the attached paths are part of this session. In a repository \
-             you have just attached, read and edit files with your file tools rather than \
-             with shell commands: the file tools work there at once, while a shell command \
-             may have to wait for the user's approval.\n",
+             changes made in the attached paths are part of this session.",
         );
+        text.push_str(if file_tools {
+            " In a repository you have just attached, read and edit files with your file \
+             tools rather than with shell commands: the file tools work there at once, while \
+             a shell command may have to wait for the user's approval.\n"
+        } else {
+            " This session has no file tools: read and edit files with shell commands, in \
+             a repository you have just attached as anywhere else.\n"
+        });
     }
     match (&child, tools) {
         (Some(child), _) => {
@@ -482,7 +490,7 @@ mod tests {
             repo("api", RepoMode::Write, false),
             repo("docs", RepoMode::Read, false),
         ];
-        let text = system_prompt(&repos, Path::new("/work/home"), true, None);
+        let text = system_prompt(&repos, Path::new("/work/home"), true, true, None);
         assert!(text.contains("running inside Calin"));
         assert!(text.contains("Your working directory is /work/home."));
         assert!(text.contains("- home (live, primary) at /work/home\n"));
@@ -490,13 +498,27 @@ mod tests {
         assert!(text.contains("- docs (read) at /work/docs\n"));
         assert!(text.contains("`attach_repo`") && text.contains("`list_repos`"));
         assert!(text.contains("file tools rather than with shell commands"));
+        assert!(!text.contains("has no file tools"));
         // Tool names as Calin serves them, not as one runner spells them.
         assert!(!text.contains("mcp__"));
     }
 
     #[test]
+    fn an_agent_without_file_tools_is_told_to_use_shell_commands() {
+        let repos = [repo("api", RepoMode::Write, true)];
+        let text = system_prompt(&repos, Path::new("/w"), true, false, None);
+        assert!(
+            text.contains(
+                "This session has no file tools: read and edit files with shell commands"
+            )
+        );
+        assert!(!text.contains("file tools rather than with shell commands"));
+        assert!(text.contains("part of this session. This session has no file tools"));
+    }
+
+    #[test]
     fn without_repos_or_tools_the_prompt_says_only_what_holds() {
-        let text = system_prompt(&[], Path::new("/data/work"), true, None);
+        let text = system_prompt(&[], Path::new("/data/work"), true, true, None);
         assert!(text.contains("No repository is attached to this session yet."));
         assert!(text.contains("`attach_repo`"));
         assert!(!text.contains("Modes:"));
@@ -504,6 +526,7 @@ mod tests {
             &[repo("api", RepoMode::Write, true)],
             Path::new("/w"),
             false,
+            true,
             None,
         );
         assert!(text.contains("- api (write, primary)"));
@@ -513,7 +536,7 @@ mod tests {
 
     #[test]
     fn a_lead_is_told_when_to_dispatch_ask_and_send() {
-        let text = system_prompt(&[], Path::new("/w"), true, None);
+        let text = system_prompt(&[], Path::new("/w"), true, true, None);
         for tool in ["`dispatch`", "`send_message`", "`ask_user`"] {
             assert!(text.contains(tool), "{tool} is not explained");
         }
@@ -535,7 +558,7 @@ mod tests {
             })
         };
         let repos = [repo("api", RepoMode::Write, true)];
-        let text = system_prompt(&repos, Path::new("/w"), true, child(false));
+        let text = system_prompt(&repos, Path::new("/w"), true, true, child(false));
         assert!(text.contains("You are a child session"));
         assert!(text.contains("\"Ship the release\""));
         assert!(text.contains("call the `report` tool"));
@@ -543,10 +566,10 @@ mod tests {
         assert!(text.contains("cannot dispatch"));
         assert!(!text.contains("`dispatch` starts a child session"));
         // Without tools it still knows what it is, and nothing about tools.
-        let text = system_prompt(&repos, Path::new("/w"), false, child(false));
+        let text = system_prompt(&repos, Path::new("/w"), false, true, child(false));
         assert!(text.contains("You are a child session"));
         assert!(!text.contains("`report`"));
-        let text = system_prompt(&repos, Path::new("/w"), false, child(true));
+        let text = system_prompt(&repos, Path::new("/w"), false, true, child(true));
         assert!(!text.contains("`dispatch`") && !text.contains("`report`"));
     }
 
@@ -556,13 +579,13 @@ mod tests {
             parent_title: "Ship the release",
             can_dispatch: true,
         });
-        let text = system_prompt(&[], Path::new("/w"), true, child);
+        let text = system_prompt(&[], Path::new("/w"), true, true, child);
         assert!(text.contains("You are a child session"));
         assert!(text.contains("call the `report` tool"));
         assert!(text.contains("`to` set to `parent`"));
         assert!(!text.contains("cannot dispatch"));
         // The same instructions a lead gets.
-        let lead = system_prompt(&[], Path::new("/w"), true, None);
+        let lead = system_prompt(&[], Path::new("/w"), true, true, None);
         let shared = lead.split_once("## Working with other agents").unwrap().1;
         assert!(text.contains(shared), "{text}");
     }

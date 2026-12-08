@@ -240,3 +240,142 @@ async fn a_child_in_a_role_runs_as_the_roles_agent() {
         Some("checker")
     );
 }
+
+#[tokio::test]
+async fn a_child_runs_as_the_agent_dispatch_names_over_its_roles() {
+    let (dir, claude) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let (manager, mut starts) = claude_manager(&dir, &claude).await;
+    manager.set_tool_endpoint(TOOLS);
+    // The role's agent is gone: naming another one is what lets it start.
+    with_roles(&manager, vec![agent_role("coder", Some("claude"), "ghost")]).await;
+    manager
+        .create_session(request("start", Some("claude")))
+        .await
+        .unwrap();
+    let lead = play(&mut starts).await;
+    let named = |agent: &str, role: Option<&str>, runner: Option<&str>| ChildSpec {
+        agent: Some(agent.to_owned()),
+        role: role.map(str::to_owned),
+        runner: runner.map(str::to_owned),
+        ..ChildSpec::default()
+    };
+
+    // Without a role.
+    let spec = named("checker", None, None);
+    let dispatched = manager.agent_dispatch_on(&lead.agent, "Part A", "Do A.", None, spec);
+    within(dispatched).await.unwrap();
+    let played = play(&mut starts).await;
+    assert_eq!(played.params.agent.as_deref(), Some("checker"));
+    assert_eq!(
+        played
+            .params
+            .system_prompt
+            .map(|p| p.contains("## Your role")),
+        Some(false)
+    );
+
+    // Over the role's agent, keeping the role's instructions.
+    let spec = named("checker", Some("coder"), None);
+    let dispatched = manager.agent_dispatch_on(&lead.agent, "Part B", "Do B.", None, spec);
+    let child = within(dispatched).await.unwrap().session;
+    assert_eq!(child.role.as_deref(), Some("coder"));
+    let played = play(&mut starts).await;
+    assert_eq!(played.params.agent.as_deref(), Some("checker"));
+    let prompt = played.params.system_prompt.unwrap_or_default();
+    assert!(prompt.contains("## Your role: coder"), "{prompt}");
+
+    // An agent the catalog does not list is refused, with those it lists.
+    let spec = named("ghost", None, None);
+    let refused = manager.agent_dispatch_on(&lead.agent, "Part C", "Do C.", None, spec);
+    let refused = within(refused).await.unwrap_err();
+    assert!(
+        matches!(&refused, Error::Invalid(why)
+            if why.contains("there is no agent named ghost") && why.ends_with("the agents are: checker")),
+        "{refused}"
+    );
+
+    // On another runner the agent means nothing and is not checked.
+    let spec = named("ghost", None, Some("broken"));
+    let dispatched = manager.agent_dispatch_on(&lead.agent, "Part D", "Do D.", None, spec);
+    assert_eq!(within(dispatched).await.unwrap().session.runner, "broken");
+}
+
+#[tokio::test]
+async fn the_settings_tools_reach_every_claude_agent_and_only_children_lose_the_advisor() {
+    let (dir, claude) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let (manager, mut starts) = claude_manager(&dir, &claude).await;
+    manager.set_tool_endpoint(TOOLS);
+    let tools = vec!["Bash".to_owned(), "Skill".to_owned()];
+    let settings = Settings {
+        default_tools: [
+            ("claude".to_owned(), tools.clone()),
+            ("puppet".to_owned(), vec!["Read".to_owned()]),
+        ]
+        .into(),
+        ..Settings::default()
+    };
+    manager.update_settings(settings).await.unwrap();
+
+    // A top-level session: the tools, the advisor, and no file tools to speak of.
+    manager
+        .create_session(request("start", Some("claude")))
+        .await
+        .unwrap();
+    let lead = play(&mut starts).await;
+    assert_eq!(lead.params.tools.as_ref(), Some(&tools));
+    assert!(!lead.params.child);
+    let prompt = lead.params.system_prompt.clone().unwrap_or_default();
+    assert!(
+        prompt.contains("This session has no file tools"),
+        "{prompt}"
+    );
+
+    // Its child: the same tools, without the advisor.
+    let dispatched =
+        manager.agent_dispatch_on(&lead.agent, "Part", "Do it.", None, ChildSpec::default());
+    within(dispatched).await.unwrap();
+    let child = play(&mut starts).await;
+    assert_eq!(child.params.tools.as_ref(), Some(&tools));
+    assert!(child.params.child);
+
+    // Read and Edit both listed: the file tools sentence holds again.
+    let settings = Settings {
+        default_tools: [(
+            "claude".to_owned(),
+            vec!["Read".to_owned(), "Edit".to_owned()],
+        )]
+        .into(),
+        ..Settings::default()
+    };
+    manager.update_settings(settings).await.unwrap();
+    manager
+        .create_session(request("again", Some("claude")))
+        .await
+        .unwrap();
+    let prompt = play(&mut starts)
+        .await
+        .params
+        .system_prompt
+        .unwrap_or_default();
+    assert!(
+        prompt.contains("file tools rather than with shell commands"),
+        "{prompt}"
+    );
+}
+
+#[tokio::test]
+async fn another_runner_gets_no_tool_list_whatever_the_settings_say() {
+    let mut f = fixture().await;
+    let settings = Settings {
+        default_tools: [("puppet".to_owned(), vec!["Bash".to_owned()])].into(),
+        ..Settings::default()
+    };
+    f.manager.update_settings(settings).await.unwrap();
+    f.manager
+        .create_session(request("go", Some("puppet")))
+        .await
+        .unwrap();
+    let played = play(&mut f.starts).await;
+    assert_eq!(played.params.tools, None);
+    assert!(!played.params.child);
+}

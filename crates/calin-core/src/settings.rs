@@ -1,5 +1,6 @@
 //! Machine-local settings, kept in `<home>/settings.json`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use calin_proto::{Fallback, PermissionMode, Role, RunnerModel, Settings, WorktreeRetention};
@@ -146,6 +147,7 @@ fn validate(wanted: Settings) -> Result<Settings> {
         max_parallel: wanted.max_parallel,
         default_runner: filled(wanted.default_runner),
         default_efforts: wanted.default_efforts,
+        default_tools: checked_tools(wanted.default_tools)?,
         // A blank model is no default.
         default_models: wanted
             .default_models
@@ -276,6 +278,41 @@ fn checked_roles(roles: Vec<Role>) -> Result<Vec<Role>> {
     Ok(checked)
 }
 
+/// At most this many tools in one runner's list.
+const MAX_TOOLS: usize = 64;
+
+/// Each name trimmed and kept once. The list is joined with commas into one
+/// argument, so a name may not hold a comma, nor read as an option. An
+/// empty list stays: it allows no built-in tool.
+fn checked_tools(wanted: BTreeMap<String, Vec<String>>) -> Result<BTreeMap<String, Vec<String>>> {
+    let mut checked = BTreeMap::new();
+    for (runner, names) in wanted {
+        if names.len() > MAX_TOOLS {
+            return Err(Error::Invalid(format!(
+                "default_tools.{runner} holds at most {MAX_TOOLS} tools"
+            )));
+        }
+        let mut tools: Vec<String> = Vec::with_capacity(names.len());
+        for name in names {
+            let name = name.trim().to_owned();
+            if name.is_empty()
+                || name.starts_with('-')
+                || name.contains(',')
+                || name.chars().any(char::is_control)
+            {
+                return Err(Error::Invalid(format!(
+                    "default_tools.{runner}: {name:?} is not a tool name"
+                )));
+            }
+            if !tools.contains(&name) {
+                tools.push(name);
+            }
+        }
+        checked.insert(runner, tools);
+    }
+    Ok(checked)
+}
+
 /// At most this many pairs: more would never all be tried in a day.
 const MAX_FALLBACK_PAIRS: usize = 8;
 
@@ -382,6 +419,18 @@ mod tests {
     use super::*;
     use crate::testing::{git_repo, write_file};
     use calin_proto::{Effort, Role};
+
+    fn tools(lists: &[(&str, &[&str])]) -> BTreeMap<String, Vec<String>> {
+        lists
+            .iter()
+            .map(|(runner, names)| {
+                (
+                    runner.to_string(),
+                    names.iter().map(|n| n.to_string()).collect(),
+                )
+            })
+            .collect()
+    }
 
     fn text(path: &Path) -> String {
         path.to_str().unwrap().to_owned()
@@ -494,6 +543,7 @@ mod tests {
                     .map(|(r, m)| (r.to_owned(), m.to_owned()))
                     .into(),
                 default_efforts: [("claude".to_owned(), Effort::Xhigh)].into(),
+                default_tools: tools(&[("claude", &[" Bash ", "Skill", "Bash"]), ("codex", &[])]),
                 roles: Some(vec![Role {
                     name: " critic ".to_owned(),
                     runner: Some(" ".to_owned()),
@@ -527,6 +577,8 @@ mod tests {
             default_runner: Some("codex".to_owned()),
             default_models: [("claude".to_owned(), "sonnet".to_owned())].into(),
             default_efforts: [("claude".to_owned(), Effort::Xhigh)].into(),
+            // Trimmed and kept once; an empty list stays, as no tool at all.
+            default_tools: tools(&[("claude", &["Bash", "Skill"]), ("codex", &[])]),
             roles: Some(vec![Role {
                 name: "critic".to_owned(),
                 runner: None,
@@ -612,10 +664,19 @@ mod tests {
             store.replace(with_limit(limit)).await.unwrap();
             assert_eq!(store.get().await.max_parallel, Some(limit));
         }
+        let with_tool = |name: &str| Settings {
+            default_tools: tools(&[("claude", &["Bash", name])]),
+            ..good.clone()
+        };
         let before = store.replace(good.clone()).await.unwrap();
         let bad = [
             with_limit(0),
             with_limit(65),
+            // A tool name that cannot be one entry of `--tools a,b`.
+            with_tool(" "),
+            with_tool("Read,Edit"),
+            with_tool("--model"),
+            with_tool("Bash\nRead"),
             // Not the root of a work tree, in each way a path can fail to be.
             with_home(&text(&repo.join("src"))),
             with_home(&text(work.path())),

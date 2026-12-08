@@ -853,6 +853,11 @@ async fn the_tool_endpoint_speaks_the_handshake_a_client_expects() {
         attach["properties"]["mode"]["enum"],
         json!(["write", "read"])
     );
+    // A planner picks what each child runs as.
+    let dispatch = &tools[2]["inputSchema"]["properties"];
+    for choice in ["role", "runner", "model", "effort", "agent"] {
+        assert_eq!(dispatch[choice]["type"], "string", "{choice}");
+    }
 
     // Unknown methods and unknown tools are protocol errors, by id.
     let unknown = agent.rpc(json!(4), "resources/list", Value::Null).await;

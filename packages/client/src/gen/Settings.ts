@@ -45,6 +45,14 @@ default_models: { [key in string]: string },
  */
 default_efforts?: { [key in string]: Effort }, 
 /**
+ * The built-in tools of every session's agent, by runner id: Claude
+ * Code's `--tools`, which leaves Calin's own tools in place. A runner
+ * that is not listed keeps its CLI's default set; an empty list allows
+ * no built-in tool. Only the `claude` entry is used. Read at each start
+ * of an agent.
+ */
+default_tools?: { [key in string]: Array<string> }, 
+/**
  * The permission mode of a session that names none, however it starts
  * (composer, automation, pull request or impact session, API). The server
  * fills in its default (`autonomous`) when this is absent.
