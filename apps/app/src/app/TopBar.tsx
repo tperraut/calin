@@ -37,7 +37,7 @@ export function TopBar() {
         style={panelStyle(ui.panelWidth("left"), "left")}
         // The side paddings are the margins of the sections below (Section.tsx): the field starts
         // and New task ends where they do.
-        class="flex flex-none items-center gap-2 border-r border-line px-2 py-1"
+        class="flex flex-none items-center gap-2 border-r border-line p-2"
       >
         {/* It looks like a field and opens the search page, whose own field takes the typing. */}
         <Tooltip text={`Search · ${keysFor("search")}`}>
@@ -46,7 +46,8 @@ export function TopBar() {
             aria-label="Search"
             aria-keyshortcuts={ariaKeys(keysFor("search"))}
             // A container: the word shows only where it fits whole, else the magnifier stands alone.
-            class="@container flex min-w-8 flex-1 items-center gap-2 rounded-box border border-line bg-card px-3 py-2 text-muted hover:border-accent hover:text-muted"
+            // The same height as New task beside it, and the same space on every side of the pair.
+            class="@container flex h-9 min-w-8 flex-1 items-center gap-2 rounded-box border border-line bg-card px-3 text-muted hover:border-accent hover:text-muted"
           >
             <Icon name="search" size={16} />
             <span class="hidden whitespace-nowrap @min-[4.5rem]:inline">Search</span>
@@ -57,6 +58,7 @@ export function TopBar() {
           label="New task"
           shortcut={keysFor("new")}
           variant="primary"
+          class="size-9"
           href={href({ view: "new" })}
         />
       </div>
