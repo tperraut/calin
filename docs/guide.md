@@ -775,7 +775,16 @@ answers by session, repo, item or branch.
 runs of every repo of the catalog whose `origin` is on GitHub, or of one repo picked in its
 filter. Pull requests include those opened outside Calin. Each row says its state, repo, author,
 when it changed, its checks and review, and names the sessions linked to it; a chip opens the
-session. States look as on GitHub, an icon and a word in GitHub's color: a pull request open in
+session. A pull request knows the issues it refers to: those GitHub says it closes, those its
+description closes with a word such as `Closes #12`, `fixes owner/repo#12` or an issue link, and
+any `#12` or `owner/repo#12` in its title (a bare `#12` is its own repository; the pull request is
+never its own issue, at most 20 are kept). Calin reads this from the lists it already asks for, so
+it costs no request, and it works for a pull request aimed at a branch other than the default,
+where GitHub itself says nothing. The pull requests table shows them in an **Issue** column, each a
+link to the issue's preview, and the issues table's **Pull requests** column lists the pull
+requests that refer to the issue, besides those that share a task with it. That column shows only
+the pull requests the page has loaded: the open ones of every repo of the catalog. States look as
+on GitHub, an icon and a word in GitHub's color: a pull request open in
 green, draft in gray, merged in purple, closed in red; an issue open in green, closed as completed
 in purple, closed as not planned in gray (a closed issue whose reason GitHub did not give reads
 as completed). Repos that GitHub would not answer for are named above the list with the reason,

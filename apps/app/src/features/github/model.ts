@@ -134,13 +134,28 @@ export function githubMarkdown(text: string): string {
 /** The repo's short name: the part of `owner/repo` after the slash. */
 export const shortRepo = (key: string): string => key.slice(key.lastIndexOf("/") + 1);
 
-/** The pull requests that share a task with the issue: how a task ties them together. */
+/** Whether a pull request refers to the issue `number` of the GitHub repository `repoKey`. */
+export const refersTo = (pull: Pick<WorkPullRequest, "issues">, repoKey: string, number: number) =>
+  (pull.issues ?? []).some(
+    (one) => one.number === number && one.repository.toLowerCase() === repoKey.toLowerCase(),
+  );
+
+/**
+ * The pull requests tied to the issue, each once: those that share a task with it, and those that
+ * refer to it (their `issues`, read by the server from GitHub and the pull request's text).
+ * `repoKey` is the issue's `owner/repo`.
+ */
 export function linkedPulls(
-  issue: Pick<WorkIssue, "sessions">,
+  issue: Pick<WorkIssue, "sessions"> & { issue: Pick<WorkIssue["issue"], "number"> },
+  repoKey: string,
   pulls: readonly WorkPullRequest[],
 ): WorkPullRequest[] {
   const tasks = new Set(issue.sessions.map((session) => session.session_id));
-  return pulls.filter((pull) => pull.sessions.some((session) => tasks.has(session.session_id)));
+  return pulls.filter(
+    (pull) =>
+      pull.sessions.some((session) => tasks.has(session.session_id)) ||
+      refersTo(pull, repoKey, issue.issue.number),
+  );
 }
 
 /** The checks that failed, in the order GitHub lists them. */

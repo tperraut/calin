@@ -97,6 +97,15 @@ pub struct LinkedSession {
     pub origin: LinkOrigin,
 }
 
+/// An issue a pull request refers to: its repository on GitHub and its number.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct IssueReference {
+    /// `owner/name`.
+    pub repository: String,
+    pub number: u32,
+}
+
 /// A pull request of a repo, opened by Calin or not.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
@@ -138,6 +147,11 @@ pub struct WorkPullRequest {
     #[serde(default)]
     #[ts(optional)]
     pub deletions: Option<u32>,
+    /// The issues it refers to (closing references, closing words in its body,
+    /// `#N` in its title); absent when there are none.
+    #[serde(default)]
+    #[ts(optional)]
+    pub issues: Option<Vec<IssueReference>>,
     /// True for a pull request linked to a session that no list has shown
     /// yet (`GET /sessions/{id}/pull-requests`): its state, checks and review
     /// are not known, and the title is the link's.

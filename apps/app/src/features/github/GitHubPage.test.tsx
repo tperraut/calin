@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { UI_KEY } from "../../app/ui";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
-import { chooseSortBy, flipDirection } from "../../test/sorting";
+import { chooseSortBy, clickHeader, flipDirection } from "../../test/sorting";
 import { RERUN_POLL_MS } from "./Preview";
 
 // Most tests here read whole lists: they start on All, as a user who chose it. The default,
@@ -133,6 +133,73 @@ describe("the issues table", () => {
     expect(first).toContain("Export invoices as PDF");
     expect(first).toContain("Question");
     expect(text(rows(host)[1])).toContain("No pull request");
+  });
+
+  it("also names the pull requests that refer to the issue, once each", async () => {
+    const referring = [
+      ...pulls(),
+      makeWorkPull("web", 90, { issues: [{ repository: "acme/infra", number: 33 }] }),
+      // Shares the task and refers to the issue: one line.
+      makeWorkPull("api", 413, {
+        sessions: [task],
+        issues: [{ repository: "acme/api", number: 401 }],
+      }),
+    ];
+    const api = {
+      ...lists(),
+      listWorkPullRequests: () =>
+        Promise.resolve({ items: referring, problems: [], updated_at: 1 }),
+    };
+    const { host } = await mountApp("/github/issues", { sessions: sessions(), api });
+    await until(() => rows(host).length === 2);
+    expect(text(rows(host)[1])).toContain("web #90");
+    expect(text(rows(host)[1])).not.toContain("No pull request");
+    expect(text(rows(host)[0]).match(/api #413/g)).toHaveLength(1);
+  });
+});
+
+describe("the Issue column of the pull requests table", () => {
+  const referring = () => [
+    makeWorkPull("api", 412, {
+      issues: [
+        { repository: "acme/api", number: 401 },
+        { repository: "acme/core", number: 9737 },
+      ],
+    }),
+    makeWorkPull("web", 77),
+    makeWorkPull("infra", 31, { issues: [{ repository: "acme/infra", number: 12 }] }),
+  ];
+  const api = (): Partial<Api> => ({
+    ...lists(),
+    listWorkPullRequests: () =>
+      Promise.resolve({ items: referring(), problems: [], updated_at: 1 }),
+  });
+
+  it("follows the pull request column, with each issue as a link to its preview", async () => {
+    const { host } = await mountApp("/github/pulls", { api: api() });
+    await until(() => rows(host).length === 3);
+    const heads = [...host.querySelectorAll('[role="columnheader"]')].map(text);
+    expect(heads.indexOf("Issue")).toBe(heads.indexOf("Pull request") + 1);
+    const [first, second, third] = rows(host);
+    expect(text(first)).toContain("#401core#9737");
+    expect(
+      [...first.querySelectorAll('a[href*="list=issues"], a[href^="/github/issues"]')].map((a) =>
+        a.getAttribute("href"),
+      ),
+    ).toEqual([
+      "/github/issues?preview=acme%2Fapi%2F401",
+      "/github/issues?preview=acme%2Fcore%2F9737",
+    ]);
+    expect(text(second)).toContain("None");
+    expect(text(third)).toContain("#12");
+  });
+
+  it("sorts by the first issue number", async () => {
+    const { host } = await mountApp("/github/pulls", { api: api() });
+    await until(() => rows(host).length === 3);
+    await clickHeader(host, "Issue");
+    await until(() => text(rows(host)[0]).includes("#12"));
+    expect(text(rows(host)[1])).toContain("#401");
   });
 });
 

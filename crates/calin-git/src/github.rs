@@ -23,6 +23,7 @@ mod issues;
 mod limit;
 mod mine;
 mod projects;
+mod references;
 mod work;
 
 pub use actions::FailedJob;
@@ -33,6 +34,7 @@ pub use projects::{
     MISSING_SCOPE, NOT_FOUND_WORDS, ProjectFields, ProjectRead, ProjectRef, SCOPE_COMMAND,
     scope_command_in,
 };
+pub use references::issue_references;
 pub use work::{PullRequestStates, repository_of};
 
 const DEFAULT_PROGRAM: &str = "gh";

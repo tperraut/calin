@@ -190,6 +190,7 @@ mod tests {
                 repository: None,
                 additions: None,
                 deletions: None,
+                issues: None,
                 unread: None,
             },
             body: String::new(),
