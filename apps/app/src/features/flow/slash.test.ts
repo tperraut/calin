@@ -6,6 +6,7 @@ const entry = (name: string, kind: SlashEntry["kind"] = "skill"): SlashEntry => 
   name,
   description: `${name} does things`,
   source: "user",
+  path: null,
 });
 
 describe("slashQueryAt", () => {

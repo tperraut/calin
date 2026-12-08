@@ -9,10 +9,16 @@ import { find, unmountAll } from "../../test/render";
 const session = makeSession("s1", 1000, { title: "Ship it", status: "running" });
 const team = [makeTeamMember("s1", { agent_id: "a1", name: "Ship it", role: "planner" })];
 const catalog: CatalogEntry[] = [
-  { kind: "skill", name: "review", description: "Review the diff", source: "user" },
-  { kind: "command", name: "init", description: "Write a CLAUDE.md", source: "user" },
-  { kind: "skill", name: "security-review", description: "Check for holes", source: "user" },
-  { kind: "agent", name: "reviewer", description: "An agent", source: "user" },
+  { kind: "skill", name: "review", description: "Review the diff", source: "user", path: null },
+  { kind: "command", name: "init", description: "Write a CLAUDE.md", source: "user", path: null },
+  {
+    kind: "skill",
+    name: "security-review",
+    description: "Check for holes",
+    source: "user",
+    path: null,
+  },
+  { kind: "agent", name: "reviewer", description: "An agent", source: "user", path: null },
 ];
 const api = (listCatalog = () => Promise.resolve(catalog)) => ({
   getGraph: () => Promise.resolve(makeGraph()),
