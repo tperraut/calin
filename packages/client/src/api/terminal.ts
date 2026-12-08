@@ -17,7 +17,8 @@ export interface TerminalSocketLike {
 }
 
 export type TerminalRequest = {
-  sessionId: string;
+  /** The session the shell belongs to; absent for the home terminal, in the home repo. */
+  sessionId?: string;
   /** The repo the shell starts in; the session's working directory when absent. */
   sessionRepoId?: string;
   cols: number;
@@ -66,8 +67,9 @@ export function terminalUrl(
   if (request.sessionRepoId !== undefined) query.set("session_repo_id", request.sessionRepoId);
   query.set("cols", String(request.cols));
   query.set("rows", String(request.rows));
-  const session = encodeURIComponent(request.sessionId);
-  return socketUrl(location, `/sessions/${session}/terminals/ws?${query}`);
+  const owner =
+    request.sessionId === undefined ? "" : `/sessions/${encodeURIComponent(request.sessionId)}`;
+  return socketUrl(location, `${owner}/terminals/ws?${query}`);
 }
 
 /** How a text frame ends the shell; `undefined` for a frame that does not. */

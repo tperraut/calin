@@ -38,6 +38,7 @@ describe("addresses", () => {
     ["/archived", { view: "archived" }],
     ["/setup", { view: "setup" }],
     ["/search", { view: "search" }],
+    ["/terminal", { view: "terminal" }],
     ["/settings", { view: "settings" }],
     ["/settings/doctor", { view: "settings", page: "doctor" }],
     ["/dev/components", { view: "components" }],

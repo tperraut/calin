@@ -29,6 +29,8 @@ export function phoneHeading(
       return { title: "New task" };
     case "search":
       return { title: "Search" };
+    case "terminal":
+      return { title: "Home terminal", back: inbox };
     case "settings":
       return address.page === undefined
         ? { title: "Settings" }

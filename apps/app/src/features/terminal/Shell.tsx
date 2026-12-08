@@ -27,10 +27,10 @@ export function endWords(end: TerminalEnd): string {
 const openTerminal = createTerminalOpener();
 
 /**
- * One shell in one worktree, in its own socket. It says "Starting a shell…" at once, until the
+ * One shell in one worktree (the home repo, when it has no task), in its own socket. It says "Starting a shell…" at once, until the
  * shell answers. It stays alive while hidden, and fits its grid again when shown.
  */
-export function Shell(props: { task: string; sessionRepoId?: string; visible: boolean }) {
+export function Shell(props: { task?: string; sessionRepoId?: string; visible: boolean }) {
   const [state, setState] = createSignal<"starting" | "open" | { ended: string }>("starting");
   const [round, setRound] = createSignal(0);
   let host: HTMLDivElement | undefined;
@@ -42,7 +42,7 @@ export function Shell(props: { task: string; sessionRepoId?: string; visible: bo
     if (size !== undefined) client?.resize(size.cols, size.rows);
   };
 
-  const start = (task: string, sessionRepoId: string | undefined) => {
+  const start = (task: string | undefined, sessionRepoId: string | undefined) => {
     setState("starting");
     let stopped = false;
     let observer: ResizeObserver | undefined;

@@ -1,35 +1,15 @@
-import type { TerminalHandlers, TerminalRequest } from "@calin/client/api/terminal";
 import { makeDetail, makeSession, makeSessionRepo } from "@calin/client/testing/fixtures";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
+import { opened } from "./fakeShells";
 import { endWords } from "./Shell";
 
-// One record per shell the tool opened; the test plays the server's side.
-const opened: { request: TerminalRequest; handlers: TerminalHandlers; closed: boolean }[] = [];
-
-vi.mock("@calin/client/api/terminal", () => ({
-  createTerminalOpener: () => (request: TerminalRequest, handlers: TerminalHandlers) => {
-    const shell = { request, handlers, closed: false };
-    opened.push(shell);
-    return {
-      write: () => undefined,
-      resize: () => undefined,
-      close: () => {
-        shell.closed = true;
-      },
-    };
-  },
+vi.mock("@calin/client/api/terminal", async () => ({
+  createTerminalOpener: (await import("./fakeShells")).fakeOpener,
 }));
-
-// xterm measures glyphs to lay out, which happy-dom cannot.
-vi.mock("./xterm", () => ({
-  createTerminalView: () => ({
-    write: () => undefined,
-    fit: () => ({ cols: 100, rows: 30 }),
-    focus: () => undefined,
-    dispose: () => undefined,
-  }),
+vi.mock("./xterm", async () => ({
+  createTerminalView: (await import("./fakeShells")).fakeView,
 }));
 
 const detail = () =>

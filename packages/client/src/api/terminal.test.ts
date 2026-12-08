@@ -77,6 +77,11 @@ describe("terminal client", () => {
     // Not paired in this test: nothing to offer (GitHub work spec, 7.1).
     expect(socket.protocols).toEqual([]);
 
+    // The home terminal belongs to no session.
+    expect(terminalUrl(here, { cols: 80, rows: 24 })).toBe(
+      "ws://calin.test:4680/api/v1/terminals/ws?cols=80&rows=24",
+    );
+
     const url = new URL(
       terminalUrl(
         { protocol: "https:", host: "calin.test" },

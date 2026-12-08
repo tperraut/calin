@@ -22,6 +22,13 @@ describe("keyAction", () => {
     expect(keyAction(press("KeyK", { meta: true }), inbox)).toEqual({ go: "/search" });
   });
 
+  it("opens the home terminal on ALT H, from a task too, while ALT T stays the task's", () => {
+    expect(keyAction(press("KeyH", { alt: true }), inbox)).toEqual({ go: "/terminal" });
+    expect(keyAction(press("KeyH", { alt: true }), task)).toEqual({ go: "/terminal" });
+    expect(keysFor("home")).toBe("ALT H");
+    expect(SHORTCUTS.find((one) => one.id === "home")?.action).toBe("Home terminal");
+  });
+
   it("shows or hides the panels on ALT E and ALT A", () => {
     expect(keyAction(press("KeyE", { alt: true }), inbox)).toEqual({ toggle: "left" });
     expect(keyAction(press("KeyA", { alt: true }), inbox)).toEqual({ toggle: "right" });

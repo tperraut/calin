@@ -6,6 +6,7 @@ import { Quotas, TaskCounts } from "../../app/Counts";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
+import { Icon } from "../../ui/Icon";
 import { FirstRun, needsSetup, useMachine } from "../setup";
 import { CurrentTasks } from "./CurrentTasks";
 
@@ -37,6 +38,14 @@ export function InboxPage() {
       <div class="flex flex-wrap gap-x-4 gap-y-1 border-b border-line px-4 py-3 text-small text-muted">
         <TaskCounts />
         <Quotas />
+        {/* The bottom bar has no room for a sixth place; the phone reaches the shell from here. */}
+        <a
+          href={href({ view: "terminal" })}
+          class="ml-auto flex min-h-11 items-center gap-1 text-muted hover:text-text"
+        >
+          <Icon name="terminal" size={16} />
+          Home terminal
+        </a>
       </div>
       <Show when={unset()}>
         <p class="m-0 border-b border-line px-4 py-3 text-small">

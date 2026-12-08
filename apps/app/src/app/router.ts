@@ -8,6 +8,7 @@ import { SearchPage } from "../features/search";
 import { SettingsPage } from "../features/settings";
 import { SetupPage } from "../features/setup";
 import { InboxPage } from "../features/tasks";
+import { HomeTerminalPage } from "../features/terminal";
 import { GITHUB_LISTS, SETTINGS_PAGES, TOOLS } from "./address";
 import { NotFoundPage } from "./NotFoundPage";
 import { TaskPage } from "./TaskPage";
@@ -23,6 +24,7 @@ export const Router = createRouter({
     { path: "/archived", component: ArchivedPage },
     { path: "/setup", component: SetupPage },
     { path: "/search", component: SearchPage },
+    { path: "/terminal", component: HomeTerminalPage },
     { path: "/pair", component: PairPage },
     {
       path: "/settings/:page?",

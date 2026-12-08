@@ -3,7 +3,7 @@ import { href, taskHref, type Address, type Tool } from "./address";
 /** What a key press asks for: an address to open, or a panel to show or hide. */
 export type KeyAction = { go: string } | { toggle: "left" | "right" };
 
-export type ShortcutId = "search" | "new" | "left" | "right" | Tool;
+export type ShortcutId = "search" | "new" | "home" | "left" | "right" | Tool;
 
 /**
  * One shortcut. The table below is the only place the keys are written: the key handler reads
@@ -49,6 +49,13 @@ export const SHORTCUTS: readonly Shortcut[] = [
     code: "KeyN",
     alt: true,
     run: () => ({ go: href({ view: "new" }) }),
+  },
+  {
+    id: "home",
+    action: "Home terminal",
+    code: "KeyH",
+    alt: true,
+    run: () => ({ go: href({ view: "terminal" }) }),
   },
   {
     id: "left",

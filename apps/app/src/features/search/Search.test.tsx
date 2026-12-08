@@ -65,6 +65,15 @@ describe("search", () => {
     expect(groups).not.toContain("Issue");
   });
 
+  it("lists the home terminal as an action with its keys", () => {
+    expect(search("home terminal", everything())[0]).toMatchObject({
+      group: "Action",
+      label: "Home terminal",
+      keys: "ALT H",
+      to: "/terminal",
+    });
+  });
+
   it("puts a title that starts with the query first, and shows the keys of New task", () => {
     const first = search("new", everything())[0];
     expect(first).toMatchObject({ label: "New task", keys: "ALT N" });

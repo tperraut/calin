@@ -63,6 +63,13 @@ export function StatusBar() {
         </Tooltip>
         <div class="flex gap-1">
           <IconButton
+            icon="terminal"
+            label="Home terminal"
+            shortcut={keysFor("home")}
+            tooltipPlacement="above"
+            href={href({ view: "terminal" })}
+          />
+          <IconButton
             icon="scheduled"
             label={scheduledTip()}
             tooltipPlacement="above"

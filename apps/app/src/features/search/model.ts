@@ -122,6 +122,7 @@ export function actionResults(): Result[] {
   });
   return [
     action("new", "New task", href({ view: "new" }), keysFor("new")),
+    action("home-terminal", "Home terminal", href({ view: "terminal" }), keysFor("home")),
     action("archived", "Archived tasks", href({ view: "archived" })),
     ...GITHUB_LISTS.map((list) =>
       action(`github-${list}`, `GitHub: ${GITHUB_LABEL[list]}`, href({ view: "github", list })),

@@ -154,6 +154,8 @@ export type Address =
   | { view: "archived" }
   | { view: "setup" }
   | { view: "search" }
+  /** A shell in the home repo, owned by no task. */
+  | { view: "terminal" }
   | { view: "settings"; page?: SettingsPage; usage?: UsageView }
   /** Pairs this browser; a pairing link carries its code in the fragment, which no route reads. */
   | { view: "pair" }
@@ -256,7 +258,10 @@ export function parseAddress(pathname: string, search: string): Address {
   if (first === "dev" && second === "components" && parts.length === 2)
     return { view: "components" };
   if (first === "new" && parts.length === 1) return { view: "new", text: optional("text") };
-  if (parts.length === 1 && isOneOf(["archived", "setup", "search", "pair"] as const, first)) {
+  if (
+    parts.length === 1 &&
+    isOneOf(["archived", "setup", "search", "terminal", "pair"] as const, first)
+  ) {
     return { view: first };
   }
   return { view: "unknown" };
