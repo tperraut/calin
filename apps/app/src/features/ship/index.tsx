@@ -15,7 +15,8 @@ import { Cell, Grid, GridRow, sortChoices, type GridColumn } from "../../ui/Grid
 import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import { SortBy } from "../../ui/SortBy";
 import { CHECK_ORDER, PULL_STATE_ORDER, REVIEW_ORDER, failingName } from "../github/model";
-import { DeleteDialog, MergeDialog } from "./Dialogs";
+import { MergeDialog } from "../github/MergeDialog";
+import { DeleteDialog } from "./Dialogs";
 import {
   METHOD_LABEL,
   STEPS,
@@ -443,7 +444,7 @@ export function ShipTool(props: { task: string }) {
       </Show>
       <MergeDialog
         open={batch() !== undefined}
-        ship={ship}
+        actions={ship}
         pulls={batch()?.pulls ?? []}
         method={batch()?.method ?? chosenMethod()}
         onClose={() => {

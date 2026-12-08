@@ -1,0 +1,146 @@
+import type { MergeMethod } from "@calin/client/gen/MergeMethod";
+import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
+import { createMemo, createSignal, For, Show, useContext } from "solid-js";
+import { AppDataContext } from "../../app/data";
+import { Button } from "../../ui/Button";
+import { Tooltip } from "../../ui/Tooltip";
+import {
+  METHOD_LABEL,
+  allowedMethods,
+  changesBlock,
+  defaultMethod,
+  mergeBlock,
+  readyBlock,
+  type Blocker,
+  type ShipPull,
+} from "./merge";
+import { MergeDialog } from "./MergeDialog";
+import { createPullActions } from "./pullActions";
+import type { WorkStore } from "./work";
+
+/**
+ * What can be done to the open pull request: mark a draft ready, or merge a ready one after a
+ * confirmation that names it and the method. The rules and the writes are the Ship tool's own
+ * (`merge.ts`, `pullActions.ts`). A merged or closed pull request shows neither button.
+ */
+export function PullRequestActions(props: {
+  detail: PullRequestDetail;
+  work: WorkStore;
+  /** Reads the pull request again; resolves to it, or `undefined` when the read failed. */
+  reload: () => Promise<PullRequestDetail | undefined>;
+  phone: boolean;
+}) {
+  const { api } = useContext(AppDataContext);
+  const repoName = (pull: { repo_id: string }) => props.work.repoName(pull);
+  // The row of the lists behind the preview follows: its State column reads the lists again.
+  const actions = createPullActions(api, repoName, async () => {
+    await Promise.all([props.reload(), props.work.refresh()]);
+  });
+  const [method, setMethod] = createSignal<MergeMethod | undefined>();
+  // What the dialog showed when it opened: kept while it is open, though the pull request reads
+  // again and is merged by then.
+  const [batch, setBatch] = createSignal<{ pulls: ShipPull[]; method: MergeMethod } | undefined>();
+
+  const one = (): ShipPull => ({ pull: props.detail.pull_request, detail: props.detail });
+  const state = () => props.detail.pull_request.state;
+  const readyWhy = (): Blocker | undefined => readyBlock([one()], repoName);
+  const mergeWhy = (): Blocker | undefined =>
+    changesBlock([one()], repoName) ?? mergeBlock([one()], repoName);
+  const allowed = createMemo(() => allowedMethods([one()]));
+  const chosen = () => {
+    const wanted = method();
+    return wanted !== undefined && allowed().includes(wanted) ? wanted : defaultMethod(allowed());
+  };
+
+  const open = async () => {
+    // Read again first: the dialog opens only if the pull request can still be merged.
+    const fresh = await props.reload();
+    if (fresh === undefined) return;
+    const now: ShipPull = { pull: fresh.pull_request, detail: fresh };
+    if (
+      fresh.pull_request.state !== "open" ||
+      changesBlock([now], repoName) !== undefined ||
+      mergeBlock([now], repoName) !== undefined
+    ) {
+      return;
+    }
+    const allowedNow = allowedMethods([now]);
+    const wanted = method();
+    setBatch({
+      pulls: [now],
+      method:
+        wanted !== undefined && allowedNow.includes(wanted) ? wanted : defaultMethod(allowedNow),
+    });
+  };
+
+  /** A button that cannot be used says why: as its tooltip, and in words under the buttons. */
+  const gated = (why: Blocker | undefined, button: () => ReturnType<typeof Button>) => (
+    <Show when={why} fallback={button()}>
+      {(reason) => <Tooltip text={reason().text}>{button()}</Tooltip>}
+    </Show>
+  );
+
+  return (
+    <>
+      <Show when={state() === "draft" || state() === "open"}>
+        <section aria-label="Pull request actions" class="flex flex-col gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <Show when={state() === "draft"}>
+              {gated(readyWhy(), () => (
+                <Button
+                  variant="primary"
+                  class={props.phone ? "w-full" : undefined}
+                  disabled={actions.busy() || readyWhy() !== undefined}
+                  onClick={() => void actions.markReady([props.detail.pull_request])}
+                >
+                  {actions.busy() ? "Marking ready…" : "Mark ready"}
+                </Button>
+              ))}
+            </Show>
+            <Show when={state() === "open"}>
+              <div class="flex flex-wrap gap-2" role="group" aria-label="Merge method">
+                <For each={allowed()}>
+                  {(each) => (
+                    <Button selected={chosen() === each} onClick={() => setMethod(each)}>
+                      {METHOD_LABEL[each]}
+                    </Button>
+                  )}
+                </For>
+              </div>
+              {gated(mergeWhy(), () => (
+                <Button
+                  variant="primary"
+                  class={props.phone ? "w-full" : undefined}
+                  disabled={actions.busy() || mergeWhy() !== undefined}
+                  onClick={() => void open()}
+                >
+                  Merge
+                </Button>
+              ))}
+            </Show>
+          </div>
+          <Show when={(state() === "draft" ? readyWhy() : mergeWhy())?.text}>
+            {(text) => <p class="m-0 text-small text-muted">{text()}</p>}
+          </Show>
+          <Show when={batch() === undefined ? actions.problem() : undefined}>
+            {(text) => (
+              <p role="alert" class="m-0 text-small whitespace-pre-line text-error">
+                {text()}
+              </p>
+            )}
+          </Show>
+        </section>
+      </Show>
+      <MergeDialog
+        open={batch() !== undefined}
+        actions={actions}
+        pulls={batch()?.pulls ?? []}
+        method={batch()?.method ?? chosen()}
+        onClose={() => {
+          setBatch(undefined);
+          actions.clearProgress();
+        }}
+      />
+    </>
+  );
+}

@@ -14,6 +14,7 @@ import { Failure } from "../../ui/Failure";
 import { StateChip, RepoName } from "./Chips";
 import { StartButton } from "./IssuesList";
 import { RUN_LOOK, agoOf, checksSignature, failedRunsOf, parsePreview, safeUrl } from "./model";
+import { PullRequestActions } from "./PullRequestActions";
 import { SendCi } from "./SendCi";
 import type { WorkStore } from "./work";
 
@@ -268,15 +269,18 @@ export function Preview(props: {
   /** What is asked for now: read in a tracking scope, then handed to `load`. */
   const target = () => ({ list: props.list, named: ref(), repo: repoId() });
 
-  const load = async (asked: ReturnType<typeof target>): Promise<void> => {
+  /** Reads what is asked for; resolves to the pull request when it is one and the read went through. */
+  const load = async (asked: ReturnType<typeof target>): Promise<PullRequestDetail | undefined> => {
     const { list, named, repo } = asked;
-    if (named === undefined || repo === undefined) return;
+    if (named === undefined || repo === undefined) return undefined;
     const mine = ++generation;
+    let read: PullRequestDetail | undefined;
     try {
       if (list === "pulls") {
         const detail = await api.getPullRequest(repo, named.number);
-        if (mine !== generation) return;
+        if (mine !== generation) return undefined;
         setPull(detail);
+        read = detail;
         // The checks changed since Re-run CI was asked: the wait is over.
         const wait = props.work.rerunAskedAt(repo, named.number);
         if (wait !== undefined && (await checksChanged(wait, detail))) {
@@ -285,13 +289,14 @@ export function Preview(props: {
         }
       } else {
         const detail = await api.getIssue(repo, named.number);
-        if (mine !== generation) return;
+        if (mine !== generation) return undefined;
         setIssue(detail);
       }
       setLoadError(undefined);
     } catch (problem) {
       if (mine === generation) setLoadError(messageOf(problem));
     }
+    return read;
   };
   createEffect(target, (asked) => {
     setPull(undefined);
@@ -411,6 +416,16 @@ export function Preview(props: {
                   <div>
                     <StartButton issue={found().issue} hasTask={false} long />
                   </div>
+                )}
+              </Show>
+              <Show when={pull()}>
+                {(detail) => (
+                  <PullRequestActions
+                    detail={detail()}
+                    work={props.work}
+                    phone={props.phone}
+                    reload={() => load(target())}
+                  />
                 )}
               </Show>
               <Show when={pull()}>

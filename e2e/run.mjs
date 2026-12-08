@@ -696,6 +696,38 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     body: JSON.stringify({ action: "merge", repo_id: alpha.id, number: shipPull?.number ?? 1, method: "squash", head_sha: "0".repeat(40) }),
   });
   check("a script with a forged origin gets no confirmation to merge", askedByScript.status === 403, String(askedByScript.status));
+  // The pull request preview marks a draft ready and merges it, through the same confirmed routes.
+  const previewId = await startTask("Review from the preview", [alpha]);
+  await settled(previewId, "review");
+  await api("POST", `/sessions/${previewId}/ship`, {});
+  let previewPulls = [];
+  for (let i = 0; i < 40 && previewPulls.length === 0; i++) {
+    previewPulls = (await api("GET", `/sessions/${previewId}/pull-requests`)).body ?? [];
+    if (previewPulls.length === 0) await new Promise((r) => setTimeout(r, 250));
+  }
+  const previewPull = previewPulls[0];
+  const previewState = async () => (await api("GET", `/repos/${alpha.id}/pull-requests/${previewPull?.number}`)).body?.pull_request;
+  const drafted = await previewState();
+  await page.goto(`${base}/github/pulls?preview=${encodeURIComponent(`${drafted?.repository}/${previewPull?.number}`)}`);
+  const actionsBox = page.getByRole("region", { name: "Pull request actions" });
+  await actionsBox.waitFor({ timeout: 15000 });
+  check("a draft previews with Mark ready and no Merge", drafted?.state === "draft" && (await actionsBox.getByRole("button", { name: "Mark ready" }).count()) === 1 && (await actionsBox.getByRole("button", { name: "Merge", exact: true }).count()) === 0, String(drafted?.state));
+  await ship.shot("preview-draft");
+  await actionsBox.getByRole("button", { name: "Mark ready" }).click();
+  await actionsBox.getByRole("button", { name: "Merge", exact: true }).waitFor({ timeout: 15000 });
+  check("Mark ready makes the pull request open, and the preview says so", (await previewState())?.state === "open" && (await page.getByRole("complementary", { name: "Preview" }).innerText()).includes("Open"));
+  await ship.shot("preview-open");
+  await actionsBox.getByRole("button", { name: "Merge", exact: true }).click();
+  const previewDialog = page.getByRole("dialog", { name: "Merge the pull requests" });
+  await previewDialog.waitFor({ timeout: 10000 });
+  check("the preview's merge dialog names the pull request, the method and its head commit", (await previewDialog.innerText()).includes(`#${previewPull?.number}`) && /Merge 1 pull request: /.test(await previewDialog.innerText()) && /Head [0-9a-f]{12}/.test(await previewDialog.innerText()));
+  await ship.shot("preview-merge-dialog");
+  await previewDialog.getByRole("button", { name: "Merge the pull request" }).click();
+  await previewDialog.getByText("✓ Merged").waitFor({ timeout: 15000 });
+  await previewDialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("complementary", { name: "Preview" }).getByText("Merged", { exact: true }).waitFor({ timeout: 15000 });
+  check("a merge from the preview merges the pull request and shows Merged, with no button left", (await previewState())?.state === "merged" && (await actionsBox.count()) === 0);
+  await ship.shot("preview-merged");
   check("the Ship console is clean", ship.errors.length === 0, JSON.stringify(ship.errors).slice(0, 300));
 
   // ---- Current tasks: pin, archive, unarchive; the archived page.

@@ -1,13 +1,12 @@
 // What the Ship tool decides: where a task's pull requests stand, and the one next thing the user
 // can do. Pure. The screen draws it and runs the action; nothing here talks to the server.
-import type { MergeMethod } from "@calin/client/gen/MergeMethod";
-import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
-import { MERGE_ORDER, preselectedMethod } from "@calin/client/work";
+import { changesBlock, mergeBlock, names, readyBlock, type ShipPull } from "../github/merge";
 import { REVIEW_LOOK, isInFlight } from "../github/model";
 
-/** A pull request of the task, and its detail once read (the head commit, the review requests). */
-export type ShipPull = { pull: WorkPullRequest; detail?: PullRequestDetail };
+// The merge rules live in the github folder: the pull request preview merges with them too.
+export { METHOD_LABEL, allowedMethods, defaultMethod, mergeOrder } from "../github/merge";
+export type { ShipPull } from "../github/merge";
 
 /** The steps of a ship, in order. Deploy is shown, but Calin cannot do it yet. */
 export const STEPS = ["ready", "review", "merge", "deploy"] as const;
@@ -34,10 +33,6 @@ export type Plan = {
   /** The one thing to offer now; absent when the user must wait or fix something first. */
   action?: Action;
 };
-
-const name = (one: ShipPull): string => `#${one.pull.number}`;
-const names = (pulls: readonly ShipPull[], repoName: (pull: WorkPullRequest) => string): string =>
-  pulls.map((one) => `${repoName(one.pull)} ${name(one)}`).join(", ");
 
 /** What CI says of these pull requests, in a sentence: only "passes" when every one has checks that pass. */
 function ciSentence(
@@ -105,30 +100,10 @@ export function planOf(pulls: readonly ShipPull[], options: PlanOptions): Plan {
   }
 
   const drafts = active.filter((one) => one.pull.state === "draft");
-  const failing = (list: readonly ShipPull[]) =>
-    list.filter((one) => one.pull.checks === "failing");
-  const running = (list: readonly ShipPull[]) =>
-    list.filter((one) => one.pull.checks === "pending");
 
   if (drafts.length > 0) {
-    const bad = failing(drafts);
-    if (bad.length > 0) {
-      return {
-        at: "ready",
-        title: "Fix the CI first",
-        text: `CI is failing on ${names(bad, repoName)}. A draft is marked ready once its CI passes.`,
-        tone: "waiting",
-      };
-    }
-    const slow = running(drafts);
-    if (slow.length > 0) {
-      return {
-        at: "ready",
-        title: "Wait for the CI",
-        text: `CI is still running on ${names(slow, repoName)}. A draft is marked ready once its CI passes.`,
-        tone: "waiting",
-      };
-    }
+    const blocked = readyBlock(drafts, repoName);
+    if (blocked !== undefined) return { ...blocked, tone: "waiting" };
     return {
       at: "ready",
       title: "Next: mark the pull requests ready",
@@ -138,15 +113,8 @@ export function planOf(pulls: readonly ShipPull[], options: PlanOptions): Plan {
     };
   }
 
-  const changes = active.filter((one) => one.pull.review === "changes_requested");
-  if (changes.length > 0) {
-    return {
-      at: "review",
-      title: "Changes requested",
-      text: `A reviewer asked for changes on ${names(changes, repoName)}. Fix them, then ask for a review again.`,
-      tone: "waiting",
-    };
-  }
+  const changes = changesBlock(active, repoName);
+  if (changes !== undefined) return { ...changes, tone: "waiting" };
   const unapproved = active.filter((one) => one.pull.review !== "approved");
   if (unapproved.length > 0 && !options.skipReview) {
     const unasked = unapproved.filter((one) => askedOf(one).length === 0);
@@ -168,32 +136,8 @@ export function planOf(pulls: readonly ShipPull[], options: PlanOptions): Plan {
     };
   }
 
-  const bad = failing(active);
-  if (bad.length > 0) {
-    return {
-      at: "merge",
-      title: "Fix the CI before merging",
-      text: `CI is failing on ${names(bad, repoName)}.`,
-      tone: "waiting",
-    };
-  }
-  const slow = running(active);
-  if (slow.length > 0) {
-    return {
-      at: "merge",
-      title: "Wait for the CI",
-      text: `CI is still running on ${names(slow, repoName)}. Merging waits for it.`,
-      tone: "waiting",
-    };
-  }
-  if (allowedMethods(active).length === 0) {
-    return {
-      at: "merge",
-      title: "No merge method in common",
-      text: `The repos of ${names(active, repoName)} allow no one merge method in common. Merge them one by one from their pull request.`,
-      tone: "waiting",
-    };
-  }
+  const stuck = mergeBlock(active, repoName);
+  if (stuck !== undefined) return { ...stuck, tone: "waiting" };
   const reviewed = unapproved.length === 0 ? "The second review approves." : "No second review.";
   return {
     at: "merge",
@@ -219,38 +163,6 @@ export function stepStates(
   });
   return states;
 }
-
-/**
- * The order the pull requests are merged in. The server has no merge order yet (the planner will
- * give one), so it is the order the server lists them: the task's repos, primary first.
- */
-export function mergeOrder(pulls: readonly ShipPull[]): ShipPull[] {
-  return pulls.filter((one) => isInFlight(one.pull.state));
-}
-
-/**
- * The merge methods every pull request to merge allows, merge commit first. A repo whose methods
- * are unknown (empty) allows all of them.
- */
-export function allowedMethods(pulls: readonly ShipPull[]): MergeMethod[] {
-  return MERGE_ORDER.filter((method) =>
-    pulls.every((one) => {
-      const allowed = one.detail?.allowed_merge_methods;
-      return allowed === undefined || allowed.length === 0 || allowed.includes(method);
-    }),
-  );
-}
-
-/** The method the buttons start on: a merge commit when every repo allows it. */
-export function defaultMethod(allowed: readonly MergeMethod[]): MergeMethod {
-  return preselectedMethod(allowed).method;
-}
-
-export const METHOD_LABEL: Readonly<Record<MergeMethod, string>> = {
-  merge: "Merge commit",
-  squash: "Squash",
-  rebase: "Rebase",
-};
 
 /** The people who can be asked for a review: those already named on the task's pull requests. */
 export function reviewerChoices(pulls: readonly ShipPull[]): string[] {

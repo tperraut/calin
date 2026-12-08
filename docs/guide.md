@@ -1333,7 +1333,13 @@ section 7.
 opens the preview in the address (`?preview={owner}/{repo}/{number}`; the repo is its catalog id
 when the server names no `owner/repo`): body, comments, a box to comment, and for a pull request
 its checks with Re-run CI, which re-runs the failed runs of its branch and stays greyed ("Re-run
-asked") until its checks or its failed runs change. An issue's "Start a task" opens
+asked") until its checks or its failed runs change. A draft pull request has Mark ready and an open
+one has Merge, with the merge method to choose (the ones its repo allows); a merged or closed one has
+neither. Both do what the Ship tool does, with its words for why not: Mark ready waits for a draft's
+CI to pass; Merge waits for the CI and for requested changes to be dealt with (a missing second
+review does not stop it: the dialog is the confirmation). The merge opens the Ship tool's dialog,
+which names the pull request, the method and the head commit, keeps the branch, and refuses if the
+head moved. An error shows in place, as the server said it. An issue's "Start a task" opens
 `/new?text={issue link}`. Comments and bodies are shown as plain text. Deployments is an empty
 state: the server has no deployment data (`apps/app/src/model/deployments.ts`).
 
