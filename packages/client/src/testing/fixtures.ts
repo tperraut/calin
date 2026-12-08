@@ -379,6 +379,7 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     listRunners: () => Promise.resolve([]),
     // Nothing found in Claude Code's folders unless a test says so.
     listCatalog: () => Promise.resolve([]),
+    readCatalogFile: () => Promise.resolve({ text: "", truncated: false }),
     listAutomations: missing("listAutomations"),
     createAutomation: missing("createAutomation"),
     previewCron: missing("previewCron"),
