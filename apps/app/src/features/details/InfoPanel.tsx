@@ -14,7 +14,7 @@ import { KIND_LABEL, artifactName } from "../artifacts/model";
 import { useTaskArtifacts } from "../artifacts/useTaskArtifacts";
 import { AutoResumeChoice } from "../flow/AutoResume";
 import { useSessionView } from "../flow/useSessionView";
-import { StateChip } from "../github/Chips";
+import { OpenOnGitHub, StateChip } from "../github/Chips";
 import { ownerRepoOf, previewParam, repoKeyOf } from "../github/model";
 import { ownerRepoOfRemote } from "../newtask/issueLink";
 import { Editors } from "./OpenIn";
@@ -64,6 +64,7 @@ function PullItem(props: { pull: WorkPullRequest; path?: string }) {
           <CiTag state={props.pull.checks} />
         </span>
       </a>
+      <OpenOnGitHub pull={props.pull} />
       <Show when={props.path !== undefined}>
         <Editors path={props.path} plain />
       </Show>

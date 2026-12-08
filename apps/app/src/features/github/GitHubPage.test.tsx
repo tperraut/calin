@@ -95,6 +95,15 @@ describe("the pull requests table", () => {
     );
   });
 
+  it("opens the pull request on GitHub from its row, with no preview", async () => {
+    const { host } = await mountApp("/github/pulls", { sessions: sessions(), api: lists() });
+    await until(() => rows(host).length === 4);
+    const out = find(rows(host)[0], 'a[aria-label="Open #412 on GitHub"]');
+    expect(out.getAttribute("href")).toBe("https://github.com/acme/api/pull/412");
+    expect(out.getAttribute("target")).toBe("_blank");
+    expect(out.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
   it("counts both lists in the left panel", async () => {
     const { host } = await mountApp("/github/pulls", { sessions: sessions(), api: lists() });
     await until(() => text(find(host, 'nav[aria-label="Work"]')).includes("My issues2"));
