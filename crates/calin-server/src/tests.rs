@@ -233,6 +233,10 @@ async fn post(app: &Router, path: &str, body: serde_json::Value) -> Reply {
     call(app, request).await
 }
 
+async fn put(app: &Router, path: &str, body: serde_json::Value) -> Reply {
+    send_json(app, Method::PUT, path, body).await
+}
+
 async fn post_empty(app: &Router, path: &str) -> Reply {
     call(
         app,

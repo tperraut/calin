@@ -17,10 +17,6 @@ fn write(dir: &Path, rel: &str, content: &str) {
     std::fs::write(path, content).unwrap();
 }
 
-async fn put(app: &Router, path: &str, body: Value) -> Reply {
-    send_json(app, Method::PUT, path, body).await
-}
-
 /// A machine: a home repo, a folder that is scanned for clones, and a folder
 /// of clones that are only found when registered by hand.
 struct Machine {

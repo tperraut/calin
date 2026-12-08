@@ -6,7 +6,7 @@ use axum::Json;
 use axum::extract::State;
 use calin_proto::{
     AddReposRequest, AddedRepos, ConfirmAction, FolderListing, FolderRequest, FolderScan,
-    HomeCommit, HomeSetup, HomeSetupPlan, HomeStatus,
+    HomeCommit, HomePull, HomeSetup, HomeSetupPlan, HomeStatus,
 };
 use serde::Deserialize;
 
@@ -60,6 +60,14 @@ pub(crate) async fn add_repos(
 
 pub(crate) async fn status(State(state): State<AppState>) -> ApiResult<Json<HomeStatus>> {
     Ok(Json(state.manager.home_status().await?))
+}
+
+pub(crate) async fn pull_status(State(state): State<AppState>) -> Json<HomePull> {
+    Json(state.manager.home_pull_status().await)
+}
+
+pub(crate) async fn pull_now(State(state): State<AppState>) -> ApiResult<Json<HomePull>> {
+    Ok(Json(state.manager.pull_home_now().await?))
 }
 
 pub(crate) async fn commit(

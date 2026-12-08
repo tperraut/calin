@@ -283,6 +283,9 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Post, "/home/repos", Paired, home::add_repos),
         route(Get, "/home/status", SignedIn, home::status),
         route(Post, "/home/commit", Confirmed, home::commit),
+        route(Get, "/home/pull", SignedIn, home::pull_status),
+        // A pull rewrites the checkout and runs its git hooks (workspace spec, section 8).
+        route(Post, "/home/pull", Paired, home::pull_now),
         route(
             Get,
             "/repos/{id}/issues",

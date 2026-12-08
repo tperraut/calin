@@ -32,10 +32,6 @@ async fn served(dry_run: bool) -> Served {
     }
 }
 
-async fn put(app: &Router, path: &str, body: serde_json::Value) -> Reply {
-    send_json(app, Method::PUT, path, body).await
-}
-
 #[tokio::test]
 async fn issues_are_listed_and_shown_with_the_documented_statuses() {
     let s = served(true).await;

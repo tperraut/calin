@@ -1,8 +1,8 @@
 //! The home repo and its repos from the web app (workspace spec, section 6).
 
 use calin_proto::{
-    AddedRepos, FolderListing, FolderScan, HomeCommit, HomeSetup, HomeSetupPlan, HomeStatus,
-    Settings,
+    AddedRepos, FolderListing, FolderScan, HomeCommit, HomePull, HomePullKind, HomeSetup,
+    HomeSetupPlan, HomeStatus, Settings,
 };
 
 use super::*;
@@ -146,4 +146,81 @@ async fn a_home_repo_is_set_up_its_repos_added_and_committed_only_when_confirmed
     let status: HomeStatus = get(&app, "/api/v1/home/status").await.json();
     assert_eq!(status.home_repo.as_deref(), home.to_str());
     assert!(!status.repos_file_uncommitted);
+}
+
+/// A bare remote and the home repo cloned from it, with `settings` saved.
+async fn home_with_remote(app: &Router, work: &Path) -> (PathBuf, PathBuf) {
+    let seed = git_repo(work, "seed");
+    let remote = work.join("remote.git");
+    std::fs::create_dir(&remote).unwrap();
+    git(&remote, &["init", "-q", "--bare", "-b", "main"]);
+    git(
+        &seed,
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
+    git(&seed, &["push", "-q", "origin", "main"]);
+    git(work, &["clone", "-q", remote.to_str().unwrap(), "home"]);
+    let home = std::fs::canonicalize(work.join("home")).unwrap();
+    let saved = put(app, "/api/v1/settings", json!({ "home_repo": home })).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text());
+    (home, seed)
+}
+
+#[tokio::test]
+async fn the_home_repo_is_pulled_on_request_and_the_status_says_how_it_went() {
+    let dir = TempDir::new().unwrap();
+    let work = TempDir::new().unwrap();
+    let app = router(state(&dir, false).await);
+    let before: HomePull = get(&app, "/api/v1/home/pull").await.json();
+    assert!(!before.enabled, "no home repo yet");
+    post_empty(&app, "/api/v1/home/pull")
+        .await
+        .assert_error(StatusCode::CONFLICT);
+
+    let (home, seed) = home_with_remote(&app, work.path()).await;
+    std::fs::write(seed.join("new.txt"), "new\n").unwrap();
+    git(&seed, &["add", "-A"]);
+    git(&seed, &["commit", "-q", "-m", "new"]);
+    git(&seed, &["push", "-q", "origin", "main"]);
+
+    let pulled: HomePull = post_empty(&app, "/api/v1/home/pull").await.json();
+    assert!(pulled.enabled && !pulled.running);
+    assert_eq!(pulled.outcome.as_ref().unwrap().kind, HomePullKind::Pulled);
+    assert!(home.join("new.txt").exists());
+    let short = git(&home, &["rev-parse", "--short", "HEAD"]);
+    assert_eq!(pulled.head.as_deref(), Some(short.as_str()));
+    assert!(pulled.last_pulled_at.is_some() && pulled.next_at.is_some());
+    let again: HomePull = get(&app, "/api/v1/home/pull").await.json();
+    assert_eq!(again, pulled);
+
+    // Off: the timer stops, the status says so, Pull now still works.
+    let saved = put(
+        &app,
+        "/api/v1/settings",
+        json!({ "home_repo": home, "home_pull": false }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text());
+    let off: HomePull = get(&app, "/api/v1/home/pull").await.json();
+    assert!(!off.enabled && off.next_at.is_none());
+    let now: HomePull = post_empty(&app, "/api/v1/home/pull").await.json();
+    assert_eq!(now.outcome.unwrap().kind, HomePullKind::UpToDate);
+}
+
+#[tokio::test]
+async fn in_dry_run_the_pull_is_made_up_and_touches_no_remote() {
+    let dir = TempDir::new().unwrap();
+    let work = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let (home, _seed) = home_with_remote(&app, work.path()).await;
+    git(
+        &home,
+        &["remote", "set-url", "origin", "/nonexistent/calin/remote"],
+    );
+    let status: HomePull = get(&app, "/api/v1/home/pull").await.json();
+    assert!(status.enabled);
+    assert_eq!(status.outcome.unwrap().kind, HomePullKind::UpToDate);
+    let pulled: HomePull = post_empty(&app, "/api/v1/home/pull").await.json();
+    assert_eq!(pulled.outcome.unwrap().kind, HomePullKind::UpToDate);
+    assert!(pulled.last_pulled_at.is_some());
 }
