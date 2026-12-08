@@ -1,6 +1,5 @@
 import { artifactUrl } from "@calin/client/api/http";
 import type { Artifact } from "@calin/client/gen/Artifact";
-import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import {
   createEffect,
   createSignal,
@@ -13,6 +12,7 @@ import {
 } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
+import { useSessionRepos } from "../../app/sessionDetail";
 import { Markdown } from "../flow/Markdown";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
@@ -142,26 +142,12 @@ export function ArtifactsTool(props: { task: string }) {
   };
   // A session's detail is read once for all its artifacts; its repos give the worktree roots.
   const { api } = useContext(AppDataContext);
-  const [repos, setRepos] = createSignal<Readonly<Record<string, readonly SessionRepo[]>>>({});
-  const asked = new Set<string>();
-  createEffect(
-    () => (artifacts.list() ?? []).map((one) => one.session_id),
-    (ids) => {
-      for (const id of ids) {
-        if (asked.has(id)) continue;
-        asked.add(id);
-        api.getSession(id).then(
-          (detail) => setRepos((was) => ({ ...was, [id]: detail.repos })),
-          () => asked.delete(id),
-        );
-      }
-    },
-  );
+  const reposOf = useSessionRepos(() => (artifacts.list() ?? []).map((one) => one.session_id));
   // A work folder has no repo and the server does not tell where it is: its path stays text.
   const rootOf = (one: Artifact): string | undefined =>
     one.session_repo_id === null
       ? undefined
-      : repos()[one.session_id]?.find((repo) => repo.id === one.session_repo_id)?.path;
+      : reposOf(one.session_id)?.find((repo) => repo.id === one.session_repo_id)?.path;
   // Who made each artifact: the lead of its session, whose conversation the card links to.
   const [leads, setLeads] = createSignal<Readonly<Record<string, string>>>({});
   createEffect(

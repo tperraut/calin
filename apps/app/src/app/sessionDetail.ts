@@ -1,5 +1,6 @@
 import type { Session } from "@calin/client/gen/Session";
 import type { SessionDetail } from "@calin/client/gen/SessionDetail";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import { createEffect, createSignal, useContext, type Accessor } from "solid-js";
 import { AppDataContext } from "./data";
 import { messageOf } from "./errors";
@@ -39,6 +40,29 @@ export function useSessionDetail(task: Accessor<string>): {
     },
   );
   return { detail, problem };
+}
+
+/**
+ * The repos (and so the worktrees) of several sessions, each session's detail read once: what a
+ * list across a task's tree needs to open its files and worktrees in an editor.
+ */
+export function useSessionRepos(
+  ids: Accessor<readonly string[]>,
+): (sessionId: string) => readonly SessionRepo[] | undefined {
+  const { api } = useContext(AppDataContext);
+  const [repos, setRepos] = createSignal<Readonly<Record<string, readonly SessionRepo[]>>>({});
+  const asked = new Set<string>();
+  createEffect(ids, (wanted) => {
+    for (const id of wanted) {
+      if (asked.has(id)) continue;
+      asked.add(id);
+      api.getSession(id).then(
+        (detail) => setRepos((was) => ({ ...was, [id]: detail.repos })),
+        () => asked.delete(id),
+      );
+    }
+  });
+  return (sessionId) => repos()[sessionId];
 }
 
 /**

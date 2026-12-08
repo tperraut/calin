@@ -87,6 +87,32 @@ export function pullsByRepo(
   }));
 }
 
+/** Which linked session a pull request's code is in: the one that opened it, else its branch's. */
+const ORIGIN_RANK: Readonly<Record<string, number>> = { opened: 0, branch: 1 };
+
+/**
+ * The worktree a pull request's code is in, for its editor buttons: the repo's worktree in the
+ * session that opened it (a task can hold several pull requests of one repo, each from its own
+ * session). `reposOf` gives a session's repos once read. Absent when no linked session has it.
+ */
+export function worktreeOf(
+  pull: Pick<WorkPullRequest, "repo_id" | "branch" | "sessions">,
+  reposOf: (
+    sessionId: string,
+  ) => readonly Pick<SessionRepo, "repo_id" | "path" | "branch">[] | undefined,
+): string | undefined {
+  const rank = (origin: string) => ORIGIN_RANK[origin] ?? 2;
+  const linked = [...pull.sessions].sort((a, b) => rank(a.origin) - rank(b.origin));
+  for (const session of linked) {
+    const repos = reposOf(session.session_id) ?? [];
+    const repo =
+      repos.find((one) => one.repo_id === pull.repo_id) ??
+      repos.find((one) => pull.branch !== null && one.branch === pull.branch);
+    if (repo !== undefined) return repo.path;
+  }
+  return undefined;
+}
+
 /** "2 of 3 repos": how many repos have a pull request. */
 export const pullsCount = (rows: readonly RepoPulls[]): string =>
   rows.length === 0
