@@ -2,7 +2,15 @@ import type { TaskStep } from "@calin/client/gen/TaskStep";
 import type { WorkLink } from "@calin/client/gen/WorkLink";
 import { makeWorkPull } from "@calin/client/testing/work";
 import { describe, expect, it } from "vite-plus/test";
-import { currentStep, issuesOf, pullsByRepo, pullsCount, stepTime, todosOf } from "./info";
+import {
+  currentStep,
+  issuesOf,
+  pullsByRepo,
+  pullsCount,
+  stepTime,
+  todosOf,
+  worktreeOf,
+} from "./info";
 
 const step = (title: string, patch: Partial<TaskStep> = {}): TaskStep => ({
   title,
@@ -77,6 +85,46 @@ describe("the Info tab", () => {
       ["pony-core", "/code/pony-core/.worktrees/t1", []],
     ]);
     expect(pullsCount(rows)).toBe("1 of 2 repos");
+  });
+
+  it("opens a pull request in the worktree of the session that opened it", () => {
+    const linked = (session_id: string, origin: "opened" | "user") => ({
+      session_id,
+      title: session_id,
+      status: "running" as const,
+      origin,
+    });
+    const repos: Record<string, { repo_id: string; path: string; branch: string | null }[]> = {
+      lead: [{ repo_id: "api", path: "/code/api/.worktrees/lead", branch: "tp-lead" }],
+      coder: [
+        { repo_id: "web", path: "/code/web/.worktrees/coder", branch: "tp-web" },
+        { repo_id: "api", path: "/code/api/.worktrees/coder", branch: "tp-coder" },
+      ],
+    };
+    const reposOf = (id: string) => repos[id];
+    // Two pull requests of one repo, each from its own session: each its own worktree.
+    const mine = makeWorkPull("api", 1, { sessions: [linked("lead", "opened")] });
+    const theirs = makeWorkPull("api", 2, {
+      sessions: [linked("lead", "user"), linked("coder", "opened")],
+    });
+    expect(worktreeOf(mine, reposOf)).toBe("/code/api/.worktrees/lead");
+    expect(worktreeOf(theirs, reposOf)).toBe("/code/api/.worktrees/coder");
+    // The repo id differs (a clone named otherwise): the session's branch tells the repo.
+    const renamed = makeWorkPull("other-id", 3, {
+      branch: "tp-web",
+      sessions: [linked("coder", "opened")],
+    });
+    expect(worktreeOf(renamed, reposOf)).toBe("/code/web/.worktrees/coder");
+    // No session read yet, or none has the repo: nothing to open.
+    expect(
+      worktreeOf(makeWorkPull("api", 4, { sessions: [linked("gone", "opened")] }), reposOf),
+    ).toBe(undefined);
+    expect(
+      worktreeOf(
+        makeWorkPull("infra", 5, { branch: null, sessions: [linked("lead", "opened")] }),
+        reposOf,
+      ),
+    ).toBe(undefined);
   });
 
   it("lists the issue it started from and the ones linked, each once", () => {

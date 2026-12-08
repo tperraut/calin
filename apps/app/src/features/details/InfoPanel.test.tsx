@@ -73,6 +73,55 @@ describe("the Info tab", () => {
     expect(link?.getAttribute("href")).toBe("/github/pulls?preview=acme%2Fapi%2F412");
   });
 
+  it("puts the editor buttons on each pull request, for the worktree of its own session", async () => {
+    const child = makeSession("s2", 1000, { title: "Coder", status: "running" });
+    const linked = (session_id: string) => ({
+      session_id,
+      title: session_id,
+      status: "running" as const,
+      origin: "opened" as const,
+    });
+    const details = {
+      s1: {
+        ...detail,
+        repos: [
+          makeSessionRepo("r1", { repo_id: "api", name: "api", path: "/code/api/.worktrees/s1" }),
+          makeSessionRepo("r2", { repo_id: "infra", name: "infra", path: "/code/infra/.wt/s1" }),
+        ],
+      },
+      s2: makeDetail(child, [
+        makeSessionRepo("r3", { repo_id: "api", name: "api", path: "/code/api/.worktrees/s2" }),
+      ]),
+    };
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: {
+        ...api,
+        getSession: (id: string) => Promise.resolve(details[id as "s1" | "s2"]),
+        sessionPullRequests: () =>
+          Promise.resolve([
+            makeWorkPull("api", 412, { sessions: [linked("s1")] }),
+            makeWorkPull("api", 413, { sessions: [linked("s2")] }),
+          ]),
+      },
+    });
+    const panel = host.querySelector('[aria-label="Task details"]')!;
+    const zed = (scope: Element) => scope.querySelector('a[aria-label="Open in Zed"]');
+    await until(() => zed(panel.querySelector('[data-pull="413"]')!) !== null);
+    const hrefOf = (pull: number) =>
+      decodeURIComponent(
+        zed(panel.querySelector(`[data-pull="${pull}"]`)!)?.getAttribute("href") ?? "",
+      );
+    expect(hrefOf(412)).toContain("/code/api/.worktrees/s1");
+    expect(hrefOf(413)).toContain("/code/api/.worktrees/s2");
+    // The buttons are beside the pull request's link, never in it.
+    expect(panel.querySelector('[data-pull="412"] a a')).toBeNull();
+    // Three in all: two pull requests, and the repo without one, which opens the task's worktree.
+    expect(panel.querySelectorAll('[aria-label="Open in Zed"]')).toHaveLength(3);
+    const infra = [...panel.querySelectorAll('a[aria-label="Open in Zed"]')].at(-1);
+    expect(decodeURIComponent(infra?.getAttribute("href") ?? "")).toContain("/code/infra/.wt/s1");
+  });
+
   it("shows the usage-limit setting of the task and changes it", async () => {
     const setAutoResume = vi.fn(() => Promise.resolve());
     const { host } = await mountApp("/tasks/s1", {

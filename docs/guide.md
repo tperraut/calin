@@ -1433,6 +1433,9 @@ estimate what a tool does not say. The log keeps the newest report as a `context
 
 The right panel's Info tab lists the steps the planner declared with their time, the lead's
 to-do list, the pull requests repo by repo with their state and CI, and the linked issues.
+On a desk each pull request has the buttons Zed and VS Code, which open the worktree of the
+session that opened it (a repo can have several pull requests, each from its own session); a repo
+with no pull request yet has them for its worktree in the task.
 Artifacts lists what the task and its child sessions produced (workspace spec, section 7), each a
 link to the Artifacts tool. On a phone, the Flow page shows the
 Agents list and the Info sections under the graph.

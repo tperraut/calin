@@ -5,7 +5,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, useContex
 import { href, taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
-import { taskTreeVersion, useSessionDetail } from "../../app/sessionDetail";
+import { taskTreeVersion, useSessionDetail, useSessionRepos } from "../../app/sessionDetail";
 import { CiTag } from "../../ui/CiTag";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
@@ -25,6 +25,7 @@ import {
   STEP_LOOK,
   stepTime,
   todosOf,
+  worktreeOf,
 } from "./info";
 
 function Dot(props: { color: string; hollow?: boolean }) {
@@ -38,25 +39,34 @@ function Dot(props: { color: string; hollow?: boolean }) {
   );
 }
 
-function PullItem(props: { pull: WorkPullRequest }) {
+/**
+ * A pull request: its link to the preview, then the editor buttons for `path`, the worktree its
+ * code is in (beside the link, not in it: a button inside a link is not valid).
+ */
+function PullItem(props: { pull: WorkPullRequest; path?: string }) {
   return (
-    <a
-      href={href({
-        view: "github",
-        list: "pulls",
-        preview: previewParam(repoKeyOf(props.pull), props.pull.number),
-      })}
-      class="flex min-w-0 flex-col gap-1 py-1"
-    >
-      <span class="flex min-w-0 gap-2">
-        <span class="min-w-0 flex-1 break-words text-accent">{props.pull.title}</span>
-        <span class="flex-none text-muted">#{props.pull.number}</span>
-      </span>
-      <span class="flex flex-wrap gap-2">
-        <StateChip state={props.pull.state} />
-        <CiTag state={props.pull.checks} />
-      </span>
-    </a>
+    <span class="flex min-w-0 items-start gap-1 py-1" data-pull={props.pull.number}>
+      <a
+        href={href({
+          view: "github",
+          list: "pulls",
+          preview: previewParam(repoKeyOf(props.pull), props.pull.number),
+        })}
+        class="flex min-w-0 flex-1 flex-col gap-1"
+      >
+        <span class="flex min-w-0 gap-2">
+          <span class="min-w-0 flex-1 break-words text-accent">{props.pull.title}</span>
+          <span class="flex-none text-muted">#{props.pull.number}</span>
+        </span>
+        <span class="flex flex-wrap gap-2">
+          <StateChip state={props.pull.state} />
+          <CiTag state={props.pull.checks} />
+        </span>
+      </a>
+      <Show when={props.path !== undefined}>
+        <Editors path={props.path} plain />
+      </Show>
+    </span>
   );
 }
 
@@ -117,6 +127,14 @@ export function InfoPanel(props: { task: string }) {
   const rows = createMemo(() =>
     pullsByRepo(detail.detail()?.repos ?? [], [...pulls()], (repoId) => remotes()[repoId]),
   );
+  // The repos of the sessions the pull requests come from: the task's own are already read.
+  const others = useSessionRepos(() =>
+    pulls()
+      .flatMap((pull) => pull.sessions.map((linked) => linked.session_id))
+      .filter((id) => id !== props.task),
+  );
+  const reposOf = (sessionId: string) =>
+    sessionId === props.task ? detail.detail()?.repos : others(sessionId);
   const repoName = (repoId: string) =>
     detail.detail()?.repos.find((repo) => repo.repo_id === repoId)?.name ?? repoId;
   const issues = createMemo(() =>
@@ -220,20 +238,26 @@ export function InfoPanel(props: { task: string }) {
             <Row>
               {/* The repo on a line of its own, whole; its pull requests under it. */}
               <span class="flex min-w-0 flex-1 flex-col">
-                <span class="flex items-center gap-1">
-                  <span class="min-w-0 flex-1 truncate font-code text-mono" title={row.repo}>
-                    {row.repo}
-                  </span>
-                  {/* The repo's worktree in this task; a desk can open it, a phone cannot. */}
-                  <Show when={desk() && row.path !== undefined}>
-                    <Editors path={row.path} plain />
-                  </Show>
+                <span class="min-w-0 truncate font-code text-mono" title={row.repo}>
+                  {row.repo}
                 </span>
+                {/* Each pull request opens its own worktree: a repo can have several, each from
+                    its own session. A desk can open one, a phone cannot. */}
                 <For
                   each={row.pulls}
-                  fallback={<span class="text-small text-muted">No pull request yet</span>}
+                  fallback={
+                    <span class="flex items-center gap-1">
+                      <span class="min-w-0 flex-1 text-small text-muted">No pull request yet</span>
+                      {/* Nothing opened yet: the repo's worktree in this task. */}
+                      <Show when={desk() && row.path !== undefined}>
+                        <Editors path={row.path} plain />
+                      </Show>
+                    </span>
+                  }
                 >
-                  {(pull) => <PullItem pull={pull} />}
+                  {(pull) => (
+                    <PullItem pull={pull} path={desk() ? worktreeOf(pull, reposOf) : undefined} />
+                  )}
                 </For>
               </span>
             </Row>
