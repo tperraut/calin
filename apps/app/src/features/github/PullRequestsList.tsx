@@ -17,17 +17,18 @@ import {
 } from "./model";
 import type { WorkStore } from "./work";
 
+// Together with the card's paddings the default widths fit a 1280 px window without a sideways scroll.
 const COLUMNS: readonly GridColumn[] = [
-  { head: "Repo", width: 72, sortable: true },
+  { head: "Repo", width: 64, sortable: true },
   { head: "Pull request", width: "fluid", sortable: true },
   { head: "Issue", width: 72, sortable: true },
   { head: "State", width: 64, sortable: true },
   { head: "CI", width: 72, sortable: true },
-  { head: "Review", width: 76, sortable: true },
-  { head: "Created", width: 72, sortable: true },
-  { head: "Updated", width: 72, sortable: true },
+  { head: "Review", width: 68, sortable: true },
+  { head: "Created", width: 64, sortable: true },
+  { head: "Updated", width: 64, sortable: true },
   { head: "Task", width: 56, sortable: true },
-  { head: "Deployed", width: 88 },
+  { head: "Deployed", width: 72 },
 ];
 
 /** What each sortable column orders by, keyed by its header. */
@@ -79,7 +80,7 @@ function IssueLinks(props: { pull: WorkPullRequest; work: WorkStore }) {
 function PullRequestsTable(props: { pulls: readonly WorkPullRequest[]; work: WorkStore }) {
   const order = useSort("pulls");
   return (
-    <Grid label="Pull requests" table="pulls" columns={COLUMNS} order={order} fluidMin={160}>
+    <Grid label="Pull requests" table="pulls" columns={COLUMNS} order={order} fluidMin={100}>
       <For each={props.pulls}>
         {(pull) => (
           <GridRow
