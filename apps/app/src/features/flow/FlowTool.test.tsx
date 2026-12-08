@@ -96,6 +96,28 @@ describe("the Flow tool", () => {
     expect(links()).toBe(4);
   });
 
+  it("says nothing wrong about an agent while another task's team is still being read", async () => {
+    const other = makeSession("s9", 2000, { title: "Another task", status: "review" });
+    let answer: (() => void) | undefined;
+    const late = new Promise<void>((done) => (answer = done));
+    const getGraph = (id: string) =>
+      id === "s9" ? late.then(() => makeGraph()) : Promise.resolve(makeGraph());
+    const { host } = await mountApp("/tasks/s1?agent=a1", {
+      sessions: [session, other],
+      api: { getGraph, getTeam: () => Promise.resolve(team) },
+    });
+    await until(() => text(host).includes("Select another agent"));
+    // The other task, at an agent of its own, before its team has arrived.
+    window.history.pushState(null, "", "/tasks/s9?agent=a9");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await until(() => text(host).includes("Another task"));
+    expect(text(host)).not.toContain("This agent is not part of this task");
+    expect(text(host)).not.toContain("This agent cannot be written to");
+    answer?.();
+    // Once the team is known, an agent that is not in it is said to be so.
+    await until(() => text(host).includes("This agent is not part of this task"));
+  });
+
   it("works on a phone", async () => {
     const { host } = await mountApp("/tasks/s1", {
       sessions: [session],

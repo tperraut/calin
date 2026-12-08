@@ -350,7 +350,8 @@ export function AgentConversation(props: {
           )}
         </Show>
         <Show
-          when={reach().ok}
+          // Until the team is read, nobody knows whether this agent can be written to.
+          when={reach().ok || !props.team.loaded()}
           fallback={
             <Card who="This agent cannot be written to" color="var(--c-muted)">
               <span class="text-small">{(reach() as { why: string }).why}</span>

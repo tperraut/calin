@@ -128,6 +128,9 @@ export function useTeam(task: Accessor<string>): TeamData {
   createEffect(createMemo(task), () => {
     setTraffic({});
     setContexts({});
+    // The other task's team says nothing of this one: until this one is read, nothing is known.
+    setGraph(undefined);
+    setTeam([]);
   });
   onSettled(() => () => {
     clearTimeout(timer);
