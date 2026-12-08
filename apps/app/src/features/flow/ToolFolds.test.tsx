@@ -60,6 +60,32 @@ const callRow = (host: HTMLElement, title: string) =>
     button.textContent?.includes(title),
   ) as HTMLButtonElement;
 
+describe("coming back to a conversation", () => {
+  it("draws nothing while the past is replayed, then all of it at once", async () => {
+    const { host, socket } = await mountApp("/tasks/s1?agent=a1", {
+      sessions: [session],
+      api: { getGraph: () => Promise.resolve(makeGraph()), getTeam: () => Promise.resolve(team) },
+    });
+    await until(() => socket.subscriberCount(sessionTopic("s1")) > 0);
+    const topic = sessionTopic("s1");
+    const emit = (seq: number, body: EventBody, agent: string | null = "a1") => {
+      socket.emit(topic, { op: "event", topic, event: makeEvent(seq, body, agent) });
+      flush();
+    };
+    socket.emit(topic, { op: "subscribed", topic, head_seq: 3 });
+    emit(1, { type: "user_message", text: "Check the build" }, null);
+    emit(2, { type: "item_completed", item: text("t1", "First answer.") });
+    // The replay is not complete: no message is on the page yet.
+    expect(host.textContent).not.toContain("Check the build");
+    expect(host.textContent).not.toContain("First answer.");
+    expect(host.textContent).toContain("Reading the conversation…");
+    emit(3, { type: "item_completed", item: text("t2", "Last answer.") });
+    await until(() => host.textContent?.includes("Last answer.") === true);
+    expect(host.textContent).toContain("Check the build");
+    expect(host.textContent).toContain("First answer.");
+  });
+});
+
 describe("the folded runs of tool calls", () => {
   it("keeps an open run and an open command's output while a later command runs and ends", async () => {
     const { host, emit } = await openConversation();

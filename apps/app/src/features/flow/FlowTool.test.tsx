@@ -249,6 +249,8 @@ describe("the Flow tool", () => {
       { type: "error", message: "You've hit your session limit." },
       { type: "session_status", status: "waiting", reason: "limit" },
     ];
+    // As the server does: the conversation shows once its replay is known to be complete.
+    socket.emit(topic, { op: "subscribed", topic, head_seq: bodies.length });
     bodies.forEach((body, index) =>
       socket.emit(topic, { op: "event", topic, event: makeEvent(index + 1, body, "a2") }),
     );

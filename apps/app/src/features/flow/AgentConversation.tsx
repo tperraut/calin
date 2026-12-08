@@ -12,7 +12,7 @@ import { Blocks, Card, type Names } from "./Blocks";
 import { Composer } from "./Composer";
 import { ContextBadge } from "./ContextUsage";
 import { PathIndexContext, pathIndexOf } from "./pathIndex";
-import { conversationOf } from "./conversation";
+import { conversationOf, type Block } from "./conversation";
 import { NotPaired, PermissionCard, QuestionCard, ResumeCard, stopOf } from "./NeedsYou";
 import { agentColor, runsOn, type FlowAgent } from "./team";
 import type { TeamData } from "./useTeam";
@@ -29,6 +29,8 @@ function scrollerOf(element: HTMLElement): HTMLElement {
 
 /** Within this many pixels of the end, the user reads the newest and the list follows. */
 const AT_END = 32;
+/** What a conversation shows while its past is still being replayed: one list, never a new one. */
+const NO_BLOCKS: Block[] = [];
 
 /** What the composer says about who a message reaches. */
 export type Reach = { ok: true } | { ok: false; why: string };
@@ -78,8 +80,12 @@ export function AgentConversation(props: {
     member() === undefined || subagent() ? "var(--c-muted)" : agentColor(member()!);
   // A subagent of a Claude agent has no report of its own: the lead's covers the process.
   const context = () => (subagent() ? undefined : session.view().contextByAgent[props.agentId]);
+  // Nothing until the replay is complete: the past then shows at once, at its end, instead of
+  // one message after the other. The view is not read before, so the replay costs no drawing.
   const blocks = createMemo(() =>
-    conversationOf(session.view(), { agentId: props.agentId, lead: !subagent() }),
+    session.caughtUp()
+      ? conversationOf(session.view(), { agentId: props.agentId, lead: !subagent() })
+      : NO_BLOCKS,
   );
 
   const names: Names = {
