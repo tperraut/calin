@@ -296,8 +296,10 @@ takes the effort `dispatch` names, else its parent's when it runs on the same ru
 
 ### Tools and the advisor
 
-`default_tools` in the settings file (or an imported configuration) limits the built-in tools
-of every Claude Code agent Calin starts, top-level or child, for example
+`default_tools` in the settings limits the built-in tools of every Claude Code agent Calin
+starts, top-level or child. The Settings pages have no editor for it yet: set it through
+**Settings, Export and import**, `PUT /settings`, or `settings.json` while Calin is stopped (a
+running server rewrites that file whole on every save). For example
 `"default_tools": {"claude": ["Bash", "Skill", "ToolSearch"]}`. It becomes Claude Code's
 `--tools Bash,Skill,ToolSearch`; Calin's own tools (`dispatch`, `report` and the others) stay.
 Without it the CLI keeps its default set; an empty list allows no built-in tool. It is read each
