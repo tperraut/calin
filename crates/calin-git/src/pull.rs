@@ -252,8 +252,32 @@ fn said_by(done: &Done) -> String {
     }
 }
 
-/// The first lines of `text`, one line each, at most a few hundred characters.
+/// `text` without the user and password of the addresses in it
+/// (`https://user:token@host/…` → `https://host/…`): git repeats the remote's
+/// address in its errors, and the message goes to the app.
+fn without_credentials(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("://") {
+        let (before, after) = rest.split_at(at + 3);
+        out.push_str(before);
+        // The userinfo ends at the first `@` of the authority, which ends at `/`, a quote or a space.
+        let authority = after
+            .find(|c: char| c == '/' || c == '\'' || c == '"' || c.is_whitespace())
+            .unwrap_or(after.len());
+        rest = match after[..authority].rfind('@') {
+            Some(user) => &after[user + 1..],
+            None => after,
+        };
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The first lines of `text`, one line each, at most a few hundred characters,
+/// with no credentials.
 fn cap(text: &str) -> String {
+    let text = without_credentials(text);
     let lines: Vec<&str> = text
         .lines()
         .map(str::trim)
@@ -281,6 +305,23 @@ mod tests {
     use crate::testing::{Sandbox, commit_all, git, git_ok, write};
 
     const LIMIT: Duration = Duration::from_secs(20);
+
+    #[test]
+    fn a_message_never_carries_the_credentials_of_a_remote_address() {
+        let said = cap(
+            "fatal: unable to access 'https://me:s3cret-token@example.com/me/home.git/': 403\n\
+             remote: see ssh://git@example.com/me/home.git and mail me@example.com",
+        );
+        assert!(!said.contains("s3cret-token"), "{said}");
+        assert!(
+            said.contains("'https://example.com/me/home.git/'"),
+            "{said}"
+        );
+        // A user name alone is no secret, but it goes with the rest of the userinfo.
+        assert!(said.contains("ssh://example.com/me/home.git"), "{said}");
+        // An address that is not a URL is left alone.
+        assert!(said.contains("mail me@example.com"), "{said}");
+    }
 
     /// A bare remote, the home repo cloned from it, and a second clone that
     /// plays another machine.
