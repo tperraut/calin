@@ -4,14 +4,18 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use calin_proto::ModelInfo;
+use calin_proto::{LimitWindow, ModelInfo};
 use serde_json::{Value, json};
 
+use crate::claude::usage;
 use crate::process::{self, Talk};
-use crate::runner::{Discovery, DiscoveryFuture};
+use crate::runner::{Discovery, DiscoveryFuture, LimitsFuture};
 
 /// Starting a CLI to ask it one thing takes a few seconds; more is a hang.
 const LIST_LIMIT: Duration = Duration::from_secs(20);
+
+/// Asking a CLI for the plan's limits took about 1.5 s (Claude 2.1.333); more is a hang.
+pub(crate) const LIMITS_LIMIT: Duration = Duration::from_secs(15);
 
 /// At most this many models are kept: a longer list is a CLI gone wrong.
 const MAX_MODELS: usize = 200;
@@ -64,6 +68,43 @@ pub(crate) fn claude(bin: PathBuf) -> DiscoveryFuture {
     })
 }
 
+/// Claude's plan windows from one `get_usage` control request, which needs no
+/// model call (verified on CLI 2.1.333, about 1.5 s, with and without `--model`).
+pub(crate) fn claude_limits(bin: PathBuf, limit: Duration) -> LimitsFuture {
+    Box::pin(async move {
+        let request = json!({
+            "type": "control_request",
+            "request_id": usage::REQUEST_ID,
+            "request": { "subtype": "get_usage" },
+        });
+        let dir = ProbeDir::new()?;
+        process::converse(
+            &bin,
+            CLAUDE_ARGS,
+            &dir.0,
+            vec![request],
+            usage_answer,
+            limit,
+        )
+        .await
+        .and_then(|answer| answer)
+    })
+}
+
+fn usage_answer(line: &Value) -> Talk<Result<Vec<LimitWindow>, String>> {
+    let response = &line["response"];
+    if line["type"] != "control_response" || response["request_id"] != usage::REQUEST_ID {
+        return Talk::Wait;
+    }
+    if response["subtype"] != "success" {
+        let error = response["error"]
+            .as_str()
+            .unwrap_or("the CLI cannot report its limits");
+        return Talk::Done(Err(error.to_owned()));
+    }
+    Talk::Done(usage::windows(&response["response"]))
+}
+
 /// Codex: `codex login status` (exit 0 when signed in), then `model/list`
 /// on an app-server, page by page (verified on codex-cli 0.172.0).
 pub(crate) fn codex(bin: PathBuf) -> DiscoveryFuture {
@@ -71,21 +112,13 @@ pub(crate) fn codex(bin: PathBuf) -> DiscoveryFuture {
         let signed_in = status_of(bin.clone(), &["login", "status"])
             .await
             .map(|(ok, _)| ok);
-        let initialize = json!({
-            "id": 0,
-            "method": "initialize",
-            "params": {
-                "clientInfo": { "name": "calin", "title": "Calin", "version": env!("CARGO_PKG_VERSION") },
-                "capabilities": { "experimentalApi": true },
-            },
-        });
         let mut pages = CodexPages::default();
         let models = match ProbeDir::new() {
             Ok(dir) => process::converse(
                 &bin,
                 &["app-server"],
                 &dir.0,
-                vec![initialize],
+                vec![codex_initialize()],
                 |line| pages.on_line(line),
                 LIST_LIMIT,
             )
@@ -94,6 +127,62 @@ pub(crate) fn codex(bin: PathBuf) -> DiscoveryFuture {
             Err(err) => Err(err),
         };
         Discovery { signed_in, models }
+    })
+}
+
+/// Codex's plan windows from `account/rateLimits/read` on an app-server: no
+/// turn and no model call (verified on codex-cli 0.172.0). The windows are
+/// named and judged by the same code as the `account/rateLimits/updated` notification.
+pub(crate) fn codex_limits(bin: PathBuf, limit: Duration) -> LimitsFuture {
+    Box::pin(async move {
+        let dir = ProbeDir::new()?;
+        process::converse(
+            &bin,
+            &["app-server"],
+            &dir.0,
+            vec![codex_initialize()],
+            codex_limits_answer,
+            limit,
+        )
+        .await
+        .and_then(|answer| answer)
+    })
+}
+
+/// The id of the rate-limit request, after the initialize request's 0.
+const CODEX_LIMITS_ID: u64 = 1;
+
+fn codex_limits_answer(line: &Value) -> Talk<Result<Vec<LimitWindow>, String>> {
+    let (Some(id), None) = (line["id"].as_u64(), line.get("method")) else {
+        return Talk::Wait;
+    };
+    if let Some(error) = line.get("error") {
+        let message = error["message"]
+            .as_str()
+            .unwrap_or("the CLI cannot report its limits");
+        return Talk::Done(Err(message.to_owned()));
+    }
+    if id != CODEX_LIMITS_ID {
+        return Talk::Write(vec![
+            json!({ "method": "initialized", "params": {} }),
+            json!({ "id": CODEX_LIMITS_ID, "method": "account/rateLimits/read" }),
+        ]);
+    }
+    let windows = crate::codex::protocol::limit_windows(&line["result"]["rateLimits"]);
+    Talk::Done(match windows.is_empty() {
+        true => Err("the CLI's answer holds no plan limit window".to_owned()),
+        false => Ok(windows),
+    })
+}
+
+fn codex_initialize() -> Value {
+    json!({
+        "id": 0,
+        "method": "initialize",
+        "params": {
+            "clientInfo": { "name": "calin", "title": "Calin", "version": env!("CARGO_PKG_VERSION") },
+            "capabilities": { "experimentalApi": true },
+        },
     })
 }
 
@@ -347,5 +436,160 @@ mod tests {
         assert_eq!(message, "not signed in");
         let endless = json!({ "id": MAX_PAGES, "result": { "nextCursor": "again", "data": [] } });
         assert!(matches!(pages.on_line(&endless), Talk::Done(Ok(_))));
+    }
+
+    /// What the CLI printed in a recording of `get_usage`, replayed through the answer.
+    fn recorded_usage(name: &str) -> Result<Vec<LimitWindow>, String> {
+        let path = crate::golden::fixtures_dir("claude-probes")
+            .join("2.1.333")
+            .join(format!("{name}.jsonl"));
+        for (dir, line) in crate::golden::records(&path) {
+            if dir == crate::golden::Dir::Out
+                && let Talk::Done(answer) = usage_answer(&line)
+            {
+                return answer;
+            }
+        }
+        panic!("{name} holds no answer");
+    }
+
+    #[test]
+    fn a_recorded_usage_answer_becomes_the_plans_windows() {
+        let windows = recorded_usage("usage").unwrap();
+        let shown: Vec<_> = windows
+            .iter()
+            .map(|w| (w.name.as_str(), w.used, w.refused))
+            .collect();
+        assert_eq!(
+            shown,
+            [("five_hour", 0.415, false), ("seven_day", 0.165, false)]
+        );
+        assert_eq!(windows[0].resets_at, Some(1_767_243_600_000));
+    }
+
+    #[test]
+    fn a_recorded_answer_of_a_signed_out_cli_is_a_failure_to_report() {
+        let error = recorded_usage("usage-signed-out").unwrap_err();
+        assert!(error.contains("no plan limits"), "{error}");
+    }
+
+    #[test]
+    fn codex_limits_are_asked_after_the_handshake_and_read_like_its_notification() {
+        let notification = json!({ "method": "account/updated", "params": {} });
+        assert!(matches!(codex_limits_answer(&notification), Talk::Wait));
+        let Talk::Write(lines) = codex_limits_answer(&json!({ "id": 0, "result": {} })) else {
+            panic!()
+        };
+        assert_eq!(lines[1]["method"], "account/rateLimits/read");
+        // Trimmed from `account/rateLimits/read` on codex-cli 0.172.0.
+        let answer = json!({ "id": 1, "result": { "rateLimits": {
+            "primary": { "usedPercent": 7, "windowDurationMins": 300, "resetsAt": 1_796_744_810 },
+            "secondary": { "usedPercent": 100, "windowDurationMins": 10_080, "resetsAt": 1_797_331_610 },
+            "rateLimitReachedType": "rate_limit_reached" } } });
+        let Talk::Done(Ok(windows)) = codex_limits_answer(&answer) else {
+            panic!()
+        };
+        let shown: Vec<_> = windows
+            .iter()
+            .map(|w| (w.name.as_str(), w.used, w.refused))
+            .collect();
+        assert_eq!(
+            shown,
+            [("five_hour", 0.07, false), ("seven_day", 1.0, true)]
+        );
+        assert_eq!(windows[0].resets_at, Some(1_796_744_810_000));
+        let empty = json!({ "id": 1, "result": { "rateLimits": {} } });
+        assert!(matches!(codex_limits_answer(&empty), Talk::Done(Err(_))));
+        let error = json!({ "id": 1, "error": { "message": "not signed in" } });
+        assert!(matches!(codex_limits_answer(&error), Talk::Done(Err(_))));
+    }
+
+    #[test]
+    fn usage_answers_only_to_its_request() {
+        let other = json!({ "type": "control_response", "response": { "request_id": "x", "subtype": "success" } });
+        assert!(matches!(usage_answer(&other), Talk::Wait));
+        let refused = json!({ "type": "control_response", "response": {
+            "request_id": usage::REQUEST_ID, "subtype": "error", "error": "Unsupported control request subtype: get_usage" } });
+        let Talk::Done(Err(error)) = usage_answer(&refused) else {
+            panic!()
+        };
+        assert!(error.contains("Unsupported"));
+    }
+
+    #[cfg(unix)]
+    mod spawned {
+        use super::super::*;
+        use crate::testing::{FakeCli, Step};
+
+        const LIMIT: Duration = Duration::from_millis(1_500);
+
+        fn answer(response: Value) -> Step {
+            Step::out(&json!({ "type": "control_response", "response": {
+                "subtype": "success", "request_id": usage::REQUEST_ID, "response": response } }))
+        }
+
+        async fn asked(
+            steps: &[Step],
+            limit: Duration,
+        ) -> (Result<Vec<LimitWindow>, String>, FakeCli) {
+            let fake = FakeCli::new(steps);
+            let found = claude_limits(fake.bin(), limit).await;
+            (found, fake)
+        }
+
+        #[tokio::test]
+        async fn the_cli_is_asked_once_for_its_usage_in_an_empty_directory() {
+            let usage = json!({ "rate_limits_available": true, "rate_limits": {
+                "five_hour": { "utilization_precise": 25.0, "resets_at": "2026-01-01T05:00:00+00:00" } } });
+            let steps = [
+                Step::Out(r#"{"type":"system","subtype":"init"}"#.into()),
+                Step::In,
+                answer(usage),
+            ];
+            let (found, fake) = asked(&steps, LIMIT).await;
+            let windows = found.unwrap();
+            assert_eq!(
+                (windows[0].name.as_str(), windows[0].used),
+                ("five_hour", 0.25)
+            );
+            let sent = fake.stdin();
+            assert_eq!(sent.len(), 1, "{sent:?}");
+            assert_eq!(sent[0]["request"]["subtype"], "get_usage");
+            assert!(fake.args().contains(&"--safe-mode".to_owned()));
+            // The directory is removed once the probe is over.
+            assert!(!fake.cwd().exists());
+        }
+
+        #[tokio::test]
+        async fn garbage_is_skipped_and_a_cli_that_ends_without_an_answer_is_an_error() {
+            let steps = [Step::Out("not json at all".into()), Step::In, Step::Exit(0)];
+            let (found, _fake) = asked(&steps, LIMIT).await;
+            assert!(found.unwrap_err().contains("without answering"));
+        }
+
+        #[tokio::test]
+        async fn a_cli_that_fails_is_an_error() {
+            let steps = [Step::Stderr("boom".into()), Step::Exit(3)];
+            let (found, _fake) = asked(&steps, LIMIT).await;
+            assert!(found.is_err());
+            let missing = claude_limits("/nonexistent/calin/claude".into(), LIMIT).await;
+            assert!(missing.is_err());
+        }
+
+        #[tokio::test]
+        async fn a_cli_that_hangs_is_given_up_at_the_time_limit_and_killed() {
+            let (found, fake) = asked(&[Step::Hang], Duration::from_millis(400)).await;
+            assert!(found.unwrap_err().contains("in time"));
+            let pid = fake.pid();
+            // Killed with its group once the limit is over.
+            let alive = || std::path::Path::new(&format!("/proc/{pid}")).exists();
+            for _ in 0..50 {
+                if !alive() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            assert!(!alive(), "the hung CLI is still running");
+        }
     }
 }

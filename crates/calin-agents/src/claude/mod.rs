@@ -4,6 +4,7 @@
 mod context;
 pub(crate) mod mapper;
 mod tools;
+pub(crate) mod usage;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -12,10 +13,9 @@ use std::time::Duration;
 use calin_proto::PermissionMode;
 
 use crate::process;
-use crate::runner::{AgentHandle, DiscoveryFuture, Runner, RunnerError, StartParams};
+use crate::runner::{AgentHandle, DiscoveryFuture, LimitsFuture, Runner, RunnerError, StartParams};
 
 pub const CLAUDE_RUNNER_ID: &str = "claude";
-
 /// Path of the CLI to run instead of `claude` on `PATH`.
 const ENV_BIN: &str = "CALIN_CLAUDE_BIN";
 
@@ -94,6 +94,13 @@ impl Runner for ClaudeRunner {
 
     fn discover(&self) -> DiscoveryFuture {
         crate::discovery::claude(self.config.binary().to_owned())
+    }
+
+    fn limits_now(&self) -> Option<LimitsFuture> {
+        Some(crate::discovery::claude_limits(
+            self.config.binary().to_owned(),
+            crate::discovery::LIMITS_LIMIT,
+        ))
     }
 
     fn start(&self, params: StartParams) -> Result<AgentHandle, RunnerError> {

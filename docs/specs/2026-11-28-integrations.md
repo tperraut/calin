@@ -17,8 +17,35 @@ plan limits that the agent CLI reports while it runs.
   takes them from the CLI's `rate_limit_event`. They are recorded in the session log as a
   `limits` event attributed to the agent, at most once a minute per agent unless a value moved by
   more than one point or the refused state changed.
-- The server keeps the newest report per runner in memory and serves it. After a restart there is
-  none until an agent runs again.
+- The server keeps the newest report per runner in memory and serves it. It is not kept on disk:
+  after a restart the server asks the CLI again (see "Limits without an agent", below).
+
+### Limits without an agent (2026-12-08)
+
+A runner may also report the limits **now**, with no agent and no model call. The Claude runner
+starts the CLI once in its headless mode (in an empty private directory, like the model list) and
+sends one `get_usage` control request. The answer's `rate_limits` holds a window per key
+(`five_hour`, `seven_day`, `seven_day_opus`, ...), `null` for those that do not apply; each window
+has `utilization_precise` (percent, 0 to 100; `utilization` when it is missing), `resets_at` (an
+ISO 8601 date) and `locked_reason`. They map to the windows above with the same names as the
+`rate_limit_event`: `used` is the percent over 100, clamped to 0..1, `resets_at` is in Unix
+milliseconds, and a window **refuses** when `locked_reason` is set or when it is fully used. A key
+that is not a window (it has no figure) is skipped; every field is optional. The CLI says
+`rate_limits_available: false` with no `rate_limits` when it is signed out, and that is a failure to
+report, not an empty report. The call has a time limit of 15 seconds. The Codex runner asks its
+app-server `account/rateLimits/read` (no turn) and reads the snapshot like the
+`account/rateLimits/updated` notification. A runner with neither never reports this way. The mock
+reports its usual window, so dry run shows the plan ring at once.
+
+The manager asks every runner that can, at start, and asks again when `GET /usage/limits` finds the
+newest report of a runner (or the last attempt, if it failed) older than five minutes. The refresh
+runs in the background, one at a time per runner, and the request is answered with what is known
+now. A failure is a debug log: the user never sees an error for it. It adds no session event.
+
+The answer replaces the runner's windows, so a refusal that the board kept is cleared when the
+CLI says the window is open, and set when it says the window is locked. Two cases keep the board as
+it is: an agent reported or was refused after the question was asked (the board has newer
+information), and a failed or empty answer.
 
 ### What can be asked
 

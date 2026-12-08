@@ -324,6 +324,14 @@ pub trait Runner: Send + Sync + 'static {
         })
     }
 
+    /// The plan's limit windows as the CLI says them now, without running an
+    /// agent (integrations spec, section 1). `None` when the runner cannot;
+    /// that is the default. The answer has its own time limit, and an `Err`
+    /// is only for a debug log: the CLI may be signed out or on an API key.
+    fn limits_now(&self) -> Option<LimitsFuture> {
+        None
+    }
+
     /// Starts an agent. Must be called inside a tokio runtime: implementations
     /// spawn the task (and the child process, if any) that feeds the handle.
     /// Slow setup belongs in that task, not here.
@@ -340,6 +348,9 @@ pub struct Discovery {
 }
 
 pub type DiscoveryFuture = Pin<Box<dyn Future<Output = Discovery> + Send>>;
+
+/// What [`Runner::limits_now`] resolves to: the windows, or why there are none.
+pub type LimitsFuture = Pin<Box<dyn Future<Output = Result<Vec<LimitWindow>, String>> + Send>>;
 
 /// The orchestrator's end of a running agent. Dropping it ends the agent.
 #[derive(Debug)]

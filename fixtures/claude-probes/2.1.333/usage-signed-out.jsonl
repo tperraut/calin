@@ -1,0 +1,2 @@
+{"dir": "in", "msg": {"request": {"subtype": "get_usage"}, "request_id": "calin-usage", "type": "control_request"}}
+{"dir": "out", "msg": {"response": {"request_id": "calin-usage", "response": {"rate_limits": null, "rate_limits_available": false}, "subtype": "success"}, "type": "control_response"}}

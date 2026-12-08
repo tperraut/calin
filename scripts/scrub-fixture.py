@@ -194,7 +194,39 @@ class Scrubber:
             inner["memoryFiles"] = [dict(f, path=f"/home/user/memory-{i}.md") for i, f in enumerate(files)]
             return self.value(dict(msg, response=dict(msg["response"], response=inner)))
 
+        # The answer to `get_usage` carries the account: plan, spend, currency, amounts, the
+        # models it used. Keep the plan's two windows with made-up figures, and nothing else.
+        if kind == "control_response" and isinstance(inner, dict) and "rate_limits_available" in inner:
+            return self.value(dict(msg, response=dict(msg["response"], response=usage_answer(inner))))
+
         return self.value(msg)
+
+
+# What the scrubbed answer to `get_usage` says of each window: figures that are not the account's.
+USAGE_WINDOWS = {
+    "five_hour": (42, 41.5, "2026-01-01T05:00:00.000000+00:00"),
+    "seven_day": (17, 16.5, "2026-01-05T05:00:00.000000+00:00"),
+}
+
+
+def usage_answer(inner: dict) -> dict:
+    limits = inner.get("rate_limits")
+    windows = None
+    if isinstance(limits, dict):
+        windows = {
+            name: {
+                "utilization": percent,
+                "utilization_precise": precise,
+                "resets_at": resets,
+                "limit_dollars": None,
+                "used_dollars": None,
+                "remaining_dollars": None,
+                "locked_reason": None,
+            }
+            for name, (percent, precise, resets) in USAGE_WINDOWS.items()
+            if isinstance(limits.get(name), dict)
+        }
+    return {"rate_limits_available": inner["rate_limits_available"], "rate_limits": windows}
 
 
 DELTA_FIELDS = {"text_delta": "text", "input_json_delta": "partial_json", "thinking_delta": "thinking"}

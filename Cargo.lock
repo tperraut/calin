@@ -218,6 +218,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "jiff",
  "rustix",
  "serde_json",
  "tempfile",

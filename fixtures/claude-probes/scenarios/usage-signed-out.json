@@ -1,0 +1,4 @@
+{
+  "usage": true,
+  "env": { "CLAUDE_CONFIG_DIR": "/tmp/calin-record-no-login" }
+}

@@ -12,7 +12,7 @@ The recording is RAW: it holds local paths and account details. It belongs in
 the git-ignored fixtures/raw/. Pass --scrub to also run scripts/scrub-fixture.py
 on it, then read the scrubbed file before committing it.
 
-A scenario is a JSON object. Only `turns` is required.
+A scenario is a JSON object. Only `turns` is required, unless `usage` is set.
 
     {
       "files": {"notes.txt": "one\n"},     files created in the working directory first
@@ -43,7 +43,9 @@ A scenario is a JSON object. Only `turns` is required.
         "during_tool_use": "Bash",          ... right after the CLI reported a call of this tool ...
         "after_result": true                ... and after each turn's `result`
       },
-      "persist": true,                      keep the conversation on disk so it can be resumed
+      "usage": true,                        send only a `get_usage` request (the plan's limits, no model
+                                            call) and record its answer; `turns` is not needed
+      "persist": true,                     keep the conversation on disk so it can be resumed
       "timeout": 180                        give up after this many seconds, default 180
     }
 
@@ -89,7 +91,7 @@ def main() -> int:
 
     with open(args.scenario, encoding="utf-8") as f:
         scenario = json.load(f)
-    turns = scenario["turns"]
+    turns = scenario.get("turns", [])
     answers = scenario.get("permissions") or ["allow"]
     interrupt = scenario.get("interrupt")
     timeout = scenario.get("timeout", 180)
@@ -184,9 +186,14 @@ def main() -> int:
         send({"type": "control_request", "request_id": request_id, "request": {"subtype": "get_context_usage"}})
         return request_id
 
-    if probe.get("at_start"):
-        ask_context()
-    user(turns[0])
+    if scenario.get("usage"):
+        # No turn and no model call: the answer to `get_usage` is the whole recording.
+        last_context = "calin-usage"
+        send({"type": "control_request", "request_id": last_context, "request": {"subtype": "get_usage"}})
+    else:
+        if probe.get("at_start"):
+            ask_context()
+        user(turns[0])
     for line in proc.stdout:
         line = line.strip()
         if not line:

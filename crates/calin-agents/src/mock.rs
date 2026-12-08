@@ -19,8 +19,9 @@ use tokio::sync::mpsc::error::TryRecvError;
 
 use crate::prose::Prose;
 use crate::runner::{
-    AgentHandle, AgentIo, Discovery, DiscoveryFuture, Exit, LimitReached, PermissionAsk, Runner,
-    RunnerError, RunnerInput, RunnerOutput, StartParams, SubagentStart, ToolAccess,
+    AgentHandle, AgentIo, Discovery, DiscoveryFuture, Exit, LimitReached, LimitsFuture,
+    PermissionAsk, Runner, RunnerError, RunnerInput, RunnerOutput, StartParams, SubagentStart,
+    ToolAccess,
 };
 
 pub const MOCK_RUNNER_ID: &str = "mock";
@@ -90,6 +91,11 @@ impl Runner for MockRunner {
 
     fn model(&self) -> Option<String> {
         Some(MOCK_MODEL.to_owned())
+    }
+
+    /// The usual made-up window, so that a dry run shows the plan ring before any agent ran.
+    fn limits_now(&self) -> Option<LimitsFuture> {
+        Some(Box::pin(async { Ok(vec![mock_window(0, now_ms())]) }))
     }
 
     fn discover(&self) -> DiscoveryFuture {
@@ -1201,6 +1207,18 @@ mod tests {
             seen.push(*used_tokens);
         }
         assert!(seen[1] > seen[0], "{seen:?}");
+    }
+
+    #[tokio::test]
+    async fn the_mock_reports_its_window_without_an_agent() {
+        let windows = MockRunner::new(MockConfig::default())
+            .limits_now()
+            .expect("the mock reports limits")
+            .await
+            .unwrap();
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].name, MOCK_WINDOW);
+        assert!(!windows[0].refused && windows[0].used > 0.0);
     }
 
     #[tokio::test]

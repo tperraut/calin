@@ -1,14 +1,14 @@
 //! The Codex runner: one long-lived `codex app-server` process per agent,
 //! spoken to over JSON-RPC on its stdio.
 
-mod protocol;
+pub(crate) mod protocol;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::process;
-use crate::runner::{AgentHandle, DiscoveryFuture, Runner, RunnerError, StartParams};
+use crate::runner::{AgentHandle, DiscoveryFuture, LimitsFuture, Runner, RunnerError, StartParams};
 
 pub const CODEX_RUNNER_ID: &str = "codex";
 
@@ -92,6 +92,13 @@ impl Runner for CodexRunner {
 
     fn discover(&self) -> DiscoveryFuture {
         crate::discovery::codex(self.config.binary().to_owned())
+    }
+
+    fn limits_now(&self) -> Option<LimitsFuture> {
+        Some(crate::discovery::codex_limits(
+            self.config.binary().to_owned(),
+            crate::discovery::LIMITS_LIMIT,
+        ))
     }
 
     fn start(&self, params: StartParams) -> Result<AgentHandle, RunnerError> {
