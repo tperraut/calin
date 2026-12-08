@@ -8,14 +8,15 @@ use std::path::PathBuf;
 
 use calin_git::{IssueQuery, ProjectFields, ProjectRef, PullRequestStates};
 use calin_proto::{
-    CiRun, Issue, IssueState, LinkedSession, PullRequestDetail, Repo, RepoProblem, WorkIssue,
-    WorkIssues, WorkKind, WorkPullRequest, WorkPullRequests, WorkRuns,
+    CiRun, Issue, IssueState, LinkedSession, ProjectProblem, PullRequestDetail, Repo, RepoProblem,
+    WorkIssue, WorkIssues, WorkKind, WorkPullRequest, WorkPullRequests, WorkRuns,
 };
 use tokio::task::JoinSet;
 
 use super::SessionManager;
 use super::issues::{MAX_ISSUES, from_github, named};
 use super::links::SeenPullRequest;
+use super::projects::project_problem;
 use super::samples;
 use crate::clock::now_ms;
 use crate::error::{Error, Result};
@@ -25,6 +26,9 @@ use crate::store::LinkFilter;
 /// The most pull requests and runs a repo lists.
 pub(crate) const MAX_PULL_REQUESTS: u32 = 50;
 pub(crate) const MAX_RUNS: u32 = 30;
+
+/// What reading a project's fields gave, or why it could not.
+type ProjectRead<T> = std::result::Result<T, ProjectProblem>;
 
 /// A repo the Work page asks about, and where its clone is.
 #[derive(Clone)]
@@ -90,30 +94,58 @@ impl SessionManager {
         // A project that cannot be understood is no project here: it has a page of its own.
         let project = self.project_ref().await.ok().flatten();
         let mut items = Vec::new();
-        let mut project_fields = false;
+        let mut reads = Vec::new();
         for (repo, found) in self
-            .each_repo(asked, move |m, a| {
+            .each_repo(asked, {
                 let project = project.clone();
-                async move { m.repo_issues(a, state, assignee_me, project).await }
+                move |m, a| {
+                    let project = project.clone();
+                    async move { m.repo_issues(a, state, assignee_me, project).await }
+                }
             })
             .await
         {
             match found {
                 Ok((mut issues, read)) => {
                     items.append(&mut issues);
-                    project_fields |= read;
+                    reads.extend(read);
                 }
                 Err(err) => problems.push(problem(&repo, err)),
             }
         }
         items.sort_by_key(|item| std::cmp::Reverse(item.issue.updated_at));
+        let (project_fields, project_problem) = match &project {
+            Some(project) => self.project_columns(project, reads).await,
+            None => (false, None),
+        };
         Ok(WorkIssues {
             items,
             problems,
             viewer: self.inner.github_viewer().await,
             project_fields: project_fields.then_some(true),
+            project_problem,
             updated_at: now_ms(),
         })
+    }
+
+    /// Whether the project's columns show, or why they do not, from what reading each repo's
+    /// fields came to. No issue of the listing in the project says nothing of whether the
+    /// project is readable: the project is asked for its title then.
+    async fn project_columns(
+        &self,
+        project: &ProjectRef,
+        reads: Vec<ProjectRead<bool>>,
+    ) -> (bool, Option<ProjectProblem>) {
+        if reads.iter().any(|read| matches!(read, Ok(true))) {
+            return (true, None);
+        }
+        if reads.iter().any(ProjectRead::is_ok) {
+            return match self.project_title(project).await {
+                Ok(_) => (true, None),
+                Err(problem) => (false, Some(problem)),
+            };
+        }
+        (false, reads.into_iter().find_map(ProjectRead::err))
     }
 
     /// The newest CI runs of one repo or of every repo on GitHub, each with
@@ -323,15 +355,16 @@ impl SessionManager {
         }
     }
 
-    /// A repo's issues with their sessions and, when `project` is given, their project fields;
-    /// the flag says whether those could be read.
+    /// A repo's issues with their sessions and, when `project` is given, their project fields.
+    /// The second answer is `None` when no fields were asked for: no project, or no issue. Else
+    /// it says whether some issue is in the project, or why the fields could not be read.
     async fn repo_issues(
         &self,
         asked: Asked,
         state: IssueState,
         assignee_me: bool,
         project: Option<ProjectRef>,
-    ) -> Result<(Vec<WorkIssue>, bool)> {
+    ) -> Result<(Vec<WorkIssue>, Option<ProjectRead<bool>>)> {
         let repo_id = asked.repo.id.clone();
         let query = IssueQuery {
             state,
@@ -347,17 +380,25 @@ impl SessionManager {
             .map(|detail| detail.issue)
             .collect();
         let fields = match project {
-            Some(project) => self.issue_fields(&issues, project, query).await,
+            Some(project) => self.issue_fields(&issues, &project, query).await,
             None => None,
         };
         let sessions = self.sessions_by_item(&repo_id).await?;
-        let read = fields.is_some();
-        let mut fields = fields.unwrap_or_default();
+        let read = fields.as_ref().map(|fields| {
+            fields
+                .as_ref()
+                .map(|fields| !fields.is_empty())
+                .map_err(Clone::clone)
+        });
+        let mut fields = fields.and_then(ProjectRead::ok).unwrap_or_default();
         let items = issues
             .into_iter()
             .map(|issue| {
-                let ProjectFields { sprint, priority } =
-                    fields.remove(&issue.number).unwrap_or_default();
+                let ProjectFields {
+                    sprint,
+                    priority,
+                    status,
+                } = fields.remove(&issue.number).unwrap_or_default();
                 WorkIssue {
                     repo_id: repo_id.clone(),
                     sessions: sessions
@@ -367,38 +408,40 @@ impl SessionManager {
                     issue,
                     sprint,
                     priority,
+                    status,
                 }
             })
             .collect();
         Ok((items, read))
     }
 
-    /// The project's sprint and priority of `issues`, which are one repo's, by number. `None`
-    /// when they could not be read (no scope, no answer): the list shows without them.
+    /// The project's status, sprint and priority of `issues`, which are one repo's, by number.
+    /// `None` when there is nothing to ask; an `Err` says why they could not be read (no scope, no
+    /// answer): the list shows without them, and says why once.
     async fn issue_fields(
         &self,
         issues: &[Issue],
-        project: ProjectRef,
+        project: &ProjectRef,
         query: IssueQuery,
-    ) -> Option<HashMap<u32, ProjectFields>> {
+    ) -> Option<ProjectRead<HashMap<u32, ProjectFields>>> {
         if self.inner.registry.dry_run() {
-            return Some(
-                issues
-                    .iter()
-                    .map(|issue| (issue.number, samples::issue_fields(issue.number)))
-                    .collect(),
-            );
+            return Some(Ok(issues
+                .iter()
+                .map(|issue| (issue.number, samples::issue_fields(issue.number)))
+                .collect()));
         }
         let repository = calin_git::repository_of(&issues.first()?.url)?;
-        let github = self.inner.github.clone();
+        let (github, asked) = (self.inner.github.clone(), project.clone());
         let read = blocking(move || {
             github
-                .project_fields(&project, &repository, &query)
+                .project_fields(&asked, &repository, &query)
                 .map_err(from_github)
         })
         .await;
-        read.map_err(|err| tracing::debug!(%err, "could not read the project fields of the issues"))
-            .ok()
+        Some(read.map_err(|err| {
+            tracing::debug!(%err, "could not read the project fields of the issues");
+            project_problem(project, &err.to_string())
+        }))
     }
 
     async fn repo_runs(&self, asked: Asked, fresh: bool) -> Result<(Vec<CiRun>, i64)> {

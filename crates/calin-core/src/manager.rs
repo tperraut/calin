@@ -55,6 +55,7 @@ use tokio::time::MissedTickBehavior;
 pub use self::auto_resume::AutoResumeTiming;
 use self::automate::Scheduler;
 use self::driver::Driver;
+use self::projects::ProjectCheck;
 use self::queue::Queue;
 use crate::attachments::AttachmentStore;
 use crate::automations::AutomationStore;
@@ -88,6 +89,8 @@ const GH_TIMEOUT: Duration = Duration::from_secs(60);
 const PULL_REQUEST_POLL: Duration = Duration::from_secs(60);
 /// How long an answer about `gh` (is it there, is it signed in) is trusted.
 const GITHUB_STATUS_TTL: Duration = Duration::from_secs(60);
+/// How long the answer to "does this project exist for this login" is trusted.
+const PROJECT_CHECK_TTL: Duration = Duration::from_secs(5 * 60);
 /// How often issue and pull request triggers ask GitHub (integrations spec, section 3).
 const TRIGGER_POLL: Duration = Duration::from_secs(5 * 60);
 /// How long a commit Calin makes may take, its hooks included: a hook that
@@ -255,6 +258,9 @@ struct Inner {
     /// the pair when it could), and when. Held while checking, so that a
     /// burst of requests asks `gh` once.
     github_status: tokio::sync::Mutex<Option<(Instant, Option<String>)>>,
+    /// The last project the issues list asked the title of, when, and the answer: a title or
+    /// why there is none. Held while asking, so that a burst of requests asks `gh` once.
+    project_check: tokio::sync::Mutex<Option<ProjectCheck>>,
     /// The login `gh` is signed in as, and when it was read; `None` in the pair
     /// when it could not be read.
     github_viewer: tokio::sync::Mutex<Option<(Instant, Option<String>)>>,
@@ -602,6 +608,7 @@ impl SessionManager {
                 config,
                 github,
                 github_status: tokio::sync::Mutex::new(None),
+                project_check: tokio::sync::Mutex::new(None),
                 github_viewer: tokio::sync::Mutex::new(None),
                 watcher: Mutex::new(None),
                 tokens: Arc::default(),

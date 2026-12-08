@@ -162,7 +162,80 @@ fn a_token_without_the_project_scope_says_which_command_adds_it() {
         panic!("expected a conflict, got {err:?}");
     };
     assert!(reason.contains(MISSING_SCOPE), "{reason}");
-    assert!(reason.contains(SCOPE_COMMAND), "{reason}");
+    // Reading needs the read scope only; changing a project needs the write scope.
+    assert!(reason.contains(READ_SCOPE_COMMAND), "{reason}");
+    assert_eq!(scope_command_in(&reason), Some(READ_SCOPE_COMMAND));
+
+    fake.set("code-project-item-edit", "1");
+    fake.set(
+        "err-project-item-edit",
+        "error: your authentication token is missing required scopes [project]",
+    );
+    let err = fake.github().move_item("P", "F", "I", "O").unwrap_err();
+    let Error::Conflict(reason) = err else {
+        panic!("expected a conflict, got {err:?}");
+    };
+    assert_eq!(scope_command_in(&reason), Some(SCOPE_COMMAND));
+    assert_eq!(scope_command_in("something else"), None);
+}
+
+#[test]
+fn the_title_of_a_project_is_asked_as_an_organization_then_as_a_user() {
+    let fake = Fake::new();
+    fake.set(
+        "out-api-graphql",
+        json!({"data": {"organization": {"projectV2": {"title": "SPRINTS"}}}}).to_string(),
+    );
+    assert_eq!(fake.github().project_title(&project()).unwrap(), "SPRINTS");
+    let args = fake.args("api-graphql");
+    assert!(args[3].contains("organization(login:$login)"), "{args:?}");
+    assert_eq!(args[4..], ["-f", "login=acme", "-F", "number=3"]);
+    assert_eq!(fake.log(), ["api-graphql"]);
+
+    // A user's project is read from the `user` key.
+    let fake = Fake::new();
+    fake.set(
+        "out-api-graphql",
+        json!({"data": {"user": {"projectV2": {"title": "Mine"}}}}).to_string(),
+    );
+    assert_eq!(fake.github().project_title(&project()).unwrap(), "Mine");
+
+    // An owner or a project that answers `null` is no project: both kinds are tried.
+    let fake = Fake::new();
+    fake.set(
+        "out-api-graphql",
+        json!({"data": {"organization": null}}).to_string(),
+    );
+    let err = fake.github().project_title(&project()).unwrap_err();
+    assert!(matches!(err, Error::Conflict(reason) if reason.contains(NOT_FOUND_WORDS)));
+    assert_eq!(fake.log(), ["api-graphql", "api-graphql"]);
+}
+
+#[test]
+fn a_project_that_is_nowhere_is_a_conflict_with_githubs_words() {
+    let fake = Fake::new();
+    fake.set("code-api-graphql", "1");
+    fake.set(
+        "err-api-graphql",
+        "gh: Could not resolve to a ProjectV2 with the number 3.",
+    );
+    let err = fake.github().project_title(&project()).unwrap_err();
+    let Error::Conflict(reason) = err else {
+        panic!("expected a conflict, got {err:?}");
+    };
+    assert!(reason.contains(NOT_FOUND_WORDS), "{reason}");
+    // Both owner kinds were tried.
+    assert_eq!(fake.log(), ["api-graphql", "api-graphql"]);
+
+    // Another failure stops at the first call.
+    let fake = Fake::new();
+    fake.set("code-api-graphql", "1");
+    fake.set("err-api-graphql", "gh: HTTP 502");
+    assert!(matches!(
+        fake.github().project_title(&project()),
+        Err(Error::Git { .. })
+    ));
+    assert_eq!(fake.log(), ["api-graphql"]);
 }
 
 #[test]
@@ -220,13 +293,21 @@ fn fields_answer() -> serde_json::Value {
     let options = json!({"options": [
         {"id": "p1", "name": "Urgent"}, {"id": "p2", "name": "High"}, {"id": "p3", "name": "Low"}
     ]});
-    let item = |number: u32,
-                owner: &str,
-                sprint: serde_json::Value,
-                priority: serde_json::Value| {
-        json!({"project": {"number": number, "owner": {"login": owner}, "priorityField": options},
-               "sprint": sprint, "priority": priority})
-    };
+    let statuses = json!({"options": [
+        {"id": "s1", "name": "Backlog"}, {"id": "s2", "name": "In progress"}, {"id": "s3", "name": "Done"}
+    ]});
+    // An item whose priority is set is "In progress"; otherwise its status is as unset as it.
+    let item =
+        |number: u32, owner: &str, sprint: serde_json::Value, priority: serde_json::Value| {
+            let status = if priority.get("name").is_some() {
+                json!({"name": "In progress", "optionId": "s2"})
+            } else {
+                priority.clone()
+            };
+            json!({"project": {"number": number, "owner": {"login": owner},
+                           "priorityField": options, "statusField": statuses},
+               "sprint": sprint, "priority": priority, "status": status})
+        };
     json!({"data": {"search": {"issueCount": 5, "nodes": [
         // Both set.
         {"number": 1, "projectItems": {"nodes": [
@@ -263,13 +344,16 @@ fn the_sprint_and_the_priority_of_each_issue_come_from_one_graphql_call() {
         })
     };
     let priority = |name: &str, rank: u32| {
-        Some(IssuePriority {
+        Some(IssueChoice {
             name: name.into(),
             rank: Some(rank),
         })
     };
     assert_eq!(found[&1].sprint, sprint("Sprint 25", "2026-12-07"));
     assert_eq!(found[&1].priority, priority("High", 1));
+    // The status is ranked by its own field's options, not by the priority's.
+    assert_eq!(found[&1].status, priority("In progress", 1));
+    assert_eq!(found[&4].status, priority("In progress", 1));
     assert_eq!(found[&4].sprint, sprint("Sprint 26", "2026-12-21"));
     assert_eq!(found[&4].priority, priority("Low", 2));
     // Unset (`{}` or null), another project's, another owner's, or none: no value.
@@ -312,23 +396,70 @@ fn the_sprint_and_the_priority_of_each_issue_come_from_one_graphql_call() {
 }
 
 #[test]
-fn a_priority_whose_options_are_not_listed_has_a_name_and_no_rank() {
+fn a_choice_whose_options_are_not_listed_has_a_name_and_no_rank() {
     let fake = Fake::new();
     let answer = json!({"data": {"search": {"nodes": [{"number": 1, "projectItems": {"nodes": [
-        {"project": {"number": 3, "owner": {"login": "acme"}, "priorityField": null},
-         "sprint": null, "priority": {"name": "High", "optionId": "p2"}}
+        {"project": {"number": 3, "owner": {"login": "acme"}, "priorityField": null,
+                     "statusField": {"options": [{"id": "s1", "name": "Todo"}]}},
+         "sprint": null, "priority": {"name": "High", "optionId": "p2"},
+         // An option that the field no longer lists, and a value with no name.
+         "status": {"name": "Gone", "optionId": "s9"}},
+        {"project": {"number": 3, "owner": {"login": "acme"}}, "status": {}}
+    ]}}, {"number": 2, "projectItems": {"nodes": [
+        {"project": {"number": 3, "owner": {"login": "acme"}}, "status": {"optionId": "s1"}}
     ]}}]}}});
     fake.set("out-api-graphql", answer.to_string());
     let found = fake
         .github()
         .project_fields(&project(), "acme/api", &issue_query(false))
         .unwrap();
-    assert_eq!(
-        found[&1].priority,
-        Some(IssuePriority {
-            name: "High".into(),
-            rank: None
+    let named = |name: &str| {
+        Some(IssueChoice {
+            name: name.into(),
+            rank: None,
         })
+    };
+    assert_eq!(found[&1].priority, named("High"));
+    assert_eq!(found[&1].status, named("Gone"));
+    // A value without a name is no choice.
+    assert_eq!(found[&2].status, None);
+}
+
+#[test]
+fn the_single_select_helper_ranks_by_option_id_and_needs_a_name() {
+    let options = || {
+        Some(RawFieldOptions {
+            options: vec![
+                RawOption {
+                    id: "a".into(),
+                    name: "First".into(),
+                },
+                RawOption {
+                    id: "b".into(),
+                    name: "Second".into(),
+                },
+            ],
+        })
+    };
+    let value = |name: Option<&str>, id: Option<&str>| {
+        Some(RawChoice {
+            name: name.map(Into::into),
+            option_id: id.map(Into::into),
+        })
+    };
+    let ranked = choice(value(Some("Second"), Some("b")), options());
+    assert_eq!(
+        ranked,
+        Some(IssueChoice {
+            name: "Second".into(),
+            rank: Some(1)
+        })
+    );
+    assert_eq!(choice(value(None, Some("a")), options()), None);
+    assert_eq!(choice(None, options()), None);
+    assert_eq!(
+        choice(value(Some("x"), None), options()).unwrap().rank,
+        None
     );
 }
 
@@ -347,5 +478,5 @@ fn project_fields_without_the_scope_are_a_conflict_that_names_the_command() {
     let Error::Conflict(reason) = err else {
         panic!("expected a conflict, got {err:?}");
     };
-    assert!(reason.contains(SCOPE_COMMAND), "{reason}");
+    assert!(reason.contains(READ_SCOPE_COMMAND), "{reason}");
 }

@@ -1,38 +1,71 @@
 //! One GitHub project (Projects v2), optional (GitHub work spec, section 5):
 //! its items grouped by its status field, moving an item, adding an issue.
-//! `gh project` needs the token's `project` scope; without it every call is
-//! [`Error::Conflict`] with [`MISSING_SCOPE`] in its words, which the caller
-//! turns into the command the user runs. Calin never runs that command.
+//! `gh project` needs the token's `project` scope to change a project and `read:project` to read
+//! one; without it every call is [`Error::Conflict`] with [`MISSING_SCOPE`] in its words, which
+//! the caller turns into the command the user runs. Calin never runs that command.
 //!
 //! The JSON shapes are those of `gh project … --format json` in gh 2.x; they
 //! could not be observed on the owner's account, whose token lacks the scope.
 
 use std::collections::HashMap;
 
-use calin_proto::{IssuePriority, IssueSprint, IssueState, ProjectItem, ProjectStatus, WorkKind};
+use calin_proto::{IssueChoice, IssueSprint, IssueState, ProjectItem, ProjectStatus, WorkKind};
 use serde::Deserialize;
 
 use super::{GitHub, IssueQuery, parse};
 use crate::error::{Error, Result};
 
 /// What a refusal for want of the scope says, in Calin's words.
-pub const MISSING_SCOPE: &str = "the GitHub token lacks the `project` scope";
-/// The command that adds it, for the user to run.
+pub const MISSING_SCOPE: &str = "the GitHub token lacks the scope for GitHub projects";
+/// The command that adds the scope to change a project, for the user to run.
 pub const SCOPE_COMMAND: &str = "gh auth refresh -s project";
+/// The command that adds the scope to read a project: all the issues list needs.
+pub const READ_SCOPE_COMMAND: &str = "gh auth refresh -s read:project";
+/// What a refusal for want of the scope says GitHub answered when a project does not exist or the
+/// login cannot see it (a GraphQL `NOT_FOUND`).
+pub const NOT_FOUND_WORDS: &str = "Could not resolve to";
+
+/// What a project call needs of the token.
+#[derive(Clone, Copy)]
+enum Access {
+    Read,
+    Write,
+}
+
+/// The command in `reason`, a refusal for want of the scope.
+pub fn scope_command_in(reason: &str) -> Option<&'static str> {
+    if !reason.contains(MISSING_SCOPE) {
+        None
+    } else if reason.contains(READ_SCOPE_COMMAND) {
+        Some(READ_SCOPE_COMMAND)
+    } else {
+        Some(SCOPE_COMMAND)
+    }
+}
 /// The most items one board lists.
 const ITEM_LIMIT: &str = "--limit=200";
 /// The field whose single-select options are the board's columns.
 const STATUS_FIELD: &str = "Status";
 
 /// What one GraphQL search asks of a repository's issues: for each, the values of the
-/// project fields the Work page shows and, once per item, the options of `Priority`, whose order
-/// is the priorities' rank. Measured on the real project: 1.6 s where `gh project item-list`
-/// takes 17 s and stops at 200 items.
+/// project fields the Work page shows and, once per item, the options of `Priority` and `Status`,
+/// whose order is the choices' rank. Measured on the real project: 1.6 s where
+/// `gh project item-list` takes 17 s and stops at 200 items.
 const FIELDS_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{... on Issue{number \
 projectItems(first:10){nodes{project{number owner{... on Organization{login} ... on User{login}} \
-priorityField:field(name:\"Priority\"){... on ProjectV2SingleSelectField{options{id name}}}} \
+priorityField:field(name:\"Priority\"){... on ProjectV2SingleSelectField{options{id name}}} \
+statusField:field(name:\"Status\"){... on ProjectV2SingleSelectField{options{id name}}}} \
 sprint:fieldValueByName(name:\"Sprint\"){... on ProjectV2ItemFieldIterationValue{title startDate}} \
-priority:fieldValueByName(name:\"Priority\"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}}}}}}}";
+priority:fieldValueByName(name:\"Priority\"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}} \
+status:fieldValueByName(name:\"Status\"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}}}}}}}";
+
+/// Asks for the project's title, by an owner that is an organization or a user. One query per
+/// kind, so that the kind that does not match cannot fail the other.
+fn title_query(owner_kind: &str) -> String {
+    format!(
+        "query($login:String!,$number:Int!){{{owner_kind}(login:$login){{projectV2(number:$number){{title}}}}}}"
+    )
+}
 
 /// Names a project: its owner (a user or an organization) and number.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,7 +103,8 @@ impl ProjectRef {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProjectFields {
     pub sprint: Option<IssueSprint>,
-    pub priority: Option<IssuePriority>,
+    pub priority: Option<IssueChoice>,
+    pub status: Option<IssueChoice>,
 }
 
 /// A project as one read of it gives it.
@@ -92,19 +126,26 @@ impl GitHub {
             project.number.to_string(),
             format!("--owner={}", project.owner),
         );
-        let viewed = self.project_call(&["project", "view", &number, &owner, "--format=json"])?;
+        let read = Access::Read;
+        let viewed =
+            self.project_call(read, &["project", "view", &number, &owner, "--format=json"])?;
         let viewed: RawProject = parse("project view", &viewed)?;
-        let fields =
-            self.project_call(&["project", "field-list", &number, &owner, "--format=json"])?;
+        let fields = self.project_call(
+            read,
+            &["project", "field-list", &number, &owner, "--format=json"],
+        )?;
         let fields: RawFields = parse("project field-list", &fields)?;
-        let items = self.project_call(&[
-            "project",
-            "item-list",
-            &number,
-            &owner,
-            ITEM_LIMIT,
-            "--format=json",
-        ])?;
+        let items = self.project_call(
+            read,
+            &[
+                "project",
+                "item-list",
+                &number,
+                &owner,
+                ITEM_LIMIT,
+                "--format=json",
+            ],
+        )?;
         let items: RawItems = parse("project item-list", &items)?;
         let status = fields
             .fields
@@ -158,7 +199,10 @@ impl GitHub {
         };
         let search = format!("q=repo:{repository} is:issue {state} sort:created-desc{mine}");
         let graphql = format!("query={FIELDS_QUERY}");
-        let answer = self.project_call(&["api", "graphql", "-f", &graphql, "-f", &search])?;
+        let answer = self.project_call(
+            Access::Read,
+            &["api", "graphql", "-f", &graphql, "-f", &search],
+        )?;
         let answer: RawFieldsAnswer = parse("api graphql", &answer)?;
         Ok(answer
             .data
@@ -196,7 +240,7 @@ impl GitHub {
             format!("--single-select-option-id={option_id}"),
         ];
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        self.project_call(&args).map(drop)
+        self.project_call(Access::Write, &args).map(drop)
     }
 
     /// Adds the issue or pull request at `url` to the project.
@@ -206,26 +250,74 @@ impl GitHub {
             format!("--owner={}", project.owner),
         );
         let url = format!("--url={url}");
-        self.project_call(&[
-            "project",
-            "item-add",
-            &number,
-            &owner,
-            &url,
-            "--format=json",
-        ])
+        self.project_call(
+            Access::Write,
+            &[
+                "project",
+                "item-add",
+                &number,
+                &owner,
+                &url,
+                "--format=json",
+            ],
+        )
         .map(drop)
     }
 
-    /// Runs `gh project …` outside any repository. A refusal for want of the
-    /// `project` scope becomes [`MISSING_SCOPE`].
-    fn project_call(&self, args: &[&str]) -> Result<String> {
+    /// The title of `project`, which proves that it exists and that the token reads it; one cheap
+    /// call, not the board. `Conflict` with [`NOT_FOUND_WORDS`] in its words when GitHub knows no
+    /// such project for this login, as for any other failure of a project call.
+    pub fn project_title(&self, project: &ProjectRef) -> Result<String> {
+        let number = format!("number={}", project.number);
+        let login = format!("login={}", project.owner);
+        let mut last = None;
+        // The owner is an organization or a user: ask as each in turn.
+        for kind in ["organization", "user"] {
+            let query = format!("query={}", title_query(kind));
+            let args = ["api", "graphql", "-f", &query, "-f", &login, "-F", &number];
+            match self.project_call(Access::Read, &args) {
+                Ok(answer) => {
+                    let answer: RawTitleAnswer = parse("api graphql", &answer)?;
+                    let title = answer
+                        .data
+                        .and_then(|data| data.owner)
+                        .and_then(|owner| owner.project)
+                        .map(|project| project.title);
+                    if let Some(title) = title {
+                        return Ok(title);
+                    }
+                }
+                Err(Error::Conflict(reason)) if reason.contains(NOT_FOUND_WORDS) => {
+                    last = Some(Error::Conflict(reason));
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last.unwrap_or_else(|| {
+            Error::Conflict(format!(
+                "{NOT_FOUND_WORDS} a project {}/{}",
+                project.owner, project.number
+            ))
+        }))
+    }
+
+    /// Runs `gh project …` outside any repository. A refusal for want of the scope `access`
+    /// needs becomes [`MISSING_SCOPE`]; a GraphQL `NOT_FOUND` is a `Conflict` that keeps gh's
+    /// words, which carry [`NOT_FOUND_WORDS`].
+    fn project_call(&self, access: Access, args: &[&str]) -> Result<String> {
         let what = format!("project {}", args.get(1).copied().unwrap_or_default());
         match self.gh_anywhere(&what, args) {
             Err(Error::Git { stderr, .. }) if stderr.contains("missing required scopes") => {
+                let command = match access {
+                    Access::Read => READ_SCOPE_COMMAND,
+                    Access::Write => SCOPE_COMMAND,
+                };
                 Err(Error::Conflict(format!(
-                    "{MISSING_SCOPE}: run `{SCOPE_COMMAND}` on the server's machine"
+                    "{MISSING_SCOPE}: run `{command}` on the server's machine"
                 )))
+            }
+            Err(Error::Git { stderr, .. }) if stderr.contains(NOT_FOUND_WORDS) => {
+                Err(Error::Conflict(stderr))
             }
             other => other,
         }
@@ -265,7 +357,8 @@ struct RawProjectItems {
 struct RawProjectItem {
     project: RawItemProject,
     sprint: Option<RawSprint>,
-    priority: Option<RawPriority>,
+    priority: Option<RawChoice>,
+    status: Option<RawChoice>,
 }
 
 #[derive(Deserialize)]
@@ -275,6 +368,8 @@ struct RawItemProject {
     owner: Option<RawOwner>,
     /// The options of the `Priority` field, in the project's order.
     priority_field: Option<RawFieldOptions>,
+    /// The options of the `Status` field, in the board's order.
+    status_field: Option<RawFieldOptions>,
 }
 
 #[derive(Deserialize)]
@@ -297,9 +392,32 @@ struct RawSprint {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RawPriority {
+struct RawChoice {
     name: Option<String>,
     option_id: Option<String>,
+}
+
+/// The answer to [`title_query`]: whichever owner kind was asked, under `owner`.
+#[derive(Deserialize)]
+struct RawTitleAnswer {
+    data: Option<RawTitleData>,
+}
+
+#[derive(Deserialize)]
+struct RawTitleData {
+    #[serde(alias = "organization", alias = "user")]
+    owner: Option<RawTitleOwner>,
+}
+
+#[derive(Deserialize)]
+struct RawTitleOwner {
+    #[serde(rename = "projectV2")]
+    project: Option<RawTitle>,
+}
+
+#[derive(Deserialize)]
+struct RawTitle {
+    title: String,
 }
 
 impl RawItemProject {
@@ -316,28 +434,37 @@ impl RawItemProject {
 
 impl RawProjectItem {
     fn into_fields(self) -> ProjectFields {
-        let options = self
-            .project
-            .priority_field
-            .map(|field| field.options)
-            .unwrap_or_default();
+        let RawItemProject {
+            priority_field,
+            status_field,
+            ..
+        } = self.project;
         ProjectFields {
+            status: choice(self.status, status_field),
+            priority: choice(self.priority, priority_field),
             sprint: self.sprint.and_then(|sprint| {
                 Some(IssueSprint {
                     title: sprint.title?,
                     start_date: sprint.start_date?,
                 })
             }),
-            priority: self.priority.and_then(|priority| {
-                let name = priority.name?;
-                let rank = options
-                    .iter()
-                    .position(|option| Some(&option.id) == priority.option_id.as_ref())
-                    .and_then(|at| u32::try_from(at).ok());
-                Some(IssuePriority { name, rank })
-            }),
         }
     }
+}
+
+/// A single-select value with its rank: where its option sits among the field's `options`. No
+/// name, no choice; no matching option (or no options), a choice without a rank.
+fn choice(value: Option<RawChoice>, field: Option<RawFieldOptions>) -> Option<IssueChoice> {
+    let value = value?;
+    let name = value.name?;
+    let rank = field.and_then(|field| {
+        let at = field
+            .options
+            .iter()
+            .position(|option| Some(&option.id) == value.option_id.as_ref())?;
+        u32::try_from(at).ok()
+    });
+    Some(IssueChoice { name, rank })
 }
 
 #[derive(Deserialize)]

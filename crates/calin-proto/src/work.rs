@@ -160,7 +160,12 @@ pub struct WorkIssue {
     /// The issue's priority in that project; absent as `sprint` is.
     #[serde(default)]
     #[ts(optional)]
-    pub priority: Option<IssuePriority>,
+    pub priority: Option<IssueChoice>,
+    /// The issue's status in that project (its `Status` field, the board's
+    /// columns); absent as `sprint` is.
+    #[serde(default)]
+    #[ts(optional)]
+    pub status: Option<IssueChoice>,
 }
 
 /// An iteration of a GitHub project (its `Sprint` field).
@@ -172,13 +177,13 @@ pub struct IssueSprint {
     pub start_date: String,
 }
 
-/// A choice of a GitHub project's single-select field (its `Priority` field).
+/// A choice of a GitHub project's single-select field (its `Priority` or `Status` field).
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
 #[ts(export)]
-pub struct IssuePriority {
+pub struct IssueChoice {
     pub name: String,
     /// Where the choice sits among the field's options, first is 0: what the
-    /// priorities sort by. Absent when the options could not be read.
+    /// choices sort by. Absent when the options could not be read.
     #[serde(default)]
     #[ts(optional)]
     pub rank: Option<u32>,
@@ -231,6 +236,31 @@ pub struct WorkPullRequests {
     pub updated_at: i64,
 }
 
+/// Why a configured GitHub project could not be read.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ProjectProblemKind {
+    /// The GitHub token cannot read projects.
+    Scope,
+    /// No project with that owner and number answers for this GitHub login.
+    NotFound,
+    /// Any other failure.
+    Unreadable,
+}
+
+/// A configured project that could not be read: a muted explanation, not an error of the list.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct ProjectProblem {
+    pub kind: ProjectProblemKind,
+    pub message: String,
+    /// What the user runs on the server's machine to fix it, when a command does.
+    #[serde(default)]
+    #[ts(optional)]
+    pub command: Option<String>,
+}
+
 /// `GET /work/issues`.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
@@ -246,6 +276,11 @@ pub struct WorkIssues {
     #[serde(default)]
     #[ts(optional)]
     pub project_fields: Option<bool>,
+    /// Why the project's columns are missing, when the settings name a project
+    /// that could not be read. Set once for the listing, never per repo.
+    #[serde(default)]
+    #[ts(optional)]
+    pub project_problem: Option<ProjectProblem>,
     #[ts(type = "number")]
     pub updated_at: i64,
 }

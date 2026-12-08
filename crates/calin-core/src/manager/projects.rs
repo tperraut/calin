@@ -4,19 +4,86 @@
 
 use std::collections::HashMap;
 
-use calin_git::{MISSING_SCOPE, ProjectRef, SCOPE_COMMAND};
+use std::time::Instant;
+
+use calin_git::{NOT_FOUND_WORDS, ProjectRef, scope_command_in};
 use calin_proto::{
-    ProjectBoard, ProjectItem, ProjectStatus, ProjectView, PullRequestState, Repo, WorkKind,
-    WorkRef,
+    ProjectBoard, ProjectItem, ProjectProblem, ProjectProblemKind, ProjectStatus, ProjectView,
+    PullRequestState, Repo, WorkKind, WorkRef,
 };
 
-use super::SessionManager;
 use super::issues::from_github;
 use super::samples;
+use super::{PROJECT_CHECK_TTL, SessionManager};
 use crate::error::{Error, Result};
 use crate::repos::blocking;
 
+/// What asking for a project's title answered, and for which project and when.
+pub(super) struct ProjectCheck {
+    project: ProjectRef,
+    at: Instant,
+    answer: std::result::Result<String, ProjectProblem>,
+}
+
+/// Why a project call failed, from the words of the `Conflict` it came back as, in words for the
+/// user. The command is there when one fixes it.
+pub(super) fn project_problem(project: &ProjectRef, reason: &str) -> ProjectProblem {
+    let named = format!("{}/{}", project.owner, project.number);
+    if let Some(command) = scope_command_in(reason) {
+        return ProjectProblem {
+            kind: ProjectProblemKind::Scope,
+            message: "the GitHub token cannot read projects".to_owned(),
+            command: Some(command.to_owned()),
+        };
+    }
+    if reason.contains(NOT_FOUND_WORDS) {
+        return ProjectProblem {
+            kind: ProjectProblemKind::NotFound,
+            message: format!("the project `{named}` was not found with this GitHub login"),
+            command: None,
+        };
+    }
+    ProjectProblem {
+        kind: ProjectProblemKind::Unreadable,
+        message: format!("GitHub could not be asked about the project `{named}`: {reason}"),
+        command: None,
+    }
+}
+
 impl SessionManager {
+    /// The title of `project`, or why it cannot be read: one cheap call, remembered for a few
+    /// minutes when the answer is final (a title, or no such project). A missing scope or a
+    /// failure is asked again at once, so that fixing it shows on the next list.
+    pub(super) async fn project_title(
+        &self,
+        project: &ProjectRef,
+    ) -> std::result::Result<String, ProjectProblem> {
+        let mut last = self.inner.project_check.lock().await;
+        if let Some(check) = &*last
+            && check.project == *project
+            && check.at.elapsed() < PROJECT_CHECK_TTL
+        {
+            return check.answer.clone();
+        }
+        let (github, asked) = (self.inner.github.clone(), project.clone());
+        let answer = match blocking(move || github.project_title(&asked).map_err(from_github)).await
+        {
+            Ok(title) => Ok(title),
+            Err(Error::Conflict(reason)) => Err(project_problem(project, &reason)),
+            Err(err) => Err(project_problem(project, &err.to_string())),
+        };
+        let final_answer = match &answer {
+            Ok(_) => true,
+            Err(problem) => problem.kind == ProjectProblemKind::NotFound,
+        };
+        *last = final_answer.then(|| ProjectCheck {
+            project: project.clone(),
+            at: Instant::now(),
+            answer: answer.clone(),
+        });
+        answer
+    }
+
     /// The project the settings name, if they name one.
     pub(super) async fn project_ref(&self) -> Result<Option<ProjectRef>> {
         let Some(named) = self.inner.settings.get().await.github_project else {
@@ -42,13 +109,13 @@ impl SessionManager {
                 ..ProjectView::default()
             }),
             Err(Error::Conflict(reason)) => {
-                let command = reason
-                    .contains(MISSING_SCOPE)
-                    .then(|| SCOPE_COMMAND.to_owned());
+                let ProjectProblem {
+                    message, command, ..
+                } = project_problem(&project, &reason);
                 Ok(ProjectView {
                     configured: true,
                     project: Some(named),
-                    problem: Some(reason),
+                    problem: Some(message),
                     command,
                     ..ProjectView::default()
                 })
