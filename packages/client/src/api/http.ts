@@ -234,8 +234,11 @@ export interface Api {
   getUsage(query?: UsageQuery): Promise<Usage>;
   /** One task's use by role and agent in the same range and filters; 404 for a session that is not a root. */
   getUsageSession(id: string, query?: UsageQuery): Promise<UsageSession>;
-  /** The newest limit windows each runner reported; none after a restart until an agent runs. */
-  getUsageLimits(): Promise<RunnerLimits[]>;
+  /**
+   * The newest limit windows each runner reported; none after a restart until an agent runs.
+   * `fresh` asks every runner's CLI now and waits for the answers (the refresh button).
+   */
+  getUsageLimits(options?: { fresh?: boolean }): Promise<RunnerLimits[]>;
   /** The runners and the models their CLIs list, the default first; cached a minute by the server. */
   listRunners(): Promise<RunnerInfo[]>;
   /**
@@ -701,7 +704,11 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
       json<IssueDetail>("GET", `${repoPath(repoId)}/issues/${encodeURIComponent(String(number))}`),
     getUsage: (wanted) => json<Usage>("GET", usagePath(wanted)),
     getUsageSession: (id, wanted) => json<UsageSession>("GET", usagePath(wanted, id)),
-    getUsageLimits: () => json<RunnerLimits[]>("GET", "/usage/limits"),
+    getUsageLimits: (options) =>
+      json<RunnerLimits[]>(
+        "GET",
+        `/usage/limits${queryString({ fresh: options?.fresh === true ? true : undefined })}`,
+      ),
     listRunners: () => json<RunnerInfo[]>("GET", "/runners"),
     listCatalog: () => json<CatalogEntry[]>("GET", "/catalog"),
     listAutomations: () => json<Automation[]>("GET", "/automations"),

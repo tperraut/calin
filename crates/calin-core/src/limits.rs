@@ -2,7 +2,7 @@
 //! newest report of each runner, kept in memory for `GET /usage/limits`,
 //! and the rule that decides which reports go into a session's log.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use calin_proto::{LimitWindow, RunnerLimits};
@@ -17,6 +17,21 @@ const FORGET_AFTER_MS: i64 = 60 * 60 * 1000;
 /// A runner's CLI is asked for its limits again when neither a report nor a
 /// question is newer than this (integrations spec, section 1).
 const STALE_AFTER_MS: i64 = 5 * 60 * 1000;
+/// A forced question (the refresh button) is refused when the last forced one
+/// for the runner ended less than this ago, so that a held button cannot
+/// spawn the CLI in a loop.
+const FORCE_GAP_MS: i64 = 10_000;
+
+/// What [`LimitBoard::begin_forced_question`] decided.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Forced {
+    /// The caller puts the question and ends it.
+    Started,
+    /// A question is running already: wait for it.
+    Running,
+    /// The last forced question ended too recently: keep the board as it is.
+    TooSoon,
+}
 
 #[derive(Default)]
 pub(crate) struct LimitBoard {
@@ -29,8 +44,10 @@ struct State {
     newest: BTreeMap<String, RunnerLimits>,
     /// By runner id: when the CLI was last asked for its limits, even if it failed.
     asked: BTreeMap<String, i64>,
-    /// The runners whose CLI is being asked now.
-    asking: HashSet<String>,
+    /// The runners whose CLI is being asked now, and whether the question was forced.
+    asking: HashMap<String, bool>,
+    /// By runner id: when the last forced question ended.
+    forced_ended: BTreeMap<String, i64>,
     /// By session and agent: when its limits were last logged, and what they were.
     logged: HashMap<(String, String), (i64, Vec<LimitWindow>)>,
 }
@@ -90,17 +107,45 @@ impl LimitBoard {
             .chain(state.asked.get(runner).copied())
             .max();
         let stale = last.is_none_or(|at| now.saturating_sub(at) >= STALE_AFTER_MS);
-        if !stale || state.asking.contains(runner) {
+        if !stale || state.asking.contains_key(runner) {
             return false;
         }
-        state.asking.insert(runner.to_owned());
+        state.asking.insert(runner.to_owned(), false);
         state.asked.insert(runner.to_owned(), now);
         true
     }
 
-    /// The question [`Self::begin_question`] allowed is over.
-    pub(crate) fn end_question(&self, runner: &str) {
-        self.state().asking.remove(runner);
+    /// Like [`Self::begin_question`] but whatever the age of the report: the
+    /// user asked for the numbers now. Still one question at a time, and not
+    /// again within ten seconds of the last forced one.
+    pub(crate) fn begin_forced_question(&self, runner: &str, now: i64) -> Forced {
+        let mut state = self.state();
+        if state.asking.contains_key(runner) {
+            return Forced::Running;
+        }
+        let recent = state
+            .forced_ended
+            .get(runner)
+            .is_some_and(|at| now.saturating_sub(*at) < FORCE_GAP_MS);
+        if recent {
+            return Forced::TooSoon;
+        }
+        state.asking.insert(runner.to_owned(), true);
+        state.asked.insert(runner.to_owned(), now);
+        Forced::Started
+    }
+
+    /// Whether `runner`'s CLI is being asked now.
+    pub(crate) fn is_asking(&self, runner: &str) -> bool {
+        self.state().asking.contains_key(runner)
+    }
+
+    /// The question a `begin_` method allowed is over, at `now`.
+    pub(crate) fn end_question(&self, runner: &str, now: i64) {
+        let mut state = self.state();
+        if state.asking.remove(runner) == Some(true) {
+            state.forced_ended.insert(runner.to_owned(), now);
+        }
     }
 
     /// Replaces `runner`'s windows with what its CLI said when asked at
@@ -317,11 +362,11 @@ mod tests {
         assert!(board.begin_question("claude", 1_000));
         // One at a time, and not again while the answer is awaited.
         assert!(!board.begin_question("claude", 1_000 + STALE_AFTER_MS));
-        board.end_question("claude");
+        board.end_question("claude", 1_000);
         // A failed question counts as an attempt: the next is five minutes after it.
         assert!(!board.begin_question("claude", 1_000 + STALE_AFTER_MS - 1));
         assert!(board.begin_question("claude", 1_000 + STALE_AFTER_MS));
-        board.end_question("claude");
+        board.end_question("claude", 1_000 + STALE_AFTER_MS);
         // An agent's report is as good as an answer.
         let at = 10 * STALE_AFTER_MS;
         board.report("claude", "s1", "a1", &[window("five_hour", 0.1, false)], at);
@@ -329,6 +374,44 @@ mod tests {
         assert!(board.begin_question("claude", at + STALE_AFTER_MS));
         // Each runner has its own.
         assert!(board.begin_question("codex", at));
+    }
+
+    #[test]
+    fn a_forced_question_ignores_age_waits_for_a_running_one_and_keeps_a_ten_second_gap() {
+        let board = LimitBoard::default();
+        let t0 = 1_000_000;
+        // A report a second old is fresh for the background rule, not for a forced one.
+        board.report("claude", "s1", "a1", &[window("five_hour", 0.1, false)], t0);
+        assert!(!board.begin_question("claude", t0 + 1_000));
+        assert_eq!(
+            board.begin_forced_question("claude", t0 + 1_000),
+            Forced::Started
+        );
+        assert!(board.is_asking("claude"));
+        // One at a time, for both kinds of question.
+        assert_eq!(
+            board.begin_forced_question("claude", t0 + 1_001),
+            Forced::Running
+        );
+        assert!(!board.begin_question("claude", t0 + 10 * STALE_AFTER_MS));
+        board.end_question("claude", t0 + 2_000);
+        assert!(!board.is_asking("claude"));
+        // Ten seconds from the end of the last forced one.
+        assert_eq!(
+            board.begin_forced_question("claude", t0 + 11_999),
+            Forced::TooSoon
+        );
+        assert_eq!(
+            board.begin_forced_question("claude", t0 + 12_000),
+            Forced::Started
+        );
+        board.end_question("claude", t0 + 12_000);
+        // A background question does not start the gap.
+        assert!(board.begin_question("codex", t0));
+        board.end_question("codex", t0);
+        assert_eq!(board.begin_forced_question("codex", t0), Forced::Started);
+        // Each runner has its own gap.
+        assert_eq!(board.begin_forced_question("zed", t0), Forced::Started);
     }
 
     #[test]

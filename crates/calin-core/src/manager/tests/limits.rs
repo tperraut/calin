@@ -392,3 +392,81 @@ async fn only_real_runners_that_can_report_are_asked_and_the_mock_only_in_dry_ru
     }
     assert_eq!(manager.limits(), []);
 }
+
+#[tokio::test]
+async fn a_forced_read_asks_though_the_report_is_recent_and_returns_the_new_board() {
+    let asked = Asked::start(
+        vec![Ok(vec![window(0.3, false)]), Ok(vec![window(0.5, false)])],
+        None,
+    )
+    .await;
+    asked.until(|windows| !windows.is_empty()).await;
+    // Fresh for the background rule: a plain read asks nothing.
+    asked.clock.advance(1_000);
+    asked.manager.limits();
+    assert_eq!(asked.questions_after_a_moment().await, 1);
+    let board = within(asked.manager.limits_fresh()).await;
+    assert_eq!(board[0].windows, [window(0.5, false)]);
+    assert_eq!(board[0].reported_at, T0 + 1_000);
+    assert_eq!(asked.questions(), 2);
+}
+
+#[tokio::test]
+async fn a_forced_read_waits_for_a_running_question_and_never_runs_two_at_once() {
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let asked = Asked::start(vec![Ok(vec![window(0.3, false)])], Some(gate.clone())).await;
+    within(async {
+        while asked.questions() == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
+    // The start's question is waiting for its gate; the forced read waits for it.
+    let forced = tokio::spawn({
+        let manager = asked.manager.clone();
+        async move { manager.limits_fresh().await }
+    });
+    assert_eq!(asked.questions_after_a_moment().await, 1);
+    assert!(!forced.is_finished());
+    gate.notify_one();
+    let board = within(forced).await.unwrap();
+    assert_eq!(board[0].windows, [window(0.3, false)]);
+    assert_eq!(asked.questions(), 1, "the one question served both");
+}
+
+#[tokio::test]
+async fn a_forced_read_is_refused_within_ten_seconds_of_the_last_forced_one() {
+    let asked = Asked::start(vec![Ok(vec![window(0.3, false)])], None).await;
+    asked.until(|windows| !windows.is_empty()).await;
+    within(asked.manager.limits_fresh()).await;
+    assert_eq!(asked.questions(), 2);
+    // Held button: the board as it is, no question.
+    asked.clock.advance(9_999);
+    within(asked.manager.limits_fresh()).await;
+    assert_eq!(asked.questions(), 2);
+    asked.clock.advance(1);
+    within(asked.manager.limits_fresh()).await;
+    assert_eq!(asked.questions(), 3);
+}
+
+#[tokio::test]
+async fn a_failed_forced_question_keeps_the_old_numbers() {
+    let asked = Asked::start(
+        vec![Ok(vec![window(0.3, false)]), Err("signed out".to_owned())],
+        None,
+    )
+    .await;
+    asked.until(|windows| !windows.is_empty()).await;
+    let board = within(asked.manager.limits_fresh()).await;
+    assert_eq!(board[0].windows, [window(0.3, false)]);
+    assert_eq!(asked.questions(), 2);
+}
+
+#[tokio::test]
+async fn a_forced_read_in_a_dry_run_is_answered_by_the_mock_at_once() {
+    let dir = TempDir::new().unwrap();
+    let (manager, _starts) = manager_in(&dir, true).await;
+    let board = within(manager.limits_fresh()).await;
+    assert_eq!(board[0].runner, "mock");
+    assert_eq!(board[0].windows[0].name, "five_hour");
+}

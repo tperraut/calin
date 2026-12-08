@@ -460,3 +460,28 @@ async fn the_catalog_lists_what_claude_code_finds_and_is_empty_without_a_folder(
         }])
     );
 }
+
+#[tokio::test]
+async fn fresh_limits_ask_the_runners_now_and_a_plain_read_is_unchanged() {
+    let s = served(true).await;
+    // The question the server puts at start is over once the board has the mock.
+    while get(&s.app, "/api/v1/usage/limits")
+        .await
+        .json::<Vec<RunnerLimits>>()
+        .is_empty()
+    {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let fresh: Vec<RunnerLimits> = get(&s.app, "/api/v1/usage/limits?fresh=true").await.json();
+    assert_eq!(fresh.len(), 1);
+    assert_eq!(fresh[0].runner, "mock");
+    assert_eq!(fresh[0].windows[0].name, "five_hour");
+    // Within ten seconds a second forced read leaves the board as it is.
+    let again: Vec<RunnerLimits> = get(&s.app, "/api/v1/usage/limits?fresh=true").await.json();
+    assert_eq!(again, fresh);
+    let plain: Vec<RunnerLimits> = get(&s.app, "/api/v1/usage/limits").await.json();
+    assert_eq!(plain, fresh);
+    get(&s.app, "/api/v1/usage/limits?fresh=maybe")
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+}

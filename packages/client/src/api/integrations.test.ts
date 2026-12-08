@@ -60,6 +60,7 @@ describe("http api: usage, issues and automations", () => {
       api.getUsageSession("s 1", { from: 10, by: "repo", role: ["coder"] }),
     ).resolves.toEqual(usage);
     await expect(api.getUsageLimits()).resolves.toEqual(limits);
+    await expect(api.getUsageLimits({ fresh: true })).resolves.toEqual(limits);
     await expect(api.listAutomations()).resolves.toEqual([automation]);
     await expect(api.createAutomation(request)).resolves.toEqual(automation);
     await expect(api.previewCron("0 8 * * 1-5")).resolves.toEqual(preview);
@@ -80,6 +81,7 @@ describe("http api: usage, issues and automations", () => {
       ["GET", "/api/v1/usage?from=0&by=role&repo=api%2C~&model=a%20b", undefined],
       ["GET", "/api/v1/usage/sessions/s%201?from=10&role=coder", undefined],
       ["GET", "/api/v1/usage/limits", undefined],
+      ["GET", "/api/v1/usage/limits?fresh=true", undefined],
       ["GET", "/api/v1/automations", undefined],
       ["POST", "/api/v1/automations", request],
       ["GET", "/api/v1/automations/cron?expr=0%208%20*%20*%201-5", undefined],

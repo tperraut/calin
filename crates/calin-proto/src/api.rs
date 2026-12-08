@@ -43,7 +43,7 @@
 //! | DELETE | `/browsers/{id}` | | `204`; clears the cookie when the browser revoked itself |
 //! | GET | `/usage?from=&to=&by=&repo=&runner=&model=&role=` | | [`Usage`]; each filter is a comma-separated list (OR inside one, AND between), `~` means none; `from=0` means since the first record |
 //! | GET | `/usage/sessions/{id}?from=&to=&repo=&runner=&model=&role=` | | [`UsageSession`]: one task's roles and agents, same filters |
-//! | GET | `/usage/limits` | | `Vec<RunnerLimits>` |
+//! | GET | `/usage/limits?fresh=` | | `Vec<RunnerLimits>`; `fresh=true` asks every runner's CLI now and waits for the answers (a runner forced less than 10 s ago is left as it is) |
 //! | GET | `/runners` | | `Vec<RunnerInfo>`, the default first |
 //! | GET | `/catalog` | | `Vec<CatalogEntry>`: agents, skills and slash commands Claude Code finds in files, by kind then name |
 //! | GET | `/automations` | | `Vec<Automation>`, by name |

@@ -63,7 +63,7 @@ use crate::briefing;
 use crate::claude_catalog;
 use crate::clock::{SharedClock, TimeZone, now_ms};
 use crate::error::{Error, Result};
-use crate::limits::LimitBoard;
+use crate::limits::{Forced, LimitBoard};
 use crate::repos::{RepoRegistry, Reservation, blocking};
 use crate::settings::{self, DEFAULT_MAX_PARALLEL, SettingsStore, default_permission_mode, filled};
 use crate::store::{
@@ -81,6 +81,9 @@ const SETUP_LIMIT: Duration = Duration::from_secs(10 * 60);
 
 /// The GitHub CLI, found on `PATH`.
 const GH_BIN: &str = "gh";
+/// How long a forced limits read waits for a question another request started: a little more
+/// than the 15 s the runners give a question.
+const WAIT_FOR_RUNNING: Duration = Duration::from_secs(20);
 /// One call to GitHub through `gh`: a round trip or two, never a transfer.
 const GH_TIMEOUT: Duration = Duration::from_secs(60);
 /// How often the pull requests of a `shipping` session are looked at. A
@@ -1924,6 +1927,45 @@ impl SessionManager {
         self.inner.limits.newest()
     }
 
+    /// Like [`Self::limits`] but asks every runner that can report its limits
+    /// now, whatever the age of its report, and waits for the answers (each
+    /// question has its own time limit). A question already running is waited
+    /// for, not doubled; a runner forced less than ten seconds ago is not
+    /// asked again. What the CLIs could not answer stays as it was.
+    pub async fn limits_fresh(&self) -> Vec<RunnerLimits> {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return self.inner.limits.newest();
+        };
+        let inner = &self.inner;
+        let (mut started, mut running) = (Vec::new(), Vec::new());
+        for runner in inner.registry.limit_runners() {
+            let Some(question) = runner.limits_now() else {
+                continue;
+            };
+            let id = runner.id().to_owned();
+            let asked_at = inner.config.clock.now_ms();
+            match inner.limits.begin_forced_question(&id, asked_at) {
+                Forced::Started => {
+                    started.push(self.spawn_question(&runtime, id, question, asked_at));
+                }
+                Forced::Running => running.push(id),
+                Forced::TooSoon => {}
+            }
+        }
+        for question in started {
+            // A panicked question has nothing to add.
+            let _ = question.await;
+        }
+        // A question another request started ends within its own time limit.
+        let _ = tokio::time::timeout(WAIT_FOR_RUNNING, async {
+            while running.iter().any(|id| inner.limits.is_asking(id)) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await;
+        inner.limits.newest()
+    }
+
     /// Asks each runner that can report its limits with no agent (integrations
     /// spec, section 1) for them, in the background: only those with nothing
     /// newer than five minutes, one question at a time per runner. No session
@@ -1937,27 +1979,37 @@ impl SessionManager {
             let Some(question) = runner.limits_now() else {
                 continue;
             };
-            let runner = runner.id().to_owned();
+            let id = runner.id().to_owned();
             let asked_at = inner.config.clock.now_ms();
-            if !inner.limits.begin_question(&runner, asked_at) {
-                continue;
+            if inner.limits.begin_question(&id, asked_at) {
+                self.spawn_question(&runtime, id, question, asked_at);
             }
-            let inner = Arc::downgrade(inner);
-            runtime.spawn(async move {
-                let found = question.await;
-                let Some(inner) = inner.upgrade() else {
-                    return;
-                };
-                match found {
-                    Ok(windows) => {
-                        let now = inner.config.clock.now_ms();
-                        inner.limits.answer(&runner, windows, asked_at, now);
-                    }
-                    Err(why) => tracing::debug!(%runner, %why, "no plan limits from the CLI"),
-                }
-                inner.limits.end_question(&runner);
-            });
         }
+    }
+
+    /// Puts a question the board allowed, and ends it when it is answered or failed.
+    fn spawn_question(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        runner: String,
+        question: calin_agents::LimitsFuture,
+        asked_at: i64,
+    ) -> tokio::task::JoinHandle<()> {
+        let inner = Arc::downgrade(&self.inner);
+        runtime.spawn(async move {
+            let found = question.await;
+            let Some(inner) = inner.upgrade() else {
+                return;
+            };
+            let now = inner.config.clock.now_ms();
+            match found {
+                Ok(windows) => {
+                    inner.limits.answer(&runner, windows, asked_at, now);
+                }
+                Err(why) => tracing::debug!(%runner, %why, "no plan limits from the CLI"),
+            }
+            inner.limits.end_question(&runner, now);
+        })
     }
 
     /// Why pull requests cannot be opened from this server (`gh` is missing

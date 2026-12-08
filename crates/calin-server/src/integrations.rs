@@ -114,9 +114,24 @@ pub(crate) async fn session_usage(
     ))
 }
 
-/// `GET /usage/limits`: the newest limits of each runner since the start.
-pub(crate) async fn limits(State(state): State<AppState>) -> Json<Vec<RunnerLimits>> {
-    Json(state.manager.limits())
+#[derive(Deserialize)]
+pub(crate) struct LimitsQuery {
+    #[serde(default)]
+    fresh: bool,
+}
+
+/// `GET /usage/limits?fresh=`: the newest limits of each runner since the
+/// start. With `fresh=true` every runner that can report is asked now and the
+/// answers are waited for (the refresh button).
+pub(crate) async fn limits(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<LimitsQuery>,
+) -> Json<Vec<RunnerLimits>> {
+    Json(if query.fresh {
+        state.manager.limits_fresh().await
+    } else {
+        state.manager.limits()
+    })
 }
 
 /// `GET /catalog`: the agents, skills and commands Claude Code finds in files.
