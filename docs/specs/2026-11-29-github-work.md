@@ -208,8 +208,18 @@ that already looks at shipping sessions), repo by repo.
 - `POST /project/items/{id}/status` moves an item (`gh project item-edit`); `POST /project/items`
   adds an issue or pull request of the catalog (`gh project item-add`). An unknown item or status
   is a 404; no project named is a 409.
-- `gh project` needs the token's `project` scope. Without it the view says so and gives the
-  command to run, `gh auth refresh -s project`; Calin never runs it.
+- `gh project` needs the token's `read:project` scope to read and `project` to change a project.
+  Without it the view says so and gives the command to run (`gh auth refresh -s read:project`
+  for a read, `gh auth refresh -s project` for a move or an addition); Calin never runs it.
+- `GET /work/issues` adds, to each issue in the project, its `status`, `sprint` and `priority`
+  (`Status` and `Priority` are single-select fields, each with its `rank`: the option's place in
+  the field, which is the board's order for Status), from one GraphQL search per repo. When the
+  project is set but those reads fail, the answer carries one `project_problem` for the listing
+  (`kind`: `scope`, `not_found` or `unreadable`; `message`; `command` for `scope`), never a
+  per-repo problem and never a red line: the web app shows it as a muted line. When no issue of
+  the listing is in the project, Calin asks for the project's title once (as an organization,
+  then as a user, remembered five minutes when the answer is final): a title means the columns
+  show with "None" values, "not found" is `not_found`.
 - With auto-move on, each round of the watcher (section 4) moves an item that is a pull request
   a session opened: to a status named like "review" (else "progress") while it is open, to one
   named like "done" once merged; an item already there is left alone. Never in dry run.

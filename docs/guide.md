@@ -757,11 +757,17 @@ by you; the view a table opens on) or **All** narrows a table; the choice is kep
 recently updated first). The issues load in two steps: the ones assigned to you show at once, and the others join in the
 background (a "Loading the others…" line says so under the **All** view; `GET /work/issues` takes
 `assignee=me` for the first step). When a GitHub project is set (see below), the issues table also
-has **Sprint** and **Priority** columns, taken from that project's `Sprint` iteration field (sorted
-by start date) and `Priority` single-select field (sorted by the order of its options); an issue
-without a value sorts last. They come from one GraphQL call per repo, and an issue shows them only
-for that project. Without a project, or when the `project` scope is missing or the read fails, the
-columns are left out and the list shows no error. Click a
+has **Status**, **Sprint** and **Priority** columns, taken from that project's `Status` and
+`Priority` single-select fields (sorted by the order of their options, which for Status is the
+board's order) and `Sprint` iteration field (sorted by start date); an issue without a value sorts
+last. They come from one GraphQL call per repo, and an issue shows them only for that project.
+**Status** is the project's column; the **State** column (open or closed) is the issue's own.
+Without a project, the columns are left out. When a project is set but cannot be read, they are
+left out too and the list shows no error: one muted line above the table says why. A token without the
+scope says to run `gh auth refresh -s read:project` on the server's machine (with a button that
+copies it); a project that is not found with this GitHub login says to check it in
+**Settings → Behaviour**. An issue that is in no project the list shows does not hide the columns
+as long as the project exists. Click a
 row for the item in full: its description and comments (shown as text, never as HTML), each
 check with a link to its log, the reviews and reviewers asked, and the changed files. The pull
 request popover of a session's repo strip leads there too. In dry run the page shows made-up
@@ -848,7 +854,13 @@ items in columns by status; each card leads to its issue or pull request and its
 menu moves it to another status. An issue's page has **Add to project**. With **Move project
 items when a session's pull request opens or merges** on, Calin moves the item of a pull request
 a session opened to the review column, then to done once merged. Reading a project needs the
-`project` scope of your `gh` login; without it the tab says to run `gh auth refresh -s project`.
+`read:project` scope of your `gh` login (`gh auth refresh -s read:project`); moving or adding an
+item needs the `project` scope (`gh auth refresh -s project`). Without the scope the tab and the
+issues page say which command to run. Under the project field, **Settings → Behaviour** shows the
+saved project's title when Calin can read it, else the same reason. **Settings → Doctor** has a
+**GitHub project** check: ok with the title, or a warning with the reason and the command
+(Doctor reads the whole board for it, so on a big project it joins the other checks a few seconds
+later).
 
 ### Automations
 
