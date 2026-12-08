@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { groupProblems, groupSummary, limitSummary, type ProblemGroup } from "./problems";
+import { groupProblems, groupSummary, limitSummary, type ProblemGroup } from "./problemGroups";
 import type { WorkStore } from "./work";
 
 /** A reason that hit several repos: its count and reason on one line, the names in a fold. */
