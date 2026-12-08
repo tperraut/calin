@@ -13,7 +13,7 @@
   --c-card: #1c2128;
   --c-raised: #262c36; /* tooltips, popovers */
   --c-selected: #2a313c;
-  --c-stripe: #20262e; /* every second row of a table: a step from the card, short of selected */
+  --c-stripe: #242b34; /* every second row of a table: a step from the card, short of selected */
   --c-divider: #2a313c; /* the line under a sub-section, between rows */
   --c-border: #3d444d;
   --c-text: #f0f6fc;
