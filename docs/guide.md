@@ -839,6 +839,14 @@ one, and add instructions of your own. The agent gets the issue's title, body an
 prompt; the issue's repo becomes the primary repo; and the pull request for that repo says
 `Closes #<number>`. Other trackers are not supported.
 
+A task can start from **several issues**, even several of one repo: paste each issue's link in the
+new-task box (up to 10). The agent gets one section per issue, in the order they appear in your
+text, each with its title, URL and description; the first issue is the task's own (the task is
+named after it, and its pull request says `Closes #<number>`); the others are linked to the task
+as issues it started from, and cannot be unlinked. `POST /sessions` takes them as `issues`; the
+older `issue` still works and counts as the first. More than 10 is refused with a 400, and an
+issue that cannot be read fails the start with a message that names it.
+
 ### Links to issues and pull requests
 
 A session is **linked** to the issues and pull requests it works on: the issue it started from,
@@ -1601,10 +1609,14 @@ settings' roles; the planner is selected until another is chosen, and the choice
 the settings have no role), the agent's tool, model and effort (the tools and their models are
 what `GET /runners` reports; a first choice comes from the role's own values, then from the
 settings' defaults, and "Default" leaves it to the tool), and the permission mode. There is no
-repo picker: the agent picks the repos. A "Linked issue" appears only while the text holds a
-`github.com/<owner>/<repo>/issues/<n>` link: the issue is read through the registered repo whose
-remote names that repo, and the task starts from it (`CreateSessionRequest.issue`). A link to a
-repo that is not registered is still sent as text. `/new?text=` fills the box and starts nothing.
+repo picker: the agent picks the repos. "Linked issues" appears only while the text holds a
+`github.com/<owner>/<repo>/issues/<n>` link: one row per issue, in order of first appearance, each
+issue once (owner and repo compared without case), however many are of one repo. Each issue is
+read through the registered repo whose remote names that repo, on its own and once while its link
+stays in the text, so a row that cannot be read says so ("Could not read: …") without hiding the
+others. The task starts from all the issues that were read (`CreateSessionRequest.issues`); past
+10 the page says "and N more not sent". A link to a repo that is not registered is still sent
+as text. `/new?text=` fills the box and starts nothing.
 Starting needs the paired browser; the server's refusal is shown under the form. Attached files
 are staged with `POST /attachments` and named in the request. After the start, the app opens the
 task.

@@ -1,3 +1,4 @@
+import type { WorkLink } from "@calin/client/gen/WorkLink";
 import {
   makeDetail,
   makeHealth,
@@ -81,6 +82,42 @@ describe("the Info tab", () => {
     expect(out?.getAttribute("href")).toBe("https://github.com/acme/api/pull/412");
     expect(out?.getAttribute("target")).toBe("_blank");
     expect(link?.contains(out ?? null)).toBe(false);
+  });
+
+  it("lists every issue the task started from, the first one then the others, even of one repo", async () => {
+    const started = (repo: string, number: number): WorkLink => ({
+      session_id: "s1",
+      repo_id: repo,
+      kind: "issue",
+      number,
+      url: `https://github.com/acme/${repo}/issues/${number}`,
+      title: `Issue ${repo} ${number}`,
+      origin: "started_from",
+      branch: null,
+      linked_at: 1000,
+    });
+    const own = started("api", 401);
+    const several = {
+      ...detail,
+      session: {
+        ...session,
+        issue: { repo_id: "api", number: 401, title: own.title, url: own.url },
+      },
+      links: [own, started("api", 402), started("infra", 7)],
+    };
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [several.session],
+      api: { ...api, getSession: () => Promise.resolve(several) },
+    });
+    const panel = host.querySelector('[aria-label="Task details"]')!;
+    await until(() => text(panel).includes("Issue infra 7"));
+    const shown = text(panel);
+    expect(shown).toContain("#401");
+    expect(shown.indexOf("Issue api 401")).toBeLessThan(shown.indexOf("Issue api 402"));
+    expect(shown.indexOf("Issue api 402")).toBeLessThan(shown.indexOf("Issue infra 7"));
+    expect(shown).not.toContain("No issue linked to this task");
+    // The first issue is listed once, though its link is among the links.
+    expect(shown.split("Issue api 401")).toHaveLength(2);
   });
 
   it("puts the editor buttons on each pull request, for the worktree of its own session", async () => {

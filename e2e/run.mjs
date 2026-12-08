@@ -730,6 +730,47 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.waitForURL(/\/new\?text=/, { timeout: 10000 });
   const filled = await page.getByRole("textbox", { name: "What should be done" }).inputValue();
   check("Start a task from an issue fills the new task with its link", /\/issues\/\d+/.test(filled), filled);
+
+  // ---- Several issues in one task: two of one repo and one of another, each on its own row,
+  // all of them on record. The sample issues' own URLs are not on github.com, so the links are
+  // written by hand against repos whose remote says GitHub.
+  const withGithub = (repo, name) => execFileSync("git", ["-C", repo.path, "remote", "add", "origin", `https://github.com/acme/${name}.git`], { stdio: "ignore" });
+  withGithub(alpha, "alpha-svc");
+  withGithub(beta, "beta-web");
+  const sampleOf = async (repo) => (await api("GET", `/repos/${repo.id}/issues?state=open`)).body;
+  const [alphaOne, alphaTwo] = await sampleOf(alpha);
+  const [betaOne] = await sampleOf(beta);
+  const several = [
+    `https://github.com/acme/alpha-svc/issues/${alphaOne.number}`,
+    `https://github.com/acme/beta-web/issues/${betaOne.number}`,
+    `https://github.com/acme/alpha-svc/issues/${alphaTwo.number}`,
+  ];
+  await page.goto(`${base}/new`);
+  const severalBox = page.getByRole("textbox", { name: "What should be done" });
+  await severalBox.fill(`Fix these:\n${several.join("\n")}\nand ${several[0]} again`);
+  const issueRows = page.locator('ul[aria-label="Linked issues"] > li');
+  await page.getByText(alphaTwo.title).first().waitFor({ timeout: 15000 });
+  check("three issue links, one of them repeated, are three rows under a plural label", (await issueRows.count()) === 3 && (await page.getByText("Linked issues", { exact: true }).count()) === 1, await page.locator("main").innerText());
+  check("each row names its repo and number", (await issueRows.nth(0).innerText()).includes("alpha-svc") && (await issueRows.nth(1).innerText()).includes("beta-web") && (await issueRows.nth(2).innerText()).includes(`#${alphaTwo.number}`), await issueRows.allInnerTexts().then((all) => all.join(" | ")));
+  await gh.shot("new-task-issues");
+  const phoneIssues = await open(PHONE, "issues-phone");
+  await phoneIssues.page.goto(`${base}/new`);
+  await phoneIssues.page.getByRole("textbox", { name: "What should be done" }).fill(`Fix these:\n${several.join("\n")}`);
+  await phoneIssues.page.getByText(alphaTwo.title).first().waitFor({ timeout: 15000 });
+  check("on a phone the issue rows do not scroll the page sideways", await phoneIssues.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "scrolls sideways");
+  await phoneIssues.shot("new-task-issues");
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  const severalId = taskOf(page.url());
+  await page.getByRole("tablist", { name: "Task details" }).getByRole("tab", { name: "Info" }).click();
+  const severalPanel = page.locator('aside[aria-label="Task details"]');
+  await severalPanel.getByText(betaOne.title).first().waitFor({ timeout: 15000 });
+  const panelText = await severalPanel.innerText();
+  check("the Info panel lists every issue the task started from, in order", [alphaOne.title, betaOne.title, alphaTwo.title].every((title) => panelText.includes(title)) && panelText.indexOf(alphaOne.title) < panelText.indexOf(betaOne.title), panelText);
+  const severalLinks = (await api("GET", `/sessions/${severalId}`)).body.links.filter((link) => link.origin === "started_from");
+  check("the task records all three issues as started from", severalLinks.length === 3, JSON.stringify(severalLinks));
+  execFileSync("git", ["-C", alpha.path, "remote", "remove", "origin"], { stdio: "ignore" });
+  execFileSync("git", ["-C", beta.path, "remote", "remove", "origin"], { stdio: "ignore" });
   check("the GitHub console is clean", gh.errors.length === 0, JSON.stringify(gh.errors).slice(0, 300));
 
   // ---- Resizing: panels and table columns follow a drag, and keep their size after a reload.

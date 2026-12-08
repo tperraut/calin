@@ -553,10 +553,18 @@ fn cover_team<'a>(root: &mut Session, children: impl Iterator<Item = &'a Session
 /// The session's links in short, as a list of sessions shows them: the
 /// issues and the pull requests it is linked to, without the issue it
 /// started from and the pull requests it opened, which have their own fields.
+/// The other issues it started from are linked issues here.
 fn fill_linked(session: &mut Session, links: impl IntoIterator<Item = WorkLink>) {
+    let own = session
+        .issue
+        .as_ref()
+        .map(|issue| (issue.repo_id.clone(), issue.number));
     for link in links {
+        let is_own = own.as_ref() == Some(&(link.repo_id.clone(), link.number));
         match (link.kind, link.origin) {
-            (_, LinkOrigin::StartedFrom | LinkOrigin::Opened) => {}
+            (WorkKind::Issue, LinkOrigin::StartedFrom) if is_own => {}
+            (_, LinkOrigin::Opened) => {}
+            (WorkKind::PullRequest, LinkOrigin::StartedFrom) => {}
             (WorkKind::Issue, _) => session.linked_issues.push(LinkedIssue {
                 repo_id: link.repo_id,
                 number: link.number,

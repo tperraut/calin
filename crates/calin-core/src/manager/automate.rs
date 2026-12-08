@@ -790,7 +790,7 @@ impl SessionManager {
                 number: item.number,
             }),
             (AutomationTrigger::PullRequest { repo_id }, Some(_)) => {
-                put_first(&mut repos, repo_id);
+                put_first(&mut repos, [repo_id.as_str()]);
                 None
             }
             _ => None,
@@ -811,6 +811,7 @@ impl SessionManager {
             permission_mode: Some(stored.session.permission_mode),
             workflow: stored.session.workflow.clone(),
             issue,
+            issues: Vec::new(),
             repos,
             attachments: Vec::new(),
         })

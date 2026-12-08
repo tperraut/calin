@@ -220,8 +220,20 @@ its child sessions can be ordered by cost the same way.
   repo id, number, title, URL). The session's prompt is what the user wrote, followed by the
   issue's title, body and URL under a clear heading, so the agent has the text without needing
   network access. The repo is attached as the primary repo unless the request says otherwise.
+- A session can start from **several issues**, even several of one repo:
+  `CreateSessionRequest.issues` lists them. `issue`, still accepted for old clients and
+  automations, counts as the first of the list; an issue named twice counts once; more than
+  `MAX_FROM_ISSUES` (10) is a 400, before any issue is read. The server reads each issue in turn
+  (one that cannot be read fails the start with a message that names it, as for one issue) and
+  hands the agent one section per issue, in the order given, each built as for a single issue,
+  after a line that says how many there are. `Session.issue` is the first issue; the others are
+  `started_from` links (GitHub work spec, section 1), so they show in the Info panel, on the
+  issues table and on the session row, and nobody can unlink them. The repos of all the issues
+  are attached after the first issue's, which is primary. The task is titled after the first
+  issue. Neither the one issue's text nor the several are capped in size today.
 - When such a session ships, the pull request for the issue's repo gets `Closes #<number>` in its
   description (inside Calin's own block). Pull requests of other repos get a link to the issue.
+  With several issues, this applies to the first one (`Session.issue`) only.
 - The web app: an Issues tab per repo in the new-session flow (search, pick one, the prompt box
   keeps what you type as extra instructions), the issue shown as a chip on the session, and a
   link to it.

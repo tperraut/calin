@@ -96,7 +96,8 @@ export function startRequest(input: {
   /** The role chosen on the page; absent leaves the server's rule. */
   role?: string;
   permission: PermissionMode | undefined;
-  issue: FromIssue | undefined;
+  /** The issues the text links and Calin could read, in order; none sends no list. */
+  issues: readonly FromIssue[];
   attachments: readonly string[];
   /** False to wait for the user at a usage limit; the default (on) is not sent. */
   autoResume?: boolean;
@@ -112,7 +113,7 @@ export function startRequest(input: {
     ...(planner.effort === undefined ? {} : { effort: planner.effort }),
     ...(input.role === undefined ? {} : { role: input.role }),
     ...(input.permission === undefined ? {} : { permission_mode: input.permission }),
-    ...(input.issue === undefined ? {} : { issue: input.issue }),
+    ...(input.issues.length === 0 ? {} : { issues: [...input.issues] }),
     ...(input.attachments.length === 0 ? {} : { attachments: [...input.attachments] }),
     ...(input.autoResume === false ? { auto_resume: false } : {}),
     ...(input.advisor === true ? { advisor: true } : {}),

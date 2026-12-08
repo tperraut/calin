@@ -44,8 +44,9 @@ use calin_proto::{
     UsageSession, WorkflowInfo, WorkflowRun, WorkflowStatus,
 };
 use calin_proto::{
-    CheckState, PullRequestState, RemoveWorktreesRequest, RemoveWorktreesResult, ReviewState,
-    WorkKind, WorkLink, WorkPullRequest, WorktreeInfo, WorktreeRef, WorktreeRefusal,
+    CheckState, FromIssue, LinkOrigin, MAX_FROM_ISSUES, PullRequestState, RemoveWorktreesRequest,
+    RemoveWorktreesResult, ReviewState, WorkKind, WorkLink, WorkPullRequest, WorktreeInfo,
+    WorktreeRef, WorktreeRefusal,
 };
 use calin_proto::{ResumeRequest, TeamMember};
 use tokio::sync::{mpsc, oneshot};
@@ -899,7 +900,8 @@ impl SessionManager {
         // An issue can stand in for the prompt: the web app offers "extra
         // instructions (optional)" once one is picked (integrations spec, section 2).
         let blank_prompt = request.prompt.trim().is_empty();
-        if blank_prompt && request.issue.is_none() {
+        let from_issues = issues_asked(&mut request)?;
+        if blank_prompt && from_issues.is_empty() {
             return Err(Error::Invalid("the prompt must not be blank".to_owned()));
         }
         // `None` for the built-in `quick`, however the request spells it.
@@ -923,8 +925,12 @@ impl SessionManager {
             }
             None => None,
         };
-        let (issue, context) = self.start_from_issue(&mut request, blank_prompt).await?;
-        // A given title stands; else the issue names the task; else its prompt does.
+        let (issues, context) = self
+            .start_from_issues(from_issues, &mut request, blank_prompt)
+            .await?;
+        // The first issue is the session's own; the others are linked below.
+        let issue = issues.first().cloned();
+        // A given title stands; else the first issue names the task; else its prompt does.
         let title = filled(request.title.take()).unwrap_or_else(|| {
             default_title(issue.as_ref().map_or(&request.prompt, |issue| &issue.title))
         });
@@ -968,6 +974,10 @@ impl SessionManager {
         if let Err(err) = self.take_attachments(&session.id, attachments).await {
             // The session exists by now; its agent is told the paths anyway.
             tracing::error!(session = %session.id, %err, "could not keep the attachments");
+        }
+        if let Err(err) = self.link_started_from(&session.id, &issues).await {
+            // The session exists by now; its agent has every issue's text anyway.
+            tracing::error!(session = %session.id, %err, "could not link the other issues");
         }
         // The workflow as it is now: a later edit of its file changes
         // nothing for this session.
@@ -1028,41 +1038,81 @@ impl SessionManager {
         })
     }
 
-    /// For a request that names an issue: fetches it, puts its repo first
-    /// unless the request lists it, and gives a blank prompt something to
-    /// show. Returns the issue and its text for the agent.
-    async fn start_from_issue(
+    /// For a request that names issues: fetches each, puts their repos first
+    /// (the first issue's repo ahead of the others) unless the request lists
+    /// them, and gives a blank prompt something to show. Returns the issues
+    /// in order and their text for the agent.
+    async fn start_from_issues(
         &self,
+        from: Vec<FromIssue>,
         request: &mut CreateSessionRequest,
         blank_prompt: bool,
-    ) -> Result<(Option<IssueRef>, Option<String>)> {
-        let Some(from) = request.issue.take() else {
-            return Ok((None, None));
-        };
-        // The request names something that is not there: its fault, not the state's.
-        let detail = self
-            .issue(&from.repo_id, from.number)
-            .await
-            .map_err(|err| match err {
-                Error::Missing(what) => Error::Invalid(what),
-                other => other,
-            })?;
-        put_first(&mut request.repos, &from.repo_id);
+    ) -> Result<(Vec<IssueRef>, Option<String>)> {
+        if from.is_empty() {
+            return Ok((Vec::new(), None));
+        }
+        let mut details = Vec::with_capacity(from.len());
+        for one in &from {
+            // The request names something that is not there: its fault, not the state's.
+            let detail = self
+                .issue(&one.repo_id, one.number)
+                .await
+                .map_err(|err| match err {
+                    Error::Missing(what) => Error::Invalid(what),
+                    other => other,
+                })?;
+            details.push(detail);
+        }
+        put_first(
+            &mut request.repos,
+            from.iter().map(|one| one.repo_id.as_str()),
+        );
         if blank_prompt {
             // The transcript needs something to show.
-            request.prompt = format!(
-                "Work on issue #{}: {}",
-                detail.issue.number, detail.issue.title
-            );
+            request.prompt = match details.as_slice() {
+                [only] => format!("Work on issue #{}: {}", only.issue.number, only.issue.title),
+                many => format!(
+                    "Work on issues {}",
+                    many.iter()
+                        .map(|detail| format!("#{}: {}", detail.issue.number, detail.issue.title))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            };
         }
-        let context = briefing::issue_context(&detail);
-        let issue = IssueRef {
-            repo_id: from.repo_id,
-            number: detail.issue.number,
-            title: detail.issue.title,
-            url: detail.issue.url,
-        };
-        Ok((Some(issue), Some(context)))
+        let context = briefing::issues_context(&details);
+        let issues = from
+            .into_iter()
+            .zip(details)
+            .map(|(one, detail)| IssueRef {
+                repo_id: one.repo_id,
+                number: detail.issue.number,
+                title: detail.issue.title,
+                url: detail.issue.url,
+            })
+            .collect();
+        Ok((issues, Some(context)))
+    }
+
+    /// Records the issues beyond the first, which `Session.issue` holds, as
+    /// `started_from` links that nobody can remove (GitHub work spec, section 1).
+    async fn link_started_from(&self, session_id: &str, issues: &[IssueRef]) -> Result<()> {
+        for issue in issues.iter().skip(1) {
+            let link = WorkLink {
+                session_id: session_id.to_owned(),
+                repo_id: issue.repo_id.clone(),
+                kind: WorkKind::Issue,
+                number: issue.number,
+                url: issue.url.clone(),
+                title: issue.title.clone(),
+                origin: LinkOrigin::StartedFrom,
+                branch: None,
+                linked_at: now_ms(),
+            };
+            let event = EventDraft::new(EventBody::WorkLinked { link });
+            self.inner.store.append(session_id, event).await?;
+        }
+        Ok(())
     }
 
     /// Sends user text to the session's lead agent. It starts a turn right
@@ -2508,17 +2558,44 @@ fn no_attaching(status: SessionStatus) -> Error {
     ))
 }
 
-/// Adds the repo first, as the session's primary one, unless the list has
-/// it already: then it stays where it is.
-fn put_first(repos: &mut Vec<AttachRepoRequest>, repo_id: &str) {
-    if repos.iter().any(|repo| repo.repo_id == repo_id) {
-        return;
+/// The issues a request names, in order: `issue` first, then `issues`, each
+/// once. `Invalid` beyond [`MAX_FROM_ISSUES`].
+fn issues_asked(request: &mut CreateSessionRequest) -> Result<Vec<FromIssue>> {
+    let mut asked: Vec<FromIssue> = Vec::new();
+    for one in request
+        .issue
+        .take()
+        .into_iter()
+        .chain(request.issues.drain(..))
+    {
+        if !asked.contains(&one) {
+            asked.push(one);
+        }
     }
-    let primary = AttachRepoRequest {
-        repo_id: repo_id.to_owned(),
-        mode: None,
-    };
-    repos.insert(0, primary);
+    if asked.len() > MAX_FROM_ISSUES {
+        return Err(Error::Invalid(format!(
+            "a session starts from at most {MAX_FROM_ISSUES} issues, not {}",
+            asked.len()
+        )));
+    }
+    Ok(asked)
+}
+
+/// Adds the repos first, in order, the first of them as the session's
+/// primary one, unless the list has one already: then it stays where it is.
+fn put_first<'a>(repos: &mut Vec<AttachRepoRequest>, repo_ids: impl IntoIterator<Item = &'a str>) {
+    let mut at = 0;
+    for repo_id in repo_ids {
+        if repos.iter().any(|repo| repo.repo_id == repo_id) {
+            continue;
+        }
+        let added = AttachRepoRequest {
+            repo_id: repo_id.to_owned(),
+            mode: None,
+        };
+        repos.insert(at, added);
+        at += 1;
+    }
 }
 
 /// Queued, preparing, running or waiting: a session still at work, whose

@@ -9,6 +9,57 @@ use super::*;
 use crate::PullRequestStates;
 
 #[tokio::test]
+async fn a_session_from_several_issues_shows_on_each_of_them_and_a_reindex_keeps_that() {
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let (manager, _starts) = manager_in(&dir, true).await;
+    let api = registered(&manager, clones.path(), "api").await;
+    let web = registered(&manager, clones.path(), "web").await;
+    let mut wanted = request("Fix them", None);
+    wanted.issues = [(&api, 4), (&api, 2), (&web, 3)]
+        .into_iter()
+        .map(|(repo, number)| FromIssue {
+            repo_id: repo.id.clone(),
+            number,
+        })
+        .collect();
+    let id = manager.create_session(wanted).await.unwrap().session.id;
+    events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+
+    let on_each = |manager: &SessionManager| {
+        let (api_id, web_id, id) = (api.id.clone(), web.id.clone(), id.clone());
+        let manager = manager.clone();
+        async move {
+            let issues = manager
+                .work_issues(None, IssueState::Open, false, false)
+                .await
+                .unwrap();
+            let mut found: Vec<(String, u32)> = issues
+                .items
+                .iter()
+                .filter(|item| item.sessions.iter().any(|link| link.session_id == id))
+                .map(|item| (item.repo_id.clone(), item.issue.number))
+                .collect();
+            found.sort();
+            let mut wanted = vec![(api_id.clone(), 2), (api_id, 4), (web_id, 3)];
+            wanted.sort();
+            assert_eq!(found, wanted);
+        }
+    };
+    on_each(&manager).await;
+    let session = manager.get(&id).await.unwrap().session;
+    assert_eq!(session.issue.as_ref().map(|issue| issue.number), Some(4));
+    assert_eq!(session.linked_issues.len(), 2);
+
+    // The index is a projection: rebuilt from the logs, it says the same.
+    manager.shutdown().await;
+    manager.store().close().await;
+    std::fs::remove_file(Home::new(dir.path()).db_path()).unwrap();
+    let (again, _starts) = manager_in(&dir, true).await;
+    on_each(&again).await;
+}
+
+#[tokio::test]
 async fn the_work_lists_agree_with_each_other_and_name_their_sessions() {
     let dir = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();

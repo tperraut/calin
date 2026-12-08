@@ -2091,6 +2091,7 @@ async fn in_public_mode_agents_are_still_given_the_loopback_address() {
         permission_mode: None,
         workflow: None,
         issue: None,
+        issues: Vec::new(),
         repos: Vec::new(),
         attachments: Vec::new(),
     };

@@ -182,6 +182,7 @@ fn request_in(mode: PermissionMode, prompt: &str, runner: Option<&str>) -> Creat
         permission_mode: Some(mode),
         workflow: None,
         issue: None,
+        issues: Vec::new(),
         repos: Vec::new(),
         attachments: Vec::new(),
     }
