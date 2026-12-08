@@ -2,7 +2,7 @@ import type { LimitWindow } from "@calin/client/gen/LimitWindow";
 import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../test/app";
-import { find } from "../test/render";
+import { find, unmountAll } from "../test/render";
 import { describeProvider } from "./Counts";
 import { formatResetAt } from "./usage";
 
@@ -121,8 +121,13 @@ describe("the usage area of the status bar", () => {
     const link = find(host, "footer a[data-usage-link]");
     expect(link.getAttribute("href")).toBe("/settings/usage");
     expect(link.querySelector("button")).toBeNull();
-    expect(link.textContent).toContain("today ≈ $4.12");
     expect(link.querySelector('[data-provider="claude"]')).not.toBeNull();
+    // The day's cost is its own link to the same page, on the right of the bar, after the use.
+    const cost = find(host, "footer a[data-usage-cost]");
+    expect(cost.getAttribute("href")).toBe("/settings/usage");
+    expect(cost.textContent).toContain("today ≈ $4.12");
+    expect(link.textContent).not.toContain("today");
+    expect(link.compareDocumentPosition(cost) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("asks for a fresh read on a click, spins and is busy meanwhile, then shows the new numbers", async () => {
@@ -190,13 +195,22 @@ describe("the usage area of the status bar", () => {
     expect(find(footer, 'button[aria-label="Refresh the usage"]')).toBeTruthy();
   });
 
-  it("drops the times first below a width, by a container query on the usage area", async () => {
+  it("always shows the times in the status bar, and drops them first on a narrow phone line", async () => {
     const { host } = await mountApp("/", { api: { getUsageLimits: () => Promise.resolve(two) } });
-    const time = find(host, '[data-provider="claude"] span.\\@max-\\[620px\\]\\:hidden');
+    const bar = find(host, "footer a[data-usage-link]");
+    expect(bar.textContent).toContain("2 h 43");
+    expect(bar.querySelector('[class*="hidden"]')).toBeNull();
+    expect(bar.parentElement?.className).not.toContain("@container");
+    unmountAll();
+    const phone = await mountApp("/", {
+      width: PHONE,
+      api: { getUsageLimits: () => Promise.resolve(two) },
+    });
+    const line = find(phone.host, "main a[data-usage-link]");
+    const time = find(line, '[data-provider="claude"] span.\\@max-\\[620px\\]\\:hidden');
     expect(time.textContent).toBe("2 h 43");
-    expect(find(host, "footer a[data-usage-link]").parentElement?.className).toContain(
-      "@container",
-    );
+    expect(line.parentElement?.className).toContain("@container");
+    expect(line.textContent).toContain("today ≈ $4.12");
   });
 
   it("is on its own line on a phone, with the same groups", async () => {

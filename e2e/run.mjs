@@ -101,7 +101,12 @@ try {
   await page.goto(`${base}/new`);
   const what = page.getByRole("textbox", { name: "What should be done" });
   await what.waitFor();
-  check("the status bar names the app", await page.locator("footer").getByText("Calin", { exact: true }).isVisible());
+  check(
+    "the top bar ends with the app's name, and Search is a button beside New task",
+    (await page.locator("header > a").last().innerText()).startsWith("Calin") &&
+      (await page.locator("header input").count()) === 0 &&
+      (await page.locator("header").getByRole("link", { name: "Search", exact: true }).isVisible()),
+  );
   // No task has run yet: the server asked the runner for the plan's limits when it started.
   const startRing = page.locator("footer").getByRole("img", { name: /^5 hour limit: \d+% used$/ });
   await startRing.waitFor({ timeout: 15000 }).catch(() => {});
@@ -213,18 +218,21 @@ try {
   await forced;
   await page.waitForFunction(() => document.querySelector('footer button[aria-label="Refresh the usage"]')?.getAttribute("aria-busy") === null, null, { timeout: 15000 });
   check("the refresh button re-reads the limits and the group stays", (await mockGroup.isVisible()) && (await refreshButton.isEnabled()));
-  check("the refresh button is a sibling of the usage link, not inside it", (await page.locator("footer a button").count()) === 0 && (await page.locator("footer a[href='/settings/usage']").count()) === 1);
-  // The bar at 1280 and 1920 px, and the inbox on a phone: nothing overlaps the centred name, nothing scrolls sideways.
+  check("the refresh button is a sibling of the usage link, not inside it", (await page.locator("footer a button").count()) === 0 && (await page.locator("footer a[data-usage-link]").count()) === 1);
+  // The bar at 1280 and 1920 px, and the inbox on a phone: the plan's use is in the middle, with its
+  // times, between the counts and the day's cost; nothing overlaps, nothing scrolls sideways.
   const barClear = (page) =>
     page.evaluate(() => {
       const bar = document.querySelector("footer");
-      const brand = [...bar.querySelectorAll("a")].find((link) => link.textContent.trim().startsWith("Calin")).getBoundingClientRect();
       const usage = bar.querySelector("a[data-usage-link]").parentElement.getBoundingClientRect();
-      const counts = bar.querySelector("div").getBoundingClientRect();
-      const middle = (brand.left + brand.right) / 2;
+      const cost = bar.querySelector("a[data-usage-cost]").getBoundingClientRect();
+      const counts = bar.querySelector("div").lastElementChild.getBoundingClientRect();
+      const middle = (usage.left + usage.right) / 2;
+      const times = [...bar.querySelectorAll("a[data-usage-link] [data-provider] > span > span")];
       return {
         centred: Math.abs(middle - window.innerWidth / 2) <= 2,
-        apart: usage.left >= brand.right && counts.right <= brand.left,
+        apart: counts.right <= usage.left && usage.right <= cost.left,
+        timed: times.length > 0 && times.every((time) => time.getBoundingClientRect().width > 0),
         fits: bar.scrollWidth <= bar.clientWidth && document.documentElement.scrollWidth <= window.innerWidth + 1,
       };
     });
@@ -234,7 +242,7 @@ try {
     await wide.page.goto(`${base}/new`);
     await wide.page.locator("footer [data-provider=mock]").waitFor({ timeout: 15000 });
     const clear = await barClear(wide.page);
-    check(`at ${width} px the usage area fits beside the counts and the centred name`, clear.centred && clear.apart && clear.fits, JSON.stringify(clear));
+    check(`at ${width} px the usage sits in the middle with its times, between the counts and the cost`, clear.centred && clear.apart && clear.timed && clear.fits, JSON.stringify(clear));
     await wide.shot("status-bar");
   }
   // Two real providers cannot run in dry run: the browser is given a made-up limits answer instead.
@@ -255,7 +263,7 @@ try {
     await two.page.goto(`${base}/new`);
     await two.page.locator("footer [data-provider=codex]").waitFor({ timeout: 15000 });
     const clear = await barClear(two.page);
-    check(`with two providers at ${width} px the bar still fits beside the centred name`, clear.centred && clear.apart && clear.fits, JSON.stringify(clear));
+    check(`with two providers at ${width} px the usage is still in the middle with its times`, clear.centred && clear.apart && clear.timed && clear.fits, JSON.stringify(clear));
     await two.shot("status-bar");
   }
   const inbox = await open(PHONE, "inbox-phone", { paired: false });
