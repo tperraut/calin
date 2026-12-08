@@ -12,4 +12,10 @@ describe("sizes", () => {
   it("splits the number from the unit", () => {
     expect(sizeParts(85 * 1024 * 1024)).toEqual({ value: "85.0", unit: "MB" });
   });
+
+  it("rounds megabytes to whole numbers when asked", () => {
+    expect(sizeWords(85.4 * 1024 * 1024, true)).toBe("85 MB");
+    expect(sizeWords(1.25 * 1024 ** 3, true)).toBe("1.3 GB");
+    expect(sizeParts(142 * 1024 * 1024, true)).toEqual({ value: "142", unit: "MB" });
+  });
 });

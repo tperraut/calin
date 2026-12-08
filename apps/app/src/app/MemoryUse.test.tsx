@@ -28,8 +28,8 @@ describe("the memory item of the status bar", () => {
     const { host } = await mountApp("/", { api: memory });
     await until(() => item(host) !== null);
     const shown = find(host, "footer [data-memory]");
-    expect(shown.textContent).toContain("web 85.0 MB · server 142.0 MB");
-    expect(shown.textContent).toContain("85.0 · 142.0 MB");
+    expect(shown.textContent).toContain("web 85 MB · server 142 MB");
+    expect(shown.textContent).toContain("85 · 142 MB");
     expect(find(shown, "[data-icon]").dataset.icon).toBe("memory");
     const label = shown.getAttribute("aria-label");
     expect(label).toContain(
@@ -43,7 +43,7 @@ describe("the memory item of the status bar", () => {
     const { host } = await mountApp("/", { api: memory });
     await until(() => item(host) !== null);
     const shown = find(host, "footer [data-memory]");
-    expect(shown.textContent).toContain("server 142.0 MB");
+    expect(shown.textContent).toContain("server 142 MB");
     expect(shown.textContent).not.toContain("web");
     expect(shown.getAttribute("aria-label")).toContain(
       "This browser does not report the memory of a page.",
@@ -78,7 +78,7 @@ describe("the memory row of Doctor", () => {
     expect(row.textContent).toContain("Memory");
     expect(row.textContent).toContain("Memory used by this page (JavaScript heap");
     expect(row.textContent).toContain("Memory used by the Calin server process");
-    expect(row.textContent).toContain("142.0 MB");
+    expect(row.textContent).toContain("142 MB");
   });
 
   it("has no row before the first read", async () => {

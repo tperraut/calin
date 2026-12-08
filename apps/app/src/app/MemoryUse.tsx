@@ -5,8 +5,8 @@ import { AppDataContext } from "./data";
 import { memoryText, memoryTip } from "./memory";
 
 /**
- * The status bar's memory item: an icon and `web 85.0 MB · server 142.0 MB`. It measures itself
- * against its container (the bar's right group): the labels go first (`85.0 · 142.0 MB`), then
+ * The status bar's memory item: an icon and `web 85 MB · server 142 MB`. It measures itself
+ * against its container (the bar's right group): the labels go first (`85 · 142 MB`), then
  * the numbers, leaving the icon, whose tooltip keeps everything. Nothing is shown before the first
  * read.
  */
@@ -26,8 +26,8 @@ export function MemoryUse() {
             class="inline-flex items-center gap-1 whitespace-nowrap"
           >
             <Icon name="memory" />
-            <span class="hidden @min-[560px]:inline">{text()}</span>
-            <span class="hidden @min-[470px]:@max-[559px]:inline">{short()}</span>
+            <span class="hidden @min-[460px]:inline">{text()}</span>
+            <span class="hidden @min-[360px]:@max-[459px]:inline">{short()}</span>
           </span>
         </Tooltip>
       )}

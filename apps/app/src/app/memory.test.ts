@@ -45,26 +45,26 @@ describe("the memory of this page", () => {
 
 describe("the memory line", () => {
   it("names both numbers, or the server alone", () => {
-    expect(memoryText(85 * MB, server, false)).toBe("web 85.0 MB · server 142.0 MB");
-    expect(memoryText(undefined, server, false)).toBe("server 142.0 MB");
-    expect(memoryText(85 * MB, undefined, false)).toBe("web 85.0 MB");
+    expect(memoryText(85 * MB, server, false)).toBe("web 85 MB · server 142 MB");
+    expect(memoryText(undefined, server, false)).toBe("server 142 MB");
+    expect(memoryText(85 * MB, undefined, false)).toBe("web 85 MB");
     expect(memoryText(undefined, undefined, false)).toBeUndefined();
   });
 
   it("drops the labels and the repeated unit when short", () => {
-    expect(memoryText(85 * MB, server, true)).toBe("85.0 · 142.0 MB");
+    expect(memoryText(85 * MB, server, true)).toBe("85 · 142 MB");
     expect(memoryText(85 * MB, { ...server, server_bytes: 2048 * MB }, true)).toBe(
-      "85.0 MB · 2.0 GB",
+      "85 MB · 2.0 GB",
     );
-    expect(memoryText(undefined, server, true)).toBe("142.0 MB");
+    expect(memoryText(undefined, server, true)).toBe("142 MB");
   });
 
   it("explains each number in full words, and says when the browser reports nothing", () => {
     const tip = memoryTip(85 * MB, server);
     expect(tip).toContain(
-      "Memory used by this page (JavaScript heap, as the browser reports it): 85.0 MB",
+      "Memory used by this page (JavaScript heap, as the browser reports it): 85 MB",
     );
-    expect(tip).toContain("Memory used by the Calin server process (resident memory): 142.0 MB");
+    expect(tip).toContain("Memory used by the Calin server process (resident memory): 142 MB");
     expect(tip).toContain("Processes Calin started (agents, terminals, git): 1.2 GB, 5 processes");
     expect(memoryTip(undefined, { ...server, children_count: 1 })).toContain(
       "This browser does not report the memory of a page.",

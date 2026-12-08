@@ -101,8 +101,9 @@ export function memoryText(
     server === undefined ? undefined : { label: "server", bytes: server.server_bytes },
   ].filter((part) => part !== undefined);
   if (parts.length === 0) return undefined;
-  if (!short) return parts.map((part) => `${part.label} ${sizeWords(part.bytes)}`).join(" · ");
-  const sizes = parts.map((part) => sizeParts(part.bytes));
+  if (!short)
+    return parts.map((part) => `${part.label} ${sizeWords(part.bytes, true)}`).join(" · ");
+  const sizes = parts.map((part) => sizeParts(part.bytes, true));
   const sameUnit = sizes.every((size) => size.unit === sizes[0].unit);
   return sizes
     .map((size, at) =>
@@ -116,16 +117,16 @@ export function memoryTip(web: number | undefined, server: SystemMemory | undefi
   const lines = [
     web === undefined
       ? "This browser does not report the memory of a page."
-      : `Memory used by this page (JavaScript heap, as the browser reports it): ${sizeWords(web)}.`,
+      : `Memory used by this page (JavaScript heap, as the browser reports it): ${sizeWords(web, true)}.`,
   ];
   if (server !== undefined) {
     lines.push(
-      `Memory used by the Calin server process (resident memory): ${sizeWords(server.server_bytes)}.`,
+      `Memory used by the Calin server process (resident memory): ${sizeWords(server.server_bytes, true)}.`,
     );
     const { children_bytes: bytes, children_count: count } = server;
     if (bytes !== null && count !== null) {
       lines.push(
-        `Processes Calin started (agents, terminals, git): ${sizeWords(bytes)}, ${count} ${count === 1 ? "process" : "processes"}.`,
+        `Processes Calin started (agents, terminals, git): ${sizeWords(bytes, true)}, ${count} ${count === 1 ? "process" : "processes"}.`,
       );
     }
   }
