@@ -102,8 +102,8 @@ try {
   const what = page.getByRole("textbox", { name: "What should be done" });
   await what.waitFor();
   check(
-    "the top bar ends with the app's name, and Search is a button beside New task",
-    (await page.locator("header > a").last().innerText()).startsWith("Calin") &&
+    "the top bar starts with the app's name and version, and Search is a button beside New task",
+    /^Calin - v\d/.test(await page.locator("header > div a").first().innerText()) &&
       (await page.locator("header input").count()) === 0 &&
       (await page.locator("header").getByRole("link", { name: "Search", exact: true }).isVisible()),
   );

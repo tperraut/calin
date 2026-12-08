@@ -962,9 +962,9 @@ go first when it is narrow (below 340 px with one runner, 620 px with two or mor
 tooltip keeps them. The countdown updates every minute without a reload. Clicking the cost or a
 group opens Settings → Usage.
 
-The top bar starts with two buttons, **Search** (CTRL K) and **New task** (ALT N), above the left
-panel, then the tabs of the open tasks, and ends with the name Calin and the version, a link to
-the inbox.
+The top bar starts, above the left panel, with the name Calin and the version in the corner (a
+link to the inbox), then two buttons at the panel's other edge, **Search** (CTRL K) and **New
+task** (ALT N). The tabs of the open tasks follow.
 
 The **refresh** button after the groups (Refresh the usage) asks every agent CLI for its limits
 now, instead of waiting for the five-minute rule, and reads today's cost again. The icon spins
