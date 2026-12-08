@@ -30,7 +30,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 18;
+const SCHEMA_VERSION: i64 = 19;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -91,7 +91,9 @@ CREATE TABLE agents (
     -- A lead's effort, as started or last changed.
     effort          TEXT,
     -- A lead's role from the settings.
-    team_role       TEXT
+    team_role       TEXT,
+    -- When the agent last produced anything: an item started or completed.
+    last_output_ts  INTEGER
 ) WITHOUT ROWID;
 CREATE INDEX agents_by_session ON agents (session_id, spawned_seq);
 
@@ -679,6 +681,7 @@ pub(super) fn team(db: &Connection, session_id: &str) -> Result<Option<Vec<TeamM
         [&root],
         session_from_row,
     )?;
+    let mut activity = super::activity::of_tree(db, &root)?;
     let mut team = Vec::with_capacity(sessions.len());
     for session in sessions {
         let lead = agents(db, &session.id)?
@@ -711,6 +714,7 @@ pub(super) fn team(db: &Connection, session_id: &str) -> Result<Option<Vec<TeamM
             message_count,
             cost_usd: usage.cost_usd,
             tokens: usage.tokens,
+            activity: lead.as_ref().and_then(|lead| activity.remove(&lead.id)),
             session_id: session.id,
         });
     }
@@ -923,8 +927,14 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         }
         EventBody::WorkLinked { link } => links::index_linked(db, event, link),
         EventBody::WorkUnlinked { item } => links::index_unlinked(db, event, item),
-        EventBody::ItemStarted { item } => index_item_started(db, event, item),
-        EventBody::ItemCompleted { item } => index_item_completed(db, event, item),
+        EventBody::ItemStarted { item } => {
+            note_output(db, event)?;
+            index_item_started(db, event, item)
+        }
+        EventBody::ItemCompleted { item } => {
+            note_output(db, event)?;
+            index_item_completed(db, event, item)
+        }
         EventBody::MessageSent { message } => index_message(db, event, message, true),
         EventBody::MessageReceived { message } => index_message(db, event, message, false),
         EventBody::QuestionAsked { question } => ask_opened(db, event, OPEN_QUESTION, &question.id),
@@ -1267,6 +1277,13 @@ fn index_pull_request(db: &Connection, event: &Event, pull_request: &PullRequest
         wire_name(&pull_request.review)?,
         pull_request.updated_at,
     ])?;
+    Ok(())
+}
+
+/// An item that starts or ends is output of the agent that emitted it.
+fn note_output(db: &Connection, event: &Event) -> Result<()> {
+    db.prepare_cached("UPDATE agents SET last_output_ts = ?1 WHERE id = ?2 AND session_id = ?3")?
+        .execute(params![event.ts, event.agent_id, event.session_id])?;
     Ok(())
 }
 
