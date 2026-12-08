@@ -9,7 +9,8 @@ import { RepoName, StateChip, TaskLink, When } from "./Chips";
 import { WorkList, useSort } from "./WorkList";
 import { Cell, Grid, GridRow, type GridColumn } from "../../ui/Grid";
 import type { SortKeys } from "../../ui/sort";
-import { linkedPulls, previewParam } from "./model";
+import { choiceKey, linkedPulls, previewParam } from "./model";
+import { ProjectNotice } from "./ProjectNotice";
 import type { WorkStore } from "./work";
 
 const DATA_COLUMNS: readonly GridColumn[] = [
@@ -25,6 +26,7 @@ const DATA_COLUMNS: readonly GridColumn[] = [
 
 /** Only when the settings name a GitHub project the server could read. */
 const PROJECT_COLUMNS: readonly GridColumn[] = [
+  { head: "Status", width: 96, sortable: true },
   { head: "Sprint", width: 88, sortable: true },
   { head: "Priority", width: 80, sortable: true },
 ];
@@ -47,10 +49,11 @@ const sortKeys = (work: WorkStore): SortKeys<WorkIssue> => ({
   Updated: (item) => item.issue.updated_at,
   "Pull requests": (item) => linkedPulls(item, work.pulls() ?? []).length,
   Task: (item) => item.sessions.length,
-  // Sprints go by their start date, priorities by their place in the project's options (their
-  // name when the server could not read it).
+  // Sprints go by their start date; statuses and priorities by their place in the project's
+  // options (the board's order), or their name when the server could not read it.
+  Status: (item) => choiceKey(item.status),
   Sprint: (item) => item.sprint?.start_date,
-  Priority: (item) => item.priority?.rank ?? item.priority?.name,
+  Priority: (item) => choiceKey(item.priority),
 });
 
 /** The address that opens the new-task form with this issue's link in its text. */
@@ -149,6 +152,7 @@ function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
               <TaskLink sessions={item.sessions} showState />
             </Cell>
             <Show when={props.work.projectFields()}>
+              <Cell>{item.status?.name ?? <span class="text-muted">None</span>}</Cell>
               <Cell>{item.sprint?.title ?? <span class="text-muted">None</span>}</Cell>
               <Cell>{item.priority?.name ?? <span class="text-muted">None</span>}</Cell>
             </Show>
@@ -178,7 +182,8 @@ function IssueCards(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
           </span>
           <Show when={props.work.projectFields()}>
             <span class="text-small text-muted">
-              {item.sprint?.title ?? "No sprint"} · {item.priority?.name ?? "no priority"}
+              {item.status?.name ?? "No status"} · {item.sprint?.title ?? "no sprint"} ·{" "}
+              {item.priority?.name ?? "no priority"}
             </span>
           </Show>
           <span class="text-small text-muted">
@@ -202,6 +207,17 @@ function IssueCards(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
 
 /** The open issues of every repo: a table on the desk, a foldable section on a phone. */
 export function IssuesList(props: { work: WorkStore }) {
+  return (
+    <>
+      <Show when={props.work.projectProblem()}>
+        {(problem) => <ProjectNotice problem={problem()} />}
+      </Show>
+      <IssuesWorkList work={props.work} />
+    </>
+  );
+}
+
+function IssuesWorkList(props: { work: WorkStore }) {
   return (
     <WorkList
       table="issues"

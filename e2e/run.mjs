@@ -466,16 +466,24 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Mine" }).click();
   check("Mine keeps the sample user's issues", (await issueRows()) === allIssues);
   await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "All" }).click();
-  const projectColumns = async () => (await issues.getByRole("columnheader", { name: /^(Sprint|Priority)/ }).count());
-  check("the issues table has no Sprint or Priority column without a project", (await projectColumns()) === 0);
+  const projectColumns = async () => (await issues.getByRole("columnheader", { name: /^(Status|Sprint|Priority)/ }).count());
+  check("the issues table has no Status, Sprint or Priority column without a project", (await projectColumns()) === 0);
+  check("no project, no note about hidden columns", (await page.getByText(/are hidden/).count()) === 0);
   const settings = (await api("GET", "/settings")).body;
   await api("PUT", "/settings", { ...settings, github_project: "acme/1" });
   await page.reload();
   await issues.waitFor({ timeout: 20000 });
   await issues.getByRole("columnheader", { name: /^Sprint/ }).waitFor({ timeout: 20000 });
-  check("with a project the issues table has a Sprint and a Priority column before Action", (await projectColumns()) === 2 && (await issues.getByRole("columnheader").allInnerTexts()).slice(-3).join().toLowerCase() === "sprint,priority,action");
+  check("with a project the issues table has a Status, a Sprint and a Priority column before Action", (await projectColumns()) === 3 && (await issues.getByRole("columnheader").allInnerTexts()).slice(-4).join().toLowerCase() === "status,sprint,priority,action");
+  await gh.shot("issues-project-columns");
+  const statusCell = (row) => issues.getByRole("row").nth(row).getByRole("cell").nth(8).innerText();
+  const statusLast = (await issues.getByRole("row").count()) - 1;
+  await issues.getByRole("columnheader", { name: /^Status/ }).getByRole("button").click();
+  check("sorting by Status follows the board's order and puts the issues without one last", (await issues.getByRole("columnheader", { name: /^Status/ }).getAttribute("aria-sort")) === "ascending" && (await statusCell(1)) === "In progress" && (await statusCell(statusLast)) === "None", `${await statusCell(1)} / ${await statusCell(statusLast)}`);
+  await issues.getByRole("columnheader", { name: /^Status/ }).getByRole("button").click();
+  await issues.getByRole("columnheader", { name: /^Status/ }).getByRole("button").click();
   await issues.getByRole("columnheader", { name: /^Sprint/ }).getByRole("button").click();
-  const sprintCell = (row) => issues.getByRole("row").nth(row).getByRole("cell").nth(8).innerText();
+  const sprintCell = (row) => issues.getByRole("row").nth(row).getByRole("cell").nth(9).innerText();
   const lastRow = (await issues.getByRole("row").count()) - 1;
   check("sorting by Sprint puts the issues without a sprint last", (await issues.getByRole("columnheader", { name: /^Sprint/ }).getAttribute("aria-sort")) === "ascending" && /^Sprint \d+$/.test(await sprintCell(1)) && (await sprintCell(lastRow)) === "None", `${await sprintCell(1)} / ${await sprintCell(lastRow)}`);
   // Two more clicks bring the first order back, and the project goes away again.

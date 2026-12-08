@@ -2,6 +2,7 @@
 // issues, from the server. One store per API client, so the section on the left and the page
 // share one set of requests.
 import type { Api } from "@calin/client/api/http";
+import type { ProjectProblem } from "@calin/client/gen/ProjectProblem";
 import type { RepoProblem } from "@calin/client/gen/RepoProblem";
 import type { WorkIssue } from "@calin/client/gen/WorkIssue";
 import type { WorkIssues } from "@calin/client/gen/WorkIssues";
@@ -32,6 +33,8 @@ export function createWork(api: WorkApi) {
   // True once the server read the settings' project: only then do the issues have a Sprint and
   // a Priority column.
   const [projectFields, setProjectFields] = createSignal(false);
+  // Why a project the settings name could not be read, said once above the issues.
+  const [projectProblem, setProjectProblem] = createSignal<ProjectProblem | undefined>();
   // True while only the viewer's own issues are shown and the full list is still on its way.
   const [othersLoading, setOthersLoading] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>();
@@ -86,6 +89,7 @@ export function createWork(api: WorkApi) {
     if (list.viewer !== undefined) setViewer(list.viewer);
     setIssueProblems(list.problems);
     setProjectFields(list.project_fields === true);
+    setProjectProblem(list.project_problem);
     learnRepositories();
   };
 
@@ -142,8 +146,10 @@ export function createWork(api: WorkApi) {
     viewer,
     /** Repos GitHub could not be asked about, with why. */
     problems: (): readonly RepoProblem[] => [...pullProblems(), ...issueProblems()],
-    /** Whether the issues have the settings' project's fields (Sprint, Priority) to show. */
+    /** Whether the issues have the settings' project's fields (Status, Sprint, Priority) to show. */
     projectFields,
+    /** Why they have not, when the settings name a project that could not be read. */
+    projectProblem,
     /** Whether the issues shown are the viewer's own only, the others still being read. */
     othersLoading,
     /** Why the lists could not be read, until they can. */

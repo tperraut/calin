@@ -82,6 +82,57 @@ describe("Behaviour", () => {
     expect(button(host, "Ask").getAttribute("aria-pressed")).toBe("true");
   });
 
+  describe("the GitHub project", () => {
+    const view = (patch: Partial<Awaited<ReturnType<Api["getProject"]>>>) => ({
+      configured: true,
+      project: "acme/1",
+      board: null,
+      problem: null,
+      command: null,
+      ...patch,
+    });
+    const shown = async (
+      project: Awaited<ReturnType<Api["getProject"]>>,
+      named: string | undefined = "acme/1",
+    ) => {
+      const api = server({
+        getSettings: () => Promise.resolve(settings({ github_project: named })),
+        getProject: () => Promise.resolve(project),
+      });
+      const { host } = await mountApp("/settings/behaviour", { api });
+      await until(() => host.textContent?.includes("GitHub project") === true);
+      return host;
+    };
+
+    it("names the project it can read", async () => {
+      const board = { title: "SPRINTS", url: "https://example.test", statuses: [], items: [] };
+      const host = await shown(view({ board }));
+      await until(() => host.textContent?.includes("Saved project: SPRINTS") === true);
+    });
+
+    it("says why it cannot, with the command and a way to copy it, and no alert", async () => {
+      const host = await shown(
+        view({
+          problem: "the GitHub token cannot read projects",
+          command: "gh auth refresh -s read:project",
+        }),
+      );
+      await until(
+        () => host.textContent?.includes("The GitHub token cannot read projects.") === true,
+      );
+      expect(find(host, "code").textContent).toBe("gh auth refresh -s read:project");
+      expect(button(host, "Copy command")).toBeDefined();
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it("says nothing when no project is named", async () => {
+      const host = await shown(view({ configured: false, project: null }), undefined);
+      await settle();
+      expect(host.textContent).not.toContain("Saved project");
+      expect(host.textContent).not.toContain("Reading the project");
+    });
+  });
+
   it("says a browser that is not paired cannot change settings, and disables Save", async () => {
     const api = server({
       getBrowser: () => Promise.resolve(makeBrowserStatus({ paired: false })),

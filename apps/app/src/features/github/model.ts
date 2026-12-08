@@ -190,6 +190,17 @@ export function agoOf(then: number, now: number = Date.now()): string {
   return new Date(then).toISOString().slice(0, 10);
 }
 
+/** A reason the server words as a clause ("the token cannot…"), as a sentence. */
+export const sentenceOf = (clause: string): string =>
+  `${clause.charAt(0).toUpperCase()}${clause.slice(1)}${/[.!?]$/.test(clause) ? "" : "."}`;
+
+/**
+ * What a single-select choice of a project (Status, Priority) sorts by: its place among the
+ * field's options, which is the board's order; its name when the server could not read that.
+ */
+export const choiceKey = (choice: { name: string; rank?: number } | undefined) =>
+  choice?.rank ?? choice?.name;
+
 /** What narrows and orders one table: the same for issues and pull requests. */
 export type ListView = {
   /** Only what is assigned to me or written by me. */

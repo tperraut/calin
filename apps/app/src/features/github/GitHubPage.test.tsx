@@ -703,7 +703,7 @@ describe("filtering and sorting the tables", () => {
   });
 });
 
-describe("the Sprint and Priority columns", () => {
+describe("the Status, Sprint and Priority columns", () => {
   const withFields = (extra: Partial<Awaited<ReturnType<Api["listWorkIssues"]>>> = {}) => {
     const sprint = (title: string, start_date: string) => ({ title, start_date });
     return {
@@ -721,11 +721,13 @@ describe("the Sprint and Priority columns", () => {
           ? {
               sprint: sprint("Sprint B", "2026-12-07"),
               priority: { name: "Low", rank: 2 },
+              status: { name: "In progress", rank: 1 },
             }
           : at === 2
             ? {
                 sprint: sprint("Sprint A", "2026-12-21"),
                 priority: { name: "Urgent", rank: 0 },
+                status: { name: "Backlog", rank: 0 },
               }
             : {}),
       })),
@@ -749,14 +751,24 @@ describe("the Sprint and Priority columns", () => {
     await settle();
   };
 
-  it("shows both after the data columns and before Action, with their values", async () => {
+  it("shows all three after the data columns and before Action, with their values", async () => {
     const { host } = await mountApp("/github/issues", { api: api(withFields()) });
     await until(() => rows(host).length === 3);
     const names = heads(host);
-    expect(names.slice(-3)).toEqual(["Sprint", "Priority", "Action"]);
-    expect(names.indexOf("Task")).toBe(names.indexOf("Sprint") - 1);
-    expect(text(rows(host)[0])).toContain("Sprint BLow");
-    expect(text(rows(host)[2])).toContain("Sprint AUrgent");
+    expect(names.slice(-4)).toEqual(["Status", "Sprint", "Priority", "Action"]);
+    expect(names.indexOf("Task")).toBe(names.indexOf("Status") - 1);
+    // The issue's own State column stays where it was.
+    expect(names).toContain("State");
+    expect(text(rows(host)[0])).toContain("In progressSprint BLow");
+    expect(text(rows(host)[1])).toContain("NoneNoneNone");
+    expect(text(rows(host)[2])).toContain("BacklogSprint AUrgent");
+  });
+
+  it("show on a phone's cards too", async () => {
+    const { host } = await mountApp("/github/issues", { api: api(withFields()), width: PHONE });
+    await until(() => text(host).includes("Early sprint, low"));
+    expect(text(host)).toContain("In progress · Sprint B · Low");
+    expect(text(host)).toContain("No status · no sprint · no priority");
   });
 
   it("are not there without a project, or when it could not be read", async () => {
@@ -766,10 +778,66 @@ describe("the Sprint and Priority columns", () => {
     ]) {
       const { host } = await mountApp("/github/issues", { api: api(answer) });
       await until(() => rows(host).length === 3);
+      expect(heads(host)).not.toContain("Status");
       expect(heads(host)).not.toContain("Sprint");
       expect(heads(host)).not.toContain("Priority");
       expect(find(host, "main").querySelector('[role="alert"]')).toBeNull();
+      expect(text(host)).not.toContain("are hidden");
     }
+  });
+
+  it("say why they are missing, in one muted line that is no alert", async () => {
+    const cases = [
+      {
+        problem: {
+          kind: "scope" as const,
+          message: "the GitHub token cannot read projects",
+          command: "gh auth refresh -s read:project",
+        },
+        words: [
+          "Status, Sprint and Priority are hidden: the GitHub token cannot read projects.",
+          "on the server's machine",
+        ],
+      },
+      {
+        problem: {
+          kind: "not_found" as const,
+          message: "the project `acme/1` was not found with this GitHub login",
+        },
+        words: [
+          "Status, Sprint and Priority are hidden: the project `acme/1` was not found with this GitHub login.",
+          "Check it in Settings, Behaviour.",
+        ],
+      },
+    ];
+    for (const { problem, words } of cases) {
+      const answer = withFields({ project_fields: undefined, project_problem: problem });
+      const { host } = await mountApp("/github/issues", { api: api(answer) });
+      await until(() => rows(host).length === 3);
+      expect(heads(host)).not.toContain("Status");
+      const line = [...host.querySelectorAll("p")].find((one) => text(one).includes("are hidden"))!;
+      for (const word of words) expect(text(line)).toContain(word);
+      expect(line.getAttribute("role")).toBeNull();
+      expect(find(host, "main").querySelector('[role="alert"]')).toBeNull();
+      expect(line.className).toContain("text-muted");
+      // The command is in the code font, with a button that copies it.
+      expect(line.querySelector("code")?.textContent ?? "").toBe(problem.command ?? "");
+      expect([...line.querySelectorAll("button")].some((one) => text(one) === "Copy command")).toBe(
+        problem.command !== undefined,
+      );
+      expect(line.querySelector("a")?.getAttribute("href") ?? "").toBe(
+        problem.kind === "not_found" ? "/settings/behaviour" : "",
+      );
+    }
+  });
+
+  it("sort by status in the board's order, the issues without one last", async () => {
+    const { host } = await mountApp("/github/issues", { api: api(withFields()) });
+    await until(() => rows(host).length === 3);
+    await sortBy(host, "Status");
+    expect(order(host)).toEqual([2, 0, 1]);
+    await sortBy(host, "Status");
+    expect(order(host)).toEqual([0, 2, 1]);
   });
 
   it("sort by start date and by the priority's place, the issues without a value last", async () => {

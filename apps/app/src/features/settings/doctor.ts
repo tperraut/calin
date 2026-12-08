@@ -4,10 +4,12 @@
 import type { Api } from "@calin/client/api/http";
 import type { BrowserStatus } from "@calin/client/gen/BrowserStatus";
 import type { Health } from "@calin/client/gen/Health";
+import type { ProjectView } from "@calin/client/gen/ProjectView";
 import type { Repo } from "@calin/client/gen/Repo";
 import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
 import { createSignal } from "solid-js";
 import { runnerLabel } from "../../model/choices";
+import { sentenceOf } from "../github/model";
 
 /** ok is a tick, warning a question mark, error a cross; unknown is a check nobody ran. */
 export type CheckLevel = "ok" | "warning" | "error" | "unknown";
@@ -29,14 +31,18 @@ export type DoctorInputs = {
   runners?: readonly RunnerInfo[];
   repos?: readonly Repo[];
   browser?: BrowserStatus;
+  /** `GET /project`: slow on a big project, so it arrives after the other answers. */
+  project?: ProjectView;
 };
+
+const PROJECT_CHECK = "projects";
 
 /** What the server does not report yet. Each becomes a check when its data exists. */
 export function unreportedChecks(): Check[] {
   const not = "Calin does not check this yet.";
   return [
     { id: "git", name: "git", level: "unknown", result: not },
-    { id: "projects", name: "GitHub projects", level: "unknown", result: not },
+    { id: PROJECT_CHECK, name: "GitHub project", level: "unknown", result: not },
     { id: "terminal", name: "Terminal", level: "unknown", result: not },
   ];
 }
@@ -131,10 +137,35 @@ function networkCheck(health: Health, browser: BrowserStatus | undefined): Check
   return { ...base, level: "ok", result: "Local mode: Calin answers on this computer only." };
 }
 
+/** The GitHub project of the settings: its title, or the reason the issues page gives too. */
+function projectCheck(project: ProjectView): Check {
+  const base = { id: PROJECT_CHECK, name: "GitHub project" };
+  if (!project.configured) {
+    return { ...base, level: "ok", result: "No GitHub project is set. It is optional." };
+  }
+  if (project.problem !== null) {
+    return {
+      ...base,
+      level: "warning",
+      result: sentenceOf(project.problem),
+      fix:
+        project.command === null
+          ? "Check the project in Settings, Behaviour."
+          : "Run this on the computer where Calin runs, then check again.",
+      command: project.command ?? undefined,
+    };
+  }
+  return {
+    ...base,
+    level: "ok",
+    result: `Calin reads ${project.board?.title ?? project.project ?? "the project"}.`,
+  };
+}
+
 /** Every check the inputs allow, then the ones that cannot run yet. */
 export function doctorChecks(inputs: DoctorInputs): Check[] {
   const checks: Check[] = [];
-  const { health, runners, repos, browser } = inputs;
+  const { health, runners, repos, browser, project } = inputs;
   if (health === undefined) {
     checks.push({
       id: "server",
@@ -189,14 +220,21 @@ export function doctorChecks(inputs: DoctorInputs): Check[] {
           },
     );
   }
-  return [...checks, ...unreportedChecks()];
+  // The project check takes the place of its "not checked yet" row once its answer is in.
+  const rest = unreportedChecks().map((check) =>
+    check.id === PROJECT_CHECK && project !== undefined ? projectCheck(project) : check,
+  );
+  return [...checks, ...rest];
 }
 
 /** How many checks need the user: warnings and errors. */
 export const warningCount = (checks: readonly Check[]): number =>
   checks.filter((check) => check.level === "warning" || check.level === "error").length;
 
-export type DoctorApi = Pick<Api, "health" | "listRunners" | "listRepos" | "getBrowser">;
+export type DoctorApi = Pick<
+  Api,
+  "health" | "listRunners" | "listRepos" | "getBrowser" | "getProject"
+>;
 export type DoctorStore = ReturnType<typeof createDoctor>;
 
 export function createDoctor(api: DoctorApi) {
@@ -223,10 +261,17 @@ export function createDoctor(api: DoctorApi) {
         api.listRepos().catch(() => undefined),
         api.getBrowser().catch(() => undefined),
       ]).then(([health, runners, repos, browser]) => {
-        setChecks(doctorChecks({ health, runners, repos, browser }));
+        const inputs = { health, runners, repos, browser };
+        setChecks(doctorChecks(inputs));
         setCheckedAt(Date.now());
         setBusy(false);
         inFlight = undefined;
+        // The project reads its whole board, which takes a while on a big one: its check joins
+        // the others when it arrives. A read that fails leaves it as "not checked".
+        void api.getProject().then(
+          (project) => setChecks(doctorChecks({ ...inputs, project })),
+          () => undefined,
+        );
       });
       return inFlight;
     },

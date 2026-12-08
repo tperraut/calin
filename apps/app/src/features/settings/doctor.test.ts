@@ -1,4 +1,5 @@
 import type { Health } from "@calin/client/gen/Health";
+import type { ProjectView } from "@calin/client/gen/ProjectView";
 import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
 import {
   makeBrowserStatus,
@@ -39,6 +40,44 @@ describe("doctorChecks", () => {
     const [, github] = doctorChecks({ health: health({ github_problem: "gh is not signed in" }) });
     expect(github).toMatchObject({ level: "warning", result: "gh is not signed in" });
     expect(github?.command).toBe("gh auth login");
+  });
+
+  it("checks the GitHub project once the server has read it", () => {
+    const view = (patch: Partial<ProjectView>): ProjectView => ({
+      configured: true,
+      project: "acme/1",
+      board: null,
+      problem: null,
+      command: null,
+      ...patch,
+    });
+    const project = (patch: Partial<ProjectView>) =>
+      doctorChecks({ project: view(patch) }).find((check) => check.id === "projects");
+    const board = { title: "SPRINTS", url: "https://example.test", statuses: [], items: [] };
+    expect(project({ board })).toMatchObject({
+      name: "GitHub project",
+      level: "ok",
+      result: "Calin reads SPRINTS.",
+    });
+    expect(project({ configured: false, project: null })?.level).toBe("ok");
+    const scope = project({
+      problem: "the GitHub token cannot read projects",
+      command: "gh auth refresh -s read:project",
+    });
+    expect(scope).toMatchObject({
+      level: "warning",
+      result: "The GitHub token cannot read projects.",
+      command: "gh auth refresh -s read:project",
+    });
+    const missing = project({
+      problem: "the project `acme/1` was not found with this GitHub login",
+    });
+    expect(missing?.level).toBe("warning");
+    expect(missing?.command).toBeUndefined();
+    expect(missing?.fix).toContain("Settings, Behaviour");
+    // Until it is read, the row says so, and does not warn.
+    const waiting = doctorChecks({}).find((check) => check.id === "projects");
+    expect(waiting?.level).toBe("unknown");
   });
 
   it("warns about a runner that is not signed in or has a problem", () => {

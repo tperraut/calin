@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 import { Card, Choice, Field, Page } from "../../ui/Form";
 import { Check, NumberInput, SaveBar, TextInput, WhenLoaded } from "./controls";
 import { PERMISSIONS } from "../../model/choices";
+import { ProjectReading } from "./ProjectReading";
 import { useSettingsStore } from "./store";
 
 /** `/settings/behaviour`. */
@@ -69,6 +70,9 @@ export function BehaviourPage() {
                     store.edit({ github_project: value.trim() === "" ? undefined : value })
                   }
                 />
+                <Show when={settings().github_project}>
+                  <ProjectReading saved={store.notice()?.kind === "saved"} />
+                </Show>
                 <Check
                   label="Move the project's items when a task's pull request opens or merges"
                   checked={settings().project_auto_move === true}
