@@ -206,8 +206,8 @@ cloned, and each workflow with its problems if it has any.
 or machine as one JSON file, `calin-config-<date>.json`: `calin_config` (the format, 1),
 `exported_at`, `app_version`, `interface` and `server`. Two check boxes choose the parts:
 
-- **This browser's layout** (`interface`): column widths, the sorts and views of the issue and pull
-  request tables, folded sections, panel sizes and hidden panels. The interface layout is never
+- **This browser's layout** (`interface`): column widths and column order of every table, the
+  sorts and views of the issue and pull request tables, folded sections, panel sizes and hidden panels. The interface layout is never
   stored on the server; the file is its only copy.
 - **This server's settings** (`server`): the object `GET /settings` returns.
 
@@ -1275,6 +1275,23 @@ and the table keeps its width). When one of the two is the wide column that take
 row, only the other one changes. Focus a line and press the arrow keys for steps (Shift for bigger
 ones, Home and End for the limits), or double-click it to bring its two columns back to their
 first widths. The widths are kept per table. A table wider than its card scrolls inside the card.
+
+On the desk, every table lets you move its columns. Press a header's label and drag it sideways
+(past about 5 px; a press that does not move is still a click that sorts): the column follows the
+pointer, a vertical bar in the accent colour marks where it will land, and letting go drops it
+there. Escape, or letting go above or below the header row, cancels; a drag never sorts and a drag
+on a line still resizes. When the table is wider than its card, a drag near its left or right edge
+scrolls it. From the keyboard, focus a sortable header's button and press **Alt+←** or
+**Alt+→** to move the column one place; a screen reader hears "Priority moved to position 2 of
+11". The wide column stays the wide column wherever it goes, and a line sizes the two columns
+that are side by side now. The new order is the default from then on: it is kept in this browser,
+per table, comes back at the next visit, and travels with the layout in **Export and import**.
+A column the saved order does not know (a later version added it, or the GitHub project columns
+appeared) shows at its usual place next to its usual neighbours. **Reset columns**, a small
+button in the table's top right corner (it shows when the pointer or the focus is in the table,
+and is enabled only when the order or a width differs from the first ones), brings back the first
+order and widths of that table. A phone keeps its cards and its "Sort by" list as they are: the
+saved order does not change them.
 
 ### Addresses
 

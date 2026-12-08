@@ -629,6 +629,35 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const edge = await page.getByRole("separator", { name: "Left panel" }).boundingBox();
   await page.mouse.dblclick(edge.x, edge.y + edge.height / 2);
   check("a double click on a separator brings the default size back", Math.abs((await widthOf(page.getByRole("navigation", { name: "Work" }))) - leftBefore) <= 1);
+  // A header's label is dragged to move its column; the order is saved, exported and reset.
+  const headsOf = async (scope) => (await scope.getByRole("columnheader").allInnerTexts()).map((text) => text.replace(/[↑↓]/g, "").trim().toLowerCase());
+  const issueRowCells = () => sizedIssues.getByRole("row").nth(1).getByRole("cell").allInnerTexts();
+  const defaultHeads = await headsOf(sizedIssues);
+  const cellsBefore = await issueRowCells();
+  const updatedLabel = sizedIssues.getByRole("columnheader", { name: "Updated" }).getByRole("button");
+  const updatedBox = await updatedLabel.boundingBox();
+  const issueBox = await sizedIssues.getByRole("columnheader", { name: "Issue" }).boundingBox();
+  const labelY = updatedBox.y + updatedBox.height / 2;
+  await page.mouse.move(updatedBox.x + updatedBox.width / 2, labelY);
+  await page.mouse.down();
+  await page.mouse.move(issueBox.x + 4, labelY, { steps: 12 });
+  check("while a column is dragged, an insertion bar marks where it will land", (await sizedIssues.locator("[data-drop-marker]").count()) === 1);
+  await page.mouse.up();
+  const movedHeads = [defaultHeads[0], "updated", ...defaultHeads.slice(1, 5), ...defaultHeads.slice(6)];
+  const expectedCells = [cellsBefore[0], cellsBefore[5], ...cellsBefore.slice(1, 5), ...cellsBefore.slice(6)];
+  const afterCells = await issueRowCells();
+  check("dragging Updated in front of Issue moves it in the header and in the first row", (await headsOf(sizedIssues)).join() === movedHeads.join() && afterCells.join("|") === expectedCells.join("|"), `${(await headsOf(sizedIssues)).join()} / ${afterCells.join("|")}`);
+  check("a drag does not sort the table", (await sizedIssues.locator('[aria-sort="ascending"], [aria-sort="descending"]').count()) === 0);
+  const movedLines = await tableLines(page, "My issues");
+  check("after a reorder the header separators and body lines are still on the same x", movedLines.counts[0] === 8 && movedLines.counts[1] === 8 && Math.max(...movedLines.gaps) <= 0.5, JSON.stringify(movedLines));
+  await sizing.shot("issues-reordered");
+  await page.reload();
+  await sizedIssues.waitFor({ timeout: 20000 });
+  check("the column order survives a reload", (await headsOf(sizedIssues)).join() === movedHeads.join());
+  await sizedIssues.hover();
+  const resetColumns = page.getByRole("button", { name: "Reset columns" });
+  check("the reset control is enabled when the order differs", await resetColumns.isEnabled());
+  await sizing.shot("issues-reset-columns");
   check("the resizing console is clean", sizing.errors.length === 0, JSON.stringify(sizing.errors).slice(0, 300));
 
   // ---- Export and import: the layout and the settings leave one browser as a file and arrive in another.
@@ -642,7 +671,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await sizing.shot("export");
   const exportedText = readFileSync(exportPath, "utf8");
   const exportedFile = JSON.parse(exportedText);
-  check("the file holds the dragged column width and the server's settings, and no working state", exportedFile.calin_config === 1 && exportedFile.interface.columns.issues !== undefined && exportedFile.server.max_parallel === 3 && !/openTasks|drafts|places|token|secret/i.test(exportedText));
+  check("the file holds the dragged column width and the server's settings, and no working state", exportedFile.calin_config === 1 && exportedFile.interface.columns.issues !== undefined && exportedFile.interface.columnOrder.issues[1] === "Updated" && exportedFile.server.max_parallel === 3 && !/openTasks|drafts|places|token|secret/i.test(exportedText));
   await api("PUT", "/settings", { ...originalSettings, max_parallel: 5 });
   // The server pairs at most 16 browsers and this run is near that, so the same browser takes the
   // file after forgetting its layout, as a new one would.
@@ -660,6 +689,10 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await importing.page.goto(`${base}/github/issues`);
   await importing.page.getByRole("table", { name: "My issues" }).waitFor({ timeout: 20000 });
   check("the other browser has the dragged column width, with no reload", Number(await importing.page.getByRole("separator", { name: "Resize Issue and State" }).getAttribute("aria-valuenow")) === stateKept);
+  check("the other browser has the column order too", (await headsOf(importing.page.getByRole("table", { name: "My issues" }))).join() === movedHeads.join());
+  await importing.page.getByRole("table", { name: "My issues" }).hover();
+  await importing.page.getByRole("button", { name: "Reset columns" }).click();
+  check("Reset columns brings the default order and widths back", (await headsOf(importing.page.getByRole("table", { name: "My issues" }))).join() === defaultHeads.join() && Number(await importing.page.getByRole("separator", { name: "Resize Issue and State" }).getAttribute("aria-valuenow")) === stateBefore && (await importing.page.locator('button[aria-label="Reset columns"]').isDisabled()));
   await importing.page.goto(`${base}/settings/export`);
   await importing.page.getByLabel("Configuration file").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{nope") });
   await importing.bodyHas("not valid JSON", 15000);
