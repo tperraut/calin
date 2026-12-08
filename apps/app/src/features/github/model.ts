@@ -89,6 +89,35 @@ export function safeUrl(url: string | null | undefined): string | undefined {
   return url !== null && url !== undefined && /^https?:\/\//i.test(url) ? url : undefined;
 }
 
+const attribute = (tag: string, name: string): string | undefined =>
+  new RegExp(`\\b${name}\\s*=\\s*"([^"]*)"`, "i").exec(tag)?.[1] ??
+  new RegExp(`\\b${name}\\s*=\\s*'([^']*)'`, "i").exec(tag)?.[1];
+
+/**
+ * A GitHub description or comment, ready for the Markdown reader, which never makes HTML: a
+ * template's HTML comments go, a picture (Markdown or `<img>`) becomes a link named after it
+ * (the page loads nothing from an address a description chose), `<br>` is a new line, and the
+ * tags of a folding block go while its text stays. Any other tag stays as the text it is.
+ */
+export function githubMarkdown(text: string): string {
+  return text
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(
+      /!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g,
+      (_, alt: string, url: string) =>
+        `[Image${alt.trim() === "" ? "" : `: ${alt.trim()}`}](${url})`,
+    )
+    .replace(/<img\b[^>]*>/gi, (tag) => {
+      const url = safeUrl(attribute(tag, "src"));
+      const alt = attribute(tag, "alt")?.trim() ?? "";
+      return url === undefined ? "" : `[Image${alt === "" ? "" : `: ${alt}`}](${url})`;
+    })
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/?details\b[^>]*>/gi, "")
+    .replace(/<summary\b[^>]*>([\s\S]*?)<\/summary>/gi, "**$1**\n")
+    .trim();
+}
+
 /** The repo's short name: the part of `owner/repo` after the slash. */
 export const shortRepo = (key: string): string => key.slice(key.lastIndexOf("/") + 1);
 

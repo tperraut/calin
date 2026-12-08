@@ -148,6 +148,51 @@ describe("the preview", () => {
     ...extra,
   });
 
+  it("draws the description and the comments as Markdown, as GitHub does, and never as HTML", async () => {
+    const body = [
+      "<!-- a template's hint, not shown -->",
+      "## Why",
+      "",
+      "- [x] tested",
+      "- [ ] documented",
+      "",
+      "![a screenshot](https://example.com/shot.png)",
+      '<img width="300" alt="another" src="https://example.com/b.png">',
+      "<script>window.hacked = true</script>",
+    ].join("\n");
+    const { host } = await mountApp("/github/pulls?preview=acme%2Fweb%2F77", {
+      sessions: sessions(),
+      api: detail({
+        getPullRequest: () =>
+          Promise.resolve(
+            makePullDetail(pulls()[1], {
+              body,
+              comments: [
+                { author: "reviewer", body: "**Must** fix `this`.", created_at: 1, url: null },
+              ],
+            }),
+          ),
+      }),
+    });
+    await until(() => text(host).includes("Must fix"));
+    const preview = find(host, 'aside[aria-label="Preview"]');
+    // A real heading, a task list, and a comment with its emphasis and code.
+    expect(preview.querySelector("h3")?.textContent).toBe("Why");
+    const ticks = [...preview.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    expect(ticks.map((tick) => tick.checked)).toEqual([true, false]);
+    expect(preview.querySelector("strong")?.textContent).toBe("Must");
+    expect(preview.querySelector("code")?.textContent).toBe("this");
+    // A template's comment is not shown; a picture is a link, never loaded from here.
+    expect(text(preview)).not.toContain("a template's hint");
+    expect(preview.querySelector("img")).toBeNull();
+    const links = [...preview.querySelectorAll("a")].map((a) => [a.textContent, a.href]);
+    expect(links).toContainEqual(["Image: a screenshot", "https://example.com/shot.png"]);
+    expect(links).toContainEqual(["Image: another", "https://example.com/b.png"]);
+    // Anything else that looks like HTML stays text.
+    expect(preview.querySelector("script")).toBeNull();
+    expect((window as unknown as { hacked?: boolean }).hacked).toBeUndefined();
+  });
+
   it("shows a pull request with its body, checks, comments and a comment box", async () => {
     const { host } = await mountApp("/github/pulls?preview=acme%2Fweb%2F77", {
       sessions: sessions(),

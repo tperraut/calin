@@ -13,7 +13,16 @@ import { Chip } from "../../ui/Chip";
 import { Failure } from "../../ui/Failure";
 import { StateChip, RepoName } from "./Chips";
 import { StartButton } from "./IssuesList";
-import { RUN_LOOK, agoOf, checksSignature, failedRunsOf, parsePreview, safeUrl } from "./model";
+import { Markdown } from "../flow/Markdown";
+import {
+  RUN_LOOK,
+  agoOf,
+  checksSignature,
+  failedRunsOf,
+  githubMarkdown,
+  parsePreview,
+  safeUrl,
+} from "./model";
 import { PullRequestActions } from "./PullRequestActions";
 import { SendCi } from "./SendCi";
 import type { WorkStore } from "./work";
@@ -21,12 +30,19 @@ import type { WorkStore } from "./work";
 /** How often the open pull request is read again while a re-run is awaited. */
 export const RERUN_POLL_MS = 5_000;
 
-/** A message card: who wrote it, and what. The text is outside input: shown as plain text. */
+/**
+ * A message card: who wrote it in a header band, then what, read as Markdown the way GitHub
+ * shows it. The text is outside input: the reader never makes HTML, and loads nothing.
+ */
 function Message(props: { who: string; children: string }) {
   return (
-    <div class="rounded-box border border-line bg-card px-4 py-3">
-      <div class="mb-1 text-small font-medium text-muted">{props.who}</div>
-      <div class="break-words whitespace-pre-wrap">{props.children}</div>
+    <div class="overflow-hidden rounded-box border border-line bg-card">
+      <div class="border-b border-line bg-panel px-4 py-2 text-small font-medium text-muted">
+        {props.who}
+      </div>
+      <div class="px-4 py-3">
+        <Markdown text={githubMarkdown(props.children)} look="document" />
+      </div>
     </div>
   );
 }

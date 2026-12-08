@@ -50,7 +50,12 @@ const SAMPLES: [Sample; 3] = [
             ("ci / test", RunState::Failure),
             ("ci / lint", RunState::Success),
         ],
-        body: "Bumps every dependency to its newest version.",
+        // A description as people write them, so the preview shows its Markdown.
+        body: "## Why\n\nBumps every dependency to its newest version.\n\n\
+               ## What\n\n- [x] `Cargo.lock` regenerated\n- [x] The **breaking** change of `serde_yaml` handled\n\
+               - [ ] Release notes\n\n| Crate | From | To |\n| --- | --- | --- |\n| tokio | 1.40 | 1.42 |\n\
+               | axum | 0.7 | 0.8 |\n\n```sh\ncargo update && cargo test\n```\n\n\
+               > Out of scope: the web dependencies.",
         file: ("Cargo.lock", 214, 187),
     },
     Sample {

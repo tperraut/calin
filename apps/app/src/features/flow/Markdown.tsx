@@ -10,7 +10,7 @@ import {
   type TableBlock,
 } from "@calin/client/markdown";
 import type { Language } from "@codemirror/language";
-import type { JSX } from "@solidjs/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
 import { codePath, linkPaths } from "../../model/externalEditor";
 import { PathLink } from "../details/PathLink";
@@ -187,11 +187,37 @@ export function CodeBlock(props: { text: string; lang: string }) {
   );
 }
 
-function blockElement(block: Block): JSX.Element {
+/**
+ * How the text is laid out. `message`: an agent's chat message, compact, whose headings are bold
+ * lines. `document`: a text someone wrote to be read as a page (a GitHub description or
+ * comment), with real headings sized and underlined as GitHub draws them.
+ */
+export type MarkdownLook = "message" | "document";
+
+/** A document's headings by level: the first two are larger and underlined. */
+const DOCUMENT_HEADING = [
+  "m-0 mt-2 border-b border-line pb-1 text-[1.5em] leading-tight font-semibold",
+  "m-0 mt-2 border-b border-line pb-1 text-[1.25em] leading-tight font-semibold",
+  "m-0 mt-1 text-[1.1em] font-semibold",
+  "m-0 font-semibold",
+];
+
+function blockElement(block: Block, look: MarkdownLook): JSX.Element {
   switch (block.kind) {
     case "paragraph":
       return <p class="m-0">{inlines(block.content)}</p>;
     case "heading":
+      if (look === "document") {
+        // One level down: the page's own title is its first heading.
+        return (
+          <Dynamic
+            component={`h${Math.min(block.level + 1, 6)}`}
+            class={DOCUMENT_HEADING[Math.min(block.level, DOCUMENT_HEADING.length) - 1]}
+          >
+            {inlines(block.content)}
+          </Dynamic>
+        );
+      }
       // A message is not part of the page's outline: a bold line, larger for the first levels.
       return (
         <p class={["m-0 font-semibold", block.level <= 2 ? "text-title" : undefined]}>
@@ -209,23 +235,27 @@ function blockElement(block: Block): JSX.Element {
     case "quote":
       return (
         <blockquote class="m-0 flex flex-col gap-2 border-l-4 border-line pl-3 text-muted">
-          <For each={block.blocks}>{(inner) => blockElement(inner)}</For>
+          <For each={block.blocks}>{(inner) => blockElement(inner, look)}</For>
         </blockquote>
       );
   }
 }
 
-/** An agent's message as Markdown; `streaming` while it is still being written. */
-export function Markdown(props: { text: string; streaming?: boolean }) {
+/** A text as Markdown; `streaming` while it is still being written. */
+export function Markdown(props: { text: string; streaming?: boolean; look?: MarkdownLook }) {
   const blocks = createMemo<Block[]>((previous) =>
     reuseBlocks(previous, parseMarkdown(props.text)),
   );
+  const look = () => props.look ?? "message";
   return (
     <div
-      class="flex min-w-0 flex-col gap-2 break-words whitespace-pre-wrap"
+      class={[
+        "flex min-w-0 flex-col break-words whitespace-pre-wrap",
+        look() === "document" ? "gap-3" : "gap-2",
+      ]}
       aria-busy={props.streaming === true ? "true" : undefined}
     >
-      <For each={blocks()}>{(block) => blockElement(block)}</For>
+      <For each={blocks()}>{(block) => blockElement(block, look())}</For>
     </div>
   );
 }
