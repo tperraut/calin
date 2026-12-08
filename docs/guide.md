@@ -1285,7 +1285,8 @@ background, so a row reads across. Every cell, header label included, has the sa
 on both sides, so no text touches a line, and the header's lines continue into the rows in one
 straight line. Each line is a handle: drag it to move the border between its two
 columns, so one column grows by what the next one loses (a column can be sized from either edge,
-and the table keeps its width). When one of the two is the wide column that takes the rest of the
+and the table keeps its width). A column goes from 32 to 960 px; when the next one is at its own
+limit and cannot give or take more, the column you size goes on alone. When one of the two is the wide column that takes the rest of the
 row, only the other one changes. Focus a line and press the arrow keys for steps (Shift for bigger
 ones, Home and End for the limits), or double-click it to bring its two columns back to their
 first widths. The widths are kept per table. A table wider than its card scrolls inside the card.

@@ -204,6 +204,24 @@ describe("dragging a header's label on the issues table", () => {
     expect(stored().columnOrder ?? {}).toEqual({});
   });
 
+  it("follows the pointer through a whole drag, move after move, down to the smallest width", async () => {
+    const { host } = await issues();
+    layout(host);
+    // State is 64 px (88 with its padding), Label after it. A real drag is many small moves on
+    // the separator that was pressed: each one must count, not only the first.
+    const border = find(table(host), '[role="separator"][aria-label="Resize State and Label"]');
+    const [, , state, label] = tracks(host).map((track) => Number.parseInt(track, 10));
+    fire(border, "pointerdown", { clientX: 300, clientY: 20 });
+    for (const x of [296, 290, 284, 280]) fire(border, "pointermove", { clientX: x, clientY: 20 });
+    expect(border.isConnected).toBe(true);
+    expect(tracks(host).slice(2, 4)).toEqual([`${state - 20}px`, `${label + 20}px`]);
+    // Far to the left: State stops at the smallest width (32 px and its padding), not before.
+    fire(border, "pointermove", { clientX: 0, clientY: 20 });
+    fire(border, "pointerup", { clientX: 0, clientY: 20 });
+    expect(tracks(host)[2]).toBe("56px");
+    expect(tracks(host)[3]).toBe(`${label + state - 56}px`);
+  });
+
   it("resizes the two columns that are next to each other in the new order", async () => {
     const { host } = await issues();
     drag(host, "Updated", 120);
