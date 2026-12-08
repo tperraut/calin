@@ -56,9 +56,9 @@ describe("http api: usage, issues and automations", () => {
     await expect(
       api.getUsage({ from: 0, by: "role", repo: ["api", "~"], runner: [], model: ["a b"] }),
     ).resolves.toEqual(usage);
-    await expect(api.getUsageSession("s 1", { from: 10, by: "repo", role: ["coder"] })).resolves.toEqual(
-      usage,
-    );
+    await expect(
+      api.getUsageSession("s 1", { from: 10, by: "repo", role: ["coder"] }),
+    ).resolves.toEqual(usage);
     await expect(api.getUsageLimits()).resolves.toEqual(limits);
     await expect(api.listAutomations()).resolves.toEqual([automation]);
     await expect(api.createAutomation(request)).resolves.toEqual(automation);
