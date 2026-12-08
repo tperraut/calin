@@ -489,6 +489,31 @@ fn the_single_select_helper_ranks_by_option_id_and_needs_a_name() {
     );
 }
 
+/// The GraphQL API words a missing scope its own way, once per field asked: seen on a token with
+/// `gist, read:org, repo, workflow` (2026-12-08). It is the same refusal as gh's own.
+#[test]
+fn a_scope_refused_by_the_graphql_api_names_the_command_too() {
+    let fake = Fake::new();
+    fake.set("code-api-graphql", "1");
+    fake.set(
+        "err-api-graphql",
+        "gh: Your token has not been granted the required scopes to execute this query. The \
+         'number' field requires one of the following scopes: ['read:project'], but your token \
+         has only been granted the: ['gist', 'read:org', 'repo', 'workflow'] scopes. Please \
+         modify your token's scopes at: https://github.com/settings/tokens.",
+    );
+    let err = fake
+        .github()
+        .project_fields(&project(), "acme/api", &issue_query(false))
+        .unwrap_err();
+    let Error::Conflict(reason) = err else {
+        panic!("expected a conflict, got {err:?}");
+    };
+    assert!(reason.contains(READ_SCOPE_COMMAND), "{reason}");
+    // GitHub's own text, repeated per field, is not what the user reads.
+    assert!(!reason.contains("has not been granted"), "{reason}");
+}
+
 #[test]
 fn project_fields_without_the_scope_are_a_conflict_that_names_the_command() {
     let fake = Fake::new();

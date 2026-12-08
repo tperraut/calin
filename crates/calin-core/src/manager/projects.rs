@@ -43,12 +43,18 @@ pub(super) fn project_problem(project: &ProjectRef, reason: &str) -> ProjectProb
             command: None,
         };
     }
+    // GitHub can repeat one refusal for every field asked: the user reads its start, no more.
+    let said: String = reason.chars().take(REASON_CHARS).collect();
+    let cut = if said.len() < reason.len() { "…" } else { "" };
     ProjectProblem {
         kind: ProjectProblemKind::Unreadable,
-        message: format!("GitHub could not be asked about the project `{named}`: {reason}"),
+        message: format!("GitHub could not be asked about the project `{named}`: {said}{cut}"),
         command: None,
     }
 }
+
+/// How much of a failure Calin does not recognise is shown.
+const REASON_CHARS: usize = 240;
 
 impl SessionManager {
     /// The title of `project`, or why it cannot be read: one cheap call, remembered for a few
@@ -324,6 +330,27 @@ pub(crate) fn auto_status(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_calin_does_not_know_is_said_in_a_few_words_not_in_all_of_githubs() {
+        let project = ProjectRef {
+            owner: "acme".to_owned(),
+            number: 1,
+        };
+        let long = format!(
+            "gh: the first sentence. {}",
+            "The same thing again. ".repeat(40)
+        );
+        let problem = project_problem(&project, &long);
+        assert_eq!(problem.kind, ProjectProblemKind::Unreadable);
+        assert!(
+            problem.message.contains("the first sentence"),
+            "{}",
+            problem.message
+        );
+        assert!(problem.message.chars().count() < 320, "{}", problem.message);
+        assert!(problem.message.ends_with('…'), "{}", problem.message);
+    }
 
     fn statuses() -> Vec<ProjectStatus> {
         ["Todo", "In progress", "In review", "Done"]

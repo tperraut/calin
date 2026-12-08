@@ -26,6 +26,12 @@ pub const READ_SCOPE_COMMAND: &str = "gh auth refresh -s read:project";
 /// What a refusal for want of the scope says GitHub answered when a project does not exist or the
 /// login cannot see it (a GraphQL `NOT_FOUND`).
 pub const NOT_FOUND_WORDS: &str = "Could not resolve to";
+/// How a refusal for want of a scope is worded: by `gh` itself (`gh project …`), and by the
+/// GraphQL API (`gh api graphql`), which says it once per field asked.
+const SCOPE_WORDS: [&str; 2] = [
+    "missing required scopes",
+    "has not been granted the required scopes",
+];
 
 /// What a project call needs of the token.
 #[derive(Clone, Copy)]
@@ -309,7 +315,7 @@ impl GitHub {
     fn project_call(&self, access: Access, args: &[&str]) -> Result<String> {
         let what = format!("project {}", args.get(1).copied().unwrap_or_default());
         match self.gh_anywhere(&what, args) {
-            Err(Error::Git { stderr, .. }) if stderr.contains("missing required scopes") => {
+            Err(Error::Git { stderr, .. }) if SCOPE_WORDS.iter().any(|w| stderr.contains(w)) => {
                 let command = match access {
                     Access::Read => READ_SCOPE_COMMAND,
                     Access::Write => SCOPE_COMMAND,
