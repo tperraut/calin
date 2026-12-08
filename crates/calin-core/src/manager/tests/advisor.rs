@@ -52,6 +52,17 @@ async fn a_change_applies_at_the_next_start_and_never_restarts_a_running_agent()
 
     // Once it has exited, the next start has the advisor.
     emit(&io, RunnerOutput::Exited(Exit::Ok)).await;
+    // The exit is on record before the message: else the message could reach the old agent.
+    let seen = detail.session.head_seq;
+    let done = |event: &Event| {
+        matches!(
+            event.body,
+            EventBody::AgentStatus {
+                status: AgentStatus::Done
+            }
+        )
+    };
+    events_until(&f.manager, &id, seen, done).await;
     f.manager.send_message(&id, "more").await.unwrap();
     let (second, _io) = within(f.starts.recv()).await.unwrap();
     assert!(second.advisor);
