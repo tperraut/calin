@@ -43,6 +43,10 @@ const columnsOf = (work: WorkStore): readonly GridColumn[] => [
   ACTION_COLUMN,
 ];
 
+/** The pull requests loaded on the page that are tied to the issue. */
+const pullsOf = (work: WorkStore, item: WorkIssue): WorkPullRequest[] =>
+  linkedPulls(item, work.repoKey(item), work.pulls() ?? []);
+
 /** What each sortable column orders by, keyed by its header. */
 const sortKeys = (work: WorkStore): SortKeys<WorkIssue> => ({
   Repo: (item) => work.repoName(item),
@@ -51,7 +55,7 @@ const sortKeys = (work: WorkStore): SortKeys<WorkIssue> => ({
   Label: (item) => item.issue.labels.join(", ") || undefined,
   Created: (item) => item.issue.created_at,
   Updated: (item) => item.issue.updated_at,
-  "Pull requests": (item) => linkedPulls(item, work.pulls() ?? []).length,
+  "Pull requests": (item) => pullsOf(work, item).length,
   Task: (item) => item.sessions.length,
   // Sprints go by their start date; statuses and priorities by their place in the project's
   // options (the board's order), or their name when the server could not read it.
@@ -146,7 +150,7 @@ function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
               Updated: () => <When at={item.issue.updated_at} />,
               "Pull requests": () => (
                 <For
-                  each={linkedPulls(item, props.work.pulls() ?? [])}
+                  each={pullsOf(props.work, item)}
                   fallback={<span class="text-muted">No pull request</span>}
                 >
                   {(pull) => <LinkedPull pull={pull} work={props.work} />}
@@ -192,7 +196,7 @@ function IssueCards(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
             <When at={item.issue.updated_at} />
           </span>
           <span class="flex flex-col gap-1 text-small">
-            <For each={linkedPulls(item, props.work.pulls() ?? [])}>
+            <For each={pullsOf(props.work, item)}>
               {(pull) => <LinkedPull pull={pull} work={props.work} />}
             </For>
             <TaskLink sessions={item.sessions} showState />

@@ -64,8 +64,27 @@ describe("what ties an issue to pull requests", () => {
     const mine = makeWorkPull("api", 1, { sessions: [shared] });
     const other = makeWorkPull("api", 2, { sessions: [makeLinkedSession("t2")] });
     const none = makeWorkPull("api", 3);
-    expect(linkedPulls(issue, [mine, other, none])).toEqual([mine]);
-    expect(linkedPulls(makeWorkIssue("api", 4), [mine])).toEqual([]);
+    expect(linkedPulls(issue, "acme/api", [mine, other, none])).toEqual([mine]);
+    expect(linkedPulls(makeWorkIssue("api", 4), "acme/api", [mine])).toEqual([]);
+  });
+
+  it("is also what the pull request says it refers to, in that repository and no other", () => {
+    const issue = makeWorkIssue("api", 3);
+    const refers = makeWorkPull("web", 1, { issues: [{ repository: "Acme/API", number: 3 }] });
+    const elsewhere = makeWorkPull("web", 2, { issues: [{ repository: "acme/web", number: 3 }] });
+    const another = makeWorkPull("web", 4, { issues: [{ repository: "acme/api", number: 4 }] });
+    const none = makeWorkPull("web", 5);
+    expect(linkedPulls(issue, "acme/api", [refers, elsewhere, another, none])).toEqual([refers]);
+  });
+
+  it("lists a pull request once when a task and a reference both tie it", () => {
+    const shared = makeLinkedSession("t1");
+    const issue = makeWorkIssue("api", 3, {}, [shared]);
+    const both = makeWorkPull("api", 1, {
+      sessions: [shared],
+      issues: [{ repository: "acme/api", number: 3 }],
+    });
+    expect(linkedPulls(issue, "acme/api", [both])).toEqual([both]);
   });
 
   it("names the first task of an item, and how many others", () => {

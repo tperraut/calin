@@ -257,6 +257,7 @@ async fn a_worktree_lists_the_pull_requests_linked_to_its_session_with_their_las
         repository: None,
         additions: None,
         deletions: None,
+        issues: None,
         unread: None,
     };
     let found = pull_requests_of(&detail, &session.repo, Some(std::slice::from_ref(&seen)));

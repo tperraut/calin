@@ -5,18 +5,20 @@
 use std::path::Path;
 
 use calin_proto::{
-    ChangedPath, CiCheck, CiRun, MergeMethod, PullRequestDetail, RunState, WorkComment,
-    WorkPullRequest, WorkReview, WorkReviewState,
+    ChangedPath, CiCheck, CiRun, IssueReference, MergeMethod, PullRequestDetail, RunState,
+    WorkComment, WorkPullRequest, WorkReview, WorkReviewState,
 };
 use serde::Deserialize;
 
+use super::issue_references;
 use super::issues::{RawAuthor, RawLabel, logins, on_github, timestamp};
 use super::{GitHub, RawCheck, RawState, check_state, parse, review_state};
 use crate::error::{Error, Result};
 
 /// What a list asks of `gh` about each pull request, in its `--json` vocabulary.
 const LIST_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
-     baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions,assignees,createdAt,labels";
+     baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions,assignees,createdAt,labels,\
+     body,closingIssuesReferences";
 /// What `gh repo view` is asked for the merge methods the repository allows.
 const MERGE_FIELDS: &str = "mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed";
 
@@ -35,7 +37,7 @@ struct RawMergeMethods {
 /// And about one pull request in full.
 const DETAIL_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
      baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,body,comments,reviews,\
-     reviewRequests,files,additions,deletions,headRefOid";
+     reviewRequests,files,additions,deletions,headRefOid,closingIssuesReferences";
 /// And about each CI run.
 const RUN_FIELDS: &str =
     "databaseId,workflowName,displayTitle,headBranch,headSha,event,status,conclusion,url,updatedAt";
@@ -232,10 +234,48 @@ struct RawWorkPullRequest {
     additions: Option<u32>,
     #[serde(default)]
     deletions: Option<u32>,
+    /// Only parsed for the issues it names: never sent on.
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    closing_issues_references: Option<Vec<RawClosingIssue>>,
+}
+
+/// An issue GitHub says the pull request closes.
+#[derive(Deserialize)]
+struct RawClosingIssue {
+    number: u32,
+    repository: Option<RawIssueRepository>,
+}
+
+#[derive(Deserialize)]
+struct RawIssueRepository {
+    name: String,
+    owner: RawAuthor,
 }
 
 impl RawWorkPullRequest {
     fn into_work(self, what: &str) -> Result<WorkPullRequest> {
+        let repository = repository_of(&self.url);
+        let closing = self
+            .closing_issues_references
+            .into_iter()
+            .flatten()
+            .filter_map(|issue| {
+                let repository = issue.repository?;
+                Some(IssueReference {
+                    repository: format!("{}/{}", repository.owner.login, repository.name),
+                    number: issue.number,
+                })
+            })
+            .collect();
+        let issues = issue_references(
+            repository.as_deref(),
+            self.number,
+            closing,
+            &self.title,
+            self.body.as_deref().unwrap_or_default(),
+        );
         Ok(WorkPullRequest {
             repo_id: String::new(),
             number: self.number,
@@ -255,10 +295,11 @@ impl RawWorkPullRequest {
             checks: check_state(&self.status_check_rollup.unwrap_or_default()),
             review: review_state(self.review_decision.as_deref()),
             sessions: Vec::new(),
-            repository: repository_of(&self.url),
+            repository,
             url: self.url,
             additions: self.additions,
             deletions: self.deletions,
+            issues: Some(issues).filter(|issues| !issues.is_empty()),
             unread: None,
         })
     }
@@ -268,9 +309,8 @@ impl RawWorkPullRequest {
 #[serde(rename_all = "camelCase")]
 struct RawDetail {
     #[serde(flatten)]
+    /// Its `body` is the detail's too: read once, here, and kept for both.
     summary: RawWorkPullRequest,
-    #[serde(default)]
-    body: Option<String>,
     #[serde(default)]
     comments: Vec<RawComment>,
     #[serde(default)]
@@ -300,12 +340,13 @@ impl RawDetail {
             .into_iter()
             .map(RawReview::into_review)
             .collect::<Result<Vec<_>>>()?;
+        let body = self.summary.body.clone().unwrap_or_default();
         let pull_request = self.summary.into_work("pr view")?;
         Ok(PullRequestDetail {
             additions: pull_request.additions.unwrap_or_default(),
             deletions: pull_request.deletions.unwrap_or_default(),
             pull_request,
-            body: self.body.unwrap_or_default(),
+            body,
             comments,
             reviews,
             review_requests: self

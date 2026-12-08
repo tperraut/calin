@@ -13,7 +13,7 @@ use calin_proto::{
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use calin_git::{FailedJob, ProjectFields, PullRequestItem};
+use calin_git::{FailedJob, ProjectFields, PullRequestItem, issue_references};
 
 use crate::store::RecordedPullRequest;
 
@@ -144,6 +144,15 @@ fn summary(repo: &Repo, sample: &Sample) -> WorkPullRequest {
         repository: Some(sample_repository(repo)),
         additions: Some(sample.file.1),
         deletions: Some(sample.file.2),
+        // Read from its description as a real one is: "Closes #3" names a sample issue.
+        issues: Some(issue_references(
+            Some(&sample_repository(repo)),
+            sample.number,
+            Vec::new(),
+            sample.title,
+            sample.body,
+        ))
+        .filter(|issues| !issues.is_empty()),
         unread: None,
     }
 }
@@ -170,6 +179,7 @@ fn recorded_summary(repo: &Repo, recorded: &RecordedPullRequest) -> WorkPullRequ
         repository: Some(sample_repository(repo)),
         additions: Some(additions),
         deletions: Some(deletions),
+        issues: None,
         unread: None,
     }
 }

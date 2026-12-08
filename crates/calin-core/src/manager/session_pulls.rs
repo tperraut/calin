@@ -183,6 +183,7 @@ fn linked_entry(
         repository: calin_git::repository_of(&link.url),
         additions: None,
         deletions: None,
+        issues: None,
         unread: Some(true),
     }
 }
@@ -216,6 +217,7 @@ pub(super) fn entry(
             .or_else(|| calin_git::repository_of(&pull.url)),
         additions: seen.and_then(|one| one.additions),
         deletions: seen.and_then(|one| one.deletions),
+        issues: seen.and_then(|one| one.issues.clone()),
         unread: None,
     }
 }

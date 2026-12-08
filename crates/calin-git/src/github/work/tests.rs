@@ -104,8 +104,83 @@ fn pull_requests_are_listed_with_their_checks_review_and_branch() {
             "--state=all",
             "--limit=30",
             "--json=number,title,state,isDraft,author,updatedAt,url,headRefName,baseRefName,\
-             isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions,assignees,createdAt,labels",
+             isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions,assignees,createdAt,labels,\
+             body,closingIssuesReferences",
         ]
+    );
+}
+
+/// An issue as `gh pr list --json closingIssuesReferences` gives it (real shape, 2026-12).
+fn closing(owner: &str, name: &str, number: u32) -> Value {
+    json!({"id": "I_1", "number": number, "url": format!("https://github.com/{owner}/{name}/issues/{number}"),
+           "repository": {"id": "R_1", "name": name, "owner": {"id": "O_1", "login": owner}}})
+}
+
+#[test]
+fn a_listed_pull_request_refers_to_the_issues_github_and_its_text_name() {
+    let (fake, repo) = fake();
+    let listed = json!([
+        // The base is not the default branch: GitHub's list is empty, the text says it.
+        pull(
+            json!({"number": 174, "title": "fix(ops): logout button #173", "body": "Closes #173",
+                    "closingIssuesReferences": []})
+        ),
+        pull(
+            json!({"number": 13, "title": "Fix the thing", "body": "Fixes #8",
+                    "closingIssuesReferences": [closing("acme", "api", 8), closing("acme", "core", 9)]})
+        ),
+        pull(json!({"number": 14, "title": "Nothing to say", "body": ""})),
+    ]);
+    fake.set("out-pr-list", listed.to_string());
+    let items = fake
+        .github()
+        .list_pull_requests(&repo, PullRequestStates::Open, 30)
+        .unwrap();
+    let issues = |number: u32| {
+        let item = items.iter().find(|item| item.number == number).unwrap();
+        item.issues
+            .iter()
+            .flatten()
+            .map(|one| (one.repository.as_str(), one.number))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(issues(174), [("acme/api", 173)]);
+    assert_eq!(issues(13), [("acme/api", 8), ("acme/core", 9)]);
+    assert!(
+        items
+            .iter()
+            .find(|item| item.number == 14)
+            .unwrap()
+            .issues
+            .is_none()
+    );
+}
+
+#[test]
+fn the_body_is_not_kept_on_the_listed_pull_request() {
+    let (fake, repo) = fake();
+    fake.set(
+        "out-pr-list",
+        json!([pull(json!({"body": "Closes #1 and a long text"}))]).to_string(),
+    );
+    let items = fake
+        .github()
+        .list_pull_requests(&repo, PullRequestStates::Open, 30)
+        .unwrap();
+    assert!(!serde_json::to_string(&items).unwrap().contains("long text"));
+}
+
+#[test]
+fn a_pull_request_in_full_refers_to_issues_too_and_still_has_its_body() {
+    let (fake, repo) = fake();
+    let detail = pull(json!({"body": "Resolves acme/web#5", "closingIssuesReferences": []}));
+    fake.set("out-pr-view", detail.to_string());
+    let got = fake.github().pull_request_detail(&repo, 12).unwrap();
+    assert_eq!(got.body, "Resolves acme/web#5");
+    let issues = got.pull_request.issues.unwrap();
+    assert_eq!(
+        (issues[0].repository.as_str(), issues[0].number),
+        ("acme/web", 5)
     );
 }
 

@@ -523,6 +523,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const pulls = page.getByRole("table", { name: "Pull requests" });
   await pulls.getByText("Sample pull request: bump the dependencies").first().waitFor({ timeout: 20000 });
   check("the GitHub page lists every repo's pull requests", (await pulls.innerText()).includes("Sample pull request"));
+  // The made-up dark-theme pull request says "Closes #3": its Issue column links the sample issue.
+  const darkTheme = pulls.getByRole("row").filter({ hasText: "add a dark theme" }).first();
+  check("a pull request names the issue its description closes, as a link to the issue", (await darkTheme.getByRole("link", { name: "#3", exact: true }).count()) === 1 && /issues\?preview=/.test((await darkTheme.getByRole("link", { name: "#3", exact: true }).getAttribute("href")) ?? ""), await darkTheme.innerText());
   await pulls.getByText("Sample pull request: bump the dependencies").first().click();
   await page.waitForURL(/[?&]preview=/, { timeout: 10000 });
   const preview = page.getByRole("complementary", { name: "Preview" });
@@ -562,6 +565,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   // Every issue is read only now: Mine is one cheap search, All a read per repo.
   await issues.getByRole("row").nth(allIssues + 1).waitFor({ timeout: 20000 });
   check("All shows more issues than Mine, and the page has no problem line or limit note", (await issueRows()) > allIssues && (await page.locator('main [role="alert"]').count()) === 0 && (await page.getByText(/hourly limit/).count()) === 0);
+  const linkedToDarkTheme = issues.getByRole("row").filter({ hasText: "#3" }).filter({ hasText: /#6\s*Draft/ });
+  check("an issue lists the pull request that refers to it", (await linkedToDarkTheme.count()) >= 1 && !(await linkedToDarkTheme.first().innerText()).includes("No pull request"), await issues.innerText());
   const projectColumns = async () => (await issues.getByRole("columnheader", { name: /^(Status|Sprint|Priority)/ }).count());
   check("the issues table has no Status, Sprint or Priority column without a project", (await projectColumns()) === 0);
   check("no project, no note about hidden columns", (await page.getByText(/are hidden/).count()) === 0);

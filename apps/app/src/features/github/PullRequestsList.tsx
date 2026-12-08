@@ -7,12 +7,20 @@ import { CiCell, Deployed, RepoName, StateChip, TaskLink, When } from "./Chips";
 import { Grid, GridRow, type GridColumn } from "../../ui/Grid";
 import type { SortKeys } from "../../ui/sort";
 import { WorkList, useSort } from "./WorkList";
-import { CHECK_ORDER, PULL_STATE_ORDER, REVIEW_LOOK, REVIEW_ORDER, previewParam } from "./model";
+import {
+  CHECK_ORDER,
+  PULL_STATE_ORDER,
+  REVIEW_LOOK,
+  REVIEW_ORDER,
+  previewParam,
+  shortRepo,
+} from "./model";
 import type { WorkStore } from "./work";
 
 const COLUMNS: readonly GridColumn[] = [
   { head: "Repo", width: 72, sortable: true },
   { head: "Pull request", width: "fluid", sortable: true },
+  { head: "Issue", width: 72, sortable: true },
   { head: "State", width: 64, sortable: true },
   { head: "CI", width: 72, sortable: true },
   { head: "Review", width: 76, sortable: true },
@@ -26,6 +34,7 @@ const COLUMNS: readonly GridColumn[] = [
 const sortKeys = (work: WorkStore): SortKeys<WorkPullRequest> => ({
   Repo: (pull) => work.repoName(pull),
   "Pull request": (pull) => pull.title,
+  Issue: (pull) => pull.issues?.[0]?.number,
   State: (pull) => PULL_STATE_ORDER.indexOf(pull.state),
   CI: (pull) => CHECK_ORDER.indexOf(pull.checks),
   Review: (pull) => REVIEW_ORDER.indexOf(pull.review),
@@ -40,6 +49,31 @@ const previewHref = (work: WorkStore, pull: WorkPullRequest): string =>
     list: "pulls",
     preview: previewParam(work.repoKey(pull), pull.number),
   });
+
+/** The issues a pull request refers to, each a link to its preview: `#N`, or `repo#N` elsewhere. */
+function IssueLinks(props: { pull: WorkPullRequest; work: WorkStore }) {
+  const own = () => props.work.repoKey(props.pull);
+  return (
+    <span class="flex flex-wrap gap-x-2">
+      <For each={props.pull.issues ?? []} fallback={<span class="text-muted">None</span>}>
+        {(issue) => {
+          const here = () => issue.repository.toLowerCase() === own().toLowerCase();
+          return (
+            <a
+              href={href({
+                view: "github",
+                list: "issues",
+                preview: previewParam(here() ? own() : issue.repository, issue.number),
+              })}
+            >
+              {here() ? "" : shortRepo(issue.repository)}#{issue.number}
+            </a>
+          );
+        }}
+      </For>
+    </span>
+  );
+}
 
 /** The pull requests on the desk: repo, title, state, CI, review, task, deployed. */
 function PullRequestsTable(props: { pulls: readonly WorkPullRequest[]; work: WorkStore }) {
@@ -57,6 +91,7 @@ function PullRequestsTable(props: { pulls: readonly WorkPullRequest[]; work: Wor
                   <span class="text-muted">#{pull.number}</span>
                 </>
               ),
+              Issue: () => <IssueLinks pull={pull} work={props.work} />,
               State: () => <StateChip state={pull.state} />,
               CI: () => <CiCell state={pull.checks} note={props.work.failingCheck(pull)} />,
               Review: () => (
