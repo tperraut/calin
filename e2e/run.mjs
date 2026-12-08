@@ -489,7 +489,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   current = spend;
   page = spend.page;
   await page.goto(`${base}/settings/usage?period=30`);
-  const chart = page.locator("svg[role=img]");
+  const chart = page.locator("svg[data-chart]");
   await chart.waitFor({ timeout: 20000 });
   const usageRows = () => page.getByRole("table", { name: "Usage" }).getByRole("row");
   const pressed = async (group, name) => (await page.getByRole("group", { name: group }).getByRole("button", { name, exact: true }).getAttribute("aria-pressed")) === "true";
@@ -529,11 +529,13 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const spendPhone = await open(PHONE, "usage-phone");
   current = spendPhone;
   await spendPhone.page.goto(`${base}/settings/usage?by=repo`);
-  await spendPhone.page.locator("svg[role=img]").waitFor({ timeout: 20000 });
+  await spendPhone.page.locator("svg[data-chart]").waitFor({ timeout: 20000 });
   check("the usage page does not scroll sideways on a phone", !(await overflows(spendPhone.page)));
   await spendPhone.shot("overview");
   await spendPhone.page.getByRole("group", { name: "Repo" }).scrollIntoViewIfNeeded();
   await spendPhone.shot("filters");
+  await spendPhone.page.getByRole("table", { name: "Usage" }).scrollIntoViewIfNeeded();
+  await spendPhone.shot("table");
 
   // ---- Every page fills the window at a phone, laptop and wide width, with no sideways scroll.
   for (const width of [390, 1280, 1920]) {

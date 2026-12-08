@@ -111,6 +111,7 @@ export function UsageChart(props: {
         <div class="relative" style={{ width: `${width()}px` }}>
           <svg
             role="img"
+            data-chart=""
             aria-label={summary()}
             width={width()}
             height={PLOT_HEIGHT + TOP + BOTTOM}

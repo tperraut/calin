@@ -16,6 +16,7 @@ import { formatCost, formatPercent } from "../../app/usage";
 import { useAddress } from "../../app/useAddress";
 import { runnerLabel } from "../../model/choices";
 import { Card, Page } from "../../ui/Form";
+import { ProgressRing } from "../../ui/ProgressRing";
 import { Segmented } from "../../ui/Segmented";
 import { Note } from "./controls";
 import { resetsIn, windowLabel } from "./model";
@@ -56,7 +57,12 @@ function Limits(props: { limits: readonly RunnerLimits[] }) {
           {(runner) => (
             <For each={runner.windows}>
               {(window) => (
-                <div class="flex flex-wrap items-baseline gap-x-3 border-t border-line px-4 py-3 first:border-t-0">
+                <div class="flex flex-wrap items-center gap-x-3 border-t border-line px-4 py-3 first:border-t-0">
+                  <ProgressRing
+                    value={window.used}
+                    refused={window.refused}
+                    label={`${runnerLabel(runner.runner)} ${windowLabel(window.name)}: ${formatPercent(window.used)} used`}
+                  />
                   <span class="min-w-0 flex-1">
                     {runnerLabel(runner.runner)} · {windowLabel(window.name)}
                   </span>
@@ -79,7 +85,7 @@ function Figure(props: { title: string; value: string; note: string }) {
   return (
     <section
       aria-label={props.title}
-      class="flex min-w-0 flex-col gap-1 rounded-box border border-line bg-card p-4"
+      class="flex min-w-0 flex-col gap-1 rounded-box border border-line bg-card p-3 last:odd:col-span-2 desk:p-4 desk:last:odd:col-span-1"
     >
       <div class="text-caption uppercase text-muted">{props.title}</div>
       <div class="text-heading font-semibold">{props.value}</div>
@@ -126,7 +132,7 @@ export function UsagePage() {
     const totals = usage()?.totals;
     return totals === undefined
       ? PERIOD_NAME[view().period]
-      : `${PERIOD_NAME[view().period]} · ${formatTokens(totals.tokens_in)} in · ${formatTokens(totals.tokens_out)} out · ${totals.sessions} tasks`;
+      : `${PERIOD_NAME[view().period]} · ${formatTokens(totals.tokens_in)} in · ${formatTokens(totals.tokens_out)} out · ${totals.sessions} ${totals.sessions === 1 ? "task" : "tasks"}`;
   };
   const delta = () => change(usage()?.totals.cost_usd ?? 0, usage()?.previous?.cost_usd);
   return (
@@ -134,7 +140,7 @@ export function UsagePage() {
       title="Usage"
       lead="Today's cost and the plan's limits, as the status bar shows them, and the days behind them. Costs are estimates from the agent CLIs, not a bill."
     >
-      <div class="grid grid-cols-1 gap-4 desk:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
+      <div class="grid grid-cols-2 gap-3 desk:gap-4 desk:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
         <Figure
           title="Today"
           value={
@@ -152,7 +158,7 @@ export function UsagePage() {
             title="Change"
             value={delta() === undefined ? "—" : `${delta()?.up ? "↑" : "↓"} ${delta()?.percent}%`}
             note={
-              usage()?.previous === undefined
+              !((usage()?.previous?.cost_usd ?? 0) > 0)
                 ? "Nothing used in the period before"
                 : `Against ≈ ${formatCost(usage()?.previous?.cost_usd ?? 0)} in the period before`
             }

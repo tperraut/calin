@@ -199,7 +199,9 @@ export function UsageBreakdown(props: {
         </span>,
         <span>{formatTokens(row.totals.tokens_in)} in</span>,
         <span>{formatTokens(row.totals.tokens_out)} out</span>,
-        <span>{row.totals.sessions} tasks</span>,
+        <span>
+          {row.totals.sessions} {row.totals.sessions === 1 ? "task" : "tasks"}
+        </span>,
       ]}
       below={(row) => (
         <Show when={props.view.by === "session" && open().has(row.key)}>
