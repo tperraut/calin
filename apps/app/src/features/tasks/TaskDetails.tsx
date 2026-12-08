@@ -14,21 +14,10 @@ import { CiTag } from "../../ui/CiTag";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon } from "../../ui/StateIcon";
 import { useSessionDetail } from "../../app/sessionDetail";
-import { OpenIn } from "../details/OpenIn";
+import { Editors } from "../details/OpenIn";
 import { StateChip } from "../github/Chips";
 import { previewParam } from "../github/model";
 import { workStoreOf } from "../github/work";
-
-/** The editor buttons of a line: a desk can open the repo's worktree, a phone cannot. */
-function Editors(props: { path: string | undefined }) {
-  const target = () => (props.path === undefined ? undefined : { path: props.path });
-  return (
-    <>
-      <OpenIn editor="zed" target={target()} />
-      <OpenIn editor="vscode" target={target()} />
-    </>
-  );
-}
 
 /**
  * One pull request, or the lack of one: its number, state and CI tag, then Zed, VS Code and the

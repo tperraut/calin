@@ -42,29 +42,49 @@ export const todosOf = (
     now: entry.status === "in_progress",
   }));
 
-export type RepoPulls = { repo: string; pulls: WorkPullRequest[] };
+export type RepoPulls = {
+  repo: string;
+  /** The repo's worktree in this task, for the editor buttons; absent for a repo not attached. */
+  path?: string;
+  pulls: WorkPullRequest[];
+};
 
 /**
  * The pull requests repo by repo: each attached repo in order, with its pull requests or none
  * yet, then the repos of the team's other sessions that opened one.
+ *
+ * `repositoryOf` gives an attached repo's `owner/name` on GitHub, when known: a pull request
+ * that names that repository belongs to the attached repo, whatever repo id it came in under
+ * and whatever the clone's folder is called.
  */
 export function pullsByRepo(
-  repos: readonly Pick<SessionRepo, "repo_id" | "name">[],
+  repos: readonly (Pick<SessionRepo, "repo_id" | "name"> & { path?: string })[],
   pulls: readonly WorkPullRequest[],
+  repositoryOf: (repoId: string) => string | undefined = () => undefined,
 ): RepoPulls[] {
-  const rows: RepoPulls[] = repos.map((repo) => ({
+  const rows: (RepoPulls & { repository?: string })[] = repos.map((repo) => ({
     repo: repo.name,
+    ...(repo.path === undefined ? {} : { path: repo.path }),
+    repository: repositoryOf(repo.repo_id)?.toLowerCase(),
     pulls: pulls.filter((pull) => pull.repo_id === repo.repo_id),
   }));
   const attached = new Set(repos.map((repo) => repo.repo_id));
   for (const pull of pulls) {
     if (attached.has(pull.repo_id)) continue;
+    const repository = pull.repository?.toLowerCase();
     const name = pull.repository?.split("/").pop() ?? pull.repo_id;
-    const row = rows.find((one) => one.repo === name);
-    if (row === undefined) rows.push({ repo: name, pulls: [pull] });
+    const row =
+      rows.find((one) => repository !== undefined && one.repository === repository) ??
+      rows.find((one) => one.repo === name);
+    if (row === undefined) rows.push({ repo: name, repository, pulls: [pull] });
     else row.pulls.push(pull);
   }
-  return rows;
+  // The repository was only there to match: a row is its name, its worktree and its pulls.
+  return rows.map((row) => ({
+    repo: row.repo,
+    ...(row.path === undefined ? {} : { path: row.path }),
+    pulls: row.pulls,
+  }));
 }
 
 /** "2 of 3 repos": how many repos have a pull request. */

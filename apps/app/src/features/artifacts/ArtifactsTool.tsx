@@ -206,7 +206,7 @@ export function ArtifactsTool(props: { task: string }) {
               <li class="flex min-w-0 flex-col gap-3 rounded-box border border-line bg-card p-4">
                 <div class="min-w-0">
                   <div class="font-medium break-words">{artifactName(artifact)}</div>
-                  <div class="text-small break-words text-muted" title={artifactMeta(artifact)}>
+                  <div class="text-small wrap-anywhere text-muted" title={artifactMeta(artifact)}>
                     {KIND_LABEL[artifact.kind]} ·{" "}
                     <ArtifactPath artifact={artifact} root={rootOf(artifact)} /> · by{" "}
                     {artifact.session_title}

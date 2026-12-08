@@ -7,6 +7,17 @@ import {
   type ExternalEditor,
 } from "../../model/externalEditor";
 
+/** Zed and VS Code for a worktree: where a repo's line lets the user open it. */
+export function Editors(props: { path: string | undefined; plain?: boolean }) {
+  const target = () => (props.path === undefined ? undefined : { path: props.path });
+  return (
+    <>
+      <OpenIn editor="zed" target={target()} plain={props.plain} />
+      <OpenIn editor="vscode" target={target()} plain={props.plain} />
+    </>
+  );
+}
+
 /**
  * Zed or VS Code: its own mark and tooltip. Given the `target` (a worktree, a file, a file at a
  * line) it is the editor's link; it is disabled, with the reason, where a link cannot work.

@@ -59,6 +59,26 @@ describe("the Info tab", () => {
     expect(pullsCount(rows)).toBe("2 of 3 repos");
   });
 
+  it("puts a pull request under its repo even when the clone's folder has another name", () => {
+    // The clone is `pony_chaser_app`, the repo on GitHub `acme/pony-chaser-app`, and the pull
+    // request came in under another repo id: it is the same repo, so one row, with its worktree.
+    const repos = [
+      { repo_id: "app", name: "pony_chaser_app", path: "/code/pony_chaser_app/.worktrees/t1" },
+      { repo_id: "core", name: "pony-core", path: "/code/pony-core/.worktrees/t1" },
+    ];
+    const remotes: Record<string, string> = { app: "acme/pony-chaser-app" };
+    const rows = pullsByRepo(
+      repos,
+      [makeWorkPull("other-id", 174, { repository: "Acme/Pony-Chaser-App" })],
+      (repoId) => remotes[repoId],
+    );
+    expect(rows.map((row) => [row.repo, row.path, row.pulls.map((pull) => pull.number)])).toEqual([
+      ["pony_chaser_app", "/code/pony_chaser_app/.worktrees/t1", [174]],
+      ["pony-core", "/code/pony-core/.worktrees/t1", []],
+    ]);
+    expect(pullsCount(rows)).toBe("1 of 2 repos");
+  });
+
   it("lists the issue it started from and the ones linked, each once", () => {
     const link = (number: number): WorkLink => ({
       session_id: "s1",

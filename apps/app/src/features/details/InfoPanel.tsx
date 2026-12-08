@@ -4,6 +4,7 @@ import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
 import { href, taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
+import { FormFactorContext } from "../../app/formFactor";
 import { taskTreeVersion, useSessionDetail } from "../../app/sessionDetail";
 import { CiTag } from "../../ui/CiTag";
 import { Row } from "../../ui/Row";
@@ -14,6 +15,8 @@ import { AutoResumeChoice } from "../flow/AutoResume";
 import { useSessionView } from "../flow/useSessionView";
 import { StateChip } from "../github/Chips";
 import { ownerRepoOf, previewParam, repoKeyOf } from "../github/model";
+import { ownerRepoOfRemote } from "../newtask/issueLink";
+import { Editors } from "./OpenIn";
 import {
   currentStep,
   issuesOf,
@@ -93,7 +96,27 @@ export function InfoPanel(props: { task: string }) {
   const steps = () => detail.detail()?.steps ?? [];
   const current = () => currentStep(steps());
   const todos = () => todosOf(events.view().plan);
-  const rows = createMemo(() => pullsByRepo(detail.detail()?.repos ?? [], [...pulls()]));
+  const { desk } = useContext(FormFactorContext);
+  // Each registered repo's `owner/name` on GitHub: a pull request is matched to its repo by it,
+  // since a clone's folder may be named otherwise than the repo.
+  const [remotes, setRemotes] = createSignal<Readonly<Record<string, string>>>({});
+  onSettled(() => {
+    api.listRepos().then(
+      (repos) =>
+        setRemotes(
+          Object.fromEntries(
+            repos.flatMap((repo) => {
+              const key = ownerRepoOfRemote(repo.remote_url) ?? ownerRepoOfRemote(repo.url);
+              return key === undefined ? [] : [[repo.id, key]];
+            }),
+          ),
+        ),
+      () => undefined,
+    );
+  });
+  const rows = createMemo(() =>
+    pullsByRepo(detail.detail()?.repos ?? [], [...pulls()], (repoId) => remotes()[repoId]),
+  );
   const repoName = (repoId: string) =>
     detail.detail()?.repos.find((repo) => repo.repo_id === repoId)?.name ?? repoId;
   const issues = createMemo(() =>
@@ -197,8 +220,14 @@ export function InfoPanel(props: { task: string }) {
             <Row>
               {/* The repo on a line of its own, whole; its pull requests under it. */}
               <span class="flex min-w-0 flex-1 flex-col">
-                <span class="truncate font-code text-mono" title={row.repo}>
-                  {row.repo}
+                <span class="flex items-center gap-1">
+                  <span class="min-w-0 flex-1 truncate font-code text-mono" title={row.repo}>
+                    {row.repo}
+                  </span>
+                  {/* The repo's worktree in this task; a desk can open it, a phone cannot. */}
+                  <Show when={desk() && row.path !== undefined}>
+                    <Editors path={row.path} plain />
+                  </Show>
                 </span>
                 <For
                   each={row.pulls}

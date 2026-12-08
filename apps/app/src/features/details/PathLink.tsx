@@ -18,10 +18,14 @@ export function PathLink(props: { target: EditorTarget; children?: JSX.Element }
     );
   return (
     <Show when={externalEditorGap() === undefined} fallback={written()}>
-      <span class="inline-flex items-center gap-1" title={absolutePath(props.target)}>
+      {/* Inline, so a long path breaks where its box ends instead of running out of it; the two
+          buttons stay together after its last character. */}
+      <span class="wrap-anywhere" title={absolutePath(props.target)}>
         {written()}
-        <OpenIn editor="zed" target={props.target} plain />
-        <OpenIn editor="vscode" target={props.target} plain />
+        <span class="ml-1 inline-flex items-center gap-1 align-middle whitespace-nowrap">
+          <OpenIn editor="zed" target={props.target} plain />
+          <OpenIn editor="vscode" target={props.target} plain />
+        </span>
       </span>
     </Show>
   );
