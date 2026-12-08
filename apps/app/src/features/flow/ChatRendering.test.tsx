@@ -52,12 +52,12 @@ async function openConversation() {
     "a1",
   );
   await until(() => host.querySelector("table") !== null);
-  return host;
+  return { host, emit };
 }
 
 describe("chat rendering", () => {
   it("renders quotes, tables, task lists and code; shows Mermaid as labelled source", async () => {
-    const host = await openConversation();
+    const { host } = await openConversation();
     expect(host.querySelector("blockquote strong")?.textContent).toBe("careful");
     const cells = [...host.querySelectorAll("th, td")].map((cell) => cell.textContent);
     expect(cells).toEqual(["Name", "Count", "a", "1"]);
@@ -76,7 +76,7 @@ describe("chat rendering", () => {
   });
 
   it("never injects HTML and links only http(s) addresses", async () => {
-    const host = await openConversation();
+    const { host } = await openConversation();
     expect(host.querySelector("script")).toBeNull();
     expect(host.querySelector("img")).toBeNull();
     expect(host.textContent).toContain("<script>window.hacked = true</script>");
@@ -91,7 +91,7 @@ describe("chat rendering", () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     try {
-      const host = await openConversation();
+      const { host } = await openConversation();
       const copies = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Copy message"]')];
       expect(copies.length).toBe(2);
       const cards = copies.map((copy) => copy.closest<HTMLElement>(".group")!);
@@ -107,5 +107,19 @@ describe("chat rendering", () => {
     } finally {
       Reflect.deleteProperty(navigator, "clipboard");
     }
+  });
+
+  it("notes on my message what it waits for until the agent has it", async () => {
+    const { host, emit } = await openConversation();
+    const note = () => host.querySelector('[data-part="queued"]')?.textContent ?? null;
+    // An old log has no such event: the message reads as delivered.
+    expect(note()).toBeNull();
+    emit(3, { type: "input_queued", input_id: "e1", until: "next_step" }, null);
+    await until(() => note() !== null);
+    expect(note()).toBe("Queued: delivered when the agent finishes its current step");
+    const card = host.querySelector('[data-part="queued"]')!.closest<HTMLElement>(".group")!;
+    expect(card.hasAttribute("data-own")).toBe(true);
+    emit(4, { type: "input_handed", input_id: "e1" }, "a1");
+    await until(() => note() === null);
   });
 });

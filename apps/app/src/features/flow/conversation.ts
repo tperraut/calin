@@ -3,6 +3,7 @@
 // person reads, with runs of tool calls folded to one line. Pure.
 import type { AgentMessage } from "@calin/client/gen/AgentMessage";
 import type { Attachment } from "@calin/client/gen/Attachment";
+import type { InputWait } from "@calin/client/gen/InputWait";
 import type { ItemStatus } from "@calin/client/gen/ItemStatus";
 import type { PermissionRequest } from "@calin/client/gen/PermissionRequest";
 import type { Question } from "@calin/client/gen/Question";
@@ -36,7 +37,14 @@ export type ToolCall = {
 };
 
 export type Block =
-  | { kind: "user"; key: string; text: string; attachments: readonly Attachment[] }
+  | {
+      kind: "user";
+      key: string;
+      text: string;
+      attachments: readonly Attachment[];
+      /** What it waits for before the agent has it; absent once delivered. */
+      queued?: InputWait;
+    }
   | { kind: "text"; key: string; text: string; streaming: boolean }
   | { kind: "tools"; key: string; calls: readonly ToolCall[] }
   | {
@@ -121,7 +129,13 @@ export function blocksOf(
   for (const entry of entries) {
     switch (entry.kind) {
       case "user":
-        push({ kind: "user", key: entry.key, text: entry.text, attachments: entry.attachments });
+        push({
+          kind: "user",
+          key: entry.key,
+          text: entry.text,
+          attachments: entry.attachments,
+          queued: entry.queued,
+        });
         break;
       case "item": {
         const call = callOf(entry);
