@@ -287,6 +287,8 @@ struct Inner {
     overlay: samples::Overlay,
     /// What GitHub last said of each watched repo, outside shipping.
     board: watch::WorkBoard,
+    /// One slot per GitHub read of a repo that may run now, for every Work list together.
+    github_slots: Arc<tokio::sync::Semaphore>,
     scheduler: Scheduler,
     /// Files sent with messages, and those uploaded to be sent.
     attachments: AttachmentStore,
@@ -622,6 +624,7 @@ impl SessionManager {
                 automations,
                 overlay: samples::Overlay::default(),
                 board: watch::WorkBoard::default(),
+                github_slots: Arc::new(tokio::sync::Semaphore::new(work::GITHUB_PARALLEL)),
                 scheduler,
                 attachments,
                 worktree_sizes: crate::worktree_sizes::SizeCache::default(),

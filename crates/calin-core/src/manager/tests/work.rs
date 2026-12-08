@@ -49,7 +49,7 @@ async fn the_work_lists_agree_with_each_other_and_name_their_sessions() {
     assert_eq!(numbers, [1, 6, 5], "the merged one is left out");
 
     let issues = manager
-        .work_issues(None, IssueState::Open, false)
+        .work_issues(None, IssueState::Open, false, false)
         .await
         .unwrap();
     let four = issues
@@ -219,7 +219,7 @@ async fn each_action_shows_on_the_samples_and_a_merge_needs_its_confirmation() {
         .await
         .unwrap();
     let closed = manager
-        .work_issues(Some(id), IssueState::Closed, false)
+        .work_issues(Some(id), IssueState::Closed, false, false)
         .await
         .unwrap();
     let four = closed.items.iter().find(|item| item.issue.number == 4);
@@ -384,7 +384,7 @@ async fn a_project_shows_only_once_named_and_its_items_move_and_join() {
     // The Work page's issues show sprint and priority only with a project; every third sample
     // issue has none.
     let issues = manager
-        .work_issues(None, IssueState::Open, false)
+        .work_issues(None, IssueState::Open, false, false)
         .await
         .unwrap();
     assert_eq!(issues.project_fields, None);
@@ -396,7 +396,7 @@ async fn a_project_shows_only_once_named_and_its_items_move_and_join() {
     manager.update_settings(named).await.unwrap();
 
     let issues = manager
-        .work_issues(None, IssueState::Open, false)
+        .work_issues(None, IssueState::Open, false, false)
         .await
         .unwrap();
     assert_eq!(issues.project_fields, Some(true));
@@ -435,7 +435,7 @@ async fn a_project_shows_only_once_named_and_its_items_move_and_join() {
     assert_eq!(coloured(3), Some((None, None)));
     // Mine alone: the sample issues assigned to the sample user.
     let mine = manager
-        .work_issues(None, IssueState::Open, true)
+        .work_issues(None, IssueState::Open, true, false)
         .await
         .unwrap();
     assert!(mine.items.iter().all(|item| {

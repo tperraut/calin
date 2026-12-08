@@ -7,8 +7,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use calin_git::PullRequestStates;
-use calin_proto::{CiRun, PullRequest, SessionStatus, WorkKind, WorkPullRequest};
+use calin_git::{ProjectFields, ProjectRef, PullRequestStates, RateWindow};
+use calin_proto::{
+    CiRun, GithubLimit, Issue, IssueState, PullRequest, SessionStatus, WorkKind, WorkPullRequest,
+};
 
 use super::delivery::same;
 use super::{Command, SessionManager};
@@ -20,8 +22,86 @@ use crate::store::LinkFilter;
 const VIEWED_FOR: Duration = Duration::from_secs(10 * 60);
 /// The longest wait after failures.
 const MAX_BACKOFF: Duration = Duration::from_secs(30 * 60);
-/// How long nothing is asked once GitHub says its rate limit is reached.
+/// How long nothing is asked once GitHub says its rate limit is reached and the window's end is
+/// not known (`gh api rate_limit` could not say, or the limit is a secondary one).
 const RATE_LIMIT_PAUSE: Duration = Duration::from_secs(15 * 60);
+/// Added to the window's reset time: the clocks of GitHub and of this machine differ a little.
+const RESET_MARGIN: Duration = Duration::from_secs(5);
+/// What the Work page's reads are kept for at least, whatever the settings say (GitHub work spec,
+/// section 4): the app asks every 30 s, and the page must cost GitHub nothing between two reads.
+pub(crate) const WORK_KEEP_FLOOR: Duration = Duration::from_secs(2 * 60);
+/// How often the budget is looked at (`gh api rate_limit` is free, but it is a process).
+const BUDGET_EVERY: Duration = Duration::from_secs(60);
+/// The share of the window's requests kept in reserve: with fewer left, what was read is kept
+/// until the window resets instead of being read again.
+const BUDGET_RESERVE_PERCENT: u32 = 10;
+
+/// GitHub's hourly budget, when it keeps Calin from asking, and what is known of it.
+#[derive(Clone, Copy)]
+struct Limit {
+    until: Instant,
+    resumes_at_ms: i64,
+    remaining: Option<u32>,
+    limit: Option<u32>,
+    /// Whether the window was read for it: once, then the fixed pause stands or is replaced.
+    known: bool,
+}
+
+impl Limit {
+    fn until_in(wait: Duration) -> Self {
+        let millis = i64::try_from(wait.as_millis()).unwrap_or(i64::MAX);
+        Self {
+            until: Instant::now() + wait,
+            resumes_at_ms: now_ms().saturating_add(millis),
+            remaining: None,
+            limit: None,
+            known: false,
+        }
+    }
+
+    /// Resumes when `window` resets, when it is the one that ran out.
+    fn from_window(window: RateWindow) -> Self {
+        let wait = u64::try_from(window.resets_at_ms.saturating_sub(now_ms())).unwrap_or(0);
+        Self {
+            remaining: Some(window.remaining),
+            limit: Some(window.limit),
+            known: true,
+            ..Self::until_in(Duration::from_millis(wait) + RESET_MARGIN)
+        }
+    }
+
+    fn left(&self) -> Option<Duration> {
+        self.until.checked_duration_since(Instant::now())
+    }
+
+    fn wire(&self, reached: bool) -> GithubLimit {
+        GithubLimit {
+            reached,
+            resumes_at: self.resumes_at_ms,
+            remaining: self.remaining,
+            limit: self.limit,
+        }
+    }
+}
+
+/// An issue list as GitHub said it, with the project fields asked with it. The fields are what
+/// reading them said: a failure to read them is kept, so that it is not asked again at once.
+#[derive(Clone)]
+pub(crate) struct IssueRead {
+    /// The project the fields are of: another project is another read.
+    pub project: Option<ProjectRef>,
+    pub issues: Vec<Issue>,
+    /// `None` when no fields were asked for.
+    pub fields:
+        Option<std::result::Result<HashMap<u32, ProjectFields>, calin_proto::ProjectProblem>>,
+}
+
+/// Which list of issues of a repo: closed or open, the viewer's or everyone's.
+type IssueKey = (String, bool, bool);
+
+fn issue_key(repo_id: &str, state: IssueState, mine: bool) -> IssueKey {
+    (repo_id.to_owned(), state == IssueState::Closed, mine)
+}
 
 /// One list of a repo as GitHub last answered, and when.
 #[derive(Clone)]
@@ -48,7 +128,14 @@ struct Board {
     /// Until when each repo is watched, and which pull requests its page showed.
     viewed: HashMap<String, (Instant, PullRequestStates)>,
     repos: HashMap<String, RepoState>,
-    paused_until: Option<Instant>,
+    issues: HashMap<IssueKey, Fetched<IssueRead>>,
+    /// Set while GitHub said its limit is reached: nothing is asked until then.
+    limit: Option<Limit>,
+    /// Set while the budget is low: what was read is kept until the window resets.
+    stretch: Option<Limit>,
+    budget_checked: Option<Instant>,
+    /// How many reads of GitHub the Work page's lists made: what a batch cost.
+    live_reads: u64,
 }
 
 /// The board, shared by the Work page's reads and the watcher.
@@ -165,9 +252,7 @@ impl WorkBoard {
     /// pauses everything for a while when GitHub's rate limit was reached.
     pub(crate) fn failed(&self, repo_id: &str, interval: Duration, reason: &str) {
         let mut board = self.board();
-        if is_rate_limit(reason) {
-            board.paused_until = Some(Instant::now() + RATE_LIMIT_PAUSE);
-        }
+        note_rate_limit(&mut board, reason);
         let state = board.repos.entry(repo_id.to_owned()).or_default();
         state.failures = state.failures.saturating_add(1);
         state.retry_at = Some(Instant::now() + backoff(interval, state.failures));
@@ -195,11 +280,170 @@ impl WorkBoard {
         }
     }
 
-    /// True while GitHub's rate limit keeps the watcher from asking.
+    /// True while GitHub's rate limit keeps every read from asking.
     pub(crate) fn paused(&self) -> bool {
+        self.limit().is_some()
+    }
+
+    /// A read that is not of one repo failed (a search over every repo): only the rate limit
+    /// of what it said is recorded.
+    pub(crate) fn failed_everywhere(&self, reason: &str) {
+        note_rate_limit(&mut self.board(), reason);
+    }
+
+    /// The limit GitHub said is reached, until it resumes. An ended one is forgotten.
+    fn limit(&self) -> Option<Limit> {
+        let mut board = self.board();
+        if board.limit.is_some_and(|limit| limit.left().is_none()) {
+            board.limit = None;
+        }
+        board.limit
+    }
+
+    /// The limit to show with a list: the reached one, else the stretched budget.
+    pub(crate) fn limit_shown(&self) -> Option<GithubLimit> {
+        if let Some(limit) = self.limit() {
+            return Some(limit.wire(true));
+        }
+        let mut board = self.board();
+        if board.stretch.is_some_and(|limit| limit.left().is_none()) {
+            board.stretch = None;
+        }
+        board.stretch.map(|limit| limit.wire(false))
+    }
+
+    /// True once per limit that was just reached: its window is then read, to learn when it
+    /// resumes. Until that read says so, the fixed pause stands.
+    pub(crate) fn limit_to_learn(&self) -> bool {
+        let mut board = self.board();
+        match board.limit.as_mut() {
+            Some(limit) if !limit.known => {
+                limit.known = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// What reading the window said of the limit that was reached: when it ran out, the pause
+    /// lasts until it resets. A window with requests left says the limit was a secondary one:
+    /// the fixed pause stands.
+    pub(crate) fn learn_limit(&self, window: RateWindow) {
+        let mut board = self.board();
+        if let Some(limit) = board.limit.as_mut() {
+            *limit = if window.remaining == 0 {
+                Limit::from_window(window)
+            } else {
+                Limit {
+                    remaining: Some(window.remaining),
+                    limit: Some(window.limit),
+                    known: true,
+                    ..*limit
+                }
+            };
+        }
+    }
+
+    /// True when the budget is due to be looked at: at most once a minute, whoever asks.
+    pub(crate) fn budget_due(&self) -> bool {
+        let mut board = self.board();
+        let due = board
+            .budget_checked
+            .is_none_or(|at| at.elapsed() >= BUDGET_EVERY);
+        if due {
+            board.budget_checked = Some(Instant::now());
+        }
+        due
+    }
+
+    /// What the budget says: with fewer requests left than the reserve, what was read is kept
+    /// until the window resets; with more, reads go on as the settings say.
+    pub(crate) fn watch_budget(&self, window: RateWindow) {
+        let low = window.limit > 0
+            && u64::from(window.remaining) * 100
+                < u64::from(window.limit) * u64::from(BUDGET_RESERVE_PERCENT);
+        self.board().stretch = low.then(|| Limit::from_window(window));
+    }
+
+    /// How much longer what was read is kept because the budget is low; zero when it is not.
+    pub(crate) fn stretched_for(&self) -> Duration {
         self.board()
-            .paused_until
-            .is_some_and(|until| until > Instant::now())
+            .stretch
+            .and_then(|limit| limit.left())
+            .unwrap_or_default()
+    }
+
+    /// A read of GitHub is made for a list.
+    pub(crate) fn read_made(&self) {
+        let mut board = self.board();
+        board.live_reads = board.live_reads.saturating_add(1);
+    }
+
+    /// How many reads of GitHub the lists made so far.
+    pub(crate) fn reads_made(&self) -> u64 {
+        self.board().live_reads
+    }
+
+    /// The repo's issues of `state` (the viewer's own with `mine`) while a read younger than
+    /// `fresh` holds them, and is of `project`.
+    pub(crate) fn issues(
+        &self,
+        repo_id: &str,
+        state: IssueState,
+        mine: bool,
+        project: Option<&ProjectRef>,
+        fresh: Duration,
+    ) -> Option<Fetched<IssueRead>> {
+        let board = self.board();
+        let found = board.issues.get(&issue_key(repo_id, state, mine))?;
+        (found.at.elapsed() < fresh && found.items.project.as_ref() == project)
+            .then(|| found.clone())
+    }
+
+    pub(crate) fn store_issues(
+        &self,
+        repo_id: &str,
+        state: IssueState,
+        mine: bool,
+        read: IssueRead,
+    ) {
+        self.board()
+            .issues
+            .insert(issue_key(repo_id, state, mine), fetched(read));
+    }
+}
+
+/// Starts the pause when `reason` says GitHub's rate limit is reached; a limit already known
+/// keeps what was learned of it.
+fn note_rate_limit(board: &mut Board, reason: &str) {
+    if is_rate_limit(reason) && board.limit.is_none_or(|limit| limit.left().is_none()) {
+        board.limit = Some(Limit::until_in(RATE_LIMIT_PAUSE));
+    }
+}
+
+#[cfg(test)]
+impl WorkBoard {
+    /// Lets `by` pass for everything on the board: what was read is older, a limit and a
+    /// stretch have less left, the budget was looked at longer ago.
+    pub(crate) fn age(&self, by: Duration) {
+        let earlier = |at: Instant| at.checked_sub(by).unwrap_or(at);
+        let mut board = self.board();
+        let board = &mut *board;
+        for state in board.repos.values_mut() {
+            for list in [&mut state.open, &mut state.all].into_iter().flatten() {
+                list.at = earlier(list.at);
+            }
+            if let Some(runs) = state.runs.as_mut() {
+                runs.at = earlier(runs.at);
+            }
+        }
+        for list in board.issues.values_mut() {
+            list.at = earlier(list.at);
+        }
+        for limit in [&mut board.limit, &mut board.stretch].into_iter().flatten() {
+            limit.until = earlier(limit.until);
+        }
+        board.budget_checked = board.budget_checked.map(earlier);
     }
 }
 
@@ -233,6 +477,8 @@ impl SessionManager {
         let Some(interval) = self.refresh_interval().await else {
             return;
         };
+        // A low budget stretches the wait too: the watcher is the biggest spender.
+        let interval = interval.max(self.inner.board.stretched_for());
         if self.inner.board.paused() {
             return;
         }
@@ -404,6 +650,142 @@ mod tests {
         assert!(!board.paused());
         board.failed("web", minute, "API rate limit exceeded");
         assert!(board.paused());
+    }
+
+    fn window(remaining: u32, resets_in: Duration) -> RateWindow {
+        let millis = i64::try_from(resets_in.as_millis()).unwrap();
+        RateWindow {
+            limit: 5000,
+            remaining,
+            resets_at_ms: now_ms() + millis,
+        }
+    }
+
+    #[test]
+    fn a_limit_is_learned_once_and_lasts_until_the_window_resets() {
+        let board = WorkBoard::default();
+        let minute = Duration::from_secs(60);
+        assert!(board.limit_shown().is_none() && !board.limit_to_learn());
+        board.failed("api", minute, "API rate limit already exceeded");
+        assert!(board.paused());
+        assert!(board.limit_to_learn(), "the window is read for it");
+        assert!(!board.limit_to_learn(), "once");
+        board.learn_limit(window(0, Duration::from_secs(100)));
+        let shown = board.limit_shown().unwrap();
+        assert!(shown.reached);
+        assert_eq!((shown.remaining, shown.limit), (Some(0), Some(5000)));
+        assert!(board.paused());
+        // Another failure of the same limit does not restart the pause.
+        board.failed("web", minute, "API rate limit already exceeded");
+        board.age(Duration::from_secs(120));
+        assert!(!board.paused(), "over after the reset and its margin");
+        assert!(board.limit_shown().is_none());
+        // A new one starts again.
+        board.failed("web", minute, "rate limit");
+        assert!(board.paused());
+    }
+
+    #[test]
+    fn a_window_with_requests_left_leaves_the_fixed_pause_in_place() {
+        let board = WorkBoard::default();
+        board.failed_everywhere("You have exceeded a secondary rate limit");
+        assert!(board.limit_to_learn());
+        board.learn_limit(window(4000, Duration::from_secs(10)));
+        let shown = board.limit_shown().unwrap();
+        assert_eq!(shown.remaining, Some(4000));
+        board.age(Duration::from_secs(14 * 60));
+        assert!(board.paused(), "the reset is no end of a secondary limit");
+        board.age(Duration::from_secs(2 * 60));
+        assert!(!board.paused());
+    }
+
+    #[test]
+    fn a_failure_that_is_no_limit_pauses_nothing() {
+        let board = WorkBoard::default();
+        board.failed_everywhere("HTTP 502: Bad Gateway");
+        assert!(!board.paused());
+    }
+
+    #[test]
+    fn a_budget_under_the_reserve_keeps_reads_until_the_window_resets() {
+        let board = WorkBoard::default();
+        assert_eq!(board.stretched_for(), Duration::ZERO);
+        // A tenth of 5,000 is the reserve: at it, nothing is kept back; under it, it is.
+        board.watch_budget(window(500, Duration::from_secs(600)));
+        assert_eq!(board.stretched_for(), Duration::ZERO);
+        board.watch_budget(window(499, Duration::from_secs(600)));
+        let kept = board.stretched_for();
+        assert!(kept > Duration::from_secs(590) && kept < Duration::from_secs(620));
+        let shown = board.limit_shown().unwrap();
+        assert!(!shown.reached);
+        assert_eq!(shown.remaining, Some(499));
+        // A later look at a refilled budget ends it.
+        board.watch_budget(window(4000, Duration::from_secs(600)));
+        assert_eq!(board.stretched_for(), Duration::ZERO);
+        assert!(board.limit_shown().is_none());
+    }
+
+    #[test]
+    fn the_budget_is_due_once_a_minute() {
+        let board = WorkBoard::default();
+        assert!(board.budget_due());
+        assert!(!board.budget_due());
+        board.age(Duration::from_secs(59));
+        assert!(!board.budget_due());
+        board.age(Duration::from_secs(2));
+        assert!(board.budget_due());
+    }
+
+    #[test]
+    fn issues_are_kept_per_list_and_project() {
+        let board = WorkBoard::default();
+        let minute = Duration::from_secs(60);
+        let read = |project: Option<ProjectRef>| IssueRead {
+            project,
+            issues: Vec::new(),
+            fields: None,
+        };
+        let project = ProjectRef {
+            owner: "acme".to_owned(),
+            number: 3,
+        };
+        board.store_issues("api", IssueState::Open, false, read(None));
+        assert!(
+            board
+                .issues("api", IssueState::Open, false, None, minute)
+                .is_some()
+        );
+        assert!(
+            board
+                .issues("api", IssueState::Open, true, None, minute)
+                .is_none()
+        );
+        assert!(
+            board
+                .issues("api", IssueState::Closed, false, None, minute)
+                .is_none()
+        );
+        assert!(
+            board
+                .issues("web", IssueState::Open, false, None, minute)
+                .is_none()
+        );
+        // A project that was set since is another read.
+        assert!(
+            board
+                .issues("api", IssueState::Open, false, Some(&project), minute)
+                .is_none()
+        );
+        assert!(
+            board
+                .issues("api", IssueState::Open, false, None, Duration::ZERO)
+                .is_none()
+        );
+        assert!(
+            board
+                .issues("api", IssueState::Open, false, None, Duration::MAX)
+                .is_some()
+        );
     }
 
     #[test]

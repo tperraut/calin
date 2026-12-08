@@ -5,11 +5,12 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::Duration;
 
-use calin_git::{IssueQuery, ProjectFields, ProjectRef, PullRequestStates};
+use calin_git::{IssueQuery, ProjectFields, ProjectRef, PullRequestStates, RateLimit};
 use calin_proto::{
-    CiRun, Issue, IssueState, LinkedSession, ProjectProblem, PullRequestDetail, Repo, RepoProblem,
-    WorkIssue, WorkIssues, WorkKind, WorkPullRequest, WorkPullRequests, WorkRuns,
+    CiRun, GithubLimit, Issue, IssueState, LinkedSession, ProjectProblem, PullRequestDetail, Repo,
+    RepoProblem, WorkIssue, WorkIssues, WorkKind, WorkPullRequest, WorkPullRequests, WorkRuns,
 };
 use tokio::task::JoinSet;
 
@@ -18,6 +19,7 @@ use super::issues::{MAX_ISSUES, from_github, named};
 use super::links::SeenPullRequest;
 use super::projects::project_problem;
 use super::samples;
+use super::watch::{Fetched, IssueRead, WORK_KEEP_FLOOR, WorkBoard, is_rate_limit};
 use crate::clock::now_ms;
 use crate::error::{Error, Result};
 use crate::repos::blocking;
@@ -26,15 +28,24 @@ use crate::store::LinkFilter;
 /// The most pull requests and runs a repo lists.
 pub(crate) const MAX_PULL_REQUESTS: u32 = 50;
 pub(crate) const MAX_RUNS: u32 = 30;
+/// The most repos asked of GitHub at once, across every list: each read runs `gh` and `git`
+/// processes, and GitHub answers a burst with its secondary rate limit.
+pub(crate) const GITHUB_PARALLEL: usize = 4;
+
+/// What a repo's read says while GitHub's limit is reached and nothing of it was kept. It has the
+/// words of the limit, which `settle_limit` takes out of the list's problems.
+const LIMIT_PAUSED: &str = "GitHub's rate limit is reached";
 
 /// What reading a project's fields gave, or why it could not.
 type ProjectRead<T> = std::result::Result<T, ProjectProblem>;
 
 /// A repo the Work page asks about, and where its clone is.
 #[derive(Clone)]
-struct Asked {
-    repo: Repo,
-    dir: PathBuf,
+pub(super) struct Asked {
+    pub(super) repo: Repo,
+    pub(super) dir: PathBuf,
+    /// `owner/name` its `origin` remote names, when the remote says.
+    pub(super) repository: Option<String>,
 }
 
 impl SessionManager {
@@ -54,6 +65,7 @@ impl SessionManager {
     ) -> Result<WorkPullRequests> {
         let (asked, mut problems) = self.asked(repo_id).await?;
         self.watch_viewed(&asked, states);
+        let reads = self.inner.board.reads_made();
         let mut items = Vec::new();
         let mut oldest = now_ms();
         for (repo, found) in self
@@ -71,8 +83,9 @@ impl SessionManager {
             }
         }
         items.sort_by_key(|item| std::cmp::Reverse(item.updated_at));
+        let github_limit = self.settle_limit(reads, &mut problems).await;
         Ok(WorkPullRequests {
-            github_limit: None,
+            github_limit,
             items,
             problems,
             viewer: self.inner.github_viewer().await,
@@ -90,10 +103,22 @@ impl SessionManager {
         repo_id: Option<&str>,
         state: IssueState,
         assignee_me: bool,
+        fresh: bool,
     ) -> Result<WorkIssues> {
-        let (asked, mut problems) = self.asked(repo_id).await?;
+        let (mut asked, mut problems) = self.asked(repo_id).await?;
         // A project that cannot be understood is no project here: it has a page of its own.
         let project = self.project_ref().await.ok().flatten();
+        let made = self.inner.board.reads_made();
+        if assignee_me && repo_id.is_none() {
+            // The viewer's issues of every repo are one search, whose answer is kept per repo.
+            if let Err(reason) = self
+                .prefetch_mine(&asked, state, project.as_ref(), fresh)
+                .await
+            {
+                problems.extend(unanswered(&asked, &reason));
+                asked.clear();
+            }
+        }
         let mut items = Vec::new();
         let mut reads = Vec::new();
         for (repo, found) in self
@@ -101,7 +126,7 @@ impl SessionManager {
                 let project = project.clone();
                 move |m, a| {
                     let project = project.clone();
-                    async move { m.repo_issues(a, state, assignee_me, project).await }
+                    async move { m.repo_issues(a, state, assignee_me, project, fresh).await }
                 }
             })
             .await
@@ -119,8 +144,9 @@ impl SessionManager {
             Some(project) => self.project_columns(project, reads).await,
             None => (false, None),
         };
+        let github_limit = self.settle_limit(made, &mut problems).await;
         Ok(WorkIssues {
-            github_limit: None,
+            github_limit,
             items,
             problems,
             viewer: self.inner.github_viewer().await,
@@ -156,6 +182,7 @@ impl SessionManager {
         let (asked, mut problems) = self.asked(repo_id).await?;
         // A run's pull request may be merged already: runs read every state.
         self.watch_viewed(&asked, PullRequestStates::All);
+        let reads = self.inner.board.reads_made();
         let mut items = Vec::new();
         let mut oldest = now_ms();
         for (repo, found) in self
@@ -174,8 +201,9 @@ impl SessionManager {
             }
         }
         items.sort_by_key(|item| std::cmp::Reverse(item.updated_at));
+        let github_limit = self.settle_limit(reads, &mut problems).await;
         Ok(WorkRuns {
-            github_limit: None,
+            github_limit,
             items,
             problems,
             updated_at: oldest,
@@ -298,14 +326,19 @@ impl SessionManager {
         states: PullRequestStates,
         fresh: bool,
     ) -> Result<(Vec<WorkPullRequest>, i64)> {
-        let interval = self.refresh_interval().await;
         let repo_id = asked.repo.id.clone();
-        let kept = interval
-            .filter(|_| !fresh)
-            .and_then(|i| self.inner.board.pulls(&repo_id, states, i));
+        let any_age = |board: &WorkBoard| board.pulls(&repo_id, states, Duration::MAX);
+        if let Some(paused) = self.paused_answer(any_age) {
+            return paused;
+        }
+        let keep = self.keep_for().await;
+        let kept = (!fresh)
+            .then(|| self.inner.board.pulls(&repo_id, states, keep))
+            .flatten();
         if let Some(kept) = kept {
             return Ok((kept.items, kept.at_ms));
         }
+        self.inner.board.read_made();
         let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
         let read = blocking(move || {
             github
@@ -313,49 +346,126 @@ impl SessionManager {
                 .map_err(from_github)
         })
         .await;
-        self.on_board(&repo_id, interval, read, |board, items| {
-            board.store_pulls(&repo_id, states, items)
-        })
+        self.on_board(
+            &repo_id,
+            keep,
+            read,
+            |board, items| board.store_pulls(&repo_id, states, items),
+            any_age,
+        )
     }
 
     /// The repo's runs, the same way.
     async fn github_runs(&self, asked: &Asked, fresh: bool) -> Result<(Vec<CiRun>, i64)> {
-        let interval = self.refresh_interval().await;
         let repo_id = asked.repo.id.clone();
-        let kept = interval
-            .filter(|_| !fresh)
-            .and_then(|i| self.inner.board.runs(&repo_id, i));
+        let any_age = |board: &WorkBoard| board.runs(&repo_id, Duration::MAX);
+        if let Some(paused) = self.paused_answer(any_age) {
+            return paused;
+        }
+        let keep = self.keep_for().await;
+        let kept = (!fresh)
+            .then(|| self.inner.board.runs(&repo_id, keep))
+            .flatten();
         if let Some(kept) = kept {
             return Ok((kept.items, kept.at_ms));
         }
+        self.inner.board.read_made();
         let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
         let read = blocking(move || github.list_runs(&dir, MAX_RUNS).map_err(from_github)).await;
-        self.on_board(&repo_id, interval, read, |board, items| {
-            board.store_runs(&repo_id, items)
+        self.on_board(
+            &repo_id,
+            keep,
+            read,
+            |board, items| board.store_runs(&repo_id, items),
+            any_age,
+        )
+    }
+
+    /// How long what GitHub said is reused for the Work page: the refresh interval, but never
+    /// less than [`WORK_KEEP_FLOOR`] (the setting turns the watcher off, not the keeping), and
+    /// until the window resets while the budget is low.
+    pub(crate) async fn keep_for(&self) -> Duration {
+        let interval = self.refresh_interval().await.unwrap_or_default();
+        interval
+            .max(WORK_KEEP_FLOOR)
+            .max(self.inner.board.stretched_for())
+    }
+
+    /// While GitHub's rate limit keeps reads from being made: what was kept, of any age, else
+    /// the failure that says why there is nothing. `None` when reads are allowed.
+    fn paused_answer<T>(
+        &self,
+        kept: impl FnOnce(&WorkBoard) -> Option<Fetched<T>>,
+    ) -> Option<Result<(T, i64)>> {
+        self.inner.board.paused().then(|| {
+            kept(&self.inner.board)
+                .map(|kept| (kept.items, kept.at_ms))
+                .ok_or_else(|| Error::Conflict(LIMIT_PAUSED.to_owned()))
         })
     }
 
-    /// Records a read on the board: what it found, or that it failed.
+    /// Records a read on the board: what it found, or that it failed. A failure that reaches
+    /// GitHub's limit answers with what was kept, like every read after it.
     fn on_board<T: Clone>(
         &self,
         repo_id: &str,
-        interval: Option<std::time::Duration>,
+        keep: Duration,
         read: Result<T>,
-        keep: impl FnOnce(&super::watch::WorkBoard, T),
+        store: impl FnOnce(&WorkBoard, T),
+        any_age: impl FnOnce(&WorkBoard) -> Option<Fetched<T>>,
     ) -> Result<(T, i64)> {
         match read {
             Ok(items) => {
-                if interval.is_some() {
-                    keep(&self.inner.board, items.clone());
-                }
+                store(&self.inner.board, items.clone());
                 Ok((items, now_ms()))
             }
             Err(err) => {
-                let wait = interval.unwrap_or(std::time::Duration::from_secs(60));
-                self.inner.board.failed(repo_id, wait, &err.to_string());
-                Err(err)
+                self.inner.board.failed(repo_id, keep, &err.to_string());
+                self.paused_answer(any_age).unwrap_or(Err(err))
             }
         }
+    }
+
+    /// After a list: learns when a limit that was just reached resumes, looks at the budget when
+    /// the list read GitHub (at most once a minute), and says the limit once for the list in
+    /// place of the repos that could not be read for it. `reads` is the count before the list.
+    async fn settle_limit(
+        &self,
+        reads: u64,
+        problems: &mut Vec<RepoProblem>,
+    ) -> Option<GithubLimit> {
+        if self.inner.registry.dry_run() {
+            return None;
+        }
+        let board = &self.inner.board;
+        if board.limit_to_learn() {
+            let window = self.rate_limit().await.and_then(|rate| rate.tightest());
+            if let Some(window) = window {
+                board.learn_limit(window);
+            }
+        } else if board.reads_made() > reads && !board.paused() && board.budget_due() {
+            let window = self
+                .rate_limit()
+                .await
+                .and_then(|rate| rate.graphql.or(rate.core));
+            if let Some(window) = window {
+                board.watch_budget(window);
+            }
+        }
+        let shown = board.limit_shown();
+        if shown.as_ref().is_some_and(|limit| limit.reached) {
+            problems.retain(|problem| !is_rate_limit(&problem.problem));
+        }
+        shown
+    }
+
+    /// GitHub's budget now, which costs none; `None` when it cannot be read.
+    async fn rate_limit(&self) -> Option<RateLimit> {
+        let github = self.inner.github.clone();
+        blocking(move || github.rate_limit().map_err(from_github))
+            .await
+            .map_err(|err| tracing::debug!(%err, "GitHub's budget could not be read"))
+            .ok()
     }
 
     /// A repo's issues with their sessions and, when `project` is given, their project fields.
@@ -367,34 +477,22 @@ impl SessionManager {
         state: IssueState,
         assignee_me: bool,
         project: Option<ProjectRef>,
+        fresh: bool,
     ) -> Result<(Vec<WorkIssue>, Option<ProjectRead<bool>>)> {
         let repo_id = asked.repo.id.clone();
-        let query = IssueQuery {
-            state,
-            search: None,
-            label: None,
-            assignee_me,
-            limit: MAX_ISSUES,
-        };
-        let issues: Vec<Issue> = self
-            .find_issues(&repo_id, query.clone())
-            .await?
-            .into_iter()
-            .map(|detail| detail.issue)
-            .collect();
-        let fields = match project {
-            Some(project) => self.issue_fields(&issues, &project, query).await,
-            None => None,
-        };
+        let (read, _) = self
+            .read_issues(&asked, state, assignee_me, project, fresh)
+            .await?;
         let sessions = self.sessions_by_item(&repo_id).await?;
-        let read = fields.as_ref().map(|fields| {
+        let found = read.fields.as_ref().map(|fields| {
             fields
                 .as_ref()
                 .map(|fields| !fields.is_empty())
                 .map_err(Clone::clone)
         });
-        let mut fields = fields.and_then(ProjectRead::ok).unwrap_or_default();
-        let items = issues
+        let mut fields = read.fields.and_then(ProjectRead::ok).unwrap_or_default();
+        let items = read
+            .issues
             .into_iter()
             .map(|issue| {
                 let ProjectFields {
@@ -415,7 +513,202 @@ impl SessionManager {
                 }
             })
             .collect();
-        Ok((items, read))
+        Ok((items, found))
+    }
+
+    /// A repo's issues and their project fields as GitHub said them: from the board while the
+    /// read is younger than [`Self::keep_for`], unless `fresh`; else read, and put on the board.
+    /// While GitHub's rate limit is reached, what was kept of any age. In dry run, the samples.
+    async fn read_issues(
+        &self,
+        asked: &Asked,
+        state: IssueState,
+        assignee_me: bool,
+        project: Option<ProjectRef>,
+        fresh: bool,
+    ) -> Result<(IssueRead, i64)> {
+        let repo_id = asked.repo.id.clone();
+        if self.inner.registry.dry_run() {
+            let read = self
+                .fetch_issues(&repo_id, state, assignee_me, project)
+                .await;
+            return read.map(|read| (read, now_ms()));
+        }
+        let board = &self.inner.board;
+        let any_age = |board: &WorkBoard| {
+            board.issues(
+                &repo_id,
+                state,
+                assignee_me,
+                project.as_ref(),
+                Duration::MAX,
+            )
+        };
+        if let Some(paused) = self.paused_answer(any_age) {
+            return paused;
+        }
+        let keep = self.keep_for().await;
+        let kept = (!fresh)
+            .then(|| board.issues(&repo_id, state, assignee_me, project.as_ref(), keep))
+            .flatten();
+        if let Some(kept) = kept {
+            return Ok((kept.items, kept.at_ms));
+        }
+        board.read_made();
+        let read = self
+            .fetch_issues(&repo_id, state, assignee_me, project.clone())
+            .await;
+        self.on_board(
+            &repo_id,
+            keep,
+            read,
+            |board, read| board.store_issues(&repo_id, state, assignee_me, read),
+            any_age,
+        )
+    }
+
+    /// Reads a repo's issues, and their project fields when `project` is given, from GitHub.
+    async fn fetch_issues(
+        &self,
+        repo_id: &str,
+        state: IssueState,
+        assignee_me: bool,
+        project: Option<ProjectRef>,
+    ) -> Result<IssueRead> {
+        let query = IssueQuery {
+            state,
+            search: None,
+            label: None,
+            assignee_me,
+            limit: MAX_ISSUES,
+        };
+        let issues: Vec<Issue> = self
+            .find_issues(repo_id, query.clone())
+            .await?
+            .into_iter()
+            .map(|detail| detail.issue)
+            .collect();
+        let fields = match &project {
+            Some(project) => {
+                if !issues.is_empty() {
+                    self.inner.board.read_made();
+                }
+                self.issue_fields(&issues, project, query).await
+            }
+            None => None,
+        };
+        // GitHub's limit is no fact about the project: it fails the whole read.
+        if let Some(Err(problem)) = &fields
+            && is_rate_limit(&problem.message)
+        {
+            return Err(Error::Conflict(problem.message.clone()));
+        }
+        Ok(IssueRead {
+            project,
+            issues,
+            fields,
+        })
+    }
+
+    /// The viewer's own issues of every repo in `asked` from one search, put on the board for
+    /// each repo that is a registered one: `repo_issues` then finds them kept. A repo the search
+    /// cannot stand for (its remote names no repository, or there are more issues than one
+    /// search returns) is left to its own read. `Err` with the reason when GitHub refused: no
+    /// repo is then asked one by one. Nothing is asked while a limit is reached, or when every
+    /// repo's issues are kept.
+    async fn prefetch_mine(
+        &self,
+        asked: &[Asked],
+        state: IssueState,
+        project: Option<&ProjectRef>,
+        fresh: bool,
+    ) -> std::result::Result<(), String> {
+        let board = &self.inner.board;
+        if self.inner.registry.dry_run() || board.paused() {
+            return Ok(());
+        }
+        let keep = self.keep_for().await;
+        let wanted: HashMap<String, &Asked> = asked
+            .iter()
+            .filter(|one| {
+                fresh
+                    || board
+                        .issues(&one.repo.id, state, true, project, keep)
+                        .is_none()
+            })
+            .filter_map(|one| Some((one.repository.as_ref()?.to_lowercase(), one)))
+            .collect();
+        if wanted.is_empty() {
+            return Ok(());
+        }
+        let mut problem = None;
+        let mut mine = self.search_mine(state, project).await;
+        if let (Err(err), Some(project)) = (&mine, project)
+            && !is_rate_limit(&err.to_string())
+        {
+            // The project fields may be what GitHub refused (no scope): the issues still show.
+            problem = Some(project_problem(project, &err.to_string()));
+            mine = self.search_mine(state, None).await;
+        }
+        let mine = match mine {
+            Ok(mine) => mine,
+            Err(err) => {
+                let reason = err.to_string();
+                board.failed_everywhere(&reason);
+                // A limit leaves the repos to answer from what was kept.
+                return if board.paused() { Ok(()) } else { Err(reason) };
+            }
+        };
+        if !mine.complete {
+            return Ok(());
+        }
+        let mut by_repo: HashMap<String, Vec<calin_git::MineIssue>> = HashMap::new();
+        for found in mine.issues {
+            by_repo
+                .entry(found.repository.to_lowercase())
+                .or_default()
+                .push(found);
+        }
+        for (name, one) in wanted {
+            let mut found = by_repo.remove(&name).unwrap_or_default();
+            // Newest first, as `gh issue list` gives them, and no more than it was asked for.
+            found.sort_by_key(|found| std::cmp::Reverse(found.issue.number));
+            found.truncate(MAX_ISSUES as usize);
+            let fields = match (project, &problem) {
+                (_, Some(problem)) if !found.is_empty() => Some(Err(problem.clone())),
+                (Some(_), None) if !found.is_empty() => Some(Ok(found
+                    .iter()
+                    .filter_map(|found| Some((found.issue.number, found.fields.clone()?)))
+                    .collect())),
+                _ => None,
+            };
+            board.store_issues(
+                &one.repo.id,
+                state,
+                true,
+                IssueRead {
+                    project: project.cloned(),
+                    issues: found.into_iter().map(|found| found.issue).collect(),
+                    fields,
+                },
+            );
+        }
+        Ok(())
+    }
+
+    async fn search_mine(
+        &self,
+        state: IssueState,
+        project: Option<&ProjectRef>,
+    ) -> Result<calin_git::Mine> {
+        self.inner.board.read_made();
+        let (github, project) = (self.inner.github.clone(), project.cloned());
+        blocking(move || {
+            github
+                .my_issues(state, project.as_ref())
+                .map_err(from_github)
+        })
+        .await
     }
 
     /// The project's status, sprint and priority of `issues`, which are one repo's, by number.
@@ -543,9 +836,13 @@ impl SessionManager {
         Ok(by_item)
     }
 
-    /// Asks each repo at once, off the runtime, and collects the answers in
-    /// the order the repos were listed.
-    async fn each_repo<T, F, Fut>(&self, asked: Vec<Asked>, ask: F) -> Vec<(Repo, Result<T>)>
+    /// Asks each repo, off the runtime, at most [`GITHUB_PARALLEL`] at a time across every list
+    /// being read, and collects the answers in the order the repos were listed.
+    pub(super) async fn each_repo<T, F, Fut>(
+        &self,
+        asked: Vec<Asked>,
+        ask: F,
+    ) -> Vec<(Repo, Result<T>)>
     where
         T: Send + 'static,
         F: Fn(SessionManager, Asked) -> Fut,
@@ -554,7 +851,12 @@ impl SessionManager {
         let mut set = JoinSet::new();
         for (index, one) in asked.iter().cloned().enumerate() {
             let work = ask(self.clone(), one);
-            set.spawn(async move { (index, work.await) });
+            let slots = self.inner.github_slots.clone();
+            set.spawn(async move {
+                // The semaphore is never closed: a refusal would only mean asking at once.
+                let _slot = slots.acquire_owned().await.ok();
+                (index, work.await)
+            });
         }
         let mut answers: Vec<Option<Result<T>>> = asked.iter().map(|_| None).collect();
         while let Some(joined) = set.join_next().await {
@@ -603,10 +905,18 @@ impl SessionManager {
             }
             let dir = PathBuf::from(&repo.path);
             let probe = dir.clone();
-            let on_github =
-                dry_run || blocking(move || Ok(calin_git::on_github(&probe).is_ok())).await?;
-            if on_github {
-                asked.push(Asked { repo, dir });
+            let origin = if dry_run {
+                Some(None)
+            } else {
+                blocking(move || Ok(calin_git::github_origin(&probe).ok().map(|(_, name)| name)))
+                    .await?
+            };
+            if let Some(repository) = origin {
+                asked.push(Asked {
+                    repo,
+                    dir,
+                    repository,
+                });
             }
         }
         Ok(asked)
@@ -616,16 +926,19 @@ impl SessionManager {
     /// not on GitHub, or `gh` cannot be used.
     async fn asked_one(&self, repo_id: &str) -> Result<Asked> {
         let repo = self.issue_repo(repo_id).await?;
-        let dir = if self.inner.registry.dry_run() {
-            PathBuf::from(&repo.path)
+        let (dir, repository) = if self.inner.registry.dry_run() {
+            (PathBuf::from(&repo.path), None)
         } else {
             let dir = self.github_dir(&repo).await?;
-            let probe = dir.clone();
-            blocking(move || calin_git::on_github(&probe).map_err(from_github))
+            blocking(move || calin_git::github_origin(&dir).map_err(from_github))
                 .await
                 .map_err(|err| named(err, &repo))?
         };
-        Ok(Asked { repo, dir })
+        Ok(Asked {
+            repo,
+            dir,
+            repository,
+        })
     }
 }
 
@@ -641,10 +954,16 @@ fn unanswered(asked: &[Asked], reason: &str) -> Vec<RepoProblem> {
         .collect()
 }
 
+/// A repo's failure as a problem of the list, which names the repo itself: the name that some
+/// failures lead with (`named`) is not said twice.
 fn problem(repo: &Repo, err: Error) -> RepoProblem {
+    let said = err.to_string();
+    let said = said
+        .strip_prefix(&format!("{}: ", repo.name))
+        .map_or_else(|| said.clone(), str::to_owned);
     RepoProblem {
         repo_id: repo.id.clone(),
         name: repo.name.clone(),
-        problem: err.to_string(),
+        problem: said,
     }
 }

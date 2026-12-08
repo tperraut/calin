@@ -22,6 +22,10 @@ case "$1 $2" in
 "project view") cat "$root/view-fail" >&2; exit 1 ;;
 "api graphql")
   case "$*" in
+  *archived:false*)
+    # The one search for the viewer's own issues.
+    cat "$root/mine.json"
+    ;;
   *login=*)
     # Asking for the project's own title.
     if [ -f "$root/title-fail" ]; then cat "$root/title-fail" >&2; exit 1; fi
@@ -78,6 +82,11 @@ impl Gh {
         std::fs::write(dir.path().join("graphql.json"), answer.to_string()).unwrap();
         let title = json!({"data": {"organization": {"projectV2": {"title": "SPRINTS"}}}});
         std::fs::write(dir.path().join("title.json"), title.to_string()).unwrap();
+        let mine = json!({"data": {"search": {"pageInfo": {"hasNextPage": false}, "nodes": [{
+            "number": 1, "title": "Issue 1", "state": "OPEN", "url": "https://github.com/acme/api/issues/1",
+            "updatedAt": "2026-11-20T08:30:00Z", "repository": {"nameWithOwner": "acme/api"},
+            "projectItems": {"nodes": [item(3, "Sprint 25")]}}]}}});
+        std::fs::write(dir.path().join("mine.json"), mine.to_string()).unwrap();
         Self { dir }
     }
 
@@ -127,7 +136,7 @@ async fn without_a_project_nothing_asks_for_its_fields() {
     let gh = Gh::new();
     let (manager, _dir, _clones) = page(&gh, None).await;
     let listed = manager
-        .work_issues(None, IssueState::Open, false)
+        .work_issues(None, IssueState::Open, false, false)
         .await
         .unwrap();
     assert_eq!(listed.items.len(), 3);
@@ -146,7 +155,7 @@ async fn the_issues_of_the_project_carry_its_sprint_and_priority() {
     let gh = Gh::new();
     let (manager, _dir, _clones) = page(&gh, Some("acme/3")).await;
     let listed = manager
-        .work_issues(None, IssueState::Open, false)
+        .work_issues(None, IssueState::Open, false, false)
         .await
         .unwrap();
     assert!(listed.problems.is_empty(), "{:?}", listed.problems);
@@ -191,7 +200,7 @@ async fn a_token_without_the_project_scope_still_lists_the_issues_with_no_error(
     );
     let (manager, _dir, _clones) = page(&gh, Some("acme/3")).await;
     let listed = manager
-        .work_issues(None, IssueState::Open, false)
+        .work_issues(None, IssueState::Open, false, false)
         .await
         .unwrap();
     assert_eq!(listed.items.len(), 3);
@@ -224,7 +233,7 @@ async fn other_failures_of_the_fields_call_are_unreadable_with_no_command() {
     gh.fail("graphql-fail", "gh: HTTP 502");
     let (manager, _dir, _clones) = page(&gh, Some("acme/3")).await;
     let listed = manager
-        .work_issues(None, IssueState::Open, false)
+        .work_issues(None, IssueState::Open, false, false)
         .await
         .unwrap();
     assert_eq!(listed.items.len(), 3);
@@ -246,7 +255,7 @@ async fn issues_that_are_not_in_a_project_that_exists_still_show_its_columns() {
     let (manager, _dir, _clones) = page(&gh, Some("acme/3")).await;
     for _ in 0..2 {
         let listed = manager
-            .work_issues(None, IssueState::Open, false)
+            .work_issues(None, IssueState::Open, false, false)
             .await
             .unwrap();
         assert_eq!(listed.project_fields, Some(true));
@@ -269,7 +278,7 @@ async fn a_project_that_is_not_found_is_said_once_and_remembered() {
     );
     let (manager, _dir, _clones) = page(&gh, Some("acme/3")).await;
     let first = manager
-        .work_issues(None, IssueState::Open, false)
+        .work_issues(None, IssueState::Open, false, false)
         .await
         .unwrap();
     assert_eq!(first.items.len(), 3);
@@ -288,7 +297,7 @@ async fn a_project_that_is_not_found_is_said_once_and_remembered() {
     // As an organization, then as a user.
     assert_eq!(titles(&gh), 2);
     manager
-        .work_issues(None, IssueState::Open, false)
+        .work_issues(None, IssueState::Open, false, false)
         .await
         .unwrap();
     assert_eq!(titles(&gh), 2, "remembered for a few minutes");
@@ -329,15 +338,21 @@ async fn the_project_page_says_why_in_the_same_words_with_the_right_command() {
 async fn mine_only_asks_gh_for_the_issues_assigned_to_the_viewer() {
     let gh = Gh::new();
     let (manager, _dir, _clones) = page(&gh, Some("acme/3")).await;
-    manager
-        .work_issues(None, IssueState::Open, true)
+    let mine = manager
+        .work_issues(None, IssueState::Open, true, false)
         .await
         .unwrap();
-    assert!(gh.calls("issue list")[0].contains("--assignee=@me"));
+    // One search, with the fields in it: no `gh issue list`.
+    assert!(gh.calls("issue list").is_empty());
     assert!(gh.calls("api graphql")[0].contains("assignee:@me"));
+    assert_eq!(mine.items.len(), 1);
+    assert_eq!(
+        mine.items[0].sprint.as_ref().map(|s| s.title.as_str()),
+        Some("Sprint 25")
+    );
     manager
-        .work_issues(None, IssueState::Open, false)
+        .work_issues(None, IssueState::Open, false, false)
         .await
         .unwrap();
-    assert!(!gh.calls("issue list")[1].contains("--assignee"));
+    assert!(!gh.calls("issue list")[0].contains("--assignee"));
 }

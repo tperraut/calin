@@ -111,7 +111,7 @@ pub(crate) async fn pull_requests(
     Ok(Json(listed))
 }
 
-/// `GET /work/issues?repo=&state=&assignee=`: `open` (the default) or `closed`; `me` for the
+/// `GET /work/issues?repo=&state=&assignee=&fresh=`: `open` (the default) or `closed`; `me` for the
 /// issues assigned to the signed-in user.
 pub(crate) async fn issues(
     State(state): State<AppState>,
@@ -129,7 +129,7 @@ pub(crate) async fn issues(
     };
     let listed = state
         .manager
-        .work_issues(query.repo.as_deref(), wanted, assignee_me)
+        .work_issues(query.repo.as_deref(), wanted, assignee_me, query.fresh)
         .await?;
     Ok(Json(listed))
 }
