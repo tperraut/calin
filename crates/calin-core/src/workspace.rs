@@ -59,7 +59,11 @@ fn target_of<'a>(
         .and_then(|recorded| listed.iter().find(|one| one.number == recorded.number))
         .or_else(|| {
             let own = |one: &&WorkPullRequest| one.branch.as_deref() == Some(branch);
-            let open = |one: &&WorkPullRequest| one.state == calin_proto::PullRequestState::Open;
+            // A draft is as much the branch's pull request as an open one.
+            let open = |one: &&WorkPullRequest| {
+                use calin_proto::PullRequestState::{Draft, Open};
+                matches!(one.state, Draft | Open)
+            };
             listed.iter().filter(own).find(open)
         });
     let number = recorded
@@ -501,6 +505,12 @@ mod tests {
         assert_eq!(
             target_of(false, None, "calin/x", &closed).0,
             Target::Default
+        );
+        // A draft the agent opened itself (not on record) counts like an open one.
+        let draft = [listed(5, "calin/x", Some("dev"), PullRequestState::Draft)];
+        assert_eq!(
+            target_of(false, None, "calin/x", &draft),
+            (Target::Branch("dev"), Some(5))
         );
         // Another branch's pull request is not ours.
         let other = [listed(4, "other", Some("dev"), PullRequestState::Open)];
