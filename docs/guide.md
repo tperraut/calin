@@ -467,6 +467,14 @@ Beside the transcript a session has these panels:
   variable `CALIN_SESSION_ID` tells a program which session it runs in. The shell is your
   `$SHELL`, run interactively, so its start-up files run first: "Starting a shell…" stays until
   it prints its prompt, and says so when they take longer than a second and a half.
+- **Home terminal** (`/terminal`, not a panel of a task): a shell in the home repo that belongs to
+  no task, from any screen: the terminal button of the status bar, ALT H, the **Home terminal**
+  action of the search, and on a phone the link under the inbox's counts. It has the tabs, **New
+  terminal** (up to eight) and close of the Terminal panel. Its shells stay alive while the app
+  is open: leave the page and come back, and the shell and its scrollback are as you left them
+  (a reload ends them). A home repo changed in Settings applies to the next terminal. With no home
+  repo, the page says so and links to Settings. `CALIN_SESSION_ID` is not set there. It needs a
+  paired browser, like the Terminal panel.
 - **Graph**: the session graph, the timeline, and the workflow run; see sections 6 and 7.
 
 ## 5. Reviewing and shipping
@@ -1089,7 +1097,7 @@ yet; the generated Caddy file has never been checked by Caddy.
 | `CALIN_UNSAFE_DEV_ALLOW_HTTP_LOOPBACK=1` | Development and browser tests only: allows plain `http` on loopback for the public URL, the provider and push. Never on a real server. |
 | `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` | Claude Code's own, passed through: without it, current models get no task tools and a session shows no plan. |
 
-Inside the Terminal panel, `CALIN_SESSION_ID` is set to the session's id.
+Inside a task's Terminal panel, `CALIN_SESSION_ID` is set to the session's id; the home terminal has none.
 
 ### The data directory
 
@@ -1220,6 +1228,7 @@ address can be shared. Defaults are left out, so one view has one address.
 | `/archived` | Every archived task |
 | `/setup` | Set up Calin on this machine |
 | `/search` | Search (also CTRL K) |
+| `/terminal` | The home terminal: a shell in the home repo, owned by no task (also ALT H) |
 | `/settings` | The settings menu |
 | `/settings/{page}` | A settings page: `projects`, `agents`, `worktrees`, `behaviour`, `scheduled`, `connectors`, `doctor`, `usage`, `browser` (This browser), `notifications`, `appearance`, `shortcuts`; `usage` also reads `period`, `by`, `measure`, `repo`, `runner`, `model` and `role` from the query |
 | `/pair` | Pair this browser; a pairing link adds `#code={code}`, which the page takes out of the address |
@@ -1241,7 +1250,7 @@ Search and filter fields and secrets are never kept.
 Search (`/search`) finds tasks, pull requests, issues and actions by every word of the query; ↑ ↓ move, Enter opens,
 Esc goes back.
 
-Keys: ALT N new task, CTRL K search, ALT E left panel, ALT A right panel, and on a task ALT C
+Keys: ALT N new task, CTRL K search, ALT H home terminal, ALT E left panel, ALT A right panel, and on a task ALT C
 Changes, ALT S Ship, ALT T Terminal. On a Mac, Option is the Alt key and ⌘ does what Ctrl does;
 the tooltips and the Shortcuts page then print ⌥ and ⌘. Keys are matched by their physical place, so they work on
 every keyboard layout.

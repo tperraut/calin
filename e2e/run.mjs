@@ -1144,6 +1144,41 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the pull status does not scroll sideways on a phone", !(await overflows(pullPhone.page)));
   check("the phone pull page is clean", pullPhone.errors.length === 0, JSON.stringify(pullPhone.errors).slice(0, 300));
 
+  // ---- The home terminal (workspace spec, section 9): a shell in the home repo, from any screen,
+  // that is still the same shell after leaving the page. The home repo was saved above.
+  // The pull's two pages are reused: the server pairs at most 16 browsers and this run has them all.
+  const homeShell = homePull;
+  current = homeShell;
+  const hs = homeShell.page;
+  const onScreen = (text) =>
+    hs.waitForFunction((needle) => document.querySelector(".xterm")?.textContent.includes(needle), text, { timeout: 15000 }).then(() => true, () => false);
+  await hs.goto(`${base}/settings/doctor`);
+  await hs.locator("footer").getByRole("link", { name: "Home terminal" }).waitFor({ timeout: 15000 });
+  await hs.keyboard.press("Alt+KeyH");
+  await hs.waitForURL(`${base}/terminal`, { timeout: 10000 });
+  await hs.locator(".xterm").first().waitFor({ timeout: 15000 });
+  await hs.waitForFunction(() => document.querySelector(".xterm-rows")?.textContent.trim(), null, { timeout: 15000 });
+  await hs.locator(".xterm").first().click();
+  await hs.keyboard.type("echo calin-$((6*7)) && pwd\n");
+  check("ALT H opens a home terminal that runs a command", await onScreen("calin-42"));
+  check("the home terminal starts in the home repo", await onScreen(homeRepo.path));
+  await homeShell.shot("home-terminal");
+  await hs.locator("footer").getByRole("link", { name: "Settings" }).click();
+  await hs.waitForURL(`${base}/settings/behaviour`, { timeout: 10000 });
+  await hs.locator("footer").getByRole("link", { name: "Home terminal" }).click();
+  await hs.waitForURL(`${base}/terminal`, { timeout: 10000 });
+  check("coming back to the home terminal shows the same shell and its output", await onScreen("calin-42"));
+  check("the home terminal page is clean", homeShell.errors.length === 0, JSON.stringify(homeShell.errors).slice(0, 300));
+  const homePhone = pullPhone;
+  current = homePhone;
+  await homePhone.page.goto(`${base}/`);
+  await homePhone.page.getByRole("link", { name: "Home terminal" }).click();
+  await homePhone.page.waitForURL(`${base}/terminal`, { timeout: 10000 });
+  await homePhone.page.waitForFunction(() => document.querySelector(".xterm-rows")?.textContent.trim(), null, { timeout: 15000 });
+  await homePhone.shot("home-terminal");
+  check("the home terminal opens from the phone and does not scroll sideways", !(await overflows(homePhone.page)));
+  check("the phone home terminal page is clean", homePhone.errors.length === 0, JSON.stringify(homePhone.errors).slice(0, 300));
+
   failed = env.results.some((result) => !result.ok);
 } catch (error) {
   console.log(`FAIL  the run broke: ${error.message.split("\n")[0]}`);
