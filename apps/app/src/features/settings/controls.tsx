@@ -2,12 +2,11 @@
 // table. Page, Card, Field and Choice are the shared ones in `ui/Form`.
 import type { JSX } from "@solidjs/web";
 import type { Settings } from "@calin/client/gen/Settings";
-import { For, Show, useContext, type Accessor } from "solid-js";
-import { FormFactorContext } from "../../app/formFactor";
+import { For, Show, type Accessor } from "solid-js";
 import { PairLink } from "../../app/NotPaired";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Form";
-import { Cell, Grid, GridRow, type GridColumn } from "../../ui/Grid";
+import { content, Grid, GridRow, idOf, type CellContent, type GridColumn } from "../../ui/Grid";
 import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import type { SettingsStore } from "./store";
 
@@ -193,11 +192,11 @@ export function Table<T>(props: {
   label: string;
   columns: readonly GridColumn[];
   rows: readonly T[];
-  cells: (row: T) => JSX.Element[];
+  /** The content of a row's cells by column id (the column's `id`, or its header text). */
+  cells: (row: T) => Record<string, CellContent>;
   keys?: SortKeys<T>;
   below?: (row: T) => JSX.Element;
 }) {
-  const { desk } = useContext(FormFactorContext);
   const order = useTableSort();
   const ordered = () => sorted(props.rows, order.sort(), props.keys ?? {});
   return (
@@ -211,32 +210,32 @@ export function Table<T>(props: {
           bare
         >
           <For each={ordered()}>
-            {(row) => (
-              <div>
-                <Show
-                  when={desk()}
-                  fallback={
-                    <div role="row" class="flex flex-col gap-1 border-t border-line px-4 py-3">
-                      <For each={props.cells(row)}>
-                        {(cell, index) => (
-                          <div
-                            role="cell"
-                            class={index() === 0 ? "font-medium" : "text-small text-muted"}
-                          >
-                            {cell}
-                          </div>
-                        )}
-                      </For>
-                    </div>
-                  }
-                >
-                  <GridRow>
-                    <For each={props.cells(row)}>{(cell) => <Cell>{cell}</Cell>}</For>
-                  </GridRow>
-                </Show>
-                {props.below?.(row)}
-              </div>
-            )}
+            {(row) => {
+              const cells = props.cells(row);
+              return (
+                <div>
+                  <GridRow
+                    cells={cells}
+                    phone={() => (
+                      // The phone keeps the columns' default order: its first cell is the title.
+                      <div role="row" class="flex flex-col gap-1 border-t border-line px-4 py-3">
+                        <For each={props.columns.map((column, index) => idOf(column, index))}>
+                          {(id, index) => (
+                            <div
+                              role="cell"
+                              class={index() === 0 ? "font-medium" : "text-small text-muted"}
+                            >
+                              {content(cells[id])}
+                            </div>
+                          )}
+                        </For>
+                      </div>
+                    )}
+                  />
+                  {props.below?.(row)}
+                </div>
+              );
+            }}
           </For>
         </Grid>
       </Card>

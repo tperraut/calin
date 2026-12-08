@@ -11,7 +11,7 @@ import { DEPLOYMENTS_UNAVAILABLE } from "../../model/deployments";
 import { OpenPullRequests } from "../changes/OpenPullRequests";
 import { CiCell, Deployed, RepoName, StateChip } from "../github/Chips";
 import { SendCi } from "../github/SendCi";
-import { Cell, Grid, GridRow, sortChoices, type GridColumn } from "../../ui/Grid";
+import { Grid, GridRow, sortChoices, type GridColumn } from "../../ui/Grid";
 import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import { SortBy } from "../../ui/SortBy";
 import { CHECK_ORDER, PULL_STATE_ORDER, REVIEW_ORDER, failingName } from "../github/model";
@@ -37,9 +37,9 @@ import {
 import { SHIP_REFRESH_MS, createShip, type Ship } from "./useShip";
 
 const COLUMNS: readonly GridColumn[] = [
-  { head: "#", width: 32, sortable: true },
+  { head: "#", width: 32, sortable: true, cellClass: "font-code text-mono text-muted" },
   { head: "Repo", width: 80, sortable: true },
-  { head: "Pull request", width: "fluid", sortable: true },
+  { head: "Pull request", width: "fluid", sortable: true, cellClass: "flex flex-col gap-1" },
   { head: "State", width: 72, sortable: true },
   { head: "CI", width: 96, sortable: true },
   { head: "Review", width: 96, sortable: true },
@@ -158,32 +158,28 @@ function PullsView(props: { pulls: readonly ShipPull[]; ship: Ship }) {
       >
         <For each={rows()}>
           {({ one, position }) => (
-            <GridRow>
-              <Cell class="font-code text-mono text-muted">{position}</Cell>
-              <Cell>
-                <RepoName name={props.ship.repoName(one.pull)} />
-              </Cell>
-              <Cell class="flex flex-col gap-1">
-                <span>
-                  {one.pull.title} <span class="text-muted">#{one.pull.number}</span>
-                </span>
-                <SendCi
-                  repoId={one.pull.repo_id}
-                  number={one.pull.number}
-                  checks={one.pull.checks}
-                />
-              </Cell>
-              <Cell>
-                <StateChip state={one.pull.state} />
-              </Cell>
-              <Cell>{ci(one)}</Cell>
-              <Cell>
-                <span style={{ color: review(one).color }}>{review(one).label}</span>
-              </Cell>
-              <Cell>
-                <Deployed repoId={one.pull.repo_id} number={one.pull.number} />
-              </Cell>
-            </GridRow>
+            <GridRow
+              cells={{
+                "#": () => position,
+                Repo: () => <RepoName name={props.ship.repoName(one.pull)} />,
+                "Pull request": () => (
+                  <>
+                    <span>
+                      {one.pull.title} <span class="text-muted">#{one.pull.number}</span>
+                    </span>
+                    <SendCi
+                      repoId={one.pull.repo_id}
+                      number={one.pull.number}
+                      checks={one.pull.checks}
+                    />
+                  </>
+                ),
+                State: () => <StateChip state={one.pull.state} />,
+                CI: () => ci(one),
+                Review: () => <span style={{ color: review(one).color }}>{review(one).label}</span>,
+                Deploy: () => <Deployed repoId={one.pull.repo_id} number={one.pull.number} />,
+              }}
+            />
           )}
         </For>
       </Grid>

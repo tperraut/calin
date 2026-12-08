@@ -241,7 +241,7 @@ describe("the repo table", () => {
     const names = () =>
       [...main(host).querySelectorAll('[role="table"] [role="row"]')]
         .slice(1)
-        .map((row) => row.querySelector("span")?.textContent ?? "");
+        .map((row) => row.querySelector('[role="cell"]')?.textContent ?? "");
     await until(() => names().length === 3);
     await expectSortCycle(host, "Repo", names, ["api", "infra", "web"], ["web", "infra", "api"]);
   });

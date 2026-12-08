@@ -27,6 +27,7 @@ const LAYOUT_LABELS: Readonly<Record<string, string>> = {
   lists: "Issue and pull request views (mine, sort)",
   panels: "Panel sizes",
   columns: "Column widths",
+  columnOrder: "Column order",
 };
 
 const entriesOf = (value: unknown): number =>
@@ -143,8 +144,8 @@ export function ExportPage() {
         <div class="flex flex-col gap-3 p-4">
           <Check label="This browser's layout" checked={withLayout()} onChange={setWithLayout} />
           <span class="pl-7 text-small text-muted desk:pl-6">
-            Column widths, sorts and views of the issue and pull request tables, folded sections,
-            panel sizes and hidden panels.
+            Column widths and order, sorts and views of the issue and pull request tables, folded
+            sections, panel sizes and hidden panels.
           </span>
           <Check label="This server's settings" checked={withServer()} onChange={setWithServer} />
           <span class="pl-7 text-small text-muted desk:pl-6">

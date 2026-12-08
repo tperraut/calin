@@ -165,41 +165,47 @@ export function UsageBreakdown(props: {
       columns={COLUMNS}
       rows={given()}
       keys={keys}
-      cells={(row) => [
-        props.view.by === "session" ? (
-          <span class="flex min-w-0 items-center gap-1">
-            <button
-              type="button"
-              aria-expanded={ariaBool(open().has(row.key))}
-              aria-label={`Roles of ${row.label}`}
-              class="-ml-1 flex size-8 flex-none items-center justify-center rounded-small hover:bg-selected desk:size-6"
-              onClick={() => toggle(row.key)}
-            >
-              <Icon name={open().has(row.key) ? "unfolded" : "folded"} />
-            </button>
-            <a class="min-w-0 break-words" href={taskHref(row.key)}>
-              {row.label}
-            </a>
+      // Functions, so what depends on the grouping is read where it is shown.
+      cells={(row) => ({
+        Name: () =>
+          props.view.by === "session" ? (
+            <span class="flex min-w-0 items-center gap-1">
+              <button
+                type="button"
+                aria-expanded={ariaBool(open().has(row.key))}
+                aria-label={`Roles of ${row.label}`}
+                class="-ml-1 flex size-8 flex-none items-center justify-center rounded-small hover:bg-selected desk:size-6"
+                onClick={() => toggle(row.key)}
+              >
+                <Icon name={open().has(row.key) ? "unfolded" : "folded"} />
+              </button>
+              <a class="min-w-0 break-words" href={taskHref(row.key)}>
+                {row.label}
+              </a>
+            </span>
+          ) : (
+            <span>{name(row)}</span>
+          ),
+        Cost: <span>{cost(row.totals.cost_usd)}</span>,
+        Share: (
+          <span class="flex items-center gap-2">
+            <span class="h-2 w-16 flex-none overflow-hidden rounded-small bg-selected desk:w-12">
+              <span
+                class="block h-full bg-accent"
+                style={{ width: `${Math.round(share(row) * 100)}%` }}
+              />
+            </span>
+            <span class="text-muted">{Math.round(share(row) * 100)}%</span>
           </span>
-        ) : (
-          <span>{name(row)}</span>
         ),
-        <span>{cost(row.totals.cost_usd)}</span>,
-        <span class="flex items-center gap-2">
-          <span class="h-2 w-16 flex-none overflow-hidden rounded-small bg-selected desk:w-12">
-            <span
-              class="block h-full bg-accent"
-              style={{ width: `${Math.round(share(row) * 100)}%` }}
-            />
+        "Tokens in": <span>{formatTokens(row.totals.tokens_in)} in</span>,
+        "Tokens out": <span>{formatTokens(row.totals.tokens_out)} out</span>,
+        Tasks: (
+          <span>
+            {row.totals.sessions} {row.totals.sessions === 1 ? "task" : "tasks"}
           </span>
-          <span class="text-muted">{Math.round(share(row) * 100)}%</span>
-        </span>,
-        <span>{formatTokens(row.totals.tokens_in)} in</span>,
-        <span>{formatTokens(row.totals.tokens_out)} out</span>,
-        <span>
-          {row.totals.sessions} {row.totals.sessions === 1 ? "task" : "tasks"}
-        </span>,
-      ]}
+        ),
+      })}
       below={(row) => (
         <Show when={props.view.by === "session" && open().has(row.key)}>
           <TaskDetail id={row.key} query={props.query} />

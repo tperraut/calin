@@ -250,7 +250,7 @@ export function ScheduledPage() {
                 { head: "When", width: 144, sortable: true },
                 { head: "Repos", width: 112, sortable: true },
                 { head: "Last run", width: 160, sortable: true },
-                { head: "", width: 200 },
+                { head: "", id: "actions", width: 200 },
               ]}
               rows={automations()}
               keys={{
@@ -261,44 +261,52 @@ export function ScheduledPage() {
                   undefined,
                 "Last run": (automation) => automation.last_run?.at,
               }}
-              cells={(automation) => [
-                <span>
-                  {automation.name}
-                  <Show when={!automation.enabled}>
-                    <span class="block text-small text-question">
-                      Off
-                      {automation.disabled_reason === null ? "" : `: ${automation.disabled_reason}`}
-                    </span>
-                  </Show>
-                </span>,
-                <span class="text-muted">{automation.trigger_text}</span>,
-                <span class="font-code text-mono text-muted">
-                  {automation.session.repos.map((repo) => repoName(repo.repo_id)).join(", ") ||
-                    "none"}
-                </span>,
-                <LastRun automation={automation} />,
-                <span class="flex flex-wrap items-center gap-2">
-                  <Button
-                    size="small"
-                    onClick={() => void act(() => api.runAutomation(automation.id, {}))}
-                  >
-                    Run now
-                  </Button>
-                  <Button size="small" onClick={() => void toggle(automation)}>
-                    {automation.enabled ? "Switch off" : "Switch on"}
-                  </Button>
-                  <IconButton
-                    icon="delete"
-                    label={`Delete ${automation.name}`}
-                    tooltip="Delete the scheduled task"
-                    variant="boxed"
-                    onClick={() => {
-                      setDeleteProblem(undefined);
-                      setDeleting(automation);
-                    }}
-                  />
-                </span>,
-              ]}
+              cells={(automation) => ({
+                Task: (
+                  <span>
+                    {automation.name}
+                    <Show when={!automation.enabled}>
+                      <span class="block text-small text-question">
+                        Off
+                        {automation.disabled_reason === null
+                          ? ""
+                          : `: ${automation.disabled_reason}`}
+                      </span>
+                    </Show>
+                  </span>
+                ),
+                When: <span class="text-muted">{automation.trigger_text}</span>,
+                Repos: (
+                  <span class="font-code text-mono text-muted">
+                    {automation.session.repos.map((repo) => repoName(repo.repo_id)).join(", ") ||
+                      "none"}
+                  </span>
+                ),
+                "Last run": <LastRun automation={automation} />,
+                actions: (
+                  <span class="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="small"
+                      onClick={() => void act(() => api.runAutomation(automation.id, {}))}
+                    >
+                      Run now
+                    </Button>
+                    <Button size="small" onClick={() => void toggle(automation)}>
+                      {automation.enabled ? "Switch off" : "Switch on"}
+                    </Button>
+                    <IconButton
+                      icon="delete"
+                      label={`Delete ${automation.name}`}
+                      tooltip="Delete the scheduled task"
+                      variant="boxed"
+                      onClick={() => {
+                        setDeleteProblem(undefined);
+                        setDeleting(automation);
+                      }}
+                    />
+                  </span>
+                ),
+              })}
             />
             <Show when={automations().length === 0}>
               <Note>No scheduled task yet.</Note>

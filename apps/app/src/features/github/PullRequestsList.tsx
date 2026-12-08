@@ -4,7 +4,7 @@ import { href } from "../../app/address";
 import { CiTag } from "../../ui/CiTag";
 import { Chip } from "../../ui/Chip";
 import { CiCell, Deployed, RepoName, StateChip, TaskLink, When } from "./Chips";
-import { Cell, Grid, GridRow, type GridColumn } from "../../ui/Grid";
+import { Grid, GridRow, type GridColumn } from "../../ui/Grid";
 import type { SortKeys } from "../../ui/sort";
 import { WorkList, useSort } from "./WorkList";
 import { CHECK_ORDER, PULL_STATE_ORDER, REVIEW_LOOK, REVIEW_ORDER, previewParam } from "./model";
@@ -48,38 +48,28 @@ function PullRequestsTable(props: { pulls: readonly WorkPullRequest[]; work: Wor
     <Grid label="Pull requests" table="pulls" columns={COLUMNS} order={order} fluidMin={160}>
       <For each={props.pulls}>
         {(pull) => (
-          <GridRow>
-            <Cell>
-              <RepoName name={props.work.repoName(pull)} />
-            </Cell>
-            <Cell>
-              <a href={previewHref(props.work, pull)}>{pull.title}</a>{" "}
-              <span class="text-muted">#{pull.number}</span>
-            </Cell>
-            <Cell>
-              <StateChip state={pull.state} />
-            </Cell>
-            <Cell>
-              <CiCell state={pull.checks} note={props.work.failingCheck(pull)} />
-            </Cell>
-            <Cell>
-              <span style={{ color: REVIEW_LOOK[pull.review].color }}>
-                {REVIEW_LOOK[pull.review].label}
-              </span>
-            </Cell>
-            <Cell>
-              <When at={pull.created_at} />
-            </Cell>
-            <Cell>
-              <When at={pull.updated_at} />
-            </Cell>
-            <Cell>
-              <TaskLink sessions={pull.sessions} />
-            </Cell>
-            <Cell>
-              <Deployed repoId={pull.repo_id} number={pull.number} />
-            </Cell>
-          </GridRow>
+          <GridRow
+            cells={{
+              Repo: () => <RepoName name={props.work.repoName(pull)} />,
+              "Pull request": () => (
+                <>
+                  <a href={previewHref(props.work, pull)}>{pull.title}</a>{" "}
+                  <span class="text-muted">#{pull.number}</span>
+                </>
+              ),
+              State: () => <StateChip state={pull.state} />,
+              CI: () => <CiCell state={pull.checks} note={props.work.failingCheck(pull)} />,
+              Review: () => (
+                <span style={{ color: REVIEW_LOOK[pull.review].color }}>
+                  {REVIEW_LOOK[pull.review].label}
+                </span>
+              ),
+              Created: () => <When at={pull.created_at} />,
+              Updated: () => <When at={pull.updated_at} />,
+              Task: () => <TaskLink sessions={pull.sessions} />,
+              Deployed: () => <Deployed repoId={pull.repo_id} number={pull.number} />,
+            }}
+          />
         )}
       </For>
     </Grid>

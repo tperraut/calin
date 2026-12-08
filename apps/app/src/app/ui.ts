@@ -23,6 +23,8 @@ export type UiState = {
   panels: Partial<Record<PanelSide, number>>;
   /** Table id → column id → width in px, for the columns the user dragged. */
   columns: Record<string, Record<string, number>>;
+  /** Table id → column ids in the order the user dragged them to; a table not in here has its default. */
+  columnOrder: Record<string, string[]>;
 };
 
 export type GithubTable = "issues" | "pulls";
@@ -36,6 +38,11 @@ export const PANEL_WIDTH = {
 
 /** Width limits of any table column, in px: a stored width outside them is clamped on load. */
 export const COLUMN_WIDTH = { min: 32, max: 960 } as const;
+
+/** Bounds of a stored column order: tables kept, columns per table, and the length of an id. */
+const MAX_ORDERED_TABLES = 60;
+const MAX_ORDERED_COLUMNS = 40;
+const MAX_COLUMN_ID_CHARS = 80;
 
 export const UI_KEY = "calin.app.ui.v1";
 /** At most this many tasks stay open as tabs; opening another closes the oldest. */
@@ -64,6 +71,7 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
     places: {},
     panels: {},
     columns: {},
+    columnOrder: {},
   };
   if (!isRecord(stored)) return state;
   if (isRecord(stored.drafts)) {
@@ -108,6 +116,20 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
       state.columns[table] = kept;
     }
   }
+  if (isRecord(stored.columnOrder)) {
+    for (const [table, ids] of Object.entries(stored.columnOrder).slice(0, MAX_ORDERED_TABLES)) {
+      if (!Array.isArray(ids)) continue;
+      const kept = [
+        ...new Set(
+          ids.filter(
+            (id): id is string =>
+              typeof id === "string" && id !== "" && id.length <= MAX_COLUMN_ID_CHARS,
+          ),
+        ),
+      ].slice(0, MAX_ORDERED_COLUMNS);
+      if (kept.length > 0) state.columnOrder[table] = kept;
+    }
+  }
   if (isRecord(stored.folded)) {
     for (const [key, value] of Object.entries(stored.folded)) {
       if (typeof value === "boolean") state.folded[key] = value;
@@ -131,7 +153,7 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
 /**
  * The keys of `UiState` that are configuration (layout and preferences): the ones "Export and
  * import" in Settings carries between browsers. A key that is working state (`openTasks`,
- * `drafts`, `places`) stays out. A new configuration key (a column order per table, say) is added
+ * `drafts`, `places`) stays out. A new configuration key (a new per-table setting, say) is added
  * HERE and in `loadUi`, and nowhere else: export and import both read this list.
  */
 export const CONFIG_KEYS = [
@@ -140,6 +162,7 @@ export const CONFIG_KEYS = [
   "lists",
   "panels",
   "columns",
+  "columnOrder",
 ] as const satisfies readonly (keyof UiState)[];
 
 /** The configuration keys of a state, and nothing else. */
@@ -188,6 +211,7 @@ export function createUiStore(initial: UiState = loadUi()) {
     places: createSignal(initial.places),
     panels: createSignal(initial.panels),
     columns: createSignal(initial.columns),
+    columnOrder: createSignal(initial.columnOrder),
   } satisfies { [K in keyof UiState]: unknown };
   const state = {
     get folded() {
@@ -208,6 +232,9 @@ export function createUiStore(initial: UiState = loadUi()) {
     },
     get columns() {
       return signals.columns[0]();
+    },
+    get columnOrder() {
+      return signals.columnOrder[0]();
     },
   };
   const publish = <K extends keyof UiState>(key: K, from: UiState, to: UiState) => {
@@ -293,6 +320,25 @@ export function createUiStore(initial: UiState = loadUi()) {
         if (width === undefined) delete widths[column];
         else widths[column] = clampSize(Math.round(width), COLUMN_WIDTH.min, COLUMN_WIDTH.max);
         return { ...from, columns: { ...from.columns, [table]: widths } };
+      });
+    },
+    /** The column ids of one table in the order the user chose; empty means the default order. */
+    columnOrder: (table: string): readonly string[] => state.columnOrder[table] ?? [],
+    /** Keeps a table's column order; `undefined` goes back to the default. */
+    setColumnOrder(table: string, ids: readonly string[] | undefined): void {
+      change((from) => {
+        const { [table]: _before, ...rest } = from.columnOrder;
+        const columnOrder =
+          ids === undefined ? rest : { ...rest, [table]: ids.slice(0, MAX_ORDERED_COLUMNS) };
+        return { ...from, columnOrder };
+      });
+    },
+    /** Forgets what the user did to one table's columns: their order and their widths. */
+    resetColumns(table: string): void {
+      change((from) => {
+        const { [table]: _order, ...columnOrder } = from.columnOrder;
+        const { [table]: _widths, ...columns } = from.columns;
+        return { ...from, columnOrder, columns };
       });
     },
     /** The configuration part of the state (`CONFIG_KEYS`), as it is now. */

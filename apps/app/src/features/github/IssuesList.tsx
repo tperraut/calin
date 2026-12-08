@@ -7,7 +7,7 @@ import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
 import { ChoiceChip, RepoName, StateChip, TaskLink, When } from "./Chips";
 import { WorkList, useSort } from "./WorkList";
-import { Cell, Grid, GridRow, type GridColumn } from "../../ui/Grid";
+import { Grid, GridRow, type GridColumn } from "../../ui/Grid";
 import type { SortKeys } from "../../ui/sort";
 import { choiceKey, linkedPulls, previewParam } from "./model";
 import { ProjectNotice } from "./ProjectNotice";
@@ -21,7 +21,7 @@ const DATA_COLUMNS: readonly GridColumn[] = [
   { head: "Label", width: 96, sortable: true },
   { head: "Created", width: 72, sortable: true },
   { head: "Updated", width: 72, sortable: true },
-  { head: "Pull requests", width: 64, sortable: true },
+  { head: "Pull requests", width: 64, sortable: true, cellClass: "flex flex-col gap-1" },
   { head: "Task", width: 56, sortable: true },
 ];
 
@@ -130,52 +130,34 @@ function IssuesTable(props: { issues: readonly WorkIssue[]; work: WorkStore }) {
     >
       <For each={props.issues}>
         {(item) => (
-          <GridRow>
-            <Cell>
-              <RepoName name={props.work.repoName(item)} />
-            </Cell>
-            <Show when={props.work.projectFields()}>
-              <Cell>
-                <ChoiceChip choice={item.priority} />
-              </Cell>
-            </Show>
-            <Cell>
-              <a href={issueHref(props.work, item)}>{item.issue.title}</a>{" "}
-              <span class="text-muted">#{item.issue.number}</span>
-            </Cell>
-            <Cell>
-              <StateChip state={item.issue.state} />
-            </Cell>
-            <Cell>
-              <Labels labels={item.issue.labels} />
-            </Cell>
-            <Cell>
-              <When at={item.issue.created_at} />
-            </Cell>
-            <Cell>
-              <When at={item.issue.updated_at} />
-            </Cell>
-            <Cell class="flex flex-col gap-1">
-              <For
-                each={linkedPulls(item, props.work.pulls() ?? [])}
-                fallback={<span class="text-muted">No pull request</span>}
-              >
-                {(pull) => <LinkedPull pull={pull} work={props.work} />}
-              </For>
-            </Cell>
-            <Cell>
-              <TaskLink sessions={item.sessions} showState />
-            </Cell>
-            <Show when={props.work.projectFields()}>
-              <Cell>
-                <ChoiceChip choice={item.status} />
-              </Cell>
-              <Cell>{item.sprint?.title ?? <span class="text-muted">None</span>}</Cell>
-            </Show>
-            <Cell>
-              <StartButton issue={item.issue} hasTask={item.sessions.length > 0} />
-            </Cell>
-          </GridRow>
+          <GridRow
+            cells={{
+              Repo: () => <RepoName name={props.work.repoName(item)} />,
+              Priority: () => <ChoiceChip choice={item.priority} />,
+              Issue: () => (
+                <>
+                  <a href={issueHref(props.work, item)}>{item.issue.title}</a>{" "}
+                  <span class="text-muted">#{item.issue.number}</span>
+                </>
+              ),
+              State: () => <StateChip state={item.issue.state} />,
+              Label: () => <Labels labels={item.issue.labels} />,
+              Created: () => <When at={item.issue.created_at} />,
+              Updated: () => <When at={item.issue.updated_at} />,
+              "Pull requests": () => (
+                <For
+                  each={linkedPulls(item, props.work.pulls() ?? [])}
+                  fallback={<span class="text-muted">No pull request</span>}
+                >
+                  {(pull) => <LinkedPull pull={pull} work={props.work} />}
+                </For>
+              ),
+              Task: () => <TaskLink sessions={item.sessions} showState />,
+              Status: () => <ChoiceChip choice={item.status} />,
+              Sprint: () => item.sprint?.title ?? <span class="text-muted">None</span>,
+              Action: () => <StartButton issue={item.issue} hasTask={item.sessions.length > 0} />,
+            }}
+          />
         )}
       </For>
     </Grid>

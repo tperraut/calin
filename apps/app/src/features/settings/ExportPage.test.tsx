@@ -115,6 +115,7 @@ describe("Export and import page", () => {
       "calin.app.ui.v1",
       JSON.stringify({
         columns: { issues: { title: 420 } },
+        columnOrder: { issues: ["Updated", "Issue"] },
         drafts: { a: "secret thought" },
         openTasks: ["s1"],
       }),
@@ -124,6 +125,7 @@ describe("Export and import page", () => {
     await click(button(host, "Export the configuration"));
     const text = await blobs[0]!.text();
     expect(JSON.parse(text).interface.columns).toEqual({ issues: { title: 420 } });
+    expect(JSON.parse(text).interface.columnOrder).toEqual({ issues: ["Updated", "Issue"] });
     expect(text).not.toContain("secret thought");
     expect(text).not.toContain("openTasks");
     expect(JSON.parse(text)).not.toHaveProperty("server");
@@ -163,11 +165,16 @@ describe("Export and import page", () => {
     await pick(
       host,
       fileOf({
-        interface: { columns: { issues: { title: 500 } }, openTasks: ["zzz"] },
+        interface: {
+          columns: { issues: { title: 500 } },
+          columnOrder: { issues: ["Updated", "Issue"] },
+          openTasks: ["zzz"],
+        },
         server: { max_parallel: 2, home_repo: "/other/home", device_token: "x" },
       }),
     );
     const text = host.textContent ?? "";
+    expect(text).toContain("Column order: 1 entry");
     expect(text).toContain("Exported 2026-12-01T09:00:00.000Z by Calin 1.2.3");
     expect(text).toContain("Column widths: 1 entry");
     expect(text).toContain("Tasks at once");
@@ -180,6 +187,7 @@ describe("Export and import page", () => {
     // Only the checked setting changed: the path stayed what the server had.
     expect(putSettings.mock.calls[0]?.[0]).toEqual({ ...settings(), max_parallel: 2 });
     expect(data.ui.columnWidths("issues")).toEqual({ title: 500 });
+    expect(data.ui.columnOrder("issues")).toEqual(["Updated", "Issue"]);
     const kept = JSON.parse(localStorage.getItem("calin.app.ui.v1") ?? "{}");
     expect(kept.openTasks).toEqual(["s1"]);
     expect(kept.drafts).toEqual({ a: "keep me" });

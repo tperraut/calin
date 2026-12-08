@@ -6,7 +6,7 @@ import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Page } from "../../ui/Form";
 import type { Session } from "@calin/client/gen/Session";
-import { CELL_PAD, Grid, GRID_ROW, RowLines, type GridColumn } from "../../ui/Grid";
+import { Grid, GridRow, type GridColumn } from "../../ui/Grid";
 import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import { agoOf } from "../github/model";
 import { workStoreOf } from "../github/work";
@@ -15,11 +15,11 @@ import { pullSummary, repoNames } from "./model";
 
 /** The columns of a row on the desk: repos, task, last activity, pull requests, the button. */
 const COLUMNS: readonly GridColumn[] = [
-  { head: "Repos", width: 160, sortable: true },
-  { head: "Task", width: "fluid", sortable: true },
-  { head: "Last activity", width: 128, sortable: true },
-  { head: "Pull requests", width: 200, sortable: true },
-  { head: "", width: 96 },
+  { head: "Repos", width: 160, sortable: true, cellClass: "font-code text-mono text-muted" },
+  { head: "Task", width: "fluid", sortable: true, cellClass: "wrap-anywhere" },
+  { head: "Last activity", width: 128, sortable: true, cellClass: "text-muted" },
+  { head: "Pull requests", width: 200, sortable: true, cellClass: "text-muted" },
+  { head: "", id: "action", width: 96, cellClass: "text-right" },
 ];
 
 /**
@@ -87,48 +87,51 @@ export function ArchivedPage() {
             {(session) => {
               const pulls = () => pullsOf(session);
               const archived = () => session.archived === true;
+              const task = () => (
+                <a href={taskHref(session.id)} class="text-text hover:text-text">
+                  {session.title}
+                </a>
+              );
+              const lastActivity = () => agoOf(session.updated_at);
+              const pullRequests = () => (
+                <span style={{ color: pulls().color }}>{pulls().text}</span>
+              );
+              const action = () => (
+                <Button disabled={!archived()} onClick={() => restore(session.id)}>
+                  {archived() ? "Unarchive" : "Unarchived"}
+                </Button>
+              );
+              // The desk lays these out by column; a phone has its own card, from the same cells.
               return (
-                <div
-                  role="row"
-                  class={[
-                    "relative flex flex-col gap-2 border-t border-line p-4 desk:grid desk:items-center desk:gap-0 desk:px-0 desk:py-2",
-                    GRID_ROW,
-                  ]}
-                >
-                  <span class="flex flex-wrap items-baseline gap-x-2 desk:contents">
-                    <span
-                      role="cell"
-                      class={["flex-none font-code text-mono text-muted desk:w-auto", CELL_PAD]}
-                    >
-                      {repoNames(session)}
-                    </span>
-                    <a
-                      role="cell"
-                      href={taskHref(session.id)}
-                      class={["min-w-0 text-text wrap-anywhere hover:text-text", CELL_PAD]}
-                    >
-                      {session.title}
-                    </a>
-                  </span>
-                  <span class="flex flex-wrap gap-x-2 text-muted desk:contents">
-                    <span role="cell" class={CELL_PAD}>
-                      <span class="desk:hidden">Last activity </span>
-                      {agoOf(session.updated_at)}
-                    </span>
-                    <span role="cell" class="desk:hidden" aria-hidden="true">
-                      ·
-                    </span>
-                    <span role="cell" class={CELL_PAD} style={{ color: pulls().color }}>
-                      {pulls().text}
-                    </span>
-                  </span>
-                  <span role="cell" class={["desk:text-right", CELL_PAD]}>
-                    <Button disabled={!archived()} onClick={() => restore(session.id)}>
-                      {archived() ? "Unarchive" : "Unarchived"}
-                    </Button>
-                  </span>
-                  <RowLines />
-                </div>
+                <GridRow
+                  cells={{
+                    Repos: () => repoNames(session),
+                    Task: task,
+                    "Last activity": lastActivity,
+                    "Pull requests": pullRequests,
+                    action,
+                  }}
+                  phone={() => (
+                    <div role="row" class="flex flex-col gap-2 border-t border-line p-4">
+                      <span class="flex flex-wrap items-baseline gap-x-2">
+                        <span role="cell" class="flex-none font-code text-mono text-muted">
+                          {repoNames(session)}
+                        </span>
+                        <span role="cell" class="min-w-0 wrap-anywhere">
+                          {task()}
+                        </span>
+                      </span>
+                      <span class="flex flex-wrap gap-x-2 text-muted">
+                        <span role="cell">Last activity {lastActivity()}</span>
+                        <span role="cell" aria-hidden="true">
+                          ·
+                        </span>
+                        <span role="cell">{pullRequests()}</span>
+                      </span>
+                      <span role="cell">{action()}</span>
+                    </div>
+                  )}
+                />
               );
             }}
           </For>

@@ -104,6 +104,47 @@ describe("the UI store", () => {
     expect(loadUi({ panels: "x", columns: [] })).toMatchObject({ panels: {}, columns: {} });
   });
 
+  it("keeps a column order per table and brings back the default with none", () => {
+    withStore((store) => {
+      expect(store.columnOrder("issues")).toEqual([]);
+      store.setColumnOrder("issues", ["Updated", "Issue"]);
+      store.setColumnWidth("issues", "Issue", 300);
+      flush();
+      expect(store.columnOrder("issues")).toEqual(["Updated", "Issue"]);
+    });
+    expect(loadUi().columnOrder).toEqual({ issues: ["Updated", "Issue"] });
+    withStore((store) => {
+      store.setColumnOrder("pulls", ["CI"]);
+      store.resetColumns("issues");
+      flush();
+      expect(store.columnOrder("issues")).toEqual([]);
+      expect(store.columnWidths("issues")).toEqual({});
+      expect(store.columnOrder("pulls")).toEqual(["CI"]);
+      store.setColumnOrder("pulls", undefined);
+      flush();
+      expect(store.columnOrder("pulls")).toEqual([]);
+    });
+    expect(loadUi().columnOrder).toEqual({});
+  });
+
+  it("reads a stored column order as strings only, within bounds", () => {
+    const long = "x".repeat(81);
+    const many = Array.from({ length: 60 }, (_, at) => `c${at}`);
+    const state = loadUi({
+      columnOrder: {
+        issues: ["Repo", 3, "Repo", "", long, null, "Issue"],
+        pulls: "CI",
+        empty: [],
+        many,
+      },
+    });
+    expect(state.columnOrder.issues).toEqual(["Repo", "Issue"]);
+    expect("pulls" in state.columnOrder).toBe(false);
+    expect("empty" in state.columnOrder).toBe(false);
+    expect(state.columnOrder.many).toHaveLength(40);
+    expect(loadUi({ columnOrder: [] }).columnOrder).toEqual({});
+  });
+
   it("keeps the last open tasks, each once", () => {
     withStore((store) => {
       for (let n = 0; n <= MAX_OPEN_TASKS; n += 1) {
@@ -129,6 +170,7 @@ describe("the UI store", () => {
       places: {},
       panels: {},
       columns: {},
+      columnOrder: {},
     });
     expect(loadUi("garbage").openTasks).toEqual([]);
     expect(

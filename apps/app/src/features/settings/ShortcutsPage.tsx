@@ -19,13 +19,15 @@ export function ShortcutsPage() {
         ]}
         rows={SHORTCUTS}
         keys={{ Action: (shortcut) => shortcut.action, Keys: keysOf }}
-        cells={(shortcut) => [
-          <span>
-            {shortcut.action}
-            {shortcut.where === undefined ? "" : ` (${shortcut.where.toLowerCase()})`}
-          </span>,
-          <span class="font-code text-mono">{keysOf(shortcut)}</span>,
-        ]}
+        cells={(shortcut) => ({
+          Action: (
+            <span>
+              {shortcut.action}
+              {shortcut.where === undefined ? "" : ` (${shortcut.where.toLowerCase()})`}
+            </span>
+          ),
+          Keys: <span class="font-code text-mono">{keysOf(shortcut)}</span>,
+        })}
       />
       <Note>
         Keys with Ctrl or Alt work while you type in a field; a key without one never does. Changing

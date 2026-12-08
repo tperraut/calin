@@ -6,17 +6,17 @@ import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Card } from "../../ui/Form";
-import { CELL_PAD, Grid, GRID_ROW, RowLines, type GridColumn } from "../../ui/Grid";
+import { Grid, GridRow, type GridColumn } from "../../ui/Grid";
 import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import type { Machine } from "./machine";
 
 /** The columns of a repo's row on the desk: name, folder, base, set-up command, checks. */
 const COLUMNS: readonly GridColumn[] = [
-  { head: "Repo", width: 96, sortable: true },
+  { head: "Repo", width: 96, sortable: true, cellClass: "font-code text-mono" },
   { head: "Folder", width: "fluid", sortable: true },
-  { head: "Base", width: 72, sortable: true },
-  { head: "Set-up", width: 160, sortable: true },
-  { head: "Checks", width: 160, sortable: true },
+  { head: "Base", width: 72, sortable: true, cellClass: "font-code text-mono" },
+  { head: "Set-up", width: 160, sortable: true, cellClass: "font-code text-mono" },
+  { head: "Checks", width: 160, sortable: true, cellClass: "font-code text-mono" },
 ];
 
 /** What each of those columns orders by, for every table of repos (a repo without it goes last). */
@@ -35,7 +35,7 @@ function Folder(props: { repo: Repo; onClone: (repo: Repo) => void }) {
     <Show
       when={props.repo.available}
       fallback={
-        <span class={["flex flex-wrap items-center gap-2 text-muted", CELL_PAD]}>
+        <span class="flex flex-wrap items-center gap-2 text-muted">
           {props.repo.cloning ? "Cloning…" : "Not on this machine"}
           <Show when={!props.repo.cloning && props.repo.url !== null}>
             <Button size="small" onClick={() => props.onClone(props.repo)}>
@@ -45,16 +45,16 @@ function Folder(props: { repo: Repo; onClone: (repo: Repo) => void }) {
         </span>
       }
     >
-      <span class={["break-all font-code text-mono text-muted", CELL_PAD]}>{props.repo.path}</span>
+      <span class="break-all font-code text-mono text-muted">{props.repo.path}</span>
     </Show>
   );
 }
 
-/** A labelled value: the label shows on a phone only, where the columns are gone. */
-function Cell(props: { label: string; children: JSX.Element }) {
+/** A labelled value of a repo's card on a phone, where the columns, and so their headers, are gone. */
+function Labelled(props: { label: string; children: JSX.Element }) {
   return (
-    <div class={["min-w-0 break-words font-code text-mono", CELL_PAD]}>
-      <span class="font-ui text-small text-muted desk:hidden">{props.label} </span>
+    <div class="min-w-0 break-words font-code text-mono">
+      <span class="font-ui text-small text-muted">{props.label} </span>
       {props.children}
     </div>
   );
@@ -81,36 +81,50 @@ export function RepoList(props: { machine: Machine }) {
       <Card title="Repos" count={repos().length}>
         <Grid label="Repos" table="repos" columns={COLUMNS} order={order} bare>
           <For each={sorted(repos(), order.sort(), REPO_SORT_KEYS)}>
-            {(repo) => (
-              <div
-                role="row"
-                class={[
-                  "relative flex flex-col gap-1 border-t border-line p-4 desk:grid desk:items-center desk:gap-0 desk:px-0 desk:py-2",
-                  GRID_ROW,
-                ]}
-              >
-                <span class={["font-code text-mono", CELL_PAD]}>
-                  {repo.name}
-                  <Show when={repo.home}>
-                    <span class="font-ui text-small text-muted"> · home repo</span>
-                  </Show>
-                </span>
-                <Folder repo={repo} onClone={clone} />
-                <Cell label="Base">{repo.default_branch ?? <None />}</Cell>
-                <Cell label="Set-up">{repo.setup ?? <None />}</Cell>
-                <Cell label="Checks">
+            {(repo) => {
+              const cells = {
+                Repo: () => (
+                  <>
+                    {repo.name}
+                    <Show when={repo.home}>
+                      <span class="font-ui text-small text-muted"> · home repo</span>
+                    </Show>
+                  </>
+                ),
+                Folder: () => <Folder repo={repo} onClone={clone} />,
+                Base: () => repo.default_branch ?? <None />,
+                "Set-up": () => repo.setup ?? <None />,
+                Checks: () => (
                   <Show when={repo.checks.length > 0} fallback={<None />}>
                     {repo.checks.join(", ")}
                   </Show>
-                </Cell>
+                ),
+              };
+              const problem = () => (
                 <Show when={repo.problem}>
                   {(why) => (
-                    <span class={["text-small text-error desk:col-span-5", CELL_PAD]}>{why()}</span>
+                    <span class="text-small text-error desk:col-span-full desk:px-3">{why()}</span>
                   )}
                 </Show>
-                <RowLines />
-              </div>
-            )}
+              );
+              return (
+                <GridRow
+                  cells={cells}
+                  phone={() => (
+                    <div role="row" class="flex flex-col gap-1 border-t border-line p-4">
+                      <span class="font-code text-mono">{cells.Repo()}</span>
+                      {cells.Folder()}
+                      <Labelled label="Base">{cells.Base()}</Labelled>
+                      <Labelled label="Set-up">{cells["Set-up"]()}</Labelled>
+                      <Labelled label="Checks">{cells.Checks()}</Labelled>
+                      {problem()}
+                    </div>
+                  )}
+                >
+                  {problem()}
+                </GridRow>
+              );
+            }}
           </For>
         </Grid>
       </Card>

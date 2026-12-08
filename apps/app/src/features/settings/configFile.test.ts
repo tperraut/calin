@@ -37,6 +37,7 @@ const state = (): UiState =>
     },
     panels: { left: 300 },
     columns: { issues: { title: 420 }, pulls: { title: 240 } },
+    columnOrder: { issues: ["Updated", "Issue"], "settings:Shortcuts": ["Keys", "Action"] },
     openTasks: ["s1", "s2"],
     drafts: { "task-s1": "half a thought" },
     places: { s1: { at: "/tasks/s1/flow" } },
@@ -95,6 +96,26 @@ describe("reading a file", () => {
     expect(result.config.exportedAt).toBe("2026-12-08T10:00:00.000Z");
     expect(result.config.appVersion).toBe("9.9.9");
     expect(result.config.server).toEqual(JSON.parse(JSON.stringify(settings())));
+  });
+
+  it("carries the column order of each table, and reads it as strings only", () => {
+    const file = exported();
+    expect((file.interface as Record<string, unknown>).columnOrder).toEqual({
+      issues: ["Updated", "Issue"],
+      "settings:Shortcuts": ["Keys", "Action"],
+    });
+    const back = read(file);
+    if (!back.ok) throw new Error(back.message);
+    expect(back.config.interface?.columnOrder).toEqual({
+      issues: ["Updated", "Issue"],
+      "settings:Shortcuts": ["Keys", "Action"],
+    });
+    const broken = read({
+      calin_config: 1,
+      interface: { columnOrder: { issues: ["Repo", 7, null] } },
+    });
+    if (!broken.ok) throw new Error(broken.message);
+    expect(broken.config.interface).toEqual({ columnOrder: { issues: ["Repo"] } });
   });
 
   it("ignores unknown keys and working state in the file", () => {

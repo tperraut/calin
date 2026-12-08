@@ -99,20 +99,24 @@ export function ProjectsPage() {
               ]}
               rows={list()}
               keys={REPO_SORT_KEYS}
-              cells={(repo) => [
-                <span class={mono}>{repo.name}</span>,
-                <span class={[mono, "text-muted"]}>
-                  {repo.path}
-                  <Show when={repo.problem}>
-                    {(why) => <span class="block font-ui text-small text-error">{why()}</span>}
-                  </Show>
-                </span>,
-                <span class={mono}>{repo.default_branch ?? "unknown"}</span>,
-                <span class={mono}>{repo.setup ?? "none"}</span>,
-                <span class={mono}>
-                  {repo.checks.length === 0 ? "none" : repo.checks.join(", ")}
-                </span>,
-              ]}
+              cells={(repo) => ({
+                Repo: <span class={mono}>{repo.name}</span>,
+                Folder: (
+                  <span class={[mono, "text-muted"]}>
+                    {repo.path}
+                    <Show when={repo.problem}>
+                      {(why) => <span class="block font-ui text-small text-error">{why()}</span>}
+                    </Show>
+                  </span>
+                ),
+                Base: <span class={mono}>{repo.default_branch ?? "unknown"}</span>,
+                "Set-up": <span class={mono}>{repo.setup ?? "none"}</span>,
+                Checks: (
+                  <span class={mono}>
+                    {repo.checks.length === 0 ? "none" : repo.checks.join(", ")}
+                  </span>
+                ),
+              })}
             />
             <Show when={list().length === 0}>
               <Note>No repo yet. Add repos above, after setting up a home repo.</Note>
