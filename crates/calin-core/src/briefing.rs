@@ -84,10 +84,49 @@ pub(crate) fn system_prompt(
                 text.push_str(&working_with_agents());
             }
         }
-        (None, true) => text.push_str(&working_with_agents()),
-        (None, false) => {}
+        (None, true) => {
+            text.push_str(&staying_available(true));
+            text.push_str(&working_with_agents());
+        }
+        (None, false) => text.push_str(&staying_available(false)),
     }
     text
+}
+
+/// What the lead of a task is told about the user: it is the user's contact, and a tool call
+/// that runs for minutes makes it deaf for minutes. In the briefing, not in the planner role's
+/// instructions: a role's text is the user's to rewrite, and this holds for every lead.
+fn staying_available(tools: bool) -> String {
+    let (long_work, remark) = if tools {
+        (
+            "Give work that takes more than about a minute to a child session with \
+             `dispatch` (its report comes back to you by itself), or run the command in the \
+             background when your shell tool can, and read its result later.",
+            "handle it now, pass it to the child session that owns that part with \
+             `send_message`, or start a new child session with `dispatch`",
+        )
+    } else {
+        (
+            "Run such a command in the background when your shell tool can, and read its \
+             result later.",
+            "handle it now, or after what is in progress",
+        )
+    };
+    format!(
+        "\n## Staying available to the user\n\n\
+         You are the user's contact for this task. The user can write to you at any time, \
+         while you work too. A message reaches you at your next step, between two tool \
+         calls: a tool call that runs for minutes makes you deaf for minutes.\n\
+         - Never wait on a long command yourself: a build, a full test suite, a watch on a CI \
+         run, a deploy, `sleep`, a polling loop. {long_work}\n\
+         - Never spend a turn waiting for something to finish. End your turn: what you wait \
+         for can start the next one.\n\
+         - When a message from the user arrives while you work, answer it first, in a few \
+         lines: what is in progress, and what you do with the remark ({remark}). Then go on \
+         with your work.\n\
+         - Keep the user able to follow: say what you start and why, in a line, before a \
+         long stretch of work.\n"
+    )
 }
 
 /// What a session that may dispatch is told about delegating and talking: a
@@ -106,8 +145,8 @@ fn working_with_agents() -> String {
          needs it: it starts from your last commit.\n\
          - After dispatching, do not wait in a loop and do not poll: finish what you \
          can do yourself, then end your turn. Each child's report is delivered to you \
-         as a message that starts with `[Calin] Report from child session`, and it \
-         starts your next turn. The report names the child's branch in each \
+         as a message that starts with `[Calin] Report from child session`: at your next \
+         step if you are working, else it starts your next turn. The report names the child's branch in each \
          repository; bring the work in with `git merge <branch>` from your own \
          worktree of that repository, then check the result.\n\
          - `send_message` sends a note to a child session (by the id `dispatch` \
@@ -524,6 +563,37 @@ mod tests {
         // Only a child reports.
         assert!(!text.contains("`report`"));
         assert!(!text.contains("mcp__"));
+    }
+
+    #[test]
+    fn a_lead_is_told_to_stay_available_to_the_user() {
+        let text = system_prompt(&[], Path::new("/w"), true, None);
+        let section = text
+            .split_once("## Staying available to the user")
+            .expect("the section is there")
+            .1;
+        for words in [
+            "at your next step, between two tool calls",
+            "Never wait on a long command yourself",
+            "answer it first",
+            "`dispatch`",
+            "in the background",
+        ] {
+            assert!(section.contains(words), "{words} is missing");
+        }
+        // Without Calin's tools it is still the user's contact, with no tool named.
+        let bare = system_prompt(&[], Path::new("/w"), false, None);
+        assert!(bare.contains("## Staying available to the user"));
+        assert!(!bare.contains("`dispatch`"));
+        // A child answers to its parent, not to the user.
+        let child = Some(ChildOf {
+            parent_title: "Ship the release",
+            can_dispatch: true,
+        });
+        let text = system_prompt(&[], Path::new("/w"), true, child);
+        assert!(!text.contains("Staying available to the user"));
+        // A report may arrive during a turn now, not only at its start.
+        assert!(text.contains("at your next step if you are working"));
     }
 
     #[test]

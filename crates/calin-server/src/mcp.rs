@@ -219,7 +219,7 @@ fn tools() -> Value {
                 piece of work that can proceed in parallel with yours, or that needs a fresh \
                 context. The child knows nothing of this conversation, so the brief must \
                 stand on its own. It returns the child's id at once; the child's report is \
-                delivered to you later as a message that starts your next turn, so after \
+                delivered to you later as a message, in your turn or as the start of the next, so after \
                 dispatching finish what you can do yourself and end your turn instead of \
                 waiting or polling. At most 4 children run at a time. A child session can \
                 dispatch only in the planner role, and not from the third level below the \
