@@ -396,3 +396,61 @@ describe("the Flow tool", () => {
     await until(() => text(host).includes("need a paired browser"));
   });
 });
+
+describe("the Flow graph: what each agent does now", () => {
+  const MIN = 60_000;
+  const quiet = { running: null, open_tools: 0, last_output_at: null, turn_started_at: null };
+
+  it("says on a node which tool runs, warns when it is silent, and lists the running subagents", async () => {
+    const now = Date.now();
+    const members = [
+      makeTeamMember("s1", {
+        agent_id: "a1",
+        name: "Ship the health check",
+        role: "planner",
+        activity: {
+          ...quiet,
+          running: { kind: "execute", title: "cargo test", started_at: now - 30 * MIN },
+          open_tools: 1,
+          last_output_at: now - 6 * MIN,
+          turn_started_at: now - 40 * MIN,
+          waiting_for: [],
+        },
+      }),
+      makeTeamMember("s2", {
+        agent_id: "a2",
+        name: "API: add /health",
+        role: "coder",
+        activity: {
+          ...quiet,
+          running: { kind: "edit", title: "src/api.rs", started_at: now - 4 * MIN },
+          open_tools: 1,
+          last_output_at: now - 2_000,
+          turn_started_at: now - 9 * MIN,
+          waiting_for: [],
+        },
+      }),
+    ];
+    const graph = makeGraph();
+    const sub = graph.nodes.find((node) => node.id === "agent:sub2");
+    if (sub !== undefined)
+      sub.activity = { ...quiet, turn_started_at: now - 40_000, waiting_for: [] };
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { getGraph: () => Promise.resolve(graph), getTeam: () => Promise.resolve(members) },
+    });
+    const node = (id: string) => host.querySelector(`[data-node="session:${id}"]`) as HTMLElement;
+    await until(() => text(node("s2")).includes("Running src/api.rs · 4 min"));
+    // The planner's tool is silent: the line warns, and the node explains why on hover.
+    expect(text(node("s1"))).toContain("Silent for 6 min");
+    const warning = node("s1").querySelector("[data-silent]") as HTMLElement;
+    expect(warning.style.color).toBe("var(--c-state-question)");
+    expect(node("s1").querySelector("[title]")?.getAttribute("title")).toMatch(
+      /^No output since .*\. The agent may be waiting on a long command\. You can interrupt the turn from its conversation\.$/,
+    );
+    // The running subagent shows by what it was asked to do; the finished one only in the count.
+    expect(text(node("s1"))).toContain("2 subagents");
+    expect(text(node("s1"))).toContain("↳reviewer · 40 s");
+    expect(text(node("s1"))).not.toContain("explorer");
+  });
+});

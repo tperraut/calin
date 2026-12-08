@@ -1,5 +1,16 @@
-/** The six states a task can show (README "Colours"): one icon and one colour each, everywhere. */
-export type TaskState = "question" | "permission" | "error" | "review" | "working" | "done";
+/**
+ * The states a task can show (README "Colours"): one icon and one colour each, everywhere. The
+ * sixth is for an agent of the team only: its own turn ended while the sessions it dispatched
+ * still work, which is not a "To review".
+ */
+export type TaskState =
+  | "question"
+  | "permission"
+  | "error"
+  | "review"
+  | "working"
+  | "waiting"
+  | "done";
 
 export const TASK_STATES: readonly TaskState[] = [
   "question",
@@ -7,6 +18,7 @@ export const TASK_STATES: readonly TaskState[] = [
   "error",
   "review",
   "working",
+  "waiting",
   "done",
 ];
 
@@ -17,5 +29,6 @@ export const STATE_LOOK: Readonly<Record<TaskState, { label: string; color: stri
   error: { label: "Error", color: "var(--c-state-error)" },
   review: { label: "To review", color: "var(--c-state-review)" },
   working: { label: "Working", color: "var(--c-state-working)" },
+  waiting: { label: "Waiting for agents", color: "var(--c-state-working)" },
   done: { label: "Done", color: "var(--c-state-done)" },
 };

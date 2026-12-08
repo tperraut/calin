@@ -1,5 +1,6 @@
 //! The mock's demo directives: words in a prompt (`demo: orchestrate`,
-//! `demo: child`, `demo: note`, `demo: question`, `demo: ask`, `demo: steps`) that make it use
+//! `demo: child`, `demo: note`, `demo: question`, `demo: ask`, `demo: steps`, and `demo: busy`,
+//! which keeps a long command open until the turn is interrupted) that make it use
 //! Calin's tool
 //! endpoint the way a real agent would, so a dry run can show child
 //! sessions, notes, reports and questions; and `demo: limit`, which runs
@@ -45,6 +46,7 @@ pub(super) enum Directive {
     Steps,
     Impact,
     Limit,
+    Busy,
 }
 
 /// What a child does besides its edit and its report.
@@ -68,6 +70,7 @@ impl Directive {
             "ask" => Some(Self::Ask),
             "impact" => Some(Self::Impact),
             "limit" => Some(Self::Limit),
+            "busy" => Some(Self::Busy),
             _ => None,
         }
     }
@@ -103,6 +106,8 @@ pub(super) enum Script {
     },
     /// Run out of the plan's allowance mid-turn.
     Limit,
+    /// Start a long command and keep it open until the turn is interrupted.
+    Busy,
     /// A child's report arrived.
     Report {
         title: String,
@@ -273,6 +278,7 @@ fn requested(request: &str) -> Option<Script> {
         Directive::Steps => Script::Steps { subject },
         Directive::Impact => Script::Impact { subject },
         Directive::Limit => Script::Limit,
+        Directive::Busy => Script::Busy,
     })
 }
 
@@ -323,6 +329,7 @@ impl MockAgent {
             Script::Steps { subject } => self.steps(&subject).await,
             Script::Impact { subject } => self.impact_report(&subject).await,
             Script::Limit => self.run_out().await,
+            Script::Busy => self.busy().await,
             Script::Report { title } => self.reported(title).await,
             Script::ChildNote { title } => {
                 let text = format!("Noted the update from \"{title}\".");

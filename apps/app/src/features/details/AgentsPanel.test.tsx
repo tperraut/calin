@@ -44,3 +44,63 @@ describe("the Agents tab", () => {
     expect(text(panel())).toContain("Not started yet");
   });
 });
+
+describe("the Agents tab: what an agent does now", () => {
+  const MIN = 60_000;
+  const idle = { running: null, open_tools: 0, last_output_at: null, turn_started_at: null };
+  const busy = (patch: object) => [
+    makeTeamMember("s1", {
+      agent_id: "a1",
+      name: "Ship",
+      role: "planner",
+      state: "review",
+      activity: { ...idle, waiting_for: [{ session_id: "s2", role: "coder", title: "API" }] },
+    }),
+    makeTeamMember("s2", {
+      agent_id: "a2",
+      name: "API",
+      role: "coder",
+      activity: { ...idle, waiting_for: [], ...patch },
+    }),
+  ];
+  const read = (members: ReturnType<typeof busy>) => ({
+    getGraph: () => Promise.resolve(makeGraph()),
+    getTeam: () => Promise.resolve(members),
+  });
+
+  it("says which tool runs and since when, and which agents a planner waits for", async () => {
+    const now = Date.now();
+    const members = busy({
+      running: { kind: "execute", title: "cargo test", started_at: now - 4 * MIN },
+      open_tools: 2,
+      last_output_at: now - 10_000,
+      turn_started_at: now - 9 * MIN,
+    });
+    const { host } = await mountApp("/tasks/s1?panel=agents", {
+      sessions: [session],
+      api: read(members),
+    });
+    const panel = () => host.querySelector('[aria-label="Task details"]')!;
+    await until(() => text(panel()).includes("Running cargo test · 4 min +1"));
+    expect(text(panel())).toContain("Waiting for agents");
+    expect(text(panel())).toContain("Waiting for coder");
+    expect(text(panel())).not.toContain("To review");
+  });
+
+  it("warns in the question colour when a tool is open and nothing came out for minutes", async () => {
+    const now = Date.now();
+    const members = busy({
+      running: { kind: "execute", title: "cargo test", started_at: now - 30 * MIN },
+      open_tools: 1,
+      last_output_at: now - 6 * MIN,
+      turn_started_at: now - 30 * MIN,
+    });
+    const { host } = await mountApp("/tasks/s1?panel=agents", {
+      sessions: [session],
+      api: read(members),
+    });
+    await until(() => text(host).includes("Silent for 6 min"));
+    const line = host.querySelector('[data-part="activity"][data-silent]') as HTMLElement;
+    expect(line.style.color).toBe("var(--c-state-question)");
+  });
+});

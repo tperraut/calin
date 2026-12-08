@@ -105,10 +105,10 @@ describe("the folded runs of tool calls", () => {
     expect(folds(host)[0]).toBe(first);
     expect(first.getAttribute("aria-expanded")).toBe("true");
     expect(host.textContent).toContain("out of cargo check");
-    expect(folds(host).map((fold) => fold.textContent)).toEqual([
-      "Ran 2 commands",
-      "Ran 2 commands",
-    ]);
+    // The later run still has a command going: its line says for how long.
+    const [done, going] = folds(host).map((fold) => fold.textContent ?? "");
+    expect(done).toBe("Ran 2 commands");
+    expect(going).toMatch(/^Ran 2 commands · Running… /);
   });
 
   it("keeps a later run open when a command of it asked for a permission that was answered", async () => {
@@ -140,5 +140,41 @@ describe("the folded runs of tool calls", () => {
     expect(open.length).toBe(1);
     expect(open[0]).toBe(folds(host).at(-1));
     expect(callRow(host, "cargo fmt")).toBeDefined();
+  });
+});
+
+describe("a tool that is still running", () => {
+  async function runningSince(msAgo: number) {
+    const { host, socket } = await mountApp("/tasks/s1?agent=a1", {
+      sessions: [session],
+      api: { getGraph: () => Promise.resolve(makeGraph()), getTeam: () => Promise.resolve(team) },
+    });
+    await until(() => socket.subscriberCount(sessionTopic("s1")) > 0);
+    const topic = sessionTopic("s1");
+    socket.emit(topic, { op: "subscribed", topic, head_seq: 1 });
+    const body: EventBody = {
+      type: "item_started",
+      item: command("c1", "cargo test", "running"),
+    };
+    socket.emit(topic, {
+      op: "event",
+      topic,
+      event: { ...makeEvent(1, body, "a1"), ts: Date.now() - msAgo },
+    });
+    flush();
+    await until(() => host.querySelector('[data-part="running-for"]') !== null);
+    return host.querySelector('[data-part="running-for"]') as HTMLElement;
+  }
+
+  it("shows how long it has run", async () => {
+    const row = await runningSince(130_000);
+    expect(row.textContent).toBe("Running… 2 min 10 s");
+    expect(row.hasAttribute("data-silent")).toBe(false);
+  });
+
+  it("turns to the warning colour past the silent threshold", async () => {
+    const row = await runningSince(6 * 60_000);
+    expect(row.textContent).toBe("Running… 6 min");
+    expect(row.style.color).toBe("var(--c-state-question)");
   });
 });

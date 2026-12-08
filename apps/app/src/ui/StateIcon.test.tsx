@@ -18,7 +18,7 @@ describe("StateIcon", () => {
     expect(find(host, "span").style.color).toBe(color);
   });
 
-  it("covers the six states", () => {
-    expect(TASK_STATES).toHaveLength(6);
+  it("covers the six task states and the agent's waiting for agents", () => {
+    expect(TASK_STATES).toHaveLength(7);
   });
 });

@@ -40,6 +40,8 @@ const SUBAGENT_TASK: &str = "Read the project notes";
 const SUBAGENT_PROMPT: &str = "Read calin-mock-notes.md and say what it holds.";
 
 const DEFAULT_DELAY: Duration = Duration::from_millis(40);
+/// How long `demo: busy` keeps its command open when nobody interrupts.
+const BUSY_FOR: Duration = Duration::from_secs(600);
 
 /// How much of the user's text the scripted answer quotes back.
 const QUOTE_CHARS: usize = 120;
@@ -381,6 +383,30 @@ impl MockAgent {
         })
         .await?;
         self.send(RunnerOutput::LimitReached(hit)).await
+    }
+
+    /// `demo: busy`: starts a long command and waits on it, so that a dry run
+    /// shows an agent at work on one call for a while. An interrupt ends it.
+    async fn busy(&mut self) -> Result<(), Cut> {
+        self.streamed(Prose::Text, &["Starting the long command."])
+            .await?;
+        let id = self.next_item_id();
+        self.start_item(Item {
+            id,
+            status: ItemStatus::Running,
+            content: ItemContent::Tool {
+                name: "Bash".to_owned(),
+                tool_kind: ToolKind::Execute,
+                title: "sleep 600".to_owned(),
+                input: json!({ "command": "sleep 600" }),
+                output: None,
+                locations: Vec::new(),
+            },
+        })
+        .await?;
+        self.hold(BUSY_FOR).await?;
+        self.complete_item(ItemStatus::Completed).await?;
+        self.report_usage().await
     }
 
     async fn report_usage(&mut self) -> Result<(), Cut> {
@@ -747,7 +773,12 @@ impl MockAgent {
                 }
             }
         }
-        let sleep = tokio::time::sleep(self.delay);
+        self.hold(self.delay).await
+    }
+
+    /// Lets `how_long` pass, ending early on an interrupt or a stop request.
+    async fn hold(&mut self, how_long: Duration) -> Result<(), Cut> {
+        let sleep = tokio::time::sleep(how_long);
         tokio::pin!(sleep);
         loop {
             tokio::select! {

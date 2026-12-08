@@ -1,4 +1,4 @@
-import { createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { For, Show, useContext } from "solid-js";
 import { windowLabel } from "../features/settings/model";
 import { runnerLabel } from "../model/choices";
 import { countTasks } from "../model/task";
@@ -9,6 +9,7 @@ import { STATE_LOOK } from "../ui/states";
 import { Tooltip } from "../ui/Tooltip";
 import { href } from "./address";
 import { AppDataContext } from "./data";
+import { useNow } from "./useNow";
 import {
   formatCost,
   formatPercent,
@@ -113,11 +114,7 @@ function ProviderGroup(props: { provider: Provider; now: number; times: string }
  */
 export function Quotas(props: { always?: boolean }) {
   const { usage } = useContext(AppDataContext);
-  const [now, setNow] = createSignal(Date.now());
-  onSettled(() => {
-    const timer = setInterval(() => setNow(Date.now()), TICK_MS);
-    return () => clearInterval(timer);
-  });
+  const [now] = useNow(TICK_MS);
   // `always`: the desk's status bar gives the area the room it needs, so the times stay.
   const times = () => {
     if (props.always === true) return "";

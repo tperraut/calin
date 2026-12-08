@@ -61,6 +61,7 @@ A few words in the prompt make the simulated agent do more:
 | `demo: orchestrate demo: steps` | The same, and the lead also declares the task's three steps and its to-do list. |
 | `demo: ask` | Asks you a question with two suggested answers, then repeats your answer. |
 | `demo: limit` | Starts on the work, then runs out of its plan's 5-hour window: the session goes on with the fallback in Settings, or waits and then continues by itself (unless the task is set to wait for you). Once per agent, so the resumed turn works. |
+| `demo: busy` | Starts a long command (`sleep 600`) and keeps it open until you interrupt the turn: the graph and the Agents tab show what the agent runs and for how long. |
 
 Start a session with `demo: orchestrate` and open the **Graph** panel to see the tree grow.
 
@@ -1397,6 +1398,7 @@ reason it waits, and its team (a root session covers its whole team).
 | `permission` | Permission | Needs you |
 | `limit`, `error` | Error | Needs you |
 | `review` | To review | Needs you |
+| `review`, for an agent of the team whose dispatched sessions still run | Waiting for agents (a team agent's node only; a task keeps its own state) | none |
 | `working` | Working | In progress |
 | `done`, `stopped` | Done | Done |
 | pinned (`Session.pinned`, any state) | its state | Pinned, first |
@@ -1423,9 +1425,33 @@ question (an agent asking another agent, or You). Drag to move, scroll or pinch 
 the pointer, `+` `−` `0` on the focused graph; the star takes the shape that fits the room. The
 graph is read again when an agent of the team does something.
 
+Under its state, a node and an Agents row say what the agent does now, in one short line. The
+server sends the facts as `activity` on each team member and on each agent node of the graph
+(`AgentActivity`: the oldest open tool call with its kind, title and start, how many are open,
+the time of the agent's last output, the start of the running turn, and the sessions it waits
+for); the page does the clock, and the durations tick every 5 seconds without a reload.
+
+| Line | When |
+| --- | --- |
+| `Running cargo test · 4 min`, then `+2` | A tool call is open (the oldest one shows; `+2` is how many others are open) |
+| `Thinking · 40 s` | A turn runs with no tool open; the time is since the last output |
+| `Waiting for coder, tester` | The agent's own turn ended while sessions it dispatched still run (queued, preparing, running or waiting). The state reads **Waiting for agents**, not "To review" |
+| `Silent for 6 min`, in the question colour | A tool is open and nothing came out for more than 5 minutes (`SILENT_AFTER_MS`). The node's hover text says "No output since 14:02. The agent may be waiting on a long command. You can interrupt the turn from its conversation." |
+
+"Output" is any item that starts or ends: text, reasoning, a tool call. Text still streaming
+inside one item does not count, so a long answer being written can read as silent only while a
+tool is also open. A session that is queued or preparing shows no line: the server does not
+record why (the reason of `waiting` is the only one it keeps). A graph looked at in the past
+(`at`) carries no activity.
+
+A subagent of the CLI is not a node of its own: its node lists the ones that run now, one line
+each (`↳ what it was asked · 40 s`), and the finished ones stay in the "N subagents" count.
+
 A node, or a row of the right panel's Agents tab, opens that agent's conversation
 (`?agent={agent}`): its prompts and messages to and from the other agents, its text, each run of
 tool calls on one line that opens to the calls and their results, its subagents folded. A
+command still running shows `Running… 2 min 10 s` on its row, and on the run's line while it is
+closed, in the question colour past 5 minutes. A
 question, a permission request and a stop (an error, a stop, a usage limit) wait in place with
 their buttons; a stop resumes on the same runner or on another runner and model. The box at the
 bottom writes to the agent through `POST /sessions/{id}/messages`, which reaches a session's
@@ -1532,6 +1558,7 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Error | `cancel` | Pin | `keep` |
 | To review | `visibility` | Archive | `archive` |
 | Working | `play_circle` | Unarchive | `unarchive` |
+| Waiting for agents | `hourglass_top` | | |
 | Done | `check_circle` | Folded, unfolded | `arrow_right`, `arrow_drop_down` |
 | New task | `edit_square` | Open externally | `open_in_new` |
 | Zoom in | `add` | Go to the agent that made it | `arrow_outward` |

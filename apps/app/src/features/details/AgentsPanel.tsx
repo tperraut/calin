@@ -8,6 +8,7 @@ import { useAddress } from "../../app/useAddress";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
+import { ActivityText, useActivity } from "../flow/ActivityLine";
 import { ContextRing } from "../flow/ContextUsage";
 import { agentColor, runsOn, type FlowAgent } from "../flow/team";
 import { useTeam, type TeamData } from "../flow/useTeam";
@@ -66,37 +67,41 @@ export function AgentList(props: { task: string; team: TeamData }) {
             </Row>
           }
         >
-          {(agent) => (
-            <Row
-              href={agent.agentId === undefined ? undefined : agentHref(agent)}
-              selected={agent.agentId !== undefined && agent.agentId === opened()}
-              class="flex-col items-stretch gap-1"
-            >
-              <span class="flex min-w-0 items-center gap-2">
-                <span
-                  class="inline-block size-2 flex-none rounded-full"
-                  style={{ background: agentColor(agent) }}
-                />
-                <span class="min-w-0 flex-1 font-medium break-words">{agent.name}</span>
-                <Show
-                  when={
-                    agent.agentId === undefined ? undefined : props.team.contexts()[agent.agentId]
-                  }
-                >
-                  {(usage) => <ContextRing usage={usage()} />}
+          {(agent) => {
+            const activity = useActivity(() => agent);
+            return (
+              <Row
+                href={agent.agentId === undefined ? undefined : agentHref(agent)}
+                selected={agent.agentId !== undefined && agent.agentId === opened()}
+                class="flex-col items-stretch gap-1"
+              >
+                <span class="flex min-w-0 items-center gap-2">
+                  <span
+                    class="inline-block size-2 flex-none rounded-full"
+                    style={{ background: agentColor(agent) }}
+                  />
+                  <span class="min-w-0 flex-1 font-medium break-words">{agent.name}</span>
+                  <Show
+                    when={
+                      agent.agentId === undefined ? undefined : props.team.contexts()[agent.agentId]
+                    }
+                  >
+                    {(usage) => <ContextRing usage={usage()} />}
+                  </Show>
+                  <StateIcon state={agent.state} />
+                  <StateLabel state={agent.state} class="flex-none text-small" />
+                </span>
+                <Show when={agent.role !== undefined}>
+                  <span class="pl-4 text-small break-words text-muted">{agent.title}</span>
                 </Show>
-                <StateIcon state={agent.state} />
-                <StateLabel state={agent.state} class="flex-none text-small" />
-              </span>
-              <Show when={agent.role !== undefined}>
-                <span class="pl-4 text-small break-words text-muted">{agent.title}</span>
-              </Show>
-              <span class="pl-4 text-small text-muted">
-                {runsOn(agent)} · {counted(agent.messages, "message", "messages")} ·{" "}
-                {formatCost(agent.cost)}
-              </span>
-            </Row>
-          )}
+                <ActivityText line={activity.line()} class="pl-4 text-small" />
+                <span class="pl-4 text-small text-muted">
+                  {runsOn(agent)} · {counted(agent.messages, "message", "messages")} ·{" "}
+                  {formatCost(agent.cost)}
+                </span>
+              </Row>
+            );
+          }}
         </For>
       </Section>
       <p class="m-0 px-4 py-2 text-small text-muted">Select an agent to open its conversation.</p>

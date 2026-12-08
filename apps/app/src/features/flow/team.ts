@@ -1,6 +1,7 @@
 // A task's team as the Flow view draws it: one agent per session of the tree (its lead), "You",
 // and the links between them in three kinds (README "Decisions": prompt, report, question).
 // Pure: the graph and the team come from the server, the user's own links from the events.
+import type { AgentActivity } from "@calin/client/gen/AgentActivity";
 import type { Effort } from "@calin/client/gen/Effort";
 import type { EventBody } from "@calin/client/gen/EventBody";
 import type { Graph } from "@calin/client/gen/Graph";
@@ -15,6 +16,9 @@ export const LINK_KINDS: readonly LinkKind[] = ["prompt", "report", "question"];
 
 /** The node id of the user, as the graph names it. */
 export const USER = "user";
+
+/** A subagent of the CLI that runs now: what it was asked to do, and since when. */
+export type RunningSubagent = { id: string; name: string; since: number | undefined };
 
 export type FlowAgent = {
   /** The node id: the session's, so a new lead taking over keeps the same node. */
@@ -34,8 +38,12 @@ export type FlowAgent = {
   messages: number;
   toolCalls: number;
   cost: number;
-  /** Subagents its lead started; they are not nodes of their own. */
+  /** Subagents its lead started, finished ones included. */
   subagents: number;
+  /** The ones that run now, each drawn inside the node of its session. */
+  runningSubagents: readonly RunningSubagent[];
+  /** What it does now, from the server; absent from an old server. */
+  activity: AgentActivity | undefined;
   /** The planner: the root session's lead, in the centre. */
   centre: boolean;
 };
@@ -112,7 +120,11 @@ export function flowModel(
     const node = member.agent_id === null ? undefined : nodes.get(`agent:${member.agent_id}`);
     const subagents = graph.nodes.filter(
       (one) => one.agent?.kind === "subagent" && one.session_id === member.session_id,
-    ).length;
+    );
+    const activity = member.activity ?? node?.activity;
+    // Its turn ended while the sessions it dispatched still work: it waits, it is not "to review".
+    const waits = activity !== undefined && activity.waiting_for.length > 0;
+    const attention = stateOfAttention(member.state);
     return {
       id: sessionNode(member.session_id),
       sessionId: member.session_id,
@@ -123,11 +135,19 @@ export function flowModel(
       runner: member.runner,
       model: member.model ?? undefined,
       effort: member.effort ?? undefined,
-      state: stateOfAttention(member.state),
+      state: waits && attention === "review" ? "waiting" : attention,
       messages: member.message_count,
       toolCalls: node?.tool_call_count ?? 0,
       cost: member.cost_usd,
-      subagents,
+      subagents: subagents.length,
+      runningSubagents: subagents
+        .filter((one) => one.agent?.status === "running")
+        .map((one) => ({
+          id: one.id,
+          name: one.label,
+          since: one.activity?.turn_started_at ?? undefined,
+        })),
+      activity,
       centre: member.session_id === graph.root_session_id,
     };
   });

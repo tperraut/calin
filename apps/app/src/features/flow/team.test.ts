@@ -174,3 +174,56 @@ describe("the scene", () => {
     expect(flowScene({ agents: [], links: [] }, () => undefined).boxes.size).toBe(0);
   });
 });
+
+describe("what an agent does now", () => {
+  const waiting = { running: null, open_tools: 0, last_output_at: null, turn_started_at: null };
+
+  it("carries the activity of the member, and lists the running subagents with their start", () => {
+    const busy = { ...waiting, open_tools: 1, turn_started_at: 7, waiting_for: [] };
+    const members = team();
+    members[0] = { ...members[0], activity: busy };
+    const graph = makeGraph();
+    const sub = graph.nodes.find((node) => node.id === "agent:sub2");
+    if (sub === undefined) throw new Error("the fixture has sub2");
+    sub.activity = { ...waiting, turn_started_at: 1234, waiting_for: [] };
+    const planner = flowModel(graph, members).agents[0];
+    expect(planner.activity).toEqual(busy);
+    // `sub1` is done: only the count knows it; `sub2` runs.
+    expect(planner.subagents).toBe(2);
+    expect(planner.runningSubagents).toEqual([{ id: "agent:sub2", name: "reviewer", since: 1234 }]);
+  });
+
+  it("shows a planner whose turn ended while its children work as waiting for agents, not to review", () => {
+    const children = [{ session_id: "s2", role: "coder", title: "API" }];
+    const members = [
+      makeTeamMember("s1", {
+        agent_id: "a1",
+        name: "Ship",
+        role: "planner",
+        state: "review",
+        activity: { ...waiting, waiting_for: children },
+      }),
+      makeTeamMember("s2", { agent_id: "a2", name: "API", state: "working" }),
+    ];
+    expect(flowModel(makeGraph(), members).agents.map((agent) => agent.state)).toEqual([
+      "waiting",
+      "working",
+    ]);
+    // Nothing to wait for: the planner is to review.
+    members[0] = { ...members[0], activity: { ...waiting, waiting_for: [] } };
+    expect(flowModel(makeGraph(), members).agents[0].state).toBe("review");
+  });
+
+  it("keeps waiting for agents on a child that reported but dispatched work of its own", () => {
+    const members = [
+      makeTeamMember("s1", { agent_id: "a1", name: "Ship", role: "planner", state: "working" }),
+      makeTeamMember("s2", {
+        agent_id: "a2",
+        name: "API",
+        state: "review",
+        activity: { ...waiting, waiting_for: [{ session_id: "s3", role: null, title: "T" }] },
+      }),
+    ];
+    expect(flowModel(makeGraph(), members).agents[1].state).toBe("waiting");
+  });
+});
