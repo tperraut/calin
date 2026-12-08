@@ -519,14 +519,24 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await drag(page.getByRole("separator", { name: "Left panel" }), 60);
   const leftAfter = await widthOf(work);
   check("dragging the left panel's separator widens it", leftAfter > leftBefore + 40, `${leftBefore} -> ${leftAfter}`);
-  const stateColumn = sizedIssues.getByRole("separator", { name: "State column" });
+  // A column is sized from both of its edges: the border before State and the one after it.
+  const stateColumn = sizedIssues.getByRole("separator", { name: "Resize Issue and State" });
+  const labelBorder = sizedIssues.getByRole("separator", { name: "Resize State and Label" });
   const stateBefore = Number(await stateColumn.getAttribute("aria-valuenow"));
   await drag(stateColumn, -40);
   const stateAfter = Number(await stateColumn.getAttribute("aria-valuenow"));
-  check("dragging a column border before the fluid column's end widens the column", stateAfter > stateBefore + 20, `${stateBefore} -> ${stateAfter}`);
+  check("dragging the border on a column's left (next to the fluid column) widens it", stateAfter > stateBefore + 20, `${stateBefore} -> ${stateAfter}`);
+  const headWidth = async (name) => widthOf(sizedIssues.getByRole("columnheader", { name }));
+  const sum = async () => (await headWidth("State")) + (await headWidth("Label"));
+  const [stateWas, labelWas, totalWas, tableWas] = [await headWidth("State"), await headWidth("Label"), await sum(), await widthOf(sizedIssues)];
+  await drag(labelBorder, 20);
+  check("dragging the border on a column's right grows it and shrinks its neighbour by the same amount", (await headWidth("State")) >= stateWas + 18 && (await headWidth("Label")) <= labelWas - 18 && Math.abs((await sum()) - totalWas) <= 1 && Math.abs((await widthOf(sizedIssues)) - tableWas) <= 1, `${stateWas}/${labelWas} -> ${await headWidth("State")}/${await headWidth("Label")}`);
+  check("a drag on a column border does not sort the table", (await sizedIssues.locator('[aria-sort="ascending"], [aria-sort="descending"]').count()) === 0);
+  const stateKept = Number(await stateColumn.getAttribute("aria-valuenow"));
+  await sizing.shot("issues-columns");
   await page.reload();
   await page.getByRole("table", { name: "My issues" }).waitFor({ timeout: 20000 });
-  check("panel and column sizes survive a reload", Math.abs((await widthOf(page.getByRole("navigation", { name: "Work" }))) - leftAfter) <= 1 && Number(await page.getByRole("separator", { name: "State column" }).getAttribute("aria-valuenow")) === stateAfter);
+  check("panel and column sizes survive a reload", Math.abs((await widthOf(page.getByRole("navigation", { name: "Work" }))) - leftAfter) <= 1 && Number(await page.getByRole("separator", { name: "Resize Issue and State" }).getAttribute("aria-valuenow")) === stateKept);
   // The separator has no width of its own, so click where it is rather than on it.
   const edge = await page.getByRole("separator", { name: "Left panel" }).boundingBox();
   await page.mouse.dblclick(edge.x, edge.y + edge.height / 2);
@@ -609,6 +619,11 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const up = await firstCells(sorting.page);
   const upArrow = (await actionHead.innerText()).includes("↑");
   await sorting.shot("shortcuts-ascending");
+  // Every second row has the stripe colour; the others and the card have not.
+  const rowColours = await sorting.page.evaluate(() => [...document.querySelectorAll("[role=table][aria-label=Shortcuts] [role=rowgroup] > *")].slice(0, 4).map((row) => getComputedStyle(row).backgroundColor));
+  const stripe = await sorting.page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--c-stripe").trim());
+  check("every second row of a table has the stripe colour", rowColours.length === 4 && rowColours[0] === rowColours[2] && rowColours[1] === rowColours[3] && rowColours[0] !== rowColours[1] && stripe !== "", rowColours.join(" | "));
+  check("a table has a line between every two columns in its header and in each row", (await shortcuts.getByRole("separator").count()) === (await shortcuts.getByRole("columnheader").count()) - 1);
   await actionHead.getByRole("button").click();
   const down = await firstCells(sorting.page);
   await actionHead.getByRole("button").click();

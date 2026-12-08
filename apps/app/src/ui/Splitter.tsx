@@ -20,6 +20,8 @@ export function Splitter(props: {
   max: number;
   /** Which way a drag to the right moves the size: `1` grows what is on its left, `-1` what is on its right. */
   grows: 1 | -1;
+  /** Draws the line at rest (a table's column border); by default it shows only on hover, focus or drag. */
+  line?: boolean;
   onChange: (width: number) => void;
   onReset: () => void;
 }) {
@@ -72,7 +74,7 @@ export function Splitter(props: {
           dragging() ? "[&>span]:bg-accent" : "",
         ]}
       >
-        <span class="h-full w-px" />
+        <span class={["h-full w-px", props.line === true ? "bg-line" : ""]} />
       </span>
     </div>
   );

@@ -1222,6 +1222,14 @@ On a phone, where a table is a list of cards without headers, **Sort by** above 
 direction button do the same. Issues and pull requests keep their order when you leave the page;
 the other tables keep it until you leave.
 
+On the desk, a thin line separates every two columns, and every second row has a slightly lighter
+background, so a row reads across. Each line is a handle: drag it to move the border between its two
+columns, so one column grows by what the next one loses (a column can be sized from either edge,
+and the table keeps its width). When one of the two is the wide column that takes the rest of the
+row, only the other one changes. Focus a line and press the arrow keys for steps (Shift for bigger
+ones, Home and End for the limits), or double-click it to bring its two columns back to their
+first widths. The widths are kept per table. A table wider than its card scrolls inside the card.
+
 ### Addresses
 
 Everything the user looks at is in the address, so Back and Forward return exactly there, and an

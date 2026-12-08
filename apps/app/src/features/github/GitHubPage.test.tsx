@@ -651,7 +651,7 @@ describe("filtering and sorting the tables", () => {
     const table = find(host, '[role="table"]');
     const columns = () => (table.style.getPropertyValue("--grid-columns") as string).split(" ");
     expect(columns()[2]).toBe("64px");
-    const state = find(table, '[role="separator"][aria-label="State column"]');
+    const state = find(table, '[role="separator"][aria-label="Resize Issue and State"]');
     expect(state.getAttribute("aria-valuenow")).toBe("64");
     // The Issue column is the fluid one, so the border before State moves left to widen State.
     state.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
@@ -665,13 +665,71 @@ describe("filtering and sorting the tables", () => {
       find(again.host, '[role="table"]').style.getPropertyValue("--grid-columns").split(" ")[2],
     ).toBe("80px");
     // A double click on the border brings the first width back.
-    find(again.host, '[role="separator"][aria-label="State column"]').dispatchEvent(
+    find(again.host, '[role="separator"][aria-label="Resize Issue and State"]').dispatchEvent(
       new MouseEvent("dblclick", { bubbles: true }),
     );
     flush();
     expect(
       find(again.host, '[role="table"]').style.getPropertyValue("--grid-columns").split(" ")[2],
     ).toBe("64px");
+  });
+
+  it("moves the border between two fixed columns: one grows by what the other loses, with no sort", async () => {
+    const { host } = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(host).length === 3);
+    const table = find(host, '[role="table"]');
+    const columns = () => (table.style.getPropertyValue("--grid-columns") as string).split(" ");
+    const before = columns();
+    // State (64) and Label (96).
+    const border = find(table, '[role="separator"][aria-label="Resize State and Label"]');
+    const at = (type: string, clientX: number) =>
+      border.dispatchEvent(new MouseEvent(type, { clientX, button: 0, bubbles: true }));
+    at("pointerdown", 500);
+    at("pointermove", 520);
+    flush();
+    expect(columns().slice(2, 4)).toEqual(["84px", "76px"]);
+    // The drag stops where Label reaches its minimum; the next column does not move.
+    at("pointermove", 900);
+    flush();
+    expect(columns().slice(2, 4)).toEqual(["128px", "32px"]);
+    expect(columns().slice(4)).toEqual(before.slice(4));
+    at("pointerup", 900);
+    expect(table.querySelector('[aria-sort="ascending"], [aria-sort="descending"]')).toBeNull();
+    // The other side of the same column: the border before State widens it the other way.
+    find(table, '[role="separator"][aria-label="Resize Issue and State"]').dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+    );
+    flush();
+    expect(columns().slice(2, 4)).toEqual(["144px", "32px"]);
+  });
+
+  it("has a separator between every two columns, and none after the last", async () => {
+    const { host } = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(host).length === 3);
+    const names = [...host.querySelectorAll('[role="separator"]')]
+      .map((one) => one.getAttribute("aria-label"))
+      .filter((label) => label?.startsWith("Resize "));
+    expect(names).toEqual([
+      "Resize Repo and Issue",
+      "Resize Issue and State",
+      "Resize State and Label",
+      "Resize Label and Created",
+      "Resize Created and Updated",
+      "Resize Updated and Pull requests",
+      "Resize Pull requests and Task",
+      "Resize Task and Action",
+    ]);
+  });
+
+  it("stripes every second row, and a click on a separator does not sort", async () => {
+    const { host } = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(host).length === 3);
+    const body = find(host, '[role="rowgroup"]');
+    expect(body.className).toContain("nth-of-type(even)]:bg-stripe");
+    expect([...body.children].filter((one) => one.getAttribute("role") === "row")).toHaveLength(3);
+    find(host, '[role="separator"][aria-label="Resize Repo and Issue"]').click();
+    flush();
+    expect(host.querySelector('[aria-sort="ascending"], [aria-sort="descending"]')).toBeNull();
   });
 
   it("says so when nothing matches, and offers no Mine without a known viewer", async () => {

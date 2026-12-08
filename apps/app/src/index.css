@@ -19,6 +19,7 @@
   --color-card: var(--c-card);
   --color-raised: var(--c-raised);
   --color-selected: var(--c-selected);
+  --color-stripe: var(--c-stripe);
   --color-divider: var(--c-divider);
   --color-line: var(--c-border);
   --color-text: var(--c-text);

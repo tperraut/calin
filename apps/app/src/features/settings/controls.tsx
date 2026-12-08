@@ -205,7 +205,7 @@ export function Table<T>(props: {
         >
           <For each={ordered()}>
             {(row) => (
-              <>
+              <div>
                 <Show
                   when={desk()}
                   fallback={
@@ -228,7 +228,7 @@ export function Table<T>(props: {
                   </GridRow>
                 </Show>
                 {props.below?.(row)}
-              </>
+              </div>
             )}
           </For>
         </Grid>

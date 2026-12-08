@@ -6,7 +6,7 @@ import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Page } from "../../ui/Form";
 import type { Session } from "@calin/client/gen/Session";
-import { Grid, GRID_ROW, type GridColumn } from "../../ui/Grid";
+import { Grid, GRID_ROW, RowLines, type GridColumn } from "../../ui/Grid";
 import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import { agoOf } from "../github/model";
 import { workStoreOf } from "../github/work";
@@ -78,10 +78,11 @@ export function ArchivedPage() {
         }
       >
         <Grid label="Archived tasks" table="archived" columns={COLUMNS} order={order}>
-          <div class="flex items-center justify-between gap-2 bg-window px-4 py-3 text-caption uppercase text-muted desk:hidden">
+          {/* A `header`, so the stripe's count of rows (by tag) does not include it. */}
+          <header class="flex items-center justify-between gap-2 bg-window px-4 py-3 text-caption uppercase text-muted desk:hidden">
             <span>Archived tasks</span>
             <span>{count()}</span>
-          </div>
+          </header>
           <For each={sorted(rows(), order.sort(), keys)}>
             {(session) => {
               const pulls = () => pullsOf(session);
@@ -90,7 +91,7 @@ export function ArchivedPage() {
                 <div
                   role="row"
                   class={[
-                    "flex flex-col gap-2 border-t border-line p-4 desk:grid desk:items-center desk:gap-2 desk:px-3 desk:py-2",
+                    "relative flex flex-col gap-2 border-t border-line p-4 desk:grid desk:items-center desk:gap-2 desk:px-3 desk:py-2",
                     GRID_ROW,
                   ]}
                 >
@@ -123,6 +124,7 @@ export function ArchivedPage() {
                       {archived() ? "Unarchive" : "Unarchived"}
                     </Button>
                   </span>
+                  <RowLines />
                 </div>
               );
             }}

@@ -6,7 +6,7 @@ import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Card } from "../../ui/Form";
-import { Grid, GRID_ROW, type GridColumn } from "../../ui/Grid";
+import { Grid, GRID_ROW, RowLines, type GridColumn } from "../../ui/Grid";
 import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import type { Machine } from "./machine";
 
@@ -85,7 +85,7 @@ export function RepoList(props: { machine: Machine }) {
               <div
                 role="row"
                 class={[
-                  "flex flex-col gap-1 border-t border-line p-4 desk:grid desk:items-center desk:gap-2 desk:px-3 desk:py-2",
+                  "relative flex flex-col gap-1 border-t border-line p-4 desk:grid desk:items-center desk:gap-2 desk:px-3 desk:py-2",
                   GRID_ROW,
                 ]}
               >
@@ -106,6 +106,7 @@ export function RepoList(props: { machine: Machine }) {
                 <Show when={repo.problem}>
                   {(why) => <span class="text-small text-error desk:col-span-5">{why()}</span>}
                 </Show>
+                <RowLines />
               </div>
             )}
           </For>

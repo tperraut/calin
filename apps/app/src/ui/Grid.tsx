@@ -1,9 +1,10 @@
 import type { JSX } from "@solidjs/web";
-import { For, Show, useContext } from "solid-js";
+import { createContext, For, Show, useContext } from "solid-js";
 import { AppDataContext } from "../app/data";
 import { FormFactorContext } from "../app/formFactor";
 import { COLUMN_WIDTH } from "../app/ui";
 import { clampSize } from "./clamp";
+import { moveBorder } from "./columnSizes";
 import type { TableOrder } from "./sort";
 import { SortBy, type SortChoice } from "./SortBy";
 import { Splitter } from "./Splitter";
@@ -81,21 +82,51 @@ export function Grid(props: {
       },
       PADDING + GAP * (props.columns.length - 1),
     );
-  // The border after column `index` moves with the column that sits on its side of the fluid
-  // one: the column on its left before the fluid column, the one on its right from there on (the
-  // fluid column takes up the change). So the fluid column has no border of its own to size it.
-  const sized = (
-    index: number,
-  ): { column: GridColumn; id: string; size: number; grows: 1 | -1 } | undefined => {
-    const fluid = props.columns.findIndex((column) => column.width === "fluid");
-    const after = fluid !== -1 && index >= fluid;
-    const at = after ? index + 1 : index;
-    const target = props.columns[at];
-    if (target === undefined || index === props.columns.length - 1) return undefined;
-    const size = width(target, at);
-    return size === "fluid"
-      ? undefined
-      : { column: target, id: idOf(target, at), size, grows: after ? -1 : 1 };
+  const sizable = () =>
+    props.columns.map((column, index) => ({ id: idOf(column, index), width: column.width }));
+  // The border after column `index` moves the boundary between that column and the next. The
+  // splitter reports the width of the fixed column it sizes: the left one, or the right one when
+  // the left one is the fluid column (so a drag to the right shrinks it).
+  const border = (index: number) => {
+    const left = props.columns[index];
+    const right = props.columns[index + 1];
+    if (left === undefined || right === undefined) return undefined;
+    const a = width(left, index);
+    const b = width(right, index + 1);
+    const label = `Resize ${left.head || "Action"} and ${right.head || "Action"}`;
+    const move = (delta: number) => {
+      const next = moveBorder(sizable(), ui.columnWidths(props.table), index, delta);
+      for (const id of [idOf(left, index), idOf(right, index + 1)])
+        if (next[id] !== ui.columnWidths(props.table)[id])
+          ui.setColumnWidth(props.table, id, next[id]);
+    };
+    const reset = () => {
+      ui.setColumnWidth(props.table, idOf(left, index), undefined);
+      ui.setColumnWidth(props.table, idOf(right, index + 1), undefined);
+    };
+    if (a === "fluid" && b === "fluid") return undefined;
+    if (a === "fluid" || b === "fluid") {
+      const fixed = a === "fluid" ? (b as number) : a;
+      return {
+        label,
+        reset,
+        value: fixed,
+        min: MIN,
+        max: MAX,
+        grows: (a === "fluid" ? -1 : 1) as 1 | -1,
+        onChange: (size: number) => move(a === "fluid" ? fixed - size : size - fixed),
+      };
+    }
+    // Two fixed columns share a total, so the left one's limits are narrower than a column's.
+    return {
+      label,
+      reset,
+      value: a,
+      min: Math.max(MIN, a + b - MAX),
+      max: Math.min(MAX, a + b - MIN),
+      grows: 1 as const,
+      onChange: (size: number) => move(size - a),
+    };
   };
   return (
     <div
@@ -139,17 +170,19 @@ export function Grid(props: {
                   </button>
                 </div>
               </Show>
-              <Show when={sized(index())}>
-                {(target) => (
-                  <div class="absolute inset-y-0 -right-1.5 flex">
+              <Show when={border(index())}>
+                {(one) => (
+                  // On the middle of the gap to the next column, over the header's full height.
+                  <div class="absolute -inset-y-2 -right-1 flex">
                     <Splitter
-                      label={`${target().column.head || "Action"} column`}
-                      value={target().size}
-                      min={MIN}
-                      max={MAX}
-                      grows={target().grows}
-                      onChange={(size) => ui.setColumnWidth(props.table, target().id, size)}
-                      onReset={() => ui.setColumnWidth(props.table, target().id, undefined)}
+                      line
+                      label={one().label}
+                      value={one().value}
+                      min={one().min}
+                      max={one().max}
+                      grows={one().grows}
+                      onChange={(size) => one().onChange(size)}
+                      onReset={() => one().reset()}
                     />
                   </div>
                 )}
@@ -161,8 +194,35 @@ export function Grid(props: {
       <Show when={!desk() && props.order !== undefined && sortChoices(props.columns)}>
         {(choices) => <SortBy choices={choices()} order={props.order!} />}
       </Show>
-      {props.children}
+      {/* Every second child gets the stripe: a row, or a row with what unfolds under it. */}
+      <div role="rowgroup" class="desk:[&>:nth-of-type(even)]:bg-stripe">
+        <GridColumns value={() => props.columns.length}>{props.children}</GridColumns>
+      </div>
     </div>
+  );
+}
+
+/** How many columns the table around has, for the lines in its rows. */
+const GridColumns = createContext<() => number>(() => 0);
+
+/**
+ * The lines between the columns of a row, in the middle of the gaps and quieter than the
+ * header's. Put it in a row that has `relative` and the grid's column template; it only shows
+ * from the desk up.
+ */
+export function RowLines() {
+  const count = useContext(GridColumns);
+  return (
+    <span
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-y-0 left-3 right-3 hidden grid-cols-(--grid-columns) gap-2 desk:grid"
+    >
+      <For each={Array.from({ length: Math.max(0, count() - 1) }, (_, at) => at)}>
+        {() => (
+          <span class="relative after:absolute after:inset-y-0 after:-right-1 after:w-px after:bg-divider" />
+        )}
+      </For>
+    </span>
   );
 }
 
@@ -174,9 +234,10 @@ export function GridRow(props: { children: JSX.Element }) {
   return (
     <div
       role="row"
-      class="grid min-w-(--grid-min) grid-cols-(--grid-columns) items-center gap-2 border-t border-line px-3 py-2"
+      class="relative grid min-w-(--grid-min) grid-cols-(--grid-columns) items-center gap-2 border-t border-line px-3 py-2"
     >
       {props.children}
+      <RowLines />
     </div>
   );
 }
