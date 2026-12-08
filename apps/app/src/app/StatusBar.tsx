@@ -5,6 +5,7 @@ import { TaskCounts, TodayCost, UsageArea } from "./Counts";
 import { href } from "./address";
 import { AppDataContext } from "./data";
 import { keysFor } from "./keys";
+import { MemoryUse } from "./MemoryUse";
 
 /**
  * The desk's status bar: panel toggles, running / need you / to review, the plan's use per
@@ -42,7 +43,8 @@ export function StatusBar() {
       </div>
       {/* The plan's use sits in the middle, each window with its time left beside it. */}
       <UsageArea cost={false} times class="flex-none" />
-      <div class="flex min-w-0 flex-1 items-center justify-end gap-4">
+      <div class="@container flex min-w-0 flex-1 items-center justify-end gap-4">
+        <MemoryUse />
         <a
           href={href({ view: "settings", page: "usage" })}
           class="text-muted hover:text-text"

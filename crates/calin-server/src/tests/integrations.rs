@@ -4,7 +4,7 @@
 
 use calin_proto::{
     Automation, AutomationOutcome, AutomationRun, CatalogEntry, CronPreview, Issue, IssueDetail,
-    RunnerInfo, RunnerLimits, Usage, UsageBy, UsageSession,
+    RunnerInfo, RunnerLimits, SystemMemory, Usage, UsageBy, UsageSession,
 };
 
 use super::*;
@@ -534,4 +534,12 @@ async fn fresh_limits_ask_the_runners_now_and_a_plain_read_is_unchanged() {
     get(&s.app, "/api/v1/usage/limits?fresh=maybe")
         .await
         .assert_error(StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn system_memory_reports_the_server_process() {
+    let s = served(true).await;
+    let memory: SystemMemory = get(&s.app, "/api/v1/system/memory").await.json();
+    assert!(memory.server_bytes > 0);
+    assert!(memory.children_bytes.is_some() && memory.children_count.is_some());
 }

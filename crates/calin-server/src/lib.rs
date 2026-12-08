@@ -12,6 +12,7 @@ mod headers;
 mod home;
 mod integrations;
 mod mcp;
+mod memory;
 mod notify;
 mod private;
 mod push;
@@ -308,6 +309,8 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Delete, "/browsers/{id}", Paired, confirm::revoke_browser),
         route(Get, "/usage", SignedIn, integrations::usage),
         route(Get, "/usage/limits", SignedIn, integrations::limits),
+        // Read-only, like /health: it starts nothing.
+        route(Get, "/system/memory", SignedIn, memory::memory),
         route(
             Get,
             "/usage/sessions/{id}",
