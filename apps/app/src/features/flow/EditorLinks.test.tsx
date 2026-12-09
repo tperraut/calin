@@ -72,6 +72,7 @@ describe("editor links on a tool call", () => {
           agentName="a"
           agentColor="red"
           names={{ of: () => "a", color: () => "red" }}
+          sessionId="s1"
           asks={() => <span />}
         />
       </PathIndexContext>

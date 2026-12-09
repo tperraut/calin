@@ -6,6 +6,8 @@ import { SEND_KEYS } from "../../app/keys";
 import { canInterrupt } from "../../model/task";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
+import { AttachButton, AttachChips } from "../attach/Attach";
+import { createStaging } from "../attach/staging";
 import { Blocks, Card, type Names } from "./Blocks";
 import { Composer } from "./Composer";
 import { ContextBadge } from "./ContextUsage";
@@ -261,16 +263,27 @@ export function AgentConversation(props: {
   const draft = createDraft(() => `chat:${props.agentId}`);
   const [sending, setSending] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>();
+  const staging = createStaging();
+  // The files are staged for this agent's session: another agent's box starts empty.
+  createEffect(
+    () => props.agentId,
+    () => staging.discard(),
+  );
+  // A message may be files alone (workspace spec, section 1).
+  const sendable = () =>
+    (draft.text().trim() !== "" || staging.ids().length > 0) && !staging.uploading() && !sending();
   const send = () => {
     const text = draft.text().trim();
     const id = sessionId();
-    if (text === "" || id === undefined || sending() || !reach().ok) return;
+    const attachments = staging.ids();
+    if (!sendable() || id === undefined || !reach().ok) return;
     setSending(true);
     setProblem(undefined);
     stick = true;
-    api.sendMessage(id, { text }).then(
+    api.sendMessage(id, attachments.length === 0 ? { text } : { text, attachments }).then(
       () => {
         draft.clear();
+        staging.clear();
         setSending(false);
       },
       (error: unknown) => {
@@ -336,6 +349,8 @@ export function AgentConversation(props: {
             agentName={name()}
             agentColor={color()}
             names={names}
+            sessionId={sessionId() ?? ""}
+            deletedAttachments={session.view().deletedAttachments}
             newFrom={newFrom()}
             asks={(block) => (
               // What still waits is drawn above the message box (below): here, a line says so.
@@ -430,22 +445,34 @@ export function AgentConversation(props: {
             </Card>
           }
         >
-          <div class="flex items-end gap-2 rounded-box border border-line bg-card px-3 py-2">
-            <Composer
-              label={`Message ${name()}`}
-              value={draft.text()}
-              onInput={draft.set}
-              onSend={send}
-            />
-            <IconButton
-              icon="send"
-              label="Send"
-              shortcut={SEND_KEYS}
-              variant="primary"
-              tooltipPlacement="above"
-              disabled={draft.text().trim() === "" || sending()}
-              onClick={send}
-            />
+          <div
+            data-part="composer"
+            class={[
+              "flex flex-col gap-2 rounded-box border bg-card px-3 py-2",
+              staging.dragging() ? "border-accent" : "border-line",
+            ]}
+            {...staging.drop}
+          >
+            <AttachChips staging={staging} />
+            <div class="flex items-end gap-2">
+              <AttachButton staging={staging} />
+              <Composer
+                label={`Message ${name()}`}
+                value={draft.text()}
+                onInput={draft.set}
+                onSend={send}
+                onPaste={staging.onPaste}
+              />
+              <IconButton
+                icon="send"
+                label="Send"
+                shortcut={SEND_KEYS}
+                variant="primary"
+                tooltipPlacement="above"
+                disabled={!sendable()}
+                onClick={send}
+              />
+            </div>
           </div>
         </Show>
         <Show when={reach().ok}>

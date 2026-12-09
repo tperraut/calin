@@ -406,7 +406,11 @@ the transcript and the graph.
 The composer and the message box take files: the paperclip button opens the file picker (on a
 phone, the photo library, the camera or your files), and you can also paste a screenshot or drop
 files on the box. Each file uploads at once and shows as a chip with its size; remove one with its
-✕ before sending. A message may be files alone.
+✕ before sending; a file the server refuses stays as a red chip that says why. A message may be
+files alone, and sending waits until every file is up. The files belong to the box: they go with the
+next message (also one that is queued, see below) and go to the agent you are writing to, so a
+conversation switch or leaving the page drops them, where the typed text stays as a draft. A send
+that fails keeps them. The new task page works the same way.
 
 Accepted: PNG, JPEG, GIF and WebP images, PDF files, and any text file (code, logs, Markdown,
 CSV, SVG and HTML count as text). At most 20 MB per file, 10 files and 50 MB per message, and
