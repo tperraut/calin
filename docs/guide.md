@@ -1601,6 +1601,9 @@ estimate what a tool does not say. The log keeps the newest report as a `context
 
 The right panel's Info tab lists the steps the planner declared with their time, the lead's
 to-do list, the pull requests repo by repo with their state and CI, and the linked issues.
+A click on a pull request or an issue there opens it at full size over the task
+(`/tasks/{task}?pull={owner}/{repo}/{number}` or `?issue=…`): the same preview as the GitHub page,
+with its actions, and **Open in the GitHub page** to go there. Close goes back to the task.
 Each pull request has a button that opens it on GitHub in a new tab, without the preview; the
 pull requests table has the same button after the pull request's number.
 On a desk each pull request has the buttons Zed and VS Code, which open the worktree of the

@@ -12,7 +12,7 @@ import { makeCiCheck, makePullDetail, makeWorkPull } from "@calin/client/testing
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
-import { find } from "../../test/render";
+import { find, settle } from "../../test/render";
 import { chooseSortBy, clickHeader, expectSortCycle } from "../../test/sorting";
 
 const session = makeSession("s1", 1000, { title: "Export invoices as PDF", status: "review" });
@@ -171,6 +171,12 @@ describe("the Ship tool", () => {
     expect(button(host, /^Ask /)).toBeUndefined();
     button(host, "Skip the second review")?.click();
     await until(() => text(find(host, 'section[aria-label="Next"]')).includes("Ready to merge"));
+    // Moving inside the same task (another tab of the right panel) keeps that choice: the tool
+    // starts again only for another task.
+    find(host, '[role="tablist"][aria-label="Task details"] a[href*="panel=agents"]').click();
+    await until(() => new URLSearchParams(location.search).get("panel") === "agents");
+    await settle();
+    expect(text(find(host, 'section[aria-label="Next"]'))).toContain("Ready to merge");
   });
 
   it("merges in order only after a click on a dialog that names each pull request and its head", async () => {

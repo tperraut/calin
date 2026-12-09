@@ -250,9 +250,15 @@ export function Preview(props: {
   param: string;
   work: WorkStore;
   phone: boolean;
+  /**
+   * Drawn inside something that frames it already (the full-size dialog over a task): no side
+   * panel of its own and no Close button. The GitHub page's panel is the default.
+   */
+  embedded?: boolean;
 }) {
   const { api } = useContext(AppDataContext);
   const ref = () => parsePreview(props.param);
+  const framed = () => !props.phone && props.embedded !== true;
   // The catalog id of the repo `?preview=` names: known once the lists are read.
   const repoId = createMemo(() => {
     const named = ref();
@@ -393,9 +399,9 @@ export function Preview(props: {
     <aside
       aria-label="Preview"
       class={
-        props.phone
-          ? "flex flex-col"
-          : "absolute top-0 right-0 bottom-0 z-10 flex w-[480px] max-w-full flex-col overflow-y-auto border-l border-line bg-panel shadow-raised"
+        framed()
+          ? "absolute top-0 right-0 bottom-0 z-10 flex w-[480px] max-w-full flex-col overflow-y-auto border-l border-line bg-panel shadow-raised"
+          : "flex flex-col"
       }
     >
       <div class="flex items-start gap-2 border-b border-line px-4 py-3">
@@ -416,7 +422,7 @@ export function Preview(props: {
             )}
           </Show>
         </div>
-        <Show when={!props.phone}>
+        <Show when={framed()}>
           <Button href={href({ view: "github", list: props.list })}>Close</Button>
         </Show>
       </div>

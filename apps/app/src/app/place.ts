@@ -9,12 +9,16 @@ export function isBare(address: TaskAddress): boolean {
     address.agent === undefined &&
     address.panel === "info" &&
     address.file === undefined &&
-    address.repo === undefined
+    address.repo === undefined &&
+    address.pull === undefined &&
+    address.issue === undefined
   );
 }
 
 /** What is kept of a task's address: its path and query, to be read back with `restoredAddress`. */
-export const placeOf = (address: TaskAddress): string => href(address);
+export const placeOf = (address: TaskAddress): string =>
+  // A pull request or issue open over the task is not a place to come back to.
+  href({ ...address, pull: undefined, issue: undefined });
 
 /** The address kept for `task`, only if it still reads as an address of that very task. */
 export function restoredAddress(task: string, kept: string | undefined): string | undefined {
