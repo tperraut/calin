@@ -1271,12 +1271,12 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await rowOf("Review from the preview").getByRole("button", { name: "Archive" }).click();
   const offer = page.getByRole("dialog", { name: "Archive, and clean up 1 worktree and 1 branch?" });
   await offer.waitFor({ timeout: 15000 });
-  const offered = await offer.innerText();
+  const offerText = await offer.innerText();
   check(
     "archiving a merged task offers the clean-up, naming the branch, where it goes and why",
-    offered.includes(`Deletes the branch ${previewRepo.branch} on this machine (pull request #${previewPull?.number} is merged)`) &&
-      offered.includes("no remote has"),
-    offered.slice(0, 400),
+    offerText.includes(`Deletes the branch ${previewRepo.branch} on this machine (pull request #${previewPull?.number} is merged)`) &&
+      offerText.includes("no remote has"),
+    offerText.slice(0, 400),
   );
   check("the offer archives nothing yet", (await api("GET", `/sessions/${previewId}`)).body.session.archived !== true);
   await list.shot("archive-cleanup-offer");
@@ -1315,10 +1315,12 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await settled(leftoverId, "review");
   await api("POST", `/sessions/${leftoverId}/archive`);
   const leftover = (await api("GET", `/sessions/${leftoverId}`)).body.repos[0];
-  const cleanupPhone = await open(PHONE, "cleanup-phone");
-  await cleanupPhone.page.goto(`${base}/settings/worktrees`);
-  await cleanupPhone.page.getByRole("button", { name: "Clean up", exact: true }).click();
-  const planDialog = cleanupPhone.page.getByRole("dialog", { name: /^Clean up \d+ worktrees?/ });
+  // The list's own page at a phone's width: the server pairs at most 16 browsers.
+  const cleanupPhone = list;
+  await page.setViewportSize(PHONE);
+  await page.goto(`${base}/settings/worktrees`);
+  await page.getByRole("button", { name: "Clean up", exact: true }).click();
+  const planDialog = page.getByRole("dialog", { name: /^Clean up \d+ worktrees?/ });
   await planDialog.waitFor({ timeout: 15000 });
   await planDialog.getByText(/^Left as they are/).click();
   const planned = await planDialog.innerText();
@@ -1342,6 +1344,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     !existsSync(leftover.path) && branchExists(alpha.path, leftover.branch),
   );
   check("the clean-up console is clean", cleanupPhone.errors.length === 0, JSON.stringify(cleanupPhone.errors).slice(0, 300));
+  await phoneDone.getByRole("button", { name: "Close" }).click();
+  await page.setViewportSize(DESKTOP);
 
   // ---- Settings: a change is saved and kept across a reload.
   await page.goto(`${base}/settings/behaviour`);
