@@ -212,7 +212,7 @@ or machine as one JSON file, `calin-config-<date>.json`: `calin_config` (the for
   stored on the server; the file is its only copy.
 - **This server's settings** (`server`): the object `GET /settings` returns.
 
-Never in the file: drafts, tasks open as tabs, where you were in each task, review comments, this
+Never in the file: drafts, where you were in each task, review comments, this
 browser's pairing key, sign-in sessions, device tokens, and the OIDC and push environment
 variables. Scheduled tasks (`automations.json`) are not exported; workflows are files of the home
 repo, which git keeps.
@@ -640,7 +640,8 @@ Agents talk to Calin through a tool endpoint it serves on loopback, scoped to th
   is drawn as Markdown (it can be a whole plan). While it waits, the question (and a permission
   request) stays just above the message box, where later messages cannot push it out of sight; a
   long one scrolls in at most half of the screen, and the conversation keeps a line where it was
-  asked. **Another answer** takes several lines: Enter
+  asked. When several wait, they are asked one at a time, oldest first, with their place ("2 of
+  3"). **Another answer** takes several lines: Enter
   is a new line, CTRL or CMD with Enter sends. Once answered, the question stays as it was
   asked, with your answer under it, also drawn as Markdown.
 
@@ -1081,7 +1082,7 @@ answers any signed-in browser.
 
 The top bar starts, above the left panel, with the name Calin and the version in the corner (a
 link to the inbox), then two buttons at the panel's other edge, **Search** (CTRL K) and **New
-task** (ALT N). The tabs of the open tasks follow.
+task** (ALT N). It has no tabs: tasks are opened from the left panel.
 
 The **refresh** button after the groups (Refresh the usage) asks every agent CLI for its limits
 now, instead of waiting for the five-minute rule, and reads today's cost again. The icon spins
@@ -1454,7 +1455,7 @@ address can be shared. Defaults are left out, so one view has one address.
 | `/dev/components` | Every base component in every state, for visual checks |
 
 Only `apps/app/src/app/address.ts` builds and reads these. What this browser remembers instead
-of the address (folded sections, hidden panels, tasks open as tabs, drafts, the place in each
+of the address (folded sections, hidden panels, drafts, the place in each
 task) is one store kept in local storage under `calin.app.ui.v1`. A draft is the text of an
 input that was not sent (the new task box, a chat box per agent, an answer, a comment): it comes
 back when the input opens again and goes when the text is sent. The 12 newest drafts are kept,

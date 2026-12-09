@@ -298,14 +298,11 @@ describe("the Flow tool", () => {
       [...host.querySelectorAll("button")]
         .find((one) => one.textContent?.trim() === label)!
         .click();
+    // What waits is asked one at a time: the question first, then the permission.
+    expect(text(host)).toContain("1 of 2");
     click("Bottom");
-    click("Allow for this agent");
-    click("Resume now on mock");
-    await until(() => resumeSession.mock.calls.length === 1);
+    await until(() => answerQuestion.mock.calls.length === 1);
     expect(answerQuestion).toHaveBeenCalledWith("s2", "q1", { answer: "Bottom" });
-    expect(resolvePermission).toHaveBeenCalledWith("s2", "p1", { decision: "allow_session" });
-    expect(resumeSession).toHaveBeenCalledWith("s2");
-    expect(text(host)).toContain("hit your session limit");
     socket.emit(topic, {
       op: "event",
       topic,
@@ -316,7 +313,13 @@ describe("the Flow tool", () => {
         by: "user",
       }),
     });
-    await until(() => !text(host).includes("Top or bottom?Top"));
+    await until(() => text(host).includes("2 of 2"));
+    click("Allow for this agent");
+    click("Resume now on mock");
+    await until(() => resumeSession.mock.calls.length === 1);
+    expect(resolvePermission).toHaveBeenCalledWith("s2", "p1", { decision: "allow_session" });
+    expect(resumeSession).toHaveBeenCalledWith("s2");
+    expect(text(host)).toContain("hit your session limit");
     // The question stays as asked, with the answer under it.
     expect(text(host)).toContain("Top or bottom?You answeredBottom");
   });

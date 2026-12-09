@@ -189,7 +189,8 @@ describe("Export and import page", () => {
     expect(data.ui.columnWidths("issues")).toEqual({ title: 500 });
     expect(data.ui.columnOrder("issues")).toEqual(["Updated", "Issue"]);
     const kept = JSON.parse(localStorage.getItem("calin.app.ui.v1") ?? "{}");
-    expect(kept.openTasks).toEqual(["s1"]);
+    // The file's working state (`openTasks`, what an older build kept for its tabs) is not applied.
+    expect(kept.openTasks).toBeUndefined();
     expect(kept.drafts).toEqual({ a: "keep me" });
     expect(host.textContent).toContain("layout is applied");
     expect(host.textContent).toContain("settings are saved");

@@ -45,13 +45,6 @@ export function TaskPage() {
     const here = address();
     return here.view === "task" ? here.agent : undefined;
   };
-  // A task opened here becomes a tab of the top bar.
-  createEffect(
-    () => (session() === undefined ? undefined : task()),
-    (id) => {
-      if (id !== undefined) ui.openTask(id);
-    },
-  );
   // Coming back to a task (from another screen or task) with a bare address opens it where the
   // user left it; moving inside the task never does, so a click on "Flow" still shows the flow.
   let arrivedAt: string | undefined;
