@@ -4,6 +4,7 @@ import { makeWorkPull } from "@calin/client/testing/work";
 import { describe, expect, it } from "vite-plus/test";
 import {
   currentStep,
+  issueOrigin,
   issuesOf,
   pullsByRepo,
   pullsCount,
@@ -144,6 +145,36 @@ describe("the Info tab", () => {
     expect(issues.map((issue) => [issue.repo, issue.number])).toEqual([
       ["repo api", 401],
       ["repo api", 402],
+    ]);
+  });
+
+  it("tells the issue it started from from the ones the task created", () => {
+    const link = (number: number, origin: WorkLink["origin"]): WorkLink => ({
+      session_id: "s1",
+      repo_id: "api",
+      kind: "issue",
+      number,
+      url: `https://github.com/acme/api/issues/${number}`,
+      title: `Issue ${number}`,
+      origin,
+      branch: null,
+      linked_at: 1,
+    });
+    const started = { repo_id: "api", number: 401, title: "Export", url: "https://x/401" };
+    const issues = issuesOf(
+      started,
+      [link(401, "started_from"), link(7, "opened"), link(8, "user")],
+      (id) => id,
+    );
+    expect(issues.map((issue) => [issue.number, issue.origin])).toEqual([
+      [401, "started_from"],
+      [7, "opened"],
+      [8, "user"],
+    ]);
+    expect(issues.map((issue) => issueOrigin(issue.origin))).toEqual([
+      "started from",
+      "created here",
+      "",
     ]);
   });
 });

@@ -18,10 +18,29 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
 | Origin | Where it comes from |
 | --- | --- |
 | `started_from` | `Session.issue`, the issue the session was started from; and, for a session started from several issues, a `work_linked` event for each issue after the first (integrations spec, section 2) |
-| `opened` | a `pull_request_opened` event: the session shipped it |
+| `opened` | a `pull_request_opened` event: the session shipped it; or a `work_linked` event the driver writes when a completed shell call of one of the session's agents created it (below) |
 | `branch` | a `work_linked` event: a pull request Calin did not open whose head branch is the session's branch in that repo, found when Calin lists the repo's pull requests |
 | `user` | a `work_linked` event: the user linked it (`POST /sessions/{id}/links`) |
 
+- **Created by the agent.** A completed tool item (`item_completed`, tool kind `execute`, status
+  `completed`) whose `input.command` runs `gh pr create`, `gh issue create` or a `gh api` call
+  that posts to `repos/<o>/<r>/pulls|issues`, and whose `output` has the address `gh` printed
+  alone on a line (`https://github.com/<o>/<r>/pull|issues/<n>`, or the created object's
+  `html_url` for `gh api`), links the session whose driver saw it: `work_linked`, origin `opened`,
+  caused by the item and by the agent that ran it (the lead, a subagent of its process, or the
+  agent of a child session, whose own driver sees it). `calin_git::created_by_command` is the one
+  pure recogniser. The command and the output are untrusted text: the command must run `gh` as
+  a command word (not in a quoted string, a comment or a here-document), the address must parse
+  strictly (host `github.com`, owner and repo charset, positive number, nothing around it), the
+  number comes from the output only, and `owner/repo` must match a repo of the catalog
+  (`repo_slug`, case-insensitive). The title is the command's plain `--title`, else `#<n>` until
+  a listing says it. No request is made. The link is a display relation: nothing ships, merges,
+  closes or deletes because of it. It is **not** a recorded `PullRequest`: `Session.pull_requests`
+  holds only what Calin shipped (one per session repo, so a second pull request would replace the
+  first), and each consumer of that field already reads the links too (workspace worktree state,
+  the row's `linked_pull_requests`, the card). When the ship flow later records the same pull
+  request, the link becomes the recorded one. `opened` links without a record are shown like
+  other links, and, like the others of that origin, cannot be unlinked.
 - A session links at most once to an item, and an item may be linked to several sessions.
 - A link is not limited to the session's attached repos: an issue of another repo of the catalog
   can be linked too.

@@ -21,6 +21,7 @@ import { ownerRepoOfRemote } from "../newtask/issueLink";
 import { Editors } from "./OpenIn";
 import {
   currentStep,
+  issueOrigin,
   issuesOf,
   pullsByRepo,
   pullsCount,
@@ -287,6 +288,7 @@ export function InfoPanel(props: { task: string }) {
                 {issue.repo}
               </span>
               <span class="min-w-0 flex-1 break-words text-accent">{issue.title}</span>
+              <span class="flex-none text-small text-muted">{issueOrigin(issue.origin)}</span>
               <span class="flex-none text-muted">#{issue.number}</span>
             </Row>
           )}

@@ -49,8 +49,16 @@ impl SessionManager {
                 ..LinkFilter::session(&session.id)
             };
             for link in self.links(filter).await? {
-                // What it opened is its record, above.
-                if link.origin != LinkOrigin::Opened {
+                // What Calin shipped is its record, above. A pull request the
+                // agent opened itself has the link only.
+                let recorded = found.iter().any(|known| {
+                    known.repo_id == link.repo_id
+                        && known.number == link.number
+                        && known.sessions.iter().any(|one| {
+                            one.session_id == session.id && one.origin == LinkOrigin::Opened
+                        })
+                });
+                if !recorded {
                     let listed = self.listed(&mut lists, &link.repo_id).await;
                     add_linked(&mut found, session, &link, listed);
                 }

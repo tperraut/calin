@@ -61,6 +61,7 @@ A few words in the prompt make the simulated agent do more:
 | `demo: orchestrate demo: steps` | The same, and the lead also declares the task's three steps and its to-do list. |
 | `demo: ask` | Asks you a question with two suggested answers, then repeats your answer. |
 | `demo: limit` | Starts on the work, then runs out of its plan's 5-hour window: the session goes on with the fallback in Settings, or waits and then continues by itself (unless the task is set to wait for you). Once per agent, so the resumed turn works. |
+| `demo: gh <address>` | Runs `gh pr create` or `gh issue create` and prints the GitHub pull request or issue address you give (`https://github.com/<owner>/<repo>/pull/<n>` or `/issues/<n>`): the task is linked to it when its repo is in the catalog. |
 | `demo: busy` | Starts a long command (`sleep 600`) and keeps it open until you interrupt the turn: the graph and the Agents tab show what the agent runs and for how long. |
 
 Start a session with `demo: orchestrate` and open the **Graph** panel to see the tree grow.
@@ -866,6 +867,22 @@ catalog, not only the session's own. The session header shows the links made by 
 branch as chips, and **Links** lists every link with **Unlink** for those made by hand or by
 branch; a session's row and its repo strip name its linked issues ("#4"). `GET /api/v1/links`
 answers by session, repo, item or branch.
+
+**What an agent creates is linked at once.** When an agent runs `gh pr create` or `gh issue
+create` in a shell call (also inside a longer line, with `-R`, in `bash -c '…'`, or as a plain
+`gh api` call that posts to `repos/<owner>/<repo>/pulls` or `…/issues`) and the call succeeds,
+Calin reads the address `gh` printed, from the call's output only, and links the session that
+ran it: a child session's pull request goes to the child (the lead's card still lists it), and a
+subagent inside the lead's process goes to the lead's session. Nothing is asked of GitHub, so the
+pull request shows on the task, its row and the GitHub tables' Task column as soon as the call
+ends; until a listing says its title it shows the `--title` of the command, else its number. The
+repo of the address must be in the catalog. The Info panel's Issue section marks the issue the
+task started from ("started from") and the ones it created ("created here"). That link is also
+what makes the watcher read the repo, so a merge is seen. It is a display relation only: nothing
+ships, merges or closes because of it. Limits: a call that failed is not read even if it created
+something, `--web` prints no address, an output cut at 64 KB loses it, and a pull request made
+by a script or an alias that hides the `gh` words is left to the branch rule above, which needs
+the pull request's branch to be the session's branch and a listing of the repo.
 
 ### The Work page
 

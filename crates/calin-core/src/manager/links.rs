@@ -2,9 +2,14 @@
 //! spec, section 1). The links are events in the session's log; the index
 //! projects them.
 
-use calin_proto::{EventBody, LinkOrigin, WorkKind, WorkLink, WorkRef};
+use std::collections::HashMap;
+
+use calin_proto::{
+    EventBody, Item, ItemContent, ItemStatus, LinkOrigin, ToolKind, WorkKind, WorkLink, WorkRef,
+};
 
 use super::SessionManager;
+use super::projects::repo_slug;
 use crate::clock::now_ms;
 use crate::error::{Error, Result};
 use crate::store::{EventDraft, LinkFilter};
@@ -118,6 +123,74 @@ impl SessionManager {
             made += 1;
         }
         Ok(made)
+    }
+
+    /// The links a completed tool call of the session makes: the pull request
+    /// or the issue its shell command created, as `gh` printed it, when the
+    /// repo of the address is in the catalog and the session is not linked to
+    /// it yet. Asks nobody: what is known is in the call (section 1 of the
+    /// GitHub work spec). The caller records them, so that they are in the
+    /// log of the session whose agent ran the call.
+    pub(crate) async fn links_created_by(
+        &self,
+        session_id: &str,
+        item: &Item,
+    ) -> Result<Vec<WorkLink>> {
+        let ItemContent::Tool {
+            tool_kind: ToolKind::Execute,
+            input,
+            output: Some(output),
+            ..
+        } = &item.content
+        else {
+            return Ok(Vec::new());
+        };
+        let Some(command) = input.get("command").and_then(|command| command.as_str()) else {
+            return Ok(Vec::new());
+        };
+        if item.status != ItemStatus::Completed {
+            return Ok(Vec::new());
+        }
+        let created = calin_git::created_by_command(command, output);
+        if created.is_empty() {
+            return Ok(Vec::new());
+        }
+        let slugs: HashMap<String, String> = self
+            .inner
+            .repos
+            .list()
+            .await
+            .iter()
+            .filter_map(|repo| Some((repo_slug(repo)?, repo.id.clone())))
+            .collect();
+        let mut links = Vec::new();
+        for one in created {
+            let Some(repo_id) = slugs.get(&one.repository.to_ascii_lowercase()) else {
+                tracing::debug!(repository = %one.repository, "created on GitHub, in no repo of the catalog");
+                continue;
+            };
+            let work = WorkRef {
+                repo_id: repo_id.clone(),
+                kind: one.kind,
+                number: one.number,
+            };
+            if self.linked(session_id, &work).await?.is_some() {
+                continue;
+            }
+            links.push(WorkLink {
+                session_id: session_id.to_owned(),
+                repo_id: work.repo_id,
+                kind: one.kind,
+                number: one.number,
+                url: one.url,
+                // Until a listing says what it is called: shown as its number.
+                title: one.title.unwrap_or_else(|| format!("#{}", one.number)),
+                origin: LinkOrigin::Opened,
+                branch: None,
+                linked_at: now_ms(),
+            });
+        }
+        Ok(links)
     }
 
     /// The session's link to `item`, if it has one.

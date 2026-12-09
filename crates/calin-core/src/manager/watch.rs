@@ -524,7 +524,7 @@ impl SessionManager {
     }
 
     /// The repos of the pull requests linked to sessions that are not over.
-    async fn linked_repos(&self) -> Result<HashSet<String>> {
+    pub(super) async fn linked_repos(&self) -> Result<HashSet<String>> {
         let filter = LinkFilter {
             kind: Some(WorkKind::PullRequest),
             ..LinkFilter::default()

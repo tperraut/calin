@@ -1,0 +1,486 @@
+//! What an agent's shell command created on GitHub: a pull request or an
+//! issue, found from the command and the output `gh` printed (GitHub work
+//! spec, section 1). Pure: it reads two strings and runs nothing.
+//!
+//! Both strings are untrusted (an agent can print anything, and a file the
+//! agent reads can hold any URL), so a hit needs both: a command whose own
+//! words run `gh pr create`, `gh issue create` or a plain `gh api` creation
+//! call, and a line of the output that is exactly the address `gh` prints for
+//! what it made. The number always comes from that line.
+//!
+//! Limits, on purpose: the command is read like a shell reads it, but nothing
+//! is expanded or run. Quotes, `\`, comments, here-documents and `bash -c '…'`
+//! are understood; a function, an alias, `eval`, `xargs`, a variable that holds
+//! the command and a script file that holds it are not.
+
+use calin_proto::WorkKind;
+
+/// The longest title taken from a command line.
+const TITLE_CHARS: usize = 200;
+/// How many nested `bash -c '…'` are read.
+const MAX_NESTING: u8 = 2;
+
+/// A pull request or an issue that the command made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CreatedItem {
+    pub kind: WorkKind,
+    /// `owner/name`, as in the address.
+    pub repository: String,
+    pub number: u32,
+    pub url: String,
+    /// The `--title` of the command, when it is plain text.
+    pub title: Option<String>,
+}
+
+/// The items a shell `command` created, given the `output` it printed. Empty
+/// when the command does not create anything or printed no address for it
+/// (`--web`, a failure, a command that only views).
+pub fn created_by_command(command: &str, output: &str) -> Vec<CreatedItem> {
+    let mut creations = Vec::new();
+    collect(command, 0, &mut creations);
+    if creations.is_empty() {
+        return Vec::new();
+    }
+    let addresses = addresses_in(output);
+    let mut found: Vec<CreatedItem> = Vec::new();
+    for kind in [WorkKind::PullRequest, WorkKind::Issue] {
+        let wanted: Vec<&Creation> = creations.iter().filter(|c| c.kind == kind).collect();
+        if wanted.is_empty() {
+            continue;
+        }
+        let of_kind: Vec<&Address> = addresses.iter().filter(|a| a.kind == kind).collect();
+        let mut taken: Vec<&Address> = Vec::new();
+        for creation in &wanted {
+            let candidate = match &creation.repository {
+                // A call to the API names the repository it posts to.
+                Some(repository) => of_kind
+                    .iter()
+                    .rev()
+                    .find(|a| a.repository.eq_ignore_ascii_case(repository) && !taken.contains(a)),
+                // `gh pr create` and `gh issue create` print the address, not JSON.
+                None => of_kind.iter().rev().find(|a| !a.json && !taken.contains(a)),
+            };
+            if let Some(address) = candidate {
+                taken.push(address);
+            }
+        }
+        // In the order they were printed, each with the title of its command.
+        taken.sort_by_key(|a| a.line);
+        let titled = taken.len() == wanted.len();
+        for (at, address) in taken.iter().enumerate() {
+            found.push(CreatedItem {
+                kind,
+                repository: address.repository.clone(),
+                number: address.number,
+                url: address.url.clone(),
+                title: titled.then(|| wanted[at].title.clone()).flatten(),
+            });
+        }
+    }
+    found
+}
+
+/// One creating invocation in a command.
+struct Creation {
+    kind: WorkKind,
+    title: Option<String>,
+    /// `owner/name` an API call posts to.
+    repository: Option<String>,
+}
+
+/// An address `gh` printed, alone on its line.
+#[derive(PartialEq, Eq)]
+struct Address {
+    kind: WorkKind,
+    repository: String,
+    number: u32,
+    url: String,
+    line: usize,
+    /// Taken from the `html_url` of a JSON object, not from a line.
+    json: bool,
+}
+
+/// Each line of the output that is exactly one address, and the `html_url`
+/// of an output that is the JSON of a created object.
+fn addresses_in(output: &str) -> Vec<Address> {
+    let mut found: Vec<Address> = output
+        .lines()
+        .enumerate()
+        .filter_map(|(line, text)| address_of(text.trim(), line, false))
+        .collect();
+    let trimmed = output.trim();
+    if trimmed.starts_with('{')
+        && let Ok(serde_json::Value::Object(object)) = serde_json::from_str(trimmed)
+        && let Some(url) = object.get("html_url").and_then(|url| url.as_str())
+        && let Some(address) = address_of(url, usize::MAX, true)
+    {
+        found.push(address);
+    }
+    found
+}
+
+/// `https://github.com/<owner>/<repo>/pull/<n>` or `…/issues/<n>`, and
+/// nothing else: no other host, scheme, path, query or text around it.
+fn address_of(text: &str, line: usize, json: bool) -> Option<Address> {
+    let path = text.strip_prefix("https://github.com/")?;
+    let parts: Vec<&str> = path.split('/').collect();
+    let [owner, repo, which, number] = parts[..] else {
+        return None;
+    };
+    let kind = match which {
+        "pull" => WorkKind::PullRequest,
+        "issues" => WorkKind::Issue,
+        _ => return None,
+    };
+    let owner_ok = (1..=39).contains(&owner.len())
+        && owner
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let repo_ok = (1..=100).contains(&repo.len())
+        && !matches!(repo, "." | "..")
+        && repo
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.');
+    let digits = number.len() <= 9 && number.bytes().all(|b| b.is_ascii_digit());
+    let number: u32 = number.parse().ok().filter(|n| digits && *n > 0)?;
+    (owner_ok && repo_ok).then(|| Address {
+        kind,
+        repository: format!("{owner}/{repo}"),
+        number,
+        url: text.to_owned(),
+        line,
+        json,
+    })
+}
+
+/// The creating invocations in `script`, nested `-c` scripts included.
+fn collect(script: &str, depth: u8, into: &mut Vec<Creation>) {
+    for words in simple_commands(script) {
+        invocation(&words, depth, into);
+    }
+}
+
+/// Words that come before a command's own name without changing what it is.
+fn is_prefix(word: &str) -> bool {
+    const KEYWORDS: [&str; 14] = [
+        "env", "command", "exec", "time", "nohup", "!", "if", "then", "else", "elif", "do",
+        "while", "until", "{",
+    ];
+    KEYWORDS.contains(&word) || is_assignment(word)
+}
+
+fn is_assignment(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| {
+        !name.is_empty()
+            && !name.starts_with(|c: char| c.is_ascii_digit())
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    })
+}
+
+fn invocation(words: &[String], depth: u8, into: &mut Vec<Creation>) {
+    let mut at = 0;
+    while at < words.len()
+        && (is_prefix(&words[at])
+            || (at > 0 && words[at - 1] == "env" && words[at].starts_with('-')))
+    {
+        at += 1;
+    }
+    let Some(program) = words.get(at) else {
+        return;
+    };
+    let name = program.rsplit('/').next().unwrap_or(program);
+    let rest = &words[at + 1..];
+    match name {
+        "bash" | "sh" | "zsh" | "dash" | "ksh" if depth < MAX_NESTING => {
+            // `bash -c '…'`, `bash -lc '…'`: the word after the flag is a script.
+            let flag = rest
+                .iter()
+                .position(|w| w.starts_with('-') && !w.starts_with("--") && w.contains('c'));
+            if let Some(script) = flag.and_then(|flag| rest.get(flag + 1)) {
+                collect(script, depth + 1, into);
+            }
+        }
+        "gh" => gh(rest, into),
+        _ => {}
+    }
+}
+
+/// `gh`'s arguments: `pr create`, `issue create`, `api …`.
+fn gh(args: &[String], into: &mut Vec<Creation>) {
+    let (Some(group), rest) = (args.first(), args.get(1..).unwrap_or_default()) else {
+        return;
+    };
+    match (group.as_str(), rest.first().map(String::as_str)) {
+        ("pr", Some("create")) => into.push(Creation {
+            kind: WorkKind::PullRequest,
+            title: title_of(&rest[1..]),
+            repository: None,
+        }),
+        ("issue", Some("create")) => into.push(Creation {
+            kind: WorkKind::Issue,
+            title: title_of(&rest[1..]),
+            repository: None,
+        }),
+        ("api", _) => api(rest, into),
+        _ => {}
+    }
+}
+
+/// The `--title` / `-t` value, unless it needs a shell to know it.
+fn title_of(args: &[String]) -> Option<String> {
+    let mut at = 0;
+    while at < args.len() {
+        let word = args[at].as_str();
+        let value = match word {
+            "--title" | "-t" => args.get(at + 1).map(String::as_str),
+            _ => word.strip_prefix("--title="),
+        };
+        if let Some(value) = value {
+            return plain_title(value);
+        }
+        at += 1;
+    }
+    None
+}
+
+fn plain_title(value: &str) -> Option<String> {
+    let line = value.trim().lines().next()?.trim();
+    if line.is_empty() || line.contains(['$', '`']) {
+        return None;
+    }
+    Some(line.chars().take(TITLE_CHARS).collect())
+}
+
+/// Flags of `gh api` that take a value as the next word.
+const API_VALUED: [&str; 12] = [
+    "-X",
+    "--method",
+    "-f",
+    "-F",
+    "--field",
+    "--raw-field",
+    "-H",
+    "--header",
+    "--input",
+    "--jq",
+    "-q",
+    "--template",
+];
+
+/// `gh api [-X POST] repos/<owner>/<repo>/pulls|issues -f title=…`: a call
+/// that creates. A call with another method, another endpoint (a comment, a
+/// list with `-f` filters under `-X GET`) is not read.
+fn api(args: &[String], into: &mut Vec<Creation>) {
+    let mut endpoint: Option<&str> = None;
+    let mut method: Option<String> = None;
+    let mut sends_fields = false;
+    let mut title: Option<String> = None;
+    let mut at = 0;
+    while at < args.len() {
+        let word = args[at].as_str();
+        let next = args.get(at + 1).map(String::as_str);
+        match word {
+            "-X" | "--method" => method = next.map(str::to_ascii_uppercase),
+            "-f" | "-F" | "--field" | "--raw-field" => {
+                sends_fields = true;
+                if let Some(value) = next.and_then(|v| v.strip_prefix("title=")) {
+                    title = plain_title(value);
+                }
+            }
+            "--input" => sends_fields = true,
+            _ => {
+                if let Some(value) = word.strip_prefix("--method=") {
+                    method = Some(value.to_ascii_uppercase());
+                } else if let Some(value) = word.strip_prefix("-X").filter(|v| !v.is_empty()) {
+                    method = Some(value.to_ascii_uppercase());
+                } else if !word.starts_with('-') {
+                    endpoint.get_or_insert(word);
+                }
+            }
+        }
+        at += if API_VALUED.contains(&word) { 2 } else { 1 };
+    }
+    let posts = match method.as_deref() {
+        Some(method) => method == "POST",
+        None => sends_fields,
+    };
+    let Some(endpoint) = endpoint.filter(|_| posts) else {
+        return;
+    };
+    let parts: Vec<&str> = endpoint.trim_start_matches('/').split('/').collect();
+    let ["repos", owner, repo, which] = parts[..] else {
+        return;
+    };
+    let kind = match which {
+        "pulls" => WorkKind::PullRequest,
+        "issues" => WorkKind::Issue,
+        _ => return,
+    };
+    into.push(Creation {
+        kind,
+        title,
+        repository: Some(format!("{owner}/{repo}")),
+    });
+}
+
+/// The shell's own words of `script`, one list per simple command, as a shell
+/// would split them: operators and newlines end a command; quotes and `\`
+/// group; comments and here-document bodies are skipped. Nothing is expanded.
+fn simple_commands(script: &str) -> Vec<Vec<String>> {
+    let mut lexer = Lexer::default();
+    let chars: Vec<char> = script.chars().collect();
+    let mut at = 0;
+    while at < chars.len() {
+        at += lexer.step(&chars, at);
+    }
+    lexer.end_command();
+    lexer.commands
+}
+
+#[derive(Default)]
+struct Lexer {
+    commands: Vec<Vec<String>>,
+    words: Vec<String>,
+    word: String,
+    /// A word has begun, even an empty one (`""`).
+    open: bool,
+    /// Delimiters of the here-documents whose bodies follow the line.
+    heredocs: Vec<String>,
+}
+
+impl Lexer {
+    fn end_word(&mut self) {
+        if self.open {
+            self.words.push(std::mem::take(&mut self.word));
+            self.open = false;
+        }
+    }
+
+    fn end_command(&mut self) {
+        self.end_word();
+        if !self.words.is_empty() {
+            self.commands.push(std::mem::take(&mut self.words));
+        }
+    }
+
+    fn push(&mut self, c: char) {
+        self.word.push(c);
+        self.open = true;
+    }
+
+    /// Reads at `at`; returns how many characters it used.
+    fn step(&mut self, chars: &[char], at: usize) -> usize {
+        let c = chars[at];
+        let next = chars.get(at + 1).copied();
+        match c {
+            '\'' => {
+                self.open = true;
+                let end = chars[at + 1..].iter().position(|&q| q == '\'');
+                let stop = end.map_or(chars.len(), |end| at + 1 + end);
+                self.word.extend(&chars[at + 1..stop]);
+                stop + 1 - at
+            }
+            '"' => self.double_quoted(chars, at),
+            '\\' => match next {
+                Some('\n') => 2,
+                Some(escaped) => {
+                    self.push(escaped);
+                    2
+                }
+                None => 1,
+            },
+            '#' if !self.open => {
+                let end = chars[at..].iter().position(|&q| q == '\n');
+                end.unwrap_or(chars.len() - at)
+            }
+            ' ' | '\t' | '\r' => {
+                self.end_word();
+                1
+            }
+            '\n' => {
+                self.end_command();
+                1 + self.skip_heredocs(chars, at + 1)
+            }
+            ';' | '|' | '&' | '(' | ')' | '`' => {
+                self.end_command();
+                1
+            }
+            '<' if next == Some('<') && chars.get(at + 2) != Some(&'<') => {
+                self.end_word();
+                2 + self.heredoc_delimiter(chars, at + 2)
+            }
+            '<' | '>' => {
+                // A redirection: `2>&1`, `>>file`, `<<<text`.
+                self.end_word();
+                1
+            }
+            c => {
+                self.push(c);
+                1
+            }
+        }
+    }
+
+    fn double_quoted(&mut self, chars: &[char], at: usize) -> usize {
+        self.open = true;
+        let mut i = at + 1;
+        while i < chars.len() && chars[i] != '"' {
+            if chars[i] == '\\' && matches!(chars.get(i + 1), Some('$' | '`' | '"' | '\\' | '\n')) {
+                if chars[i + 1] != '\n' {
+                    self.word.push(chars[i + 1]);
+                }
+                i += 2;
+            } else {
+                self.word.push(chars[i]);
+                i += 1;
+            }
+        }
+        i + 1 - at
+    }
+
+    /// Reads the delimiter after `<<` (or `<<-`); returns what it used.
+    fn heredoc_delimiter(&mut self, chars: &[char], from: usize) -> usize {
+        let mut i = from;
+        if chars.get(i) == Some(&'-') {
+            i += 1;
+        }
+        while matches!(chars.get(i), Some(' ' | '\t')) {
+            i += 1;
+        }
+        let mut delimiter = String::new();
+        while let Some(&c) = chars.get(i) {
+            if c.is_whitespace() || ";|&()<>".contains(c) {
+                break;
+            }
+            if !matches!(c, '\'' | '"' | '\\') {
+                delimiter.push(c);
+            }
+            i += 1;
+        }
+        if !delimiter.is_empty() {
+            self.heredocs.push(delimiter);
+        }
+        i - from
+    }
+
+    /// After a newline: skips the bodies of the pending here-documents;
+    /// returns how many characters it used.
+    fn skip_heredocs(&mut self, chars: &[char], from: usize) -> usize {
+        let mut i = from;
+        for delimiter in std::mem::take(&mut self.heredocs) {
+            while i < chars.len() {
+                let end = chars[i..].iter().position(|&q| q == '\n');
+                let stop = end.map_or(chars.len(), |end| i + end);
+                let line: String = chars[i..stop].iter().collect();
+                i = (stop + 1).min(chars.len());
+                if line.trim() == delimiter {
+                    break;
+                }
+            }
+        }
+        i - from
+    }
+}
+
+#[cfg(test)]
+mod tests;
