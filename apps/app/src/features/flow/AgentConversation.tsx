@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
@@ -15,6 +15,9 @@ import { NotPaired, PermissionCard, QuestionCard, ResumeCard, stopOf } from "./N
 import { agentColor, runsOn, type FlowAgent } from "./team";
 import type { TeamData } from "./useTeam";
 import { useSessionView } from "./useSessionView";
+
+/** A block that asks the user something. */
+type Asked = Extract<Block, { kind: "question" | "permission" }>;
 
 /** The element that scrolls `element` into view: the conversation's list on a desk, the page on a phone. */
 function scrollerOf(element: HTMLElement): HTMLElement {
@@ -109,6 +112,42 @@ export function AgentConversation(props: {
 
   // The list follows the newest only while the user reads the end of it.
   let end: HTMLDivElement | undefined;
+  // What waits for the user (questions, permission requests), oldest first, and its card.
+  const waiting = createMemo(() =>
+    blocks().filter(
+      (block): block is Asked =>
+        (block.kind === "question" || block.kind === "permission") &&
+        block.outcome.state === "pending",
+    ),
+  );
+  let waitingBox: HTMLDivElement | undefined;
+  // A component, so that a list reads its block in a tracked scope.
+  const Ask = (asked: { block: Asked }) => (
+    <Show
+      when={asked.block.kind === "question" ? asked.block : undefined}
+      fallback={
+        <Show when={asked.block.kind === "permission" ? asked.block : undefined}>
+          {(block) => (
+            <PermissionCard
+              block={block()}
+              sessionId={sessionId() ?? ""}
+              askedBy={name()}
+              paired={paired()}
+            />
+          )}
+        </Show>
+      }
+    >
+      {(block) => (
+        <QuestionCard
+          block={block()}
+          sessionId={sessionId() ?? ""}
+          askedBy={name()}
+          paired={paired()}
+        />
+      )}
+    </Show>
+  );
   let stick = true;
   // Where this conversation's scroll position is kept; read by handlers, set when the agent changes.
   let restored = false;
@@ -288,23 +327,25 @@ export function AgentConversation(props: {
             agentColor={color()}
             names={names}
             newFrom={newFrom()}
-            asks={(block) =>
-              block.kind === "question" ? (
-                <QuestionCard
-                  block={block}
-                  sessionId={sessionId() ?? ""}
-                  askedBy={name()}
-                  paired={paired()}
-                />
-              ) : (
-                <PermissionCard
-                  block={block}
-                  sessionId={sessionId() ?? ""}
-                  askedBy={name()}
-                  paired={paired()}
-                />
-              )
-            }
+            asks={(block) => (
+              // What still waits is drawn above the message box (below): here, a line says so.
+              <Show when={block.outcome.state === "pending"} fallback={<Ask block={block} />}>
+                <a
+                  href="#waiting-for-you"
+                  data-part="asked-below"
+                  class="px-1 text-small"
+                  style={{ color: "var(--c-state-question)" }}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    waitingBox?.scrollIntoView({ block: "nearest" });
+                    waitingBox?.querySelector<HTMLElement>("button, textarea")?.focus();
+                  }}
+                >
+                  {block.kind === "question" ? "Question" : "Permission request"} from {name()}:
+                  answer it below ↓
+                </a>
+              </Show>
+            )}
           />
         </PathIndexContext>
         <Show when={stop()}>
@@ -323,6 +364,21 @@ export function AgentConversation(props: {
         <div ref={(element) => (end = element)} />
       </div>
       <div class="sticky bottom-0 flex flex-none flex-col gap-2 border-t border-line bg-window px-4 py-3">
+        {/* What waits for the user stays here, just above the message box: in the conversation
+            later messages would push it out of sight. A long one (a plan) scrolls in its half
+            of the screen. */}
+        <Show when={waiting().length > 0}>
+          <div
+            id="waiting-for-you"
+            data-part="waiting"
+            ref={(element) => (waitingBox = element)}
+            class="flex max-h-[50vh] flex-col gap-2 overflow-y-auto"
+          >
+            <For each={waiting()} keyed={(block) => block.key}>
+              {(block) => <Ask block={block()} />}
+            </For>
+          </div>
+        </Show>
         <Show when={member()}>
           {(agent) => (
             <span class="flex items-center gap-2 text-small text-muted">

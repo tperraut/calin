@@ -123,6 +123,28 @@ describe("chat rendering", () => {
     emit(3, { type: "question_asked", question }, "a1");
     await until(() => host.querySelector('[data-part="question"]') !== null);
     const card = () => host.querySelector<HTMLElement>('[data-part="question"]')!;
+    // While it waits, the card sits just above the message box, not in the conversation where
+    // later messages would push it out of sight; the conversation keeps a line where it was asked.
+    const waiting = () => host.querySelector<HTMLElement>('[data-part="waiting"]');
+    expect(waiting()?.contains(card())).toBe(true);
+    const box0 = host.querySelector('textarea[aria-label^="Message "]')!;
+    expect(
+      waiting()!.compareDocumentPosition(box0) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const marker = host.querySelector<HTMLElement>('[data-part="asked-below"]')!;
+    expect(marker.textContent).toContain("answer it below");
+    expect(marker.closest('[data-part="waiting"]')).toBeNull();
+    // A message that arrives after the question does not move the card.
+    emit(
+      4,
+      {
+        type: "item_completed",
+        item: { id: "t9", status: "completed", content: { kind: "text", text: "Meanwhile…" } },
+      },
+      "a1",
+    );
+    await until(() => host.textContent?.includes("Meanwhile…") === true);
+    expect(waiting()?.contains(card())).toBe(true);
     // The plan is drawn as the agent's other texts are: a heading as a bold line (a message is
     // not part of the page's outline), a list, bold. No Markdown mark is left as text.
     expect(card().textContent).toContain("Plan");
@@ -144,8 +166,11 @@ describe("chat rendering", () => {
     expect(answerQuestion).toHaveBeenLastCalledWith("s1", "q1", { answer: reply });
 
     // Answered: the question stays as it was drawn, with my answer under it, drawn the same way.
-    emit(4, { type: "question_answered", question_id: "q1", answer: reply, by: "user" }, null);
+    emit(5, { type: "question_answered", question_id: "q1", answer: reply, by: "user" }, null);
     await until(() => host.querySelector('[data-part="answer"]') !== null);
+    // Answered, it is part of the conversation again, where it was asked.
+    expect(waiting()).toBeNull();
+    expect(host.querySelector('[data-part="asked-below"]')).toBeNull();
     expect(card().querySelectorAll("ol > li")).toHaveLength(2);
     expect(card().textContent).not.toContain("##");
     expect(card().querySelector("textarea")).toBeNull();
