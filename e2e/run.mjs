@@ -103,8 +103,9 @@ try {
   const what = page.getByRole("textbox", { name: "What should be done" });
   await what.waitFor();
   check(
-    "the top bar starts with the app's name and version, and Search is a button beside New task",
-    /^Calin - v\d/.test(await page.locator("header > div a").first().innerText()) &&
+    "no bar across the top: the left panel starts with the app's name and version, then Search and New task, and the page starts at the top of the window",
+    /^Calin - v\d/.test(await page.locator("nav > header a").first().innerText()) &&
+      (await page.locator("main").evaluate((main) => Math.round(main.getBoundingClientRect().top))) === 0 &&
       (await page.locator("header input").count()) === 0 &&
       (await page.locator("header").getByRole("link", { name: "Search", exact: true }).isVisible()),
   );

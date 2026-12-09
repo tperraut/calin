@@ -5,10 +5,9 @@ import { LeftPanel } from "./LeftPanel";
 import { PanelSplitter } from "./panels";
 import { RightPanel } from "./RightPanel";
 import { StatusBar } from "./StatusBar";
-import { TopBar } from "./TopBar";
 import { useAddress } from "./useAddress";
 
-/** The desk: top bar, left panel, centre, right panel of a task, status bar; both panels
+/** The desk: left panel, centre, right panel of a task, and the status bar under them; both panels
  * are as wide as the user dragged them (280 and 360 px at first). */
 export function DesktopLayout(props: { children: JSX.Element }) {
   const { ui } = useContext(AppDataContext);
@@ -19,7 +18,6 @@ export function DesktopLayout(props: { children: JSX.Element }) {
   };
   return (
     <div class="flex h-full flex-col">
-      <TopBar />
       <div class="flex min-h-0 flex-1">
         <Show when={!ui.isHidden("left")}>
           <LeftPanel />

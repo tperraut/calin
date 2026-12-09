@@ -2,6 +2,7 @@ import { Show, useContext } from "solid-js";
 import { GitHubSection } from "../features/github";
 import { SettingsMenu } from "../features/settings";
 import { CurrentTasks } from "../features/tasks";
+import { AppHead } from "./AppHead";
 import { AppDataContext } from "./data";
 import { panelStyle } from "./panels";
 import { useAddress } from "./useAddress";
@@ -14,12 +15,16 @@ export function LeftPanel() {
     <nav
       aria-label={address().view === "settings" ? "Settings" : "Work"}
       style={panelStyle(ui.panelWidth("left"), "left")}
-      class="flex-none overflow-y-auto border-r border-line bg-panel py-1 pb-4"
+      class="flex flex-none flex-col border-r border-line bg-panel"
     >
-      <Show when={address().view !== "settings"} fallback={<SettingsMenu />}>
-        <GitHubSection />
-        <CurrentTasks />
-      </Show>
+      {/* The head stays; the sections scroll under it. */}
+      <AppHead />
+      <div class="min-h-0 flex-1 overflow-y-auto py-1 pb-4">
+        <Show when={address().view !== "settings"} fallback={<SettingsMenu />}>
+          <GitHubSection />
+          <CurrentTasks />
+        </Show>
+      </div>
     </nav>
   );
 }
