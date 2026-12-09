@@ -331,6 +331,14 @@ try {
   await agentLink(page).click();
   const another = page.getByRole("textbox", { name: "Another answer" });
   await another.waitFor({ timeout: 20000 });
+  // What waits for the user is pinned just above the message box, with a line in the conversation.
+  const pinned = await page.locator('[data-part="waiting"]').evaluate((box) => {
+    const card = box.querySelector('[data-part="question"]');
+    const message = document.querySelector('textarea[aria-label^="Message "]');
+    const bottom = box.getBoundingClientRect().bottom;
+    return { card: card !== null, above: bottom <= message.getBoundingClientRect().top, visible: bottom <= window.innerHeight, marker: document.querySelector('[data-part="asked-below"]')?.textContent ?? "" };
+  });
+  check("a question that waits is pinned just above the message box, with a line where it was asked", pinned.card && pinned.above && pinned.visible && pinned.marker.includes("answer it below"), JSON.stringify(pinned));
   // The long option the agent wrote wraps inside the card: no button is wider than the card or
   // sticks out of it, and the long one takes more than one line.
   const optionBoxes = await page.getByRole("button", { name: /^The (simple|thorough|careful) way/ }).evaluateAll((buttons) => {
