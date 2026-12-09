@@ -1,5 +1,4 @@
 import { useNavigate } from "@solidjs/router";
-import type { Attachment } from "@calin/client/gen/Attachment";
 import type { IssueDetail } from "@calin/client/gen/IssueDetail";
 import type { PermissionMode } from "@calin/client/gen/PermissionMode";
 import type { Repo } from "@calin/client/gen/Repo";
@@ -19,11 +18,12 @@ import {
   PERMISSIONS,
   runnerLabel,
 } from "../../model/choices";
+import { AttachButton, AttachChips } from "../attach/Attach";
+import { createStaging } from "../attach/staging";
 import { ADVISOR_HELP, useAdvisorProblem } from "../flow/Advisor";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Card, Choice, Field, Page } from "../../ui/Form";
-import { IconButton } from "../../ui/IconButton";
 import { StateChip } from "../github/Chips";
 import { realRunners, useMachine, workRepos } from "../setup/machine";
 import {
@@ -54,11 +54,6 @@ type IssueRead =
 
 /** What the page shows of one linked issue: its read, or that its repo is not registered. */
 type IssueView = IssueRead | { state: "unregistered"; reason: string };
-
-const kilobytes = (bytes: number): string =>
-  bytes < 1024 * 1024
-    ? `${Math.max(1, Math.round(bytes / 1024))} kB`
-    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 /** One line of the agent field: its step and name, then its buttons. */
 function Step(props: { name: string; children: JSX.Element }) {
@@ -127,12 +122,9 @@ export function NewTaskPage() {
   const [atLimit, setAtLimit] = createSignal<"continue" | "wait">("continue");
   const [advisor, setAdvisor] = createSignal<"off" | "main">("off");
   const advisorProblem = useAdvisorProblem();
-  const [files, setFiles] = createSignal<readonly Attachment[]>([]);
-  const [uploading, setUploading] = createSignal(0);
-  const [dragging, setDragging] = createSignal(false);
+  const staging = createStaging();
   const [busy, setBusy] = createSignal(false);
   const [failure, setFailure] = createSignal<string | undefined>();
-  let picker: HTMLInputElement | undefined;
 
   // `?text=` (an issue's "Start a task") fills the box; the user decides when to start.
   createEffect(
@@ -208,27 +200,9 @@ export function NewTaskPage() {
   };
   const views = createMemo(() => linked().links.map((found) => ({ found, view: viewOf(found) })));
 
-  const upload = async (list: FileList | readonly File[] | null | undefined): Promise<void> => {
-    for (const file of Array.from(list ?? [])) {
-      setUploading((count) => count + 1);
-      try {
-        const staged = await api.uploadAttachment(file.name, file);
-        setFiles((known) => [...known, staged]);
-      } catch (error) {
-        setFailure(`Could not attach “${file.name}”: ${messageOf(error)}`);
-      } finally {
-        setUploading((count) => count - 1);
-      }
-    }
-  };
-  const forget = (file: Attachment) => {
-    setFiles((known) => known.filter((one) => one.id !== file.id));
-    api.forgetAttachment(file.id).catch(() => undefined);
-  };
-
   const ready = () =>
     text().trim() !== "" &&
-    uploading() === 0 &&
+    !staging.uploading() &&
     views().every(({ view }) => view.state !== "reading");
   const start = async (): Promise<void> => {
     if (!ready() || busy()) return;
@@ -246,7 +220,7 @@ export function NewTaskPage() {
               ? [{ repo_id: view.repo.id, number: view.detail.issue.number }]
               : [],
           ),
-          attachments: files().map((file) => file.id),
+          attachments: staging.ids(),
           autoResume: atLimit() === "continue",
           advisor: advisor() === "main",
         }),
@@ -272,18 +246,9 @@ export function NewTaskPage() {
       <div
         class={[
           "flex flex-col gap-3 rounded-box border bg-card px-4 py-3 focus-within:border-accent",
-          dragging() ? "border-accent" : "border-line",
+          staging.dragging() ? "border-accent" : "border-line",
         ]}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          void upload(event.dataTransfer?.files);
-        }}
+        {...staging.drop}
       >
         <textarea
           aria-label="What should be done"
@@ -299,53 +264,13 @@ export function NewTaskPage() {
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) void start();
           }}
-          onPaste={(event) => {
-            const pasted = event.clipboardData?.files;
-            if (pasted !== undefined && pasted.length > 0) void upload(pasted);
-          }}
+          onPaste={staging.onPaste}
         />
         <div class="flex flex-wrap items-center gap-2">
-          <IconButton
-            icon="attach"
-            variant="large"
-            label="Attach a file"
-            onClick={() => picker?.click()}
-          />
-          <input
-            ref={(element) => (picker = element)}
-            type="file"
-            multiple
-            hidden
-            aria-label="Choose files to attach"
-            onChange={(event) => {
-              void upload(event.currentTarget.files);
-              event.currentTarget.value = "";
-            }}
-          />
+          <AttachButton staging={staging} />
           <span class="hidden text-muted desk:inline">Drop files or images here</span>
         </div>
-        <Show when={files().length > 0 || uploading() > 0}>
-          <ul class="m-0 flex list-none flex-wrap gap-2 p-0" aria-label="Attached files">
-            <For each={files()}>
-              {(file) => (
-                <li class="flex items-center gap-1 rounded-box border border-line bg-window py-1 pr-1 pl-3">
-                  <span class="min-w-0 break-all">{file.name}</span>
-                  <span class="text-small text-muted">{kilobytes(file.size)}</span>
-                  <IconButton
-                    icon="close"
-                    label={`Remove ${file.name}`}
-                    onClick={() => forget(file)}
-                  />
-                </li>
-              )}
-            </For>
-            <Show when={uploading() > 0}>
-              <li class="py-1 text-muted">
-                Sending {uploading()} {uploading() === 1 ? "file" : "files"}…
-              </li>
-            </Show>
-          </ul>
-        </Show>
+        <AttachChips staging={staging} />
       </div>
 
       <Card>

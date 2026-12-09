@@ -23,6 +23,8 @@ export function Composer(props: {
   onInput: (text: string) => void;
   /** Ctrl or Cmd with Enter. */
   onSend: () => void;
+  /** A paste in the box; the caller may take files from it. */
+  onPaste?: (event: ClipboardEvent) => void;
 }) {
   const { api } = useContext(AppDataContext);
   const id = createUniqueId();
@@ -148,6 +150,7 @@ export function Composer(props: {
         onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
         onClick={(event) => setCaret(event.currentTarget.selectionStart)}
         onKeyDown={onKeyDown}
+        onPaste={(event) => props.onPaste?.(event)}
         class="min-h-11 w-full resize-none border-0 bg-transparent text-body text-text outline-none placeholder:text-muted"
       />
     </div>

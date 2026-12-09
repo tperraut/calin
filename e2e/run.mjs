@@ -510,6 +510,37 @@ try {
     JSON.stringify(liveLead),
   );
 
+  // ---- A file attached from the message box of a resting task: staged, sent with no text, shown
+  // under the message, and served by the session's attachment route.
+  const clipId = await startTask("Tidy the readme");
+  await settled(clipId, "review");
+  await page.goto(`${base}/tasks/${clipId}`);
+  await agentLink(page).click();
+  const message = page.getByRole("combobox", { name: /^Message / });
+  await message.waitFor({ timeout: 15000 });
+  await page.getByLabel("Choose files to attach").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("remember the milk\n") });
+  const chips = page.getByRole("list", { name: "Attached files" });
+  await chips.getByText("notes.txt").waitFor({ timeout: 15000 });
+  await chips.getByText("18 B").waitFor({ timeout: 15000 });
+  await desk.shot("composer-attached");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const sentFile = page.locator('[data-part="attachments"] a', { hasText: "notes.txt" });
+  await sentFile.waitFor({ timeout: 15000 });
+  check("a file attached from the message box with no text shows under the message and clears the chips", (await chips.count()) === 0);
+  const attachHref = await sentFile.getAttribute("href");
+  check(
+    "its link is the session's attachment route, which serves the file",
+    attachHref?.startsWith(`/api/v1/sessions/${clipId}/attachments/`) === true &&
+      (await (await page.request.get(`${base}${attachHref}`)).text()) === "remember the milk\n",
+    String(attachHref),
+  );
+  await settled(clipId, "review");
+  const talk = page.url();
+  await page.goto(`${base}/settings`);
+  await page.goto(talk);
+  await page.locator('[data-part="attachments"] a', { hasText: "notes.txt" }).waitFor({ timeout: 15000 });
+  check("after a reload the message still lists its file", (await page.locator('[data-part="attachments"] a', { hasText: "notes.txt" }).count()) === 1);
+
   // ---- A task with two repos: changes and a line comment, the editor, a terminal.
   const workId = await startTask("Tidy the notes", [alpha, beta]);
   await settled(workId, "review");

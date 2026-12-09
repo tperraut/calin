@@ -7,6 +7,7 @@ import type { JSX } from "@solidjs/web";
 import { Dynamic } from "@solidjs/web";
 import { createSignal, For, onCleanup, Show, useContext } from "solid-js";
 import { relativeTo } from "../../model/externalEditor";
+import { SentAttachments } from "../attach/Attach";
 import { PathLink } from "../details/PathLink";
 import { PathIndexContext } from "./pathIndex";
 import { copyText } from "../../app/clipboard";
@@ -256,6 +257,9 @@ type BlocksContext = {
   agentName: string;
   agentColor: string;
   names: Names;
+  /** The session whose messages these are: where their attachments are served from. */
+  sessionId: string;
+  deletedAttachments: readonly string[];
   asks: (block: Extract<Block, { kind: "question" | "permission" }>) => JSX.Element;
   isOpen: (key: string) => boolean;
   toggle: (key: string) => void;
@@ -275,11 +279,11 @@ const VIEWS: { [K in Block["kind"]]: (props: ViewProps<K>) => JSX.Element } = {
   user: (props) => (
     <Card who="You" color="var(--c-accent)" own copy={props.block.text}>
       <span class="break-words whitespace-pre-wrap">{props.block.text}</span>
-      <Show when={props.block.attachments.length > 0}>
-        <span class="text-small text-muted">
-          {counted(props.block.attachments.length, "file attached", "files attached")}
-        </span>
-      </Show>
+      <SentAttachments
+        sessionId={props.ctx.sessionId}
+        files={props.block.attachments}
+        deleted={props.ctx.deletedAttachments}
+      />
       <Show when={props.block.queued}>
         {(until) => (
           <span data-part="queued" class="text-small text-muted">
@@ -390,6 +394,9 @@ export function Blocks(props: {
   agentName: string;
   agentColor: string;
   names: Names;
+  /** The session the blocks are of, and the attachments of it that were deleted since. */
+  sessionId: string;
+  deletedAttachments?: readonly string[];
   asks: (block: Extract<Block, { kind: "question" | "permission" }>) => JSX.Element;
   /** Key of the first block that came after the user's last visit: the New mark goes before it. */
   newFrom?: string;
@@ -404,6 +411,12 @@ export function Blocks(props: {
     },
     get names() {
       return props.names;
+    },
+    get sessionId() {
+      return props.sessionId;
+    },
+    get deletedAttachments() {
+      return props.deletedAttachments ?? [];
     },
     asks: (block) => props.asks(block),
     isOpen: (key) => opened().has(key),

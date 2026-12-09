@@ -413,6 +413,24 @@ describe("the new task page", () => {
     expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ attachments: ["a1"] }));
   });
 
+  it("stages a pasted screenshot and says which upload the server refused", async () => {
+    const uploadAttachment = vi.fn((name: string) =>
+      name === "image.png"
+        ? Promise.resolve({ id: "a9", name, content_type: "image/png", size: 10 })
+        : Promise.reject(new Error("too big")),
+    );
+    const { host } = await mountApp("/new", { api: api({ uploadAttachment }) });
+    const paste = (file: File) => {
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: { files: [file] } });
+      box(host).dispatchEvent(event);
+    };
+    paste(new File(["x"], "image.png", { type: "image/png" }));
+    await until(() => host.textContent?.includes("image.png") === true);
+    paste(new File(["y"], "huge.bin"));
+    await until(() => host.textContent?.includes("Could not attach: too big") === true);
+  });
+
   it("says when the server has no coding tool, and points to Set up", async () => {
     const { host } = await mountApp("/new", {
       api: api({
