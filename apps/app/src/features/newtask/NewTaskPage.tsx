@@ -415,9 +415,12 @@ export function NewTaskPage() {
       </Show>
       <Failure message={failure()} />
       <div class="flex flex-wrap items-center justify-end gap-2">
-        <Button href={href({ view: "inbox" })} class="hidden desk:inline-flex">
-          Cancel
-        </Button>
+        {/* At home (`/`) the form is the page itself: there is nowhere to cancel to. */}
+        <Show when={address().view === "new"}>
+          <Button href={href({ view: "inbox" })} class="hidden desk:inline-flex">
+            Cancel
+          </Button>
+        </Show>
         <span class="hidden text-small text-muted desk:inline">{SEND_KEYS}</span>
         <Button
           variant="primary"

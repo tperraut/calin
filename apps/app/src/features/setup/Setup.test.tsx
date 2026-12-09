@@ -253,11 +253,17 @@ describe("the empty state", () => {
     await until(() => main(host).textContent?.includes("Set up Calin on this machine") === true);
   });
 
-  it("shows the welcome once a repo is added and a tool is there", async () => {
+  it("shows the new-task page at home once a repo is added and a tool is there", async () => {
     const { host } = await mountApp("/", {
       api: api({ listRepos: () => Promise.resolve([makeRepo("api")]) }),
     });
-    await until(() => main(host).textContent?.includes("Choose a task on the left") === true);
+    await until(() => main(host).querySelector("h1")?.textContent === "New task");
+    // Home is the form itself: there is nowhere to cancel to.
+    expect(main(host).querySelector('textarea[aria-label="What should be done"]')).not.toBeNull();
+    expect([...main(host).querySelectorAll("a")].map((one) => one.textContent)).not.toContain(
+      "Cancel",
+    );
+    expect(location.pathname).toBe("/");
     expect(main(host).textContent).not.toContain("Set up Calin on this machine");
   });
 

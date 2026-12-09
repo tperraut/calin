@@ -1456,7 +1456,7 @@ address can be shared. Defaults are left out, so one view has one address.
 
 | Address | View |
 | --- | --- |
-| `/` | Inbox: the task list on a phone, a welcome in the centre on a desk |
+| `/` | Home: the task list on a phone; on a desk the new-task page (the name Calin at the head of the left panel leads here), or the set-up while nothing is set up |
 | `/tasks/{task}` | A task, on its Flow tool |
 | `/tasks/{task}/{tool}` | A task's tool: `flow`, `changes`, `ship`, `terminal`, `editor`, `artifacts` |
 | `?agent={agent}` | On a task's Flow: the agent whose conversation is open |
