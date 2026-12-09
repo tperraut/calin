@@ -99,6 +99,11 @@ try {
   const desk = await open(DESKTOP, "desk");
   current = desk;
   let page = desk.page;
+  // Home on a desk is the new-task page itself; the name at the head of the left panel leads there.
+  await page.goto(`${base}/github/issues`);
+  await page.locator("nav > header a").first().click();
+  await page.getByRole("textbox", { name: "What should be done" }).waitFor({ timeout: 15000 });
+  check("the app's name leads home, which is the new-task page on a desk", new URL(page.url()).pathname === "/" && (await page.getByRole("heading", { name: "New task" }).count()) === 1);
   await page.goto(`${base}/new`);
   const what = page.getByRole("textbox", { name: "What should be done" });
   await what.waitFor();
