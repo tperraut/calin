@@ -885,14 +885,14 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await drag(page.getByRole("separator", { name: "Left panel" }), 60);
   const leftAfter = await widthOf(work);
   check("dragging the left panel's separator widens it", leftAfter > leftBefore + 40, `${leftBefore} -> ${leftAfter}`);
-  // A column is sized from both of its edges: the border before State and the one after it.
+  // Each border sizes the column on its left. The wide Issue column too, from its width on
+  // screen: the column after it (State) keeps its width and moves.
   const stateColumn = sizedIssues.getByRole("separator", { name: "Resize Issue and State" });
   const labelBorder = sizedIssues.getByRole("separator", { name: "Resize State and Label" });
-  const stateBefore = Number(await stateColumn.getAttribute("aria-valuenow"));
-  await drag(stateColumn, -40);
-  const stateAfter = Number(await stateColumn.getAttribute("aria-valuenow"));
-  check("dragging the border on a column's left (next to the fluid column) widens it", stateAfter > stateBefore + 20, `${stateBefore} -> ${stateAfter}`);
   const headWidth = async (name) => widthOf(sizedIssues.getByRole("columnheader", { name }));
+  const [issueWas, stateFirst] = [await headWidth("Issue"), await headWidth("State")];
+  await drag(stateColumn, -40);
+  check("dragging the border after the wide column sizes that column, and the next one keeps its width", Math.abs((await headWidth("Issue")) - (issueWas - 40)) <= 2 && Math.abs((await headWidth("State")) - stateFirst) <= 1, `${issueWas}/${stateFirst} -> ${await headWidth("Issue")}/${await headWidth("State")}`);
   const sum = async () => (await headWidth("State")) + (await headWidth("Label"));
   const [stateWas, labelWas, totalWas, tableWas] = [await headWidth("State"), await headWidth("Label"), await sum(), await widthOf(sizedIssues)];
   await drag(labelBorder, 20);
@@ -972,7 +972,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the other browser has the column order too", (await headsOf(importing.page.getByRole("table", { name: "My issues" }))).join() === movedHeads.join());
   await importing.page.getByRole("table", { name: "My issues" }).hover();
   await importing.page.getByRole("button", { name: "Reset columns" }).click();
-  check("Reset columns brings the default order and widths back", (await headsOf(importing.page.getByRole("table", { name: "My issues" }))).join() === defaultHeads.join() && Number(await importing.page.getByRole("separator", { name: "Resize Issue and State" }).getAttribute("aria-valuenow")) === stateBefore && (await importing.page.locator('button[aria-label="Reset columns"]').isDisabled()));
+  check("Reset columns brings the default order and widths back", (await headsOf(importing.page.getByRole("table", { name: "My issues" }))).join() === defaultHeads.join() && Number(await importing.page.getByRole("separator", { name: "Resize State and Label" }).getAttribute("aria-valuenow")) === stateFirst && (await importing.page.locator('button[aria-label="Reset columns"]').isDisabled()));
   await importing.page.goto(`${base}/settings/export`);
   await importing.page.getByLabel("Configuration file").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{nope") });
   await importing.bodyHas("not valid JSON", 15000);

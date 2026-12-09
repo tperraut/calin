@@ -735,10 +735,10 @@ describe("filtering and sorting the tables", () => {
     const columns = () => (table.style.getPropertyValue("--grid-columns") as string).split(" ");
     // A track is the column's width (64) plus the cell padding on both sides (24).
     expect(columns()[2]).toBe("88px");
-    const state = find(table, '[role="separator"][aria-label="Resize Issue and State"]');
+    const state = find(table, '[role="separator"][aria-label="Resize State and Label"]');
     expect(state.getAttribute("aria-valuenow")).toBe("64");
-    // The Issue column is the fluid one, so the border before State moves left to widen State.
-    state.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    // The border after State sizes State: to the right, it widens.
+    state.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     flush();
     expect(columns()[2]).toBe("104px");
     // The table is the same element: a drag in progress is never cut by a rebuild.
@@ -749,13 +749,37 @@ describe("filtering and sorting the tables", () => {
       find(again.host, '[role="table"]').style.getPropertyValue("--grid-columns").split(" ")[2],
     ).toBe("104px");
     // A double click on the border brings the first width back.
-    find(again.host, '[role="separator"][aria-label="Resize Issue and State"]').dispatchEvent(
+    find(again.host, '[role="separator"][aria-label="Resize State and Label"]').dispatchEvent(
       new MouseEvent("dblclick", { bubbles: true }),
     );
     flush();
     expect(
       find(again.host, '[role="table"]').style.getPropertyValue("--grid-columns").split(" ")[2],
     ).toBe("88px");
+  });
+
+  it("sizes the wide title column from its own right border, not the column after it", async () => {
+    const { host } = await mountApp("/github/issues", { api: mixed() });
+    await until(() => rows(host).length === 3);
+    const table = find(host, '[role="table"]');
+    const columns = () => (table.style.getPropertyValue("--grid-columns") as string).split(" ");
+    const before = columns();
+    // Issue takes the rest of the row until it is sized.
+    expect(before[1]).toContain("1fr");
+    const border = find(table, '[role="separator"][aria-label="Resize Issue and State"]');
+    // The test page has no layout: the column measures 0 on screen, so its width starts at the
+    // smallest one (32), and one step to the right is 16 px more.
+    border.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    flush();
+    expect(columns()[1]).toBe("72px");
+    // State, after the border, keeps its width; the last column takes the rest of the row.
+    expect(columns()[2]).toBe(before[2]);
+    expect(columns().at(-1)).toContain("1fr");
+    expect(columns().slice(2, -1)).toEqual(before.slice(2, -1));
+    // A double click gives the column the rest of the row again.
+    border.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flush();
+    expect(columns()).toEqual(before);
   });
 
   it("sizes the column on the left of a border, the others only move, with no sort", async () => {
@@ -779,12 +803,6 @@ describe("filtering and sorting the tables", () => {
     expect(columns().slice(3)).toEqual(before.slice(3));
     at("pointerup", 900);
     expect(table.querySelector('[aria-sort="ascending"], [aria-sort="descending"]')).toBeNull();
-    // The other side of the same column: the border before State widens it the other way.
-    find(table, '[role="separator"][aria-label="Resize Issue and State"]').dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
-    );
-    flush();
-    expect(columns().slice(2, 4)).toEqual(["504px", "120px"]);
   });
 
   it("has a separator between every two columns, and none after the last", async () => {

@@ -22,7 +22,7 @@ import {
   moveBy,
   sameOrder,
 } from "./columnOrder";
-import { moveBorder } from "./columnSizes";
+import { tracksOf, widthOf } from "./columnSizes";
 import type { TableOrder } from "./sort";
 import { SortBy, type SortChoice } from "./SortBy";
 import { Splitter } from "./Splitter";
@@ -106,55 +106,43 @@ export function Grid(props: {
   const orderedIds = () => ordered().map((entry) => entry.id);
   const direction = (entry: Entry): "asc" | "desc" | undefined =>
     props.order?.sort()?.column === entry.id ? props.order.sort()?.direction : undefined;
+  const sizable = () => ordered().map((entry) => ({ id: entry.id, width: entry.column.width }));
   const width = (entry: Entry): number | "fluid" =>
-    entry.column.width === "fluid"
-      ? "fluid"
-      : clampSize(ui.columnWidths(props.table)[entry.id] ?? entry.column.width, MIN, MAX);
+    widthOf({ id: entry.id, width: entry.column.width }, ui.columnWidths(props.table));
   const template = () =>
-    ordered()
-      .map((entry) => {
-        const size = width(entry);
-        return size === "fluid"
-          ? `minmax(${(props.fluidMin ?? FLUID_MIN) + CELL_PADDING}px,1fr)`
-          : `${size + CELL_PADDING}px`;
-      })
-      .join(" ");
+    tracksOf(
+      sizable(),
+      ui.columnWidths(props.table),
+      CELL_PADDING,
+      props.fluidMin ?? FLUID_MIN,
+    ).join(" ");
   const minimum = () =>
     ordered().reduce<number>((total, entry) => {
       const size = width(entry);
       return total + CELL_PADDING + (size === "fluid" ? (props.fluidMin ?? FLUID_MIN) : size);
     }, 0);
-  const sizable = () => ordered().map((entry) => ({ id: entry.id, width: entry.column.width }));
-  // The border after the column at `index` (in the order shown) sizes that column, as in a
-  // spreadsheet: the columns after it move, none of them changes size. When that column is the
-  // fluid one, the border sizes the column on its right (so a drag to the right shrinks it).
+  // The border after the column at `index` (in the order shown) sizes that column and no other,
+  // as in a spreadsheet: the columns after it move. The fluid column too: it has no saved width
+  // until it is sized, so the drag starts from its width on screen. A double click brings the
+  // column back to its first width (the fluid one takes the rest of the row again).
   const border = (index: number) => {
     const left = ordered()[index];
     const right = ordered()[index + 1];
     if (left === undefined || right === undefined) return undefined;
-    const a = width(left);
-    const b = width(right);
-    const label = `Resize ${nameOf(left.column)} and ${nameOf(right.column)}`;
-    const move = (delta: number) => {
-      const next = moveBorder(sizable(), ui.columnWidths(props.table), index, delta);
-      for (const id of [left.id, right.id])
-        if (next[id] !== ui.columnWidths(props.table)[id])
-          ui.setColumnWidth(props.table, id, next[id]);
-    };
-    if (a === "fluid" && b === "fluid") return undefined;
-    // The one column the border sizes, within a column's own limits: the left one, or the right
-    // one beside the fluid column. A double click brings that column back to its first width.
-    const sized = a === "fluid" ? right : left;
-    const value = (a === "fluid" ? b : a) as number;
-    const grows: 1 | -1 = a === "fluid" ? -1 : 1;
+    const saved = width(left);
+    const shown = () =>
+      Math.round((cells.get(left.id)?.getBoundingClientRect().width ?? 0) - CELL_PADDING);
     return {
-      label,
-      reset: () => ui.setColumnWidth(props.table, sized.id, undefined),
-      value,
+      label: `Resize ${nameOf(left.column)} and ${nameOf(right.column)}`,
+      reset: () => ui.setColumnWidth(props.table, left.id, undefined),
+      // Read when the splitter needs it (a press, a key), not when the header is drawn.
+      get value() {
+        return saved === "fluid" ? clampSize(shown(), MIN, MAX) : saved;
+      },
       min: MIN,
       max: MAX,
-      grows,
-      onChange: (size: number) => move(grows * (size - value)),
+      grows: 1 as const,
+      onChange: (size: number) => ui.setColumnWidth(props.table, left.id, size),
     };
   };
 
@@ -163,9 +151,7 @@ export function Grid(props: {
     !sameOrder(orderedIds(), defaults()) ||
     entries().some((entry) => {
       const stored = ui.columnWidths(props.table)[entry.id];
-      return (
-        entry.column.width !== "fluid" && stored !== undefined && stored !== entry.column.width
-      );
+      return stored !== undefined && stored !== entry.column.width;
     });
 
   const [announcement, setAnnouncement] = createSignal("");

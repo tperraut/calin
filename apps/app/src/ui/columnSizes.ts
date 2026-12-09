@@ -6,43 +6,35 @@ const { min: MIN, max: MAX } = COLUMN_WIDTH;
 /** A column as the width rule sees it: its saved-size key and its first width in px, or `"fluid"`. */
 export type SizedColumn = { id: string; width: number | "fluid" };
 
-/** The width of a column in px, from the saved sizes or else its first width; `"fluid"` has none. */
+/**
+ * The width of a column in px: the saved one, else its first width. A `"fluid"` column takes
+ * the rest of the row until the user sizes it; from then on it has a saved width like any other.
+ */
 export function widthOf(
   column: SizedColumn,
   stored: Readonly<Record<string, number>>,
 ): number | "fluid" {
-  return column.width === "fluid"
-    ? "fluid"
-    : clampSize(stored[column.id] ?? column.width, MIN, MAX);
+  const saved: number | undefined = stored[column.id];
+  if (saved !== undefined) return clampSize(saved, MIN, MAX);
+  return column.width === "fluid" ? "fluid" : clampSize(column.width, MIN, MAX);
 }
 
 /**
- * Moves the border between column `index` and the one after it by `delta` px (to the right when
- * positive) and returns the new saved sizes. Only the column on the left of the border changes
- * size, as in a spreadsheet: to the right it widens and the columns after it move, to the left it
- * narrows and they follow. The fluid column takes up the difference, and past its minimum the
- * table is wider than its card and scrolls. The fluid column has no size of its own: the border
- * on its right sizes the column after it. Sizes of other columns are kept.
+ * The grid tracks of the columns, in order: each sized column is its width and `padding`; a
+ * fluid one is at least `fluidMin` and takes the rest of the row. When no column is fluid any
+ * more, the last one takes the rest, so the row still fills its card.
  */
-export function moveBorder(
+export function tracksOf(
   columns: readonly SizedColumn[],
   stored: Readonly<Record<string, number>>,
-  index: number,
-  delta: number,
-): Record<string, number> {
-  const left = columns[index];
-  const right = columns[index + 1];
-  if (left === undefined || right === undefined) return { ...stored };
-  const a = widthOf(left, stored);
-  const b = widthOf(right, stored);
-  const next = { ...stored };
-  if (a !== "fluid") {
-    // The column on the left of the border follows the pointer, within its own limits. No other
-    // column changes size: the ones after it move with the border.
-    next[left.id] = clampSize(a + Math.round(delta), MIN, MAX);
-  } else if (b !== "fluid") {
-    // The fluid column has no size to set: its right border sizes the column after it.
-    next[right.id] = clampSize(b - Math.round(delta), MIN, MAX);
-  }
-  return next;
+  padding: number,
+  fluidMin: number,
+): string[] {
+  const sizes = columns.map((column) => widthOf(column, stored));
+  const anyFluid = sizes.includes("fluid");
+  return sizes.map((size, at) => {
+    if (size === "fluid") return `minmax(${fluidMin + padding}px,1fr)`;
+    const last = !anyFluid && at === sizes.length - 1;
+    return last ? `minmax(${size + padding}px,1fr)` : `${size + padding}px`;
+  });
 }
