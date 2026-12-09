@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{IssueState, MergeMethod, WorkKind, WorktreeRef};
+use crate::{CleanupScope, CleanupTarget, IssueState, MergeMethod, WorkKind, WorktreeRef};
 
 /// The header a confirmed action carries its token in.
 pub const CONFIRM_HEADER: &str = "x-calin-confirm";
@@ -67,6 +67,13 @@ pub enum ConfirmAction {
         worktrees: Vec<WorktreeRef>,
         discard_unsaved: bool,
         delete_attachments: bool,
+    },
+    /// Removes worktrees and deletes merged session branches, exactly these,
+    /// at these commits (workspace spec, section 2, "Cleaning up merged work").
+    CleanUp {
+        scope: CleanupScope,
+        items: Vec<CleanupTarget>,
+        discard_unsaved: bool,
     },
     DeleteAttachment {
         session_id: String,

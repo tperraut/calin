@@ -38,8 +38,12 @@
 //!
 //! # What this crate never does
 //!
-//! Delete a branch, force-push, push to a default branch, amend or merge a
-//! commit, or reset or clean a checkout. Read-only git
+//! Force-push, push to a default branch, amend or merge a commit, or reset
+//! or clean a checkout. It deletes a branch in one place only,
+//! [`delete_session_branch`]: the session branch a user confirmed, at the
+//! commit the confirmation named, never the default branch nor one checked
+//! out anywhere; deciding that the branch is merged is the caller's
+//! (workspace spec, section 2, "Cleaning up merged work"). Read-only git
 //! commands take no optional locks, so they do not get in the way of an
 //! agent's own git in the same work tree.
 //!
@@ -81,6 +85,7 @@
 mod artifacts;
 mod branch;
 mod changes;
+mod cleanup;
 mod clone;
 mod cmd;
 mod compare;
@@ -100,8 +105,14 @@ mod testing;
 mod worktree;
 
 pub use artifacts::{FoundArtifact, MAX_ARTIFACTS, find_artifacts, read_artifact};
-pub use branch::{session_branch_name, session_folder_name, session_folder_suffix};
+pub use branch::{
+    is_session_branch, session_branch_name, session_folder_name, session_folder_suffix,
+};
 pub use changes::{changes, committed_changes, committed_file_diff, file_diff};
+pub use cleanup::{
+    BranchState, ORIGIN_AHEAD, REMOTE_MESSAGE_CAP, RemoteDeletion, branch_state, commit_in_branch,
+    commits_after, delete_session_branch, in_default,
+};
 pub use clone::clone_repo;
 pub use compare::{Tip, target_merge_base};
 pub use delivery::{

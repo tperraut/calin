@@ -79,22 +79,27 @@ impl SessionManager {
     /// What is known of a repo's pull requests without asking GitHub: the
     /// watcher's last list, or the made-up ones in dry run; none otherwise.
     pub(crate) async fn seen_pulls(&self, repo_id: &str) -> Vec<WorkPullRequest> {
+        self.known_pulls(repo_id).await.unwrap_or_default()
+    }
+
+    /// [`Self::seen_pulls`], and `None` when nothing was listed since the
+    /// server started: then an open pull request cannot be ruled out.
+    pub(crate) async fn known_pulls(&self, repo_id: &str) -> Option<Vec<WorkPullRequest>> {
         if !self.inner.registry.dry_run() {
             return self
                 .inner
                 .board
                 .last_pulls(repo_id)
-                .map(|fetched| fetched.items)
-                .unwrap_or_default();
+                .map(|fetched| fetched.items);
         }
         let samples = match self.issue_repo(repo_id).await {
             Ok(repo) => self.sample_pulls(&repo).await,
             Err(err) => Err(err),
         };
-        samples.unwrap_or_else(|err| {
+        Some(samples.unwrap_or_else(|err| {
             tracing::debug!(repo = %repo_id, %err, "no made-up pull requests for the repo");
             Vec::new()
-        })
+        }))
     }
 }
 
@@ -185,6 +190,7 @@ fn linked_entry(
         url: link.url.clone(),
         branch: link.branch.clone(),
         base: None,
+        head_sha: None,
         checks: CheckState::None,
         review: ReviewState::None,
         sessions: vec![linked],
@@ -217,6 +223,7 @@ pub(super) fn entry(
         url: pull.url.clone(),
         branch: seen.and_then(|one| one.branch.clone()),
         base: seen.and_then(|one| one.base.clone()),
+        head_sha: seen.and_then(|one| one.head_sha.clone()),
         checks: pull.checks,
         review: pull.review,
         sessions: vec![opened],

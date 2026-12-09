@@ -167,7 +167,7 @@ kinds of worktree:
 - A worktree with uncommitted paths or unpushed commits is refused unless `discard_unsaved` is
   true. The web app asks a first confirmation that lists what is lost per worktree, and a second,
   explicit one when any of them holds unsaved work.
-- Otherwise the worktree's folder and its git registration are removed (`calin-git` never deletes
+- Otherwise the worktree's folder and its git registration are removed (this route never deletes
   the branch) and `worktree_removed` (`session_repo_id`) is appended to the session.
 - With `delete_attachments`, every attachment of each session touched is deleted too, with an
   `attachments_deleted` event (section 1). The dialog's checkbox is off by default.
@@ -202,6 +202,100 @@ worktree, as a recreate does (the same blocking, the same item), and answers 204
 whether it passed or not; 409 when the worktree is gone, the repo has no setup command, the
 session is not settled (its agent works: the Retry would hold it up, Stop included), or another
 Retry of the session is on its way. A setup that passes clears the notice.
+
+### Cleaning up merged work (2026-12-09)
+
+**The rule.** Calin deletes a branch only as a confirmed action the user clicks, only a branch
+Calin created for a session, and only when that branch is merged. No automation, workflow,
+poller, retention rule or agent tool may reach it. Archiving deletes nothing by itself, and the
+retention settings never delete a branch.
+
+**Two entry points, one plan.** `GET /worktrees/cleanup?task=<id>` (signed in, like
+`GET /worktrees`) answers a `CleanupPlan`: the items a clean-up would do and the repos it would
+skip, each with its reason. With `task`, it covers that task's whole tree (a child session's
+worktrees and branches belong to the task; the id of a child stands for its root); without it,
+everything no active task uses (active: the tree's root is not archived). The web app asks for
+the first when the user archives a task, and for the second from Settings → Worktrees. The plan
+is read only: it changes nothing and fetches nothing.
+
+**What an item may do.** For each `write` repo of a session (a `read` or `live` repo has neither
+a worktree nor a branch of the session, and is never listed), one pure function
+(`calin-core/src/cleanup.rs`) decides from facts read beforehand:
+
+- **The worktree** is removed when it is on disk. With `task` the task's own; without it only a
+  worktree of an archived task.
+- **The branch** is deleted only when it is merged and nothing below refuses it (2026-12-10,
+  after a security review). A pull request open or a draft on the branch always keeps it,
+  whatever else is merged or in the target. Otherwise a branch is **merged** when:
+  - **by pull request**: a pull request on it (recorded by the session, or listed on that branch)
+    is merged on GitHub, the only signal after a squash or a rebase merge, **and** every commit of
+    the branch, here and on `origin` as last fetched, is in that pull request's last commit
+    (`headRefOid`, read with the list the watcher already makes: no extra request), **and** it
+    was merged into the default branch or into a branch that is itself in the default branch. A
+    commit made after the merge ("2 commits after pull request #7 was merged"), a pull request
+    stacked on a branch that is not merged, or a last commit that is not known (not listed since
+    the server started, or a commit the clone does not have) is not merged by pull request: a
+    head on record from a ship is not used, as a force-push could have taken it out of what
+    merged;
+  - **by ancestry**: its tip is an ancestor of the branch its changes are measured against
+    (section 8: `origin/<target>` when it exists, else the local one), and that branch is the
+    default branch or is in it;
+  - **by its parent**: a child session without a pull request of its own whose tip is in its
+    parent's branch of that repo, the parent's branch being merged.
+
+  A pull request closed without merge does not make it merged. A branch with no commit beyond
+  its start and no pull request is **empty**: nothing was delivered, and nothing is lost; it is
+  deleted like a merged one, said "empty", unless its worktree holds uncommitted work.
+- **The branch on `origin`** goes with it only when `origin/<branch>` holds nothing the local
+  branch does not ("origin has commits this machine does not" keeps it there), and only when the
+  repo's pull requests were read since the server started (otherwise an open pull request on it,
+  or based on it, could not be ruled out). The local branch goes either way; the item says why
+  `origin` keeps its copy.
+- **The agent's own branch.** An agent may make and push a branch of its own in the worktree.
+  When the worktree is on a branch other than the session's, the item names it, never deletes
+  it, and says what is known of its work by the same rule ("merged into main; on origin", "not
+  merged: …"). The archive dialog's "everything is merged" requires it to be merged too.
+- **Never touched**, each with its own reason: a branch Calin did not create for this session
+  (Calin's are `calin/<slug>-<the last 6 characters of the session id>`, made when the repo was
+  attached; a session started from a pull request works on that pull request's branch, which is
+  never Calin's); the repo's default branch; a branch checked out in another worktree or in the
+  clone itself; a branch another active task uses (any session outside this tree whose root is not
+  archived, in any mode); a branch that is the base of an open pull request the server knows of;
+  a session that is queued, preparing, running or waiting (its whole item is skipped).
+- **Unsaved work** is the existing rule of `POST /worktrees/remove`, one function for both:
+  uncommitted paths in the worktree, commits of the branch no remote has, and commits of the
+  worktree's `HEAD` that no branch and no remote has (a detached `HEAD`). Commits of a branch that
+  is merged by any of the rules above are delivered, so they do not count. An item with unsaved
+  work is in the plan, marked; the action refuses it unless `discard_unsaved`, and then only up
+  to the counts the item carries (below). Ignored paths (a `.env`, a build folder) are deleted
+  with the worktree: the plan counts them and the dialog says so; they are not unsaved work.
+
+`CleanupPlan::all_merged` (task scope) is true when every `write` repo of the tree is either
+deletable as merged or empty, or has nothing left: the archive dialog appears only then.
+
+**Doing it.** `POST /worktrees/cleanup` with `CleanupRequest` (the scope, the items as the dialog
+showed them, `discard_unsaved`) is a confirmed action (GitHub work spec, section 7): its token is
+bound to the whole request, so a token for one plan does not run another, and each item carries
+the commits the confirmation named and the unsaved work it showed (`uncommitted`,
+`unsaved_commits`). The server reads the facts again and runs the same function: an item is
+refused when its task is not archived (the archive dialog archives first), when the function no
+longer agrees, when a tip, the worktree or the branch changed since the dialog read them, or when
+it now holds more unsaved work than it showed: `discard_unsaved` never reaches work the dialog
+did not name, and an item shown clean is never deleted with unsaved work. Then, per item, in the session's driver (no turn starts meanwhile): the worktree is
+removed as `POST /worktrees/remove` does (`worktree_removed`); then the branch is deleted in the
+clone with `git update-ref -d refs/heads/<branch> <tip>`, which fails when the tip moved, never
+`git branch -D`; then, when `origin/<branch>` was known at a commit, on `origin` with
+`git push --force-with-lease=refs/heads/<branch>:<that commit> origin :refs/heads/<branch>`, which
+the remote refuses when someone pushed since. A remote that refuses (protected branch, no
+permission, offline) is said for that item, its message cut to 300 characters; the local deletion
+stands. Then `branch_deleted` (`session_repo_id`, `branch`, `tip`, `local`, `remote`) is appended
+to the session. One refusal never stops the other items. In dry run nothing reaches a remote: the
+plan never names a remote branch.
+
+**Afterwards.** The session stays readable. Its changes are read from the branch while it exists;
+once it is deleted `RepoChanges::branch_deleted` is true and its files are empty, never an error,
+and the Changes view says the branch was deleted. Recreating the worktree is a 409 (the branch is
+gone), so the app offers nothing to recreate. No ref is kept alive to hide the deletion.
 
 ## 3. Keyboard shortcuts
 
@@ -314,7 +408,8 @@ by its address and from every link to it, and can be unarchived at any time.
   unarchiving one that is not, changes nothing and answers 204.
 - Each is a `session_archived` event (`archived: true` or `false`) in the session's log; the
   index keeps the newest as `Session::archived` (optional on the wire, false when absent; index
-  schema 11). Nothing else changes: worktrees, branches and links stay.
+  schema 11). Nothing else changes: worktrees, branches and links stay. The web app may then offer
+  the clean-up of section 2, "Cleaning up merged work", which is a confirmed action of its own.
 - An archived session takes no message and no resume (409 "unarchive it first"); its page shows
   the transcript, and in place of the message box a line that says it is archived, with
   **Unarchive**. The session header has **Archive** while the session is settled.

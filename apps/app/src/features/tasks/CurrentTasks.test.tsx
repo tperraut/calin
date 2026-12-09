@@ -1,7 +1,9 @@
-import { makeSession } from "@calin/client/testing/fixtures";
+import type { CleanupItem } from "@calin/client/gen/CleanupItem";
+import type { CleanupRequest } from "@calin/client/gen/CleanupRequest";
+import { makeCleanupItem, makeSession } from "@calin/client/testing/fixtures";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { mountApp, PHONE } from "../../test/app";
+import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
 
 const list = (host: HTMLElement) => find(host, 'section[aria-label="Current tasks"]');
@@ -111,6 +113,128 @@ describe("Current tasks", () => {
     expect(setArchived).toHaveBeenCalledWith("ask", true);
     expect(list(host).querySelector('a[href="/tasks/ask"]')).toBeNull();
     expect(groupTitles(host)).toContain("Archived2");
+  });
+
+  describe("archiving a task whose work is merged", () => {
+    const dialog = () => find(document.body, '[role="dialog"]');
+    const button = (root: HTMLElement, name: string) =>
+      [...root.querySelectorAll("button")].find((one) => one.textContent?.trim() === name);
+    const merged = (patch: Partial<CleanupItem> = {}) => ({
+      items: [makeCleanupItem({ session_id: "ask", ...patch })],
+      skipped: [],
+      all_merged: true,
+    });
+    const archiveAsk = async (host: HTMLElement) => {
+      const row = find(list(host), 'a[href="/tasks/ask"]').parentElement as HTMLElement;
+      find(row, 'button[aria-label="Archive"]').click();
+      await settle();
+    };
+
+    it("offers to clean up, names what goes, then archives and cleans exactly that", async () => {
+      const calls: string[] = [];
+      const cleanupPlan = vi.fn(() => Promise.resolve(merged()));
+      const setArchived = vi.fn(() => {
+        calls.push("archive");
+        return Promise.resolve();
+      });
+      const cleanUp = vi.fn((body: CleanupRequest) => {
+        calls.push("clean");
+        return Promise.resolve({
+          items: body.items.map((item) => ({
+            ...item,
+            worktree_removed: true,
+            local_deleted: true,
+            remote_deleted: false,
+          })),
+        });
+      });
+      const { host } = await mountApp("/", {
+        sessions: tasks(),
+        api: { cleanupPlan, setArchived, cleanUp },
+      });
+      await archiveAsk(host);
+      expect(cleanupPlan).toHaveBeenCalledWith("ask");
+      expect(setArchived).not.toHaveBeenCalled();
+      expect(dialog().getAttribute("aria-label")).toBe(
+        "Archive, and clean up 1 worktree and 1 branch?",
+      );
+      expect(dialog().textContent).toContain(
+        "Deletes the branch calin/fix-abc123 on this machine (pull request #7 is merged).",
+      );
+      button(dialog(), "Archive and clean up")?.click();
+      await until(() => dialog().getAttribute("aria-label") === "Clean-up done");
+      expect(calls).toEqual(["archive", "clean"]);
+      expect(cleanUp).toHaveBeenCalledWith({
+        scope: { scope: "task", session_id: "ask" },
+        discard_unsaved: false,
+        items: [
+          {
+            session_id: "ask",
+            session_repo_id: "r1",
+            branch: "calin/fix-abc123",
+            worktree: true,
+            local_tip: "a".repeat(40),
+            uncommitted: 0,
+            unsaved_commits: 0,
+          },
+        ],
+      });
+      expect(dialog().textContent).toContain(
+        "worktree deleted, branch calin/fix-abc123 deleted here",
+      );
+    });
+
+    it("archives only, or not at all, as chosen", async () => {
+      const setArchived = vi.fn(() => Promise.resolve());
+      const cleanUp = vi.fn();
+      const { host } = await mountApp("/", {
+        sessions: tasks(),
+        api: { cleanupPlan: () => Promise.resolve(merged()), setArchived, cleanUp },
+      });
+      await archiveAsk(host);
+      button(dialog(), "Cancel")?.click();
+      await settle();
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+      expect(setArchived).not.toHaveBeenCalled();
+      await archiveAsk(host);
+      button(dialog(), "Archive only")?.click();
+      await until(() => setArchived.mock.calls.length === 1);
+      expect(setArchived).toHaveBeenCalledWith("ask", true);
+      expect(cleanUp).not.toHaveBeenCalled();
+    });
+
+    it("asks a second time before work nothing else has is deleted", async () => {
+      const cleanUp = vi.fn((_body: CleanupRequest) => Promise.resolve({ items: [] }));
+      const { host } = await mountApp("/", {
+        sessions: tasks(),
+        api: {
+          cleanupPlan: () => Promise.resolve(merged({ uncommitted: 2 })),
+          setArchived: () => Promise.resolve(),
+          cleanUp,
+        },
+      });
+      await archiveAsk(host);
+      expect(dialog().textContent).toContain("Holds 2 uncommitted files: lost if deleted.");
+      button(dialog(), "Archive and clean up")?.click();
+      await settle();
+      expect(cleanUp).not.toHaveBeenCalled();
+      expect(dialog().getAttribute("aria-label")).toBe("Delete work nothing else has?");
+      button(dialog(), "Delete it too")?.click();
+      await until(() => cleanUp.mock.calls.length === 1);
+      expect(cleanUp.mock.calls[0]?.[0].discard_unsaved).toBe(true);
+    });
+
+    it("archives at once when something is not merged", async () => {
+      const setArchived = vi.fn(() => Promise.resolve());
+      const notMerged = { ...merged(), all_merged: false };
+      const { host } = await mountApp("/", {
+        sessions: tasks(),
+        api: { cleanupPlan: () => Promise.resolve(notMerged), setArchived },
+      });
+      await archiveAsk(host);
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+      expect(setArchived).toHaveBeenCalledWith("ask", true);
+    });
   });
 
   it("says why a task could not be archived", async () => {

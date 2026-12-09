@@ -1,7 +1,12 @@
-//! Removing and recreating a session's worktrees (workspace spec, section 2).
-//! In the driver, so that no turn starts while one is going away.
+//! Removing and recreating a session's worktrees, and deleting a merged
+//! branch (workspace spec, section 2). In the driver, so that no turn starts
+//! while one is going away.
 
 use super::*;
+use crate::cleanup::Unsaved;
+
+/// The remote a session's branch is pushed to.
+const REMOTE: &str = "origin";
 
 /// The session repo `id` of the session, if it has a worktree to manage:
 /// attached `write`, on a branch.
@@ -17,18 +22,6 @@ fn worktree_repo<'a>(repos: &'a [SessionRepo], id: &str) -> Result<(&'a SessionR
             repo.name
         ))),
     }
-}
-
-/// What deleting a worktree that holds these would lose, in words.
-fn unsaved_words(status: &calin_git::WorktreeStatus) -> Option<String> {
-    let mut lost = Vec::new();
-    if status.uncommitted > 0 {
-        lost.push(format!("{} uncommitted paths", status.uncommitted));
-    }
-    if status.unpushed > 0 {
-        lost.push(format!("{} unpushed commits", status.unpushed));
-    }
-    (!lost.is_empty()).then(|| lost.join(" and "))
 }
 
 /// True for a folder Calin made for the session: in the repo's own
@@ -108,11 +101,13 @@ impl Driver {
 
     /// Deletes the worktree of one repo, never its branch. Refused while an
     /// agent may be in it, and, unless `discard_unsaved`, when it holds
-    /// work no commit or no remote has.
+    /// work no commit or no remote has (`commits_kept`: its commits are in a
+    /// branch that stays, so only uncommitted work counts).
     pub(super) async fn remove_worktree(
         &mut self,
         session_repo_id: &str,
         discard_unsaved: bool,
+        commits_kept: bool,
     ) -> Result<()> {
         self.refuse_if_busy()?;
         let (repo, branch) = worktree_repo(&self.repos, session_repo_id)?;
@@ -140,7 +135,13 @@ impl Driver {
                 "the worktree of {name} is already gone"
             )));
         }
-        if let Some(lost) = unsaved_words(&status).filter(|_| !discard_unsaved) {
+        let unsaved = Unsaved::of(
+            status.uncommitted,
+            status.unpushed,
+            status.stray,
+            commits_kept,
+        );
+        if let Some(lost) = unsaved.words().filter(|_| !discard_unsaved) {
             return Err(Error::Conflict(format!(
                 "the worktree of {name} holds {lost}"
             )));
@@ -152,6 +153,55 @@ impl Driver {
         })
         .await?;
         Ok(())
+    }
+
+    /// Deletes the session's branch of one repo at `tip`, and on `origin` at
+    /// `remote_tip` when given, then records `branch_deleted`. The manager
+    /// decided that it is merged and the user confirmed these commits; this
+    /// refuses while an agent may work, while the worktree is still there,
+    /// and whatever `calin_git::delete_session_branch` refuses.
+    pub(super) async fn delete_branch(
+        &mut self,
+        session_repo_id: &str,
+        tip: String,
+        remote_tip: Option<String>,
+    ) -> Result<calin_git::RemoteDeletion> {
+        self.refuse_if_busy()?;
+        let (repo, branch) = worktree_repo(&self.repos, session_repo_id)?;
+        if !calin_git::is_session_branch(&branch, &self.session_id) {
+            return Err(Error::Conflict(format!(
+                "{branch} is not a branch Calin created for this task"
+            )));
+        }
+        if Path::new(&repo.path).join(".git").exists() {
+            return Err(Error::Conflict(format!(
+                "the worktree of {} is still there",
+                repo.name
+            )));
+        }
+        let clone = self.clone_of(repo).await?;
+        let limit = self.inner.config.push_timeout;
+        let (name, at, remote_at) = (branch.clone(), tip.clone(), remote_tip.clone());
+        let remote = blocking(move || {
+            Ok(calin_git::delete_session_branch(
+                &clone,
+                REMOTE,
+                &name,
+                &at,
+                remote_at.as_deref(),
+                limit,
+            )?)
+        })
+        .await?;
+        self.record(EventBody::BranchDeleted {
+            session_repo_id: session_repo_id.to_owned(),
+            branch,
+            tip,
+            local: true,
+            remote: remote == calin_git::RemoteDeletion::Deleted,
+        })
+        .await?;
+        Ok(remote)
     }
 
     /// Puts a deleted worktree back on its branch, at the same path.

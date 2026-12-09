@@ -243,6 +243,8 @@ export type SessionView = {
   readonly deletedAttachments: readonly string[];
   /** Session repos whose worktree was deleted and not put back (workspace spec, section 2). */
   readonly removedWorktrees: readonly string[];
+  /** Session repos whose merged branch Calin deleted, as the user confirmed it. */
+  readonly deletedBranches: readonly string[];
 };
 
 export const emptySessionView: SessionView = {
@@ -269,6 +271,7 @@ export const emptySessionView: SessionView = {
   workflow: null,
   deletedAttachments: [],
   removedWorktrees: [],
+  deletedBranches: [],
 };
 
 /**
@@ -855,6 +858,10 @@ const folds: { [K in EventType]: Fold<K> } = {
   worktree_restored: (view, _event, body) => ({
     ...view,
     removedWorktrees: view.removedWorktrees.filter((id) => id !== body.session_repo_id),
+  }),
+  branch_deleted: (view, _event, body) => ({
+    ...view,
+    deletedBranches: [...view.deletedBranches, body.session_repo_id],
   }),
   attachments_deleted: (view, _event, body) => ({
     ...view,

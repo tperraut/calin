@@ -1,9 +1,11 @@
 import type { Api } from "@calin/client/api/http";
+import type { CleanupRequest } from "@calin/client/gen/CleanupRequest";
 import type { Settings } from "@calin/client/gen/Settings";
 import {
   badRequest,
   makeBrowserStatus,
   makeCatalogEntry,
+  makeCleanupItem,
   makeHomePull,
   makeRepo,
   mockRunnerInfo,
@@ -150,6 +152,60 @@ describe("Worktrees", () => {
     await until(() => host.textContent?.includes("no limit") === true);
     expect(host.textContent).toContain("does not reclaim any worktree");
     expect(host.textContent).toContain("worktrees (no limit)");
+  });
+
+  it("cleans up what no active task uses, says what was skipped and what was refused, and reads the list again", async () => {
+    const listWorktrees = vi.fn(() => Promise.resolve([]));
+    const cleanupPlan = vi.fn(() =>
+      Promise.resolve({
+        items: [makeCleanupItem({ remote_tip: "b".repeat(40) })],
+        skipped: [
+          {
+            session_id: "s2",
+            session_title: "Still at work",
+            session_repo_id: "r2",
+            repo_name: "web",
+            branch: "calin/web-def456",
+            reason: "in use: its task is not archived",
+          },
+        ],
+        all_merged: false,
+      }),
+    );
+    const cleanUp = vi.fn((body: CleanupRequest) =>
+      Promise.resolve({
+        items: body.items.map((item) => ({
+          ...item,
+          worktree_removed: true,
+          local_deleted: true,
+          remote_deleted: false,
+          refused: "deleted on this machine; origin kept it: protected branch",
+        })),
+      }),
+    );
+    const { host } = await mountApp("/settings/worktrees", {
+      api: server({ listWorktrees, cleanupPlan, cleanUp }),
+    });
+    await until(() => host.textContent?.includes("Worktrees on disk") === true);
+    await click(button(host, "Clean up"));
+    await until(() => document.body.querySelector('[role="dialog"]') !== null);
+    expect(cleanupPlan).toHaveBeenCalledWith();
+    const dialog = find(document.body, '[role="dialog"]');
+    expect(dialog.getAttribute("aria-label")).toBe("Clean up 1 worktree and 1 branch?");
+    expect(dialog.textContent).toContain(
+      "Deletes the branch calin/fix-abc123 on this machine and on origin",
+    );
+    expect(find(dialog, "details").textContent).toContain(
+      "Still at work): in use: its task is not archived",
+    );
+    const reads = listWorktrees.mock.calls.length;
+    await click(button(dialog, "Clean up"));
+    await until(() => listWorktrees.mock.calls.length === reads + 1);
+    expect(cleanUp.mock.calls[0]?.[0].scope).toEqual({ scope: "unused" });
+    expect(cleanUp.mock.calls[0]?.[0].items[0]?.remote_tip).toBe("b".repeat(40));
+    const done = find(document.body, '[role="dialog"]');
+    expect(done.textContent).toContain("origin kept it: protected branch");
+    expect(listWorktrees.mock.calls.length).toBe(reads + 1);
   });
 });
 

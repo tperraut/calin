@@ -64,6 +64,8 @@
 //! | DELETE | `/attachments/{id}` | | `204`; forgets a staged upload |
 //! | GET | `/worktrees` | | `Vec<WorktreeInfo>`, newest session first |
 //! | POST | `/worktrees/remove` | [`RemoveWorktreesRequest`] | [`RemoveWorktreesResult`] |
+//! | GET | `/worktrees/cleanup?task=` | | [`CleanupPlan`]: one task's tree with `task`, else everything no active task uses; changes nothing |
+//! | POST | `/worktrees/cleanup` | [`CleanupRequest`] | [`CleanupResult`], one outcome per item |
 //! | GET | `/links?session=&repo=&kind=&number=` | | `Vec<WorkLink>`, oldest first |
 //! | GET | `/work/issues?repo=&state=&assignee=&fresh=` | | [`WorkIssues`]; `assignee=me` keeps the issues assigned to the signed-in user |
 //! | GET | `/work/pull-requests?repo=&state=&fresh=` | | [`WorkPullRequests`] |
@@ -332,9 +334,12 @@
 //!   not a ULID, or names no file, is a 404.
 //! - **Worktree clean-up** follows `docs/specs/2026-11-29-workspace.md`,
 //!   section 2, which is part of this contract. Removing never deletes a
-//!   branch. Recreating is a 404 for an unknown session repo, and a 409 when
-//!   the repo has no worktree to recreate (not `write`, already there, or
-//!   its branch is gone).
+//!   branch; only the confirmed clean-up does, and only a merged session
+//!   branch ("Cleaning up merged work"): an unknown task in its plan is a
+//!   404, and every item it cannot do is an outcome with its reason, never an
+//!   error of the whole request. Recreating is a 404 for an unknown session
+//!   repo, and a 409 when the repo has no worktree to recreate (not `write`,
+//!   already there, or its branch is gone).
 //! - **Editing workflows** follows `docs/specs/2026-11-29-workspace.md`,
 //!   section 4, which is part of this contract. Reading or saving needs a home
 //!   repo (409 otherwise); an id that cannot name a file, or `quick`, is a

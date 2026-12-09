@@ -38,7 +38,7 @@ has one definition, in the Makefile. Change a check there, not in the workflow.
 | --- | --- | --- |
 | `crates/calin-proto` | Every type that crosses the network: REST bodies, WebSocket frames, events | The single source of truth. Change a shape here first, run `make gen`, then use it. Never edit `packages/client/src/gen/` by hand. New fields on existing types are optional so old logs still parse. |
 | `crates/calin-core` | Sessions, the store (SQLite index + NDJSON logs), the event bus, the session manager | No HTTP and no process spawning here. The log is the source of truth; the index must be rebuildable from it. |
-| `crates/calin-git` | Everything that runs `git` or touches a checkout: worktrees, changes, diffs, directory listings, file reads and writes | A blocking library: callers use `spawn_blocking`. Shells out to the `git` CLI. Every path from outside goes through its one path-safety function. Never deletes a branch. |
+| `crates/calin-git` | Everything that runs `git` or touches a checkout: worktrees, changes, diffs, directory listings, file reads and writes | A blocking library: callers use `spawn_blocking`. Shells out to the `git` CLI. Every path from outside goes through its one path-safety function. Deletes a branch only through `delete_session_branch` (compare-and-delete, at the commit the user confirmed). |
 | `crates/calin-term` | Pseudo-terminals for the built-in terminal | No HTTP here; the server bridges a terminal to its socket. |
 | `crates/calin-workflow` | Workflow files: parsing, validation, templates and the engine | Pure: no I/O, no other crate of this workspace. Its rules are `docs/specs/2026-11-27-workflows.md`; change the spec first. |
 | `crates/calin-auth` | Sign-in with OpenID Connect, sessions, device tokens | The most security-sensitive code here. No web framework, no other crate of this workspace. Prefer refusing to guessing; every refusal has a test; no secret in any `Debug` or log. Its rules are `docs/specs/2026-11-27-remote-access.md`. |
@@ -66,9 +66,13 @@ has one definition, in the Makefile. Change a check there, not in the workflow.
 - **Dry run always works.** `CALIN_DRY_RUN=1` runs every agent on the mock runner with no login
   and no network. Tests and end-to-end checks rely on it.
 - **Nothing merges on its own.** No code path merges, force-pushes or deletes a user's branch.
-  The one exception is a merge the user clicks on a pull request page and confirms in a dialog
+  The one exception to merging is a merge the user clicks on a pull request page and confirms in a dialog
   that names the pull request and the method; it never deletes the branch. No automation,
   workflow, poller or agent tool may reach it: it is a confirmed action.
+- **A branch is deleted only when merged, and only by a click.** Calin deletes a branch only as
+  a confirmed action the user clicks, only a branch Calin created for a session, and only when
+  that branch is merged. No automation, workflow, poller, retention rule or agent tool may reach
+  it (`docs/specs/2026-11-29-workspace.md`, section 2, "Cleaning up merged work").
 - **Confirmed actions need the web app's page.** A route that merges, posts as the user, closes,
   re-runs, deletes or commits for the user is `Access::Confirmed` in the route list: it redeems a
   single-use token bound to exactly what it does, which only a paired browser (local mode) or a

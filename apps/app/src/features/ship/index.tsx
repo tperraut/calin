@@ -16,6 +16,8 @@ import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
 import { SortBy } from "../../ui/SortBy";
 import { CHECK_ORDER, PULL_STATE_ORDER, REVIEW_ORDER, failingName } from "../github/model";
 import { MergeDialog } from "../github/MergeDialog";
+import { ArchiveDialog } from "../tasks/ArchiveDialog";
+import { useTaskActions } from "../tasks/actions";
 import { DeleteDialog } from "./Dialogs";
 import {
   METHOD_LABEL,
@@ -292,6 +294,7 @@ export function ShipTool(props: { task: string }) {
   };
   const worktrees = () => (ship.detail()?.repos ?? []).filter((repo) => repo.mode === "write");
   const archived = () => sessions.get(props.task)?.archived === true;
+  const taskActions = useTaskActions();
   const drafts = () =>
     list()
       .filter((one) => one.pull.state === "draft")
@@ -416,13 +419,22 @@ export function ShipTool(props: { task: string }) {
               </Button>
               <Button
                 disabled={archived()}
-                onClick={() => void sessions.setArchived(props.task, true)}
+                onClick={() => {
+                  const session = sessions.get(props.task);
+                  if (session !== undefined) taskActions.archive(session);
+                }}
               >
                 {archived() ? "Task archived" : "Archive the task"}
               </Button>
             </Show>
           </div>
-          <Show when={batch() === undefined && !deleting() ? ship.problem() : undefined}>
+          <Show
+            when={
+              batch() === undefined && !deleting()
+                ? (ship.problem() ?? taskActions.problem())
+                : undefined
+            }
+          >
             {(text) => (
               <p role="alert" class="mt-3 mb-0 text-small whitespace-pre-line text-error">
                 {text()}
@@ -454,6 +466,7 @@ export function ShipTool(props: { task: string }) {
         repos={worktrees().map((repo) => repo.name)}
         onClose={() => setDeleting(false)}
       />
+      <ArchiveDialog actions={taskActions} />
     </div>
   );
 }

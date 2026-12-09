@@ -11,6 +11,7 @@ mod actions;
 mod artifacts;
 mod auto_resume;
 mod automate;
+mod cleanup;
 mod delivery;
 mod driver;
 mod home_pull;
@@ -443,7 +444,17 @@ enum Command {
     RemoveWorktree {
         session_repo_id: String,
         discard_unsaved: bool,
+        /// Every commit of its branch is in a branch that stays: none is lost.
+        commits_kept: bool,
         reply: Reply,
+    },
+    /// Delete the session's merged branch of one repo, as the user confirmed
+    /// it (workspace spec, section 2, "Cleaning up merged work").
+    DeleteBranch {
+        session_repo_id: String,
+        tip: String,
+        remote_tip: Option<String>,
+        reply: Reply<calin_git::RemoteDeletion>,
     },
     /// Put a deleted worktree back.
     RestoreWorktree {
@@ -1360,12 +1371,7 @@ impl SessionManager {
             match outcome {
                 Ok(()) => result.removed.push(worktree),
                 Err(err) => {
-                    let reason = if err.is_refusal() {
-                        err.to_string()
-                    } else {
-                        tracing::error!(%err, "could not remove a worktree");
-                        "internal error".to_owned()
-                    };
+                    let reason = cleanup::reason_of(&err, "remove a worktree");
                     result.refused.push(WorktreeRefusal { worktree, reason });
                 }
             }
@@ -1394,6 +1400,7 @@ impl SessionManager {
         self.command(&worktree.session_id, |reply| Command::RemoveWorktree {
             session_repo_id,
             discard_unsaved,
+            commits_kept: false,
             reply,
         })
         .await

@@ -8,6 +8,7 @@ import { Section } from "../../ui/Section";
 import { STATE_LOOK } from "../../ui/states";
 import { SubSection } from "../../ui/SubSection";
 import { useTaskActions } from "./actions";
+import { ArchiveDialog } from "./ArchiveDialog";
 import { TaskRow } from "./TaskRow";
 
 /** How many archived tasks the list shows before "All archived tasks". */
@@ -92,6 +93,7 @@ export function CurrentTasks() {
           </Row>
         </SubSection>
       </Show>
+      <ArchiveDialog actions={actions} />
     </Section>
   );
 }

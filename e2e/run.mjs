@@ -5,7 +5,7 @@
 // found by role, label and address rather than by their exact words where the app allows it.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, start } from "./harness.mjs";
 
@@ -1253,6 +1253,95 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     if (!restored) await new Promise((r) => setTimeout(r, 250));
   }
   check("Unarchive on the archived page brings it back", restored);
+
+  // ---- Archiving a task whose pull request is merged offers to clean it up (workspace spec,
+  // section 2, "Cleaning up merged work"). The merge took the branch's tip: every commit of it is
+  // in the pull request, so nothing is unsaved and no second confirmation is asked.
+  const branchExists = (path, branch) => {
+    try {
+      execFileSync("git", ["-C", path, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { stdio: "ignore" });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const previewRepo = (await api("GET", `/sessions/${previewId}`)).body.repos.find((r) => r.name === "alpha-svc");
+  await page.goto(`${base}/`);
+  await tasks.getByRole("link", { name: "Review from the preview" }).waitFor({ timeout: 15000 });
+  await rowOf("Review from the preview").getByRole("button", { name: "Archive" }).click();
+  const offer = page.getByRole("dialog", { name: "Archive, and clean up 1 worktree and 1 branch?" });
+  await offer.waitFor({ timeout: 15000 });
+  const offerText = await offer.innerText();
+  check(
+    "archiving a merged task offers the clean-up, naming the branch, where it goes and why",
+    offerText.includes(`Deletes the branch ${previewRepo.branch} on this machine (pull request #${previewPull?.number} is merged)`) &&
+      !offerText.includes("lost if deleted"),
+    offerText.slice(0, 400),
+  );
+  check("the offer archives nothing yet", (await api("GET", `/sessions/${previewId}`)).body.session.archived !== true);
+  await list.shot("archive-cleanup-offer");
+  await offer.getByRole("button", { name: "Archive and clean up" }).click();
+  const cleaned = page.getByRole("dialog", { name: "Clean-up done" });
+  await cleaned.waitFor({ timeout: 15000 });
+  await list.shot("archive-cleanup-done");
+  const previewAfter = (await api("GET", `/sessions/${previewId}`)).body;
+  const previewChanges = (await api("GET", `/sessions/${previewId}/changes`)).body ?? [];
+  check(
+    "Archive and clean up archives the task, deletes its worktree and its branch, and it stays readable",
+    previewAfter.session.archived === true &&
+      !existsSync(previewRepo.path) &&
+      !branchExists(alpha.path, previewRepo.branch) &&
+      previewChanges[0]?.branch_deleted === true,
+    JSON.stringify({ archived: previewAfter.session.archived, changes: previewChanges[0]?.branch_deleted }),
+  );
+  await cleaned.getByRole("button", { name: "Close" }).click();
+  await page.goto(`${base}/tasks/${previewId}/changes`);
+  await page.getByText("deleted: its changes are no longer on this machine").first().waitFor({ timeout: 15000 });
+  check("the archived task's changes say its branch was deleted", true);
+  const cleanupToken = await fetch(`${base}/api/v1/confirmations`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: base },
+    body: JSON.stringify({ action: "clean_up", scope: { scope: "unused" }, items: [], discard_unsaved: false }),
+  });
+  check("a script gets no confirmation to clean up", cleanupToken.status === 403, String(cleanupToken.status));
+
+  // ---- Settings, Worktrees, on a phone: Clean up what no active task uses; the rest is skipped
+  // with its reason, and a branch that is not merged stays.
+  const leftoverId = await startTask("Leave a draft behind", [alpha]);
+  await settled(leftoverId, "review");
+  await api("POST", `/sessions/${leftoverId}/archive`);
+  const leftover = (await api("GET", `/sessions/${leftoverId}`)).body.repos[0];
+  // The list's own page at a phone's width: the server pairs at most 16 browsers.
+  const cleanupPhone = list;
+  await page.setViewportSize(PHONE);
+  await page.goto(`${base}/settings/worktrees`);
+  await page.getByRole("button", { name: "Clean up", exact: true }).click();
+  const planDialog = page.getByRole("dialog", { name: /^Clean up \d+ worktrees?/ });
+  await planDialog.waitFor({ timeout: 15000 });
+  await planDialog.getByText(/^Left as they are/).click();
+  const planned = await planDialog.innerText();
+  check(
+    "Settings' clean-up lists the archived task's worktree, keeps its branch, and folds what it skips with the reason",
+    planned.includes(`Keeps the branch ${leftover.branch}`) && planned.includes("in use: its task is not archived"),
+    planned.slice(0, 400),
+  );
+  check("the clean-up dialog never scrolls sideways on a phone", !(await overflows(cleanupPhone.page)));
+  await cleanupPhone.shot("settings-cleanup");
+  await planDialog.getByRole("button", { name: "Clean up", exact: true }).click();
+  const phoneUnsaved = cleanupPhone.page.getByRole("dialog", { name: "Delete work nothing else has?" });
+  await phoneUnsaved.waitFor({ timeout: 10000 });
+  await cleanupPhone.shot("settings-cleanup-unsaved");
+  await phoneUnsaved.getByRole("button", { name: /^Delete (it|them) too$/ }).click();
+  const phoneDone = cleanupPhone.page.getByRole("dialog", { name: "Clean-up done" });
+  await phoneDone.waitFor({ timeout: 15000 });
+  await cleanupPhone.shot("settings-cleanup-done");
+  check(
+    "the clean-up removed the archived task's worktree and kept its branch, which is not merged",
+    !existsSync(leftover.path) && branchExists(alpha.path, leftover.branch),
+  );
+  check("the clean-up console is clean", cleanupPhone.errors.length === 0, JSON.stringify(cleanupPhone.errors).slice(0, 300));
+  await phoneDone.getByRole("button", { name: "Close" }).click();
+  await page.setViewportSize(DESKTOP);
 
   // ---- Settings: a change is saved and kept across a reload.
   await page.goto(`${base}/settings/behaviour`);

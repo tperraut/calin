@@ -324,7 +324,7 @@ fn check_gone(clone: &Path, target: &Path) -> Result<()> {
     }
 }
 
-fn prune(clone: &Path) -> Result<()> {
+pub(crate) fn prune(clone: &Path) -> Result<()> {
     Git::write(clone)
         .args(["worktree", "prune"])
         .run()
@@ -374,18 +374,18 @@ pub(crate) fn main_branch(dir: &Path) -> Result<Option<String>> {
 }
 
 /// One entry of `git worktree list`.
-struct Registered {
+pub(crate) struct Registered {
     /// Canonical when the directory exists.
-    path: PathBuf,
+    pub(crate) path: PathBuf,
     /// The full ref, `refs/heads/...`. Absent when detached.
-    branch: Option<String>,
+    pub(crate) branch: Option<String>,
     /// The clone's own work tree, which git lists first.
     main: bool,
     /// The directory is gone and only the registration is left.
-    prunable: bool,
+    pub(crate) prunable: bool,
 }
 
-fn list(clone: &Path) -> Result<Vec<Registered>> {
+pub(crate) fn list(clone: &Path) -> Result<Vec<Registered>> {
     let out = Git::read(clone)
         .args(["worktree", "list", "--porcelain", "-z"])
         .run()?;

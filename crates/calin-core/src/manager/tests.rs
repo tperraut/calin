@@ -24,6 +24,7 @@ mod attachments;
 mod attention;
 mod auto_resume;
 mod automations;
+mod cleanup;
 mod created;
 mod demo;
 mod effort;
@@ -291,6 +292,7 @@ fn label(event: &Event) -> String {
         }
         EventBody::WorktreeRemoved { .. } => "worktree_removed".to_owned(),
         EventBody::WorktreeRestored { .. } => "worktree_restored".to_owned(),
+        EventBody::BranchDeleted { branch, .. } => format!("branch_deleted:{branch}"),
         EventBody::Error { message } => format!("error:{message}"),
         EventBody::AgentSession { .. } => "agent_session".to_owned(),
         EventBody::RepoAttached { repo } => format!("repo_attached:{}", repo.name),

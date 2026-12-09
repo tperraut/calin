@@ -21,11 +21,11 @@ pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const REMOTE: &str = "origin";
 
 /// What one repo's changes are measured against.
-struct Reference {
+pub(crate) struct Reference {
     /// The commit.
     base: String,
     /// The branch it is the merge base of, when it is one.
-    target: Option<String>,
+    pub(crate) target: Option<String>,
     /// The session's pull request in the repo.
     pull_request: Option<u32>,
 }
@@ -83,7 +83,11 @@ impl SessionManager {
     /// back to the commit the session started from, never to an error, for a
     /// repo that is not `write`, has no remote, is on a detached head, or
     /// whose target branch is not known.
-    async fn reference(&self, detail: &SessionDetail, repo: &SessionRepo) -> Option<Reference> {
+    pub(crate) async fn reference(
+        &self,
+        detail: &SessionDetail,
+        repo: &SessionRepo,
+    ) -> Option<Reference> {
         let started = repo.base_ref.clone()?;
         let plain = Reference {
             base: started,
@@ -153,16 +157,26 @@ impl SessionManager {
         let mut all = Vec::with_capacity(detail.repos.len());
         for repo in detail.repos.clone() {
             let reference = self.reference(&detail, &repo).await;
+            let mut branch_deleted = false;
             let files = match &reference {
                 Some(reference) if repo.mode != RepoMode::Read => {
                     let (dir, base) = (PathBuf::from(&repo.path), reference.base.clone());
                     match self.deleted_worktree(&repo).await {
-                        // Only what was committed is left to show.
+                        // Only what was committed is left to show, and nothing
+                        // once the branch went too (section 2, "Cleaning up merged work").
                         Some((clone, branch)) => {
-                            blocking(move || {
-                                Ok(calin_git::committed_changes(&clone, &base, &branch)?)
+                            let read = blocking(move || {
+                                if calin_git::branch_state(&clone, REMOTE, &branch, None, None)?
+                                    .local_tip
+                                    .is_none()
+                                {
+                                    return Ok(None);
+                                }
+                                Ok(Some(calin_git::committed_changes(&clone, &base, &branch)?))
                             })
-                            .await?
+                            .await?;
+                            branch_deleted = read.is_none();
+                            read.unwrap_or_default()
                         }
                         None => blocking(move || Ok(calin_git::changes(&dir, &base)?)).await?,
                     }
@@ -180,6 +194,7 @@ impl SessionManager {
                     .as_ref()
                     .and_then(|reference| reference.target.clone()),
                 pull_request: reference.and_then(|reference| reference.pull_request),
+                branch_deleted,
                 files,
             });
         }
@@ -459,6 +474,7 @@ mod tests {
             url: format!("https://github.com/o/r/pull/{number}"),
             branch: Some(branch.into()),
             base: base.map(Into::into),
+            head_sha: None,
             checks: CheckState::None,
             review: ReviewState::None,
             sessions: Vec::new(),

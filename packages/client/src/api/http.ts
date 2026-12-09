@@ -11,6 +11,9 @@ import type { BrowserKey } from "../gen/BrowserKey";
 import type { BrowserStatus } from "../gen/BrowserStatus";
 import type { CatalogEntry } from "../gen/CatalogEntry";
 import type { CatalogFile } from "../gen/CatalogFile";
+import type { CleanupPlan } from "../gen/CleanupPlan";
+import type { CleanupRequest } from "../gen/CleanupRequest";
+import type { CleanupResult } from "../gen/CleanupResult";
 import type { ConfirmAction } from "../gen/ConfirmAction";
 import type { Confirmation } from "../gen/Confirmation";
 import type { CreateDeviceTokenRequest } from "../gen/CreateDeviceTokenRequest";
@@ -296,6 +299,16 @@ export interface Api {
   listWorktrees(): Promise<WorktreeInfo[]>;
   /** Removes worktrees one by one; what was refused says why. */
   removeWorktrees(body: RemoveWorktreesRequest): Promise<RemoveWorktreesResult>;
+  /**
+   * What cleaning up would do: one task's whole tree, or without `task` everything no active task
+   * uses. Changes nothing.
+   */
+  cleanupPlan(task?: string): Promise<CleanupPlan>;
+  /**
+   * Removes the worktrees and deletes the merged branches of the plan's items, exactly as shown:
+   * the confirmation is bound to the whole request, tips included. One outcome per item.
+   */
+  cleanUp(body: CleanupRequest): Promise<CleanupResult>;
   /** Puts a deleted worktree back on its branch; 409 when it cannot. */
   restoreWorktree(id: string, sessionRepoId: string): Promise<SessionRepo>;
   /** Runs the repo's setup command again in its worktree: the Retry of a failed setup. */
@@ -779,6 +792,25 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
         },
         "POST",
         "/worktrees/remove",
+        body,
+      ),
+    cleanupPlan: (task) =>
+      json<CleanupPlan>(
+        "GET",
+        task === undefined
+          ? "/worktrees/cleanup"
+          : `/worktrees/cleanup?task=${encodeURIComponent(task)}`,
+      ),
+    cleanUp: (body) =>
+      confirmed<CleanupResult>(
+        {
+          action: "clean_up",
+          scope: body.scope,
+          items: body.items,
+          discard_unsaved: body.discard_unsaved ?? false,
+        },
+        "POST",
+        "/worktrees/cleanup",
         body,
       ),
     restoreWorktree: (id, repo) =>

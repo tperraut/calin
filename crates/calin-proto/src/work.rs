@@ -133,6 +133,11 @@ pub struct WorkPullRequest {
     /// The head branch, when it is the repo's own (not a fork's).
     pub branch: Option<String>,
     pub base: Option<String>,
+    /// The head branch's last commit as GitHub last listed it: for a merged
+    /// pull request, the last commit it merged. Absent when not listed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub head_sha: Option<String>,
     pub checks: CheckState,
     pub review: ReviewState,
     pub sessions: Vec<LinkedSession>,

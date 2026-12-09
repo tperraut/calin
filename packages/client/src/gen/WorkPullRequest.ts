@@ -24,7 +24,12 @@ labels?: Array<string>, updated_at: number, url: string,
 /**
  * The head branch, when it is the repo's own (not a fork's).
  */
-branch: string | null, base: string | null, checks: CheckState, review: ReviewState, sessions: Array<LinkedSession>, 
+branch: string | null, base: string | null, 
+/**
+ * The head branch's last commit as GitHub last listed it: for a merged
+ * pull request, the last commit it merged. Absent when not listed.
+ */
+head_sha?: string, checks: CheckState, review: ReviewState, sessions: Array<LinkedSession>, 
 /**
  * `owner/repo` on GitHub, when known.
  */

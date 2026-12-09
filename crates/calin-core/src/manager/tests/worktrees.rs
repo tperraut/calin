@@ -251,6 +251,7 @@ async fn a_worktree_lists_the_pull_requests_linked_to_its_session_with_their_las
         url: "https://github.com/o/api/pull/7".to_owned(),
         branch: None,
         base: None,
+        head_sha: None,
         checks: CheckState::Passing,
         review: ReviewState::Approved,
         sessions: Vec::new(),

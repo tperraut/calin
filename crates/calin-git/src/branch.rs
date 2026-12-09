@@ -19,6 +19,27 @@ pub fn session_branch_name(title: &str, session_id: &str) -> String {
     )
 }
 
+/// True when `branch` is a name [`session_branch_name`] gives for this
+/// session, whatever title it was given then: `calin/<slug>-<the id's last
+/// six characters>`. A session started from a pull request works on that
+/// pull request's branch, which is never one (workspace spec, section 2,
+/// "Cleaning up merged work").
+pub fn is_session_branch(branch: &str, session_id: &str) -> bool {
+    let id = id_chars(session_id);
+    let suffix = &id[id.len().saturating_sub(ID_CHARS)..];
+    let Some(rest) = branch.strip_prefix(PREFIX) else {
+        return false;
+    };
+    let Some(slug) = rest.strip_suffix(suffix).and_then(|s| s.strip_suffix('-')) else {
+        return false;
+    };
+    !suffix.is_empty()
+        && !slug.is_empty()
+        && slug
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
 /// The folder of the session's worktree inside a repo's `.worktrees/`
 /// (workspace spec, section 2): `<slug>-<the whole id, lowercased>`, only
 /// `a-z`, `0-9` and `-`. The whole id, not six characters of it: two
@@ -119,6 +140,30 @@ mod tests {
         // Cut at 40 lands on a hyphen here, which is then dropped.
         assert_eq!(slug, "abcdefghi-abcdefghi-abcdefghi-abcdefghi");
         assert_eq!(session_branch_name(&"x".repeat(200), ID).len(), 6 + 40 + 7);
+    }
+
+    #[test]
+    fn a_session_branch_is_known_by_its_prefix_and_the_ids_end_whatever_the_title() {
+        for title in ["Fix the login bug", "", "日本語", &"long ".repeat(30)] {
+            assert!(is_session_branch(&session_branch_name(title, ID), ID));
+        }
+        // Another session's, a pull request's own branch, and look-alikes.
+        let other = ID.replace("A3DWEN", "B3DWEN");
+        for branch in [
+            session_branch_name("x", &other).as_str(),
+            "feature/login",
+            "main",
+            "calin/a3dwen",
+            "calin/-a3dwen",
+            "calin/x-a3dwenx",
+            "calin/X-a3dwen",
+            "calin/x/y-a3dwen",
+            "x-a3dwen",
+            "",
+        ] {
+            assert!(!is_session_branch(branch, ID), "{branch:?}");
+        }
+        assert!(!is_session_branch("calin/x", ""));
     }
 
     #[test]

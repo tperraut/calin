@@ -22,4 +22,10 @@ target?: string,
 /**
  * The number of the session's pull request in this repo, when it has one.
  */
-pull_request?: number, files: Array<ChangedFile>, added: number, removed: number, };
+pull_request?: number, 
+/**
+ * The worktree and the session's branch are both gone from the clone:
+ * nothing is left to compare, and `files` is empty (workspace spec,
+ * section 2, "Cleaning up merged work").
+ */
+branch_deleted?: boolean, files: Array<ChangedFile>, added: number, removed: number, };

@@ -21,6 +21,7 @@ fn body_for(path: &str) -> Option<Value> {
     let body = match path {
         "/workflows/{id}" => json!({ "yaml": "version: 1\n", "commit": false }),
         "/worktrees/remove" => json!({ "worktrees": [] }),
+        "/worktrees/cleanup" => json!({ "scope": { "scope": "unused" }, "items": [] }),
         "/project/items" => json!({ "repo_id": "x", "kind": "issue", "number": 1 }),
         "/project/items/{item_id}/status" => json!({ "status_id": "y" }),
         "/repos/{id}/issues/{number}/comments" | "/repos/{id}/pull-requests/{number}/comments" => {
@@ -83,7 +84,7 @@ async fn every_confirmed_route_refuses_no_token_and_a_token_for_anything_else() 
         );
         walked += 1;
     }
-    assert_eq!(walked, 14);
+    assert_eq!(walked, 15);
 }
 
 /// The routes that make an agent act (GitHub work spec, section 7.1).
