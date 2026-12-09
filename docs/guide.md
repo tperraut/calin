@@ -47,7 +47,7 @@ Open <http://127.0.0.1:4680>. In dry run every agent is a built-in simulated age
 no login, no network. It streams text, asks for a permission, shows a plan, and appends to a file
 called `calin-mock-notes.md` in its working directory, so the Changes panel has something to show.
 
-The app is dark. On a wide screen it has a top bar, a left panel with GitHub and the current
+The app is dark. On a wide screen it has a left panel with GitHub and the current
 tasks, the task in the centre, a right panel and a status bar; on a phone it is one column with a
 bar at the bottom. Section 12 describes each screen and its address. Sections 3 to 11 describe
 what Calin does; some of them still name controls of the previous app.
@@ -1080,9 +1080,10 @@ numbers, leaving the icon. On a phone, which has no status bar, **Settings → D
 `/proc` on Linux and runs `ps` on macOS (at most once every 5 seconds); `GET /system/memory`
 answers any signed-in browser.
 
-The top bar starts, above the left panel, with the name Calin and the version in the corner (a
-link to the inbox), then two buttons at the panel's other edge, **Search** (CTRL K) and **New
-task** (ALT N). It has no tabs: tasks are opened from the left panel.
+The desk has no bar across the top. The left panel starts with the name Calin and the version in
+the corner (a link to the inbox), then two buttons at the panel's other edge, **Search** (CTRL K)
+and **New task** (ALT N); they stay while the panel's sections scroll. With the left panel hidden
+(ALT E), the two keys still open Search and New task.
 
 The **refresh** button after the groups (Refresh the usage) asks every agent CLI for its limits
 now, instead of waiting for the five-minute rule, and reads today's cost again. The icon spins
@@ -1389,7 +1390,7 @@ list. Below it, **Authorised devices** lists the paired browsers (this one tagge
 after a confirmation; with sign-in it lists the signed-in browsers and the device tokens instead,
 and makes a token. `make check` checks, tests and builds the new app too.
 
-The layout follows the window: 1024 px wide and more is the desk (top bar, left panel, centre,
+The layout follows the window: 1024 px wide and more is the desk (left panel, centre,
 right panel, status bar); below, the phone (one column, a top bar with Back, a bottom bar with
 Inbox, GitHub, New task, Search and Settings). Both serve the same addresses and the same data.
 

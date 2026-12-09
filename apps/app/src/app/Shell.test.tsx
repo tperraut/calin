@@ -17,12 +17,17 @@ const placeholder = (host: HTMLElement) =>
   );
 
 describe("the desk layout", () => {
-  it("shows the top bar, both panels of a task and the status bar", async () => {
+  it("shows both panels of a task and the status bar, with no bar across the top", async () => {
     const { host } = await mountApp("/tasks/s1", { sessions: tasks() });
+    // No strip across the top: the name, the version, Search and New task head the left panel,
+    // so the page starts at the top of the window.
     const top = find(host, "header");
-    // The name and the version open the top bar, in its left corner: a way home. Then, at the
-    // other end of the block over the left panel, Search and New task (buttons, not a field).
-    const corner = [...(top.firstElementChild as HTMLElement).querySelectorAll("a")];
+    expect(top.closest('nav[aria-label="Work"]')).not.toBeNull();
+    expect(find(host, 'nav[aria-label="Work"]').firstElementChild).toBe(top);
+    const layout = host.querySelector("main")!.parentElement!;
+    expect(layout.previousElementSibling).toBeNull();
+    // The name and the version in the corner, a way home; Search and New task at the other end.
+    const corner = [...top.querySelectorAll("a")];
     expect(corner[0].textContent).toBe("Calin - v9.9.9");
     expect(corner[0].getAttribute("href")).toBe("/");
     expect(corner[0].className).toContain("flex-1");
@@ -30,9 +35,6 @@ describe("the desk layout", () => {
       "Search",
       "New task",
     ]);
-    // Nothing else: the bar has no tabs, tasks are reached from the left panel.
-    expect(top.children).toHaveLength(1);
-    expect(top.querySelector("nav")).toBeNull();
     expect(find(host, "footer").textContent).not.toContain("Calin");
     expect(top.querySelector("input")).toBeNull();
     expect(find(top, 'a[aria-label="New task"]').getAttribute("href")).toBe("/new");
@@ -89,7 +91,6 @@ describe("the desk layout", () => {
     press("Left panel", "ArrowRight");
     press("Right panel", "ArrowLeft");
     expect(work.style.width).toBe("296px");
-    expect(find<HTMLElement>(host, "header > div").style.width).toBe("296px");
     expect(details.style.width).toBe("376px");
     expect(localStorage.getItem("calin.app.ui.v1")).toContain('"panels":{"left":296,"right":376}');
     find(host, '[role="separator"][aria-label="Right panel"]').dispatchEvent(

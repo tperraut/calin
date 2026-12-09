@@ -137,7 +137,7 @@ describe("the search page", () => {
     await until(() => asked.includes(undefined));
   });
 
-  it("is opened by the top bar's magnifier, named with its key", async () => {
+  it("is opened by the magnifier at the head of the left panel, named with its key", async () => {
     const { host } = await mountApp("/", { sessions, api });
     const link = find(host, 'header a[aria-label="Search"]');
     expect(link.getAttribute("href")).toBe("/search");
