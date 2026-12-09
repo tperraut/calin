@@ -59,6 +59,10 @@ const UNHEEDED_INTERRUPT: &str = "The agent did not end its turn after the inter
      stopped it and started it again on its conversation.";
 /// The body of a child's report when its agent said nothing at all.
 const NO_REPORT: &str = "(The child session ended its turn without a report.)";
+/// Why a request made between turns that needs the user is refused: what
+/// the agent is told, and the log says.
+const NO_TURN_TO_ASK: &str = "No turn is running, so the user could not be asked. Say in your \
+     reply what you need and end your turn.";
 /// The reason of `queued` while every slot is taken (the "queue" semantics
 /// in `calin-proto/src/api.rs`).
 pub(super) const WAITING_FOR_SLOT: &str = "waiting for a slot: as many sessions as the settings \
@@ -2277,10 +2281,6 @@ impl Driver {
             subagent,
         } = ask;
         let mut open = self.record_request(request, subagent.as_deref()).await?;
-        if !self.in_turn {
-            // A request lives no longer than its turn, and there is none.
-            return self.expire(open).await;
-        }
         let dir = self.inner.store.home().attachments_dir(&self.session_id);
         let probe = access.clone();
         let attached = blocking(move || Ok(policy::attachments_verdict(&probe, &dir))).await?;
@@ -2310,6 +2310,19 @@ impl Driver {
                 self.policy_decided(open, PermissionDecision::Deny, Some(message))
                     .await
             }
+            // Asked between turns, in a turn the agent began by itself or by
+            // a subagent left in the background: the user is asked only
+            // during a turn of Calin's, so the agent is told no.
+            Verdict::Ask if !self.in_turn => {
+                let message = Some(NO_TURN_TO_ASK.to_owned());
+                self.decided(
+                    open,
+                    PermissionDecision::Deny,
+                    DecisionSource::Expired,
+                    message,
+                )
+                .await
+            }
             Verdict::Ask => {
                 self.open.push(open);
                 self.wait_for_user(WAITING_FOR_PERMISSION).await
@@ -2333,10 +2346,22 @@ impl Driver {
         decision: PermissionDecision,
         message: Option<String>,
     ) -> Result<()> {
+        self.decided(open, decision, DecisionSource::Policy, message)
+            .await
+    }
+
+    /// Records the answer `by` gave to a request and hands it to the agent.
+    async fn decided(
+        &mut self,
+        open: OpenRequest,
+        decision: PermissionDecision,
+        by: DecisionSource,
+        message: Option<String>,
+    ) -> Result<()> {
         let resolved = EventBody::PermissionResolved {
             request_id: open.request_id.clone(),
             decision,
-            by: DecisionSource::Policy,
+            by,
             message: message.clone(),
         };
         let draft = as_agent(open.agent_id.clone(), resolved);

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use calin_agents::{
     AgentHandle, AgentIo, Exit, MockConfig, RegistryConfig, RunnerError, RunnerInput, RunnerOutput,
-    StartParams,
+    StartParams, SubagentStart,
 };
 use calin_proto::{
     AgentKind, AttachRepoRequest, ChangeStatus, EntryKind, Event, FileOp, Item, ItemContent,
@@ -2176,6 +2176,148 @@ async fn a_request_still_open_when_its_turn_or_its_agent_ends_expires() {
         ]
     );
     assert_eq!(exited[0].body, expired_body("p3"));
+    assert!(
+        manager
+            .store()
+            .open_permissions(None)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// What an agent that asks between turns is told when its request would
+/// need the user.
+const NO_TURN_TO_ASK: &str = "No turn is running, so the user could not be asked. Say in your reply what you need and end your turn.";
+
+/// A session on the puppet in `mode` whose first turn has ended, with its
+/// agent and how many events it has.
+async fn between_turns(mode: PermissionMode) -> (Fixture, String, AgentIo, u64) {
+    let mut fixture = fixture().await;
+    let id = fixture
+        .manager
+        .create_session(request_in(mode, "work in the background", Some("puppet")))
+        .await
+        .unwrap()
+        .session
+        .id;
+    let (_, io) = within(fixture.starts.recv()).await.unwrap();
+    // A subagent it leaves running in the background, which may ask later.
+    let start = SubagentStart {
+        key: "s1".to_owned(),
+        parent: None,
+        role: "general-purpose".to_owned(),
+        description: "look around".to_owned(),
+        item_id: None,
+    };
+    emit(&io, RunnerOutput::SubagentStarted(start)).await;
+    emit(&io, RunnerOutput::TurnEnded).await;
+    let first = events_until(&fixture.manager, &id, 0, is_status(SessionStatus::Review)).await;
+    (fixture, id, io, first.len() as u64)
+}
+
+/// `ask` made by the background subagent `s1`.
+fn subagent_ask(id: &str) -> RunnerOutput {
+    let RunnerOutput::PermissionRequest(mut asking) = ask(id, None) else {
+        unreachable!("ask makes a permission request");
+    };
+    asking.subagent = Some("s1".to_owned());
+    RunnerOutput::PermissionRequest(asking)
+}
+
+/// The events after `seen` up to the answer to the request they record.
+async fn until_resolved(manager: &SessionManager, id: &str, seen: u64) -> Vec<Event> {
+    events_until(manager, id, seen, |event| {
+        matches!(event.body, EventBody::PermissionResolved { .. })
+    })
+    .await
+}
+
+#[tokio::test]
+async fn a_request_between_turns_that_the_policy_allows_is_allowed_and_starts_no_turn() {
+    let (fixture, id, mut io, seen) = between_turns(PermissionMode::Autonomous).await;
+    let manager = &fixture.manager;
+    // A command it left running is over: the CLI goes on with no message.
+    emit(&io, ask("p1", None)).await;
+    assert_eq!(
+        within(io.inputs.recv()).await,
+        Some(RunnerInput::PermissionDecision {
+            request_id: "p1".to_owned(),
+            decision: PermissionDecision::Allow,
+            message: None,
+            grants: Vec::new(),
+        })
+    );
+    emit(&io, subagent_ask("p2")).await;
+    assert!(matches!(
+        within(io.inputs.recv()).await,
+        Some(RunnerInput::PermissionDecision { request_id, decision: PermissionDecision::Allow, .. })
+            if request_id == "p2"
+    ));
+    let lead = until_resolved(manager, &id, seen).await;
+    let subagent = until_resolved(manager, &id, seen + lead.len() as u64).await;
+    let both: Vec<String> = labels(&lead).into_iter().chain(labels(&subagent)).collect();
+    assert_eq!(
+        both,
+        [
+            "permission_requested:Bash",
+            "permission_resolved:allow:policy",
+            "permission_requested:Bash",
+            "permission_resolved:allow:policy",
+        ]
+    );
+    assert_eq!(
+        manager.get(&id).await.unwrap().session.status,
+        SessionStatus::Review
+    );
+    // No turn runs: a message starts the next one.
+    manager.send_message(&id, "and then?").await.unwrap();
+    assert_eq!(
+        within(io.inputs.recv()).await,
+        Some(RunnerInput::UserMessage("and then?".to_owned()))
+    );
+}
+
+#[tokio::test]
+async fn a_request_between_turns_that_needs_the_user_is_refused_and_the_agent_told_why() {
+    let (fixture, id, mut io, seen) = between_turns(PermissionMode::Ask).await;
+    let manager = &fixture.manager;
+    let refused = |request_id: &str| RunnerInput::PermissionDecision {
+        request_id: request_id.to_owned(),
+        decision: PermissionDecision::Deny,
+        message: Some(NO_TURN_TO_ASK.to_owned()),
+        grants: Vec::new(),
+    };
+    emit(&io, ask("p1", None)).await;
+    assert_eq!(within(io.inputs.recv()).await, Some(refused("p1")));
+    emit(&io, subagent_ask("p2")).await;
+    assert_eq!(within(io.inputs.recv()).await, Some(refused("p2")));
+
+    let lead = until_resolved(manager, &id, seen).await;
+    let subagent = until_resolved(manager, &id, seen + lead.len() as u64).await;
+    for (events, request_id) in [(&lead, "p1"), (&subagent, "p2")] {
+        assert_eq!(
+            labels(events),
+            [
+                "permission_requested:Bash",
+                "permission_resolved:deny:expired"
+            ]
+        );
+        assert_eq!(
+            events[1].body,
+            EventBody::PermissionResolved {
+                request_id: request_id.to_owned(),
+                decision: PermissionDecision::Deny,
+                by: DecisionSource::Expired,
+                message: Some(NO_TURN_TO_ASK.to_owned()),
+            }
+        );
+        assert_eq!(events[1].parent_id.as_ref(), Some(&events[0].id));
+    }
+    assert_eq!(
+        manager.get(&id).await.unwrap().session.status,
+        SessionStatus::Review
+    );
     assert!(
         manager
             .store()
