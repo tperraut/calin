@@ -182,6 +182,43 @@ describe("chat rendering", () => {
     expect(mine.querySelector("code")?.textContent).toBe("@main");
   });
 
+  it("asks several questions one at a time, oldest first, with their place", async () => {
+    const answerQuestion = vi.fn(() => Promise.resolve());
+    const { host, emit } = await openConversation({ answerQuestion });
+    const ask = (seq: number, id: string, text: string) =>
+      emit(
+        seq,
+        { type: "question_asked", question: { id, text, options: ["Yes"], gate: false } },
+        "a1",
+      );
+    ask(3, "q1", "First?");
+    await until(() => host.querySelector('[data-part="waiting"]') !== null);
+    const waiting = () => host.querySelector<HTMLElement>('[data-part="waiting"]')!;
+    const place = () => host.querySelector('[data-part="waiting-place"]')?.textContent ?? null;
+    // One alone has no place to show.
+    expect(place()).toBeNull();
+    ask(4, "q2", "Second?");
+    ask(5, "q3", "Third?");
+    await until(() => place() === "1 of 3");
+    expect(waiting().querySelectorAll('[data-part="question"]')).toHaveLength(1);
+    expect(waiting().textContent).toContain("First?");
+    expect(waiting().textContent).not.toContain("Second?");
+    // The conversation still has a line for each one.
+    expect(host.querySelectorAll('[data-part="asked-below"]')).toHaveLength(3);
+    emit(6, { type: "question_answered", question_id: "q1", answer: "Yes", by: "user" }, null);
+    await until(() => place() === "2 of 3");
+    expect(waiting().textContent).toContain("Second?");
+    emit(7, { type: "question_answered", question_id: "q2", answer: "Yes", by: "user" }, null);
+    await until(() => place() === "3 of 3");
+    expect(waiting().textContent).toContain("Third?");
+    emit(8, { type: "question_answered", question_id: "q3", answer: "Yes", by: "user" }, null);
+    await until(() => host.querySelector('[data-part="waiting"]') === null);
+    // A new one after that starts a new count.
+    ask(9, "q4", "Fourth?");
+    await until(() => host.querySelector('[data-part="waiting"]') !== null);
+    expect(place()).toBeNull();
+  });
+
   it("notes on my message what it waits for until the agent has it", async () => {
     const { host, emit } = await openConversation();
     const note = () => host.querySelector('[data-part="queued"]')?.textContent ?? null;

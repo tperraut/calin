@@ -11,8 +11,6 @@ export type UiState = {
   /** Fold key → folded. Only keys the user toggled are stored; the rest use their default. */
   folded: Record<string, boolean>;
   hidden: { left: boolean; right: boolean };
-  /** Task ids open as tabs in the top bar, oldest first. */
-  openTasks: string[];
   /** How each GitHub table is filtered and sorted, kept across navigation. */
   lists: Record<GithubTable, ListView>;
   /** Input key → text typed and not yet sent. Oldest first; see `setDraft`. */
@@ -45,8 +43,6 @@ const MAX_ORDERED_COLUMNS = 40;
 const MAX_COLUMN_ID_CHARS = 80;
 
 export const UI_KEY = "calin.app.ui.v1";
-/** At most this many tasks stay open as tabs; opening another closes the oldest. */
-export const MAX_OPEN_TASKS = 6;
 /** Drafts kept: a new one past this drops the oldest. Each is cut to `MAX_DRAFT_CHARS`. */
 export const MAX_DRAFTS = 12;
 export const MAX_DRAFT_CHARS = 8000;
@@ -65,7 +61,6 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
   const state: UiState = {
     folded: {},
     hidden: { left: false, right: false },
-    openTasks: [],
     lists: { issues: DEFAULT_VIEW, pulls: DEFAULT_VIEW },
     drafts: {},
     places: {},
@@ -142,18 +137,13 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
   if (isRecord(stored.lists)) {
     state.lists = { issues: parseView(stored.lists.issues), pulls: parseView(stored.lists.pulls) };
   }
-  if (Array.isArray(stored.openTasks)) {
-    state.openTasks = stored.openTasks
-      .filter((id): id is string => typeof id === "string")
-      .slice(-MAX_OPEN_TASKS);
-  }
   return state;
 }
 
 /**
  * The keys of `UiState` that are configuration (layout and preferences): the ones "Export and
- * import" in Settings carries between browsers. A key that is working state (`openTasks`,
- * `drafts`, `places`) stays out. A new configuration key (a new per-table setting, say) is added
+ * import" in Settings carries between browsers. A key that is working state (`drafts`,
+ * `places`) stays out. A new configuration key (a new per-table setting, say) is added
  * HERE and in `loadUi`, and nowhere else: export and import both read this list.
  */
 export const CONFIG_KEYS = [
@@ -205,7 +195,6 @@ export function createUiStore(initial: UiState = loadUi()) {
   const signals = {
     folded: createSignal(initial.folded),
     hidden: createSignal(initial.hidden),
-    openTasks: createSignal(initial.openTasks),
     lists: createSignal(initial.lists),
     drafts: createSignal(initial.drafts),
     places: createSignal(initial.places),
@@ -219,9 +208,6 @@ export function createUiStore(initial: UiState = loadUi()) {
     },
     get hidden() {
       return signals.hidden[0]();
-    },
-    get openTasks() {
-      return signals.openTasks[0]();
     },
     get lists() {
       return signals.lists[0]();
@@ -352,22 +338,6 @@ export function createUiStore(initial: UiState = loadUi()) {
     isHidden: (side: PanelSide): boolean => state.hidden[side],
     togglePanel(side: PanelSide): void {
       change((from) => ({ ...from, hidden: { ...from.hidden, [side]: !from.hidden[side] } }));
-    },
-    openTasks: (): readonly string[] => state.openTasks,
-    /** Adds a task to the open tabs; one already open keeps its place. */
-    openTask(id: string): void {
-      change((from) =>
-        from.openTasks.includes(id)
-          ? from
-          : { ...from, openTasks: [...from.openTasks, id].slice(-MAX_OPEN_TASKS) },
-      );
-    },
-    closeTask(id: string): void {
-      change((from) =>
-        from.openTasks.includes(id)
-          ? { ...from, openTasks: from.openTasks.filter((open) => open !== id) }
-          : from,
-      );
     },
   };
 }

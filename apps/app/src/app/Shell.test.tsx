@@ -30,14 +30,13 @@ describe("the desk layout", () => {
       "Search",
       "New task",
     ]);
-    expect(top.lastElementChild?.tagName).toBe("NAV");
+    // Nothing else: the bar has no tabs, tasks are reached from the left panel.
+    expect(top.children).toHaveLength(1);
+    expect(top.querySelector("nav")).toBeNull();
     expect(find(host, "footer").textContent).not.toContain("Calin");
     expect(top.querySelector("input")).toBeNull();
     expect(find(top, 'a[aria-label="New task"]').getAttribute("href")).toBe("/new");
     expect(find(top, 'a[aria-label="Search"]').getAttribute("aria-keyshortcuts")).toBe("Control+K");
-    expect(find(host, 'nav[aria-label="Open tasks"]').textContent).toContain(
-      "Export invoices as PDF",
-    );
     expect(find(host, 'nav[aria-label="Work"]').textContent).toContain("Current tasks");
     expect(find(host, 'aside[aria-label="Task details"] [aria-selected="true"]').textContent).toBe(
       "Info",
@@ -49,16 +48,6 @@ describe("the desk layout", () => {
     expect(status).toContain("1 to review");
     expect(status).toContain("today ≈ $4.12");
     expect(status).not.toContain("5 h");
-  });
-
-  it("cuts a tab's title at 32 characters and keeps the whole title as its tooltip", async () => {
-    const title = "there was an issue on pony client app, can you investigate?";
-    const { host } = await mountApp("/tasks/s9", {
-      sessions: [makeSession("s9", 1000, { title, status: "review", updated_at: 5 })],
-    });
-    const tab = find(host, 'nav[aria-label="Open tasks"] a');
-    expect(tab.textContent).toBe("there was an issue on pony clien…");
-    expect(tab.getAttribute("title")).toBe(title);
   });
 
   it("fills every screen: none shows a placeholder any more", async () => {

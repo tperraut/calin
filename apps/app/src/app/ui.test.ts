@@ -9,7 +9,6 @@ import {
   loadUi,
   MAX_DRAFT_CHARS,
   MAX_DRAFTS,
-  MAX_OPEN_TASKS,
   MAX_PLACES,
   PANEL_WIDTH,
   TASK_AT,
@@ -145,26 +144,11 @@ describe("the UI store", () => {
     expect(loadUi({ columnOrder: [] }).columnOrder).toEqual({});
   });
 
-  it("keeps the last open tasks, each once", () => {
-    withStore((store) => {
-      for (let n = 0; n <= MAX_OPEN_TASKS; n += 1) {
-        store.openTask(`t${n}`);
-        flush();
-      }
-      store.openTask("t3");
-      flush();
-      expect(store.openTasks()).toEqual(["t1", "t2", "t3", "t4", "t5", "t6"]);
-      store.closeTask("t3");
-      flush();
-      expect(store.openTasks()).toEqual(["t1", "t2", "t4", "t5", "t6"]);
-    });
-  });
-
   it("drops what it cannot read", () => {
+    // `openTasks` is what an older build stored for the tabs the top bar had: it is ignored.
     expect(loadUi({ folded: { a: "yes", b: true }, hidden: "no", openTasks: [1, "t1"] })).toEqual({
       folded: { b: true },
       hidden: { left: false, right: false },
-      openTasks: ["t1"],
       lists: { issues: DEFAULT_VIEW, pulls: DEFAULT_VIEW },
       drafts: {},
       places: {},
@@ -172,7 +156,7 @@ describe("the UI store", () => {
       columns: {},
       columnOrder: {},
     });
-    expect(loadUi("garbage").openTasks).toEqual([]);
+    expect(loadUi("garbage").folded).toEqual({});
     expect(
       loadUi({
         drafts: { a: "text", b: 3, c: "" },
@@ -226,16 +210,13 @@ describe("the UI store", () => {
 describe("configuration", () => {
   it("applies imported configuration live, saves it, and leaves working state alone", () => {
     withStore((store) => {
-      store.openTask("s1");
       store.setDraft("k", "typed");
-      store.applyConfig({ columns: { issues: { title: 500 } }, openTasks: ["zzz"], bogus: 1 });
+      store.applyConfig({ columns: { issues: { title: 500 } }, drafts: { k: "zzz" }, bogus: 1 });
       flush();
       expect(store.columnWidths("issues")).toEqual({ title: 500 });
-      expect(store.openTasks()).toEqual(["s1"]);
       expect(store.draft("k")).toBe("typed");
       expect(Object.keys(store.config()).sort()).toEqual([...CONFIG_KEYS].sort());
     });
     expect(loadUi().columns).toEqual({ issues: { title: 500 } });
-    expect(loadUi().openTasks).toEqual(["s1"]);
   });
 });

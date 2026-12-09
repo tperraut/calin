@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
@@ -121,6 +121,16 @@ export function AgentConversation(props: {
     ),
   );
   let waitingBox: HTMLDivElement | undefined;
+  // They are asked one at a time. The place of the one shown counts those of the same series
+  // already answered: a series is everything asked since nothing waited, for this agent.
+  const series = { agent: "", keys: new Set<string>() };
+  const place = createMemo(() => {
+    const keys = waiting().map((block) => block.key);
+    if (keys.length === 0 || series.agent !== props.agentId) series.keys.clear();
+    series.agent = props.agentId;
+    for (const key of keys) series.keys.add(key);
+    return { at: series.keys.size - keys.length + 1, of: series.keys.size };
+  });
   // A component, so that a list reads its block in a tracked scope.
   const Ask = (asked: { block: Asked }) => (
     <Show
@@ -367,17 +377,23 @@ export function AgentConversation(props: {
         {/* What waits for the user stays here, just above the message box: in the conversation
             later messages would push it out of sight. A long one (a plan) scrolls in its half
             of the screen. */}
-        <Show when={waiting().length > 0}>
-          <div
-            id="waiting-for-you"
-            data-part="waiting"
-            ref={(element) => (waitingBox = element)}
-            class="flex max-h-[50vh] flex-col gap-2 overflow-y-auto"
-          >
-            <For each={waiting()} keyed={(block) => block.key}>
-              {(block) => <Ask block={block()} />}
-            </For>
-          </div>
+        <Show when={waiting()[0]}>
+          {(first) => (
+            <div
+              id="waiting-for-you"
+              data-part="waiting"
+              ref={(element) => (waitingBox = element)}
+              class="flex max-h-[50vh] flex-col gap-1 overflow-y-auto"
+            >
+              {/* One at a time, oldest first: the others follow as each is answered. */}
+              <Show when={place().of > 1}>
+                <span data-part="waiting-place" class="px-1 text-small text-muted">
+                  {place().at} of {place().of}
+                </span>
+              </Show>
+              <Ask block={first()} />
+            </div>
+          )}
         </Show>
         <Show when={member()}>
           {(agent) => (
