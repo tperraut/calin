@@ -15,6 +15,9 @@ use crate::worktree::{list, prune};
 /// The most of a remote's refusal that is kept, in characters.
 pub const REMOTE_MESSAGE_CAP: usize = 300;
 
+/// Why a remote branch ahead of the local one is kept.
+pub const ORIGIN_AHEAD: &str = "origin has commits this machine does not";
+
 /// A session's branch in a clone, as a clean-up plan needs it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BranchState {
@@ -32,6 +35,9 @@ pub struct BranchState {
     /// The tip is an ancestor of the target (`<remote>/<target>` when the
     /// clone has it, else the local branch); `None` when neither exists.
     pub in_target: Option<bool>,
+    /// `<remote>/<branch>` has commits the local branch does not: deleting
+    /// it there would lose them.
+    pub remote_ahead: bool,
 }
 
 /// Reads [`BranchState`] for `branch` of `clone`, which started at `start`
@@ -72,6 +78,10 @@ pub fn branch_state(
         },
         None => None,
     };
+    let remote_ahead = match &remote_tip {
+        Some(remote_tip) => !is_ancestor(&dir, remote_tip, &tip)?,
+        None => false,
+    };
     Ok(BranchState {
         default: default_branch(&dir, remote)?.as_deref() == Some(branch),
         local_tip: Some(tip),
@@ -79,7 +89,64 @@ pub fn branch_state(
         checked_out,
         own_commits,
         in_target,
+        remote_ahead,
     })
+}
+
+/// How many commits of `branch` here and of `<remote>/<branch>` are not in
+/// `head` (a pull request's last commit, a full id). `None` when `head` is
+/// not a commit id or not a commit this clone has: then nothing is known.
+pub fn commits_after(clone: &Path, remote: &str, branch: &str, head: &str) -> Result<Option<u32>> {
+    let dir = work_dir(clone)?;
+    let Ok(head) = commit_id(head) else {
+        return Ok(None);
+    };
+    if resolve_commit(&dir, head)?.is_none() {
+        return Ok(None);
+    }
+    let Ok(full) = local_ref(branch) else {
+        return Ok(None);
+    };
+    let mut tips: Vec<String> = resolve_commit(&dir, &full)?.into_iter().collect();
+    if has_remote(&dir, remote)? {
+        tips.extend(resolve_commit(
+            &dir,
+            &format!("refs/remotes/{remote}/{branch}"),
+        )?);
+    }
+    if tips.is_empty() {
+        return Ok(Some(0));
+    }
+    // Full commit ids only: nothing here can be read as an option.
+    let text = Git::read(&dir)
+        .args(["rev-list", "--count"])
+        .args(&tips)
+        .args(["--not", head])
+        .text()?;
+    text.trim().parse().map(Some).map_err(|_| Error::Git {
+        command: "git rev-list --count".to_owned(),
+        stderr: format!("unexpected output {text:?}"),
+    })
+}
+
+/// True when `branch` is the default branch, or when its tip
+/// (`<remote>/<branch>`, else the local one) is in the default branch
+/// (`<remote>/<default>`, else the local one). False when either is unknown.
+pub fn in_default(clone: &Path, remote: &str, branch: &str) -> Result<bool> {
+    let dir = work_dir(clone)?;
+    let Some(default) = default_branch(&dir, remote)? else {
+        return Ok(false);
+    };
+    if default == branch {
+        return Ok(true);
+    }
+    match (
+        target_commit(&dir, remote, branch)?,
+        target_commit(&dir, remote, &default)?,
+    ) {
+        (Some(tip), Some(default)) => is_ancestor(&dir, &tip, &default),
+        _ => Ok(false),
+    }
 }
 
 /// The commit of `<remote>/<target>` when the clone has it, else of the local
@@ -208,6 +275,10 @@ pub fn delete_session_branch(
         }
     }
     let on_remote = match remote_tip {
+        // Only what the local branch holds goes: commits only origin has stay there.
+        Some(expected) if !is_ancestor(&dir, expected, tip)? => {
+            RemoteDeletion::Refused(ORIGIN_AHEAD.to_owned())
+        }
         Some(expected) => delete_on_remote(&dir, remote, &full, expected, limit),
         None => RemoteDeletion::NotAsked,
     };
@@ -701,5 +772,100 @@ mod tests {
             assert!(refused.is_err(), "{remote:?}");
         }
         assert!(r.local_exists());
+    }
+
+    /// Someone else pushes one commit to the branch on origin, and this
+    /// clone fetches it: `origin/<branch>` is now ahead of the local branch.
+    fn push_from_elsewhere(r: &Repos) -> String {
+        let other = r.sandbox.path().join("elsewhere");
+        git(
+            r.sandbox.path(),
+            &["clone", "-q", r.origin.to_str().unwrap(), "elsewhere"],
+        );
+        git(&other, &["switch", "-q", BRANCH]);
+        write(&other, "theirs.txt", "theirs\n");
+        let theirs = commit_all(&other, "theirs");
+        git(&other, &["push", "-q", "origin", BRANCH]);
+        git(&r.clone, &["fetch", "-q", "origin"]);
+        theirs
+    }
+
+    #[test]
+    fn commits_after_a_pull_requests_head_are_counted_here_and_on_origin() {
+        let r = repos();
+        let head = r.push();
+        assert_eq!(
+            commits_after(&r.clone, "origin", BRANCH, &head).unwrap(),
+            Some(0)
+        );
+        // One more commit here after the merge, and one more on origin.
+        write(&r.worktree, "late.txt", "late\n");
+        commit_all(&r.worktree, "late");
+        assert_eq!(
+            commits_after(&r.clone, "origin", BRANCH, &head).unwrap(),
+            Some(1)
+        );
+        push_from_elsewhere(&r);
+        assert_eq!(
+            commits_after(&r.clone, "origin", BRANCH, &head).unwrap(),
+            Some(2)
+        );
+        // A head this clone does not have, or that is no commit id, says nothing.
+        let unknown = "1".repeat(40);
+        assert_eq!(
+            commits_after(&r.clone, "origin", BRANCH, &unknown).unwrap(),
+            None
+        );
+        assert_eq!(
+            commits_after(&r.clone, "origin", BRANCH, "--all").unwrap(),
+            None
+        );
+        // The head of another branch: none of the three is in it.
+        let main = git(&r.clone, &["rev-parse", "main"]);
+        assert_eq!(
+            commits_after(&r.clone, "origin", BRANCH, &main).unwrap(),
+            Some(3)
+        );
+    }
+
+    #[test]
+    fn a_base_branch_is_merged_only_when_it_is_in_the_default_branch() {
+        let r = repos();
+        r.push();
+        assert!(in_default(&r.clone, "origin", "main").unwrap());
+        // A pull request stacked on the session's branch merges into it, not into main.
+        assert!(!in_default(&r.clone, "origin", BRANCH).unwrap());
+        r.merge_on_origin();
+        assert!(in_default(&r.clone, "origin", BRANCH).unwrap());
+        // A branch that exists nowhere is not known to be merged.
+        assert!(!in_default(&r.clone, "origin", "calin/none").unwrap());
+        assert!(!in_default(&r.clone, "origin", "--all").unwrap());
+    }
+
+    #[test]
+    fn origin_ahead_of_the_local_branch_is_said_and_kept_there() {
+        let r = repos();
+        let tip = r.push();
+        let theirs = push_from_elsewhere(&r);
+        let state = r.state(Some("main"));
+        assert!(state.remote_ahead, "{state:?}");
+        assert_eq!(state.remote_tip.as_deref(), Some(theirs.as_str()));
+        // A caller that names origin's tip anyway: origin keeps it, with the reason.
+        remove_worktree(&r.clone, &r.worktree).unwrap();
+        let done =
+            delete_session_branch(&r.clone, "origin", BRANCH, &tip, Some(&theirs), LIMIT).unwrap();
+        assert_eq!(
+            done,
+            RemoteDeletion::Refused("origin has commits this machine does not".to_owned())
+        );
+        assert!(!r.local_exists());
+        assert_eq!(
+            git(&r.origin, &["rev-parse", &format!("refs/heads/{BRANCH}")]),
+            theirs
+        );
+        // Behind origin is not ahead of it.
+        let s = repos();
+        s.push();
+        assert!(!s.state(Some("main")).remote_ahead);
     }
 }

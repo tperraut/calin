@@ -142,6 +142,7 @@ export function makeCleanupItem(patch: Partial<CleanupItem> = {}): CleanupItem {
     local_tip: "a".repeat(40),
     uncommitted: 0,
     unsaved_commits: 0,
+    ignored: 0,
     ...patch,
   };
 }

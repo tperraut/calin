@@ -27,6 +27,19 @@ describe("a clean-up in words", () => {
     expect(deletesWords(kept)[1]).toBe("Keeps the branch calin/fix-abc123: not merged.");
   });
 
+  it("says what origin keeps, the ignored files that go, and the agent's own branch that stays", () => {
+    const item = makeCleanupItem({
+      remote_kept: "origin has commits this machine does not",
+      ignored: 3,
+      other_branch: { branch: "tp-login", merged: false, state: "not merged; on origin" },
+    });
+    expect(deletesWords(item)).toEqual([
+      "Deletes the worktree folder on this machine, with 3 ignored files or folders (such as .env or build output).",
+      "Deletes the branch calin/fix-abc123 on this machine (pull request #7 is merged). Origin keeps it: origin has commits this machine does not.",
+      "Keeps the branch tp-login, which Calin did not create: not merged; on origin.",
+    ]);
+  });
+
   it("counts worktrees and branches", () => {
     const items = [
       makeCleanupItem(),
@@ -45,8 +58,8 @@ describe("a clean-up in words", () => {
     expect(unsavedWords(dirty)).toBe("2 uncommitted files and 1 commit no remote has");
   });
 
-  it("asks for exactly the items shown, with their commits", () => {
-    const request = requestFor({ scope: "unused" }, [makeCleanupItem()], false);
+  it("asks for exactly the items shown, with their commits and the unsaved work shown", () => {
+    const request = requestFor({ scope: "unused" }, [makeCleanupItem({ uncommitted: 2 })], false);
     expect(request).toEqual({
       scope: { scope: "unused" },
       discard_unsaved: false,
@@ -57,6 +70,8 @@ describe("a clean-up in words", () => {
           branch: "calin/fix-abc123",
           worktree: true,
           local_tip: "a".repeat(40),
+          uncommitted: 2,
+          unsaved_commits: 0,
         },
       ],
     });

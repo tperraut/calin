@@ -174,6 +174,8 @@ describe("Current tasks", () => {
             branch: "calin/fix-abc123",
             worktree: true,
             local_tip: "a".repeat(40),
+            uncommitted: 0,
+            unsaved_commits: 0,
           },
         ],
       });

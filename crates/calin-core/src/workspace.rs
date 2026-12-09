@@ -474,6 +474,7 @@ mod tests {
             url: format!("https://github.com/o/r/pull/{number}"),
             branch: Some(branch.into()),
             base: base.map(Into::into),
+            head_sha: None,
             checks: CheckState::None,
             review: ReviewState::None,
             sessions: Vec::new(),

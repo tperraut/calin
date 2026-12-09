@@ -48,13 +48,25 @@ export function mergedWords(merged: CleanupMerged): string {
 /** Exactly what goes, as the dialog says it: the folder, the branch here, the branch on origin. */
 export function deletesWords(item: CleanupItem): string[] {
   const lines: string[] = [];
-  if (item.worktree) lines.push("Deletes the worktree folder on this machine.");
+  if (item.worktree) {
+    lines.push(
+      item.ignored > 0
+        ? `Deletes the worktree folder on this machine, with ${plural(item.ignored, "ignored file or folder", "ignored files or folders")} (such as .env or build output).`
+        : "Deletes the worktree folder on this machine.",
+    );
+  }
   if (item.merged !== undefined) {
     const where =
       item.remote_tip === undefined ? "on this machine" : "on this machine and on origin";
-    lines.push(`Deletes the branch ${item.branch} ${where} (${mergedWords(item.merged)}).`);
+    const kept = item.remote_kept === undefined ? "" : ` Origin keeps it: ${item.remote_kept}.`;
+    lines.push(`Deletes the branch ${item.branch} ${where} (${mergedWords(item.merged)}).${kept}`);
   } else if (item.branch_kept !== undefined) {
     lines.push(`Keeps the branch ${item.branch}: ${item.branch_kept}.`);
+  }
+  if (item.other_branch !== undefined) {
+    lines.push(
+      `Keeps the branch ${item.other_branch.branch}, which Calin did not create: ${item.other_branch.state}.`,
+    );
   }
   return lines;
 }
@@ -71,7 +83,7 @@ export function unsavedWords(item: CleanupItem): string | undefined {
 
 /**
  * The request for these items of the plan, each as shown: the confirmation the server checks is
- * bound to this, so a tip that moved since is refused there.
+ * bound to this, so a tip that moved, or unsaved work that grew, since is refused there.
  */
 export function requestFor(
   scope: CleanupScope,
@@ -88,6 +100,9 @@ export function requestFor(
       worktree: item.worktree,
       ...(item.local_tip === undefined ? {} : { local_tip: item.local_tip }),
       ...(item.remote_tip === undefined ? {} : { remote_tip: item.remote_tip }),
+      // What this item showed: the server never discards more than that.
+      uncommitted: item.uncommitted,
+      unsaved_commits: item.unsaved_commits,
     })),
   };
 }

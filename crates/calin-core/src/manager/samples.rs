@@ -138,6 +138,7 @@ fn summary(repo: &Repo, sample: &Sample) -> WorkPullRequest {
         url: sample_url(repo, "pull", u64::from(sample.number)),
         branch: Some(sample.branch.to_owned()),
         base: Some("main".to_owned()),
+        head_sha: Some(head_sha(sample.number)),
         checks: rolled_up(sample.checks),
         review: sample.review,
         sessions: Vec::new(),
@@ -173,6 +174,8 @@ fn recorded_summary(repo: &Repo, recorded: &RecordedPullRequest) -> WorkPullRequ
         url: pull_request.url.clone(),
         branch: recorded.branch.clone(),
         base: Some("main".to_owned()),
+        // Set by the overlay when the dry run merges it: its branch's tip then.
+        head_sha: None,
         checks: pull_request.checks,
         review: pull_request.review,
         sessions: Vec::new(),
@@ -388,6 +391,8 @@ struct OverlayState {
 pub(crate) struct Change {
     pub comments: Vec<WorkComment>,
     pub pull_state: Option<PullRequestState>,
+    /// The head a dry-run merge took: the branch's tip in the clone then.
+    pub head_sha: Option<String>,
     pub issue_state: Option<IssueState>,
     pub reviewers: Vec<String>,
 }
@@ -420,8 +425,13 @@ impl Overlay {
 
     pub(crate) fn on_pull(&self, pull: &mut WorkPullRequest) {
         let change = self.get(&pull.repo_id, WorkKind::PullRequest, pull.number);
-        if let Some(state) = change.and_then(|change| change.pull_state) {
-            pull.state = state;
+        if let Some(change) = change {
+            if let Some(state) = change.pull_state {
+                pull.state = state;
+            }
+            if let Some(head) = change.head_sha {
+                pull.head_sha = Some(head);
+            }
         }
     }
 

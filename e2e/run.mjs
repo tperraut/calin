@@ -1255,8 +1255,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("Unarchive on the archived page brings it back", restored);
 
   // ---- Archiving a task whose pull request is merged offers to clean it up (workspace spec,
-  // section 2, "Cleaning up merged work"). Dry run never pushes: its commits are on no remote,
-  // so the second confirmation is asked too.
+  // section 2, "Cleaning up merged work"). The merge took the branch's tip: every commit of it is
+  // in the pull request, so nothing is unsaved and no second confirmation is asked.
   const branchExists = (path, branch) => {
     try {
       execFileSync("git", ["-C", path, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { stdio: "ignore" });
@@ -1275,16 +1275,12 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check(
     "archiving a merged task offers the clean-up, naming the branch, where it goes and why",
     offerText.includes(`Deletes the branch ${previewRepo.branch} on this machine (pull request #${previewPull?.number} is merged)`) &&
-      offerText.includes("no remote has"),
+      !offerText.includes("lost if deleted"),
     offerText.slice(0, 400),
   );
   check("the offer archives nothing yet", (await api("GET", `/sessions/${previewId}`)).body.session.archived !== true);
   await list.shot("archive-cleanup-offer");
   await offer.getByRole("button", { name: "Archive and clean up" }).click();
-  const unsavedAsk = page.getByRole("dialog", { name: "Delete work nothing else has?" });
-  await unsavedAsk.waitFor({ timeout: 10000 });
-  await list.shot("archive-cleanup-unsaved");
-  await unsavedAsk.getByRole("button", { name: "Delete it too" }).click();
   const cleaned = page.getByRole("dialog", { name: "Clean-up done" });
   await cleaned.waitFor({ timeout: 15000 });
   await list.shot("archive-cleanup-done");

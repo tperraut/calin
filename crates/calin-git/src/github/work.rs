@@ -18,7 +18,7 @@ use crate::error::{Error, Result};
 /// What a list asks of `gh` about each pull request, in its `--json` vocabulary.
 const LIST_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
      baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions,assignees,createdAt,labels,\
-     body,closingIssuesReferences";
+     body,closingIssuesReferences,headRefOid";
 /// What `gh repo view` is asked for the merge methods the repository allows.
 const MERGE_FIELDS: &str = "mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed";
 
@@ -239,6 +239,9 @@ struct RawWorkPullRequest {
     body: Option<String>,
     #[serde(default)]
     closing_issues_references: Option<Vec<RawClosingIssue>>,
+    /// The head's last commit: what a clean-up checks a merged branch against.
+    #[serde(default)]
+    head_ref_oid: Option<String>,
 }
 
 /// An issue GitHub says the pull request closes.
@@ -292,6 +295,7 @@ impl RawWorkPullRequest {
             branch: Some(self.head_ref_name)
                 .filter(|branch| !self.is_cross_repository && !branch.is_empty()),
             base: self.base_ref_name.filter(|base| !base.is_empty()),
+            head_sha: self.head_ref_oid.filter(|sha| !sha.is_empty()),
             checks: check_state(&self.status_check_rollup.unwrap_or_default()),
             review: review_state(self.review_decision.as_deref()),
             sessions: Vec::new(),
@@ -322,9 +326,6 @@ struct RawDetail {
     /// The same rollup as the summary's, kept whole for each check's name.
     #[serde(default, rename = "statusCheckRollup")]
     rollup: Option<Vec<RawRollupEntry>>,
-    /// The head commit, which a merge is bound to.
-    #[serde(default)]
-    head_ref_oid: Option<String>,
 }
 
 impl RawDetail {
@@ -342,6 +343,8 @@ impl RawDetail {
             .collect::<Result<Vec<_>>>()?;
         let body = self.summary.body.clone().unwrap_or_default();
         let pull_request = self.summary.into_work("pr view")?;
+        // The head commit, which a merge is bound to.
+        let head_sha = pull_request.head_sha.clone();
         Ok(PullRequestDetail {
             additions: pull_request.additions.unwrap_or_default(),
             deletions: pull_request.deletions.unwrap_or_default(),
@@ -364,7 +367,7 @@ impl RawDetail {
                     deletions: file.deletions,
                 })
                 .collect(),
-            head_sha: self.head_ref_oid.filter(|sha| !sha.is_empty()),
+            head_sha,
             // Read with the repository's own call (`merge_methods`).
             allowed_merge_methods: Vec::new(),
         })

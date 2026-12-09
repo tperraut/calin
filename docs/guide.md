@@ -505,14 +505,22 @@ click.
   (`calin/<title>-<six characters of the task id>`), never the default branch, never one checked
   out anywhere or used by a task that is not archived, never the base of an open pull request,
   and only when merged: its pull request is merged on GitHub (the only sign after a squash or a
-  rebase merge), or its last commit is in the branch it targets, or, for a child task, its work is
-  in its parent's merged branch. A branch with no commit at all is deleted too, said "empty".
-  The branch goes on this machine, and on `origin` when `origin` has it at the commit Calin last
-  saw. If someone pushed to it since, or `origin` refuses (a protected branch, no permission,
-  offline), the branch stays there and the dialog says why; the one on this machine is still
-  deleted.
-- **Work nothing else has** (uncommitted files, commits no remote has) is marked in the list, and
-  a second question asks before it goes: **Delete them too**, or **Leave them out**.
+  rebase merge) with every commit of the branch in what it merged, into the default branch; or
+  its last commit is in the branch it targets; or, for a child task, its work is in its parent's
+  merged branch. A commit made after the merge keeps the branch ("1 commit after pull request #7
+  was merged"), and so does any open pull request on it. A branch with no commit at all is
+  deleted too, said "empty". The branch goes on this machine, and on `origin` when `origin` has
+  it at the commit Calin last saw and holds nothing more, and once Calin has read the repo's pull
+  requests since it started. If someone pushed to it since, or `origin` refuses (a protected
+  branch, no permission, offline), the branch stays there and the dialog says why; the one on
+  this machine is still deleted.
+- **A branch your agent made itself** in the worktree (a `tp-…` branch, say) is never deleted:
+  the dialog names it with what is known of it ("merged into main; on origin"), and archiving
+  offers the clean-up only when it is merged too.
+- **Work nothing else has** (uncommitted files, commits no remote has, commits on a detached
+  HEAD) is marked in the list, and a second question asks before it goes: **Delete them too**, or
+  **Leave them out**. Only what the dialog showed can go: work that appears while it is open is
+  refused. Ignored files (a `.env`, build output) go with the worktree; the list says how many.
 - **Nothing moves under you.** The dialog's confirmation names each worktree and branch with the
   commit it showed. If a commit lands in between, that item is refused, nothing of it is deleted,
   and the others go on.

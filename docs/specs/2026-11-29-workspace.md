@@ -224,16 +224,37 @@ a worktree nor a branch of the session, and is never listed), one pure function
 
 - **The worktree** is removed when it is on disk. With `task` the task's own; without it only a
   worktree of an archived task.
-- **The branch** is deleted only when it is merged and nothing below refuses it. A branch is
-  **merged** when its pull request (recorded by the session, or listed on that branch) is merged
-  on GitHub, the only signal after a squash or a rebase merge; or when its tip is an ancestor of
-  the branch its changes are measured against (section 8: `origin/<target>` when it exists, else
-  the local one); or, for a child session without a pull request of its own, when its tip is in
-  its parent's branch of that repo and the parent's branch is merged (its parent merged its work).
-  A pull request that is open, a draft, or closed without merge does not make it merged. A branch
-  with no commit beyond its start and no pull request is **empty**: nothing was delivered, and
-  nothing is lost; it is deleted like a merged one, said "empty", unless its worktree holds
-  uncommitted work.
+- **The branch** is deleted only when it is merged and nothing below refuses it (2026-12-10,
+  after a security review). A pull request open or a draft on the branch always keeps it,
+  whatever else is merged or in the target. Otherwise a branch is **merged** when:
+  - **by pull request**: a pull request on it (recorded by the session, or listed on that branch)
+    is merged on GitHub, the only signal after a squash or a rebase merge, **and** every commit of
+    the branch, here and on `origin` as last fetched, is in that pull request's last commit
+    (`headRefOid`, read with the list the watcher already makes: no extra request), **and** it
+    was merged into the default branch or into a branch that is itself in the default branch. A
+    commit made after the merge ("2 commits after pull request #7 was merged"), a pull request
+    stacked on a branch that is not merged, or a last commit that is not known (not listed since
+    the server started, or a commit the clone does not have) is not merged by pull request: a
+    head on record from a ship is not used, as a force-push could have taken it out of what
+    merged;
+  - **by ancestry**: its tip is an ancestor of the branch its changes are measured against
+    (section 8: `origin/<target>` when it exists, else the local one), and that branch is the
+    default branch or is in it;
+  - **by its parent**: a child session without a pull request of its own whose tip is in its
+    parent's branch of that repo, the parent's branch being merged.
+
+  A pull request closed without merge does not make it merged. A branch with no commit beyond
+  its start and no pull request is **empty**: nothing was delivered, and nothing is lost; it is
+  deleted like a merged one, said "empty", unless its worktree holds uncommitted work.
+- **The branch on `origin`** goes with it only when `origin/<branch>` holds nothing the local
+  branch does not ("origin has commits this machine does not" keeps it there), and only when the
+  repo's pull requests were read since the server started (otherwise an open pull request on it,
+  or based on it, could not be ruled out). The local branch goes either way; the item says why
+  `origin` keeps its copy.
+- **The agent's own branch.** An agent may make and push a branch of its own in the worktree.
+  When the worktree is on a branch other than the session's, the item names it, never deletes
+  it, and says what is known of its work by the same rule ("merged into main; on origin", "not
+  merged: …"). The archive dialog's "everything is merged" requires it to be merged too.
 - **Never touched**, each with its own reason: a branch Calin did not create for this session
   (Calin's are `calin/<slug>-<the last 6 characters of the session id>`, made when the repo was
   attached; a session started from a pull request works on that pull request's branch, which is
@@ -242,9 +263,12 @@ a worktree nor a branch of the session, and is never listed), one pure function
   archived, in any mode); a branch that is the base of an open pull request the server knows of;
   a session that is queued, preparing, running or waiting (its whole item is skipped).
 - **Unsaved work** is the existing rule of `POST /worktrees/remove`, one function for both:
-  uncommitted paths in the worktree, and commits no remote has. Commits of a branch that is in its
-  target (or empty, or taken by its parent) are in a branch that stays, so they do not count. An
-  item with unsaved work is in the plan, marked; the action refuses it unless `discard_unsaved`.
+  uncommitted paths in the worktree, commits of the branch no remote has, and commits of the
+  worktree's `HEAD` that no branch and no remote has (a detached `HEAD`). Commits of a branch that
+  is merged by any of the rules above are delivered, so they do not count. An item with unsaved
+  work is in the plan, marked; the action refuses it unless `discard_unsaved`, and then only up
+  to the counts the item carries (below). Ignored paths (a `.env`, a build folder) are deleted
+  with the worktree: the plan counts them and the dialog says so; they are not unsaved work.
 
 `CleanupPlan::all_merged` (task scope) is true when every `write` repo of the tree is either
 deletable as merged or empty, or has nothing left: the archive dialog appears only then.
@@ -252,10 +276,12 @@ deletable as merged or empty, or has nothing left: the archive dialog appears on
 **Doing it.** `POST /worktrees/cleanup` with `CleanupRequest` (the scope, the items as the dialog
 showed them, `discard_unsaved`) is a confirmed action (GitHub work spec, section 7): its token is
 bound to the whole request, so a token for one plan does not run another, and each item carries
-the commits the confirmation named. The server reads the facts again and runs the same function:
-an item is refused when its task is not archived (the archive dialog archives first), when the
-function no longer agrees, or when a tip, the worktree or the branch changed since the dialog
-read them. Then, per item, in the session's driver (no turn starts meanwhile): the worktree is
+the commits the confirmation named and the unsaved work it showed (`uncommitted`,
+`unsaved_commits`). The server reads the facts again and runs the same function: an item is
+refused when its task is not archived (the archive dialog archives first), when the function no
+longer agrees, when a tip, the worktree or the branch changed since the dialog read them, or when
+it now holds more unsaved work than it showed: `discard_unsaved` never reaches work the dialog
+did not name, and an item shown clean is never deleted with unsaved work. Then, per item, in the session's driver (no turn starts meanwhile): the worktree is
 removed as `POST /worktrees/remove` does (`worktree_removed`); then the branch is deleted in the
 clone with `git update-ref -d refs/heads/<branch> <tip>`, which fails when the tip moved, never
 `git branch -D`; then, when `origin/<branch>` was known at a commit, on `origin` with

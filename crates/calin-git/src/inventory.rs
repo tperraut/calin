@@ -24,6 +24,12 @@ pub struct WorktreeStatus {
     pub unpushed: u32,
     /// The branch has its own branch on `origin`.
     pub upstream: bool,
+    /// Commits of the worktree's `HEAD` that no branch and no remote has (a
+    /// detached `HEAD`): removing the worktree loses them.
+    pub stray: u32,
+    /// Ignored paths in the worktree (a `.env`, a build folder): removing it
+    /// deletes them too. Not counted as unsaved work.
+    pub ignored: u32,
 }
 
 /// Looks at the worktree `path` of `clone` on `branch`, which started at
@@ -52,7 +58,50 @@ pub fn worktree_status(
         uncommitted: if exists { uncommitted(path)? } else { 0 },
         unpushed,
         upstream: pushed.is_some(),
+        stray: if exists { stray(path)? } else { 0 },
+        ignored: if exists { ignored(path)? } else { 0 },
     })
+}
+
+/// Commits of the work tree's `HEAD` that no branch and no remote has.
+fn stray(dir: &Path) -> Result<u32> {
+    let dir = work_dir(dir)?;
+    if resolve_commit(&dir, "HEAD")?.is_none() {
+        return Ok(0);
+    }
+    let text = Git::read(&dir)
+        .args([
+            "rev-list",
+            "--count",
+            "HEAD",
+            "--not",
+            "--branches",
+            "--remotes",
+        ])
+        .text()?;
+    text.trim().parse().map_err(|_| Error::Git {
+        command: "git rev-list --count HEAD --not --branches --remotes".to_owned(),
+        stderr: format!("unexpected output {text:?}"),
+    })
+}
+
+/// Ignored paths, a folder counting once.
+fn ignored(dir: &Path) -> Result<u32> {
+    let dir = work_dir(dir)?;
+    let status = Git::read(&dir)
+        .args([
+            "status",
+            "--porcelain",
+            "-z",
+            "--ignored",
+            "--untracked-files=normal",
+        ])
+        .run()?;
+    let count = status
+        .split(|b| *b == 0)
+        .filter(|entry| entry.starts_with(b"!! "))
+        .count();
+    Ok(u32::try_from(count).unwrap_or(u32::MAX))
 }
 
 /// The commit `branch` points at in `clone`; `None` for no such branch, or a
@@ -227,6 +276,30 @@ mod tests {
                 .unwrap()
                 .branch_exists
         );
+    }
+
+    #[test]
+    fn commits_only_the_worktrees_head_has_and_ignored_paths_are_counted() {
+        let sandbox = Sandbox::new();
+        let clone = sandbox.repo("api");
+        let path = sandbox.path().join("work/api");
+        create_worktree(&clone, &path, "calin/fix", None).unwrap();
+        let fresh = worktree_status(&clone, &path, "calin/fix", None).unwrap();
+        assert_eq!((fresh.stray, fresh.ignored), (0, 0));
+        // An ignored file (a `.env`) and a build folder, and a commit on a detached HEAD.
+        write(&path, ".gitignore", ".env\ntarget/\n");
+        commit_all(&path, "ignore");
+        write(&path, ".env", "SECRET=1\n");
+        write(&path, "target/app", "bin");
+        git(&path, &["checkout", "-q", "--detach"]);
+        write(&path, "lost.txt", "lost\n");
+        commit_all(&path, "on no branch");
+        let status = worktree_status(&clone, &path, "calin/fix", None).unwrap();
+        assert_eq!((status.stray, status.ignored), (1, 2));
+        // On another branch of its own, its commits stay with that branch.
+        git(&path, &["switch", "-q", "-c", "tp-own"]);
+        let own = worktree_status(&clone, &path, "calin/fix", None).unwrap();
+        assert_eq!(own.stray, 0);
     }
 
     #[test]

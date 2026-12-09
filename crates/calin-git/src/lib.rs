@@ -110,8 +110,8 @@ pub use branch::{
 };
 pub use changes::{changes, committed_changes, committed_file_diff, file_diff};
 pub use cleanup::{
-    BranchState, REMOTE_MESSAGE_CAP, RemoteDeletion, branch_state, commit_in_branch,
-    delete_session_branch,
+    BranchState, ORIGIN_AHEAD, REMOTE_MESSAGE_CAP, RemoteDeletion, branch_state, commit_in_branch,
+    commits_after, delete_session_branch, in_default,
 };
 pub use clone::clone_repo;
 pub use compare::{Tip, target_merge_base};

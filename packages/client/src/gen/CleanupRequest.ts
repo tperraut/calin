@@ -7,6 +7,7 @@ import type { CleanupTarget } from "./CleanupTarget";
  */
 export type CleanupRequest = { scope: CleanupScope, items: Array<CleanupTarget>, 
 /**
- * Also the items whose worktree or branch holds work nothing else has.
+ * Also the items whose worktree or branch holds work nothing else has,
+ * up to what each item says the dialog showed.
  */
 discard_unsaved?: boolean, };

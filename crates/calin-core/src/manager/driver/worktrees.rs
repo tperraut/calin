@@ -135,7 +135,12 @@ impl Driver {
                 "the worktree of {name} is already gone"
             )));
         }
-        let unsaved = Unsaved::of(status.uncommitted, status.unpushed, commits_kept);
+        let unsaved = Unsaved::of(
+            status.uncommitted,
+            status.unpushed,
+            status.stray,
+            commits_kept,
+        );
         if let Some(lost) = unsaved.words().filter(|_| !discard_unsaved) {
             return Err(Error::Conflict(format!(
                 "the worktree of {name} holds {lost}"

@@ -191,10 +191,23 @@ impl SessionManager {
             )));
         }
         if self.inner.registry.dry_run() {
+            // The clone stands for GitHub here: what merges is its branch's tip now.
+            let head = match (
+                detail.pull_request.branch.clone(),
+                self.clone_path(repo_id).await,
+            ) {
+                (Some(branch), Some(clone)) => crate::repos::blocking(move || {
+                    Ok(calin_git::branch_state(&clone, "origin", &branch, None, None)?.local_tip)
+                })
+                .await
+                .unwrap_or(None),
+                _ => None,
+            };
             self.inner
                 .overlay
                 .change(repo_id, WorkKind::PullRequest, number, |change| {
                     change.pull_state = Some(PullRequestState::Merged);
+                    change.head_sha = head;
                 });
             return Ok(());
         }

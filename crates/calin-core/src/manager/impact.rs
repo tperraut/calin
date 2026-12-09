@@ -186,6 +186,7 @@ mod tests {
                 url: "https://github.com/acme/api/pull/7".into(),
                 branch: Some("add-thing".into()),
                 base: Some("main".into()),
+                head_sha: None,
                 checks: CheckState::None,
                 review: ReviewState::None,
                 sessions: Vec::new(),

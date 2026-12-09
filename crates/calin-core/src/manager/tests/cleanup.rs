@@ -5,7 +5,7 @@
 
 use calin_proto::{
     CheckState, CleanupMerged, CleanupPlan, CleanupRequest, CleanupScope, CleanupTarget,
-    PullRequest, PullRequestState, ReviewState,
+    PullRequest, PullRequestState, ReviewState, WorkPullRequest,
 };
 
 use super::orchestration::{commit, end_turn, head, input, repo_path, tree, until_label};
@@ -108,6 +108,15 @@ impl Task {
             .unwrap();
     }
 
+    /// The work watcher's last list of the repo's pull requests is `pulls`.
+    fn list_pulls(&self, pulls: Vec<WorkPullRequest>) {
+        list_pulls(&self.manager, &self.repo.repo_id, pulls);
+    }
+
+    fn tip(&self) -> String {
+        git(&self.clone, &["rev-parse", &self.branch()])
+    }
+
     async fn plan(&self) -> CleanupPlan {
         self.manager.cleanup_plan(Some(&self.id)).await.unwrap()
     }
@@ -128,6 +137,54 @@ impl Task {
     }
 }
 
+/// The watcher read `pulls` for the registry repo `repo_id`.
+fn list_pulls(manager: &SessionManager, repo_id: &str, pulls: Vec<WorkPullRequest>) {
+    let pulls = pulls
+        .into_iter()
+        .map(|pull| WorkPullRequest {
+            repo_id: repo_id.to_owned(),
+            ..pull
+        })
+        .collect();
+    manager
+        .inner
+        .board
+        .store_pulls(repo_id, calin_git::PullRequestStates::All, pulls);
+}
+
+/// A pull request as GitHub lists it: on `branch`, into `base`, its head at `head`.
+fn listed(
+    number: u32,
+    state: PullRequestState,
+    branch: &str,
+    base: &str,
+    head: Option<String>,
+) -> WorkPullRequest {
+    WorkPullRequest {
+        repo_id: String::new(),
+        number,
+        title: format!("#{number}"),
+        state,
+        author: None,
+        created_at: None,
+        assignees: None,
+        labels: None,
+        updated_at: 0,
+        url: format!("https://github.com/o/api/pull/{number}"),
+        branch: Some(branch.to_owned()),
+        base: Some(base.to_owned()),
+        head_sha: head,
+        checks: CheckState::None,
+        review: ReviewState::None,
+        sessions: Vec::new(),
+        repository: None,
+        additions: None,
+        deletions: None,
+        issues: None,
+        unread: None,
+    }
+}
+
 /// What the dialog sends for a plan: every item as shown.
 fn targets(plan: &CleanupPlan) -> Vec<CleanupTarget> {
     plan.items
@@ -139,6 +196,8 @@ fn targets(plan: &CleanupPlan) -> Vec<CleanupTarget> {
             worktree: item.worktree,
             local_tip: item.local_tip.clone(),
             remote_tip: item.remote_tip.clone(),
+            uncommitted: item.uncommitted,
+            unsaved_commits: item.unsaved_commits,
         })
         .collect()
 }
@@ -221,39 +280,288 @@ async fn a_squash_merged_pull_request_deletes_the_branch_here_and_on_origin_at_t
     commit(&task.worktree(), "fix.txt", "the fix");
     git(&task.worktree(), &["push", "-q", "origin", &task.branch()]);
     task.record_pull(PullRequestState::Merged).await;
+    // GitHub merged exactly the branch's tip, into `main`.
+    let head = task.tip();
+    task.list_pulls(vec![listed(
+        7,
+        PullRequestState::Merged,
+        &task.branch(),
+        "main",
+        Some(head),
+    )]);
     task.manager.set_archived(&task.id, true).await.unwrap();
 
     let plan = task.plan().await;
     let item = &plan.items[0];
     assert_eq!(item.merged, Some(CleanupMerged::PullRequest { number: 7 }));
     assert_eq!(item.remote_tip, item.local_tip);
-    assert_eq!(item.unsaved_commits, 0);
-
-    // A commit lands after the dialog read the plan: nothing is touched.
-    commit(&task.worktree(), "late.txt", "late");
-    let refused = task.clean(&plan, true).await;
-    assert!(
-        refused[0].refused.as_deref().unwrap().contains("changed"),
-        "{refused:?}"
+    assert_eq!(
+        (item.unsaved_commits, item.remote_kept.as_deref()),
+        (0, None)
     );
-    assert!(task.worktree().exists() && task.exists(&task.clone) && task.exists(&task.origin));
-
-    // Read again, the late commit is not on `origin`: it is unsaved work.
-    let plan = task.plan().await;
-    assert_eq!(plan.items[0].unsaved_commits, 1);
-    let refused = task.clean(&plan, false).await;
-    assert!(
-        refused[0]
-            .refused
-            .as_deref()
-            .unwrap()
-            .contains("1 unpushed commits"),
-        "{refused:?}"
-    );
-    let done = task.clean(&plan, true).await;
+    let done = task.clean(&plan, false).await;
     assert_eq!(done[0].refused, None, "{done:?}");
     assert!(done[0].local_deleted && done[0].remote_deleted);
     assert!(!task.exists(&task.clone) && !task.exists(&task.origin));
+}
+
+/// H1: a pull request merged on GitHub does not make the commits made on
+/// its branch after the merge merged.
+#[tokio::test]
+async fn commits_after_the_merge_keep_the_branch_here_and_on_origin() {
+    let task = task().await;
+    commit(&task.worktree(), "fix.txt", "the fix");
+    git(&task.worktree(), &["push", "-q", "origin", &task.branch()]);
+    task.record_pull(PullRequestState::Merged).await;
+    let head = task.tip();
+    task.list_pulls(vec![listed(
+        7,
+        PullRequestState::Merged,
+        &task.branch(),
+        "main",
+        Some(head),
+    )]);
+    task.manager.set_archived(&task.id, true).await.unwrap();
+    let before = task.plan().await;
+
+    // The agent goes on after the merge, and pushes without a new pull request.
+    commit(&task.worktree(), "late.txt", "late");
+    git(&task.worktree(), &["push", "-q", "origin", &task.branch()]);
+    let plan = task.plan().await;
+    let item = &plan.items[0];
+    assert_eq!(
+        item.branch_kept.as_deref(),
+        Some("not merged: 1 commit after pull request #7 was merged")
+    );
+    assert!(item.merged.is_none() && item.local_tip.is_none() && item.remote_tip.is_none());
+    assert!(!plan.all_merged);
+    // The plan read before the late commit no longer runs: nothing is touched.
+    let refused = task.clean(&before, true).await;
+    assert!(
+        refused[0].refused.as_deref().unwrap().contains("changed")
+            || refused[0]
+                .refused
+                .as_deref()
+                .unwrap()
+                .contains("branch stays"),
+        "{refused:?}"
+    );
+    assert!(task.worktree().exists() && task.exists(&task.clone) && task.exists(&task.origin));
+    // Read again, only the worktree may go; the branch stays here and on origin.
+    let done = task.clean(&plan, false).await;
+    assert!(
+        done[0].worktree_removed && !done[0].local_deleted,
+        "{done:?}"
+    );
+    assert!(task.exists(&task.clone) && task.exists(&task.origin));
+}
+
+/// H1 variants: a pull request stacked on a branch that is not merged, one
+/// open beside a merged one, and a merged one whose last commit is not known.
+#[tokio::test]
+async fn a_merged_pull_request_counts_only_with_its_head_into_a_merged_base_and_none_open() {
+    let task = task().await;
+    commit(&task.worktree(), "fix.txt", "the fix");
+    git(&task.worktree(), &["push", "-q", "origin", &task.branch()]);
+    let head = task.tip();
+    // A base branch on origin that is not in `main`.
+    git(&task.clone, &["branch", "feature", &head]);
+    commit(&task.clone, "other.txt", "on main only");
+    git(&task.clone, &["push", "-q", "origin", "main", "feature"]);
+    task.manager.set_archived(&task.id, true).await.unwrap();
+    let kept = |plan: &CleanupPlan| plan.items[0].branch_kept.clone().unwrap_or_default();
+
+    // Stacked: merged into `feature`, which is not merged into `main`.
+    let branch = task.branch();
+    task.list_pulls(vec![listed(
+        7,
+        PullRequestState::Merged,
+        &branch,
+        "feature",
+        Some(head.clone()),
+    )]);
+    assert_eq!(
+        kept(&task.plan().await),
+        "not merged: pull request #7 was merged into feature, which is not merged"
+    );
+    // An open pull request on the same branch beside the merged one.
+    task.list_pulls(vec![
+        listed(
+            7,
+            PullRequestState::Merged,
+            &branch,
+            "main",
+            Some(head.clone()),
+        ),
+        listed(
+            8,
+            PullRequestState::Open,
+            &branch,
+            "main",
+            Some(head.clone()),
+        ),
+    ]);
+    assert_eq!(
+        kept(&task.plan().await),
+        "not merged: pull request #8 is still open"
+    );
+    // Merged, but GitHub's list did not say its last commit.
+    task.list_pulls(vec![listed(
+        7,
+        PullRequestState::Merged,
+        &branch,
+        "main",
+        None,
+    )]);
+    assert_eq!(
+        kept(&task.plan().await),
+        "not merged: pull request #7 is merged, but its last commit is not known here"
+    );
+    // Recorded as merged by the session, never listed since the server started:
+    // the branch here may go by ancestry only, and origin is never touched.
+    let fresh = self::task().await;
+    commit(&fresh.worktree(), "fix.txt", "the fix");
+    git(
+        &fresh.worktree(),
+        &["push", "-q", "origin", &fresh.branch()],
+    );
+    fresh.record_pull(PullRequestState::Merged).await;
+    fresh.manager.set_archived(&fresh.id, true).await.unwrap();
+    assert_eq!(
+        kept(&fresh.plan().await),
+        "not merged: pull request #7 is merged, but its last commit is not known here"
+    );
+    fresh.merge_into_main();
+    let plan = fresh.plan().await;
+    let item = &plan.items[0];
+    assert_eq!(
+        item.merged,
+        Some(CleanupMerged::Target {
+            target: "main".to_owned()
+        })
+    );
+    assert_eq!(
+        (item.remote_tip.as_deref(), item.remote_kept.as_deref()),
+        (None, Some(crate::cleanup::PULLS_UNKNOWN))
+    );
+}
+
+/// M1: origin has commits this machine does not: the branch goes here only.
+#[tokio::test]
+async fn origin_ahead_of_this_machine_keeps_its_branch() {
+    let task = task().await;
+    git(&task.worktree(), &["push", "-q", "origin", &task.branch()]);
+    task.list_pulls(Vec::new());
+    // Someone pushes to the branch from elsewhere; this clone fetched it.
+    let elsewhere = task.clones.path().join("elsewhere");
+    git(
+        task.clones.path(),
+        &["clone", "-q", task.origin.to_str().unwrap(), "elsewhere"],
+    );
+    git(&elsewhere, &["switch", "-q", &task.branch()]);
+    let theirs = commit(&elsewhere, "theirs.txt", "theirs");
+    git(&elsewhere, &["push", "-q", "origin", &task.branch()]);
+    git(&task.clone, &["fetch", "-q", "origin"]);
+    task.manager.set_archived(&task.id, true).await.unwrap();
+
+    let plan = task.plan().await;
+    let item = &plan.items[0];
+    // Nothing committed here: empty, but origin's commit stays there.
+    assert_eq!(item.merged, Some(CleanupMerged::Empty));
+    assert_eq!(item.remote_tip, None);
+    assert_eq!(
+        item.remote_kept.as_deref(),
+        Some("origin has commits this machine does not")
+    );
+    let done = task.clean(&plan, false).await;
+    assert!(done[0].local_deleted && !done[0].remote_deleted, "{done:?}");
+    let on_origin = git(
+        &task.origin,
+        &["rev-parse", &format!("refs/heads/{}", task.branch())],
+    );
+    assert_eq!(on_origin, theirs);
+}
+
+/// M2: what the dialog showed as clean is never deleted with unsaved work,
+/// whatever the second confirmation said for another item.
+#[tokio::test]
+async fn work_that_came_after_the_dialog_is_never_discarded() {
+    let task = task().await;
+    commit(&task.worktree(), "fix.txt", "the fix");
+    task.merge_into_main();
+    task.manager.set_archived(&task.id, true).await.unwrap();
+    let plan = task.plan().await;
+    assert_eq!(
+        (plan.items[0].uncommitted, plan.items[0].unsaved_commits),
+        (0, 0)
+    );
+    // While the dialog is open, a file is written in the worktree.
+    write_file(&task.worktree(), "new.md", "new\n");
+    let refused = task.clean(&plan, true).await;
+    assert_eq!(
+        refused[0].refused.as_deref(),
+        Some("it holds unsaved work the dialog did not show: look at it again")
+    );
+    assert!(task.worktree().join("new.md").exists());
+    // Shown with its file, confirmed, it goes.
+    let plan = task.plan().await;
+    assert_eq!(plan.items[0].uncommitted, 1);
+    let done = task.clean(&plan, true).await;
+    assert!(done[0].worktree_removed, "{done:?}");
+}
+
+/// The agent made and pushed its own branch in the worktree: never Calin's
+/// to delete, said so in the plan, and not "all merged" while it is not.
+#[tokio::test]
+async fn an_agents_own_branch_is_said_and_kept() {
+    let task = task().await;
+    git(&task.worktree(), &["switch", "-q", "-c", "tp-own-work"]);
+    commit(&task.worktree(), "own.txt", "own work");
+    git(&task.worktree(), &["push", "-q", "origin", "tp-own-work"]);
+    task.list_pulls(Vec::new());
+    task.manager.set_archived(&task.id, true).await.unwrap();
+
+    let plan = task.plan().await;
+    let item = &plan.items[0];
+    // The session's own branch never moved: empty, and it goes.
+    assert_eq!(item.merged, Some(CleanupMerged::Empty));
+    let other = item.other_branch.as_ref().unwrap();
+    assert_eq!(other.branch, "tp-own-work");
+    assert!(!other.merged);
+    assert_eq!(
+        other.state,
+        "not merged: its commits are not in main; on origin"
+    );
+    assert!(!plan.all_merged);
+    // Merged into main on origin: said merged, and the task is all merged.
+    git(&task.clone, &["fetch", "-q", "origin"]);
+    git(
+        &task.clone,
+        &[
+            "merge",
+            "-q",
+            "--no-ff",
+            "-m",
+            "merge",
+            "origin/tp-own-work",
+        ],
+    );
+    git(&task.clone, &["push", "-q", "origin", "main"]);
+    let plan = task.plan().await;
+    let other = plan.items[0].other_branch.as_ref().unwrap();
+    assert_eq!(other.state, "merged into main; on origin");
+    assert!(plan.all_merged);
+    let done = task.clean(&plan, false).await;
+    assert!(
+        done[0].worktree_removed && done[0].local_deleted,
+        "{done:?}"
+    );
+    let own = std::process::Command::new("git")
+        .args(["rev-parse", "--verify", "--quiet", "refs/heads/tp-own-work"])
+        .current_dir(&task.clone)
+        .status()
+        .unwrap();
+    assert!(own.success(), "the agent's branch stays");
 }
 
 #[tokio::test]
@@ -445,6 +753,17 @@ async fn a_child_sessions_branch_merged_by_its_parent_goes_with_the_task() {
         )
         .await
         .unwrap();
+    // As GitHub lists it: it merged the root branch's tip, into `main`.
+    let root_branch = root_repo.branch.clone().unwrap();
+    let root_tip = git(&work, &["rev-parse", "HEAD"]);
+    let pull = listed(
+        9,
+        PullRequestState::Merged,
+        &root_branch,
+        "main",
+        Some(root_tip),
+    );
+    list_pulls(&manager, &root_repo.repo_id, vec![pull]);
 
     // Asked for the child, the plan covers the whole tree.
     let plan = manager.cleanup_plan(Some(&child.id)).await.unwrap();

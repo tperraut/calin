@@ -131,10 +131,33 @@ pub struct CleanupItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub remote_tip: Option<String>,
+    /// Why the branch on `origin` stays though the local one goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub remote_kept: Option<String>,
     /// Paths with uncommitted changes in the worktree, which would be lost.
     pub uncommitted: u32,
     /// Commits no remote and no branch that stays has, which would be lost.
     pub unsaved_commits: u32,
+    /// Ignored paths in the worktree (a `.env`, a build folder), deleted with it.
+    #[serde(default)]
+    pub ignored: u32,
+    /// The branch the worktree is on when it is not the session's: one an
+    /// agent made itself. Never deleted; said so the user knows it remains.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub other_branch: Option<CleanupOtherBranch>,
+}
+
+/// A branch a clean-up never deletes, and what is known of its work.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CleanupOtherBranch {
+    pub branch: String,
+    /// Its work is delivered, by the same rule as the session's branch.
+    pub merged: bool,
+    /// How, or why not, in words.
+    pub state: String,
 }
 
 /// A repo a clean-up leaves as it is, and why.
@@ -176,6 +199,13 @@ pub struct CleanupTarget {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub remote_tip: Option<String>,
+    /// The unsaved work the dialog showed for this item: an item holding more
+    /// by the time it runs is refused, and one shown clean is never deleted
+    /// with unsaved work, whatever `discard_unsaved` says.
+    #[serde(default)]
+    pub uncommitted: u32,
+    #[serde(default)]
+    pub unsaved_commits: u32,
 }
 
 /// `POST /worktrees/cleanup`.
@@ -184,7 +214,8 @@ pub struct CleanupTarget {
 pub struct CleanupRequest {
     pub scope: CleanupScope,
     pub items: Vec<CleanupTarget>,
-    /// Also the items whose worktree or branch holds work nothing else has.
+    /// Also the items whose worktree or branch holds work nothing else has,
+    /// up to what each item says the dialog showed.
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
     pub discard_unsaved: bool,

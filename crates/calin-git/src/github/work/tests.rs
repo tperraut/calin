@@ -63,7 +63,8 @@ fn pull_requests_are_listed_with_their_checks_review_and_branch() {
         pull(json!({})),
         pull(
             json!({"number": 4, "isCrossRepository": true, "state": "MERGED",
-                    "updatedAt": "2026-11-21T08:00:00Z", "reviewDecision": "APPROVED"})
+                    "updatedAt": "2026-11-21T08:00:00Z", "reviewDecision": "APPROVED",
+                    "headRefOid": "c".repeat(40)})
         ),
     ]);
     fake.set("out-pr-list", listed.to_string());
@@ -92,6 +93,9 @@ fn pull_requests_are_listed_with_their_checks_review_and_branch() {
         (None, PullRequestState::Merged)
     );
     assert_eq!(items[1].review, ReviewState::Approved);
+    // The head's last commit, which a clean-up checks a merged branch against.
+    assert_eq!(items[1].head_sha, Some("c".repeat(40)));
+    assert_eq!(first.head_sha, None);
     assert_eq!(
         (items[2].state, items[2].checks, items[2].author.as_deref()),
         (PullRequestState::Draft, CheckState::None, None)
@@ -105,7 +109,7 @@ fn pull_requests_are_listed_with_their_checks_review_and_branch() {
             "--limit=30",
             "--json=number,title,state,isDraft,author,updatedAt,url,headRefName,baseRefName,\
              isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions,assignees,createdAt,labels,\
-             body,closingIssuesReferences",
+             body,closingIssuesReferences,headRefOid",
         ]
     );
 }
