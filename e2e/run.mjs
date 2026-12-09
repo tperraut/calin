@@ -866,7 +866,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const sum = async () => (await headWidth("State")) + (await headWidth("Label"));
   const [stateWas, labelWas, totalWas, tableWas] = [await headWidth("State"), await headWidth("Label"), await sum(), await widthOf(sizedIssues)];
   await drag(labelBorder, 20);
-  check("dragging the border on a column's right grows it and shrinks its neighbour by the same amount", (await headWidth("State")) >= stateWas + 18 && (await headWidth("Label")) <= labelWas - 18 && Math.abs((await sum()) - totalWas) <= 1 && Math.abs((await widthOf(sizedIssues)) - tableWas) <= 1, `${stateWas}/${labelWas} -> ${await headWidth("State")}/${await headWidth("Label")}`);
+  check("dragging the border on a column's right sizes that column alone: the next one keeps its width and moves", (await headWidth("State")) >= stateWas + 18 && Math.abs((await headWidth("Label")) - labelWas) <= 1 && (await sum()) >= totalWas + 18 && tableWas > 0, `${stateWas}/${labelWas} -> ${await headWidth("State")}/${await headWidth("Label")}`);
   check("a drag on a column border does not sort the table", (await sizedIssues.locator('[aria-sort="ascending"], [aria-sort="descending"]').count()) === 0);
   await drag(labelBorder, -400);
   check("a column shrinks from its right border down to the smallest width", (await headWidth("State")) === 32, `${await headWidth("State")}`);

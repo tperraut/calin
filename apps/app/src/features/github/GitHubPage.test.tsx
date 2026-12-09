@@ -758,7 +758,7 @@ describe("filtering and sorting the tables", () => {
     ).toBe("88px");
   });
 
-  it("moves the border between two fixed columns: one grows by what the other loses, with no sort", async () => {
+  it("sizes the column on the left of a border, the others only move, with no sort", async () => {
     const { host } = await mountApp("/github/issues", { api: mixed() });
     await until(() => rows(host).length === 3);
     const table = find(host, '[role="table"]');
@@ -771,12 +771,12 @@ describe("filtering and sorting the tables", () => {
     at("pointerdown", 500);
     at("pointermove", 520);
     flush();
-    expect(columns().slice(2, 4)).toEqual(["108px", "100px"]);
-    // Label stops at its minimum; State goes on with the pointer, and the next column does not move.
+    expect(columns().slice(2, 4)).toEqual(["108px", "120px"]);
+    // State goes on with the pointer; Label and the columns after it keep their widths.
     at("pointermove", 900);
     flush();
-    expect(columns().slice(2, 4)).toEqual(["488px", "56px"]);
-    expect(columns().slice(4)).toEqual(before.slice(4));
+    expect(columns().slice(2, 4)).toEqual(["488px", "120px"]);
+    expect(columns().slice(3)).toEqual(before.slice(3));
     at("pointerup", 900);
     expect(table.querySelector('[aria-sort="ascending"], [aria-sort="descending"]')).toBeNull();
     // The other side of the same column: the border before State widens it the other way.
@@ -784,7 +784,7 @@ describe("filtering and sorting the tables", () => {
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
     );
     flush();
-    expect(columns().slice(2, 4)).toEqual(["504px", "56px"]);
+    expect(columns().slice(2, 4)).toEqual(["504px", "120px"]);
   });
 
   it("has a separator between every two columns, and none after the last", async () => {

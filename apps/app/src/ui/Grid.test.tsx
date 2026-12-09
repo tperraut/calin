@@ -194,22 +194,27 @@ describe("dragging a header's label on the issues table", () => {
     fire(border, "pointerdown", { clientX: 300, clientY: 20 });
     for (const x of [296, 290, 284, 280]) fire(border, "pointermove", { clientX: x, clientY: 20 });
     expect(border.isConnected).toBe(true);
-    expect(tracks(host).slice(2, 4)).toEqual([`${state - 20}px`, `${label + 20}px`]);
+    // Only State changes size: Label, after the border, keeps its width and moves with it.
+    expect(tracks(host).slice(2, 4)).toEqual([`${state - 20}px`, `${label}px`]);
     // Far to the left: State stops at the smallest width (32 px and its padding), not before.
     fire(border, "pointermove", { clientX: 0, clientY: 20 });
-    fire(border, "pointerup", { clientX: 0, clientY: 20 });
-    expect(tracks(host)[2]).toBe("56px");
-    expect(tracks(host)[3]).toBe(`${label + state - 56}px`);
+    expect(tracks(host).slice(2, 4)).toEqual(["56px", `${label}px`]);
+    // And to the right it widens, pushing the columns after it, which keep their widths.
+    const after = tracks(host).slice(3);
+    fire(border, "pointermove", { clientX: 400, clientY: 20 });
+    fire(border, "pointerup", { clientX: 400, clientY: 20 });
+    expect(tracks(host)[2]).toBe(`${state + 100}px`);
+    expect(tracks(host).slice(3)).toEqual(after);
   });
 
-  it("resizes the two columns that are next to each other in the new order", async () => {
+  it("sizes the column that is on the left of the border in the new order", async () => {
     const { host } = await issues();
     drag(host, "Updated", 120);
-    // Repo (96) and Updated (72) are now neighbours: the border between them moves 16 px.
+    // Repo (96) and Updated (72) are now neighbours: the border between them sizes Repo.
     const border = find(table(host), '[role="separator"][aria-label="Resize Repo and Updated"]');
     expect(tracks(host).slice(0, 2)).toEqual(["120px", "96px"]);
     key(border, "ArrowRight");
-    expect(tracks(host).slice(0, 2)).toEqual(["136px", "80px"]);
+    expect(tracks(host).slice(0, 2)).toEqual(["136px", "96px"]);
     expect(
       table(host).querySelector('[role="separator"][aria-label="Resize Updated and Issue"]'),
     ).not.toBeNull();

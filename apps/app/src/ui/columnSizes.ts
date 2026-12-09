@@ -18,11 +18,11 @@ export function widthOf(
 
 /**
  * Moves the border between column `index` and the one after it by `delta` px (to the right when
- * positive) and returns the new saved sizes. The left column grows by what the right one loses,
- * so two fixed columns keep their total while the right one is within its limits; past that the
- * left one goes on alone, down or up to its own limits, and the table takes up the difference.
- * The move never reaches a third column. The fluid column has no size of its own: next to it, only the fixed
- * column changes, and the fluid one takes up the difference. Sizes of other columns are kept.
+ * positive) and returns the new saved sizes. Only the column on the left of the border changes
+ * size, as in a spreadsheet: to the right it widens and the columns after it move, to the left it
+ * narrows and they follow. The fluid column takes up the difference, and past its minimum the
+ * table is wider than its card and scrolls. The fluid column has no size of its own: the border
+ * on its right sizes the column after it. Sizes of other columns are kept.
  */
 export function moveBorder(
   columns: readonly SizedColumn[],
@@ -36,16 +36,13 @@ export function moveBorder(
   const a = widthOf(left, stored);
   const b = widthOf(right, stored);
   const next = { ...stored };
-  if (a !== "fluid" && b !== "fluid") {
-    // The left column follows the pointer within its own limits; the right one gives or takes
-    // what it can, so a neighbour at its limit never stops the column being sized.
-    const size = clampSize(a + Math.round(delta), MIN, MAX);
-    next[left.id] = size;
-    next[right.id] = clampSize(b - (size - a), MIN, MAX);
-  } else if (a === "fluid" && b !== "fluid") {
-    next[right.id] = clampSize(b - Math.round(delta), MIN, MAX);
-  } else if (a !== "fluid") {
+  if (a !== "fluid") {
+    // The column on the left of the border follows the pointer, within its own limits. No other
+    // column changes size: the ones after it move with the border.
     next[left.id] = clampSize(a + Math.round(delta), MIN, MAX);
+  } else if (b !== "fluid") {
+    // The fluid column has no size to set: its right border sizes the column after it.
+    next[right.id] = clampSize(b - Math.round(delta), MIN, MAX);
   }
   return next;
 }
