@@ -33,14 +33,17 @@ export function TaskPage() {
   const { sessions, ui } = useContext(AppDataContext);
   const address = useAddress();
   const navigate = useNavigate();
-  const task = () => {
+  // Memos: the address changes on every move inside the task (a panel tab, an open file), and
+  // an effect does not compare what it is given. A tool that starts again "when the task
+  // changes" must not start again for the same task.
+  const task = createMemo(() => {
     const here = address();
     return here.view === "task" ? here.task : "";
-  };
-  const tool = (): Tool => {
+  });
+  const tool = createMemo((): Tool => {
     const here = address();
     return here.view === "task" ? here.tool : "flow";
-  };
+  });
   const session = () => sessions.get(task());
   const agent = () => {
     const here = address();
