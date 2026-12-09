@@ -427,8 +427,13 @@ server (the message stays and says the file was deleted).
 ### Archiving a session
 
 When a session is over (in review, shipping, done, failed or cancelled), **Archive** in its header
-takes it out of the session list. Nothing is deleted: its transcript, worktrees, branches and
-links stay, and its address and every link to it still open it. An archived session takes no
+takes it out of the session list. Archiving deletes nothing: its transcript, worktrees, branches
+and links stay, and its address and every link to it still open it. When every repo of the task
+(its child tasks included) is merged or empty, archiving first asks **Archive, and clean up N
+worktrees and M branches?**, listing each worktree and branch and where it goes ("on this machine",
+"and on origin"). **Archive and clean up** archives, then cleans exactly what was listed;
+**Archive only** archives; **Cancel** does nothing. When anything is not merged, the task is
+archived at once with no question. See "Cleaning up merged work" below. An archived session takes no
 message; its page says so and offers **Unarchive**. The session list has two tabs at its top:
 **Sessions**, and **Archived** with the number of archived sessions. Each archived row has its own
 **Unarchive** button. The tab you chose is remembered in this browser, and **Order** applies to
@@ -461,7 +466,7 @@ the same runner keeps its conversation. Without a runner, resume only runs a tur
 
 Settings store how long worktrees and archived sessions should be kept (`worktree_retention`:
 `keep_finished`, `idle_days`, `archived_days`; 0 means no limit). **Nothing acts on them yet**:
-no job reclaims worktrees or deletes sessions.
+no job reclaims worktrees or deletes sessions, and they never delete a branch.
 
 Each session keeps a worktree of every repo it writes to, and they add up. **Worktrees** (in
 Settings, and at the foot of the sidebar) lists every one still on disk, across all repos: the
@@ -475,8 +480,9 @@ its own branch on the remote.
 
 Select one or several and press Delete. The confirmation lists what goes; when any of them holds
 uncommitted files or unpushed commits, a second checkbox must be ticked first. "Also delete
-attachments" (off by default) removes the files sent with those sessions' messages too. Calin
-never deletes a branch, and a session that is running or waiting keeps its worktree.
+attachments" (off by default) removes the files sent with those sessions' messages too. Delete
+never deletes a branch (only **Clean up** does, below), and a session that is running or waiting
+keeps its worktree.
 
 The session stays readable: its transcript, and its changes as committed on the branch. Its
 header says the worktree was deleted, with **Recreate worktree**; sending it a message recreates
@@ -484,6 +490,39 @@ the worktree too. A recreated worktree runs the repo's setup command again, as w
 made: the session waits for it, and a notice above the transcript says which repo is being set
 up, for how long, and the last lines the command printed. When the setup fails, the notice
 stays with the log and a **Retry** button. Files and Terminal need the worktree back first.
+
+### Cleaning up merged work
+
+**Clean up** (Settings → Worktrees, above the list) removes the worktrees of archived tasks, and
+deletes the branches Calin made for them once they are merged. Archiving a merged task offers
+the same for that task alone (see "Archiving a session"). The dialog lists every worktree and
+branch it would touch and why ("pull request #7 is merged", "merged into main", "merged by its
+parent task", "empty: nothing was committed on it"), and, folded, what it leaves alone and why
+(an active task uses it, not merged, a pull request still open). Nothing is deleted before you
+click.
+
+- **What is deleted.** A worktree's folder. A branch only when it is one Calin made for that task
+  (`calin/<title>-<six characters of the task id>`), never the default branch, never one checked
+  out anywhere or used by a task that is not archived, never the base of an open pull request,
+  and only when merged: its pull request is merged on GitHub (the only sign after a squash or a
+  rebase merge), or its last commit is in the branch it targets, or, for a child task, its work is
+  in its parent's merged branch. A branch with no commit at all is deleted too, said "empty".
+  The branch goes on this machine, and on `origin` when `origin` has it at the commit Calin last
+  saw. If someone pushed to it since, or `origin` refuses (a protected branch, no permission,
+  offline), the branch stays there and the dialog says why; the one on this machine is still
+  deleted.
+- **Work nothing else has** (uncommitted files, commits no remote has) is marked in the list, and
+  a second question asks before it goes: **Delete them too**, or **Leave them out**.
+- **Nothing moves under you.** The dialog's confirmation names each worktree and branch with the
+  commit it showed. If a commit lands in between, that item is refused, nothing of it is deleted,
+  and the others go on.
+- **Afterwards** the task stays readable: its transcript stays, and its Changes say the branch
+  was deleted instead of listing files. The worktree cannot be recreated without its branch.
+- The retention settings, automations and agents never delete a branch.
+
+Routes: `GET /api/v1/worktrees/cleanup?task=<id>` reads the plan (one task's tree, or without
+`task` everything no active task uses) and changes nothing; `POST /api/v1/worktrees/cleanup`
+carries it out and needs the web app's confirmation, like a merge.
 
 ### Keyboard shortcuts
 
@@ -609,8 +648,9 @@ watches each pull request's state, checks and review, and **Send back to the age
 failure back to the agent. When every pull request is merged or closed, the session is `done` and
 read-only. Shipping again pushes new commits to the same pull requests.
 
-What Calin never does: merge, force-push, delete a branch, or commit, push or ship a `live` or
-`read` repo. Changes the agent makes to the home repo in `live` mode stay in that checkout for you
+What Calin never does: merge on its own, force-push, delete a branch you did not confirm, or
+commit, push or ship a `live` or `read` repo. The only branch it ever deletes is one it made for a
+task, once merged, from the clean-up dialog ("Cleaning up merged work"). Changes the agent makes to the home repo in `live` mode stay in that checkout for you
 to commit.
 
 In dry run nothing is pushed and GitHub is never called; pull requests get made-up URLs under

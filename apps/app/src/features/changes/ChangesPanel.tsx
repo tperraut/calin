@@ -56,7 +56,15 @@ export function ChangesPanel(props: { task: string }) {
               each={repo.files}
               fallback={
                 <Row>
-                  <span class="text-muted">No change yet</span>
+                  <Show
+                    when={repo.branch_deleted === true}
+                    fallback={<span class="text-muted">No change yet</span>}
+                  >
+                    <span class="text-muted wrap-anywhere">
+                      Branch <span class="font-code">{repo.branch}</span> deleted: its changes are
+                      no longer on this machine.
+                    </span>
+                  </Show>
                 </Row>
               }
             >

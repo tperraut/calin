@@ -11,6 +11,7 @@ mod attachments;
 mod automations;
 mod briefing;
 mod claude_catalog;
+mod cleanup;
 mod clock;
 mod error;
 mod folders;

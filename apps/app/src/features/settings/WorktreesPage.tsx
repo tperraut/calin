@@ -1,11 +1,15 @@
-// Settings, Worktrees: how long Calin should keep worktrees and archived tasks, and every
-// worktree on disk. The server stores the numbers but reclaims nothing yet (docs/guide.md,
+// Settings, Worktrees: how long Calin should keep worktrees and archived tasks, every worktree on
+// disk, and Clean up. The server stores the numbers but reclaims nothing on its own (docs/guide.md,
 // "Cleaning up worktrees").
+import type { CleanupPlan } from "@calin/client/gen/CleanupPlan";
 import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import { createSignal, For, onSettled, Show, useContext } from "solid-js";
 import { taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
+import { Button } from "../../ui/Button";
+import { CleanupDialog } from "../cleanup/CleanupDialog";
+import { requestFor } from "../cleanup/model";
 import { agoOf } from "../github/model";
 import { Card, Field, Page } from "../../ui/Form";
 import { PathLink } from "../details/PathLink";
@@ -52,16 +56,57 @@ function WorktreeRow(props: { worktree: WorktreeInfo }) {
   );
 }
 
-/** Every worktree still on disk, across all repos. */
+/** Every worktree still on disk, across all repos, and the clean-up of what no active task uses. */
 function OnDisk() {
   const { api } = useContext(AppDataContext);
   const [list, setList] = createSignal<readonly WorktreeInfo[] | undefined>();
   const [problem, setProblem] = createSignal<string | undefined>();
-  onSettled(() => {
-    api.listWorktrees().then(setList, (error: unknown) => setProblem(messageOf(error)));
-  });
+  const [plan, setPlan] = createSignal<CleanupPlan | undefined>();
+  const [planning, setPlanning] = createSignal(false);
+  const load = () => {
+    api.listWorktrees().then(
+      (found) => {
+        setList(found);
+        setProblem(undefined);
+      },
+      (error: unknown) => setProblem(messageOf(error)),
+    );
+  };
+  onSettled(load);
+  const openCleanup = () => {
+    setPlanning(true);
+    api
+      .cleanupPlan()
+      .then(setPlan, (error: unknown) =>
+        setProblem(`The clean-up could not be planned: ${messageOf(error)}`),
+      )
+      .finally(() => setPlanning(false));
+  };
   return (
     <Card title="Worktrees on disk" count={list()?.length}>
+      <div class="flex flex-wrap items-center gap-3 px-4 py-3">
+        <Button disabled={planning()} onClick={openCleanup}>
+          Clean up
+        </Button>
+        <span class="min-w-0 flex-1 text-small text-muted">
+          The worktrees of archived tasks, and the branches Calin made for them once merged. You see
+          the list before anything is deleted.
+        </span>
+      </div>
+      <Show when={plan()} keyed>
+        {(shown) => (
+          <CleanupDialog
+            mode="settings"
+            plan={shown}
+            run={async (items, discard) => {
+              const done = await api.cleanUp(requestFor({ scope: "unused" }, items, discard));
+              load();
+              return done;
+            }}
+            onClose={() => setPlan(undefined)}
+          />
+        )}
+      </Show>
       <Show when={problem()}>
         {(why) => (
           <p role="alert" class="m-0 px-4 py-3 text-error">
@@ -74,7 +119,10 @@ function OnDisk() {
       </Show>
       <For each={list()}>{(worktree) => <WorktreeRow worktree={worktree} />}</For>
       <Show when={(list()?.length ?? 0) > 0}>
-        <Note>Deleting a worktree is not in this page yet. Calin never deletes a branch.</Note>
+        <Note>
+          Calin deletes a branch only when you confirm it, only one it made for a task, and only
+          once it is merged.
+        </Note>
       </Show>
     </Card>
   );
@@ -95,7 +143,7 @@ export function WorktreesPage() {
               <Card title="Retention">
                 <Note>
                   Calin stores these numbers but does not reclaim any worktree or delete any task
-                  yet: nothing acts on them.
+                  yet: nothing acts on them, and they never delete a branch.
                 </Note>
                 <Field label="Keep the last finished worktrees" hint="0 means no limit.">
                   <NumberInput

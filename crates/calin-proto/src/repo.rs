@@ -186,6 +186,12 @@ pub struct RepoChanges {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub pull_request: Option<u32>,
+    /// The worktree and the session's branch are both gone from the clone:
+    /// nothing is left to compare, and `files` is empty (workspace spec,
+    /// section 2, "Cleaning up merged work").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub branch_deleted: bool,
     pub files: Vec<ChangedFile>,
     pub added: u32,
     pub removed: u32,

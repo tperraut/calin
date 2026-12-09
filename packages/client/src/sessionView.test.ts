@@ -2034,6 +2034,17 @@ describe("worktree clean-up", () => {
       event(3, { type: "worktree_restored", session_repo_id: "r1" }),
     ]).view;
     expect(back.removedWorktrees).toEqual(["r2"]);
+    const deleted = applyEvents(back, [
+      event(4, {
+        type: "branch_deleted",
+        session_repo_id: "r2",
+        branch: "calin/x-abc123",
+        tip: "a".repeat(40),
+        local: true,
+        remote: false,
+      }),
+    ]).view;
+    expect(deleted.deletedBranches).toEqual(["r2"]);
   });
 });
 

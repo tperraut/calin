@@ -607,6 +607,7 @@ fn the_route_table_is_the_contracts_table() {
         ("PUT", "/workflows/{id}"),
         ("DELETE", "/attachments/{id}"),
         ("POST", "/worktrees/remove"),
+        ("POST", "/worktrees/cleanup"),
         ("POST", "/project/items"),
         ("POST", "/project/items/{item_id}/status"),
         ("POST", "/repos/{id}/issues/{number}/comments"),

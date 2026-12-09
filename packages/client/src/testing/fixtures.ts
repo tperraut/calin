@@ -4,6 +4,7 @@ import { HttpError, type Api } from "../api/http";
 import type { ConnectionState, Cursor, SocketClient, TopicHandler, TopicMsg } from "../api/socket";
 import type { Attention } from "../gen/Attention";
 import type { BrowserStatus } from "../gen/BrowserStatus";
+import type { CleanupItem } from "../gen/CleanupItem";
 import type { Health } from "../gen/Health";
 import type { HomePull } from "../gen/HomePull";
 import type { Event } from "../gen/Event";
@@ -123,6 +124,24 @@ export function makeSessionRepo(id: string, patch: Partial<SessionRepo> = {}): S
     branch: null,
     base_ref: null,
     primary: false,
+    ...patch,
+  };
+}
+
+/** One item of a clean-up plan: a worktree and a branch whose pull request is merged. */
+export function makeCleanupItem(patch: Partial<CleanupItem> = {}): CleanupItem {
+  return {
+    session_id: "s1",
+    session_title: "Fix the login",
+    session_repo_id: "r1",
+    repo_id: "api",
+    repo_name: "api",
+    branch: "calin/fix-abc123",
+    worktree: true,
+    merged: { kind: "pull_request", number: 7 },
+    local_tip: "a".repeat(40),
+    uncommitted: 0,
+    unsaved_commits: 0,
     ...patch,
   };
 }
@@ -396,6 +415,8 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     deleteAttachment: missing("deleteAttachment"),
     listWorktrees: missing("listWorktrees"),
     removeWorktrees: missing("removeWorktrees"),
+    cleanupPlan: missing("cleanupPlan"),
+    cleanUp: missing("cleanUp"),
     restoreWorktree: missing("restoreWorktree"),
     rerunSetup: missing("rerunSetup"),
     checkWorkflow: missing("checkWorkflow"),

@@ -201,6 +201,18 @@ pub enum EventBody {
     WorktreeRestored {
         session_repo_id: String,
     },
+    /// The session's merged branch in this repo was deleted, as the user
+    /// confirmed it (workspace spec, section 2, "Cleaning up merged work"):
+    /// in the clone (`local`) and on `origin` (`remote`), at `tip`.
+    BranchDeleted {
+        session_repo_id: String,
+        branch: String,
+        tip: String,
+        #[serde(default)]
+        local: bool,
+        #[serde(default)]
+        remote: bool,
+    },
     /// The user archived the session, or unarchived it (workspace spec,
     /// section 5).
     SessionArchived {

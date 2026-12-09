@@ -801,12 +801,22 @@ impl Driver {
             Command::RemoveWorktree {
                 session_repo_id,
                 discard_unsaved,
+                commits_kept,
                 reply,
             } => {
                 let result = self
-                    .remove_worktree(&session_repo_id, discard_unsaved)
+                    .remove_worktree(&session_repo_id, discard_unsaved, commits_kept)
                     .await;
                 self.answer(reply, result)
+            }
+            Command::DeleteBranch {
+                session_repo_id,
+                tip,
+                remote_tip,
+                reply,
+            } => {
+                let result = self.delete_branch(&session_repo_id, tip, remote_tip).await;
+                self.answer_with(reply, result)
             }
             Command::RestoreWorktree {
                 session_repo_id,

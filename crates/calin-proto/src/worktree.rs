@@ -73,3 +73,143 @@ pub struct RemoveWorktreesResult {
     pub removed: Vec<WorktreeRef>,
     pub refused: Vec<WorktreeRefusal>,
 }
+
+/// What a clean-up of merged work covers (workspace spec, section 2,
+/// "Cleaning up merged work").
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "scope", rename_all = "snake_case")]
+#[ts(export)]
+pub enum CleanupScope {
+    /// One task's whole tree: what archiving it offers.
+    Task { session_id: String },
+    /// Everything no active task uses: Settings → Worktrees.
+    Unused,
+}
+
+/// Why a branch may be deleted.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum CleanupMerged {
+    /// Its pull request is merged on GitHub.
+    PullRequest { number: u32 },
+    /// Its tip is in the branch its changes are measured against.
+    Target { target: String },
+    /// A child session's branch, in its parent's merged branch.
+    Parent,
+    /// No commit of its own and no pull request: nothing was delivered.
+    Empty,
+}
+
+/// One repo of one session a clean-up would touch.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CleanupItem {
+    pub session_id: String,
+    pub session_title: String,
+    pub session_repo_id: String,
+    /// The registry repo's id.
+    pub repo_id: String,
+    pub repo_name: String,
+    pub branch: String,
+    /// The worktree is on disk and goes.
+    pub worktree: bool,
+    /// Why the branch goes; absent when it stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub merged: Option<CleanupMerged>,
+    /// Why the branch stays, when it does and still exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub branch_kept: Option<String>,
+    /// The commit the branch is at in the clone; the one deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub local_tip: Option<String>,
+    /// The commit `origin/<branch>` was at when last fetched or pushed;
+    /// present only when that branch is deleted on `origin` too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub remote_tip: Option<String>,
+    /// Paths with uncommitted changes in the worktree, which would be lost.
+    pub uncommitted: u32,
+    /// Commits no remote and no branch that stays has, which would be lost.
+    pub unsaved_commits: u32,
+}
+
+/// A repo a clean-up leaves as it is, and why.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CleanupSkip {
+    pub session_id: String,
+    pub session_title: String,
+    pub session_repo_id: String,
+    pub repo_name: String,
+    pub branch: String,
+    pub reason: String,
+}
+
+/// `GET /worktrees/cleanup`: what a clean-up would do, and what it would not.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CleanupPlan {
+    pub items: Vec<CleanupItem>,
+    pub skipped: Vec<CleanupSkip>,
+    /// Every `write` repo of the scope has its branch merged, empty or gone:
+    /// what makes archiving a task offer the clean-up.
+    pub all_merged: bool,
+}
+
+/// One item of a clean-up as the dialog showed it: what the confirmation
+/// binds. `local_tip` present deletes the branch at that commit, and
+/// `remote_tip` present deletes it on `origin` at that commit.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CleanupTarget {
+    pub session_id: String,
+    pub session_repo_id: String,
+    pub branch: String,
+    pub worktree: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub local_tip: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub remote_tip: Option<String>,
+}
+
+/// `POST /worktrees/cleanup`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CleanupRequest {
+    pub scope: CleanupScope,
+    pub items: Vec<CleanupTarget>,
+    /// Also the items whose worktree or branch holds work nothing else has.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub discard_unsaved: bool,
+}
+
+/// What became of one item.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CleanupOutcome {
+    pub session_id: String,
+    pub session_repo_id: String,
+    pub branch: String,
+    pub worktree_removed: bool,
+    /// Deleted on this machine.
+    pub local_deleted: bool,
+    /// Deleted on `origin`.
+    pub remote_deleted: bool,
+    /// Why the item, or its remote part, was not done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub refused: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CleanupResult {
+    pub items: Vec<CleanupOutcome>,
+}

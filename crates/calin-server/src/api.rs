@@ -19,6 +19,7 @@ use calin_proto::{
     WorkflowRun, WriteFileRequest,
 };
 use calin_proto::{Artifact, ArtifactKind};
+use calin_proto::{CleanupPlan, CleanupRequest, CleanupResult};
 use calin_proto::{ConfirmAction, RemoveWorktreesRequest, RemoveWorktreesResult, WorktreeInfo};
 use calin_proto::{RenameSessionRequest, ResumeRequest, TeamMember};
 use calin_proto::{
@@ -796,6 +797,38 @@ pub(crate) async fn remove_worktrees(
         },
     )?;
     Ok(Json(state.manager.remove_worktrees(request).await?))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct CleanupQuery {
+    task: Option<String>,
+}
+
+/// `GET /worktrees/cleanup?task=`: what a clean-up would do; changes nothing.
+pub(crate) async fn cleanup_plan(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<CleanupQuery>,
+) -> ApiResult<Json<CleanupPlan>> {
+    let task = query.task.filter(|task| !task.is_empty());
+    Ok(Json(state.manager.cleanup_plan(task.as_deref()).await?))
+}
+
+/// `POST /worktrees/cleanup`: the token is bound to the whole request, so
+/// the items, their commits and `discard_unsaved` are exactly the dialog's.
+pub(crate) async fn clean_up(
+    State(state): State<AppState>,
+    confirmed: Confirmed,
+    ApiJson(request): ApiJson<CleanupRequest>,
+) -> ApiResult<Json<CleanupResult>> {
+    confirmed.redeem(
+        &state,
+        &ConfirmAction::CleanUp {
+            scope: request.scope.clone(),
+            items: request.items.clone(),
+            discard_unsaved: request.discard_unsaved,
+        },
+    )?;
+    Ok(Json(state.manager.clean_up(request).await?))
 }
 
 pub(crate) async fn restore_worktree(

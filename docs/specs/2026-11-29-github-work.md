@@ -132,6 +132,10 @@ the page shows what the click did.
   --match-head-commit=<sha>`, so GitHub itself refuses a head that moved after the click: never
   `--delete-branch`, `--admin` or `--auto`. No automation, workflow or poller merges, and the
   agents' tool endpoint has no merge.
+- **Deleting a branch** (2026-12-09) is never part of a merge. Calin deletes a branch only as a
+  confirmed action the user clicks, only a branch Calin created for a session, and only when that
+  branch is merged; no automation, workflow, poller, retention rule or agent tool may reach it
+  (workspace spec, section 2, "Cleaning up merged work").
 - **After a merge** (2026-11-30), Calin **proposes**, and never does on its own, two independent
   choices for a session whose pull requests are all merged or closed, at least one merged:
   **Delete the worktree** (every worktree of the session still on disk) and **Archive the
@@ -321,6 +325,7 @@ itself: it needs a **confirmation token**, which only the web app's own page can
 | Re-run failed jobs | `POST …/runs/{id}/rerun` | repo, run |
 | Add to or move in the project | `POST /project/items`, `POST /project/items/{id}/status` | the item, the status |
 | Remove worktrees | `POST /worktrees/remove` | the worktrees and both flags |
+| Clean up merged work | `POST /worktrees/cleanup` | the scope, each worktree and branch with the commits the dialog showed (local and on `origin`), `discard_unsaved` |
 | Delete an attachment | `DELETE /sessions/{id}/attachments/{a}`, `DELETE /attachments/{a}` | the attachment |
 | Save or commit a workflow | `PUT /workflows/{id}` | the workflow, commit or not |
 
@@ -367,7 +372,7 @@ first.
 
 **What this protects against.** An agent, a script or a workflow that calls the API, with or
 without a forged `Origin` and with or without a device token, cannot comment, close, merge,
-re-run, remove or commit: it has no browser secret and no browser session. A web page of another
+re-run, remove, delete a branch or commit: it has no browser secret and no browser session. A web page of another
 site cannot either (the guard, `SameSite=Strict`, and the token it cannot read). A merge
 confirmed for one head commit cannot merge another: GitHub checks it (`--match-head-commit`).
 

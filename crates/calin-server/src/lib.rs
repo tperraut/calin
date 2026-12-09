@@ -377,6 +377,10 @@ fn api_routes() -> Vec<ApiRoute> {
         ),
         route(Get, "/worktrees", SignedIn, api::list_worktrees),
         route(Post, "/worktrees/remove", Confirmed, api::remove_worktrees),
+        // Read only, like the list: it fetches and changes nothing.
+        route(Get, "/worktrees/cleanup", SignedIn, api::cleanup_plan),
+        // Deletes branches: only a merged session branch, and only as the user confirmed it.
+        route(Post, "/worktrees/cleanup", Confirmed, api::clean_up),
         route(Get, "/links", SignedIn, work::list_links),
         route(Get, "/work/issues", SignedIn, work::issues),
         route(Get, "/work/pull-requests", SignedIn, work::pull_requests),

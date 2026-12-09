@@ -251,7 +251,7 @@ pub fn is_dirty(dir: &Path) -> Result<bool> {
     Ok(!status.is_empty())
 }
 
-fn count(dir: &Path, range: &str) -> Result<u32> {
+pub(crate) fn count(dir: &Path, range: &str) -> Result<u32> {
     let text = Git::read(dir).args(["rev-list", "--count", range]).text()?;
     text.trim().parse().map_err(|_| Error::Git {
         command: format!("git rev-list --count {range}"),
