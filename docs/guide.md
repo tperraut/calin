@@ -1427,8 +1427,9 @@ on both sides, so no text touches a line, and the header's lines continue into t
 straight line. Each line is a handle that sizes the column on its left, as in a spreadsheet: drag
 it to the right and that column widens while the columns after it move; drag it to the left and
 it narrows, and they follow. No other column changes size. A column goes from 32 to 960 px. The
-wide column that takes the rest of the row gives or takes the difference; the line on its right
-sizes the column after it. Focus a line and press the arrow keys for steps (Shift for bigger
+wide column (the title) takes the rest of the row until you size it from the line on its right;
+from then on it has a width like any other, and the last column takes the rest of the row. Focus
+a line and press the arrow keys for steps (Shift for bigger
 ones, Home and End for the limits), or double-click it to bring its column back to its first
 width. The widths are kept per table. A table wider than its card scrolls inside the card.
 
