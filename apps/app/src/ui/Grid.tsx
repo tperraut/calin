@@ -125,9 +125,9 @@ export function Grid(props: {
       return total + CELL_PADDING + (size === "fluid" ? (props.fluidMin ?? FLUID_MIN) : size);
     }, 0);
   const sizable = () => ordered().map((entry) => ({ id: entry.id, width: entry.column.width }));
-  // The border after the column at `index` (in the order shown) moves the boundary between it and
-  // the next. The splitter reports the width of the fixed column it sizes: the left one, or the
-  // right one when the left one is the fluid column (so a drag to the right shrinks it).
+  // The border after the column at `index` (in the order shown) sizes that column, as in a
+  // spreadsheet: the columns after it move, none of them changes size. When that column is the
+  // fluid one, the border sizes the column on its right (so a drag to the right shrinks it).
   const border = (index: number) => {
     const left = ordered()[index];
     const right = ordered()[index + 1];
@@ -141,32 +141,20 @@ export function Grid(props: {
         if (next[id] !== ui.columnWidths(props.table)[id])
           ui.setColumnWidth(props.table, id, next[id]);
     };
-    const reset = () => {
-      ui.setColumnWidth(props.table, left.id, undefined);
-      ui.setColumnWidth(props.table, right.id, undefined);
-    };
     if (a === "fluid" && b === "fluid") return undefined;
-    if (a === "fluid" || b === "fluid") {
-      const fixed = a === "fluid" ? (b as number) : a;
-      return {
-        label,
-        reset,
-        value: fixed,
-        min: MIN,
-        max: MAX,
-        grows: (a === "fluid" ? -1 : 1) as 1 | -1,
-        onChange: (size: number) => move(a === "fluid" ? fixed - size : size - fixed),
-      };
-    }
-    // Two fixed columns: the splitter sizes the left one, within a column's own limits.
+    // The one column the border sizes, within a column's own limits: the left one, or the right
+    // one beside the fluid column. A double click brings that column back to its first width.
+    const sized = a === "fluid" ? right : left;
+    const value = (a === "fluid" ? b : a) as number;
+    const grows: 1 | -1 = a === "fluid" ? -1 : 1;
     return {
       label,
-      reset,
-      value: a,
+      reset: () => ui.setColumnWidth(props.table, sized.id, undefined),
+      value,
       min: MIN,
       max: MAX,
-      grows: 1 as const,
-      onChange: (size: number) => move(size - a),
+      grows,
+      onChange: (size: number) => move(grows * (size - value)),
     };
   };
 
