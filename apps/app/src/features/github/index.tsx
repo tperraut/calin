@@ -80,6 +80,8 @@ function ListView(props: { list: GithubList; work: WorkStore }) {
   );
 }
 
+export { WorkDialog } from "./WorkDialog";
+
 /** `/github/:list`: issues, pull requests or deployments, with an optional preview. */
 export function GitHubPage() {
   const { api } = useContext(AppDataContext);

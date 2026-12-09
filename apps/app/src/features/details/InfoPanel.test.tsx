@@ -6,7 +6,7 @@ import {
   makeSessionRepo,
 } from "@calin/client/testing/fixtures";
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
-import { makeWorkPull } from "@calin/client/testing/work";
+import { makePullDetail, makeWorkPull } from "@calin/client/testing/work";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 
@@ -76,12 +76,53 @@ describe("the Info tab", () => {
     const artifact = [...panel.querySelectorAll("a")].find((one) => text(one).includes("x.html"));
     expect(artifact?.getAttribute("href")).toBe("/tasks/s1/artifacts");
     const link = [...panel.querySelectorAll("a")].find((one) => text(one).includes("#412"));
-    expect(link?.getAttribute("href")).toBe("/github/pulls?preview=acme%2Fapi%2F412");
+    // The link opens the pull request over the task: the address stays the task's.
+    expect(link?.getAttribute("href")).toBe("/tasks/s1?pull=acme%2Fapi%2F412");
     // Straight to GitHub, beside the link to the preview and not inside it.
     const out = panel.querySelector('[data-pull="412"] a[aria-label="Open #412 on GitHub"]');
     expect(out?.getAttribute("href")).toBe("https://github.com/acme/api/pull/412");
     expect(out?.getAttribute("target")).toBe("_blank");
     expect(link?.contains(out ?? null)).toBe(false);
+  });
+
+  it("opens a pull request of the task at full size over it, without leaving the task", async () => {
+    const pull = makeWorkPull("api", 412, { title: "Export invoices as PDF" });
+    const getPullRequest = vi.fn(() =>
+      Promise.resolve(makePullDetail(pull, { body: "Adds the **PDF** export." })),
+    );
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: {
+        ...api,
+        getPullRequest,
+        listWorkPullRequests: () => Promise.resolve({ items: [pull], problems: [], updated_at: 1 }),
+      },
+    });
+    const panel = host.querySelector('[aria-label="Task details"]')!;
+    await until(() => text(panel).includes("#412"));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    [...panel.querySelectorAll("a")].find((one) => text(one).includes("#412"))!.click();
+    await until(
+      () => document.querySelector('[role="dialog"][aria-label="Pull request"]') !== null,
+    );
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    // Still on the task, with the pull request in the address.
+    expect(location.pathname).toBe("/tasks/s1");
+    expect(new URLSearchParams(location.search).get("pull")).toBe("acme/api/412");
+    await until(() => text(dialog).includes("Adds the PDF export."));
+    expect(getPullRequest).toHaveBeenCalledWith("api", 412);
+    // It is the preview itself, not the GitHub page's side panel.
+    expect(dialog.querySelector('aside[aria-label="Preview"]')?.className).not.toContain(
+      "absolute",
+    );
+    const whole = [...dialog.querySelectorAll("a")].find((one) =>
+      text(one).includes("Open in the GitHub page"),
+    );
+    expect(whole?.getAttribute("href")).toBe("/github/pulls?preview=acme%2Fapi%2F412");
+    // Close goes back to the task as it was.
+    [...dialog.querySelectorAll("button")].find((one) => text(one) === "Close")!.click();
+    await until(() => document.querySelector('[role="dialog"]') === null);
+    expect(location.pathname + location.search).toBe("/tasks/s1");
   });
 
   it("lists every issue the task started from, the first one then the others, even of one repo", async () => {

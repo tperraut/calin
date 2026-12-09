@@ -119,6 +119,27 @@ describe("addresses", () => {
     expect(taskHref("s2", "changes")).toBe("/tasks/s2/changes?panel=changes");
   });
 
+  it("keeps a pull request or an issue open over a task in the address", () => {
+    const pull: Address = {
+      view: "task",
+      task: "s1",
+      tool: "flow",
+      panel: "info",
+      pull: "acme/api/412",
+    };
+    expect(href(pull)).toBe("/tasks/s1?pull=acme%2Fapi%2F412");
+    expect(read(href(pull))).toEqual(pull);
+    const issue: Address = {
+      view: "task",
+      task: "s1",
+      tool: "changes",
+      panel: "agents",
+      issue: "acme/api/7",
+    };
+    expect(href(issue)).toBe("/tasks/s1/changes?panel=agents&issue=acme%2Fapi%2F7");
+    expect(read(href(issue))).toEqual(issue);
+  });
+
   it("keeps the open file and the worktree in the address", () => {
     const file: Address = {
       view: "task",

@@ -150,6 +150,12 @@ export type Address =
       file?: string;
       /** On Terminal: the worktree, by its repo name. */
       repo?: string;
+      /**
+       * A pull request or an issue open at full size over the task, without leaving it:
+       * `<owner>/<repo>/<number>`, as the GitHub page's `preview`. At most one of the two.
+       */
+      pull?: string;
+      issue?: string;
     }
   | { view: "github"; list: GithubList; preview?: string }
   | { view: "new"; text?: string }
@@ -191,7 +197,14 @@ export function href(address: Address): string {
     case "task": {
       const tool = address.tool === "flow" ? "" : `/${address.tool}`;
       const panel = address.panel === "info" ? undefined : address.panel;
-      const extra = { agent: address.agent, panel, file: address.file, repo: address.repo };
+      const extra = {
+        agent: address.agent,
+        panel,
+        file: address.file,
+        repo: address.repo,
+        pull: address.pull,
+        issue: address.pull === undefined ? address.issue : undefined,
+      };
       return `/tasks/${segment(address.task)}${tool}${query(extra)}`;
     }
     case "github":
@@ -259,6 +272,8 @@ export function parseAddress(pathname: string, search: string): Address {
       panel: isOneOf(PANELS, panel) ? panel : "info",
       file: optional("file"),
       repo: optional("repo"),
+      pull: optional("pull"),
+      issue: optional("pull") === undefined ? optional("issue") : undefined,
     };
   }
   if (first === "github" && parts.length === 2 && isOneOf(GITHUB_LISTS, second)) {

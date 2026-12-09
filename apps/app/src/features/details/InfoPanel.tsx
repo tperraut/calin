@@ -6,6 +6,7 @@ import { href, taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
 import { taskTreeVersion, useSessionDetail, useSessionRepos } from "../../app/sessionDetail";
+import { useAddress } from "../../app/useAddress";
 import { useNow } from "../../app/useNow";
 import { CiTag } from "../../ui/CiTag";
 import { Row } from "../../ui/Row";
@@ -43,18 +44,29 @@ function Dot(props: { color: string; hollow?: boolean }) {
 }
 
 /**
+ * The address that opens a pull request or an issue at full size over the task shown, without
+ * leaving it; outside a task, its preview on the GitHub page.
+ */
+function useOpenOver(): (kind: "pull" | "issue", param: string) => string {
+  const address = useAddress();
+  return (kind, param) => {
+    const here = address();
+    if (here.view !== "task")
+      return href({ view: "github", list: kind === "pull" ? "pulls" : "issues", preview: param });
+    return href({ ...here, pull: undefined, issue: undefined, [kind]: param });
+  };
+}
+
+/**
  * A pull request: its link to the preview, then the editor buttons for `path`, the worktree its
  * code is in (beside the link, not in it: a button inside a link is not valid).
  */
 function PullItem(props: { pull: WorkPullRequest; path?: string }) {
+  const openOver = useOpenOver();
   return (
     <span class="flex min-w-0 items-start gap-1 py-1" data-pull={props.pull.number}>
       <a
-        href={href({
-          view: "github",
-          list: "pulls",
-          preview: previewParam(repoKeyOf(props.pull), props.pull.number),
-        })}
+        href={openOver("pull", previewParam(repoKeyOf(props.pull), props.pull.number))}
         class="flex min-w-0 flex-1 flex-col gap-1"
       >
         <span class="flex min-w-0 gap-2">
@@ -77,6 +89,7 @@ function PullItem(props: { pull: WorkPullRequest; path?: string }) {
 /** The right panel's Info tab (the default one). */
 export function InfoPanel(props: { task: string }) {
   const { api, sessions, ui } = useContext(AppDataContext);
+  const openOver = useOpenOver();
   const detail = useSessionDetail(() => props.task);
   const events = useSessionView(() => props.task);
   const artifacts = useTaskArtifacts(() => props.task);
@@ -275,14 +288,10 @@ export function InfoPanel(props: { task: string }) {
         >
           {(issue) => (
             <Row
-              href={href({
-                view: "github",
-                list: "issues",
-                preview: previewParam(
-                  ownerRepoOf(issue.url) ?? issue.key.split("#")[0],
-                  issue.number,
-                ),
-              })}
+              href={openOver(
+                "issue",
+                previewParam(ownerRepoOf(issue.url) ?? issue.key.split("#")[0], issue.number),
+              )}
             >
               <span class="max-w-24 min-w-12 flex-none font-code text-mono break-all">
                 {issue.repo}

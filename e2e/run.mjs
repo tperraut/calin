@@ -1153,6 +1153,17 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const mergeButton = next.getByRole("button", { name: /^Merge the/ });
   await mergeButton.waitFor({ timeout: 15000 });
   await ship.shot("ship");
+  // The Info panel opens the task's pull request at full size over the task, not on the GitHub page.
+  const taskPath = new URL(page.url()).pathname;
+  await page.getByRole("complementary", { name: "Task details" }).locator("[data-pull] a").first().click();
+  const workDialog = page.getByRole("dialog", { name: "Pull request" });
+  await workDialog.waitFor({ timeout: 10000 });
+  await workDialog.getByRole("complementary", { name: "Preview" }).waitFor({ timeout: 10000 });
+  check("a task's pull request opens at full size over the task, with the task's address kept", new URL(page.url()).pathname === taskPath && new URL(page.url()).searchParams.get("pull") !== null && (await workDialog.getByRole("link", { name: "Open in the GitHub page" }).count()) === 1, page.url());
+  await ship.shot("pull-over-task");
+  await workDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await workDialog.waitFor({ state: "detached", timeout: 10000 });
+  check("closing it goes back to the task as it was", new URL(page.url()).pathname === taskPath && new URL(page.url()).searchParams.get("pull") === null, page.url());
   await mergeButton.click();
   const mergeDialog = page.getByRole("dialog", { name: "Merge the pull requests" });
   await mergeDialog.waitFor({ timeout: 10000 });

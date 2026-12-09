@@ -1,7 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
-import { createEffect, Show, useContext } from "solid-js";
+import { createEffect, createMemo, Show, useContext } from "solid-js";
 import { ArtifactsTool } from "../features/artifacts";
+import { WorkDialog } from "../features/github";
 import { ChangesTool } from "../features/changes";
 import { EditorTool } from "../features/editor";
 import { FlowTool, TaskEffort, TaskStop, TaskTitle } from "../features/flow";
@@ -10,7 +11,7 @@ import { TerminalTool } from "../features/terminal";
 import { taskStateOf } from "../model/task";
 import { StateTag } from "../ui/StateIcon";
 import { Tabs } from "../ui/Tabs";
-import { toolHref, TOOLS, type Tool } from "./address";
+import { href, toolHref, TOOLS, type Tool } from "./address";
 import { TOOL_LOOK } from "./tools";
 import { AppDataContext } from "./data";
 import { isBare, placeOf, restoredAddress } from "./place";
@@ -45,6 +46,13 @@ export function TaskPage() {
     const here = address();
     return here.view === "task" ? here.agent : undefined;
   };
+  const opened = createMemo(() => {
+    const here = address();
+    if (here.view !== "task") return undefined;
+    if (here.pull !== undefined) return { list: "pulls" as const, param: here.pull };
+    if (here.issue !== undefined) return { list: "issues" as const, param: here.issue };
+    return undefined;
+  });
   // Coming back to a task (from another screen or task) with a bare address opens it where the
   // user left it; moving inside the task never does, so a click on "Flow" still shows the flow.
   let arrivedAt: string | undefined;
@@ -94,6 +102,20 @@ export function TaskPage() {
       <div class="min-h-0 flex-1 desk:overflow-y-auto">
         <Dynamic component={TOOL_VIEW[tool()]} task={task()} />
       </div>
+      {/* A pull request or an issue of the task, at full size over it: the task stays open. */}
+      <Show when={opened()}>
+        {(work) => (
+          <WorkDialog
+            list={work().list}
+            param={work().param}
+            onClose={() => {
+              const here = address();
+              if (here.view === "task")
+                navigate(href({ ...here, pull: undefined, issue: undefined }), { replace: true });
+            }}
+          />
+        )}
+      </Show>
     </div>
   );
 }
