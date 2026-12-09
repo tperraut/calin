@@ -1,6 +1,7 @@
 //! The mock's demo directives: words in a prompt (`demo: orchestrate`,
 //! `demo: child`, `demo: note`, `demo: question`, `demo: ask`, `demo: steps`, and `demo: busy`,
-//! which keeps a long command open until the turn is interrupted) that make it use
+//! which keeps a long command open until the turn is interrupted, and `demo: gh <address>`,
+//! which runs `gh pr create` or `gh issue create` and prints the address) that make it use
 //! Calin's tool
 //! endpoint the way a real agent would, so a dry run can show child
 //! sessions, notes, reports and questions; and `demo: limit`, which runs
@@ -50,6 +51,7 @@ pub(super) enum Directive {
     Impact,
     Limit,
     Busy,
+    Gh,
 }
 
 /// What a child does besides its edit and its report.
@@ -74,6 +76,7 @@ impl Directive {
             "impact" => Some(Self::Impact),
             "limit" => Some(Self::Limit),
             "busy" => Some(Self::Busy),
+            "gh" => Some(Self::Gh),
             _ => None,
         }
     }
@@ -111,6 +114,11 @@ pub(super) enum Script {
     Limit,
     /// Start a long command and keep it open until the turn is interrupted.
     Busy,
+    /// Run `gh pr create` or `gh issue create` the way an agent does, with
+    /// the GitHub address named in the request as what `gh` prints.
+    Gh {
+        url: Option<String>,
+    },
     /// A child's report arrived.
     Report {
         title: String,
@@ -282,7 +290,25 @@ fn requested(request: &str) -> Option<Script> {
         Directive::Impact => Script::Impact { subject },
         Directive::Limit => Script::Limit,
         Directive::Busy => Script::Busy,
+        Directive::Gh => Script::Gh {
+            url: github_address(request),
+        },
     })
+}
+
+/// The first `https://github.com/<owner>/<repo>/pull/<n>` or `…/issues/<n>` in `text`.
+fn github_address(text: &str) -> Option<String> {
+    text.split_whitespace()
+        .find(|word| {
+            word.strip_prefix("https://github.com/")
+                .is_some_and(|path| {
+                    matches!(
+                        path.split('/').collect::<Vec<_>>()[..],
+                        [_, _, "pull" | "issues", _]
+                    )
+                })
+        })
+        .map(str::to_owned)
 }
 
 /// The text between the double quotes that follow `marker`.
@@ -333,6 +359,7 @@ impl MockAgent {
             Script::Impact { subject } => self.impact_report(&subject).await,
             Script::Limit => self.run_out().await,
             Script::Busy => self.busy().await,
+            Script::Gh { url } => self.gh_create(url.as_deref()).await,
             Script::Report { title } => self.reported(title).await,
             Script::ChildNote { title } => {
                 let text = format!("Noted the update from \"{title}\".");
@@ -473,6 +500,43 @@ impl MockAgent {
     }
 
     /// A sample impact report: the sections Calin asks for, made up.
+    /// `demo: gh <address>`: a shell call that creates what the address names,
+    /// printing it as `gh` does. Calin links the session to it from the call.
+    async fn gh_create(&mut self, url: Option<&str>) -> Result<(), Cut> {
+        let Some(url) = url else {
+            return self
+                .streamed(
+                    Prose::Text,
+                    &["Name a GitHub pull request or issue address after `demo: gh`."],
+                )
+                .await;
+        };
+        let pull = url.contains("/pull/");
+        let command = if pull {
+            "gh pr create --draft --title \"Created by the agent\" --fill"
+        } else {
+            "gh issue create --title \"Created by the agent\" --body \"Found while working\""
+        };
+        let printed = format!("{url}\n");
+        let lines: Vec<&str> = if pull {
+            vec!["\nCreating draft pull request into main\n\n", &printed]
+        } else {
+            vec![&printed]
+        };
+        self.tool(
+            "Bash",
+            ToolKind::Execute,
+            command,
+            json!({ "command": command }),
+            Vec::new(),
+            &lines,
+            None,
+        )
+        .await?;
+        self.streamed(Prose::Text, &["Created it."]).await?;
+        self.report_usage().await
+    }
+
     async fn impact_report(&mut self, subject: &str) -> Result<(), Cut> {
         let report = format!(
             "## Impact report\n\n(A sample report: Calin runs in dry run.) {subject}\n\n\

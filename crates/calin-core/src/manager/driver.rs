@@ -2670,7 +2670,31 @@ impl Driver {
             self.last_text = Some(text.clone());
             self.lead_said(text);
         }
-        self.file_changes(event, item).await
+        self.file_changes(event, item).await?;
+        self.created_links(event, item).await
+    }
+
+    /// A completed shell call that created a pull request or an issue ties it
+    /// to this session at once, as the agent that ran it (a subagent of this
+    /// process included), caused by the call.
+    async fn created_links(&mut self, completed: &Event, item: &Item) -> Result<()> {
+        let links = match self
+            .manager()
+            .links_created_by(&self.session_id, item)
+            .await
+        {
+            Ok(links) => links,
+            Err(err) => {
+                tracing::warn!(session = %self.session_id, %err, "could not tell what the call created");
+                return Ok(());
+            }
+        };
+        for link in links {
+            let linked = as_agent(completed.agent_id.clone(), EventBody::WorkLinked { link });
+            self.append(linked.parent(Some(completed.id.clone())))
+                .await?;
+        }
+        Ok(())
     }
 
     /// The tree costs more now: a workflow's budget is checked here, and in

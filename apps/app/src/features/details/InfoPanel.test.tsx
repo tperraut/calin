@@ -120,6 +120,44 @@ describe("the Info tab", () => {
     expect(shown.split("Issue api 401")).toHaveLength(2);
   });
 
+  it("lists an issue the task created, apart from the one it started from", async () => {
+    const issue = (number: number, origin: WorkLink["origin"]): WorkLink => ({
+      session_id: "s1",
+      repo_id: "api",
+      kind: "issue",
+      number,
+      url: `https://github.com/acme/api/issues/${number}`,
+      title: number === 7 ? "Flaky export test" : "Export invoices",
+      origin,
+      branch: null,
+      linked_at: 1000,
+    });
+    const made = {
+      ...detail,
+      session: {
+        ...session,
+        issue: {
+          repo_id: "api",
+          number: 401,
+          title: "Export invoices",
+          url: "https://github.com/acme/api/issues/401",
+        },
+      },
+      links: [issue(401, "started_from"), issue(7, "opened")],
+    };
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [made.session],
+      api: { ...api, getSession: () => Promise.resolve(made) },
+    });
+    const panel = host.querySelector('[aria-label="Task details"]')!;
+    await until(() => text(panel).includes("Flaky export test"));
+    const shown = text(panel);
+    expect(shown).toContain("started from");
+    expect(shown).toContain("created here");
+    expect(shown.indexOf("started from")).toBeLessThan(shown.indexOf("created here"));
+    expect(shown).not.toContain("No issue linked to this task");
+  });
+
   it("puts the editor buttons on each pull request, for the worktree of its own session", async () => {
     const child = makeSession("s2", 1000, { title: "Coder", status: "running" });
     const linked = (session_id: string) => ({

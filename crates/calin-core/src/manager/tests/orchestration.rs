@@ -24,7 +24,7 @@ pub(super) struct Played {
 pub(super) struct Tree {
     pub(super) manager: SessionManager,
     starts: Starts,
-    _dir: TempDir,
+    pub(super) _dir: TempDir,
     clones: TempDir,
     pub(super) root: Played,
 }
@@ -44,6 +44,11 @@ pub(super) async fn play(starts: &mut Starts) -> Played {
 }
 
 async fn tree_in(mode: PermissionMode) -> Tree {
+    tree_with_remote(mode, None).await
+}
+
+/// A tree whose `api` clone has `remote` as its `origin`, when given.
+pub(super) async fn tree_with_remote(mode: PermissionMode, remote: Option<&str>) -> Tree {
     let Fixture {
         manager,
         mut starts,
@@ -51,7 +56,17 @@ async fn tree_in(mode: PermissionMode) -> Tree {
     } = fixture().await;
     manager.set_tool_endpoint(TOOLS);
     let clones = TempDir::new().unwrap();
-    let api = registered(&manager, clones.path(), "api").await;
+    let path = git_repo(clones.path(), "api");
+    if let Some(remote) = remote {
+        git(&path, &["remote", "add", "origin", remote]);
+    }
+    let api = manager
+        .register_repo(RegisterRepoRequest {
+            path: path.to_str().unwrap().to_owned(),
+            name: None,
+        })
+        .await
+        .unwrap();
     let mut wanted = request_in(mode, "start", Some("puppet"));
     wanted.repos = vec![attach(&api, None)];
     manager.create_session(wanted).await.unwrap();

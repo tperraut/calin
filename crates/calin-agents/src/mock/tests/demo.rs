@@ -824,6 +824,59 @@ async fn limit_runs_out_of_the_five_hour_window_but_not_after_a_handoff() {
 }
 
 #[tokio::test]
+async fn gh_runs_the_creating_command_and_prints_the_address_named_in_the_request() {
+    let pull = "https://github.com/acme/api/pull/41";
+    let issue = "https://github.com/acme/api/issues/42";
+    assert_eq!(
+        script(&format!("Open it. demo: gh {pull}")),
+        Some(Script::Gh {
+            url: Some(pull.to_owned())
+        })
+    );
+    // An address that is neither is not echoed.
+    assert_eq!(
+        script("demo: gh https://evil.example/x"),
+        Some(Script::Gh { url: None })
+    );
+    for (address, command, printed) in [
+        (pull, "gh pr create", pull),
+        (issue, "gh issue create", issue),
+    ] {
+        let mut started = start_with(
+            None,
+            PermissionMode::Autonomous,
+            &format!("demo: gh {address}"),
+        );
+        let mut tool = None;
+        loop {
+            match started.handle.next_output().await.unwrap() {
+                RunnerOutput::Event(EventBody::ItemCompleted { item })
+                    if matches!(item.content, ItemContent::Tool { .. }) =>
+                {
+                    tool = Some(item);
+                }
+                RunnerOutput::TurnEnded => break,
+                _ => {}
+            }
+        }
+        let tool = tool.expect("the turn runs one shell call");
+        assert_eq!(tool.status, ItemStatus::Completed);
+        let ItemContent::Tool {
+            input,
+            output,
+            tool_kind,
+            ..
+        } = tool.content
+        else {
+            unreachable!()
+        };
+        assert_eq!(tool_kind, ToolKind::Execute);
+        assert!(input["command"].as_str().unwrap().starts_with(command));
+        assert_eq!(output.unwrap().lines().last(), Some(printed));
+    }
+}
+
+#[tokio::test]
 async fn busy_keeps_a_command_open_until_the_turn_is_interrupted() {
     assert_eq!(script("Fix it\n\ndemo: busy"), Some(Script::Busy));
     let mut started = start_with(None, PermissionMode::Autonomous, "Fix it demo: busy");

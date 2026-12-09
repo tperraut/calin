@@ -2082,3 +2082,27 @@ describe("input that waits for the agent", () => {
     expect(user(view)[0]).not.toHaveProperty("queued");
   });
 });
+
+describe("links an agent creates", () => {
+  it("shows a pull request and an issue the moment their work_linked events arrive", () => {
+    const link = (kind: "issue" | "pull_request", number: number): EventBody => ({
+      type: "work_linked",
+      link: {
+        session_id: SESSION,
+        repo_id: "api",
+        kind,
+        number,
+        url: `https://github.com/acme/api/${kind === "issue" ? "issues" : "pull"}/${number}`,
+        title: `#${number}`,
+        origin: "opened",
+        branch: null,
+        linked_at: 1000,
+      },
+    });
+    const view = fold(log(link("pull_request", 12), link("issue", 7), link("issue", 7)));
+    expect(view.links.map((one) => [one.kind, one.number, one.origin])).toEqual([
+      ["pull_request", 12, "opened"],
+      ["issue", 7, "opened"],
+    ]);
+  });
+});

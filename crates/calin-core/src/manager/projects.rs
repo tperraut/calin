@@ -289,7 +289,7 @@ impl SessionManager {
 }
 
 /// `owner/name` of a repo's GitHub remote, lowercase.
-fn repo_slug(repo: &Repo) -> Option<String> {
+pub(super) fn repo_slug(repo: &Repo) -> Option<String> {
     let url = repo.remote_url.as_deref().or(repo.url.as_deref())?;
     let path = url
         .trim()

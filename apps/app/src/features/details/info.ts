@@ -1,6 +1,7 @@
 // What the right panel's Info tab says about a task: its steps, its to-dos, its pull requests
 // repo by repo, the issues it is linked to. Pure; InfoPanel only draws it.
 import type { IssueRef } from "@calin/client/gen/IssueRef";
+import type { LinkOrigin } from "@calin/client/gen/LinkOrigin";
 import type { PlanEntry } from "@calin/client/gen/PlanEntry";
 import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import type { StepState } from "@calin/client/gen/StepState";
@@ -119,7 +120,18 @@ export const pullsCount = (rows: readonly RepoPulls[]): string =>
     ? ""
     : `${rows.filter((row) => row.pulls.length > 0).length} of ${rows.length} repos`;
 
-export type LinkedIssue = { key: string; repo: string; number: number; title: string; url: string };
+export type LinkedIssue = {
+  key: string;
+  repo: string;
+  number: number;
+  title: string;
+  url: string;
+  origin: LinkOrigin;
+};
+
+/** How an issue came to the task, when that is worth saying beside it. */
+export const issueOrigin = (origin: LinkOrigin): string =>
+  origin === "started_from" ? "started from" : origin === "opened" ? "created here" : "";
 
 /** The issue the task started from, then the ones linked to it, each once. */
 export function issuesOf(
@@ -128,7 +140,7 @@ export function issuesOf(
   repoName: (repoId: string) => string,
 ): LinkedIssue[] {
   const all = [
-    ...(started === null ? [] : [{ ...started }]),
+    ...(started === null ? [] : [{ ...started, origin: "started_from" as const }]),
     ...links.filter((link) => link.kind === "issue"),
   ];
   const seen = new Set<string>();
@@ -143,6 +155,7 @@ export function issuesOf(
       number: issue.number,
       title: issue.title,
       url: issue.url,
+      origin: issue.origin,
     });
   }
   return issues;

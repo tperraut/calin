@@ -828,6 +828,31 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the Info panel lists every issue the task started from, in order", issueNumbers.join() === [alphaOne.number, betaOne.number, alphaTwo.number].join(), JSON.stringify(panelRows));
   const severalLinks = (await api("GET", `/sessions/${severalId}`)).body.links.filter((link) => link.origin === "started_from");
   check("the task records all three issues as started from, in order", severalLinks.map((link) => `${link.repo_id}#${link.number}`).join() === [`${alphaGh.id}#${alphaOne.number}`, `${betaGh.id}#${betaOne.number}`, `${alphaGh.id}#${alphaTwo.number}`].join(), JSON.stringify(severalLinks));
+  // ---- An agent creates a pull request and an issue with `gh` (GitHub work spec, section 1): the
+  // task is linked to both as the call completes. The mock prints the address it is given, as
+  // `gh` does; the dry run never runs `gh`.
+  const madePull = await startTask("Open it. demo: gh https://github.com/acme/gh-alpha/pull/41", [alphaGh]);
+  const madeIssue = await startTask("Report it. demo: gh https://github.com/acme/gh-alpha/issues/42", [alphaGh]);
+  await settled(madePull, "review");
+  await settled(madeIssue, "review");
+  const madeLinks = async (id) => (await api("GET", `/sessions/${id}`)).body.links.filter((link) => link.origin === "opened");
+  const pullLinks = await madeLinks(madePull);
+  check("a pull request the agent created is linked to its task as opened, from the call", pullLinks.length === 1 && pullLinks[0].kind === "pull_request" && pullLinks[0].number === 41 && pullLinks[0].repo_id === alphaGh.id && pullLinks[0].title === "Created by the agent", JSON.stringify(pullLinks));
+  const issueLinks = await madeLinks(madeIssue);
+  check("an issue the agent created is linked to its task as opened, from the call", issueLinks.length === 1 && issueLinks[0].kind === "issue" && issueLinks[0].number === 42, JSON.stringify(issueLinks));
+  await page.goto(`${base}/tasks/${madeIssue}`);
+  await page.getByRole("tablist", { name: "Task details" }).getByRole("tab", { name: "Info" }).click();
+  const madePanel = page.locator('aside[aria-label="Task details"]');
+  await madePanel.getByText("created here").first().waitFor({ timeout: 15000 });
+  check("the Info panel lists the issue the task created, labelled as created here", (await madePanel.innerText()).includes("#42"), await madePanel.innerText());
+  await page.goto(`${base}/tasks/${madePull}`);
+  await page.getByRole("tablist", { name: "Task details" }).getByRole("tab", { name: "Info" }).click();
+  await madePanel.getByText("#41").first().waitFor({ timeout: 15000 });
+  check("the Info panel lists the pull request the task created", (await madePanel.innerText()).includes("Created by the agent"), await madePanel.innerText());
+  for (const id of [madePull, madeIssue]) {
+    await api("POST", `/sessions/${id}/stop`);
+    await settled(id, "cancelled");
+  }
   // Take the two repos back out, so the later pages see the repos they were written for.
   await api("POST", `/sessions/${severalId}/stop`);
   await settled(severalId, "cancelled");
