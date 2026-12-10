@@ -455,6 +455,7 @@ export function AgentConversation(props: {
         >
           <ComposerBox
             staging={staging}
+            resizable
             tools={<TaskEffort task={props.task} agent={props.agentId} />}
             actions={
               <>

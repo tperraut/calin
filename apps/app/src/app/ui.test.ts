@@ -10,7 +10,7 @@ import {
   MAX_DRAFT_CHARS,
   MAX_DRAFTS,
   MAX_PLACES,
-  PANEL_WIDTH,
+  PANEL_SIZE,
   TASK_AT,
   UI_KEY,
 } from "./ui";
@@ -71,35 +71,53 @@ describe("the UI store", () => {
   it("remembers the preview panel's width, within its limits", () => {
     expect(loadUi().panels).toEqual({});
     withStore((store) => {
-      expect(store.panelWidth("preview")).toBe(PANEL_WIDTH.preview.initial);
-      store.setPanelWidth("preview", 99999);
+      expect(store.panelSize("preview")).toBe(PANEL_SIZE.preview.initial);
+      store.setPanelSize("preview", 99999);
       flush();
-      expect(store.panelWidth("preview")).toBe(PANEL_WIDTH.preview.max);
-      store.setPanelWidth("preview", 700);
+      expect(store.panelSize("preview")).toBe(PANEL_SIZE.preview.max);
+      store.setPanelSize("preview", 700);
       flush();
     });
     expect(loadUi().panels).toEqual({ preview: 700 });
-    expect(loadUi({ panels: { preview: 5 } }).panels).toEqual({ preview: PANEL_WIDTH.preview.min });
+    expect(loadUi({ panels: { preview: 5 } }).panels).toEqual({ preview: PANEL_SIZE.preview.min });
+  });
+
+  it("remembers the message box's height, within its limits, beside the panel widths", () => {
+    withStore((store) => {
+      expect(store.panelSize("composer")).toBe(PANEL_SIZE.composer.initial);
+      store.setPanelSize("composer", 99999);
+      store.setPanelSize("left", 300);
+      flush();
+      expect(store.panelSize("composer")).toBe(PANEL_SIZE.composer.max);
+      store.setPanelSize("composer", 200);
+      flush();
+    });
+    expect(loadUi().panels).toEqual({ left: 300, composer: 200 });
+    expect(loadUi({ panels: { composer: 1 } }).panels).toEqual({
+      composer: PANEL_SIZE.composer.min,
+    });
+    // Settings stored before the height existed still load.
+    expect(loadUi({ panels: { left: 320 } }).panels).toEqual({ left: 320 });
   });
 
   it("remembers the width of a panel and of a column, and resets them", () => {
     withStore((store) => {
-      expect(store.panelWidth("left")).toBe(PANEL_WIDTH.left.initial);
-      store.setPanelWidth("left", 333.4);
+      expect(store.panelSize("left")).toBe(PANEL_SIZE.left.initial);
+      store.setPanelSize("left", 333.4);
       store.setColumnWidth("issues", "State", 120);
       flush();
-      expect(store.panelWidth("left")).toBe(333);
-      expect(store.panelWidth("right")).toBe(PANEL_WIDTH.right.initial);
+      expect(store.panelSize("left")).toBe(333);
+      expect(store.panelSize("right")).toBe(PANEL_SIZE.right.initial);
       expect(store.columnWidths("issues")).toEqual({ State: 120 });
       expect(store.columnWidths("pulls")).toEqual({});
     });
     expect(loadUi().panels).toEqual({ left: 333 });
     expect(loadUi().columns).toEqual({ issues: { State: 120 } });
     withStore((store) => {
-      store.setPanelWidth("left", undefined);
+      store.setPanelSize("left", undefined);
       store.setColumnWidth("issues", "State", undefined);
       flush();
-      expect(store.panelWidth("left")).toBe(PANEL_WIDTH.left.initial);
+      expect(store.panelSize("left")).toBe(PANEL_SIZE.left.initial);
       expect(store.columnWidths("issues")).toEqual({});
     });
   });
@@ -109,7 +127,7 @@ describe("the UI store", () => {
       panels: { left: 99999, right: "wide" },
       columns: { issues: { State: 1, Issue: 99999, Label: "x", Task: null }, pulls: 4 },
     });
-    expect(state.panels).toEqual({ left: PANEL_WIDTH.left.max });
+    expect(state.panels).toEqual({ left: PANEL_SIZE.left.max });
     expect(state.columns).toEqual({
       issues: { State: COLUMN_WIDTH.min, Issue: COLUMN_WIDTH.max },
     });

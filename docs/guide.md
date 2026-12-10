@@ -403,6 +403,15 @@ page. The agent can do the same through Calin's `attach_repo` tool (`write` or `
 how in its system prompt, and it gets the path to work in. Either way the attachment appears in
 the transcript and the graph.
 
+### The height of the message box
+
+On the desk, the message box of a task has a handle on its top edge: drag it up and the text field
+gets taller, down and it shrinks back (at least two rows, at most 60% of the window). Focus the handle
+for the arrow keys (Shift for bigger steps, Home and End for the limits); a double click brings the
+default back. A text longer than the field scrolls inside it. The height is kept in this browser, one
+for every task, and is part of the exported configuration. A phone has no handle. The new task page's
+field keeps its own height.
+
 ### Attaching files and images
 
 The composer and the message box take files: the paperclip button, first in the box's tool row, opens the file picker (on a

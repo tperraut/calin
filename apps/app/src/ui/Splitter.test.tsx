@@ -5,7 +5,7 @@ import { Splitter } from "./Splitter";
 
 const DEFAULT = 280;
 
-function mountSplitter(grows: 1 | -1 = 1) {
+function mountSplitter(grows: 1 | -1 = 1, axis?: "x" | "y") {
   const [width, setWidth] = createSignal(DEFAULT);
   const host = mount(() => (
     <Splitter
@@ -14,13 +14,21 @@ function mountSplitter(grows: 1 | -1 = 1) {
       min={200}
       max={400}
       grows={grows}
+      axis={axis}
       onChange={setWidth}
       onReset={() => setWidth(DEFAULT)}
     />
   ));
   const bar = find(host, '[role="separator"]');
-  const pointer = (type: string, clientX: number) =>
-    bar.dispatchEvent(new MouseEvent(type, { clientX, button: 0, bubbles: true }));
+  const pointer = (type: string, at: number) =>
+    bar.dispatchEvent(
+      new MouseEvent(type, {
+        clientX: axis === "y" ? 0 : at,
+        clientY: axis === "y" ? at : 0,
+        button: 0,
+        bubbles: true,
+      }),
+    );
   const key = (name: string, shiftKey = false) => {
     bar.dispatchEvent(new KeyboardEvent("keydown", { key: name, shiftKey, bubbles: true }));
     flush();
@@ -84,5 +92,50 @@ describe("Splitter", () => {
     bar.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     flush();
     expect(width()).toBe(DEFAULT);
+  });
+
+  describe("on the y axis", () => {
+    it("is a horizontal separator with a row cursor", () => {
+      const { bar } = mountSplitter(-1, "y");
+      expect(bar.getAttribute("aria-orientation")).toBe("horizontal");
+      expect(bar.className).toContain("cursor-row-resize");
+      expect(bar.getAttribute("aria-valuenow")).toBe("280");
+    });
+
+    it("follows a vertical drag: up grows what is below the bar", () => {
+      const { pointer, width } = mountSplitter(-1, "y");
+      pointer("pointerdown", 500);
+      pointer("pointermove", 460);
+      flush();
+      expect(width()).toBe(320);
+      pointer("pointermove", 540);
+      flush();
+      expect(width()).toBe(240);
+      pointer("pointermove", -900);
+      flush();
+      expect(width()).toBe(400);
+    });
+
+    it("moves with ArrowUp and ArrowDown, Shift, Home and End", () => {
+      const { key, width } = mountSplitter(-1, "y");
+      key("ArrowUp");
+      expect(width()).toBe(296);
+      key("ArrowDown", true);
+      expect(width()).toBe(232);
+      key("ArrowRight");
+      expect(width()).toBe(232);
+      key("End");
+      expect(width()).toBe(400);
+      key("Home");
+      expect(width()).toBe(200);
+    });
+
+    it("goes back to the default on a double click", () => {
+      const { bar, key, width } = mountSplitter(-1, "y");
+      key("ArrowUp");
+      bar.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      flush();
+      expect(width()).toBe(DEFAULT);
+    });
   });
 });
