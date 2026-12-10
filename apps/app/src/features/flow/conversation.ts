@@ -178,6 +178,8 @@ export function blocksOf(
         });
         break;
       case "permission":
+        // Calin is answering it: the row shows once the answer is in, not for the instant before.
+        if (entry.outcome.state === "deciding") break;
         push({
           kind: "permission",
           key: entry.key,

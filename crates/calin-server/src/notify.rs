@@ -547,6 +547,7 @@ mod tests {
                 title: title.to_owned(),
                 input: serde_json::Value::Null,
                 item_id: None,
+                asks_user: None,
             };
             self.append(EventBody::PermissionRequested { request })
                 .await;

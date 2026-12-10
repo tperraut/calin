@@ -1214,6 +1214,7 @@ fn a_request_that_comes_before_its_call_starts_the_item() {
                 title: "rm -rf build".into(),
                 input,
                 item_id: Some("t1".into()),
+                asks_user: None,
             },
             access: ToolAccess::Other,
             subagent: None,

@@ -2293,31 +2293,34 @@ impl Driver {
 
     async fn permission_requested(&mut self, ask: PermissionAsk) -> Result<()> {
         let PermissionAsk {
-            request,
+            mut request,
             access,
             subagent,
         } = ask;
-        let mut open = self.record_request(request, subagent.as_deref()).await?;
+        // The verdict comes before the record: the request says whether it asks the user, so a
+        // client never draws a question that the next event takes back.
         let dir = self.inner.store.home().attachments_dir(&self.session_id);
         let probe = access.clone();
         let attached = blocking(move || Ok(policy::attachments_verdict(&probe, &dir))).await?;
         let target = self.place(access).await?;
-        if let Target::Files { repos, .. } = &target {
-            open.repos = repos.iter().flatten().copied().collect();
-        }
         let verdict =
             attached.unwrap_or_else(|| policy::decide(self.permission_mode, &target, &self.repos));
         // What the user allowed for the session is not asked again; what the
         // policy refuses stays refused.
         let verdict = match verdict {
             Verdict::Ask
-                if self.allowed_tools.contains(&open.tool)
+                if self.allowed_tools.contains(&request.tool_name)
                     && policy::covered_by_session_allow(&target) =>
             {
                 Verdict::Allow
             }
             verdict => verdict,
         };
+        request.asks_user = Some(matches!(verdict, Verdict::Ask) && self.in_turn);
+        let mut open = self.record_request(request, subagent.as_deref()).await?;
+        if let Target::Files { repos, .. } = &target {
+            open.repos = repos.iter().flatten().copied().collect();
+        }
         match verdict {
             Verdict::Allow => {
                 self.policy_decided(open, PermissionDecision::Allow, None)

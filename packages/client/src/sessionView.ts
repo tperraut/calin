@@ -44,8 +44,14 @@ export type Answerer = Exclude<DecisionSource, "expired">;
  */
 export type PermissionOutcome =
   | { state: "pending" }
+  // Calin answers it itself (`asks_user` false): its decision follows at once, so nothing waits
+  // for the user and nothing is drawn for it.
+  | { state: "deciding" }
   | { state: "resolved"; decision: PermissionDecision; by: Answerer; message: string | null }
   | { state: "lapsed"; message: string | null };
+
+const askedOutcome = (request: PermissionRequest): PermissionOutcome =>
+  request.asks_user === false ? { state: "deciding" } : { state: "pending" };
 
 /** A permission request made for one tool call, shown in that call's card. */
 export type ToolPermission = { request: PermissionRequest; outcome: PermissionOutcome; ts: number };
@@ -389,7 +395,7 @@ function addItem(view: SessionView, event: Event, item: Item): SessionView {
   );
   const permissions = early.map((one): ToolPermission => ({
     request: one.request,
-    outcome: { state: "pending" },
+    outcome: askedOutcome(one.request),
     ts: one.ts,
   }));
   const entry = itemEntry(event, item, event.ts, early.length > 0 ? permissions : undefined);
@@ -572,8 +578,9 @@ export function mergeRepos(
 
 const lapsed: PermissionOutcome = { state: "lapsed", message: null };
 
+/** Not answered yet, by the user or by Calin. */
 const isPending = (asked: { outcome: PermissionOutcome }): boolean =>
-  asked.outcome.state === "pending";
+  asked.outcome.state === "pending" || asked.outcome.state === "deciding";
 
 const isRunning = (entry: TranscriptEntry): boolean =>
   entry.kind === "item" && entry.item.status === "running" && !entry.interrupted;
@@ -621,7 +628,7 @@ function requestPermission(
   const itemIndex = request.item_id === null ? -1 : findItem(view.transcript, request.item_id);
   const call = itemIndex === -1 ? undefined : view.transcript[itemIndex];
   if (call?.kind === "item" && call.item.content.kind === "tool") {
-    const asked: ToolPermission = { request, outcome: { state: "pending" }, ts: event.ts };
+    const asked: ToolPermission = { request, outcome: askedOutcome(request), ts: event.ts };
     const others = (call.permissions ?? []).filter((one) => one.request.id !== request.id);
     return {
       ...view,
@@ -638,7 +645,7 @@ function requestPermission(
     ts: event.ts,
     agentId: event.agent_id,
     request,
-    outcome: { state: "pending" },
+    outcome: askedOutcome(request),
   };
   return { ...view, transcript: putRow(view.transcript, entry), pendingPermissions };
 }

@@ -688,6 +688,7 @@ impl MockAgent {
                 title: title.to_owned(),
                 input,
                 item_id: Some(id),
+                asks_user: None,
             },
             access,
             subagent: self.inside.clone(),

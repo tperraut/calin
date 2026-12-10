@@ -831,6 +831,7 @@ impl Mapper {
                 title: view.title,
                 input,
                 item_id: tool_use_id,
+                asks_user: None,
             },
             access: view.access,
             subagent: owner,

@@ -902,6 +902,7 @@ fn ask(
         title,
         input: input.clone(),
         item_id: None,
+        asks_user: None,
     }
 }
 

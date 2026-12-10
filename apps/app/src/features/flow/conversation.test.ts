@@ -164,6 +164,42 @@ describe("an agent's conversation", () => {
     expect(waitsOn(blocks)).toHaveLength(1);
   });
 
+  it("never draws a request that Calin decides itself, not even between its two events", () => {
+    // The server logs every request, then the policy's answer a moment later: a command the
+    // policy allows must not show a "waits for you" line in between that the answer removes.
+    const request = {
+      id: "p1",
+      tool_name: "Bash",
+      tool_kind: "execute" as const,
+      title: "ls",
+      input: {},
+      item_id: "c1",
+      asks_user: false,
+    };
+    const log: Array<EventBody | [string | null, EventBody]> = [
+      { type: "agent_spawned", agent: lead },
+      { type: "item_started", item: { ...tool("c1", "execute", "ls"), status: "running" } },
+    ];
+    const shown = (...more: EventBody[]) =>
+      conversationOf(view(...log, ...more), { agentId: "a1", lead: true });
+    const asked = shown({ type: "permission_requested", request });
+    const answered = shown(
+      { type: "permission_requested", request },
+      {
+        type: "permission_resolved",
+        request_id: "p1",
+        decision: "allow",
+        by: "policy",
+        message: null,
+      },
+    );
+    expect(asked.map((block) => block.kind)).toEqual(["tools"]);
+    expect(waitsOn(asked)).toHaveLength(0);
+    expect(answered.map((block) => block.kind)).toEqual(["tools"]);
+    const call = (answered[0] as Extract<(typeof answered)[number], { kind: "tools" }>).calls[0];
+    expect(call.permissions[0].outcome).toMatchObject({ state: "resolved", by: "policy" });
+  });
+
   it("names the tools it does not count, without their server prefix", () => {
     const call = (name: string): ToolCall => ({
       key: name,

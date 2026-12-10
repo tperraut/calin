@@ -17,4 +17,10 @@ title: string, input: JsonValue,
 /**
  * The tool item this request belongs to, when the runner knows it.
  */
-item_id: string | null, };
+item_id: string | null, 
+/**
+ * False when Calin answers the request itself (the session's policy, or no turn to ask in):
+ * the next event for it is that answer, so a client draws no question. Absent in logs
+ * written before it existed, and by a runner: it then asks the user.
+ */
+asks_user?: boolean, };

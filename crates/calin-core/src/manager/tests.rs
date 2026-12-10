@@ -392,6 +392,7 @@ fn ask(id: &str, item_id: Option<&str>) -> RunnerOutput {
         title: "cargo test".to_owned(),
         input: serde_json::json!({ "command": "cargo test" }),
         item_id: item_id.map(str::to_owned),
+        asks_user: None,
     };
     RunnerOutput::PermissionRequest(request.into())
 }
@@ -424,6 +425,8 @@ async fn waiting_request(
     let EventBody::PermissionRequested { request } = asked.body.clone() else {
         panic!("waiting must follow a request, not {}", label(&asked));
     };
+    // A request that waits for the user says so: only then does a client draw a question.
+    assert_eq!(request.asks_user, Some(true));
     (events, asked, request)
 }
 
@@ -2273,6 +2276,11 @@ async fn a_request_between_turns_that_the_policy_allows_is_allowed_and_starts_no
             "permission_resolved:allow:policy",
         ]
     );
+    // The policy answers: the request says so, so no client draws a question for it.
+    assert!(matches!(
+        &lead[0].body,
+        EventBody::PermissionRequested { request } if request.asks_user == Some(false)
+    ));
     assert_eq!(
         manager.get(&id).await.unwrap().session.status,
         SessionStatus::Review
@@ -3120,6 +3128,7 @@ async fn a_session_wide_allow_still_asks_about_a_file_outside_the_repos() {
             title: path.to_owned(),
             input: serde_json::json!({ "file_path": path }),
             item_id: None,
+            asks_user: None,
         };
         let access = calin_agents::ToolAccess::Files {
             paths: vec![PathBuf::from(path)],
