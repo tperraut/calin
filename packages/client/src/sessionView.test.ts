@@ -2063,6 +2063,7 @@ describe("worktree clean-up", () => {
       repoName: "api",
       folders: ["node_modules", "target"],
       bytes: 2048,
+      clean: null,
     });
   });
 });

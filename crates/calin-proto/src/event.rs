@@ -222,7 +222,8 @@ pub enum EventBody {
     /// deleted (workspace spec, section 5, "Freeing build folders"): the
     /// worktree of `session_repo_id` of the session `worktree_session_id`
     /// (this one or a descendant). `folders` are relative to the worktree;
-    /// `bytes` is what they held.
+    /// `bytes` is what they held. `clean` is the repo's clean command, run
+    /// first, when it has one.
     BuildFoldersFreed {
         worktree_session_id: String,
         session_repo_id: String,
@@ -230,6 +231,9 @@ pub enum EventBody {
         folders: Vec<String>,
         #[ts(type = "number")]
         bytes: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        clean: Option<CleanOutcome>,
     },
     /// The lead's effort changed (`PUT /sessions/{id}/effort`); it applies
     /// from the lead's next message. `agent_id` is the lead, when it has
@@ -400,6 +404,32 @@ pub enum StepState {
     Failed,
     /// The step waits on the user.
     NeedsUser,
+}
+
+/// A repo's `clean` command as it ran in a worktree before its build folders
+/// were freed (workspace spec, section 5, "Freeing build folders").
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CleanOutcome {
+    pub command: String,
+    pub end: CleanEnd,
+    /// How it failed, for example `exit status: 1`.
+    #[serde(default)]
+    #[ts(optional)]
+    pub detail: Option<String>,
+    /// Tracked files it changed, relative to the worktree. Never restored.
+    #[serde(default)]
+    pub changed_tracked: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CleanEnd {
+    Succeeded,
+    Failed,
+    /// Still running at the limit, and killed with what it started.
+    TimedOut,
 }
 
 /// One step of the task, as the lead declares it with `set_steps`.

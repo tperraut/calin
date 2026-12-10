@@ -107,6 +107,7 @@ export function makeRepo(id: string, patch: Partial<Repo> = {}): Repo {
     url: null,
     setup: null,
     checks: [],
+    clean: null,
     cloning: false,
     problem: null,
     ...patch,

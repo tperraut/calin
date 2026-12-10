@@ -57,6 +57,7 @@ use tokio::time::MissedTickBehavior;
 
 pub use self::auto_resume::AutoResumeTiming;
 use self::automate::Scheduler;
+use self::build_folders::FreedWorktree;
 use self::driver::Driver;
 use self::projects::ProjectCheck;
 use self::queue::Queue;
@@ -81,6 +82,11 @@ use crate::worktree_sizes::{Lookup, WALK_LIMIT, shown};
 /// How long the setup command of a new worktree may run (the task of a
 /// dependency install, not of a build farm).
 const SETUP_LIMIT: Duration = Duration::from_secs(10 * 60);
+/// How long a repo's clean command may run when its task is archived. It
+/// deletes what a build made, which takes seconds to a minute or two even for
+/// a large `target`; anything longer is stuck, and the job frees each
+/// worktree of the tree in turn behind it.
+const CLEAN_LIMIT: Duration = Duration::from_secs(5 * 60);
 
 /// The GitHub CLI, found on `PATH`.
 const GH_BIN: &str = "gh";
@@ -135,6 +141,9 @@ pub struct ManagerConfig {
     /// How long the setup command of a new worktree may run before it is
     /// stopped and counted as failed.
     pub setup_limit: Duration,
+    /// How long a repo's clean command may run when its task is archived
+    /// before it is killed with what it started.
+    pub clean_limit: Duration,
     /// The GitHub CLI that opens and reads pull requests: a name looked up
     /// on `PATH`, or a path. Never run in dry run.
     pub gh_bin: PathBuf,
@@ -178,6 +187,7 @@ impl Default for ManagerConfig {
     fn default() -> Self {
         Self {
             setup_limit: SETUP_LIMIT,
+            clean_limit: CLEAN_LIMIT,
             gh_bin: PathBuf::from(GH_BIN),
             gh_timeout: GH_TIMEOUT,
             pull_request_poll: PULL_REQUEST_POLL,
@@ -473,7 +483,7 @@ enum Command {
     /// section 5, "Freeing build folders").
     FreeBuildFolders {
         session_repo_id: String,
-        reply: Reply<calin_git::BuildFolders>,
+        reply: Reply<FreedWorktree>,
     },
     Interrupt {
         reply: Reply,

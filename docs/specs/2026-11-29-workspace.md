@@ -459,10 +459,24 @@ them; the next build or the setup command brings them back.
   Files are never deleted, at any level (`.env`, `local.properties`, a keystore stay), and the
   folders a deleted one holds go with it. A generic name (`cache`, `lib`, `out`, `config`,
   `keys`) is never in the lists.
-- **What is recorded.** For each worktree where something was freed, a `build_folders_freed`
-  event in the archived session's log: the session and session repo it belongs to, the repo's
-  name, the folders (relative to the worktree) and the bytes they held. The transcript shows it
-  as one line.
+- **The repo's `clean` command** (2026-12-10). A repo may declare `clean` in `repos.yaml`
+  (design spec, section 3). It runs first, in the worktree, through the setup runner (`sh -c`,
+  no input, its own process group, killed with all it started after 5 minutes: deleting even a
+  large `target/` takes a minute or two, and the job frees the tree's worktrees one at a time
+  behind it), then the rule above runs as usual. It is skipped exactly when the rule is (a
+  terminal open, the task unarchived). It is never guessed from a Makefile or `package.json`:
+  the clean rules of real repos delete tracked files (`rm yarn.lock`, `flutter clean`) or drop
+  a database. A failing or timed-out clean is logged and recorded, and the folders are freed
+  all the same; archiving never fails because of it. `git status --porcelain
+  --untracked-files=no` is read before and after: tracked files whose line changed are
+  recorded, never restored (a file that had changes before and was changed again keeps its
+  line, so it is not seen).
+- **What is recorded.** For each worktree where something was freed or a clean ran, a
+  `build_folders_freed` event in the archived session's log: the session and session repo it
+  belongs to, the repo's name, the folders (relative to the worktree), the bytes they held, and
+  `clean` (the command, `succeeded` / `failed` with how / `timed_out`, and `changed_tracked`).
+  The transcript shows it as one line, for example "Build folders freed in web: node_modules
+  (1.2 GB); clean ran; clean changed tracked files: yarn.lock".
 - **Unarchiving.** After `session_archived` (`archived: false`), in the background, each repo
   that a `build_folders_freed` since the last archiving names and whose repo has a setup command
   gets that command run again, as **Retry** does (section 2, "Setup progress"); without a setup

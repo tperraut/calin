@@ -446,6 +446,7 @@ impl State {
             url: None,
             setup: None,
             checks: Vec::new(),
+            clean: None,
             cloning: found.is_none() && self.cloning.contains(&declared.name),
             problem: None,
         };
@@ -487,6 +488,7 @@ impl State {
             url: None,
             setup: None,
             checks: Vec::new(),
+            clean: None,
             cloning: false,
             problem: home.problem.clone(),
         };
@@ -584,6 +586,7 @@ fn registered(repo: &Registered) -> Entry {
             url: None,
             setup: None,
             checks: Vec::new(),
+            clean: None,
             cloning: false,
             problem: None,
         },
@@ -597,6 +600,7 @@ fn describe(repo: &mut Repo, declared: &Declared) {
     repo.url.clone_from(&declared.url);
     repo.setup.clone_from(&declared.setup);
     repo.checks.clone_from(&declared.checks);
+    repo.clean.clone_from(&declared.clean);
 }
 
 /// The name a clone is registered under: the one given, else its folder's.

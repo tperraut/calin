@@ -299,6 +299,12 @@ const HEADER: &str = "\
 #           for example \"cargo fetch\" or \"bun install\"
 #   checks: shell commands that validate a change, run in order by a
 #           workflow's `check` step, for example [\"cargo test\", \"cargo clippy\"]
+#   clean:  a shell command run in a task's worktree when the task is
+#           archived, before Calin frees its build folders, for example
+#           \"rm -rf node_modules .next\". It must delete only what a build or
+#           an install makes again, never a tracked file: no `rm yarn.lock`,
+#           no `flutter clean`, nothing that drops a database. Calin never
+#           guesses it.
 ";
 
 /// Whether the file declares the clone already: by its URL, or, for a

@@ -20,6 +20,9 @@ pub(crate) struct Declared {
     pub url: Option<String>,
     pub setup: Option<String>,
     pub checks: Vec<String>,
+    /// Run in a worktree when its task is archived, before its build
+    /// folders are freed (workspace spec, section 5).
+    pub clean: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -89,6 +92,8 @@ struct RawRepo {
     setup: Option<String>,
     #[serde(default)]
     checks: Option<Checks>,
+    #[serde(default)]
+    clean: Option<String>,
 }
 
 /// `checks: "cargo test"` is a list of one.
@@ -142,6 +147,7 @@ fn from_raw(name: String, repo: RawRepo) -> Declared {
         url: filled(repo.url),
         setup: filled(repo.setup),
         checks: checks.into_iter().filter_map(|c| filled(Some(c))).collect(),
+        clean: filled(repo.clean),
     }
 }
 
@@ -159,7 +165,16 @@ mod tests {
             url: url.map(str::to_owned),
             setup: setup.map(str::to_owned),
             checks: checks.iter().map(|check| (*check).to_owned()).collect(),
+            clean: None,
         }
+    }
+
+    #[test]
+    fn clean_is_read_like_setup() {
+        let file = parse("repos:\n  web:\n    clean: \"rm -rf .next\"\n  api: { clean: \"  \" }\n")
+            .unwrap();
+        assert_eq!(file.repos[0].clean.as_deref(), Some("rm -rf .next"));
+        assert_eq!(file.repos[1].clean, None);
     }
 
     #[test]

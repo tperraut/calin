@@ -39,6 +39,11 @@ setup: string | null,
  */
 checks: Array<string>, 
 /**
+ * Shell command run in a worktree of this repo when its task is
+ * archived, before its build folders are freed.
+ */
+clean: string | null, 
+/**
  * True while a clone started with `POST /repos/{id}/clone` is running.
  */
 cloning: boolean, 

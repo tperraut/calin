@@ -32,6 +32,10 @@ pub struct Repo {
     /// Shell commands that validate a change in this repo.
     #[serde(default)]
     pub checks: Vec<String>,
+    /// Shell command run in a worktree of this repo when its task is
+    /// archived, before its build folders are freed.
+    #[serde(default)]
+    pub clean: Option<String>,
     /// True while a clone started with `POST /repos/{id}/clone` is running.
     #[serde(default)]
     pub cloning: bool,

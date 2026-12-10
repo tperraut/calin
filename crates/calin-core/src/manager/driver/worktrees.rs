@@ -2,8 +2,11 @@
 //! branch (workspace spec, section 2). In the driver, so that no turn starts
 //! while one is going away.
 
+use calin_proto::{CleanEnd, CleanOutcome};
+
 use super::*;
 use crate::cleanup::Unsaved;
+use crate::manager::FreedWorktree;
 
 /// The remote a session's branch is pushed to.
 const REMOTE: &str = "origin";
@@ -293,7 +296,7 @@ impl Driver {
     pub(super) async fn free_build_folders(
         &mut self,
         session_repo_id: &str,
-    ) -> Result<calin_git::BuildFolders> {
+    ) -> Result<FreedWorktree> {
         self.refuse_if_busy()?;
         let (repo, _) = worktree_repo(&self.repos, session_repo_id)?;
         let (path, name) = (PathBuf::from(&repo.path), repo.name.clone());
@@ -305,13 +308,18 @@ impl Driver {
             )));
         }
         if !path.join(".git").exists() {
-            return Ok(calin_git::BuildFolders::default());
+            return Ok(FreedWorktree::default());
         }
         self.inner.worktree_sizes.forget(&path);
+        let command = self.inner.repos.get(&repo.repo_id).await;
+        let command = command.and_then(|registered| registered.clean);
+        let limit = self.inner.config.clean_limit;
         // A git failure is this worktree's, not the driver's: said as a refusal.
         blocking(move || {
-            calin_git::free_build_folders(&path)
-                .map_err(|err| Error::Conflict(format!("{name}: {err}")))
+            let clean = command.map(|command| clean(&path, &name, command, limit));
+            let folders = calin_git::free_build_folders(&path)
+                .map_err(|err| Error::Conflict(format!("{name}: {err}")))?;
+            Ok(FreedWorktree { clean, folders })
         })
         .await
     }
@@ -356,6 +364,36 @@ impl LiveTail {
 
     fn take(&mut self) -> String {
         String::from_utf8_lossy(&std::mem::take(&mut self.0)).into_owned()
+    }
+}
+
+/// Blocking. Runs a repo's clean command in its worktree `path`. Its failure is
+/// logged and recorded, never the job's: the folder rule runs after it all the same.
+fn clean(path: &Path, name: &str, command: String, limit: Duration) -> CleanOutcome {
+    let (end, detail, changed_tracked) = match calin_git::run_clean(path, &command, limit) {
+        Ok(ran) => {
+            let (end, detail) = match ran.end {
+                calin_git::SetupEnd::Succeeded => (CleanEnd::Succeeded, None),
+                calin_git::SetupEnd::Failed(how) => (CleanEnd::Failed, Some(how)),
+                calin_git::SetupEnd::TimedOut | calin_git::SetupEnd::Cancelled => {
+                    (CleanEnd::TimedOut, None)
+                }
+            };
+            if end != CleanEnd::Succeeded {
+                tracing::warn!(repo = %name, ?end, output = %ran.output, "the clean command did not succeed");
+            }
+            (end, detail, ran.changed_tracked)
+        }
+        Err(err) => {
+            tracing::warn!(repo = %name, %err, "the clean command could not run");
+            (CleanEnd::Failed, Some(err.to_string()), Vec::new())
+        }
+    };
+    CleanOutcome {
+        command,
+        end,
+        detail,
+        changed_tracked,
     }
 }
 

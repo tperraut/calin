@@ -1,5 +1,6 @@
 import type { Agent } from "./gen/Agent";
 import type { Attachment } from "./gen/Attachment";
+import type { CleanOutcome } from "./gen/CleanOutcome";
 import type { AgentMessage } from "./gen/AgentMessage";
 import type { DecisionSource } from "./gen/DecisionSource";
 import type { Event } from "./gen/Event";
@@ -167,6 +168,8 @@ export type TranscriptEntry =
       repoName: string;
       folders: readonly string[];
       bytes: number;
+      /** The repo's clean command, run before the folders were freed; null when it has none. */
+      clean: CleanOutcome | null;
     };
 
 /** A question an agent asked that nobody has answered yet. */
@@ -878,6 +881,7 @@ const folds: { [K in EventType]: Fold<K> } = {
       repoName: body.repo_name,
       folders: body.folders,
       bytes: body.bytes,
+      clean: body.clean ?? null,
     }),
   branch_deleted: (view, _event, body) => ({
     ...view,

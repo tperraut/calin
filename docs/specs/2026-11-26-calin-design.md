@@ -143,11 +143,20 @@ The home repo lists the repos you work with, by logical name:
 # <home repo>/.calin/repos.yaml
 repos:
   api:           { url: git@github.com:you/api.git,  checks: ["cargo test"], setup: "cargo fetch" }
-  web:           { url: git@github.com:you/web.git,  checks: ["bun run check"], setup: "bun install" }
+  web:           { url: git@github.com:you/web.git,  checks: ["bun run check"], setup: "bun install",
+                   clean: "rm -rf node_modules .next" }
   design-system: { url: git@github.com:you/ds.git }
 sets:
   storefront: [api, web, design-system]
 ```
+
+Every field of a repo is optional. `setup` runs in each new worktree before the agent starts;
+`checks` validate a change, in order, at a workflow's `check` step; `clean` runs in a worktree
+when its task is archived, before its build folders are freed (workspace spec, section 5,
+"Freeing build folders"). `clean` must delete only what a build or an install makes again,
+never a tracked file, and Calin never guesses it. The three can be edited from Settings →
+Projects, and an agent can propose them; the user accepts or rejects a proposal there
+(workspace spec, section 6, "Repo commands").
 
 Each machine resolves a name to a local clone by matching the remote URL under its scan roots
 (for example `~/code`). The same file therefore works on the VPS and on each laptop, where paths

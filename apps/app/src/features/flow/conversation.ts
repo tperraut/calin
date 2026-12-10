@@ -202,7 +202,7 @@ export function blocksOf(
         push({
           kind: "event",
           key: entry.key,
-          text: `Build folders freed in ${entry.repoName}: ${entry.folders.join(", ")} (${sizeWords(entry.bytes)})`,
+          text: freedText(entry),
         });
         break;
       case "workflow":
@@ -296,3 +296,24 @@ export const waitsOn = (blocks: readonly Block[]): Block[] =>
       (block.kind === "question" && block.outcome.state === "pending") ||
       (block.kind === "permission" && block.outcome.state === "pending"),
   );
+
+/** What freeing one worktree did, in one line: the folders, then how the repo's clean command ended. */
+function freedText(entry: Extract<TranscriptEntry, { kind: "freed" }>): string {
+  const head =
+    entry.folders.length > 0
+      ? `Build folders freed in ${entry.repoName}: ${entry.folders.join(", ")} (${sizeWords(entry.bytes)})`
+      : `No build folder left to free in ${entry.repoName}`;
+  const clean = entry.clean;
+  if (clean === null) return head;
+  const ended =
+    clean.end === "succeeded"
+      ? "clean ran"
+      : clean.end === "timed_out"
+        ? "clean timed out and was stopped"
+        : `clean failed${clean.detail ? ` (${clean.detail})` : ""}`;
+  const changed =
+    clean.changed_tracked.length > 0
+      ? `; clean changed tracked files: ${clean.changed_tracked.join(", ")}`
+      : "";
+  return `${head}; ${ended}${changed}`;
+}
