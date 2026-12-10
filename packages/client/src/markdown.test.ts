@@ -336,7 +336,13 @@ describe("Markdown blocks", () => {
     ["| a | b |\n|---|---|\n| 1 \\| x | 2 | extra |", ["table[-,-][a|b][1 | x|2]"]],
     ["| a | b |", ["p:| a | b |"]],
     ["| a | b |\n|---|", ["p:| a | b |\n|---|"]],
-    ["| a |\n| b |\n|---|", ["p:| a |\n| b |\n|---|"]],
+    // A table needs no blank line before it: it ends the paragraph above, as on GitHub.
+    ["| a |\n| b |\n|---|", ["p:| a |", "table[-][b]"]],
+    [
+      "**Three designs:**\n| a | b |\n|---|---|\n| 1 | 2 |",
+      ["p:<b>Three designs:</b>", "table[-,-][a|b][1|2]"],
+    ],
+    ["One\ntwo | not a table\nthree", ["p:One\ntwo | not a table\nthree"]],
     ["| a | b |\n|---|---|", ["table[-,-][a|b]"]],
     // Task lists.
     [
