@@ -67,6 +67,9 @@ struct Live {
     pty: Arc<Pty>,
     input: mpsc::Sender<Vec<u8>>,
     leader: Pid,
+    /// Whether a kill thread was started, so that one is enough.
+    #[cfg(not(target_os = "linux"))]
+    killing: bool,
 }
 
 impl Shared {
@@ -114,6 +117,8 @@ impl Terminal {
                 pty,
                 input: ends.input,
                 leader,
+                #[cfg(not(target_os = "linux"))]
+                killing: false,
             })),
         });
         if let Err(std_mpsc::SendError(start)) = ends.start.send(Start {
@@ -184,14 +189,38 @@ impl Terminal {
     /// follow with [`Terminal::wait`] to know when it is done. Does nothing
     /// once the program has exited.
     ///
-    /// A process that moved to another session (`setsid`) is out of reach.
+    /// A process that moved to another session (`setsid`) is out of reach. On
+    /// macOS, so is one that left the program's process tree
+    /// ([`session::kill_tree`]).
     pub fn kill(&self) {
-        if let Some(live) = self.shared.live().as_ref() {
-            // The leader's death wakes the watcher thread, which kills the rest
-            // of the session off the caller's thread. Failure would mean the
-            // program changed owner, which leaves nothing to try.
-            let _ = kill_process_group(live.leader, Signal::KILL);
+        let mut live = self.shared.live();
+        let Some(live) = live.as_mut() else { return };
+        // Without session ids, what the program started is found through its
+        // parent links, which its death cuts: it must die last. That takes
+        // `ps` runs, so on a thread of its own, once.
+        #[cfg(not(target_os = "linux"))]
+        {
+            if live.killing {
+                return;
+            }
+            live.killing = true;
+            let shared = self.shared.clone();
+            let started = spawn_thread(format!("pty-kill-{}", self.id), move || {
+                // Holding the lock keeps the watcher from reaping the leader,
+                // so its pid, and the tree below it, stay its own.
+                let live = shared.live();
+                if let Some(live) = live.as_ref() {
+                    session::kill_tree(live.leader);
+                }
+            });
+            if started.is_ok() {
+                return;
+            }
         }
+        // The leader's death wakes the watcher thread, which kills the rest of
+        // the session off the caller's thread. Failure would mean the program
+        // changed owner, which leaves nothing to try.
+        let _ = kill_process_group(live.leader, Signal::KILL);
     }
 }
 
