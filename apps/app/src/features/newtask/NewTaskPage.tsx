@@ -11,16 +11,12 @@ import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { SEND_KEYS } from "../../app/keys";
 import { useAddress } from "../../app/useAddress";
-import {
-  ADVISOR_CHOICES,
-  EFFORTS,
-  LIMIT_BEHAVIOURS,
-  PERMISSIONS,
-  runnerLabel,
-} from "../../model/choices";
-import { AttachButton, AttachChips } from "../attach/Attach";
+import { EFFORTS, PERMISSIONS, runnerLabel } from "../../model/choices";
+import { ComposerBox } from "../attach/ComposerBox";
 import { createStaging } from "../attach/staging";
-import { ADVISOR_HELP, useAdvisorProblem } from "../flow/Advisor";
+import { AdvisorChoice } from "../flow/Advisor";
+import { AutoResumeChoice } from "../flow/AutoResume";
+import { formOption } from "../flow/TaskOption";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Card, Choice, Field, Page } from "../../ui/Form";
@@ -119,9 +115,8 @@ export function NewTaskPage() {
   const [chosen, setChosen] = createSignal<Planner | undefined>();
   const [pickedRole, setPickedRole] = createSignal<string | undefined>();
   const [permission, setPermission] = createSignal<PermissionMode | undefined>();
-  const [atLimit, setAtLimit] = createSignal<"continue" | "wait">("continue");
-  const [advisor, setAdvisor] = createSignal<"off" | "main">("off");
-  const advisorProblem = useAdvisorProblem();
+  const [autoResume, setAutoResume] = createSignal(true);
+  const [advisor, setAdvisor] = createSignal(false);
   const staging = createStaging();
   const [busy, setBusy] = createSignal(false);
   const [failure, setFailure] = createSignal<string | undefined>();
@@ -221,8 +216,8 @@ export function NewTaskPage() {
               : [],
           ),
           attachments: staging.ids(),
-          autoResume: atLimit() === "continue",
-          advisor: advisor() === "main",
+          autoResume: autoResume(),
+          advisor: advisor(),
         }),
       );
       draft.clear();
@@ -243,12 +238,9 @@ export function NewTaskPage() {
 
   return (
     <Page title="New task">
-      <div
-        class={[
-          "flex flex-col gap-3 rounded-box border bg-card px-4 py-3 focus-within:border-accent",
-          staging.dragging() ? "border-accent" : "border-line",
-        ]}
-        {...staging.drop}
+      <ComposerBox
+        staging={staging}
+        actions={<span class="hidden text-muted desk:inline">Drop files or images here</span>}
       >
         <textarea
           aria-label="What should be done"
@@ -266,12 +258,7 @@ export function NewTaskPage() {
           }}
           onPaste={staging.onPaste}
         />
-        <div class="flex flex-wrap items-center gap-2">
-          <AttachButton staging={staging} />
-          <span class="hidden text-muted desk:inline">Drop files or images here</span>
-        </div>
-        <AttachChips staging={staging} />
-      </div>
+      </ComposerBox>
 
       <Card>
         <Show when={views().length > 0}>
@@ -376,34 +363,9 @@ export function NewTaskPage() {
             {PERMISSIONS.find((one) => one.value === mode())?.hint}
           </span>
         </Field>
-        <Field
-          label="When the usage limit is reached"
-          hint="For this task; you can change it later."
-        >
-          <Choice
-            label="When the usage limit is reached"
-            value={atLimit()}
-            options={LIMIT_BEHAVIOURS}
-            onChange={setAtLimit}
-          />
-          <span class="text-small text-muted">
-            {LIMIT_BEHAVIOURS.find((one) => one.value === atLimit())?.hint}
-          </span>
-        </Field>
-        <Field label="Advisor" hint="For this task; you can change it later.">
-          <Choice
-            label="Advisor"
-            value={advisor()}
-            options={ADVISOR_CHOICES.map((one) => ({
-              ...one,
-              disabled: one.on && advisorProblem() !== undefined,
-            }))}
-            onChange={setAdvisor}
-          />
-          <span class="text-small text-muted">{ADVISOR_HELP}</span>
-          <Show when={advisorProblem()}>
-            {(why) => <span class="text-small text-error">Unavailable: {why()}.</span>}
-          </Show>
+        <Field label="Options" hint="For this task; you can change them later.">
+          <AutoResumeChoice option={formOption(autoResume, setAutoResume)} />
+          <AdvisorChoice fresh option={formOption(advisor, setAdvisor)} />
         </Field>
       </Card>
 

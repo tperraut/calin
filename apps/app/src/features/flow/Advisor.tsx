@@ -1,9 +1,9 @@
-// The advisor option of a task (docs/guide.md, "Advisor"), as the Info panel shows it. It is read
-// when the main agent starts, so a change here never touches an agent that is running.
+// The advisor option of a task (docs/guide.md, "Advisor"), as the Info panel and the new-task
+// page show it. It is read when the main agent starts, so a change here never touches an agent
+// that is running.
 import { Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
-import { ADVISOR_CHOICES } from "../../model/choices";
-import { TaskOptionChoice, useTaskOption } from "./TaskOption";
+import { TaskOptionChoice, useTaskOption, type TaskOptionState } from "./TaskOption";
 
 /** Whether the task's main agent may use its advisor; off unless the task turned it on. */
 export function useAdvisor(sessionId: () => string) {
@@ -24,31 +24,29 @@ export function useAdvisorProblem() {
   return () => health()?.advisor_problem ?? undefined;
 }
 
-/** The two choices as buttons that change the task's setting, with what a change does. */
-export function AdvisorChoice(props: { sessionId: string }) {
+/** The advisor as a check box with what it does; `fresh` for a task not started yet. */
+export function AdvisorChoice(props: { option: TaskOptionState; fresh?: boolean }) {
   const problem = useAdvisorProblem();
-  // A hook runs in the component body: a prop expression is read later, outside the owner.
-  const option = useAdvisor(() => props.sessionId);
   return (
-    <div class="flex flex-col gap-2">
-      <span class="text-muted">{ADVISOR_HELP}</span>
-      <TaskOptionChoice
-        label="Advisor"
-        choices={ADVISOR_CHOICES}
-        option={option}
-        disabled={problem() !== undefined}
-      />
+    <TaskOptionChoice
+      label="Advisor for the main agent"
+      option={props.option}
+      disabled={problem() !== undefined}
+    >
+      <span class="text-small text-muted">{ADVISOR_HELP}</span>
       <Show
         when={problem()}
         fallback={
-          <span class="text-small text-muted">
-            A change applies from the main agent's next start; an agent that is running keeps what
-            it started with.
-          </span>
+          <Show when={props.fresh !== true}>
+            <span class="text-small text-muted">
+              A change applies from the main agent's next start; an agent that is running keeps what
+              it started with.
+            </span>
+          </Show>
         }
       >
         {(why) => <span class="text-small text-error">Unavailable: {why()}.</span>}
       </Show>
-    </div>
+    </TaskOptionChoice>
   );
 }

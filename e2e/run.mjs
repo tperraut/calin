@@ -380,6 +380,9 @@ try {
   const busyNode = page.locator('[data-node^="session:"]').first();
   await busyNode.getByText(/^Running sleep 600 · /).waitFor({ timeout: 20000 });
   check("a node of the graph says which tool the agent runs and for how long", true);
+  // The graph view has no message box: Stop task is in the task header, and only once.
+  check("on the graph view of a working task Stop task is in the header", (await page.getByRole("button", { name: "Stop task" }).count()) === 1 && (await page.locator('[data-part="composer"]').count()) === 0);
+  await desk.shot("task-graph-stop");
   const busyTeam = (await api("GET", `/sessions/${busyId}/team`)).body;
   const busyActivity = busyTeam[0]?.activity;
   check(
@@ -426,12 +429,12 @@ try {
 
   // ---- A usage limit: the task waits, says when it continues, and continues by itself; one told
   // to wait for the user stays waiting. (The mock's window resets after CALIN_MOCK_LIMIT_RESET_MS.)
-  const atLimit = page.getByRole("group", { name: "When the usage limit is reached" });
+  const atLimit = page.getByRole("checkbox", { name: "Continue when usage is back" });
   await page.goto(`${base}/new`);
   await what.fill("Refactor the parser. demo: limit");
   check(
     "a new task continues at a usage limit unless told otherwise",
-    (await atLimit.getByRole("button", { name: "Continue when usage is back" }).getAttribute("aria-pressed")) === "true",
+    await atLimit.isChecked(),
   );
   await desk.shot("new-task-limit");
   await page.getByRole("button", { name: /^Start/ }).click();
@@ -447,7 +450,7 @@ try {
 
   await page.goto(`${base}/new`);
   await what.fill("Refactor the parser again. demo: limit");
-  await atLimit.getByRole("button", { name: "Wait for me" }).click();
+  await atLimit.uncheck();
   await page.getByRole("button", { name: /^Start/ }).click();
   await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
   const waitingId = taskOf(page.url());
@@ -470,31 +473,35 @@ try {
 
   // ---- The advisor: off unless the task turns it on, and changeable from the Info panel. The mock
   // runner has no advisor, so this checks the page and the session field, not an agent's tools.
-  const advisorChoice = (scope, label) =>
-    scope.getByRole("group", { name: "Advisor" }).getByRole("button", { name: label, exact: true });
+  const advisorChoice = (scope) => scope.getByRole("checkbox", { name: "Advisor for the main agent" });
   await page.goto(`${base}/new`);
   await what.fill("Tidy the readme");
-  check("a new task has the advisor off", (await advisorChoice(page, "Off").getAttribute("aria-pressed")) === "true");
-  await page.getByRole("group", { name: "Advisor" }).scrollIntoViewIfNeeded();
+  check("a new task has the advisor off", !(await advisorChoice(page).isChecked()));
+  await advisorChoice(page).scrollIntoViewIfNeeded();
   await desk.shot("new-task-advisor");
-  await advisorChoice(page, "On for the main agent").click();
+  await advisorChoice(page).check();
   await page.getByRole("button", { name: /^Start/ }).click();
   await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
   const advisorId = taskOf(page.url());
   check("the choice is on the session", (await api("GET", `/sessions/${advisorId}`)).body.session.advisor === true);
   const infoPanel = page.locator("aside[aria-label=\"Task details\"]");
   await page.getByRole("tablist", { name: "Task details" }).getByRole("tab", { name: "Info" }).click();
-  await infoPanel.getByRole("group", { name: "Advisor" }).waitFor({ timeout: 15000 });
+  // The Options section is folded until the user opens it.
+  const options = infoPanel.locator('section[aria-label="Options"]');
+  await options.waitFor({ timeout: 15000 });
+  check("the Options section is the first of the Info panel and folded", (await options.getByRole("button").first().getAttribute("aria-expanded")) === "false" && (await infoPanel.locator("section").first().getAttribute("aria-label")) === "Options");
+  await options.getByRole("button").first().click();
+  await advisorChoice(infoPanel).waitFor({ timeout: 15000 });
   check(
     "the Info panel shows it on, and when a change applies",
-    (await advisorChoice(infoPanel, "On for the main agent").getAttribute("aria-pressed")) === "true" &&
+    (await advisorChoice(infoPanel).isChecked()) &&
       (await infoPanel.innerText()).includes("applies from the main agent's next start"),
   );
-  await advisorChoice(infoPanel, "Off").click();
-  await advisorChoice(infoPanel, "Off").and(page.locator('[aria-pressed="true"]')).waitFor({ timeout: 15000 });
+  await advisorChoice(infoPanel).uncheck();
+  for (let tries = 0; tries < 150 && (await api("GET", `/sessions/${advisorId}`)).body.session.advisor !== false; tries++) await new Promise((r) => setTimeout(r, 100));
   check("turning it off is recorded on the server", (await api("GET", `/sessions/${advisorId}`)).body.session.advisor === false);
-  await infoPanel.getByRole("group", { name: "Advisor" }).scrollIntoViewIfNeeded();
-  await desk.shot("info-advisor");
+  await options.scrollIntoViewIfNeeded();
+  await desk.shot("info-options");
   const advised = (await api("PUT", `/sessions/${advisorId}/advisor`, { enabled: true })).status;
   check("the route turns it on again", advised === 204, String(advised));
 
@@ -528,6 +535,12 @@ try {
   await chips.getByText("notes.txt").waitFor({ timeout: 15000 });
   await chips.getByText("18 B").waitFor({ timeout: 15000 });
   await desk.shot("composer-attached");
+  // The tool row of the box: the paperclip first, then the effort, Stop task and Send on the right.
+  const composerTools = page.locator('[data-part="composer"] [data-part="composer-tools"]');
+  const toolNames = await composerTools.locator("button").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? el.textContent.trim()));
+  check("the message box's tool row is the paperclip, the effort, then Send", toolNames[0] === "Attach a file" && /^effort: /.test(toolNames[1]) && toolNames.at(-1) === "Send", JSON.stringify(toolNames));
+  check("the effort and Stop task are in the tool row only, Stop never twice", (await page.getByRole("button", { name: /^effort: / }).count()) === 1 && (await page.getByRole("button", { name: "Stop task" }).count()) === (await composerTools.getByRole("button", { name: "Stop task" }).count()));
+  await desk.shot("task-message-box");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const sentFile = page.locator('[data-part="attachments"] a', { hasText: "notes.txt" });
   await sentFile.waitFor({ timeout: 15000 });
@@ -1649,9 +1662,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.goto(`${base}/new`);
   await page.getByRole("textbox", { name: "What should be done" }).fill("Tune the parser. demo: limit");
   await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Autonomous", exact: true }).click();
-  await page.getByRole("group", { name: "When the usage limit is reached" }).waitFor({ timeout: 15000 });
-  check("on a phone the new task page does not scroll sideways with the limit field", !(await overflows(page)));
-  await page.getByRole("group", { name: "When the usage limit is reached" }).scrollIntoViewIfNeeded();
+  await page.getByRole("checkbox", { name: "Continue when usage is back" }).waitFor({ timeout: 15000 });
+  check("on a phone the new task page does not scroll sideways with the options", !(await overflows(page)));
+  await page.getByRole("checkbox", { name: "Continue when usage is back" }).scrollIntoViewIfNeeded();
   await phone.shot("new-task-limit");
   await page.getByRole("button", { name: /^Start/ }).click();
   await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
@@ -1662,6 +1675,11 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("on a phone the usage-limit card does not scroll sideways", !(await overflows(page)));
   await phone.shot("limit-waiting");
   check("on a phone a task continues by itself at its limit", (await settled(phoneLimit, "review")) === "review");
+  await page.getByRole("combobox", { name: /^Message / }).waitFor({ timeout: 15000 });
+  check("on a phone the message box's tool row does not scroll sideways", !(await overflows(page)));
+  const phoneTools = await page.locator('[data-part="composer-tools"] button').evaluateAll((els) => els.map((el) => [el.getAttribute("aria-label") ?? el.textContent.trim(), el.getBoundingClientRect().height, el.getBoundingClientRect().width]));
+  check("on a phone each control of the tool row is a 44 px target", phoneTools.length >= 3 && phoneTools.every(([, h, w]) => h >= 44 && w >= 44 - 1), JSON.stringify(phoneTools));
+  await phone.shot("task-message-box");
   // Back, on the phone's top bar, leads from a task to the inbox; the browser's Back returns.
   const inConversation = page.url();
   await page.getByRole("banner").getByRole("link", { name: /^Back/ }).click();

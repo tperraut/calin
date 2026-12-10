@@ -125,19 +125,21 @@ describe("the new task page", () => {
     expect(page(host).textContent).toContain("acme/web");
   });
 
-  it("continues at a usage limit by default and sends the choice only when it is to wait", async () => {
+  const tick = (host: HTMLElement, label: string) =>
+    [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
+      (one) => one.closest("label")?.textContent?.trim() === label,
+    )!;
+
+  it("continues at a usage limit by default and sends the choice only when it is unchecked", async () => {
     const createSession = vi.fn(() =>
       Promise.resolve(makeDetail(makeSession("new1", 1, { title: "Wait" }))),
     );
     const { host } = await mountApp("/new", { api: api({ createSession }) });
-    const field = "When the usage limit is reached";
-    await until(() => choice(host, field, "Continue when usage is back") !== undefined);
-    expect(choice(host, field, "Continue when usage is back").getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-    choice(host, field, "Wait for me").click();
+    await until(() => tick(host, "Continue when usage is back") !== undefined);
+    expect(tick(host, "Continue when usage is back").checked).toBe(true);
+    tick(host, "Continue when usage is back").click();
     flush();
-    expect(choice(host, field, "Wait for me").getAttribute("aria-pressed")).toBe("true");
+    expect(tick(host, "Continue when usage is back").checked).toBe(false);
     type(box(host), "Fix the build");
     start(host).click();
     await settle();
@@ -149,14 +151,12 @@ describe("the new task page", () => {
       Promise.resolve(makeDetail(makeSession("new1", 1, { title: "Ask" }))),
     );
     const { host } = await mountApp("/new", { api: api({ createSession }) });
-    await until(() => choice(host, "Advisor", "Off") !== undefined);
-    expect(choice(host, "Advisor", "Off").getAttribute("aria-pressed")).toBe("true");
+    await until(() => tick(host, "Advisor for the main agent") !== undefined);
+    expect(tick(host, "Advisor for the main agent").checked).toBe(false);
     expect(page(host).textContent).toContain("costs more");
-    choice(host, "Advisor", "On for the main agent").click();
+    tick(host, "Advisor for the main agent").click();
     flush();
-    expect(choice(host, "Advisor", "On for the main agent").getAttribute("aria-pressed")).toBe(
-      "true",
-    );
+    expect(tick(host, "Advisor for the main agent").checked).toBe(true);
     type(box(host), "Fix the build");
     start(host).click();
     await settle();
@@ -392,6 +392,16 @@ describe("the new task page", () => {
       "Could not start the task: this browser is not paired with Calin How to pair this browser.",
     );
     expect(start(host).disabled).toBe(false);
+  });
+
+  it("has the paperclip first in the tool row at the bottom of the one box", async () => {
+    const { host } = await mountApp("/new", { api: api() });
+    await until(() => host.querySelector('[data-part="composer-tools"]') !== null);
+    const composer = host.querySelector('[data-part="composer"]')!;
+    expect(composer.querySelector("textarea")).not.toBeNull();
+    expect(
+      composer.querySelector('[data-part="composer-tools"] button')!.getAttribute("aria-label"),
+    ).toBe("Attach a file");
   });
 
   it("sends an attached file with the task", async () => {

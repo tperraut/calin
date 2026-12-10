@@ -6,7 +6,8 @@ import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Card, Field, Page } from "../../ui/Form";
-import { Check, Note } from "./controls";
+import { Check } from "../../ui/Check";
+import { Note } from "./controls";
 import type { Notice } from "./store";
 
 const EVENTS: readonly { key: keyof PushPreferences; label: string }[] = [

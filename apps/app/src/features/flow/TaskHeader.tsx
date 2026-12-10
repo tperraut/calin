@@ -1,5 +1,5 @@
-// The task header's own parts: the title, renamed in place, the effort of the agent the user
-// looks at (the planner unless `?agent=` names another), changed from a list, and Stop task.
+// The task's title, renamed in place, and the two controls in the conversation's message box:
+// the effort of the agent the user looks at, changed from a list, and Stop task.
 import type { Effort } from "@calin/client/gen/Effort";
 import type { TeamMember } from "@calin/client/gen/TeamMember";
 import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";

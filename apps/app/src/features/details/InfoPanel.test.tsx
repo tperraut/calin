@@ -248,51 +248,72 @@ describe("the Info tab", () => {
     expect(decodeURIComponent(infra?.getAttribute("href") ?? "")).toContain("/code/infra/.wt/s1");
   });
 
-  it("shows the usage-limit setting of the task and changes it", async () => {
+  const panelOf = (host: HTMLElement) => host.querySelector('[aria-label="Task details"]')!;
+  const box = (host: HTMLElement, label: string) =>
+    [...panelOf(host).querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
+      (one) => one.closest("label")?.textContent?.trim() === label,
+    )!;
+  // The fold is remembered by the browser, so a second mount may find it open already.
+  const openOptions = async (host: HTMLElement) => {
+    const head = () =>
+      panelOf(host).querySelector<HTMLButtonElement>('section[aria-label="Options"] button');
+    await until(() => head() !== null);
+    if (head()!.getAttribute("aria-expanded") === "false") head()!.click();
+  };
+
+  it("has one Options section, first and folded for a user who never touched it", async () => {
+    const { host } = await mountApp("/tasks/s1", { sessions: [session], api });
+    await until(() => text(panelOf(host)).includes("Options"));
+    const sections = [...panelOf(host).querySelectorAll("section")].map((one) =>
+      one.getAttribute("aria-label"),
+    );
+    expect(sections[0]).toBe("Options");
+    expect(sections).not.toContain("Usage limit");
+    expect(sections).not.toContain("Advisor");
+    const options = panelOf(host).querySelector('section[aria-label="Options"]')!;
+    expect(options.querySelector("button")!.getAttribute("aria-expanded")).toBe("false");
+    expect(options.querySelector('input[type="checkbox"]')).toBeNull();
+  });
+
+  it("shows the usage-limit option of the task as a check box and changes it", async () => {
     const setAutoResume = vi.fn(() => Promise.resolve());
     const { host } = await mountApp("/tasks/s1", {
       sessions: [session],
       api: { ...api, setAutoResume },
     });
-    const panel = () => host.querySelector('[aria-label="Task details"]')!;
-    const button = (label: string) =>
-      [...panel().querySelectorAll("button")].find((one) => text(one) === label)!;
-    await until(() => text(panel()).includes("Usage limit"));
-    expect(button("Continue when usage is back").getAttribute("aria-pressed")).toBe("true");
-    expect(button("Wait for me").getAttribute("aria-pressed")).toBe("false");
-    button("Wait for me").click();
-    await until(() => button("Wait for me").getAttribute("aria-pressed") === "true");
+    await openOptions(host);
+    await until(() => box(host, "Continue when usage is back") !== undefined);
+    expect(box(host, "Continue when usage is back").checked).toBe(true);
+    box(host, "Continue when usage is back").click();
+    await until(() => setAutoResume.mock.calls.length === 1);
     expect(setAutoResume).toHaveBeenCalledWith("s1", false);
   });
 
-  it("shows the advisor setting of the task, off by default, and changes it", async () => {
+  it("shows the advisor option of the task, off by default, and changes it", async () => {
     const setAdvisor = vi.fn(() => Promise.resolve());
     const { host } = await mountApp("/tasks/s1", {
       sessions: [session],
       api: { ...api, setAdvisor },
     });
-    const panel = () => host.querySelector('[aria-label="Task details"]')!;
-    const button = (label: string) =>
-      [...panel().querySelectorAll("button")].find((one) => text(one) === label)!;
-    await until(() => text(panel()).includes("Advisor"));
-    expect(button("Off").getAttribute("aria-pressed")).toBe("true");
-    expect(button("On for the main agent").getAttribute("aria-pressed")).toBe("false");
+    await openOptions(host);
+    await until(() => box(host, "Advisor for the main agent") !== undefined);
+    expect(box(host, "Advisor for the main agent").checked).toBe(false);
     // Where the change is made, it says when it applies.
-    expect(text(panel())).toContain("applies from the main agent's next start");
-    button("On for the main agent").click();
-    await until(() => button("On for the main agent").getAttribute("aria-pressed") === "true");
+    expect(text(panelOf(host))).toContain("applies from the main agent's next start");
+    box(host, "Advisor for the main agent").click();
+    await until(() => setAdvisor.mock.calls.length === 1);
     expect(setAdvisor).toHaveBeenCalledWith("s1", true);
   });
 
-  it("offers no advisor setting on a child session, and says when the server turns it off", async () => {
+  it("offers no advisor option on a child session, and says when the server turns it off", async () => {
     const child = makeSession("s2", 1000, { parent_session_id: "s1", root_session_id: "s1" });
     const { host } = await mountApp("/tasks/s2", {
       sessions: [session, child],
       api: { ...api, getSession: () => Promise.resolve(makeDetail(child)) },
     });
-    const panel = () => host.querySelector('[aria-label="Task details"]')!;
-    await until(() => text(panel()).includes("Usage limit"));
-    expect(text(panel())).not.toContain("Advisor");
+    await openOptions(host);
+    await until(() => box(host, "Continue when usage is back") !== undefined);
+    expect(text(panelOf(host))).not.toContain("Advisor");
 
     const off = await mountApp("/tasks/s1", {
       sessions: [session],
@@ -304,12 +325,11 @@ describe("the Info tab", () => {
           ),
       },
     });
-    const shown = () => off.host.querySelector('[aria-label="Task details"]')!;
-    await until(() => text(shown()).includes("Unavailable: CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1"));
-    const on = [...shown().querySelectorAll("button")].find(
-      (one) => text(one) === "On for the main agent",
-    )!;
-    expect(on.hasAttribute("disabled")).toBe(true);
+    await openOptions(off.host);
+    await until(() =>
+      text(panelOf(off.host)).includes("Unavailable: CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1"),
+    );
+    expect(box(off.host, "Advisor for the main agent").disabled).toBe(true);
   });
 
   it("folds a section", async () => {

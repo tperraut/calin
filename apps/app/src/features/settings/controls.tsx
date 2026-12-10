@@ -1,4 +1,4 @@
-// What only the settings pages need: check boxes, text and number inputs, the Save bar and the
+// What only the settings pages need: text and number inputs, the Save bar and the
 // table. Page, Card, Field and Choice are the shared ones in `ui/Form`.
 import type { JSX } from "@solidjs/web";
 import type { Settings } from "@calin/client/gen/Settings";
@@ -12,27 +12,6 @@ import type { SettingsStore } from "./store";
 
 const INPUT =
   "min-h-11 w-full rounded-box border border-line bg-panel px-3 py-2 text-body text-text placeholder:text-disabled desk:min-h-0 desk:py-1";
-
-/** A check box with its words. */
-export function Check(props: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <label class="flex min-h-11 items-center gap-2 desk:min-h-0">
-      <input
-        type="checkbox"
-        class="size-5 flex-none accent-accent desk:size-4"
-        checked={props.checked}
-        disabled={props.disabled}
-        onChange={(event) => props.onChange(event.currentTarget.checked)}
-      />
-      {props.label}
-    </label>
-  );
-}
 
 /** A line of text. */
 export function TextInput(props: {
