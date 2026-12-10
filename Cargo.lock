@@ -298,6 +298,7 @@ name = "calin-git"
 version = "0.0.1"
 dependencies = [
  "calin-proto",
+ "calin-testkit",
  "jiff",
  "rustix",
  "serde",
