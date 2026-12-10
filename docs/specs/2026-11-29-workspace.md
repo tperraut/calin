@@ -452,7 +452,9 @@ them; the next build or the setup command brings them back.
   5. no `.git` is in it, at any depth, nor in a folder between it and the worktree's root: a
      nested repository or worktree (another session's, under `.worktrees/` or
      `.claude/worktrees/`) is never touched. The walk that looks for it also measures the folder;
-     one that cannot be walked in two minutes is kept.
+     one that cannot be walked in two minutes is kept. Rules 1 to 5 are read again right before
+     the delete, as a folder on the way may have become a link during the walk (2026-12-10,
+     after a security review).
 
   Files are never deleted, at any level (`.env`, `local.properties`, a keystore stay), and the
   folders a deleted one holds go with it. A generic name (`cache`, `lib`, `out`, `config`,

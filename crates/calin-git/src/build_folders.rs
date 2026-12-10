@@ -233,6 +233,11 @@ pub fn free_build_folders(dir: &Path) -> Result<BuildFolders> {
             Verdict::Other => {}
             Verdict::Keep(reason) => done.kept.push(kept(reason)),
             Verdict::Walk => done.kept.push(kept("it was not walked".to_owned())),
+            // The walk takes a while: a folder on the way may have become a link since.
+            Verdict::Free { .. } if !unchanged(&root, rel, &facts, &abs) => {
+                done.kept
+                    .push(kept("it changed while it was looked through".to_owned()));
+            }
             // Never follows a link inside: it unlinks it.
             Verdict::Free { bytes } => match fs::remove_dir_all(&abs) {
                 Ok(()) => done.freed.push(FreedFolder {
@@ -293,6 +298,17 @@ fn facts_of(root: &Path, rel: &str, ignored_dir: bool) -> Result<(Facts, std::pa
         walk: None,
     };
     Ok((facts, abs))
+}
+
+/// The facts of `rel` read again give the same folder the same verdict.
+fn unchanged(root: &Path, rel: &str, before: &Facts, abs: &Path) -> bool {
+    facts_of(root, rel, before.ignored_dir).is_ok_and(|(again, at)| {
+        let again = Facts {
+            walk: before.walk,
+            ..again
+        };
+        at == abs && matches!(decide(&again), Verdict::Free { .. })
+    })
 }
 
 /// A regular file that starts with the Cache Directory Tagging signature; a link never counts.
@@ -553,6 +569,23 @@ mod tests {
             git(&repo, &["status", "--porcelain", "--untracked-files=no"]),
             ""
         );
+    }
+
+    #[test]
+    fn a_folder_whose_parent_became_a_link_after_the_walk_is_not_deleted() {
+        let sandbox = Sandbox::new();
+        let repo = sandbox.repo("api");
+        write(&repo, "zz/target/CACHEDIR.TAG", "x");
+        let root = work_dir(&repo).unwrap();
+        let (mut facts, abs) = facts_of(&root, "zz/target", true).unwrap();
+        facts.walk = Some(Some(Survey::default()));
+        assert!(unchanged(&root, "zz/target", &facts, &abs));
+        // Swapped for a link to a folder elsewhere with the same name inside.
+        let elsewhere = sandbox.dir("elsewhere");
+        write(&elsewhere, "target/precious.txt", "x");
+        fs::rename(repo.join("zz"), repo.join("zz.real")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, repo.join("zz")).unwrap();
+        assert!(!unchanged(&root, "zz/target", &facts, &abs));
     }
 
     #[test]
