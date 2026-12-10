@@ -881,12 +881,13 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const sizing = await open(DESKTOP, "resize");
   current = sizing;
   page = sizing.page;
-  const drag = async (separator, dx) => {
+  // Drags a separator by `delta` px along its axis: x for a vertical one, y for a horizontal one.
+  const drag = async (separator, delta, axis = "x") => {
     const box = await separator.boundingBox();
-    const y = box.y + box.height / 2;
-    await page.mouse.move(box.x, y);
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(box.x + dx, y, { steps: 5 });
+    await page.mouse.move(axis === "x" ? x + delta : x, axis === "x" ? y : y + delta, { steps: 5 });
     await page.mouse.up();
   };
   const widthOf = async (locator) => Math.round((await locator.boundingBox()).width);
@@ -989,6 +990,26 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.keyboard.press("Escape");
   await page.getByRole("dialog", { name: "Pull request" }).waitFor({ state: "detached", timeout: 10000 });
   check("Escape closes the dialog and leaves the preview panel open", new URL(page.url()).searchParams.get("full") === null && (await panelOf().count()) === 1, page.url());
+  // The message box of a task: a handle on its top edge sets the height of the text field, kept in the browser.
+  const sized = await startTask("Tidy the readme");
+  await settled(sized, "review");
+  await page.goto(`${base}/tasks/${sized}`);
+  await agentLink(page).click();
+  const field = page.getByRole("combobox", { name: /^Message / });
+  await field.waitFor({ timeout: 15000 });
+  const heightOf = async () => Math.round((await field.boundingBox()).height);
+  const fieldBefore = await heightOf();
+  const handle = page.getByRole("separator", { name: "Message box height" });
+  await drag(handle, -160, "y");
+  const fieldAfter = await heightOf();
+  check("dragging the message box's top handle up makes the text field taller", fieldAfter >= fieldBefore + 150, `${fieldBefore} -> ${fieldAfter}`);
+  await sizing.shot("message-box-tall");
+  await page.reload();
+  await field.waitFor({ timeout: 15000 });
+  check("the message box's height survives a reload", Math.abs((await heightOf()) - fieldAfter) <= 1, `${fieldAfter} -> ${await heightOf()}`);
+  const handleBox = await handle.boundingBox();
+  await page.mouse.dblclick(handleBox.x + handleBox.width / 2, handleBox.y);
+  check("a double click on the handle brings the default height back", Math.abs((await heightOf()) - fieldBefore) <= 1, `${await heightOf()}`);
   check("the resizing console is clean", sizing.errors.length === 0, JSON.stringify(sizing.errors).slice(0, 300));
 
   // ---- Export and import: the layout and the settings leave one browser as a file and arrive in another.

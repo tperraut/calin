@@ -14,7 +14,7 @@ export function LeftPanel() {
   return (
     <nav
       aria-label={address().view === "settings" ? "Settings" : "Work"}
-      style={panelStyle(ui.panelWidth("left"), "left")}
+      style={panelStyle(ui.panelSize("left"), "left")}
       class="flex flex-none flex-col border-r border-line bg-panel"
     >
       {/* The head stays; the sections scroll under it. */}

@@ -406,7 +406,7 @@ export function Preview(props: {
           ? "flex flex-none flex-col overflow-y-auto border-l border-line bg-panel"
           : "flex flex-col"
       }
-      style={framed() ? panelStyle(ui.panelWidth("preview"), "preview") : undefined}
+      style={framed() ? panelStyle(ui.panelSize("preview"), "preview") : undefined}
     >
       <div class="flex items-start gap-2 border-b border-line px-4 py-3">
         <div class="min-w-0 flex-1">

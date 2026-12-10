@@ -151,7 +151,7 @@ export function Composer(props: {
         onClick={(event) => setCaret(event.currentTarget.selectionStart)}
         onKeyDown={onKeyDown}
         onPaste={(event) => props.onPaste?.(event)}
-        class="min-h-11 w-full resize-none border-0 bg-transparent text-body text-text outline-none placeholder:text-muted"
+        class="min-h-11 w-full resize-none desk:h-(--composer-height,auto) desk:max-h-[60vh] border-0 bg-transparent text-body text-text outline-none placeholder:text-muted"
       />
     </div>
   );

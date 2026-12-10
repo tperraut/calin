@@ -17,7 +17,7 @@ export type UiState = {
   drafts: Record<string, string>;
   /** Task id → where the user was in it (`TASK_AT`, the open item of a tool, a scroll position). */
   places: Record<string, Record<string, string>>;
-  /** Width in px of a panel the user dragged; a panel not in here has its default. */
+  /** Size in px the user dragged a panel to (a width; for `composer`, a height); one not in here has its default. */
   panels: Partial<Record<SizedPanel, number>>;
   /** Table id → column id → width in px, for the columns the user dragged. */
   columns: Record<string, Record<string, number>>;
@@ -27,15 +27,20 @@ export type UiState = {
 
 export type GithubTable = "issues" | "pulls";
 export type PanelSide = "left" | "right";
-/** What has a width the user can drag: the two side panels, and the GitHub page's preview panel. */
-export type SizedPanel = PanelSide | "preview";
+/**
+ * What has a size the user can drag: the two side panels and the GitHub page's preview panel (widths),
+ * and the task's message box (`composer`, the height of its text field).
+ */
+export type SizedPanel = PanelSide | "preview" | "composer";
 
-/** Width limits of each side panel, in px. The layout also caps a panel at a share of the window. */
-export const PANEL_WIDTH = {
+/** Size limits of each panel, in px. The layout also caps a panel at a share of the window. */
+export const PANEL_SIZE = {
   left: { min: 200, max: 560, initial: 280 },
   right: { min: 260, max: 720, initial: 360 },
   // The preview beside the GitHub tables: wide enough to read, never so wide the list is lost.
   preview: { min: 320, max: 960, initial: 480 },
+  // Two rows of text, as the box always was; the layout caps it at a share of the window height.
+  composer: { min: 44, max: 640, initial: 44 },
 } as const satisfies Record<SizedPanel, { min: number; max: number; initial: number }>;
 
 /** Width limits of any table column, in px: a stored width outside them is clamped on load. */
@@ -92,13 +97,13 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
     }
   }
   if (isRecord(stored.panels)) {
-    for (const side of Object.keys(PANEL_WIDTH) as SizedPanel[]) {
+    for (const side of Object.keys(PANEL_SIZE) as SizedPanel[]) {
       const width = stored.panels[side];
       if (typeof width === "number" && Number.isFinite(width)) {
         state.panels[side] = clampSize(
           Math.round(width),
-          PANEL_WIDTH[side].min,
-          PANEL_WIDTH[side].max,
+          PANEL_SIZE[side].min,
+          PANEL_SIZE[side].max,
         );
       }
     }
@@ -290,14 +295,14 @@ export function createUiStore(initial: UiState = loadUi()) {
         return { ...from, places };
       });
     },
-    panelWidth: (side: SizedPanel): number => state.panels[side] ?? PANEL_WIDTH[side].initial,
-    /** Keeps a dragged width; `undefined` goes back to the default. */
-    setPanelWidth(side: SizedPanel, width: number | undefined): void {
+    panelSize: (side: SizedPanel): number => state.panels[side] ?? PANEL_SIZE[side].initial,
+    /** Keeps a dragged size; `undefined` goes back to the default. */
+    setPanelSize(side: SizedPanel, width: number | undefined): void {
       change((from) => {
         const panels = { ...from.panels };
         if (width === undefined) delete panels[side];
         else
-          panels[side] = clampSize(Math.round(width), PANEL_WIDTH[side].min, PANEL_WIDTH[side].max);
+          panels[side] = clampSize(Math.round(width), PANEL_SIZE[side].min, PANEL_SIZE[side].max);
         return { ...from, panels };
       });
     },

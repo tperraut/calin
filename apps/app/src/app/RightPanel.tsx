@@ -32,7 +32,7 @@ export function RightPanel(props: { task: string }) {
   return (
     <aside
       aria-label="Task details"
-      style={panelStyle(ui.panelWidth("right"), "right")}
+      style={panelStyle(ui.panelSize("right"), "right")}
       class="flex-none overflow-y-auto border-l border-line bg-panel pb-4"
     >
       <Tabs
