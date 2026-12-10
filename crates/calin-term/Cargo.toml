@@ -15,5 +15,6 @@ tokio = { version = "1.54.1", default-features = false, features = ["sync"] }
 workspace = true
 
 [dev-dependencies]
+calin-testkit = { path = "../calin-testkit" }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "rt", "time"] }

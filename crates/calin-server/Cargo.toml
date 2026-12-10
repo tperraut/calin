@@ -30,6 +30,7 @@ workspace = true
 calin-auth = { version = "0.0.1", path = "../calin-auth", features = ["test-provider"] }
 # The push tests send to calin-push's fake service, which decrypts.
 calin-push = { version = "0.0.1", path = "../calin-push", features = ["test-service"] }
+calin-testkit = { path = "../calin-testkit" }
 http-body-util = "0.1.5"
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["rt-multi-thread"] }

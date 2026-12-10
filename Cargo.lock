@@ -368,6 +368,7 @@ dependencies = [
  "calin-proto",
  "calin-push",
  "calin-term",
+ "calin-testkit",
  "futures-util",
  "http-body-util",
  "serde",
@@ -387,6 +388,7 @@ dependencies = [
 name = "calin-term"
 version = "0.0.1"
 dependencies = [
+ "calin-testkit",
  "pty-process",
  "rustix",
  "tempfile",
