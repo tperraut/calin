@@ -32,9 +32,11 @@ describe("the desk layout", () => {
     expect(corner[0].getAttribute("href")).toBe("/");
     expect(corner[0].className).toContain("flex-1");
     expect(corner.slice(1).map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Settings",
       "Search",
       "New task",
     ]);
+    expect(find(top, 'a[aria-label="Settings"]').getAttribute("href")).toBe("/settings");
     expect(find(host, "footer").textContent).not.toContain("Calin");
     expect(top.querySelector("input")).toBeNull();
     expect(find(top, 'a[aria-label="New task"]').getAttribute("href")).toBe("/new");

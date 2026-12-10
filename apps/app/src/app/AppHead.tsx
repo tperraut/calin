@@ -5,7 +5,7 @@ import { AppDataContext } from "./data";
 import { keysFor } from "./keys";
 
 /**
- * The head of the desk's left panel: the app's name and version, then Search and New task. The
+ * The head of the desk's left panel: the app's name and version, then Settings, Search and New task. The
  * desk has no bar across the top, so the page starts at the top of the window.
  */
 export function AppHead() {
@@ -30,7 +30,14 @@ export function AppHead() {
           )}
         </Show>
       </a>
-      {/* Two buttons of one size: Search opens the search page, New task the form. */}
+      {/* Three buttons of one size: Settings, Search (the search page) and New task (the form). */}
+      <IconButton
+        icon="settings"
+        label="Settings"
+        variant="large"
+        class="size-9"
+        href={href({ view: "settings" })}
+      />
       <IconButton
         icon="search"
         label="Search"
