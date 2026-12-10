@@ -22,6 +22,7 @@ mod issues;
 mod links;
 mod projects;
 mod queue;
+mod repo_commands;
 mod samples;
 mod session_pulls;
 mod unreported;
@@ -297,6 +298,8 @@ struct Inner {
     /// Whether a session has a terminal open, as the server that owns the
     /// terminals tells; none is open until it says so.
     terminal_open: Mutex<Option<build_folders::TerminalOpen>>,
+    /// Held across each read and write of the repo proposals file.
+    proposals_lock: tokio::sync::Mutex<()>,
     /// What each running agent's repos looked like at its last turn end,
     /// to find the changes it made without a tool call (`unreported.rs`).
     trackers: unreported::Trackers,
@@ -668,6 +671,7 @@ impl SessionManager {
                 tokens: Arc::default(),
                 tool_endpoint: Mutex::new(None),
                 terminal_open: Mutex::new(None),
+                proposals_lock: tokio::sync::Mutex::new(()),
                 trackers: Mutex::new(HashMap::new()),
                 drivers: Mutex::new(HashMap::new()),
                 limits: LimitBoard::default(),

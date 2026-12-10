@@ -3,10 +3,12 @@
 //! `calin home init` runs too.
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
 use calin_proto::{
     AddReposRequest, AddedRepos, ConfirmAction, FolderListing, FolderRequest, FolderScan,
-    HomeCommit, HomePull, HomeSetup, HomeSetupPlan, HomeStatus,
+    HomeCommit, HomePull, HomeSetup, HomeSetupPlan, HomeStatus, RepoCommands, RepoCommandsSaved,
+    RepoProposal,
 };
 use serde::Deserialize;
 
@@ -76,4 +78,37 @@ pub(crate) async fn commit(
 ) -> ApiResult<Json<HomeCommit>> {
     confirmed.redeem(&state, &ConfirmAction::CommitHomeRepos {})?;
     Ok(Json(state.manager.commit_home_repos().await?))
+}
+
+/// `PUT /repos/{id}/commands`: a paired browser only, as these are commands
+/// Calin runs (workspace spec, section 6, "Repo commands").
+pub(crate) async fn set_repo_commands(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    ApiJson(commands): ApiJson<RepoCommands>,
+) -> ApiResult<Json<RepoCommandsSaved>> {
+    Ok(Json(state.manager.set_repo_commands(&id, commands).await?))
+}
+
+pub(crate) async fn list_repo_proposals(
+    State(state): State<AppState>,
+) -> ApiResult<Json<Vec<RepoProposal>>> {
+    Ok(Json(state.manager.repo_proposals().await?))
+}
+
+/// A paired browser only: no agent, and no local process, can accept the
+/// proposal an agent made.
+pub(crate) async fn accept_repo_proposal(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<RepoCommandsSaved>> {
+    Ok(Json(state.manager.accept_repo_proposal(&id).await?))
+}
+
+pub(crate) async fn reject_repo_proposal(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    state.manager.reject_repo_proposal(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

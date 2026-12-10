@@ -348,7 +348,21 @@ const VIEWS: { [K in Block["kind"]]: (props: ViewProps<K>) => JSX.Element } = {
       />
     </Fold>
   ),
-  event: (props) => <span class="px-1 text-small text-muted">{props.block.text}</span>,
+  event: (props) => (
+    <span class="px-1 text-small text-muted">
+      {props.block.text}
+      <Show when={props.block.href}>
+        {(to) => (
+          <>
+            {" "}
+            <a href={to()} class="text-accent">
+              Review in Settings
+            </a>
+          </>
+        )}
+      </Show>
+    </span>
+  ),
 };
 
 /** The line across a conversation where the user's last visit ended: what follows is new. */

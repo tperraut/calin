@@ -235,6 +235,14 @@ pub enum EventBody {
         #[ts(optional)]
         clean: Option<CleanOutcome>,
     },
+    /// The agent proposed commands for a repo with `propose_repo_commands`
+    /// (workspace spec, section 6, "Repo commands"). They wait in Settings →
+    /// Projects for the user to accept or reject; nothing was written.
+    RepoCommandsProposed {
+        repo_name: String,
+        keys: Vec<crate::RepoCommandKey>,
+        reason: String,
+    },
     /// The lead's effort changed (`PUT /sessions/{id}/effort`); it applies
     /// from the lead's next message. `agent_id` is the lead, when it has
     /// started.

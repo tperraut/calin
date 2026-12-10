@@ -6,6 +6,7 @@ import { AppDataContext } from "../../app/data";
 import { Button } from "../../ui/Button";
 import { Card, Field, Page } from "../../ui/Form";
 import { AddReposStep } from "./AddReposStep";
+import { useHomeStatus } from "./homeStatus";
 import { HomeRepoStep } from "./HomeRepoStep";
 import { doctorOf } from "../settings/doctor";
 import { useMachine, type Machine } from "./machine";
@@ -20,6 +21,7 @@ function Steps(props: { machine: Machine }) {
   const doctor = doctorOf(api);
   onSettled(() => void doctor.run());
   const warnings = () => doctor.warnings() ?? 0;
+  const home = useHomeStatus();
   return (
     <Card>
       <Field label="1 · Home repo" hint="It keeps the list of repos, the agents and the rules.">
@@ -29,7 +31,7 @@ function Steps(props: { machine: Machine }) {
         label="2 · Repos"
         hint="Calin lists the git repos of a folder. You tick the ones to add."
       >
-        <AddReposStep machine={props.machine} />
+        <AddReposStep machine={props.machine} home={home} />
       </Field>
       <Field label="3 · Doctor" hint="Checks git, the GitHub login and the coding tools.">
         <div class="flex flex-wrap items-center gap-2">

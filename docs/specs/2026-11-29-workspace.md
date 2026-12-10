@@ -530,6 +530,47 @@ and the scan live in `calin-core` (`home_init`), `git init` in `calin-git`.
   never commit and are undone by deleting what they made, so they are `Paired`, not
   `Confirmed`: the page's own confirm step shows exactly what will be written.
 
+### Repo commands (2026-12-10)
+
+A repo's `setup`, `checks` and `clean` (design spec, section 3) are edited from Settings →
+Projects, and an agent can propose them; only the user writes them.
+
+- **Editing.** `PUT /repos/{id}/commands {setup, checks, clean}` sets the three commands of a repo
+  `repos.yaml` declares (409 otherwise: a repo registered by hand has no entry to edit). Blank
+  commands and check lines are dropped; a blank `setup` or `clean` or an empty `checks` removes
+  its key. It goes through the writer of "What the file keeps": the entry must be written one key
+  per line (`api:` followed by indented keys) or be empty (`api:`, `api: {}`); a one-line entry
+  (`api: { url: … }`) or a `repos:` block on one line is refused, with nothing written. Only the
+  line of each key changes (with what it holds: a list or a block scalar under it); a key the
+  entry lacks is added after its last line; comments and every other line stay. Each command is
+  written as a YAML scalar (double-quoted, JSON escapes, unless it is a plain word), must be one
+  line of printable text (no control character, tab, `U+2028`, `U+2029` or `U+FEFF`: 400) and at
+  most 2000 characters, `checks` at most 50 commands. The result is parsed again and must declare
+  every other repo and set unchanged and this repo exactly as edited, or nothing is written: a
+  value can never add a key or a repo. The file is written only if it did not change since it was
+  read. The repo list is then read again, so the commands apply at once, and the answer carries
+  it with `HomeStatus`; **Commit** commits the file as for added repos.
+- **Proposals.** The agent tool `propose_repo_commands {repo, setup?, checks?, clean?, reason}`
+  never writes `repos.yaml`. It checks the values as editing does and that `repos.yaml` declares
+  the repo, then keeps one `RepoProposal` per key in `<data dir>/repo_proposals.json`, replacing
+  an older one for the same repo and key, and appends `repo_commands_proposed {repo_name, keys,
+  reason}` to the proposing session's log; its transcript shows "Proposed setup and clean
+  commands for web: …" with a link to Settings → Projects. The store is a file beside
+  `repos.json`, not the event log: proposals are machine configuration that is replaced and
+  deleted as the user decides, across sessions, which an append-only per-session log cannot do
+  without a fold over every log. `GET /repo-proposals` lists them; Settings shows each under its
+  repo with today's value, the proposed one and the reason. **Accept** (`POST
+  /repo-proposals/{id}/accept`) writes that one key as editing does, then forgets the proposal;
+  **Reject** (`DELETE /repo-proposals/{id}`) forgets it. 404 once decided or replaced.
+- **Access.** Editing, accepting and rejecting are `Paired`: they set commands Calin runs in
+  worktrees, and in local mode only the user's paired browser gets through, so neither an agent
+  (whose tool token opens only the tool endpoint, which has no accept tool) nor another local
+  process can accept a proposal. They are not `Confirmed`: they change a file in the home repo
+  that is reviewed and committed separately, and Commit is the confirmed step. Listing proposals
+  is `SignedIn`.
+- **Agents are told** in the session briefing and the tool server's instructions to call
+  `propose_repo_commands` when they change how a repo installs, builds or cleans.
+
 ## 7. Artifacts (2026-12-06)
 
 The Artifacts tool and the Artifacts section of the Info panel show what a task produced: reports,

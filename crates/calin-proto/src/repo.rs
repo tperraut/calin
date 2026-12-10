@@ -284,3 +284,58 @@ mod tests {
         assert_eq!(repo.problem, None);
     }
 }
+
+/// One of the commands a repo declares in the home repo's `repos.yaml`.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum RepoCommandKey {
+    Setup,
+    Checks,
+    Clean,
+}
+
+/// `PUT /repos/{id}/commands`: a declared repo's commands as they should be.
+/// An absent or blank `setup` or `clean`, and an empty `checks`, remove the key.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq, Eq)]
+#[ts(export)]
+pub struct RepoCommands {
+    #[serde(default)]
+    pub setup: Option<String>,
+    #[serde(default)]
+    pub checks: Vec<String>,
+    #[serde(default)]
+    pub clean: Option<String>,
+}
+
+/// `PUT /repos/{id}/commands` and `POST /repo-proposals/{id}/accept`: the
+/// repo list after `repos.yaml` was written, and whether it is committed.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct RepoCommandsSaved {
+    pub repos: Vec<Repo>,
+    pub status: crate::HomeStatus,
+}
+
+/// A command an agent proposed for a repo with `propose_repo_commands`
+/// (workspace spec, section 6, "Repo commands"). Only the user's Accept
+/// writes it to `repos.yaml`. A newer proposal for the same repo and key
+/// replaces it.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct RepoProposal {
+    pub id: String,
+    pub repo_id: String,
+    pub repo_name: String,
+    pub key: RepoCommandKey,
+    /// The proposed value: one command at most for `setup` and `clean`,
+    /// the list for `checks`. Empty proposes removing the key.
+    pub value: Vec<String>,
+    /// Why the agent proposes it, in its words.
+    pub reason: String,
+    /// The session whose agent proposed it.
+    pub session_id: String,
+    /// Unix milliseconds.
+    #[ts(type = "number")]
+    pub proposed_at: i64,
+}

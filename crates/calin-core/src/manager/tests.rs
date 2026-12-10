@@ -36,6 +36,7 @@ mod links;
 mod live_input;
 mod orchestration;
 mod queue;
+mod repo_commands;
 mod roles;
 mod shipping;
 mod unreported;
@@ -296,6 +297,9 @@ fn label(event: &Event) -> String {
         EventBody::BranchDeleted { branch, .. } => format!("branch_deleted:{branch}"),
         EventBody::BuildFoldersFreed { folders, .. } => {
             format!("build_folders_freed:{}", folders.join(","))
+        }
+        EventBody::RepoCommandsProposed { repo_name, .. } => {
+            format!("repo_commands_proposed:{repo_name}")
         }
         EventBody::Error { message } => format!("error:{message}"),
         EventBody::AgentSession { .. } => "agent_session".to_owned(),

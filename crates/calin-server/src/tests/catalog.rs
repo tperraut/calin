@@ -838,7 +838,8 @@ async fn the_tool_endpoint_speaks_the_handshake_a_client_expects() {
             "report",
             "ask_user",
             "set_steps",
-            "name_task"
+            "name_task",
+            "propose_repo_commands"
         ]
     );
     for tool in tools {
@@ -1175,4 +1176,90 @@ async fn a_bound_server_gives_agents_an_endpoint_at_its_own_address() {
     .await;
     assert_eq!(status, 404);
     serving.abort();
+}
+
+#[tokio::test]
+async fn an_agent_proposes_repo_commands_but_only_a_paired_browser_accepts_them() {
+    let agent = agent().await;
+    let work = TempDir::new().unwrap();
+    let home = git_repo(work.path(), "home");
+    let yaml = "repos:\n  # The API.\n  api:\n    setup: \"echo first\"\n";
+    write(&home, ".calin/repos.yaml", yaml);
+    git(&home, &["add", "-A"]);
+    git(&home, &["commit", "-q", "-m", "repos"]);
+    let settings: Settings = get(&agent.app, "/api/v1/settings").await.json();
+    let settings = Settings {
+        home_repo: Some(home.to_str().unwrap().to_owned()),
+        ..settings
+    };
+    let saved = put(&agent.app, "/api/v1/settings", json!(settings)).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text());
+
+    let (text, is_error) = agent
+        .tool(
+            "propose_repo_commands",
+            json!({ "repo": "api", "clean": "rm -rf target", "reason": "cargo builds there" }),
+        )
+        .await;
+    assert!(!is_error, "{text}");
+    assert!(text.contains("Settings"), "{text}");
+    let proposals: Vec<calin_proto::RepoProposal> =
+        get(&agent.app, "/api/v1/repo-proposals").await.json();
+    assert_eq!(proposals.len(), 1);
+    let accept = format!("/api/v1/repo-proposals/{}/accept", proposals[0].id);
+
+    // No tool accepts, and the agent's own token opens no other route.
+    let no_tool = agent
+        .rpc(
+            json!(9),
+            "tools/call",
+            json!({ "name": "accept_repo_proposal", "arguments": { "id": proposals[0].id } }),
+        )
+        .await;
+    assert_eq!(no_tool["error"]["code"], -32602);
+    let token = agent.endpoint.rsplit('/').next().unwrap().to_owned();
+    for headers in [
+        vec![],
+        vec![("authorization", format!("Bearer {token}"))],
+        vec![("origin", format!("http://{LOCAL}"))],
+    ] {
+        let mut builder = request(Method::POST, &accept);
+        for (name, value) in &headers {
+            builder = builder.header(*name, value);
+        }
+        let reply = call(
+            &agent.app,
+            as_stranger(builder.body(Body::empty()).unwrap()),
+        )
+        .await;
+        assert!(
+            matches!(
+                reply.status,
+                StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED
+            ),
+            "{headers:?}: {} {}",
+            reply.status,
+            reply.text()
+        );
+    }
+    let still = std::fs::read_to_string(home.join(".calin/repos.yaml")).unwrap();
+    assert_eq!(still, yaml);
+
+    // The user's paired browser accepts it.
+    let page = Page::pair(&agent.app).await;
+    let request = page
+        .request(Method::POST, &accept)
+        .body(Body::empty())
+        .unwrap();
+    let reply = call(&agent.app, request).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    let saved: calin_proto::RepoCommandsSaved = reply.json();
+    let api = saved.repos.iter().find(|repo| repo.name == "api").unwrap();
+    assert_eq!(api.clean.as_deref(), Some("rm -rf target"));
+    assert!(saved.status.repos_file_uncommitted);
+    let written = std::fs::read_to_string(home.join(".calin/repos.yaml")).unwrap();
+    assert!(
+        written.starts_with("repos:\n  # The API.\n  api:\n"),
+        "{written}"
+    );
 }

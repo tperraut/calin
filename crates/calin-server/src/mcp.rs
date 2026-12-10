@@ -11,7 +11,7 @@ use axum::http::request::Parts;
 use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use calin_core::{AgentRef, AgentRepo, ChildSpec, NoteOutcome};
-use calin_proto::{Effort, RepoMode, SessionRepo, Step};
+use calin_proto::{Effort, RepoCommandKey, RepoMode, SessionRepo, Step};
 use serde_json::{Value, json};
 
 use crate::AppState;
@@ -32,6 +32,7 @@ const REPORT: &str = "report";
 const ASK_USER: &str = "ask_user";
 const SET_STEPS: &str = "set_steps";
 const NAME_TASK: &str = "name_task";
+const PROPOSE_REPO_COMMANDS: &str = "propose_repo_commands";
 
 // JSON-RPC 2.0 error codes.
 const PARSE_ERROR: i64 = -32700;
@@ -46,8 +47,9 @@ const INSTRUCTIONS: &str = "Calin's own tools for the agent of one session. Use 
     report (in a child session) to hand the result back, send_message for a note to another \
     agent or to the user, ask_user when only the user can decide, and set_steps (as the lead) to \
     show the user the steps of the task. As the lead, call name_task once, first thing on your \
-    first turn, to give the task a short title. Messages that start with \
-    [Calin] are deliveries from Calin (a report, a note, an answer), not from the user.";
+    first turn, to give the task a short title. When you change how a repo installs, builds or \
+    cleans (a Makefile, package.json scripts, build configuration), call propose_repo_commands. \
+    Messages that start with [Calin] are deliveries from Calin (a report, a note, an answer), not from the user.";
 
 /// Whether a request came straight from this machine, where the agents run
 /// (remote-access spec, section 1): a loopback peer and no forwarding
@@ -413,6 +415,40 @@ fn tools() -> Value {
                 "additionalProperties": false,
             },
         },
+        {
+            "name": PROPOSE_REPO_COMMANDS,
+            "description": "Propose new commands for a repository: `setup` (run in each new \
+                worktree before the agent starts), `checks` (validate a change) or `clean` \
+                (run in a worktree when its task is archived, before Calin deletes its \
+                build folders). Call it when you change how the repository installs, builds \
+                or cleans, for example its Makefile, its package.json scripts or its build \
+                configuration. Nothing is changed: the user sees the proposal in Calin's \
+                Settings and accepts or rejects it. A `clean` must delete only what a build \
+                or an install makes again, never a tracked file. Give only the commands you \
+                propose to change; an empty string or list proposes removing one.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "repo": {
+                        "type": "string",
+                        "description": "The repository's name, as list_repos shows it.",
+                    },
+                    "setup": { "type": "string", "description": "One shell command, one line." },
+                    "checks": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Shell commands, one line each, run in order.",
+                    },
+                    "clean": { "type": "string", "description": "One shell command, one line." },
+                    "reason": {
+                        "type": "string",
+                        "description": "Why, in a sentence or two, for the user who decides.",
+                    },
+                },
+                "required": ["repo", "reason"],
+                "additionalProperties": false,
+            },
+        },
     ])
 }
 
@@ -438,6 +474,7 @@ async fn call_tool(
         ASK_USER => ask_user(state, agent, arguments).await,
         SET_STEPS => set_steps(state, agent, arguments).await,
         NAME_TASK => name_task(state, agent, arguments).await,
+        PROPOSE_REPO_COMMANDS => propose_repo_commands(state, agent, arguments).await,
         _ => return Err((INVALID_PARAMS, format!("unknown tool: {name}"))),
     };
     Ok(tool_result(outcome))
@@ -742,5 +779,39 @@ async fn ask_user(state: &AppState, agent: &AgentRef, arguments: &Value) -> Resu
     Ok(format!(
         "The question was put to the user (question {id}). End your turn now: the answer \
          arrives as your next message."
+    ))
+}
+
+async fn propose_repo_commands(
+    state: &AppState,
+    agent: &AgentRef,
+    arguments: &Value,
+) -> Result<String, String> {
+    let repo = text_argument(arguments, PROPOSE_REPO_COMMANDS, "repo")?;
+    let reason = text_argument(arguments, PROPOSE_REPO_COMMANDS, "reason")?;
+    let mut edits = Vec::new();
+    for (key, name) in [
+        (RepoCommandKey::Setup, "setup"),
+        (RepoCommandKey::Clean, "clean"),
+    ] {
+        match arguments.get(name) {
+            None | Some(Value::Null) => {}
+            Some(Value::String(command)) => edits.push((key, vec![command.clone()])),
+            Some(_) => return Err(format!("`{name}` must be a string.")),
+        }
+    }
+    if let Some(checks) = list_argument(arguments, "checks")? {
+        edits.push((RepoCommandKey::Checks, checks));
+    }
+    edits.sort_by_key(|(key, _)| *key);
+    let proposed = state
+        .manager
+        .agent_propose_repo_commands(agent, repo, edits, reason)
+        .await;
+    proposed.map_err(failure)?;
+    Ok(format!(
+        "Proposed. Nothing changed yet: the user reviews it in Calin's Settings → Projects and \
+         accepts or rejects it. Carry on with the work; do not edit {repo}'s entry in \
+         repos.yaml yourself."
     ))
 }

@@ -1,11 +1,12 @@
 import type { FolderScan } from "@calin/client/gen/FolderScan";
 import type { HomeStatus } from "@calin/client/gen/HomeStatus";
-import { createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { createSignal, For, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { FolderBrowser } from "./FolderBrowser";
+import type { HomeStatusState } from "./homeStatus";
 import type { Machine } from "./machine";
 
 const REPOS_FILE = ".calin/repos.yaml";
@@ -53,9 +54,9 @@ function Found(props: {
  * Step 2: the repos Calin works in. Calin lists the git repos directly inside a folder; the user
  * ticks the ones to add. They go into the home repo's `.calin/repos.yaml` and the folder into
  * the scan roots; nothing is committed until the user asks. Needs a home repo and the paired
- * browser.
+ * browser. `home` is the file's status, which other writers on the screen share.
  */
-export function AddReposStep(props: { machine: Machine }) {
+export function AddReposStep(props: { machine: Machine; home: HomeStatusState }) {
   const { api } = useContext(AppDataContext);
   const [browsing, setBrowsing] = createSignal(false);
   const [scan, setScan] = createSignal<FolderScan | undefined>();
@@ -63,12 +64,9 @@ export function AddReposStep(props: { machine: Machine }) {
   const [busy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>();
   const [added, setAdded] = createSignal<readonly string[] | undefined>();
-  const [status, setStatus] = createSignal<HomeStatus | undefined>();
+  const status = () => props.home.status();
+  const setStatus = (next: HomeStatus) => props.home.set(next);
   const hasHome = () => props.machine.settings()?.home_repo != null;
-
-  onSettled(() => {
-    api.homeStatus().then(setStatus, () => undefined);
-  });
 
   // A folder that is a repo itself is added alone: the scan of its parent finds it, and only it
   // is ticked.

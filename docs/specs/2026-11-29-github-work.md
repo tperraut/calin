@@ -421,6 +421,7 @@ answer a question or start a session.
 | `GET /browsers`, `DELETE /browsers/{id}` | lists the browsers that may make agents act, and unpairs one (section 7.2) |
 | `GET /ws` | the event socket: every session's transcript, as it happens |
 | `GET /sessions/{id}/terminals/ws` | a shell, as the user |
+| `PUT /repos/{id}/commands`, `POST /repo-proposals/{id}/accept`, `DELETE /repo-proposals/{id}` | sets the commands Calin runs in worktrees; no agent or local process may accept a proposal an agent made (workspace spec, section 6, "Repo commands") |
 
 Routes that change state without making an agent act stay `SignedIn`: stopping or interrupting
 an agent (it stops, it does not act), settings, the repo catalog, links, uploads, attaching a

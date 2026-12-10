@@ -44,6 +44,9 @@ import type { RemoveWorktreesRequest } from "../gen/RemoveWorktreesRequest";
 import type { RemoveWorktreesResult } from "../gen/RemoveWorktreesResult";
 import type { Repo } from "../gen/Repo";
 import type { RepoChanges } from "../gen/RepoChanges";
+import type { RepoCommands } from "../gen/RepoCommands";
+import type { RepoCommandsSaved } from "../gen/RepoCommandsSaved";
+import type { RepoProposal } from "../gen/RepoProposal";
 import type { RepoSet } from "../gen/RepoSet";
 import type { ResolvePermissionRequest } from "../gen/ResolvePermissionRequest";
 import type { ResumeRequest } from "../gen/ResumeRequest";
@@ -228,6 +231,14 @@ export interface Api {
   removeRepo(id: string): Promise<void>;
   /** The home repo's named groups of repos, in its order. */
   listRepoSets(): Promise<RepoSet[]>;
+  /** Writes a declared repo's setup, checks and clean to `repos.yaml`, keeping its comments; never commits. A paired browser only. */
+  setRepoCommands(id: string, body: RepoCommands): Promise<RepoCommandsSaved>;
+  /** Commands agents proposed for repos, oldest first. */
+  listRepoProposals(): Promise<RepoProposal[]>;
+  /** Writes a proposal to `repos.yaml` and forgets it; 404 once decided or replaced. A paired browser only. */
+  acceptRepoProposal(id: string): Promise<RepoCommandsSaved>;
+  /** Forgets a proposal, writing nothing. A paired browser only. */
+  rejectRepoProposal(id: string): Promise<void>;
   /**
    * A repo's GitHub issues, newest first, at most 50. 409 with the reason when
    * the repo has no GitHub remote or `gh` cannot be used.
@@ -733,6 +744,11 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     cloneRepo: (id) => empty("POST", `${repoPath(id)}/clone`),
     removeRepo: (id) => empty("DELETE", repoPath(id)),
     listRepoSets: () => json<RepoSet[]>("GET", "/repo-sets"),
+    setRepoCommands: (id, body) => json<RepoCommandsSaved>("PUT", `${repoPath(id)}/commands`, body),
+    listRepoProposals: () => json<RepoProposal[]>("GET", "/repo-proposals"),
+    acceptRepoProposal: (id) =>
+      json<RepoCommandsSaved>("POST", `/repo-proposals/${encodeURIComponent(id)}/accept`),
+    rejectRepoProposal: (id) => empty("DELETE", `/repo-proposals/${encodeURIComponent(id)}`),
     listIssues: (repoId, wanted) => json<Issue[]>("GET", issuesPath(repoId, wanted)),
     getIssue: (repoId, number) =>
       json<IssueDetail>("GET", `${repoPath(repoId)}/issues/${encodeURIComponent(String(number))}`),

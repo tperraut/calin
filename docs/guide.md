@@ -122,6 +122,18 @@ to **Settings → Home repo catalog**:
 3. **Commit.** Nothing above commits. While `.calin/repos.yaml` has uncommitted changes, Settings
    says so beside **Commit**, which commits that file alone as `chore(home): add repos`.
 
+**A repo's commands.** In **Settings → Projects and repos**, **Edit** beside a repo the home repo
+declares opens its **Set-up** (run in each new worktree), **Checks** (one per line) and **Clean**
+(run in a worktree when its task is archived, before its build folders are freed). **Save
+commands** writes them to `.calin/repos.yaml`, changing only those lines; they apply at once, and
+**Commit** commits them. A command is one line. A clean command must delete only what a build or
+an install makes again, never a tracked file: `rm -rf node_modules .next` is fine, `rm yarn.lock`
+or `flutter clean` is not. Calin never guesses it. An agent that changes how a repo installs,
+builds or cleans proposes new commands instead of editing the file: the proposal shows under the
+repo with today's value, the proposed one and the agent's reason, and only **Accept** (which
+writes it like **Save commands**) or **Reject** from your paired browser decides it. A newer
+proposal for the same command replaces the older one.
+
 **Browse…** also sits beside the Home repo, Scan roots and Clone root fields. Only a paired
 browser can list or scan folders.
 
@@ -447,7 +459,9 @@ takes it out of the session list. Its transcript, worktrees, branches and links 
 address and every link to it still open it. In the background, archiving frees the disk the task's
 worktrees use for build outputs and installed dependencies (`target/`, `node_modules/`, `.venv/`
 and the like, only when git ignores them; never a file, nor a session with a terminal open), and
-the transcript says what was freed. Unarchiving runs each freed repo's setup command again, so
+the transcript says what was freed. A repo with a **Clean** command gets it run first in each
+worktree; the transcript says how it ended and names any tracked file it changed (nothing is put
+back). Unarchiving runs each freed repo's setup command again, so
 its dependencies come back. When every repo of the task
 (its child tasks included) is merged or empty, archiving first asks **Archive, and clean up N
 worktrees and M branches?**, listing each worktree and branch and where it goes ("on this machine",

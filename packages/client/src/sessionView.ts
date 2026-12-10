@@ -1,6 +1,7 @@
 import type { Agent } from "./gen/Agent";
 import type { Attachment } from "./gen/Attachment";
 import type { CleanOutcome } from "./gen/CleanOutcome";
+import type { RepoCommandKey } from "./gen/RepoCommandKey";
 import type { AgentMessage } from "./gen/AgentMessage";
 import type { DecisionSource } from "./gen/DecisionSource";
 import type { Event } from "./gen/Event";
@@ -170,6 +171,16 @@ export type TranscriptEntry =
       bytes: number;
       /** The repo's clean command, run before the folders were freed; null when it has none. */
       clean: CleanOutcome | null;
+    }
+  | {
+      /** Commands the agent proposed for a repo; the user decides in Settings (workspace spec, section 6). */
+      kind: "proposed";
+      key: string;
+      ts: number;
+      agentId: string | null;
+      repoName: string;
+      keys: readonly RepoCommandKey[];
+      reason: string;
     };
 
 /** A question an agent asked that nobody has answered yet. */
@@ -882,6 +893,16 @@ const folds: { [K in EventType]: Fold<K> } = {
       folders: body.folders,
       bytes: body.bytes,
       clean: body.clean ?? null,
+    }),
+  repo_commands_proposed: (view, event, body) =>
+    appendRow(view, {
+      kind: "proposed",
+      key: eventKey(event),
+      ts: event.ts,
+      agentId: event.agent_id,
+      repoName: body.repo_name,
+      keys: body.keys,
+      reason: body.reason,
     }),
   branch_deleted: (view, _event, body) => ({
     ...view,

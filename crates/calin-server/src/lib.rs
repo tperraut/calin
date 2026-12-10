@@ -278,7 +278,23 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Post, "/repos/refresh", SignedIn, api::refresh_repos),
         route(Post, "/repos/{id}/clone", SignedIn, api::clone_repo),
         route(Delete, "/repos/{id}", SignedIn, api::remove_repo),
+        // Commands Calin runs in worktrees (workspace spec, section 6, "Repo commands").
+        route(Put, "/repos/{id}/commands", Paired, home::set_repo_commands),
         route(Get, "/repo-sets", SignedIn, api::list_repo_sets),
+        route(Get, "/repo-proposals", SignedIn, home::list_repo_proposals),
+        // Never from an agent: a proposal is accepted by the user's paired browser.
+        route(
+            Post,
+            "/repo-proposals/{id}/accept",
+            Paired,
+            home::accept_repo_proposal,
+        ),
+        route(
+            Delete,
+            "/repo-proposals/{id}",
+            Paired,
+            home::reject_repo_proposal,
+        ),
         // Workspace spec, section 6: listing and scanning folders would be an
         // oracle on this machine, so only a paired browser may.
         route(Get, "/folders", Paired, home::list_folders),

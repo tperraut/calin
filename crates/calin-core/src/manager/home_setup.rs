@@ -156,7 +156,7 @@ impl SessionManager {
         )))
     }
 
-    async fn home_repo_path(&self) -> Result<PathBuf> {
+    pub(super) async fn home_repo_path(&self) -> Result<PathBuf> {
         self.settings()
             .await
             .home_repo
@@ -228,7 +228,7 @@ fn declared_repos(home: Option<&Path>) -> Vec<crate::repos::declared::Declared> 
         .unwrap_or_default()
 }
 
-async fn status_of(home: PathBuf) -> Result<HomeStatus> {
+pub(super) async fn status_of(home: PathBuf) -> Result<HomeStatus> {
     let at = home.clone();
     let uncommitted = blocking(move || Ok(calin_git::has_uncommitted(&at, REPOS_FILE)?)).await?;
     Ok(HomeStatus {

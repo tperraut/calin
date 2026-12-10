@@ -18,6 +18,7 @@ import type {
 import { sizeWords } from "@calin/client/sizes";
 import { entryAgent, transcriptRows } from "@calin/client/transcriptRows";
 import { counted, formatDuration } from "@calin/client/words";
+import { href } from "../../app/address";
 import type { LinkKind } from "./team";
 
 export type ToolCall = {
@@ -65,7 +66,7 @@ export type Block =
     }
   | { kind: "error"; key: string; message: string }
   | { kind: "subagent"; key: string; name: string; blocks: readonly Block[]; calls: number }
-  | { kind: "event"; key: string; text: string };
+  | { kind: "event"; key: string; text: string; href?: string };
 
 /** What the agent is to its session: its lead (reached by the message route), or one of its subagents. */
 export type AgentPlace = { agentId: string; lead: boolean };
@@ -205,6 +206,14 @@ export function blocksOf(
           text: freedText(entry),
         });
         break;
+      case "proposed":
+        push({
+          kind: "event",
+          key: entry.key,
+          text: `Proposed ${wordList(entry.keys)} ${entry.keys.length === 1 ? "command" : "commands"} for ${entry.repoName}: ${entry.reason}. Nothing changes until you accept them`,
+          href: href({ view: "settings", page: "projects" }),
+        });
+        break;
       case "workflow":
         break;
     }
@@ -316,4 +325,10 @@ function freedText(entry: Extract<TranscriptEntry, { kind: "freed" }>): string {
       ? `; clean changed tracked files: ${clean.changed_tracked.join(", ")}`
       : "";
   return `${head}; ${ended}${changed}`;
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+function wordList(words: readonly string[]): string {
+  if (words.length <= 1) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }

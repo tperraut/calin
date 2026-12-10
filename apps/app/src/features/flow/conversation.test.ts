@@ -106,6 +106,26 @@ describe("an agent's conversation", () => {
     });
   });
 
+  it("tells where to review the commands an agent proposed for a repo", () => {
+    const blocks = conversationOf(
+      view({ type: "agent_spawned", agent: lead }, [
+        "a1",
+        {
+          type: "repo_commands_proposed",
+          repo_name: "web",
+          keys: ["setup", "clean"],
+          reason: "the Makefile changed",
+        },
+      ]),
+      { agentId: "a1", lead: true },
+    );
+    expect(blocks.at(-1)).toMatchObject({
+      kind: "event",
+      text: "Proposed setup and clean commands for web: the Makefile changed. Nothing changes until you accept them",
+      href: "/settings/projects",
+    });
+  });
+
   it("marks the messages to and from other agents with their kind", () => {
     const brief = makeMessage("m1", {
       kind: "dispatch",
