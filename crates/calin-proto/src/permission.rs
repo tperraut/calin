@@ -16,6 +16,12 @@ pub struct PermissionRequest {
     pub input: serde_json::Value,
     /// The tool item this request belongs to, when the runner knows it.
     pub item_id: Option<String>,
+    /// False when Calin answers the request itself (the session's policy, or no turn to ask in):
+    /// the next event for it is that answer, so a client draws no question. Absent in logs
+    /// written before it existed, and by a runner: it then asks the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub asks_user: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]

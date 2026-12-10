@@ -128,6 +128,7 @@ fn file_ask(id: &str, write: bool, paths: &[String]) -> RunnerOutput {
             title: paths.join(" "),
             input: serde_json::json!({ "file_path": paths.first() }),
             item_id: None,
+            asks_user: None,
         },
         access: ToolAccess::Files {
             paths: paths.iter().map(PathBuf::from).collect(),
@@ -692,6 +693,7 @@ async fn in_accept_edits_the_policy_answers_for_the_sessions_repos_and_opens_eac
             title: "attach_repo".to_owned(),
             input: serde_json::json!({ "name": "web" }),
             item_id: None,
+            asks_user: None,
         },
         access: ToolAccess::Orchestrator,
         subagent: None,

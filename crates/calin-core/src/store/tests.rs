@@ -590,6 +590,7 @@ fn permission_request(id: &str) -> PermissionRequest {
         title: "cargo test".to_owned(),
         input: serde_json::json!({ "command": "cargo test" }),
         item_id: None,
+        asks_user: None,
     }
 }
 

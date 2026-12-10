@@ -32,6 +32,7 @@ fn read_ask(id: &str, path: &Path, write: bool) -> RunnerOutput {
             title: path.display().to_string(),
             input: serde_json::json!({ "file_path": path }),
             item_id: None,
+            asks_user: None,
         },
         access: ToolAccess::Files {
             paths: vec![path.to_path_buf()],

@@ -191,7 +191,9 @@ function Call(props: { call: ToolCall; ctx: BlocksContext }) {
                 ? `Permission: ${DECISION_WORDS[asked.outcome.decision]}`
                 : asked.outcome.state === "lapsed"
                   ? "Permission: nobody answered in time"
-                  : "Permission: waits for you"}
+                  : asked.outcome.state === "deciding"
+                    ? "Permission: being decided"
+                    : "Permission: waits for you"}
             </span>
           )}
         </For>

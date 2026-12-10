@@ -284,6 +284,7 @@ async fn subagents_are_agents_of_their_own_and_their_events_are_theirs() {
         title: "ls".to_owned(),
         input: serde_json::json!({ "command": "ls" }),
         item_id: None,
+        asks_user: None,
     };
     let asked = PermissionAsk {
         request,
