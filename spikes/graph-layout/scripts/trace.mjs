@@ -4,9 +4,9 @@
 //
 //   node scripts/trace.mjs [n] [e] [rate] [variant,variant,...]
 //
-// Appends to results/trace.json. Launch code is a copy of measure.mjs's (throwaway spike).
+// Appends to results/trace.json. The browser is the one e2e/browser.mjs finds.
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { browserCommand } from "../../../e2e/browser.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DIST = join(ROOT, "dist");
@@ -44,15 +45,6 @@ function freePort() {
   });
 }
 
-function browserCommand() {
-  const override = process.env.CALIN_E2E_BROWSER;
-  if (override) return override.split(" ").filter(Boolean);
-  for (const name of ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave-browser"]) {
-    if (spawnSync("sh", ["-c", `command -v ${name}`]).status === 0) return [name];
-  }
-  return ["flatpak", "run", "--filesystem=home", "--filesystem=/tmp", "com.brave.Browser"];
-}
-
 const [nArg = "200", eArg = "300", rateArg = "4", only = "svg-dom,svg-dom-cull,svg-dom-lod,svg-dom-pancss,svg-cull-lod,canvas-lod"] = process.argv.slice(2);
 const n = Number(nArg), e = Number(eArg), rate = Number(rateArg);
 const scratch = mkdtempSync(join(tmpdir(), "calin-spike-"));
@@ -67,6 +59,7 @@ const server = createHttpServer((req, res) => {
 await new Promise((r) => server.listen(port, "127.0.0.1", r));
 const debugPort = await freePort();
 const command = browserCommand();
+if (!command) throw new Error("no Chromium-family browser found; set CALIN_E2E_BROWSER");
 const child = spawn(command[0], [...command.slice(1), "--headless=new", `--remote-debugging-port=${debugPort}`,
   `--user-data-dir=${join(scratch, "profile")}`, "about:blank"], { stdio: "ignore", detached: true });
 let browser;

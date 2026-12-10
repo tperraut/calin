@@ -5,9 +5,9 @@
 //   node scripts/measure.mjs render <n> <e> <rate> [variants]   frame times for every renderer variant
 //   node scripts/measure.mjs layout <n> <e> <rate>      ELK layout times, worker and main thread
 //
-// Results are appended to results/*.json. The browser is the one e2e/harness.mjs finds.
+// Results are appended to results/*.json. The browser is the one e2e/browser.mjs finds.
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { browserCommand } from "../../../e2e/browser.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DIST = join(ROOT, "dist");
@@ -64,20 +65,6 @@ async function waitFor(url, what, timeoutMs = 30000) {
     if (Date.now() > deadline) throw new Error(`${what} did not answer at ${url}`);
     await new Promise((r) => setTimeout(r, 200));
   }
-}
-
-function browserCommand() {
-  const override = process.env.CALIN_E2E_BROWSER;
-  if (override) return override.split(" ").filter(Boolean);
-  for (const name of ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave-browser"]) {
-    if (spawnSync("sh", ["-c", `command -v ${name}`]).status === 0) return [name];
-  }
-  for (const app of ["com.brave.Browser", "org.chromium.Chromium", "com.google.Chrome"]) {
-    if (spawnSync("flatpak", ["info", app]).status === 0) {
-      return ["flatpak", "run", "--filesystem=home", "--filesystem=/tmp", app];
-    }
-  }
-  throw new Error("no Chromium-family browser found; set CALIN_E2E_BROWSER");
 }
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
@@ -154,6 +141,7 @@ async function main() {
   const site = await serveDist();
   const debugPort = await freePort();
   const command = browserCommand();
+  if (!command) throw new Error("no Chromium-family browser found; set CALIN_E2E_BROWSER");
   const gpuFlags = process.env.SPIKE_DISABLE_GPU ? ["--disable-gpu"] : [];
   const child = spawn(
     command[0],
