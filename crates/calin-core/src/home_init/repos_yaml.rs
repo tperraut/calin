@@ -541,10 +541,16 @@ pub(crate) fn check_commands(key: RepoCommandKey, values: &[String]) -> Result<V
         if value.is_empty() {
             continue;
         }
-        let breaks = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{feff}');
-        if value.chars().any(breaks) {
+        // Line breaks YAML may read, and the invisible characters that would make the command
+        // the user reviews differ from the one that runs.
+        let hidden = |c: char| {
+            c.is_control()
+                || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+        };
+        if value.chars().any(hidden) {
             return Err(Error::Invalid(
-                "a command is one line of text, without tabs or control characters".to_owned(),
+                "a command is one line of visible text, without tabs or control characters"
+                    .to_owned(),
             ));
         }
         if value.chars().count() > MAX_COMMAND {
@@ -957,6 +963,8 @@ sets:
             "x\r    clean: y",
             "a\u{2028}  evil: {}",
             "a\u{85}b",
+            "rm -rf build\u{202e}gnirts",
+            "rm\u{200b} -rf x",
             "\"'#&*!|>{[%@`",
         ] {
             let edited = edit(FILE, "web", &[(RepoCommandKey::Setup, &[evil])]);

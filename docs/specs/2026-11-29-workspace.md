@@ -544,7 +544,7 @@ Projects, and an agent can propose them; only the user writes them.
   line of each key changes (with what it holds: a list or a block scalar under it); a key the
   entry lacks is added after its last line; comments and every other line stay. Each command is
   written as a YAML scalar (double-quoted, JSON escapes, unless it is a plain word), must be one
-  line of printable text (no control character, tab, `U+2028`, `U+2029` or `U+FEFF`: 400) and at
+  line of printable text (no control character, tab, `U+2028`, `U+2029`, `U+FEFF`, nor a zero-width or bidirectional formatting character, so the command reviewed is the one that runs: 400) and at
   most 2000 characters, `checks` at most 50 commands. The result is parsed again and must declare
   every other repo and set unchanged and this repo exactly as edited, or nothing is written: a
   value can never add a key or a repo. The file is written only if it did not change since it was
