@@ -47,6 +47,7 @@ has one definition, in the Makefile. Change a check there, not in the workflow.
 | `crates/calin-agents` | The runner interface and its implementations (`mock`, later `claude`, `acp`) | Nothing runner-specific leaks past the interface. Every runner emits `calin_proto::EventBody` only. A runner is tested against recorded fixtures in `fixtures/`. |
 | `crates/calin-server` | axum routes, the WebSocket, static assets | Routes live under `/api/v1` and match the table in `calin-proto/src/api.rs` exactly. Handlers stay thin and call `calin-core`. |
 | `crates/calin-cli` | The `calin` binary | Argument parsing and wiring only. |
+| `crates/calin-testkit` | Helpers that tests of several crates share, such as whether a process is still alive | A dev-dependency only. Works on Linux and macOS alike: no `/proc` without a fallback. |
 | `packages/client` | The wire types (`src/gen/`), the REST and WebSocket clients (`src/api/`) and their test builders (`src/testing/`), imported by the web app as `@calin/client/*` | No UI code and no app state. The app imports it through a path alias; it is never built on its own. |
 | `apps/app` | The SolidJS app the binary serves (`docs/design/redesign/` is its source of truth) | See "Web app" below. Each screen lives in its own folder under `src/features/`; see `docs/guide.md` for its addresses. |
 | `e2e` | Browser end-to-end scenarios and their harness | Runs against the real binary in dry run. A change to a user-visible flow updates its scenario in the same commit. |

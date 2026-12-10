@@ -395,6 +395,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "calin-testkit"
+version = "0.0.1"
+
+[[package]]
 name = "calin-workflow"
 version = "0.0.1"
 dependencies = [
