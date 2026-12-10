@@ -215,6 +215,7 @@ name = "calin-agents"
 version = "0.0.1"
 dependencies = [
  "calin-proto",
+ "calin-testkit",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -297,6 +298,7 @@ name = "calin-git"
 version = "0.0.1"
 dependencies = [
  "calin-proto",
+ "calin-testkit",
  "jiff",
  "rustix",
  "serde",

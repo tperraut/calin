@@ -629,37 +629,48 @@ mod tests {
         assert_eq!(current_branch(&d.worktree).unwrap(), None);
     }
 
-    /// True once process `pid` is gone, or is a zombie nobody waits for
-    /// any more; looks for up to two seconds.
-    #[cfg(target_os = "linux")]
-    fn gone(pid: &str) -> bool {
+    /// True once the process whose pid `pid_file` holds is gone, or is a
+    /// zombie nobody waits for any more; looks for up to two seconds.
+    fn gone(pid_file: &Path) -> bool {
+        let pid = std::fs::read_to_string(pid_file).unwrap();
+        let pid = pid.trim().parse().unwrap();
         let until = Instant::now() + Duration::from_secs(2);
-        loop {
-            match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-                Err(_) => return true,
-                // The state follows the command name, which ends with `)`.
-                Ok(stat)
-                    if stat
-                        .rsplit(')')
-                        .next()
-                        .is_some_and(|rest| rest.trim_start().starts_with('Z')) =>
-                {
-                    return true;
-                }
-                Ok(_) => {}
-            }
+        while calin_testkit::alive(pid) {
             if Instant::now() >= until {
                 return false;
             }
             std::thread::sleep(Duration::from_millis(20));
         }
+        true
     }
 
     /// A hook of the clone, which its worktrees share.
-    fn hook(d: &Delivery, name: &str, script: &str) {
+    fn hook(d: &Delivery, name: &str, script: &str) -> PathBuf {
         let hooks = d.clone.join(".git/hooks");
         std::fs::create_dir_all(&hooks).unwrap();
-        write_executable(&hooks.join(name), script);
+        let path = hooks.join(name);
+        write_executable(&path, script);
+        path
+    }
+
+    /// A script that writes its pid to `pid_file`, then outlasts any limit.
+    /// Run with `--warm`, it exits at once: see [`warm`].
+    fn hanging(pid_file: &Path) -> String {
+        format!(
+            "#!/bin/sh\n[ \"$1\" = --warm ] && exit 0\necho $$ > '{}'\nexec sleep 30\n",
+            pid_file.display()
+        )
+    }
+
+    /// Runs a new [`hanging`] script once. macOS checks a new executable on
+    /// its first run: about 100 ms, far more when many tests start at once.
+    /// Paid here, it no longer eats into the limit under test.
+    fn warm(script: &Path) {
+        let status = std::process::Command::new(script)
+            .arg("--warm")
+            .status()
+            .unwrap();
+        assert!(status.success());
     }
 
     #[test]
@@ -697,17 +708,12 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn a_commit_whose_hook_hangs_is_killed_with_the_hook_at_the_limit() {
         let d = delivery();
         let head = git(&d.worktree, &["rev-parse", "HEAD"]);
         let pid_file = d.sandbox.path().join("hook.pid");
-        let script = format!(
-            "#!/bin/sh\necho $$ > '{}'\nexec sleep 30\n",
-            pid_file.display()
-        );
-        hook(&d, "pre-commit", &script);
+        warm(&hook(&d, "pre-commit", &hanging(&pid_file)));
         write(&d.worktree, "a.txt", "a\n");
         let started = Instant::now();
         let err = commit_all(&d.worktree, "hangs", SHORT).unwrap_err();
@@ -722,12 +728,10 @@ mod tests {
         assert!(command.contains("commit"), "{command}");
         assert_eq!(stderr, "timed out after 400 ms");
         assert!(err.to_string().contains("commit"), "{err}");
-        let pid = std::fs::read_to_string(&pid_file).unwrap();
-        assert!(gone(pid.trim()), "the hook {} still runs", pid.trim());
+        assert!(gone(&pid_file), "the hook still runs");
         assert_eq!(git(&d.worktree, &["rev-parse", "HEAD"]), head);
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn a_push_to_a_remote_that_never_answers_is_killed_at_the_limit() {
         let d = delivery();
@@ -736,11 +740,8 @@ mod tests {
         // The local transport runs this in place of `git-receive-pack`.
         let pid_file = d.sandbox.path().join("remote.pid");
         let silent = d.sandbox.path().join("silent-receive-pack");
-        let script = format!(
-            "#!/bin/sh\necho $$ > '{}'\nexec sleep 30\n",
-            pid_file.display()
-        );
-        write_executable(&silent, &script);
+        write_executable(&silent, &hanging(&pid_file));
+        warm(&silent);
         git(
             &d.clone,
             &[
@@ -762,12 +763,7 @@ mod tests {
         };
         assert!(command.starts_with("git push"), "{command}");
         assert_eq!(stderr, "timed out after 400 ms");
-        let pid = std::fs::read_to_string(&pid_file).unwrap();
-        assert!(
-            gone(pid.trim()),
-            "the remote side {} still runs",
-            pid.trim()
-        );
+        assert!(gone(&pid_file), "the remote side still runs");
         assert_eq!(remote_tip(&d.remote, BRANCH), None);
     }
 
