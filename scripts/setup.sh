@@ -74,6 +74,11 @@ browser=""
 for candidate in chromium chromium-browser google-chrome google-chrome-stable brave-browser; do
   if have "$candidate"; then browser="$candidate"; break; fi
 done
+# macOS keeps browsers in app bundles, off PATH: the same ones e2e/harness.mjs looks for.
+for app in "Chromium" "Google Chrome" "Brave Browser"; do
+  [ -n "$browser" ] && break
+  if [ -x "/Applications/$app.app/Contents/MacOS/$app" ]; then browser="$app"; fi
+done
 if [ -n "$browser" ]; then
   say "  ok       $browser (for make e2e)"
 else
