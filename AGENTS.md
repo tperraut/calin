@@ -20,7 +20,7 @@ Everything goes through `make`, which puts the toolchains on `PATH` itself. Do n
 | `make fmt` | Format Rust and web code |
 | `make dev-server` | Server with the mock runner on `127.0.0.1:4680` |
 | `make dev-app` | The web app's dev server on port 5174, proxying `/api` to the server |
-| `make build` | Web app (`apps/app`), then the release binary that embeds it |
+| `make build` | Web app (`apps/app`), then the release binary that embeds it, `target/release/calin`. The web build runs only when a file it reads is newer than `apps/app/dist/index.html` |
 | `make e2e` | Drives the built binary in a headless browser: the mock runner in local mode, then sign-in in public mode against a stand-in provider, then private network mode on `[::1]`. Exit 2 means no browser was found, which is not a pass. |
 
 `make check` must pass before any commit. If you need a narrower loop, run the underlying command

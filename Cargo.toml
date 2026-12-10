@@ -19,7 +19,9 @@ all = { level = "warn", priority = -1 }
 [profile.dev]
 debug = "line-tables-only"
 
+# No LTO and the default codegen units: `make build` after an edit of calin-core takes
+# 16 s instead of 68 s on 16 cores, 35 s instead of 70 s on 2, for a binary about 6 MB
+# larger. Incremental stays off: its cache would double the size of target/release.
 [profile.release]
-lto = "thin"
-codegen-units = 1
+lto = "off"
 strip = true
