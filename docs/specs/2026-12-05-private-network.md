@@ -54,7 +54,7 @@ Rules of the private listener:
   which Headscale also enforces for its prefixes (`docs/ref/config-example.yaml`: "Use the
   Tailscale ranges, `100.64.0.0/10` and `fd7a:115c:a1e0::/48`, or ranges inside them … headscale
   refuses other ranges"): `100.64.0.0/10` (CGNAT) and `fd7a:115c:a1e0::/48`. A loopback address
-  is also accepted: it reaches nothing new, and the browser tests use `127.0.0.2` as a stand-in
+  is also accepted: it reaches nothing new, and the browser tests use `[::1]` as a stand-in
   tailnet. Refused, with the reason: unspecified, public, RFC 1918 (`10/8`, `172.16/12`,
   `192.168/16`), link-local, other ULA (`fc00::/7`), multicast. RFC 1918 is a LAN that anyone on
   the same Wi-Fi joins, which is not "only the owner's devices"; other ULA ranges are not
@@ -74,7 +74,7 @@ Rules of the private listener:
   network only", for the app's files too. (Security review, 2026-12-05.)
 - **The agents' tool endpoint stays loopback-only.** It already needs a loopback peer, a loopback
   `Host` and no forwarding header; it now also refuses any request that came through a private
-  origin, which covers a loopback stand-in such as `127.0.0.2`.
+  origin, which covers a loopback stand-in such as `[::1]` or `127.0.0.2`.
 
 ## 2. Configuration
 
@@ -238,7 +238,9 @@ New wire fields, all optional with serde defaults: `BrowserStatus.private_origin
 - The first-browser rule: refused through a private origin on a fresh home, allowed on loopback.
 - The tool endpoint refuses a request through a private origin, even from a loopback peer.
 - Sockets: both refused unpaired, accepted paired, with the private origin's `Origin`.
-- Browser end to end (`make e2e`): the server also listens on `127.0.0.2`, declared as the private
-  origin; a phone-sized browser there sees the pairing screen and no data, pairs with a link made
-  on loopback, then reads.
+- Browser end to end (`make e2e`): the server also listens on `[::1]` (on Linux and macOS with no
+  setup, unlike `127.0.0.2`), declared as the private origin; a phone-sized browser there sees the
+  pairing screen and no data, pairs with a link made on loopback, then reads, and a task started
+  on loopback reaches its open page over the event socket. Being IPv6, that origin's socket relies
+  on `'self'` (section 5); the IPv4 `ws://` source is checked by the server's private network tests.
 - A real Headscale network and a real phone need the owner (`docs/status.md`).

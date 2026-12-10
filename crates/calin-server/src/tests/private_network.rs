@@ -18,7 +18,7 @@ use crate::private::PrivateArrival;
 /// A tailnet address and its MagicDNS name, an https name a local proxy
 /// would serve, and the loopback stand-in the browser tests use.
 const URLS: &str = "http://100.64.0.5:4680,http://calin.tail.example:4680,\
-                    https://secure.tail.example,http://127.0.0.2:4680";
+                    https://secure.tail.example,http://[::1]:4680";
 const PRIVATE: &str = "100.64.0.5:4680";
 const PRIVATE_ORIGIN: &str = "http://100.64.0.5:4680";
 const NOT_PAIRED: &str = "this browser is not paired";
@@ -56,8 +56,8 @@ fn through(way: Way, method: Method, path: &str) -> axum::http::request::Builder
             .extension(PrivateArrival)
             .extension(tailnet_peer(7)),
         Way::LoopbackStandIn => builder
-            .header(HOST, "127.0.0.2:4680")
-            .header(ORIGIN, "http://127.0.0.2:4680"),
+            .header(HOST, "[::1]:4680")
+            .header(ORIGIN, "http://[::1]:4680"),
     }
 }
 
@@ -465,11 +465,7 @@ async fn the_tool_endpoint_never_answers_through_a_private_origin() {
     assert_eq!(call(&app, tool(LOCAL, false)).await.status, StatusCode::OK);
     // The loopback stand-in is a loopback peer and a loopback Host, and
     // still never the tool endpoint; neither is the private listener.
-    for (host, arrival) in [
-        ("127.0.0.2:4680", false),
-        ("127.0.0.2:4680", true),
-        (LOCAL, true),
-    ] {
+    for (host, arrival) in [("[::1]:4680", false), ("[::1]:4680", true), (LOCAL, true)] {
         let reply = call(&app, tool(host, arrival)).await;
         assert!(
             matches!(reply.status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN),
@@ -481,9 +477,10 @@ async fn the_tool_endpoint_never_answers_through_a_private_origin() {
     }
 }
 
-/// A port free on `127.0.0.2`, the loopback stand-in for a tailnet address.
+/// A port free on `[::1]`, the loopback stand-in for a tailnet address: every
+/// Linux and macOS has it, while macOS has no `127.0.0.2` until aliased.
 async fn free_stand_in_port() -> u16 {
-    let probe = tokio::net::TcpListener::bind("127.0.0.2:0").await.unwrap();
+    let probe = tokio::net::TcpListener::bind("[::1]:0").await.unwrap();
     probe.local_addr().unwrap().port()
 }
 
@@ -505,7 +502,7 @@ async fn status_line(addr: SocketAddr, host: &str) -> String {
 async fn a_real_private_listener_serves_paired_sockets_and_only_its_hosts() {
     let dir = TempDir::new().unwrap();
     let port = free_stand_in_port().await;
-    let origin = format!("http://127.0.0.2:{port}");
+    let origin = format!("http://[::1]:{port}");
     let state = state(&dir, true)
         .await
         .with_private_network(network(&origin));
@@ -517,7 +514,7 @@ async fn a_real_private_listener_serves_paired_sockets_and_only_its_hosts() {
     let served = tokio::spawn(server.run(async move {
         let _ = stopped.await;
     }));
-    let private: SocketAddr = format!("127.0.0.2:{port}").parse().unwrap();
+    let private: SocketAddr = format!("[::1]:{port}").parse().unwrap();
 
     // Health says it listens once it does.
     let app = router(state.clone());
@@ -526,7 +523,7 @@ async fn a_real_private_listener_serves_paired_sockets_and_only_its_hosts() {
 
     // Its own host only.
     assert!(
-        status_line(private, &format!("127.0.0.2:{port}"))
+        status_line(private, &format!("[::1]:{port}"))
             .await
             .contains("200")
     );
@@ -537,7 +534,7 @@ async fn a_real_private_listener_serves_paired_sockets_and_only_its_hosts() {
     );
     assert!(status_line(private, "localhost").await.contains("403"));
 
-    let url = format!("ws://127.0.0.2:{port}/api/v1/ws");
+    let url = format!("ws://[::1]:{port}/api/v1/ws");
     let handshake = |origin: &str, paired: bool| {
         let mut request = if paired {
             paired_socket(&url)
@@ -573,7 +570,7 @@ async fn a_real_private_listener_serves_paired_sockets_and_only_its_hosts() {
     assert_eq!(next(&mut client).await, ServerMsg::Pong);
     // The terminal socket too: refused unpaired.
     for path in ["/sessions/x/terminals/ws", "/terminals/ws"] {
-        let terminal = format!("ws://127.0.0.2:{port}/api/v1{path}");
+        let terminal = format!("ws://[::1]:{port}/api/v1{path}");
         let mut request = terminal.as_str().into_client_request().unwrap();
         request
             .headers_mut()
