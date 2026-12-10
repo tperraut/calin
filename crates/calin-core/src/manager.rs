@@ -37,12 +37,12 @@ use std::time::{Duration, Instant};
 use calin_agents::{Runner, RunnerRegistry};
 use calin_git::GitHub;
 use calin_proto::{
-    AgentMessage, AgentStatus, AttachRepoRequest, Attachment, CatalogEntry, CatalogFile,
-    CatalogKind, CatalogSource, CreateSessionRequest, DecisionSource, Effort, EventBody, Graph,
-    IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision, PullRequest,
-    RegisterRepoRequest, Repo, RepoMode, RepoSet, Role, RunnerLimits, Session, SessionDetail,
-    SessionRepo, SessionStatus, Settings, ShipRequest, Step, Timeline, Usage, UsageBy,
-    UsageSession, WorkflowInfo, WorkflowRun, WorkflowStatus,
+    AgentKind, AgentMessage, AgentStatus, AttachRepoRequest, Attachment, Attention, CatalogEntry,
+    CatalogFile, CatalogKind, CatalogSource, CreateSessionRequest, DecisionSource, Effort,
+    EventBody, Graph, IssueRef, MessageKind, NodePhase, NodeRunState, PermissionDecision,
+    PullRequest, RegisterRepoRequest, Repo, RepoMode, RepoSet, Role, RunnerLimits, Session,
+    SessionDetail, SessionRepo, SessionStatus, Settings, ShipRequest, Step, Timeline, Usage,
+    UsageBy, UsageSession, WorkflowInfo, WorkflowRun, WorkflowStatus,
 };
 use calin_proto::{
     CheckState, FromIssue, LinkOrigin, MAX_FROM_ISSUES, PullRequestState, RemoveWorktreesRequest,
@@ -2318,10 +2318,14 @@ impl SessionManager {
                 .remove(&session.id)
                 .filter(|_| lost)
                 .unwrap_or_default();
-            if !lost && requests.is_empty() {
+            // A session at rest that the index shows working has a subagent
+            // or a command left running: its process died with the server.
+            let background = !lost && session.attention == Some(Attention::Working);
+            if !lost && !background && requests.is_empty() {
                 continue;
             }
-            match settle_restarted(store, &session.id, lost, requests, questions).await {
+            match settle_restarted(store, &session.id, lost, background, requests, questions).await
+            {
                 Ok(()) => {
                     tracing::info!(session = %session.id, "settled a session cut short by a restart");
                 }
@@ -2354,6 +2358,7 @@ async fn settle_restarted(
     store: &Store,
     session_id: &str,
     lost: bool,
+    background: bool,
     requests: Vec<OpenPermission>,
     questions: Vec<OpenQuestion>,
 ) -> Result<()> {
@@ -2369,6 +2374,11 @@ async fn settle_restarted(
         .await?;
     }
     if !lost {
+        // At rest, but background work may have been left running: it went
+        // with the agent's process, so the task is not "working" for ever.
+        if background {
+            fail_agents(store, session_id, true).await?;
+        }
         return Ok(());
     }
     for question in questions {
@@ -2383,7 +2393,7 @@ async fn settle_restarted(
         .await?;
     }
     cut_workflow_run(store, session_id).await?;
-    fail_agents(store, session_id).await?;
+    fail_agents(store, session_id, false).await?;
     let failed = EventBody::SessionStatus {
         status: SessionStatus::Failed,
         reason: Some(RESTART_REASON.to_owned()),
@@ -2434,10 +2444,11 @@ async fn cut_workflow_run(store: &Store, session_id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Every agent of the session that had not ended fails with the restart.
-async fn fail_agents(store: &Store, session_id: &str) -> Result<()> {
+/// Every agent of the session that had not ended fails with the restart; with
+/// `subagents_only`, only the subagents (a session at rest keeps its lead).
+async fn fail_agents(store: &Store, session_id: &str, subagents_only: bool) -> Result<()> {
     for agent in store.session(session_id).await?.agents {
-        if agent_ended(agent.status) {
+        if agent_ended(agent.status) || (subagents_only && agent.kind != AgentKind::Subagent) {
             continue;
         }
         let failed = EventBody::AgentStatus {

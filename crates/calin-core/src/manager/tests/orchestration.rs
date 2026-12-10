@@ -3,7 +3,9 @@
 //! the questions an agent puts to the user.
 
 use calin_agents::{PermissionAsk, SubagentStart, ToolAccess};
-use calin_proto::{Agent, AgentMessage, EdgeKind, MessageKind, Question, Step, StepState};
+use calin_proto::{
+    Agent, AgentMessage, Attention, EdgeKind, MessageKind, Question, Step, StepState,
+};
 
 use super::*;
 use crate::manager::{Dispatched, DispatchedRepo, NoteOutcome};
@@ -1825,6 +1827,73 @@ async fn a_restart_expires_the_question_of_a_session_it_cut_short() {
         .answer_question(&root.id, &question, "too late")
         .await;
     assert!(matches!(late, Err(Error::Conflict(_))));
+}
+
+/// A session in review with a background `shell` row running, as the turn left it.
+async fn in_review_with_a_command_running(manager: &SessionManager, starts: &mut Starts) -> Played {
+    manager
+        .create_session(request("background", Some("puppet")))
+        .await
+        .unwrap();
+    let root = play(starts).await;
+    let started = SubagentStart {
+        key: "cmd-1".to_owned(),
+        parent: None,
+        role: "shell".to_owned(),
+        description: "sleep 600".to_owned(),
+        item_id: None,
+    };
+    emit(&root.io, RunnerOutput::SubagentStarted(started)).await;
+    let before = head(manager, &root.id).await;
+    emit(&root.io, RunnerOutput::TurnEnded).await;
+    until_label(manager, &root.id, before, "session_status:review").await;
+    let session = manager.get(&root.id).await.unwrap();
+    assert_eq!(session.session.status, SessionStatus::Review);
+    assert_eq!(session.session.attention, Some(Attention::Working));
+    root
+}
+
+#[tokio::test]
+async fn a_restart_ends_the_background_work_of_a_session_in_review() {
+    let dir = TempDir::new().unwrap();
+    let (manager, mut starts) = manager_in(&dir, false).await;
+    let root = in_review_with_a_command_running(&manager, &mut starts).await;
+    let before = head(&manager, &root.id).await;
+    manager.store().close().await;
+    drop(manager);
+
+    let (manager, _starts) = manager_in(&dir, false).await;
+    until_label(&manager, &root.id, before, "agent_status:failed").await;
+    let after = manager.get(&root.id).await.unwrap();
+    // Only the background row ends: the session and its lead stay as they were.
+    assert_eq!(after.session.status, SessionStatus::Review);
+    assert_eq!(after.session.attention, Some(Attention::Review));
+    let running: Vec<&Agent> = after
+        .agents
+        .iter()
+        .filter(|agent| agent.status == AgentStatus::Running)
+        .collect();
+    assert!(running.is_empty(), "{running:?}");
+    let lead = after.agents.iter().find(|agent| agent.role == "lead");
+    assert_eq!(lead.map(|agent| agent.status), Some(AgentStatus::Idle));
+}
+
+#[tokio::test]
+async fn a_lead_that_exits_between_turns_ends_its_background_command() {
+    let dir = TempDir::new().unwrap();
+    let (manager, mut starts) = manager_in(&dir, false).await;
+    let root = in_review_with_a_command_running(&manager, &mut starts).await;
+    let after = head(&manager, &root.id).await;
+    emit(&root.io, RunnerOutput::Exited(Exit::Ok)).await;
+    until_label(&manager, &root.id, after, "agent_status:done").await;
+    let ended = manager.get(&root.id).await.unwrap();
+    assert_eq!(ended.session.attention, Some(Attention::Review));
+    assert!(
+        ended
+            .agents
+            .iter()
+            .all(|agent| agent.status != AgentStatus::Running)
+    );
 }
 
 #[tokio::test]
