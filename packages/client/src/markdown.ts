@@ -642,13 +642,23 @@ function delimiterRow(line: string | undefined, columns: number): TableAlign[] |
   return align as TableAlign[];
 }
 
-/** A header row, a delimiter row, then rows up to a blank line or another block. */
-function readTable(lines: readonly string[], from: number): Read | undefined {
+/** The header cells and the alignments when a table starts at the line `from`. */
+function tableStart(
+  lines: readonly string[],
+  from: number,
+): { header: string[]; align: TableAlign[] } | undefined {
   const head = lines[from];
   if (!head.includes("|") || bulletAt(head) !== undefined) return undefined;
   const header = tableCells(head);
   const align = delimiterRow(lines[from + 1], header.length);
-  if (!align) return undefined;
+  return align && { header, align };
+}
+
+/** A header row, a delimiter row, then rows up to a blank line or another block. */
+function readTable(lines: readonly string[], from: number): Read | undefined {
+  const start = tableStart(lines, from);
+  if (!start) return undefined;
+  const { header, align } = start;
   const rows: Inline[][][] = [];
   let index = from + 2;
   while (index < lines.length && !isBlank(lines[index]) && !startsBlock(lines[index])) {
@@ -736,7 +746,9 @@ function addListLine(bullets: Bullet[], line: string): boolean {
 
 function readParagraph(lines: readonly string[], from: number): Read {
   let index = from + 1;
-  while (index < lines.length && !endsParagraph(lines[index])) index += 1;
+  // A table needs no blank line before it: its header row ends the paragraph, as on GitHub.
+  while (index < lines.length && !endsParagraph(lines[index]) && !tableStart(lines, index))
+    index += 1;
   const raw = rawOf(lines, from, index);
   return { block: { kind: "paragraph", raw, content: parseInline(raw) }, next: index };
 }
