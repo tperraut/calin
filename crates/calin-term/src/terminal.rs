@@ -273,11 +273,53 @@ fn spawn_error<E: fmt::Display>(action: &'static str) -> impl Fn(E) -> TermError
 }
 
 fn spawn_thread(name: String, body: impl FnOnce() + Send + 'static) -> Result<(), TermError> {
+    #[cfg(test)]
+    let body = {
+        let running = Running::new(name.clone());
+        // `body()` drops everything it captured before `running` goes.
+        move || {
+            body();
+            drop(running);
+        }
+    };
     thread::Builder::new()
         .name(name)
         .spawn(body)
         .map(drop)
         .map_err(spawn_error("start a thread"))
+}
+
+/// Names of the terminal threads not yet done, for the tests to check that
+/// none is left behind: listing a process's threads by name is Linux-only.
+#[cfg(test)]
+static RUNNING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// A thread's entry in [`RUNNING`], from before it is started until its body
+/// returns, or until it fails to start.
+#[cfg(test)]
+struct Running(String);
+
+#[cfg(test)]
+impl Running {
+    fn new(name: String) -> Self {
+        running_threads().push(name.clone());
+        Self(name)
+    }
+}
+
+#[cfg(test)]
+impl Drop for Running {
+    fn drop(&mut self) {
+        let mut running = running_threads();
+        if let Some(at) = running.iter().position(|name| *name == self.0) {
+            running.swap_remove(at);
+        }
+    }
+}
+
+#[cfg(test)]
+fn running_threads() -> MutexGuard<'static, Vec<String>> {
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Ends a program that was started but cannot be handed to its watcher.
