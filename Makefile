@@ -13,6 +13,12 @@ APP := apps/app
 # The wire types and the API client the web app imports.
 CLIENT := packages/client
 GEN := $(CLIENT)/src/gen
+# The built web app, and what `vp build` reads to make it. `vp build` rewrites every file
+# of dist, and cargo rebuilds the server when one is newer (crates/calin-server/build.rs),
+# so the web build runs only when one of its inputs is newer than the last build.
+APP_DIST := $(APP)/dist/index.html
+APP_INPUTS := $(shell find $(APP)/src $(APP)/public $(CLIENT)/src -type f ! -name '*.test.*') \
+  $(wildcard $(APP)/index.html $(APP)/vite.config.ts $(APP)/package.json $(APP)/bun.lock $(APP)/tsconfig*.json)
 
 .PHONY: help setup check ci check-rust check-client check-app build-app gen gen-check fmt build dev-server dev-app install e2e readme-shots
 
@@ -41,7 +47,9 @@ check-client: ## format, lint, type-check and test the shared wire types and API
 check-app: ## format, lint, type-check and test the web app
 	cd $(APP) && vp check && vp test run
 
-build-app: ## build the web app (a check that it compiles, part of make check)
+build-app: $(APP_DIST) ## build the web app when its sources changed (a check that it compiles, part of make check)
+
+$(APP_DIST): $(APP_INPUTS)
 	cd $(APP) && vp build
 
 gen: ## regenerate the TypeScript wire types from calin-proto
@@ -58,8 +66,7 @@ fmt: ## format everything
 	cd $(CLIENT) && vp fmt
 	cd $(APP) && vp fmt
 
-build: ## release build: web app first, then the binary that embeds it
-	cd $(APP) && vp build
+build: $(APP_DIST) ## release build: web app first, then the binary that embeds it
 	cargo build --release -p calin-cli
 
 dev-server: ## run the server with the mock runner on 127.0.0.1:4680
@@ -68,8 +75,7 @@ dev-server: ## run the server with the mock runner on 127.0.0.1:4680
 dev-app: ## run the web app's dev server on port 5174, proxying /api to the server
 	cd $(APP) && vp dev
 
-e2e: ## browser end-to-end checks against the built binary with the mock runner (needs a Chromium-family browser)
-	cd $(APP) && vp build
+e2e: $(APP_DIST) ## browser end-to-end checks against the built binary with the mock runner (needs a Chromium-family browser)
 	cargo build -q -p calin-cli
 	cargo build -q -p calin-auth --features test-provider --example test-provider
 	cd e2e && vp install && node run.mjs ../target/debug/calin \
@@ -77,8 +83,7 @@ e2e: ## browser end-to-end checks against the built binary with the mock runner 
 	  && node private.mjs ../target/debug/calin
 
 
-readme-shots: ## retake the README pictures in docs/screenshots from the built binary in dry run (needs a browser and ImageMagick)
-	cd $(APP) && vp build
+readme-shots: $(APP_DIST) ## retake the README pictures in docs/screenshots from the built binary in dry run (needs a browser and ImageMagick)
 	cargo build -q -p calin-cli
 	cd e2e && vp install && rm -rf shots/readme && node readme-shots.mjs ../target/debug/calin shots/readme
 	@mkdir -p docs/screenshots
