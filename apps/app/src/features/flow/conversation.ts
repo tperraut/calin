@@ -15,6 +15,7 @@ import type {
   ToolPermission,
   TranscriptEntry,
 } from "@calin/client/sessionView";
+import { sizeWords } from "@calin/client/sizes";
 import { entryAgent, transcriptRows } from "@calin/client/transcriptRows";
 import { counted, formatDuration } from "@calin/client/words";
 import type { LinkKind } from "./team";
@@ -196,6 +197,13 @@ export function blocksOf(
         break;
       case "repo":
         push({ kind: "event", key: entry.key, text: `Repo attached: ${entry.repo.name}` });
+        break;
+      case "freed":
+        push({
+          kind: "event",
+          key: entry.key,
+          text: `Build folders freed in ${entry.repoName}: ${entry.folders.join(", ")} (${sizeWords(entry.bytes)})`,
+        });
         break;
       case "workflow":
         break;

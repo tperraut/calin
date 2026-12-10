@@ -437,8 +437,12 @@ server (the message stays and says the file was deleted).
 ### Archiving a session
 
 When a session is over (in review, shipping, done, failed or cancelled), **Archive** in its header
-takes it out of the session list. Archiving deletes nothing: its transcript, worktrees, branches
-and links stay, and its address and every link to it still open it. When every repo of the task
+takes it out of the session list. Its transcript, worktrees, branches and links stay, and its
+address and every link to it still open it. In the background, archiving frees the disk the task's
+worktrees use for build outputs and installed dependencies (`target/`, `node_modules/`, `.venv/`
+and the like, only when git ignores them; never a file, nor a session with a terminal open), and
+the transcript says what was freed. Unarchiving runs each freed repo's setup command again, so
+its dependencies come back. When every repo of the task
 (its child tasks included) is merged or empty, archiving first asks **Archive, and clean up N
 worktrees and M branches?**, listing each worktree and branch and where it goes ("on this machine",
 "and on origin"). **Archive and clean up** archives, then cleans exactly what was listed;

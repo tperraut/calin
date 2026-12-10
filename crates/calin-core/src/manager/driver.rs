@@ -832,6 +832,13 @@ impl Driver {
                 let result = self.rerun_setup(&session_repo_id).await;
                 self.answer_with(reply, result)
             }
+            Command::FreeBuildFolders {
+                session_repo_id,
+                reply,
+            } => {
+                let result = self.free_build_folders(&session_repo_id).await;
+                self.answer_with(reply, result)
+            }
             Command::Interrupt { reply } => {
                 let result = self.interrupt().await;
                 self.answer(reply, result)

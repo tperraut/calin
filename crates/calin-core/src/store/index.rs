@@ -1028,6 +1028,7 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         | EventBody::WorktreeRemoved { .. }
         | EventBody::WorktreeRestored { .. }
         | EventBody::BranchDeleted { .. }
+        | EventBody::BuildFoldersFreed { .. }
         | EventBody::Error { .. }
         | EventBody::Ignored => Ok(()),
     }
@@ -1970,6 +1971,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::WorktreeRemoved { .. } => "worktree_removed",
         EventBody::WorktreeRestored { .. } => "worktree_restored",
         EventBody::BranchDeleted { .. } => "branch_deleted",
+        EventBody::BuildFoldersFreed { .. } => "build_folders_freed",
         EventBody::Error { .. } => "error",
     }
 }

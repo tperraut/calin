@@ -24,6 +24,7 @@ mod attachments;
 mod attention;
 mod auto_resume;
 mod automations;
+mod build_folders;
 mod cleanup;
 mod created;
 mod demo;
@@ -293,6 +294,9 @@ fn label(event: &Event) -> String {
         EventBody::WorktreeRemoved { .. } => "worktree_removed".to_owned(),
         EventBody::WorktreeRestored { .. } => "worktree_restored".to_owned(),
         EventBody::BranchDeleted { branch, .. } => format!("branch_deleted:{branch}"),
+        EventBody::BuildFoldersFreed { folders, .. } => {
+            format!("build_folders_freed:{}", folders.join(","))
+        }
         EventBody::Error { message } => format!("error:{message}"),
         EventBody::AgentSession { .. } => "agent_session".to_owned(),
         EventBody::RepoAttached { repo } => format!("repo_attached:{}", repo.name),

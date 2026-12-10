@@ -286,6 +286,36 @@ impl Driver {
         self.setup_with_progress(&repo, command).await
     }
 
+    /// Deletes the build folders of one repo's worktree, as
+    /// `calin_git::free_build_folders` decides (workspace spec, section 5,
+    /// "Freeing build folders"). Refused while an agent may be in it, and
+    /// for a folder that is not the session's own worktree.
+    pub(super) async fn free_build_folders(
+        &mut self,
+        session_repo_id: &str,
+    ) -> Result<calin_git::BuildFolders> {
+        self.refuse_if_busy()?;
+        let (repo, _) = worktree_repo(&self.repos, session_repo_id)?;
+        let (path, name) = (PathBuf::from(&repo.path), repo.name.clone());
+        let work = self.inner.store.home().work_dir(&self.session_id);
+        let clone = self.clone_of(repo).await?;
+        if !own_folder(&path, &work, &clone, &self.session_id) {
+            return Err(Error::Conflict(format!(
+                "the worktree of {name} is not a folder of this session"
+            )));
+        }
+        if !path.join(".git").exists() {
+            return Ok(calin_git::BuildFolders::default());
+        }
+        self.inner.worktree_sizes.forget(&path);
+        // A git failure is this worktree's, not the driver's: said as a refusal.
+        blocking(move || {
+            calin_git::free_build_folders(&path)
+                .map_err(|err| Error::Conflict(format!("{name}: {err}")))
+        })
+        .await
+    }
+
     /// Recreates every worktree of the session that was deleted, before a
     /// turn needs them.
     pub(super) async fn restore_missing(&mut self) -> Result<()> {

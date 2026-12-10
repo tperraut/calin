@@ -207,8 +207,9 @@ Retry of the session is on its way. A setup that passes clears the notice.
 
 **The rule.** Calin deletes a branch only as a confirmed action the user clicks, only a branch
 Calin created for a session, and only when that branch is merged. No automation, workflow,
-poller, retention rule or agent tool may reach it. Archiving deletes nothing by itself, and the
-retention settings never delete a branch.
+poller, retention rule or agent tool may reach it. Archiving deletes no worktree and no branch:
+it only frees the build folders of the task's worktrees (section 5, "Freeing build folders"), and
+the retention settings never delete a branch.
 
 **Two entry points, one plan.** `GET /worktrees/cleanup?task=<id>` (signed in, like
 `GET /worktrees`) answers a `CleanupPlan`: the items a clean-up would do and the repos it would
@@ -408,8 +409,9 @@ by its address and from every link to it, and can be unarchived at any time.
   unarchiving one that is not, changes nothing and answers 204.
 - Each is a `session_archived` event (`archived: true` or `false`) in the session's log; the
   index keeps the newest as `Session::archived` (optional on the wire, false when absent; index
-  schema 11). Nothing else changes: worktrees, branches and links stay. The web app may then offer
-  the clean-up of section 2, "Cleaning up merged work", which is a confirmed action of its own.
+  schema 11). Worktrees, branches and links stay; only build folders are freed (below). The web
+  app may then offer the clean-up of section 2, "Cleaning up merged work", which is a confirmed
+  action of its own.
 - An archived session takes no message and no resume (409 "unarchive it first"); its page shows
   the transcript, and in place of the message box a line that says it is archived, with
   **Unarchive**. The session header has **Archive** while the session is settled.
@@ -420,6 +422,50 @@ by its address and from every link to it, and can be unarchived at any time.
   archived row has its own **Unarchive** button beside the row's link (a 44 px target on a
   phone, reachable by keyboard); a child that is listed only because its root is archived has
   none: unarchiving the root brings it back. (2026-11-30, replacing a "Show archived" box.)
+
+### Freeing build folders (2026-12-10)
+
+An archived task keeps its worktrees, but not the gigabytes of build outputs and installed
+dependencies in them (a `target/` of 2 to 5 GB, a `node_modules/`, a `.venv/`). Archiving frees
+them; the next build or the setup command brings them back.
+
+- **When.** After `session_archived` (`archived: true`) is written, in the background: archiving
+  answers at once and never fails because of it. The archived session and every descendant are
+  covered, each `write` repo whose worktree is on disk, one at a time, through the session's
+  driver (so it never runs beside a removal, a recreate or a setup of the same session). Before
+  each worktree the session must still be archived, or nothing more is done. A session with a
+  terminal open is skipped whole: a shell in it may be building. An error (permission denied, a
+  folder in use) is logged and that folder skipped.
+- **What goes** (`calin-git/src/build_folders.rs`, one pure function `decide`). Git lists the
+  wholly ignored directories of the worktree (`git ls-files --others --ignored --exclude-standard
+  --directory`), topmost only: nothing tracked, nothing untracked that is not ignored, and nothing
+  below what it lists is looked at. One of them is deleted only when all of these hold:
+  1. it is a directory, not a link (a linked `node_modules` stays), and its real path is the one
+     git named inside the worktree;
+  2. git listed it as a wholly ignored directory;
+  3. its name is one of the build folders of `BUILD_FOLDERS`, or its path ends with one of the
+     paths of `BUILD_PATHS` (`.yarn/cache`, `Flutter/ephemeral`, `ios/.symlinks`), or it holds a
+     `CACHEDIR.TAG` with the standard signature at its top (the Cache Directory Tagging marker
+     Cargo writes in every `target/`);
+  4. no file at its top looks like a secret (`.env*`, `*.pem`, `*.key`, `*.p12`, `*.jks`,
+     `*.keystore`, `credentials*`, `secrets*`);
+  5. no `.git` is in it, at any depth, nor in a folder between it and the worktree's root: a
+     nested repository or worktree (another session's, under `.worktrees/` or
+     `.claude/worktrees/`) is never touched. The walk that looks for it also measures the folder;
+     one that cannot be walked in two minutes is kept.
+
+  Files are never deleted, at any level (`.env`, `local.properties`, a keystore stay), and the
+  folders a deleted one holds go with it. A generic name (`cache`, `lib`, `out`, `config`,
+  `keys`) is never in the lists.
+- **What is recorded.** For each worktree where something was freed, a `build_folders_freed`
+  event in the archived session's log: the session and session repo it belongs to, the repo's
+  name, the folders (relative to the worktree) and the bytes they held. The transcript shows it
+  as one line.
+- **Unarchiving.** After `session_archived` (`archived: false`), in the background, each repo
+  that a `build_folders_freed` since the last archiving names and whose repo has a setup command
+  gets that command run again, as **Retry** does (section 2, "Setup progress"); without a setup
+  command nothing runs, the next build makes the folders again. A worktree freed after the task
+  was unarchived gets its setup the same way, right after.
 
 ## 6. Home repo and repos from the web app (2026-11-30)
 

@@ -87,12 +87,16 @@ impl AppState {
     /// A state serving the web app that was embedded at compile time, in
     /// local mode.
     pub fn new(manager: SessionManager) -> Self {
+        let terminals = term::Terminals::default();
+        // An archived task's build folders stay while a shell may build in them.
+        let open = terminals.clone();
+        manager.set_terminal_check(move |session_id| open.session_has_open(session_id));
         Self {
             manager,
             assets: Assets::embedded(),
             shutdown: CancellationToken::new(),
             terminal_command: None,
-            terminals: term::Terminals::default(),
+            terminals,
             sign_in: None,
             push: None,
             private: None,

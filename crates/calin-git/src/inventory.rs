@@ -171,8 +171,22 @@ fn unpushed(clone: &Path, tip: &str, pushed: Option<&str>, base: Option<&str>) -
 /// cannot be read counts as nothing. `None` when the walk takes longer than
 /// `limit`: a tree that large is told as of unknown size, not waited for.
 pub fn size_within(dir: &Path, limit: Duration) -> Option<u64> {
+    survey(dir, limit).map(|tree| tree.bytes)
+}
+
+/// What a walk of a folder found.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Survey {
+    /// As [`size_within`] counts them.
+    pub(crate) bytes: u64,
+    /// A `.git` (a nested repository or worktree) is somewhere below.
+    pub(crate) holds_git: bool,
+}
+
+/// [`size_within`], also telling whether a `.git` is below; `None` past `limit`.
+pub(crate) fn survey(dir: &Path, limit: Duration) -> Option<Survey> {
     let started = Instant::now();
-    let mut total: u64 = 0;
+    let mut found = Survey::default();
     let mut pending = vec![dir.to_path_buf()];
     while let Some(next) = pending.pop() {
         let Ok(entries) = fs::read_dir(&next) else {
@@ -183,10 +197,17 @@ pub fn size_within(dir: &Path, limit: Duration) -> Option<u64> {
             if started.elapsed() > limit {
                 return None;
             }
-            total = total.saturating_add(entry_size(&entry, &mut pending));
+            if entry
+                .file_name()
+                .to_str()
+                .is_some_and(crate::path::is_dot_git)
+            {
+                found.holds_git = true;
+            }
+            found.bytes = found.bytes.saturating_add(entry_size(&entry, &mut pending));
         }
     }
-    Some(total)
+    Some(found)
 }
 
 /// A file's bytes; a folder is queued and counts as nothing itself.
