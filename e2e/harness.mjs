@@ -4,11 +4,12 @@
 // directory, so nothing here needs an agent login or touches ~/.calin.
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { browserCommand } from "./browser.mjs";
 
 export const PHONE = { width: 390, height: 844 };
 export const DESKTOP = { width: 1440, height: 900 };
@@ -54,29 +55,6 @@ async function waitFor(url, what, timeoutMs = 20000) {
     if (Date.now() > deadline) throw new Error(`${what} did not answer at ${url}`);
     await new Promise((r) => setTimeout(r, 200));
   }
-}
-
-/** The command that launches a Chromium-family browser, or null when none is installed. */
-function browserCommand() {
-  const override = process.env.CALIN_E2E_BROWSER;
-  // A path to a file is one word even with spaces, as macOS app paths have.
-  if (override) return existsSync(override) ? [override] : override.split(" ").filter(Boolean);
-  for (const name of ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave-browser"]) {
-    if (spawnSync("sh", ["-c", `command -v ${name}`]).status === 0) return [name];
-  }
-  // macOS: the binary inside its bundle, never a symlink to it. Started from outside the bundle,
-  // its helper processes cannot load the framework and the browser dies once DevTools attaches.
-  for (const app of ["Chromium", "Google Chrome", "Brave Browser"]) {
-    const binary = `/Applications/${app}.app/Contents/MacOS/${app}`;
-    if (existsSync(binary)) return [binary];
-  }
-  // A Flatpak browser cannot read the profile directory unless it is granted.
-  for (const app of ["com.brave.Browser", "org.chromium.Chromium", "com.google.Chrome"]) {
-    if (spawnSync("flatpak", ["info", app]).status === 0) {
-      return ["flatpak", "run", "--filesystem=home", "--filesystem=/tmp", app];
-    }
-  }
-  return null;
 }
 
 export class NoBrowser extends Error {}

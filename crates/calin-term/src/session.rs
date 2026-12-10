@@ -128,16 +128,7 @@ pub(crate) struct Row {
 
 #[cfg(not(target_os = "linux"))]
 fn ps_table() -> std::io::Result<Vec<Row>> {
-    let output = std::process::Command::new("ps")
-        .args(["-A", "-o", "pid=,ppid=,pgid=,stat="])
-        .output()?;
-    if !output.status.success() {
-        return Err(std::io::Error::other(format!(
-            "ps exited with {}",
-            output.status
-        )));
-    }
-    Ok(parse_ps(&String::from_utf8_lossy(&output.stdout)))
+    Ok(parse_ps(&crate::processes::ps("pid=,ppid=,pgid=,stat=")?))
 }
 
 /// What `ps -A -o pid=,ppid=,pgid=,stat=` prints. A line that does not
@@ -165,21 +156,12 @@ fn jobs_below(table: &[Row], leader: i32) -> Members {
         groups: HashSet::new(),
         alive: false,
     };
-    // A pid is visited once, so a table that loops cannot loop this.
-    let mut seen = HashSet::from([leader]);
-    let mut queue = vec![leader];
-    while let Some(parent) = queue.pop() {
-        for row in table.iter().filter(|row| row.parent == parent) {
-            if !seen.insert(row.pid) {
-                continue;
-            }
-            queue.push(row.pid);
-            if row.group != leader
-                && let Some(group) = Pid::from_raw(row.group)
-            {
-                jobs.groups.insert(group);
-                jobs.alive |= !row.zombie;
-            }
+    for row in crate::processes::descendants(table, leader, |row| (row.pid, row.parent)) {
+        if row.group != leader
+            && let Some(group) = Pid::from_raw(row.group)
+        {
+            jobs.groups.insert(group);
+            jobs.alive |= !row.zombie;
         }
     }
     jobs

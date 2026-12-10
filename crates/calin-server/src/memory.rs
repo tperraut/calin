@@ -6,15 +6,14 @@
 //! kept [`CACHE`] long, so a process spawn happens at most once in that time
 //! however many browsers ask.
 
-use std::collections::{HashMap, HashSet};
 use std::io;
-use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::http::StatusCode;
 use calin_proto::SystemMemory;
+use calin_term::processes;
 
 use crate::api::{ApiFailure, ApiResult};
 
@@ -70,24 +69,11 @@ fn parse_ps(text: &str) -> Vec<Proc> {
 /// The memory and the count of everything below `root`: children,
 /// grandchildren and so on, `root` itself not included.
 fn descendants(table: &[Proc], root: u32) -> (u64, u32) {
-    let mut children: HashMap<u32, Vec<&Proc>> = HashMap::new();
-    for proc in table {
-        children.entry(proc.ppid).or_default().push(proc);
-    }
-    let (mut bytes, mut count) = (0u64, 0u32);
-    // A pid is visited once, so a table that loops cannot loop this.
-    let mut seen = HashSet::from([root]);
-    let mut queue = vec![root];
-    while let Some(pid) = queue.pop() {
-        for child in children.get(&pid).into_iter().flatten() {
-            if seen.insert(child.pid) {
-                bytes += child.rss_bytes;
-                count += 1;
-                queue.push(child.pid);
-            }
-        }
-    }
-    (bytes, count)
+    processes::descendants(table, root, |proc| (proc.pid, proc.ppid))
+        .into_iter()
+        .fold((0, 0), |(bytes, count), proc| {
+            (bytes + proc.rss_bytes, count + 1)
+        })
 }
 
 /// Every process of a Linux machine, from `/proc`. One that exits during
@@ -118,16 +104,7 @@ fn linux_table() -> io::Result<Vec<Proc>> {
 }
 
 fn ps_table() -> io::Result<Vec<Proc>> {
-    let output = Command::new("ps")
-        .args(["-A", "-o", "pid=,ppid=,rss="])
-        .output()?;
-    if !output.status.success() {
-        return Err(io::Error::other(format!(
-            "ps exited with {}",
-            output.status
-        )));
-    }
-    Ok(parse_ps(&String::from_utf8_lossy(&output.stdout)))
+    Ok(parse_ps(&processes::ps("pid=,ppid=,rss=")?))
 }
 
 /// This process and what it started, from a table of every process.
@@ -234,23 +211,6 @@ mod tests {
     }
 
     #[test]
-    fn a_table_that_loops_ends() {
-        let table = [
-            Proc {
-                pid: 2,
-                ppid: 3,
-                rss_bytes: 10,
-            },
-            Proc {
-                pid: 3,
-                ppid: 2,
-                rss_bytes: 20,
-            },
-        ];
-        assert_eq!(descendants(&table, 2), (20, 1));
-    }
-
-    #[test]
     fn the_server_is_read_from_the_table_by_its_pid() {
         let table = parse_ps(PS_OUTPUT);
         let memory = memory_from(&table, 812).unwrap();
@@ -263,7 +223,10 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_reads_this_very_process_and_the_child_it_started() {
-        let mut child = Command::new("sleep").arg("30").spawn().unwrap();
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
         let memory = read().unwrap();
         child.kill().unwrap();
         child.wait().unwrap();
