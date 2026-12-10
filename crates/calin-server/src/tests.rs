@@ -2441,7 +2441,6 @@ async fn a_terminal_runs_a_shell_in_the_session_and_reports_its_exit() {
     screen.until(&mut client, "size=24 80=").await;
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn closing_the_socket_kills_the_shell_and_what_it_started() {
     let (home, clones) = (TempDir::new().unwrap(), TempDir::new().unwrap());
@@ -2453,7 +2452,7 @@ async fn closing_the_socket_kills_the_shell_and_what_it_started() {
     screen.until(&mut client, "=\r").await;
     let shell = number_between(&screen.text, "pids=", ",");
     let job = number_between(&screen.text, &format!("pids={shell},"), "=");
-    let alive = |pid: u32| Path::new(&format!("/proc/{pid}")).exists();
+    let alive = calin_testkit::alive;
     assert!(alive(shell) && alive(job));
 
     client.close(None).await.unwrap();

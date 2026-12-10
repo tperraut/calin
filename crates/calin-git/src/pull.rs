@@ -553,7 +553,6 @@ mod tests {
         assert_eq!(outcome.head.as_deref(), Some(before.as_str()));
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn a_remote_that_never_answers_is_cut_off_at_the_limit() {
         let p = pair();

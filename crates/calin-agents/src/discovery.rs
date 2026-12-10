@@ -582,14 +582,13 @@ mod tests {
             assert!(found.unwrap_err().contains("in time"));
             let pid = fake.pid();
             // Killed with its group once the limit is over.
-            let alive = || std::path::Path::new(&format!("/proc/{pid}")).exists();
             for _ in 0..50 {
-                if !alive() {
+                if !calin_testkit::alive(pid) {
                     break;
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            assert!(!alive(), "the hung CLI is still running");
+            assert!(!calin_testkit::alive(pid), "the hung CLI is still running");
         }
     }
 }

@@ -21,6 +21,10 @@ fn sh(script: &str) -> TerminalConfig {
     TerminalConfig::new("/").command("/bin/sh", ["-c", script])
 }
 
+/// Runs the rest of the command line in a new session. macOS has no `setsid`
+/// command; perl and its POSIX module are on both systems.
+const SETSID: &str = r#"perl -MPOSIX -e "POSIX::setsid(); exec @ARGV""#;
+
 fn spawn(config: &TerminalConfig) -> (Terminal, Output) {
     Terminal::spawn(config).expect("terminal starts")
 }
@@ -59,29 +63,30 @@ async fn read_pid(output: &mut Output, seen: &mut String, key: &str) -> u32 {
     }
 }
 
-fn stat(pid: u32) -> Option<session::Stat> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    session::parse_stat(&stat)
-}
-
 /// Whether the process has exited (a zombie has, even if not reaped yet).
 fn process_gone(pid: u32) -> bool {
-    stat(pid).is_none_or(|stat| stat.zombie)
+    !calin_testkit::alive(pid)
 }
 
-/// Names of this process's threads that belong to terminals `ids`.
+/// The process group of a running process.
+fn process_group(pid: u32) -> u32 {
+    let output = std::process::Command::new("ps")
+        .args(["-o", "pgid=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps runs");
+    let group = String::from_utf8_lossy(&output.stdout);
+    group.trim().parse().expect("a process group")
+}
+
+/// Names of the threads of terminals `ids` that are not done yet.
 fn live_threads(ids: std::ops::Range<u64>) -> Vec<String> {
-    let names: Vec<String> = std::fs::read_dir("/proc/self/task")
-        .expect("task directory")
-        .flatten()
-        .filter_map(|task| std::fs::read_to_string(task.path().join("comm")).ok())
-        .map(|name| name.trim().to_owned())
-        .collect();
+    let names = running_threads().clone();
     ids.flat_map(|id| {
         [
             format!("pty-out-{id}"),
             format!("pty-in-{id}"),
             format!("pty-wait-{id}"),
+            format!("pty-kill-{id}"),
         ]
     })
     .filter(|name| names.contains(name))
@@ -238,12 +243,15 @@ async fn kill_reaches_jobs_in_their_own_process_group() {
         let script = r#"set -m; sleep 1000 & echo "child:$!."; wait"#;
         let (terminal, mut output) = spawn(&sh(script));
         let child = read_pid(&mut output, &mut String::new(), "child").await;
-        let child_stat = stat(child).expect("child is running");
-        assert_eq!(child_stat.group, i32::try_from(child).expect("pid"));
-        assert_eq!(
-            child_stat.session,
-            i32::try_from(terminal.pid()).expect("pid")
-        );
+        assert_eq!(process_group(child), child);
+        // macOS's `ps` shows no session ids; Linux proves the job is still in
+        // the terminal's session.
+        #[cfg(target_os = "linux")]
+        {
+            let stat = std::fs::read_to_string(format!("/proc/{child}/stat")).expect("stat");
+            let stat = session::parse_stat(&stat).expect("parses");
+            assert_eq!(stat.session, i32::try_from(terminal.pid()).expect("pid"));
+        }
 
         terminal.kill();
         assert_eq!(terminal.wait().await, None);
@@ -295,7 +303,9 @@ async fn dropping_the_terminal_kills_the_program() {
 async fn slow_consumer_gets_every_byte_in_order() {
     within(async {
         const LINES: u32 = 750_000;
-        let (terminal, mut output) = spawn(&sh(&format!("seq 1 {LINES}")));
+        // Without the tty turning "\n" into "\r\n": macOS sometimes doubles the
+        // "\r" when its output buffer fills mid-line.
+        let (terminal, mut output) = spawn(&sh(&format!("stty -onlcr; seq 1 {LINES}")));
         // Nothing is read yet: the program must block on the full queue rather
         // than run to completion into memory.
         assert!(
@@ -314,7 +324,7 @@ async fn slow_consumer_gets_every_byte_in_order() {
                 sleep(Duration::from_millis(1)).await;
             }
         }
-        let expected: String = (1..=LINES).map(|n| format!("{n}\r\n")).collect();
+        let expected: String = (1..=LINES).map(|n| format!("{n}\n")).collect();
         assert!(expected.len() > 5_000_000);
         assert_eq!(received.len(), expected.len());
         let mismatch = received
@@ -362,8 +372,10 @@ async fn output_ends_even_if_a_detached_process_keeps_the_tty() {
     within(async {
         // The child leaves the session with the tty still open, which `kill`
         // cannot reach; the shell waits for it to have done so.
-        let script = r#"setsid sh -c 'echo detached; exec sleep 1000' & echo "child:$!."; read go; echo bye"#;
-        let (terminal, mut output) = spawn(&sh(script));
+        let script = format!(
+            r#"{SETSID} sh -c 'echo detached; exec sleep 1000' & echo "child:$!."; read go; echo bye"#
+        );
+        let (terminal, mut output) = spawn(&sh(&script));
         let id = terminal.id;
         let mut seen = String::new();
         let child = read_pid(&mut output, &mut seen, "child").await;
@@ -391,8 +403,8 @@ async fn output_ends_even_if_a_detached_process_keeps_writing() {
     within(async {
         // The child leaves the session and never stops writing, so the tty is
         // neither closed nor quiet after the program exits.
-        let script = r#"setsid sh -c 'echo "child:$$."; exec yes' & read go; exit 0"#;
-        let (terminal, mut output) = spawn(&sh(script));
+        let script = format!(r#"{SETSID} sh -c 'echo "child:$$."; exec yes' & read go; exit 0"#);
+        let (terminal, mut output) = spawn(&sh(&script));
         let id = terminal.id;
         let mut seen = String::new();
         let child = read_pid(&mut output, &mut seen, "child").await;

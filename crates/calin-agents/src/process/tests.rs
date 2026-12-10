@@ -10,6 +10,7 @@ use crate::claude::mapper::Mapper;
 use crate::claude::{ClaudeConfig, ClaudeRunner};
 use crate::runner::{Runner, StartParams};
 use crate::testing::{FakeCli, Step, steps_of};
+use calin_testkit::alive;
 
 /// Generous: a loaded machine must not turn a slow test into a failed one.
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -149,25 +150,7 @@ fn statuses(outputs: &[RunnerOutput]) -> Vec<(String, ItemStatus)> {
         .collect()
 }
 
-/// True while the process exists and is not a zombie waiting to be reaped.
-fn alive(pid: i32) -> bool {
-    if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-        // "pid (name) state ...": the name may hold spaces and parentheses.
-        let state = stat
-            .rsplit(')')
-            .next()
-            .and_then(|rest| rest.trim().chars().next());
-        return !matches!(state, Some('Z' | 'X') | None);
-    }
-    if Path::new("/proc/self/stat").exists() {
-        return false;
-    }
-    // No procfs here: ask the kernel, which also counts zombies.
-    rustix::process::Pid::from_raw(pid)
-        .is_some_and(|pid| rustix::process::test_kill_process(pid).is_ok())
-}
-
-async fn gone(pids: &[i32]) {
+async fn gone(pids: &[u32]) {
     let all_gone = async {
         while pids.iter().any(|pid| alive(*pid)) {
             sleep(Duration::from_millis(10)).await;
@@ -336,7 +319,9 @@ async fn a_start_with_the_advisor_leaves_the_cli_environment_alone() {
     );
     handle.stop().unwrap();
     assert_eq!(until_exit(&mut handle).await, (vec![], Exit::Ok));
-    assert_eq!(fake.env_var("CLAUDE_CODE_DISABLE_ADVISOR_TOOL"), None);
+    // The CLI inherits whatever runs the tests: inside Claude Code that is "1".
+    let name = "CLAUDE_CODE_DISABLE_ADVISOR_TOOL";
+    assert_eq!(fake.env_var(name), std::env::var(name).ok());
 }
 
 #[tokio::test]

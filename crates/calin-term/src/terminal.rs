@@ -67,6 +67,9 @@ struct Live {
     pty: Arc<Pty>,
     input: mpsc::Sender<Vec<u8>>,
     leader: Pid,
+    /// Whether a kill thread was started, so that one is enough.
+    #[cfg(not(target_os = "linux"))]
+    killing: bool,
 }
 
 impl Shared {
@@ -114,6 +117,8 @@ impl Terminal {
                 pty,
                 input: ends.input,
                 leader,
+                #[cfg(not(target_os = "linux"))]
+                killing: false,
             })),
         });
         if let Err(std_mpsc::SendError(start)) = ends.start.send(Start {
@@ -184,14 +189,38 @@ impl Terminal {
     /// follow with [`Terminal::wait`] to know when it is done. Does nothing
     /// once the program has exited.
     ///
-    /// A process that moved to another session (`setsid`) is out of reach.
+    /// A process that moved to another session (`setsid`) is out of reach. On
+    /// macOS, so is one that left the program's process tree
+    /// ([`session::kill_tree`]).
     pub fn kill(&self) {
-        if let Some(live) = self.shared.live().as_ref() {
-            // The leader's death wakes the watcher thread, which kills the rest
-            // of the session off the caller's thread. Failure would mean the
-            // program changed owner, which leaves nothing to try.
-            let _ = kill_process_group(live.leader, Signal::KILL);
+        let mut live = self.shared.live();
+        let Some(live) = live.as_mut() else { return };
+        // Without session ids, what the program started is found through its
+        // parent links, which its death cuts: it must die last. That takes
+        // `ps` runs, so on a thread of its own, once.
+        #[cfg(not(target_os = "linux"))]
+        {
+            if live.killing {
+                return;
+            }
+            live.killing = true;
+            let shared = self.shared.clone();
+            let started = spawn_thread(format!("pty-kill-{}", self.id), move || {
+                // Holding the lock keeps the watcher from reaping the leader,
+                // so its pid, and the tree below it, stay its own.
+                let live = shared.live();
+                if let Some(live) = live.as_ref() {
+                    session::kill_tree(live.leader);
+                }
+            });
+            if started.is_ok() {
+                return;
+            }
         }
+        // The leader's death wakes the watcher thread, which kills the rest of
+        // the session off the caller's thread. Failure would mean the program
+        // changed owner, which leaves nothing to try.
+        let _ = kill_process_group(live.leader, Signal::KILL);
     }
 }
 
@@ -273,11 +302,53 @@ fn spawn_error<E: fmt::Display>(action: &'static str) -> impl Fn(E) -> TermError
 }
 
 fn spawn_thread(name: String, body: impl FnOnce() + Send + 'static) -> Result<(), TermError> {
+    #[cfg(test)]
+    let body = {
+        let running = Running::new(name.clone());
+        // `body()` drops everything it captured before `running` goes.
+        move || {
+            body();
+            drop(running);
+        }
+    };
     thread::Builder::new()
         .name(name)
         .spawn(body)
         .map(drop)
         .map_err(spawn_error("start a thread"))
+}
+
+/// Names of the terminal threads not yet done, for the tests to check that
+/// none is left behind: listing a process's threads by name is Linux-only.
+#[cfg(test)]
+static RUNNING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// A thread's entry in [`RUNNING`], from before it is started until its body
+/// returns, or until it fails to start.
+#[cfg(test)]
+struct Running(String);
+
+#[cfg(test)]
+impl Running {
+    fn new(name: String) -> Self {
+        running_threads().push(name.clone());
+        Self(name)
+    }
+}
+
+#[cfg(test)]
+impl Drop for Running {
+    fn drop(&mut self) {
+        let mut running = running_threads();
+        if let Some(at) = running.iter().position(|name| *name == self.0) {
+            running.swap_remove(at);
+        }
+    }
+}
+
+#[cfg(test)]
+fn running_threads() -> MutexGuard<'static, Vec<String>> {
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Ends a program that was started but cannot be handed to its watcher.

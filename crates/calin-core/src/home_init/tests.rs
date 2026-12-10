@@ -801,7 +801,12 @@ fn folders_that_cannot_be_described_are_skipped_with_a_note() {
     clone_at(&code.join("api"), None);
     fs::create_dir_all(code.join("broken")).unwrap();
     fs::write(code.join("broken/.git"), "gitdir: /nowhere\n").unwrap();
-    fs::create_dir(code.join(OsStr::from_bytes(b"bad\xff"))).unwrap();
+    // macOS filesystems refuse a name that is not UTF-8 (EILSEQ); elsewhere
+    // it must be created, so a refusal on Linux fails rather than skips.
+    let non_utf8 = !cfg!(target_os = "macos");
+    if non_utf8 {
+        fs::create_dir(code.join(OsStr::from_bytes(b"bad\xff"))).unwrap();
+    }
     let code = fs::canonicalize(&code).unwrap();
     let mut notes = Vec::new();
     let found = repos_yaml::scan(
@@ -812,11 +817,12 @@ fn folders_that_cannot_be_described_are_skipped_with_a_note() {
     .unwrap();
     let names: Vec<&str> = found.iter().map(|repo| repo.name.as_str()).collect();
     assert_eq!(names, ["api"]);
-    assert_eq!(notes.len(), 2, "{notes:?}");
-    assert!(
+    assert_eq!(notes.len(), 1 + usize::from(non_utf8), "{notes:?}");
+    assert_eq!(
         notes
             .iter()
             .any(|note| note.ends_with("its name is not valid UTF-8")),
+        non_utf8,
         "{notes:?}"
     );
     let broken = format!("skipped {}: ", code.join("broken").display());

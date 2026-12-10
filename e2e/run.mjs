@@ -725,7 +725,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await pulls.getByText("Sample pull request: bump the dependencies").first().click();
   await page.waitForURL(/[?&]preview=/, { timeout: 10000 });
   const preview = page.getByRole("complementary", { name: "Preview" });
-  await preview.waitFor({ timeout: 15000 });
+  // The panel shows "Loading…" before the pull request arrives.
+  await preview.getByText("bump the dependencies").first().waitFor({ timeout: 15000 });
   check("a pull request opens in a preview, in the address", (await preview.innerText()).includes("bump the dependencies"));
   await gh.shot("preview");
   await preview.getByRole("textbox", { name: "Add a comment" }).fill("Looks good from Calin's e2e");
@@ -981,7 +982,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the preview panel's width survives a reload", Math.abs((await widthOf(panelOf())) - panelWidthAfter) <= 1, `${panelWidthAfter} -> ${await widthOf(panelOf())}`);
   await panelOf().getByRole("link", { name: "Open at full size" }).click();
   const fullDialog = page.getByRole("dialog", { name: "Pull request" });
-  await fullDialog.getByRole("complementary", { name: "Preview" }).waitFor({ timeout: 10000 });
+  // Its panel shows "Loading…" first: wait for the pull request, so the links it lacks are absent for real.
+  await fullDialog.getByRole("complementary", { name: "Preview" }).getByText("bump the dependencies").first().waitFor({ timeout: 10000 });
   check("Open at full size shows the same pull request in a dialog, with no way to the page the user is on", new URL(page.url()).searchParams.get("full") === "1" && (await fullDialog.innerText()).includes("bump the dependencies") && (await fullDialog.getByRole("link", { name: "Open in the GitHub page" }).count()) === 0 && (await fullDialog.getByRole("link", { name: "Open at full size" }).count()) === 0, page.url());
   await sizing.shot("github-preview-full");
   await page.reload();
@@ -1472,8 +1474,10 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("a reload opens the same file", true);
   await page.setViewportSize(PHONE);
   await page.getByRole("dialog", { name: "e2e-reviewer, full size" }).getByText("Reads the whole file.").waitFor({ timeout: 10000 });
-  const phoneCard = await page.getByRole("dialog", { name: "e2e-reviewer, full size" }).boundingBox();
-  check("the file fills the screen on a phone and does not scroll sideways", phoneCard.width === PHONE.width && !(await overflows(page)));
+  // The phone layout may still be replacing the desk dialog: it has no box for a moment.
+  let phoneCard;
+  for (let i = 0; i < 50 && (phoneCard = await page.getByRole("dialog", { name: "e2e-reviewer, full size" }).boundingBox())?.width !== PHONE.width; i++) await page.waitForTimeout(100);
+  check("the file fills the screen on a phone and does not scroll sideways", phoneCard?.width === PHONE.width && !(await overflows(page)));
   await list.shot("agent-file-phone");
   await page.setViewportSize(DESKTOP);
   await page.keyboard.press("Escape");
