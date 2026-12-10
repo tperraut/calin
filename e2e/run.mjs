@@ -890,6 +890,16 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const stateColumn = sizedIssues.getByRole("separator", { name: "Resize Issue and State" });
   const labelBorder = sizedIssues.getByRole("separator", { name: "Resize State and Label" });
   const headWidth = async (name) => widthOf(sizedIssues.getByRole("columnheader", { name }));
+  // A table wider than its card (State made very wide) squeezes the wide Issue column, which
+  // has no saved width yet: its border still sizes Issue, in the direction of the drag.
+  await drag(labelBorder, 900);
+  const [issueTight, stateWide] = [await headWidth("Issue"), await headWidth("State")];
+  await drag(stateColumn, 50);
+  check("in a table wider than its card, the border after the wide column sizes that column", Math.abs((await headWidth("Issue")) - (issueTight + 50)) <= 2 && Math.abs((await headWidth("State")) - stateWide) <= 1, `${issueTight}/${stateWide} -> ${await headWidth("Issue")}/${await headWidth("State")}`);
+  await drag(stateColumn, -30);
+  check("and a drag to the left makes it narrower", Math.abs((await headWidth("Issue")) - (issueTight + 20)) <= 2 && Math.abs((await headWidth("State")) - stateWide) <= 1, `${issueTight}/${stateWide} -> ${await headWidth("Issue")}/${await headWidth("State")}`);
+  await sizing.shot("issues-columns-wide");
+  for (const one of [stateColumn, labelBorder]) await one.dispatchEvent("dblclick");
   const [issueWas, stateFirst] = [await headWidth("Issue"), await headWidth("State")];
   await drag(stateColumn, -40);
   check("dragging the border after the wide column sizes that column, and the next one keeps its width", Math.abs((await headWidth("Issue")) - (issueWas - 40)) <= 2 && Math.abs((await headWidth("State")) - stateFirst) <= 1, `${issueWas}/${stateFirst} -> ${await headWidth("Issue")}/${await headWidth("State")}`);
