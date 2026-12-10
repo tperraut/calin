@@ -23,6 +23,7 @@
 //! Dropping the [`Terminal`] kills everything left in its session.
 
 mod config;
+pub mod processes;
 mod session;
 mod terminal;
 
