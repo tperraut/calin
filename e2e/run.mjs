@@ -948,6 +948,34 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const resetColumns = page.getByRole("button", { name: "Reset columns" });
   check("the reset control is enabled when the order differs", await resetColumns.isEnabled());
   await sizing.shot("issues-reset-columns");
+  // The GitHub preview is a panel too: its left border sizes it, one saved width for issues and
+  // pull requests; it opens at full size in a dialog, which a reload keeps.
+  await page.goto(`${base}/github/pulls`);
+  await page.getByRole("table", { name: "Pull requests" }).getByText("Sample pull request: bump the dependencies").first().click();
+  const panelOf = () => page.locator("main").getByRole("complementary", { name: "Preview" });
+  await panelOf().waitFor({ timeout: 15000 });
+  const previewBorder = page.getByRole("separator", { name: "Preview panel" });
+  const pullsWidth = () => widthOf(page.getByRole("table", { name: "Pull requests" }));
+  const [panelWidthBefore, listWidthBefore] = [await widthOf(panelOf()), await pullsWidth()];
+  await drag(previewBorder, -120);
+  const panelWidthAfter = await widthOf(panelOf());
+  check("dragging the preview panel's left border widens it", panelWidthAfter > panelWidthBefore + 100, `${panelWidthBefore} -> ${panelWidthAfter}`);
+  check("the preview lies over the list: the list keeps its width whatever the panel's", (await pullsWidth()) === listWidthBefore && listWidthBefore + panelWidthAfter > (await widthOf(page.locator("main"))), `${listWidthBefore} -> ${await pullsWidth()}`);
+  await sizing.shot("github-preview-wide");
+  await page.reload();
+  await panelOf().waitFor({ timeout: 15000 });
+  check("the preview panel's width survives a reload", Math.abs((await widthOf(panelOf())) - panelWidthAfter) <= 1, `${panelWidthAfter} -> ${await widthOf(panelOf())}`);
+  await panelOf().getByRole("link", { name: "Open at full size" }).click();
+  const fullDialog = page.getByRole("dialog", { name: "Pull request" });
+  await fullDialog.getByRole("complementary", { name: "Preview" }).waitFor({ timeout: 10000 });
+  check("Open at full size shows the same pull request in a dialog, with no way to the page the user is on", new URL(page.url()).searchParams.get("full") === "1" && (await fullDialog.innerText()).includes("bump the dependencies") && (await fullDialog.getByRole("link", { name: "Open in the GitHub page" }).count()) === 0 && (await fullDialog.getByRole("link", { name: "Open at full size" }).count()) === 0, page.url());
+  await sizing.shot("github-preview-full");
+  await page.reload();
+  await page.getByRole("dialog", { name: "Pull request" }).waitFor({ timeout: 15000 });
+  check("a reload keeps the full size dialog", true);
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "Pull request" }).waitFor({ state: "detached", timeout: 10000 });
+  check("Escape closes the dialog and leaves the preview panel open", new URL(page.url()).searchParams.get("full") === null && (await panelOf().count()) === 1, page.url());
   check("the resizing console is clean", sizing.errors.length === 0, JSON.stringify(sizing.errors).slice(0, 300));
 
   // ---- Export and import: the layout and the settings leave one browser as a file and arrive in another.

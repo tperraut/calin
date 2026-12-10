@@ -1224,3 +1224,81 @@ describe("GitHub's budget and the repos that could not be read", () => {
     expect(text(mainOf(host)).match(/web: web/)).toBeNull();
   });
 });
+
+describe("the preview panel", () => {
+  const open = () =>
+    mountApp("/github/pulls?preview=acme%2Fweb%2F77", { sessions: sessions(), api: lists() });
+  const panel = (host: HTMLElement) => find<HTMLElement>(host, 'aside[aria-label="Preview"]');
+  const press = (host: HTMLElement, key: string) => {
+    find(host, '[role="separator"][aria-label="Preview panel"]').dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true }),
+    );
+    flush();
+  };
+
+  it("is resized from its left border, and the width is saved", async () => {
+    const { host } = await open();
+    await until(() => text(panel(host)).includes("#77"));
+    expect(panel(host).style.width).toBe("480px");
+    // The panel is on the right of the separator: a drag to the left grows it.
+    press(host, "ArrowLeft");
+    expect(panel(host).style.width).toBe("496px");
+    expect(localStorage.getItem(UI_KEY)).toContain('"panels":{"preview":496}');
+    find(host, '[role="separator"][aria-label="Preview panel"]').dispatchEvent(
+      new MouseEvent("dblclick", { bubbles: true }),
+    );
+    flush();
+    expect(panel(host).style.width).toBe("480px");
+  });
+
+  it("opens with the saved width", async () => {
+    localStorage.setItem(UI_KEY, JSON.stringify({ panels: { preview: 640 } }));
+    const { host } = await open();
+    await until(() => text(panel(host)).includes("#77"));
+    expect(panel(host).style.width).toBe("640px");
+  });
+
+  it("opens at full size in a dialog with the same item, and closing keeps the panel", async () => {
+    const { host } = await open();
+    await until(() => text(panel(host)).includes("#77"));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    find(host, '[aria-label="Open at full size"]').click();
+    await until(
+      () => document.querySelector('[role="dialog"][aria-label="Pull request"]') !== null,
+    );
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(new URLSearchParams(location.search).get("full")).toBe("1");
+    await until(() => text(dialog).includes("#77"));
+    // The user is on the GitHub page already, and the dialog has no button of its own to open it.
+    expect(text(dialog)).not.toContain("Open in the GitHub page");
+    expect(dialog.querySelector('[aria-label="Open at full size"]')).toBeNull();
+    [...dialog.querySelectorAll("button")].find((one) => text(one) === "Close")!.click();
+    await until(() => document.querySelector('[role="dialog"]') === null);
+    expect(new URLSearchParams(location.search).get("preview")).toBe("acme/web/77");
+    expect(new URLSearchParams(location.search).get("full")).toBeNull();
+    expect(panel(host).textContent).toContain("#77");
+  });
+
+  it("closes the dialog on Escape, keeping the preview panel", async () => {
+    const { host } = await mountApp("/github/pulls?preview=acme%2Fweb%2F77&full=1", {
+      sessions: sessions(),
+      api: lists(),
+    });
+    await until(() => document.querySelector('[role="dialog"]') !== null);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await until(() => document.querySelector('[role="dialog"]') === null);
+    expect(new URLSearchParams(location.search).get("preview")).toBe("acme/web/77");
+    expect(panel(host)).not.toBeNull();
+  });
+
+  it("has no full size button on a phone", async () => {
+    const { host } = await mountApp("/github/pulls?preview=acme%2Fweb%2F77", {
+      sessions: sessions(),
+      api: lists(),
+      width: PHONE,
+    });
+    await until(() => text(panel(host)).includes("#77"));
+    expect(host.querySelector('[aria-label="Open at full size"]')).toBeNull();
+    expect(host.querySelector('[role="separator"][aria-label="Preview panel"]')).toBeNull();
+  });
+});

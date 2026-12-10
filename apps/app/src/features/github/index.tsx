@@ -1,9 +1,11 @@
 // The GitHub lot's screens: the left panel's GitHub section and the GitHub view. The router and
 // the left panel import them from here; nothing else of this folder is imported outside it.
+import { useNavigate } from "@solidjs/router";
 import { For, Show, createEffect, onSettled, useContext } from "solid-js";
 import { GITHUB_LABEL, GITHUB_LISTS, href, type GithubList } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
+import { PanelSplitter } from "../../app/panels";
 import { useAddress } from "../../app/useAddress";
 import { Button } from "../../ui/Button";
 import { Row } from "../../ui/Row";
@@ -13,6 +15,7 @@ import { IssuesList } from "./IssuesList";
 import { Preview } from "./Preview";
 import { Problems } from "./Problems";
 import { PullRequestsList } from "./PullRequestsList";
+import { WorkDialog } from "./WorkDialog";
 import { REFRESH_MS, workStoreOf, type WorkStore } from "./work";
 
 /**
@@ -80,13 +83,14 @@ function ListView(props: { list: GithubList; work: WorkStore }) {
   );
 }
 
-export { WorkDialog } from "./WorkDialog";
+export { WorkDialog };
 
 /** `/github/:list`: issues, pull requests or deployments, with an optional preview. */
 export function GitHubPage() {
   const { api } = useContext(AppDataContext);
   const { desk } = useContext(FormFactorContext);
   const address = useAddress();
+  const navigate = useNavigate();
   const work = workStoreOf(api);
   followWork(work, "page");
   const here = () => {
@@ -96,6 +100,8 @@ export function GitHubPage() {
   const list = (): GithubList => here()?.list ?? "pulls";
   // Only an issue or a pull request has a preview.
   const preview = () => (list() === "deployments" ? undefined : here()?.preview);
+  // The preview at full size, over the page: `?full=1` keeps it across a reload.
+  const full = () => (here()?.full === true ? preview() : undefined);
   const label = (one: GithubList): string => {
     const count =
       one === "issues" ? work.issues()?.length : one === "pulls" ? work.pulls()?.length : undefined;
@@ -151,15 +157,31 @@ export function GitHubPage() {
         </div>
         <Show when={preview()}>
           {(param) => (
-            <Preview
-              list={list() === "issues" ? "issues" : "pulls"}
-              param={param()}
-              work={work}
-              phone={false}
-            />
+            // Over the tables, not beside them: opening a preview never moves the list.
+            <div class="absolute top-0 right-0 bottom-0 z-10 flex max-w-full shadow-raised">
+              <PanelSplitter side="preview" />
+              <Preview
+                list={list() === "issues" ? "issues" : "pulls"}
+                param={param()}
+                work={work}
+                phone={false}
+              />
+            </div>
           )}
         </Show>
       </div>
+      <Show when={full()}>
+        {(param) => (
+          <WorkDialog
+            list={list() === "issues" ? "issues" : "pulls"}
+            param={param()}
+            pageLink={false}
+            onClose={() =>
+              navigate(href({ view: "github", list: list(), preview: param() }), { replace: true })
+            }
+          />
+        )}
+      </Show>
     </Show>
   );
 }

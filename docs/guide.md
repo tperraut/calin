@@ -1514,6 +1514,7 @@ address can be shared. Defaults are left out, so one view has one address.
 | `?repo={repo}` | On a task's Terminal: the worktree the shell runs in, by repo name |
 | `/github/{list}` | GitHub: `issues`, `pulls`, `deployments` |
 | `?preview={owner}/{repo}/{number}` | On GitHub: the issue or pull request previewed |
+| `&full=1` | With `preview`: the preview is open at full size, in a dialog over the page |
 | `/new` | New task |
 | `/new?text={text}` | New task with its text filled in (an issue's link, from "Start a task") |
 | `/archived` | Every archived task |
@@ -1682,7 +1683,12 @@ review does not stop it: the dialog is the confirmation). The merge opens the Sh
 which names the pull request, the method and the head commit, keeps the branch, and refuses if the
 head moved. An error shows in place, as the server said it. An issue's "Start a task" (the New
 task icon before the repo's name in the issues table, the button in the preview and on a phone's
-card) opens `/new?text={issue link}`. Comments and bodies are shown as plain text. Deployments is an empty
+card) opens `/new?text={issue link}`. On a desk the preview is a panel over the right of the tables: drag its
+left border to size it (double click for the default 480 px, arrow keys for steps; 320 to 960 px,
+at most 60% of the window), and the width is kept in this browser, one for issues and pull
+requests, and carried by the configuration export. Its **Open at full size** button (`open_in_full`)
+shows the same item in a dialog (`&full=1`, so a reload keeps it); Close or Escape closes the
+dialog and leaves the panel open. Comments and bodies are shown as plain text. Deployments is an empty
 state: the server has no deployment data (`apps/app/src/model/deployments.ts`).
 
 The Ship tool (`/tasks/{task}/ship`) reads `GET /sessions/{id}/pull-requests` and each pull
@@ -1764,4 +1770,4 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Stop the task | `stop_circle` | Interrupt the turn | `stop` |
 | Delete | `delete` | Revoke a device | `link_off` |
 | Refresh the usage | `refresh` | Claude, Codex | their own marks (simple-icons 15.0.0, CC0) |
-| Memory | `memory` | | |
+| Memory | `memory` | Open at full size | `open_in_full` |

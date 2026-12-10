@@ -157,7 +157,13 @@ export type Address =
       pull?: string;
       issue?: string;
     }
-  | { view: "github"; list: GithubList; preview?: string }
+  | {
+      view: "github";
+      list: GithubList;
+      preview?: string;
+      /** The preview is open at full size over the page (`?full=1`); only with a `preview`. */
+      full?: boolean;
+    }
   | { view: "new"; text?: string }
   | { view: "archived" }
   | { view: "setup" }
@@ -208,7 +214,10 @@ export function href(address: Address): string {
       return `/tasks/${segment(address.task)}${tool}${query(extra)}`;
     }
     case "github":
-      return `/github/${address.list}${query({ preview: address.preview })}`;
+      return `/github/${address.list}${query({
+        preview: address.preview,
+        full: address.preview !== undefined && address.full === true ? "1" : undefined,
+      })}`;
     case "settings":
       if (address.page === undefined) return "/settings";
       return `/settings/${address.page}${address.usage === undefined ? query({ open: address.open }) : usageQuery(address.usage)}`;
@@ -277,7 +286,9 @@ export function parseAddress(pathname: string, search: string): Address {
     };
   }
   if (first === "github" && parts.length === 2 && isOneOf(GITHUB_LISTS, second)) {
-    return { view: "github", list: second, preview: optional("preview") };
+    const preview = optional("preview");
+    const full = preview !== undefined && optional("full") === "1";
+    return { view: "github", list: second, preview, full: full ? true : undefined };
   }
   if (first === "settings" && parts.length <= 2) {
     if (second === undefined) return { view: "settings" };
