@@ -9,6 +9,7 @@ use calin_proto::{Issue, IssueDetail, IssueState, IssueStateReason, Repo, WorkCo
 
 use super::SessionManager;
 use super::links::SeenPullRequest;
+use super::projects::repo_slug;
 use super::samples::{DAY_MS, SAMPLE_AUTHOR, SAMPLE_ROOT, SAMPLE_TIME};
 use crate::error::{Error, Result};
 use crate::repos::blocking;
@@ -91,7 +92,7 @@ impl SessionManager {
             .await?
         };
         for item in &items {
-            self.link_item_by_branch(repo_id, item).await;
+            self.link_item_by_branch(&repo.id, item).await;
         }
         Ok(items)
     }
@@ -160,14 +161,17 @@ impl SessionManager {
         issues
     }
 
-    /// A registered repo with a clone on this machine.
+    /// A registered repo with a clone on this machine, by catalog id or by
+    /// `owner/repo` as GitHub names it: an item in no list the app read (a
+    /// merged pull request) is known to it by that name only.
     pub(super) async fn issue_repo(&self, repo_id: &str) -> Result<Repo> {
-        let repo = self
-            .inner
-            .repos
-            .get(repo_id)
-            .await
-            .ok_or_else(|| Error::Missing(format!("unknown repo {repo_id}")))?;
+        let repo = match self.inner.repos.get(repo_id).await {
+            Some(repo) => repo,
+            None => self
+                .repo_on_github(repo_id)
+                .await
+                .ok_or_else(|| Error::Missing(format!("unknown repo {repo_id}")))?,
+        };
         if !repo.available || repo.path.is_empty() {
             return Err(Error::Conflict(format!(
                 "{} has no clone on this machine to ask GitHub about",
@@ -175,6 +179,28 @@ impl SessionManager {
             )));
         }
         Ok(repo)
+    }
+
+    /// The catalog id of a repo named either way [`Self::issue_repo`] takes:
+    /// what is recorded about the repo is keyed by it.
+    pub(super) async fn catalog_id(&self, repo_id: &str) -> Result<String> {
+        Ok(self.issue_repo(repo_id).await?.id)
+    }
+
+    /// The catalog repo whose remote is `owner/repo` on GitHub, one with a
+    /// clone first. Several clones of one GitHub repo answer alike.
+    async fn repo_on_github(&self, name: &str) -> Option<Repo> {
+        let name = name.to_ascii_lowercase();
+        let mut found: Vec<Repo> = self
+            .inner
+            .repos
+            .list()
+            .await
+            .into_iter()
+            .filter(|repo| repo_slug(repo).as_deref() == Some(name.as_str()))
+            .collect();
+        found.sort_by_key(|repo| !repo.available);
+        found.into_iter().next()
     }
 
     /// The clone to run `gh` in, once `gh` is known to work.

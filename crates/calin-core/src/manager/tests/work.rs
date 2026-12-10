@@ -156,6 +156,51 @@ async fn the_work_lists_agree_with_each_other_and_name_their_sessions() {
 }
 
 #[tokio::test]
+async fn a_pull_request_is_found_by_owner_and_repo_as_well_as_by_catalog_id() {
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let (manager, _starts) = manager_in(&dir, true).await;
+    let path = git_repo(clones.path(), "api");
+    git(
+        &path,
+        &["remote", "add", "origin", "git@github.com:Acme/api.git"],
+    );
+    let api = manager
+        .register_repo(RegisterRepoRequest {
+            path: path.to_str().unwrap().to_owned(),
+            name: None,
+        })
+        .await
+        .unwrap();
+    // A merged pull request is in no open list: its preview names the repo as GitHub does.
+    let by_name = manager.pull_request_detail("acme/api", 5).await.unwrap();
+    assert_eq!(
+        (
+            by_name.pull_request.repo_id.as_str(),
+            by_name.pull_request.number
+        ),
+        (api.id.as_str(), 5)
+    );
+    let err = manager
+        .pull_request_detail("acme/web", 5)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::Missing(_)), "{err:?}");
+    // What is done through that name is the catalog repo's, whichever name reads it after.
+    manager
+        .comment("acme/api", WorkKind::PullRequest, 5, "Seen from the task")
+        .await
+        .unwrap();
+    let by_id = manager.pull_request_detail(&api.id, 5).await.unwrap();
+    assert!(
+        by_id
+            .comments
+            .iter()
+            .any(|comment| comment.body == "Seen from the task")
+    );
+}
+
+#[tokio::test]
 async fn without_github_a_repo_not_on_it_is_left_out_and_one_named_is_refused() {
     let dir = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();

@@ -62,6 +62,7 @@ impl SessionManager {
             created_at: now_ms(),
             url: None,
         };
+        let repo_id = &self.catalog_id(repo_id).await?;
         self.exists(repo_id, kind, number).await?;
         if self.inner.registry.dry_run() {
             let added = comment.clone();
@@ -84,6 +85,7 @@ impl SessionManager {
     /// Marks a draft pull request ready for review. `Conflict` when it is
     /// not a draft.
     pub async fn mark_ready(&self, repo_id: &str, number: u32) -> Result<()> {
+        let repo_id = &self.catalog_id(repo_id).await?;
         let pull = self
             .pull_request_detail(repo_id, number)
             .await?
@@ -113,6 +115,7 @@ impl SessionManager {
                 "{reviewer:?} is not a GitHub login or org/team"
             )));
         }
+        let repo_id = &self.catalog_id(repo_id).await?;
         self.exists(repo_id, WorkKind::PullRequest, number).await?;
         if self.inner.registry.dry_run() {
             self.inner
@@ -135,6 +138,7 @@ impl SessionManager {
         number: u32,
         state: IssueState,
     ) -> Result<()> {
+        let repo_id = &self.catalog_id(repo_id).await?;
         self.exists(repo_id, WorkKind::Issue, number).await?;
         if self.inner.registry.dry_run() {
             self.inner
@@ -152,8 +156,8 @@ impl SessionManager {
 
     /// Runs the failed jobs of a run again.
     pub async fn rerun_failed(&self, repo_id: &str, run_id: u64) -> Result<()> {
+        let repo_id = &self.catalog_id(repo_id).await?;
         if self.inner.registry.dry_run() {
-            self.asked_repo(repo_id).await?;
             self.inner.overlay.rerun(repo_id, run_id);
             return Ok(());
         }
@@ -178,6 +182,7 @@ impl SessionManager {
                 "the confirmation names no head commit, or not a commit id".to_owned(),
             ));
         };
+        let repo_id = &self.catalog_id(repo_id).await?;
         let detail = self.pull_request_detail(repo_id, number).await?;
         if detail.pull_request.state != PullRequestState::Open {
             return Err(Error::Conflict(format!(
@@ -228,6 +233,7 @@ impl SessionManager {
         number: u32,
         session_id: Option<String>,
     ) -> Result<SentCi> {
+        let repo_id = &self.catalog_id(repo_id).await?;
         let detail = self.pull_request_detail(repo_id, number).await?;
         let runs = self.work_runs(Some(repo_id), true).await?.items;
         let failed = newest_failure(runs, number)?;

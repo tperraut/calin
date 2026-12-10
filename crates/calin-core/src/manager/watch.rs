@@ -229,8 +229,12 @@ impl WorkBoard {
         &self,
         repo_id: &str,
         states: PullRequestStates,
-        items: Vec<WorkPullRequest>,
+        mut items: Vec<WorkPullRequest>,
     ) {
+        // `gh` knows no catalog id: a reader of the list (a task's card) needs it.
+        for pull in &mut items {
+            pull.repo_id = repo_id.to_owned();
+        }
         let mut board = self.board();
         let state = board.repos.entry(repo_id.to_owned()).or_default();
         let list = match states {
@@ -633,6 +637,43 @@ mod tests {
         ));
         assert!(is_rate_limit("You have exceeded a secondary rate limit"));
         assert!(!is_rate_limit("HTTP 502: Bad Gateway"));
+    }
+
+    #[test]
+    fn a_stored_list_names_its_repo_on_each_pull_request() {
+        // As `gh` lists them: GitHub knows nothing of the catalog's ids.
+        let listed = |number: u32| WorkPullRequest {
+            repo_id: String::new(),
+            number,
+            title: format!("#{number}"),
+            state: calin_proto::PullRequestState::Merged,
+            author: None,
+            created_at: None,
+            assignees: None,
+            labels: None,
+            updated_at: 0,
+            url: format!("https://github.com/acme/api/pull/{number}"),
+            branch: None,
+            base: None,
+            head_sha: None,
+            checks: calin_proto::CheckState::None,
+            review: calin_proto::ReviewState::None,
+            sessions: Vec::new(),
+            repository: Some("acme/api".into()),
+            additions: None,
+            deletions: None,
+            issues: None,
+            unread: None,
+        };
+        let board = WorkBoard::default();
+        board.store_pulls("api", PullRequestStates::All, vec![listed(5), listed(6)]);
+        let last = board.last_pulls("api").expect("the list just stored");
+        let repos: Vec<_> = last
+            .items
+            .iter()
+            .map(|pull| pull.repo_id.as_str())
+            .collect();
+        assert_eq!(repos, ["api", "api"]);
     }
 
     #[test]

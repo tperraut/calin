@@ -136,6 +136,11 @@
 //! Errors are an [`ApiError`] with status 400 (invalid input), 404 (unknown
 //! session, repo, request or path) or 409 (not possible in the current state).
 //!
+//! In the routes of a repo's issues, pull requests and runs, `{id}` is the
+//! catalog id or the repo as GitHub names it, `owner/repo` (URL-encoded): a
+//! merged pull request is in no open list, so the app knows it by that name
+//! only. Answers and what is recorded name the catalog id.
+//!
 //! ## Semantics
 //!
 //! - **Messages** are accepted while the session is `running`, `review`,
