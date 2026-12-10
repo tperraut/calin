@@ -18,7 +18,8 @@ function statusFor(url, host) {
   return new Promise((done, fail) => {
     // Written, not ended: the server closes after its answer (`Connection: close`). Closing
     // this side first races with that answer.
-    const socket = connect(Number(url.port), url.hostname, () =>
+    // An IPv6 hostname keeps its brackets in a URL; the socket wants the bare address.
+    const socket = connect(Number(url.port), url.hostname.replace(/^\[(.*)\]$/, "$1"), () =>
       socket.write(`GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`),
     );
     let answer = "";
