@@ -26,6 +26,7 @@ export const REPO_SORT_KEYS: SortKeys<Repo> = {
   Base: (repo) => repo.default_branch ?? undefined,
   "Set-up": (repo) => repo.setup ?? undefined,
   Checks: (repo) => repo.checks.join(", ") || undefined,
+  Clean: (repo) => repo.clean ?? undefined,
 };
 
 const None = () => <span class="text-muted">none</span>;

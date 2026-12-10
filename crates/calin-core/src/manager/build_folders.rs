@@ -4,11 +4,19 @@
 
 use std::sync::{Arc, PoisonError};
 
-use calin_proto::{EventBody, RepoMode};
+use calin_proto::{CleanOutcome, EventBody, RepoMode};
 
 use super::{Command, SessionManager};
 use crate::error::Result;
 use crate::store::EventDraft;
+
+/// What freeing one worktree did: its repo's clean command, when it has
+/// one, then the folder rule.
+#[derive(Debug, Default)]
+pub(super) struct FreedWorktree {
+    pub clean: Option<CleanOutcome>,
+    pub folders: calin_git::BuildFolders,
+}
 
 /// Whether a session has a terminal open.
 pub(super) type TerminalOpen = Arc<dyn Fn(&str) -> bool + Send + Sync>;
@@ -71,18 +79,21 @@ impl SessionManager {
                         continue;
                     }
                 };
-                for kept in &done.kept {
+                for kept in &done.folders.kept {
                     tracing::info!(session = %session.id, repo = %repo.name, path = %kept.path, reason = %kept.reason, "a build folder stays");
                 }
-                if done.freed.is_empty() {
+                // A clean that ran is said even when no folder was left to free.
+                if done.folders.freed.is_empty() && done.clean.is_none() {
                     continue;
                 }
+                let freed = done.folders.freed;
                 let event = EventBody::BuildFoldersFreed {
                     worktree_session_id: session.id.clone(),
                     session_repo_id: repo.id.clone(),
                     repo_name: repo.name.clone(),
-                    bytes: done.freed.iter().map(|freed| freed.bytes).sum(),
-                    folders: done.freed.into_iter().map(|freed| freed.path).collect(),
+                    bytes: freed.iter().map(|freed| freed.bytes).sum(),
+                    folders: freed.into_iter().map(|freed| freed.path).collect(),
+                    clean: done.clean,
                 };
                 self.inner
                     .store

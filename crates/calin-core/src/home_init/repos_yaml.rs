@@ -7,6 +7,8 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use calin_proto::RepoCommandKey;
+
 use crate::error::{Error, Result};
 use crate::repos::declared::{self, Declared};
 use crate::repos::url;
@@ -299,6 +301,12 @@ const HEADER: &str = "\
 #           for example \"cargo fetch\" or \"bun install\"
 #   checks: shell commands that validate a change, run in order by a
 #           workflow's `check` step, for example [\"cargo test\", \"cargo clippy\"]
+#   clean:  a shell command run in a task's worktree when the task is
+#           archived, before Calin frees its build folders, for example
+#           \"rm -rf node_modules .next\". It must delete only what a build or
+#           an install makes again, never a tracked file: no `rm yarn.lock`,
+#           no `flutter clean`, nothing that drops a database. Calin never
+#           guesses it.
 ";
 
 /// Whether the file declares the clone already: by its URL, or, for a
@@ -338,14 +346,43 @@ pub(crate) fn add_to_file(home: &Path, repos: &[Found], roots: &[PathBuf]) -> Re
     Ok(named.into_iter().map(|repo| repo.name).collect())
 }
 
+/// Blocking. Sets the commands of the repo `name` in the home repo's
+/// `repos.yaml` as [`with_commands`] does, and writes the file only if it
+/// did not change since it was read, through `calin-git`'s path rules.
+pub(crate) fn set_commands(
+    home: &Path,
+    name: &str,
+    edits: &[(RepoCommandKey, Vec<String>)],
+) -> Result<()> {
+    let existing = match calin_git::read_file(home, REPOS_FILE, MAX_FILE) {
+        Ok(file) => file,
+        Err(calin_git::Error::NotFound(_)) => {
+            return Err(Error::Conflict(format!(
+                "the home repo has no {REPOS_FILE}"
+            )));
+        }
+        Err(err) => return Err(err.into()),
+    };
+    let after = with_commands(&editable(existing.text)?, name, edits)?;
+    calin_git::write_file(home, REPOS_FILE, &after, Some(&existing.hash))?;
+    Ok(())
+}
+
+/// The file's text, when Calin can change it.
+fn editable(text: Option<String>) -> Result<String> {
+    text.ok_or_else(|| Error::Conflict(format!("{REPOS_FILE} is not a text file Calin can edit.")))
+}
+
+fn parsed(text: &str) -> Result<declared::HomeFile> {
+    declared::parse(text).map_err(|err| {
+        Error::Conflict(format!("{REPOS_FILE} does not parse: {err}. Fix it first."))
+    })
+}
+
 /// The file's new text with `repos` added, and the names they took.
 fn added_text(text: Option<String>, repos: &[Found]) -> Result<(String, Vec<Found>)> {
-    let text = text.ok_or_else(|| {
-        Error::Conflict(format!("{REPOS_FILE} is not a text file Calin can add to."))
-    })?;
-    let before = declared::parse(&text).map_err(|err| {
-        Error::Conflict(format!("{REPOS_FILE} does not parse: {err}. Fix it first."))
-    })?;
+    let text = editable(text)?;
+    let before = parsed(&text)?;
     let named = renamed(repos, &before.repos);
     let after_text = with_entries(&text, &named)?;
     check_kept(&before.repos, &after_text, &named)?;
@@ -426,6 +463,238 @@ fn block_end<'a>(lines: &[&'a str], start: usize) -> (usize, &'a str) {
         .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
         .map_or("  ", |line| &line[..line.len() - line.trim_start().len()]);
     (last, indent)
+}
+
+/// The longest command Calin writes, and the most checks.
+const MAX_COMMAND: usize = 2000;
+const MAX_CHECKS: usize = 50;
+
+/// `text` with the commands of the repo `name` set as `edits` say: for
+/// `setup` and `clean` one command or none, for `checks` a list; none
+/// removes the key. Only the lines of those keys change, comments included.
+/// The entry must be in block form (one key per line) or empty (`api:`,
+/// `api: {}`); any other shape is refused. The result must declare every
+/// other repo and set unchanged and this repo exactly as edited, or nothing
+/// is returned: a value can never add a key or a repo.
+pub(crate) fn with_commands(
+    text: &str,
+    name: &str,
+    edits: &[(RepoCommandKey, Vec<String>)],
+) -> Result<String> {
+    let edits = edits
+        .iter()
+        .map(|(key, values)| Ok((*key, check_commands(*key, values)?)))
+        .collect::<Result<Vec<_>>>()?;
+    let before = parsed(text)?;
+    let Some(old) = before.repos.iter().find(|repo| repo.name == name) else {
+        return Err(Error::Conflict(format!(
+            "{REPOS_FILE} does not declare {name}."
+        )));
+    };
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let (entry, indent) = entry_line(&mut lines, name)?;
+    for (key, values) in &edits {
+        set_key(&mut lines, entry, indent, *key, values);
+    }
+    let mut after = lines.join("\n");
+    if text.ends_with('\n') || text.is_empty() {
+        after.push('\n');
+    }
+    let mut expected = old.clone();
+    for (key, values) in edits {
+        match key {
+            RepoCommandKey::Setup => expected.setup = values.into_iter().next(),
+            RepoCommandKey::Checks => expected.checks = values,
+            RepoCommandKey::Clean => expected.clean = values.into_iter().next(),
+        }
+    }
+    let refused = || {
+        Error::Conflict(format!(
+            "Calin could not edit {name} in {REPOS_FILE} without changing something else; \
+             nothing was written. Edit it by hand."
+        ))
+    };
+    let file = declared::parse(&after).map_err(|_| refused())?;
+    let others_kept = before
+        .repos
+        .iter()
+        .filter(|repo| repo.name != name)
+        .all(|repo| file.repos.contains(repo));
+    let edited = file
+        .repos
+        .iter()
+        .filter(|repo| repo.name == name)
+        .eq([&expected]);
+    if !others_kept || !edited || file.repos.len() != before.repos.len() || file.sets != before.sets
+    {
+        return Err(refused());
+    }
+    Ok(after)
+}
+
+/// The commands as they will be written: trimmed, blank ones left out. A
+/// command is one line of printable text, so it can only ever be a scalar.
+pub(crate) fn check_commands(key: RepoCommandKey, values: &[String]) -> Result<Vec<String>> {
+    let mut kept = Vec::new();
+    for value in values {
+        let value = value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        // Line breaks YAML may read, and the invisible characters that would make the command
+        // the user reviews differ from the one that runs.
+        let hidden = |c: char| {
+            c.is_control()
+                || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+        };
+        if value.chars().any(hidden) {
+            return Err(Error::Invalid(
+                "a command is one line of visible text, without tabs or control characters"
+                    .to_owned(),
+            ));
+        }
+        if value.chars().count() > MAX_COMMAND {
+            return Err(Error::Invalid(format!(
+                "a command is at most {MAX_COMMAND} characters"
+            )));
+        }
+        kept.push(value.to_owned());
+    }
+    let most = if key == RepoCommandKey::Checks {
+        MAX_CHECKS
+    } else {
+        1
+    };
+    if kept.len() > most {
+        return Err(Error::Invalid(format!(
+            "{} holds at most {most} command(s)",
+            key_name(key)
+        )));
+    }
+    Ok(kept)
+}
+
+fn key_name(key: RepoCommandKey) -> &'static str {
+    match key {
+        RepoCommandKey::Setup => "setup",
+        RepoCommandKey::Checks => "checks",
+        RepoCommandKey::Clean => "clean",
+    }
+}
+
+/// The line of the repo's entry in the `repos:` block, and how far the
+/// block's entries are indented. `api: {}` becomes `api:` on the way.
+fn entry_line(lines: &mut [String], name: &str) -> Result<(usize, usize)> {
+    let refused = |why: String| {
+        Error::Conflict(format!(
+            "{REPOS_FILE} {why}; Calin edits an entry written one key per line only. \
+             Rewrite it that way, or edit it by hand."
+        ))
+    };
+    let borrowed: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let Some(start) = borrowed.iter().position(|line| is_repos_key(line)) else {
+        return Err(refused(
+            "has no `repos:` block on a line of its own".to_owned(),
+        ));
+    };
+    let value = borrowed[start]["repos:".len()..].trim();
+    if !(value.is_empty() || value.starts_with('#')) {
+        return Err(refused(format!(
+            "lists its repos on the `repos:` line ({value})"
+        )));
+    }
+    let (last, indent) = block_end(&borrowed, start);
+    let indent = indent.len();
+    let head = format!("{name}:");
+    let found = (start + 1..=last).find(|&at| {
+        let line = borrowed[at];
+        indentation(line) == indent
+            && line[indent..]
+                .strip_prefix(&head)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
+    });
+    let Some(at) = found else {
+        return Err(refused(format!(
+            "names {name} in a form Calin does not read line by line"
+        )));
+    };
+    let rest = lines[at][indent + head.len()..].trim_start().to_owned();
+    if !(rest.is_empty() || rest.starts_with('#')) {
+        let Some(comment) = rest.strip_prefix("{}").map(str::to_owned) else {
+            return Err(refused(format!("declares {name} on one line")));
+        };
+        if !(comment.trim().is_empty() || comment.trim_start().starts_with('#')) {
+            return Err(refused(format!("declares {name} on one line")));
+        }
+        lines[at] = format!("{}{head}  {}", &lines[at][..indent], comment.trim_start());
+        if comment.trim().is_empty() {
+            lines[at] = format!("{}{head}", &lines[at][..indent]);
+        }
+    }
+    Ok((at, indent))
+}
+
+/// Replaces, adds or removes one key of the entry at `entry`.
+fn set_key(
+    lines: &mut Vec<String>,
+    entry: usize,
+    indent: usize,
+    key: RepoCommandKey,
+    values: &[String],
+) {
+    let end = (entry + 1..lines.len())
+        .find(|&at| !lines[at].trim().is_empty() && indentation(&lines[at]) <= indent)
+        .unwrap_or(lines.len());
+    let body_last = (entry + 1..end)
+        .rev()
+        .find(|&at| !lines[at].trim().is_empty())
+        .unwrap_or(entry);
+    let child = (entry + 1..end)
+        .map(|at| &lines[at])
+        .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+        .map_or(indent * 2, |line| indentation(line))
+        .max(indent + 1);
+    let prefix = " ".repeat(child);
+    let head = format!("{}:", key_name(key));
+    let at_key = (entry + 1..=body_last).find(|&at| {
+        let line = &lines[at];
+        indentation(line) == child
+            && line[child..]
+                .strip_prefix(&head)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
+    });
+    let new_line = match (key, values) {
+        (_, []) => None,
+        (RepoCommandKey::Checks, checks) => {
+            let checks: Vec<String> = checks.iter().map(|check| scalar(check)).collect();
+            Some(format!("{prefix}{head} [{}]", checks.join(", ")))
+        }
+        (_, [command, ..]) => Some(format!("{prefix}{head} {}", scalar(command))),
+    };
+    match at_key {
+        Some(at) => {
+            // The key's value runs on while lines are deeper, or are a list at its level.
+            let span_end = (at + 1..=body_last)
+                .find(|&next| {
+                    let line = &lines[next];
+                    let deeper = indentation(line) > child;
+                    let item = indentation(line) == child && line[child..].starts_with('-');
+                    !(line.trim().is_empty() || deeper || item)
+                })
+                .unwrap_or(body_last + 1);
+            lines.splice(at..span_end, new_line);
+        }
+        None => {
+            if let Some(line) = new_line {
+                lines.insert(body_last + 1, line);
+            }
+        }
+    }
+}
+
+/// How many spaces or tabs start the line.
+fn indentation(line: &str) -> usize {
+    line.len() - line.trim_start_matches([' ', '\t']).len()
 }
 
 /// A top-level `repos:` key.
@@ -578,4 +847,169 @@ fn list(roots: &[PathBuf]) -> String {
         .map(|r| in_comment(&r.display().to_string()))
         .collect();
     roots.join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edit(text: &str, name: &str, edits: &[(RepoCommandKey, &[&str])]) -> Result<String> {
+        let edits: Vec<(RepoCommandKey, Vec<String>)> = edits
+            .iter()
+            .map(|(key, value)| (*key, value.iter().map(|v| (*v).to_owned()).collect()))
+            .collect();
+        with_commands(text, name, &edits)
+    }
+
+    fn repo<'a>(file: &'a declared::HomeFile, name: &str) -> &'a Declared {
+        file.repos.iter().find(|repo| repo.name == name).unwrap()
+    }
+
+    const FILE: &str = "\
+# The repos.
+repos:
+  # The API.
+  api:
+    url: \"git@github.com:you/api.git\"
+    # Fetches the crates.
+    setup: \"cargo fetch\"
+    checks:
+      - cargo test
+      - cargo clippy
+  web:
+    url: \"git@github.com:you/web.git\"
+
+# Named sets.
+sets:
+  all: [api, web]
+";
+
+    #[test]
+    fn a_command_is_replaced_added_or_removed_and_everything_else_stays() {
+        use RepoCommandKey::{Checks, Clean, Setup};
+        let after = edit(
+            FILE,
+            "api",
+            &[
+                (Setup, &["cargo fetch --locked"]),
+                (Checks, &[]),
+                (Clean, &["cargo clean"]),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            after,
+            "\
+# The repos.
+repos:
+  # The API.
+  api:
+    url: \"git@github.com:you/api.git\"
+    # Fetches the crates.
+    setup: \"cargo fetch --locked\"
+    clean: \"cargo clean\"
+  web:
+    url: \"git@github.com:you/web.git\"
+
+# Named sets.
+sets:
+  all: [api, web]
+"
+        );
+        let file = declared::parse(&after).unwrap();
+        assert_eq!(
+            repo(&file, "api").setup.as_deref(),
+            Some("cargo fetch --locked")
+        );
+        assert_eq!(repo(&file, "api").clean.as_deref(), Some("cargo clean"));
+        assert!(repo(&file, "api").checks.is_empty());
+
+        // The last entry, followed by a blank line and a comment at the margin.
+        let after = edit(FILE, "web", &[(Checks, &["bun test", "bun run lint"])]).unwrap();
+        assert!(
+            after.contains(
+                "  web:\n    url: \"git@github.com:you/web.git\"\n    checks: [\"bun test\", \"bun run lint\"]\n\n# Named sets."
+            ),
+            "{after}"
+        );
+    }
+
+    #[test]
+    fn an_entry_with_no_value_or_an_empty_mapping_gets_its_first_key() {
+        let after = edit(
+            "repos:\n  docs:\n  ui: {}  # later\n",
+            "ui",
+            &[(RepoCommandKey::Clean, &["rm -rf dist"])],
+        )
+        .unwrap();
+        assert_eq!(
+            after,
+            "repos:\n  docs:\n  ui:  # later\n    clean: \"rm -rf dist\"\n"
+        );
+        let after = edit(
+            "repos:\n  docs:\n",
+            "docs",
+            &[(RepoCommandKey::Setup, &["make"])],
+        )
+        .unwrap();
+        assert_eq!(after, "repos:\n  docs:\n    setup: make\n");
+    }
+
+    #[test]
+    fn a_value_cannot_add_a_key_or_another_repo() {
+        for evil in [
+            "x\"\n    clean: \"rm -rf /",
+            "x\n  evil:\n    setup: pwned",
+            "x\r    clean: y",
+            "a\u{2028}  evil: {}",
+            "a\u{85}b",
+            "rm -rf build\u{202e}gnirts",
+            "rm\u{200b} -rf x",
+            "\"'#&*!|>{[%@`",
+        ] {
+            let edited = edit(FILE, "web", &[(RepoCommandKey::Setup, &[evil])]);
+            match edited {
+                Ok(after) => {
+                    let file = declared::parse(&after).unwrap();
+                    assert_eq!(file.repos.len(), 2, "{after}");
+                    let web = repo(&file, "web");
+                    assert_eq!(web.setup.as_deref(), Some(evil));
+                    assert_eq!(web.clean, None);
+                    assert_eq!(
+                        repo(&file, "api"),
+                        repo(&declared::parse(FILE).unwrap(), "api")
+                    );
+                }
+                Err(err) => assert!(matches!(err, Error::Invalid(_)), "{evil:?}: {err}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_shape_calin_cannot_edit_safely_is_refused() {
+        let refused = [
+            ("repos:\n  api: { url: x, setup: y }\n", "api"),
+            ("repos: { api: {} }\n", "api"),
+            ("repos:\n  api:\n    setup: |\n      make\n", "web"),
+            ("repos:\n  \"api\":\n    setup: x\n", "api"),
+        ];
+        for (text, name) in refused {
+            let edited = edit(text, name, &[(RepoCommandKey::Setup, &["make"])]);
+            assert!(
+                matches!(edited, Err(Error::Conflict(_))),
+                "{text:?}: {edited:?}"
+            );
+        }
+        // A block scalar under the key is replaced whole.
+        let after = edit(
+            "repos:\n  api:\n    setup: |\n      make\n      make more\n    url: u\n",
+            "api",
+            &[(RepoCommandKey::Setup, &["make all"])],
+        )
+        .unwrap();
+        assert_eq!(
+            after,
+            "repos:\n  api:\n    setup: \"make all\"\n    url: u\n"
+        );
+    }
 }

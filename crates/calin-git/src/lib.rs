@@ -88,6 +88,7 @@ mod artifacts;
 mod branch;
 mod build_folders;
 mod changes;
+mod clean;
 mod cleanup;
 mod clone;
 mod cmd;
@@ -115,6 +116,7 @@ pub use build_folders::{
     BUILD_FOLDERS, BUILD_PATHS, BuildFolders, FreedFolder, KeptFolder, free_build_folders,
 };
 pub use changes::{changes, committed_changes, committed_file_diff, file_diff};
+pub use clean::{CleanRun, run_clean};
 pub use cleanup::{
     BranchState, ORIGIN_AHEAD, REMOTE_MESSAGE_CAP, RemoteDeletion, branch_state, commit_in_branch,
     commits_after, delete_session_branch, in_default,

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 pub use repos_yaml::{Found, Guess, scan};
 
-pub(crate) use repos_yaml::{add_to_file, is_declared};
+pub(crate) use repos_yaml::{add_to_file, check_commands, is_declared, set_commands};
 
 use crate::error::{Error, Result};
 pub use crate::repos::HOME_FILE as REPOS_FILE;

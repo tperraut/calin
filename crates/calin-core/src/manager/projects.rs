@@ -405,6 +405,7 @@ mod tests {
             url: None,
             setup: None,
             checks: Vec::new(),
+            clean: None,
             cloning: false,
             problem: None,
         };

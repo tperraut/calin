@@ -2063,6 +2063,37 @@ describe("worktree clean-up", () => {
       repoName: "api",
       folders: ["node_modules", "target"],
       bytes: 2048,
+      clean: null,
+    });
+  });
+});
+
+describe("repo commands an agent proposed", () => {
+  it("adds a row with the repo, the keys and the reason", () => {
+    const view = applyEvents(emptySessionView, [
+      {
+        id: "e1",
+        session_id: "s1",
+        seq: 1,
+        ts: 7,
+        agent_id: "a1",
+        parent_id: null,
+        body: {
+          type: "repo_commands_proposed",
+          repo_name: "web",
+          keys: ["setup", "clean"],
+          reason: "the Makefile changed",
+        },
+      },
+    ]).view;
+    expect(view.transcript.at(-1)).toEqual({
+      kind: "proposed",
+      key: "event:e1",
+      ts: 7,
+      agentId: "a1",
+      repoName: "web",
+      keys: ["setup", "clean"],
+      reason: "the Makefile changed",
     });
   });
 });

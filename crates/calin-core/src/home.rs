@@ -47,6 +47,13 @@ impl Home {
         self.root.join("repos.json")
     }
 
+    /// Commands agents proposed for repos, waiting for the user (workspace
+    /// spec, section 6, "Repo commands"). Configuration beside the repos,
+    /// replaced and deleted as the user decides, so not a session's log.
+    pub fn repo_proposals_path(&self) -> PathBuf {
+        self.root.join("repo_proposals.json")
+    }
+
     /// Automations, with their runs and what their triggers have seen
     /// (integrations spec, section 3). Machine-local: they run here.
     pub fn automations_path(&self) -> PathBuf {

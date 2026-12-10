@@ -132,6 +132,7 @@ async fn repos_are_registered_listed_by_name_and_persisted() {
             url: None,
             setup: None,
             checks: Vec::new(),
+            clean: None,
             cloning: false,
             problem: None,
         }
@@ -327,6 +328,7 @@ repos:
             url: Some("git@github.com:you/api.git".to_owned()),
             setup: Some("cargo fetch".to_owned()),
             checks: vec!["cargo test".to_owned()],
+            clean: None,
             cloning: false,
             problem: None,
         }

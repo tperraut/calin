@@ -1,5 +1,7 @@
 import type { Api } from "@calin/client/api/http";
 import type { CleanupRequest } from "@calin/client/gen/CleanupRequest";
+import type { RepoCommands } from "@calin/client/gen/RepoCommands";
+import type { RepoProposal } from "@calin/client/gen/RepoProposal";
 import type { Settings } from "@calin/client/gen/Settings";
 import {
   badRequest,
@@ -41,6 +43,7 @@ const server = (patch: Partial<Api> = {}): Partial<Api> => ({
   listWorktrees: () => Promise.resolve([]),
   homePull: () => Promise.resolve(makeHomePull()),
   pullHome: () => Promise.resolve(makeHomePull()),
+  listRepoProposals: () => Promise.resolve([]),
   ...patch,
 });
 
@@ -435,6 +438,62 @@ describe("Projects and repos", () => {
       paths: ["/home/me/code/web"],
     });
     await until(() => host.textContent?.includes("/code/web") === true);
+  });
+});
+
+describe("a repo's commands in Projects", () => {
+  it("edits the commands, accepts a proposal, and offers to commit repos.yaml", async () => {
+    let repos = [makeRepo("api", { declared: true, setup: "cargo fetch" })];
+    const uncommitted = { home_repo: "/home/me/home", repos_file_uncommitted: true };
+    const setRepoCommands = vi.fn((_id: string, body: RepoCommands) => {
+      repos = [makeRepo("api", { declared: true, ...body })];
+      return Promise.resolve({ repos, status: uncommitted });
+    });
+    const proposal: RepoProposal = {
+      id: "p1",
+      repo_id: "api",
+      repo_name: "api",
+      key: "checks",
+      value: ["cargo test"],
+      reason: "tests were added",
+      session_id: "s1",
+      proposed_at: 1,
+    };
+    const acceptRepoProposal = vi.fn(() => {
+      repos = [makeRepo("api", { ...repos[0], checks: ["cargo test"] })];
+      return Promise.resolve({ repos, status: uncommitted });
+    });
+    const { host } = await mountApp("/settings/projects", {
+      api: server({
+        getSettings: () => Promise.resolve(settings({ home_repo: "/home/me/home" })),
+        listRepos: () => Promise.resolve(repos),
+        homeStatus: () => Promise.resolve({ ...uncommitted, repos_file_uncommitted: false }),
+        listRepoProposals: () => Promise.resolve([proposal]),
+        setRepoCommands,
+        acceptRepoProposal,
+      }),
+    });
+    await until(() => host.textContent?.includes("tests were added") === true);
+    expect(host.textContent).not.toContain("uncommitted changes");
+
+    await click(button(host, "Edit"));
+    const clean = find<HTMLInputElement>(host, '[aria-label="Clean of api"]');
+    clean.value = "rm -rf target";
+    clean.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await settle();
+    await click(button(host, "Save commands"));
+    expect(setRepoCommands).toHaveBeenCalledWith("api", {
+      setup: "cargo fetch",
+      checks: [],
+      clean: "rm -rf target",
+    });
+    await until(() => host.textContent?.includes("uncommitted changes") === true);
+    expect(host.querySelector('[aria-label="Clean of api"]')).toBeNull();
+
+    await click(button(host, "Accept"));
+    expect(acceptRepoProposal).toHaveBeenCalledWith("p1");
+    await until(() => host.textContent?.includes("tests were added") === false);
+    expect(host.textContent).toContain("cargo test");
   });
 });
 

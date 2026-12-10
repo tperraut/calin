@@ -18,6 +18,7 @@ import type {
 import { sizeWords } from "@calin/client/sizes";
 import { entryAgent, transcriptRows } from "@calin/client/transcriptRows";
 import { counted, formatDuration } from "@calin/client/words";
+import { href } from "../../app/address";
 import type { LinkKind } from "./team";
 
 export type ToolCall = {
@@ -65,7 +66,7 @@ export type Block =
     }
   | { kind: "error"; key: string; message: string }
   | { kind: "subagent"; key: string; name: string; blocks: readonly Block[]; calls: number }
-  | { kind: "event"; key: string; text: string };
+  | { kind: "event"; key: string; text: string; href?: string };
 
 /** What the agent is to its session: its lead (reached by the message route), or one of its subagents. */
 export type AgentPlace = { agentId: string; lead: boolean };
@@ -204,7 +205,15 @@ export function blocksOf(
         push({
           kind: "event",
           key: entry.key,
-          text: `Build folders freed in ${entry.repoName}: ${entry.folders.join(", ")} (${sizeWords(entry.bytes)})`,
+          text: freedText(entry),
+        });
+        break;
+      case "proposed":
+        push({
+          kind: "event",
+          key: entry.key,
+          text: `Proposed ${wordList(entry.keys)} ${entry.keys.length === 1 ? "command" : "commands"} for ${entry.repoName}: ${entry.reason}. Nothing changes until you accept them`,
+          href: href({ view: "settings", page: "projects" }),
         });
         break;
       case "workflow":
@@ -298,3 +307,30 @@ export const waitsOn = (blocks: readonly Block[]): Block[] =>
       (block.kind === "question" && block.outcome.state === "pending") ||
       (block.kind === "permission" && block.outcome.state === "pending"),
   );
+
+/** What freeing one worktree did, in one line: the folders, then how the repo's clean command ended. */
+function freedText(entry: Extract<TranscriptEntry, { kind: "freed" }>): string {
+  const head =
+    entry.folders.length > 0
+      ? `Build folders freed in ${entry.repoName}: ${entry.folders.join(", ")} (${sizeWords(entry.bytes)})`
+      : `No build folder left to free in ${entry.repoName}`;
+  const clean = entry.clean;
+  if (clean === null) return head;
+  const ended =
+    clean.end === "succeeded"
+      ? "clean ran"
+      : clean.end === "timed_out"
+        ? "clean timed out and was stopped"
+        : `clean failed${clean.detail ? ` (${clean.detail})` : ""}`;
+  const changed =
+    clean.changed_tracked.length > 0
+      ? `; clean changed tracked files: ${clean.changed_tracked.join(", ")}`
+      : "";
+  return `${head}; ${ended}${changed}`;
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+function wordList(words: readonly string[]): string {
+  if (words.length <= 1) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}

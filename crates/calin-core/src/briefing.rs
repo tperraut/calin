@@ -74,7 +74,10 @@ pub(crate) fn system_prompt(
              changes made in the attached paths are part of this session. In a repository \
              you have just attached, read and edit files with your file tools rather than \
              with shell commands: the file tools work there at once, while a shell command \
-             may have to wait for the user's approval.\n",
+             may have to wait for the user's approval.\n\
+             When you change how a repository installs, builds or cleans (its Makefile, its \
+             package.json scripts, its build configuration), call `propose_repo_commands` so \
+             the user can update its setup, checks and clean commands in Calin.\n",
         );
     }
     match (&child, tools) {
@@ -542,6 +545,7 @@ mod tests {
         assert!(text.contains("- api (write) at /work/api\n"));
         assert!(text.contains("- docs (read) at /work/docs\n"));
         assert!(text.contains("`attach_repo`") && text.contains("`list_repos`"));
+        assert!(text.contains("`propose_repo_commands`"));
         assert!(text.contains("file tools rather than with shell commands"));
         // Tool names as Calin serves them, not as one runner spells them.
         assert!(!text.contains("mcp__"));

@@ -1,15 +1,20 @@
 // Settings, Projects and repos: the home repo and the repos Calin knows, and where a repo is
 // added (the Set up screen's step, reused here).
-import { For, Show } from "solid-js";
+import type { RepoCommandsSaved } from "@calin/client/gen/RepoCommandsSaved";
+import type { RepoProposal } from "@calin/client/gen/RepoProposal";
+import { createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { AppDataContext } from "../../app/data";
 import { href } from "../../app/address";
 import { Button } from "../../ui/Button";
 import { Card, Field, Page } from "../../ui/Form";
 import { AddReposStep } from "../setup/AddReposStep";
+import { useHomeStatus } from "../setup/homeStatus";
 import { useMachine } from "../setup/machine";
 import { REPO_SORT_KEYS } from "../setup/RepoList";
 import { Check } from "../../ui/Check";
 import { Note, SaveBar, Table } from "./controls";
 import { HomePullStatus } from "./HomePullStatus";
+import { RepoCommandsEditor, RepoProposals } from "./RepoCommandsEditor";
 import { useSettingsStore } from "./store";
 
 const mono = "font-code text-mono";
@@ -20,6 +25,18 @@ export function ProjectsPage() {
   const machine = useMachine();
   // The on/off choice is a setting like those of Behaviour: edited here, kept by Save.
   const store = useSettingsStore();
+  const { api } = useContext(AppDataContext);
+  const home = useHomeStatus();
+  const [editing, setEditing] = createSignal<string | undefined>();
+  const [proposals, setProposals] = createSignal<readonly RepoProposal[]>([]);
+  onSettled(() => {
+    api.listRepoProposals().then(setProposals, () => undefined);
+  });
+  const saved = (result: RepoCommandsSaved) => {
+    machine.setRepos(result.repos);
+    home.set(result.status);
+  };
+  const forget = (id: string) => setProposals((now) => now.filter((one) => one.id !== id));
   return (
     <Page
       title="Projects and repos"
@@ -30,7 +47,7 @@ export function ProjectsPage() {
           label="Add repos"
           hint="Pick a folder or type a path. A git repo is added alone; a folder lists its repos."
         >
-          <AddReposStep machine={machine} />
+          <AddReposStep machine={machine} home={home} />
         </Field>
       </Card>
       <Show when={machine.settings()}>
@@ -97,6 +114,8 @@ export function ProjectsPage() {
                 { head: "Base", width: 96, sortable: true },
                 { head: "Set-up", width: 160, sortable: true },
                 { head: "Checks", width: 160, sortable: true },
+                { head: "Clean", width: 160, sortable: true },
+                { head: "Commands", width: 112 },
               ]}
               rows={list()}
               keys={REPO_SORT_KEYS}
@@ -117,7 +136,41 @@ export function ProjectsPage() {
                     {repo.checks.length === 0 ? "none" : repo.checks.join(", ")}
                   </span>
                 ),
+                Clean: <span class={mono}>{repo.clean ?? "none"}</span>,
+                Commands: (
+                  <Show
+                    when={repo.declared}
+                    fallback={<span class="text-small text-muted">not in repos.yaml</span>}
+                  >
+                    <Button size="small" onClick={() => setEditing(repo.id)}>
+                      Edit
+                    </Button>
+                  </Show>
+                ),
               })}
+              below={(repo) => (
+                <>
+                  <Show when={editing() === repo.id}>
+                    <RepoCommandsEditor
+                      repo={repo}
+                      onSaved={(result) => {
+                        saved(result);
+                        setEditing(undefined);
+                      }}
+                      onCancel={() => setEditing(undefined)}
+                    />
+                  </Show>
+                  <RepoProposals
+                    repo={repo}
+                    proposals={proposals().filter((one) => one.repo_id === repo.id)}
+                    onAccepted={(result, id) => {
+                      saved(result);
+                      forget(id);
+                    }}
+                    onRejected={forget}
+                  />
+                </>
+              )}
             />
             <Show when={list().length === 0}>
               <Note>No repo yet. Add repos above, after setting up a home repo.</Note>

@@ -459,10 +459,24 @@ them; the next build or the setup command brings them back.
   Files are never deleted, at any level (`.env`, `local.properties`, a keystore stay), and the
   folders a deleted one holds go with it. A generic name (`cache`, `lib`, `out`, `config`,
   `keys`) is never in the lists.
-- **What is recorded.** For each worktree where something was freed, a `build_folders_freed`
-  event in the archived session's log: the session and session repo it belongs to, the repo's
-  name, the folders (relative to the worktree) and the bytes they held. The transcript shows it
-  as one line.
+- **The repo's `clean` command** (2026-12-10). A repo may declare `clean` in `repos.yaml`
+  (design spec, section 3). It runs first, in the worktree, through the setup runner (`sh -c`,
+  no input, its own process group, killed with all it started after 5 minutes: deleting even a
+  large `target/` takes a minute or two, and the job frees the tree's worktrees one at a time
+  behind it), then the rule above runs as usual. It is skipped exactly when the rule is (a
+  terminal open, the task unarchived). It is never guessed from a Makefile or `package.json`:
+  the clean rules of real repos delete tracked files (`rm yarn.lock`, `flutter clean`) or drop
+  a database. A failing or timed-out clean is logged and recorded, and the folders are freed
+  all the same; archiving never fails because of it. `git status --porcelain
+  --untracked-files=no` is read before and after: tracked files whose line changed are
+  recorded, never restored (a file that had changes before and was changed again keeps its
+  line, so it is not seen).
+- **What is recorded.** For each worktree where something was freed or a clean ran, a
+  `build_folders_freed` event in the archived session's log: the session and session repo it
+  belongs to, the repo's name, the folders (relative to the worktree), the bytes they held, and
+  `clean` (the command, `succeeded` / `failed` with how / `timed_out`, and `changed_tracked`).
+  The transcript shows it as one line, for example "Build folders freed in web: node_modules
+  (1.2 GB); clean ran; clean changed tracked files: yarn.lock".
 - **Unarchiving.** After `session_archived` (`archived: false`), in the background, each repo
   that a `build_folders_freed` since the last archiving names and whose repo has a setup command
   gets that command run again, as **Retry** does (section 2, "Setup progress"); without a setup
@@ -515,6 +529,47 @@ and the scan live in `calin-core` (`home_init`), `git init` in `calin-git`.
   Set-up and adding repos create files outside the data directory, but overwrite nothing,
   never commit and are undone by deleting what they made, so they are `Paired`, not
   `Confirmed`: the page's own confirm step shows exactly what will be written.
+
+### Repo commands (2026-12-10)
+
+A repo's `setup`, `checks` and `clean` (design spec, section 3) are edited from Settings →
+Projects, and an agent can propose them; only the user writes them.
+
+- **Editing.** `PUT /repos/{id}/commands {setup, checks, clean}` sets the three commands of a repo
+  `repos.yaml` declares (409 otherwise: a repo registered by hand has no entry to edit). Blank
+  commands and check lines are dropped; a blank `setup` or `clean` or an empty `checks` removes
+  its key. It goes through the writer of "What the file keeps": the entry must be written one key
+  per line (`api:` followed by indented keys) or be empty (`api:`, `api: {}`); a one-line entry
+  (`api: { url: … }`) or a `repos:` block on one line is refused, with nothing written. Only the
+  line of each key changes (with what it holds: a list or a block scalar under it); a key the
+  entry lacks is added after its last line; comments and every other line stay. Each command is
+  written as a YAML scalar (double-quoted, JSON escapes, unless it is a plain word), must be one
+  line of printable text (no control character, tab, `U+2028`, `U+2029`, `U+FEFF`, nor a zero-width or bidirectional formatting character, so the command reviewed is the one that runs: 400) and at
+  most 2000 characters, `checks` at most 50 commands. The result is parsed again and must declare
+  every other repo and set unchanged and this repo exactly as edited, or nothing is written: a
+  value can never add a key or a repo. The file is written only if it did not change since it was
+  read. The repo list is then read again, so the commands apply at once, and the answer carries
+  it with `HomeStatus`; **Commit** commits the file as for added repos.
+- **Proposals.** The agent tool `propose_repo_commands {repo, setup?, checks?, clean?, reason}`
+  never writes `repos.yaml`. It checks the values as editing does and that `repos.yaml` declares
+  the repo, then keeps one `RepoProposal` per key in `<data dir>/repo_proposals.json`, replacing
+  an older one for the same repo and key, and appends `repo_commands_proposed {repo_name, keys,
+  reason}` to the proposing session's log; its transcript shows "Proposed setup and clean
+  commands for web: …" with a link to Settings → Projects. The store is a file beside
+  `repos.json`, not the event log: proposals are machine configuration that is replaced and
+  deleted as the user decides, across sessions, which an append-only per-session log cannot do
+  without a fold over every log. `GET /repo-proposals` lists them; Settings shows each under its
+  repo with today's value, the proposed one and the reason. **Accept** (`POST
+  /repo-proposals/{id}/accept`) writes that one key as editing does, then forgets the proposal;
+  **Reject** (`DELETE /repo-proposals/{id}`) forgets it. 404 once decided or replaced.
+- **Access.** Editing, accepting and rejecting are `Paired`: they set commands Calin runs in
+  worktrees, and in local mode only the user's paired browser gets through, so neither an agent
+  (whose tool token opens only the tool endpoint, which has no accept tool) nor another local
+  process can accept a proposal. They are not `Confirmed`: they change a file in the home repo
+  that is reviewed and committed separately, and Commit is the confirmed step. Listing proposals
+  is `SignedIn`.
+- **Agents are told** in the session briefing and the tool server's instructions to call
+  `propose_repo_commands` when they change how a repo installs, builds or cleans.
 
 ## 7. Artifacts (2026-12-06)
 

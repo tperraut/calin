@@ -1,3 +1,4 @@
+import type { CleanOutcome } from "@calin/client/gen/CleanOutcome";
 import type { EventBody } from "@calin/client/gen/EventBody";
 import type { Item } from "@calin/client/gen/Item";
 import type { ToolKind } from "@calin/client/gen/ToolKind";
@@ -69,6 +70,59 @@ describe("an agent's conversation", () => {
     expect(blocks.at(-1)).toMatchObject({
       kind: "event",
       text: "Build folders freed in api: node_modules, target (3.0 GB)",
+    });
+  });
+
+  it("says how the repo's clean command ended and which tracked files it changed", () => {
+    const freed = (clean: CleanOutcome, folders: string[]) =>
+      conversationOf(
+        view({ type: "agent_spawned", agent: lead }, [
+          null,
+          {
+            type: "build_folders_freed",
+            worktree_session_id: "s1",
+            session_repo_id: "r1",
+            repo_name: "web",
+            folders,
+            bytes: folders.length * 1024,
+            clean,
+          },
+        ]),
+        { agentId: "a1", lead: true },
+      ).at(-1);
+    const command = "npm run clean";
+    expect(
+      freed({ command, end: "succeeded", changed_tracked: ["yarn.lock"] }, ["node_modules"]),
+    ).toMatchObject({
+      text: "Build folders freed in web: node_modules (1 KB); clean ran; clean changed tracked files: yarn.lock",
+    });
+    expect(
+      freed({ command, end: "failed", detail: "exit status: 3", changed_tracked: [] }, []),
+    ).toMatchObject({
+      text: "No build folder left to free in web; clean failed (exit status: 3)",
+    });
+    expect(freed({ command, end: "timed_out", changed_tracked: [] }, [])).toMatchObject({
+      text: "No build folder left to free in web; clean timed out and was stopped",
+    });
+  });
+
+  it("tells where to review the commands an agent proposed for a repo", () => {
+    const blocks = conversationOf(
+      view({ type: "agent_spawned", agent: lead }, [
+        "a1",
+        {
+          type: "repo_commands_proposed",
+          repo_name: "web",
+          keys: ["setup", "clean"],
+          reason: "the Makefile changed",
+        },
+      ]),
+      { agentId: "a1", lead: true },
+    );
+    expect(blocks.at(-1)).toMatchObject({
+      kind: "event",
+      text: "Proposed setup and clean commands for web: the Makefile changed. Nothing changes until you accept them",
+      href: "/settings/projects",
     });
   });
 

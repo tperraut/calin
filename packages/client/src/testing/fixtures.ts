@@ -107,6 +107,7 @@ export function makeRepo(id: string, patch: Partial<Repo> = {}): Repo {
     url: null,
     setup: null,
     checks: [],
+    clean: null,
     cloning: false,
     problem: null,
     ...patch,
@@ -384,6 +385,10 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     homePull: missing("homePull"),
     pullHome: missing("pullHome"),
     commitHomeRepos: missing("commitHomeRepos"),
+    setRepoCommands: missing("setRepoCommands"),
+    listRepoProposals: missing("listRepoProposals"),
+    acceptRepoProposal: missing("acceptRepoProposal"),
+    rejectRepoProposal: missing("rejectRepoProposal"),
     cloneRepo: missing("cloneRepo"),
     removeRepo: missing("removeRepo"),
     // Sets are a convenience on top of the repo list: none unless a test says so.
