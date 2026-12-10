@@ -28,6 +28,7 @@ impl SessionManager {
         number: u32,
         permission_mode: Option<PermissionMode>,
     ) -> Result<SessionDetail> {
+        let repo_id = &self.catalog_id(repo_id).await?;
         let detail = self.pull_request_detail(repo_id, number).await?;
         let mut prompt = impact_prompt(&detail);
         if self.inner.registry.dry_run() {

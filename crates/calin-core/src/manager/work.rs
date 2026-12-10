@@ -243,6 +243,8 @@ impl SessionManager {
         number: u32,
     ) -> Result<PullRequestDetail> {
         let asked = self.asked_one(repo_id).await?;
+        // `repo_id` may be `owner/repo`: from here on, the catalog's id.
+        let repo_id = asked.repo.id.as_str();
         let mut detail = if self.inner.registry.dry_run() {
             let recorded = self.inner.store.recorded_pull_requests(repo_id).await?;
             let mut detail = samples::pull_request_detail(&asked.repo, &recorded, number)
