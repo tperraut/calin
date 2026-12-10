@@ -101,7 +101,13 @@ impl FakeCli {
             .collect();
         std::fs::write(dir.path().join("play"), play).unwrap();
         std::fs::write(dir.path().join("version"), format!("{version}\n")).unwrap();
-        write_executable(&dir.path().join(name), SCRIPT);
+        let bin = dir.path().join(name);
+        write_executable(&bin, SCRIPT);
+        // macOS checks a new executable on its first run: about 100 ms, far
+        // more when many tests start at once. Paid here, it no longer eats
+        // into the time limit of the test that starts the fake.
+        let version = Command::new(&bin).arg("--version").output().unwrap();
+        assert!(version.status.success());
         Self { dir, name }
     }
 
@@ -175,12 +181,12 @@ impl FakeCli {
     }
 
     /// The fake's process id, which is also its process group.
-    pub(crate) fn pid(&self) -> i32 {
+    pub(crate) fn pid(&self) -> u32 {
         self.lines("pid")[0].parse().unwrap()
     }
 
     /// The process a `Spawn` step left behind.
-    pub(crate) fn child_pid(&self) -> i32 {
+    pub(crate) fn child_pid(&self) -> u32 {
         self.lines("child")[0].parse().unwrap()
     }
 
