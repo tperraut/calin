@@ -1569,8 +1569,12 @@ each cut to 8000 characters. A task's place is its last address, plus small valu
 saves for itself with `ui.setPlace(task, key, value)` (a chat's scroll position, a selected
 item); opening a task by a bare link (`/tasks/{task}`) from elsewhere goes to that address.
 A chat also keeps the last block this browser showed: when a later visit finds more, a wavy
-**New** line stands before the first block that came since, and the chat opens there. What
-arrives while the chat is open and visible counts as read.
+**New** line stands before the first block that came since. The chat opens at the end (or where
+you left it), not at the line. While the line is off screen, a **Jump to new** pill floats above
+the message box, with an arrow towards the line: it scrolls the line to the top and stops the
+chat following the end. Its cross removes the line and goes back to the end. Once the line has
+been on screen, the pill is gone for this visit. What arrives while the chat is open and visible
+counts as read.
 Search and filter fields and secrets are never kept.
 
 This browser keeps three things in local storage: the store above (`calin.app.ui.v1`), the line
@@ -1810,3 +1814,4 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Delete | `delete` | Revoke a device | `link_off` |
 | Refresh the usage | `refresh` | Claude, Codex | their own marks (simple-icons 15.0.0, CC0) |
 | Memory | `memory` | Open at full size | `open_in_full` |
+| Jump to new, mark above | `arrow_upward` | Jump to new, mark below | `arrow_downward` |

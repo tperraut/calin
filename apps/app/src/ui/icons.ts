@@ -6,6 +6,7 @@ import accountTree from "@material-symbols/svg-400/outlined/account_tree.svg?raw
 import add from "@material-symbols/svg-400/outlined/add.svg?raw";
 import archive from "@material-symbols/svg-400/outlined/archive.svg?raw";
 import arrowBack from "@material-symbols/svg-400/outlined/arrow_back.svg?raw";
+import arrowDownward from "@material-symbols/svg-400/outlined/arrow_downward.svg?raw";
 import arrowDropDown from "@material-symbols/svg-400/outlined/arrow_drop_down.svg?raw";
 import arrowRight from "@material-symbols/svg-400/outlined/arrow_right.svg?raw";
 import arrowOutward from "@material-symbols/svg-400/outlined/arrow_outward.svg?raw";
@@ -120,6 +121,8 @@ const MATERIAL = {
   copy: ["content_copy", contentCopy],
   copied: ["check", check],
   close: ["close", close],
+  jumpUp: ["arrow_upward", arrowUpward],
+  jumpDown: ["arrow_downward", arrowDownward],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type MaterialIconName = keyof typeof MATERIAL;

@@ -170,6 +170,16 @@ export function AgentConversation(props: {
     </Show>
   );
   let stick = true;
+  // Whether the list moved since the New mark was found: before that, the mark seen at the
+  // top of a list that is still on its way to the end is not a mark the user saw.
+  let scrolled = false;
+  const scrollToEnd = () => {
+    if (!end) return;
+    const scroller = scrollerOf(end);
+    requestAnimationFrame(() => {
+      scroller.scrollTop = scroller.scrollHeight;
+    });
+  };
   // Where this conversation's scroll position is kept; read by handlers, set when the agent changes.
   let restored = false;
   let slot = { task: "", key: "" };
@@ -196,6 +206,7 @@ export function AgentConversation(props: {
     // Only the user moving up stops the following: new content and the list's own jump to
     // the end only ever move down.
     const onScroll = () => {
+      scrolled = true;
       const top = scroller.scrollTop;
       if (scroller.scrollHeight - top - scroller.clientHeight <= AT_END) stick = true;
       else if (top < lastTop) stick = false;
@@ -221,7 +232,6 @@ export function AgentConversation(props: {
       visit: visit(),
       task: props.task,
       key: `seen:${props.agentId}`,
-      scroll: `scroll:${props.agentId}`,
       ready: session.caughtUp(),
       shown: blocks(),
     }),
@@ -230,23 +240,62 @@ export function AgentConversation(props: {
       if (!now.ready || last === undefined) return;
       if (decided !== now.visit) {
         decided = now.visit;
+        scrolled = false;
         const seen = ui.place(now.task, now.key);
         const left = now.shown.findIndex((block) => block.key === seen);
         const from = left === -1 ? undefined : now.shown[left + 1]?.key;
         setMarked({ visit: now.visit, from });
-        // A visit that was reading the end starts at the mark, not past what is new.
-        if (from !== undefined && end && ui.place(now.task, now.scroll) === undefined) {
-          stick = false;
-          const list = end.parentElement;
-          requestAnimationFrame(() => {
-            list?.querySelector('[data-part="new-mark"]')?.scrollIntoView({ block: "start" });
-          });
-        }
       }
       // A hidden tab reads nothing: what it gets stays new.
       if (document.visibilityState === "visible") ui.setPlace(now.task, now.key, last.key);
     },
   );
+  // The "Jump to new" pill: shown while the mark is off screen, and not any more once it has
+  // been on screen in this visit. `side` says where the mark is, for the arrow.
+  const [side, setSide] = createSignal<"above" | "below">();
+  const [seenIn, setSeenIn] = createSignal("");
+  const pill = createMemo(() =>
+    newFrom() !== undefined && seenIn() !== visit() ? side() : undefined,
+  );
+  const markOf = () => end?.parentElement?.querySelector<HTMLElement>('[data-part="new-mark"]');
+  // Watched again when the blocks change: a streamed block can draw its mark anew.
+  createEffect(
+    () => ({ from: newFrom(), shown: blocks() }),
+    ({ from }) => {
+      if (from === undefined) setSide(undefined);
+      const mark = markOf();
+      if (from === undefined || !end || !mark) return;
+      const scroller = scrollerOf(end);
+      // The page itself scrolls on a phone: its viewport is the observer's null root.
+      const watcher = new IntersectionObserver(
+        (entries) => {
+          const entry = entries.at(-1);
+          if (!entry) return;
+          if (entry.isIntersecting) {
+            setSide(undefined);
+            if (scrolled) setSeenIn(visit());
+          } else {
+            setSide(
+              entry.boundingClientRect.top < (entry.rootBounds?.top ?? 0) ? "above" : "below",
+            );
+          }
+        },
+        { root: scroller === document.scrollingElement ? null : scroller },
+      );
+      watcher.observe(mark);
+      return () => watcher.disconnect();
+    },
+  );
+  const jumpToNew = () => {
+    stick = false;
+    setSeenIn(visit());
+    markOf()?.scrollIntoView({ block: "start" });
+  };
+  const dismissNew = () => {
+    setMarked({ visit: visit(), from: undefined });
+    stick = true;
+    scrollToEnd();
+  };
   createEffect(blocks, (shown) => {
     if (!end) return;
     // Once the conversation is there, a visit that left it mid-way comes back to that line.
@@ -262,11 +311,7 @@ export function AgentConversation(props: {
         return;
       }
     }
-    if (!stick) return;
-    const scroller = scrollerOf(end);
-    requestAnimationFrame(() => {
-      scroller.scrollTop = scroller.scrollHeight;
-    });
+    if (stick) scrollToEnd();
   });
 
   const draft = createDraft(() => `chat:${props.agentId}`);
@@ -398,6 +443,31 @@ export function AgentConversation(props: {
         <div ref={(element) => (end = element)} />
       </div>
       <div class="sticky bottom-0 flex flex-none flex-col gap-2 border-t border-line bg-window px-4 py-3">
+        {/* Just above the message box, over the end of the list. */}
+        <Show when={pill()}>
+          {(where) => (
+            <div
+              data-part="jump-to-new"
+              class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 items-center rounded-box border border-line bg-raised shadow-raised"
+            >
+              <IconButton
+                icon={where() === "above" ? "jumpUp" : "jumpDown"}
+                label="Jump to new messages"
+                tooltipPlacement="above"
+                class="px-2 whitespace-nowrap text-text"
+                onClick={jumpToNew}
+              >
+                Jump to new
+              </IconButton>
+              <IconButton
+                icon="close"
+                label="Dismiss new messages mark"
+                tooltipPlacement="above"
+                onClick={dismissNew}
+              />
+            </div>
+          )}
+        </Show>
         {/* What waits for the user stays here, just above the message box: in the conversation
             later messages would push it out of sight. A long one (a plan) scrolls in its half
             of the screen. */}
