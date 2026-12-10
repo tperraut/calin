@@ -92,6 +92,10 @@ pub struct PermissionAsk {
     pub subagent: Option<String>,
 }
 
+/// The role of the subagent that stands for a command an agent left running
+/// in the background: it keeps the session working like a subagent does.
+pub const COMMAND_ROLE: &str = "shell";
+
 /// A subagent an agent started inside its own process. It has no process and
 /// no conversation of its own: the runner tells its output apart by `key`.
 #[derive(Clone, Debug, PartialEq, Eq)]

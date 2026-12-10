@@ -33,6 +33,8 @@ real transcript is interpreted.
 | `resume` | A second process continues the conversation of `edit-existing-file` |
 | `subagent` | A subagent runs a tool; its output carries `parent_tool_use_id`, which is how the runner attributes it to the subagent the `Agent` call started |
 | `parallel-subagents` | Two subagents the CLI launches in the background on its own: each `Agent` call returns at once (`async_launched`), their output interleaves, one ends with its `task_notification`, the other is still running when the turn ends |
+| `background-command` (2.1.333) | A `Bash` call with `run_in_background`: `task_started` (`task_type` `local_bash`, `is_backgrounded` true), the call returns at once, the turn ends, the process ends with the command still running |
+| `background-command-awaited` (2.1.333) | The same, then a foreground `sleep` waits: the command's `task_notification` (`status` `completed`) arrives mid-turn, and the foreground call has its own `task_started` and notification (`is_backgrounded` false) |
 | `unknown-model` | The API refuses the model: an error result |
 | `resume-missing` | `--resume` of a conversation that does not exist: an error result, then the CLI exits |
 

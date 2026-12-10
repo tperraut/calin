@@ -62,6 +62,7 @@ A few words in the prompt make the simulated agent do more:
 | `demo: ask` | Asks you a question with two suggested answers, then repeats your answer. |
 | `demo: limit` | Starts on the work, then runs out of its plan's 5-hour window: the session goes on with the fallback in Settings, or waits and then continues by itself (unless the task is set to wait for you). Once per agent, so the resumed turn works. |
 | `demo: gh <address>` | Runs `gh pr create` or `gh issue create` and prints the GitHub pull request or issue address you give (`https://github.com/<owner>/<repo>/pull/<n>` or `/issues/<n>`): the task is linked to it when its repo is in the catalog. |
+| `demo: background` | Starts a command in the background and ends the turn: the task shows working while it runs, and to review about 5 seconds later when it ends. |
 | `demo: busy` | Starts a long command (`sleep 600`) and keeps it open until you interrupt the turn: the graph and the Agents tab show what the agent runs and for how long. |
 
 Start a session with `demo: orchestrate` and open the **Graph** panel to see the tree grow.
@@ -288,6 +289,11 @@ returns): **question** (an agent asked you something, or a workflow gate waits),
 **working**, **done**, or **stopped**. A session that started child sessions speaks for its whole
 team: when one of its children waits on you, or still works, its row says so even while its own
 lead rests. A child that failed or finished reports to the agent that started it, not to you.
+A session whose turn is over keeps saying **working**, not **review**, while its agent has work
+running in the background: a subagent, or a shell command started with `run_in_background`. It
+says **review** once the last one ends. A command that never ends keeps the task in progress until
+you stop the task. A command still running when the agent's process ends is over. (A
+session that is shipping stays as it is. The session's status stays `review` throughout.)
 
 ### Effort
 
@@ -1589,6 +1595,7 @@ reason it waits, and its team (a root session covers its whole team).
 | `review` | To review | Needs you |
 | `review`, for an agent of the team whose dispatched sessions still run | Waiting for agents (a team agent's node only; a task keeps its own state) | none |
 | `working` | Working | In progress |
+| `working`, for a session in review whose agent left a subagent or a background command running | Working | In progress |
 | `done`, `stopped` | Done | Done |
 | pinned (`Session.pinned`, any state) | its state | Pinned, first |
 | archived (any state) | its state | Archived |

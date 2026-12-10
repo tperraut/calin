@@ -360,7 +360,7 @@ pub(crate) fn capped(text: String) -> String {
     )
 }
 
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     let line = text.trim().lines().next().unwrap_or_default().trim_end();
     let mut title: String = line.chars().take(TITLE_CHARS).collect();
     if line.chars().count() > TITLE_CHARS {

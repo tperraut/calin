@@ -569,6 +569,8 @@ impl Writer {
             body,
             EventBody::RepoAttached { .. }
                 | EventBody::AgentSpawned { .. }
+                // The end of the last background work is the end of "working".
+                | EventBody::AgentStatus { .. }
                 | EventBody::AgentSession { .. }
                 // A session row shows its linked issues.
                 | EventBody::WorkLinked { .. }

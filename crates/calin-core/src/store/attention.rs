@@ -19,11 +19,15 @@ pub(crate) const WAITING_FOR_RESET: &str = "limit";
 pub(crate) struct Open {
     pub question: bool,
     pub permission: bool,
+    /// A subagent or a shell command the agent left running in the
+    /// background: the agent works on while its turn is over.
+    pub background: bool,
 }
 
 /// The session's own attention. What is open wins over the reason the
 /// session gave when it started waiting: it may have asked for permission
-/// first and a question second.
+/// first and a question second. A session in review whose agent left work
+/// running in the background is still working.
 pub(crate) fn own(status: SessionStatus, wait_reason: Option<&str>, open: Open) -> Attention {
     match status {
         SessionStatus::Queued | SessionStatus::Preparing | SessionStatus::Running => {
@@ -36,6 +40,8 @@ pub(crate) fn own(status: SessionStatus, wait_reason: Option<&str>, open: Open) 
             Some(WAITING_FOR_PERMISSION) => Attention::Permission,
             _ => Attention::Question,
         },
+        // Shipping is Calin's own step: it stays as it is.
+        SessionStatus::Review if open.background => Attention::Working,
         SessionStatus::Review | SessionStatus::Shipping => Attention::Review,
         SessionStatus::Done => Attention::Done,
         SessionStatus::Failed => Attention::Error,
@@ -82,6 +88,7 @@ mod tests {
     const NOTHING: Open = Open {
         question: false,
         permission: false,
+        background: false,
     };
 
     #[test]
@@ -115,10 +122,11 @@ mod tests {
         let question = Open {
             question: true,
             permission: true,
+            ..NOTHING
         };
         let permission = Open {
-            question: false,
             permission: true,
+            ..NOTHING
         };
         let waiting = SessionStatus::Waiting;
         assert_eq!(
@@ -129,6 +137,31 @@ mod tests {
             own(waiting, Some("question"), permission),
             Attention::Permission
         );
+    }
+
+    #[test]
+    fn background_work_keeps_a_session_in_review_working() {
+        let background = Open {
+            background: true,
+            ..NOTHING
+        };
+        let review = SessionStatus::Review;
+        assert_eq!(own(review, None, background), Attention::Working);
+        assert_eq!(own(review, None, NOTHING), Attention::Review);
+        // Shipping is Calin's step, and a wait on the user is theirs.
+        let shipping = SessionStatus::Shipping;
+        assert_eq!(own(shipping, None, background), Attention::Review);
+        let waiting = SessionStatus::Waiting;
+        assert_eq!(
+            own(waiting, Some("question"), background),
+            Attention::Question
+        );
+        let asked = Open {
+            question: true,
+            ..background
+        };
+        assert_eq!(own(waiting, None, asked), Attention::Question);
+        assert_eq!(own(SessionStatus::Done, None, background), Attention::Done);
     }
 
     #[test]

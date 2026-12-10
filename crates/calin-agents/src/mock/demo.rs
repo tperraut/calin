@@ -1,6 +1,7 @@
 //! The mock's demo directives: words in a prompt (`demo: orchestrate`,
 //! `demo: child`, `demo: note`, `demo: question`, `demo: ask`, `demo: steps`, and `demo: busy`,
-//! which keeps a long command open until the turn is interrupted, and `demo: gh <address>`,
+//! which keeps a long command open until the turn is interrupted, `demo: background`, which
+//! leaves a command running in the background when the turn ends, and `demo: gh <address>`,
 //! which runs `gh pr create` or `gh issue create` and prints the address) that make it use
 //! Calin's tool
 //! endpoint the way a real agent would, so a dry run can show child
@@ -51,6 +52,7 @@ pub(super) enum Directive {
     Impact,
     Limit,
     Busy,
+    Background,
     Gh,
 }
 
@@ -76,6 +78,7 @@ impl Directive {
             "impact" => Some(Self::Impact),
             "limit" => Some(Self::Limit),
             "busy" => Some(Self::Busy),
+            "background" => Some(Self::Background),
             "gh" => Some(Self::Gh),
             _ => None,
         }
@@ -114,6 +117,8 @@ pub(super) enum Script {
     Limit,
     /// Start a long command and keep it open until the turn is interrupted.
     Busy,
+    /// Start a command in the background and end the turn; the command ends by itself.
+    Background,
     /// Run `gh pr create` or `gh issue create` the way an agent does, with
     /// the GitHub address named in the request as what `gh` prints.
     Gh {
@@ -290,6 +295,7 @@ fn requested(request: &str) -> Option<Script> {
         Directive::Impact => Script::Impact { subject },
         Directive::Limit => Script::Limit,
         Directive::Busy => Script::Busy,
+        Directive::Background => Script::Background,
         Directive::Gh => Script::Gh {
             url: github_address(request),
         },
@@ -359,6 +365,7 @@ impl MockAgent {
             Script::Impact { subject } => self.impact_report(&subject).await,
             Script::Limit => self.run_out().await,
             Script::Busy => self.busy().await,
+            Script::Background => self.background_command().await,
             Script::Gh { url } => self.gh_create(url.as_deref()).await,
             Script::Report { title } => self.reported(title).await,
             Script::ChildNote { title } => {

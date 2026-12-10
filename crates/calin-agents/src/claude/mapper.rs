@@ -17,7 +17,9 @@ use serde_json::{Value, json};
 use super::{context, tools};
 use crate::process::{Protocol, Reply};
 use crate::prose::Prose;
-use crate::runner::{DirGrant, LimitReached, PermissionAsk, RunnerOutput, SubagentStart};
+use crate::runner::{
+    COMMAND_ROLE, DirGrant, LimitReached, PermissionAsk, RunnerOutput, SubagentStart,
+};
 
 /// Told to the agent with a denial that carries no message of its own.
 const DEFAULT_DENIAL: &str = "The user denied this request.";
@@ -44,6 +46,10 @@ pub(crate) struct Mapper {
     /// The subagents that are running, oldest first. What arrives in the
     /// scope of one of their keys is theirs.
     subagents: Vec<Subagent>,
+    /// The shell commands the agent left running in the background, by the
+    /// id of the call that started each. They are reported as subagents
+    /// with the role `shell`, so that the rest of Calin needs nothing new.
+    commands: Vec<String>,
     /// Tool items that wait for their result, oldest first.
     running: Vec<ToolCall>,
     /// Every tool-use id that became an item, so none becomes one twice.
@@ -205,6 +211,7 @@ impl Mapper {
             native: None,
             scopes: BTreeMap::new(),
             subagents: Vec::new(),
+            commands: Vec::new(),
             running: Vec::new(),
             started: HashSet::new(),
             pending: HashMap::new(),
@@ -254,6 +261,10 @@ impl Mapper {
     pub(crate) fn finish(&mut self) -> Vec<RunnerOutput> {
         let mut out = Vec::new();
         self.close_all(true, &mut out);
+        // A command still running when the process ends is over with it.
+        for key in std::mem::take(&mut self.commands) {
+            out.push(RunnerOutput::SubagentEnded { key, ok: false });
+        }
         out
     }
 
@@ -366,9 +377,10 @@ impl Mapper {
             }
             return;
         }
-        if str_field(message, "subtype") == Some("task_notification") {
-            self.task_notification(message, out);
-            return;
+        match str_field(message, "subtype") {
+            Some("task_notification") => return self.task_notification(message, out),
+            Some("task_started") => return self.task_started(message, out),
+            _ => {}
         }
         // `init` opens every turn; only a change is news.
         if str_field(message, "subtype") != Some("init") {
@@ -390,6 +402,32 @@ impl Mapper {
         }
     }
 
+    /// A shell command started in the background (recorded in
+    /// `background-command`). A foreground command also announces itself
+    /// but with `is_backgrounded` false; the call's own result ends it.
+    fn task_started(&mut self, message: &Value, out: &mut Vec<RunnerOutput>) {
+        let background = message.get("is_backgrounded").and_then(Value::as_bool) == Some(true);
+        let (Some("local_bash"), true, Some(key)) = (
+            str_field(message, "task_type"),
+            background,
+            str_field(message, "tool_use_id"),
+        ) else {
+            return;
+        };
+        if self.commands.iter().any(|command| command == key) {
+            return;
+        }
+        self.commands.push(key.to_owned());
+        out.push(RunnerOutput::SubagentStarted(SubagentStart {
+            key: key.to_owned(),
+            parent: None,
+            role: COMMAND_ROLE.to_owned(),
+            description: str_field(message, "description")
+                .map_or_else(|| COMMAND_ROLE.to_owned(), tools::one_line),
+            item_id: Some(key.to_owned()),
+        }));
+    }
+
     /// A task of the CLI's own is over. For a subagent that was left running
     /// in the background this is its end (recorded in `parallel-subagents`).
     /// One that ran in the foreground ends with the result of its call,
@@ -398,9 +436,17 @@ impl Mapper {
         let Some(key) = str_field(message, "tool_use_id") else {
             return;
         };
+        let ok = str_field(message, "status") == Some("completed");
+        if let Some(position) = self.commands.iter().position(|command| command == key) {
+            self.commands.remove(position);
+            out.push(RunnerOutput::SubagentEnded {
+                key: key.to_owned(),
+                ok,
+            });
+            return;
+        }
         let background = |subagent: &Subagent| subagent.key == key && subagent.background;
         if self.subagents.iter().any(background) {
-            let ok = str_field(message, "status") == Some("completed");
             self.end_subagent(key, ok, out);
         }
     }

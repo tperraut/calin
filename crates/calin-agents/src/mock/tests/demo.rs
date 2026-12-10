@@ -912,3 +912,29 @@ async fn busy_keeps_a_command_open_until_the_turn_is_interrupted() {
     }
     assert!(failed);
 }
+
+#[tokio::test(start_paused = true)]
+async fn background_runs_a_command_on_after_the_turn_and_ends_it_later() {
+    assert_eq!(script("Fix it demo: background"), Some(Script::Background));
+    let mut started = start_with(None, PermissionMode::Autonomous, "Fix it demo: background");
+    let (mut began, mut turn_ended) = (None, false);
+    while !turn_ended {
+        match started.handle.next_output().await.unwrap() {
+            RunnerOutput::SubagentStarted(start) => began = Some(start),
+            RunnerOutput::SubagentEnded { .. } => panic!("it ended before the turn did"),
+            RunnerOutput::TurnEnded => turn_ended = true,
+            _ => {}
+        }
+    }
+    let began = began.expect("the command started");
+    assert_eq!(began.role, "shell");
+    // Nothing ends the command until its time is up; then it ends, with no turn.
+    let ended = started.handle.next_output().await.unwrap();
+    assert_eq!(
+        ended,
+        RunnerOutput::SubagentEnded {
+            key: began.key,
+            ok: true
+        }
+    );
+}
