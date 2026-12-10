@@ -1,6 +1,6 @@
 // A pull request or an issue at full size over the page that opened it (a task), so the user
 // reads and acts on it without leaving that page. It is the GitHub page's preview, in a dialog.
-import { onSettled, useContext } from "solid-js";
+import { Show, onSettled, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
@@ -16,6 +16,8 @@ export function WorkDialog(props: {
   /** `<owner>/<repo>/<number>`, as the GitHub page's `preview`. */
   param: string;
   onClose: () => void;
+  /** Offers "Open in the GitHub page"; off on that page itself, where the user already is. */
+  pageLink?: boolean;
 }) {
   const { api } = useContext(AppDataContext);
   const { desk } = useContext(FormFactorContext);
@@ -33,9 +35,11 @@ export function WorkDialog(props: {
       title={WORDS[props.list]}
       onClose={props.onClose}
       actions={
-        <Button href={href({ view: "github", list: props.list, preview: props.param })}>
-          Open in the GitHub page
-        </Button>
+        <Show when={props.pageLink !== false}>
+          <Button href={href({ view: "github", list: props.list, preview: props.param })}>
+            Open in the GitHub page
+          </Button>
+        </Show>
       }
     >
       <Preview list={props.list} param={props.param} work={work} phone={!desk()} embedded />

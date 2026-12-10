@@ -8,9 +8,11 @@ import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
+import { panelStyle } from "../../app/panels";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { Failure } from "../../ui/Failure";
+import { IconButton } from "../../ui/IconButton";
 import { StateChip, RepoName } from "./Chips";
 import { StartButton } from "./IssuesList";
 import { Markdown } from "../flow/Markdown";
@@ -256,7 +258,7 @@ export function Preview(props: {
    */
   embedded?: boolean;
 }) {
-  const { api } = useContext(AppDataContext);
+  const { api, ui } = useContext(AppDataContext);
   const ref = () => parsePreview(props.param);
   const framed = () => !props.phone && props.embedded !== true;
   // The catalog id of the repo `?preview=` names: known once the lists are read.
@@ -398,11 +400,13 @@ export function Preview(props: {
   return (
     <aside
       aria-label="Preview"
+      // As wide as the user dragged it (see `PanelSplitter`); the GitHub page lays it over the tables.
       class={
         framed()
-          ? "absolute top-0 right-0 bottom-0 z-10 flex w-[480px] max-w-full flex-col overflow-y-auto border-l border-line bg-panel shadow-raised"
+          ? "flex flex-none flex-col overflow-y-auto border-l border-line bg-panel"
           : "flex flex-col"
       }
+      style={framed() ? panelStyle(ui.panelWidth("preview"), "preview") : undefined}
     >
       <div class="flex items-start gap-2 border-b border-line px-4 py-3">
         <div class="min-w-0 flex-1">
@@ -423,6 +427,12 @@ export function Preview(props: {
           </Show>
         </div>
         <Show when={framed()}>
+          <IconButton
+            variant="boxed"
+            icon="fullSize"
+            label="Open at full size"
+            href={href({ view: "github", list: props.list, preview: props.param, full: true })}
+          />
           <Button href={href({ view: "github", list: props.list })}>Close</Button>
         </Show>
       </div>

@@ -30,6 +30,10 @@ describe("addresses", () => {
       "/github/issues?preview=acme%2Fapi%2F401",
       { view: "github", list: "issues", preview: "acme/api/401" },
     ],
+    [
+      "/github/pulls?preview=acme%2Fapi%2F412&full=1",
+      { view: "github", list: "pulls", preview: "acme/api/412", full: true },
+    ],
     ["/new", { view: "new" }],
     [
       "/new?text=https%3A%2F%2Fgithub.com%2Facme%2Fapi%2Fissues%2F401%0A",
@@ -56,6 +60,11 @@ describe("addresses", () => {
     expect(href({ view: "github", list: "pulls", preview: "acme/api/412" })).toBe(
       "/github/pulls?preview=acme%2Fapi%2F412",
     );
+  });
+
+  it("keeps full size only with a preview", () => {
+    expect(read("/github/pulls?full=1")).toEqual({ view: "github", list: "pulls" });
+    expect(href({ view: "github", list: "pulls", full: true })).toBe("/github/pulls");
   });
 
   it("keeps the usage view in the query and leaves its defaults out", () => {

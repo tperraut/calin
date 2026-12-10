@@ -68,6 +68,20 @@ describe("the UI store", () => {
     expect(readStored(UI_KEY)).toMatchObject({ hidden: { left: false, right: true } });
   });
 
+  it("remembers the preview panel's width, within its limits", () => {
+    expect(loadUi().panels).toEqual({});
+    withStore((store) => {
+      expect(store.panelWidth("preview")).toBe(PANEL_WIDTH.preview.initial);
+      store.setPanelWidth("preview", 99999);
+      flush();
+      expect(store.panelWidth("preview")).toBe(PANEL_WIDTH.preview.max);
+      store.setPanelWidth("preview", 700);
+      flush();
+    });
+    expect(loadUi().panels).toEqual({ preview: 700 });
+    expect(loadUi({ panels: { preview: 5 } }).panels).toEqual({ preview: PANEL_WIDTH.preview.min });
+  });
+
   it("remembers the width of a panel and of a column, and resets them", () => {
     withStore((store) => {
       expect(store.panelWidth("left")).toBe(PANEL_WIDTH.left.initial);
