@@ -15,8 +15,12 @@ fn mapper() -> Mapper {
 }
 
 fn fixture(name: &str) -> PathBuf {
+    fixture_of("2.1.332", name)
+}
+
+fn fixture_of(version: &str, name: &str) -> PathBuf {
     let path = golden::fixtures_dir("claude")
-        .join("2.1.332")
+        .join(version)
         .join(format!("{name}.jsonl"));
     assert!(path.is_file(), "no fixture {}", path.display());
     path
@@ -38,7 +42,7 @@ fn replay(path: &Path) -> Vec<RunnerOutput> {
 
 #[test]
 fn every_fixture_maps_to_its_expected_outputs() {
-    for path in golden::fixtures("claude", 12) {
+    for path in golden::fixtures("claude", 14) {
         golden::check(&path, &replay(&path));
     }
 }
@@ -209,7 +213,7 @@ fn check_invariants(name: &str, outputs: &[RunnerOutput]) -> usize {
 
 #[test]
 fn every_fixture_keeps_the_invariants() {
-    for path in golden::fixtures("claude", 12) {
+    for path in golden::fixtures("claude", 14) {
         let name = path.display().to_string();
         let outputs = replay(&path);
         let turns = check_invariants(&name, &outputs);
@@ -250,7 +254,7 @@ fn every_fixture_keeps_the_invariants() {
 /// recordings wrote and the real CLI accepted.
 #[test]
 fn the_mapper_writes_what_the_recordings_wrote() {
-    for path in golden::fixtures("claude", 12) {
+    for path in golden::fixtures("claude", 14) {
         let name = path.display().to_string();
         let mut mapper = mapper();
         let mut outputs = Vec::new();
@@ -644,6 +648,45 @@ fn recorded_background_subagents_keep_their_work_apart_and_outlive_their_calls()
                 .starts_with("Async agent launched")
         );
     }
+}
+
+/// A shell command left running in the background is a `shell` subagent
+/// from its start to its notification, whatever the turn does in between.
+#[test]
+fn a_recorded_background_command_runs_from_its_start_to_its_notification() {
+    let outputs = replay(&fixture_of("2.1.333", "background-command-awaited"));
+    let shell: Vec<String> = trace(&outputs)
+        .into_iter()
+        .filter(|line| line.starts_with(['+', '-']))
+        .collect();
+    // The foreground `sleep 8` that waits is not one.
+    assert_eq!(shell, ["+toolu-0001 by lead", "-toolu-0001 ok"]);
+    let started = outputs.iter().find_map(|output| match output {
+        RunnerOutput::SubagentStarted(start) => Some(start),
+        _ => None,
+    });
+    assert_eq!(
+        started,
+        Some(&SubagentStart {
+            key: "toolu-0001".into(),
+            parent: None,
+            role: "shell".into(),
+            description: "Run sleep 4 then echo done in background".into(),
+            item_id: Some("toolu-0001".into()),
+        })
+    );
+}
+
+/// The turn ends while the command runs: it outlives the turn, and the end
+/// of the process ends it.
+#[test]
+fn a_background_command_outlives_the_turn_and_ends_with_the_process() {
+    let outputs = replay(&fixture_of("2.1.333", "background-command"));
+    let shell: Vec<String> = trace(&outputs)
+        .into_iter()
+        .filter(|line| line.starts_with(['+', '-', 't']) && !line.contains("completed"))
+        .collect();
+    assert_eq!(shell, ["+toolu-0001 by lead", "turn", "-toolu-0001 cut"]);
 }
 
 #[test]
@@ -2449,9 +2492,7 @@ fn the_clis_words_alone_say_the_allowance_ran_out() {
 }
 
 fn context_fixture() -> PathBuf {
-    golden::fixtures_dir("claude")
-        .join("2.1.333")
-        .join("context-usage.jsonl")
+    fixture_of("2.1.333", "context-usage")
 }
 
 /// The usage events of a recorded conversation, in order.

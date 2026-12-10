@@ -427,6 +427,24 @@ try {
   await page.getByRole("button", { name: "Interrupt the turn" }).click();
   check("interrupting the turn ends the long command", (await settled(busyId, "review", "waiting", "failed")) !== "running");
 
+  // ---- Work left in the background: the turn is over (status review), but a command still runs,
+  // so the task stays "working" until the command ends. (The mock's command runs for 5 seconds.)
+  const backgroundId = await startTask("Start the build in the background. demo: background");
+  const attentionOf = async () => (await api("GET", `/sessions/${backgroundId}`)).body.session.attention;
+  check("a turn that left a command running reaches review", (await settled(backgroundId, "review")) === "review");
+  check("the task still works while the background command runs", (await attentionOf()) === "working", await attentionOf());
+  await page.goto(`${base}/tasks/${backgroundId}`);
+  await stateIcon(page.locator("main"), "Working").waitFor({ timeout: 3000 }).catch(() => {});
+  check("the task page shows it working, not to review", (await stateIcon(page.locator("main"), "Working").count()) > 0);
+  let backgroundEnded = false;
+  for (let i = 0; i < 80 && !backgroundEnded; i++) {
+    backgroundEnded = (await attentionOf()) === "review";
+    if (!backgroundEnded) await new Promise((r) => setTimeout(r, 250));
+  }
+  check("it is to review once the command has ended", backgroundEnded);
+  await stateIcon(page.locator("main"), "To review").waitFor({ timeout: 15000 }).catch(() => {});
+  check("the task page follows", (await stateIcon(page.locator("main"), "To review").count()) > 0);
+
   // ---- A usage limit: the task waits, says when it continues, and continues by itself; one told
   // to wait for the user stays waiting. (The mock's window resets after CALIN_MOCK_LIMIT_RESET_MS.)
   const atLimit = page.getByRole("checkbox", { name: "Continue when usage is back" });

@@ -412,6 +412,63 @@ async fn a_child_that_waits_on_the_user_announces_its_root_too() {
     assert_eq!(root_now.attention, Some(Attention::Review));
 }
 
+#[tokio::test]
+async fn a_session_in_review_works_while_background_work_runs() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let session = store.create_session(new_session("bg")).await.unwrap();
+    let id = session.id.as_str();
+    let spawned = |agent| EventDraft::new(EventBody::AgentSpawned { agent });
+    store.append(id, spawned(agent("lead", id))).await.unwrap();
+    store
+        .append(id, status(SessionStatus::Review))
+        .await
+        .unwrap();
+    let (_, mut updates) = store.subscribe_sessions().await.unwrap();
+    let attention = |store: &Store| {
+        let store = store.clone();
+        async move { store.session(id).await.unwrap().session.attention }
+    };
+    assert_eq!(attention(&store).await, Some(Attention::Review));
+
+    // A subagent left running makes the task work again, and the list hears of it.
+    let background = Agent {
+        kind: AgentKind::Subagent,
+        ..agent("sub", id)
+    };
+    store.append(id, spawned(background)).await.unwrap();
+    assert_eq!(
+        updates.recv().await.unwrap().attention,
+        Some(Attention::Working)
+    );
+    assert_eq!(attention(&store).await, Some(Attention::Working));
+
+    // Its end, with no status change of the session, is pushed at once.
+    let done = EventBody::AgentStatus {
+        status: AgentStatus::Done,
+    };
+    store
+        .append(id, EventDraft::new(done).agent("sub"))
+        .await
+        .unwrap();
+    assert_eq!(
+        updates.recv().await.unwrap().attention,
+        Some(Attention::Review)
+    );
+
+    // Shipping is unchanged by running work.
+    let again = Agent {
+        kind: AgentKind::Subagent,
+        ..agent("sub2", id)
+    };
+    store.append(id, spawned(again)).await.unwrap();
+    store
+        .append(id, status(SessionStatus::Shipping))
+        .await
+        .unwrap();
+    assert_eq!(attention(&store).await, Some(Attention::Review));
+}
+
 fn summary(repo: &SessionRepo) -> SessionRepoSummary {
     SessionRepoSummary {
         id: repo.id.clone(),

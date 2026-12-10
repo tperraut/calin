@@ -389,7 +389,9 @@ const SESSION_COLUMNS: &str = "id, title, prompt, status, runner, branch, parent
      wait_reason, \
      EXISTS (SELECT 1 FROM questions q WHERE q.session_id = sessions.id AND q.answered = 0), \
      EXISTS (SELECT 1 FROM permissions p WHERE p.session_id = sessions.id AND p.resolved = 0), \
-     pinned, effort, role, auto_resume, advisor";
+     pinned, effort, role, auto_resume, advisor, \
+     EXISTS (SELECT 1 FROM agents a WHERE a.session_id = sessions.id \
+             AND a.kind = 'subagent' AND a.status = 'running')";
 
 const AGENT_COLUMNS: &str = "id, session_id, parent_agent_id, kind, role, runner, model, status, \
      cost_usd, tokens_in, tokens_out, native_session_id, effort, team_role";
@@ -2074,6 +2076,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
             attention::Open {
                 question: row.get(20)?,
                 permission: row.get(21)?,
+                background: row.get(27)?,
             },
         )),
     })

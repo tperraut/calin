@@ -1,0 +1,5 @@
+{
+  "turns": [
+    "Run the shell command `sleep 5; echo done` with the Bash tool in the background (run_in_background true). Do not wait for it and do not run anything else. Reply with the single word: started."
+  ]
+}

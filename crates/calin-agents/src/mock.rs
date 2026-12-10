@@ -19,9 +19,9 @@ use tokio::sync::mpsc::error::TryRecvError;
 
 use crate::prose::Prose;
 use crate::runner::{
-    AgentHandle, AgentIo, Discovery, DiscoveryFuture, Exit, LimitReached, LimitsFuture,
-    PermissionAsk, Runner, RunnerError, RunnerInput, RunnerOutput, StartParams, SubagentStart,
-    ToolAccess,
+    AgentHandle, AgentIo, COMMAND_ROLE, Discovery, DiscoveryFuture, Exit, LimitReached,
+    LimitsFuture, PermissionAsk, Runner, RunnerError, RunnerInput, RunnerOutput, StartParams,
+    SubagentStart, ToolAccess,
 };
 
 pub const MOCK_RUNNER_ID: &str = "mock";
@@ -42,6 +42,9 @@ const SUBAGENT_PROMPT: &str = "Read calin-mock-notes.md and say what it holds.";
 const DEFAULT_DELAY: Duration = Duration::from_millis(40);
 /// How long `demo: busy` keeps its command open when nobody interrupts.
 const BUSY_FOR: Duration = Duration::from_secs(600);
+
+/// How long `demo: background` leaves its command running after the turn.
+const BACKGROUND_FOR: Duration = Duration::from_secs(5);
 
 /// How much of the user's text the scripted answer quotes back.
 const QUOTE_CHARS: usize = 120;
@@ -157,6 +160,7 @@ impl MockRunner {
             dispatched: Vec::new(),
             reported: Vec::new(),
             model: params.model.unwrap_or_else(|| MOCK_MODEL.to_owned()),
+            background: None,
         };
         tokio::spawn(agent.run(native_session, params.prompt));
     }
@@ -205,6 +209,9 @@ struct MockAgent {
     reported: Vec<String>,
     /// The model it was started with, which it announces and otherwise ignores.
     model: String,
+    /// The key of the background command that runs on after its turn, and
+    /// when it ends.
+    background: Option<(String, tokio::time::Instant)>,
 }
 
 impl MockAgent {
@@ -248,7 +255,21 @@ impl MockAgent {
             if let Some(text) = self.queued.pop_front() {
                 return Some(text);
             }
-            match self.io.inputs.recv().await? {
+            let input = match self.background.take() {
+                None => self.io.inputs.recv().await?,
+                Some((key, ends)) => tokio::select! {
+                    () = tokio::time::sleep_until(ends) => {
+                        let ended = RunnerOutput::SubagentEnded { key, ok: true };
+                        self.io.outputs.send(ended).await.ok()?;
+                        continue;
+                    }
+                    input = self.io.inputs.recv() => {
+                        self.background = Some((key, ends));
+                        input?
+                    }
+                },
+            };
+            match input {
                 RunnerInput::UserMessage(text) => return Some(text),
                 RunnerInput::Stop => return None,
                 // Nothing to interrupt and nothing waiting between turns.
@@ -419,6 +440,44 @@ impl MockAgent {
         .await?;
         self.hold(BUSY_FOR).await?;
         self.complete_item(ItemStatus::Completed).await?;
+        self.report_usage().await
+    }
+
+    /// `demo: background`: starts a command in the background, as Claude Code
+    /// does for `run_in_background`: the call returns at once and the turn
+    /// ends while the command runs on. It ends by itself a few seconds later.
+    async fn background_command(&mut self) -> Result<(), Cut> {
+        self.streamed(Prose::Text, &["Starting the command in the background."])
+            .await?;
+        let key = self.next_item_id();
+        let command = "sleep 5";
+        self.start_item(Item {
+            id: key.clone(),
+            status: ItemStatus::Running,
+            content: ItemContent::Tool {
+                name: "Bash".to_owned(),
+                tool_kind: ToolKind::Execute,
+                title: command.to_owned(),
+                input: json!({ "command": command, "run_in_background": true }),
+                output: None,
+                locations: Vec::new(),
+            },
+        })
+        .await?;
+        self.send(RunnerOutput::SubagentStarted(SubagentStart {
+            key: key.clone(),
+            parent: None,
+            role: COMMAND_ROLE.to_owned(),
+            description: command.to_owned(),
+            item_id: Some(key.clone()),
+        }))
+        .await?;
+        self.delta(ItemDelta::Output {
+            text: "Command running in background.\n".to_owned(),
+        })
+        .await?;
+        self.complete_item(ItemStatus::Completed).await?;
+        self.background = Some((key, tokio::time::Instant::now() + BACKGROUND_FOR));
         self.report_usage().await
     }
 
