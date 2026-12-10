@@ -15,7 +15,7 @@ import { AgentList } from "../details/AgentsPanel";
 import { InfoPanel } from "../details/InfoPanel";
 
 export { AgentsPanel } from "../details/AgentsPanel";
-export { TaskEffort, TaskStop, TaskTitle } from "./TaskHeader";
+export { TaskStop, TaskTitle } from "./TaskHeader";
 
 /** What the team did so far, in one line, and what the colours of the links mean. */
 function Summary(props: { model: FlowModel }) {

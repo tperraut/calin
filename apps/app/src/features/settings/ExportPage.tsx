@@ -14,7 +14,8 @@ import {
   settingsPatch,
   type ParsedConfig,
 } from "./configFile";
-import { Check, NotPairedNote, Note } from "./controls";
+import { Check } from "../../ui/Check";
+import { NotPairedNote, Note } from "./controls";
 import { useSettingsStore } from "./store";
 
 /** A file bigger than this is not a configuration. */

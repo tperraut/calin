@@ -13,8 +13,8 @@ import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { KIND_LABEL, artifactName } from "../artifacts/model";
 import { useTaskArtifacts } from "../artifacts/useTaskArtifacts";
-import { AdvisorChoice } from "../flow/Advisor";
-import { AutoResumeChoice } from "../flow/AutoResume";
+import { AdvisorChoice, useAdvisor } from "../flow/Advisor";
+import { AutoResumeChoice, useAutoResume } from "../flow/AutoResume";
 import { useSessionView } from "../flow/useSessionView";
 import { OpenOnGitHub, StateChip } from "../github/Chips";
 import { ownerRepoOf, previewParam, repoKeyOf } from "../github/model";
@@ -157,10 +157,13 @@ export function InfoPanel(props: { task: string }) {
     const role = detail.detail()?.session.role;
     return role === undefined ? "set by the lead" : `set by ${role}`;
   };
-  const fold = (name: string) => ({
-    open: !ui.isFolded(`info:${name}`),
-    onToggle: () => ui.toggleFold(`info:${name}`),
+  const fold = (name: string, folded = false) => ({
+    open: !ui.isFolded(`info:${name}`, folded),
+    onToggle: () => ui.toggleFold(`info:${name}`, folded),
   });
+  // Hooks run here, in the body: a prop expression is read later, outside the owner.
+  const autoResume = useAutoResume(() => props.task);
+  const advisor = useAdvisor(() => props.task);
 
   return (
     <div class="py-1">
@@ -171,6 +174,19 @@ export function InfoPanel(props: { task: string }) {
           </p>
         )}
       </Show>
+      <Section title="Options" {...fold("options", true)}>
+        <Row class="flex-col items-start">
+          <AutoResumeChoice option={autoResume} />
+          {/* The option is the task's: a child session has nothing to change. */}
+          <Show
+            when={
+              detail.detail() !== undefined && detail.detail()?.session.parent_session_id == null
+            }
+          >
+            <AdvisorChoice option={advisor} />
+          </Show>
+        </Row>
+      </Section>
       <Section title="Steps" count={steps().length > 0 ? setter() : undefined} {...fold("steps")}>
         <For
           each={steps()}
@@ -327,22 +343,6 @@ export function InfoPanel(props: { task: string }) {
           )}
         </For>
       </Section>
-      <Section title="Usage limit" {...fold("limit")}>
-        <Row class="flex-col items-start">
-          <span class="text-muted">When the usage limit is reached, this task:</span>
-          <AutoResumeChoice sessionId={props.task} />
-        </Row>
-      </Section>
-      {/* The option is the task's: a child session has nothing to change. */}
-      <Show
-        when={detail.detail() !== undefined && detail.detail()?.session.parent_session_id == null}
-      >
-        <Section title="Advisor" {...fold("advisor")}>
-          <Row class="flex-col items-start">
-            <AdvisorChoice sessionId={props.task} />
-          </Row>
-        </Section>
-      </Show>
     </div>
   );
 }

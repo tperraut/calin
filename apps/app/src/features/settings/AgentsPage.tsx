@@ -16,7 +16,8 @@ import { CatalogFileDialog } from "./CatalogFileDialog";
 import { entryParam, parseEntryParam, SOURCES, type EntryId } from "./catalogEntry";
 import { EFFORTS, runnerLabel } from "../../model/choices";
 import { Card, Choice, Field, Page } from "../../ui/Form";
-import { Check, Note, SaveBar, TextArea, TextInput, WhenLoaded } from "./controls";
+import { Check } from "../../ui/Check";
+import { Note, SaveBar, TextArea, TextInput, WhenLoaded } from "./controls";
 import { moved, newRole, pairLabel, samePair, withEntry } from "./model";
 import { useSettingsStore, type SettingsStore } from "./store";
 

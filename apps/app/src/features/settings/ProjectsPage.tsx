@@ -7,7 +7,8 @@ import { Card, Field, Page } from "../../ui/Form";
 import { AddReposStep } from "../setup/AddReposStep";
 import { useMachine } from "../setup/machine";
 import { REPO_SORT_KEYS } from "../setup/RepoList";
-import { Check, Note, SaveBar, Table } from "./controls";
+import { Check } from "../../ui/Check";
+import { Note, SaveBar, Table } from "./controls";
 import { HomePullStatus } from "./HomePullStatus";
 import { useSettingsStore } from "./store";
 

@@ -3,8 +3,7 @@
 import { useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { formatResetAt } from "../../app/usage";
-import { LIMIT_BEHAVIOURS } from "../../model/choices";
-import { TaskOptionChoice, useTaskOption } from "./TaskOption";
+import { TaskOptionChoice, useTaskOption, type TaskOptionState } from "./TaskOption";
 
 /** "18:02" for a time today, else the day too: when the task continues, in the browser's zone. */
 export function resumeTime(at: number, now: number): string {
@@ -23,14 +22,14 @@ export function useAutoResume(sessionId: () => string) {
   );
 }
 
-/** The two behaviours at a usage limit, as buttons that change the task's setting. */
-export function AutoResumeChoice(props: { sessionId: string }) {
-  const option = useAutoResume(() => props.sessionId);
+/** Automatic resume as a check box with what it does. */
+export function AutoResumeChoice(props: { option: TaskOptionState }) {
   return (
-    <TaskOptionChoice
-      label="When the usage limit is reached"
-      choices={LIMIT_BEHAVIOURS}
-      option={option}
-    />
+    <TaskOptionChoice label="Continue when usage is back" option={props.option}>
+      <span class="text-small text-muted">
+        Calin resumes the task by itself once the limit has reset. Unchecked, it stays paused until
+        you resume it.
+      </span>
+    </TaskOptionChoice>
   );
 }

@@ -1,17 +1,18 @@
 import { useNavigate } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
-import { createEffect, createMemo, Show, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, useContext } from "solid-js";
 import { ArtifactsTool } from "../features/artifacts";
 import { WorkDialog } from "../features/github";
 import { ChangesTool } from "../features/changes";
 import { EditorTool } from "../features/editor";
-import { FlowTool, TaskEffort, TaskStop, TaskTitle } from "../features/flow";
+import { FlowTool, TaskStop, TaskTitle } from "../features/flow";
 import { ShipTool } from "../features/ship";
 import { TerminalTool } from "../features/terminal";
 import { taskStateOf } from "../model/task";
 import { StateTag } from "../ui/StateIcon";
 import { Tabs } from "../ui/Tabs";
 import { href, toolHref, TOOLS, type Tool } from "./address";
+import { BoxShownContext } from "../features/flow/boxShown";
 import { TOOL_LOOK } from "./tools";
 import { AppDataContext } from "./data";
 import { isBare, placeOf, restoredAddress } from "./place";
@@ -45,10 +46,7 @@ export function TaskPage() {
     return here.view === "task" ? here.tool : "flow";
   });
   const session = () => sessions.get(task());
-  const agent = () => {
-    const here = address();
-    return here.view === "task" ? here.agent : undefined;
-  };
+  const [boxShown, setBoxShown] = createSignal(false);
   const opened = createMemo(() => {
     const here = address();
     if (here.view !== "task") return undefined;
@@ -84,8 +82,8 @@ export function TaskPage() {
           />
         </div>
         <Show when={session()}>{(known) => <StateTag state={taskStateOf(known())} />}</Show>
-        <Show when={session()}>
-          <TaskEffort task={task()} agent={agent()} />
+        {/* Stop task is in the message box when it is on screen, else here. */}
+        <Show when={session() !== undefined && !boxShown()}>
           <TaskStop task={task()} />
         </Show>
         <span class="flex-1" />
@@ -103,7 +101,9 @@ export function TaskPage() {
       </div>
       {/* On a phone the page itself scrolls, so a tool's sticky bar sticks to the screen. */}
       <div class="min-h-0 flex-1 desk:overflow-y-auto">
-        <Dynamic component={TOOL_VIEW[tool()]} task={task()} />
+        <BoxShownContext value={setBoxShown}>
+          <Dynamic component={TOOL_VIEW[tool()]} task={task()} />
+        </BoxShownContext>
       </div>
       {/* A pull request or an issue of the task, at full size over it: the task stays open. */}
       <Show when={opened()}>

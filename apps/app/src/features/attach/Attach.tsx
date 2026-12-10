@@ -12,7 +12,6 @@ export function AttachButton(props: { staging: Staging }) {
     <>
       <IconButton
         icon="attach"
-        variant="large"
         label="Attach a file"
         tooltipPlacement="above"
         onClick={() => picker?.click()}

@@ -6,9 +6,10 @@ import { SEND_KEYS } from "../../app/keys";
 import { canInterrupt } from "../../model/task";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
-import { AttachButton, AttachChips } from "../attach/Attach";
+import { ComposerBox } from "../attach/ComposerBox";
 import { createStaging } from "../attach/staging";
 import { Blocks, Card, type Names } from "./Blocks";
+import { BoxShownContext } from "./boxShown";
 import { Composer } from "./Composer";
 import { ContextBadge } from "./ContextUsage";
 import { PathIndexContext, pathIndexOf } from "./pathIndex";
@@ -16,6 +17,7 @@ import { conversationOf, type Block } from "./conversation";
 import { NotPaired, PermissionCard, QuestionCard, ResumeCard, stopOf } from "./NeedsYou";
 import { agentColor, runsOn, type FlowAgent } from "./team";
 import type { TeamData } from "./useTeam";
+import { TaskEffort, TaskStop } from "./TaskHeader";
 import { useSessionView } from "./useSessionView";
 
 /** A block that asks the user something. */
@@ -103,6 +105,13 @@ export function AgentConversation(props: {
   };
 
   const reach = () => reachOf(member(), props.agentId, member()?.name);
+  // Until the team is read, nobody knows whether this agent can be written to: the box shows.
+  const boxShown = createMemo(() => reach().ok || !props.team.loaded());
+  const reportShown = useContext(BoxShownContext);
+  createEffect(boxShown, (shown) => {
+    reportShown?.(shown);
+    return () => reportShown?.(false);
+  });
   const stop = createMemo(() => (subagent() ? undefined : stopOf(session.view())));
 
   // Answering, sending and resuming need a paired browser (AGENTS.md): say so before a click.
@@ -430,8 +439,7 @@ export function AgentConversation(props: {
           )}
         </Show>
         <Show
-          // Until the team is read, nobody knows whether this agent can be written to.
-          when={reach().ok || !props.team.loaded()}
+          when={boxShown()}
           fallback={
             <Card who="This agent cannot be written to" color="var(--c-muted)">
               <span class="text-small">{(reach() as { why: string }).why}</span>
@@ -445,35 +453,32 @@ export function AgentConversation(props: {
             </Card>
           }
         >
-          <div
-            data-part="composer"
-            class={[
-              "flex flex-col gap-2 rounded-box border bg-card px-3 py-2",
-              staging.dragging() ? "border-accent" : "border-line",
-            ]}
-            {...staging.drop}
+          <ComposerBox
+            staging={staging}
+            tools={<TaskEffort task={props.task} agent={props.agentId} />}
+            actions={
+              <>
+                <TaskStop task={props.task} />
+                <IconButton
+                  icon="send"
+                  label="Send"
+                  shortcut={SEND_KEYS}
+                  variant="primary"
+                  tooltipPlacement="above"
+                  disabled={!sendable()}
+                  onClick={send}
+                />
+              </>
+            }
           >
-            <AttachChips staging={staging} />
-            <div class="flex items-end gap-2">
-              <AttachButton staging={staging} />
-              <Composer
-                label={`Message ${name()}`}
-                value={draft.text()}
-                onInput={draft.set}
-                onSend={send}
-                onPaste={staging.onPaste}
-              />
-              <IconButton
-                icon="send"
-                label="Send"
-                shortcut={SEND_KEYS}
-                variant="primary"
-                tooltipPlacement="above"
-                disabled={!sendable()}
-                onClick={send}
-              />
-            </div>
-          </div>
+            <Composer
+              label={`Message ${name()}`}
+              value={draft.text()}
+              onInput={draft.set}
+              onSend={send}
+              onPaste={staging.onPaste}
+            />
+          </ComposerBox>
         </Show>
         <Show when={reach().ok}>
           <NotPaired paired={paired()} />

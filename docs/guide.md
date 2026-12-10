@@ -309,8 +309,9 @@ whole conversation again, with no cache. Calin therefore keeps it off, and each 
 to turn it on for its **main agent**, the lead of the task. Child sessions never have it, whatever
 the task says.
 
-- **Where.** On the new-task page (**Advisor**, off by default) and later in the task's Info tab
-  (section **Advisor**). The task's child sessions show no such option.
+- **Where.** The check box **Advisor for the main agent**, unchecked by default, on the new-task
+  page (field **Options**) and later in the task's Info tab (section **Options**, folded until you
+  open it). The task's child sessions show no such option.
 - **What on means.** Calin does not turn the advisor off for the main agent. Whether it has one is
   then up to your own Claude Code settings (`advisorModel`, `/advisor`): Calin cannot give an
   advisor that you have not set up. Off means Calin starts Claude Code with
@@ -404,7 +405,7 @@ the transcript and the graph.
 
 ### Attaching files and images
 
-The composer and the message box take files: the paperclip button opens the file picker (on a
+The composer and the message box take files: the paperclip button, first in the box's tool row, opens the file picker (on a
 phone, the photo library, the camera or your files), and you can also paste a screenshot or drop
 files on the box. Each file uploads at once and shows as a chip with its size; remove one with its
 ✕ before sending; a file the server refuses stays as a red chip that says why. A message may be
@@ -1175,9 +1176,9 @@ the message box says which window is spent and when it resets, and **Resume** ru
 again. Calin recognizes a spent plan from what each CLI says; that reading comes from the CLIs'
 own code and schema, and has not been seen on a real spent plan yet.
 
-**It continues by itself.** Each task has a setting, **When the usage limit is reached**, on by
-default: *Continue when usage is back* or *Wait for me*. Choose it on the New task page, and change
-it any time in the task's Info tab (section **Usage limit**) or on the card that shows in the
+**It continues by itself.** Each task has a check box, **Continue when usage is back**, checked by
+default; unchecked, the task waits for you. Choose it on the New task page (field **Options**), and
+change it any time in the task's Info tab (section **Options**) or on the card that shows in the
 conversation when it waits. With it on, the transcript says "Calin will continue this task at
 18:02" and the card says "Continues automatically at 18:02". Calin waits for the reset plus 45
 seconds, then runs the held turn, as **Resume now** would, and says "Usage is back: continued
@@ -1635,8 +1636,12 @@ question, a permission request and a stop (an error, a stop, a usage limit) wait
 their buttons; a stop resumes on the same runner or on another runner and model. The box at the
 bottom writes to the agent through `POST /sessions/{id}/messages`, which reaches a session's
 lead: a subagent cannot be written to, and says so. Answering, writing and resuming need a
-paired browser. The task header renames the task (click its title) and changes the effort of the
-agent open (or the planner's) from its next message.
+paired browser. The task header renames the task (click its title). The box is one bordered field
+with a tool row under the text: the paperclip first, then the effort of the agent open
+(`effort: high`, changed from its next message), then **Stop task** (with a confirmation, only
+while the task can be stopped) and Send on the right. Where the box is not on screen (the graph,
+the other tools, an agent that cannot be written to) **Stop task** is in the task header instead:
+never in both places.
 
 The conversation's header shows how full the agent's context window is: a ring with the
 percentage inside and the size ("182k / 1M"). It opens a card titled Context that lists what
