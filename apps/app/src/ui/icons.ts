@@ -40,10 +40,10 @@ import remove from "@material-symbols/svg-400/outlined/remove.svg?raw";
 import rightPanelClose from "@material-symbols/svg-400/outlined/right_panel_close.svg?raw";
 import schedule from "@material-symbols/svg-400/outlined/schedule.svg?raw";
 import search from "@material-symbols/svg-400/outlined/search.svg?raw";
+import settings from "@material-symbols/svg-400/outlined/settings.svg?raw";
 import stop from "@material-symbols/svg-400/outlined/stop.svg?raw";
 import stopCircle from "@material-symbols/svg-400/outlined/stop_circle.svg?raw";
 import terminal from "@material-symbols/svg-400/outlined/terminal.svg?raw";
-import tune from "@material-symbols/svg-400/outlined/tune.svg?raw";
 import unarchive from "@material-symbols/svg-400/outlined/unarchive.svg?raw";
 import upload from "@material-symbols/svg-400/outlined/upload.svg?raw";
 import verifiedUser from "@material-symbols/svg-400/outlined/verified_user.svg?raw";
@@ -76,7 +76,7 @@ const MATERIAL = {
   search: ["search", search],
   inbox: ["inbox", inbox],
   github: ["pull_request", pullRequest],
-  settings: ["tune", tune],
+  settings: ["settings", settings],
   leftPanel: ["left_panel_close", leftPanelClose],
   rightPanel: ["right_panel_close", rightPanelClose],
   scheduled: ["schedule", schedule],

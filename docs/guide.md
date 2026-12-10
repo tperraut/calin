@@ -1752,7 +1752,7 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Zoom in | `add` | Go to the agent that made it | `arrow_outward` |
 | Search | `search` | Flow | `account_tree` |
 | Inbox | `inbox` | Changes | `difference` |
-| Settings | `tune` | Ship | `upload` |
+| Settings | `settings` | Ship | `upload` |
 | Left panel | `left_panel_close` | Terminal | `terminal` |
 | Right panel | `right_panel_close` | Editor | `code` |
 | Scheduled tasks | `schedule` | Artifacts | `draft` |
