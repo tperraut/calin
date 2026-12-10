@@ -11,6 +11,7 @@ mod actions;
 mod artifacts;
 mod auto_resume;
 mod automate;
+mod build_folders;
 mod cleanup;
 mod delivery;
 mod driver;
@@ -283,6 +284,9 @@ struct Inner {
     /// Where agents reach Calin's tools, without the token: known once the
     /// server has bound its port. Until then agents start without tools.
     tool_endpoint: Mutex<Option<String>>,
+    /// Whether a session has a terminal open, as the server that owns the
+    /// terminals tells; none is open until it says so.
+    terminal_open: Mutex<Option<build_folders::TerminalOpen>>,
     /// What each running agent's repos looked like at its last turn end,
     /// to find the changes it made without a tool call (`unreported.rs`).
     trackers: unreported::Trackers,
@@ -464,6 +468,12 @@ enum Command {
     RerunSetup {
         session_repo_id: String,
         reply: Reply,
+    },
+    /// Delete the build folders of one repo's worktree (workspace spec,
+    /// section 5, "Freeing build folders").
+    FreeBuildFolders {
+        session_repo_id: String,
+        reply: Reply<calin_git::BuildFolders>,
     },
     Interrupt {
         reply: Reply,
@@ -647,6 +657,7 @@ impl SessionManager {
                 watcher: Mutex::new(None),
                 tokens: Arc::default(),
                 tool_endpoint: Mutex::new(None),
+                terminal_open: Mutex::new(None),
                 trackers: Mutex::new(HashMap::new()),
                 drivers: Mutex::new(HashMap::new()),
                 limits: LimitBoard::default(),
@@ -1566,6 +1577,10 @@ impl SessionManager {
             .store
             .append(session_id, EventDraft::new(event))
             .await?;
+        match archived {
+            true => self.free_build_folders_later(session_id),
+            false => self.set_up_freed_later(session_id),
+        }
         Ok(())
     }
 

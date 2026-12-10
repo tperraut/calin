@@ -51,6 +51,27 @@ describe("an agent's conversation", () => {
     expect(toolSummary(tools.calls)).toBe("Read 2 files, ran 1 command");
   });
 
+  it("tells the lead which build folders an archived task freed", () => {
+    const blocks = conversationOf(
+      view({ type: "agent_spawned", agent: lead }, [
+        null,
+        {
+          type: "build_folders_freed",
+          worktree_session_id: "s1",
+          session_repo_id: "r1",
+          repo_name: "api",
+          folders: ["node_modules", "target"],
+          bytes: 3 * 1024 * 1024 * 1024,
+        },
+      ]),
+      { agentId: "a1", lead: true },
+    );
+    expect(blocks.at(-1)).toMatchObject({
+      kind: "event",
+      text: "Build folders freed in api: node_modules, target (3.0 GB)",
+    });
+  });
+
   it("marks the messages to and from other agents with their kind", () => {
     const brief = makeMessage("m1", {
       kind: "dispatch",

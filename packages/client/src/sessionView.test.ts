@@ -2045,6 +2045,25 @@ describe("worktree clean-up", () => {
       }),
     ]).view;
     expect(deleted.deletedBranches).toEqual(["r2"]);
+    const freed = applyEvents(deleted, [
+      event(5, {
+        type: "build_folders_freed",
+        worktree_session_id: "s2",
+        session_repo_id: "r1",
+        repo_name: "api",
+        folders: ["node_modules", "target"],
+        bytes: 2048,
+      }),
+    ]).view;
+    expect(freed.transcript.at(-1)).toEqual({
+      kind: "freed",
+      key: "event:e5",
+      ts: 5,
+      agentId: null,
+      repoName: "api",
+      folders: ["node_modules", "target"],
+      bytes: 2048,
+    });
   });
 });
 

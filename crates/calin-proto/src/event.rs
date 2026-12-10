@@ -218,6 +218,19 @@ pub enum EventBody {
     SessionArchived {
         archived: bool,
     },
+    /// Build folders of a worktree of this archived session's tree were
+    /// deleted (workspace spec, section 5, "Freeing build folders"): the
+    /// worktree of `session_repo_id` of the session `worktree_session_id`
+    /// (this one or a descendant). `folders` are relative to the worktree;
+    /// `bytes` is what they held.
+    BuildFoldersFreed {
+        worktree_session_id: String,
+        session_repo_id: String,
+        repo_name: String,
+        folders: Vec<String>,
+        #[ts(type = "number")]
+        bytes: u64,
+    },
     /// The lead's effort changed (`PUT /sessions/{id}/effort`); it applies
     /// from the lead's next message. `agent_id` is the lead, when it has
     /// started.

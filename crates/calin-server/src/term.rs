@@ -84,6 +84,12 @@ impl Terminals {
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether the session has a terminal open.
+    pub(crate) fn session_has_open(&self, session_id: &str) -> bool {
+        self.lock()
+            .contains_key(&Owner::Session(session_id.to_owned()))
+    }
+
     /// `None` when the owner already has as many terminals as it may.
     fn acquire(&self, owner: &Owner) -> Option<Slot> {
         let mut open = self.lock();

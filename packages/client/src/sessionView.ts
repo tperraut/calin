@@ -157,7 +157,17 @@ export type TranscriptEntry =
       outcome: QuestionOutcome;
     }
   | { kind: "error"; key: string; ts: number; agentId: string | null; message: string }
-  | { kind: "workflow"; key: string; ts: number; agentId: null; note: WorkflowNote };
+  | { kind: "workflow"; key: string; ts: number; agentId: null; note: WorkflowNote }
+  | {
+      /** Build folders deleted from a worktree of the archived task (workspace spec, section 5). */
+      kind: "freed";
+      key: string;
+      ts: number;
+      agentId: null;
+      repoName: string;
+      folders: readonly string[];
+      bytes: number;
+    };
 
 /** A question an agent asked that nobody has answered yet. */
 export type OpenQuestion = {
@@ -859,6 +869,16 @@ const folds: { [K in EventType]: Fold<K> } = {
     ...view,
     removedWorktrees: view.removedWorktrees.filter((id) => id !== body.session_repo_id),
   }),
+  build_folders_freed: (view, event, body) =>
+    appendRow(view, {
+      kind: "freed",
+      key: eventKey(event),
+      ts: event.ts,
+      agentId: null,
+      repoName: body.repo_name,
+      folders: body.folders,
+      bytes: body.bytes,
+    }),
   branch_deleted: (view, _event, body) => ({
     ...view,
     deletedBranches: [...view.deletedBranches, body.session_repo_id],

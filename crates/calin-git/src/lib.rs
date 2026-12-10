@@ -39,7 +39,9 @@
 //! # What this crate never does
 //!
 //! Force-push, push to a default branch, amend or merge a commit, or reset
-//! or clean a checkout. It deletes a branch in one place only,
+//! or clean a checkout, beyond the ignored build folders [`free_build_folders`]
+//! deletes once a task is archived (workspace spec, section 5). It deletes a
+//! branch in one place only,
 //! [`delete_session_branch`]: the session branch a user confirmed, at the
 //! commit the confirmation named, never the default branch nor one checked
 //! out anywhere; deciding that the branch is merged is the caller's
@@ -84,6 +86,7 @@
 
 mod artifacts;
 mod branch;
+mod build_folders;
 mod changes;
 mod cleanup;
 mod clone;
@@ -107,6 +110,9 @@ mod worktree;
 pub use artifacts::{FoundArtifact, MAX_ARTIFACTS, find_artifacts, read_artifact};
 pub use branch::{
     is_session_branch, session_branch_name, session_folder_name, session_folder_suffix,
+};
+pub use build_folders::{
+    BUILD_FOLDERS, BUILD_PATHS, BuildFolders, FreedFolder, KeptFolder, free_build_folders,
 };
 pub use changes::{changes, committed_changes, committed_file_diff, file_diff};
 pub use cleanup::{
