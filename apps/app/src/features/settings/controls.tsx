@@ -170,6 +170,8 @@ export function WhenLoaded(props: {
 export function Table<T>(props: {
   label: string;
   columns: readonly GridColumn[];
+  /** Least width of the fluid column in px, for a table with many columns (the grid's default otherwise). */
+  fluidMin?: number;
   rows: readonly T[];
   /** The content of a row's cells by column id (the column's `id`, or its header text). */
   cells: (row: T) => Record<string, CellContent>;
@@ -185,6 +187,7 @@ export function Table<T>(props: {
           label={props.label}
           table={`settings:${props.label}`}
           columns={props.columns}
+          fluidMin={props.fluidMin}
           order={props.keys === undefined ? undefined : order}
           bare
         >
