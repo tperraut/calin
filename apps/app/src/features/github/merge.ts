@@ -1,6 +1,6 @@
 // What a pull request needs before it is marked ready or merged, and the methods it can be merged
-// with. Pure. The Ship tool (a task's pull requests) and the pull request preview share it, so
-// both say the same words for the same reason.
+// with. Pure. The pull request preview and its merge dialog share it, so both say the same words
+// for the same reason.
 import type { MergeMethod } from "@calin/client/gen/MergeMethod";
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
@@ -8,21 +8,21 @@ import { MERGE_ORDER, preselectedMethod } from "@calin/client/work";
 import { isInFlight } from "./model";
 
 /** A pull request, and its detail once read (the head commit, the allowed merge methods). */
-export type ShipPull = { pull: WorkPullRequest; detail?: PullRequestDetail };
+export type PullEntry = { pull: WorkPullRequest; detail?: PullRequestDetail };
 
-/** Why a pull request cannot take its next step yet, and at which step of a ship it waits. */
+/** Why a pull request cannot take its next step yet, and at which step it waits. */
 export type Blocker = { at: "ready" | "review" | "merge"; title: string; text: string };
 
 type RepoName = (pull: WorkPullRequest) => string;
 
-export const names = (pulls: readonly ShipPull[], repoName: RepoName): string =>
+export const names = (pulls: readonly PullEntry[], repoName: RepoName): string =>
   pulls.map((one) => `${repoName(one.pull)} #${one.pull.number}`).join(", ");
 
-const failing = (list: readonly ShipPull[]) => list.filter((one) => one.pull.checks === "failing");
-const running = (list: readonly ShipPull[]) => list.filter((one) => one.pull.checks === "pending");
+const failing = (list: readonly PullEntry[]) => list.filter((one) => one.pull.checks === "failing");
+const running = (list: readonly PullEntry[]) => list.filter((one) => one.pull.checks === "pending");
 
 /** Why these drafts are not marked ready yet: a draft is marked ready once its CI passes. */
-export function readyBlock(drafts: readonly ShipPull[], repoName: RepoName): Blocker | undefined {
+export function readyBlock(drafts: readonly PullEntry[], repoName: RepoName): Blocker | undefined {
   const bad = failing(drafts);
   if (bad.length > 0) {
     return {
@@ -43,7 +43,10 @@ export function readyBlock(drafts: readonly ShipPull[], repoName: RepoName): Blo
 }
 
 /** Changes a reviewer asked for stop a merge until they are made and reviewed again. */
-export function changesBlock(active: readonly ShipPull[], repoName: RepoName): Blocker | undefined {
+export function changesBlock(
+  active: readonly PullEntry[],
+  repoName: RepoName,
+): Blocker | undefined {
   const changes = active.filter((one) => one.pull.review === "changes_requested");
   if (changes.length === 0) return undefined;
   return {
@@ -54,7 +57,7 @@ export function changesBlock(active: readonly ShipPull[], repoName: RepoName): B
 }
 
 /** Why these ready pull requests cannot merge: CI, or no merge method all their repos allow. */
-export function mergeBlock(active: readonly ShipPull[], repoName: RepoName): Blocker | undefined {
+export function mergeBlock(active: readonly PullEntry[], repoName: RepoName): Blocker | undefined {
   const bad = failing(active);
   if (bad.length > 0) {
     return {
@@ -85,7 +88,7 @@ export function mergeBlock(active: readonly ShipPull[], repoName: RepoName): Blo
  * The order the pull requests are merged in. The server has no merge order yet (the planner will
  * give one), so it is the order the server lists them: the task's repos, primary first.
  */
-export function mergeOrder(pulls: readonly ShipPull[]): ShipPull[] {
+export function mergeOrder(pulls: readonly PullEntry[]): PullEntry[] {
   return pulls.filter((one) => isInFlight(one.pull.state));
 }
 
@@ -93,7 +96,7 @@ export function mergeOrder(pulls: readonly ShipPull[]): ShipPull[] {
  * The merge methods every pull request to merge allows, merge commit first. A repo whose methods
  * are unknown (empty) allows all of them.
  */
-export function allowedMethods(pulls: readonly ShipPull[]): MergeMethod[] {
+export function allowedMethods(pulls: readonly PullEntry[]): MergeMethod[] {
   return MERGE_ORDER.filter((method) =>
     pulls.every((one) => {
       const allowed = one.detail?.allowed_merge_methods;

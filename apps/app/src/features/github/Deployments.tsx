@@ -19,7 +19,7 @@ export function Deployments() {
         </ul>
         <p class="m-0 text-muted">
           Calin does not know when a deployment starts or when it is live. Until it does, the
-          Deployed column of the pull requests and the Deploy steps of Ship say so too.
+          Deployed column of the pull requests says so too.
         </p>
       </section>
     </div>

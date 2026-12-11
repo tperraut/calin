@@ -128,6 +128,8 @@ is a failure port too. All outputs are strings. `timeout_seconds` is 1 to 86,400
 - **`commit`** commits uncommitted work in every `write` repo of the session with `message`.
   `nothing` when no repo had anything to commit.
 - **`ship`** opens or updates the session's pull requests, as the Ship action does.
+  (2026-12-11: the web app no longer offers the Ship tool or the "Open draft pull requests"
+  button; `POST /sessions/{id}/ship` remains, for workflows.)
 
 ## 4. Templates
 

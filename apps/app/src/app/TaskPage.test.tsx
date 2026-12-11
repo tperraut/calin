@@ -53,6 +53,17 @@ describe("coming back to a task", () => {
   });
 });
 
+describe("an old address of the removed Ship tool", () => {
+  it("opens the task's flow", async () => {
+    const { host } = await mountApp("/tasks/s1/ship", {
+      sessions: [makeSession("s1", 1000, { title: "Export" })],
+    });
+    await until(() => window.location.pathname === "/tasks/s1");
+    expect(host.querySelector('a[aria-label="Ship"]')).toBeNull();
+    expect(host.querySelector('a[aria-label="Flow"]')).not.toBeNull();
+  });
+});
+
 describe("the task header's state", () => {
   it.each(ATTENTIONS)("is the state of the task row when the task is %s", async (attention) => {
     const { host } = await mountApp("/tasks/s1", {

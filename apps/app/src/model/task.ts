@@ -66,14 +66,12 @@ export function taskGroupOf(session: Session): TaskGroup {
 /**
  * The statuses the server takes each action in, so a control shows only where it works. They
  * restate the manager's guards in `calin-core`: `interrupt` (a turn, or one waiting for a
- * slot), `stop` (anything not over) and `ship` (review or shipping).
+ * slot) and `stop` (anything not over).
  */
 export const canInterrupt = (status: SessionStatus): boolean =>
   status === "running" || status === "waiting" || status === "queued";
 export const canStop = (status: SessionStatus): boolean =>
   status !== "done" && status !== "failed" && status !== "cancelled";
-export const canShip = (status: SessionStatus): boolean =>
-  status === "review" || status === "shipping";
 
 /** A task is a root session: the sessions it dispatched are its agents' work, not tasks. */
 export const isTask = (session: Session): boolean => session.parent_session_id === null;

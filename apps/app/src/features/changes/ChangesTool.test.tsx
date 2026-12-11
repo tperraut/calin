@@ -172,41 +172,4 @@ describe("the Changes tool", () => {
     await until(() => lineButton(host, "let rows") !== undefined);
     expect(buttonNamed(host, "No comment to send").disabled).toBe(true);
   });
-
-  it.each([
-    ["desk", undefined],
-    ["phone", PHONE],
-  ])("opens the task's pull requests by hand once it is in review (%s)", async (_, width) => {
-    const shipSession = vi.fn(() => Promise.resolve());
-    const [lead, coder] = team();
-    const inReview = {
-      ...lead,
-      status: "review" as const,
-      attached_repos: [
-        { id: "r1", repo_id: "api", name: "api", mode: "write" as const, primary: true },
-      ],
-    };
-    const { host } = await mountApp("/tasks/t1/changes", {
-      sessions: [inReview, coder],
-      width,
-      api: {
-        getChanges: () => Promise.resolve(changes()),
-        getDiff: () => Promise.resolve(diff()),
-        shipSession,
-      },
-    });
-    await until(() => buttonNamed(host, "Open draft pull requests") !== undefined);
-    buttonNamed(host, "Open draft pull requests").click();
-    await until(() => shipSession.mock.calls.length === 1);
-    expect(shipSession).toHaveBeenCalledWith("t1", { draft: true });
-  });
-
-  it("offers no pull request while the task is at work", async () => {
-    const { host } = await mountApp(FILE_URL, {
-      sessions: team(),
-      api: { getChanges: () => Promise.resolve(changes()), getDiff: () => Promise.resolve(diff()) },
-    });
-    await until(() => lineButton(host, "let rows") !== undefined);
-    expect(host.querySelector('section[aria-label="Pull requests of the task"]')).toBeNull();
-  });
 });

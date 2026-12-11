@@ -1,4 +1,4 @@
-// What the GitHub page and the Ship tool say about issues, pull requests and CI: words, colours,
+// What the GitHub page says about issues, pull requests and CI: words, colours,
 // and the small rules that tie the lists together. Pure; the screens only draw it.
 import type { CheckState } from "@calin/client/gen/CheckState";
 import type { ChoiceColor } from "@calin/client/gen/ChoiceColor";

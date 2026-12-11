@@ -11,7 +11,7 @@ import { Failure } from "../../ui/Failure";
  * Sends the failed jobs of a pull request's newest failed CI run, with the end of their log, to
  * an agent (`POST /repos/{id}/pull-requests/{number}/send-ci`): the newest linked task that
  * takes messages, else a new task started to fix it. Then says which one got it, as a link.
- * Shown only while the pull request's CI fails. The GitHub preview and the Ship tool show it.
+ * Shown only while the pull request's CI fails. The GitHub preview shows it.
  */
 export function SendCi(props: {
   repoId: string;

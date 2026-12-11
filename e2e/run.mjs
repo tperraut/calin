@@ -1341,62 +1341,41 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     check(`the console is clean at ${width} px`, wideWindow.errors.length === 0, JSON.stringify(wideWindow.errors).slice(0, 300));
   }
 
-  // ---- Ship: from a task's pull request up to the merge dialog; nothing merges without a click.
-  const shipId = await startTask("Write the release notes", [alpha]);
-  await settled(shipId, "review");
-  const shipped = await api("POST", `/sessions/${shipId}/ship`, {});
-  check("a task's changes can be opened as a pull request", [200, 202, 204].includes(shipped.status), String(shipped.status));
-  let shipPulls = [];
-  for (let i = 0; i < 40 && shipPulls.length === 0; i++) {
-    shipPulls = (await api("GET", `/sessions/${shipId}/pull-requests`)).body ?? [];
-    if (shipPulls.length === 0) await new Promise((r) => setTimeout(r, 250));
+  // ---- A task's pull request: opened at full size over the task; the preview marks it ready and
+  // merges it. Nothing merges without a click. A task has no tool of its own for pull requests.
+  const notesId = await startTask("Write the release notes", [alpha]);
+  await settled(notesId, "review");
+  // The route is the workflows' own; the web app has no button for it.
+  const requested = await api("POST", `/sessions/${notesId}/ship`, {});
+  check("a task's changes can be opened as a pull request", [200, 202, 204].includes(requested.status), String(requested.status));
+  let notesPulls = [];
+  for (let i = 0; i < 40 && notesPulls.length === 0; i++) {
+    notesPulls = (await api("GET", `/sessions/${notesId}/pull-requests`)).body ?? [];
+    if (notesPulls.length === 0) await new Promise((r) => setTimeout(r, 250));
   }
-  const shipPull = shipPulls[0];
-  page = (current = await open(DESKTOP, "ship")).page;
-  const ship = current;
-  await page.goto(`${base}/tasks/${shipId}/ship`);
-  const next = page.getByRole("region", { name: "Next" });
-  await next.waitFor({ timeout: 15000 });
-  const markReady = next.getByRole("button", { name: /ready/i });
-  if (await markReady.count()) {
-    await markReady.click();
-    await next.getByRole("button", { name: /Skip the second review/ }).waitFor({ timeout: 15000 });
-  }
-  const skip = next.getByRole("button", { name: /Skip the second review/ });
-  if (await skip.count()) await skip.click();
-  const mergeButton = next.getByRole("button", { name: /^Merge the/ });
-  await mergeButton.waitFor({ timeout: 15000 });
-  await ship.shot("ship");
+  const notesPull = notesPulls[0];
+  page = (current = await open(DESKTOP, "pull-requests")).page;
+  const prView = current;
+  await page.goto(`${base}/tasks/${notesId}`);
   // The Info panel opens the task's pull request at full size over the task, not on the GitHub page.
   const taskPath = new URL(page.url()).pathname;
-  await page.getByRole("complementary", { name: "Task details" }).locator("[data-pull] a").first().click();
+  const taskPull = page.getByRole("complementary", { name: "Task details" }).locator("[data-pull] a").first();
+  await taskPull.waitFor({ timeout: 15000 });
+  await taskPull.click();
   const workDialog = page.getByRole("dialog", { name: "Pull request" });
   await workDialog.waitFor({ timeout: 10000 });
   await workDialog.getByRole("link", { name: "Open in the GitHub page" }).waitFor({ timeout: 10000 });
   check("a task's pull request opens at full size over the task, with the task's address kept", new URL(page.url()).pathname === taskPath && new URL(page.url()).searchParams.get("pull") !== null && (await workDialog.getByRole("link", { name: "Open in the GitHub page" }).count()) === 1, page.url());
-  await ship.shot("pull-over-task");
+  await prView.shot("pull-over-task");
   await workDialog.getByRole("button", { name: "Close", exact: true }).click();
   await workDialog.waitFor({ state: "detached", timeout: 10000 });
   check("closing it goes back to the task as it was", new URL(page.url()).pathname === taskPath && new URL(page.url()).searchParams.get("pull") === null, page.url());
-  await mergeButton.click();
-  const mergeDialog = page.getByRole("dialog", { name: "Merge the pull requests" });
-  await mergeDialog.waitFor({ timeout: 10000 });
-  const dialogText = await mergeDialog.innerText();
-  check(
-    "the merge dialog names the pull request and its head commit",
-    dialogText.includes(`#${shipPull?.number}`) && /Head [0-9a-f]{12}/.test(dialogText),
-    dialogText.replace(/\s+/g, " ").slice(0, 200),
-  );
-  await ship.shot("merge-dialog");
-  await mergeDialog.getByRole("button", { name: "Cancel" }).click();
-  const stillOpen = (await api("GET", `/repos/${alpha.id}/pull-requests/${shipPull?.number}`)).body?.pull_request?.state;
-  check("cancelling the dialog merges nothing", stillOpen !== "merged", String(stillOpen));
   // A script on this machine, even one that types the app's origin, gets no confirmation.
   const forged = { origin: base, "content-type": "application/json" };
   const askedByScript = await fetch(`${base}/api/v1/confirmations`, {
     method: "POST",
     headers: forged,
-    body: JSON.stringify({ action: "merge", repo_id: alpha.id, number: shipPull?.number ?? 1, method: "squash", head_sha: "0".repeat(40) }),
+    body: JSON.stringify({ action: "merge", repo_id: alpha.id, number: notesPull?.number ?? 1, method: "squash", head_sha: "0".repeat(40) }),
   });
   check("a script with a forged origin gets no confirmation to merge", askedByScript.status === 403, String(askedByScript.status));
   // The pull request preview marks a draft ready and merges it, through the same confirmed routes.
@@ -1415,23 +1394,28 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const actionsBox = page.getByRole("region", { name: "Pull request actions" });
   await actionsBox.waitFor({ timeout: 15000 });
   check("a draft previews with Mark ready and no Merge", drafted?.state === "draft" && (await actionsBox.getByRole("button", { name: "Mark ready" }).count()) === 1 && (await actionsBox.getByRole("button", { name: "Merge", exact: true }).count()) === 0, String(drafted?.state));
-  await ship.shot("preview-draft");
+  await prView.shot("preview-draft");
   await actionsBox.getByRole("button", { name: "Mark ready" }).click();
   await actionsBox.getByRole("button", { name: "Merge", exact: true }).waitFor({ timeout: 15000 });
   check("Mark ready makes the pull request open, and the preview says so", (await previewState())?.state === "open" && (await page.getByRole("complementary", { name: "Preview" }).innerText()).includes("Open"));
-  await ship.shot("preview-open");
+  await prView.shot("preview-open");
   await actionsBox.getByRole("button", { name: "Merge", exact: true }).click();
   const previewDialog = page.getByRole("dialog", { name: "Merge the pull requests" });
   await previewDialog.waitFor({ timeout: 10000 });
   check("the preview's merge dialog names the pull request, the method and its head commit", (await previewDialog.innerText()).includes(`#${previewPull?.number}`) && /Merge 1 pull request: /.test(await previewDialog.innerText()) && /Head [0-9a-f]{12}/.test(await previewDialog.innerText()));
-  await ship.shot("preview-merge-dialog");
+  await prView.shot("preview-merge-dialog");
+  await previewDialog.getByRole("button", { name: "Cancel" }).click();
+  await previewDialog.waitFor({ state: "detached", timeout: 10000 });
+  check("cancelling the merge dialog merges nothing", (await previewState())?.state === "open", String((await previewState())?.state));
+  await actionsBox.getByRole("button", { name: "Merge", exact: true }).click();
+  await previewDialog.waitFor({ timeout: 10000 });
   await previewDialog.getByRole("button", { name: "Merge the pull request" }).click();
   await previewDialog.getByText("✓ Merged").waitFor({ timeout: 15000 });
   await previewDialog.getByRole("button", { name: "Close" }).click();
   await page.getByRole("complementary", { name: "Preview" }).getByText("Merged", { exact: true }).waitFor({ timeout: 15000 });
   check("a merge from the preview merges the pull request and shows Merged, with no button left", (await previewState())?.state === "merged" && (await actionsBox.count()) === 0);
-  await ship.shot("preview-merged");
-  check("the Ship console is clean", ship.errors.length === 0, JSON.stringify(ship.errors).slice(0, 300));
+  await prView.shot("preview-merged");
+  check("the pull requests console is clean", prView.errors.length === 0, JSON.stringify(prView.errors).slice(0, 300));
 
   // ---- Current tasks: pin, archive, unarchive; the archived page.
   const list = await open(DESKTOP, "list");
@@ -1444,10 +1428,10 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await rowOf("Write the release notes").getByRole("button", { name: "Pin to the top" }).click();
   const pinnedGroup = tasks.getByRole("group", { name: "Pinned" });
   const pinnedShown = await pinnedGroup.getByRole("link", { name: "Write the release notes" }).waitFor({ timeout: 10000 }).then(() => true, () => false);
-  check("a pinned task moves to Pinned", pinnedShown && (await api("GET", `/sessions/${shipId}`)).body.session.pinned === true);
+  check("a pinned task moves to Pinned", pinnedShown && (await api("GET", `/sessions/${notesId}`)).body.session.pinned === true);
   await rowOf("Write the release notes").getByRole("button", { name: "Unpin" }).click();
   await page.waitForTimeout(500);
-  check("Unpin takes it out of Pinned", (await api("GET", `/sessions/${shipId}`)).body.session.pinned === false);
+  check("Unpin takes it out of Pinned", (await api("GET", `/sessions/${notesId}`)).body.session.pinned === false);
   await rowOf("Tidy the notes").getByRole("button", { name: "Archive" }).click();
   let archived = false;
   for (let i = 0; i < 40 && !archived; i++) {
@@ -1634,12 +1618,12 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("listbox", { name: "Results" }).getByRole("option").first().waitFor({ timeout: 10000 });
   check("search finds a task by the words of its title", (await page.getByRole("listbox", { name: "Results" }).innerText()).includes("Write the release notes"));
   await search.press("Enter");
-  await page.waitForURL(new RegExp(`/tasks/${shipId}`), { timeout: 10000 });
+  await page.waitForURL(new RegExp(`/tasks/${notesId}`), { timeout: 10000 });
   check("Enter opens the result's address", true);
   await page.keyboard.press("Control+k");
   await page.waitForURL(`${base}/search`, { timeout: 10000 });
   await page.getByRole("combobox", { name: /^Search/ }).press("Escape");
-  await page.waitForURL(new RegExp(`/tasks/${shipId}`), { timeout: 10000 });
+  await page.waitForURL(new RegExp(`/tasks/${notesId}`), { timeout: 10000 });
   check("Esc returns where the user was", true);
   check("the list, settings and search console is clean", list.errors.length === 0, JSON.stringify(list.errors).slice(0, 300));
 
@@ -1768,13 +1752,13 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await phone.shot("inbox");
   if (await overflows(page)) wide.push("/");
   await page.getByRole("link", { name: "Write the release notes" }).first().click();
-  await page.waitForURL(new RegExp(`/tasks/${shipId}`), { timeout: 10000 });
+  await page.waitForURL(new RegExp(`/tasks/${notesId}`), { timeout: 10000 });
   await agentLink(page).waitFor({ timeout: 15000 });
   check("on a phone a task opens on its graph", true);
   await phone.shot("task");
   if (await overflows(page)) wide.push("task");
-  for (const tool of ["changes", "ship", "terminal", "editor"]) {
-    await page.goto(`${base}/tasks/${shipId}/${tool}`);
+  for (const tool of ["changes", "terminal", "editor"]) {
+    await page.goto(`${base}/tasks/${notesId}/${tool}`);
     await page.locator("main").waitFor();
     await page.waitForTimeout(800);
     if (await overflows(page)) wide.push(tool);

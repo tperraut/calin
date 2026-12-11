@@ -4,7 +4,7 @@
 import type { UsageBy } from "@calin/client/gen/UsageBy";
 
 /** The tools of a task, in the order of their tabs. */
-export const TOOLS = ["flow", "changes", "ship", "terminal", "editor", "artifacts"] as const;
+export const TOOLS = ["flow", "changes", "terminal", "editor", "artifacts"] as const;
 export type Tool = (typeof TOOLS)[number];
 
 /** The tabs of the right panel. */

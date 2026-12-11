@@ -11,6 +11,7 @@ import { InboxPage } from "../features/tasks";
 import { HomeTerminalPage } from "../features/terminal";
 import { GITHUB_LISTS, SETTINGS_PAGES, TOOLS } from "./address";
 import { NotFoundPage } from "./NotFoundPage";
+import { RemovedToolPage } from "./RemovedToolPage";
 import { TaskPage } from "./TaskPage";
 
 // The addresses of docs/guide.md. address.ts reads and writes them; this table only picks the
@@ -19,6 +20,7 @@ export const Router = createRouter({
   routes: [
     { path: "/", component: InboxPage },
     { path: "/tasks/:task/:tool?", component: TaskPage, matchFilters: { tool: [...TOOLS] } },
+    { path: "/tasks/:task/ship", component: RemovedToolPage },
     { path: "/github/:list", component: GitHubPage, matchFilters: { list: [...GITHUB_LISTS] } },
     { path: "/new", component: NewTaskPage },
     { path: "/archived", component: ArchivedPage },

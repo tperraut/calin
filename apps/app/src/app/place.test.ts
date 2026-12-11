@@ -28,4 +28,9 @@ describe("a task's place", () => {
     expect(restoredAddress("s1", "https://evil.example/x")).toBeUndefined();
     expect(restoredAddress("s1", undefined)).toBeUndefined();
   });
+
+  it("is dropped when it names the removed Ship tool, so the task opens on its flow", () => {
+    expect(restoredAddress("s1", "/tasks/s1/ship")).toBeUndefined();
+    expect(restoredAddress("s1", "/tasks/s1/ship?panel=files")).toBeUndefined();
+  });
 });

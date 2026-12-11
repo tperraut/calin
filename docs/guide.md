@@ -653,9 +653,8 @@ Beside the transcript a session has these panels:
 
 ## 5. Reviewing and shipping
 
-When a session reaches review, **Open pull requests** ships it. You can edit the title and choose
-whether the pull requests are drafts. For every `write` repo whose branch differs from its base,
-in the background:
+When a session reaches review, a workflow's `ship` node ships it (section 7); the web app has no
+button for it. For every `write` repo whose branch differs from its base, in the background:
 
 1. uncommitted work is committed on the session branch;
 2. the branch is pushed to `origin`, never forced, and never when it is the repo's default branch;
@@ -663,11 +662,9 @@ in the background:
    login, or the open one for that branch is reused;
 4. once all are open, each description links its sibling pull requests.
 
-**Open pull requests** sits under the repo strip, the one place that ships: the server opens or
-updates every changed repo's pull request at once, so there is no per-repo button. Each repo's
-entry in the strip then shows its pull request in short; select it for the pull request in full
-and the link to it. Beside the action, one line sums the pull requests up, and **Refresh** asks the
-server to look at them now (it also looks on its own while the session is `shipping`).
+Each repo's entry in the repo strip then shows its pull request in short; select it for the pull
+request in full and the link to it. The server looks at the pull requests on its own while the
+session is `shipping`.
 
 In the sessions list, a row whose session (or a session it dispatched) has pull requests shows a
 chip with the pull request icon and their count, each counted once: the ones they opened and the
@@ -1541,7 +1538,7 @@ address can be shared. Defaults are left out, so one view has one address.
 | --- | --- |
 | `/` | Home: the task list on a phone; on a desk the new-task page (the name Calin at the head of the left panel leads here), or the set-up while nothing is set up |
 | `/tasks/{task}` | A task, on its Flow tool |
-| `/tasks/{task}/{tool}` | A task's tool: `flow`, `changes`, `ship`, `terminal`, `editor`, `artifacts` |
+| `/tasks/{task}/{tool}` | A task's tool: `flow`, `changes`, `terminal`, `editor`, `artifacts` |
 | `?agent={agent}` | On a task's Flow: the agent whose conversation is open |
 | `?panel={tab}` | On a task: the right panel's tab, `info` (default), `changes`, `files`, `agents` |
 | `?file={repo}/{path}` | On a task's Changes or Editor: the open file, by repo name and path in the repo |
@@ -1589,14 +1586,14 @@ Search (`/search`) finds tasks, pull requests, issues and actions by every word 
 Esc goes back.
 
 Keys: ALT N new task, CTRL K search, ALT H home terminal, ALT E left panel, ALT A right panel, and on a task ALT C
-Changes, ALT S Ship, ALT T Terminal. On a Mac, Option is the Alt key and ⌘ does what Ctrl does;
+Changes, ALT T Terminal. On a Mac, Option is the Alt key and ⌘ does what Ctrl does;
 the tooltips and the Shortcuts page then print ⌥ and ⌘. Keys are matched by their physical place, so they work on
 every keyboard layout.
 
 ### Where each screen lives
 
 Each screen is in its own folder under `apps/app/src/features/`, with one entry file
-(`index.tsx`) that the shell imports: `tasks`, `flow`, `changes`, `ship`, `terminal`, `editor`,
+(`index.tsx`) that the shell imports: `tasks`, `flow`, `changes`, `terminal`, `editor`,
 `artifacts`, `details` (right panel Info, Files and Agents), `github`, `newtask`, `archived`, `setup`,
 `search`, `settings`, `dev`. A screen not built yet shows a dashed placeholder that names its lot.
 To fill one, replace the placeholder in that folder's entry file and keep its exported names;
@@ -1712,7 +1709,7 @@ script and can reach neither the app nor the network), a diagram or image as a p
 as text. What counts as an artifact, and why `.gitignore` does not matter, is in the workspace spec,
 section 7.
 
-### GitHub and Ship
+### GitHub
 
 `/github/pulls` and `/github/issues` list the open pull requests and issues of every repo
 (`GET /work/pull-requests`, `/work/issues`, read again every 30 s while the page is open). A title
@@ -1721,10 +1718,9 @@ when the server names no `owner/repo`): body, comments, a box to comment, and fo
 its checks with Re-run CI, which re-runs the failed runs of its branch and stays greyed ("Re-run
 asked") until its checks or its failed runs change. A draft pull request has Mark ready and an open
 one has Merge, with the merge method to choose (the ones its repo allows); a merged or closed one has
-neither. Both do what the Ship tool does, with its words for why not: Mark ready waits for a draft's
-CI to pass; Merge waits for the CI and for requested changes to be dealt with (a missing second
-review does not stop it: the dialog is the confirmation). The merge opens the Ship tool's dialog,
-which names the pull request, the method and the head commit, keeps the branch, and refuses if the
+neither. Mark ready waits for a draft's CI to pass; Merge waits for the CI and for requested
+changes to be dealt with (a missing second review does not stop it: the dialog is the
+confirmation). The merge opens a dialog that names the pull request, the method and the head commit, keeps the branch, and refuses if the
 head moved. An error shows in place, as the server said it. An issue's "Start a task" (the New
 task icon before the repo's name in the issues table, the button in the preview and on a phone's
 card) opens `/new?text={issue link}`. On a desk the preview is a panel over the right of the tables: drag its
@@ -1756,14 +1752,6 @@ open: opening it again shows it at once and reads it again behind. The read star
 `owner/repo`, without waiting for the lists; the server reads the pull request and its repo's
 merge methods together and keeps the methods for five minutes. Comments and bodies are shown as plain text. Deployments is an empty
 state: the server has no deployment data (`apps/app/src/model/deployments.ts`).
-
-The Ship tool (`/tasks/{task}/ship`) reads `GET /sessions/{id}/pull-requests` and each pull
-request in full, and offers one next action at a time: mark the drafts ready, ask a second review
-(a person already named on the pull requests, or a typed login or `org/team`), merge, then delete
-the worktrees and archive the task. A step that cannot be done says why (CI failing or running, a
-review pending, changes requested) and has no button. A merge opens a dialog that names each pull
-request in order with the method and the head commit; each merge then carries its own
-confirmation, and the first failure stops the rest. Nothing runs without a click.
 
 ### New task
 
@@ -1824,18 +1812,18 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Zoom in | `add` | Go to the agent that made it | `arrow_outward` |
 | Search | `search` | Flow | `account_tree` |
 | Inbox | `inbox` | Changes | `difference` |
-| Settings | `settings` | Ship | `upload` |
-| Left panel | `left_panel_close` | Terminal | `terminal` |
-| Right panel | `right_panel_close` | Editor | `code` |
-| Scheduled tasks | `schedule` | Artifacts | `draft` |
-| Doctor | `monitor_heart` | Attach a file | `attach_file` |
-| Back | `arrow_back` | Send | `arrow_upward` |
-| Permissions | `verified_user` | Zoom out | `remove` |
-| Fit | `fit_screen` | Copy | `content_copy` |
-| Close | `close` | Zed, VS Code | their own marks |
-| Stop the task | `stop_circle` | Interrupt the turn | `stop` |
-| Delete | `delete` | Revoke a device | `link_off` |
-| Refresh the usage | `refresh` | Claude, Codex | their own marks (simple-icons 15.0.0, CC0) |
-| Memory | `memory` | Open at full size | `open_in_full` |
+| Settings | `settings` | Terminal | `terminal` |
+| Left panel | `left_panel_close` | Editor | `code` |
+| Right panel | `right_panel_close` | Artifacts | `draft` |
+| Scheduled tasks | `schedule` | Attach a file | `attach_file` |
+| Doctor | `monitor_heart` | Send | `arrow_upward` |
+| Back | `arrow_back` | Zoom out | `remove` |
+| Permissions | `verified_user` | Copy | `content_copy` |
+| Fit | `fit_screen` | Zed, VS Code | their own marks |
+| Close | `close` | Interrupt the turn | `stop` |
+| Stop the task | `stop_circle` | Revoke a device | `link_off` |
+| Delete | `delete` | Claude, Codex | their own marks (simple-icons 15.0.0, CC0) |
+| Refresh the usage | `refresh` | Open at full size | `open_in_full` |
+| Memory | `memory` | | |
 | Jump to new, mark above | `arrow_upward` | Jump to new, mark below | `arrow_downward` |
 | Open in the GitHub page | `arrow_outward` | Open on GitHub | the GitHub mark (simple-icons, CC0), in the text colour |

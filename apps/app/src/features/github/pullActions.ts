@@ -1,12 +1,12 @@
-// The writes on pull requests that the Ship tool and the pull request preview both make: mark
-// drafts ready, and merge in order. Every write goes through an existing route; the server's own
+// The writes on pull requests that the pull request preview makes: mark drafts ready, and
+// merge in order. Every write goes through an existing route; the server's own
 // guards (a paired browser, a confirmation bound to what is done) stay in force.
 import type { Api } from "@calin/client/api/http";
 import type { MergeMethod } from "@calin/client/gen/MergeMethod";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { createSignal } from "solid-js";
 import { messageOf } from "../../app/errors";
-import { mergeOrder, type ShipPull } from "./merge";
+import { mergeOrder, type PullEntry } from "./merge";
 
 export type PullActionsApi = Pick<Api, "markReady" | "confirm" | "mergePullRequest">;
 
@@ -78,7 +78,7 @@ export function createPullActions(
      * Merges the pull requests in order, each bound to the head commit the dialog showed and to
      * its own confirmation. The first that fails stops the rest: nothing later is merged.
      */
-    merge: (method: MergeMethod, shown: readonly ShipPull[]) =>
+    merge: (method: MergeMethod, shown: readonly PullEntry[]) =>
       act(async () => {
         const order = mergeOrder(shown);
         setProgress(new Map(order.map((one) => [keyOf(one.pull), "waiting" as const])));
