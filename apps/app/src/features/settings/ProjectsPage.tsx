@@ -108,14 +108,16 @@ export function ProjectsPage() {
           <>
             <Table
               label="Repos"
+              // Seven columns fit the card at 1280 px without a scroll: 944 of its 950 px.
+              fluidMin={160}
               columns={[
-                { head: "Repo", width: 120, sortable: true },
+                { head: "Repo", width: 112, sortable: true },
                 { head: "Folder", width: "fluid", sortable: true },
-                { head: "Base", width: 96, sortable: true },
-                { head: "Set-up", width: 160, sortable: true },
-                { head: "Checks", width: 160, sortable: true },
-                { head: "Clean", width: 160, sortable: true },
-                { head: "Commands", width: 112 },
+                { head: "Base", width: 88, sortable: true },
+                { head: "Set-up", width: 104, sortable: true },
+                { head: "Checks", width: 104, sortable: true },
+                { head: "Clean", width: 104, sortable: true },
+                { head: "Commands", width: 104 },
               ]}
               rows={list()}
               keys={REPO_SORT_KEYS}
