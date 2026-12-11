@@ -1,0 +1,28 @@
+{"native_session":{"id":"uuid-0003","model":"claude-haiku-5-5"}}
+"input_taken"
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"claude-7-2","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"Running the three"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" commands one at "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"a time, in order."},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"Running the three commands one at a time, in order."},"id":"claude-7-2","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"input":{"command":"sleep 4; echo one","description":"Sleep 4 seconds, then print one"},"kind":"tool","locations":[],"name":"Bash","output":null,"title":"sleep 4; echo one","tool_kind":"execute"},"id":"toolu-0001","status":"running"},"type":"item_started"}}
+{"limits":[{"name":"five_hour","refused":false,"resets_at":1800000000000,"used":0.1},{"name":"seven_day","refused":false,"resets_at":1800000000000,"used":0.1}]}
+{"event":{"item":{"content":{"input":{"command":"sleep 4; echo one","description":"Sleep 4 seconds, then print one"},"kind":"tool","locations":[],"name":"Bash","output":"one","title":"sleep 4; echo one","tool_kind":"execute"},"id":"toolu-0001","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"input":{"command":"sleep 4; echo two","description":"Sleep 4 seconds, then print two"},"kind":"tool","locations":[],"name":"Bash","output":null,"title":"sleep 4; echo two","tool_kind":"execute"},"id":"toolu-0002","status":"running"},"type":"item_started"}}
+{"event":{"item":{"content":{"input":{"command":"sleep 4; echo two","description":"Sleep 4 seconds, then print two"},"kind":"tool","locations":[],"name":"Bash","output":"two","title":"sleep 4; echo two","tool_kind":"execute"},"id":"toolu-0002","status":"completed"},"type":"item_completed"}}
+"input_taken"
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"claude-7-4","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"Running the thi"},"item_id":"claude-7-4","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"rd command, the"},"item_id":"claude-7-4","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"n `echo four` a"},"item_id":"claude-7-4","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"s you asked."},"item_id":"claude-7-4","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"Running the third command, then `echo four` as you asked."},"id":"claude-7-4","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"input":{"command":"sleep 4; echo three","description":"Sleep 4 seconds, then print three"},"kind":"tool","locations":[],"name":"Bash","output":null,"title":"sleep 4; echo three","tool_kind":"execute"},"id":"toolu-0003","status":"running"},"type":"item_started"}}
+{"event":{"item":{"content":{"input":{"command":"sleep 4; echo three","description":"Sleep 4 seconds, then print three"},"kind":"tool","locations":[],"name":"Bash","output":"three","title":"sleep 4; echo three","tool_kind":"execute"},"id":"toolu-0003","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"input":{"command":"echo four","description":"Print four"},"kind":"tool","locations":[],"name":"Bash","output":null,"title":"echo four","tool_kind":"execute"},"id":"toolu-0004","status":"running"},"type":"item_started"}}
+{"event":{"item":{"content":{"input":{"command":"echo four","description":"Print four"},"kind":"tool","locations":[],"name":"Bash","output":"four","title":"echo four","tool_kind":"execute"},"id":"toolu-0004","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"claude-7-5","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"done"},"item_id":"claude-7-5","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"done"},"id":"claude-7-5","status":"completed"},"type":"item_completed"}}
+{"event":{"cost_usd":0.007921970000000002,"tokens_in":204122,"tokens_out":563,"type":"usage"}}
+"turn_ended"

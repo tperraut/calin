@@ -98,12 +98,19 @@ export type TranscriptEntry =
   | {
       kind: "user";
       key: string;
+      /** Its event's id: the input `input_queued` names, and the one to take back. */
+      id: string;
       ts: number;
       text: string;
       /** The files sent with it (workspace spec, section 1). */
       attachments: readonly Attachment[];
       /** What it waits for before the agent has it (`input_queued`); absent once handed over. */
       queued?: InputWait;
+      /**
+       * Written to the agent already, which reads it at its next step: it can no longer be taken
+       * back. Absent while Calin holds it.
+       */
+      written?: true;
     }
   | {
       kind: "item";
@@ -354,13 +361,30 @@ const showsRequest = (entry: TranscriptEntry, requestId: string): boolean =>
  * Marks the user's message `inputId` as waiting `until`, or as handed over. An input that is not a
  * row of the user's (a report, an answer) has no mark; a log without these events shows none.
  */
-function markQueued(view: SessionView, inputId: string, until: InputWait | undefined): SessionView {
+function markQueued(
+  view: SessionView,
+  inputId: string,
+  until: InputWait | undefined,
+  written = false,
+): SessionView {
   const index = view.transcript.findLastIndex((one) => one.key === idKey(inputId));
   const entry = index === -1 ? undefined : view.transcript[index];
   if (entry?.kind !== "user") return view;
-  const { queued: _was, ...rest } = entry;
-  const next: TranscriptEntry = until === undefined ? rest : { ...rest, queued: until };
+  const { queued: _was, written: _before, ...rest } = entry;
+  const next: TranscriptEntry =
+    until === undefined
+      ? rest
+      : { ...rest, queued: until, ...(written ? { written: true as const } : {}) };
   return { ...view, transcript: withEntry(view.transcript, index, next) };
+}
+
+/** A message the user took back is no part of the conversation: its row goes. */
+function dropUserRow(view: SessionView, inputId: string): SessionView {
+  const key = idKey(inputId);
+  return {
+    ...view,
+    transcript: view.transcript.filter((one) => !(one.kind === "user" && one.key === key)),
+  };
 }
 
 function appendRow(view: SessionView, entry: TranscriptEntry): SessionView {
@@ -863,12 +887,15 @@ const folds: { [K in EventType]: Fold<K> } = {
     appendRow(view, {
       kind: "user",
       key: eventKey(event),
+      id: event.id,
       ts: event.ts,
       text: body.text,
       attachments: body.attachments ?? [],
     }),
-  input_queued: (view, _event, body) => markQueued(view, body.input_id, body.until),
+  input_queued: (view, _event, body) =>
+    markQueued(view, body.input_id, body.until, body.written === true),
   input_handed: (view, _event, body) => markQueued(view, body.input_id, undefined),
+  input_withdrawn: (view, _event, body) => dropUserRow(view, body.input_id),
   worktree_removed: (view, _event, body) => ({
     ...view,
     removedWorktrees: [...view.removedWorktrees, body.session_repo_id],

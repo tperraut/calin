@@ -559,6 +559,55 @@ try {
     JSON.stringify(liveLead),
   );
 
+  // ---- A queued message taken back, as in Claude Code: while the agent writes (no tool call
+  // runs) Calin holds a message sent to it, and Arrow up in the empty box takes it back to edit.
+  const ponderId = await startTask("Think the plan over. demo: ponder");
+  await page.goto(`${base}/tasks/${ponderId}`);
+  await agentLink(page).click();
+  const ponderBox = page.getByRole("combobox", { name: /^Message / });
+  await ponderBox.waitFor({ timeout: 15000 });
+  await desk.bodyHas("Thinking it over", 15000);
+  await ponderBox.fill("Use the old parser.");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const queuedNote = page.locator('[data-part="queued"]');
+  await queuedNote.waitFor({ timeout: 15000 });
+  check(
+    "a message sent while the agent writes is queued, with a button to edit it",
+    (await queuedNote.innerText()).startsWith("Queued: delivered when the agent finishes its current step") &&
+      (await page.getByRole("button", { name: "Edit this queued message" }).count()) === 1,
+    await queuedNote.innerText(),
+  );
+  await desk.shot("edit-queued");
+  const boxValue = () => page.evaluate(() => {
+    const box = document.querySelector('textarea[aria-label^="Message "]');
+    return { value: box?.value, caret: box?.selectionStart };
+  });
+  await ponderBox.focus();
+  await page.keyboard.press("ArrowUp");
+  await page.waitForFunction(() => document.querySelector('textarea[aria-label^="Message "]')?.value === "Use the old parser.", null, { timeout: 15000 }).catch(() => {});
+  await queuedNote.waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
+  const takenBack = await boxValue();
+  check(
+    "Arrow up in the empty box puts the queued message back in it, caret at the end, and it leaves the conversation",
+    takenBack.value === "Use the old parser." &&
+      takenBack.caret === takenBack.value.length &&
+      (await page.locator("[data-own]", { hasText: "Use the old parser." }).count()) === 0,
+    JSON.stringify(takenBack),
+  );
+  await desk.shot("edit-queued-restored");
+  await ponderBox.fill("Use the new parser.");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await queuedNote.waitFor({ timeout: 15000 });
+  // The turn ends: what Calin held starts the next one.
+  await page.getByRole("button", { name: "Interrupt the turn" }).click();
+  check("the edited message runs once the turn ends", (await settled(ponderId, "review")) === "review");
+  await desk.bodyHas('You asked: "Use the new parser."', 15000);
+  check(
+    "the agent gets the edited text only",
+    !(await page.locator("main").innerText()).includes("Use the old parser.") &&
+      (await page.locator("[data-own]", { hasText: "Use the new parser." }).count()) === 1,
+  );
+
   // ---- A file attached from the message box of a resting task: staged, sent with no text, shown
   // under the message, and served by the session's attachment route.
   const clipId = await startTask("Tidy the readme");
@@ -1855,6 +1904,34 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.goBack();
   await page.waitForURL(inConversation, { timeout: 10000 });
   check("on a phone Back leads to the inbox, and the browser's Back to the conversation again", true);
+
+  // A queued message taken back on a phone, where there is no Arrow key: the pencil on it.
+  const phonePonder = await startTask("Think it over on the phone. demo: ponder");
+  await page.goto(`${base}/tasks/${phonePonder}`);
+  await agentLink(page).click();
+  const phoneBox = page.getByRole("combobox", { name: /^Message / });
+  await phoneBox.waitFor({ timeout: 15000 });
+  await phone.bodyHas("Thinking it over", 15000);
+  await phoneBox.fill("Keep the old name.");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const phoneEdit = page.getByRole("button", { name: "Edit this queued message" });
+  await phoneEdit.waitFor({ timeout: 15000 });
+  await phoneEdit.scrollIntoViewIfNeeded();
+  const editTarget = await phoneEdit.boundingBox();
+  check(
+    "on a phone the queued message has an Edit button of 44 px, and the page does not scroll sideways",
+    editTarget.height >= 44 && editTarget.width >= 44 && !(await overflows(page)),
+    JSON.stringify(editTarget),
+  );
+  await phone.shot("edit-queued");
+  await phoneEdit.click();
+  await page.waitForFunction(() => document.querySelector('textarea[aria-label^="Message "]')?.value === "Keep the old name.", null, { timeout: 15000 }).catch(() => {});
+  check(
+    "on a phone the Edit button puts the queued message back in the box",
+    (await phoneBox.inputValue()) === "Keep the old name." && (await phoneEdit.count()) === 0,
+    await phoneBox.inputValue(),
+  );
+  await api("POST", `/sessions/${phonePonder}/stop`);
 
   // Changes and a line comment, on a phone.
   const phoneWork = await startTask("Tidy the phone notes", [beta]);

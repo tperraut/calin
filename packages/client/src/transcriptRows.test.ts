@@ -31,7 +31,14 @@ const item = (
     interrupted: false,
   };
 };
-const user: TranscriptEntry = { kind: "user", key: "event:u", ts: 0, text: "go", attachments: [] };
+const user: TranscriptEntry = {
+  kind: "user",
+  key: "event:u",
+  id: "u",
+  ts: 0,
+  text: "go",
+  attachments: [],
+};
 const agents = [
   makeAgent("a1"),
   makeSubagent("sub1", "explorer"),

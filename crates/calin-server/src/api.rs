@@ -15,8 +15,8 @@ use calin_proto::{
     AnswerQuestionRequest, ApiError, AttachRepoRequest, Attachment, CreateSessionRequest,
     FileContent, FileDiff, Graph, Health, PublicHealth, RegisterRepoRequest, Repo, RepoChanges,
     RepoSet, ResolvePermissionRequest, SendMessageRequest, Session, SessionDetail, SessionRepo,
-    SetEffortRequest, SetEnabledRequest, Settings, ShipRequest, Timeline, TreeEntry, WorkflowInfo,
-    WorkflowRun, WriteFileRequest,
+    SetEffortRequest, SetEnabledRequest, Settings, ShipRequest, Timeline, TreeEntry,
+    WithdrawnMessage, WorkflowInfo, WorkflowRun, WriteFileRequest,
 };
 use calin_proto::{Artifact, ArtifactKind};
 use calin_proto::{CleanupPlan, CleanupRequest, CleanupResult};
@@ -285,6 +285,17 @@ pub(crate) async fn send_message(
         .send_message_with(&session_id, &request.text, &request.attachments)
         .await?;
     Ok(StatusCode::ACCEPTED)
+}
+
+pub(crate) async fn withdraw_message(
+    State(state): State<AppState>,
+    Path((session_id, input_id)): Path<(String, String)>,
+) -> ApiResult<Json<WithdrawnMessage>> {
+    let withdrawn = state
+        .manager
+        .withdraw_message(&session_id, &input_id)
+        .await?;
+    Ok(Json(withdrawn))
 }
 
 pub(crate) async fn interrupt_session(

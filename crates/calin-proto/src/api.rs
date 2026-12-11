@@ -95,6 +95,7 @@
 //! | POST | `/sessions` | [`CreateSessionRequest`] | `201` [`SessionDetail`] |
 //! | GET | `/sessions/{id}` | | [`SessionDetail`] |
 //! | POST | `/sessions/{id}/messages` | [`SendMessageRequest`] | `202`, empty body |
+//! | POST | `/sessions/{id}/inputs/{input_id}/withdraw` | | [`WithdrawnMessage`]; appends `input_withdrawn`; see "Messages" |
 //! | POST | `/sessions/{id}/interrupt` | | `202`, empty body |
 //! | POST | `/sessions/{id}/stop` | | `202`, empty body |
 //! | POST | `/sessions/{id}/resume` | optional [`ResumeRequest`] | `202`, empty body |
@@ -151,12 +152,31 @@
 //! - **Messages** are accepted while the session is `running`, `review`,
 //!   `waiting`, `failed` or `cancelled`. For the last two the lead agent is
 //!   restarted and continues its conversation. A `done` session answers 409.
-//!   During a turn a message goes to an agent whose runner takes input
-//!   mid-turn (Claude Code, the mock) at once: it reads it at its next step,
-//!   in that turn. A message that has to wait (for the turn of any other
+//!   During a turn of an agent whose runner takes input mid-turn (Claude
+//!   Code, the mock) a message goes into that turn: the agent reads it at
+//!   its next step, when its current tool call returns. Calin holds it
+//!   until a tool call of the lead's own runs and writes it then: the CLI
+//!   reads a message written while that call runs when it returns, and one
+//!   written later only at the call after (recorded on Claude Code 2.1.333,
+//!   `fixtures/claude/2.1.333/mid-turn-at-tool-use` and `-at-tool-result`).
+//!   What is still held when the turn ends starts the next turn, in order.
+//!   A message that has to wait (that next step, the turn of any other
 //!   runner, the repos, a ship, a slot, a workflow node) is followed by an
-//!   `input_queued` event saying what for, and by `input_handed` once the
-//!   agent has it. Reports, notes and answers are delivered the same way.
+//!   `input_queued` event saying what for (`written` once it is the
+//!   agent's to read), and by `input_handed` once the agent has it.
+//!   Reports, notes and answers are delivered the same way, so that none
+//!   overtakes a message held before it.
+//! - **Withdrawing a message** (`POST .../inputs/{input_id}/withdraw`)
+//!   takes back a `user_message` that still waits in Calin, whatever for:
+//!   it is never handed to the agent, `input_withdrawn` is appended (the
+//!   `user_message` stays in the log), and the answer is the text as the
+//!   user typed it with its files, staged again. It is decided by the
+//!   session's driver, the one task that hands inputs, so a message is
+//!   either handed or withdrawn, never both. A message that no driver holds
+//!   any more and that was never handed (a restart, a stop or a failure
+//!   dropped it) can be taken back too. 404 for an input that is not a
+//!   `user_message` of the session; 409 once it was handed, written to the
+//!   agent, or already withdrawn.
 //! - **Interrupt** ends the current turn. What waits then starts the next
 //!   turn at once; with nothing waiting the session goes to `review`. A turn
 //!   that has not ended 15 s after the interrupt has its agent stopped and
@@ -433,8 +453,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::{
-    Agent, AttachRepoRequest, Effort, FromIssue, PermissionMode, PullRequest, Session, SessionRepo,
-    TaskStep, WorkLink,
+    Agent, AttachRepoRequest, Attachment, Effort, FromIssue, PermissionMode, PullRequest, Session,
+    SessionRepo, TaskStep, WorkLink,
 };
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
@@ -633,6 +653,18 @@ pub struct SendMessageRequest {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<String>>")]
     pub attachments: Vec<String>,
+}
+
+/// `POST /sessions/{id}/inputs/{input_id}/withdraw`: the message as the user
+/// sent it, for the message box.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct WithdrawnMessage {
+    /// What the user typed, without what Calin adds for the agent.
+    pub text: String,
+    /// Its files, staged again: their ids go in the next
+    /// [`SendMessageRequest`]. A file deleted since is left out.
+    pub attachments: Vec<Attachment>,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

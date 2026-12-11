@@ -1,0 +1,33 @@
+{"native_session":{"id":"uuid-0003","model":"claude-haiku-5-5"}}
+"input_taken"
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"claude-7-1","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"I'll run the "},"item_id":"claude-7-1","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"three command"},"item_id":"claude-7-1","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"s in order, o"},"item_id":"claude-7-1","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ne at a time."},"item_id":"claude-7-1","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"I'll run the three commands in order, one at a time."},"id":"claude-7-1","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"input":{"command":"sleep 4; echo one","description":"Sleep 4 seconds then echo one"},"kind":"tool","locations":[],"name":"Bash","output":null,"title":"sleep 4; echo one","tool_kind":"execute"},"id":"toolu-0001","status":"running"},"type":"item_started"}}
+{"limits":[{"name":"five_hour","refused":false,"resets_at":1800000000000,"used":0.1},{"name":"seven_day","refused":false,"resets_at":1800000000000,"used":0.1}]}
+{"event":{"item":{"content":{"input":{"command":"sleep 4; echo one","description":"Sleep 4 seconds then echo one"},"kind":"tool","locations":[],"name":"Bash","output":"one","title":"sleep 4; echo one","tool_kind":"execute"},"id":"toolu-0001","status":"completed"},"type":"item_completed"}}
+"input_taken"
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"claude-7-3","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"Your message a"},"item_id":"claude-7-3","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"sks for `echo "},"item_id":"claude-7-3","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"four` as well,"},"item_id":"claude-7-3","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" so I'll run t"},"item_id":"claude-7-3","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"he remaining s"},"item_id":"claude-7-3","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"teps in order:"},"item_id":"claude-7-3","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" two, three, t"},"item_id":"claude-7-3","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"hen four."},"item_id":"claude-7-3","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"Your message asks for `echo four` as well, so I'll run the remaining steps in order: two, three, then four."},"id":"claude-7-3","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"input":{"command":"sleep 4; echo two","description":"Sleep 4 seconds then echo two"},"kind":"tool","locations":[],"name":"Bash","output":null,"title":"sleep 4; echo two","tool_kind":"execute"},"id":"toolu-0002","status":"running"},"type":"item_started"}}
+{"event":{"item":{"content":{"input":{"command":"sleep 4; echo two","description":"Sleep 4 seconds then echo two"},"kind":"tool","locations":[],"name":"Bash","output":"two","title":"sleep 4; echo two","tool_kind":"execute"},"id":"toolu-0002","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"input":{"command":"sleep 4; echo three","description":"Sleep 4 seconds then echo three"},"kind":"tool","locations":[],"name":"Bash","output":null,"title":"sleep 4; echo three","tool_kind":"execute"},"id":"toolu-0003","status":"running"},"type":"item_started"}}
+{"event":{"item":{"content":{"input":{"command":"sleep 4; echo three","description":"Sleep 4 seconds then echo three"},"kind":"tool","locations":[],"name":"Bash","output":"three","title":"sleep 4; echo three","tool_kind":"execute"},"id":"toolu-0003","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"input":{"command":"echo four","description":"Echo four"},"kind":"tool","locations":[],"name":"Bash","output":null,"title":"echo four","tool_kind":"execute"},"id":"toolu-0004","status":"running"},"type":"item_started"}}
+{"event":{"item":{"content":{"input":{"command":"echo four","description":"Echo four"},"kind":"tool","locations":[],"name":"Bash","output":"four","title":"echo four","tool_kind":"execute"},"id":"toolu-0004","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"claude-7-4","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"done"},"item_id":"claude-7-4","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"done"},"id":"claude-7-4","status":"completed"},"type":"item_completed"}}
+{"event":{"cost_usd":0.00786854,"tokens_in":204110,"tokens_out":475,"type":"usage"}}
+"turn_ended"

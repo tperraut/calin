@@ -64,6 +64,7 @@ A few words in the prompt make the simulated agent do more:
 | `demo: gh <address>` | Runs `gh pr create` or `gh issue create` and prints the GitHub pull request or issue address you give (`https://github.com/<owner>/<repo>/pull/<n>` or `/issues/<n>`): the task is linked to it when its repo is in the catalog. |
 | `demo: background` | Starts a command in the background and ends the turn: the task shows working while it runs, and to review about 5 seconds later when it ends. |
 | `demo: busy` | Starts a long command (`sleep 600`) and keeps it open until you interrupt the turn: the graph and the Agents tab show what the agent runs and for how long. |
+| `demo: ponder` | Writes, with no tool call, until you interrupt the turn: a message you send meanwhile stays queued in Calin, so you can take it back with Arrow up or its pencil button. |
 
 Start a session with `demo: orchestrate` and open the **Graph** panel to see the tree grow.
 
@@ -590,14 +591,15 @@ have Ctrl, Alt or ⌘, and the terminal keeps the keys its shell reads.
 
 #### Talking to an agent while it works
 
-A message sent while the agent is working goes to it at once, the way you talk to Claude Code: the
+A message sent while the agent is working goes into its turn, the way you talk to Claude Code: the
 agent reads it when its current step ends (the tool call that runs), in the same turn, and nothing
-is interrupted. Reports and notes from other sessions reach the lead the same way. Until the agent
-has your message, its card says **Queued** and when it will be delivered:
+is interrupted. Calin keeps it until the agent runs a tool call and hands it over then, which is as
+early as the agent can read it. Reports and notes from other sessions reach the lead the same way.
+Until the agent has your message, its card says **Queued** and when it will be delivered:
 
 | Note | Why the message waits |
 | --- | --- |
-| delivered when the agent finishes its current step | It is with the agent, which reads it after the running tool call |
+| delivered when the agent finishes its current step | The agent is writing: Calin hands the message over at its next tool call, and it reads it when that call ends. Once handed over (the agent is running a tool call), it can no longer be taken back |
 | delivered when the agent's turn ends | The runner cannot take a message mid-turn (Codex), or the turn was interrupted or ran out of the plan's allowance |
 | delivered when the repos are ready | The session's worktrees are being made |
 | delivered when the ship is done | A ship commits and pushes the worktrees: the agent stays out of them meanwhile |
@@ -605,7 +607,19 @@ has your message, its card says **Queued** and when it will be delivered:
 | delivered when the workflow gives the agent its turn | A workflow node that is not the lead's is running |
 
 The note goes away once the agent has the message. A message the agent's turn ended before it could
-read starts the agent's next turn at once.
+read starts the agent's next turn at once; several start it one after the other, oldest first.
+
+#### Taking a queued message back
+
+While Calin still holds a message of yours, you can take it back and change it, as in Claude Code.
+In the empty message box, **Arrow up** takes back every message of yours that is still queued and
+puts them in the box, oldest first, separated by a blank line, with their files; the caret goes to
+the end. Edit and send again: the agent only ever gets what you send then. On a phone, or for one
+message, the pencil button on the queued message (**Edit this queued message**) takes back that
+message alone and adds it to what the box holds. A message the agent was handed meanwhile stays
+where it is: the box says so in a muted line and stays as it was. A message you took back leaves
+the conversation. Arrow up does nothing while the box has text or the list of skills and commands
+is open.
 
 ### The repo strip
 
@@ -1829,3 +1843,4 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Memory | `memory` | | |
 | Jump to new, mark above | `arrow_upward` | Jump to new, mark below | `arrow_downward` |
 | Open in the GitHub page | `arrow_outward` | Open on GitHub | the GitHub mark (simple-icons, CC0), in the text colour |
+| Edit a queued message | `edit` | | |

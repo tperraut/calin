@@ -15,7 +15,8 @@ import { completeSlash, filterSlash, slashCatalog, slashQueryAt, type SlashEntry
 /**
  * The box to write to an agent. Typing `/` at the start of a line lists the skills and commands
  * (read once from the catalog): the list narrows as the word grows, arrows move, Enter or Tab
- * completes, Escape closes. While the list is closed every key keeps its usual meaning.
+ * completes, Escape closes. While the list is closed every key keeps its usual meaning, but Arrow
+ * up in an empty box, which takes the queued messages back (`onRecall`), as in Claude Code.
  */
 export function Composer(props: {
   label: string;
@@ -25,6 +26,10 @@ export function Composer(props: {
   onSend: () => void;
   /** A paste in the box; the caller may take files from it. */
   onPaste?: (event: ClipboardEvent) => void;
+  /** Arrow up in an empty box with no list open: the caller takes its queued messages back. */
+  onRecall?: () => void;
+  /** The text field, for the caller to put the caret in. */
+  boxRef?: (element: HTMLTextAreaElement) => void;
 }) {
   const { api } = useContext(AppDataContext);
   const id = createUniqueId();
@@ -84,6 +89,18 @@ export function Composer(props: {
       props.onSend();
       return;
     }
+    const plain = !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+    if (
+      event.key === "ArrowUp" &&
+      plain &&
+      !open() &&
+      props.value.trim() === "" &&
+      props.onRecall
+    ) {
+      event.preventDefault();
+      props.onRecall();
+      return;
+    }
     if (!open()) return;
     const entry = matches()[current()];
     if (event.key === "ArrowDown") move(1);
@@ -133,7 +150,10 @@ export function Composer(props: {
         </ul>
       </Show>
       <textarea
-        ref={(element) => (box = element)}
+        ref={(element) => {
+          box = element;
+          props.boxRef?.(element);
+        }}
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={ariaBool(open())}

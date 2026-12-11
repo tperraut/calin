@@ -2561,6 +2561,87 @@ fn the_runner_asks_at_the_start_and_after_each_turn_and_never_otherwise() {
     assert_eq!(ids, ["calin-context-2", "calin-context-3"]);
 }
 
+/// The shell command of a tool call's item.
+fn command(item: &Item) -> Option<String> {
+    match &item.content {
+        ItemContent::Tool { input, .. } => input["command"].as_str().map(str::to_owned),
+        _ => None,
+    }
+}
+
+/// The commands of the lead's calls still running after `outputs`, and of
+/// the last one that completed.
+fn calls_after(outputs: &[RunnerOutput]) -> (Vec<String>, Option<String>) {
+    let mut running: Vec<(String, String)> = Vec::new();
+    let mut last = None;
+    for output in outputs {
+        match output {
+            RunnerOutput::Event(EventBody::ItemStarted { item }) => {
+                if let Some(command) = command(item) {
+                    running.push((item.id.clone(), command));
+                }
+            }
+            RunnerOutput::Event(EventBody::ItemCompleted { item }) => {
+                if let Some(at) = running.iter().position(|(id, _)| *id == item.id) {
+                    last = Some(running.remove(at).1);
+                }
+            }
+            _ => {}
+        }
+    }
+    (
+        running.into_iter().map(|(_, command)| command).collect(),
+        last,
+    )
+}
+
+/// Recorded on 2.1.333 with a message written mid-turn: written while a
+/// tool call runs, the CLI reads it when that call returns; written once
+/// the call's result is out, only when the next call returns. Why Calin
+/// writes what it holds when a tool call of the agent starts
+/// (`calin-core`'s `Driver::hand_waiting`).
+#[test]
+fn a_message_mid_turn_is_read_when_the_call_running_as_it_is_written_returns() {
+    for (name, running, read_after) in [
+        (
+            "mid-turn-at-tool-use",
+            vec!["sleep 4; echo one"],
+            "sleep 4; echo one",
+        ),
+        ("mid-turn-at-tool-result", vec![], "sleep 4; echo two"),
+    ] {
+        let mut mapper = mapper();
+        let mut outputs = Vec::new();
+        let mut written = None;
+        let mut users = 0;
+        for (dir, message) in records(&fixture_of("2.1.333", name)) {
+            match dir {
+                Dir::Out => outputs.extend(mapper.line(&message.to_string())),
+                Dir::In if message["type"] == "user" => {
+                    users += 1;
+                    if users == 2 {
+                        written = Some(outputs.len());
+                    }
+                }
+                Dir::In => {}
+            }
+        }
+        let written = written.expect("a message was written mid-turn");
+        assert_eq!(calls_after(&outputs[..written]).0, running, "{name}");
+        // The prompt is read first, the message second.
+        let read = outputs
+            .iter()
+            .enumerate()
+            .filter(|(_, output)| **output == RunnerOutput::InputTaken)
+            .nth(1)
+            .map(|(at, _)| at)
+            .expect("the message was read");
+        let (still, last) = calls_after(&outputs[..read]);
+        assert!(still.is_empty(), "{name}: {still:?}");
+        assert_eq!(last.as_deref(), Some(read_after), "{name}");
+    }
+}
+
 #[test]
 fn a_context_answer_that_fails_or_is_garbage_is_ignored() {
     let mut mapper = mapper();

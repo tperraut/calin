@@ -233,7 +233,23 @@ All of these flags exist in the installed CLI (2.1.332). It also passes `--repla
 the CLI echoes each user message when it reads it. A message written during a turn is read after
 the running tool call returns, in the same turn; one written after the last tool call is read in a
 turn the CLI starts by itself once the first ends (both observed on 2.1.333). The echo is how Calin
-knows a message was handed over (`input_handed`) and whether another turn follows. Codex is sent a
+knows a message was handed over (`input_handed`) and whether another turn follows.
+
+Calin does not write such a message at once. It holds it (`input_queued`, `next_step`) until a tool
+call of the lead's own runs, and writes it then (`input_queued` again, `written`): the CLI reads it
+when that call returns, the same step it would have read it at had it been written on arrival. It
+cannot be later: recorded on 2.1.333 with a three-call turn, a message written while the first call
+ran was read when that call returned, and one written just after the first call's result was read
+only when the second call returned (`fixtures/claude/2.1.333/mid-turn-at-tool-use` and
+`mid-turn-at-tool-result`, and the mapper test that replays them). A message that arrives while a
+call already runs is written at once. Reports, notes and answers are held the same way, so none
+overtakes a message held before it. What is still held when the turn ends starts the next turn, one
+input after the other, as a message that waited for the turn's end does. While Calin holds a
+`user_message`, whatever it waits for, the user can take it back (`input_withdrawn`, the "Messages"
+semantics in `api.rs`): the session's driver decides, the task that hands inputs, so a message is
+handed or withdrawn, never both. The log keeps the `user_message`; the transcript hides it. No
+waiting input survives a restart: the session fails with it and nothing hands what waited, so such
+a message can be taken back afterwards too. Codex is sent a
 message only between turns: its app-server has a `turn/steer` request (0.172.0 schema) that Calin
 does not use yet.
 

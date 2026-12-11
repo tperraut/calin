@@ -23,7 +23,7 @@ use calin_proto::{
     Effort, Event, EventBody, FileOp, InputWait, IssueRef, Item, ItemContent, ItemStatus,
     LimitWindow, MessageKind, PermissionDecision, PermissionMode, PermissionRequest, PullRequest,
     PullRequestState, Question, Repo, RepoMode, SessionDetail, SessionRepo, SessionStatus,
-    ToolKind,
+    ToolKind, WithdrawnMessage,
 };
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Sleep;
@@ -84,6 +84,24 @@ struct Queued {
     text: String,
     /// The event that recorded the input: the cause of the turn it starts.
     event_id: String,
+}
+
+/// What an input waits for, as its last `input_queued` says.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Wait {
+    until: InputWait,
+    /// Written to the agent already: only its reading is awaited.
+    written: bool,
+}
+
+/// A `user_message` as the log has it, for taking it back.
+struct UserMessage {
+    text: String,
+    attachments: Vec<Attachment>,
+    /// An `input_queued` follows it: it did not go to the agent at once.
+    queued: bool,
+    handed: bool,
+    withdrawn: bool,
 }
 
 /// An item of the current turn that is still running.
@@ -213,6 +231,9 @@ enum Resume {
         text: String,
         cause: String,
         reservation: Option<Reservation>,
+        /// The session's status before it joined the queue: what it goes
+        /// back to when the user takes the input back.
+        was: SessionStatus,
     },
     /// The turn in progress, which the session may now be said to run; or,
     /// when that turn has ended meanwhile, the inputs that waited behind it.
@@ -308,8 +329,9 @@ pub(super) struct Driver {
     takes_input: bool,
     /// What such an agent was handed and has not read yet, oldest first.
     sent: VecDeque<Queued>,
-    /// The inputs with an `input_queued` on record and no `input_handed` yet.
-    waited: HashSet<String>,
+    /// The inputs with an `input_queued` on record and no `input_handed`
+    /// yet, with what they wait for. One of a dropped driver is not here.
+    waited: HashMap<String, Wait>,
     /// Permission requests of the current turn that wait for the user.
     open: Vec<OpenRequest>,
     /// The running items of the current turn, by item id.
@@ -465,7 +487,7 @@ impl Driver {
             pending: VecDeque::new(),
             takes_input: false,
             sent: VecDeque::new(),
-            waited: HashSet::new(),
+            waited: HashMap::new(),
             open: Vec::new(),
             turn_items: HashMap::new(),
             subagents: HashMap::new(),
@@ -843,6 +865,10 @@ impl Driver {
                 let result = self.interrupt().await;
                 self.answer(reply, result)
             }
+            Command::Withdraw { input_id, reply } => {
+                let result = self.withdraw(&input_id).await;
+                self.answer_with(reply, result)
+            }
             Command::ResumeOn {
                 runner,
                 model,
@@ -1076,11 +1102,12 @@ impl Driver {
             self.pending.push_back(queued);
             return Ok(());
         }
-        if self.in_turn {
-            return self.hand_mid_turn(queued).await;
-        }
         self.pending.push_back(queued);
-        self.run_pending().await
+        match self.in_turn {
+            // Into the turn that runs, behind what it already holds.
+            true => self.hand_waiting().await,
+            false => self.run_pending().await,
+        }
     }
 
     /// What an input for the lead agent has to wait for now: the repos, a
@@ -1112,23 +1139,65 @@ impl Driver {
         self.in_turn || self.input_wait().is_some()
     }
 
-    /// Records that the input `input_id` waits `until`; `input_handed` ends it.
+    /// Records that the input `input_id`, held by Calin, waits `until`;
+    /// `input_handed` ends it.
     async fn note_wait(&mut self, input_id: &str, until: InputWait) -> Result<()> {
+        let held = Wait {
+            until,
+            written: false,
+        };
+        self.record_wait(input_id, held).await
+    }
+
+    async fn record_wait(&mut self, input_id: &str, wait: Wait) -> Result<()> {
         let queued = EventBody::InputQueued {
             input_id: input_id.to_owned(),
-            until,
+            until: wait.until,
+            written: wait.written.then_some(true),
         };
         self.append(EventDraft::new(queued).parent(Some(input_id.to_owned())))
             .await?;
-        self.waited.insert(input_id.to_owned());
+        self.waited.insert(input_id.to_owned(), wait);
         Ok(())
     }
 
+    /// Puts on record that each input Calin holds waits `until` now, when
+    /// that is news.
+    async fn note_pending(&mut self, until: InputWait) -> Result<()> {
+        let held = Wait {
+            until,
+            written: false,
+        };
+        let changed: Vec<String> = self
+            .pending
+            .iter()
+            .map(|queued| &queued.event_id)
+            .filter(|id| self.waited.get(*id) != Some(&held))
+            .cloned()
+            .collect();
+        for id in changed {
+            self.record_wait(&id, held).await?;
+        }
+        Ok(())
+    }
+
+    /// True while a tool call of the lead's own runs (not a subagent's).
+    fn lead_calls_tool(&self) -> bool {
+        let lead = self.lead.as_ref().map(|lead| lead.id.as_str());
+        self.turn_items
+            .values()
+            .any(|item| item.tool.is_some() && item.agent_id.as_deref() == lead)
+    }
+
     /// Writes `queued` to the agent whose turn runs: it reads it at its next
-    /// step, in this turn. Until then it is on record as waiting for that.
+    /// step, in this turn. Until then it is on record as written and waiting
+    /// for that.
     async fn hand_mid_turn(&mut self, queued: Queued) -> Result<()> {
-        self.note_wait(&queued.event_id, InputWait::NextStep)
-            .await?;
+        let written = Wait {
+            until: InputWait::NextStep,
+            written: true,
+        };
+        self.record_wait(&queued.event_id, written).await?;
         let text = briefing::with_notes(std::mem::take(&mut self.notes), queued.text);
         // A turn that runs out of the allowance is handed over with all it read.
         if let Some(turn) = &mut self.turn_text {
@@ -1138,9 +1207,25 @@ impl Driver {
         self.send_to_agent(text, queued.event_id).await
     }
 
-    /// Hands what waits to the agent whose turn just began, when it takes
-    /// input mid-turn and nothing holds it any more.
+    /// Hands what waits to the agent whose turn runs, when it takes input
+    /// mid-turn and nothing else holds it: written while a tool call of the
+    /// agent's own runs, it is read when that call returns, the agent's next
+    /// step. Until one runs Calin holds it, so that the user can still take
+    /// a message back; written after the call returned, it would be read
+    /// only at the call after (the "Messages" semantics in
+    /// `calin-proto/src/api.rs`).
     async fn hand_waiting(&mut self) -> Result<()> {
+        // Not for an agent being stopped either: its handle is gone already.
+        if !self.in_turn
+            || !self.takes_input
+            || self.handle.is_none()
+            || self.input_wait().is_some()
+        {
+            return Ok(());
+        }
+        if !self.lead_calls_tool() {
+            return self.note_pending(InputWait::NextStep).await;
+        }
         while self.in_turn && self.takes_input && self.input_wait().is_none() {
             let Some(next) = self.pending.pop_front() else {
                 break;
@@ -1189,7 +1274,7 @@ impl Driver {
 
     /// Ends the wait of the input `input_id`, when one is on record.
     async fn input_handed(&mut self, input_id: &str) -> Result<()> {
-        if !self.waited.remove(input_id) {
+        if self.waited.remove(input_id).is_none() {
             return Ok(());
         }
         let handed = EventBody::InputHanded {
@@ -1198,6 +1283,131 @@ impl Driver {
         let handed = self.by_agent(handed).parent(Some(input_id.to_owned()));
         self.append(handed).await?;
         Ok(())
+    }
+
+    /// Takes back the user's message `input_id` while it still waits in
+    /// Calin (the "Messages" semantics in `calin-proto/src/api.rs`). Decided
+    /// here, where inputs are handed, so that a message is never both.
+    async fn withdraw(&mut self, input_id: &str) -> Result<WithdrawnMessage> {
+        let message = self.user_message(input_id).await?;
+        let taken = || {
+            Error::Conflict(
+                "the agent already has this message, so it can no longer be taken back".to_owned(),
+            )
+        };
+        if message.withdrawn {
+            return Err(Error::Conflict(
+                "this message was already taken back".to_owned(),
+            ));
+        }
+        if message.handed {
+            return Err(taken());
+        }
+        if let Some(at) = self.pending.iter().position(|q| q.event_id == input_id) {
+            self.pending.remove(at);
+            self.waited.remove(input_id);
+            self.withdrawn(input_id).await?;
+            self.rest_if_nothing_waits().await?;
+        } else if let Some(was) = self.parked_launch(input_id) {
+            self.waited.remove(input_id);
+            self.leave_queue();
+            self.withdrawn(input_id).await?;
+            if !self.pending.is_empty() {
+                self.run_pending().await?;
+            } else if self.status != was {
+                self.set_status(was, None).await?;
+            }
+        } else if self.waited.contains_key(input_id) || !message.queued {
+            // Written to the agent, or on its way into a turn: it is the agent's.
+            return Err(taken());
+        } else {
+            // Waited for a driver a restart, a stop or a failure dropped:
+            // nothing will hand it any more.
+            self.withdrawn(input_id).await?;
+        }
+        Ok(WithdrawnMessage {
+            text: message.text,
+            attachments: message.attachments,
+        })
+    }
+
+    async fn withdrawn(&mut self, input_id: &str) -> Result<()> {
+        let withdrawn = EventBody::InputWithdrawn {
+            input_id: input_id.to_owned(),
+        };
+        self.append(EventDraft::new(withdrawn).parent(Some(input_id.to_owned())))
+            .await?;
+        Ok(())
+    }
+
+    /// The status the session had before it joined the queue to run a turn
+    /// on `input_id`, when that is what it waits for.
+    fn parked_launch(&self, input_id: &str) -> Option<SessionStatus> {
+        match &self.parked {
+            Some(Parked {
+                then: Resume::Launch { cause, was, .. },
+                ..
+            }) if cause == input_id => Some(*was),
+            _ => None,
+        }
+    }
+
+    /// A session that waited for a slot only to run what was taken back
+    /// rests instead.
+    async fn rest_if_nothing_waits(&mut self) -> Result<()> {
+        let turn_parked = matches!(
+            &self.parked,
+            Some(Parked {
+                then: Resume::Turn,
+                ..
+            })
+        );
+        if self.in_turn || !self.pending.is_empty() || !turn_parked {
+            return Ok(());
+        }
+        self.leave_queue();
+        self.rest().await
+    }
+
+    /// The user's message `input_id` as the log has it: what was typed, and
+    /// whether it waited, was handed or was taken back. `Missing` when no
+    /// `user_message` of this session has that id.
+    async fn user_message(&self, input_id: &str) -> Result<UserMessage> {
+        let events = self
+            .inner
+            .store
+            .subscribe(&self.session_id, 0)
+            .await?
+            .backlog;
+        let mut found: Option<UserMessage> = None;
+        for event in &events {
+            match (&event.body, &mut found) {
+                (EventBody::UserMessage { text, attachments }, None) if event.id == input_id => {
+                    found = Some(UserMessage {
+                        text: text.clone(),
+                        attachments: attachments.clone(),
+                        queued: false,
+                        handed: false,
+                        withdrawn: false,
+                    });
+                }
+                (EventBody::InputQueued { input_id: id, .. }, Some(message)) if id == input_id => {
+                    message.queued = true;
+                }
+                (EventBody::InputHanded { input_id: id }, Some(message)) if id == input_id => {
+                    message.handed = true;
+                }
+                (EventBody::InputWithdrawn { input_id: id }, Some(message)) if id == input_id => {
+                    message.withdrawn = true;
+                }
+                _ => {}
+            }
+        }
+        found.ok_or_else(|| {
+            Error::Missing(format!(
+                "this session has no message of the user's with id {input_id}"
+            ))
+        })
     }
 
     /// True when the session may be `preparing` or `running`: it holds a
@@ -1252,6 +1462,7 @@ impl Driver {
             text,
             cause,
             reservation,
+            was: self.status,
         };
         self.park(waits).await
     }
@@ -1270,6 +1481,7 @@ impl Driver {
                 text,
                 cause,
                 reservation,
+                ..
             } => self.launch(text, cause, reservation).await,
             Resume::Turn if self.in_turn => {
                 self.resume_status().await?;
@@ -2122,6 +2334,14 @@ impl Driver {
         Ok(())
     }
 
+    /// Drops the inputs that wait: nothing hands them any more, so a user
+    /// message among them can still be taken back (`withdraw`).
+    fn drop_pending(&mut self) {
+        for dropped in self.pending.drain(..) {
+            self.waited.remove(&dropped.event_id);
+        }
+    }
+
     /// Forgets the turn in progress: nothing of it runs any more.
     fn forget_turn(&mut self) {
         self.in_turn = false;
@@ -2170,7 +2390,7 @@ impl Driver {
         let tracker = self.turn_tracker().await;
         self.drop_agent();
         self.forget_turn();
-        self.pending.clear();
+        self.drop_pending();
         // Before the session's last status: the changes belong to the turn.
         self.close_agents(tracker, AgentStatus::Stopped, AgentStatus::Stopped)
             .await?;
@@ -2277,7 +2497,7 @@ impl Driver {
         self.abort_shipping();
         self.preparation = None;
         self.forget_turn();
-        self.pending.clear();
+        self.drop_pending();
         self.expire_permissions().await?;
         self.expire_question().await?;
         self.record_error(message.clone()).await?;
@@ -2650,7 +2870,11 @@ impl Driver {
         let draft = self.by(subagent, body).parent(self.cause.clone());
         let event = self.append(draft).await?;
         match &event.body {
-            EventBody::ItemStarted { item } => self.item_started(&event, item),
+            EventBody::ItemStarted { item } => {
+                self.item_started(&event, item);
+                // What Calin held goes into the call that starts, if it is the lead's.
+                self.hand_waiting().await?;
+            }
             EventBody::ItemCompleted { item } => {
                 self.item_completed(&event, item, subagent).await?
             }

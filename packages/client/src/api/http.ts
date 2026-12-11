@@ -83,6 +83,7 @@ import type { ProjectMoveRequest } from "../gen/ProjectMoveRequest";
 import type { ProjectView } from "../gen/ProjectView";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 import type { WorkflowSource } from "../gen/WorkflowSource";
+import type { WithdrawnMessage } from "../gen/WithdrawnMessage";
 import type { WorkIssues } from "../gen/WorkIssues";
 import type { WorkPullRequest } from "../gen/WorkPullRequest";
 import type { WorkPullRequests } from "../gen/WorkPullRequests";
@@ -328,6 +329,11 @@ export interface Api {
   createSession(body: CreateSessionRequest): Promise<SessionDetail>;
   getSession(id: string): Promise<SessionDetail>;
   sendMessage(id: string, body: SendMessageRequest): Promise<void>;
+  /**
+   * Takes back the user's message `inputId` while it still waits in Calin: the text as typed
+   * and its files, staged again. 409 once the agent has it.
+   */
+  withdrawMessage(id: string, inputId: string): Promise<WithdrawnMessage>;
   interruptSession(id: string): Promise<void>;
   /**
    * Runs the turn held while the lead's plan was out, or goes on after a failure or a stop;
@@ -833,6 +839,11 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     createSession: (body) => json<SessionDetail>("POST", "/sessions", body),
     getSession: (id) => json<SessionDetail>("GET", sessionPath(id)),
     sendMessage: (id, body) => empty("POST", `${sessionPath(id)}/messages`, body),
+    withdrawMessage: (id, inputId) =>
+      json<WithdrawnMessage>(
+        "POST",
+        `${sessionPath(id)}/inputs/${encodeURIComponent(inputId)}/withdraw`,
+      ),
     interruptSession: (id) => empty("POST", `${sessionPath(id)}/interrupt`),
     resumeSession: (id, body) => empty("POST", `${sessionPath(id)}/resume`, body),
     renameSession: (id, title) => empty("PUT", `${sessionPath(id)}/title`, { title }),

@@ -443,6 +443,24 @@ impl MockAgent {
         self.report_usage().await
     }
 
+    /// `demo: ponder`: writes, with no tool call, until the turn is
+    /// interrupted, so that a dry run shows a message Calin holds for the
+    /// agent's next step, which the user can still take back.
+    async fn ponder(&mut self) -> Result<(), Cut> {
+        let id = self.next_item_id();
+        self.start_item(Item {
+            id,
+            status: ItemStatus::Running,
+            content: Prose::Text.content(String::new()),
+        })
+        .await?;
+        self.delta(Prose::Text.delta("Thinking it over before touching anything…".to_owned()))
+            .await?;
+        self.hold(BUSY_FOR).await?;
+        self.complete_item(ItemStatus::Completed).await?;
+        self.report_usage().await
+    }
+
     /// `demo: background`: starts a command in the background, as Claude Code
     /// does for `run_in_background`: the call returns at once and the turn
     /// ends while the command runs on. It ends by itself a few seconds later.

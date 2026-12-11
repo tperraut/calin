@@ -20,9 +20,12 @@ import { agentColor, runsOn, type FlowAgent } from "./team";
 import type { TeamData } from "./useTeam";
 import { TaskEffort, TaskStop } from "./TaskHeader";
 import { useSessionView } from "./useSessionView";
+import { joinedDraft, takeBack } from "./takeBack";
 
 /** A block that asks the user something. */
 type Asked = Extract<Block, { kind: "question" | "permission" }>;
+/** A message of the user's. */
+type UserBlock = Extract<Block, { kind: "user" }>;
 
 /** The element that scrolls `element` into view: the conversation's list on a desk, the page on a phone. */
 function scrollerOf(element: HTMLElement): HTMLElement {
@@ -327,6 +330,47 @@ export function AgentConversation(props: {
     () => props.agentId,
     () => staging.discard(),
   );
+  // Taking queued messages back into the box (the "Messages" semantics in
+  // `calin-proto/src/api.rs`): Arrow up takes every one Calin still holds, its pencil button one.
+  let box: HTMLTextAreaElement | undefined;
+  const [taking, setTaking] = createSignal(false);
+  // Said in a muted line: the agent got the message meanwhile, which is no failure.
+  const [handed, setHanded] = createSignal<string | undefined>();
+  const editable = () =>
+    blocks().filter((block): block is UserBlock => block.kind === "user" && block.editable);
+  const recall = (messages: readonly UserBlock[]) => {
+    const id = sessionId();
+    if (id === undefined || messages.length === 0 || taking()) return;
+    setTaking(true);
+    setHanded(undefined);
+    setProblem(undefined);
+    void takeBack(
+      api,
+      id,
+      messages.map((message) => message.id),
+    ).then((taken) => {
+      if (taken.back.length > 0) {
+        draft.set(joinedDraft(draft.text(), taken.back));
+        staging.restore(taken.back.flatMap((message) => message.attachments));
+        // The caret after what the box holds now, as if it had just been typed.
+        setTimeout(() => {
+          const end = box?.value.length ?? 0;
+          box?.focus();
+          box?.setSelectionRange(end, end);
+        });
+      }
+      if (taken.handed > 0) {
+        setHanded(
+          taken.back.length === 0
+            ? "The agent already has it: it stays sent."
+            : "The agent already had some of them: they stay sent.",
+        );
+      }
+      if (taken.failed !== undefined) setProblem(`Not taken back: ${taken.failed}`);
+      setTaking(false);
+    });
+  };
+
   // A message may be files alone (workspace spec, section 1).
   const sendable = () =>
     (draft.text().trim() !== "" || staging.ids().length > 0) && !staging.uploading() && !sending();
@@ -337,6 +381,7 @@ export function AgentConversation(props: {
     if (!sendable() || id === undefined || !reach().ok) return;
     setSending(true);
     setProblem(undefined);
+    setHanded(undefined);
     stick = true;
     api.sendMessage(id, attachments.length === 0 ? { text } : { text, attachments }).then(
       () => {
@@ -417,6 +462,7 @@ export function AgentConversation(props: {
             sessionId={sessionId() ?? ""}
             deletedAttachments={session.view().deletedAttachments}
             newFrom={newFrom()}
+            onEditQueued={reach().ok ? (block) => recall([block]) : undefined}
             asks={(block) => (
               // What still waits is drawn above the message box (below): here, a line says so.
               <Show when={block.outcome.state === "pending"} fallback={<Ask block={block} />}>
@@ -559,11 +605,20 @@ export function AgentConversation(props: {
               onInput={draft.set}
               onSend={send}
               onPaste={staging.onPaste}
+              onRecall={() => recall(editable())}
+              boxRef={(element) => (box = element)}
             />
           </ComposerBox>
         </Show>
         <Show when={reach().ok}>
           <NotPaired paired={paired()} />
+        </Show>
+        <Show when={handed()}>
+          {(text) => (
+            <p data-part="taken-back" class="m-0 text-small text-muted">
+              {text()}
+            </p>
+          )}
         </Show>
         <Show when={problem()}>
           {(text) => (

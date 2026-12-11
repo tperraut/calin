@@ -493,6 +493,7 @@ describe("applyEvent", () => {
       {
         kind: "user",
         key: "event:e2",
+        id: "e2",
         ts: 1001,
         text: "List the files, then summarize.",
         attachments: [],
@@ -525,7 +526,14 @@ describe("applyEvent", () => {
         item: textItem("m1", "There are two entries.", "completed"),
         interrupted: false,
       },
-      { kind: "user", key: "event:e24", ts: 1023, text: "Now delete src.", attachments: [] },
+      {
+        kind: "user",
+        key: "event:e24",
+        id: "e24",
+        ts: 1023,
+        text: "Now delete src.",
+        attachments: [],
+      },
       {
         kind: "item",
         key: "item:t2",
@@ -2126,6 +2134,42 @@ describe("input that waits for the agent", () => {
       later,
     );
     expect(user(handed)[0]).not.toHaveProperty("queued");
+  });
+
+  it("says when the agent was written a message it reads at its next step", () => {
+    const held = fold(
+      log(
+        [null, { type: "user_message", text: "also this" }],
+        [null, { type: "input_queued", input_id: "e1", until: "next_step" }],
+      ),
+    );
+    expect(user(held)[0]).not.toHaveProperty("written");
+    const written = fold(
+      [
+        {
+          ...log([
+            null,
+            { type: "input_queued", input_id: "e1", until: "next_step", written: true },
+          ])[0],
+          id: "e3",
+          seq: 3,
+        },
+      ],
+      held,
+    );
+    expect(user(written)[0]).toMatchObject({ queued: "next_step", written: true });
+  });
+
+  it("drops a message the user took back, and only that one", () => {
+    const view = fold(
+      log(
+        [null, { type: "user_message", text: "keep" }],
+        [null, { type: "user_message", text: "take back" }],
+        [null, { type: "input_queued", input_id: "e2", until: "turn_end" }],
+        [null, { type: "input_withdrawn", input_id: "e2" }],
+      ),
+    );
+    expect(user(view).map((row) => (row.kind === "user" ? row.text : ""))).toEqual(["keep"]);
   });
 
   it("shows a message of an old log, which has neither event, as delivered", () => {

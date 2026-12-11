@@ -36,6 +36,13 @@ A scenario is a JSON object. Only `turns` is required, unless `usage` is set.
         "after_tool_use": "Bash",           ... once the CLI reported a call of this tool ...
         "delay": 4.0                        ... and this many seconds passed
       },
+      "mid_turn": {                         write one more user message during a turn ...
+        "turn": 1,                          ... during this turn (1-based) ...
+        "after_tool_use": "Bash",           ... at the first call of this tool ...
+        "at": "tool_use",                   ... as soon as the call is reported ("tool_use") or
+                                            once its result is ("tool_result") ...
+        "text": "Also say hello."           ... with this text
+      },
       "resume_from": "edit-existing-file",  continue the conversation of that scenario's raw
                                             recording (same --out directory), in its directory
       "context_usage": {                    ask for the context usage (`get_context_usage`) ...
@@ -94,6 +101,7 @@ def main() -> int:
     turns = scenario.get("turns", [])
     answers = scenario.get("permissions") or ["allow"]
     interrupt = scenario.get("interrupt")
+    mid_turn = scenario.get("mid_turn")
     timeout = scenario.get("timeout", 180)
 
     resume = None
@@ -174,6 +182,8 @@ def main() -> int:
     turn = 1
     asked = 0
     interrupted = False
+    # The id of the call the mid-turn message waits on, then True once it is written.
+    mid_turn_call = None
     contexts = 0
     # The last turn's answer to a context request is still to come.
     last_context = None
@@ -243,6 +253,30 @@ def main() -> int:
                 send({"type": "control_request", "request_id": "interrupt-1", "request": {"subtype": "interrupt"}})
 
             threading.Thread(target=later, daemon=True).start()
+
+        if mid_turn and mid_turn_call is None and kind == "assistant" and turn == mid_turn.get("turn", 1):
+            call = next(
+                (
+                    block
+                    for block in msg.get("message", {}).get("content", [])
+                    if block.get("type") == "tool_use" and block.get("name") == mid_turn.get("after_tool_use")
+                ),
+                None,
+            )
+            if call is not None:
+                mid_turn_call = call.get("id")
+                if mid_turn.get("at", "tool_use") == "tool_use":
+                    mid_turn_call = True
+                    user(mid_turn["text"])
+        elif mid_turn and isinstance(mid_turn_call, str) and kind == "user":
+            answered = [
+                block
+                for block in (msg.get("message", {}).get("content") or [])
+                if isinstance(block, dict) and block.get("tool_use_id") == mid_turn_call
+            ]
+            if answered:
+                mid_turn_call = True
+                user(mid_turn["text"])
 
         if (
             kind == "assistant"

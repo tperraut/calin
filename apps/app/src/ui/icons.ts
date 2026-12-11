@@ -12,6 +12,7 @@ import arrowRight from "@material-symbols/svg-400/outlined/arrow_right.svg?raw";
 import arrowOutward from "@material-symbols/svg-400/outlined/arrow_outward.svg?raw";
 import arrowUpward from "@material-symbols/svg-400/outlined/arrow_upward.svg?raw";
 import editSquare from "@material-symbols/svg-400/outlined/edit_square.svg?raw";
+import edit from "@material-symbols/svg-400/outlined/edit.svg?raw";
 import attachFile from "@material-symbols/svg-400/outlined/attach_file.svg?raw";
 import book2 from "@material-symbols/svg-400/outlined/book_2.svg?raw";
 import cancel from "@material-symbols/svg-400/outlined/cancel.svg?raw";
@@ -112,6 +113,7 @@ const MATERIAL = {
   // Composer and graph
   attach: ["attach_file", attachFile],
   send: ["arrow_upward", arrowUpward],
+  editQueued: ["edit", edit],
   interrupt: ["stop", stop],
   permissions: ["verified_user", verifiedUser],
   zoomIn: ["add", add],

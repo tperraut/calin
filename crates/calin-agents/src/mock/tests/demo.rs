@@ -913,6 +913,50 @@ async fn busy_keeps_a_command_open_until_the_turn_is_interrupted() {
     assert!(failed);
 }
 
+#[tokio::test]
+async fn ponder_writes_with_no_tool_call_until_the_turn_is_interrupted() {
+    assert_eq!(script("Plan it\n\ndemo: ponder"), Some(Script::Ponder));
+    let mut started = start_with(None, PermissionMode::Autonomous, "Plan it demo: ponder");
+    let mut open = None;
+    while open.is_none() {
+        match started.handle.next_output().await.unwrap() {
+            RunnerOutput::Event(EventBody::ItemDelta { item_id, .. }) => open = Some(item_id),
+            RunnerOutput::Event(EventBody::ItemStarted { item }) => {
+                assert!(
+                    !matches!(item.content, ItemContent::Tool { .. }),
+                    "{item:?}"
+                );
+            }
+            RunnerOutput::TurnEnded => panic!("the turn ended while it wrote"),
+            _ => {}
+        }
+    }
+    let waited =
+        tokio::time::timeout(Duration::from_millis(200), started.handle.next_output()).await;
+    assert!(waited.is_err(), "nothing happens while it writes");
+    started.handle.interrupt().unwrap();
+    // The interrupt completes the text with what was written, and ends the turn.
+    let mut kept = false;
+    loop {
+        match started.handle.next_output().await.unwrap() {
+            RunnerOutput::Event(EventBody::ItemCompleted { item })
+                if Some(&item.id) == open.as_ref() =>
+            {
+                kept = matches!(&item.content, ItemContent::Text { text } if !text.is_empty());
+            }
+            RunnerOutput::Event(EventBody::ItemStarted { item }) => {
+                assert!(
+                    !matches!(item.content, ItemContent::Tool { .. }),
+                    "{item:?}"
+                );
+            }
+            RunnerOutput::TurnEnded => break,
+            _ => {}
+        }
+    }
+    assert!(kept);
+}
+
 #[tokio::test(start_paused = true)]
 async fn background_runs_a_command_on_after_the_turn_and_ends_it_later() {
     assert_eq!(script("Fix it demo: background"), Some(Script::Background));

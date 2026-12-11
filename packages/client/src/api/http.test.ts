@@ -14,6 +14,7 @@ import {
 import { makeGraph, makeTimeline } from "../testing/orchestration";
 import { specGraph, workflowInfo } from "../testing/workflows";
 import type { WorkflowRun } from "../gen/WorkflowRun";
+import type { WithdrawnMessage } from "../gen/WithdrawnMessage";
 import { artifactUrl, createApi, HttpError, type FetchLike } from "./http";
 
 const json = (body: unknown, status = 200): Response =>
@@ -38,6 +39,14 @@ async function failureOf(promise: Promise<unknown>): Promise<HttpError> {
 }
 
 describe("http api", () => {
+  it("takes back a queued message and gets what the box restores", async () => {
+    const back: WithdrawnMessage = { text: "hi", attachments: [] };
+    const { api, fetchFn } = setup(() => Promise.resolve(json(back)));
+    await expect(api.withdrawMessage("s 1", "e/1")).resolves.toEqual(back);
+    const calls = fetchFn.mock.calls.map(([input, init]) => [init?.method, input, init?.body]);
+    expect(calls).toEqual([["POST", "/api/v1/sessions/s%201/inputs/e%2F1/withdraw", undefined]]);
+  });
+
   it("calls every route of the table with its method, path and body", async () => {
     const health: Health = makeHealth({ version: "0.1.0", dry_run: false });
     const detail = makeDetail(makeSession("s 1"));

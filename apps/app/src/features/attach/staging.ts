@@ -77,6 +77,20 @@ export function createStaging() {
     },
     /** After a send: the server has taken the files, so there is nothing to forget. */
     clear: (): void => update(() => []),
+    /** Files the server staged again (a queued message taken back): ready to send at once. */
+    restore: (attachments: readonly Attachment[]): void => {
+      for (const attachment of attachments) {
+        const key = next++;
+        const staged: Staged = {
+          key,
+          name: attachment.name,
+          size: attachment.size,
+          state: "ready",
+          attachment,
+        };
+        update((known) => [...known, staged]);
+      }
+    },
     /** Spread on the box that takes drops. */
     drop: {
       onDragOver: (event: DragEvent) => {

@@ -299,9 +299,7 @@ impl AttachmentStore {
     pub fn take(&self, session_id: &str, attachments: &[Attachment]) -> Result<()> {
         for attachment in attachments {
             let to = self.session_dir(session_id, &attachment.id);
-            if let Some(parent) = to.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
+            make_parent(&to)?;
             std::fs::rename(self.staged_dir(&attachment.id), to).map_err(|_| {
                 Error::Invalid(format!(
                     "unknown attachment {}: upload it again",
@@ -310,6 +308,22 @@ impl AttachmentStore {
             })?;
         }
         Ok(())
+    }
+
+    /// Stages again the files of a message the user took back, so that the
+    /// next message can carry them. Returns those still there: one deleted
+    /// since is left out.
+    pub fn give_back(&self, session_id: &str, attachments: &[Attachment]) -> Vec<Attachment> {
+        attachments
+            .iter()
+            .filter(|attachment| {
+                let to = self.staged_dir(&attachment.id);
+                is_id(&attachment.id)
+                    && make_parent(&to).is_ok()
+                    && std::fs::rename(self.session_dir(session_id, &attachment.id), to).is_ok()
+            })
+            .cloned()
+            .collect()
     }
 
     /// The absolute path of a file of the session, as the agent is told it.
@@ -349,6 +363,14 @@ impl AttachmentStore {
         // ULIDs sort by time.
         found.sort_by(|a, b| a.id.cmp(&b.id));
         found
+    }
+}
+
+/// Creates the folder an attachment's folder is moved into.
+fn make_parent(to: &Path) -> std::io::Result<()> {
+    match to.parent() {
+        Some(parent) => std::fs::create_dir_all(parent),
+        None => Ok(()),
     }
 }
 
@@ -459,6 +481,25 @@ mod tests {
         ] {
             assert!(!is_id(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_files_of_a_message_taken_back_are_staged_again_but_a_deleted_one() {
+        let (_dir, store) = store();
+        let now = SystemTime::now();
+        let kept = store.stage("shot.png", PNG, now).unwrap();
+        let deleted = store.stage("notes.md", b"# hi\n", now).unwrap();
+        let sent = vec![kept.clone(), deleted.clone()];
+        store.take("s1", &sent).unwrap();
+        store.delete("s1", &deleted.id).unwrap();
+
+        assert_eq!(store.give_back("s1", &sent), vec![kept.clone()]);
+        // Out of the session, staged as before: a message can carry it again.
+        assert!(store.list("s1").is_empty());
+        assert_eq!(
+            store.staged(std::slice::from_ref(&kept.id)).unwrap(),
+            vec![kept]
+        );
     }
 
     #[test]

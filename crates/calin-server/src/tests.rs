@@ -17,7 +17,7 @@ use calin_proto::{
     Event, EventBody, FileContent, FileDiff, FileOp, Health, PermissionDecision, PermissionMode,
     PermissionRequest, Repo, RepoChanges, RepoMode, SOCKET_KEY_PREFIX, SOCKET_PROTOCOL, ServerMsg,
     Session, SessionDetail, SessionRepoSummary, SessionStatus, TOPIC_SESSIONS, TermClientMsg,
-    TermServerMsg, TreeEntry, session_topic,
+    TermServerMsg, TreeEntry, WithdrawnMessage, session_topic,
 };
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::BodyExt;
@@ -698,6 +698,93 @@ async fn invalid_session_requests_are_400() {
             .json::<Vec<Session>>()
             .is_empty()
     );
+}
+
+/// The id of the first event of `session_id` that `wanted` matches, once it is there.
+async fn event_id(
+    state: &AppState,
+    session_id: &str,
+    wanted: impl Fn(&EventBody) -> bool,
+) -> String {
+    tokio::time::timeout(TIMEOUT, async {
+        loop {
+            let events = state
+                .manager
+                .store()
+                .subscribe(session_id, 0)
+                .await
+                .unwrap()
+                .backlog;
+            if let Some(event) = events.iter().find(|event| wanted(&event.body)) {
+                return event.id.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the event never came")
+}
+
+#[tokio::test]
+async fn a_queued_message_is_taken_back_once_and_only_by_a_paired_browser() {
+    let dir = TempDir::new().unwrap();
+    let state = state(&dir, true).await;
+    let app = router(state.clone());
+    // The mock writes with no tool call: a message sent now waits in Calin.
+    let id = create(&app, "Plan it. demo: ponder").await.session.id;
+    let prompt = event_id(&state, &id, |body| {
+        matches!(body, EventBody::UserMessage { .. })
+    })
+    .await;
+    event_id(&state, &id, |body| {
+        matches!(body, EventBody::ItemDelta { .. })
+    })
+    .await;
+    let messages = format!("/api/v1/sessions/{id}/messages");
+    let reply = post(&app, &messages, json!({ "text": "and the docs" })).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.text());
+    let message = event_id(
+        &state,
+        &id,
+        |body| matches!(body, EventBody::UserMessage { text, .. } if text == "and the docs"),
+    )
+    .await;
+    let withdraw =
+        |session: &str, input: &str| format!("/api/v1/sessions/{session}/inputs/{input}/withdraw");
+
+    let refused = call(
+        &app,
+        as_stranger(
+            request(Method::POST, &withdraw(&id, &message))
+                .body(Body::empty())
+                .unwrap(),
+        ),
+    )
+    .await;
+    refused.assert_error(StatusCode::FORBIDDEN);
+    let reply = post_empty(&app, &withdraw(&id, &message)).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    assert_eq!(
+        reply.json::<WithdrawnMessage>(),
+        WithdrawnMessage {
+            text: "and the docs".to_owned(),
+            attachments: Vec::new(),
+        }
+    );
+    post_empty(&app, &withdraw(&id, &message))
+        .await
+        .assert_error(StatusCode::CONFLICT);
+    // The prompt started the turn: the agent has it.
+    post_empty(&app, &withdraw(&id, &prompt))
+        .await
+        .assert_error(StatusCode::CONFLICT);
+    post_empty(&app, &withdraw(&id, "unknown"))
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+    post_empty(&app, &withdraw(UNKNOWN_SESSION, &message))
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+    post_empty(&app, &format!("/api/v1/sessions/{id}/stop")).await;
 }
 
 #[tokio::test]

@@ -42,10 +42,14 @@ export type Block =
   | {
       kind: "user";
       key: string;
+      /** The message's event id: what taking it back names. */
+      id: string;
       text: string;
       attachments: readonly Attachment[];
       /** What it waits for before the agent has it; absent once delivered. */
       queued?: InputWait;
+      /** Queued and still held by Calin: the user can take it back to edit it. */
+      editable: boolean;
     }
   | { kind: "text"; key: string; text: string; streaming: boolean }
   | { kind: "tools"; key: string; calls: readonly ToolCall[] }
@@ -134,9 +138,11 @@ export function blocksOf(
         push({
           kind: "user",
           key: entry.key,
+          id: entry.id,
           text: entry.text,
           attachments: entry.attachments,
           queued: entry.queued,
+          editable: entry.queued !== undefined && entry.written !== true,
         });
         break;
       case "item": {

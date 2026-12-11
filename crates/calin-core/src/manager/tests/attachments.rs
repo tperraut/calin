@@ -188,3 +188,43 @@ async fn a_message_may_be_only_files_and_each_can_be_deleted_afterwards() {
         Err(Error::NotFound(_))
     ));
 }
+
+#[tokio::test]
+async fn a_message_taken_back_gives_its_text_as_typed_and_its_files_staged_again() {
+    let mut f = fixture().await;
+    let (id, mut io) = super::live_input::writing_turn(&mut f).await;
+    let shot = f
+        .manager
+        .stage_attachment("shot.png".to_owned(), PNG.to_vec())
+        .await
+        .unwrap();
+    f.manager
+        .send_message_with(&id, "look at this", &ids(&[&shot]))
+        .await
+        .unwrap();
+    let events = f.manager.store().subscribe(&id, 0).await.unwrap().backlog;
+    let message = events
+        .iter()
+        .rfind(|event| matches!(event.body, EventBody::UserMessage { .. }))
+        .unwrap()
+        .id
+        .clone();
+
+    let back = f.manager.withdraw_message(&id, &message).await.unwrap();
+    // Not what the agent would have been handed, which names the file's path.
+    assert_eq!(back.text, "look at this");
+    assert_eq!(back.attachments, vec![shot.clone()]);
+    assert!(f.manager.attachments(&id).await.unwrap().is_empty());
+    // Staged again: the next message carries it.
+    f.manager
+        .send_message_with(&id, "look at this, edited", &ids(&[&shot]))
+        .await
+        .unwrap();
+    emit(&io, super::live_input::call_started("t1")).await;
+    let RunnerInput::UserMessage(text) = within(io.inputs.recv()).await.unwrap() else {
+        panic!("expected the message");
+    };
+    assert!(text.starts_with("look at this, edited"), "{text}");
+    assert!(text.contains("shot.png"), "{text}");
+    assert_eq!(f.manager.attachments(&id).await.unwrap(), vec![shot]);
+}

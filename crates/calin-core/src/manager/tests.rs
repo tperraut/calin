@@ -40,6 +40,7 @@ mod repo_commands;
 mod roles;
 mod shipping;
 mod unreported;
+mod withdraw;
 mod work;
 mod work_budget;
 mod work_project;
@@ -268,10 +269,15 @@ fn label(event: &Event) -> String {
             format!("agent_status:{}", format!("{status:?}").to_lowercase())
         }
         EventBody::UserMessage { text, .. } => format!("user_message:{text}"),
-        EventBody::InputQueued { until, .. } => {
-            format!("input_queued:{}", format!("{until:?}").to_lowercase())
+        EventBody::InputQueued { until, written, .. } => {
+            let until = format!("{until:?}").to_lowercase();
+            match written {
+                Some(true) => format!("input_queued:{until}:written"),
+                _ => format!("input_queued:{until}"),
+            }
         }
         EventBody::InputHanded { .. } => "input_handed".to_owned(),
+        EventBody::InputWithdrawn { .. } => "input_withdrawn".to_owned(),
         EventBody::AgentSpawned { .. } => "agent_spawned".to_owned(),
         EventBody::ItemStarted { .. } => "item_started".to_owned(),
         EventBody::ItemDelta { .. } => "item_delta".to_owned(),
