@@ -47,7 +47,6 @@ import stop from "@material-symbols/svg-400/outlined/stop.svg?raw";
 import stopCircle from "@material-symbols/svg-400/outlined/stop_circle.svg?raw";
 import terminal from "@material-symbols/svg-400/outlined/terminal.svg?raw";
 import unarchive from "@material-symbols/svg-400/outlined/unarchive.svg?raw";
-import upload from "@material-symbols/svg-400/outlined/upload.svg?raw";
 import verifiedUser from "@material-symbols/svg-400/outlined/verified_user.svg?raw";
 import visibility from "@material-symbols/svg-400/outlined/visibility.svg?raw";
 
@@ -105,7 +104,6 @@ const MATERIAL = {
   // Task tools
   flow: ["account_tree", accountTree],
   changes: ["difference", difference],
-  ship: ["upload", upload],
   terminal: ["terminal", terminal],
   editor: ["code", code],
   artifacts: ["draft", draft],

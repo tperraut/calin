@@ -449,7 +449,6 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     // No workflow run unless a test says otherwise.
     getWorkflow: () => Promise.resolve(null),
     attachRepo: missing("attachRepo"),
-    shipSession: missing("shipSession"),
     refreshPullRequests: missing("refreshPullRequests"),
     listWorkIssues: missing("listWorkIssues"),
     listWorkPullRequests: missing("listWorkPullRequests"),

@@ -94,17 +94,22 @@ describe("addresses", () => {
   });
 
   it("encodes a task id that needs it", () => {
-    const address: Address = { view: "task", task: "a b/c", tool: "ship", panel: "info" };
-    expect(href(address)).toBe("/tasks/a%20b%2Fc/ship");
+    const address: Address = { view: "task", task: "a b/c", tool: "terminal", panel: "info" };
+    expect(href(address)).toBe("/tasks/a%20b%2Fc/terminal");
     expect(read(href(address))).toEqual(address);
   });
 
-  it.each(["/tasks", "/tasks/s1/nope", "/github/nope", "/settings/nope", "/nope", "/new/extra"])(
-    "reads %s as unknown",
-    (url) => {
-      expect(read(url).view).toBe("unknown");
-    },
-  );
+  it.each([
+    "/tasks",
+    "/tasks/s1/nope",
+    "/tasks/s1/ship",
+    "/github/nope",
+    "/settings/nope",
+    "/nope",
+    "/new/extra",
+  ])("reads %s as unknown", (url) => {
+    expect(read(url).view).toBe("unknown");
+  });
 
   it("reads an unknown panel as the default one", () => {
     expect(read("/tasks/s1?panel=nope")).toEqual({
@@ -118,7 +123,7 @@ describe("addresses", () => {
   it("keeps the panel and agent when moving inside one task", () => {
     const here: Address = { view: "task", task: "s1", tool: "flow", agent: "a7", panel: "files" };
     expect(taskHref("s1", "flow", here)).toBe("/tasks/s1?agent=a7&panel=files");
-    expect(taskHref("s1", "ship", here)).toBe("/tasks/s1/ship?panel=files");
+    expect(taskHref("s1", "terminal", here)).toBe("/tasks/s1/terminal?panel=files");
     expect(taskHref("s2", "flow", here)).toBe("/tasks/s2");
   });
 

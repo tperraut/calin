@@ -192,9 +192,9 @@ describe("the UI store", () => {
     expect(
       loadUi({
         drafts: { a: "text", b: 3, c: "" },
-        places: { t1: { at: "/tasks/t1/ship", bad: 4 }, t2: "no", t3: { x: 1 } },
+        places: { t1: { at: "/tasks/t1/terminal", bad: 4 }, t2: "no", t3: { x: 1 } },
       }),
-    ).toMatchObject({ drafts: { a: "text" }, places: { t1: { at: "/tasks/t1/ship" } } });
+    ).toMatchObject({ drafts: { a: "text" }, places: { t1: { at: "/tasks/t1/terminal" } } });
   });
 
   it("keeps a draft until it is emptied, and the newest few", () => {
@@ -223,7 +223,7 @@ describe("the UI store", () => {
     withStore((store) => {
       store.setPlace("t1", TASK_AT, "/tasks/t1/changes");
       store.setPlace("t1", "artifact", "a7");
-      store.setPlace("t2", TASK_AT, "/tasks/t2/ship");
+      store.setPlace("t2", TASK_AT, "/tasks/t2/terminal");
       flush();
       expect(store.place("t1", "artifact")).toBe("a7");
       store.setPlace("t1", "artifact", undefined);

@@ -1,5 +1,5 @@
 // Archive, unarchive and pin, with the line that says why one failed. The left panel, the archived
-// page and the Ship tool share it. Archiving needs the paired browser (the server's guard says so
+// page share it. Archiving needs the paired browser (the server's guard says so
 // in its answer, which the line quotes); pinning does not. Archiving a task whose work is all
 // merged first offers to clean it up (workspace spec, section 2, "Cleaning up merged work").
 import type { CleanupItem } from "@calin/client/gen/CleanupItem";

@@ -6,7 +6,6 @@ import { WorkDialog } from "../features/github";
 import { ChangesTool } from "../features/changes";
 import { EditorTool } from "../features/editor";
 import { FlowTool, TaskStop, TaskTitle } from "../features/flow";
-import { ShipTool } from "../features/ship";
 import { TerminalTool } from "../features/terminal";
 import { taskStateOf } from "../model/task";
 import { StateTag } from "../ui/StateIcon";
@@ -23,7 +22,6 @@ import { useAddress } from "./useAddress";
 const TOOL_VIEW = {
   flow: FlowTool,
   changes: ChangesTool,
-  ship: ShipTool,
   terminal: TerminalTool,
   editor: EditorTool,
   artifacts: ArtifactsTool,

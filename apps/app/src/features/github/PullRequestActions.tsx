@@ -12,7 +12,7 @@ import {
   mergeBlock,
   readyBlock,
   type Blocker,
-  type ShipPull,
+  type PullEntry,
 } from "./merge";
 import { MergeDialog } from "./MergeDialog";
 import { createPullActions } from "./pullActions";
@@ -20,8 +20,8 @@ import type { WorkStore } from "./work";
 
 /**
  * What can be done to the open pull request: mark a draft ready, or merge a ready one after a
- * confirmation that names it and the method. The rules and the writes are the Ship tool's own
- * (`merge.ts`, `pullActions.ts`). A merged or closed pull request shows neither button.
+ * confirmation that names it and the method. The rules and the writes are in `merge.ts` and
+ * `pullActions.ts`. A merged or closed pull request shows neither button.
  *
  * Drawn into a row that wraps (the preview's header; on a phone the top of its body, so the
  * header stays short): the buttons are one item of it, and the reason a button is blocked, or the error, is a line of its own
@@ -43,9 +43,9 @@ export function PullRequestActions(props: {
   const [method, setMethod] = createSignal<MergeMethod | undefined>();
   // What the dialog showed when it opened: kept while it is open, though the pull request reads
   // again and is merged by then.
-  const [batch, setBatch] = createSignal<{ pulls: ShipPull[]; method: MergeMethod } | undefined>();
+  const [batch, setBatch] = createSignal<{ pulls: PullEntry[]; method: MergeMethod } | undefined>();
 
-  const one = (): ShipPull => ({ pull: props.detail.pull_request, detail: props.detail });
+  const one = (): PullEntry => ({ pull: props.detail.pull_request, detail: props.detail });
   const state = () => props.detail.pull_request.state;
   const readyWhy = (): Blocker | undefined => readyBlock([one()], repoName);
   const mergeWhy = (): Blocker | undefined =>
@@ -60,7 +60,7 @@ export function PullRequestActions(props: {
     // Read again first: the dialog opens only if the pull request can still be merged.
     const fresh = await props.reload();
     if (fresh === undefined) return;
-    const now: ShipPull = { pull: fresh.pull_request, detail: fresh };
+    const now: PullEntry = { pull: fresh.pull_request, detail: fresh };
     if (
       fresh.pull_request.state !== "open" ||
       changesBlock([now], repoName) !== undefined ||

@@ -12,7 +12,6 @@ import { ChangesPanel } from "./ChangesPanel";
 import { DiffLines } from "./DiffLines";
 import type { FileDiffView } from "./fileDiff";
 import { LineCounts } from "./LineCounts";
-import { OpenPullRequests } from "./OpenPullRequests";
 import { anchorOf, type LineAnchor } from "./lineDiff";
 import { createReview, reviewMessage, reviewTargets, type ReviewTarget } from "./review";
 import { sessionVersion, useSessionDetail } from "../../app/sessionDetail";
@@ -265,7 +264,6 @@ export function ChangesTool(props: { task: string }) {
       when={desk()}
       fallback={
         <div class="flex min-h-full flex-col">
-          <OpenPullRequests task={props.task} class="border-b border-line px-4 py-3" />
           <Problems />
           <Show when={target()} fallback={<ChangesPanel task={props.task} />}>
             {(file) => (
@@ -313,7 +311,6 @@ export function ChangesTool(props: { task: string }) {
           <ChangesAgainst repo={repoOfTarget()} />
           <SendTo />
         </div>
-        <OpenPullRequests task={props.task} class="border-b border-line px-4 py-2" />
         <Problems />
         <div class="min-h-0 flex-1 overflow-y-auto py-2">
           <Diff />

@@ -72,7 +72,6 @@ export const SHORTCUTS: readonly Shortcut[] = [
     run: () => ({ toggle: "right" }),
   },
   toolKey("KeyC", "changes", "Changes"),
-  toolKey("KeyS", "ship", "Ship"),
   toolKey("KeyT", "terminal", "Terminal"),
 ];
 

@@ -8,7 +8,6 @@ import { SHORTCUTS, keysFor } from "./keys";
 const WORDS: Readonly<Record<Tool, { label: string; icon: IconName; tip: string }>> = {
   flow: { label: "Flow", icon: "flow", tip: "Flow: the agents and their messages" },
   changes: { label: "Changes", icon: "changes", tip: "Changes" },
-  ship: { label: "Ship", icon: "ship", tip: "Ship: ready, review, merge, deploy" },
   terminal: { label: "Terminal", icon: "terminal", tip: "Terminal" },
   editor: { label: "Editor", icon: "editor", tip: "Editor" },
   artifacts: { label: "Artifacts", icon: "artifacts", tip: "Artifacts" },

@@ -2,7 +2,7 @@ import type { MergeMethod } from "@calin/client/gen/MergeMethod";
 import { For, Show } from "solid-js";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
-import { METHOD_LABEL, type ShipPull } from "./merge";
+import { METHOD_LABEL, type PullEntry } from "./merge";
 import type { MergeProgress, PullActions } from "./pullActions";
 
 const PROGRESS_LABEL = (state: MergeProgress | undefined): string => {
@@ -15,13 +15,13 @@ const PROGRESS_LABEL = (state: MergeProgress | undefined): string => {
 /**
  * The confirmation of a merge: it names every pull request in the order they merge, the method and
  * the head commit of each. Nothing merges before the click on its button, and each merge carries
- * its own confirmation bound to its head commit (GitHub work spec, section 7). The Ship tool and
- * the pull request preview both open it.
+ * its own confirmation bound to its head commit (GitHub work spec, section 7). The pull request
+ * preview opens it.
  */
 export function MergeDialog(props: {
   open: boolean;
   actions: Pick<PullActions, "progress" | "busy" | "problem" | "merge" | "repoName">;
-  pulls: readonly ShipPull[];
+  pulls: readonly PullEntry[];
   method: MergeMethod;
   onClose: () => void;
 }) {
