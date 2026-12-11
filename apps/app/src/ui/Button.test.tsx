@@ -23,6 +23,33 @@ describe("Button", () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it("takes GitHub's colours with look=github: green primary, grey default, selected kept", () => {
+    const host = mount(() => (
+      <>
+        <Button look="github" variant="primary">
+          Merge
+        </Button>
+        <Button look="github">Mark ready</Button>
+        <Button look="github" selected>
+          Squash
+        </Button>
+        <Button variant="primary">Plain</Button>
+      </>
+    ));
+    const [merge, ready, squash, plain] = [...host.querySelectorAll("button")].map(
+      (one) => one.className,
+    );
+    expect(merge).toContain("bg-gh-button-primary");
+    expect(merge).toContain("text-gh-button-primary-text");
+    expect(ready).toContain("bg-gh-button ");
+    expect(ready).toContain("border-gh-button-border");
+    expect(squash).toContain("border-accent");
+    expect(squash).not.toContain("bg-gh-button ");
+    // The other buttons of the app keep their colours.
+    expect(plain).toContain("bg-accent");
+    expect(plain).not.toContain("gh-button");
+  });
+
   it("says which choice is selected", () => {
     const host = mount(() => <Button selected>Autonomous</Button>);
     expect(find(host, "button").getAttribute("aria-pressed")).toBe("true");

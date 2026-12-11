@@ -142,6 +142,10 @@ async fn the_work_lists_agree_with_each_other_and_name_their_sessions() {
             .any(|check| check.state == RunState::Failure)
     );
     assert!(!five.comments.is_empty());
+    // The samples name their repo `owner/repo` too: the preview reads by it before the lists.
+    let repository = five.pull_request.repository.clone().unwrap();
+    let by_name = manager.pull_request_detail(&repository, 5).await.unwrap();
+    assert_eq!(by_name.pull_request.repo_id, api.id);
     let one = manager.pull_request_detail(&api.id, 1).await.unwrap();
     assert_eq!(one.pull_request.sessions[0].session_id, id);
     for (repo, number) in [(api.id.as_str(), 99), ("nope", 1)] {

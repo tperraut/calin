@@ -91,7 +91,7 @@ fn sample_url(repo: &Repo, what: &str, number: u64) -> String {
 }
 
 /// The made-up `owner/repo` of a repo's samples.
-fn sample_repository(repo: &Repo) -> String {
+pub(super) fn sample_repository(repo: &Repo) -> String {
     format!("{SAMPLE_OWNER}/{}", repo.name)
 }
 

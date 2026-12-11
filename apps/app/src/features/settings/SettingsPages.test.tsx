@@ -49,7 +49,7 @@ const server = (patch: Partial<Api> = {}): Partial<Api> => ({
 
 const button = (host: HTMLElement, name: string): HTMLButtonElement => {
   const found = [...host.querySelectorAll("button")].find(
-    (one) => one.textContent?.trim() === name,
+    (one) => (one.getAttribute("aria-label") ?? one.textContent?.trim()) === name,
   );
   if (found === undefined) throw new Error(`no button ${name}`);
   return found;

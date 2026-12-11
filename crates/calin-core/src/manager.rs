@@ -289,6 +289,8 @@ struct Inner {
     /// The login `gh` is signed in as, and when it was read; `None` in the pair
     /// when it could not be read.
     github_viewer: tokio::sync::Mutex<Option<(Instant, Option<String>)>>,
+    /// The merge methods each repo allows, by catalog id, and when they were read.
+    merge_methods: Mutex<HashMap<String, (Instant, Vec<calin_proto::MergeMethod>)>>,
     /// Looks at the pull requests of `shipping` sessions. `None` in dry run.
     watcher: Mutex<Option<JoinHandle<()>>>,
     tokens: Arc<Tokens>,
@@ -667,6 +669,7 @@ impl SessionManager {
                 github_status: tokio::sync::Mutex::new(None),
                 project_check: tokio::sync::Mutex::new(None),
                 github_viewer: tokio::sync::Mutex::new(None),
+                merge_methods: Mutex::new(HashMap::new()),
                 watcher: Mutex::new(None),
                 tokens: Arc::default(),
                 tool_endpoint: Mutex::new(None),

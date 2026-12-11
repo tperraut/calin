@@ -36,7 +36,7 @@ const sessions = () => [
 
 const buttons = (host: HTMLElement, name: string) =>
   [...host.querySelectorAll<HTMLButtonElement>("button")].filter(
-    (button) => button.textContent === name,
+    (button) => (button.getAttribute("aria-label") ?? button.textContent) === name,
   );
 
 describe("the Artifacts tool", () => {

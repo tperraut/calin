@@ -43,7 +43,7 @@ esc() {
 show() {
   printf '{"number":%s,"url":"%s","title":"%s","state":"%s","isDraft":%s,' \
     "$(cat "$1/number")" "$(cat "$1/url")" "$(esc "$1/title")" "$(cat "$1/state")" "$(cat "$1/draft")"
-  printf '"statusCheckRollup":%s,"reviewDecision":"%s","body":"%s","headRefName":"%s","isCrossRepository":false}' \
+  printf '"statusCheckRollup":%s,"reviewDecision":"%s","body":"%s","headRefName":"%s","isCrossRepository":false,"updatedAt":"2026-11-20T08:30:00Z"}' \
     "$(cat "$1/checks")" "$(cat "$1/review")" "$(esc "$1/body")" "$(cat "$1/head")"
 }
 case "$1 $2" in
@@ -93,6 +93,9 @@ case "$1 $2" in
   dir="$prs/$3"
   if [ ! -d "$dir" ]; then echo "GraphQL: Could not resolve to a PullRequest." >&2; exit 1; fi
   cat > "$dir/body"
+  ;;
+"repo view")
+  echo '{"mergeCommitAllowed":true,"rebaseMergeAllowed":false,"squashMergeAllowed":true}'
   ;;
 "issue view")
   file="$root/issues/$repo/$3"
@@ -1762,6 +1765,22 @@ async fn without_a_usable_gh_a_session_cannot_start_from_an_issue() {
     assert!(matches!(err, Err(Error::Conflict(_))), "{err:?}");
     assert_eq!(d.manager.list().await.unwrap(), []);
     assert_eq!(d.gh.calls("api\tissue"), 0);
+}
+
+#[tokio::test]
+async fn a_pull_request_page_keeps_the_merge_methods_of_its_repo() {
+    use calin_proto::MergeMethod::{Merge, Squash};
+    let d = delivery().await;
+    let api = d.github_repo("api").await;
+    d.gh.open_by_hand("api", 7, "topic", "OPEN");
+    for _ in 0..2 {
+        let page = d.manager.pull_request_page(&api.id, 7).await.unwrap();
+        assert_eq!(page.pull_request.number, 7);
+        assert_eq!(page.allowed_merge_methods, [Merge, Squash]);
+    }
+    // The pull request is read each time; the methods once.
+    assert_eq!(d.gh.calls("api\tpr view"), 2);
+    assert_eq!(d.gh.calls("api\trepo view"), 1);
 }
 
 #[tokio::test]

@@ -5,12 +5,14 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::sync::PoisonError;
+use std::time::{Duration, Instant};
 
 use calin_git::{IssueQuery, ProjectFields, ProjectRef, PullRequestStates, RateLimit};
 use calin_proto::{
-    CiRun, GithubLimit, Issue, IssueState, LinkedSession, ProjectProblem, PullRequestDetail, Repo,
-    RepoProblem, WorkIssue, WorkIssues, WorkKind, WorkPullRequest, WorkPullRequests, WorkRuns,
+    CiRun, GithubLimit, Issue, IssueState, LinkedSession, MergeMethod, ProjectProblem,
+    PullRequestDetail, Repo, RepoProblem, WorkIssue, WorkIssues, WorkKind, WorkPullRequest,
+    WorkPullRequests, WorkRuns,
 };
 use tokio::task::JoinSet;
 
@@ -31,6 +33,8 @@ pub(crate) const MAX_RUNS: u32 = 30;
 /// The most repos asked of GitHub at once, across every list: each read runs `gh` and `git`
 /// processes, and GitHub answers a burst with its secondary rate limit.
 pub(crate) const GITHUB_PARALLEL: usize = 4;
+/// How long a repo's merge methods are kept before `gh` is asked again.
+pub(crate) const MERGE_METHODS_KEEP: Duration = Duration::from_secs(300);
 
 /// What a repo's read says while GitHub's limit is reached and nothing of it was kept. It has the
 /// words of the limit, which `settle_limit` takes out of the list's problems.
@@ -274,17 +278,49 @@ impl SessionManager {
     /// its repository allows (GitHub work spec, section 3). Methods that
     /// could not be read are none, which offers every one.
     pub async fn pull_request_page(&self, repo_id: &str, number: u32) -> Result<PullRequestDetail> {
-        let mut detail = self.pull_request_detail(repo_id, number).await?;
-        if !self.inner.registry.dry_run() {
-            let asked = self.asked_one(repo_id).await?;
-            let (github, dir) = (self.inner.github.clone(), asked.dir);
-            let methods = blocking(move || github.merge_methods(&dir).map_err(from_github)).await;
-            detail.allowed_merge_methods = methods.unwrap_or_else(|err| {
-                tracing::warn!(repo = %asked.repo.name, %err, "the merge methods could not be read");
-                Vec::new()
-            });
+        if self.inner.registry.dry_run() {
+            return self.pull_request_detail(repo_id, number).await;
         }
+        let asked = self.asked_one(repo_id).await?;
+        // Two `gh` calls that do not need each other: read together.
+        let (detail, methods) = tokio::join!(
+            self.pull_request_detail(repo_id, number),
+            self.merge_methods_of(&asked)
+        );
+        let mut detail = detail?;
+        detail.allowed_merge_methods = methods.unwrap_or_else(|err| {
+            tracing::warn!(repo = %asked.repo.name, %err, "the merge methods could not be read");
+            Vec::new()
+        });
         Ok(detail)
+    }
+
+    /// A repo's merge methods: kept for `MERGE_METHODS_KEEP`, since a repo's settings rarely
+    /// change. A failed read is not kept.
+    async fn merge_methods_of(&self, asked: &Asked) -> Result<Vec<MergeMethod>> {
+        let key = asked.repo.id.clone();
+        let kept = {
+            let known = self
+                .inner
+                .merge_methods
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            known
+                .get(&key)
+                .filter(|(at, _)| at.elapsed() < MERGE_METHODS_KEEP)
+                .map(|(_, methods)| methods.clone())
+        };
+        if let Some(methods) = kept {
+            return Ok(methods);
+        }
+        let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
+        let methods = blocking(move || github.merge_methods(&dir).map_err(from_github)).await?;
+        self.inner
+            .merge_methods
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key, (Instant::now(), methods.clone()));
+        Ok(methods)
     }
 
     /// A repo's pull requests with their sessions, and when GitHub said so.

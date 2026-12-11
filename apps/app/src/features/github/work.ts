@@ -3,7 +3,9 @@
 // share one set of requests.
 import type { Api } from "@calin/client/api/http";
 import type { GithubLimit } from "@calin/client/gen/GithubLimit";
+import type { IssueDetail } from "@calin/client/gen/IssueDetail";
 import type { ProjectProblem } from "@calin/client/gen/ProjectProblem";
+import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { RepoProblem } from "@calin/client/gen/RepoProblem";
 import type { WorkIssue } from "@calin/client/gen/WorkIssue";
 import type { WorkIssues } from "@calin/client/gen/WorkIssues";
@@ -55,6 +57,8 @@ export function createWork(api: WorkApi) {
   // greyed until the checks differ from this.
   const [rerunAsked, setRerunAsked] = createSignal<ReadonlyMap<string, string>>(new Map());
   const asked = new Set<string>();
+  const pullDetails = new Map<string, PullRequestDetail>();
+  const issueDetails = new Map<string, IssueDetail>();
   let inFlight: Promise<void> | undefined;
   // Who needs every issue, not only the viewer's own: the Issues table when "All" is chosen, the
   // search. Asking for every issue costs GitHub a read per repo, so nobody else asks for it.
@@ -235,6 +239,16 @@ export function createWork(api: WorkApi) {
         return next;
       });
     },
+    /**
+     * The last detail read of a pull request or an issue, by `?preview=` address (`repoKey#number`):
+     * a preview that opens again shows it at once and reads again behind it.
+     */
+    lastPull: (address: string): PullRequestDetail | undefined => pullDetails.get(address),
+    lastIssue: (address: string): IssueDetail | undefined => issueDetails.get(address),
+    keepPull: (address: string, detail: PullRequestDetail): void =>
+      void pullDetails.set(address, detail),
+    keepIssue: (address: string, detail: IssueDetail): void =>
+      void issueDetails.set(address, detail),
     /** The failing check of a pull request, once known. */
     failingCheck(pull: WorkPullRequest): string | undefined {
       return failing().get(pullKey(pull));

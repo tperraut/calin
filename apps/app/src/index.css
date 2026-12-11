@@ -40,6 +40,13 @@
   --color-gh-draft: var(--c-gh-draft);
   --color-gh-merged: var(--c-gh-merged);
   --color-gh-closed: var(--c-gh-closed);
+  --color-gh-button-primary: var(--c-gh-button-primary);
+  --color-gh-button-primary-hover: var(--c-gh-button-primary-hover);
+  --color-gh-button-primary-text: var(--c-gh-button-primary-text);
+  --color-gh-button: var(--c-gh-button);
+  --color-gh-button-border: var(--c-gh-button-border);
+  --color-gh-button-text: var(--c-gh-button-text);
+  --color-gh-button-hover: var(--c-gh-button-hover);
   --color-diff-added: var(--c-diff-added);
   --color-diff-removed: var(--c-diff-removed);
   --color-diff-added-bg: var(--c-diff-added-bg);
