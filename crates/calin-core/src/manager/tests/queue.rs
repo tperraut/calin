@@ -258,6 +258,30 @@ async fn child_sessions_run_outside_the_queue() {
 }
 
 #[tokio::test]
+async fn the_prompt_of_a_queued_session_cannot_be_taken_back_and_the_session_still_starts() {
+    let Fixture {
+        manager,
+        mut starts,
+        dir: _dir,
+    } = limited(1).await;
+    let a = create(&manager, "a").await;
+    let played_a = play(&mut starts).await;
+    let b = create_queued(&manager, "b").await;
+    let events = manager.store().subscribe(&b, 0).await.unwrap().backlog;
+    let prompt = events[1].id.clone();
+
+    // The prompt is the session's own state, not a message held back.
+    let refused = manager.withdraw_message(&b, &prompt).await;
+    assert!(matches!(refused, Err(Error::Conflict(_))), "{refused:?}");
+    let events = manager.store().subscribe(&b, 0).await.unwrap().backlog;
+    assert_eq!(labels(&events), ["session_status:queued", "user_message:b"]);
+
+    end_turn(&manager, &played_a).await;
+    assert_eq!(play(&mut starts).await.id, b);
+    assert_eq!(statuses(&manager, &[&a, &b]).await, [Review, Running]);
+}
+
+#[tokio::test]
 async fn a_message_waiting_for_a_slot_taken_back_puts_the_session_back_as_it_was() {
     let Fixture {
         manager,

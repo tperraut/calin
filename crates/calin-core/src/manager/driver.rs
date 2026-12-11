@@ -1300,7 +1300,9 @@ impl Driver {
                 "this message was already taken back".to_owned(),
             ));
         }
-        if message.handed {
+        // Never said to wait: the agent's at once, or the prompt a queued
+        // session starts on, which is the session's own state.
+        if message.handed || !message.queued {
             return Err(taken());
         }
         if let Some(at) = self.pending.iter().position(|q| q.event_id == input_id) {
@@ -1317,7 +1319,7 @@ impl Driver {
             } else if self.status != was {
                 self.set_status(was, None).await?;
             }
-        } else if self.waited.contains_key(input_id) || !message.queued {
+        } else if self.waited.contains_key(input_id) {
             // Written to the agent, or on its way into a turn: it is the agent's.
             return Err(taken());
         } else {
