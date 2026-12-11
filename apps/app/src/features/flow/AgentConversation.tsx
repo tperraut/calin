@@ -6,6 +6,7 @@ import { SEND_KEYS } from "../../app/keys";
 import { canInterrupt } from "../../model/task";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
+import { Tooltip } from "../../ui/Tooltip";
 import { ComposerBox } from "../attach/ComposerBox";
 import { createStaging } from "../attach/staging";
 import { Blocks, Card, type Names } from "./Blocks";
@@ -75,6 +76,9 @@ export function AgentConversation(props: {
   const session = useSessionView(sessionId);
   const pathIndex = createMemo(() => pathIndexOf(session.view()));
   const subagent = () => node()?.agent?.kind === "subagent";
+  // What this agent runs behind its turn (subagents, shell commands): the lead's own only.
+  const background = () =>
+    subagent() ? [] : (member()?.runningSubagents ?? []).map((one) => one.name);
   const name = () =>
     subagent()
       ? `${node()?.agent?.role ?? "subagent"} of ${member()?.name ?? "?"}`
@@ -372,7 +376,10 @@ export function AgentConversation(props: {
 
   return (
     <div class="flex h-full flex-col">
-      <div class="flex flex-none flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+      <div
+        data-part="agent-header"
+        class="flex flex-none flex-wrap items-center gap-2 border-b border-line px-4 py-2"
+      >
         {/* No way back here: the Flow tab of the task's tools returns to the graph. */}
         <span class="inline-block size-2 flex-none rounded-full" style={{ background: color() }} />
         <span class="min-w-0 font-medium break-words" style={{ color: color() }}>
@@ -383,9 +390,13 @@ export function AgentConversation(props: {
         </Show>
         <Show when={context()}>{(usage) => <ContextBadge usage={usage()} />}</Show>
         <span class="flex-1" />
-        <span class="hidden text-small text-muted desk:inline">
-          Select another agent in the graph or the Agents tab
-        </span>
+        <Show when={background().length > 0}>
+          <Tooltip text={background().join("\n")}>
+            <span data-part="background" class="max-w-full truncate text-small text-muted">
+              {background().length} in background: {background().join(", ")}
+            </span>
+          </Tooltip>
+        </Show>
       </div>
       <div class="flex flex-col gap-3 p-4 desk:min-h-0 desk:flex-1 desk:overflow-y-auto">
         <Show when={props.team.loaded() && sessionId() === undefined}>

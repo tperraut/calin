@@ -16,6 +16,7 @@ import { ComposerBox } from "../attach/ComposerBox";
 import { createStaging } from "../attach/staging";
 import { AdvisorChoice } from "../flow/Advisor";
 import { AutoResumeChoice } from "../flow/AutoResume";
+import { markStarted } from "../flow/started";
 import { formOption } from "../flow/TaskOption";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
@@ -221,6 +222,8 @@ export function NewTaskPage() {
         }),
       );
       draft.clear();
+      // The Flow moves to the chat of the agent that is started as soon as it exists.
+      markStarted(detail.session.id);
       navigate(taskHref(detail.session.id));
     } catch (error) {
       setFailure(`Could not start the task: ${messageOf(error)}`);

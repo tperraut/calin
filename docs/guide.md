@@ -1678,7 +1678,8 @@ while the task can be stopped) and Send on the right. Where the box is not on sc
 the other tools, an agent that cannot be written to) **Stop task** is in the task header instead:
 never in both places.
 
-The conversation's header shows how full the agent's context window is: a ring with the
+The conversation's header names what the agent runs in the background while it runs
+("2 in background: shell, Explore": its subagents and shell commands), and shows how full the agent's context window is: a ring with the
 percentage inside and the size ("182k / 1M"). It opens a card titled Context that lists what
 uses the window, largest first: each category with its tokens and share, the buffer kept for
 compaction and the free space last, and under Messages the tool calls by tool, your messages,
@@ -1770,7 +1771,8 @@ others. The task starts from all the issues that were read (`CreateSessionReques
 as text. `/new?text=` fills the box and starts nothing.
 Starting needs the paired browser; the server's refusal is shown under the form. Attached files
 are staged with `POST /attachments` and named in the request. After the start, the app opens the
-task.
+task, and its Flow moves to the chat of the agent that was started as soon as that agent exists
+(within a minute of the start; a task opened any other way opens where it was left).
 
 ### Archived tasks
 

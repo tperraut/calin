@@ -1,13 +1,15 @@
 // The Flow lot's screens: the task's Flow tool (the graph of its agents, or one agent's
 // conversation when `?agent=` names one) and the right panel's Agents tab.
 import { counted } from "@calin/client/words";
-import { For, Show, useContext } from "solid-js";
+import { useNavigate } from "@solidjs/router";
+import { createEffect, For, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { FormFactorContext } from "../../app/formFactor";
 import { formatCost } from "../../app/usage";
 import { useAddress } from "../../app/useAddress";
 import { AgentConversation } from "./AgentConversation";
 import { FlowGraph, LINK_LOOK } from "./FlowGraph";
+import { clearStarted, justStarted } from "./started";
 import { LINK_KINDS, type FlowModel } from "./team";
 import { useTeam } from "./useTeam";
 
@@ -70,6 +72,20 @@ export function FlowTool(props: { task: string }) {
       ? href({ ...here, tool: "flow", agent: agentId })
       : href({ view: "task", task: props.task, tool: "flow", panel: "info", agent: agentId });
   };
+  // A task just started opens on its lead's chat, not on the graph, once that agent exists.
+  const navigate = useNavigate();
+  createEffect(
+    () => {
+      if (agent() !== undefined || !justStarted(props.task)) return undefined;
+      const lead = team.model().agents.find((one) => one.centre)?.agentId;
+      return lead === undefined ? undefined : agentHref(lead);
+    },
+    (chat) => {
+      if (chat === undefined) return;
+      clearStarted();
+      navigate(chat, { replace: true });
+    },
+  );
   return (
     <Show
       when={agent() === undefined}
