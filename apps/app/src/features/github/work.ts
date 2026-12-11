@@ -6,6 +6,7 @@ import type { GithubLimit } from "@calin/client/gen/GithubLimit";
 import type { IssueDetail } from "@calin/client/gen/IssueDetail";
 import type { ProjectProblem } from "@calin/client/gen/ProjectProblem";
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
+import type { PullRequestDiff } from "@calin/client/gen/PullRequestDiff";
 import type { RepoProblem } from "@calin/client/gen/RepoProblem";
 import type { WorkIssue } from "@calin/client/gen/WorkIssue";
 import type { WorkIssues } from "@calin/client/gen/WorkIssues";
@@ -59,6 +60,7 @@ export function createWork(api: WorkApi) {
   const asked = new Set<string>();
   const pullDetails = new Map<string, PullRequestDetail>();
   const issueDetails = new Map<string, IssueDetail>();
+  const pullDiffs = new Map<string, PullRequestDiff>();
   let inFlight: Promise<void> | undefined;
   // Who needs every issue, not only the viewer's own: the Issues table when "All" is chosen, the
   // search. Asking for every issue costs GitHub a read per repo, so nobody else asks for it.
@@ -249,6 +251,9 @@ export function createWork(api: WorkApi) {
       void pullDetails.set(address, detail),
     keepIssue: (address: string, detail: IssueDetail): void =>
       void issueDetails.set(address, detail),
+    /** The last diff read of a pull request, by the same address: shown at once, read again. */
+    lastDiff: (address: string): PullRequestDiff | undefined => pullDiffs.get(address),
+    keepDiff: (address: string, diff: PullRequestDiff): void => void pullDiffs.set(address, diff),
     /** The failing check of a pull request, once known. */
     failingCheck(pull: WorkPullRequest): string | undefined {
       return failing().get(pullKey(pull));

@@ -12,7 +12,8 @@ import { IconButton } from "../../ui/IconButton";
 import { StartButton } from "./IssuesList";
 import { Markdown } from "../flow/Markdown";
 import { RUN_LOOK, agoOf, checksSignature, failedRunsOf, githubMarkdown, safeUrl } from "./model";
-import { PreviewActions, PreviewTitle, PullActions } from "./PreviewHeader";
+import { FilesChanged } from "./FilesChanged";
+import { PreviewActions, PreviewTabs, PreviewTitle, PullActions } from "./PreviewHeader";
 import { createPreviewModel, RERUN_POLL_MS, type PreviewModel } from "./previewModel";
 import { SendCi } from "./SendCi";
 import type { WorkStore } from "./work";
@@ -237,9 +238,13 @@ export function PreviewBody(props: {
       )}
     </Show>
   );
+  const files = () => model().isPull() && model().tab() === "files";
   return (
     <div class="flex flex-col gap-3 p-4">
-      <Show when={model().body()} fallback={waiting()}>
+      <Show when={files()}>
+        <FilesChanged model={model()} phone={props.phone} />
+      </Show>
+      <Show when={!files() && model().body()} fallback={files() ? undefined : waiting()}>
         {(one) => (
           <>
             <Show when={props.phone}>
@@ -305,29 +310,32 @@ export function Preview(props: {
       }
       style={framed() ? panelStyle(ui.panelSize("preview"), "preview") : undefined}
     >
-      <div class="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-panel px-4 py-3">
-        <div class="min-w-32 flex-1 basis-0">
-          <PreviewTitle model={model} />
+      <div class="sticky top-0 z-10 border-b border-line bg-panel">
+        <div class="flex flex-wrap items-center gap-2 px-4 py-3">
+          <div class="min-w-32 flex-1 basis-0">
+            <PreviewTitle model={model} />
+          </div>
+          <PreviewActions
+            model={model}
+            work={props.work}
+            list={props.list}
+            param={props.param}
+            phone={props.phone}
+          />
+          <Show when={framed()}>
+            <IconButton
+              icon="fullSize"
+              label="Open at full size"
+              href={href({ view: "github", list: props.list, preview: props.param, full: true })}
+            />
+            <IconButton
+              icon="close"
+              label="Close"
+              href={href({ view: "github", list: props.list })}
+            />
+          </Show>
         </div>
-        <PreviewActions
-          model={model}
-          work={props.work}
-          list={props.list}
-          param={props.param}
-          phone={props.phone}
-        />
-        <Show when={framed()}>
-          <IconButton
-            icon="fullSize"
-            label="Open at full size"
-            href={href({ view: "github", list: props.list, preview: props.param, full: true })}
-          />
-          <IconButton
-            icon="close"
-            label="Close"
-            href={href({ view: "github", list: props.list })}
-          />
-        </Show>
+        <PreviewTabs model={model} />
       </div>
       <PreviewBody model={model} list={props.list} work={props.work} phone={props.phone} />
     </aside>

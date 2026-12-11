@@ -5,11 +5,12 @@
 use std::path::Path;
 
 use calin_proto::{
-    ChangedPath, CiCheck, CiRun, IssueReference, MergeMethod, PullRequestDetail, RunState,
-    WorkComment, WorkPullRequest, WorkReview, WorkReviewState,
+    ChangedPath, CiCheck, CiRun, IssueReference, MergeMethod, PullRequestDetail, PullRequestDiff,
+    RunState, WorkComment, WorkPullRequest, WorkReview, WorkReviewState,
 };
 use serde::Deserialize;
 
+use super::diff::parse_pull_request_diff;
 use super::issue_references;
 use super::issues::{RawAuthor, RawLabel, logins, on_github, timestamp};
 use super::{GitHub, RawCheck, RawState, check_state, parse, review_state};
@@ -43,6 +44,8 @@ const RUN_FIELDS: &str =
     "databaseId,workflowName,displayTitle,headBranch,headSha,event,status,conclusion,url,updatedAt";
 /// `gh` says this when the number names nothing in the repository.
 const NO_SUCH_NUMBER: &str = "Could not resolve to";
+/// What `gh pr diff` says when GitHub will not render a diff this long.
+const DIFF_TOO_LARGE: &str = "exceeded the maximum number of lines";
 
 /// Which pull requests to list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +97,25 @@ impl GitHub {
             return Err(Error::NotFound(format!("pull request #{number}")));
         }
         Ok(detail)
+    }
+
+    /// The changed files of pull request `number` with their patches, from `gh pr diff`, cut at
+    /// `MAX_DIFF_FILES` files and `MAX_DIFF_BYTES` of patch text. `NotFound` when there is none.
+    pub fn pull_request_diff(&self, dir: &Path, number: u32) -> Result<PullRequestDiff> {
+        let dir = on_github(dir)?;
+        let reference = number.to_string();
+        let args = ["pr", "diff", &reference, "--color=never"];
+        match self.gh(&dir, "pr diff", &args, None) {
+            Ok(ran) => Ok(parse_pull_request_diff(&ran.stdout)),
+            // GitHub refuses to render a diff of too many lines: nothing is shown, and it says so.
+            Err(Error::Git { stderr, .. }) if stderr.contains(DIFF_TOO_LARGE) => {
+                Ok(PullRequestDiff {
+                    files: Vec::new(),
+                    truncated: true,
+                })
+            }
+            Err(err) => Err(not_found(err, number)),
+        }
     }
 
     /// The merge methods the repository `dir` is a clone of allows, in the

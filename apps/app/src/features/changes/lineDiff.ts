@@ -100,6 +100,41 @@ export function diffRows(lines: readonly DiffLine[], context = CONTEXT_LINES): D
   return rows;
 }
 
+/**
+ * The lines of a unified patch, the hunks of one file as `gh pr diff` prints them, numbered on
+ * each side from the `@@` lines. The hunks follow one another: what lies between is not known.
+ */
+export function patchRows(patch: string): DiffRow[] {
+  const rows: DiffRow[] = [];
+  let [old, now] = [0, 0];
+  for (const text of splitLines(patch)) {
+    const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
+    if (header !== null) {
+      [old, now] = [Number(header[1]), Number(header[2])];
+      continue;
+    }
+    const rest = text.slice(1);
+    let line: DiffLine;
+    switch (text[0]) {
+      case "+":
+        line = { kind: "added", new: now++, text: rest };
+        break;
+      case "-":
+        line = { kind: "removed", old: old++, text: rest };
+        break;
+      case "\\": // "\ No newline at end of file"
+        continue;
+      default:
+        line = { kind: "same", old: old++, new: now++, text: rest };
+    }
+    rows.push({ kind: "line", line });
+  }
+  return rows;
+}
+
+/** What a file with no lines to show says. */
+export const BINARY_NOTE = "A binary file: there are no lines to show.";
+
 /** Where a comment sits: the side of the diff and the line's number on that side. */
 export type LineAnchor = { side: "old" | "new"; line: number };
 

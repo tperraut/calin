@@ -4,6 +4,7 @@ import type { CiCheck } from "../gen/CiCheck";
 import type { CiRun } from "../gen/CiRun";
 import type { LinkedSession } from "../gen/LinkedSession";
 import type { PullRequestDetail } from "../gen/PullRequestDetail";
+import type { PullRequestFileDiff } from "../gen/PullRequestFileDiff";
 import type { WorkIssue } from "../gen/WorkIssue";
 import type { WorkPullRequest } from "../gen/WorkPullRequest";
 
@@ -81,6 +82,19 @@ export const makeCiRun = (repoId: string, id: number, patch: Partial<CiRun> = {}
   updated_at: 1000,
   pull_request: null,
   sessions: [],
+  ...patch,
+});
+
+export const makeFileDiff = (
+  path: string,
+  patch: Partial<PullRequestFileDiff> = {},
+): PullRequestFileDiff => ({
+  path,
+  status: "modified",
+  added: 1,
+  removed: 1,
+  binary: false,
+  patch: "@@ -1,2 +1,2 @@\n keep\n-old\n+new\n",
   ...patch,
 });
 

@@ -78,6 +78,7 @@
 //! | POST | `/project/items` | [`WorkRef`] | `204` |
 //! | POST | `/project/items/{item_id}/status` | [`ProjectMoveRequest`] | `204` |
 //! | GET | `/repos/{id}/pull-requests/{number}` | | [`PullRequestDetail`] |
+//! | GET | `/repos/{id}/pull-requests/{number}/diff` | | [`PullRequestDiff`]: the changed files with their patches, capped (`truncated` says so); read only |
 //! | POST | `/repos/{id}/issues/{number}/comments` | [`CommentRequest`] | `201` [`WorkComment`] |
 //! | POST | `/repos/{id}/issues/{number}/state` | [`IssueStateRequest`] | `204` |
 //! | POST | `/repos/{id}/pull-requests/{number}/comments` | [`CommentRequest`] | `201` [`WorkComment`] |

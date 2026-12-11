@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use calin_git::{IssueQuery, ProjectFields, ProjectRef, PullRequestStates, RateLimit};
 use calin_proto::{
     CiRun, GithubLimit, Issue, IssueState, LinkedSession, MergeMethod, ProjectProblem,
-    PullRequestDetail, Repo, RepoProblem, WorkIssue, WorkIssues, WorkKind, WorkPullRequest,
-    WorkPullRequests, WorkRuns,
+    PullRequestDetail, PullRequestDiff, Repo, RepoProblem, WorkIssue, WorkIssues, WorkKind,
+    WorkPullRequest, WorkPullRequests, WorkRuns,
 };
 use tokio::task::JoinSet;
 
@@ -252,9 +252,7 @@ impl SessionManager {
         let mut detail = if self.inner.registry.dry_run() {
             let recorded = self.inner.store.recorded_pull_requests(repo_id).await?;
             let mut detail = samples::pull_request_detail(&asked.repo, &recorded, number)
-                .ok_or_else(|| {
-                    Error::Missing(format!("{} has no pull request #{number}", asked.repo.name))
-                })?;
+                .ok_or_else(|| no_pull_request(&asked.repo, number))?;
             self.inner.overlay.on_detail(&mut detail);
             detail
         } else {
@@ -272,6 +270,25 @@ impl SessionManager {
         self.with_sessions(repo_id, &mut one).await?;
         detail.pull_request = one.remove(0);
         Ok(detail)
+    }
+
+    /// The changed files of one pull request with their patches (`gh pr diff`; made up in dry
+    /// run), cut at the limits of `calin-git`. `Missing` for an unknown repo or number.
+    pub async fn pull_request_diff(&self, repo_id: &str, number: u32) -> Result<PullRequestDiff> {
+        let asked = self.asked_one(repo_id).await?;
+        if self.inner.registry.dry_run() {
+            let recorded = self
+                .inner
+                .store
+                .recorded_pull_requests(&asked.repo.id)
+                .await?;
+            return samples::pull_request_diff(&recorded, number)
+                .ok_or_else(|| no_pull_request(&asked.repo, number));
+        }
+        let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
+        blocking(move || github.pull_request_diff(&dir, number).map_err(from_github))
+            .await
+            .map_err(|err| named(err, &asked.repo))
     }
 
     /// A pull request as its page shows it: in full, with the merge methods
@@ -980,6 +997,10 @@ impl SessionManager {
             repository,
         })
     }
+}
+
+fn no_pull_request(repo: &Repo, number: u32) -> Error {
+    Error::Missing(format!("{} has no pull request #{number}", repo.name))
 }
 
 /// Each repo, as a problem of the list: GitHub cannot be asked, for `reason`.

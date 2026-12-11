@@ -20,6 +20,7 @@ use crate::setup::{Ended, in_own_group, kill_group, wait_until};
 
 mod actions;
 mod created;
+mod diff;
 mod issues;
 mod limit;
 mod mine;
@@ -29,6 +30,7 @@ mod work;
 
 pub use actions::FailedJob;
 pub use created::{CreatedItem, created_by_command};
+pub use diff::parse_pull_request_diff;
 pub use issues::{IssueQuery, PullRequestItem, github_origin, on_github};
 pub use limit::{RateLimit, RateWindow};
 pub use mine::{MINE_LIMIT, Mine, MineIssue};

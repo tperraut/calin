@@ -3,7 +3,7 @@ import { diffContent } from "@calin/client/diffs";
 import { highlightLines, type CodeToken } from "../editor/code";
 import { loadLanguage } from "../editor/languages";
 import type { FileTarget } from "./changes";
-import { diffLines, diffRows, type DiffRow } from "./lineDiff";
+import { BINARY_NOTE, diffLines, diffRows, type DiffRow } from "./lineDiff";
 
 /** What the Changes tool shows for one file: its lines, coloured, or why there are none. */
 export type FileDiffView =
@@ -19,7 +19,7 @@ export async function loadFileDiff(
   const content = diffContent(await api.getDiff(task, target.sessionRepoId, target.path));
   switch (content.kind) {
     case "binary":
-      return { kind: "note", text: "A binary file: there are no lines to show." };
+      return { kind: "note", text: BINARY_NOTE };
     case "too_large":
       return { kind: "note", text: "This file is too large to show here." };
     case "empty":

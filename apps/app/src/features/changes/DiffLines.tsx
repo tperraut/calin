@@ -9,15 +9,19 @@ export type DiffLinesProps = {
   old: readonly CodeToken[][];
   new: readonly CodeToken[][];
   /** This file's comments. */
-  comments: readonly LineComment[];
+  comments?: readonly LineComment[];
   /** The line whose comment box is open. */
-  editing: LineAnchor | undefined;
+  editing?: LineAnchor | undefined;
   /** The phone's narrow column: no line numbers, a narrower indent. */
   compact: boolean;
-  onPick: (line: DiffLine) => void;
-  onSave: (line: DiffLine, text: string) => void;
-  onCancel: () => void;
-  onDelete: (comment: LineComment) => void;
+  /**
+   * Picks a line to comment on it. Without it the lines are plain text to read (the pull
+   * request's diff), and the comment props below do nothing.
+   */
+  onPick?: (line: DiffLine) => void;
+  onSave?: (line: DiffLine, text: string) => void;
+  onCancel?: () => void;
+  onDelete?: (comment: LineComment) => void;
 };
 
 const SIGN = { same: " ", added: "+", removed: "−" } as const;
@@ -37,50 +41,63 @@ export function DiffLines(props: DiffLinesProps) {
   const Line = (line: DiffLine) => {
     const anchor = anchorOf(line);
     const comments = () =>
-      props.comments.filter((c) => c.side === anchor.side && c.line === anchor.line);
+      (props.comments ?? []).filter((c) => c.side === anchor.side && c.line === anchor.line);
     const own = () => comments().find((c) => c.sentTo === undefined);
+    const classes = () => [
+      "group flex w-full items-start gap-2 px-4 text-left font-code text-mono leading-5 text-code-default",
+      {
+        "bg-diff-added-bg": line.kind === "added",
+        "bg-diff-removed-bg": line.kind === "removed",
+        "px-3": props.compact,
+      },
+    ];
+    const content = () => (
+      <>
+        <Show when={!props.compact}>
+          <span class="w-8 flex-none text-right text-muted">
+            {line.kind === "removed" ? "" : line.new}
+          </span>
+        </Show>
+        <span
+          class={[
+            "w-2 flex-none",
+            line.kind === "added"
+              ? "text-diff-added"
+              : line.kind === "removed"
+                ? "text-diff-removed"
+                : "text-muted",
+          ]}
+        >
+          {SIGN[line.kind]}
+        </span>
+        <span class="min-w-0 flex-1 break-all whitespace-pre-wrap">
+          <For each={tokensOf(line)}>
+            {(token) => <span class={token.class}>{token.text}</span>}
+          </For>
+        </span>
+      </>
+    );
     return (
       <>
-        <button
-          type="button"
-          class={[
-            "group flex w-full items-start gap-2 px-4 text-left font-code text-mono leading-5 text-code-default hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-line",
-            {
-              "bg-diff-added-bg": line.kind === "added",
-              "bg-diff-removed-bg": line.kind === "removed",
-              "px-3": props.compact,
-            },
-          ]}
-          onClick={() => props.onPick(line)}
-        >
-          <Show when={!props.compact}>
-            <span class="w-8 flex-none text-right text-muted">
-              {line.kind === "removed" ? "" : line.new}
-            </span>
-          </Show>
-          <span
-            class={[
-              "w-2 flex-none",
-              line.kind === "added"
-                ? "text-diff-added"
-                : line.kind === "removed"
-                  ? "text-diff-removed"
-                  : "text-muted",
-            ]}
-          >
-            {SIGN[line.kind]}
-          </span>
-          <span class="min-w-0 flex-1 break-all whitespace-pre-wrap">
-            <For each={tokensOf(line)}>
-              {(token) => <span class={token.class}>{token.text}</span>}
-            </For>
-          </span>
-          <Show when={!props.compact}>
-            <span class="invisible flex-none font-ui text-label text-accent group-hover:visible">
-              + comment
-            </span>
-          </Show>
-        </button>
+        <Show when={props.onPick} fallback={<div class={classes()}>{content()}</div>}>
+          {(pick) => (
+            <button
+              type="button"
+              class={[
+                classes(),
+                "hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-line",
+              ]}
+              onClick={() => pick()(line)}
+            >
+              {content()}
+              <Show when={!props.compact}>
+                <span class="invisible flex-none font-ui text-label text-accent group-hover:visible">
+                  + comment
+                </span>
+              </Show>
+            </button>
+          )}
+        </Show>
         <For each={comments()}>
           {(comment) => (
             <Show when={!(sameAnchor(props.editing, anchor) && comment.sentTo === undefined)}>
@@ -104,11 +121,11 @@ export function DiffLines(props: DiffLinesProps) {
           <CommentBox
             class={indent()}
             initial={own()?.text ?? ""}
-            onSave={(text) => props.onSave(line, text)}
-            onCancel={() => props.onCancel()}
+            onSave={(text) => props.onSave?.(line, text)}
+            onCancel={() => props.onCancel?.()}
             onDelete={() => {
               const comment = own();
-              if (comment !== undefined) props.onDelete(comment);
+              if (comment !== undefined) props.onDelete?.(comment);
             }}
             canDelete={own() !== undefined}
           />

@@ -298,6 +298,46 @@ fn a_pull_request_in_full_has_each_check_review_comment_and_path() {
 }
 
 #[test]
+fn a_pull_requests_diff_is_read_with_gh_pr_diff_and_split_into_files() {
+    let (fake, repo) = fake();
+    fake.set(
+        "out-pr-diff",
+        "diff --git a/a.txt b/a.txt\nindex 1..2 100644\n--- a/a.txt\n+++ b/a.txt\n\
+         @@ -1 +1 @@\n-x\n+y\n",
+    );
+    let got = fake.github().pull_request_diff(&repo, 12).unwrap();
+    assert_eq!(got.files.len(), 1);
+    assert_eq!(got.files[0].path, "a.txt");
+    assert!(!got.truncated);
+    assert_eq!(fake.args("pr-diff"), ["pr", "diff", "12", "--color=never"]);
+    // No gh call but the one: the number is an argument, nothing else is asked.
+    assert_eq!(fake.log(), ["pr-diff"]);
+}
+
+#[test]
+fn a_diff_github_will_not_render_is_empty_and_truncated_and_a_missing_number_is_not_found() {
+    let (fake, repo) = fake();
+    fake.set("code-pr-diff", "1");
+    fake.set(
+        "err-pr-diff",
+        "could not find pull request diff: HTTP 406: Sorry, the diff exceeded the maximum number of lines (20000)",
+    );
+    let got = fake.github().pull_request_diff(&repo, 12).unwrap();
+    assert!(got.files.is_empty() && got.truncated);
+
+    fake.set(
+        "err-pr-diff",
+        "GraphQL: Could not resolve to a PullRequest with the number of 99.",
+    );
+    let err = fake.github().pull_request_diff(&repo, 99).unwrap_err();
+    assert!(matches!(err, Error::NotFound(_)), "{err:?}");
+
+    fake.set("err-pr-diff", "HTTP 502");
+    let err = fake.github().pull_request_diff(&repo, 12).unwrap_err();
+    assert!(matches!(err, Error::Git { .. }), "{err:?}");
+}
+
+#[test]
 fn the_merge_methods_a_repository_allows_are_read_in_calins_order() {
     let (fake, repo) = fake();
     // The shape `gh repo view --json` gives (gh 2.97.0); values made up.

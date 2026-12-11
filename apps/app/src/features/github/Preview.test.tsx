@@ -1,11 +1,18 @@
 import type { Api } from "@calin/client/api/http";
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
+import type { PullRequestDiff } from "@calin/client/gen/PullRequestDiff";
 import type { WorkPullRequests } from "@calin/client/gen/WorkPullRequests";
 import { makeRepo } from "@calin/client/testing/fixtures";
-import { makePullDetail, makeWorkPull } from "@calin/client/testing/work";
+import {
+  makeFileDiff,
+  makePullDetail,
+  makeWorkIssue,
+  makeWorkPull,
+} from "@calin/client/testing/work";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find } from "../../test/render";
+import { FOLD_OVER } from "./FilesChanged";
 
 const PATH = "/github/pulls?preview=acme%2Fweb%2F77";
 const pull = makeWorkPull("web", 77, { title: "Add the Export button" });
@@ -138,5 +145,131 @@ describe("the preview's header", () => {
     await until(() => text(preview(host)).includes("The body."));
     const mark = find(preview(host), 'svg[data-icon="githubMark"]');
     expect(mark.getAttribute("fill")).toBe("currentColor");
+  });
+});
+
+describe("the Files changed tab", () => {
+  const tab = (host: HTMLElement, name: string) =>
+    [...preview(host).querySelectorAll<HTMLElement>('[role="tab"]')].find((one) =>
+      text(one).startsWith(name),
+    )!;
+  const diff = (patch: Partial<PullRequestDiff> = {}): PullRequestDiff => ({
+    files: [
+      makeFileDiff("src/main.rs"),
+      makeFileDiff("docs/new.md", {
+        status: "added",
+        added: 2,
+        removed: 0,
+        patch: "@@ -0,0 +1,2 @@\n+one\n+two\n",
+      }),
+      makeFileDiff("logo.png", { binary: true, added: 0, removed: 0, patch: "" }),
+    ],
+    truncated: false,
+    ...patch,
+  });
+
+  it("has Conversation and Files changed tabs for a pull request, in the sticky header", async () => {
+    const { host } = await mountApp(PATH, { api: base() });
+    await until(() => text(preview(host)).includes("The body."));
+    const tabs = [...preview(host).querySelectorAll('[role="tab"]')].map((one) => text(one));
+    expect(tabs).toEqual(["Conversation", "Files changed"]);
+    expect(find(preview(host), ".sticky").querySelector('[role="tablist"]')).not.toBeNull();
+    expect(tab(host, "Conversation").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("has no tabs for an issue", async () => {
+    const issue = makeWorkIssue("web", 5);
+    const { host } = await mountApp("/github/issues?preview=acme%2Fweb%2F5", {
+      api: {
+        ...base(),
+        listWorkIssues: () => Promise.resolve({ items: [issue], problems: [], updated_at: 1 }),
+        getIssue: () =>
+          Promise.resolve({ issue: issue.issue, body: "The issue text.", comments: [] }),
+      },
+    });
+    await until(() => text(preview(host)).includes("The issue text."));
+    expect(preview(host).querySelector('[role="tab"]')).toBeNull();
+  });
+
+  it("reads the diff only when the tab is opened, shows each file with its status and counts, and keeps it", async () => {
+    const getPullRequestDiff = vi.fn<Api["getPullRequestDiff"]>(() => Promise.resolve(diff()));
+    const { host } = await mountApp(PATH, { api: base({ getPullRequestDiff }) });
+    await until(() => text(preview(host)).includes("The body."));
+    expect(getPullRequestDiff).not.toHaveBeenCalled();
+    tab(host, "Files changed").click();
+    await until(() => text(preview(host)).includes("src/main.rs"));
+    // The lists are read by now, so the repo goes by its catalog id.
+    expect(getPullRequestDiff).toHaveBeenCalledWith("web", 77);
+    const body = text(preview(host));
+    expect(body).not.toContain("The body.");
+    const headers = [...preview(host).querySelectorAll("button[aria-expanded]")].map((one) =>
+      text(one),
+    );
+    expect(headers).toEqual(["src/main.rsmodified+1−1", "docs/new.mdadded+2", "logo.pngmodified"]);
+    expect(body).toContain("A binary file: there are no lines to show.");
+    // The lines are text, with their signs; nothing can be picked.
+    expect(body).toContain("old");
+    expect(preview(host).querySelector('button[class*="group"]')).toBeNull();
+    // The tab says how many files, once known.
+    expect(text(tab(host, "Files changed"))).toBe("Files changed3");
+
+    // Back to the conversation and again: the kept diff shows at once, and it is read again.
+    tab(host, "Conversation").click();
+    await until(() => text(preview(host)).includes("The body."));
+    getPullRequestDiff.mockImplementation(() => new Promise<PullRequestDiff>(() => undefined));
+    tab(host, "Files changed").click();
+    await until(() => getPullRequestDiff.mock.calls.length === 2);
+    expect(text(preview(host))).toContain("src/main.rs");
+    expect(text(preview(host))).not.toContain("Loading…");
+  });
+
+  it("says Loading… until the diff arrives, and shows the error when it cannot be read", async () => {
+    let fail: (reason: Error) => void = () => undefined;
+    const { host } = await mountApp(PATH, {
+      api: base({
+        getPullRequestDiff: () =>
+          new Promise<PullRequestDiff>((_, reject) => {
+            fail = reject;
+          }),
+      }),
+    });
+    await until(() => text(preview(host)).includes("The body."));
+    tab(host, "Files changed").click();
+    await until(() => text(preview(host)).includes("Loading…"));
+    fail(new Error("GitHub said no."));
+    await until(() => preview(host).querySelector('p[role="alert"]') !== null);
+    expect(text(find(preview(host), 'p[role="alert"]'))).toBe("GitHub said no.");
+  });
+
+  it("folds a file with a very long patch, and a click opens it", async () => {
+    const long = `@@ -1 +1 @@\n-a\n+${"b".repeat(FOLD_OVER)}\n`;
+    const { host } = await mountApp(PATH, {
+      api: base({
+        getPullRequestDiff: () =>
+          Promise.resolve(diff({ files: [makeFileDiff("big.txt", { patch: long })] })),
+      }),
+    });
+    await until(() => text(preview(host)).includes("The body."));
+    tab(host, "Files changed").click();
+    await until(() => text(preview(host)).includes("big.txt"));
+    const header = find<HTMLElement>(preview(host), "button[aria-expanded]");
+    expect(header.getAttribute("aria-expanded")).toBe("false");
+    expect(text(preview(host))).not.toContain("bbbbbbbb");
+    header.click();
+    await until(() => text(preview(host)).includes("bbbbbbbb"));
+  });
+
+  it("tells that the diff is too large to show in full, with a way out to GitHub", async () => {
+    const { host } = await mountApp(PATH, {
+      api: base({ getPullRequestDiff: () => Promise.resolve(diff({ truncated: true })) }),
+    });
+    await until(() => text(preview(host)).includes("The body."));
+    tab(host, "Files changed").click();
+    await until(() => text(preview(host)).includes("too large to show in full"));
+    expect(text(preview(host))).toContain(
+      "The diff is too large to show in full: open it on GitHub.",
+    );
+    const link = find(preview(host), 'a[href$="/pull/77/files"]');
+    expect(text(link)).toBe("open it on GitHub");
   });
 });

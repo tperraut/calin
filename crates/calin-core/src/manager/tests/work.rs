@@ -611,3 +611,72 @@ async fn an_impact_report_is_a_read_only_session_whose_last_text_is_the_report()
         .unwrap_err();
     assert!(matches!(unknown, Error::Missing(_)), "{unknown:?}");
 }
+
+#[tokio::test]
+async fn a_made_up_pull_request_has_a_made_up_diff_and_an_unknown_number_has_none() {
+    use calin_proto::ChangeStatus;
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let (manager, _starts) = manager_in(&dir, true).await;
+    let api = registered(&manager, clones.path(), "api").await;
+
+    let diff = manager.pull_request_diff(&api.id, 5).await.unwrap();
+    let rows: Vec<_> = diff
+        .files
+        .iter()
+        .map(|file| (file.path.as_str(), file.status, file.added, file.removed))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("src/greeting.rs", ChangeStatus::Modified, 3, 2),
+            ("docs/notes.md", ChangeStatus::Added, 3, 0),
+            ("src/legacy.rs", ChangeStatus::Deleted, 0, 2),
+        ]
+    );
+    assert!(!diff.truncated);
+    for (repo, number) in [(api.id.as_str(), 99), ("nope", 5)] {
+        let err = manager.pull_request_diff(repo, number).await.unwrap_err();
+        assert!(
+            matches!(err, Error::Missing(_)),
+            "{repo} #{number}: {err:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn without_a_dry_run_the_diff_comes_from_gh_pr_diff_run_in_the_repo() {
+    use crate::testing::write_executable;
+    let bin = TempDir::new().unwrap();
+    // `gh pr diff <n>` prints a patch; the arguments and the folder it ran in are logged.
+    write_executable(
+        &bin.path().join("gh"),
+        r#"#!/bin/sh
+root=$(dirname "$0")
+case "$1 $2" in
+"auth status") exit 0 ;;
+"pr diff")
+  printf '%s|%s\n' "$(basename "$PWD")" "$*" >> "$root/log"
+  printf 'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-x\n+y\n' ;;
+*) echo "unexpected: $*" >&2; exit 2 ;;
+esac
+"#,
+    );
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let config = ManagerConfig {
+        gh_bin: bin.path().join("gh"),
+        ..config()
+    };
+    let (manager, _starts) = manager_with(&dir, false, config).await;
+    let api = registered(&manager, clones.path(), "api").await;
+    git(
+        Path::new(&api.path),
+        &["remote", "add", "origin", "https://github.com/acme/api.git"],
+    );
+    let diff = manager.pull_request_diff(&api.id, 12).await.unwrap();
+    assert_eq!(diff.files.len(), 1);
+    assert_eq!((diff.files[0].added, diff.files[0].removed), (1, 1));
+    let log = std::fs::read_to_string(bin.path().join("log")).unwrap();
+    assert_eq!(log, "api|pr diff 12 --color=never\n");
+}

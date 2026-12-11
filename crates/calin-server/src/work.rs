@@ -9,9 +9,9 @@ use calin_core::LinkFilter;
 use calin_core::PullRequestStates;
 use calin_proto::{
     CommentRequest, ConfirmAction, ImpactReport, ImpactRequest, IssueState, IssueStateRequest,
-    MergeRequest, ProjectMoveRequest, ProjectView, PullRequestDetail, PullRequestSessionRequest,
-    ReviewerRequest, SendCiRequest, SentCi, SessionDetail, WorkComment, WorkIssues, WorkKind,
-    WorkLink, WorkPullRequest, WorkPullRequests, WorkRef, WorkRuns,
+    MergeRequest, ProjectMoveRequest, ProjectView, PullRequestDetail, PullRequestDiff,
+    PullRequestSessionRequest, ReviewerRequest, SendCiRequest, SentCi, SessionDetail, WorkComment,
+    WorkIssues, WorkKind, WorkLink, WorkPullRequest, WorkPullRequests, WorkRef, WorkRuns,
 };
 use serde::Deserialize;
 
@@ -154,6 +154,17 @@ pub(crate) async fn pull_request(
     let number = item_number(&number)?;
     Ok(Json(
         state.manager.pull_request_page(&repo_id, number).await?,
+    ))
+}
+
+/// `GET /repos/{id}/pull-requests/{number}/diff`: read only, like the page it belongs to.
+pub(crate) async fn pull_request_diff(
+    State(state): State<AppState>,
+    Path((repo_id, number)): Path<(String, String)>,
+) -> ApiResult<Json<PullRequestDiff>> {
+    let number = item_number(&number)?;
+    Ok(Json(
+        state.manager.pull_request_diff(&repo_id, number).await?,
     ))
 }
 

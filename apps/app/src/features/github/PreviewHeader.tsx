@@ -5,6 +5,7 @@ import { href } from "../../app/address";
 import { Show } from "solid-js";
 import { Chip } from "../../ui/Chip";
 import { IconButton } from "../../ui/IconButton";
+import { Tabs } from "../../ui/Tabs";
 import { RepoName, StateChip } from "./Chips";
 import { PullRequestActions } from "./PullRequestActions";
 import type { PreviewModel } from "./previewModel";
@@ -27,6 +28,39 @@ export function PreviewTitle(props: { model: PreviewModel }) {
           </div>
         </>
       )}
+    </Show>
+  );
+}
+
+/**
+ * A pull request's two pages under its header: the conversation and the changed files, with how
+ * many once known. An issue has none. The caller keeps the bar in place with the header.
+ */
+export function PreviewTabs(props: { model: PreviewModel; class?: string }) {
+  return (
+    <Show when={props.model.isPull()}>
+      <Tabs
+        label="Pull request"
+        class={`px-2 ${props.class ?? ""}`}
+        selected={props.model.tab()}
+        onSelect={(id) => props.model.setTab(id === "files" ? "files" : "conversation")}
+        items={[
+          { id: "conversation", label: "Conversation" },
+          {
+            id: "files",
+            label: "Files changed",
+            extra: (
+              <Show when={props.model.filesCount()}>
+                {(count) => (
+                  <span class="rounded-chip border border-line px-2 text-label text-muted">
+                    {count()}
+                  </span>
+                )}
+              </Show>
+            ),
+          },
+        ]}
+      />
     </Show>
   );
 }

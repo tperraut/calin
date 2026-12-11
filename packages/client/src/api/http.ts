@@ -34,6 +34,7 @@ import type { PairedBrowserInfo } from "../gen/PairedBrowserInfo";
 import type { PairingCode } from "../gen/PairingCode";
 import type { PublicHealth } from "../gen/PublicHealth";
 import type { PullRequestDetail } from "../gen/PullRequestDetail";
+import type { PullRequestDiff } from "../gen/PullRequestDiff";
 import type { PushKey } from "../gen/PushKey";
 import type { PushPreferences } from "../gen/PushPreferences";
 import type { PushSubscriptionInfo } from "../gen/PushSubscriptionInfo";
@@ -382,6 +383,8 @@ export interface Api {
   listWorkRuns(query?: WorkQuery): Promise<WorkRuns>;
   /** One pull request in full; 404 for an unknown one. */
   getPullRequest(repoId: string, number: number): Promise<PullRequestDetail>;
+  /** The changed files of a pull request with their patches; `truncated` when it is cut. */
+  getPullRequestDiff(repoId: string, number: number): Promise<PullRequestDiff>;
   /** Comments on an issue or a pull request with the user's `gh` login. */
   commentWork(repoId: string, kind: WorkKind, number: number, body: string): Promise<WorkComment>;
   setIssueState(repoId: string, number: number, state: IssueState): Promise<void>;
@@ -873,6 +876,11 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
       json<PullRequestDetail>(
         "GET",
         `${repoPath(repoId)}/pull-requests/${encodeURIComponent(String(number))}`,
+      ),
+    getPullRequestDiff: (repoId, number) =>
+      json<PullRequestDiff>(
+        "GET",
+        `${repoPath(repoId)}/pull-requests/${encodeURIComponent(String(number))}/diff`,
       ),
     commentWork: (repoId, kind, number, body) =>
       confirmed<WorkComment>(
