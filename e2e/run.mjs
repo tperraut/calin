@@ -619,18 +619,79 @@ try {
   await settled(workId, "review");
 
   // While the user is elsewhere the conversation goes on: back in it, a mark shows where the
-  // last visit ended.
-  await page.goto(`${base}/tasks/${workId}/changes`);
-  await tools.bodyHas("calin-mock-notes.md", 15000);
-  const more = await api("POST", `/sessions/${workId}/messages`, { text: "One more thing, from elsewhere." });
-  if (more.status >= 300) throw new Error(`the message was refused: ${more.status}`);
-  await page.goto(`${base}/tasks/${workId}?agent=${workDetail.agents[0].id}`);
+  // last visit ended, the view stays at the end, and a pill offers a jump to the mark.
+  const agentChat = `${base}/tasks/${workId}?agent=${workDetail.agents[0].id}`;
   const newMark = page.getByRole("separator", { name: "New since your last visit" });
+  const jumpPill = page.getByRole("button", { name: "Jump to new messages", exact: true });
+  const dismissPill = page.getByRole("button", { name: "Dismiss new messages mark", exact: true });
+  /** Leaves the conversation, has the agent answer three messages meanwhile, and comes back. */
+  async function awayAndBack(text) {
+    await page.goto(`${base}/tasks/${workId}/changes`);
+    await tools.bodyHas("calin-mock-notes.md", 15000);
+    for (let i = 1; i <= 3; i++) {
+      const more = await api("POST", `/sessions/${workId}/messages`, { text: `${text} ${i}` });
+      if (more.status >= 300) throw new Error(`the message was refused: ${more.status}`);
+    }
+    // The agent answers all three before the user is back: a list still growing under the eyes
+    // would show the mark on screen for a moment, which is a mark seen.
+    await page.waitForTimeout(1000);
+    await settled(workId, "review");
+    await page.goto(agentChat);
+    return newMark.waitFor({ timeout: 15000 }).then(() => true, () => false);
+  }
+  /** Whether the New mark is inside the conversation's list (the scroller on a desk). */
+  const markOnScreen = () =>
+    newMark.evaluate((mark) => {
+      const box = mark.getBoundingClientRect();
+      const list = mark.parentElement.getBoundingClientRect();
+      return box.bottom > list.top && box.top < list.bottom;
+    });
+  check("back in a conversation, a New mark shows where the last visit ended", await awayAndBack("From elsewhere"));
+  await settled(workId, "review");
   check(
-    "back in a conversation, a New mark shows where the last visit ended",
-    await newMark.waitFor({ timeout: 15000 }).then(() => true, () => false),
+    "the view stays at the end, with a Jump to new pill, while the mark is off screen",
+    (await jumpPill.waitFor({ timeout: 15000 }).then(() => true, () => false)) && !(await markOnScreen()),
   );
   await tools.shot("new-mark");
+  await page.screenshot({ path: join(shots, "desk-jump-to-new.png") });
+  await jumpPill.click();
+  await page.waitForFunction(() => document.querySelector('[data-part="new-mark"]')?.getBoundingClientRect().top < window.innerHeight / 2);
+  check(
+    "the pill scrolls the mark into view and goes",
+    (await markOnScreen()) && (await jumpPill.count()) === 0 && (await newMark.count()) === 1,
+  );
+  // Scrolling the mark away again does not bring the pill back.
+  // (On a desk the list holding the mark is the scroller.)
+  await page.evaluate(() => (document.querySelector('[data-part="new-mark"]').parentElement.scrollTop = 1e6));
+  await page.waitForTimeout(500);
+  check("once the mark was seen, the pill does not come back", (await jumpPill.count()) === 0);
+
+  // The cross removes the mark and goes back to the end; on a phone both targets are 44 px.
+  await page.setViewportSize(PHONE);
+  check("a new visit shows the mark again", await awayAndBack("Once more"));
+  await settled(workId, "review");
+  await jumpPill.waitFor({ timeout: 15000 });
+  const [jumpBox, dismissBox, textbox] = await Promise.all([
+    jumpPill.boundingBox(),
+    dismissPill.boundingBox(),
+    page.locator('textarea[aria-label^="Message "]').boundingBox(),
+  ]);
+  check(
+    "on a phone both targets of the pill are 44 px and it leaves the message box free",
+    jumpBox.height >= 44 && jumpBox.width >= 44 && dismissBox.height >= 44 && dismissBox.width >= 44 && jumpBox.y + jumpBox.height <= textbox.y && !(await overflows(page)),
+    JSON.stringify({ jumpBox, dismissBox, textbox }),
+  );
+  await page.screenshot({ path: join(shots, "phone-jump-to-new.png") });
+  await dismissPill.click();
+  await page.waitForFunction(() => {
+    const page = document.scrollingElement;
+    return page.scrollHeight - page.scrollTop - window.innerHeight <= 40;
+  });
+  check(
+    "the cross removes the mark and the pill, and goes to the end",
+    (await newMark.count()) === 0 && (await jumpPill.count()) === 0 && (await dismissPill.count()) === 0,
+  );
+  await page.setViewportSize(DESKTOP);
   await settled(workId, "review");
 
   // The editor: a save reaches the worktree; a file changed on disk meanwhile is never overwritten
