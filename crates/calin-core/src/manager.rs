@@ -51,7 +51,7 @@ use calin_proto::{
     RemoveWorktreesResult, ReviewState, WorkKind, WorkLink, WorkPullRequest, WorktreeInfo,
     WorktreeRef, WorktreeRefusal,
 };
-use calin_proto::{ResumeRequest, TeamMember};
+use calin_proto::{ResumeRequest, TeamMember, WithdrawnMessage};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
@@ -492,6 +492,12 @@ enum Command {
     },
     Interrupt {
         reply: Reply,
+    },
+    /// Take back the user's message `input_id` while it waits (the
+    /// "Messages" semantics in `calin-proto/src/api.rs`).
+    Withdraw {
+        input_id: String,
+        reply: Reply<WithdrawnMessage>,
     },
     /// The lead's effort from its next message.
     SetEffort {
@@ -1492,6 +1498,25 @@ impl SessionManager {
         }
         self.command(session_id, |reply| Command::Interrupt { reply })
             .await
+    }
+
+    /// Takes back the user's message `input_id` while it still waits in
+    /// Calin, and stages its files again for the message box (the
+    /// "Messages" semantics in `calin-proto/src/api.rs`).
+    pub async fn withdraw_message(
+        &self,
+        session_id: &str,
+        input_id: &str,
+    ) -> Result<WithdrawnMessage> {
+        self.get(session_id).await?;
+        let input_id = input_id.to_owned();
+        let mut withdrawn = self
+            .command(session_id, |reply| Command::Withdraw { input_id, reply })
+            .await?;
+        let sent = std::mem::take(&mut withdrawn.attachments);
+        let (store, id) = (self.inner.attachments.clone(), session_id.to_owned());
+        withdrawn.attachments = blocking(move || Ok(store.give_back(&id, &sent))).await?;
+        Ok(withdrawn)
     }
 
     /// [`Self::resume`], or with a runner named, goes on with a lead on that

@@ -1,0 +1,12 @@
+{
+  "turns": [
+    "Run these three shell commands with the Bash tool, one call at a time and in this order, each only after the previous one finished: `sleep 4; echo one`, then `sleep 4; echo two`, then `sleep 4; echo three`. Then reply with the single word: done."
+  ],
+  "args": ["--replay-user-messages"],
+  "mid_turn": {
+    "turn": 1,
+    "after_tool_use": "Bash",
+    "at": "tool_use",
+    "text": "Also run `echo four` with the Bash tool before you reply."
+  }
+}

@@ -489,6 +489,13 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Post, "/sessions", Paired, api::create_session),
         route(Get, SESSION, SignedIn, api::get_session),
         route(Post, "/sessions/{id}/messages", Paired, api::send_message),
+        // What the agent gets is the user's to change: a paired browser's, like sending.
+        route(
+            Post,
+            "/sessions/{id}/inputs/{input_id}/withdraw",
+            Paired,
+            api::withdraw_message,
+        ),
         route(
             Post,
             "/sessions/{id}/interrupt",

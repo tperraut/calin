@@ -1021,6 +1021,7 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         EventBody::UserMessage { .. }
         | EventBody::InputQueued { .. }
         | EventBody::InputHanded { .. }
+        | EventBody::InputWithdrawn { .. }
         | EventBody::ItemDelta { .. }
         | EventBody::PlanUpdated { .. }
         | EventBody::Limits { .. }
@@ -1936,6 +1937,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::UserMessage { .. } => "user_message",
         EventBody::InputQueued { .. } => "input_queued",
         EventBody::InputHanded { .. } => "input_handed",
+        EventBody::InputWithdrawn { .. } => "input_withdrawn",
         EventBody::AgentSpawned { .. } => "agent_spawned",
         EventBody::AgentStatus { .. } => "agent_status",
         EventBody::AgentSession { .. } => "agent_session",

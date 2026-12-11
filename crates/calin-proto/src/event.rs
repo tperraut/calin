@@ -283,14 +283,26 @@ pub enum EventBody {
     /// An input for the lead agent (a `user_message`, a `message_received`
     /// or a `question_answered`, the event `input_id`) is not the agent's
     /// yet: it is handed over `until` says when. `input_handed` follows.
-    /// An input with neither event was handed over at once.
+    /// An input with neither event was handed over at once. A later
+    /// `input_queued` for the same input says it waits for something else now.
     InputQueued {
         input_id: String,
         until: InputWait,
+        /// True once Calin wrote the input to the agent, which reads it at
+        /// its next step: it can no longer be taken back. Absent while
+        /// Calin holds it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        written: Option<bool>,
     },
     /// The lead agent has the input `input_id` that an `input_queued` said
     /// waited. `agent_id` is that agent.
     InputHanded {
+        input_id: String,
+    },
+    /// The user took back the message `input_id` while it still waited in
+    /// Calin: the agent never gets it (the "Messages" semantics in `api.rs`).
+    InputWithdrawn {
         input_id: String,
     },
     /// Something went wrong that the user should see in the transcript.
@@ -320,7 +332,8 @@ pub enum InputWait {
     /// the turn was interrupted or ran out of the plan's allowance.
     TurnEnd,
     /// The agent to read it, at its next step (the end of its current tool
-    /// call) in the turn that runs.
+    /// call) in the turn that runs. Calin holds it until a tool call of the
+    /// agent runs, then writes it (`written`).
     NextStep,
     /// A workflow node that is not the lead's to end.
     Workflow,

@@ -1,44 +1,75 @@
-//! Input for a lead whose turn runs: handed at once to an agent that takes
-//! it mid-turn, queued with what it waits for otherwise; an interrupt runs
-//! what waits, and an interrupt the agent ignores restarts it.
+//! Input for a lead whose turn runs: for an agent that takes it mid-turn,
+//! held by Calin until a tool call of the agent's own runs and written
+//! then; queued with what it waits for otherwise. An interrupt runs what
+//! waits, and an interrupt the agent ignores restarts it.
 
 use calin_proto::InputWait;
 
 use super::*;
 
-/// A session on the live puppet whose agent read its prompt and works on an item.
-async fn live_turn(f: &mut Fixture) -> (String, AgentIo) {
-    let id = f
-        .manager
+/// A session on the live puppet whose agent read its prompt and works on
+/// `working` (a text item: nothing it is written is read before its next
+/// tool call returns; a tool call: what it is written is read when it returns).
+pub(super) async fn live_turn_on(
+    manager: &SessionManager,
+    starts: &mut Starts,
+    working: Item,
+) -> (String, AgentIo) {
+    let id = manager
         .create_session(request("first", Some(LIVE_PUPPET)))
         .await
         .unwrap()
         .session
         .id;
-    let (_, io) = within(f.starts.recv()).await.unwrap();
+    let (_, io) = within(starts.recv()).await.unwrap();
     emit(&io, RunnerOutput::InputTaken).await;
     emit(
         &io,
-        RunnerOutput::Event(EventBody::ItemStarted { item: item("i1") }),
+        RunnerOutput::Event(EventBody::ItemStarted { item: working }),
     )
     .await;
-    events_until(&f.manager, &id, 0, |event| {
+    events_until(manager, &id, 0, |event| {
         matches!(event.body, EventBody::ItemStarted { .. })
     })
     .await;
     (id, io)
 }
 
-fn started(id: &str) -> RunnerOutput {
+/// [`live_turn_on`] a tool call: the agent reads what it is written when the call returns.
+async fn live_turn(f: &mut Fixture) -> (String, AgentIo) {
+    live_turn_on(&f.manager, &mut f.starts, running_call("t1")).await
+}
+
+/// [`live_turn_on`] a text: the agent reads nothing before its next tool call returns.
+pub(super) async fn writing_turn(f: &mut Fixture) -> (String, AgentIo) {
+    live_turn_on(&f.manager, &mut f.starts, item("i1")).await
+}
+
+pub(super) fn running_call(id: &str) -> Item {
+    tool(id, ToolKind::Execute, ItemStatus::Running, &[])
+}
+
+pub(super) fn started(id: &str) -> RunnerOutput {
     RunnerOutput::Event(EventBody::ItemStarted { item: item(id) })
 }
 
+pub(super) fn call_started(id: &str) -> RunnerOutput {
+    RunnerOutput::Event(EventBody::ItemStarted {
+        item: running_call(id),
+    })
+}
+
+/// The user message `text` as the agent is written it.
+pub(super) fn written(text: &str) -> Option<RunnerInput> {
+    Some(RunnerInput::UserMessage(text.to_owned()))
+}
+
 #[tokio::test]
-async fn a_message_during_a_turn_goes_at_once_to_an_agent_that_takes_it() {
+async fn a_message_while_a_tool_call_runs_goes_at_once_to_an_agent_that_takes_it() {
     let mut f = fixture().await;
     let (id, mut io) = live_turn(&mut f).await;
     f.manager.send_message(&id, "second").await.unwrap();
-    // Written at once: nothing waits for the turn to end.
+    // Written at once: the agent reads it when the call returns.
     assert_eq!(
         within(io.inputs.recv()).await,
         Some(RunnerInput::UserMessage("second".to_owned()))
@@ -58,7 +89,7 @@ async fn a_message_during_a_turn_goes_at_once_to_an_agent_that_takes_it() {
             "agent_spawned",
             "item_started",
             "user_message:second",
-            "input_queued:nextstep",
+            "input_queued:nextstep:written",
             "input_handed",
             // One turn: no rest in between.
             "item_started",
@@ -72,6 +103,7 @@ async fn a_message_during_a_turn_goes_at_once_to_an_agent_that_takes_it() {
         EventBody::InputQueued {
             input_id: message.clone(),
             until: InputWait::NextStep,
+            written: Some(true),
         }
     );
     assert_eq!(
@@ -114,7 +146,7 @@ async fn a_message_the_turn_ended_before_reading_runs_in_a_turn_of_its_own_with_
         [
             "item_started",
             "user_message:second",
-            "input_queued:nextstep",
+            "input_queued:nextstep:written",
             // One turn ends and the message's begins: the session stays running.
             "agent_status:idle",
             "agent_status:running",
@@ -127,6 +159,114 @@ async fn a_message_the_turn_ended_before_reading_runs_in_a_turn_of_its_own_with_
     assert_eq!(events[8].parent_id.as_ref(), Some(&events[5].id));
     assert_eq!(events[10].parent_id.as_ref(), Some(&events[5].id));
     assert!(io.inputs.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn a_message_while_the_agent_writes_waits_in_calin_until_a_tool_call_of_its_own_runs() {
+    let mut f = fixture().await;
+    let (id, mut io) = writing_turn(&mut f).await;
+    f.manager.send_message(&id, "second").await.unwrap();
+    // Nothing reads it before the agent's next tool call returns: Calin
+    // holds it until one runs, so that it can still be taken back.
+    assert!(io.inputs.try_recv().is_err());
+    emit(&io, call_started("t1")).await;
+    assert_eq!(within(io.inputs.recv()).await, written("second"));
+    emit(&io, RunnerOutput::InputTaken).await;
+    emit(&io, started("i2")).await;
+    emit(&io, RunnerOutput::TurnEnded).await;
+
+    let events = events_until(&f.manager, &id, 0, is_status(SessionStatus::Review)).await;
+    assert_eq!(
+        labels(&events)[4..],
+        [
+            "item_started",
+            "user_message:second",
+            "input_queued:nextstep",
+            "item_started",
+            "input_queued:nextstep:written",
+            "input_handed",
+            "item_started",
+            "agent_status:idle",
+            "session_status:review",
+        ]
+    );
+    assert!(io.inputs.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn messages_still_held_when_the_turn_ends_start_the_next_turn_in_order() {
+    let mut f = fixture().await;
+    let (id, mut io) = writing_turn(&mut f).await;
+    f.manager.send_message(&id, "second").await.unwrap();
+    f.manager.send_message(&id, "third").await.unwrap();
+    assert!(io.inputs.try_recv().is_err());
+    emit(&io, RunnerOutput::TurnEnded).await;
+    // The oldest starts the next turn; the next one waits for that turn's
+    // first tool call, as it would have in the turn before.
+    assert_eq!(within(io.inputs.recv()).await, written("second"));
+    emit(&io, RunnerOutput::InputTaken).await;
+    events_until(&f.manager, &id, 0, |event| {
+        matches!(event.body, EventBody::InputHanded { .. })
+    })
+    .await;
+    assert!(io.inputs.try_recv().is_err());
+    emit(&io, call_started("t2")).await;
+    assert_eq!(within(io.inputs.recv()).await, written("third"));
+    emit(&io, RunnerOutput::InputTaken).await;
+    emit(&io, RunnerOutput::TurnEnded).await;
+
+    let events = events_until(&f.manager, &id, 0, is_status(SessionStatus::Review)).await;
+    assert_eq!(
+        labels(&events)[4..],
+        [
+            "item_started",
+            "user_message:second",
+            "input_queued:nextstep",
+            "user_message:third",
+            "input_queued:nextstep",
+            "agent_status:idle",
+            "agent_status:running",
+            "input_handed",
+            "item_started",
+            "input_queued:nextstep:written",
+            "input_handed",
+            "agent_status:idle",
+            "session_status:review",
+        ]
+    );
+    assert!(io.inputs.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn an_interrupt_keeps_a_held_message_out_of_the_ending_turn_for_the_next_one() {
+    let mut f = fixture().await;
+    let (id, mut io) = writing_turn(&mut f).await;
+    f.manager.send_message(&id, "second").await.unwrap();
+    f.manager.interrupt(&id).await.unwrap();
+    assert_eq!(within(io.inputs.recv()).await, Some(RunnerInput::Interrupt));
+    // A call that starts while the turn ends gets nothing.
+    emit(&io, call_started("t1")).await;
+    emit(&io, RunnerOutput::TurnEnded).await;
+    assert_eq!(within(io.inputs.recv()).await, written("second"));
+    emit(&io, RunnerOutput::InputTaken).await;
+    emit(&io, RunnerOutput::TurnEnded).await;
+
+    let events = events_until(&f.manager, &id, 0, is_status(SessionStatus::Review)).await;
+    let labels = labels(&events);
+    assert!(
+        !labels.contains(&"input_queued:nextstep:written".to_owned()),
+        "{labels:?}"
+    );
+    assert_eq!(
+        labels[labels.len() - 5..],
+        [
+            "agent_status:idle",
+            "agent_status:running",
+            "input_handed",
+            "agent_status:idle",
+            "session_status:review",
+        ]
+    );
 }
 
 #[tokio::test]

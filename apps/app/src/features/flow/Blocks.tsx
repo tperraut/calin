@@ -13,6 +13,7 @@ import { PathIndexContext } from "./pathIndex";
 import { copyText } from "../../app/clipboard";
 import { Chip } from "../../ui/Chip";
 import { Icon } from "../../ui/Icon";
+import { IconButton } from "../../ui/IconButton";
 import { ariaBool } from "../../ui/aria";
 import { RunningFor } from "./ActivityLine";
 import { toolSummary, type Block, type ToolCall } from "./conversation";
@@ -263,6 +264,8 @@ type BlocksContext = {
   sessionId: string;
   deletedAttachments: readonly string[];
   asks: (block: Extract<Block, { kind: "question" | "permission" }>) => JSX.Element;
+  /** Takes a queued message of the user's back into the message box; absent where there is none. */
+  editQueued?: (block: Extract<Block, { kind: "user" }>) => void;
   isOpen: (key: string) => boolean;
   toggle: (key: string) => void;
   close: (keys: readonly string[]) => void;
@@ -288,8 +291,21 @@ const VIEWS: { [K in Block["kind"]]: (props: ViewProps<K>) => JSX.Element } = {
       />
       <Show when={props.block.queued}>
         {(until) => (
-          <span data-part="queued" class="text-small text-muted">
-            Queued: delivered when {QUEUED_WORDS[until()]}
+          <span class="flex items-center gap-2">
+            <span data-part="queued" class="min-w-0 flex-1 text-small text-muted">
+              Queued: delivered when {QUEUED_WORDS[until()]}
+            </span>
+            {/* Calin still holds it: the user can take it back (Arrow up does it on a desk). */}
+            <Show when={props.block.editable ? props.ctx.editQueued : undefined}>
+              {(edit) => (
+                <IconButton
+                  icon="editQueued"
+                  label="Edit this queued message"
+                  tooltipPlacement="above"
+                  onClick={() => edit()(props.block)}
+                />
+              )}
+            </Show>
           </span>
         )}
       </Show>
@@ -416,9 +432,14 @@ export function Blocks(props: {
   asks: (block: Extract<Block, { kind: "question" | "permission" }>) => JSX.Element;
   /** Key of the first block that came after the user's last visit: the New mark goes before it. */
   newFrom?: string;
+  /** Takes a queued message of the user's back into the message box. */
+  onEditQueued?: (block: Extract<Block, { kind: "user" }>) => void;
 }) {
   const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
   const ctx: BlocksContext = {
+    get editQueued() {
+      return props.onEditQueued;
+    },
     get agentName() {
       return props.agentName;
     },
