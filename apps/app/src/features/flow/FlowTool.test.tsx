@@ -5,6 +5,7 @@ import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find } from "../../test/render";
+import { justStarted, markStarted } from "./started";
 
 const session = makeSession("s1", 1000, { title: "Ship the health check", status: "running" });
 const team = [
@@ -16,6 +17,17 @@ const team = [
 const text = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
 
 describe("the Flow tool", () => {
+  it("moves a task that was just started to the chat of its lead, once", async () => {
+    markStarted("s1");
+    const api = {
+      getGraph: () => Promise.resolve(makeGraph()),
+      getTeam: () => Promise.resolve(team),
+    };
+    await mountApp("/tasks/s1", { sessions: [session], api });
+    await until(() => window.location.search.includes("agent=a1"));
+    expect(justStarted("s1")).toBe(false);
+  });
+
   it("draws the team as a graph whose nodes open each agent", async () => {
     const getGraph = vi.fn(() => Promise.resolve(makeGraph()));
     const { host } = await mountApp("/tasks/s1", {
@@ -107,7 +119,7 @@ describe("the Flow tool", () => {
       sessions: [session, other],
       api: { getGraph, getTeam: () => Promise.resolve(team) },
     });
-    await until(() => text(host).includes("Select another agent"));
+    await until(() => host.querySelector('[data-part="agent-header"]') !== null);
     // The other task, at an agent of its own, before its team has arrived.
     window.history.pushState(null, "", "/tasks/s9?agent=a9");
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -124,7 +136,7 @@ describe("the Flow tool", () => {
       sessions: [session],
       api: { getGraph: () => Promise.resolve(makeGraph()), getTeam: () => Promise.resolve(team) },
     });
-    await until(() => text(host).includes("Select another agent"));
+    await until(() => host.querySelector('[data-part="agent-header"]') !== null);
     // The conversation's header names the agent only: the way back is the tool's own tab.
     const links = [...host.querySelectorAll<HTMLAnchorElement>("main a")];
     expect(links.filter((link) => link.textContent?.trim() === "Flow")).toHaveLength(0);

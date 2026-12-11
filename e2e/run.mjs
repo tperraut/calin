@@ -61,6 +61,16 @@ const tableLines = (page, label) =>
 const taskOf = (url) => new URL(url).pathname.split("/")[2];
 /** A link of the team's graph that opens an agent's conversation. */
 const agentLink = (page) => page.getByRole("link", { name: /Open its conversation$/ }).first();
+/**
+ * Opens the lead's conversation from the graph. A task just started from the New task page gets
+ * there by itself, so the link may be gone before it is clicked.
+ */
+const leadChat = async (page) => {
+  const there = () => page.waitForURL(/[?&]agent=/, { timeout: 30000 });
+  if (/[?&]agent=/.test(page.url())) return;
+  await Promise.race([agentLink(page).click(), there()]).catch(() => {});
+  await there();
+};
 /** A state icon, by the state's name (src/ui/states.ts). */
 const stateIcon = (scope, name) => scope.getByRole("img", { name, exact: true }).first();
 /** Wider than the window: a phone page must never scroll sideways. */
@@ -151,9 +161,11 @@ try {
   await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Ask", exact: true }).click();
   await desk.shot("new-task");
   await page.getByRole("button", { name: /^Start/ }).click();
-  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  await page.waitForURL(/\/tasks\/[^/?]+/, { timeout: 15000 });
+  await page.waitForURL(/[?&]agent=/, { timeout: 15000 }).catch(() => {});
   const askId = taskOf(page.url());
-  check("a started task opens on its Flow", new URL(page.url()).pathname === `/tasks/${askId}`);
+  const askLead = (await api("GET", `/sessions/${askId}`)).body.agents[0]?.id;
+  check("a started task opens on the chat of the agent that was started", new URL(page.url()).pathname === `/tasks/${askId}` && new URL(page.url()).searchParams.get("agent") === askLead, page.url());
   // The socket brings the state: nothing reloads the page.
   const livePermission = await stateIcon(page, "Permission")
     .waitFor({ timeout: 20000 })
@@ -174,8 +186,6 @@ try {
   ].map((reply) => reply.status);
   check("a script that is not the paired browser makes no agent act", byScript.every((s) => s === 403), byScript.join(","));
 
-  await agentLink(page).click();
-  await page.waitForURL(/[?&]agent=/, { timeout: 10000 });
   // Leaving the task and opening it again from a bare link returns to the agent's conversation.
   const inAgent = page.url();
   await page.goto(`${base}/archived`);
@@ -330,11 +340,12 @@ try {
   await what.fill("Which database should we use? demo: ask");
   await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Autonomous", exact: true }).click();
   await page.getByRole("button", { name: /^Start/ }).click();
-  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  await page.waitForURL(/\/tasks\/[^/?]+/, { timeout: 15000 });
   const questionId = taskOf(page.url());
   await stateIcon(page, "Question").waitFor({ timeout: 20000 });
   check("a question parks the task, shown live", true);
-  await agentLink(page).click();
+  // A task just started moves to its lead's chat by itself.
+  await page.waitForURL(/[?&]agent=/, { timeout: 15000 });
   const another = page.getByRole("textbox", { name: "Another answer" });
   await another.waitFor({ timeout: 20000 });
   // What waits for the user is pinned just above the message box, with a line in the conversation.
@@ -375,7 +386,9 @@ try {
   await what.fill("Run the long build. demo: busy");
   await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Autonomous", exact: true }).click();
   await page.getByRole("button", { name: /^Start/ }).click();
-  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  // A task just started moves to its lead's chat; the Flow tab is the way back to the graph.
+  await page.waitForURL(/[?&]agent=/, { timeout: 15000 });
+  await page.getByRole("tablist", { name: "Task tools" }).getByRole("tab", { name: "Flow" }).click();
   const busyId = taskOf(page.url());
   const busyNode = page.locator('[data-node^="session:"]').first();
   await busyNode.getByText(/^Running sleep 600 · /).waitFor({ timeout: 20000 });
@@ -418,7 +431,7 @@ try {
     "the Agents tab says the same under the agent's state",
     (await page.getByText(/^Running sleep 600 · /).count()) > 0,
   );
-  await agentLink(page).click();
+  await leadChat(page);
   await page.locator('[data-part="running-for"]').first().waitFor({ timeout: 15000 });
   check(
     "the conversation shows a running tool's elapsed time",
@@ -436,6 +449,12 @@ try {
   await page.goto(`${base}/tasks/${backgroundId}`);
   await stateIcon(page.locator("main"), "Working").waitFor({ timeout: 3000 }).catch(() => {});
   check("the task page shows it working, not to review", (await stateIcon(page.locator("main"), "Working").count()) > 0);
+  // The header of the lead's chat says what it runs in the background, while it runs.
+  await leadChat(page);
+  const backgroundLine = page.locator('[data-part="background"]');
+  const backgroundSaid = await backgroundLine.waitFor({ timeout: 3000 }).then(() => backgroundLine.textContent(), () => "");
+  check("the header of the agent's chat names its background work", /^1 in background: /.test(backgroundSaid ?? ""), backgroundSaid);
+  await page.screenshot({ path: join(shots, "desk-chat-background.png") });
   let backgroundEnded = false;
   for (let i = 0; i < 80 && !backgroundEnded; i++) {
     backgroundEnded = (await attentionOf()) === "review";
@@ -456,10 +475,10 @@ try {
   );
   await desk.shot("new-task-limit");
   await page.getByRole("button", { name: /^Start/ }).click();
-  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  await page.waitForURL(/\/tasks\/[^/?]+/, { timeout: 15000 });
   const limitId = taskOf(page.url());
   check("a task that runs out of its allowance waits", (await settled(limitId, "waiting")) === "waiting");
-  await agentLink(page).click();
+  await leadChat(page);
   await page.getByText(/Continues automatically at/).waitFor({ timeout: 15000 });
   await desk.shot("limit-waiting");
   check("it continues by itself once the limit has reset", (await settled(limitId, "review")) === "review");
@@ -470,14 +489,14 @@ try {
   await what.fill("Refactor the parser again. demo: limit");
   await atLimit.uncheck();
   await page.getByRole("button", { name: /^Start/ }).click();
-  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  await page.waitForURL(/\/tasks\/[^/?]+/, { timeout: 15000 });
   const waitingId = taskOf(page.url());
   check("a task told to wait for the user waits on the limit", (await settled(waitingId, "waiting")) === "waiting");
   check(
     "its setting is off on the server",
     (await api("GET", `/sessions/${waitingId}`)).body.session.auto_resume === false,
   );
-  await agentLink(page).click();
+  await leadChat(page);
   await page.getByText("Automatic resume is off for this task.").waitFor({ timeout: 15000 });
   await desk.shot("limit-waiting-off");
   // Past the mock's reset and the margin: a task armed would have continued by now.
@@ -499,7 +518,7 @@ try {
   await desk.shot("new-task-advisor");
   await advisorChoice(page).check();
   await page.getByRole("button", { name: /^Start/ }).click();
-  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  await page.waitForURL(/\/tasks\/[^/?]+/, { timeout: 15000 });
   const advisorId = taskOf(page.url());
   check("the choice is on the session", (await api("GET", `/sessions/${advisorId}`)).body.session.advisor === true);
   const infoPanel = page.locator("aside[aria-label=\"Task details\"]");
@@ -532,7 +551,7 @@ try {
   // The mock reports 1200 tokens a turn: one turn means the message did not get one of its own.
   const liveLead = (await api("GET", `/sessions/${liveId}`)).body.agents.find((a) => a.role === "lead");
   await page.goto(`${base}/tasks/${liveId}`);
-  await agentLink(page).click();
+  await leadChat(page);
   await desk.bodyHas(`Noted: "${extra}"`, 15000);
   check(
     "it is answered within that turn, and its card no longer says Queued",
@@ -545,7 +564,7 @@ try {
   const clipId = await startTask("Tidy the readme");
   await settled(clipId, "review");
   await page.goto(`${base}/tasks/${clipId}`);
-  await agentLink(page).click();
+  await leadChat(page);
   const message = page.getByRole("combobox", { name: /^Message / });
   await message.waitFor({ timeout: 15000 });
   await page.getByLabel("Choose files to attach").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("remember the milk\n") });
@@ -916,7 +935,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await gh.shot("new-task-issues-phone");
   await page.setViewportSize(DESKTOP);
   await page.getByRole("button", { name: /^Start/ }).click();
-  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  await page.waitForURL(/\/tasks\/[^/?]+/, { timeout: 15000 });
   const severalId = taskOf(page.url());
   await page.getByRole("tablist", { name: "Task details" }).getByRole("tab", { name: "Info" }).click();
   const severalPanel = page.locator('aside[aria-label="Task details"]');
@@ -1136,7 +1155,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const sized = await startTask("Tidy the readme");
   await settled(sized, "review");
   await page.goto(`${base}/tasks/${sized}`);
-  await agentLink(page).click();
+  await leadChat(page);
   const field = page.getByRole("combobox", { name: /^Message / });
   await field.waitFor({ timeout: 15000 });
   const heightOf = async () => Math.round((await field.boundingBox()).height);
@@ -1782,9 +1801,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("textbox", { name: "What should be done" }).fill("Rename the health route");
   await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Ask", exact: true }).click();
   await page.getByRole("button", { name: /^Start/ }).click();
-  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  await page.waitForURL(/\/tasks\/[^/?]+/, { timeout: 15000 });
   const phoneId = taskOf(page.url());
-  await agentLink(page).click();
+  await leadChat(page);
   for (let i = 0; i < 2; i++) {
     await page.getByRole("button", { name: "Allow once" }).first().waitFor({ timeout: 20000 });
     if (i === 0) {
@@ -1801,9 +1820,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("textbox", { name: "What should be done" }).fill("Which queue should we use? demo: ask");
   await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Autonomous", exact: true }).click();
   await page.getByRole("button", { name: /^Start/ }).click();
-  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  await page.waitForURL(/\/tasks\/[^/?]+/, { timeout: 15000 });
   const phoneQuestion = taskOf(page.url());
-  await agentLink(page).click();
+  await leadChat(page);
   await page.getByRole("textbox", { name: "Another answer" }).fill("The durable one");
   await page.getByRole("button", { name: "Answer", exact: true }).click();
   check("on a phone a question is answered and the task moves on", (await settled(phoneQuestion, "review")) === "review");
@@ -1816,10 +1835,10 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("checkbox", { name: "Continue when usage is back" }).scrollIntoViewIfNeeded();
   await phone.shot("new-task-limit");
   await page.getByRole("button", { name: /^Start/ }).click();
-  await page.waitForURL(/\/tasks\/[^/?]+$/, { timeout: 15000 });
+  await page.waitForURL(/\/tasks\/[^/?]+/, { timeout: 15000 });
   const phoneLimit = taskOf(page.url());
   await settled(phoneLimit, "waiting");
-  await agentLink(page).click();
+  await leadChat(page);
   await page.getByText(/Continues automatically at/).waitFor({ timeout: 15000 });
   check("on a phone the usage-limit card does not scroll sideways", !(await overflows(page)));
   await phone.shot("limit-waiting");

@@ -9,6 +9,7 @@ import {
   makeSettings,
   makeHealth,
 } from "@calin/client/testing/fixtures";
+import { clearStarted, justStarted } from "../flow/started";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, until } from "../../test/app";
@@ -258,6 +259,9 @@ describe("the new task page", () => {
       expect.objectContaining({ prompt: LINK, issues: [{ repo_id: "web", number: 85 }] }),
     );
     await until(() => window.location.pathname === "/tasks/new1");
+    // Its Flow then moves to the lead's chat once that agent exists (FlowTool.test.tsx).
+    expect(justStarted("new1")).toBe(true);
+    clearStarted();
   });
 
   describe("with several linked issues", () => {
