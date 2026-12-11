@@ -1,36 +1,23 @@
-import type { IssueDetail } from "@calin/client/gen/IssueDetail";
-import type { IssueState } from "@calin/client/gen/IssueState";
-import type { PullRequestState } from "@calin/client/gen/PullRequestState";
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { WorkComment } from "@calin/client/gen/WorkComment";
-import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
+import { createSignal, For, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { panelStyle } from "../../app/panels";
 import { Button } from "../../ui/Button";
-import { Chip } from "../../ui/Chip";
 import { Failure } from "../../ui/Failure";
 import { IconButton } from "../../ui/IconButton";
-import { StateChip, RepoName } from "./Chips";
 import { StartButton } from "./IssuesList";
 import { Markdown } from "../flow/Markdown";
-import {
-  RUN_LOOK,
-  agoOf,
-  checksSignature,
-  failedRunsOf,
-  githubMarkdown,
-  parsePreview,
-  safeUrl,
-} from "./model";
-import { PullRequestActions } from "./PullRequestActions";
+import { RUN_LOOK, agoOf, checksSignature, failedRunsOf, githubMarkdown, safeUrl } from "./model";
+import { PreviewActions, PreviewTitle } from "./PreviewHeader";
+import { createPreviewModel, RERUN_POLL_MS, type PreviewModel } from "./previewModel";
 import { SendCi } from "./SendCi";
 import type { WorkStore } from "./work";
 
-/** How often the open pull request is read again while a re-run is awaited. */
-export const RERUN_POLL_MS = 5_000;
+export { RERUN_POLL_MS };
 
 /**
  * A message card: who wrote it in a header band, then what, read as Markdown the way GitHub
@@ -94,6 +81,7 @@ function Checks(props: {
   const button = () => (
     <Show when={canRerun() || asked()}>
       <Button
+        look="github"
         size={props.phone ? "normal" : "small"}
         class={props.phone ? "w-full" : undefined}
         disabled={asked() || busy()}
@@ -168,7 +156,6 @@ function CommentBox(props: {
   /** The draft's key: one per pull request or issue. */
   draftKey: string;
   onPost: (text: string) => Promise<void>;
-  openUrl?: string;
   /** A phone puts the button under the box, across the width. */
   phone: boolean;
 }) {
@@ -192,6 +179,7 @@ function CommentBox(props: {
   };
   const comment = () => (
     <Button
+      look="github"
       variant="primary"
       class={props.phone ? "w-full" : undefined}
       disabled={busy() || text().trim() === ""}
@@ -213,16 +201,7 @@ function CommentBox(props: {
         />
         <Failure message={error()} />
         <Show when={!props.phone}>
-          <div class="flex flex-wrap justify-end gap-2">
-            <Show when={props.openUrl}>
-              {(url) => (
-                <Button href={url()} external>
-                  Open on GitHub
-                </Button>
-              )}
-            </Show>
-            {comment()}
-          </div>
+          <div class="flex flex-wrap justify-end gap-2">{comment()}</div>
         </Show>
       </div>
       <Show when={props.phone}>{comment()}</Show>
@@ -230,163 +209,25 @@ function CommentBox(props: {
   );
 }
 
-/** What the header and the body show, whichever kind is open. */
-type Shown = {
-  title: string;
-  number: number;
-  state: PullRequestState | IssueState;
-  repo: string;
-  who: string;
-  body: string;
-  comments: readonly WorkComment[];
-  url: string | undefined;
-};
-
 /**
- * An issue or a pull request in full, beside the list (a drawer on the desk) or instead of it
- * (a full page on a phone): title, state, repo, body, comments, a box to comment, and what can
- * be done: start a task from an issue, see the checks of a pull request and run them again.
+ * What the preview shows under its header, whichever kind is open: body, comments, a box to
+ * comment, and what can be done: start a task from an issue, see the checks of a pull request
+ * and run them again. The header is the caller's (`PreviewTitle`, `PreviewActions`).
  */
-export function Preview(props: {
+export function PreviewBody(props: {
+  model: PreviewModel;
   list: "issues" | "pulls";
-  param: string;
   work: WorkStore;
   phone: boolean;
-  /**
-   * Drawn inside something that frames it already (the full-size dialog over a task): no side
-   * panel of its own and no Close button. The GitHub page's panel is the default.
-   */
-  embedded?: boolean;
 }) {
-  const { api, ui } = useContext(AppDataContext);
-  const ref = () => parsePreview(props.param);
-  const framed = () => !props.phone && props.embedded !== true;
-  // The catalog id of the repo `?preview=` names: known once the lists are read.
-  const repoId = createMemo(() => {
-    const named = ref();
-    const items = props.list === "pulls" ? props.work.pulls() : props.work.issues();
-    if (named === undefined || items === undefined) return undefined;
-    const found = items.find((item) => props.work.repoKey(item) === named.repoKey);
-    return found?.repo_id ?? named.repoKey;
-  });
-  const [pull, setPull] = createSignal<PullRequestDetail | undefined>();
-  const [issue, setIssue] = createSignal<IssueDetail | undefined>();
-  const [loadError, setLoadError] = createSignal<string | undefined>();
-  let generation = 0;
-
-  /**
-   * Whether the checks are no longer what they were when Re-run CI was asked (`wait`): the checks
-   * differ, or the runs that failed are not failing any more (a run starts again before its
-   * checks are listed again).
-   */
-  const checksChanged = async (wait: string, detail: PullRequestDetail): Promise<boolean> => {
-    if (wait !== checksSignature(detail.checks)) return true;
-    try {
-      const pull = detail.pull_request;
-      const runs = await api.listWorkRuns({ repo: pull.repo_id });
-      return failedRunsOf(runs.items, pull).length === 0;
-    } catch {
-      return false;
-    }
-  };
-
-  /** What is asked for now: read in a tracking scope, then handed to `load`. */
-  const target = () => ({ list: props.list, named: ref(), repo: repoId() });
-
-  /** Reads what is asked for; resolves to the pull request when it is one and the read went through. */
-  const load = async (asked: ReturnType<typeof target>): Promise<PullRequestDetail | undefined> => {
-    const { list, named, repo } = asked;
-    if (named === undefined || repo === undefined) return undefined;
-    const mine = ++generation;
-    let read: PullRequestDetail | undefined;
-    try {
-      if (list === "pulls") {
-        const detail = await api.getPullRequest(repo, named.number);
-        if (mine !== generation) return undefined;
-        setPull(detail);
-        read = detail;
-        // The checks changed since Re-run CI was asked: the wait is over.
-        const wait = props.work.rerunAskedAt(repo, named.number);
-        if (wait !== undefined && (await checksChanged(wait, detail))) {
-          props.work.setRerunAsked(repo, named.number, undefined);
-          void props.work.refresh();
-        }
-      } else {
-        const detail = await api.getIssue(repo, named.number);
-        if (mine !== generation) return undefined;
-        setIssue(detail);
-      }
-      setLoadError(undefined);
-    } catch (problem) {
-      if (mine === generation) setLoadError(messageOf(problem));
-    }
-    return read;
-  };
-  createEffect(target, (asked) => {
-    setPull(undefined);
-    setIssue(undefined);
-    setLoadError(undefined);
-    void load(asked);
-  });
-  // While a re-run is awaited, read the pull request again until its checks change.
-  createEffect(
-    () => {
-      const repo = repoId();
-      const named = ref();
-      return repo === undefined || named === undefined
-        ? undefined
-        : props.work.rerunAskedAt(repo, named.number);
-    },
-    (waiting) => {
-      if (waiting === undefined) return;
-      const timer = setInterval(() => void load(target()), RERUN_POLL_MS);
-      return () => clearInterval(timer);
-    },
-  );
-
-  const comment = async (text: string): Promise<void> => {
-    const repo = repoId();
-    const named = ref();
-    if (repo === undefined || named === undefined) return;
-    const kind = props.list === "pulls" ? "pull_request" : "issue";
-    await api.commentWork(repo, kind, named.number, text);
-    await load(target());
-  };
-
-  const shown = (): Shown | undefined => {
-    const detail = pull();
-    if (detail !== undefined) {
-      const one = detail.pull_request;
-      return {
-        title: one.title,
-        number: one.number,
-        state: one.state,
-        repo: props.work.repoName(one),
-        who: `Pull request · opened by ${one.author ?? "someone"}`,
-        body: detail.body,
-        comments: detail.comments,
-        url: safeUrl(one.url),
-      };
-    }
-    const found = issue();
-    if (found === undefined) return undefined;
-    return {
-      title: found.issue.title,
-      number: found.issue.number,
-      state: found.issue.state,
-      repo: props.work.repoName({ repo_id: repoId() ?? "" }),
-      who: `Issue · opened by ${found.issue.author ?? "someone"}`,
-      body: found.body,
-      comments: found.comments,
-      url: safeUrl(found.issue.url),
-    };
-  };
-
+  const model = () => props.model;
   const waiting = () => (
     <Show
-      when={loadError()}
+      when={model().loadError()}
       fallback={
-        <p class="m-0 text-muted">{ref() === undefined ? "Nothing to preview." : "Loading…"}</p>
+        <p class="m-0 text-muted">
+          {model().ref() === undefined ? "Nothing to preview." : "Loading…"}
+        </p>
       }
     >
       {(text) => (
@@ -396,7 +237,58 @@ export function Preview(props: {
       )}
     </Show>
   );
+  return (
+    <div class="flex flex-col gap-3 p-4">
+      <Show when={model().body()} fallback={waiting()}>
+        {(one) => (
+          <>
+            <Message who={one().who}>{one().body === "" ? "No description." : one().body}</Message>
+            <Show when={model().issue()}>
+              {(found) => (
+                <div>
+                  <StartButton issue={found().issue} hasTask={false} long />
+                </div>
+              )}
+            </Show>
+            <Show when={model().pull()}>
+              {(detail) => (
+                <Checks
+                  detail={detail()}
+                  work={props.work}
+                  phone={props.phone}
+                  onAsked={() => void model().load()}
+                />
+              )}
+            </Show>
+            <For each={one().comments}>
+              {(entry) => <Message who={authored(entry)}>{entry.body}</Message>}
+            </For>
+            <CommentBox
+              draftKey={`comment:${props.list}:${model().repoId() ?? ""}:${model().ref()?.repoKey ?? ""}:${model().ref()?.number ?? ""}`}
+              onPost={(text) => model().comment(text)}
+              phone={props.phone}
+            />
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}
 
+/**
+ * An issue or a pull request beside the list (a drawer on the desk) or instead of it (a full
+ * page on a phone). Its header stays in place while the body scrolls: title, state and repo,
+ * the pull request's actions, the icon buttons (GitHub, full size, close).
+ */
+export function Preview(props: {
+  list: "issues" | "pulls";
+  param: string;
+  work: WorkStore;
+  phone: boolean;
+}) {
+  const { ui } = useContext(AppDataContext);
+  const model = createPreviewModel(props);
+  const framed = () => !props.phone;
   return (
     <aside
       aria-label="Preview"
@@ -408,81 +300,31 @@ export function Preview(props: {
       }
       style={framed() ? panelStyle(ui.panelSize("preview"), "preview") : undefined}
     >
-      <div class="flex items-start gap-2 border-b border-line px-4 py-3">
-        <div class="min-w-0 flex-1">
-          <Show when={shown()} fallback={<div class="font-semibold">Preview</div>}>
-            {(one) => (
-              <>
-                <div class="font-semibold">
-                  {one().title} <span class="font-normal text-muted">#{one().number}</span>
-                </div>
-                <div class="mt-2 flex flex-wrap items-center gap-2">
-                  <StateChip state={one().state} />
-                  <Chip>
-                    <RepoName name={one().repo} />
-                  </Chip>
-                </div>
-              </>
-            )}
-          </Show>
+      <div class="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-panel px-4 py-3">
+        <div class="min-w-32 flex-1 basis-0">
+          <PreviewTitle model={model} />
         </div>
+        <PreviewActions
+          model={model}
+          work={props.work}
+          list={props.list}
+          param={props.param}
+          phone={props.phone}
+        />
         <Show when={framed()}>
           <IconButton
-            variant="boxed"
             icon="fullSize"
             label="Open at full size"
             href={href({ view: "github", list: props.list, preview: props.param, full: true })}
           />
-          <Button href={href({ view: "github", list: props.list })}>Close</Button>
+          <IconButton
+            icon="close"
+            label="Close"
+            href={href({ view: "github", list: props.list })}
+          />
         </Show>
       </div>
-      <div class="flex flex-col gap-3 p-4">
-        <Show when={shown()} fallback={waiting()}>
-          {(one) => (
-            <>
-              <Message who={one().who}>
-                {one().body === "" ? "No description." : one().body}
-              </Message>
-              <Show when={issue()}>
-                {(found) => (
-                  <div>
-                    <StartButton issue={found().issue} hasTask={false} long />
-                  </div>
-                )}
-              </Show>
-              <Show when={pull()}>
-                {(detail) => (
-                  <PullRequestActions
-                    detail={detail()}
-                    work={props.work}
-                    phone={props.phone}
-                    reload={() => load(target())}
-                  />
-                )}
-              </Show>
-              <Show when={pull()}>
-                {(detail) => (
-                  <Checks
-                    detail={detail()}
-                    work={props.work}
-                    phone={props.phone}
-                    onAsked={() => void load(target())}
-                  />
-                )}
-              </Show>
-              <For each={one().comments}>
-                {(entry) => <Message who={authored(entry)}>{entry.body}</Message>}
-              </For>
-              <CommentBox
-                draftKey={`comment:${props.list}:${repoId() ?? ""}:${ref()?.repoKey ?? ""}:${ref()?.number ?? ""}`}
-                onPost={comment}
-                openUrl={one().url}
-                phone={props.phone}
-              />
-            </>
-          )}
-        </Show>
-      </div>
+      <PreviewBody model={model} list={props.list} work={props.work} phone={props.phone} />
     </aside>
   );
 }

@@ -56,7 +56,10 @@ const lists = (): Partial<Api> => ({
   getPullRequest: (repo, number) =>
     Promise.resolve(
       makePullDetail(
-        pulls().find((one) => one.repo_id === repo && one.number === number) ?? pulls()[0],
+        // The server takes the catalog id or `owner/repo`.
+        pulls().find(
+          (one) => (one.repo_id === repo || one.repository === repo) && one.number === number,
+        ) ?? pulls()[0],
         {
           checks: [makeCiCheck("lint"), makeCiCheck("e2e", "failure")],
         },
@@ -304,7 +307,7 @@ describe("the preview", () => {
     expect(text(preview)).toContain("Closes api#401.");
     expect(text(preview)).toContain("lint");
     expect(text(preview)).toContain("failed");
-    expect(find(preview, 'a[href="/github/pulls"]').textContent).toBe("Close");
+    expect(find(preview, 'a[href="/github/pulls"]').getAttribute("aria-label")).toBe("Close");
     expect(preview.querySelector('textarea[aria-label="Add a comment"]')).not.toBeNull();
     // A pull request has no "start a task" in its preview.
     expect(text(preview)).not.toContain("Start a task");
@@ -363,8 +366,8 @@ describe("the preview", () => {
     box.value = "On it";
     box.dispatchEvent(new Event("input", { bubbles: true }));
     flush();
-    // The comment button is the page's one primary (filled) button; the filters are outlined.
-    find<HTMLButtonElement>(host, "button.bg-accent").click();
+    // The comment button is the preview's one green button, as GitHub's.
+    find<HTMLButtonElement>(host, "button.bg-gh-button-primary").click();
     await until(() => commentWork.mock.calls.length === 1);
     expect(commentWork).toHaveBeenCalledWith("infra", "issue", 33, "On it");
   });
@@ -1272,7 +1275,7 @@ describe("the preview panel", () => {
     // The user is on the GitHub page already, and the dialog has no button of its own to open it.
     expect(text(dialog)).not.toContain("Open in the GitHub page");
     expect(dialog.querySelector('[aria-label="Open at full size"]')).toBeNull();
-    [...dialog.querySelectorAll("button")].find((one) => text(one) === "Close")!.click();
+    find<HTMLButtonElement>(dialog, 'button[aria-label="Close"]').click();
     await until(() => document.querySelector('[role="dialog"]') === null);
     expect(new URLSearchParams(location.search).get("preview")).toBe("acme/web/77");
     expect(new URLSearchParams(location.search).get("full")).toBeNull();

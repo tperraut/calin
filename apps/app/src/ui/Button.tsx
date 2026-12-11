@@ -6,6 +6,8 @@ export type ButtonProps = {
   variant?: "default" | "primary";
   /** One choice of several that is the current one. */
   selected?: boolean;
+  /** `github`: GitHub's own dark-theme buttons (green primary, grey default), for the previews. */
+  look?: "github";
   size?: "normal" | "small";
   type?: "button" | "submit";
   disabled?: boolean;
@@ -23,6 +25,10 @@ export type ButtonProps = {
   children: JSX.Element;
 };
 
+const PRIMARY = "border-accent bg-accent font-semibold text-on-accent hover:text-on-accent";
+const DISABLED =
+  "disabled:border-raised disabled:bg-transparent disabled:font-normal disabled:text-disabled";
+
 /** A text button: outlined, or filled with the accent for the one main action of a screen. */
 export function Button(props: ButtonProps) {
   const classes = () => [
@@ -33,14 +39,25 @@ export function Button(props: ButtonProps) {
     props.size === "small"
       ? "px-3 py-2 text-button-small desk:px-2 desk:py-0"
       : "px-4 py-3 text-button desk:px-3 desk:py-1",
-    props.variant === "primary"
-      ? "border-accent bg-accent font-semibold text-on-accent hover:text-on-accent"
-      : props.selected === true
-        ? "border-accent bg-accent-soft text-accent"
-        : "border-line text-text hover:bg-selected hover:text-text",
-    "disabled:border-raised disabled:bg-transparent disabled:font-normal disabled:text-disabled",
+    colours(),
     props.class,
   ];
+  const colours = () => {
+    const github = props.look === "github";
+    if (props.variant === "primary") {
+      return github
+        ? "border-gh-button-primary bg-gh-button-primary font-semibold text-gh-button-primary-text hover:bg-gh-button-primary-hover hover:text-gh-button-primary-text disabled:opacity-60"
+        : `${PRIMARY} ${DISABLED}`;
+    }
+    if (props.selected === true) {
+      return github
+        ? "border-accent bg-accent-soft text-accent disabled:opacity-60"
+        : `border-accent bg-accent-soft text-accent ${DISABLED}`;
+    }
+    return github
+      ? "border-gh-button-border bg-gh-button text-gh-button-text hover:bg-gh-button-hover hover:text-gh-button-text disabled:opacity-60"
+      : `border-line text-text hover:bg-selected hover:text-text ${DISABLED}`;
+  };
   return (
     <Show
       when={props.href !== undefined && props.disabled !== true}

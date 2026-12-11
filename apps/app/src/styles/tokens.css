@@ -54,6 +54,14 @@
   --c-gh-draft: #9198a1;
   --c-gh-merged: #ab7df8;
   --c-gh-closed: #f85149;
+  /* GitHub's dark-theme buttons, for the pull request and issue previews (`Button look="github"`) */
+  --c-gh-button-primary: #238636;
+  --c-gh-button-primary-hover: #2ea043;
+  --c-gh-button-primary-text: #ffffff;
+  --c-gh-button: #21262d;
+  --c-gh-button-border: #30363d;
+  --c-gh-button-text: #c9d1d9;
+  --c-gh-button-hover: #30363d;
 
   /* The colours of a GitHub project's single-select options (Status, Priority), by GitHub's
      names. Primer's dark-theme text colours; where one is the same hue as a colour above, it

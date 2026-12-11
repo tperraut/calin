@@ -143,7 +143,7 @@ describe("the preview's ready and merge", () => {
     await until(() => button(actions(host), "Merge") !== undefined);
     const merge = button(actions(host), "Merge") as HTMLButtonElement;
     expect(merge.disabled).toBe(true);
-    expect(text(actions(host))).toContain("CI is failing on web #77.");
+    expect(text(preview(host))).toContain("CI is failing on web #77.");
     merge.click();
     flush();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -154,12 +154,12 @@ describe("the preview's ready and merge", () => {
     const first = await mountApp(PATH, { api: running.api });
     await until(() => button(actions(first.host), "Merge") !== undefined);
     expect((button(actions(first.host), "Merge") as HTMLButtonElement).disabled).toBe(true);
-    expect(text(actions(first.host))).toContain("CI is still running on web #77.");
+    expect(text(preview(first.host))).toContain("CI is still running on web #77.");
     const changes = server({ state: "open", checks: "passing", review: "changes_requested" });
     const second = await mountApp(PATH, { api: changes.api });
     await until(() => button(actions(second.host), "Merge") !== undefined);
     expect((button(actions(second.host), "Merge") as HTMLButtonElement).disabled).toBe(true);
-    expect(text(actions(second.host))).toContain("A reviewer asked for changes on web #77.");
+    expect(text(preview(second.host))).toContain("A reviewer asked for changes on web #77.");
   });
 
   it("disables Mark ready with the reason while the CI of the draft fails", async () => {
@@ -167,7 +167,7 @@ describe("the preview's ready and merge", () => {
     const { host } = await mountApp(PATH, { api: one.api });
     await until(() => button(actions(host), "Mark ready") !== undefined);
     expect((button(actions(host), "Mark ready") as HTMLButtonElement).disabled).toBe(true);
-    expect(text(actions(host))).toContain("A draft is marked ready once its CI passes.");
+    expect(text(preview(host))).toContain("A draft is marked ready once its CI passes.");
   });
 
   it("shows neither button on a merged or a closed pull request", async () => {
@@ -188,7 +188,7 @@ describe("the preview's ready and merge", () => {
     const { host } = await mountApp(PATH, { api: one.api });
     await until(() => button(actions(host), "Mark ready") !== undefined);
     button(actions(host), "Mark ready")?.click();
-    await until(() => text(actions(host)).includes("web #77: this browser is not paired"));
+    await until(() => text(preview(host)).includes("web #77: this browser is not paired"));
     expect(button(actions(host), "Mark ready")).toBeDefined();
   });
 
@@ -205,10 +205,21 @@ describe("the preview's ready and merge", () => {
     expect(text(dialog)).toContain("Failed: the head moved");
   });
 
-  it("fits a phone: the buttons span the width", async () => {
+  it("fits a phone: the actions take a second line of the sticky header, in 44 px targets", async () => {
     const one = server({ state: "open", checks: "passing" });
     const { host } = await mountApp(PATH, { api: one.api, width: PHONE });
     await until(() => button(actions(host), "Merge") !== undefined);
-    expect(button(actions(host), "Merge")?.className).toContain("w-full");
+    expect(actions(host).className).toContain("w-full");
+    expect(button(actions(host), "Merge")?.className).toContain("min-h-11");
+    expect(actions(host).parentElement?.className).toContain("sticky");
+  });
+
+  it("draws Merge in GitHub's green and the other buttons in its grey", async () => {
+    const one = server({ state: "open", checks: "passing" });
+    const { host } = await mountApp(PATH, { api: one.api });
+    await until(() => button(actions(host), "Merge") !== undefined);
+    expect(button(actions(host), "Merge")?.className).toContain("bg-gh-button-primary");
+    expect(button(actions(host), "Squash")?.className).toContain("bg-gh-button");
+    expect(button(actions(host), "Squash")?.className).not.toContain("bg-gh-button-primary");
   });
 });

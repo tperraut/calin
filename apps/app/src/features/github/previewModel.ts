@@ -1,0 +1,244 @@
+// What the preview of an issue or a pull request reads and knows: shared by the drawer
+// (`Preview`) and the full-size dialog (`WorkDialog`), which draw the same header and body.
+import type { IssueDetail } from "@calin/client/gen/IssueDetail";
+import type { IssueState } from "@calin/client/gen/IssueState";
+import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
+import type { PullRequestState } from "@calin/client/gen/PullRequestState";
+import type { WorkComment } from "@calin/client/gen/WorkComment";
+import { createEffect, createMemo, createSignal, useContext } from "solid-js";
+import { AppDataContext } from "../../app/data";
+import { messageOf } from "../../app/errors";
+import { checksSignature, failedRunsOf, parsePreview, safeUrl } from "./model";
+import type { WorkStore } from "./work";
+
+/** How often the open pull request is read again while a re-run is awaited. */
+export const RERUN_POLL_MS = 5_000;
+
+/** What the header shows: known from a row of the lists before the detail is read. */
+export type Header = {
+  title: string;
+  number: number;
+  state: PullRequestState | IssueState;
+  repo: string;
+  /** Where the item is on github.com, when GitHub gave a web address. */
+  url: string | undefined;
+};
+
+/** What the body shows once the detail is read, whichever kind is open. */
+export type Body = {
+  who: string;
+  body: string;
+  comments: readonly WorkComment[];
+};
+
+/** What a read of the preview was started for: kept to tell a new item from a better known repo. */
+type Started = {
+  asked: {
+    list: "issues" | "pulls";
+    named: { repoKey: string; number: number } | undefined;
+    repo: string | undefined;
+    key: string;
+  };
+  fresh: boolean;
+  pull: PullRequestDetail | undefined;
+  issue: IssueDetail | undefined;
+};
+
+export type PreviewModel = ReturnType<typeof createPreviewModel>;
+
+export function createPreviewModel(props: {
+  list: "issues" | "pulls";
+  param: string;
+  work: WorkStore;
+}) {
+  const { api } = useContext(AppDataContext);
+  const ref = createMemo(() => parsePreview(props.param));
+  const rows = () => (props.list === "pulls" ? props.work.pulls() : props.work.issues());
+  // The catalog id of the repo `?preview=` names, once the lists are read. The server takes
+  // `owner/repo` as well, so the detail is read without waiting for them.
+  const repoId = createMemo(() => {
+    const named = ref();
+    const items = rows();
+    if (named === undefined) return undefined;
+    if (items === undefined) return named.repoKey;
+    const found = items.find((item) => props.work.repoKey(item) === named.repoKey);
+    return found?.repo_id ?? named.repoKey;
+  });
+  const address = () => {
+    const named = ref();
+    return named === undefined ? "" : `${named.repoKey}#${named.number}`;
+  };
+  const [pull, setPull] = createSignal<PullRequestDetail | undefined>();
+  const [issue, setIssue] = createSignal<IssueDetail | undefined>();
+  const [loadError, setLoadError] = createSignal<string | undefined>();
+  let generation = 0;
+  // The repo id the last read failed with: a better known one is worth a new read.
+  let failedRepo: string | undefined;
+
+  /**
+   * Whether the checks are no longer what they were when Re-run CI was asked (`wait`): the checks
+   * differ, or the runs that failed are not failing any more (a run starts again before its
+   * checks are listed again).
+   */
+  const checksChanged = async (wait: string, detail: PullRequestDetail): Promise<boolean> => {
+    if (wait !== checksSignature(detail.checks)) return true;
+    try {
+      const one = detail.pull_request;
+      const runs = await api.listWorkRuns({ repo: one.repo_id });
+      return failedRunsOf(runs.items, one).length === 0;
+    } catch {
+      return false;
+    }
+  };
+
+  /** What is asked for now: read in a tracking scope, or by whoever reads again. */
+  const ask = () => ({ list: props.list, named: ref(), repo: repoId(), key: address() });
+
+  /** Reads what is open now; resolves to the pull request when it is one and the read went through. */
+  const load = async (asked = ask()): Promise<PullRequestDetail | undefined> => {
+    const { list, named, repo, key } = asked;
+    if (named === undefined || repo === undefined) return undefined;
+    const mine = ++generation;
+    failedRepo = undefined;
+    let read: PullRequestDetail | undefined;
+    try {
+      if (list === "pulls") {
+        const detail = await api.getPullRequest(repo, named.number);
+        if (mine !== generation) return undefined;
+        props.work.keepPull(key, detail);
+        setPull(detail);
+        read = detail;
+        // The checks changed since Re-run CI was asked: the wait is over.
+        const own = detail.pull_request.repo_id;
+        const wait = props.work.rerunAskedAt(own, named.number);
+        if (wait !== undefined && (await checksChanged(wait, detail))) {
+          props.work.setRerunAsked(own, named.number, undefined);
+          void props.work.refresh();
+        }
+      } else {
+        const detail = await api.getIssue(repo, named.number);
+        if (mine !== generation) return undefined;
+        props.work.keepIssue(key, detail);
+        setIssue(detail);
+      }
+      setLoadError(undefined);
+    } catch (problem) {
+      if (mine === generation) {
+        failedRepo = repo;
+        setLoadError(messageOf(problem));
+      }
+    }
+    return read;
+  };
+  // A change of what is asked for reads again; so does the lists arriving after a read by
+  // `owner/repo` that failed (the server could not match it), now with the catalog id. A read
+  // that went through is not repeated when the lists name the same repo. What was read before
+  // shows at once, and is read again behind it.
+  createEffect(
+    (prev: Started | undefined): Started | undefined => {
+      const asked = ask();
+      const same = prev?.asked.list === asked.list && prev.asked.named === asked.named;
+      if (same && (failedRepo === undefined || failedRepo === asked.repo)) return prev;
+      return {
+        asked,
+        fresh: !same,
+        pull: asked.list === "pulls" ? props.work.lastPull(asked.key) : undefined,
+        issue: asked.list === "issues" ? props.work.lastIssue(asked.key) : undefined,
+      };
+    },
+    (now, before) => {
+      // The compute ran again but found nothing new to read.
+      if (now === undefined || now === before) return;
+      if (now.fresh) {
+        setPull(now.pull);
+        setIssue(now.issue);
+        setLoadError(undefined);
+      }
+      void load(now.asked);
+    },
+  );
+  // While a re-run is awaited, read the pull request again until its checks change.
+  createEffect(
+    () => {
+      const repo = pull()?.pull_request.repo_id ?? repoId();
+      const named = ref();
+      return repo === undefined || named === undefined
+        ? undefined
+        : props.work.rerunAskedAt(repo, named.number);
+    },
+    (waiting) => {
+      if (waiting === undefined) return;
+      const timer = setInterval(() => void load(), RERUN_POLL_MS);
+      return () => clearInterval(timer);
+    },
+  );
+
+  const comment = async (text: string): Promise<void> => {
+    const [repo, named] = [repoId(), ref()];
+    if (repo === undefined || named === undefined) return;
+    const kind = props.list === "pulls" ? "pull_request" : "issue";
+    await api.commentWork(repo, kind, named.number, text);
+    await load();
+  };
+
+  /** The header: from the detail when it is read, else from the row the lists show for it. */
+  const header = (): Header | undefined => {
+    const detail = pull();
+    if (detail !== undefined) {
+      const one = detail.pull_request;
+      return {
+        title: one.title,
+        number: one.number,
+        state: one.state,
+        repo: props.work.repoName(one),
+        url: safeUrl(one.url),
+      };
+    }
+    const found = issue();
+    if (found !== undefined) {
+      return {
+        title: found.issue.title,
+        number: found.issue.number,
+        state: found.issue.state,
+        repo: props.work.repoName({ repo_id: repoId() ?? "" }),
+        url: safeUrl(found.issue.url),
+      };
+    }
+    const named = ref();
+    const items = rows();
+    if (named === undefined || items === undefined) return undefined;
+    for (const item of items) {
+      const one = "issue" in item ? item.issue : item;
+      if (one.number !== named.number || props.work.repoKey(item) !== named.repoKey) continue;
+      return {
+        title: one.title,
+        number: one.number,
+        state: one.state,
+        repo: props.work.repoName(item),
+        url: safeUrl(one.url),
+      };
+    }
+    return undefined;
+  };
+
+  /** The body: only once the detail is read. */
+  const body = (): Body | undefined => {
+    const detail = pull();
+    if (detail !== undefined) {
+      return {
+        who: `Pull request · opened by ${detail.pull_request.author ?? "someone"}`,
+        body: detail.body,
+        comments: detail.comments,
+      };
+    }
+    const found = issue();
+    if (found === undefined) return undefined;
+    return {
+      who: `Issue · opened by ${found.issue.author ?? "someone"}`,
+      body: found.body,
+      comments: found.comments,
+    };
+  };
+
+  return { ref, repoId, pull, issue, loadError, load, comment, header, body };
+}

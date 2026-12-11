@@ -191,13 +191,19 @@ impl SessionManager {
     /// clone first. Several clones of one GitHub repo answer alike.
     async fn repo_on_github(&self, name: &str) -> Option<Repo> {
         let name = name.to_ascii_lowercase();
+        let dry_run = self.inner.registry.dry_run();
         let mut found: Vec<Repo> = self
             .inner
             .repos
             .list()
             .await
             .into_iter()
-            .filter(|repo| repo_slug(repo).as_deref() == Some(name.as_str()))
+            .filter(|repo| {
+                // In dry run the lists name the made-up `owner/repo` of the samples.
+                repo_slug(repo).as_deref() == Some(name.as_str())
+                    || (dry_run
+                        && super::samples::sample_repository(repo).to_ascii_lowercase() == name)
+            })
             .collect();
         found.sort_by_key(|repo| !repo.available);
         found.into_iter().next()

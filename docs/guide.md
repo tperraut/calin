@@ -769,7 +769,7 @@ are not files and are not listed.
 
 **Reading an agent's file.** Each row has **Open** (the name is the same link). It opens the whole
 file at full size (the screen on a phone): the front matter in a small block, the Markdown drawn as
-a document (never as HTML), **Raw** for the exact text, and **Close** or Escape to leave. The
+a document (never as HTML), **Raw** for the exact text, and the cross (**Close**) or Escape to leave. The
 entry is in the address (`/settings/agents?open=agent/user/reviewer`, that is kind, source and
 name), so a reload or a shared link opens it again. The server finds the file from that identity
 with the same folders, links and name check as the list (`GET /catalog/file?kind=&name=&source=`),
@@ -1695,7 +1695,8 @@ The right panel's Info tab lists the steps the planner declared with their time,
 to-do list, the pull requests repo by repo with their state and CI, and the linked issues.
 A click on a pull request or an issue there opens it at full size over the task
 (`/tasks/{task}?pull={owner}/{repo}/{number}` or `?issue=…`): the same preview as the GitHub page,
-with its actions, and **Open in the GitHub page** to go there. Close goes back to the task.
+with its actions, and the **Open in the GitHub page** icon (a diagonal arrow) to go there. The cross
+goes back to the task.
 Each pull request has a button that opens it on GitHub in a new tab, without the preview; the
 pull requests table has the same button after the pull request's number.
 On a desk each pull request has the buttons Zed and VS Code, which open the worktree of the
@@ -1730,8 +1731,21 @@ card) opens `/new?text={issue link}`. On a desk the preview is a panel over the 
 left border to size it (double click for the default 480 px, arrow keys for steps; 320 to 960 px,
 at most 60% of the window), and the width is kept in this browser, one for issues and pull
 requests, and carried by the configuration export. Its **Open at full size** button (`open_in_full`)
-shows the same item in a dialog (`&full=1`, so a reload keeps it); Close or Escape closes the
-dialog and leaves the panel open. Comments and bodies are shown as plain text. Deployments is an empty
+shows the same item in a dialog (`&full=1`, so a reload keeps it); the cross or Escape closes the
+dialog and leaves the panel open.
+
+The header of the preview, in the panel and in the dialog alike, stays in place while the body
+scrolls. It shows the title, `#number`, the state and the repo, at once from the list's row while
+the body still says "Loading…". On the right are a pull request's actions (Mark ready, the merge
+methods, Merge; on a phone they take a second line) and the icon buttons, each with a tooltip:
+the GitHub mark (**Open on GitHub**, a new tab), the diagonal arrow (**Open in the GitHub page**,
+only in a dialog opened from a task), **Open at full size** (the panel only) and the cross
+(**Close**). Why a button is blocked is its tooltip and one muted line under the header. The
+buttons of the preview take GitHub's dark theme colours: green for Merge and Comment, grey for
+Mark ready, the merge methods and Re-run CI. The last read of each item is kept while the page is
+open: opening it again shows it at once and reads it again behind. The read starts at once, by
+`owner/repo`, without waiting for the lists; the server reads the pull request and its repo's
+merge methods together and keeps the methods for five minutes. Comments and bodies are shown as plain text. Deployments is an empty
 state: the server has no deployment data (`apps/app/src/model/deployments.ts`).
 
 The Ship tool (`/tasks/{task}/ship`) reads `GET /sessions/{id}/pull-requests` and each pull
@@ -1815,3 +1829,4 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Refresh the usage | `refresh` | Claude, Codex | their own marks (simple-icons 15.0.0, CC0) |
 | Memory | `memory` | Open at full size | `open_in_full` |
 | Jump to new, mark above | `arrow_upward` | Jump to new, mark below | `arrow_downward` |
+| Open in the GitHub page | `arrow_outward` | Open on GitHub | the GitHub mark (simple-icons, CC0), in the text colour |

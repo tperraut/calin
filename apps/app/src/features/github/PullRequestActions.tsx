@@ -22,6 +22,10 @@ import type { WorkStore } from "./work";
  * What can be done to the open pull request: mark a draft ready, or merge a ready one after a
  * confirmation that names it and the method. The rules and the writes are the Ship tool's own
  * (`merge.ts`, `pullActions.ts`). A merged or closed pull request shows neither button.
+ *
+ * Drawn into the preview's header row, which wraps: the buttons are one item of it (a phone puts
+ * them on a second line), and the reason a button is blocked, or the error, is a line of its own
+ * under the row.
  */
 export function PullRequestActions(props: {
   detail: PullRequestDetail;
@@ -83,53 +87,60 @@ export function PullRequestActions(props: {
   return (
     <>
       <Show when={state() === "draft" || state() === "open"}>
-        <section aria-label="Pull request actions" class="flex flex-col gap-2">
-          <div class="flex flex-wrap items-center gap-2">
-            <Show when={state() === "draft"}>
-              {gated(readyWhy(), () => (
-                <Button
-                  variant="primary"
-                  class={props.phone ? "w-full" : undefined}
-                  disabled={actions.busy() || readyWhy() !== undefined}
-                  onClick={() => void actions.markReady([props.detail.pull_request])}
-                >
-                  {actions.busy() ? "Marking ready…" : "Mark ready"}
-                </Button>
-              ))}
-            </Show>
-            <Show when={state() === "open"}>
-              <div class="flex flex-wrap gap-2" role="group" aria-label="Merge method">
-                <For each={allowed()}>
-                  {(each) => (
-                    <Button selected={chosen() === each} onClick={() => setMethod(each)}>
-                      {METHOD_LABEL[each]}
-                    </Button>
-                  )}
-                </For>
-              </div>
-              {gated(mergeWhy(), () => (
-                <Button
-                  variant="primary"
-                  class={props.phone ? "w-full" : undefined}
-                  disabled={actions.busy() || mergeWhy() !== undefined}
-                  onClick={() => void open()}
-                >
-                  Merge
-                </Button>
-              ))}
-            </Show>
-          </div>
-          <Show when={(state() === "draft" ? readyWhy() : mergeWhy())?.text}>
-            {(text) => <p class="m-0 text-small text-muted">{text()}</p>}
+        <section
+          aria-label="Pull request actions"
+          class={["flex flex-wrap items-center gap-2", props.phone ? "order-8 w-full" : undefined]}
+        >
+          <Show when={state() === "draft"}>
+            {gated(readyWhy(), () => (
+              <Button
+                look="github"
+                disabled={actions.busy() || readyWhy() !== undefined}
+                onClick={() => void actions.markReady([props.detail.pull_request])}
+              >
+                {actions.busy() ? "Marking ready…" : "Mark ready"}
+              </Button>
+            ))}
           </Show>
-          <Show when={batch() === undefined ? actions.problem() : undefined}>
-            {(text) => (
-              <p role="alert" class="m-0 text-small whitespace-pre-line text-error">
-                {text()}
-              </p>
-            )}
+          <Show when={state() === "open"}>
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Merge method">
+              <For each={allowed()}>
+                {(each) => (
+                  <Button
+                    look="github"
+                    selected={chosen() === each}
+                    onClick={() => setMethod(each)}
+                  >
+                    {METHOD_LABEL[each]}
+                  </Button>
+                )}
+              </For>
+            </div>
+            {gated(mergeWhy(), () => (
+              <Button
+                look="github"
+                variant="primary"
+                disabled={actions.busy() || mergeWhy() !== undefined}
+                onClick={() => void open()}
+              >
+                Merge
+              </Button>
+            ))}
           </Show>
         </section>
+        <Show when={(state() === "draft" ? readyWhy() : mergeWhy())?.text}>
+          {(text) => <p class="order-9 m-0 basis-full text-small text-muted">{text()}</p>}
+        </Show>
+        <Show when={batch() === undefined ? actions.problem() : undefined}>
+          {(text) => (
+            <p
+              role="alert"
+              class="order-9 m-0 basis-full text-small whitespace-pre-line text-error"
+            >
+              {text()}
+            </p>
+          )}
+        </Show>
       </Show>
       <MergeDialog
         open={batch() !== undefined}

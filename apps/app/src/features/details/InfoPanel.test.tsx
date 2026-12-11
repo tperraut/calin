@@ -112,15 +112,14 @@ describe("the Info tab", () => {
     await until(() => text(dialog).includes("Adds the PDF export."));
     expect(getPullRequest).toHaveBeenCalledWith("api", 412);
     // It is the preview itself, not the GitHub page's side panel.
-    expect(dialog.querySelector('aside[aria-label="Preview"]')?.className).not.toContain(
-      "absolute",
-    );
-    const whole = [...dialog.querySelectorAll("a")].find((one) =>
-      text(one).includes("Open in the GitHub page"),
-    );
+    expect(dialog.querySelector('aside[aria-label="Preview"]')).toBeNull();
+    const whole = dialog.querySelector('a[aria-label="Open in the GitHub page"]');
     expect(whole?.getAttribute("href")).toBe("/github/pulls?preview=acme%2Fapi%2F412");
-    // Close goes back to the task as it was.
-    [...dialog.querySelectorAll("button")].find((one) => text(one) === "Close")!.click();
+    expect(dialog.querySelector('a[aria-label="Open on GitHub"]')?.getAttribute("href")).toBe(
+      "https://github.com/acme/api/pull/412",
+    );
+    // The cross goes back to the task as it was.
+    dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
     await until(() => document.querySelector('[role="dialog"]') === null);
     expect(location.pathname + location.search).toBe("/tasks/s1");
   });

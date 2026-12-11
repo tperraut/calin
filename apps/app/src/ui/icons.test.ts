@@ -35,6 +35,12 @@ describe("the icon set", () => {
     expect(RUNNER_BRANDS).toEqual({ claude: "claude", codex: "openai" });
   });
 
+  it("has the GitHub mark in the text colour, and keeps `github` for the pull request symbol", () => {
+    expect(iconDrawing("githubMark")).toMatchObject({ viewBox: "0 0 24 24", fill: "currentColor" });
+    expect(materialNames.github).toBe("pull_request");
+    expect(materialNames.openInPage).toBe("arrow_outward");
+  });
+
   it("reads every path of an SVG file", () => {
     expect(pathOf('<svg><path d="M0 0h1"/><path d="M2 2h1"/></svg>')).toBe("M0 0h1 M2 2h1");
   });

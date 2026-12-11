@@ -1062,15 +1062,50 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await panelOf().getByRole("link", { name: "Open at full size" }).click();
   const fullDialog = page.getByRole("dialog", { name: "Pull request" });
   // Its panel shows "Loading…" first: wait for the pull request, so the links it lacks are absent for real.
-  await fullDialog.getByRole("complementary", { name: "Preview" }).getByText("bump the dependencies").first().waitFor({ timeout: 10000 });
+  await fullDialog.getByText("bump the dependencies").first().waitFor({ timeout: 10000 });
   check("Open at full size shows the same pull request in a dialog, with no way to the page the user is on", new URL(page.url()).searchParams.get("full") === "1" && (await fullDialog.innerText()).includes("bump the dependencies") && (await fullDialog.getByRole("link", { name: "Open in the GitHub page" }).count()) === 0 && (await fullDialog.getByRole("link", { name: "Open at full size" }).count()) === 0, page.url());
   await sizing.shot("github-preview-full");
+  // The header keeps its place: the title is still on screen after the body is scrolled to its end.
+  // The sample body is short, so a tall block makes it scroll.
+  const stuck = async (scroller, within) => {
+    await scroller.evaluate((element) => {
+      const tall = document.createElement("div");
+      tall.style.height = "3000px";
+      tall.dataset.e2eTall = "";
+      element.append(tall);
+      element.scrollTop = element.scrollHeight;
+    });
+    const box = await within.getByText("Sample pull request: bump the dependencies").first().boundingBox();
+    const scrolled = await scroller.evaluate((element) => element.scrollTop);
+    return { visible: box !== null && box.y >= 0 && box.y < 200, scrolled };
+  };
+  const inDialog = await stuck(fullDialog.locator("div.min-h-0.flex-1.overflow-y-auto").first(), fullDialog);
+  check("in the full size dialog the title stays in view after the body is scrolled to its end", inDialog.scrolled > 0 && inDialog.visible, JSON.stringify(inDialog));
+  const headerIcons = await fullDialog.getByRole("link", { name: "Open on GitHub" }).count() + (await fullDialog.getByRole("button", { name: "Close", exact: true }).count());
+  check("the dialog's header has the GitHub link and the cross", headerIcons === 2, String(headerIcons));
+  await page.screenshot({ path: join(shots, "desk-pr-header.png") });
   await page.reload();
   await page.getByRole("dialog", { name: "Pull request" }).waitFor({ timeout: 15000 });
   check("a reload keeps the full size dialog", true);
   await page.keyboard.press("Escape");
   await page.getByRole("dialog", { name: "Pull request" }).waitFor({ state: "detached", timeout: 10000 });
   check("Escape closes the dialog and leaves the preview panel open", new URL(page.url()).searchParams.get("full") === null && (await panelOf().count()) === 1, page.url());
+  // The drawer's header keeps its place too, and the pull request's actions sit in it.
+  const inDrawer = await stuck(panelOf(), panelOf());
+  check("in the drawer the title stays in view after the body is scrolled to its end", inDrawer.scrolled > 0 && inDrawer.visible, JSON.stringify(inDrawer));
+  const drawerHeader = panelOf().locator(".sticky").first();
+  check("the drawer's header holds the actions and the icon buttons, in order", (await drawerHeader.getByRole("button", { name: /^(Mark ready|Merge)/ }).count()) >= 1 && (await drawerHeader.locator('a[aria-label], button[aria-label]').evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")).slice(-3).join(","))) === "Open on GitHub,Open at full size,Close");
+  // The same preview at 390 px: whole page, the actions on a second line, every target 44 px, no sideways scroll.
+  await page.setViewportSize(PHONE);
+  await page.reload();
+  const headerPage = page.getByRole("complementary", { name: "Preview" });
+  await headerPage.getByText("bump the dependencies").first().waitFor({ timeout: 15000 });
+  const phoneHeader = headerPage.locator(".sticky").first();
+  const smallTargets = await phoneHeader.locator("a, button").evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().height < 43.5 || one.getBoundingClientRect().width < 43.5).map((one) => one.getAttribute("aria-label") ?? one.textContent));
+  check("on a phone every target of the preview header is at least 44 px", smallTargets.length === 0, smallTargets.join(","));
+  check("on a phone the preview does not scroll the page sideways", !(await overflows(page)));
+  await page.screenshot({ path: join(shots, "phone-pr-header.png") });
+  await page.setViewportSize(DESKTOP);
   // The message box of a task: a handle on its top edge sets the height of the text field, kept in the browser.
   const sized = await startTask("Tidy the readme");
   await settled(sized, "review");
@@ -1311,7 +1346,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("complementary", { name: "Task details" }).locator("[data-pull] a").first().click();
   const workDialog = page.getByRole("dialog", { name: "Pull request" });
   await workDialog.waitFor({ timeout: 10000 });
-  await workDialog.getByRole("complementary", { name: "Preview" }).waitFor({ timeout: 10000 });
+  await workDialog.getByRole("link", { name: "Open in the GitHub page" }).waitFor({ timeout: 10000 });
   check("a task's pull request opens at full size over the task, with the task's address kept", new URL(page.url()).pathname === taskPath && new URL(page.url()).searchParams.get("pull") !== null && (await workDialog.getByRole("link", { name: "Open in the GitHub page" }).count()) === 1, page.url());
   await ship.shot("pull-over-task");
   await workDialog.getByRole("button", { name: "Close", exact: true }).click();
