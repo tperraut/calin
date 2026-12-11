@@ -1,5 +1,33 @@
 import { describe, expect, it } from "vite-plus/test";
-import { anchorOf, diffLines, diffRows, splitLines } from "./lineDiff";
+import { anchorOf, diffLines, diffRows, patchRows, splitLines } from "./lineDiff";
+
+describe("patchRows", () => {
+  it("numbers each side from the hunk headers, and keeps a line that looks like a header", () => {
+    const patch = [
+      "@@ -10,3 +10,3 @@ fn a() {",
+      " keep",
+      "-- looks like a header",
+      "+added",
+      "\\ No newline at end of file",
+      "@@ -40 +40,2 @@",
+      " tail",
+      "+more",
+      "",
+    ].join("\n");
+    expect(patchRows(patch).map((row) => (row.kind === "line" ? row.line : row))).toEqual([
+      { kind: "same", old: 10, new: 10, text: "keep" },
+      { kind: "removed", old: 11, text: "- looks like a header" },
+      { kind: "added", new: 11, text: "added" },
+      { kind: "same", old: 40, new: 40, text: "tail" },
+      { kind: "added", new: 41, text: "more" },
+    ]);
+  });
+
+  it("keeps an empty context line and has no rows for no patch", () => {
+    expect(patchRows("@@ -1,2 +1,2 @@\n\n-a\n+b\n")).toHaveLength(3);
+    expect(patchRows("")).toEqual([]);
+  });
+});
 
 describe("diffLines", () => {
   it("matches lines, numbering each side", () => {

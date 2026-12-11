@@ -133,7 +133,7 @@ pub use github::{
     CreatedItem, FailedJob, GitHub, IssueQuery, MINE_LIMIT, MISSING_SCOPE, Mine, MineIssue,
     NOT_FOUND_WORDS, ProjectFields, ProjectRead, ProjectRef, PullRequestInfo, PullRequestItem,
     PullRequestStates, RateLimit, RateWindow, SCOPE_COMMAND, created_by_command, github_origin,
-    issue_references, on_github, repository_of, scope_command_in,
+    issue_references, on_github, parse_pull_request_diff, repository_of, scope_command_in,
 };
 pub use inventory::{WorktreeStatus, has_uncommitted, size_within, worktree_status};
 pub use path::resolve_path;

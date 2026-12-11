@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::{
-    CheckState, Issue, IssueState, PermissionMode, PullRequestState, ReviewState, SessionStatus,
+    ChangeStatus, CheckState, Issue, IssueState, PermissionMode, PullRequestState, ReviewState,
+    SessionStatus,
 };
 
 /// What a link points at on GitHub.
@@ -434,6 +435,36 @@ pub struct ChangedPath {
     pub path: String,
     pub additions: u32,
     pub deletions: u32,
+}
+
+/// One file of a pull request's diff, as `gh pr diff` gives it. The text is outside input: only
+/// ever shown as text, never used as a path.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct PullRequestFileDiff {
+    pub path: String,
+    /// The previous path of a renamed file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub old_path: Option<String>,
+    pub status: ChangeStatus,
+    pub added: u32,
+    pub removed: u32,
+    /// No lines to show: a binary file lists without content.
+    pub binary: bool,
+    /// The hunks in unified form, from the first `@@` line on; empty for a binary file or a change
+    /// of mode only.
+    pub patch: String,
+}
+
+/// `GET /repos/{id}/pull-requests/{number}/diff`: the changed files with their diffs, as far as
+/// the limits allow (`calin-git`: `MAX_DIFF_FILES`, `MAX_DIFF_BYTES`).
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct PullRequestDiff {
+    pub files: Vec<PullRequestFileDiff>,
+    /// Files were left out because the diff is too large to show in full.
+    pub truncated: bool,
 }
 
 /// `GET /repos/{id}/pull-requests/{number}`.

@@ -20,6 +20,8 @@ export function FullSizeDialog(props: {
    * wrapping row, so one may take a line of its own (`order-last w-full`) or add lines under it.
    */
   actions?: JSX.Element;
+  /** A row of tabs under the header, in place while the body scrolls. */
+  tabs?: JSX.Element;
   children: JSX.Element;
 }) {
   return (
@@ -38,6 +40,7 @@ export function FullSizeDialog(props: {
         {props.actions}
         <IconButton icon="close" label="Close" onClick={() => props.onClose()} />
       </div>
+      {props.tabs}
       <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">{props.children}</div>
     </Dialog>
   );

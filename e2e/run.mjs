@@ -1071,6 +1071,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     await scroller.evaluate((element) => {
       const tall = document.createElement("div");
       tall.style.height = "3000px";
+      // A flex column would shrink it back to nothing.
+      tall.style.flex = "none";
       tall.dataset.e2eTall = "";
       element.append(tall);
       element.scrollTop = element.scrollHeight;
@@ -1087,6 +1089,18 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.reload();
   await page.getByRole("dialog", { name: "Pull request" }).waitFor({ timeout: 15000 });
   check("a reload keeps the full size dialog", true);
+  // The Files changed tab: the dry run's three made-up files, read only; the title and the tabs stay in view.
+  const filesTab = fullDialog.getByRole("tab", { name: /^Files changed/ });
+  await filesTab.click();
+  await fullDialog.getByRole("button", { name: /src\/greeting\.rs/ }).waitFor({ timeout: 10000 });
+  const sampleFiles = [["src/greeting.rs", "modified"], ["docs/notes.md", "added"], ["src/legacy.rs", "deleted"]];
+  const fileHeads = await Promise.all(sampleFiles.map(([path]) => fullDialog.getByRole("button", { name: new RegExp(path.replace(".", "\\.")) }).innerText()));
+  check("the Files changed tab shows the three sample files, each with its status", sampleFiles.every(([path, status], at) => fileHeads[at].includes(path) && fileHeads[at].includes(status)), JSON.stringify(fileHeads));
+  check("the Files changed tab says how many files, and shows the diff as read-only text", /3/.test(await filesTab.innerText()) && (await fullDialog.getByText("Welcome to the sample repository").count()) === 1 && (await fullDialog.getByText("+ comment").count()) === 0);
+  await page.screenshot({ path: join(shots, "desk-pr-diff.png") });
+  const diffStuck = await stuck(fullDialog.getByText("src/legacy.rs").first().locator("xpath=ancestor::div[contains(@class,'overflow-y-auto')][1]"), fullDialog);
+  const tabBox = await filesTab.boundingBox();
+  check("on the Files changed tab the title and the tabs stay in view after the body is scrolled", diffStuck.scrolled > 0 && diffStuck.visible && tabBox !== null && tabBox.y >= 0 && tabBox.y < 250, JSON.stringify({ diffStuck, tabBox }));
   await page.keyboard.press("Escape");
   await page.getByRole("dialog", { name: "Pull request" }).waitFor({ state: "detached", timeout: 10000 });
   check("Escape closes the dialog and leaves the preview panel open", new URL(page.url()).searchParams.get("full") === null && (await panelOf().count()) === 1, page.url());
@@ -1105,9 +1119,18 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("on a phone every target of the preview header is at least 44 px", smallTargets.length === 0, smallTargets.join(","));
   check("on a phone the preview does not scroll the page sideways", !(await overflows(page)));
   const phoneMerge = await headerPage.getByRole("button", { name: "Merge", exact: true }).boundingBox();
-  const phoneHeaderBox = await phoneHeader.boundingBox();
+  // The tab bar (44 px) sits in the same sticky block: the header proper is its first row.
+  const phoneHeaderBox = await phoneHeader.locator("> div").first().boundingBox();
   check("on a phone the header is short and Merge leads the body, a 44 px target", (await phoneHeader.getByRole("button", { name: "Merge", exact: true }).count()) === 0 && phoneHeaderBox.height <= 140 && phoneMerge.height >= 43.5, JSON.stringify({ phoneHeaderBox, phoneMerge }));
   await page.screenshot({ path: join(shots, "phone-pr-header.png") });
+  // The same pull request's files at 390 px: 44 px tabs, long lines kept inside the file's box, no sideways scroll.
+  const phoneTabs = headerPage.getByRole("tab");
+  const smallTabs = await phoneTabs.evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().height < 43.5).map((one) => one.textContent));
+  check("on a phone the preview's tabs are 44 px targets", (await phoneTabs.count()) === 2 && smallTabs.length === 0, smallTabs.join(","));
+  await phoneTabs.nth(1).click();
+  await headerPage.getByRole("button", { name: /src\/greeting\.rs/ }).waitFor({ timeout: 10000 });
+  check("on a phone the Files changed tab does not scroll the page sideways, and shows the long line", !(await overflows(page)) && (await headerPage.getByText("Welcome to the sample repository").count()) === 1);
+  await page.screenshot({ path: join(shots, "phone-pr-diff.png") });
   await page.setViewportSize(DESKTOP);
   // The message box of a task: a handle on its top edge sets the height of the text field, kept in the browser.
   const sized = await startTask("Tidy the readme");

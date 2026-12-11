@@ -6,14 +6,16 @@
 use calin_proto::{
     ChangedPath, CheckState, ChoiceColor, CiCheck, CiRun, IssueChoice, IssueDetail, IssueSprint,
     IssueState, IssueStateReason, ProjectBoard, ProjectItem, ProjectStatus, PullRequestDetail,
-    PullRequestState, Repo, ReviewState, RunState, WorkComment, WorkKind, WorkPullRequest, WorkRef,
-    WorkReview, WorkReviewState,
+    PullRequestDiff, PullRequestState, Repo, ReviewState, RunState, WorkComment, WorkKind,
+    WorkPullRequest, WorkRef, WorkReview, WorkReviewState,
 };
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use calin_git::{FailedJob, ProjectFields, PullRequestItem, issue_references};
+use calin_git::{
+    FailedJob, ProjectFields, PullRequestItem, issue_references, parse_pull_request_diff,
+};
 
 use crate::store::RecordedPullRequest;
 
@@ -268,6 +270,54 @@ pub(crate) fn pull_request_detail(
         allowed_merge_methods: ALL_METHODS.to_vec(),
         pull_request,
     })
+}
+
+/// What every made-up pull request changes in its diff: a file modified (one long line, to
+/// scroll), one added and one deleted, in the shape `gh pr diff` prints.
+const SAMPLE_PATCH: &str = "\
+diff --git a/src/greeting.rs b/src/greeting.rs
+index 3f2a9c1..8b7d4e0 100644
+--- a/src/greeting.rs
++++ b/src/greeting.rs
+@@ -1,7 +1,8 @@
+ /// Says hello.
+-pub fn greet(name: &str) -> String {
+-    format!(\"Hello, {name}\")
++pub fn greet(name: &str, shout: bool) -> String {
++    let text = format!(\"Hello, {name}! Welcome to the sample repository, where every pull request is made up and nothing is ever sent to GitHub.\");
++    if shout { text.to_uppercase() } else { text }
+ }
+
+ #[cfg(test)]
+ mod tests {
+diff --git a/docs/notes.md b/docs/notes.md
+new file mode 100644
+index 0000000..5d1e7a2
+--- /dev/null
++++ b/docs/notes.md
+@@ -0,0 +1,3 @@
++# Notes
++
++The greeting can shout now.
+diff --git a/src/legacy.rs b/src/legacy.rs
+deleted file mode 100644
+index 9c0b1f4..0000000
+--- a/src/legacy.rs
++++ /dev/null
+@@ -1,2 +0,0 @@
+-// Replaced by greeting.rs.
+-pub fn old() {}
+";
+
+/// The diff of a made-up pull request: the same three files for each, read like a real one.
+/// `None` when the repo has no such number.
+pub(crate) fn pull_request_diff(
+    recorded: &[RecordedPullRequest],
+    number: u32,
+) -> Option<PullRequestDiff> {
+    let known = recorded.iter().any(|one| one.pull_request.number == number)
+        || SAMPLES.iter().any(|sample| sample.number == number);
+    known.then(|| parse_pull_request_diff(SAMPLE_PATCH))
 }
 
 /// A made-up pull request's head commit: a full commit id, fixed per number.

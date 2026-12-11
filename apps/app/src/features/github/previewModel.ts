@@ -3,6 +3,7 @@
 import type { IssueDetail } from "@calin/client/gen/IssueDetail";
 import type { IssueState } from "@calin/client/gen/IssueState";
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
+import type { PullRequestDiff } from "@calin/client/gen/PullRequestDiff";
 import type { PullRequestState } from "@calin/client/gen/PullRequestState";
 import type { WorkComment } from "@calin/client/gen/WorkComment";
 import { createEffect, createMemo, createSignal, useContext } from "solid-js";
@@ -29,6 +30,16 @@ export type Body = {
   who: string;
   body: string;
   comments: readonly WorkComment[];
+};
+
+/** The two pages of a pull request's preview: what was said, and what the files look like. */
+export type PreviewTab = "conversation" | "files";
+
+/** What a read of the diff is asked for. */
+type DiffAsked = {
+  key: string;
+  repo: string | undefined;
+  named: { repoKey: string; number: number } | undefined;
 };
 
 /** What a read of the preview was started for: kept to tell a new item from a better known repo. */
@@ -173,6 +184,58 @@ export function createPreviewModel(props: {
     },
   );
 
+  // The "Files changed" tab of a pull request. Its diff is read when the tab is opened, not
+  // before: a pull request can be large and most previews never look at it.
+  // What is chosen, read and failed belongs to the item it was for (`key`): another item starts
+  // on its Conversation, with the diff kept for it, if any.
+  const [chosen, choose] = createSignal<{ key: string; tab: PreviewTab } | undefined>();
+  const [read, setRead] = createSignal<{ key: string; diff: PullRequestDiff } | undefined>();
+  const [failed, setFailed] = createSignal<{ key: string; text: string } | undefined>();
+  const tab = (): PreviewTab => {
+    const now = chosen();
+    return now?.key === address() ? now.tab : "conversation";
+  };
+  const diff = (): PullRequestDiff | undefined => {
+    const now = read();
+    return now?.key === address() ? now.diff : props.work.lastDiff(address());
+  };
+  const diffError = (): string | undefined => {
+    const now = failed();
+    return now?.key === address() ? now.text : undefined;
+  };
+  let diffRead = 0;
+  const loadDiff = async (asked: DiffAsked): Promise<void> => {
+    const { key, repo, named } = asked;
+    if (repo === undefined || named === undefined) return;
+    const mine = ++diffRead;
+    try {
+      const got = await api.getPullRequestDiff(repo, named.number);
+      props.work.keepDiff(key, got);
+      if (mine !== diffRead) return;
+      setRead({ key, diff: got });
+      setFailed(undefined);
+    } catch (problem) {
+      if (mine === diffRead) setFailed({ key, text: messageOf(problem) });
+    }
+  };
+  // Opening the tab reads the diff, whether or not one is kept: the kept one shows meanwhile.
+  // The lists arriving and naming the repo by its catalog id is no reason to read again.
+  const wantedDiff = createMemo(
+    (): DiffAsked | undefined =>
+      tab() === "files" && props.list === "pulls"
+        ? { key: address(), repo: repoId(), named: ref() }
+        : undefined,
+    { equals: (a, b) => a?.key === b?.key },
+  );
+  createEffect(wantedDiff, (asked) => {
+    if (asked !== undefined) void loadDiff(asked);
+  });
+  /** How many files the pull request changes, once known: GitHub's own count, else the diff's. */
+  const filesCount = (): number | undefined => {
+    const read = diff();
+    return read !== undefined && !read.truncated ? read.files.length : pull()?.files.length;
+  };
+
   const comment = async (text: string): Promise<void> => {
     const [repo, named] = [repoId(), ref()];
     if (repo === undefined || named === undefined) return;
@@ -240,5 +303,21 @@ export function createPreviewModel(props: {
     };
   };
 
-  return { ref, repoId, pull, issue, loadError, load, comment, header, body };
+  return {
+    ref,
+    repoId,
+    pull,
+    issue,
+    loadError,
+    load,
+    comment,
+    header,
+    body,
+    isPull: () => props.list === "pulls",
+    tab,
+    setTab: (next: PreviewTab) => choose({ key: address(), tab: next }),
+    diff,
+    diffError,
+    filesCount,
+  };
 }

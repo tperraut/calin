@@ -5,7 +5,7 @@ import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
 import { FullSizeDialog } from "../../ui/FullSizeDialog";
 import { PreviewBody } from "./Preview";
-import { PreviewActions, PreviewTitle } from "./PreviewHeader";
+import { PreviewActions, PreviewTabs, PreviewTitle } from "./PreviewHeader";
 import { createPreviewModel } from "./previewModel";
 import { workStoreOf } from "./work";
 
@@ -43,6 +43,7 @@ export function WorkDialog(props: {
       label={WORDS[props.list]}
       title={<PreviewTitle model={model} />}
       onClose={props.onClose}
+      tabs={<PreviewTabs model={model} class="border-b border-line" />}
       actions={
         <PreviewActions
           model={model}

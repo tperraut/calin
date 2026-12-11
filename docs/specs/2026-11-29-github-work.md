@@ -94,6 +94,24 @@ repo filter ("All repos" first) and three tabs.
 - `GET /repos/{id}/pull-requests/{number}` gives one pull request in full: body, comments,
   reviews, the reviewers asked, each check with its state and an `https` link, and the changed
   paths. `GET /repos/{id}/issues/{number}` now also carries the comments.
+- `GET /repos/{id}/pull-requests/{number}/diff` gives the pull request's changed files with their
+  patches (`PullRequestDiff`): each file has its path, status (added, modified, deleted,
+  renamed), line counts, a `binary` flag and its hunks as text. Read only, with the same access as
+  the page. The server runs `gh pr diff <number>` in the repo's clone and splits the unified patch
+  by file (`calin-git`, `github/diff.rs`); a path or a line is text for display and never a path on
+  the server. The answer holds at most 200 files and 1 MiB of patch text in all: the first file
+  that does not fit, and every one after it, is left out and `truncated` is true. A binary file
+  is listed without content. When GitHub refuses to render a diff of that many lines, the answer
+  is no files with `truncated` true. Dry run answers the same three made-up files for every
+  pull request (one modified, one added, one deleted), with no `gh` and no network.
+- The pull request's page has two tabs under its header, which stays in place with the tab bar,
+  in the side panel and in the dialog alike. **Conversation** is what the page shows: body,
+  checks, comments, the box. **Files changed** (with the number of files once known) shows each
+  file's path, status word, line counts and diff, read only with the task Changes tool's line
+  renderer: no line comments, no review. A file's header folds it; a file with a very long patch
+  starts folded. The diff is read when the tab is opened, not before; the last one read is kept
+  and shows at once while it is read again. When `truncated`, the page says "The diff is too
+  large to show in full" with a link to the pull request's files on GitHub. An issue has no tabs.
 - Bodies and comments are outside input. They are rendered by the same Markdown renderer as the
   agents' text: no markup is parsed, links are `http(s)` only.
 - Detail pages: `/work/<repo id>/pull/<number>` and `/work/<repo id>/issue/<number>`. The pull

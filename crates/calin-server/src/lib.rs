@@ -420,6 +420,12 @@ fn api_routes() -> Vec<ApiRoute> {
             work::pull_request,
         ),
         route(
+            Get,
+            "/repos/{id}/pull-requests/{number}/diff",
+            SignedIn,
+            work::pull_request_diff,
+        ),
+        route(
             Post,
             "/repos/{id}/issues/{number}/comments",
             Confirmed,

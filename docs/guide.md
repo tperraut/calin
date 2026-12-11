@@ -1734,8 +1734,17 @@ requests, and carried by the configuration export. Its **Open at full size** but
 shows the same item in a dialog (`&full=1`, so a reload keeps it); the cross or Escape closes the
 dialog and leaves the panel open.
 
+A pull request's preview has two tabs under its header: **Conversation** (the body, checks and
+comments) and **Files changed**, with the number of files once known. Files changed lists each
+changed file with its path, a status word (added, deleted, renamed, modified), its added and
+removed lines and its diff, read only: you cannot comment on a line there. A file's header folds
+its diff, and a file with a very long diff starts folded. A binary file is listed without lines.
+The diff is read when the tab is first opened; when it is too large (more than 200 files or about
+1 MiB of diff) the page shows what fits and says "The diff is too large to show in full: open it
+on GitHub". An issue has no tabs.
+
 The header of the preview, in the panel and in the dialog alike, stays in place while the body
-scrolls. It shows the title, `#number`, the state and the repo, at once from the list's row while
+scrolls, with the tabs. It shows the title, `#number`, the state and the repo, at once from the list's row while
 the body still says "Loading…". On the right are a pull request's actions (Mark ready, the merge
 methods, Merge; on a phone they lead the body instead, so the header stays short) and the icon buttons, each with a tooltip:
 the GitHub mark (**Open on GitHub**, a new tab), the diagonal arrow (**Open in the GitHub page**,

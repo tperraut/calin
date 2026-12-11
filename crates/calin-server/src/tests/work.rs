@@ -3,7 +3,8 @@
 //! is never asked.
 
 use calin_proto::{
-    LinkOrigin, PullRequestDetail, Settings, WorkIssues, WorkLink, WorkPullRequests, WorkRuns,
+    ChangeStatus, LinkOrigin, PullRequestDetail, PullRequestDiff, Settings, WorkIssues, WorkLink,
+    WorkPullRequests, WorkRuns,
 };
 use serde_json::json;
 
@@ -142,6 +143,34 @@ async fn the_work_lists_and_a_pull_request_answer_with_the_documented_statuses()
             .await
             .assert_error(StatusCode::BAD_REQUEST);
     }
+
+    // The diff: three made-up files in dry run, read only, same errors as the page.
+    let reply = get(&app, &format!("{base}/5/diff")).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    let diff: PullRequestDiff = reply.json();
+    let files: Vec<_> = diff
+        .files
+        .iter()
+        .map(|file| (file.path.as_str(), file.status))
+        .collect();
+    assert_eq!(
+        files,
+        [
+            ("src/greeting.rs", ChangeStatus::Modified),
+            ("docs/notes.md", ChangeStatus::Added),
+            ("src/legacy.rs", ChangeStatus::Deleted),
+        ]
+    );
+    assert!(!diff.truncated);
+    get(&app, &format!("{base}/99/diff"))
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+    get(&app, &format!("{base}/abc/diff"))
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    get(&app, "/api/v1/repos/nope/pull-requests/5/diff")
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
