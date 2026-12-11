@@ -23,8 +23,8 @@ import type { WorkStore } from "./work";
  * confirmation that names it and the method. The rules and the writes are the Ship tool's own
  * (`merge.ts`, `pullActions.ts`). A merged or closed pull request shows neither button.
  *
- * Drawn into the preview's header row, which wraps: the buttons are one item of it (a phone puts
- * them on a second line), and the reason a button is blocked, or the error, is a line of its own
+ * Drawn into a row that wraps (the preview's header; on a phone the top of its body, so the
+ * header stays short): the buttons are one item of it, and the reason a button is blocked, or the error, is a line of its own
  * under the row.
  */
 export function PullRequestActions(props: {

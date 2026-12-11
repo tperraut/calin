@@ -1737,7 +1737,7 @@ dialog and leaves the panel open.
 The header of the preview, in the panel and in the dialog alike, stays in place while the body
 scrolls. It shows the title, `#number`, the state and the repo, at once from the list's row while
 the body still says "Loading…". On the right are a pull request's actions (Mark ready, the merge
-methods, Merge; on a phone they take a second line) and the icon buttons, each with a tooltip:
+methods, Merge; on a phone they lead the body instead, so the header stays short) and the icon buttons, each with a tooltip:
 the GitHub mark (**Open on GitHub**, a new tab), the diagonal arrow (**Open in the GitHub page**,
 only in a dialog opened from a task), **Open at full size** (the panel only) and the cross
 (**Close**). Why a button is blocked is its tooltip and one muted line under the header. The

@@ -12,7 +12,7 @@ import { IconButton } from "../../ui/IconButton";
 import { StartButton } from "./IssuesList";
 import { Markdown } from "../flow/Markdown";
 import { RUN_LOOK, agoOf, checksSignature, failedRunsOf, githubMarkdown, safeUrl } from "./model";
-import { PreviewActions, PreviewTitle } from "./PreviewHeader";
+import { PreviewActions, PreviewTitle, PullActions } from "./PreviewHeader";
 import { createPreviewModel, RERUN_POLL_MS, type PreviewModel } from "./previewModel";
 import { SendCi } from "./SendCi";
 import type { WorkStore } from "./work";
@@ -242,6 +242,11 @@ export function PreviewBody(props: {
       <Show when={model().body()} fallback={waiting()}>
         {(one) => (
           <>
+            <Show when={props.phone}>
+              <div class="flex flex-wrap items-center gap-2 empty:hidden">
+                <PullActions model={model()} work={props.work} phone />
+              </div>
+            </Show>
             <Message who={one().who}>{one().body === "" ? "No description." : one().body}</Message>
             <Show when={model().issue()}>
               {(found) => (

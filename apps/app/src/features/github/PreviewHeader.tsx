@@ -1,6 +1,6 @@
 // The parts of the preview's header, shared by the drawer (`Preview`) and the full-size dialog
 // (`WorkDialog`): what is open, then the pull request's actions and the links out. Each draws into
-// the wrapping row its caller owns, so a phone can put the actions on a second line.
+// the wrapping row its caller owns.
 import { href } from "../../app/address";
 import { Show } from "solid-js";
 import { Chip } from "../../ui/Chip";
@@ -31,6 +31,22 @@ export function PreviewTitle(props: { model: PreviewModel }) {
   );
 }
 
+/** Mark ready or merge, once the pull request is read: items of the wrapping row around them. */
+export function PullActions(props: { model: PreviewModel; work: WorkStore; phone: boolean }) {
+  return (
+    <Show when={props.model.pull()}>
+      {(detail) => (
+        <PullRequestActions
+          detail={detail()}
+          work={props.work}
+          phone={props.phone}
+          reload={() => props.model.load()}
+        />
+      )}
+    </Show>
+  );
+}
+
 /**
  * The pull request's actions, then the icon buttons to GitHub (and, when `pageLink`, to the item
  * in the GitHub page). The close cross comes after them, from the caller.
@@ -45,15 +61,9 @@ export function PreviewActions(props: {
 }) {
   return (
     <>
-      <Show when={props.model.pull()}>
-        {(detail) => (
-          <PullRequestActions
-            detail={detail()}
-            work={props.work}
-            phone={props.phone}
-            reload={() => props.model.load()}
-          />
-        )}
+      {/* A phone keeps its header short: the actions lead the body instead (`PreviewBody`). */}
+      <Show when={!props.phone}>
+        <PullActions model={props.model} work={props.work} phone={false} />
       </Show>
       <Show when={props.model.header()?.url}>
         {(url) => <IconButton icon="githubMark" label="Open on GitHub" href={url()} external />}

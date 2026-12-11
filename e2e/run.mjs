@@ -1095,7 +1095,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("in the drawer the title stays in view after the body is scrolled to its end", inDrawer.scrolled > 0 && inDrawer.visible, JSON.stringify(inDrawer));
   const drawerHeader = panelOf().locator(".sticky").first();
   check("the drawer's header holds the actions and the icon buttons, in order", (await drawerHeader.getByRole("button", { name: /^(Mark ready|Merge)/ }).count()) >= 1 && (await drawerHeader.locator('a[aria-label], button[aria-label]').evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")).slice(-3).join(","))) === "Open on GitHub,Open at full size,Close");
-  // The same preview at 390 px: whole page, the actions on a second line, every target 44 px, no sideways scroll.
+  // The same preview at 390 px: whole page, a short header (the actions lead the body), every target 44 px, no sideways scroll.
   await page.setViewportSize(PHONE);
   await page.reload();
   const headerPage = page.getByRole("complementary", { name: "Preview" });
@@ -1104,6 +1104,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const smallTargets = await phoneHeader.locator("a, button").evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().height < 43.5 || one.getBoundingClientRect().width < 43.5).map((one) => one.getAttribute("aria-label") ?? one.textContent));
   check("on a phone every target of the preview header is at least 44 px", smallTargets.length === 0, smallTargets.join(","));
   check("on a phone the preview does not scroll the page sideways", !(await overflows(page)));
+  const phoneMerge = await headerPage.getByRole("button", { name: "Merge", exact: true }).boundingBox();
+  const phoneHeaderBox = await phoneHeader.boundingBox();
+  check("on a phone the header is short and Merge leads the body, a 44 px target", (await phoneHeader.getByRole("button", { name: "Merge", exact: true }).count()) === 0 && phoneHeaderBox.height <= 140 && phoneMerge.height >= 43.5, JSON.stringify({ phoneHeaderBox, phoneMerge }));
   await page.screenshot({ path: join(shots, "phone-pr-header.png") });
   await page.setViewportSize(DESKTOP);
   // The message box of a task: a handle on its top edge sets the height of the text field, kept in the browser.

@@ -205,13 +205,13 @@ describe("the preview's ready and merge", () => {
     expect(text(dialog)).toContain("Failed: the head moved");
   });
 
-  it("fits a phone: the actions take a second line of the sticky header, in 44 px targets", async () => {
+  it("fits a phone: the actions lead the body, out of the sticky header, in 44 px targets", async () => {
     const one = server({ state: "open", checks: "passing" });
     const { host } = await mountApp(PATH, { api: one.api, width: PHONE });
     await until(() => button(actions(host), "Merge") !== undefined);
     expect(actions(host).className).toContain("w-full");
     expect(button(actions(host), "Merge")?.className).toContain("min-h-11");
-    expect(actions(host).parentElement?.className).toContain("sticky");
+    expect(actions(host).closest(".sticky")).toBeNull();
   });
 
   it("draws Merge in GitHub's green and the other buttons in its grey", async () => {
