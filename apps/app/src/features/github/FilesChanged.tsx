@@ -1,8 +1,9 @@
 import type { ChangeStatus } from "@calin/client/gen/ChangeStatus";
 import type { PullRequestFileDiff } from "@calin/client/gen/PullRequestFileDiff";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Icon } from "../../ui/Icon";
 import { DiffLines } from "../changes/DiffLines";
+import type { PatchColors } from "../changes/fileDiff";
 import { LineCounts } from "../changes/LineCounts";
 import { BINARY_NOTE, patchRows } from "../changes/lineDiff";
 import type { PreviewModel } from "./previewModel";
@@ -27,6 +28,23 @@ function FileBox(props: { file: PullRequestFileDiff; phone: boolean }) {
   const [open, setOpen] = createSignal(props.file.patch.length <= FOLD_OVER);
   const rows = createMemo(() => patchRows(props.file.patch));
   const status = () => STATUS[props.file.status];
+  // The colours come after the lines: an open file reads plain until its grammar is loaded.
+  const [colors, setColors] = createSignal<PatchColors>({ old: [], new: [] });
+  createEffect(
+    () => [open(), props.file.path, rows()] as const,
+    ([shown, path, lines]) => {
+      let current = true;
+      if (!shown || lines.length === 0) return;
+      void import("../changes/fileDiff")
+        .then(({ loadPatchColors }) => loadPatchColors(path, lines))
+        .then((loaded) => {
+          if (current) setColors(loaded);
+        });
+      return () => {
+        current = false;
+      };
+    },
+  );
   return (
     <div class="overflow-hidden rounded-box border border-line bg-card">
       <button
@@ -53,7 +71,7 @@ function FileBox(props: { file: PullRequestFileDiff; phone: boolean }) {
               </p>
             }
           >
-            <DiffLines rows={rows()} old={[]} new={[]} compact={props.phone} />
+            <DiffLines rows={rows()} old={colors().old} new={colors().new} compact={props.phone} />
           </Show>
         </div>
       </Show>

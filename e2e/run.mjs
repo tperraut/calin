@@ -1165,6 +1165,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const fileHeads = await Promise.all(sampleFiles.map(([path]) => fullDialog.getByRole("button", { name: new RegExp(path.replace(".", "\\.")) }).innerText()));
   check("the Files changed tab shows the three sample files, each with its status", sampleFiles.every(([path, status], at) => fileHeads[at].includes(path) && fileHeads[at].includes(status)), JSON.stringify(fileHeads));
   check("the Files changed tab says how many files, and shows the diff as read-only text", /3/.test(await filesTab.innerText()) && (await fullDialog.getByText("Welcome to the sample repository").count()) === 1 && (await fullDialog.getByText("+ comment").count()) === 0);
+  const colouredPiece = (within) => within.locator("span[class*='text-code-']:not([class*='text-code-default'])").first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+  check("the Files changed tab colours the code of its diff", await colouredPiece(fullDialog));
   await page.screenshot({ path: join(shots, "desk-pr-diff.png") });
   const diffStuck = await stuck(fullDialog.getByText("src/legacy.rs").first().locator("xpath=ancestor::div[contains(@class,'overflow-y-auto')][1]"), fullDialog);
   const tabBox = await filesTab.boundingBox();
@@ -1198,6 +1200,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await phoneTabs.nth(1).click();
   await headerPage.getByRole("button", { name: /src\/greeting\.rs/ }).waitFor({ timeout: 10000 });
   check("on a phone the Files changed tab does not scroll the page sideways, and shows the long line", !(await overflows(page)) && (await headerPage.getByText("Welcome to the sample repository").count()) === 1);
+  check("on a phone the Files changed tab colours the code of its diff", await colouredPiece(headerPage));
   await page.screenshot({ path: join(shots, "phone-pr-diff.png") });
   await page.setViewportSize(DESKTOP);
   // The message box of a task: a handle on its top edge sets the height of the text field, kept in the browser.
