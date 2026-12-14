@@ -158,6 +158,43 @@ async function visitWithMark() {
   return host;
 }
 
+describe("the Bottom pill", () => {
+  const bottom = (host: HTMLElement) =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="Go to the bottom"]');
+  /** jsdom has no layout: gives the page a height and a place in it, then says it scrolled. */
+  function scrollPage(top: number) {
+    const page = document.scrollingElement!;
+    Object.defineProperty(page, "scrollHeight", { configurable: true, value: 2000 });
+    Object.defineProperty(page, "clientHeight", { configurable: true, value: 500 });
+    page.scrollTop = top;
+    page.dispatchEvent(new Event("scroll"));
+  }
+  afterEach(() => {
+    const page = document.scrollingElement as unknown as Record<string, unknown>;
+    delete page.scrollHeight;
+    delete page.clientHeight;
+  });
+
+  it("shows only while the user reads away from the end, and goes back to the end", async () => {
+    const host = await visitWithMark();
+    await settle();
+    expect(bottom(host)).toBeNull();
+    scrollPage(200);
+    await settle();
+    expect(bottom(host)?.textContent).toContain("Bottom");
+    // Within a few pixels of the end is the end.
+    scrollPage(1490);
+    await settle();
+    expect(bottom(host)).toBeNull();
+    scrollPage(200);
+    await settle();
+    bottom(host)!.click();
+    await settle();
+    expect(bottom(host)).toBeNull();
+    await until(() => document.scrollingElement!.scrollTop === 2000);
+  });
+});
+
 describe("the Jump to new pill", () => {
   it("shows only while the mark is off screen, with an arrow towards it", async () => {
     const host = await visitWithMark();

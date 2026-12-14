@@ -38,6 +38,8 @@ function scrollerOf(element: HTMLElement): HTMLElement {
 
 /** Within this many pixels of the end, the user reads the newest and the list follows. */
 const AT_END = 32;
+/** A pill over the end of the list: "Jump to new", "Bottom". */
+const PILL = "flex items-center rounded-box border border-line bg-raised shadow-raised";
 /** What a conversation shows while its past is still being replayed: one list, never a new one. */
 const NO_BLOCKS: Block[] = [];
 
@@ -180,12 +182,20 @@ export function AgentConversation(props: {
   // Whether the list moved since the New mark was found: before that, the mark seen at the
   // top of a list that is still on its way to the end is not a mark the user saw.
   let scrolled = false;
+  // Whether the user reads away from the end of the list: the "Bottom" pill shows then.
+  const [away, setAway] = createSignal(false);
   const scrollToEnd = () => {
     if (!end) return;
     const scroller = scrollerOf(end);
     requestAnimationFrame(() => {
       scroller.scrollTop = scroller.scrollHeight;
     });
+  };
+  /** Back to the end of the list, which follows the newest again. */
+  const goToEnd = () => {
+    stick = true;
+    setAway(false);
+    scrollToEnd();
   };
   // Where this conversation's scroll position is kept; read by handlers, set when the agent changes.
   let restored = false;
@@ -196,6 +206,7 @@ export function AgentConversation(props: {
       if (slot.key !== next.key) {
         restored = false;
         stick = true;
+        setAway(false);
       }
       slot = next;
     },
@@ -215,7 +226,9 @@ export function AgentConversation(props: {
     const onScroll = () => {
       scrolled = true;
       const top = scroller.scrollTop;
-      if (scroller.scrollHeight - top - scroller.clientHeight <= AT_END) stick = true;
+      const atEnd = scroller.scrollHeight - top - scroller.clientHeight <= AT_END;
+      setAway(!atEnd);
+      if (atEnd) stick = true;
       else if (top < lastTop) stick = false;
       lastTop = top;
       clearTimeout(saving);
@@ -300,8 +313,7 @@ export function AgentConversation(props: {
   };
   const dismissNew = () => {
     setMarked({ visit: visit(), from: undefined });
-    stick = true;
-    scrollToEnd();
+    goToEnd();
   };
   createEffect(blocks, (shown) => {
     if (!end) return;
@@ -501,30 +513,42 @@ export function AgentConversation(props: {
       </div>
       <div class="sticky bottom-0 flex flex-none flex-col gap-2 border-t border-line bg-window px-4 py-3">
         {/* Just above the message box, over the end of the list. */}
-        <Show when={pill()}>
-          {(where) => (
-            <div
-              data-part="jump-to-new"
-              class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 items-center rounded-box border border-line bg-raised shadow-raised"
-            >
+        <div class="absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 items-center gap-2">
+          <Show when={pill()}>
+            {(where) => (
+              <div data-part="jump-to-new" class={PILL}>
+                <IconButton
+                  icon={where() === "above" ? "jumpUp" : "jumpDown"}
+                  label="Jump to new messages"
+                  tooltipPlacement="above"
+                  class="px-2 whitespace-nowrap text-text"
+                  onClick={jumpToNew}
+                >
+                  Jump to new
+                </IconButton>
+                <IconButton
+                  icon="close"
+                  label="Dismiss new messages mark"
+                  tooltipPlacement="above"
+                  onClick={dismissNew}
+                />
+              </div>
+            )}
+          </Show>
+          <Show when={away()}>
+            <div data-part="go-to-bottom" class={PILL}>
               <IconButton
-                icon={where() === "above" ? "jumpUp" : "jumpDown"}
-                label="Jump to new messages"
+                icon="jumpDown"
+                label="Go to the bottom"
                 tooltipPlacement="above"
                 class="px-2 whitespace-nowrap text-text"
-                onClick={jumpToNew}
+                onClick={goToEnd}
               >
-                Jump to new
+                Bottom
               </IconButton>
-              <IconButton
-                icon="close"
-                label="Dismiss new messages mark"
-                tooltipPlacement="above"
-                onClick={dismissNew}
-              />
             </div>
-          )}
-        </Show>
+          </Show>
+        </div>
         {/* What waits for the user stays here, just above the message box: in the conversation
             later messages would push it out of sight. A long one (a plan) scrolls in its half
             of the screen. */}

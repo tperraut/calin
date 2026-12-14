@@ -728,6 +728,17 @@ try {
     "the pill scrolls the mark into view and goes",
     (await markOnScreen()) && (await jumpPill.count()) === 0 && (await newMark.count()) === 1,
   );
+  // At the mark the user is away from the end: both pills' places, with only Bottom left.
+  const bottomPill = page.getByRole("button", { name: "Go to the bottom", exact: true });
+  check("away from the end, a Bottom pill shows", await bottomPill.waitFor({ timeout: 10000 }).then(() => true, () => false));
+  await page.screenshot({ path: join(shots, "desk-go-to-bottom.png") });
+  await bottomPill.click();
+  await page.waitForFunction(() => {
+    const list = document.querySelector('[data-part="new-mark"]').parentElement;
+    return list.scrollHeight - list.scrollTop - list.clientHeight <= 40;
+  });
+  await page.waitForTimeout(300);
+  check("the Bottom pill goes to the end and goes away", (await bottomPill.count()) === 0);
   // Scrolling the mark away again does not bring the pill back.
   // (On a desk the list holding the mark is the scroller.)
   await page.evaluate(() => (document.querySelector('[data-part="new-mark"]').parentElement.scrollTop = 1e6));
@@ -759,6 +770,20 @@ try {
     "the cross removes the mark and the pill, and goes to the end",
     (await newMark.count()) === 0 && (await jumpPill.count()) === 0 && (await dismissPill.count()) === 0,
   );
+  // Away from the end a Bottom pill shows, a 44 px target on a phone; it goes back to the end.
+  // (On a phone the page's main part scrolls, not the page.)
+  await page.evaluate(() => (document.querySelector("main").scrollTop = 0));
+  const bottomShown = await bottomPill.waitFor({ timeout: 10000 }).then(() => true, () => false);
+  const bottomBox = bottomShown ? await bottomPill.boundingBox() : { height: 0, width: 0 };
+  check("on a phone, away from the end, a 44 px Bottom pill shows", bottomShown && bottomBox.height >= 44 && bottomBox.width >= 44 && !(await overflows(page)), JSON.stringify(bottomBox));
+  await page.screenshot({ path: join(shots, "phone-go-to-bottom.png") });
+  await bottomPill.click();
+  await page.waitForFunction(() => {
+    const list = document.querySelector("main");
+    return list.scrollTop > 0 && list.scrollHeight - list.scrollTop - list.clientHeight <= 40;
+  });
+  await page.waitForTimeout(300);
+  check("on a phone the Bottom pill goes to the end and goes away", (await bottomPill.count()) === 0);
   await page.setViewportSize(DESKTOP);
   await settled(workId, "review");
 
