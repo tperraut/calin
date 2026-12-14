@@ -29,7 +29,7 @@ const settings = (patch: Partial<Settings> = {}): Settings => ({
   default_efforts: {},
   default_permission_mode: "autonomous",
   github_refresh_minutes: 5,
-  roles: [{ name: "planner", instructions: "Plan it." }],
+  roles: [{ name: "planner", instructions: "Plan it.", description: "", hint: "" }],
   worktree_retention: undefined,
   fallback: { enabled: false, order: [] },
   ...patch,
@@ -282,10 +282,111 @@ describe("Agents", () => {
     expect(putSettings.mock.calls[1]?.[0].roles?.[0]?.agent).toBeUndefined();
   });
 
+  const input = async (host: HTMLElement, selector: string, value: string) => {
+    const field = find<HTMLInputElement | HTMLTextAreaElement>(host, selector);
+    field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    await settle();
+  };
+
+  it("edits when to dispatch a role, its hint and whether it may dispatch, and saves them", async () => {
+    const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
+    const { host } = await mountApp("/settings/agents", { api: server({ putSettings }) });
+    await until(() => host.textContent?.includes("Plan it.") === true);
+    await click(button(host, "Edit"));
+    await input(host, 'input[aria-label="When to dispatch planner"]', "Leads a task.");
+    await input(host, 'input[aria-label="Model and effort hint of planner"]', "Strong model.");
+    await click(button(find(host, '[aria-label="planner may dispatch"]'), "Yes"));
+    expect(host.textContent).toContain("Leads a task.");
+    await click(button(host, "Save"));
+    const saved = putSettings.mock.calls[0]?.[0].roles?.[0];
+    expect(saved).toMatchObject({
+      description: "Leads a task.",
+      hint: "Strong model.",
+      can_dispatch: true,
+    });
+  });
+
+  it("shows what a saved role is told, as a lead and as a child", async () => {
+    const readRolePrompt = vi.fn((name: string, as: "lead" | "child") =>
+      Promise.resolve({ text: `# Calin for ${name} as ${as}` }),
+    );
+    const { host } = await mountApp("/settings/agents", { api: server({ readRolePrompt }) });
+    await until(() => host.textContent?.includes("Plan it.") === true);
+    await click(button(host, "Edit"));
+    await click(button(host, "What planner is told"));
+    await until(() => host.textContent?.includes("# Calin for planner as lead") === true);
+    await click(button(find(host, '[aria-label="Told as"]'), "A child"));
+    await until(() => host.textContent?.includes("# Calin for planner as child") === true);
+    expect(readRolePrompt.mock.calls).toEqual([
+      ["planner", "lead"],
+      ["planner", "child"],
+    ]);
+  });
+
+  it("restores the default roles that are missing and resets one role to its default", async () => {
+    const defaults = [
+      { name: "planner", instructions: "Lead well.", description: "Leads.", hint: "Strong." },
+      { name: "explorer", instructions: "Look.", description: "Finds code.", hint: "Fast." },
+    ];
+    const listDefaultRoles = () => Promise.resolve(defaults);
+    const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
+    const { host } = await mountApp("/settings/agents", {
+      api: server({ listDefaultRoles, putSettings }),
+    });
+    await until(() => host.textContent?.includes("Plan it.") === true);
+    await click(button(host, "Add the missing default roles"));
+    expect(host.textContent).toContain("explorer");
+    // The planner the user edited is kept until they reset it.
+    expect(host.textContent).toContain("Plan it.");
+    await click(button(host, "Edit"));
+    await click(button(host, "Reset planner to its default"));
+    await click(button(host, "Save"));
+    const roles = putSettings.mock.calls[0]?.[0].roles ?? [];
+    expect(roles.map((role) => [role.name, role.instructions])).toEqual([
+      ["planner", "Lead well."],
+      ["explorer", "Look."],
+    ]);
+  });
+
+  it("sets the lead role of new tasks and how many children run and how deep", async () => {
+    const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
+    const getSettings = () =>
+      Promise.resolve(
+        settings({
+          roles: [
+            { name: "planner", instructions: "Plan it.", description: "", hint: "" },
+            { name: "boss", instructions: "Run it.", description: "", hint: "" },
+          ],
+          lead_role: "planner",
+          max_children: 4,
+          max_depth: 3,
+        }),
+      );
+    const { host } = await mountApp("/settings/agents", {
+      api: server({ getSettings, putSettings }),
+    });
+    await until(() => host.textContent?.includes("Run it.") === true);
+    await click(button(find(host, '[aria-label="Lead role of new tasks"]'), "boss"));
+    await input(host, 'input[aria-label="Children running at once"]', "6");
+    await input(host, 'input[aria-label="Levels of children"]', "2");
+    await click(button(host, "Save"));
+    expect(putSettings.mock.calls[0]?.[0]).toMatchObject({
+      lead_role: "boss",
+      max_children: 6,
+      max_depth: 2,
+    });
+  });
+
   it("marks the agent of a role that Claude Code no longer lists", async () => {
     const getSettings = () =>
       Promise.resolve(
-        settings({ roles: [{ name: "planner", instructions: "Plan it.", agent: "gone" }] }),
+        settings({
+          roles: [
+            { name: "planner", instructions: "Plan it.", description: "", hint: "", agent: "gone" },
+          ],
+        }),
       );
     const listCatalog = () => Promise.resolve([makeCatalogEntry("agent", "reviewer")]);
     const { host } = await mountApp("/settings/agents", {

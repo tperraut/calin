@@ -152,3 +152,21 @@ describe("http api: the catalog", () => {
     });
   });
 });
+
+describe("http api: roles", () => {
+  it("reads the default roles and what a role is told, by its name", async () => {
+    const roles = [
+      { name: "planner", instructions: "Lead.", description: "Leads.", hint: "Strong." },
+    ];
+    const { api, calls } = setup(() => json(roles));
+    await expect(api.listDefaultRoles()).resolves.toEqual(roles);
+    const told = setup(() => json({ text: "# Calin" }));
+    await expect(told.api.readRolePrompt("code review", "child")).resolves.toEqual({
+      text: "# Calin",
+    });
+    expect([...calls(), ...told.calls()]).toEqual([
+      ["GET", "/api/v1/roles/defaults", undefined],
+      ["GET", "/api/v1/roles/code%20review/prompt?as=child", undefined],
+    ]);
+  });
+});

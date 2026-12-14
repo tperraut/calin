@@ -50,6 +50,8 @@
 //! | GET | `/usage/sessions/{id}?from=&to=&repo=&runner=&model=&role=` | | [`UsageSession`]: one task's roles and agents, same filters |
 //! | GET | `/usage/limits?fresh=` | | `Vec<RunnerLimits>`; `fresh=true` asks every runner's CLI now and waits for the answers (a runner forced less than 10 s ago is left as it is) |
 //! | GET | `/runners` | | `Vec<RunnerInfo>`, the default first |
+//! | GET | `/roles/defaults` | | `Vec<Role>`: the roles a new install starts with; nothing is saved |
+//! | GET | `/roles/{name}/prompt?as=lead\|child` | | [`RolePrompt`]: the whole system prompt an agent started in that saved role is given, before any repo is attached; `as` defaults to `lead`; 404 for a role the settings do not have |
 //! | GET | `/catalog` | | `Vec<CatalogEntry>`: agents, skills and slash commands Claude Code finds in files, by kind then name, each with the absolute `path` of its file |
 //! | GET | `/catalog/file?kind=&name=&source=` | | [`CatalogFile`]: the text of the one entry the catalog lists under that kind, name and source (never a path); 404 when it lists none, 400 for a bad name or a file that is not text; at most 512 KiB, then `truncated` |
 //! | GET | `/automations` | | `Vec<Automation>`, by name |
@@ -265,11 +267,14 @@
 //!   `report` message and is delivered to the dispatching agent as its next
 //!   input, with the child's branch names. A child stopped because its parent
 //!   was stopped sends nothing.
-//!   At most four children of one session run at a time (a tool error
-//!   beyond that). A child can dispatch only when its role is `planner`, so a
-//!   planner that dispatches planners makes a tree, at most three levels of
-//!   children below the root; a session at the third level and a child of
-//!   another role cannot dispatch (tool errors). A report goes to the
+//!   At most `Settings::max_children` children of one session run at a time
+//!   (4 by default; a tool error beyond that). A child can dispatch only when
+//!   its role may (`Role::can_dispatch`; by default only the lead role,
+//!   `planner`), so a tree goes at most `Settings::max_depth` levels of
+//!   children below the root (3 by default); a session at the last level and
+//!   a child whose role may not cannot dispatch (tool errors). An agent that
+//!   may dispatch is told its team in its system prompt: each role's
+//!   description and hint, each runner with its models and current limits. A report goes to the
 //!   session that dispatched the child, one level up. Stopping a session
 //!   stops its running descendants, at every level. Children appear in
 //!   `GET /sessions` like any session.

@@ -22,6 +22,9 @@ export const SETTING_LABELS: Readonly<Record<keyof Settings, string>> = {
   github_project: "GitHub project",
   project_auto_move: "Move project items",
   roles: "Roles",
+  lead_role: "Lead role of new tasks",
+  max_children: "Children at once",
+  max_depth: "Levels of children",
   worktree_retention: "Worktree retention",
   fallback: "Fallback order",
 };

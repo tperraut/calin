@@ -51,7 +51,7 @@ use calin_proto::{
     RemoveWorktreesResult, ReviewState, WorkKind, WorkLink, WorkPullRequest, WorktreeInfo,
     WorktreeRef, WorktreeRefusal,
 };
-use calin_proto::{ResumeRequest, TeamMember, WithdrawnMessage};
+use calin_proto::{ResumeRequest, RunnerInfo, TeamMember, WithdrawnMessage};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
@@ -267,6 +267,20 @@ pub struct AgentRepo {
     pub attached: Option<SessionRepo>,
 }
 
+/// What an agent's system prompt is made from.
+struct Prompt<'a> {
+    repos: &'a [SessionRepo],
+    cwd: &'a Path,
+    /// Whether the agent can reach Calin's tools.
+    tools: bool,
+    /// Set for the agent of a child session.
+    child: Option<briefing::ChildOf<'a>>,
+    /// The role's name and instructions, when it was started in one.
+    role: Option<(&'a str, &'a str)>,
+    /// The runner, model and effort it runs on.
+    own: (&'a str, Option<&'a str>, Option<Effort>),
+}
+
 struct Inner {
     store: Store,
     registry: RunnerRegistry,
@@ -382,6 +396,54 @@ impl Inner {
         // One read or one write of the value per critical section.
         let endpoint = self.tool_endpoint.lock();
         endpoint.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// What each runner's CLI says about itself, the settings' default
+    /// runner first and its default models marked.
+    async fn runners(&self, settings: &Settings) -> Vec<RunnerInfo> {
+        let mut list = self.registry.catalog().await;
+        settings::with_defaults(&mut list, settings);
+        list
+    }
+
+    /// Whether a child session started in `role` may dispatch children of its own.
+    async fn role_may_dispatch(&self, role: Option<&str>) -> bool {
+        let Some(name) = role else { return false };
+        let settings = self.settings.get().await;
+        settings::roles(&settings)
+            .into_iter()
+            .any(|role| role.name == name && role.can_dispatch == Some(true))
+    }
+
+    /// The system prompt of an agent: Calin's part, the team it chooses
+    /// from when it may dispatch, then its role. The one place it is put
+    /// together, for an agent that starts and for the settings' preview.
+    async fn system_prompt(&self, prompt: Prompt<'_>) -> String {
+        let may_dispatch = prompt.child.as_ref().is_none_or(|child| child.can_dispatch);
+        let mut text =
+            briefing::system_prompt(prompt.repos, prompt.cwd, prompt.tools, prompt.child);
+        if prompt.tools && may_dispatch {
+            text.push_str(&self.team_roster(prompt.own).await);
+        }
+        if let Some((name, instructions)) = prompt.role {
+            text.push_str(&briefing::role(name, instructions));
+        }
+        text
+    }
+
+    /// The "Your team" section for an agent that runs on `own` (runner,
+    /// model, effort) and may dispatch.
+    async fn team_roster(&self, own: (&str, Option<&str>, Option<Effort>)) -> String {
+        let settings = self.settings.get().await;
+        let runners = self.runners(&settings).await;
+        briefing::team_roster(&briefing::Team {
+            roles: &settings::roles(&settings),
+            runners: &runners,
+            limits: &self.limits.newest(),
+            own,
+            max_children: settings::max_children(&settings),
+            now_ms: self.config.clock.now_ms(),
+        })
     }
 
     /// The GitHub login lists call "mine": the sample user in dry run, else the
@@ -1036,15 +1098,17 @@ impl SessionManager {
         .await
     }
 
-    /// The role a lead is started in: the one named, else the planner when
-    /// the settings have one. `Invalid` for a name no role has.
+    /// The role a lead is started in: the one named, else the settings' lead
+    /// role when it is one of the roles. `Invalid` for a name no role has.
     async fn lead_role(&self, named: Option<String>) -> Result<Option<Role>> {
-        let roles = settings::roles(&self.settings().await);
+        let settings = self.settings().await;
+        let roles = settings::roles(&settings);
         match filled(named) {
             Some(name) => find_role(&roles, &name).map(Some),
-            None => Ok(roles
-                .into_iter()
-                .find(|role| role.name == settings::PLANNER)),
+            None => {
+                let lead = settings::lead_role(&settings);
+                Ok(roles.into_iter().find(|role| role.name == lead))
+            }
         }
     }
 
@@ -2007,6 +2071,66 @@ impl SessionManager {
     /// tree with its lead, the root first.
     pub async fn team(&self, session_id: &str) -> Result<Vec<TeamMember>> {
         self.inner.store.team(session_id).await
+    }
+
+    /// `GET /runners`: what each runner's CLI says about itself, the
+    /// settings' default runner first and its default models marked.
+    pub async fn runners(&self) -> Vec<RunnerInfo> {
+        self.inner.runners(&self.settings().await).await
+    }
+
+    /// The roles a new install starts with, for the settings' "Restore".
+    pub fn default_roles(&self) -> Vec<Role> {
+        settings::roles(&Settings::default())
+    }
+
+    /// The whole system prompt an agent started in `role` is given, as the
+    /// lead of a task or as a child, before any repo is attached: what the
+    /// settings show as "What this role is told". `Missing` for a role the
+    /// settings do not have.
+    pub async fn role_prompt(&self, role: &str, as_child: bool) -> Result<String> {
+        let settings = self.settings().await;
+        let found = settings::roles(&settings)
+            .into_iter()
+            .find(|one| one.name == role)
+            .ok_or_else(|| Error::Missing(format!("no role is named {role}")))?;
+        let runner = found
+            .runner
+            .clone()
+            .or_else(|| settings.default_runner.clone())
+            .or_else(|| self.inner.registry.ids().into_iter().next())
+            .unwrap_or_default();
+        let child = as_child.then_some(briefing::ChildOf {
+            parent_title: "the task's lead",
+            can_dispatch: found.can_dispatch == Some(true),
+        });
+        let prompt = Prompt {
+            repos: &[],
+            cwd: Path::new("<the session's worktree>"),
+            tools: true,
+            child,
+            role: Some((&found.name, &found.instructions)),
+            own: (&runner, found.model.as_deref(), found.effort),
+        };
+        Ok(self.inner.system_prompt(prompt).await)
+    }
+
+    /// What an agent chooses from before it dispatches (`team_options`):
+    /// its team's roles, runners, models and current limits, then what each
+    /// session of the team spent and where it stands.
+    pub async fn agent_team_options(&self, agent: &AgentRef) -> Result<String> {
+        let session = self.get(&agent.session_id).await?.session;
+        let own = (
+            session.runner.as_str(),
+            session.model.as_deref(),
+            session.effort,
+        );
+        let mut text = self.inner.team_roster(own).await.trim_start().to_owned();
+        text.push_str("\nSpent so far:\n");
+        for member in self.team(&agent.session_id).await? {
+            text.push_str(&briefing::member_line(&member));
+        }
+        Ok(text)
     }
 
     /// The timeline of the whole tree the session belongs to.

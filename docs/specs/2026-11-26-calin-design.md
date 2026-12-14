@@ -313,6 +313,7 @@ per-session token:
 | `send_message` | Message another agent in the session tree, or the user |
 | `report` | Return a result or a verdict to the parent |
 | `ask_user` | Ask a question and park until answered |
+| `team_options` | The roles, runners, models, current limits and spend a lead chooses children by (`2026-12-15-lead-orchestration.md`) |
 | `request_permission` | Target of the permission prompt; resolved in the UI or by policy |
 
 A thin `calin` CLI offers the same operations for agents without MCP support.

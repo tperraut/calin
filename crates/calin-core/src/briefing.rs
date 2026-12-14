@@ -6,7 +6,10 @@
 
 use std::path::{Path, PathBuf};
 
-use calin_proto::{Attachment, IssueDetail, RepoMode, SessionRepo};
+use calin_proto::{
+    Attachment, Effort, IssueDetail, LimitWindow, RepoMode, Role, RunnerInfo, RunnerLimits,
+    SessionRepo, TeamMember,
+};
 
 pub(crate) fn mode_name(mode: RepoMode) -> &'static str {
     match mode {
@@ -16,13 +19,158 @@ pub(crate) fn mode_name(mode: RepoMode) -> &'static str {
     }
 }
 
-/// How many children of one session may run at a time (the "Child
-/// sessions" semantics in `calin-proto/src/api.rs`).
-pub(crate) const MAX_RUNNING_CHILDREN: usize = 4;
+/// What an agent that may dispatch chooses from.
+pub(crate) struct Team<'a> {
+    pub roles: &'a [Role],
+    /// Each runner as `GET /runners` reports it, with the settings' default models marked.
+    pub runners: &'a [RunnerInfo],
+    pub limits: &'a [RunnerLimits],
+    /// The runner, model and effort the agent itself runs on.
+    pub own: (&'a str, Option<&'a str>, Option<Effort>),
+    pub max_children: usize,
+    pub now_ms: i64,
+}
 
-/// How many levels of child sessions may lie below the root session (the
-/// root is level 0): a session at this level cannot dispatch.
-pub(crate) const MAX_DISPATCH_DEPTH: usize = 3;
+/// The "Your team" section: the roles a lead can dispatch and the runners,
+/// models and limits it picks from for each child.
+pub(crate) fn team_roster(team: &Team<'_>) -> String {
+    let (runner, model, effort) = team.own;
+    let mut text = format!(
+        "\n## Your team\n\n\
+         For each child you dispatch you choose the role, then the runner, model and effort \
+         its work needs: a role's hint is advice, and a runner, model or effort the user set \
+         on a role applies unless you name another. You run on {runner} · {} · {} effort. At \
+         most {} children run at a time. `team_options` gives the current limits and what the \
+         team has spent so far.\n",
+        model.unwrap_or("its default model"),
+        effort.map_or("its default", Effort::as_str),
+        team.max_children,
+    );
+    if team.roles.is_empty() {
+        text.push_str("\nNo roles are set: give each child its runner, model and effort.\n");
+    } else {
+        text.push_str("\nRoles:\n");
+        for role in team.roles {
+            text.push_str(&role_line(role));
+        }
+    }
+    text.push_str("\nRunners:\n");
+    for info in team.runners {
+        let limits = team.limits.iter().find(|limits| limits.runner == info.id);
+        text.push_str(&runner_line(info, limits, team.now_ms));
+    }
+    text
+}
+
+fn role_line(role: &Role) -> String {
+    let mut line = format!("- `{}`", role.name);
+    line.push_str(&if role.description.is_empty() {
+        ".".to_owned()
+    } else {
+        format!(": {}", role.description)
+    });
+    if !role.hint.is_empty() {
+        line.push_str(&format!(" Suits: {}", role.hint));
+    }
+    let pinned: Vec<String> = [
+        role.runner.as_ref().map(|r| format!("runner `{r}`")),
+        role.model.as_ref().map(|m| format!("model `{m}`")),
+        role.effort.map(|e| format!("effort {}", e.as_str())),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !pinned.is_empty() {
+        line.push_str(&format!(" Set by the user: {}.", pinned.join(", ")));
+    }
+    line.push('\n');
+    line
+}
+
+fn runner_line(info: &RunnerInfo, limits: Option<&RunnerLimits>, now_ms: i64) -> String {
+    let unusable = |why: &str| format!("- `{}` ({why}): do not dispatch to it.\n", info.id);
+    if let Some(problem) = &info.problem {
+        return unusable(&format!("its CLI did not answer: {problem}"));
+    }
+    match info.signed_in {
+        Some(false) => return unusable("not signed in"),
+        Some(true) => {}
+        None => return format!("- `{}` (sign-in unknown){}\n", info.id, models_text(info)),
+    }
+    let mut line = format!("- `{}` (signed in){}", info.id, models_text(info));
+    if let Some(limits) = limits.filter(|limits| !limits.windows.is_empty()) {
+        let windows: Vec<String> = limits
+            .windows
+            .iter()
+            .map(|window| window_text(window, now_ms))
+            .collect();
+        line.push_str(&format!(" Limits: {}.", windows.join("; ")));
+    }
+    line.push('\n');
+    line
+}
+
+fn models_text(info: &RunnerInfo) -> String {
+    if info.models.is_empty() {
+        return ".".to_owned();
+    }
+    let models: Vec<String> = info
+        .models
+        .iter()
+        .map(|model| match model.default {
+            true => format!("`{}` (default)", model.id),
+            false => format!("`{}`", model.id),
+        })
+        .collect();
+    format!(": models {}.", models.join(", "))
+}
+
+fn window_text(window: &LimitWindow, now_ms: i64) -> String {
+    if window.refused {
+        return format!("{} refusing until it resets", window.name);
+    }
+    let used = format!("{} {:.0}% used", window.name, window.used * 100.0);
+    match window.resets_at {
+        Some(at) => format!("{used}, resets in {}", duration_words(at - now_ms)),
+        None => used,
+    }
+}
+
+/// One session of a team for `team_options`: who it is, what it runs on,
+/// where it stands and what it spent.
+pub(crate) fn member_line(member: &TeamMember) -> String {
+    let runs_on = [
+        Some(member.runner.as_str()),
+        member.model.as_deref(),
+        member.effort.map(Effort::as_str),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ");
+    let who = match &member.role {
+        Some(role) => format!("{role} on {runs_on}"),
+        None => runs_on,
+    };
+    format!(
+        "- \"{}\" (id {}; {who}): {}, {} tokens, ${:.2}.\n",
+        member.name,
+        member.session_id,
+        format!("{:?}", member.state).to_lowercase(),
+        member.tokens,
+        member.cost_usd,
+    )
+}
+
+/// A span of time as a person reads it, in minutes, hours or days.
+fn duration_words(ms: i64) -> String {
+    let minutes = (ms.max(0) + 59_999) / 60_000;
+    match minutes {
+        m if m < 60 => format!("{m} min"),
+        m if m < 48 * 60 => format!("{} h {} min", m / 60, m % 60),
+        m => format!("{} days", m / (24 * 60)),
+    }
+}
 
 /// What a child session's agent is told about where it comes from.
 pub(crate) struct ChildOf<'a> {
@@ -84,12 +232,12 @@ pub(crate) fn system_prompt(
         (Some(child), _) => {
             text.push_str(&child_briefing(child, tools));
             if child.can_dispatch && tools {
-                text.push_str(&working_with_agents());
+                text.push_str(working_with_agents());
             }
         }
         (None, true) => {
             text.push_str(&staying_available(true));
-            text.push_str(&working_with_agents());
+            text.push_str(working_with_agents());
         }
         (None, false) => text.push_str(&staying_available(false)),
     }
@@ -133,19 +281,21 @@ fn staying_available(tools: bool) -> String {
 }
 
 /// What a session that may dispatch is told about delegating and talking: a
-/// root session's, and a child planner's.
-fn working_with_agents() -> String {
-    format!(
-        "\n## Working with other agents\n\n\
+/// root session's, and a child's whose role may dispatch.
+fn working_with_agents() -> &'static str {
+    "\n## Working with other agents\n\n\
          The `calin` tool server also lets you delegate and talk:\n\
          - `dispatch` starts a child session: another agent, with a fresh context, on \
          its own branch that starts at your current commit of each repository it is \
          given. Use it for independent pieces of work that can proceed in parallel, or \
-         that are better done with a fresh context. At most {MAX_RUNNING_CHILDREN} \
-         children run at a time. The child knows nothing of your conversation: write \
-         a brief that stands on its own (the goal, the files or areas involved, what \
-         done looks like, what to report back). Commit your own work first if the child \
-         needs it: it starts from your last commit.\n\
+         that are better done with a fresh context. The child knows nothing of your \
+         conversation: write a brief that stands on its own (the goal, the files or areas \
+         involved, what done looks like, what to report back). Commit your own work first \
+         if the child needs it: it starts from your last commit.\n\
+         - Keep every message lean: a model reads all of it, and each word costs. In a \
+         brief, point to files and lines instead of pasting them, and give the child only \
+         the context its part needs. Send a note only when it changes what its receiver \
+         does. Read a child's diff rather than asking it to describe its work.\n\
          - After dispatching, do not wait in a loop and do not poll: finish what you \
          can do yourself, then end your turn. Each child's report is delivered to you \
          as a message that starts with `[Calin] Report from child session`: at your next \
@@ -161,7 +311,6 @@ fn working_with_agents() -> String {
          yourself.\n\
          Messages that start with `[Calin]` come from Calin itself (a report, a note \
          from another agent, the user's answer to a question), not from the user.\n"
-    )
 }
 
 /// The role the agent was started in, from the settings.
@@ -183,8 +332,10 @@ fn child_briefing(child: &ChildOf<'_>, tools: bool) -> String {
     if tools {
         text.push_str(
             "\nWhen your work is done (or you cannot go on), call the `report` tool of the \
-             `calin` tool server once, with a summary of what you did, what you verified and \
-             anything left open, and then end your turn. The report is delivered to the \
+             `calin` tool server once, and then end your turn. Keep the report short and \
+             complete: the outcome first; what you changed (files, not diffs); how you checked \
+             it, with commands and counts; what is left open or not verified. No narration and \
+             no pasted code or logs: the agent that dispatched you reads your branch itself. The report is delivered to the \
              agent that dispatched you, together with your branch names. If you end a turn \
              without calling `report`, your last message is sent as the report instead. \
              Use `send_message` with `to` set to `parent` for a note to that agent while you \
@@ -574,7 +725,7 @@ mod tests {
         for tool in ["`dispatch`", "`send_message`", "`ask_user`"] {
             assert!(text.contains(tool), "{tool} is not explained");
         }
-        assert!(text.contains("At most 4 children run at a time"));
+        assert!(text.contains("point to files and lines instead of pasting them"));
         assert!(text.contains("stands on its own"));
         assert!(text.contains("git merge <branch>"));
         assert!(text.contains("[Calin] Report from child session"));
@@ -671,6 +822,141 @@ mod tests {
             note_from_parent("Lead", "also update the changelog"),
             "[Calin] Note from the session that dispatched you (\"Lead\")\n\n\
              also update the changelog"
+        );
+    }
+
+    #[test]
+    fn a_lead_sees_its_roles_runners_models_and_limits_to_choose_from() {
+        use calin_proto::{Effort, LimitWindow, ModelInfo, Role, RunnerInfo, RunnerLimits};
+        let model = |id: &str, default: bool| ModelInfo {
+            id: id.to_owned(),
+            label: id.to_uppercase(),
+            description: String::new(),
+            default,
+        };
+        let runner = |id: &str, signed_in: Option<bool>, models: Vec<ModelInfo>| RunnerInfo {
+            id: id.to_owned(),
+            default: false,
+            signed_in,
+            models,
+            checked_at: Some(0),
+            problem: None,
+        };
+        let roles = [
+            Role {
+                name: "coder".to_owned(),
+                description: "Implements one change.".to_owned(),
+                hint: "A capable coding model.".to_owned(),
+                ..Role::default()
+            },
+            Role {
+                name: "critic".to_owned(),
+                runner: Some("codex".to_owned()),
+                effort: Some(Effort::High),
+                ..Role::default()
+            },
+        ];
+        let runners = [
+            runner(
+                "claude",
+                Some(true),
+                vec![model("opus", true), model("sonnet", false)],
+            ),
+            runner("codex", Some(false), vec![]),
+            RunnerInfo {
+                problem: Some("no CLI".to_owned()),
+                ..runner("gemini", None, vec![])
+            },
+        ];
+        let hour = 3_600_000;
+        let limits = [RunnerLimits {
+            runner: "claude".to_owned(),
+            windows: vec![
+                LimitWindow {
+                    name: "five_hour".to_owned(),
+                    used: 0.62,
+                    resets_at: Some(2 * hour + hour / 6),
+                    refused: false,
+                },
+                LimitWindow {
+                    name: "seven_day".to_owned(),
+                    used: 1.0,
+                    resets_at: None,
+                    refused: true,
+                },
+            ],
+            reported_at: 0,
+        }];
+        let text = team_roster(&Team {
+            roles: &roles,
+            runners: &runners,
+            limits: &limits,
+            own: ("claude", Some("opus"), Some(Effort::High)),
+            max_children: 4,
+            now_ms: 0,
+        });
+        for expected in [
+            "## Your team",
+            "You run on claude · opus · high effort.",
+            "At most 4 children run at a time.",
+            "`team_options`",
+            "- `coder`: Implements one change. Suits: A capable coding model.\n",
+            "- `critic`. Set by the user: runner `codex`, effort high.\n",
+            "- `claude` (signed in): models `opus` (default), `sonnet`. Limits: five_hour 62% \
+             used, resets in 2 h 10 min; seven_day refusing until it resets.\n",
+            "- `codex` (not signed in): do not dispatch to it.\n",
+            "- `gemini` (its CLI did not answer: no CLI): do not dispatch to it.\n",
+        ] {
+            assert!(
+                text.contains(expected),
+                "{expected:?} is missing from:\n{text}"
+            );
+        }
+        // Without roles, the lead names the runner, model and effort itself.
+        let bare = team_roster(&Team {
+            roles: &[],
+            runners: &runners[..1],
+            limits: &[],
+            own: ("claude", None, None),
+            max_children: 2,
+            now_ms: 0,
+        });
+        assert!(bare.contains("No roles are set"), "{bare}");
+        assert!(bare.contains("You run on claude · its default model · its default effort."));
+        assert!(bare.contains("- `claude` (signed in): models `opus` (default), `sonnet`.\n"));
+    }
+
+    #[test]
+    fn a_member_line_says_who_does_what_on_what_and_what_it_spent() {
+        use calin_proto::{Attention, Effort, TeamMember};
+        let member = TeamMember {
+            session_id: "s1".to_owned(),
+            agent_id: Some("a1".to_owned()),
+            name: "Fix login".to_owned(),
+            role: Some("coder".to_owned()),
+            runner: "claude".to_owned(),
+            model: Some("sonnet".to_owned()),
+            effort: Some(Effort::Low),
+            state: Attention::Working,
+            message_count: 3,
+            cost_usd: 0.4167,
+            tokens: 12_400,
+            activity: None,
+        };
+        assert_eq!(
+            member_line(&member),
+            "- \"Fix login\" (id s1; coder on claude · sonnet · low): working, 12400 tokens, $0.42.\n"
+        );
+        let bare = TeamMember {
+            role: None,
+            model: None,
+            effort: None,
+            state: Attention::Review,
+            ..member
+        };
+        assert_eq!(
+            member_line(&bare),
+            "- \"Fix login\" (id s1; claude): review, 12400 tokens, $0.42.\n"
         );
     }
 

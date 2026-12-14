@@ -2,7 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use calin_proto::{Fallback, PermissionMode, Role, RunnerModel, Settings, WorktreeRetention};
+use calin_proto::{
+    Fallback, PermissionMode, Role, RunnerInfo, RunnerModel, Settings, WorktreeRetention,
+};
 
 use crate::error::{Error, Result};
 use crate::home::Home;
@@ -17,6 +19,14 @@ pub(crate) const DEFAULT_GITHUB_REFRESH_MINUTES: u32 = 5;
 const MAX_GITHUB_REFRESH_MINUTES: u32 = 120;
 /// The most the limit can be set to: each running session is an agent process.
 const MAX_MAX_PARALLEL: u32 = 64;
+/// How many children of one session run at a time when the settings do not
+/// say (the "Child sessions" semantics in `calin-proto/src/api.rs`), and the most.
+const DEFAULT_MAX_CHILDREN: u32 = 4;
+const MAX_MAX_CHILDREN: u32 = 16;
+/// How many levels of children may lie below a task when the settings do
+/// not say (the task is level 0), and the most.
+const DEFAULT_MAX_DEPTH: u32 = 3;
+const MAX_MAX_DEPTH: u32 = 8;
 
 pub(crate) struct SettingsStore {
     path: PathBuf,
@@ -83,8 +93,52 @@ impl SettingsStore {
         settings.github_refresh_minutes = Some(minutes.min(MAX_GITHUB_REFRESH_MINUTES));
         settings.default_permission_mode = Some(default_permission_mode(&settings));
         settings.roles = Some(roles(&settings));
+        settings.lead_role = Some(lead_role(&settings));
+        settings.max_children = Some(max_children(&settings) as u32);
+        settings.max_depth = Some(max_depth(&settings) as u32);
         settings
     }
+}
+
+/// Marks the settings' default runner and default models where the server
+/// has them, the default runner first: what the new-session form starts on
+/// and what a lead's team lists.
+pub(crate) fn with_defaults(list: &mut [RunnerInfo], settings: &Settings) {
+    if let Some(wanted) = &settings.default_runner
+        && let Some(index) = list.iter().position(|info| &info.id == wanted)
+    {
+        for info in list.iter_mut() {
+            info.default = &info.id == wanted;
+        }
+        list[..=index].rotate_right(1);
+    }
+    for info in list.iter_mut() {
+        if let Some(model) = settings.default_models.get(&info.id)
+            && info.models.iter().any(|m| &m.id == model)
+        {
+            for listed in &mut info.models {
+                listed.default = &listed.id == model;
+            }
+        }
+    }
+}
+
+/// How many children of one session may run at once.
+pub(crate) fn max_children(settings: &Settings) -> usize {
+    let limit = settings.max_children.unwrap_or(DEFAULT_MAX_CHILDREN);
+    limit.clamp(1, MAX_MAX_CHILDREN) as usize
+}
+
+/// How many levels of children may lie below a task: a session at that
+/// level cannot dispatch.
+pub(crate) fn max_depth(settings: &Settings) -> usize {
+    let limit = settings.max_depth.unwrap_or(DEFAULT_MAX_DEPTH);
+    limit.clamp(1, MAX_MAX_DEPTH) as usize
+}
+
+/// The role of a new task's lead when its request names none.
+pub(crate) fn lead_role(settings: &Settings) -> String {
+    filled(settings.lead_role.clone()).unwrap_or_else(|| PLANNER.to_owned())
 }
 
 /// The permission mode of a session that names none: what the settings say,
@@ -139,6 +193,18 @@ fn validate(wanted: Settings) -> Result<Settings> {
             "github_project must be owner/number or a project URL, not {named:?}"
         )));
     }
+    within("max_children", wanted.max_children, MAX_MAX_CHILDREN)?;
+    within("max_depth", wanted.max_depth, MAX_MAX_DEPTH)?;
+    let roles = wanted.roles.map(checked_roles).transpose()?;
+    let lead_role = filled(wanted.lead_role);
+    if let Some(lead) = &lead_role {
+        let known = roles.clone().unwrap_or_else(seeded_roles);
+        if !known.iter().any(|role| &role.name == lead) {
+            return Err(Error::Invalid(format!(
+                "lead_role names {lead}, which is not one of the roles"
+            )));
+        }
+    }
     Ok(Settings {
         home_repo,
         scan_roots,
@@ -158,12 +224,25 @@ fn validate(wanted: Settings) -> Result<Settings> {
         github_project,
         project_auto_move: wanted.project_auto_move,
         fallback: fallback(wanted.fallback)?,
-        roles: wanted.roles.map(checked_roles).transpose()?,
+        roles,
+        lead_role,
+        max_children: wanted.max_children,
+        max_depth: wanted.max_depth,
         worktree_retention: wanted
             .worktree_retention
             .map(checked_retention)
             .transpose()?,
     })
+}
+
+/// A limit the user may leave out, else between 1 and `most`.
+fn within(name: &str, value: Option<u32>, most: u32) -> Result<()> {
+    match value {
+        Some(value) if !(1..=most).contains(&value) => Err(Error::Invalid(format!(
+            "{name} must be between 1 and {most}; it is {value}"
+        ))),
+        _ => Ok(()),
+    }
 }
 
 /// No retention limit may be larger than this.
@@ -183,53 +262,117 @@ fn checked_retention(retention: WorktreeRetention) -> Result<WorktreeRetention> 
     Ok(retention)
 }
 
-/// The role a new session's lead takes when its request names none.
+/// The lead role when the settings name none.
 pub(crate) const PLANNER: &str = "planner";
-/// At most this many roles, and this long a role's instructions.
+/// At most this many roles, this long a role's instructions, and this long
+/// its description and its hint.
 const MAX_ROLES: usize = 32;
 const MAX_INSTRUCTIONS: usize = 16 * 1024;
+const MAX_ROLE_LINE: usize = 1024;
 
-/// The roles in effect: the stored ones, else the four seeded ones.
+/// The roles in effect: the stored ones, else the seeded ones, each saying
+/// whether it may dispatch (when it does not, only the lead role may).
 pub(crate) fn roles(settings: &Settings) -> Vec<Role> {
-    settings.roles.clone().unwrap_or_else(seeded_roles)
+    let lead = lead_role(settings);
+    let mut roles = settings.roles.clone().unwrap_or_else(seeded_roles);
+    for role in &mut roles {
+        role.can_dispatch = Some(role.can_dispatch.unwrap_or(role.name == lead));
+    }
+    roles
 }
 
-/// The four roles a new install starts with.
-fn seeded_roles() -> Vec<Role> {
-    let role = |name: &str, instructions: &str| Role {
+/// The roles a new install starts with. None names a runner, model or
+/// effort: the lead chooses those for each dispatch, the hint helping it.
+pub(crate) fn seeded_roles() -> Vec<Role> {
+    let role = |name: &str, description: &str, hint: &str, instructions: &str| Role {
         name: name.to_owned(),
-        runner: None,
-        model: None,
-        effort: None,
-        agent: None,
+        description: description.to_owned(),
+        hint: hint.to_owned(),
         instructions: instructions.to_owned(),
+        ..Role::default()
     };
     vec![
         role(
             PLANNER,
-            "You lead this task. Plan it first, in a few steps, and declare them with \
-             set_steps when that tool is there. Hand the independent parts to child sessions \
-             with dispatch and a role (coder, reviewer, tester), each with a brief that \
-             stands on its own. Merge their branches, check the result, and keep the steps \
-             up to date until the task is done.",
+            "Leads a task: plans it, has the plan approved, dispatches the parts, then checks \
+             and merges the results.",
+            "The strongest reasoning model available, high effort: its choices steer every child.",
+            "You lead this task from the request to a checked, merged result, and you choose \
+             who does each part.\n\
+             1. Understand. Read the request, the instruction files of the attached repos and \
+             the code involved. Find out what you can before you ask.\n\
+             2. Size the work. A question or a change of a few lines: do it yourself. One \
+             coherent change: one child. Parts that touch different files and do not depend on \
+             each other: one child each, in parallel; parts that touch the same files, one \
+             after the other. An unknown cause or an unclear design: an explorer or a debugger \
+             first, then plan.\n\
+             3. Have the plan approved. Before you change more than a few lines or dispatch \
+             anything, put the plan to the user with ask_user: the goal, the parts and who does \
+             each, the risks, and every point it rests on that you could not verify. Wait for \
+             the answer. Declare the steps with set_steps and keep them current.\n\
+             4. Choose for each dispatch the role, then the runner, model and effort the part \
+             needs (see Your team; a hint is advice). Mechanical work with an exact recipe: a \
+             fast model, low effort. Design, root causes and risky code (security, money, data, \
+             concurrency): the strongest model, high effort. Have another runner or model review \
+             what one wrote. Avoid a runner that is not signed in or near its limit.\n\
+             5. Check every report against the branch: read the diff, merge it, run the repo's \
+             checks. A failed child gets one retry with a sharper brief or a stronger model; \
+             after a second failure on the same point, test the premise both attempts shared \
+             before anything else.\n\
+             6. Review. When the merged result passes its checks, dispatch a reviewer on it and \
+             fix what blocks: two review rounds at most.\n\
+             7. Ask the user only what only they can decide: scope beyond the request, a public \
+             API or schema change, deleting data, anything in production, or a blocker you \
+             cannot verify. Decide the rest and give the reason in your report. Commit on this \
+             task's branches as you go; never merge a pull request or push to a default branch.\n\
+             8. Finish with a short report: what changed, how it was checked (counts with their \
+             totals), the decisions and why, and what is left open.",
+        ),
+        role(
+            "explorer",
+            "Answers a question about the code (where something is, how it works) without \
+             changing anything.",
+            "A fast, inexpensive model, low effort.",
+            "You answer a question about the code. Search, read and trace; change nothing. \
+             Report the answer first, then its evidence as file:line references, then what you \
+             could not confirm. Quote only the lines that prove a point.",
         ),
         role(
             "coder",
-            "You implement the change you are given. Keep the diff small, follow the \
-             repository's conventions, run its tests, commit your work, then report what \
-             you changed and how you checked it.",
+            "Implements one well-defined change from a brief.",
+            "A capable coding model; medium effort, low for mechanical edits.",
+            "You implement the change in your brief and nothing beyond it. Follow the \
+             repository's instructions and conventions. When behaviour changes, write the \
+             failing test first. Run the repository's checks, commit, and report what you \
+             changed, how you checked it (commands and counts) and what is left open.",
         ),
         role(
-            "reviewer",
-            "You review a change. Read the diff against what it must do. Report only what \
-             must change before it can ship, each with its file and line, most important \
-             first. Do not edit the code.",
+            "debugger",
+            "Finds the root cause of a failure nobody understands yet, and fixes it.",
+            "The strongest reasoning model available, high effort.",
+            "You find why something fails. First reproduce it with a command that fails. Test \
+             one hypothesis at a time against the actual state; do not guess. Fix the first \
+             place the system goes wrong, not where the symptom shows, with a test that fails \
+             before the fix and passes after. Commit, and report the cause, its evidence, the fix \
+             and the command that proves it.",
         ),
         role(
             "tester",
-            "You test a change. Write or run the tests that show whether it works, edge \
-             cases included. Report what passes and what fails, with the command that \
-             shows each failure.",
+            "Shows whether a change works: writes or runs its tests, edge cases included.",
+            "A capable coding model, medium effort.",
+            "You show whether a change works. Write or run tests of its behaviour and its edge \
+             cases; each test must fail when that behaviour breaks. Commit the tests you add. \
+             Report what passes and what fails, with the command that shows each failure.",
+        ),
+        role(
+            "reviewer",
+            "Reviews a finished change before it ships.",
+            "The strongest model available, high effort, on another runner or model than the \
+             one that wrote the change.",
+            "You review a change; you do not edit it. Read the diff against what it must do and \
+             the code around it. Report only what must change before it ships: each finding with \
+             its file and line, why it is wrong and how it fails, most severe first. Say plainly \
+             when there is nothing.",
         ),
     ]
 }
@@ -256,6 +399,13 @@ fn checked_roles(roles: Vec<Role>) -> Result<Vec<Role>> {
                 "the instructions of the role {name} are longer than {MAX_INSTRUCTIONS} bytes"
             )));
         }
+        for (what, text) in [("description", &role.description), ("hint", &role.hint)] {
+            if text.len() > MAX_ROLE_LINE {
+                return Err(Error::Invalid(format!(
+                    "the {what} of the role {name} is longer than {MAX_ROLE_LINE} bytes"
+                )));
+            }
+        }
         let model = filled(role.model);
         if let Some(model) = &model {
             crate::manager::check_model(model)?;
@@ -271,6 +421,9 @@ fn checked_roles(roles: Vec<Role>) -> Result<Vec<Role>> {
             effort: role.effort,
             agent,
             instructions: role.instructions.trim().to_owned(),
+            description: role.description.trim().to_owned(),
+            hint: role.hint.trim().to_owned(),
+            can_dispatch: role.can_dispatch,
         });
     }
     Ok(checked)
@@ -417,8 +570,21 @@ mod tests {
             effort: None,
             agent: None,
             instructions: String::new(),
+            ..Role::default()
         };
         let roles = |list: Vec<Role>| checked_roles(list).unwrap_err().to_string();
+        for long in [
+            Role {
+                description: "x".repeat(MAX_ROLE_LINE + 1),
+                ..role("wordy")
+            },
+            Role {
+                hint: "x".repeat(MAX_ROLE_LINE + 1),
+                ..role("wordy")
+            },
+        ] {
+            assert!(roles(vec![long]).contains("longer than"));
+        }
         assert!(roles(vec![role("a"), role(" a ")]).contains("listed twice"));
         assert!(roles(vec![role("  ")]).contains("one line"));
         assert!(roles(vec![role("two\nlines")]).contains("one line"));
@@ -463,13 +629,130 @@ mod tests {
                 max_parallel: Some(4),
                 github_refresh_minutes: Some(5),
                 default_permission_mode: Some(PermissionMode::Autonomous),
-                roles: Some(seeded_roles()),
+                roles: Some(roles(&Settings::default())),
+                lead_role: Some("planner".to_owned()),
+                max_children: Some(4),
+                max_depth: Some(3),
                 ..Settings::default()
             }
         );
-        let names: Vec<String> = seeded_roles().into_iter().map(|role| role.name).collect();
-        assert_eq!(names, ["planner", "coder", "reviewer", "tester"]);
         assert!(!home.settings_path().exists());
+    }
+
+    #[test]
+    fn the_settings_default_runner_comes_first_and_its_model_is_marked() {
+        use calin_proto::ModelInfo;
+        let info = |id: &str, default: bool, models: &[&str]| RunnerInfo {
+            id: id.into(),
+            default,
+            signed_in: Some(true),
+            models: models
+                .iter()
+                .enumerate()
+                .map(|(index, m)| ModelInfo {
+                    id: (*m).into(),
+                    label: (*m).into(),
+                    description: String::new(),
+                    default: index == 0,
+                })
+                .collect(),
+            checked_at: None,
+            problem: None,
+        };
+        let mut list = vec![
+            info("claude", true, &["opus", "sonnet"]),
+            info("codex", false, &["sol"]),
+            info("mock", false, &[]),
+        ];
+        let settings = Settings {
+            default_runner: Some("codex".into()),
+            default_models: [("claude".to_owned(), "sonnet".to_owned())].into(),
+            ..Settings::default()
+        };
+        with_defaults(&mut list, &settings);
+        let order: Vec<(&str, bool)> = list.iter().map(|i| (i.id.as_str(), i.default)).collect();
+        assert_eq!(order, [("codex", true), ("claude", false), ("mock", false)]);
+        let claude: Vec<bool> = list[1].models.iter().map(|m| m.default).collect();
+        assert_eq!(claude, [false, true]);
+
+        // A default the server does not have changes nothing.
+        let mut list = vec![info("claude", true, &["opus"])];
+        let unknown = Settings {
+            default_runner: Some("gone".into()),
+            default_models: [("claude".to_owned(), "gone".to_owned())].into(),
+            ..Settings::default()
+        };
+        with_defaults(&mut list, &unknown);
+        assert!(list[0].default && list[0].models[0].default);
+    }
+
+    #[test]
+    fn the_seeded_roles_describe_themselves_and_leave_the_choice_of_model_to_the_lead() {
+        let seeded = roles(&Settings::default());
+        let names: Vec<&str> = seeded.iter().map(|role| role.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "planner", "explorer", "coder", "debugger", "tester", "reviewer"
+            ]
+        );
+        for role in &seeded {
+            assert!(!role.description.is_empty(), "{}", role.name);
+            assert!(!role.hint.is_empty(), "{}", role.name);
+            assert!(!role.instructions.is_empty(), "{}", role.name);
+            // The lead picks the runner, model and effort of each dispatch.
+            assert_eq!(
+                (&role.runner, &role.model, role.effort),
+                (&None, &None, None)
+            );
+            // Only the lead role orchestrates by default.
+            assert_eq!(
+                role.can_dispatch,
+                Some(role.name == "planner"),
+                "{}",
+                role.name
+            );
+        }
+        // The planner puts its plan to the user before it dispatches.
+        assert!(seeded[0].instructions.contains("ask_user"));
+        // Seeded roles pass the checks a saved list goes through.
+        assert_eq!(checked_roles(seeded.clone()).unwrap().len(), seeded.len());
+    }
+
+    #[test]
+    fn the_lead_role_may_dispatch_unless_told_otherwise_and_any_role_can_be_allowed_to() {
+        let role = |name: &str, can_dispatch: Option<bool>| Role {
+            name: name.to_owned(),
+            can_dispatch,
+            ..Role::default()
+        };
+        let settings = Settings {
+            roles: Some(vec![
+                role("boss", None),
+                role("helper", None),
+                role("sub-boss", Some(true)),
+            ]),
+            lead_role: Some("boss".to_owned()),
+            ..Settings::default()
+        };
+        let allowed: Vec<(String, Option<bool>)> = roles(&settings)
+            .into_iter()
+            .map(|role| (role.name, role.can_dispatch))
+            .collect();
+        assert_eq!(
+            allowed,
+            [
+                ("boss".to_owned(), Some(true)),
+                ("helper".to_owned(), Some(false)),
+                ("sub-boss".to_owned(), Some(true)),
+            ]
+        );
+        // A lead role the user forbade stays forbidden.
+        let forbidden = Settings {
+            roles: Some(vec![role("boss", Some(false))]),
+            ..settings
+        };
+        assert_eq!(roles(&forbidden)[0].can_dispatch, Some(false));
     }
 
     #[tokio::test]
@@ -501,7 +784,13 @@ mod tests {
                     effort: None,
                     agent: Some(" reviewer ".to_owned()),
                     instructions: " Be blunt. ".to_owned(),
+                    description: " Reviews a change. ".to_owned(),
+                    hint: " A strong model. ".to_owned(),
+                    can_dispatch: None,
                 }]),
+                lead_role: Some(" critic ".to_owned()),
+                max_children: Some(2),
+                max_depth: Some(5),
                 worktree_retention: Some(WorktreeRetention {
                     keep_finished: 5,
                     idle_days: 0,
@@ -534,7 +823,14 @@ mod tests {
                 effort: None,
                 agent: Some("reviewer".to_owned()),
                 instructions: "Be blunt.".to_owned(),
+                description: "Reviews a change.".to_owned(),
+                hint: "A strong model.".to_owned(),
+                // The lead role may dispatch unless told otherwise.
+                can_dispatch: Some(true),
             }]),
+            lead_role: Some("critic".to_owned()),
+            max_children: Some(2),
+            max_depth: Some(5),
             worktree_retention: Some(WorktreeRetention {
                 keep_finished: 5,
                 idle_days: 0,
@@ -612,8 +908,30 @@ mod tests {
             store.replace(with_limit(limit)).await.unwrap();
             assert_eq!(store.get().await.max_parallel, Some(limit));
         }
+        let team = |children: Option<u32>, depth: Option<u32>, lead: Option<&str>| Settings {
+            max_children: children,
+            max_depth: depth,
+            lead_role: lead.map(str::to_owned),
+            ..good.clone()
+        };
+        for (children, depth) in [(1, 1), (16, 8)] {
+            let stored = store
+                .replace(team(Some(children), Some(depth), Some("coder")))
+                .await
+                .unwrap();
+            assert_eq!(
+                (stored.max_children, stored.max_depth),
+                (Some(children), Some(depth))
+            );
+        }
         let before = store.replace(good.clone()).await.unwrap();
         let bad = [
+            team(Some(0), None, None),
+            team(Some(17), None, None),
+            team(None, Some(0), None),
+            team(None, Some(9), None),
+            // A lead role that no role of the list has.
+            team(None, None, Some("nobody")),
             with_limit(0),
             with_limit(65),
             // Not the root of a work tree, in each way a path can fail to be.

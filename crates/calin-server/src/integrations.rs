@@ -7,8 +7,8 @@ use axum::http::StatusCode;
 use calin_core::UsageFilter;
 use calin_proto::{
     Automation, AutomationRequest, AutomationRun, CatalogEntry, CatalogFile, CatalogKind,
-    CatalogSource, CronPreview, Issue, IssueDetail, IssueState, RunAutomationRequest, RunnerInfo,
-    RunnerLimits, Settings, Usage, UsageBy, UsageSession,
+    CatalogSource, CronPreview, Issue, IssueDetail, IssueState, PromptFor, Role, RolePrompt,
+    RunAutomationRequest, RunnerInfo, RunnerLimits, Usage, UsageBy, UsageSession,
 };
 use serde::Deserialize;
 
@@ -161,34 +161,31 @@ pub(crate) async fn catalog_file(
 
 /// `GET /runners`: what each runner's CLI says about itself, the default first.
 pub(crate) async fn runners(State(state): State<AppState>) -> Json<Vec<RunnerInfo>> {
-    let mut list = state.manager.registry().catalog().await;
-    let settings = state.manager.settings().await;
-    with_defaults(&mut list, &settings);
-    Json(list)
+    Json(state.manager.runners().await)
 }
 
-/// Marks the settings' default runner and default models, where the
-/// server has them: what the new-session form starts on.
-fn with_defaults(list: &mut [RunnerInfo], settings: &Settings) {
-    if let Some(wanted) = &settings.default_runner
-        && list.iter().any(|info| &info.id == wanted)
-    {
-        for info in list.iter_mut() {
-            info.default = &info.id == wanted;
-        }
-        if let Some(index) = list.iter().position(|info| info.default) {
-            list[..=index].rotate_right(1);
-        }
-    }
-    for info in list.iter_mut() {
-        if let Some(model) = settings.default_models.get(&info.id)
-            && info.models.iter().any(|m| &m.id == model)
-        {
-            for listed in &mut info.models {
-                listed.default = &listed.id == model;
-            }
-        }
-    }
+/// `GET /roles/defaults`: the roles a new install starts with, for the
+/// settings' "Restore". Nothing is saved.
+pub(crate) async fn default_roles(State(state): State<AppState>) -> Json<Vec<Role>> {
+    Json(state.manager.default_roles())
+}
+
+#[derive(Deserialize)]
+pub(crate) struct RolePromptQuery {
+    #[serde(default, rename = "as")]
+    prompt_for: PromptFor,
+}
+
+/// `GET /roles/{name}/prompt?as=lead|child`: the whole system prompt an
+/// agent started in that saved role is given, before any repo is attached.
+pub(crate) async fn role_prompt(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+    ApiQuery(query): ApiQuery<RolePromptQuery>,
+) -> ApiResult<Json<RolePrompt>> {
+    let as_child = query.prompt_for == PromptFor::Child;
+    let text = state.manager.role_prompt(&name, as_child).await?;
+    Ok(Json(RolePrompt { text }))
 }
 
 pub(crate) async fn list_automations(
@@ -266,60 +263,4 @@ pub(crate) async fn automation_runs(
     Path(id): Path<String>,
 ) -> ApiResult<Json<Vec<AutomationRun>>> {
     Ok(Json(state.manager.automation_runs(&id).await?))
-}
-
-#[cfg(test)]
-mod defaults_tests {
-    use calin_proto::ModelInfo;
-
-    use super::*;
-
-    fn info(id: &str, default: bool, models: &[&str]) -> RunnerInfo {
-        RunnerInfo {
-            id: id.into(),
-            default,
-            signed_in: Some(true),
-            models: models
-                .iter()
-                .enumerate()
-                .map(|(index, m)| ModelInfo {
-                    id: (*m).into(),
-                    label: (*m).into(),
-                    description: String::new(),
-                    default: index == 0,
-                })
-                .collect(),
-            checked_at: None,
-            problem: None,
-        }
-    }
-
-    #[test]
-    fn the_settings_default_runner_comes_first_and_its_model_is_marked() {
-        let mut list = vec![
-            info("claude", true, &["opus", "sonnet"]),
-            info("codex", false, &["sol"]),
-            info("mock", false, &[]),
-        ];
-        let settings = Settings {
-            default_runner: Some("codex".into()),
-            default_models: [("claude".to_owned(), "sonnet".to_owned())].into(),
-            ..Settings::default()
-        };
-        with_defaults(&mut list, &settings);
-        let order: Vec<(&str, bool)> = list.iter().map(|i| (i.id.as_str(), i.default)).collect();
-        assert_eq!(order, [("codex", true), ("claude", false), ("mock", false)]);
-        let claude: Vec<bool> = list[1].models.iter().map(|m| m.default).collect();
-        assert_eq!(claude, [false, true]);
-
-        // A default the server does not have changes nothing.
-        let mut list = vec![info("claude", true, &["opus"])];
-        let unknown = Settings {
-            default_runner: Some("gone".into()),
-            default_models: [("claude".to_owned(), "gone".to_owned())].into(),
-            ..Settings::default()
-        };
-        with_defaults(&mut list, &unknown);
-        assert!(list[0].default && list[0].models[0].default);
-    }
 }

@@ -35,11 +35,11 @@ use super::delivery::{self, ShipPlan, Shipped};
 use super::queue::Slot;
 use super::unreported::{self, MAX_CHANGES_PER_TURN, Tracker};
 use super::{
-    ChildEnd, Command, Dispatched, DispatchedRepo, Inner, NoteOutcome, NoteTarget, Reply,
+    ChildEnd, Command, Dispatched, DispatchedRepo, Inner, NoteOutcome, NoteTarget, Prompt, Reply,
     SessionManager, closed, expired, is_closed, no_attaching, no_longer_active, no_shipping,
     no_turn, ships, status_name, takes_messages, takes_repos, unanswered,
 };
-use crate::briefing::{self, ChildOf, MAX_RUNNING_CHILDREN, ReportedBranch};
+use crate::briefing::{self, ChildOf, ReportedBranch};
 use crate::clock::now_ms;
 use crate::error::{Error, Result};
 use crate::policy::{self, Target, Verdict};
@@ -1906,7 +1906,9 @@ impl Driver {
         let permission_mode = self.start_mode();
         let agent_id = self.start_agent_id();
         let tool_endpoint = self.issue_token(&agent_id);
-        let system_prompt = self.start_prompt(&cwd, tool_endpoint.is_some()).await;
+        let system_prompt = self
+            .start_prompt(&cwd, tool_endpoint.is_some(), runner.as_ref())
+            .await;
         let started = runner.start(StartParams {
             session_id: self.session_id.clone(),
             agent_id: agent_id.clone(),
@@ -1996,18 +1998,28 @@ impl Driver {
         }
     }
 
-    /// The system prompt of an agent that starts in `cwd`.
-    async fn start_prompt(&self, cwd: &Path, tools: bool) -> String {
+    /// The system prompt of an agent that starts in `cwd` on `runner`.
+    async fn start_prompt(&self, cwd: &Path, tools: bool, runner: &dyn Runner) -> String {
         let parent_title = self.parent_title().await;
+        let can_dispatch = self.may_have_children().await;
         let child = self.setup.dispatch.as_ref().map(|_| ChildOf {
             parent_title: parent_title.as_deref().unwrap_or_default(),
-            can_dispatch: self.may_have_children(),
+            can_dispatch,
         });
-        let mut text = briefing::system_prompt(&self.repos, cwd, tools, child);
-        if let (Some(role), Some(instructions)) = (&self.setup.role, &self.setup.instructions) {
-            text.push_str(&briefing::role(role, instructions));
-        }
-        text
+        let model = self.setup.model.clone().or_else(|| runner.model());
+        let role = match (&self.setup.role, &self.setup.instructions) {
+            (Some(name), Some(instructions)) => Some((name.as_str(), instructions.as_str())),
+            _ => None,
+        };
+        let prompt = Prompt {
+            repos: &self.repos,
+            cwd,
+            tools,
+            child,
+            role,
+            own: (runner.id(), model.as_deref(), self.setup.effort),
+        };
+        self.inner.system_prompt(prompt).await
     }
 
     /// The lead that just started runs again, or, at its first start, is
@@ -3156,24 +3168,32 @@ impl Driver {
         })
     }
 
-    /// A child session may dispatch only in the planner role; a root
-    /// session always may.
-    fn may_have_children(&self) -> bool {
-        self.setup.dispatch.is_none() || self.setup.role.as_deref() == Some(settings::PLANNER)
+    /// A root session always may dispatch; a child only when its role may
+    /// (`can_dispatch` in the settings' roles).
+    async fn may_have_children(&self) -> bool {
+        self.setup.dispatch.is_none()
+            || self
+                .inner
+                .role_may_dispatch(self.setup.role.as_deref())
+                .await
     }
 
     /// Refuses a dispatch the "Child sessions" semantics do not allow: from
-    /// a child that is not a planner, from a session too deep in the tree,
-    /// from a session that is over, or past the running children's limit.
+    /// a child whose role may not dispatch, from a session too deep in the
+    /// tree, from a session that is over, or past the running children's limit.
     async fn may_dispatch(&self) -> Result<()> {
-        if !self.may_have_children() {
-            return Err(Error::Conflict(format!(
-                "this session is a child session, and a child session can dispatch only when \
-                 its role is `{}`. Do the work yourself, or say in your report what else \
-                 should be dispatched.",
-                settings::PLANNER
-            )));
+        if !self.may_have_children().await {
+            return Err(Error::Conflict(
+                "this session is a child session whose role may not dispatch. Do the work \
+                 yourself, or say in your report what else should be dispatched."
+                    .to_owned(),
+            ));
         }
+        let settings = self.inner.settings.get().await;
+        let (max_depth, max_children) = (
+            settings::max_depth(&settings),
+            settings::max_children(&settings),
+        );
         if is_closed(self.status) {
             return Err(closed(self.status));
         }
@@ -3186,10 +3206,10 @@ impl Driver {
         let depth = std::iter::successors(Some(self.session_id.as_str()), |id| {
             parents.get(id).copied()
         })
-        .take(briefing::MAX_DISPATCH_DEPTH + 1)
+        .take(max_depth + 1)
         .count()
             - 1;
-        if depth >= briefing::MAX_DISPATCH_DEPTH {
+        if depth >= max_depth {
             return Err(Error::Conflict(format!(
                 "this session is {depth} levels below the task, which is as deep as sessions \
                  go: it cannot dispatch. Do the work yourself, or say in your report what \
@@ -3201,7 +3221,7 @@ impl Driver {
             .filter(|session| session.parent_session_id.as_deref() == Some(&self.session_id))
             .filter(|session| !session.status.is_settled())
             .count();
-        if running >= MAX_RUNNING_CHILDREN {
+        if running >= max_children {
             return Err(Error::Conflict(format!(
                 "{running} child sessions of this session are still running, which is the \
                  limit. End your turn: their reports arrive as messages. Dispatch again once \

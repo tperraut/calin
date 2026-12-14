@@ -34,8 +34,19 @@ export function moved<T>(list: readonly T[], from: number, by: -1 | 1): T[] {
 export const samePair = (a: RunnerModel, b: RunnerModel): boolean =>
   a.runner === b.runner && a.model === b.model;
 
-/** A role with nothing set but its name: it runs on whatever the settings default to. */
-export const newRole = (name: string): Role => ({ name, instructions: "" });
+/** A role with nothing set but its name: it runs on whatever the lead or the settings choose. */
+export const newRole = (name: string): Role => ({
+  name,
+  instructions: "",
+  description: "",
+  hint: "",
+});
+
+/** `roles` followed by each default role whose name none of them has. */
+export const withMissingDefaults = (roles: readonly Role[], defaults: readonly Role[]): Role[] => [
+  ...roles,
+  ...defaults.filter((one) => !roles.some((role) => role.name === one.name)),
+];
 
 /** The retention numbers, with 0 for what the server stores as absent: 0 means no limit. */
 export const retentionOf = (stored: WorktreeRetention | undefined | null): WorktreeRetention =>

@@ -25,7 +25,7 @@ const settings = (patch: Partial<Settings> = {}): Settings => ({
   default_efforts: {},
   default_permission_mode: "autonomous",
   github_refresh_minutes: 5,
-  roles: [{ name: "planner", instructions: "Plan it." }],
+  roles: [{ name: "planner", instructions: "Plan it.", description: "", hint: "" }],
   worktree_retention: undefined,
   fallback: { enabled: false, order: [] },
   ...patch,

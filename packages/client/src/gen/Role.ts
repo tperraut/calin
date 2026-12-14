@@ -27,4 +27,18 @@ agent?: string,
 /**
  * Added to the agent's system prompt.
  */
-instructions: string, };
+instructions: string, 
+/**
+ * When to dispatch this role, in a sentence: what a lead reads to choose it.
+ */
+description: string, 
+/**
+ * The kind of model and effort that suit the role: advice a lead weighs when it
+ * chooses them for a dispatch. A `runner`, `model` or `effort` set above decides instead.
+ */
+hint: string, 
+/**
+ * Whether a child session in this role may dispatch children of its own. Absent
+ * means only the lead role may (`Settings::lead_role`); the server fills it in.
+ */
+can_dispatch?: boolean, };

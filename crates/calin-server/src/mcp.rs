@@ -32,6 +32,7 @@ const REPORT: &str = "report";
 const ASK_USER: &str = "ask_user";
 const SET_STEPS: &str = "set_steps";
 const NAME_TASK: &str = "name_task";
+const TEAM_OPTIONS: &str = "team_options";
 const PROPOSE_REPO_COMMANDS: &str = "propose_repo_commands";
 
 // JSON-RPC 2.0 error codes.
@@ -46,7 +47,7 @@ const INSTRUCTIONS: &str = "Calin's own tools for the agent of one session. Use 
     repositories exist. Use dispatch to hand an independent piece of work to a child session, \
     report (in a child session) to hand the result back, send_message for a note to another \
     agent or to the user, ask_user when only the user can decide, and set_steps (as the lead) to \
-    show the user the steps of the task. As the lead, call name_task once, first thing on your \
+    show the user the steps of the task, and team_options for the roles, runners, models, limits and spend you choose children by. As the lead, call name_task once, first thing on your \
     first turn, to give the task a short title. When you change how a repo installs, builds or \
     cleans (a Makefile, package.json scripts, build configuration), call propose_repo_commands. \
     Messages that start with [Calin] are deliveries from Calin (a report, a note, an answer), not from the user.";
@@ -223,9 +224,8 @@ fn tools() -> Value {
                 stand on its own. It returns the child's id at once; the child's report is \
                 delivered to you later as a message, in your turn or as the start of the next, so after \
                 dispatching finish what you can do yourself and end your turn instead of \
-                waiting or polling. At most 4 children run at a time. A child session can \
-                dispatch only in the planner role, and not from the third level below the \
-                task. Uncommitted changes in your worktree are not given to the child: \
+                waiting or polling. How many children run at a time, and which roles may \
+                dispatch, is in Your team in your system prompt. Uncommitted changes in your worktree are not given to the child: \
                 commit first if it needs them.",
             "inputSchema": {
                 "type": "object",
@@ -396,6 +396,19 @@ fn tools() -> Value {
             },
         },
         {
+            "name": TEAM_OPTIONS,
+            "description": "What you choose a child by, as it is now: each role with its \
+                description and hint, each runner with its models and current limits, and \
+                what each session of your team has spent so far and where it stands. Call it \
+                before a round of dispatches when limits or spend matter; your system prompt \
+                has the same list as it was when you started.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false,
+            },
+        },
+        {
             "name": NAME_TASK,
             "description": "As the lead of the task (not in a child session): give the task \
                 the short title the user sees in lists and tabs. Call it once, first thing on \
@@ -474,6 +487,7 @@ async fn call_tool(
         ASK_USER => ask_user(state, agent, arguments).await,
         SET_STEPS => set_steps(state, agent, arguments).await,
         NAME_TASK => name_task(state, agent, arguments).await,
+        TEAM_OPTIONS => team_options(state, agent).await,
         PROPOSE_REPO_COMMANDS => propose_repo_commands(state, agent, arguments).await,
         _ => return Err((INVALID_PARAMS, format!("unknown tool: {name}"))),
     };
@@ -754,6 +768,14 @@ async fn set_steps(
     let kept = state.manager.agent_set_steps(agent, steps).await;
     kept.map_err(failure)?;
     Ok(format!("Recorded {count} steps. The user sees them now."))
+}
+
+async fn team_options(state: &AppState, agent: &AgentRef) -> Result<String, String> {
+    state
+        .manager
+        .agent_team_options(agent)
+        .await
+        .map_err(failure)
 }
 
 async fn name_task(
