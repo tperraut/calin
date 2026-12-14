@@ -44,7 +44,7 @@ has one definition, in the Makefile. Change a check there, not in the workflow.
 | `crates/calin-auth` | Sign-in with OpenID Connect, sessions, device tokens | The most security-sensitive code here. No web framework, no other crate of this workspace. Prefer refusing to guessing; every refusal has a test; no secret in any `Debug` or log. Its rules are `docs/specs/2026-11-27-remote-access.md`. |
 | `crates/calin-push` | Web Push: VAPID keys, subscriptions, encryption, sending | Crypto from `ring` only. An endpoint is a capability URL: log its host, never the URL. |
 | `crates/calin-install` | Renders and checks a server installation | Never changes the machine: it renders files and commands, and runs read-only probes. Rendered files have golden tests. |
-| `crates/calin-agents` | The runner interface and its implementations (`mock`, later `claude`, `acp`) | Nothing runner-specific leaks past the interface. Every runner emits `calin_proto::EventBody` only. A runner is tested against recorded fixtures in `fixtures/`. |
+| `crates/calin-agents` | The runner interface and its implementations (`mock`, `claude`, `codex`) | Nothing runner-specific leaks past the interface. Every runner emits `calin_proto::EventBody` only. A runner is tested against recorded fixtures in `fixtures/`. |
 | `crates/calin-server` | axum routes, the WebSocket, static assets | Routes live under `/api/v1` and match the table in `calin-proto/src/api.rs` exactly. Handlers stay thin and call `calin-core`. |
 | `crates/calin-cli` | The `calin` binary | Argument parsing and wiring only. |
 | `crates/calin-testkit` | Helpers that tests of several crates share, such as whether a process is still alive | A dev-dependency only. Works on Linux and macOS alike: no `/proc` without a fallback. |
@@ -124,8 +124,10 @@ has one definition, in the Makefile. Change a check there, not in the workflow.
 
 ## Comments and prose
 
-Comments say why, in one or two lines; they do not narrate the code. Cite the spec section rather
-than restating it. Commit messages lead with what changed.
+Write a comment only when the code cannot say it: a link to a spec section or another external
+reference, behavior forced by a dependency or platform, or a one-line note on a very specific case.
+Never narrate the code. Cite the spec section rather than restating it. Commit messages lead with
+what changed.
 
 ## Related documents
 
