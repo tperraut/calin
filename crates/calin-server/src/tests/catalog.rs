@@ -96,7 +96,7 @@ async fn settings_have_defaults_and_are_replaced_whole() {
     let reply = get(&app, "/api/v1/settings").await;
     assert_eq!(reply.status, StatusCode::OK);
     let mut defaults: Settings = reply.json();
-    // Four roles are seeded when none are stored.
+    // Six roles are seeded when none are stored.
     let roles: Vec<String> = defaults
         .roles
         .take()
@@ -104,9 +104,14 @@ async fn settings_have_defaults_and_are_replaced_whole() {
         .into_iter()
         .map(|r| r.name)
         .collect();
-    assert_eq!(roles, ["planner", "coder", "reviewer", "tester"]);
+    assert_eq!(
+        roles,
+        [
+            "planner", "explorer", "coder", "debugger", "tester", "reviewer"
+        ]
+    );
     // The clone root is always filled in: the data directory's `repos`. So
-    // is the session limit.
+    // are the session limit and the team's lead role and limits.
     assert_eq!(
         defaults,
         Settings {
@@ -116,6 +121,9 @@ async fn settings_have_defaults_and_are_replaced_whole() {
             default_permission_mode: Some(PermissionMode::Autonomous),
             max_parallel: Some(4),
             github_refresh_minutes: Some(5),
+            lead_role: Some("planner".to_owned()),
+            max_children: Some(4),
+            max_depth: Some(3),
             ..Settings::default()
         }
     );
@@ -149,7 +157,7 @@ async fn settings_have_defaults_and_are_replaced_whole() {
     assert_eq!(partial.clone_root, defaults.clone_root);
     let reply = put(&again, "/api/v1/settings", json!({})).await;
     let mut emptied = reply.json::<Settings>();
-    assert!(emptied.roles.take().is_some_and(|roles| roles.len() == 4));
+    assert!(emptied.roles.take().is_some_and(|roles| roles.len() == 6));
     assert_eq!(emptied, defaults);
 }
 
@@ -838,6 +846,7 @@ async fn the_tool_endpoint_speaks_the_handshake_a_client_expects() {
             "report",
             "ask_user",
             "set_steps",
+            "team_options",
             "name_task",
             "propose_repo_commands"
         ]

@@ -1,7 +1,9 @@
-// Settings, Agents: the default runner, model and effort, the fallback at a plan limit, and the
-// roles (docs/guide.md, "Effort", "When a plan runs out"; Settings.roles).
+// Settings, Agents: the default runner, model and effort, the fallback at a plan limit, the
+// team (lead role, children at once and levels), and the roles (docs/guide.md, "Effort", "When a
+// plan runs out", "Roles"; Settings.roles).
 import type { CatalogEntry } from "@calin/client/gen/CatalogEntry";
 import type { Effort } from "@calin/client/gen/Effort";
+import type { PromptFor } from "@calin/client/gen/PromptFor";
 import type { Role } from "@calin/client/gen/Role";
 import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
 import type { RunnerModel } from "@calin/client/gen/RunnerModel";
@@ -17,8 +19,8 @@ import { entryParam, parseEntryParam, SOURCES, type EntryId } from "./catalogEnt
 import { EFFORTS, runnerLabel } from "../../model/choices";
 import { Card, Choice, Field, Page } from "../../ui/Form";
 import { Check } from "../../ui/Check";
-import { Note, SaveBar, TextArea, TextInput, WhenLoaded } from "./controls";
-import { moved, newRole, pairLabel, samePair, withEntry } from "./model";
+import { Note, NumberInput, SaveBar, TextArea, TextInput, WhenLoaded } from "./controls";
+import { moved, newRole, pairLabel, samePair, withEntry, withMissingDefaults } from "./model";
 import { useSettingsStore, type SettingsStore } from "./store";
 
 /** The runners this server has, with their models. Empty until the server answers. */
@@ -255,16 +257,57 @@ function Catalog(props: { entries: readonly CatalogEntry[] | undefined }) {
   );
 }
 
+/** The whole system prompt a saved role is given, as the lead of a task or as a child. */
+function RolePromptPreview(props: { name: string }) {
+  const { api } = useContext(AppDataContext);
+  const [as, setAs] = createSignal<PromptFor>("lead");
+  const [text, setText] = createSignal<string | undefined>(undefined);
+  const read = (wanted: PromptFor) => {
+    setAs(wanted);
+    setText(undefined);
+    api.readRolePrompt(props.name, wanted).then(
+      (prompt) => setText(prompt.text),
+      () => setText("This role is not saved yet: save the settings to see what it is told."),
+    );
+  };
+  onSettled(() => read("lead"));
+  return (
+    <div class="flex flex-col gap-2">
+      <Choice<PromptFor>
+        label="Told as"
+        value={as()}
+        options={[
+          { value: "lead", label: "The lead" },
+          { value: "child", label: "A child" },
+        ]}
+        onChange={read}
+      />
+      <div class="text-small text-muted">
+        From the saved settings, before any repo is attached. Save to see your edits.
+      </div>
+      <pre class="m-0 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-sm border border-line p-3 font-code text-mono">
+        {text() ?? "Reading…"}
+      </pre>
+    </div>
+  );
+}
+
 /** One role as a row; Edit opens its fields under it. */
 function RoleRow(props: {
   roles: readonly Role[];
   index: number;
   runners: readonly RunnerInfo[];
   catalog: readonly CatalogEntry[] | undefined;
+  defaults: readonly Role[];
+  leadRole: string | undefined;
   store: SettingsStore;
 }) {
   const [open, setOpen] = createSignal(false);
+  const [preview, setPreview] = createSignal(false);
   const role = (): Role => props.roles[props.index] as Role;
+  const original = () => props.defaults.find((one) => one.name === role().name);
+  // The server fills this in; a role added here waits for it: only the lead role may.
+  const mayDispatch = () => role().can_dispatch ?? role().name === props.leadRole;
   const set = (patch: Partial<Role>) =>
     props.store.edit({
       roles: props.roles.map((one, at) => (at === props.index ? { ...one, ...patch } : one)),
@@ -301,9 +344,42 @@ function RoleRow(props: {
           {open() ? "Close" : "Edit"}
         </Button>
       </div>
-      <p class="m-0 mt-1 line-clamp-2 text-small text-muted">{role().instructions}</p>
+      <p class="m-0 mt-1 line-clamp-2 text-small text-muted">
+        {role().description === "" ? role().instructions : role().description}
+      </p>
       <Show when={open()}>
         <div class="mt-3 flex flex-col gap-3">
+          <Field label="When to dispatch it" hint="What a lead reads to choose this role.">
+            <TextInput
+              label={`When to dispatch ${role().name}`}
+              value={role().description}
+              onInput={(description) => set({ description })}
+            />
+          </Field>
+          <Field
+            label="Model and effort hint"
+            hint="Advice the lead weighs when it chooses a runner, model and effort for this role. Setting them below decides instead."
+          >
+            <TextInput
+              label={`Model and effort hint of ${role().name}`}
+              value={role().hint}
+              onInput={(hint) => set({ hint })}
+            />
+          </Field>
+          <Field
+            label="May dispatch"
+            hint="A child in this role may start children of its own. A task's lead always may."
+          >
+            <Choice<"yes" | "no">
+              label={`${role().name} may dispatch`}
+              value={mayDispatch() ? "yes" : "no"}
+              options={[
+                { value: "yes", label: "Yes" },
+                { value: "no", label: "No" },
+              ]}
+              onChange={(value) => set({ can_dispatch: value === "yes" })}
+            />
+          </Field>
           <Choice
             label={`Runner of ${role().name}`}
             value={role().runner ?? ""}
@@ -351,7 +427,17 @@ function RoleRow(props: {
             rows={6}
             onInput={(instructions) => set({ instructions })}
           />
-          <div>
+          <div class="flex flex-wrap gap-2">
+            <Button size="small" selected={preview()} onClick={() => setPreview(!preview())}>
+              {`What ${role().name} is told`}
+            </Button>
+            <Show when={original()}>
+              {(chosen) => (
+                <Button size="small" onClick={() => set(chosen())}>
+                  {`Reset ${role().name} to its default`}
+                </Button>
+              )}
+            </Show>
             <Button
               size="small"
               onClick={() =>
@@ -361,6 +447,9 @@ function RoleRow(props: {
               Remove the role
             </Button>
           </div>
+          <Show when={preview()}>
+            <RolePromptPreview name={role().name} />
+          </Show>
         </div>
       </Show>
     </div>
@@ -373,13 +462,19 @@ function Roles(props: {
   runners: readonly RunnerInfo[];
   catalog: readonly CatalogEntry[] | undefined;
 }) {
+  const { api } = useContext(AppDataContext);
   const roles = (): readonly Role[] => props.store.draft()?.roles ?? [];
+  const [defaults, setDefaults] = createSignal<readonly Role[]>([]);
+  onSettled(() => {
+    api.listDefaultRoles().then(setDefaults, () => undefined);
+  });
   const [name, setName] = createSignal("");
   const taken = () => roles().some((role) => role.name === name().trim());
   const add = () => {
     props.store.edit({ roles: [...roles(), newRole(name().trim())] });
     setName("");
   };
+  const missing = () => withMissingDefaults(roles(), defaults()).length > roles().length;
   return (
     <Card title="Roles" count={roles().length}>
       <For each={roles()} keyed={false}>
@@ -389,10 +484,22 @@ function Roles(props: {
             index={index}
             runners={props.runners}
             catalog={props.catalog}
+            defaults={defaults()}
+            leadRole={props.store.draft()?.lead_role ?? undefined}
             store={props.store}
           />
         )}
       </For>
+      <Show when={missing()}>
+        <div class="border-t border-line px-4 py-3">
+          <Button
+            size="small"
+            onClick={() => props.store.edit({ roles: withMissingDefaults(roles(), defaults()) })}
+          >
+            Add the missing default roles
+          </Button>
+        </div>
+      </Show>
       <Show when={roles().length === 0}>
         <Note>No roles: every task's agents run on the task's own runner.</Note>
       </Show>
@@ -409,6 +516,52 @@ function Roles(props: {
           + Add a role
         </Button>
       </div>
+    </Card>
+  );
+}
+
+/** How a task's agents organize: who leads a new task, and how wide and deep its children go. */
+function Team(props: { store: SettingsStore }) {
+  const draft = () => props.store.draft();
+  const names = () =>
+    (draft()?.roles ?? []).map((role) => ({ value: role.name, label: role.name }));
+  return (
+    <Card title="Team">
+      <Show when={names().length > 0}>
+        <Field
+          label="Lead role of new tasks"
+          hint="The role a task's first agent takes when the task names none. It chooses the role, runner, model and effort of each child."
+        >
+          <Choice
+            label="Lead role of new tasks"
+            value={draft()?.lead_role ?? undefined}
+            options={names()}
+            onChange={(lead_role) => props.store.edit({ lead_role })}
+          />
+        </Field>
+      </Show>
+      <Field
+        label="Children at once"
+        hint="Child sessions of one session that run at the same time."
+      >
+        <NumberInput
+          label="Children running at once"
+          value={draft()?.max_children ?? 4}
+          unit="children"
+          onChange={(max_children) => props.store.edit({ max_children })}
+        />
+      </Field>
+      <Field
+        label="Levels of children"
+        hint="How deep a tree of children goes below a task: a session at the last level cannot dispatch."
+      >
+        <NumberInput
+          label="Levels of children"
+          value={draft()?.max_depth ?? 3}
+          unit="levels"
+          onChange={(max_depth) => props.store.edit({ max_depth })}
+        />
+      </Field>
     </Card>
   );
 }
@@ -440,6 +593,7 @@ export function AgentsPage() {
               </For>
             </Card>
             <Fallback store={store} runners={runners()} />
+            <Team store={store} />
             <Roles store={store} runners={runners()} catalog={catalog()} />
             <Catalog entries={catalog()} />
             <SaveBar store={store} />

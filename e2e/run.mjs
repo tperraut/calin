@@ -1676,6 +1676,24 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("region", { name: "Roles" }).getByText(/agent e2e-reviewer/).waitFor({ timeout: 15000 });
   check("the saved agent is shown after a reload", true);
 
+  // ---- Settings, Agents: what a role is told, and the team's limits.
+  const roles = page.getByRole("region", { name: "Roles" });
+  await roles.locator("div").filter({ hasText: /^planner/ }).first().getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "What planner is told", exact: true }).click();
+  const told = page.locator("pre").filter({ hasText: "## Your role: planner" }).first();
+  await told.waitFor({ timeout: 10000 });
+  const toldText = await told.innerText();
+  check("the planner's preview shows its team and its role", toldText.includes("## Your team") && toldText.includes("Runners:"));
+  await page.getByRole("group", { name: "Told as" }).getByRole("button", { name: "A child", exact: true }).click();
+  await page.locator("pre").filter({ hasText: "You are a child session" }).first().waitFor({ timeout: 10000 });
+  check("the preview as a child says it is one", true);
+  const children = page.getByRole("textbox", { name: "Children running at once" });
+  await children.fill("5");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: /saved/i }).first().waitFor({ timeout: 10000 });
+  check("the team's limit of children is saved on the server", (await api("GET", "/settings")).body.max_children === 5);
+  check("the Agents page does not scroll sideways at desk width", !(await overflows(page)));
+
   // ---- Settings, Agents: a file opens at full size, in the address, with its editor links.
   const reviewerRow = page.getByRole("region", { name: "Agents and skills" }).locator("div").filter({ hasText: /^e2e-reviewer/ }).first();
   const zedLink = reviewerRow.getByRole("link", { name: "Open in Zed" });

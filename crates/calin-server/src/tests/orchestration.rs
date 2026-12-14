@@ -89,7 +89,7 @@ async fn an_agent_dispatches_a_child_and_gets_its_report() {
     )
     .await;
     assert!(
-        is_error && text.contains("can dispatch only when its role is `planner`"),
+        is_error && text.contains("whose role may not dispatch"),
         "{text}"
     );
     let (text, is_error) = call_tool(&app, &child.endpoint, "report", json!({})).await;
@@ -160,7 +160,7 @@ async fn a_child_planner_dispatches_through_its_tools_and_a_coder_does_not() {
 
     let (text, is_error) = call_tool(&app, coder, "dispatch", as_role("No", "coder")).await;
     assert!(
-        is_error && text.contains("can dispatch only when its role is `planner`"),
+        is_error && text.contains("whose role may not dispatch"),
         "{text}"
     );
     let (text, is_error) = call_tool(&app, planner, "dispatch", as_role("Nested", "coder")).await;
@@ -487,4 +487,21 @@ async fn the_graph_and_the_timeline_of_a_session_tree_are_served() {
     let _: Value = get(&app, &format!("/api/v1/sessions/{id}/timeline"))
         .await
         .json();
+}
+
+#[tokio::test]
+async fn team_options_list_the_choices_and_the_spend_through_the_tools() {
+    let mut lead = agent().await;
+    let (_, child) = dispatch(&mut lead, "Write the docs").await;
+    let (text, is_error) = lead.tool("team_options", json!({})).await;
+    assert!(!is_error, "{text}");
+    for part in [
+        "## Your team",
+        "Roles:\n- `planner`",
+        "Runners:\n",
+        "Spent so far:\n",
+    ] {
+        assert!(text.contains(part), "{part:?} is missing:\n{text}");
+    }
+    assert!(text.contains(&child.session_id), "{text}");
 }

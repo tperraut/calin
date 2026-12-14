@@ -17,6 +17,7 @@ fn role(name: &str, runner: Option<&str>, model: Option<&str>, effort: Option<Ef
         effort,
         agent: None,
         instructions: format!("Act as the {name}."),
+        ..Role::default()
     }
 }
 
@@ -239,4 +240,49 @@ async fn a_child_in_a_role_runs_as_the_roles_agent() {
         play(&mut starts).await.params.agent.as_deref(),
         Some("checker")
     );
+}
+
+#[tokio::test]
+async fn the_settings_preview_what_a_role_is_told_as_a_lead_and_as_a_child() {
+    let f = fixture().await;
+    f.manager.set_tool_endpoint(TOOLS);
+    let lead = f.manager.role_prompt("planner", false).await.unwrap();
+    for part in [
+        "running inside Calin",
+        "## Your team",
+        "## Your role: planner",
+        "ask_user",
+    ] {
+        assert!(lead.contains(part), "{part:?} is missing:\n{lead}");
+    }
+    assert!(!lead.contains("You are a child session"));
+    let child = f.manager.role_prompt("coder", true).await.unwrap();
+    assert!(child.contains("You are a child session"), "{child}");
+    assert!(child.contains("## Your role: coder"));
+    // A coder may not dispatch, so it is not shown the team.
+    assert!(!child.contains("## Your team"));
+    // A planner child may, and is.
+    let planner = f.manager.role_prompt("planner", true).await.unwrap();
+    assert!(planner.contains("## Your team"));
+    let missing = f.manager.role_prompt("nobody", false).await;
+    assert!(matches!(missing, Err(Error::Missing(_))), "{missing:?}");
+}
+
+#[tokio::test]
+async fn a_new_lead_takes_the_lead_role_the_settings_name() {
+    let mut f = fixture().await;
+    let settings = Settings {
+        lead_role: Some("explorer".to_owned()),
+        ..Settings::default()
+    };
+    f.manager.update_settings(settings).await.unwrap();
+    let created = f
+        .manager
+        .create_session(request("look", Some("puppet")))
+        .await
+        .unwrap();
+    assert_eq!(created.session.role.as_deref(), Some("explorer"));
+    let played = play(&mut f.starts).await;
+    let prompt = played.params.system_prompt.unwrap_or_default();
+    assert!(prompt.contains("## Your role: explorer"), "{prompt}");
 }

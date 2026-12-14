@@ -338,6 +338,19 @@ fn api_routes() -> Vec<ApiRoute> {
             integrations::session_usage,
         ),
         route(Get, "/runners", SignedIn, integrations::runners),
+        // Read-only: they show roles and save nothing.
+        route(
+            Get,
+            "/roles/defaults",
+            SignedIn,
+            integrations::default_roles,
+        ),
+        route(
+            Get,
+            "/roles/{name}/prompt",
+            SignedIn,
+            integrations::role_prompt,
+        ),
         route(Get, "/catalog", SignedIn, integrations::catalog),
         // Like the session file reads below: SignedIn, not Paired (it starts nothing).
         route(Get, "/catalog/file", SignedIn, integrations::catalog_file),

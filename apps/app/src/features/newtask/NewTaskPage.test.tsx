@@ -198,8 +198,16 @@ describe("the new task page", () => {
         makeSettings({
           default_models: { claude: "opus" },
           roles: [
-            { name: "planner", instructions: "" },
-            { name: "coder", runner: "claude", model: "sonnet", effort: "low", instructions: "" },
+            { name: "planner", instructions: "", description: "", hint: "" },
+            {
+              name: "coder",
+              runner: "claude",
+              model: "sonnet",
+              effort: "low",
+              instructions: "",
+              description: "",
+              hint: "",
+            },
           ],
         }),
       );

@@ -73,6 +73,21 @@ pub struct Settings {
     #[serde(default)]
     #[ts(optional)]
     pub roles: Option<Vec<Role>>,
+    /// The role of a new task's lead when its request names none. The server
+    /// fills in `planner` when this is absent.
+    #[serde(default)]
+    #[ts(optional)]
+    pub lead_role: Option<String>,
+    /// How many child sessions of one session may run at once. The server
+    /// fills in its default (4) when this is absent.
+    #[serde(default)]
+    #[ts(optional)]
+    pub max_children: Option<u32>,
+    /// How many levels of child sessions may lie below a task: a session at
+    /// the last level cannot dispatch. The server fills in its default (3).
+    #[serde(default)]
+    #[ts(optional)]
+    pub max_depth: Option<u32>,
     /// How long worktrees and archived sessions are kept. Stored only: no
     /// job reclaims anything yet. Absent means no limit at all.
     #[serde(default)]
@@ -86,7 +101,7 @@ pub struct Settings {
 
 /// What an agent started in a role runs on and is told. Each absent field
 /// leaves the choice to what the request names, else the settings' defaults.
-#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq, Eq)]
 #[ts(export)]
 pub struct Role {
     /// Unique, one line, for example `reviewer`.
@@ -111,6 +126,18 @@ pub struct Role {
     /// Added to the agent's system prompt.
     #[serde(default)]
     pub instructions: String,
+    /// When to dispatch this role, in a sentence: what a lead reads to choose it.
+    #[serde(default)]
+    pub description: String,
+    /// The kind of model and effort that suit the role: advice a lead weighs when it
+    /// chooses them for a dispatch. A `runner`, `model` or `effort` set above decides instead.
+    #[serde(default)]
+    pub hint: String,
+    /// Whether a child session in this role may dispatch children of its own. Absent
+    /// means only the lead role may (`Settings::lead_role`); the server fills it in.
+    #[serde(default)]
+    #[ts(optional)]
+    pub can_dispatch: Option<bool>,
 }
 
 /// Limits on what is kept on disk; 0 means no limit.
@@ -156,4 +183,24 @@ pub struct RepoSet {
     pub name: String,
     /// In the order the home repo lists them. Unknown names are dropped.
     pub repo_ids: Vec<String>,
+}
+
+/// Whom a role's prompt is previewed for (`GET /roles/{name}/prompt?as=`).
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PromptFor {
+    /// The lead of a task the user starts.
+    #[default]
+    Lead,
+    /// A child session another agent dispatched.
+    Child,
+}
+
+/// The whole system prompt an agent started in a role is given, before any
+/// repo is attached (`GET /roles/{name}/prompt`).
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct RolePrompt {
+    pub text: String,
 }

@@ -80,6 +80,21 @@ project_auto_move?: boolean,
  */
 roles?: Array<Role>, 
 /**
+ * The role of a new task's lead when its request names none. The server
+ * fills in `planner` when this is absent.
+ */
+lead_role?: string, 
+/**
+ * How many child sessions of one session may run at once. The server
+ * fills in its default (4) when this is absent.
+ */
+max_children?: number, 
+/**
+ * How many levels of child sessions may lie below a task: a session at
+ * the last level cannot dispatch. The server fills in its default (3).
+ */
+max_depth?: number, 
+/**
  * How long worktrees and archived sessions are kept. Stored only: no
  * job reclaims anything yet. Absent means no limit at all.
  */

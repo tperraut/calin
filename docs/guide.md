@@ -722,10 +722,10 @@ Agents talk to Calin through a tool endpoint it serves on loopback, scoped to th
   branches starting at the parent's current commits, and runs with the parent's permission
   mode and, unless the agent names others, the parent's runner and model: `dispatch` takes an
   optional `runner`, `model` and `effort`, so a Claude lead can have Codex review its work, or
-  the reverse. At most four children of one session run at a time. A child can dispatch only
-  when its role is the planner, so a planner can dispatch planners and make a tree; the tree goes
-  at most three levels of children below the task, and a session at the third level cannot
-  dispatch. Stopping a session stops everything below it.
+  the reverse. At most four children of one session run at a time and the tree goes at most three
+  levels below the task (**Settings → Agents → Team** changes both); a session at the last level
+  cannot dispatch. A child can dispatch only when its role may (**May dispatch** on the role; by
+  default only the lead role, the planner), so a planner can dispatch planners and make a tree. Stopping a session stops everything below it.
 - **Reports** (`report`): when a child reaches review or fails, its report (or its last text) and
   its branch names go back to the agent that dispatched it, one level up.
 - **Notes and questions** (`send_message`): a note to the parent, to any other session of the
@@ -755,14 +755,32 @@ the tree, the root first, with its lead agent's id, the session's title as the a
 role, runner, model and effort, its own state (the one-word attention above, not the team's), how
 many messages its lead sent or received, and what its agents spent (cost and tokens).
 
-**Roles.** Settings hold a list of roles, each with a name, an optional runner, model and effort,
-and instructions that are added to the agent's system prompt. A new install has four: **planner**,
-**coder**, **reviewer** and **tester** (`GET /settings` shows them; save the list to change it, an
-empty list means no roles). The lead of a new session is the planner unless the request names
+**Roles.** Settings hold a list of roles, each with a name, instructions that are added to the
+agent's system prompt, **When to dispatch it** (`description`), a **Model and effort hint**
+(`hint`), **May dispatch** (`can_dispatch`), and an optional runner, model and effort. A new
+install has six: **planner**, **explorer**, **coder**, **debugger**, **tester** and **reviewer**
+(`GET /settings` shows them; save the list to change it, an empty list means no roles). None sets
+a runner, model or effort: the lead chooses those for each child, the hint helping it, so the
+roles work on any runner. The planner puts its plan to you with a question before it changes more
+than a few lines or dispatches anything. The lead of a new session takes the lead role
+(**Settings → Agents → Team**, `lead_role`, the planner by default) unless the request names
 another role (`role` in `POST /sessions`). `dispatch` takes a `role` too. A role's runner, model
 and effort are defaults: what the request or the `dispatch` call names wins, and a role's model
 and effort apply only on the role's own runner. Each session and its lead agent carry the role
-name (`Session.role`, `Agent.team_role`); `Agent.role` stays `lead` for a session's lead.
+name (`Session.role`, `Agent.team_role`); `Agent.role` stays `lead` for a session's lead. In a
+role's editor, **What this role is told** shows its whole saved system prompt as the lead or as
+a child (`GET /roles/{name}/prompt?as=lead|child`), and **Reset to its default** puts back a
+default role's text. **Add the missing default roles** adds the defaults your saved list lacks
+(`GET /roles/defaults`), and keeps the roles you edited.
+
+**Your team.** An agent that may dispatch is told, in Calin's own part of its system prompt, what
+it chooses from: each role with its description and hint, each runner with its models and current
+limit windows (a runner that is not signed in is marked so), and how many children run at once.
+The `team_options` tool gives the same list with fresh limits, then what each session of the team
+spent and where it stands. The same part asks every agent to keep messages lean: a brief points to
+files and lines instead of pasting them, a note goes out only when it changes what its receiver
+does, and a child's report gives the outcome, the files changed, the checks with counts and what is
+left open, without narration or pasted code (`docs/specs/2026-12-15-lead-orchestration.md`).
 
 **Staying available.** Whatever its role, the lead of a task (not a child session) is also told,
 in Calin's own part of the system prompt, that it is your contact: it must not wait on a long
@@ -793,10 +811,9 @@ Calin.
 A role can name one of the agents (`agent` in the role, **Edit** on the role in Settings). A session
 or child started in that role on Claude runs as that agent (`claude --agent`). Without a choice
 nothing changes, and another runner ignores it. A role whose agent no longer exists is refused when
-a Claude session starts in it, with the agent's name in the message. The planner, coder, reviewer
-and tester roles are the steps of the main workflow: the lead of a session is the planner and
-dispatches the others. A workflow file's own `agent` nodes still name a runner and a model, not a
-role.
+a Claude session starts in it, with the agent's name in the message. The default roles are the
+steps of the main way of working: the lead of a session is the planner and dispatches the others.
+A workflow file's own `agent` nodes still name a runner and a model, not a role.
 
 Subagents that Claude Code runs inside its own process are shown as agents of their own too.
 Child sessions appear in the session list, nested under their parent.

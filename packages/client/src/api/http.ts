@@ -32,6 +32,7 @@ import type { IssueState } from "../gen/IssueState";
 import type { Me } from "../gen/Me";
 import type { PairedBrowserInfo } from "../gen/PairedBrowserInfo";
 import type { PairingCode } from "../gen/PairingCode";
+import type { PromptFor } from "../gen/PromptFor";
 import type { PublicHealth } from "../gen/PublicHealth";
 import type { PullRequestDetail } from "../gen/PullRequestDetail";
 import type { PullRequestDiff } from "../gen/PullRequestDiff";
@@ -50,6 +51,8 @@ import type { RepoCommandsSaved } from "../gen/RepoCommandsSaved";
 import type { RepoProposal } from "../gen/RepoProposal";
 import type { RepoSet } from "../gen/RepoSet";
 import type { ResolvePermissionRequest } from "../gen/ResolvePermissionRequest";
+import type { Role } from "../gen/Role";
+import type { RolePrompt } from "../gen/RolePrompt";
 import type { ResumeRequest } from "../gen/ResumeRequest";
 import type { RunAutomationRequest } from "../gen/RunAutomationRequest";
 import type { RunnerInfo } from "../gen/RunnerInfo";
@@ -260,6 +263,13 @@ export interface Api {
   getSystemMemory(): Promise<SystemMemory>;
   /** The runners and the models their CLIs list, the default first; cached a minute by the server. */
   listRunners(): Promise<RunnerInfo[]>;
+  /** The roles a new install starts with, for the settings' "Restore"; nothing is saved. */
+  listDefaultRoles(): Promise<Role[]>;
+  /**
+   * The whole system prompt an agent started in a saved role is given, as the lead of a task or
+   * as a child, before any repo is attached: what the settings show as "What this role is told".
+   */
+  readRolePrompt(name: string, as: PromptFor): Promise<RolePrompt>;
   /**
    * The agents, skills and slash commands Claude Code finds in files (name, description, source),
    * agents first, then skills, then commands, each by name. Read only; the chat's `/` list and
@@ -763,6 +773,9 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
       ),
     getSystemMemory: () => json<SystemMemory>("GET", "/system/memory"),
     listRunners: () => json<RunnerInfo[]>("GET", "/runners"),
+    listDefaultRoles: () => json<Role[]>("GET", "/roles/defaults"),
+    readRolePrompt: (name, as) =>
+      json<RolePrompt>("GET", `/roles/${encodeURIComponent(name)}/prompt${queryString({ as })}`),
     listCatalog: () => json<CatalogEntry[]>("GET", "/catalog"),
     readCatalogFile: (kind, name, source) =>
       json<CatalogFile>("GET", `/catalog/file${queryString({ kind, name, source })}`),

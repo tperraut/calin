@@ -724,9 +724,25 @@ async fn a_child_starts_on_its_own_branch_at_the_parents_commit() {
     assert!(system.contains("\"start\""));
     assert!(system.contains("call the `report` tool"));
     assert!(!system.contains("`dispatch` starts a child session"));
+    // Only an agent that may dispatch is shown the team it chooses from.
+    assert!(!system.contains("## Your team"));
     let root_system = tree.root.params.system_prompt.as_deref().unwrap();
     assert!(root_system.contains("`dispatch` starts a child session"));
     assert!(!root_system.contains("You are a child session"));
+    for part in [
+        "## Your team",
+        "- `coder`: ",
+        "- `reviewer`: ",
+        "Runners:\n- `mock`",
+    ] {
+        assert!(
+            root_system.contains(part),
+            "{part:?} is missing:\n{root_system}"
+        );
+    }
+    // The team comes before the role, which the user may rewrite.
+    let team_at = root_system.find("## Your team").unwrap();
+    assert!(team_at < root_system.find("## Your role").unwrap_or(usize::MAX));
     assert_eq!(child.params.permission_mode, PermissionMode::Autonomous);
 
     // A worktree of its own, on a branch of its own, from the parent's commit.
@@ -853,7 +869,7 @@ async fn dispatching_is_limited_and_validated() {
     let nested = manager.agent_dispatch(&first.agent, "nested", "brief", None);
     let nested = within(nested).await;
     assert!(matches!(nested, Err(Error::Conflict(_))));
-    assert!(refusal(nested).contains("can dispatch only when its role is `planner`"));
+    assert!(refusal(nested).contains("whose role may not dispatch"));
 
     // Four at a time.
     let fourth = tree.dispatch("four").await;
@@ -2225,7 +2241,7 @@ impl Tree {
 }
 
 #[tokio::test]
-async fn only_a_child_whose_role_is_planner_can_dispatch() {
+async fn only_a_child_whose_role_may_dispatch_can() {
     let mut tree = tree().await;
     let root = tree.root.agent.clone();
     let planner = tree.dispatch_in(&root, "Plan", "planner").await;
@@ -2235,16 +2251,54 @@ async fn only_a_child_whose_role_is_planner_can_dispatch() {
 
     for agent in [&coder.agent, &bare.agent] {
         let said = tree.refused_in(agent, Some("coder")).await;
-        assert!(said.contains("`planner`"), "{said}");
+        assert!(said.contains("whose role may not dispatch"), "{said}");
         assert!(said.contains("Do the work yourself"), "{said}");
     }
     assert_eq!(tree.manager.list().await.unwrap().len(), 4);
 
-    // The planner may, and what it starts is a child of its own.
+    // The planner, the lead role, may: what it starts is a child of its own.
     let nested = tree.dispatch_in(&planner.agent, "Nested", "coder").await;
     let detail = tree.manager.get(&nested.id).await.unwrap().session;
     assert_eq!(detail.parent_session_id.as_ref(), Some(&planner.id));
     assert_eq!(detail.root_session_id, tree.root.id);
+
+    // Any role the user allows may too, and a coder still may not.
+    let roles = |coder_may: bool| {
+        let mut roles = tree.manager.default_roles();
+        for role in &mut roles {
+            if role.name == "coder" {
+                role.can_dispatch = Some(coder_may);
+            }
+        }
+        roles
+    };
+    let allow = Settings {
+        roles: Some(roles(true)),
+        ..Settings::default()
+    };
+    tree.manager.update_settings(allow).await.unwrap();
+    let allowed = tree.dispatch_in(&coder.agent, "Sub", "tester").await;
+    let detail = tree.manager.get(&allowed.id).await.unwrap().session;
+    assert_eq!(detail.parent_session_id.as_ref(), Some(&coder.id));
+}
+
+#[tokio::test]
+async fn the_settings_set_how_many_children_run_at_once() {
+    let mut tree = tree().await;
+    let two = Settings {
+        max_children: Some(2),
+        ..Settings::default()
+    };
+    tree.manager.update_settings(two).await.unwrap();
+    let root = tree.root.agent.clone();
+    let first = tree.dispatch("one").await;
+    let second = tree.dispatch("two").await;
+    let said = tree.refused_in(&root, None).await;
+    assert!(
+        said.contains("2 child sessions of this session are still running"),
+        "{said}"
+    );
+    drop((first, second));
 }
 
 #[tokio::test]
@@ -2388,4 +2442,24 @@ async fn stopping_the_root_stops_every_level_deepest_first_and_nobody_reports() 
             .all(|(_, message)| message.kind == MessageKind::Dispatch)
     );
     assert!(received(&all_events(&manager, &root.id).await).is_empty());
+}
+
+#[tokio::test]
+async fn team_options_show_the_choices_and_what_each_session_of_the_team_spent() {
+    let mut tree = tree().await;
+    let child = tree.dispatch("Child work").await;
+    let options = tree
+        .manager
+        .agent_team_options(&tree.root.agent)
+        .await
+        .unwrap();
+    for part in [
+        "## Your team",
+        "Runners:\n- `mock`",
+        "Spent so far:\n",
+        "\"Child work\" (id ",
+    ] {
+        assert!(options.contains(part), "{part:?} is missing:\n{options}");
+    }
+    assert!(options.contains(&child.id));
 }

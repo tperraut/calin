@@ -543,3 +543,31 @@ async fn system_memory_reports_the_server_process() {
     assert!(memory.server_bytes > 0);
     assert!(memory.children_bytes.is_some() && memory.children_count.is_some());
 }
+
+#[tokio::test]
+async fn the_default_roles_and_what_a_role_is_told_are_served() {
+    let s = served(true).await;
+    let reply = get(&s.app, "/api/v1/roles/defaults").await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    let roles: Vec<calin_proto::Role> = reply.json();
+    assert_eq!(roles.len(), 6);
+    assert!(roles.iter().all(|role| !role.description.is_empty()));
+
+    let lead: calin_proto::RolePrompt = get(&s.app, "/api/v1/roles/planner/prompt").await.json();
+    assert!(lead.text.contains("## Your role: planner"), "{}", lead.text);
+    assert!(!lead.text.contains("You are a child session"));
+    let child: calin_proto::RolePrompt = get(&s.app, "/api/v1/roles/coder/prompt?as=child")
+        .await
+        .json();
+    assert!(
+        child.text.contains("You are a child session"),
+        "{}",
+        child.text
+    );
+    get(&s.app, "/api/v1/roles/nobody/prompt")
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+    get(&s.app, "/api/v1/roles/coder/prompt?as=boss")
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+}

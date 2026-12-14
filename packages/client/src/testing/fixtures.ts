@@ -405,6 +405,9 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     getSystemMemory: missing("getSystemMemory"),
     // No runner catalog unless a test says so: the composer then offers what health lists.
     listRunners: () => Promise.resolve([]),
+    // No defaults to restore and an empty preview unless a test says so.
+    listDefaultRoles: () => Promise.resolve([]),
+    readRolePrompt: () => Promise.resolve({ text: "" }),
     // Nothing found in Claude Code's folders unless a test says so.
     listCatalog: () => Promise.resolve([]),
     readCatalogFile: () => Promise.resolve({ text: "", truncated: false }),
