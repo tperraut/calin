@@ -3038,6 +3038,35 @@ async fn the_advisor_is_set_at_creation_and_changed_by_its_route_for_a_root_sess
 }
 
 #[tokio::test]
+async fn the_model_route_selects_the_next_model_and_can_restore_the_runner_default() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let created = create_with(&app, json!({ "prompt": "go", "model": "mock-1" })).await;
+    let id = created.session.id;
+    wait_for(&app, &id, SessionStatus::Review).await;
+    let path = format!("/api/v1/sessions/{id}/model");
+    for bad in [
+        json!({}),
+        json!({"model": 1}),
+        json!({"model": "--help"}),
+        json!({"model": ""}),
+    ] {
+        send_json(&app, Method::PUT, &path, bad)
+            .await
+            .assert_error(StatusCode::BAD_REQUEST);
+    }
+    for choice in [Some("mock-2"), None] {
+        let reply = send_json(&app, Method::PUT, &path, json!({"model": choice})).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.text());
+        let team: Vec<serde_json::Value> = get(&app, &format!("/api/v1/sessions/{id}/team"))
+            .await
+            .json();
+        assert_eq!(team[0]["selected_model"], json!(choice));
+        assert_eq!(team[0]["model"], "mock-1");
+    }
+}
+
+#[tokio::test]
 async fn the_leads_effort_is_set_at_creation_and_changed_by_its_route() {
     let dir = TempDir::new().unwrap();
     let app = router(state(&dir, true).await);

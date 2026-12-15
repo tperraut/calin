@@ -349,6 +349,8 @@ describe("http api", () => {
 
     await expect(api.getTeam("s 1")).resolves.toEqual([]);
     await expect(api.renameSession("s 1", "New title")).resolves.toBeUndefined();
+    await expect(api.setModel("s 1", "opus")).resolves.toBeUndefined();
+    await expect(api.setModel("s 1", null)).resolves.toBeUndefined();
     await expect(api.setEffort("s 1", "xhigh")).resolves.toBeUndefined();
     await expect(api.setEffort("s 1", null)).resolves.toBeUndefined();
     await expect(api.setAutoResume("s 1", false)).resolves.toBeUndefined();
@@ -362,6 +364,8 @@ describe("http api", () => {
     expect(calls).toEqual([
       ["GET", "/api/v1/sessions/s%201/team", undefined],
       ["PUT", "/api/v1/sessions/s%201/title", '{"title":"New title"}'],
+      ["PUT", "/api/v1/sessions/s%201/model", '{"model":"opus"}'],
+      ["PUT", "/api/v1/sessions/s%201/model", '{"model":null}'],
       ["PUT", "/api/v1/sessions/s%201/effort", '{"effort":"xhigh"}'],
       ["PUT", "/api/v1/sessions/s%201/effort", '{"effort":null}'],
       ["PUT", "/api/v1/sessions/s%201/auto-resume", '{"enabled":false}'],
