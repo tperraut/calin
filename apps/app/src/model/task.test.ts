@@ -100,9 +100,9 @@ describe("an agent's state", () => {
 describe("listTasks", () => {
   it("groups root sessions in order, newest first, and leaves out empty groups", () => {
     const list = listTasks([
-      withStatus("old-run", "running", { updated_at: 1 }),
+      makeSession("old-run", 1, { status: "running" }),
       withStatus("ask", "waiting", { updated_at: 5 }),
-      withStatus("new-run", "running", { updated_at: 9 }),
+      makeSession("new-run", 9, { status: "running" }),
       withStatus("child", "waiting", { parent_session_id: "ask", root_session_id: "ask" }),
     ]);
     expect(list.groups.map((entry) => [entry.group, entry.tasks.map((task) => task.id)])).toEqual([
@@ -110,6 +110,31 @@ describe("listTasks", () => {
       ["in-progress", ["new-run", "old-run"]],
     ]);
     expect(list.current).toBe(3);
+  });
+
+  it("keeps running tasks in creation order when activity changes, even for tied starts", () => {
+    const older = makeSession("a", 1, { status: "running" });
+    const newer = makeSession("b", 2, { status: "running" });
+    const tied = makeSession("c", 2, { status: "running" });
+    const order = (sessions: Session[]) =>
+      listTasks(sessions).groups[0].tasks.map((task) => task.id);
+
+    const before = order([older, newer, tied]);
+    expect(before).toEqual(["b", "c", "a"]);
+    expect(order([{ ...older, updated_at: 4 }, { ...tied, updated_at: 3 }, newer])).toEqual(before);
+  });
+
+  it.each([
+    ["pinned", { pinned: true }],
+    ["needs-you", { status: "waiting" }],
+    ["done", { status: "done" }],
+    ["archived", { archived: true }],
+  ] as const)("keeps %s ordered by latest update", (group, patch) => {
+    const newer = makeSession("newer", 2, patch);
+    const updated = makeSession("older", 1, { ...patch, updated_at: 3 });
+    const list = listTasks([newer, updated]);
+    const tasks = group === "archived" ? list.archived : list.groups[0].tasks;
+    expect(tasks).toEqual([updated, newer]);
   });
 
   it("puts archived tasks apart, whatever their state", () => {
