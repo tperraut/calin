@@ -1,3 +1,4 @@
+import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { WorkLink } from "@calin/client/gen/WorkLink";
 import {
   makeDetail,
@@ -83,6 +84,27 @@ describe("the Info tab", () => {
     expect(out?.getAttribute("href")).toBe("https://github.com/acme/api/pull/412");
     expect(out?.getAttribute("target")).toBe("_blank");
     expect(link?.contains(out ?? null)).toBe(false);
+  });
+
+  it("reads its pull requests again when the server says its repo's pull requests changed", async () => {
+    let state: "open" | "merged" = "open";
+    const sessionPullRequests = vi.fn(() =>
+      Promise.resolve([makeWorkPull("api", 412, { title: "Export invoices as PDF", state })]),
+    );
+    const { host, socket } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { ...api, sessionPullRequests },
+    });
+    const panel = host.querySelector('[aria-label="Task details"]')!;
+    await until(() => text(panel).includes("Open"));
+    const reads = sessionPullRequests.mock.calls.length;
+    // Another repo's change is none of this task's business.
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "elsewhere" });
+    expect(sessionPullRequests).toHaveBeenCalledTimes(reads);
+    state = "merged";
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "api" });
+    await until(() => text(panel).includes("Merged"));
+    expect(sessionPullRequests).toHaveBeenCalledTimes(reads + 1);
   });
 
   it("opens a pull request of the task at full size over it, without leaving the task", async () => {

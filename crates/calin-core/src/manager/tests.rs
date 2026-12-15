@@ -35,6 +35,7 @@ mod limits;
 mod links;
 mod live_input;
 mod orchestration;
+mod pull_refresh;
 mod queue;
 mod repo_commands;
 mod roles;

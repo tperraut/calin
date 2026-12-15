@@ -16,7 +16,7 @@ use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use calin_core::{Live, Store};
+use calin_core::{Feed, Live, Store};
 use calin_proto::{ClientMsg, SOCKET_PROTOCOL, ServerMsg, TOPIC_SESSIONS, parse_session_topic};
 use futures_util::stream::SplitSink;
 use futures_util::{SinkExt, StreamExt};
@@ -312,7 +312,11 @@ impl Forwarder {
             Err(err) => return self.refuse(err).await,
         };
         let upserted = |session| ServerMsg::SessionUpserted { session };
-        self.follow(sessions.into_iter().map(upserted), 0, updates, upserted)
+        let frame = |feed| match feed {
+            Feed::Session(session) => upserted(session),
+            Feed::WorkChanged { repo_id } => ServerMsg::WorkChanged { repo_id },
+        };
+        self.follow(sessions.into_iter().map(upserted), 0, updates, frame)
             .await
     }
 

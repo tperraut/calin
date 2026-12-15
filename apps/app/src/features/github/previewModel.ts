@@ -6,7 +6,7 @@ import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { PullRequestDiff } from "@calin/client/gen/PullRequestDiff";
 import type { PullRequestState } from "@calin/client/gen/PullRequestState";
 import type { WorkComment } from "@calin/client/gen/WorkComment";
-import { createEffect, createMemo, createSignal, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { checksSignature, failedRunsOf, parsePreview, safeUrl } from "./model";
@@ -62,7 +62,7 @@ export function createPreviewModel(props: {
   param: string;
   work: WorkStore;
 }) {
-  const { api } = useContext(AppDataContext);
+  const { api, sessions } = useContext(AppDataContext);
   const ref = createMemo(() => parsePreview(props.param));
   const rows = () => (props.list === "pulls" ? props.work.pulls() : props.work.issues());
   // The catalog id of the repo `?preview=` names, once the lists are read. The server takes
@@ -167,6 +167,13 @@ export function createPreviewModel(props: {
       }
       void load(now.asked);
     },
+  );
+  // The server read this repo's pull requests and found them changed: read the detail again.
+  onSettled(() =>
+    sessions.onWorkChanged((changed) => {
+      if (props.list !== "pulls") return;
+      if (changed === (pull()?.pull_request.repo_id ?? repoId())) void load();
+    }),
   );
   // While a re-run is awaited, read the pull request again until its checks change.
   createEffect(

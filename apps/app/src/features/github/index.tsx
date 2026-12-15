@@ -23,7 +23,7 @@ import { REFRESH_MS, workStoreOf, type WorkStore } from "./work";
  * is read only while the Issues table shows "All": "Mine" is one cheap search on the server.
  */
 function followWork(work: WorkStore, who: string): void {
-  const { ui } = useContext(AppDataContext);
+  const { ui, sessions } = useContext(AppDataContext);
   createEffect(
     () => !ui.listView("issues").mine,
     (every) => {
@@ -34,7 +34,12 @@ function followWork(work: WorkStore, who: string): void {
   onSettled(() => {
     void work.refresh();
     const timer = setInterval(() => void work.refresh(), REFRESH_MS);
-    return () => clearInterval(timer);
+    // The server read some repo's pull requests and found them changed: the lists follow.
+    const stopHearing = sessions.onWorkChanged(() => void work.refresh());
+    return () => {
+      clearInterval(timer);
+      stopHearing();
+    };
   });
 }
 

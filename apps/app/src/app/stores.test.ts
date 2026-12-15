@@ -44,6 +44,18 @@ describe("the sessions store", () => {
     expect(socket.subscriberCount(TOPIC_SESSIONS)).toBe(0);
   });
 
+  it("tells who asked which repo's pull requests changed, until they stop", () => {
+    const socket = new FakeSocket();
+    const sessions = createSessions(fakeApi({ listSessions: () => Promise.resolve([]) }), socket);
+    sessions.start();
+    const heard: string[] = [];
+    const stop = sessions.onWorkChanged((repoId) => heard.push(repoId));
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "api" });
+    stop();
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "web" });
+    expect(heard).toEqual(["api"]);
+  });
+
   it("shows the automatic resume setting at once, and keeps it when the route refuses", async () => {
     const setAutoResume = vi.fn(() => Promise.resolve());
     const api = fakeApi({ listSessions: () => Promise.resolve([makeSession("a")]), setAutoResume });

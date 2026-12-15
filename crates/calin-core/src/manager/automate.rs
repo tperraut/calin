@@ -120,7 +120,7 @@ async fn watch_sessions(inner: Weak<Inner>) {
         return;
     };
     loop {
-        let changed = match live.recv().await {
+        let changed = match live.recv_session().await {
             Ok(session) => session,
             // Some were missed: the next tick looks at every automation.
             Err(LiveEnd::Lagged(_)) => continue,

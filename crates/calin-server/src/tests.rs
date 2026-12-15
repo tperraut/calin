@@ -1308,6 +1308,25 @@ async fn a_session_replays_then_streams_and_resumes_from_any_point() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_sessions_topic_tells_when_a_repos_pull_requests_changed() {
+    let dir = TempDir::new().unwrap();
+    let running = start(&dir).await;
+    let mut client = connect(running.addr).await;
+    send(&mut client, &subscribe(TOPIC_SESSIONS, None)).await;
+    assert!(matches!(
+        next(&mut client).await,
+        ServerMsg::Subscribed { .. }
+    ));
+    running.state.manager().store().work_changed("api").await;
+    assert_eq!(
+        next(&mut client).await,
+        ServerMsg::WorkChanged {
+            repo_id: "api".to_owned()
+        }
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_sessions_topic_lists_then_follows() {
     let dir = TempDir::new().unwrap();
     let running = start(&dir).await;

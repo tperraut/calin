@@ -12,7 +12,7 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use calin_core::{Live, LiveEnd, Store};
+use calin_core::{Feed, Live, LiveEnd, Store};
 use calin_proto::{Event, EventBody, PushKind, PushPayload, Session, SessionStatus};
 use calin_push::SendReport;
 use tokio::sync::mpsc;
@@ -127,10 +127,7 @@ impl Watcher {
     }
 
     /// The sessions now and their changes from here on; `None` to stop.
-    async fn subscribe(
-        &self,
-        shutdown: &CancellationToken,
-    ) -> Option<(Vec<Session>, Live<Session>)> {
+    async fn subscribe(&self, shutdown: &CancellationToken) -> Option<(Vec<Session>, Live<Feed>)> {
         let subscribed = tokio::select! {
             () = shutdown.cancelled() => return None,
             subscribed = self.store.subscribe_sessions() => subscribed,
@@ -148,7 +145,7 @@ impl Watcher {
     /// to subscribe again, `Break` to stop.
     async fn follow(
         &self,
-        mut live: Live<Session>,
+        mut live: Live<Feed>,
         known: &mut HashMap<String, SessionStatus>,
         started: i64,
         shutdown: &CancellationToken,
@@ -156,7 +153,7 @@ impl Watcher {
         loop {
             let update = tokio::select! {
                 () = shutdown.cancelled() => return ControlFlow::Break(()),
-                update = live.recv() => update,
+                update = live.recv_session() => update,
             };
             match update {
                 Ok(session) => self.seen(known, &session, started, true).await,
