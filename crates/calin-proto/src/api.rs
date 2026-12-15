@@ -219,8 +219,9 @@
 //! - **Attaching mid-session**: allowed while the session is `running`,
 //!   `waiting` or `review`. 409 otherwise, when the repo is already attached,
 //!   or when it is not available. The one repeat allowed is a repo attached
-//!   `read` attached again in `write` mode: its worktree takes the place of
-//!   the read entry. The repo is ready when the response arrives,
+//!   `read`, other than the primary repo, attached again in `write` mode: its
+//!   worktree takes the place of the read entry. The repo is ready when the
+//!   response arrives,
 //!   and a `repo_attached` event is appended (its `agent_id` is set when an
 //!   agent asked for it through the tool endpoint, absent when the user did).
 //!   The session's `attached_repos` includes it from then on, and a

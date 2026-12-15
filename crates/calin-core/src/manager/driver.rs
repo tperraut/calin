@@ -1710,16 +1710,26 @@ impl Driver {
             return Err(Error::Missing(format!("unknown repo {}", request.repo_id)));
         };
         let mode = request.mode.unwrap_or_default();
-        let upgraded = match self.repos.iter().find(|r| r.repo_id == repo.id) {
-            Some(read) if read.mode == RepoMode::Read && mode == RepoMode::Write => Some(read),
+        match self.repos.iter().find(|r| r.repo_id == repo.id) {
+            // The agent's working directory, where its conversation lives,
+            // must not move to a new worktree.
+            Some(read) if read.mode == RepoMode::Read && mode == RepoMode::Write => {
+                if read.primary {
+                    return Err(Error::Conflict(format!(
+                        "{} is the primary repo of this session, attached read-only at {}: \
+                         its mode cannot change",
+                        read.name, read.path
+                    )));
+                }
+            }
             Some(attached) => {
                 return Err(Error::Conflict(format!(
                     "{} is already attached to this session, at {}",
                     attached.name, attached.path
                 )));
             }
-            None => None,
-        };
+            None => {}
+        }
         // The name is the repo's folder in the session.
         if self
             .repos
@@ -1731,11 +1741,10 @@ impl Driver {
                 repo.name
             )));
         }
-        // Never a new primary: the agent already works somewhere.
-        let primary = upgraded.is_some_and(|read| read.primary);
         // Refuses a repo without a clone, and holds the others in place.
         let reservation = self.inner.repos.reserve(&[&repo.id]).await?;
-        let plan = self.plan(repo, mode, primary);
+        // Never the primary: the agent already works somewhere.
+        let plan = self.plan(repo, mode, false);
         Ok((plan, reservation))
     }
 

@@ -660,7 +660,7 @@ async fn a_repo_attached_read_only_can_be_attached_again_in_write_mode() {
 }
 
 #[tokio::test]
-async fn a_primary_repo_attached_read_only_stays_the_primary_in_write_mode() {
+async fn a_primary_repo_attached_read_only_cannot_be_attached_again_in_write_mode() {
     let Fixture {
         manager,
         mut starts,
@@ -673,12 +673,14 @@ async fn a_primary_repo_attached_read_only_stays_the_primary_in_write_mode() {
     let id = manager.create_session(wanted).await.unwrap().session.id;
     let (_params, _io) = within(starts.recv()).await.unwrap();
 
-    let written = within(manager.attach_repo(&id, attach(&api, None)))
-        .await
-        .unwrap();
-    assert!(written.primary);
-    assert_eq!(written.mode, RepoMode::Write);
-    assert_eq!(manager.get(&id).await.unwrap().repos, [written]);
+    let before = manager.get(&id).await.unwrap().repos;
+
+    let refused = within(manager.attach_repo(&id, attach(&api, None))).await;
+    assert!(
+        matches!(&refused, Err(Error::Conflict(message)) if message.contains("primary")),
+        "{refused:?}"
+    );
+    assert_eq!(manager.get(&id).await.unwrap().repos, before);
 }
 
 #[tokio::test]
