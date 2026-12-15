@@ -94,11 +94,18 @@ export function InfoPanel(props: { task: string }) {
   const events = useSessionView(() => props.task);
   const artifacts = useTaskArtifacts(() => props.task);
 
-  // The pull requests of the task and of the sessions it dispatched, read again when one moves.
+  // The pull requests of the task and of the sessions it dispatched, read again when one moves
+  // and when the server read its repo's pull requests and found them changed.
   const [pulls, setPulls] = createSignal<readonly WorkPullRequest[]>([]);
+  const [changes, setChanges] = createSignal(0);
   const treeVersion = createMemo(() => taskTreeVersion(sessions.list(), props.task));
+  onSettled(() =>
+    sessions.onWorkChanged((repoId) => {
+      if (pulls().some((pull) => pull.repo_id === repoId)) setChanges((count) => count + 1);
+    }),
+  );
   createEffect(
-    () => [props.task, treeVersion()] as const,
+    () => [props.task, treeVersion(), changes()] as const,
     ([id]) => {
       let current = true;
       api.sessionPullRequests(id).then(

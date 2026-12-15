@@ -125,7 +125,7 @@ async fn only_what_was_linked_by_hand_or_by_branch_can_be_unlinked() {
     // The session is announced at once, with the issue in short, in the
     // list and alone; the issue it started from is not one of them.
     let announced = loop {
-        let next = tokio::time::timeout(Duration::from_secs(5), upserts.recv())
+        let next = tokio::time::timeout(Duration::from_secs(5), upserts.recv_session())
             .await
             .unwrap()
             .unwrap();
@@ -197,7 +197,7 @@ async fn a_pull_request_linked_by_hand_is_on_the_row_and_its_card_until_it_is_un
     manager.link(&id, five.clone()).await.unwrap();
     // Announced at once with the pull request in short, beside the one it opened.
     let announced = loop {
-        let next = tokio::time::timeout(Duration::from_secs(5), upserts.recv())
+        let next = tokio::time::timeout(Duration::from_secs(5), upserts.recv_session())
             .await
             .unwrap()
             .unwrap();

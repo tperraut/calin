@@ -18,7 +18,7 @@ const MINUTE: Duration = Duration::from_secs(60);
 /// Answers `gh` from files beside it, and logs each call as `repo|arguments` (the repo is the
 /// folder `gh` runs in). `issues-<repo>.json` and `mine-<repo>.json` answer `issue list`,
 /// `mine.json` the one search for the viewer's issues, `rate_limit.json` the free budget call.
-/// `limit` makes every list fail with its words; `fail-<repo>` fails that repo's issue list;
+/// `prs.json` answers `pr list`; `limit` makes every list fail with its words; `fail-<repo>` fails that repo's issue list;
 /// `scope-fail` refuses a search that asks for project fields.
 const GH: &str = r#"#!/bin/sh
 root=$(dirname "$0")
@@ -34,7 +34,10 @@ case "$1 $2" in
   if [ -f "$root/fail-$repo" ]; then cat "$root/fail-$repo" >&2; exit 1; fi
   case "$*" in *--assignee*) f="mine-$repo.json" ;; *) f="issues-$repo.json" ;; esac
   if [ -f "$root/$f" ]; then cat "$root/$f"; else echo '[]'; fi ;;
-"pr list"|"run list") limited; echo '[]' ;;
+"pr list")
+  limited
+  if [ -f "$root/prs.json" ]; then cat "$root/prs.json"; else echo '[]'; fi ;;
+"run list") limited; echo '[]' ;;
 "api graphql")
   limited
   case "$*" in
@@ -570,4 +573,55 @@ fn a_process_that_cannot_start_is_this_machines_failure_not_githubs() {
     assert!(matches!(err, crate::error::Error::Git(_)));
     assert!(said.contains("Too many open files"), "{said}");
     assert!(!said.contains("GitHub could not be asked"), "{said}");
+}
+
+/// What `gh pr list` says of pull request `number`, in `state` (`OPEN`, `MERGED`, `CLOSED`).
+fn gh_pull(number: u32, state: &str) -> Value {
+    json!({
+        "number": number,
+        "title": format!("Pull {number}"),
+        "state": state,
+        "isDraft": false,
+        "author": {"login": "octocat"},
+        "updatedAt": "2026-11-20T08:30:00Z",
+        "url": format!("https://github.com/acme/api/pull/{number}"),
+        "headRefName": format!("branch-{number}"),
+        "isCrossRepository": false,
+    })
+}
+
+#[tokio::test]
+async fn the_sessions_feed_says_when_a_read_of_a_repos_pull_requests_found_a_change() {
+    use crate::store::Feed;
+    let gh = Gh::new();
+    gh.set("prs.json", &json!([gh_pull(5, "OPEN")]).to_string());
+    let (manager, _dir, _clones) = page(&gh, &["api"], Settings::default()).await;
+    let repo = manager.list_repos().await.remove(0).id;
+    let (_, mut feed) = manager.store().subscribe_sessions().await.unwrap();
+    let heard = async |feed: &mut crate::store::Live<Feed>| {
+        let mut heard = Vec::new();
+        while let Ok(Ok(item)) = tokio::time::timeout(Duration::from_millis(300), feed.recv()).await
+        {
+            heard.push(item);
+        }
+        heard
+    };
+    let read = || manager.work_pull_requests_fresh(&repo, PullRequestStates::All);
+    let changed = vec![Feed::WorkChanged {
+        repo_id: repo.clone(),
+    }];
+
+    read().await.unwrap();
+    assert_eq!(heard(&mut feed).await, changed, "the first read");
+    read().await.unwrap();
+    assert_eq!(heard(&mut feed).await, [], "the same list again");
+    gh.set("prs.json", &json!([gh_pull(5, "MERGED")]).to_string());
+    read().await.unwrap();
+    assert_eq!(heard(&mut feed).await, changed, "a merge");
+    gh.set(
+        "prs.json",
+        &json!([gh_pull(6, "OPEN"), gh_pull(5, "MERGED")]).to_string(),
+    );
+    read().await.unwrap();
+    assert_eq!(heard(&mut feed).await, changed, "another pull request");
 }

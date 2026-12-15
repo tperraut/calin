@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 use calin_git::{ProjectFields, ProjectRef, PullRequestStates, RateWindow};
 use calin_proto::{
-    CiRun, GithubLimit, Issue, IssueState, PullRequest, SessionStatus, WorkKind, WorkPullRequest,
+    CiRun, GithubLimit, Issue, IssueState, PullRequest, Session, SessionStatus, WorkKind,
+    WorkPullRequest,
 };
 
 use super::delivery::same;
@@ -193,8 +194,8 @@ impl WorkBoard {
     }
 
     /// The repo's pull requests of `states` when a list younger than
-    /// `fresh` holds them: for open ones, the open list, else the list of
-    /// every state (the caller cuts it).
+    /// `fresh` holds them: for open ones, the open list brought up to date
+    /// with a newer list of every state, else that list (the caller cuts it).
     pub(crate) fn pulls(
         &self,
         repo_id: &str,
@@ -208,7 +209,13 @@ impl WorkBoard {
         };
         match states {
             PullRequestStates::All => young(&state.all),
-            PullRequestStates::Open => young(&state.open).or_else(|| young(&state.all)),
+            PullRequestStates::Open => match (young(&state.open), young(&state.all)) {
+                (Some(open), Some(all)) if all.at >= open.at => Some(Fetched {
+                    items: brought_up_to_date(open.items, all.items),
+                    ..open
+                }),
+                (open, all) => open.or(all),
+            },
         }
     }
 
@@ -225,12 +232,14 @@ impl WorkBoard {
         (found.at.elapsed() < fresh).then_some(found)
     }
 
+    /// Keeps a read list. True when it differs from the list of the same
+    /// states kept before, or there was none.
     pub(crate) fn store_pulls(
         &self,
         repo_id: &str,
         states: PullRequestStates,
         mut items: Vec<WorkPullRequest>,
-    ) {
+    ) -> bool {
         // `gh` knows no catalog id: a reader of the list (a task's card) needs it.
         for pull in &mut items {
             pull.repo_id = repo_id.to_owned();
@@ -241,9 +250,13 @@ impl WorkBoard {
             PullRequestStates::Open => &mut state.open,
             PullRequestStates::All => &mut state.all,
         };
+        let changed = list
+            .as_ref()
+            .is_none_or(|before| !same_pulls(&before.items, &items));
         *list = Some(fetched(items));
         state.failures = 0;
         state.retry_at = None;
+        changed
     }
 
     pub(crate) fn store_runs(&self, repo_id: &str, items: Vec<CiRun>) {
@@ -419,6 +432,38 @@ impl WorkBoard {
 
 /// Starts the pause when `reason` says GitHub's rate limit is reached; a limit already known
 /// keeps what was learned of it.
+/// The open list with what a newer list of every state says: each pull request both hold as
+/// that list has it, then the open ones only it holds. The list of every state is cut at the
+/// newest, so an open pull request it lacks stays.
+fn brought_up_to_date(
+    open: Vec<WorkPullRequest>,
+    all: Vec<WorkPullRequest>,
+) -> Vec<WorkPullRequest> {
+    let known: HashSet<u32> = open.iter().map(|pull| pull.number).collect();
+    let mut newer: HashMap<u32, WorkPullRequest> =
+        all.into_iter().map(|pull| (pull.number, pull)).collect();
+    let mut items: Vec<WorkPullRequest> = open
+        .into_iter()
+        .map(|pull| newer.remove(&pull.number).unwrap_or(pull))
+        .collect();
+    let mut added: Vec<WorkPullRequest> = newer
+        .into_values()
+        .filter(|pull| pull.state.is_open() && !known.contains(&pull.number))
+        .collect();
+    added.sort_by_key(|pull| pull.number);
+    items.extend(added);
+    items
+}
+
+/// True when two lists read the same to a reader: not when each was read.
+fn same_pulls(a: &[WorkPullRequest], b: &[WorkPullRequest]) -> bool {
+    let key = |pull: &WorkPullRequest| (pull.number, pull.state, pull.checks, pull.review);
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(a, b)| key(a) == key(b) && a.title == b.title)
+}
+
 fn note_rate_limit(board: &mut Board, reason: &str) {
     if is_rate_limit(reason) && board.limit.is_none_or(|limit| limit.left().is_none()) {
         board.limit = Some(Limit::until_in(RATE_LIMIT_PAUSE));
@@ -514,7 +559,9 @@ impl SessionManager {
         self.project_auto_move().await;
     }
 
-    async fn watch_repo(&self, repo_id: &str, states: PullRequestStates) {
+    /// Reads the repo's pull requests again and hands them to their sessions: after a round of
+    /// the watcher, and at once after an action of Calin's changed one. A failure is logged.
+    pub(super) async fn watch_repo(&self, repo_id: &str, states: PullRequestStates) {
         match self.work_pull_requests_fresh(repo_id, states).await {
             Ok(pulls) => {
                 if let Err(err) = self.observe(repo_id, &pulls).await {
@@ -527,7 +574,9 @@ impl SessionManager {
         }
     }
 
-    /// The repos of the pull requests linked to sessions that are not over.
+    /// The repos of the pull requests linked to sessions that are not over, and of those a
+    /// session that is over and not archived still waits on: recorded in open or draft state or
+    /// linked, and open in the last list read or not read since the server started.
     pub(super) async fn linked_repos(&self) -> Result<HashSet<String>> {
         let filter = LinkFilter {
             kind: Some(WorkKind::PullRequest),
@@ -535,16 +584,46 @@ impl SessionManager {
         };
         let links = self.inner.store.links(filter).await?;
         let sessions = self.inner.store.sessions().await?;
-        let live: HashSet<&str> = sessions
+        let by_id: HashMap<&str, &Session> = sessions
             .iter()
-            .filter(|session| !is_over(session.status))
-            .map(|session| session.id.as_str())
+            .map(|session| (session.id.as_str(), session))
             .collect();
-        Ok(links
-            .into_iter()
-            .filter(|link| live.contains(link.session_id.as_str()))
-            .map(|link| link.repo_id)
-            .collect())
+        let mut repos: HashSet<String> = sessions
+            .iter()
+            .filter(|session| is_over(session.status) && !session.archived)
+            .flat_map(|session| &session.pull_requests)
+            .filter(|brief| brief.state.is_open())
+            .filter_map(|brief| Some((brief.repo_id.clone()?, brief.number)))
+            .filter(|(repo_id, number)| self.may_be_open(repo_id, *number))
+            .map(|(repo_id, _)| repo_id)
+            .collect();
+        repos.extend(links.into_iter().filter_map(|link| {
+            let session = by_id.get(link.session_id.as_str())?;
+            // What the session recorded wins over what was read, as on its card.
+            let recorded = session.pull_requests.iter().any(|brief| {
+                brief.repo_id.as_deref() == Some(link.repo_id.as_str())
+                    && brief.number == link.number
+            });
+            let waits = if !is_over(session.status) {
+                true
+            } else {
+                !session.archived && !recorded && self.may_be_open(&link.repo_id, link.number)
+            };
+            waits.then_some(link.repo_id)
+        }));
+        Ok(repos)
+    }
+
+    /// False once the watcher read the pull request and found it merged or closed, or no longer
+    /// listed (older than what a read returns).
+    fn may_be_open(&self, repo_id: &str, number: u32) -> bool {
+        match self.inner.board.last_pulls(repo_id) {
+            None => true,
+            Some(read) => read
+                .items
+                .iter()
+                .any(|pull| pull.number == number && pull.state.is_open()),
+        }
     }
 
     /// Each pull request a session opened that GitHub now describes
@@ -578,9 +657,9 @@ impl SessionManager {
                 .iter()
                 .find(|session| session.id == session_id)
                 .map(|session| session.status);
-            // Shipping has its own watch; an ended session records nothing more.
-            if matches!(status, Some(SessionStatus::Shipping) | None) || status.is_some_and(is_over)
-            {
+            // Shipping has its own watch. A session that is over records the state of its
+            // pull requests and nothing else: its status stays.
+            if matches!(status, Some(SessionStatus::Shipping) | None) {
                 continue;
             }
             self.post(&session_id, Command::Observed { observed });
@@ -639,14 +718,13 @@ mod tests {
         assert!(!is_rate_limit("HTTP 502: Bad Gateway"));
     }
 
-    #[test]
-    fn a_stored_list_names_its_repo_on_each_pull_request() {
-        // As `gh` lists them: GitHub knows nothing of the catalog's ids.
-        let listed = |number: u32| WorkPullRequest {
+    // As `gh` lists them: GitHub knows nothing of the catalog's ids.
+    fn listed(number: u32, state: calin_proto::PullRequestState) -> WorkPullRequest {
+        WorkPullRequest {
             repo_id: String::new(),
             number,
             title: format!("#{number}"),
-            state: calin_proto::PullRequestState::Merged,
+            state,
             author: None,
             created_at: None,
             assignees: None,
@@ -664,9 +742,42 @@ mod tests {
             deletions: None,
             issues: None,
             unread: None,
-        };
+        }
+    }
+
+    #[test]
+    fn a_newer_list_of_every_state_answers_for_the_open_ones() {
+        use calin_proto::PullRequestState::{Merged, Open};
         let board = WorkBoard::default();
-        board.store_pulls("api", PullRequestStates::All, vec![listed(5), listed(6)]);
+        let open = vec![listed(5, Open), listed(7, Open)];
+        board.store_pulls("api", PullRequestStates::Open, open);
+        // The list of every state is cut at the newest: #7 is too old for it, #8 is new.
+        let all = vec![listed(5, Merged), listed(8, Open), listed(9, Merged)];
+        board.store_pulls("api", PullRequestStates::All, all);
+        let young = Duration::from_secs(60);
+        let read = board
+            .pulls("api", PullRequestStates::Open, young)
+            .expect("a young list");
+        let states: Vec<_> = read
+            .items
+            .iter()
+            .map(|one| (one.number, one.state))
+            .collect();
+        assert_eq!(states, [(5, Merged), (7, Open), (8, Open)]);
+
+        board.store_pulls("api", PullRequestStates::Open, vec![listed(6, Open)]);
+        let read = board
+            .pulls("api", PullRequestStates::Open, young)
+            .expect("a young list");
+        assert_eq!(read.items[0].number, 6);
+    }
+
+    #[test]
+    fn a_stored_list_names_its_repo_on_each_pull_request() {
+        use calin_proto::PullRequestState::Merged;
+        let board = WorkBoard::default();
+        let both = vec![listed(5, Merged), listed(6, Merged)];
+        board.store_pulls("api", PullRequestStates::All, both);
         let last = board.last_pulls("api").expect("the list just stored");
         let repos: Vec<_> = last
             .items

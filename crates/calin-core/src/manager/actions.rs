@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use calin_git::FailedJob;
+use calin_git::{FailedJob, PullRequestStates};
 use calin_proto::{
     AttachRepoRequest, COPILOT_REVIEWER, CiRun, CreateSessionRequest, IssueState,
     MAX_COMMENT_CHARS, MergeMethod, MergeRequest, PullRequestDetail, PullRequestPreset,
@@ -100,10 +100,12 @@ impl SessionManager {
                 .change(repo_id, WorkKind::PullRequest, number, |change| {
                     change.pull_state = Some(PullRequestState::Open);
                 });
-            return Ok(());
+        } else {
+            self.on_github(repo_id, move |github, dir| github.mark_ready(&dir, number))
+                .await?;
         }
-        self.on_github(repo_id, move |github, dir| github.mark_ready(&dir, number))
-            .await
+        self.watch_repo(repo_id, PullRequestStates::All).await;
+        Ok(())
     }
 
     /// Asks a login, `org/team` or Copilot (`COPILOT_REVIEWER`) to review a pull request.
@@ -217,13 +219,15 @@ impl SessionManager {
                     change.pull_state = Some(PullRequestState::Merged);
                     change.head_sha = head;
                 });
-            return Ok(());
+        } else {
+            let method: MergeMethod = request.method;
+            self.on_github(repo_id, move |github, dir| {
+                github.merge(&dir, number, method, &head_sha)
+            })
+            .await?;
         }
-        let method: MergeMethod = request.method;
-        self.on_github(repo_id, move |github, dir| {
-            github.merge(&dir, number, method, &head_sha)
-        })
-        .await
+        self.watch_repo(repo_id, PullRequestStates::All).await;
+        Ok(())
     }
 
     /// Puts the failed jobs of the pull request's newest failed run, with

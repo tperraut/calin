@@ -29,6 +29,7 @@ export function createSessions(
   const [list, setList] = createSignal<readonly Session[]>([]);
   const [loaded, setLoaded] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>();
+  const workListeners = new Set<(repoId: string) => void>();
 
   const load = (): Promise<void> =>
     api.listSessions().then(
@@ -70,7 +71,17 @@ export function createSessions(
         if (msg.op === "subscribed") void load();
         else if (msg.op === "session_upserted")
           setList((current) => upsertSession(current, msg.session));
+        else if (msg.op === "work_changed") workListeners.forEach((listen) => listen(msg.repo_id));
       });
+    },
+    /**
+     * Calls `listen` with the repo's catalog id each time the server read its pull requests and
+     * they were not what it had before: whoever shows them reads them again. The returned
+     * function stops listening.
+     */
+    onWorkChanged(listen: (repoId: string) => void): () => void {
+      workListeners.add(listen);
+      return () => void workListeners.delete(listen);
     },
     /** Archives or unarchives a task; shown at once, the socket follows. */
     async setArchived(id: string, archived: boolean): Promise<void> {

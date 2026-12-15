@@ -347,14 +347,14 @@ async fn session_upserts_follow_creation_and_status_changes() {
     assert_eq!(existing, std::slice::from_ref(&first));
 
     let second = store.create_session(new_session("second")).await.unwrap();
-    assert_eq!(updates.recv().await.unwrap(), second);
+    assert_eq!(updates.recv_session().await.unwrap(), second);
 
     store.append(&first.id, message(1)).await.unwrap();
     store
         .append(&first.id, status(SessionStatus::Running))
         .await
         .unwrap();
-    let upserted = updates.recv().await.unwrap();
+    let upserted = updates.recv_session().await.unwrap();
     assert_eq!(upserted.id, first.id);
     assert_eq!(upserted.status, SessionStatus::Running);
     assert_eq!(upserted.head_seq, 2);
@@ -390,12 +390,12 @@ async fn a_child_that_waits_on_the_user_announces_its_root_too() {
         .append(&child.id, EventDraft::new(waiting))
         .await
         .unwrap();
-    let first = updates.recv().await.unwrap();
+    let first = updates.recv_session().await.unwrap();
     assert_eq!(
         (first.id, first.attention),
         (child.id.clone(), Some(Attention::Limit))
     );
-    let second = updates.recv().await.unwrap();
+    let second = updates.recv_session().await.unwrap();
     assert_eq!(
         (second.id, second.attention),
         (root.id.clone(), Some(Attention::Limit))
@@ -407,8 +407,8 @@ async fn a_child_that_waits_on_the_user_announces_its_root_too() {
         .append(&child.id, status(SessionStatus::Review))
         .await
         .unwrap();
-    updates.recv().await.unwrap();
-    let root_now = updates.recv().await.unwrap();
+    updates.recv_session().await.unwrap();
+    let root_now = updates.recv_session().await.unwrap();
     assert_eq!(root_now.attention, Some(Attention::Review));
 }
 
@@ -438,7 +438,7 @@ async fn a_session_in_review_works_while_background_work_runs() {
     };
     store.append(id, spawned(background)).await.unwrap();
     assert_eq!(
-        updates.recv().await.unwrap().attention,
+        updates.recv_session().await.unwrap().attention,
         Some(Attention::Working)
     );
     assert_eq!(attention(&store).await, Some(Attention::Working));
@@ -452,7 +452,7 @@ async fn a_session_in_review_works_while_background_work_runs() {
         .await
         .unwrap();
     assert_eq!(
-        updates.recv().await.unwrap().attention,
+        updates.recv_session().await.unwrap().attention,
         Some(Attention::Review)
     );
 
@@ -1064,11 +1064,11 @@ async fn pull_requests_are_projected_per_repo_and_survive_a_reindex() {
 
 /// Collects every upsert, with when it arrived, until none arrives for `quiet`.
 async fn timed_upserts(
-    updates: &mut Live<Session>,
+    updates: &mut Live<Feed>,
     quiet: Duration,
 ) -> Vec<(Session, std::time::Instant)> {
     let mut seen = Vec::new();
-    while let Ok(upserted) = tokio::time::timeout(quiet, updates.recv()).await {
+    while let Ok(upserted) = tokio::time::timeout(quiet, updates.recv_session()).await {
         let session = upserted.expect("the upsert stream ended");
         seen.push((session, std::time::Instant::now()));
     }
@@ -1077,7 +1077,7 @@ async fn timed_upserts(
 
 /// Collects the upserts of one session until none arrives for `quiet`.
 async fn upserts_until_quiet(
-    updates: &mut Live<Session>,
+    updates: &mut Live<Feed>,
     session_id: &str,
     quiet: Duration,
 ) -> Vec<Session> {

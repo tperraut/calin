@@ -216,6 +216,21 @@ describe("socket client", () => {
     expect(one).toEqual([]);
   });
 
+  it("hands a work change to the subscribers of the session list only", () => {
+    const client = connect();
+    const sessions: TopicMsg[] = [];
+    const one: TopicMsg[] = [];
+    client.subscribe("sessions", (msg) => sessions.push(msg));
+    client.subscribe("session:s1", (msg) => one.push(msg));
+    latest().accept();
+
+    const changed: ServerMsg = { op: "work_changed", repo_id: "api" };
+    latest().push(changed);
+
+    expect(sessions).toEqual([changed]);
+    expect(one).toEqual([]);
+  });
+
   it("skips frames for a topic nobody holds", () => {
     const client = connect();
     const received: TopicMsg[] = [];

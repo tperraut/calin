@@ -21,7 +21,7 @@ use ulid::Ulid;
 use super::index::{self, Indexed};
 use super::steps;
 use super::{
-    Dispatch, EventDraft, LinkFilter, NewSession, OpenPermission, OpenQuestion, SessionSetup,
+    Dispatch, EventDraft, Feed, LinkFilter, NewSession, OpenPermission, OpenQuestion, SessionSetup,
     UsageQuery, links, log, usage, views,
 };
 use crate::clock::now_ms;
@@ -62,7 +62,10 @@ pub(super) enum Cmd {
         reply: Reply<Cut>,
     },
     SubscribeSessions {
-        reply: Reply<(Vec<Session>, broadcast::Receiver<Session>)>,
+        reply: Reply<(Vec<Session>, broadcast::Receiver<Feed>)>,
+    },
+    WorkChanged {
+        repo_id: String,
     },
     Sessions {
         reply: Reply<Vec<Session>>,
@@ -252,7 +255,7 @@ pub(super) struct Writer {
     db: Connection,
     ids: ulid::Generator,
     logs: HashMap<String, LogState>,
-    upserts: broadcast::Sender<Session>,
+    upserts: broadcast::Sender<Feed>,
     /// Wakes the store's timer, which answers with [`Cmd::FlushUpserts`] at
     /// the given instant. The writer thread itself only ever waits for commands.
     timer: mpsc::UnboundedSender<Instant>,
@@ -303,6 +306,10 @@ impl Writer {
                 }
                 Cmd::SubscribeSessions { reply } => {
                     let _ = reply.send(self.subscribe_sessions());
+                }
+                Cmd::WorkChanged { repo_id } => {
+                    // Nobody subscribed is no one to tell.
+                    let _ = self.upserts.send(Feed::WorkChanged { repo_id });
                 }
                 Cmd::Sessions { reply } => {
                     let _ = reply.send(index::sessions(&self.db));
@@ -413,7 +420,7 @@ impl Writer {
         }
     }
 
-    fn subscribe_sessions(&self) -> Result<(Vec<Session>, broadcast::Receiver<Session>)> {
+    fn subscribe_sessions(&self) -> Result<(Vec<Session>, broadcast::Receiver<Feed>)> {
         let receiver = self.upserts.subscribe();
         index::sessions(&self.db).map(|all| (all, receiver))
     }
@@ -499,7 +506,7 @@ impl Writer {
         // Creation is announced right here, so the interval starts now.
         state.upserted = Some(Instant::now());
         self.logs.insert(id, state);
-        let _ = self.upserts.send(session.clone());
+        let _ = self.upserts.send(Feed::Session(session.clone()));
         Ok(session)
     }
 
@@ -603,11 +610,11 @@ impl Writer {
             .parent_session_id
             .as_ref()
             .map(|_| session.root_session_id.clone());
-        let _ = self.upserts.send(session);
+        let _ = self.upserts.send(Feed::Session(session));
         if let Some(root) = root
             && let Ok(Some(root)) = index::session(&self.db, &root)
         {
-            let _ = self.upserts.send(root);
+            let _ = self.upserts.send(Feed::Session(root));
         }
     }
 

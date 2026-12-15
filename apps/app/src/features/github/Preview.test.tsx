@@ -1,4 +1,5 @@
 import type { Api } from "@calin/client/api/http";
+import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { PullRequestDiff } from "@calin/client/gen/PullRequestDiff";
 import type { WorkPullRequests } from "@calin/client/gen/WorkPullRequests";
@@ -53,6 +54,26 @@ describe("the preview's header", () => {
       expect(header.textContent).toContain("Add the Export button");
       expect(header.querySelector('a[aria-label="Open on GitHub"]')).not.toBeNull();
     }
+  });
+
+  it("reads the preview and the lists again when the server says the repo's pull requests changed", async () => {
+    const getPullRequest = vi.fn<Api["getPullRequest"]>(() =>
+      Promise.resolve(makePullDetail(pull, { body: "The body." })),
+    );
+    const listWorkPullRequests = vi.fn<Api["listWorkPullRequests"]>(() => Promise.resolve(list));
+    const { host, socket } = await mountApp(PATH, {
+      api: base({ getPullRequest, listWorkPullRequests }),
+    });
+    await until(() => text(preview(host)).includes("The body."));
+    const [details, lists] = [
+      getPullRequest.mock.calls.length,
+      listWorkPullRequests.mock.calls.length,
+    ];
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "api" });
+    expect(getPullRequest).toHaveBeenCalledTimes(details);
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "web" });
+    await until(() => getPullRequest.mock.calls.length === details + 1);
+    await until(() => listWorkPullRequests.mock.calls.length > lists);
   });
 
   it("reads the detail at once, by owner/repo, without waiting for the list, and not again after it", async () => {
