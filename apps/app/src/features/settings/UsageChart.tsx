@@ -32,6 +32,7 @@ export function seriesColor(series: UsageSeries, index: number): string {
 export function UsageChart(props: {
   series: UsageSeries;
   costAvailable: boolean;
+  counterResets: number;
   measure: UsageMeasure;
   onMeasure: (measure: UsageMeasure) => void;
   /** What the bars add up, for the title and the text alternative. */
@@ -87,7 +88,13 @@ export function UsageChart(props: {
         </h2>
         <Show
           when={props.costAvailable}
-          fallback={<span class="text-small text-muted">Cost unavailable for some usage</span>}
+          fallback={
+            <span class="text-small text-muted">
+              {props.counterResets > 0
+                ? "A counter reset makes the total cost uncertain."
+                : "Pricing is missing for some usage, even if the provider reports zero."}
+            </span>
+          }
         >
           <Segmented
             label="Measure"

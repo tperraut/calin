@@ -149,7 +149,7 @@ export function UsagePage() {
   return (
     <Page
       title="Usage"
-      lead="Today's cost and the plan's limits, as the status bar shows them, and the days behind them. Costs are estimates from the agent CLIs, not a bill."
+      lead="Agent CLIs estimate costs. Some providers report zero when pricing is unavailable. Calin shows an unknown cost when prices are missing or a counter reset makes the estimate uncertain."
     >
       <div class="grid grid-cols-2 gap-3 desk:gap-4 desk:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
         <Figure title="Today" value={estimatedCost(summary.todayCost())} note="All tasks" />
@@ -202,6 +202,7 @@ export function UsagePage() {
                 <UsageChart
                   series={shown().series!}
                   costAvailable={cost() !== undefined}
+                  counterResets={shown().analytics?.current.counter_resets ?? 0}
                   measure={cost() === undefined ? "tokens" : view().measure}
                   onMeasure={(measure) => go({ measure })}
                   noun={BUCKET_NOUN[bucket()]}

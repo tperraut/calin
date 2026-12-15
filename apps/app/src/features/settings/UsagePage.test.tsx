@@ -164,12 +164,28 @@ describe("task comparisons", () => {
       );
     }
     expect(host.querySelector("section[aria-label=Change]")?.textContent).not.toContain("%");
+    expect(host.textContent).toContain("Some providers report zero when pricing is unavailable");
+    expect(host.textContent).toContain("A counter reset makes the total cost uncertain");
     expect(host.querySelector("svg[data-chart]")?.getAttribute("aria-label")).toMatch(
       /^Tokens per day/,
     );
     const table = host.querySelector("[aria-label=Usage][role=table]");
     expect(table?.textContent).toContain("Cost unknown");
     expect(table?.textContent).not.toMatch(/[$%]/);
+  });
+
+  it("explains a provider's unpriced zero without blaming counter resets", async () => {
+    const page = await mountUsage("/settings/usage", PHONE, (by) => ({
+      ...sample(by),
+      totals: totals(0, { sessions: 1, tokens_in: 3000 }),
+      analytics: { current: { ...task, counter_resets: 0 }, tasks: [] },
+    }));
+    const host = page.app.host;
+    expect(host.querySelector("section[aria-label='This period']")?.textContent).toContain(
+      "Unknown",
+    );
+    expect(host.textContent).toContain("Pricing is missing for some usage");
+    expect(host.textContent).not.toContain("A counter reset makes the total cost uncertain");
   });
 
   it("unfolds metrics for the matching root and keeps known prices in a mixed period", async () => {

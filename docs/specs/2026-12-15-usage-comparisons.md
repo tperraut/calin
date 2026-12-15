@@ -17,6 +17,8 @@ and expand a task to inspect its metrics alongside its roles and agents.
 
 Missing measurements are unavailable. Keep reported zeroes distinct. If any price is
 unknown or a counter reset makes cost ambiguous, omit the affected cost and median cost.
-Show tokens in the chart when the period cost is incomplete. Suppress cost changes and
+Some providers report zero when they do not supply prices. Explain this in the summary.
+Show tokens in the chart when the period cost is incomplete and explain whether a
+counter reset makes the estimate uncertain or pricing is missing. Suppress cost changes and
 shares that depend on an unavailable total. Older responses without analytics keep the
 existing Usage view.

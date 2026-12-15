@@ -1413,6 +1413,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await comparison.scrollIntoViewIfNeeded();
   check("task medians compare the selected period with the previous one", (await comparison.innerText()).includes("9,876") && (await comparison.innerText()).includes("1 min 35 s"));
   check("incomplete prices switch the chart to tokens", /^Tokens per day/.test(await phoneUsage.locator("svg[data-chart]").getAttribute("aria-label")));
+  check("the chart explains the uncertainty after a counter reset", await phoneUsage.getByText("A counter reset makes the total cost uncertain.").isVisible());
   await spendPhone.shot("comparison");
   await phoneUsage.getByRole("button", { name: /^Roles of / }).first().click();
   const taskTable = phoneUsage.getByRole("table", { name: "Usage", exact: true });
