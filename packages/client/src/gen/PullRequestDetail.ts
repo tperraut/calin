@@ -2,6 +2,7 @@
 import type { ChangedPath } from "./ChangedPath";
 import type { CiCheck } from "./CiCheck";
 import type { MergeMethod } from "./MergeMethod";
+import type { ReviewThread } from "./ReviewThread";
 import type { WorkComment } from "./WorkComment";
 import type { WorkPullRequest } from "./WorkPullRequest";
 import type { WorkReview } from "./WorkReview";
@@ -17,7 +18,16 @@ body: string, comments: Array<WorkComment>, reviews: Array<WorkReview>,
 /**
  * Logins and team names asked to review.
  */
-review_requests: Array<string>, checks: Array<CiCheck>, files: Array<ChangedPath>, additions: number, deletions: number, 
+review_requests: Array<string>, 
+/**
+ * The line comments of the reviews, read with the pull request (section 3). Absent from a
+ * server older than it.
+ */
+review_threads?: Array<ReviewThread>, 
+/**
+ * Why `review_threads` is empty although there may be threads: they could not be read.
+ */
+review_threads_problem?: string, checks: Array<CiCheck>, files: Array<ChangedPath>, additions: number, deletions: number, 
 /**
  * The head commit, which a merge is bound to (section 7). Absent from
  * a server older than it.

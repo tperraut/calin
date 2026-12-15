@@ -5,8 +5,9 @@
 use std::path::Path;
 
 use calin_proto::{
-    ChangedPath, CiCheck, CiRun, IssueReference, MergeMethod, PullRequestDetail, PullRequestDiff,
-    RunState, WorkComment, WorkPullRequest, WorkReview, WorkReviewState,
+    ChangedPath, CiCheck, CiRun, IssueReference, MAX_COMMENT_CHARS, MergeMethod, PullRequestDetail,
+    PullRequestDiff, ReviewThread, RunState, WorkComment, WorkPullRequest, WorkReview,
+    WorkReviewState,
 };
 use serde::Deserialize;
 
@@ -39,6 +40,15 @@ struct RawMergeMethods {
 const DETAIL_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
      baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,body,comments,reviews,\
      reviewRequests,files,additions,deletions,headRefOid,closingIssuesReferences";
+/// The review threads of a pull request. `gh` fills `{owner}` and `{repo}` from the clone.
+const THREADS_QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) { \
+     repository(owner: $owner, name: $name) { pullRequest(number: $number) { \
+     reviewThreads(first: 100) { nodes { isResolved isOutdated path line \
+     comments(first: 50) { nodes { author { login } body createdAt url \
+     pullRequestReview { id } } } } } } } }";
+/// How many threads, and comments in a thread, are read (GitHub work spec, section 2).
+const MAX_REVIEW_THREADS: usize = 100;
+const MAX_THREAD_COMMENTS: usize = 50;
 /// And about each CI run.
 const RUN_FIELDS: &str =
     "databaseId,workflowName,displayTitle,headBranch,headSha,event,status,conclusion,url,updatedAt";
@@ -116,6 +126,40 @@ impl GitHub {
             }
             Err(err) => Err(not_found(err, number)),
         }
+    }
+
+    /// The line comments of pull request `number`'s reviews, in one `gh api graphql` call.
+    /// `NotFound` when there is no such pull request.
+    pub fn review_threads(&self, dir: &Path, number: u32) -> Result<Vec<ReviewThread>> {
+        let dir = on_github(dir)?;
+        let query = format!("query={THREADS_QUERY}");
+        let asked = format!("number={number}");
+        let args = [
+            "api",
+            "graphql",
+            "-f",
+            &query,
+            "-F",
+            "owner={owner}",
+            "-F",
+            "name={repo}",
+            "-F",
+            &asked,
+        ];
+        let ran = self.gh(&dir, "api graphql", &args, None)?;
+        let answer: RawThreadsAnswer = parse("api graphql", &ran.stdout)?;
+        let threads = answer
+            .data
+            .and_then(|data| data.repository)
+            .and_then(|repository| repository.pull_request)
+            .ok_or_else(|| Error::NotFound(format!("pull request #{number}")))?
+            .review_threads
+            .nodes;
+        threads
+            .into_iter()
+            .take(MAX_REVIEW_THREADS)
+            .map(RawThread::into_thread)
+            .collect()
     }
 
     /// The merge methods the repository `dir` is a clone of allows, in the
@@ -379,6 +423,9 @@ impl RawDetail {
                 .into_iter()
                 .filter_map(|request| request.login.or(request.name))
                 .collect(),
+            // Read with its own call (`review_threads`).
+            review_threads: Vec::new(),
+            review_threads_problem: None,
             checks: rollup.into_iter().map(ci_check).collect(),
             files: self
                 .files
@@ -437,8 +484,96 @@ impl RawComment {
 }
 
 #[derive(Deserialize)]
+struct RawThreadsAnswer {
+    data: Option<RawThreadsData>,
+}
+
+#[derive(Deserialize)]
+struct RawThreadsData {
+    repository: Option<RawThreadsRepository>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawThreadsRepository {
+    pull_request: Option<RawThreadsPullRequest>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawThreadsPullRequest {
+    review_threads: RawNodes<RawThread>,
+}
+
+#[derive(Deserialize)]
+struct RawNodes<T> {
+    nodes: Vec<T>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawThread {
+    #[serde(default)]
+    is_resolved: bool,
+    #[serde(default)]
+    is_outdated: bool,
+    path: String,
+    #[serde(default)]
+    line: Option<u32>,
+    comments: RawNodes<RawThreadComment>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawThreadComment {
+    #[serde(flatten)]
+    comment: RawComment,
+    #[serde(default)]
+    pull_request_review: Option<RawId>,
+}
+
+#[derive(Deserialize)]
+struct RawId {
+    id: String,
+}
+
+impl RawThread {
+    fn into_thread(self) -> Result<ReviewThread> {
+        let review_id = self
+            .comments
+            .nodes
+            .first()
+            .and_then(|first| first.pull_request_review.as_ref())
+            .map(|review| review.id.clone());
+        let comments = self
+            .comments
+            .nodes
+            .into_iter()
+            .take(MAX_THREAD_COMMENTS)
+            .map(|raw| {
+                let mut comment = raw.comment.into_comment("api graphql")?;
+                if let Some((end, _)) = comment.body.char_indices().nth(MAX_COMMENT_CHARS) {
+                    comment.body.truncate(end);
+                }
+                Ok(comment)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(ReviewThread {
+            path: self.path,
+            line: self.line,
+            resolved: self.is_resolved,
+            outdated: self.is_outdated,
+            review_id,
+            comments,
+        })
+    }
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawReview {
+    #[serde(default)]
+    id: Option<String>,
     author: Option<RawAuthor>,
     #[serde(default)]
     state: String,
@@ -465,6 +600,7 @@ impl RawReview {
             },
             body: self.body,
             submitted_at,
+            id: self.id.filter(|id| !id.is_empty()),
         })
     }
 }

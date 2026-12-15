@@ -3,8 +3,8 @@
 //! is never asked.
 
 use calin_proto::{
-    ChangeStatus, LinkOrigin, PullRequestDetail, PullRequestDiff, Settings, WorkIssues, WorkLink,
-    WorkPullRequests, WorkRuns,
+    COPILOT_REVIEWER, ChangeStatus, LinkOrigin, PullRequestDetail, PullRequestDiff, Settings,
+    WorkIssues, WorkLink, WorkPullRequests, WorkRuns,
 };
 use serde_json::json;
 
@@ -236,6 +236,37 @@ async fn actions_answer_with_the_documented_statuses_and_each_needs_its_confirma
     )
     .await
     .assert_error(StatusCode::BAD_REQUEST);
+    // Copilot is asked as `@copilot`, with its own confirmation; a word after it is no reviewer.
+    let reviewers = format!("{base}/pull-requests/5/reviewers");
+    post(&app, &reviewers, json!({"reviewer": COPILOT_REVIEWER}))
+        .await
+        .assert_error(StatusCode::FORBIDDEN);
+    page.confirmed(
+        Method::POST,
+        &reviewers,
+        review("@copilot please"),
+        Some(json!({"reviewer": "@copilot please"})),
+    )
+    .await
+    .assert_error(StatusCode::BAD_REQUEST);
+    let copilot = page
+        .confirmed(
+            Method::POST,
+            &reviewers,
+            review(COPILOT_REVIEWER),
+            Some(json!({"reviewer": COPILOT_REVIEWER})),
+        )
+        .await;
+    assert_eq!(copilot.status, StatusCode::NO_CONTENT, "{}", copilot.text());
+    let five = get(&app, &format!("{base}/pull-requests/5"))
+        .await
+        .json::<PullRequestDetail>();
+    assert!(five.review_requests.contains(&COPILOT_REVIEWER.to_owned()));
+    // Dry run's Copilot review, with its two threads.
+    assert_eq!(five.review_threads.len(), 2);
+    assert_eq!(five.review_threads_problem, None);
+    let review_id = five.reviews.iter().find_map(|r| r.id.clone());
+    assert!(review_id.is_some() && five.review_threads.iter().all(|t| t.review_id == review_id));
 
     let merge = format!("{base}/pull-requests/6/merge");
     let head = get(&app, &format!("{base}/pull-requests/6"))

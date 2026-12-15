@@ -6,8 +6,8 @@
 use calin_proto::{
     ChangedPath, CheckState, ChoiceColor, CiCheck, CiRun, IssueChoice, IssueDetail, IssueSprint,
     IssueState, IssueStateReason, ProjectBoard, ProjectItem, ProjectStatus, PullRequestDetail,
-    PullRequestDiff, PullRequestState, Repo, ReviewState, RunState, WorkComment, WorkKind,
-    WorkPullRequest, WorkRef, WorkReview, WorkReviewState,
+    PullRequestDiff, PullRequestState, Repo, ReviewState, ReviewThread, RunState, WorkComment,
+    WorkKind, WorkPullRequest, WorkRef, WorkReview, WorkReviewState,
 };
 
 use std::collections::{HashMap, HashSet};
@@ -39,6 +39,8 @@ struct Sample {
     body: &'static str,
     /// The one file it changes, with the lines added and removed.
     file: (&'static str, u32, u32),
+    /// Copilot has reviewed it, with a body and two threads (`copilot_feedback`).
+    copilot_reviewed: bool,
 }
 
 const SAMPLES: [Sample; 3] = [
@@ -59,6 +61,7 @@ const SAMPLES: [Sample; 3] = [
                | axum | 0.7 | 0.8 |\n\n```sh\ncargo update && cargo test\n```\n\n\
                > Out of scope: the web dependencies.",
         file: ("Cargo.lock", 214, 187),
+        copilot_reviewed: true,
     },
     Sample {
         number: 6,
@@ -72,6 +75,7 @@ const SAMPLES: [Sample; 3] = [
         ],
         body: "Follows the system setting.\n\nCloses #3",
         file: ("src/theme.css", 342, 25),
+        copilot_reviewed: false,
     },
     Sample {
         number: 7,
@@ -85,6 +89,7 @@ const SAMPLES: [Sample; 3] = [
         ],
         body: "\"teh\" should read \"the\".\n\nCloses #1",
         file: ("README.md", 1, 1),
+        copilot_reviewed: false,
     },
 ];
 
@@ -204,6 +209,53 @@ pub(crate) fn pull_requests(repo: &Repo, recorded: &[RecordedPullRequest]) -> Ve
     pulls
 }
 
+/// A Copilot review with a body, and its two threads: one open and one resolved. Copilot's
+/// login is the one GitHub gives its reviews (`copilot-pull-request-reviewer`).
+fn copilot_feedback(at: i64) -> (WorkReview, Vec<ReviewThread>) {
+    const REVIEW_ID: &str = "PRR_sample_copilot";
+    const AUTHOR: &str = "copilot-pull-request-reviewer";
+    let comment = |body: &str| WorkComment {
+        author: Some(AUTHOR.to_owned()),
+        body: body.to_owned(),
+        created_at: at,
+        url: None,
+    };
+    let review = WorkReview {
+        author: Some(AUTHOR.to_owned()),
+        state: WorkReviewState::Commented,
+        body: "## Pull request overview\n\nBumps the dependencies. **Two** things to look at:\n\n\
+               - a pinned version that `cargo update` moved\n- a lockfile entry with no user"
+            .to_owned(),
+        submitted_at: Some(at),
+        id: Some(REVIEW_ID.to_owned()),
+    };
+    let threads = vec![
+        ReviewThread {
+            path: "crates/calin-server/src/some/very/long/path/to/a/handler/that/keeps/going.rs"
+                .to_owned(),
+            line: Some(42),
+            resolved: false,
+            outdated: false,
+            review_id: Some(REVIEW_ID.to_owned()),
+            comments: vec![
+                comment(
+                    "This `unwrap` can panic when the request has no body:\n\n```rust\nlet body = request.body().unwrap();\n```",
+                ),
+                comment("Return a 400 instead."),
+            ],
+        },
+        ReviewThread {
+            path: "Cargo.toml".to_owned(),
+            line: Some(7),
+            resolved: true,
+            outdated: false,
+            review_id: Some(REVIEW_ID.to_owned()),
+            comments: vec![comment("The version is pinned: is that on purpose?")],
+        },
+    ];
+    (review, threads)
+}
+
 /// One of them in full. `None` when the repo has no such number.
 pub(crate) fn pull_request_detail(
     repo: &Repo,
@@ -221,6 +273,8 @@ pub(crate) fn pull_request_detail(
             comments: Vec::new(),
             reviews: Vec::new(),
             review_requests: Vec::new(),
+            review_threads: Vec::new(),
+            review_threads_problem: None,
             checks: Vec::new(),
             files: Vec::new(),
             additions,
@@ -232,15 +286,22 @@ pub(crate) fn pull_request_detail(
     let sample = SAMPLES.iter().find(|sample| sample.number == number)?;
     let pull_request = summary(repo, sample);
     let at = pull_request.updated_at;
-    let reviews = match sample.review {
+    let mut reviews = match sample.review {
         ReviewState::Approved => vec![WorkReview {
             author: Some("sample-reviewer".to_owned()),
             state: WorkReviewState::Approved,
             body: "Looks good.".to_owned(),
             submitted_at: Some(at),
+            id: None,
         }],
         _ => Vec::new(),
     };
+    let mut review_threads = Vec::new();
+    if sample.copilot_reviewed {
+        let (review, threads) = copilot_feedback(at);
+        reviews.push(review);
+        review_threads = threads;
+    }
     Some(PullRequestDetail {
         body: format!(
             "{}\n\n(A made-up pull request: Calin runs in dry run.)",
@@ -258,6 +319,8 @@ pub(crate) fn pull_request_detail(
         } else {
             Vec::new()
         },
+        review_threads,
+        review_threads_problem: None,
         checks: checks(repo, sample),
         files: vec![ChangedPath {
             path: sample.file.0.to_owned(),

@@ -94,6 +94,10 @@ case "$1 $2" in
   if [ ! -d "$dir" ]; then echo "GraphQL: Could not resolve to a PullRequest." >&2; exit 1; fi
   cat > "$dir/body"
   ;;
+"api graphql")
+  if [ ! -f "$root/threads/$repo" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
+  cat "$root/threads/$repo"
+  ;;
 "repo view")
   echo '{"mergeCommitAllowed":true,"rebaseMergeAllowed":false,"squashMergeAllowed":true}'
   ;;
@@ -1781,6 +1785,38 @@ async fn a_pull_request_page_keeps_the_merge_methods_of_its_repo() {
     // The pull request is read each time; the methods once.
     assert_eq!(d.gh.calls("api\tpr view"), 2);
     assert_eq!(d.gh.calls("api\trepo view"), 1);
+}
+
+#[tokio::test]
+async fn a_pull_request_page_carries_its_review_threads_and_survives_their_failure() {
+    let d = delivery().await;
+    let api = d.github_repo("api").await;
+    d.gh.open_by_hand("api", 7, "topic", "OPEN");
+
+    // The fake answers nothing for the threads: the page comes back without them, and says so.
+    let page = d.manager.pull_request_page(&api.id, 7).await.unwrap();
+    assert_eq!(page.pull_request.number, 7);
+    assert!(page.review_threads.is_empty());
+    assert!(page.review_threads_problem.is_some());
+
+    let threads = d.gh.dir.path().join("threads");
+    std::fs::create_dir_all(&threads).unwrap();
+    let answer = serde_json::json!({"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [
+        {"isResolved": false, "isOutdated": false, "path": "src/a.rs", "line": 3,
+         "comments": {"nodes": [{"author": {"login": "copilot-pull-request-reviewer"}, "body": "Why?",
+                                 "createdAt": "2026-12-15T14:43:25Z", "url": null,
+                                 "pullRequestReview": {"id": "PRR_1"}}]}}
+    ]}}}}});
+    std::fs::write(threads.join("api"), answer.to_string()).unwrap();
+    let page = d.manager.pull_request_page(&api.id, 7).await.unwrap();
+    assert_eq!(page.review_threads_problem, None);
+    assert_eq!(page.review_threads.len(), 1);
+    assert_eq!(page.review_threads[0].path, "src/a.rs");
+    assert_eq!(page.review_threads[0].review_id.as_deref(), Some("PRR_1"));
+    // One more `gh` call per read, and none for the other readers of a pull request.
+    assert_eq!(d.gh.calls("api\tapi graphql"), 2);
+    d.manager.pull_request_detail(&api.id, 7).await.unwrap();
+    assert_eq!(d.gh.calls("api\tapi graphql"), 2);
 }
 
 #[tokio::test]

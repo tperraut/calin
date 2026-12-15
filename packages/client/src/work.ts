@@ -16,3 +16,21 @@ export function preselectedMethod(allowed: readonly MergeMethod[] | undefined): 
   const method = MERGE_ORDER.find((one) => allowed.includes(one)) ?? "merge";
   return { method, why: "This repo does not allow merge commits." };
 }
+
+/** The `reviewer` that asks GitHub Copilot for a review (`calin_proto::COPILOT_REVIEWER`). */
+export const COPILOT_REVIEWER = "@copilot";
+
+// What GitHub calls Copilot as a reviewer: `gh` names its reviews' author with the first (read
+// from a real pull request, 2026-12-15), the REST API names the account with the second.
+const COPILOT_LOGINS: readonly string[] = ["copilot-pull-request-reviewer", "copilot"];
+
+/** Whether a login, or a name in the reviewers asked, is Copilot: in any case, `[bot]` or `@` aside. */
+export function isCopilot(login: string | null | undefined): boolean {
+  if (login === null || login === undefined) return false;
+  const name = login
+    .trim()
+    .replace(/^@/, "")
+    .replace(/\[bot\]$/i, "")
+    .toLowerCase();
+  return COPILOT_LOGINS.includes(name);
+}

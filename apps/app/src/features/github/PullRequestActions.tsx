@@ -8,6 +8,8 @@ import {
   METHOD_LABEL,
   allowedMethods,
   changesBlock,
+  copilotAsked,
+  copilotBlock,
   defaultMethod,
   mergeBlock,
   readyBlock,
@@ -19,9 +21,10 @@ import { createPullActions } from "./pullActions";
 import type { WorkStore } from "./work";
 
 /**
- * What can be done to the open pull request: mark a draft ready, or merge a ready one after a
- * confirmation that names it and the method. The rules and the writes are in `merge.ts` and
- * `pullActions.ts`. A merged or closed pull request shows neither button.
+ * What can be done to the pull request: mark a draft ready, ask Copilot for a review, or merge a
+ * ready one after a confirmation that names it and the method. The rules and the writes are in
+ * `merge.ts` and `pullActions.ts`. A merged or closed pull request shows only Copilot review,
+ * blocked with its reason.
  *
  * Drawn into a row that wraps (the preview's header; on a phone the top of its body, so the
  * header stays short): the buttons are one item of it, and the reason a button is blocked, or the error, is a line of its own
@@ -48,6 +51,7 @@ export function PullRequestActions(props: {
   const one = (): PullEntry => ({ pull: props.detail.pull_request, detail: props.detail });
   const state = () => props.detail.pull_request.state;
   const readyWhy = (): Blocker | undefined => readyBlock([one()], repoName);
+  const copilotWhy = (): Blocker | undefined => copilotBlock(one(), repoName);
   const mergeWhy = (): Blocker | undefined =>
     changesBlock([one()], repoName) ?? mergeBlock([one()], repoName);
   const allowed = createMemo(() => allowedMethods([one()]));
@@ -86,61 +90,65 @@ export function PullRequestActions(props: {
 
   return (
     <>
-      <Show when={state() === "draft" || state() === "open"}>
-        <section
-          aria-label="Pull request actions"
-          class={["flex flex-wrap items-center gap-2", props.phone ? "order-8 w-full" : undefined]}
-        >
-          <Show when={state() === "draft"}>
-            {gated(readyWhy(), () => (
-              <Button
-                look="github"
-                disabled={actions.busy() || readyWhy() !== undefined}
-                onClick={() => void actions.markReady([props.detail.pull_request])}
-              >
-                {actions.busy() ? "Marking ready…" : "Mark ready"}
-              </Button>
-            ))}
-          </Show>
-          <Show when={state() === "open"}>
-            <div class="flex flex-wrap gap-2" role="group" aria-label="Merge method">
-              <For each={allowed()}>
-                {(each) => (
-                  <Button
-                    look="github"
-                    selected={chosen() === each}
-                    onClick={() => setMethod(each)}
-                  >
-                    {METHOD_LABEL[each]}
-                  </Button>
-                )}
-              </For>
-            </div>
-            {gated(mergeWhy(), () => (
-              <Button
-                look="github"
-                variant="primary"
-                disabled={actions.busy() || mergeWhy() !== undefined}
-                onClick={() => void open()}
-              >
-                Merge
-              </Button>
-            ))}
-          </Show>
-        </section>
-        <Show when={(state() === "draft" ? readyWhy() : mergeWhy())?.text}>
-          {(text) => <p class="order-9 m-0 basis-full text-small text-muted">{text()}</p>}
-        </Show>
-        <Show when={batch() === undefined ? actions.problem() : undefined}>
-          {(text) => (
-            <p
-              role="alert"
-              class="order-9 m-0 basis-full text-small whitespace-pre-line text-error"
+      <section
+        aria-label="Pull request actions"
+        class={["flex flex-wrap items-center gap-2", props.phone ? "order-8 w-full" : undefined]}
+      >
+        <Show when={state() === "draft"}>
+          {gated(readyWhy(), () => (
+            <Button
+              look="github"
+              disabled={actions.busy() || readyWhy() !== undefined}
+              onClick={() => void actions.markReady([props.detail.pull_request])}
             >
-              {text()}
-            </p>
-          )}
+              {actions.busy() ? "Marking ready…" : "Mark ready"}
+            </Button>
+          ))}
         </Show>
+        {gated(copilotWhy(), () => (
+          <Button
+            look="github"
+            disabled={actions.busy() || copilotWhy() !== undefined || copilotAsked(props.detail)}
+            onClick={() => void actions.askCopilot(props.detail.pull_request)}
+          >
+            {copilotAsked(props.detail) ? "Copilot review asked" : "Copilot review"}
+          </Button>
+        ))}
+        <Show when={state() === "open"}>
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Merge method">
+            <For each={allowed()}>
+              {(each) => (
+                <Button look="github" selected={chosen() === each} onClick={() => setMethod(each)}>
+                  {METHOD_LABEL[each]}
+                </Button>
+              )}
+            </For>
+          </div>
+          {gated(mergeWhy(), () => (
+            <Button
+              look="github"
+              variant="primary"
+              disabled={actions.busy() || mergeWhy() !== undefined}
+              onClick={() => void open()}
+            >
+              Merge
+            </Button>
+          ))}
+        </Show>
+      </section>
+      <Show
+        when={
+          (state() === "draft" ? readyWhy() : state() === "open" ? mergeWhy() : copilotWhy())?.text
+        }
+      >
+        {(text) => <p class="order-9 m-0 basis-full text-small text-muted">{text()}</p>}
+      </Show>
+      <Show when={batch() === undefined ? actions.problem() : undefined}>
+        {(text) => (
+          <p role="alert" class="order-9 m-0 basis-full text-small whitespace-pre-line text-error">
+            {text()}
+          </p>
+        )}
       </Show>
       <MergeDialog
         open={batch() !== undefined}

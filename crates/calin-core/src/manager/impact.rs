@@ -201,6 +201,8 @@ mod tests {
             comments: Vec::new(),
             reviews: Vec::new(),
             review_requests: Vec::new(),
+            review_threads: Vec::new(),
+            review_threads_problem: None,
             checks: Vec::new(),
             head_sha: None,
             allowed_merge_methods: Vec::new(),

@@ -299,16 +299,26 @@ impl SessionManager {
             return self.pull_request_detail(repo_id, number).await;
         }
         let asked = self.asked_one(repo_id).await?;
-        // Two `gh` calls that do not need each other: read together.
-        let (detail, methods) = tokio::join!(
+        // Three `gh` calls that do not need each other: read together.
+        let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
+        let (detail, methods, threads) = tokio::join!(
             self.pull_request_detail(repo_id, number),
-            self.merge_methods_of(&asked)
+            self.merge_methods_of(&asked),
+            blocking(move || github.review_threads(&dir, number).map_err(from_github))
         );
         let mut detail = detail?;
         detail.allowed_merge_methods = methods.unwrap_or_else(|err| {
             tracing::warn!(repo = %asked.repo.name, %err, "the merge methods could not be read");
             Vec::new()
         });
+        match threads {
+            Ok(threads) => detail.review_threads = threads,
+            Err(err) => {
+                tracing::warn!(repo = %asked.repo.name, %err, "the review threads could not be read");
+                detail.review_threads_problem =
+                    Some("The line comments could not be read.".to_owned());
+            }
+        }
         Ok(detail)
     }
 

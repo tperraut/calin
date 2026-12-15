@@ -237,7 +237,7 @@ fn a_pull_request_in_full_has_each_check_review_comment_and_path() {
         "comments": [{"id": "IC_1", "author": {"login": "github-actions"}, "authorAssociation": "CONTRIBUTOR",
                       "body": "Thanks!", "createdAt": "2026-11-28T14:20:53Z",
                       "url": "https://github.com/acme/api/pull/12#issuecomment-1"}],
-        "reviews": [{"author": {"login": "reviewer"}, "state": "CHANGES_REQUESTED", "body": "Not yet",
+        "reviews": [{"id": "PRR_1", "author": {"login": "reviewer"}, "state": "CHANGES_REQUESTED", "body": "Not yet",
                      "submittedAt": "2026-11-28T15:00:00Z"},
                     {"author": {"login": "bot"}, "state": "COMMENTED", "body": "", "submittedAt": ""}],
         "reviewRequests": [{"__typename": "User", "login": "babakks"}, {"__typename": "Team", "name": "core"}],
@@ -263,6 +263,8 @@ fn a_pull_request_in_full_has_each_check_review_comment_and_path() {
         ]
     );
     assert_eq!(got.reviews[1].submitted_at, None);
+    assert_eq!(got.reviews[0].id.as_deref(), Some("PRR_1"));
+    assert_eq!(got.reviews[1].id, None);
     assert_eq!(got.review_requests, ["babakks", "core"]);
     assert_eq!(
         got.checks,
@@ -491,4 +493,105 @@ fn the_shapes_github_gave_on_a_real_repository_parse() {
         (runs[0].state, runs[0].event.as_str()),
         (RunState::Success, "push")
     );
+}
+
+/// The shape `gh api graphql` answered on 2026-12-15 for a public pull request with a Copilot
+/// review (its author is `copilot-pull-request-reviewer`); the values are made up.
+fn threads_answer(nodes: Value) -> String {
+    json!({"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": nodes}}}}})
+        .to_string()
+}
+
+#[test]
+fn review_threads_are_read_with_one_graphql_call_and_name_their_review() {
+    let (fake, repo) = fake();
+    let comment = |body: &str| {
+        json!({"author": {"login": "copilot-pull-request-reviewer"}, "body": body,
+               "createdAt": "2026-12-15T14:43:25Z",
+               "url": "https://github.com/acme/api/pull/12#discussion_r1",
+               "pullRequestReview": {"id": "PRR_kwDOA"}})
+    };
+    fake.set(
+        "out-api-graphql",
+        threads_answer(json!([
+            {"isResolved": false, "isOutdated": false, "path": "pkg/cmd/lister.go", "line": 23,
+             "comments": {"nodes": [comment("Cover the other triggers"),
+                                    {"author": null, "body": "Done", "createdAt": "2026-12-15T15:00:00Z",
+                                     "url": "http://insecure.example/x", "pullRequestReview": null}]}},
+            {"isResolved": true, "isOutdated": true, "path": "README.md", "line": null,
+             "comments": {"nodes": []}},
+        ])),
+    );
+    let threads = fake.github().review_threads(&repo, 12).unwrap();
+    assert_eq!(threads.len(), 2);
+    let first = &threads[0];
+    assert_eq!(first.path, "pkg/cmd/lister.go");
+    assert_eq!(first.line, Some(23));
+    assert!(!first.resolved && !first.outdated);
+    assert_eq!(first.review_id.as_deref(), Some("PRR_kwDOA"));
+    assert_eq!(first.comments.len(), 2);
+    assert_eq!(
+        first.comments[0].author.as_deref(),
+        Some("copilot-pull-request-reviewer")
+    );
+    assert_eq!(first.comments[1].author, None);
+    // Only an `https` link is kept.
+    assert!(first.comments[0].url.is_some() && first.comments[1].url.is_none());
+    assert!(threads[1].resolved && threads[1].outdated && threads[1].line.is_none());
+    assert_eq!(threads[1].review_id, None);
+
+    let args = fake.args("api-graphql");
+    assert_eq!(&args[..3], ["api", "graphql", "-f"]);
+    assert!(
+        args[3].starts_with("query=query($owner: String!"),
+        "{args:?}"
+    );
+    assert_eq!(
+        &args[4..],
+        [
+            "-F",
+            "owner={owner}",
+            "-F",
+            "name={repo}",
+            "-F",
+            "number=12"
+        ]
+    );
+}
+
+#[test]
+fn review_threads_and_their_comments_are_capped_and_a_long_body_is_cut() {
+    let (fake, repo) = fake();
+    let comment = |body: String| json!({"author": {"login": "a"}, "body": body, "createdAt": "2026-12-15T14:43:25Z"});
+    let long = "é".repeat(calin_proto::MAX_COMMENT_CHARS + 10);
+    let many: Vec<Value> = (0..60).map(|_| comment("x".into())).collect();
+    let thread = |comments: Vec<Value>| {
+        json!({"isResolved": false, "isOutdated": false, "path": "a.rs", "line": 1,
+               "comments": {"nodes": comments}})
+    };
+    let mut nodes = vec![thread(vec![comment(long)]), thread(many)];
+    nodes.extend((0..120).map(|_| thread(Vec::new())));
+    fake.set("out-api-graphql", threads_answer(Value::Array(nodes)));
+    let threads = fake.github().review_threads(&repo, 12).unwrap();
+    assert_eq!(threads.len(), 100);
+    assert_eq!(
+        threads[0].comments[0].body.chars().count(),
+        calin_proto::MAX_COMMENT_CHARS
+    );
+    assert_eq!(threads[1].comments.len(), 50);
+}
+
+#[test]
+fn review_threads_of_a_missing_pull_request_or_a_failed_call_are_errors() {
+    let (fake, repo) = fake();
+    fake.set(
+        "out-api-graphql",
+        json!({"data": {"repository": {"pullRequest": null}}}).to_string(),
+    );
+    let err = fake.github().review_threads(&repo, 99).unwrap_err();
+    assert!(matches!(err, Error::NotFound(_)), "{err:?}");
+    fake.set("code-api-graphql", "1");
+    fake.set("err-api-graphql", "HTTP 502: Bad Gateway");
+    let err = fake.github().review_threads(&repo, 12).unwrap_err();
+    assert!(err.to_string().contains("502"), "{err}");
 }

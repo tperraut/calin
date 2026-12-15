@@ -1788,8 +1788,8 @@ requests, and carried by the configuration export. Its **Open at full size** but
 shows the same item in a dialog (`&full=1`, so a reload keeps it); the cross or Escape closes the
 dialog and leaves the panel open.
 
-A pull request's preview has two tabs under its header: **Conversation** (the body, checks and
-comments) and **Files changed**, with the number of files once known. Files changed lists each
+A pull request's preview has two tabs under its header: **Conversation** (the body, checks, the
+reviews and comments) and **Files changed**, with the number of files once known. Files changed lists each
 changed file with its path, a status word (added, deleted, renamed, modified), its added and
 removed lines and its diff, read only: you cannot comment on a line there. A file's header folds
 its diff, and a file with a very long diff starts folded. A binary file is listed without lines.
@@ -1799,13 +1799,19 @@ on GitHub". An issue has no tabs.
 
 The header of the preview, in the panel and in the dialog alike, stays in place while the body
 scrolls, with the tabs. It shows the title, `#number`, the state and the repo, at once from the list's row while
-the body still says "Loading…". On the right are a pull request's actions (Mark ready, the merge
+the body still says "Loading…". On the right are a pull request's actions (Mark ready, **Copilot review**, the merge
 methods, Merge; on a phone they lead the body instead, so the header stays short) and the icon buttons, each with a tooltip:
 the GitHub mark (**Open on GitHub**, a new tab), the diagonal arrow (**Open in the GitHub page**,
 only in a dialog opened from a task), **Open at full size** (the panel only) and the cross
 (**Close**). Why a button is blocked is its tooltip and one muted line under the header. The
 buttons of the preview take GitHub's dark theme colours: green for Merge and Comment, grey for
-Mark ready, the merge methods and Re-run CI. The last read of each item is kept while the page is
+Mark ready, Copilot review, the merge methods and Re-run CI. **Copilot review** asks GitHub Copilot
+for a review once you confirm; it reads "Copilot review asked" and stays blocked while the request
+is open, and is enabled again after Copilot has reviewed. It is blocked on a pull request that is
+not open, and not on a draft. Under the checks, **Reviews** lists who was asked, each review
+(who, its verdict, when and its text) and the line comments of the reviews as threads, each with
+its `path:line`; a resolved or outdated thread is folded, an open one is not. When the threads
+cannot be read, one muted line says so. The last read of each item is kept while the page is
 open: opening it again shows it at once and reads it again behind. The read starts at once, by
 `owner/repo`, without waiting for the lists; the server reads the pull request and its repo's
 merge methods together and keeps the methods for five minutes. Comments and bodies are shown as plain text. Deployments is an empty

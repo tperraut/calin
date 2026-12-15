@@ -4,7 +4,7 @@
 import type { MergeMethod } from "@calin/client/gen/MergeMethod";
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
-import { MERGE_ORDER, preselectedMethod } from "@calin/client/work";
+import { isCopilot, MERGE_ORDER, preselectedMethod } from "@calin/client/work";
 import { isInFlight } from "./model";
 
 /** A pull request, and its detail once read (the head commit, the allowed merge methods). */
@@ -41,6 +41,20 @@ export function readyBlock(drafts: readonly PullEntry[], repoName: RepoName): Bl
   }
   return undefined;
 }
+
+/** Why Copilot is not asked: it reviews a draft or an open pull request, not a finished one. */
+export function copilotBlock(pull: PullEntry, repoName: RepoName): Blocker | undefined {
+  if (isInFlight(pull.pull.state)) return undefined;
+  return {
+    at: "review",
+    title: "Not open",
+    text: `${names([pull], repoName)} is ${pull.pull.state}: Copilot reviews open pull requests only.`,
+  };
+}
+
+/** Whether Copilot is among the reviewers asked and has not reviewed yet. */
+export const copilotAsked = (detail: PullRequestDetail): boolean =>
+  detail.review_requests.some(isCopilot);
 
 /** Changes a reviewer asked for stop a merge until they are made and reviewed again. */
 export function changesBlock(
