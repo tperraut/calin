@@ -124,6 +124,7 @@ async fn settings_have_defaults_and_are_replaced_whole() {
             lead_role: Some("planner".to_owned()),
             max_children: Some(4),
             max_depth: Some(3),
+            compaction_threshold_percent: Some(25),
             ..Settings::default()
         }
     );
@@ -847,6 +848,7 @@ async fn the_tool_endpoint_speaks_the_handshake_a_client_expects() {
             "ask_user",
             "set_steps",
             "team_options",
+            "decide_compaction",
             "name_task",
             "propose_repo_commands"
         ]

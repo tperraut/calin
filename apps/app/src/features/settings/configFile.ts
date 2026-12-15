@@ -25,6 +25,7 @@ export const SETTING_LABELS: Readonly<Record<keyof Settings, string>> = {
   lead_role: "Lead role of new tasks",
   max_children: "Children at once",
   max_depth: "Levels of children",
+  compaction_threshold_percent: "Suggest compaction above (%)",
   worktree_retention: "Worktree retention",
   fallback: "Fallback order",
 };

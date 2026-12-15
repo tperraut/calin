@@ -304,6 +304,43 @@ fn started(mode: PermissionMode) -> Codex {
 }
 
 #[test]
+fn compaction_observed_only_on_this_threads_completed_item() {
+    let mut codex = started(PermissionMode::Ask);
+    for (thread, method, observed) in [
+        ("t1", "item/started", false),
+        ("t2", "item/completed", false),
+        ("t1", "item/completed", true),
+    ] {
+        let line = json!({"method": method, "params": {"threadId": thread, "item": {"id":"c", "type":"contextCompaction"}}});
+        let reply = codex.line(&line.to_string());
+        let expected = event(EventBody::Compaction {
+            action: calin_proto::CompactionAction::Observed,
+        });
+        assert_eq!(
+            reply.outputs,
+            observed.then_some(expected).into_iter().collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn compaction_uses_the_open_thread_and_a_refusal_keeps_the_session_usable() {
+    let mut codex = started(PermissionMode::Ask);
+    let request = codex.compact().unwrap();
+    assert_eq!(request["method"], "thread/compact/start");
+    assert_eq!(request["params"], json!({"threadId":"t1"}));
+    let refused = codex.line(
+        &json!({"id":request["id"], "error":{"code":-32601,"message":"unknown method"}})
+            .to_string(),
+    );
+    assert!(refused.fatal.is_none());
+    assert_eq!(refused.outputs.last(), Some(&RunnerOutput::TurnEnded));
+    assert_eq!(codex.compact(), None);
+    let turn = codex.user_message("next");
+    assert_eq!(turn[0]["params"]["sandboxPolicy"]["type"], "readOnly");
+}
+
+#[test]
 fn each_mode_has_its_sandbox_and_approval_policy() {
     for (mode, policy, sandbox, turn_sandbox) in [
         (PermissionMode::Ask, "untrusted", "read-only", "readOnly"),

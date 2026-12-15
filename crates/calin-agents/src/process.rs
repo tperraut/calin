@@ -32,6 +32,8 @@ pub(crate) trait Protocol: Send + 'static {
     /// The lines that start another turn, or that hand the running turn
     /// one more message.
     fn user_message(&mut self, text: &str) -> Vec<Value>;
+    fn can_compact(&self) -> bool;
+    fn compact(&mut self) -> Option<Value>;
     /// True when the CLI says which texts it read, as
     /// [`RunnerOutput::InputTaken`] outputs of [`Protocol::line`].
     fn acknowledges_input(&self) -> bool {
@@ -294,6 +296,14 @@ impl<P: Protocol> Driver<P> {
             // Mid-turn only for a runner that takes it (see `Runner`): the
             // CLI reads it at its next step.
             RunnerInput::UserMessage(text) => self.hand(&text).await,
+            RunnerInput::Compact => {
+                if let Some(line) = self.protocol.compact() {
+                    self.in_turn = true;
+                    self.write(&line).await;
+                } else {
+                    let _ = self.io.outputs.send(RunnerOutput::TurnEnded).await;
+                }
+            }
             RunnerInput::PermissionDecision {
                 request_id,
                 decision,
@@ -371,7 +381,19 @@ impl<P: Protocol> Driver<P> {
         if let Ok(message) = serde_json::from_str::<Value>(&line) {
             record(&mut self.tap, "out", &message);
         }
+        let available = self.protocol.can_compact();
         let reply = self.protocol.line(&line);
+        let current = self.protocol.can_compact();
+        if available != current
+            && self
+                .io
+                .outputs
+                .send(RunnerOutput::CompactionAvailable(current))
+                .await
+                .is_err()
+        {
+            return false;
+        }
         for write in &reply.writes {
             self.write(write).await;
         }

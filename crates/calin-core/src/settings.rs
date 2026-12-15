@@ -96,8 +96,20 @@ impl SettingsStore {
         settings.lead_role = Some(lead_role(&settings));
         settings.max_children = Some(max_children(&settings) as u32);
         settings.max_depth = Some(max_depth(&settings) as u32);
+        settings.compaction_threshold_percent = Some(compaction_threshold(&settings));
         settings
     }
+
+    pub(crate) async fn compaction_threshold(&self) -> u32 {
+        compaction_threshold(&*self.current.lock().await)
+    }
+}
+
+fn compaction_threshold(settings: &Settings) -> u32 {
+    settings
+        .compaction_threshold_percent
+        .unwrap_or(25)
+        .clamp(1, 100)
 }
 
 /// Marks the settings' default runner and default models where the server
@@ -195,6 +207,11 @@ fn validate(wanted: Settings) -> Result<Settings> {
     }
     within("max_children", wanted.max_children, MAX_MAX_CHILDREN)?;
     within("max_depth", wanted.max_depth, MAX_MAX_DEPTH)?;
+    within(
+        "compaction_threshold_percent",
+        wanted.compaction_threshold_percent,
+        100,
+    )?;
     let roles = wanted.roles.map(checked_roles).transpose()?;
     let lead_role = filled(wanted.lead_role);
     if let Some(lead) = &lead_role {
@@ -228,6 +245,7 @@ fn validate(wanted: Settings) -> Result<Settings> {
         lead_role,
         max_children: wanted.max_children,
         max_depth: wanted.max_depth,
+        compaction_threshold_percent: wanted.compaction_threshold_percent,
         worktree_retention: wanted
             .worktree_retention
             .map(checked_retention)
@@ -616,6 +634,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn compaction_threshold_defaults_to_25_and_accepts_whole_percentages() {
+        let dir = TempDir::new().unwrap();
+        let home = Home::new(dir.path());
+        let store = SettingsStore::load(&home).await;
+        assert_eq!(store.compaction_threshold().await, 25);
+        for percent in [1, 100, 33, 0, 101] {
+            let wanted = Settings {
+                compaction_threshold_percent: Some(percent),
+                ..Settings::default()
+            };
+            let result = store.replace(wanted).await;
+            if (1..=100).contains(&percent) {
+                assert_eq!(result.unwrap().compaction_threshold_percent, Some(percent));
+            } else {
+                assert!(matches!(result, Err(Error::Invalid(_))));
+            }
+        }
+        assert_eq!(
+            SettingsStore::load(&home)
+                .await
+                .compaction_threshold()
+                .await,
+            33
+        );
+    }
+
+    #[tokio::test]
     async fn defaults_fill_in_the_clone_root_and_nothing_is_written_until_asked() {
         let dir = TempDir::new().unwrap();
         let home = Home::new(dir.path());
@@ -633,6 +678,7 @@ mod tests {
                 lead_role: Some("planner".to_owned()),
                 max_children: Some(4),
                 max_depth: Some(3),
+                compaction_threshold_percent: Some(25),
                 ..Settings::default()
             }
         );
@@ -791,6 +837,7 @@ mod tests {
                 lead_role: Some(" critic ".to_owned()),
                 max_children: Some(2),
                 max_depth: Some(5),
+                compaction_threshold_percent: Some(45),
                 worktree_retention: Some(WorktreeRetention {
                     keep_finished: 5,
                     idle_days: 0,
@@ -831,6 +878,7 @@ mod tests {
             lead_role: Some("critic".to_owned()),
             max_children: Some(2),
             max_depth: Some(5),
+            compaction_threshold_percent: Some(45),
             worktree_retention: Some(WorktreeRetention {
                 keep_finished: 5,
                 idle_days: 0,

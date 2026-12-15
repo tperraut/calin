@@ -1734,10 +1734,14 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.locator("pre").filter({ hasText: "You are a child session" }).first().waitFor({ timeout: 10000 });
   check("the preview as a child says it is one", true);
   const children = page.getByRole("textbox", { name: "Children running at once" });
+  const threshold = page.getByRole("textbox", { name: "Suggest compaction above" });
+  check("compaction suggestions default to 25 percent", (await threshold.inputValue()) === "25");
+  await threshold.fill("40");
   await children.fill("5");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("status").filter({ hasText: /saved/i }).first().waitFor({ timeout: 10000 });
   check("the team's limit of children is saved on the server", (await api("GET", "/settings")).body.max_children === 5);
+  check("the compaction threshold is saved on the server", (await api("GET", "/settings")).body.compaction_threshold_percent === 40);
   check("the Agents page does not scroll sideways at desk width", !(await overflows(page)));
 
   // ---- Settings, Agents: a file opens at full size, in the address, with its editor links.

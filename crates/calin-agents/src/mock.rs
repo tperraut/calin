@@ -273,7 +273,9 @@ impl MockAgent {
                 RunnerInput::UserMessage(text) => return Some(text),
                 RunnerInput::Stop => return None,
                 // Nothing to interrupt and nothing waiting between turns.
-                RunnerInput::Interrupt | RunnerInput::PermissionDecision { .. } => {}
+                RunnerInput::Compact
+                | RunnerInput::Interrupt
+                | RunnerInput::PermissionDecision { .. } => {}
             }
         }
     }
@@ -914,7 +916,7 @@ impl MockAgent {
                 Ok(())
             }
             // Not the request the turn waits for, if it waits at all.
-            RunnerInput::PermissionDecision { .. } => Ok(()),
+            RunnerInput::Compact | RunnerInput::PermissionDecision { .. } => Ok(()),
             RunnerInput::Interrupt => Err(Cut::Interrupted),
             RunnerInput::Stop => Err(Cut::Stopped),
         }

@@ -1027,6 +1027,7 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         | EventBody::Limits { .. }
         | EventBody::AutoResumeArmed { .. }
         | EventBody::ContextUsage { .. }
+        | EventBody::Compaction { .. }
         | EventBody::AttachmentsDeleted { .. }
         | EventBody::WorktreeRemoved { .. }
         | EventBody::WorktreeRestored { .. }
@@ -1957,6 +1958,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::PlanUpdated { .. } => "plan_updated",
         EventBody::Usage { .. } => "usage",
         EventBody::ContextUsage { .. } => "context_usage",
+        EventBody::Compaction { .. } => "compaction",
         EventBody::RepoAttached { .. } => "repo_attached",
         EventBody::PermissionRequested { .. } => "permission_requested",
         EventBody::PermissionResolved { .. } => "permission_resolved",
@@ -2192,6 +2194,9 @@ mod tests {
                 status: AgentStatus::Idle,
             },
             EventBody::PlanUpdated { entries: vec![] },
+            EventBody::Compaction {
+                action: calin_proto::CompactionAction::Observed,
+            },
             EventBody::ContextUsage {
                 used_tokens: 1,
                 max_tokens: 2,

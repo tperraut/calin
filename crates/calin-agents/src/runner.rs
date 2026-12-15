@@ -157,6 +157,8 @@ pub struct DirGrant {
 /// What an agent tells the orchestrator.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RunnerOutput {
+    /// The live conversation now accepts or no longer accepts a compaction request.
+    CompactionAvailable(bool),
     /// Something to append to the session log, attributed to the agent.
     Event(EventBody),
     /// The agent wants to use a tool and waits for
@@ -226,6 +228,8 @@ pub enum Exit {
 /// What the orchestrator tells an agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunnerInput {
+    /// Starts a compaction turn without handing over another user message.
+    Compact,
     /// Starts another turn. During a turn, only a runner that takes input
     /// mid-turn may be sent one: it goes into that turn.
     UserMessage(String),
@@ -442,6 +446,11 @@ impl AgentHandle {
 
     pub fn send_message(&self, text: impl Into<String>) -> Result<(), RunnerError> {
         self.send(RunnerInput::UserMessage(text.into()))
+    }
+
+    /// Only between turns after CompactionAvailable(true). Ends with TurnEnded.
+    pub fn compact(&self) -> Result<(), RunnerError> {
+        self.send(RunnerInput::Compact)
     }
 
     /// Answers a permission request. `message` goes to the agent with a denial.

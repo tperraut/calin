@@ -3,6 +3,7 @@
 //! repos, one at a time, and appends what follows from each.
 
 mod allowance;
+mod compaction;
 mod handover;
 mod run;
 mod worktrees;
@@ -314,6 +315,7 @@ pub(super) struct Driver {
     /// The running agent. `None` before the first turn, after the agent
     /// exited and after a restart; the next turn starts it (again).
     handle: Option<AgentHandle>,
+    compaction: compaction::Compaction,
     preparation: Option<Preparation>,
     in_turn: bool,
     /// The current turn was asked to end. What waits runs once it has.
@@ -479,6 +481,7 @@ impl Driver {
             runner: None,
             lead: None,
             handle: None,
+            compaction: compaction::Compaction::default(),
             preparation: None,
             in_turn: false,
             interrupted: false,
@@ -733,6 +736,10 @@ impl Driver {
 
     async fn on_command(&mut self, command: Command) -> std::result::Result<(), Halt> {
         match command {
+            Command::DecideCompaction { decision, reply } => {
+                let result = self.decide_compaction(decision).await;
+                self.answer(reply, result)
+            }
             Command::Start {
                 runner,
                 reservation,
@@ -960,6 +967,13 @@ impl Driver {
 
     async fn on_output(&mut self, output: Option<RunnerOutput>) -> Result<()> {
         match output {
+            Some(RunnerOutput::CompactionAvailable(available)) => {
+                self.compaction_available(available);
+                Ok(())
+            }
+            Some(RunnerOutput::Event(EventBody::Compaction {
+                action: calin_proto::CompactionAction::Observed,
+            })) => self.compaction_observed().await,
             Some(RunnerOutput::Event(body)) => self.agent_event(body, None).await,
             Some(RunnerOutput::SubagentEvent { key, body }) => {
                 self.agent_event(body, Some(&key)).await
@@ -1126,7 +1140,10 @@ impl Driver {
         } else if self.run_holds_lead() {
             Some(InputWait::Workflow)
         } else if self.in_turn
-            && (!self.takes_input || self.interrupted || self.limit_hit.is_some())
+            && (!self.takes_input
+                || self.interrupted
+                || self.limit_hit.is_some()
+                || self.compaction.running())
         {
             Some(InputWait::TurnEnd)
         } else {
@@ -1198,7 +1215,7 @@ impl Driver {
             written: true,
         };
         self.record_wait(&queued.event_id, written).await?;
-        let text = briefing::with_notes(std::mem::take(&mut self.notes), queued.text);
+        let text = self.with_notes(queued.text);
         // A turn that runs out of the allowance is handed over with all it read.
         if let Some(turn) = &mut self.turn_text {
             turn.push_str("\n\n");
@@ -1843,7 +1860,7 @@ impl Driver {
         self.interrupted = false;
         self.resume_status().await?;
         // What the agent is handed, which may say more than the user wrote.
-        let text = briefing::with_notes(std::mem::take(&mut self.notes), text);
+        let text = self.with_notes(text);
         self.turn_text = Some(text.clone());
         // What the repos hold now is not this turn's doing: neither what was
         // there when the agent starts, nor what the user changed in a
@@ -2011,6 +2028,13 @@ impl Driver {
                 agent_id: agent_id.to_owned(),
             })
         });
+        if self.token.is_some()
+            && self.root_session_id == self.session_id
+            && self.setup.role.as_deref() == Some(settings::PLANNER)
+            && let Some(driver) = self.inner.drivers().get_mut(&self.session_id)
+        {
+            driver.planner_id = Some(agent_id.to_owned());
+        }
         match (self.inner.tool_endpoint(), &self.token) {
             (Some(base), Some(token)) => Some(format!("{base}/{}", token.value())),
             _ => None,
@@ -2081,6 +2105,9 @@ impl Driver {
         }
         // The runner voided what was still unanswered; say so in the log.
         self.expire_permissions().await?;
+        if self.compaction_boundary().await? {
+            return Ok(());
+        }
         self.held.clear();
         self.turn_items.clear();
         self.unheeded = None;
@@ -2147,7 +2174,7 @@ impl Driver {
     /// The next turn begins on `next`, which the agent is handed.
     async fn next_turn(&mut self, next: Queued) -> Result<()> {
         self.turn_boundary(next.event_id.clone()).await?;
-        let text = briefing::with_notes(std::mem::take(&mut self.notes), next.text);
+        let text = self.with_notes(next.text);
         self.turn_text = Some(text.clone());
         self.send_to_agent(text, next.event_id).await?;
         self.hand_waiting().await
@@ -2253,6 +2280,11 @@ impl Driver {
     /// Forgets the agent that is gone: its handle, its token, and what was
     /// only ever true of that process.
     fn drop_agent(&mut self) {
+        self.clear_suggestion();
+        self.compaction = compaction::Compaction::default();
+        if let Some(driver) = self.inner.drivers().get_mut(&self.session_id) {
+            driver.planner_id = None;
+        }
         self.handle = None;
         self.unheeded = None;
         // What it was handed and never read goes to its next start, first.
@@ -2912,6 +2944,15 @@ impl Driver {
                 self.item_completed(&event, item, subagent).await?
             }
             EventBody::Usage { .. } => self.spent().await?,
+            EventBody::ContextUsage {
+                used_tokens,
+                max_tokens,
+                estimated: false,
+                ..
+            } if subagent.is_none() => {
+                self.check_context(&event.id, *used_tokens, *max_tokens)
+                    .await?;
+            }
             _ => {}
         }
         Ok(())

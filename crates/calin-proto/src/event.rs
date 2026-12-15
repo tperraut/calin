@@ -98,6 +98,9 @@ pub enum EventBody {
         /// True when Calin computed the figures itself rather than the runner.
         estimated: bool,
     },
+    Compaction {
+        action: CompactionAction,
+    },
     /// A repo joined the session's repo set.
     RepoAttached {
         repo: SessionRepo,
@@ -348,6 +351,19 @@ pub enum ItemStatus {
     Failed,
     /// A tool call the user or the policy refused.
     Declined,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CompactionAction {
+    Suggested,
+    Deferred,
+    Declined,
+    Requested,
+    Completed,
+    Failed,
+    Observed,
 }
 
 /// A piece of an agent's turn with a stable id and a lifecycle.
