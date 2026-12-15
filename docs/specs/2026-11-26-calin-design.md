@@ -304,9 +304,12 @@ same choice returns 204 without another event.
 
 The current turn finishes on its original model. While a different model is selected, Calin
 holds unsent input for the next turn even when the runner accepts input during a tool call.
-Selecting the running model again restores normal mid-turn delivery.
-Before the next turn Calin restarts the same lead on its native conversation if the model or
-effort changed. Each choice preserves the other.
+Input already sent stays with the running agent, even if the agent reads it in a turn it
+starts itself. Calin never sends that input twice. Selecting the running model again restores
+normal mid-turn delivery.
+
+Before Calin starts its next turn, it restarts the same lead on its native conversation if
+the model or effort changed. Each choice preserves the other.
 A workflow step or resume request that specifies a model or changes runner sets the choice
 for that lead. Changing runner without specifying a model selects the new runner's default.
 
