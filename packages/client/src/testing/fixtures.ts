@@ -403,6 +403,12 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     getUsageLimits: () => Promise.resolve([]),
     // The memory read fails unless a test says so: the status bar then shows nothing of it.
     getSystemMemory: missing("getSystemMemory"),
+    // No gcloud on this machine unless a test says so: the app then shows nothing of it.
+    getGcloud: () =>
+      Promise.resolve({ installed: false, account: null, signed_in: false, login: null }),
+    startGcloudLogin: missing("startGcloudLogin"),
+    sendGcloudLoginCode: missing("sendGcloudLoginCode"),
+    cancelGcloudLogin: missing("cancelGcloudLogin"),
     // No runner catalog unless a test says so: the composer then offers what health lists.
     listRunners: () => Promise.resolve([]),
     // No defaults to restore and an empty preview unless a test says so.

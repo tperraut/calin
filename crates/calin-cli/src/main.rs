@@ -28,6 +28,8 @@ const ENV_LOG: &str = "CALIN_LOG";
 const DEFAULT_LOG: &str = "info";
 /// Path of the GitHub CLI that opens and reads pull requests.
 const ENV_GH_BIN: &str = "CALIN_GH_BIN";
+/// Path of the Google Cloud CLI that Doctor checks and the desk signs in with.
+const ENV_GCLOUD_BIN: &str = "CALIN_GCLOUD_BIN";
 /// Dry run: when the window of the mock's `demo: limit` resets (read by the
 /// runner registry too).
 const ENV_MOCK_LIMIT_RESET_MS: &str = "CALIN_MOCK_LIMIT_RESET_MS";
@@ -277,6 +279,7 @@ fn app_state(
     browsers: Arc<PairedBrowsers>,
 ) -> AppState {
     let state = AppState::new(manager.clone()).with_paired_browsers(browsers);
+    let state = with_gcloud_bin(state, std::env::var_os(ENV_GCLOUD_BIN));
     match public {
         Some(public) => state
             .with_sign_in(public.sign_in.clone())
@@ -389,6 +392,14 @@ fn with_gh_bin(mut config: ManagerConfig, gh_bin: Option<OsString>) -> ManagerCo
         config.gh_bin = PathBuf::from(path);
     }
     config
+}
+
+fn with_gcloud_bin(state: AppState, gcloud_bin: Option<OsString>) -> AppState {
+    // An empty value is how a shell spells "not set".
+    match gcloud_bin.filter(|path| !path.is_empty()) {
+        Some(path) => state.with_gcloud_bin(path),
+        None => state,
+    }
 }
 
 /// Parses `--bind` and refuses anything a remote machine could reach.

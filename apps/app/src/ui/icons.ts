@@ -19,6 +19,7 @@ import cancel from "@material-symbols/svg-400/outlined/cancel.svg?raw";
 import check from "@material-symbols/svg-400/outlined/check.svg?raw";
 import checkCircle from "@material-symbols/svg-400/outlined/check_circle.svg?raw";
 import close from "@material-symbols/svg-400/outlined/close.svg?raw";
+import cloud from "@material-symbols/svg-400/outlined/cloud.svg?raw";
 import code from "@material-symbols/svg-400/outlined/code.svg?raw";
 import contentCopy from "@material-symbols/svg-400/outlined/content_copy.svg?raw";
 import deleteIcon from "@material-symbols/svg-400/outlined/delete.svg?raw";
@@ -84,6 +85,7 @@ const MATERIAL = {
   scheduled: ["schedule", schedule],
   doctor: ["monitor_heart", monitorHeart],
   memory: ["memory", memory],
+  googleCloud: ["cloud", cloud],
   refreshUsage: ["refresh", refresh],
   back: ["arrow_back", arrowBack],
 

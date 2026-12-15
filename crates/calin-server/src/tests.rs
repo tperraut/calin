@@ -38,6 +38,7 @@ mod attachments;
 mod catalog;
 mod delivery;
 mod demo;
+mod gcloud;
 mod home;
 mod integrations;
 mod orchestration;
@@ -88,6 +89,7 @@ async fn state_on(
         .await
         .unwrap();
     AppState::new(manager)
+        .with_gcloud_bin("/nonexistent/calin/gcloud")
         .with_assets(Assets::empty())
         .with_terminal_command("/bin/sh", [] as [&str; 0])
         .with_paired_browsers(paired_test_browser())

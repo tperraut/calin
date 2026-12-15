@@ -6,6 +6,7 @@ import { TaskCounts, UsageArea } from "../../app/Counts";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
+import { GcloudButton } from "../../app/GcloudSignIn";
 import { Icon } from "../../ui/Icon";
 import { NewTaskPage } from "../newtask";
 import { FirstRun, needsSetup, useMachine } from "../setup";
@@ -36,13 +37,16 @@ export function InboxPage() {
         <TaskCounts />
         <UsageArea align="start" class="basis-full" />
         {/* The bottom bar has no room for a sixth place; the phone reaches the shell from here. */}
-        <a
-          href={href({ view: "terminal" })}
-          class="ml-auto flex min-h-11 items-center gap-1 text-muted hover:text-text"
-        >
-          <Icon name="terminal" size={16} />
-          Home terminal
-        </a>
+        <div class="ml-auto flex items-center gap-3">
+          <GcloudButton placement="below" />
+          <a
+            href={href({ view: "terminal" })}
+            class="flex min-h-11 items-center gap-1 text-muted hover:text-text"
+          >
+            <Icon name="terminal" size={16} />
+            Home terminal
+          </a>
+        </div>
       </div>
       <Show when={unset()}>
         <p class="m-0 border-b border-line px-4 py-3 text-small">

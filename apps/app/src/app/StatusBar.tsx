@@ -4,6 +4,7 @@ import { IconButton } from "../ui/IconButton";
 import { TaskCounts, TodayCost, UsageArea } from "./Counts";
 import { href } from "./address";
 import { AppDataContext } from "./data";
+import { GcloudButton } from "./GcloudSignIn";
 import { keysFor } from "./keys";
 import { MemoryUse } from "./MemoryUse";
 
@@ -40,6 +41,7 @@ export function StatusBar() {
           onClick={() => ui.togglePanel("left")}
         />
         <TaskCounts />
+        <GcloudButton placement="above" />
       </div>
       {/* The plan's use sits in the middle, each window with its time left beside it. */}
       <UsageArea cost={false} times class="flex-none" />

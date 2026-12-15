@@ -3,6 +3,7 @@
 // `unreportedChecks`, the one place to change when it does.
 import type { Api } from "@calin/client/api/http";
 import type { BrowserStatus } from "@calin/client/gen/BrowserStatus";
+import type { GcloudStatus } from "@calin/client/gen/GcloudStatus";
 import type { Health } from "@calin/client/gen/Health";
 import type { ProjectView } from "@calin/client/gen/ProjectView";
 import type { Repo } from "@calin/client/gen/Repo";
@@ -24,10 +25,13 @@ export type Check = {
   fix?: string;
   /** A command to run on the computer where Calin runs, when one fixes it. */
   command?: string;
+  /** A button the page shows beside the check, that does the fix from here. */
+  action?: "gcloud-sign-in";
 };
 
 export type DoctorInputs = {
   health?: Health;
+  gcloud?: GcloudStatus;
   runners?: readonly RunnerInfo[];
   repos?: readonly Repo[];
   browser?: BrowserStatus;
@@ -137,6 +141,25 @@ function networkCheck(health: Health, browser: BrowserStatus | undefined): Check
   return { ...base, level: "ok", result: "Local mode: Calin answers on this computer only." };
 }
 
+/** `gcloud` is optional: only a copy that is installed and signed out is a warning. */
+function gcloudCheck(gcloud: GcloudStatus): Check {
+  const base = { id: "gcloud", name: "Google Cloud" };
+  if (!gcloud.installed) {
+    return { ...base, level: "ok", result: "gcloud is not installed. It is optional." };
+  }
+  if (gcloud.signed_in) {
+    return { ...base, level: "ok", result: `Signed in as ${gcloud.account ?? "an account"}.` };
+  }
+  return {
+    ...base,
+    level: "warning",
+    result: "gcloud is installed, but not signed in.",
+    fix: "Sign in from here, or on the computer where Calin runs.",
+    command: "gcloud auth login",
+    action: "gcloud-sign-in",
+  };
+}
+
 /** The GitHub project of the settings: its title, or the reason the issues page gives too. */
 function projectCheck(project: ProjectView): Check {
   const base = { id: PROJECT_CHECK, name: "GitHub project" };
@@ -165,7 +188,7 @@ function projectCheck(project: ProjectView): Check {
 /** Every check the inputs allow, then the ones that cannot run yet. */
 export function doctorChecks(inputs: DoctorInputs): Check[] {
   const checks: Check[] = [];
-  const { health, runners, repos, browser, project } = inputs;
+  const { health, gcloud, runners, repos, browser, project } = inputs;
   if (health === undefined) {
     checks.push({
       id: "server",
@@ -200,6 +223,7 @@ export function doctorChecks(inputs: DoctorInputs): Check[] {
     );
     checks.push(networkCheck(health, browser));
   }
+  if (gcloud !== undefined) checks.push(gcloudCheck(gcloud));
   for (const runner of runners ?? []) checks.push(runnerCheck(runner, health?.dry_run === true));
   if (repos !== undefined) checks.push(reposCheck(repos));
   if (browser !== undefined) {
@@ -233,7 +257,7 @@ export const warningCount = (checks: readonly Check[]): number =>
 
 export type DoctorApi = Pick<
   Api,
-  "health" | "listRunners" | "listRepos" | "getBrowser" | "getProject"
+  "health" | "getGcloud" | "listRunners" | "listRepos" | "getBrowser" | "getProject"
 >;
 export type DoctorStore = ReturnType<typeof createDoctor>;
 
@@ -257,11 +281,12 @@ export function createDoctor(api: DoctorApi) {
       setBusy(true);
       inFlight = Promise.all([
         api.health().catch(() => undefined),
+        api.getGcloud().catch(() => undefined),
         api.listRunners().catch(() => undefined),
         api.listRepos().catch(() => undefined),
         api.getBrowser().catch(() => undefined),
-      ]).then(([health, runners, repos, browser]) => {
-        const inputs = { health, runners, repos, browser };
+      ]).then(([health, gcloud, runners, repos, browser]) => {
+        const inputs = { health, gcloud, runners, repos, browser };
         setChecks(doctorChecks(inputs));
         setCheckedAt(Date.now());
         setBusy(false);

@@ -1213,6 +1213,20 @@ numbers, leaving the icon. On a phone, which has no status bar, **Settings → D
 `/proc` on Linux and runs `ps` on macOS (at most once every 5 seconds); `GET /system/memory`
 answers any signed-in browser.
 
+When `gcloud` (the Google Cloud CLI) is installed on the server's machine, a **Google Cloud**
+button sits at the left of the status bar, after the task counts; on a phone it is on the home
+screen, beside **Home terminal**. A warning dot on it means `gcloud` is not signed in. Pressing it
+runs `gcloud auth login` on the server, with no terminal: when this page is on the server's
+machine (`localhost`), `gcloud` opens its own browser; from any other address, Calin starts it with
+`--no-launch-browser`, opens Google's page in a new tab and asks for the verification code Google
+shows. While it waits, a card over the button says so, with **Open the sign-in page**, the code
+field and **Cancel**; five minutes without an answer stop it. A notice says who signed in, or why
+it failed. **Settings → Doctor** has a **Google Cloud** check: a line that `gcloud` is not
+installed (not a warning), the account when signed in, or a warning with `gcloud auth login` and a
+**Sign in** button. The server asks `gcloud` at most once a minute, and never reads the access
+token. `GET /gcloud` answers any signed-in browser; starting, answering and stopping a sign-in
+need a paired browser. Set `CALIN_GCLOUD_BIN` to use another `gcloud` than the one on `PATH`.
+
 The desk has no bar across the top. The left panel starts with the name Calin and the version in
 the corner (a link to the inbox), then two buttons at the panel's other edge, **Search** (CTRL K)
 and **New task** (ALT N); they stay while the panel's sections scroll. With the left panel hidden
@@ -1415,6 +1429,7 @@ yet; the generated Caddy file has never been checked by Caddy.
 | `CALIN_CLAUDE_BIN` | Path of the Claude Code CLI. Default `claude` on `PATH`. |
 | `CALIN_CODEX_BIN` | Path of the Codex CLI. Default `codex` on `PATH`. |
 | `CALIN_GH_BIN` | Path of the GitHub CLI. Default `gh` on `PATH`. Never run in dry run. |
+| `CALIN_GCLOUD_BIN` | Path of the Google Cloud CLI. Default `gcloud` on `PATH`. |
 | `CALIN_LOG` | Log filter, for example `debug` or `calin_core=trace`. Default `info`. Logs go to stderr. |
 | `CALIN_PRIVATE_URLS` | Private network mode: the origins your other devices type, comma-separated (section 9). |
 | `CALIN_PUBLIC_URL`, `CALIN_OIDC_ISSUER`, `CALIN_OIDC_CLIENT_ID`, `CALIN_OIDC_CLIENT_SECRET`, `CALIN_ALLOWED_USERS` | Public mode and sign-in (section 9). |
@@ -1859,7 +1874,7 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Stop the task | `stop_circle` | Revoke a device | `link_off` |
 | Delete | `delete` | Claude, Codex | their own marks (simple-icons 15.0.0, CC0) |
 | Refresh the usage | `refresh` | Open at full size | `open_in_full` |
-| Memory | `memory` | | |
+| Memory | `memory` | Google Cloud | `cloud` |
 | Jump to new, mark above | `arrow_upward` | Jump to new, mark below | `arrow_downward` |
 | Open in the GitHub page | `arrow_outward` | Open on GitHub | the GitHub mark (simple-icons, CC0), in the text colour |
 | Edit a queued message | `edit` | | |

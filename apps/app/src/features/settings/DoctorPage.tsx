@@ -2,6 +2,7 @@
 import { For, onSettled, Show, useContext } from "solid-js";
 import { copyText } from "../../app/clipboard";
 import { AppDataContext } from "../../app/data";
+import { GcloudPanel } from "../../app/GcloudSignIn";
 import { memoryTip } from "../../app/memory";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -29,11 +30,12 @@ function LevelIcon(props: { level: CheckLevel }) {
 }
 
 function CheckRow(props: { check: Check }) {
+  const { gcloud } = useContext(AppDataContext);
   const copy = (command: string) => void copyText(command);
   return (
     <div
       class={[
-        "flex items-start gap-3 border-t border-line px-4 py-3 first:border-t-0",
+        "flex flex-wrap items-start gap-3 border-t border-line px-4 py-3 first:border-t-0",
         props.check.level === "warning" || props.check.level === "error"
           ? "bg-selected"
           : undefined,
@@ -56,6 +58,20 @@ function CheckRow(props: { check: Check }) {
             Copy command
           </Button>
         )}
+      </Show>
+      <Show when={props.check.action === "gcloud-sign-in"}>
+        <Show
+          when={gcloud.waiting()}
+          fallback={
+            <Button size="small" onClick={() => void gcloud.signIn()}>
+              Sign in
+            </Button>
+          }
+        >
+          <div class="basis-full">
+            <GcloudPanel />
+          </div>
+        </Show>
       </Show>
     </div>
   );
