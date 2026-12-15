@@ -1,6 +1,7 @@
 import type { Api } from "@calin/client/api/http";
 import type { LimitWindow } from "@calin/client/gen/LimitWindow";
 import type { RunnerLimits } from "@calin/client/gen/RunnerLimits";
+import type { Usage } from "@calin/client/gen/Usage";
 import { createSignal } from "solid-js";
 
 /** How often the status bar reads the day's cost and the plan windows again. */
@@ -83,6 +84,12 @@ export function startOfDay(now: Date): number {
 
 export const formatPercent = (share: number): string => `${Math.round(share * 100)}%`;
 export const formatCost = (usd: number): string => `$${usd.toFixed(2)}`;
+export const estimatedCost = (usd: number | undefined): string =>
+  usd === undefined ? "Unknown" : `≈ ${formatCost(usd)}`;
+
+export function periodCost(usage: Usage | undefined): number | undefined {
+  return usage?.analytics === undefined ? usage?.totals.cost_usd : usage.analytics.current.cost_usd;
+}
 
 export type UsageStore = ReturnType<typeof createUsage>;
 
@@ -98,7 +105,7 @@ export function createUsage(
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
   const readCost = () =>
     api.getUsage({ from: startOfDay(now()) }).then(
-      (usage) => setTodayCost(usage.totals.cost_usd),
+      (usage) => setTodayCost(periodCost(usage)),
       () => undefined,
     );
   const refresh = (): void => {

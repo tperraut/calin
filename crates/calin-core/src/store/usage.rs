@@ -255,6 +255,7 @@ pub(crate) fn usage(db: &Connection, query: &UsageQuery) -> Result<Usage> {
             &groups,
         )?),
         options: Some(options),
+        analytics: None,
     })
 }
 

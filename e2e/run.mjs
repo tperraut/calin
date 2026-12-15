@@ -1392,6 +1392,34 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await spendPhone.page.getByRole("table", { name: "Usage" }).scrollIntoViewIfNeeded();
   await spendPhone.shot("table");
 
+  const phoneUsage = spendPhone.page;
+  await phoneUsage.route("**/usage?*by=session*", async (route) => {
+    const response = await route.fetch();
+    const report = await response.json();
+    const { key, label, totals } = report.rows.find((row) => row.key === coderTask.body.session.id);
+    const metrics = {
+      tasks: 1, sessions: 2, tokens_in: totals.tokens_in, tokens_out: totals.tokens_out,
+      median_tokens: totals.tokens_in + totals.tokens_out, median_duration_ms: 95000,
+      failed_sessions: 1, resumes: 1, counter_resets: 1, suggestions: 2, accepted: 1, declined: 1,
+    };
+    const analytics = {
+      current: metrics, previous: { ...metrics, sessions: 1, median_tokens: 9876 },
+      tasks: [{ id: key, title: label, metrics }],
+    };
+    await route.fulfill({ response, json: { ...report, analytics } });
+  });
+  await phoneUsage.goto(`${base}/settings/usage?by=task&role=coder&repo=${beta.id}`);
+  const comparison = phoneUsage.getByRole("region", { name: "Task comparison" });
+  await comparison.scrollIntoViewIfNeeded();
+  check("task medians compare the selected period with the previous one", (await comparison.innerText()).includes("9,876") && (await comparison.innerText()).includes("1 min 35 s"));
+  check("incomplete prices switch the chart to tokens", /^Tokens per day/.test(await phoneUsage.locator("svg[data-chart]").getAttribute("aria-label")));
+  await spendPhone.shot("comparison");
+  await phoneUsage.getByRole("button", { name: /^Roles of / }).first().click();
+  const taskTable = phoneUsage.getByRole("table", { name: "Usage", exact: true });
+  await taskTable.locator("summary").click();
+  check("a task shows child sessions and outcomes without horizontal scrolling", (await taskTable.getByRole("row", { name: "Sessions 2", exact: true }).isVisible()) && (await taskTable.getByRole("row", { name: "Failed sessions 1", exact: true }).isVisible()) && !(await overflows(phoneUsage)));
+  await spendPhone.shot("task-details");
+
   // ---- A table sorts by a header (arrow and aria-sort follow, a third click restores the order); a phone sorts from "Sort by".
   const sorting = await open(DESKTOP, "tables-desk");
   current = sorting;

@@ -31,6 +31,7 @@ export function seriesColor(series: UsageSeries, index: number): string {
 
 export function UsageChart(props: {
   series: UsageSeries;
+  costAvailable: boolean;
   measure: UsageMeasure;
   onMeasure: (measure: UsageMeasure) => void;
   /** What the bars add up, for the title and the text alternative. */
@@ -84,12 +85,17 @@ export function UsageChart(props: {
         <h2 class="m-0 text-title font-semibold">
           {props.measure === "cost" ? "Cost" : "Tokens"} per {props.noun}
         </h2>
-        <Segmented
-          label="Measure"
-          options={MEASURES}
-          value={props.measure}
-          onChange={props.onMeasure}
-        />
+        <Show
+          when={props.costAvailable}
+          fallback={<span class="text-small text-muted">Cost unavailable for some usage</span>}
+        >
+          <Segmented
+            label="Measure"
+            options={MEASURES}
+            value={props.measure}
+            onChange={props.onMeasure}
+          />
+        </Show>
       </div>
       <Show when={props.series.keys.length > 1}>
         <ul aria-label="Legend" class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-small">

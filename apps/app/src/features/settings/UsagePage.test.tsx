@@ -1,4 +1,5 @@
 import type { UsageQuery } from "@calin/client/api/http";
+import type { TaskMetrics } from "@calin/client/gen/TaskMetrics";
 import type { Usage } from "@calin/client/gen/Usage";
 import type { UsageSession } from "@calin/client/gen/UsageSession";
 import { makeUsage, row, totals } from "@calin/client/testing/integrations";
@@ -74,8 +75,8 @@ const detail: UsageSession = {
   ],
 };
 
-async function mountUsage(path = "/settings/usage", width?: number) {
-  const getUsage = vi.fn((query?: UsageQuery) => Promise.resolve(sample(query?.by ?? "day")));
+async function mountUsage(path = "/settings/usage", width?: number, report = sample) {
+  const getUsage = vi.fn((query?: UsageQuery) => Promise.resolve(report(query?.by ?? "day")));
   const getUsageSession = vi.fn(() => Promise.resolve(detail));
   const app = await mountApp(path, { width, api: { getUsage, getUsageSession } });
   // The status bar asks for the day's cost with no grouping; the page always names one.
@@ -98,6 +99,108 @@ async function mountUsage(path = "/settings/usage", width?: number) {
   };
   return { app, getUsage, getUsageSession, asked, buttons, click, group };
 }
+
+describe("task comparisons", () => {
+  const task: TaskMetrics = {
+    tasks: 1,
+    sessions: 3,
+    tokens_in: 3000,
+    tokens_out: 300,
+    median_tokens: 3300,
+    median_duration_ms: 95000,
+    cache_read: 0,
+    failed_sessions: 1,
+    resumes: 2,
+    counter_resets: 1,
+    suggestions: 4,
+    accepted: 2,
+    declined: 1,
+    tool_bytes_before: 800,
+    tool_bytes_after: 40,
+    retrievals: 0,
+  };
+  const current = {
+    ...task,
+    tasks: 3,
+    sessions: 5,
+    tokens_in: 4500,
+    tokens_out: 450,
+    median_tokens: 1100,
+  };
+  const previous = { ...task, cost_usd: 3, median_cost_usd: 3 };
+  const values = (scope: Element, label: string) => {
+    const row = [...scope.querySelectorAll("tr")].find(
+      (one) => one.querySelector("th")?.textContent === label,
+    );
+    return [...(row?.querySelectorAll("td") ?? [])].map((cell) => cell.textContent);
+  };
+
+  it("compares task samples and medians and keeps missing readings distinct from zero", async () => {
+    const page = await mountUsage("/settings/usage", PHONE, (by) => ({
+      ...sample(by),
+      analytics: { current, previous, tasks: [] },
+    }));
+    const panel = page.app.host.querySelector("section[aria-label='Task comparison']")!;
+    expect(panel).not.toBeNull();
+    expect(values(panel, "Tasks")).toEqual(["3", "1"]);
+    expect(values(panel, "Sessions")).toEqual(["5", "3"]);
+    expect(values(panel, "Median tokens")).toEqual(["1,100", "3,300"]);
+    expect(values(panel, "Median cost")).toEqual(["Unknown", "≈ $3.00"]);
+    expect(values(panel, "Median duration")).toEqual(["1 min 35 s", "1 min 35 s"]);
+    expect(values(panel, "Cache reads")).toEqual(["0", "0"]);
+    expect(values(panel, "Cache writes")).toEqual(["—", "—"]);
+    expect(values(panel, "Failed sessions")).toEqual(["1", "1"]);
+  });
+
+  it("never presents an incomplete price as a total, share, change or cost chart", async () => {
+    const page = await mountUsage("/settings/usage?by=repo", PHONE, (by) => ({
+      ...sample(by),
+      analytics: { current, previous, tasks: [] },
+    }));
+    const host = page.app.host;
+    for (const label of ["Today", "This period"]) {
+      expect(host.querySelector(`section[aria-label="${label}"]`)?.textContent).toContain(
+        "Unknown",
+      );
+    }
+    expect(host.querySelector("section[aria-label=Change]")?.textContent).not.toContain("%");
+    expect(host.querySelector("svg[data-chart]")?.getAttribute("aria-label")).toMatch(
+      /^Tokens per day/,
+    );
+    const table = host.querySelector("[aria-label=Usage][role=table]");
+    expect(table?.textContent).toContain("Cost unknown");
+    expect(table?.textContent).not.toMatch(/[$%]/);
+  });
+
+  it("unfolds metrics for the matching root and keeps known prices in a mixed period", async () => {
+    const page = await mountUsage("/settings/usage?by=task&period=all", undefined, (by) => ({
+      ...sample(by),
+      analytics: {
+        current,
+        tasks: [
+          { id: "web", title: "web-name", metrics: { ...task, sessions: 1, cost_usd: 1 } },
+          { id: "api", title: "api-name", metrics: task },
+        ],
+      },
+    }));
+    const host = page.app.host;
+    expect(host.querySelector("section[aria-label='Task comparison']")?.textContent).not.toContain(
+      "Previous",
+    );
+    expect(host.querySelector("[aria-label=Usage][role=table]")?.textContent).toContain("≈ $1.00");
+    host.querySelector<HTMLButtonElement>("button[aria-label='Roles of api-name']")!.click();
+    await until(() => host.querySelector("[aria-label=Roles]") !== null);
+    const table = host.querySelector("[aria-label=Usage][role=table]")!;
+    expect(values(table, "Sessions")).toEqual(["3"]);
+    expect(values(table, "Duration")).toEqual(["1 min 35 s"]);
+    expect(values(table, "Accepted")).toEqual(["2"]);
+    expect(values(table, "Declined")).toEqual(["1"]);
+    expect(values(table, "Tool bytes before")).toEqual(["800"]);
+    expect(values(table, "Tool bytes after")).toEqual(["40"]);
+    expect(table.textContent).not.toContain("$3.00");
+    expect(host.querySelector("[aria-label=Roles]")?.textContent).not.toContain("$");
+  });
+});
 
 describe("usage page filters", () => {
   it("asks for the period that was just clicked, not the one before", async () => {
