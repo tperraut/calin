@@ -1,18 +1,9 @@
-// The task's title, renamed in place, and the two controls in the conversation's message box:
-// the effort of the agent the user looks at, changed from a list, and Stop task.
-import type { Effort } from "@calin/client/gen/Effort";
-import type { TeamMember } from "@calin/client/gen/TeamMember";
-import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
+import { createEffect, createSignal, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
-import { sessionVersion } from "../../app/sessionDetail";
-import { EFFORTS } from "../../model/choices";
 import { canStop } from "../../model/task";
-import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/Dialog";
-import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
-import { Popover } from "../../ui/Popover";
 
 /** Longer than this, the server refuses a title (`RenameSessionRequest`). */
 export const TITLE_MAX = 200;
@@ -184,115 +175,5 @@ export function TaskStop(props: { task: string }) {
         </p>
       </ConfirmDialog>
     </>
-  );
-}
-
-/** The agent of a team whose effort the header shows: the one opened, else the planner. */
-export function memberOf(
-  team: readonly TeamMember[],
-  agent: string | undefined,
-): TeamMember | undefined {
-  return team.find((member) => member.agent_id === agent) ?? team[0];
-}
-
-/**
- * The effort of the agent the user looks at, as a list that changes it from the agent's next
- * message (`PUT /sessions/{id}/effort`). A subagent has none of its own: its lead's shows.
- */
-export function TaskEffort(props: { task: string; agent: string | undefined }) {
-  const { api, sessions } = useContext(AppDataContext);
-  const [team, setTeam] = createSignal<readonly TeamMember[]>([]);
-  const treeVersion = createMemo(() =>
-    sessions
-      .list()
-      .filter((session) => session.root_session_id === props.task)
-      .map(sessionVersion)
-      .join("|"),
-  );
-  createEffect(
-    () => [props.task, treeVersion()] as const,
-    ([id]) => {
-      let current = true;
-      api.getTeam(id).then(
-        (members) => {
-          if (current) setTeam(members);
-        },
-        () => undefined,
-      );
-      return () => {
-        current = false;
-      };
-    },
-  );
-  const member = createMemo(() => memberOf(team(), props.agent));
-  const [open, setOpen] = createSignal(false);
-  // What the user picked, for the session it was picked for: shown until the team says so too.
-  const [changed, setChanged] = createSignal<{ session: string; effort: Effort | null }>();
-  const picked = () => (changed()?.session === member()?.session_id ? changed() : undefined);
-  const [problem, setProblem] = createSignal<string | undefined>();
-  const effort = (): Effort | null => {
-    const mine = picked();
-    return mine === undefined ? (member()?.effort ?? null) : mine.effort;
-  };
-  let anchor: HTMLSpanElement | undefined;
-  const pick = (next: Effort | null) => {
-    const target = member();
-    setOpen(false);
-    if (target === undefined) return;
-    setProblem(undefined);
-    api.setEffort(target.session_id, next).then(
-      () => setChanged({ session: target.session_id, effort: next }),
-      (error: unknown) => setProblem(`Effort not changed: ${messageOf(error)}`),
-    );
-  };
-  return (
-    <Show when={member()}>
-      {(shown) => (
-        <span class="flex flex-wrap items-center gap-2">
-          <span ref={(element) => (anchor = element)} class="inline-flex">
-            <Button size="small" onClick={() => setOpen((was) => !was)}>
-              effort: {effort() ?? "default"}
-              <Icon name="unfolded" size={16} />
-            </Button>
-          </span>
-          <Popover
-            open={open()}
-            anchor={anchor}
-            label={`Effort of ${shown().role ?? shown().name}`}
-            onClose={() => setOpen(false)}
-          >
-            <span class="text-small text-muted">
-              Effort of {shown().role ?? shown().name}, from its next message
-            </span>
-            <div role="group" aria-label="Effort" class="flex flex-col gap-1">
-              <For each={EFFORTS}>
-                {(level) => (
-                  <Button
-                    size="small"
-                    selected={effort() === level.value}
-                    onClick={() => pick(level.value)}
-                  >
-                    {level.label}
-                  </Button>
-                )}
-              </For>
-              <Button size="small" selected={effort() === null} onClick={() => pick(null)}>
-                the runner's default
-              </Button>
-            </div>
-          </Popover>
-          <Show when={picked() !== undefined}>
-            <span class="text-small text-question">applies from the next message</span>
-          </Show>
-          <Show when={problem()}>
-            {(text) => (
-              <span role="alert" class="text-small text-error">
-                {text()}
-              </span>
-            )}
-          </Show>
-        </span>
-      )}
-    </Show>
   );
 }

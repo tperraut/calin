@@ -33,6 +33,7 @@ export type FlowAgent = {
   role: string | undefined;
   runner: string;
   model: string | undefined;
+  selectedModel: TeamMember["selected_model"];
   effort: Effort | undefined;
   state: TaskState;
   messages: number;
@@ -134,6 +135,7 @@ export function flowModel(
       role: member.role ?? undefined,
       runner: member.runner,
       model: member.model ?? undefined,
+      selectedModel: member.selected_model,
       effort: member.effort ?? undefined,
       state: waits && attention === "review" ? "waiting" : attention,
       messages: member.message_count,
