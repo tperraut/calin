@@ -1577,9 +1577,26 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the offer archives nothing yet", (await api("GET", `/sessions/${previewId}`)).body.session.archived !== true);
   await list.shot("archive-cleanup-offer");
   await offer.getByRole("button", { name: "Archive and clean up" }).click();
-  const cleaned = page.getByRole("dialog", { name: "Clean-up done" });
+  // The dialog closes at once; a notice at the bottom left says when the work ended.
+  const offerGone = await offer.waitFor({ state: "detached", timeout: 2000 }).then(() => true, () => false);
+  const cleaned = page.locator('[data-part="toasts"] [role="status"]').filter({ hasText: "Archived “Review from the preview”. Cleaned up 1 worktree and 1 branch." });
   await cleaned.waitFor({ timeout: 15000 });
-  await list.shot("archive-cleanup-done");
+  const noticeBox = await cleaned.boundingBox();
+  check("Archive and clean up closes its dialog at once, and a notice at the bottom left says when it ended", offerGone && noticeBox.x < 100 && noticeBox.y > DESKTOP.height / 2, JSON.stringify({ offerGone, noticeBox }));
+  await page.screenshot({ path: join(shots, "desk-archive-notice.png") });
+  await page.setViewportSize(PHONE);
+  const [phoneNotice, phoneDismiss, phoneBar] = await Promise.all([
+    cleaned.boundingBox(),
+    cleaned.getByRole("button", { name: "Dismiss notification" }).boundingBox(),
+    page.getByRole("navigation", { name: "Sections" }).boundingBox(),
+  ]);
+  check(
+    "on a phone the notice sits over the bottom bar, inside the screen, with a 44 px cross",
+    phoneNotice.x >= 0 && phoneNotice.x + phoneNotice.width <= PHONE.width && phoneNotice.y + phoneNotice.height <= phoneBar.y && phoneDismiss.height >= 44 && phoneDismiss.width >= 44 && !(await overflows(page)),
+    JSON.stringify({ phoneNotice, phoneDismiss, phoneBar }),
+  );
+  await page.screenshot({ path: join(shots, "phone-archive-notice.png") });
+  await page.setViewportSize(DESKTOP);
   const previewAfter = (await api("GET", `/sessions/${previewId}`)).body;
   const previewChanges = (await api("GET", `/sessions/${previewId}/changes`)).body ?? [];
   check(
@@ -1590,7 +1607,6 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
       previewChanges[0]?.branch_deleted === true,
     JSON.stringify({ archived: previewAfter.session.archived, changes: previewChanges[0]?.branch_deleted }),
   );
-  await cleaned.getByRole("button", { name: "Close" }).click();
   await page.goto(`${base}/tasks/${previewId}/changes`);
   await page.getByText("deleted: its changes are no longer on this machine").first().waitFor({ timeout: 15000 });
   check("the archived task's changes say its branch was deleted", true);

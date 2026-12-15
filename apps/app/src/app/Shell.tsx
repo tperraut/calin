@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Loading, Match, onSettled, Show, Switch } from "solid-js";
 import { PairScreen } from "../features/pairing";
+import { Toasts } from "../ui/Toasts";
 import { AppDataContext, type AppData } from "./data";
 import { DesktopLayout } from "./DesktopLayout";
 import { createIsDesk, FormFactorContext } from "./formFactor";
@@ -40,6 +41,7 @@ function Frame(props: { data: AppData; desk: () => boolean; children: JSX.Elemen
       <Show when={props.desk()} fallback={<PhoneLayout>{page()}</PhoneLayout>}>
         <DesktopLayout>{page()}</DesktopLayout>
       </Show>
+      <Toasts list={props.data.toasts.list()} onDismiss={props.data.toasts.dismiss} />
     </>
   );
 }

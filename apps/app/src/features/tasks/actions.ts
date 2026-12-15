@@ -9,13 +9,13 @@ import type { Session } from "@calin/client/gen/Session";
 import { createSignal, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
-import { offersCleanup, requestFor } from "../cleanup/model";
+import { archiveNotice, offersCleanup, requestFor } from "../cleanup/model";
 
 /** A task being archived whose clean-up the dialog offers. */
 export type PendingArchive = { session: Session; plan: CleanupPlan };
 
 export function useTaskActions() {
-  const { api, sessions } = useContext(AppDataContext);
+  const { api, sessions, toasts } = useContext(AppDataContext);
   const [problem, setProblem] = createSignal<string | undefined>();
   const [pending, setPending] = createSignal<PendingArchive | undefined>();
   const attempt = (session: Session, doing: string, action: Promise<void>) => {
@@ -42,16 +42,30 @@ export function useTaskActions() {
         () => archiveNow(session),
       );
     },
-    /** The dialog's "Archive and clean up": archived first, as the server requires. */
-    archiveAndClean: async (
+    /**
+     * The dialog's "Archive and clean up": archived first, as the server requires. The work goes
+     * on after the dialog closed, and a notice says what it came to.
+     */
+    archiveAndClean: (
       session: Session,
       items: readonly CleanupItem[],
       discardUnsaved: boolean,
-    ): Promise<CleanupResult> => {
-      await sessions.setArchived(session.id, true);
-      if (items.length === 0) return { items: [] };
-      const scope = { scope: "task" as const, session_id: session.id };
-      return api.cleanUp(requestFor(scope, items, discardUnsaved));
+    ): void => {
+      const work = async (): Promise<CleanupResult> => {
+        await sessions.setArchived(session.id, true);
+        if (items.length === 0) return { items: [] };
+        const scope = { scope: "task" as const, session_id: session.id };
+        return api.cleanUp(requestFor(scope, items, discardUnsaved));
+      };
+      work().then(
+        (result) => toasts.show(archiveNotice(session.title, items, result)),
+        (error: unknown) =>
+          toasts.show({
+            tone: "error",
+            text: `Could not archive and clean up “${session.title}”: ${messageOf(error)}`,
+            lines: [],
+          }),
+      );
     },
     /** The dialog's "Archive only". */
     archiveOnly: (session: Session) => sessions.setArchived(session.id, true),

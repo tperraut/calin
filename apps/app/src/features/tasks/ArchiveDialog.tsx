@@ -10,7 +10,10 @@ export function ArchiveDialog(props: { actions: TaskActions }) {
         <CleanupDialog
           mode="archive"
           plan={pending.plan}
-          run={(items, discard) => props.actions.archiveAndClean(pending.session, items, discard)}
+          run={(items, discard) => {
+            props.actions.archiveAndClean(pending.session, items, discard);
+            return Promise.resolve(undefined);
+          }}
           archiveOnly={() => props.actions.archiveOnly(pending.session)}
           onClose={props.actions.closeArchive}
         />

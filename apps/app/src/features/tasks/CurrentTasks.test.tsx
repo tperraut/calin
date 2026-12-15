@@ -162,7 +162,12 @@ describe("Current tasks", () => {
         "Deletes the branch calin/fix-abc123 on this machine (pull request #7 is merged).",
       );
       button(dialog(), "Archive and clean up")?.click();
-      await until(() => dialog().getAttribute("aria-label") === "Clean-up done");
+      await settle();
+      // The dialog does not wait for the work: a notice says when it ended.
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+      await until(
+        () => document.body.querySelector('[data-part="toasts"] [role="status"]') !== null,
+      );
       expect(calls).toEqual(["archive", "clean"]);
       expect(cleanUp).toHaveBeenCalledWith({
         scope: { scope: "task", session_id: "ask" },
@@ -179,8 +184,55 @@ describe("Current tasks", () => {
           },
         ],
       });
-      expect(dialog().textContent).toContain(
-        "worktree deleted, branch calin/fix-abc123 deleted here",
+      const notice = find(document.body, '[data-part="toasts"] [role="status"]');
+      expect(notice.textContent).toContain(
+        "Archived “Export invoices as PDF”. Cleaned up 1 worktree and 1 branch.",
+      );
+      find(notice, 'button[aria-label="Dismiss notification"]').click();
+      await settle();
+      expect(document.body.querySelector('[data-part="toasts"] [role="status"]')).toBeNull();
+    });
+
+    it("says in a notice that stays what was refused, and when the work failed", async () => {
+      const refusing = vi.fn((body: CleanupRequest) =>
+        Promise.resolve({
+          items: body.items.map((item) => ({
+            ...item,
+            worktree_removed: true,
+            local_deleted: false,
+            remote_deleted: false,
+            refused: "the branch moved",
+          })),
+        }),
+      );
+      const setArchived = vi.fn(() => Promise.resolve());
+      const { host } = await mountApp("/", {
+        sessions: tasks(),
+        api: {
+          cleanupPlan: () => Promise.resolve(merged()),
+          setArchived,
+          cleanUp: refusing,
+        },
+      });
+      const alerts = () => [
+        ...document.body.querySelectorAll('[data-part="toasts"] [role="alert"]'),
+      ];
+      // A task that could not be archived stays in the list, to be archived again.
+      setArchived.mockImplementationOnce(() => Promise.reject(new Error("the server is gone")));
+      await archiveAsk(host);
+      button(dialog(), "Archive and clean up")?.click();
+      await until(() => alerts().length === 1);
+      expect(alerts()[0]?.textContent).toContain(
+        "Could not archive and clean up “Export invoices as PDF”: the server is gone",
+      );
+      expect(refusing).not.toHaveBeenCalled();
+      await archiveAsk(host);
+      button(dialog(), "Archive and clean up")?.click();
+      await until(() => alerts().length === 2);
+      expect(alerts()[1]?.textContent).toContain("Archived “Export invoices as PDF”.");
+      expect(alerts()[1]?.textContent).not.toContain("Cleaned up");
+      expect(alerts()[1]?.textContent).toContain(
+        "calin/fix-abc123: worktree deleted. Refused: the branch moved",
       );
     });
 

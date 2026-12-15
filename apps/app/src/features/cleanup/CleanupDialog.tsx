@@ -11,8 +11,14 @@ export type CleanupDialogProps = {
   /** Archiving a task offers it with "Archive only"; Settings offers it on its own. */
   mode: "archive" | "settings";
   plan: CleanupPlan;
-  /** Carries out these items (in archive mode, once the task is archived); the result shows here. */
-  run: (items: readonly CleanupItem[], discardUnsaved: boolean) => Promise<CleanupResult>;
+  /**
+   * Carries out these items; the result shows here. Without a result the work goes on elsewhere
+   * (an archive, in the background) and the dialog closes.
+   */
+  run: (
+    items: readonly CleanupItem[],
+    discardUnsaved: boolean,
+  ) => Promise<CleanupResult | undefined>;
   /** Archive mode: archives the task and cleans nothing. */
   archiveOnly?: () => Promise<void>;
   onClose: () => void;
@@ -81,7 +87,9 @@ export function CleanupDialog(props: CleanupDialogProps) {
   };
   const run = (chosen: readonly CleanupItem[], discard: boolean) =>
     attempt(async () => {
-      setResult(await props.run(chosen, discard));
+      const got = await props.run(chosen, discard);
+      if (got === undefined) return props.onClose();
+      setResult(got);
       setStep("done");
     });
   const confirm = () => {
