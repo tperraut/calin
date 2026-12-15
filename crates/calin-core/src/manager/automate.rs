@@ -28,7 +28,7 @@ use crate::store::LiveEnd;
 /// jumped (a machine that slept) is noticed within this.
 const MAX_SLEEP: Duration = Duration::from_secs(60 * 60);
 /// How many times the cron preview shows.
-const PREVIEW_COUNT: usize = 3;
+const PREVIEW_COUNT: usize = 5;
 const CAUSE_SCHEDULE: &str = "schedule";
 const CAUSE_MANUAL: &str = "manual";
 
@@ -86,7 +86,7 @@ pub(super) fn start(manager: &SessionManager) {
     let wake = Arc::clone(&manager.inner.scheduler.wake);
     let mut tasks = manager.inner.scheduler.tasks();
     tasks.push(tokio::spawn(schedule(inner.clone(), wake)));
-    tasks.push(tokio::spawn(watch_failures(inner)));
+    tasks.push(tokio::spawn(watch_sessions(inner)));
 }
 
 async fn schedule(inner: Weak<Inner>, wake: Arc<Notify>) {
@@ -111,7 +111,7 @@ async fn schedule(inner: Weak<Inner>, wake: Arc<Notify>) {
     }
 }
 
-async fn watch_failures(inner: Weak<Inner>) {
+async fn watch_sessions(inner: Weak<Inner>) {
     let subscribed = match inner.upgrade() {
         Some(inner) => inner.store.subscribe_sessions().await,
         None => return,
@@ -120,17 +120,25 @@ async fn watch_failures(inner: Weak<Inner>) {
         return;
     };
     loop {
-        let failed = match live.recv().await {
-            Ok(session) if session.status == SessionStatus::Failed => session.automation_id,
-            Ok(_) => None,
+        let changed = match live.recv().await {
+            Ok(session) => session,
             // Some were missed: the next tick looks at every automation.
-            Err(LiveEnd::Lagged(_)) => None,
+            Err(LiveEnd::Lagged(_)) => continue,
             Err(LiveEnd::Closed) => return,
         };
-        let (Some(id), Some(inner)) = (failed, inner.upgrade()) else {
+        let (Some(id), Some(inner)) = (changed.automation_id.clone(), inner.upgrade()) else {
             continue;
         };
-        SessionManager { inner }.check_failures(&id).await;
+        let manager = SessionManager { inner };
+        match changed.status {
+            SessionStatus::Failed => {
+                manager.check_failures(&id).await;
+            }
+            SessionStatus::Review | SessionStatus::Done => {
+                manager.archive_finished(&id, &changed.id).await;
+            }
+            _ => {}
+        }
     }
 }
 
@@ -219,6 +227,8 @@ fn redefine(stored: &mut Stored, request: AutomationRequest, now: i64) {
     stored.enabled = request.enabled;
     stored.trigger = request.trigger;
     stored.session = request.session;
+    stored.auto_archive = request.auto_archive;
+    stored.once = request.once;
 }
 
 /// A trigger that is new forgets what it saw; one that is new or switched
@@ -362,6 +372,8 @@ impl SessionManager {
             enabled: request.enabled,
             trigger: request.trigger,
             session: request.session,
+            auto_archive: request.auto_archive,
+            once: request.once,
             created_at: now,
             enabled_at: request.enabled.then_some(now),
             disabled_reason: None,
@@ -481,7 +493,7 @@ impl SessionManager {
         Ok(stored.runs.iter().map(|run| run.view(&statuses)).collect())
     }
 
-    /// What a cron expression means, and the next three times it fires.
+    /// What a cron expression means, and the next five times it fires.
     pub fn cron_preview(&self, expr: &str) -> CronPreview {
         match Cron::parse(expr) {
             Ok(cron) => CronPreview {
@@ -689,6 +701,7 @@ impl SessionManager {
             outcome: AutomationOutcome::Started,
             session_id: None,
             detail: None,
+            archived: false,
         };
         match self.active_session(id).await? {
             Some(active) => skip(&mut run, &active, firing.manual)?,
@@ -702,7 +715,11 @@ impl SessionManager {
             .as_ref()
             .map(|item| item.number)
             .filter(|_| run.outcome != AutomationOutcome::Skipped);
-        self.keep_run(id, run.clone(), seen).await?;
+        let used_up = stored.once
+            && is_schedule(&stored.trigger)
+            && !firing.manual
+            && run.outcome == AutomationOutcome::Started;
+        self.keep_run(id, run.clone(), seen, used_up).await?;
         drop(_one_at_a_time);
         if run.outcome == AutomationOutcome::Failed {
             self.check_failures(id).await;
@@ -743,19 +760,71 @@ impl SessionManager {
         }
     }
 
-    /// Keeps the run, and the item it fired for as seen. Deleted meanwhile:
-    /// its session still runs, and nothing is kept.
-    async fn keep_run(&self, id: &str, run: StoredRun, seen: Option<u32>) -> Result<()> {
+    /// Keeps the run, and the item it fired for as seen; with `used_up`
+    /// (a `once` automation that started its session) it also switches the
+    /// automation off, with no reason. Deleted meanwhile: its session still
+    /// runs, and nothing is kept.
+    async fn keep_run(
+        &self,
+        id: &str,
+        run: StoredRun,
+        seen: Option<u32>,
+        used_up: bool,
+    ) -> Result<()> {
         self.inner
             .automations
             .change(|all| {
                 if let Some(stored) = all.iter_mut().find(|stored| stored.id == id) {
                     stored.record(run);
                     stored.seen.extend(seen);
+                    if used_up {
+                        stored.enabled = false;
+                    }
                 }
                 Ok(())
             })
             .await
+    }
+
+    /// Archives the finished session of a run of an automation that asks
+    /// for it, once per run: a session the user unarchived and continued is
+    /// left alone. The automation's setting is read now; a deleted one does
+    /// nothing. A refused archive (a child still at work) is tried again at
+    /// the session's next change.
+    async fn archive_finished(&self, id: &str, session_id: &str) {
+        // Waits for `fire` to keep the run of a session that finished at once.
+        let _one_at_a_time = self.inner.scheduler.firing.lock().await;
+        let Some(stored) = self.inner.automations.get(id).await else {
+            return;
+        };
+        let pending = stored
+            .runs
+            .iter()
+            .any(|run| run.session_id.as_deref() == Some(session_id) && !run.archived);
+        if !stored.auto_archive || !pending {
+            return;
+        }
+        if let Err(err) = self.set_archived(session_id, true).await {
+            tracing::warn!(automation = %id, session = %session_id, %err, "could not archive the finished session");
+            return;
+        }
+        let marked = self
+            .inner
+            .automations
+            .change(|all| {
+                let runs = all
+                    .iter_mut()
+                    .filter(|stored| stored.id == id)
+                    .flat_map(|stored| stored.runs.iter_mut());
+                for run in runs.filter(|run| run.session_id.as_deref() == Some(session_id)) {
+                    run.archived = true;
+                }
+                Ok(())
+            })
+            .await;
+        if let Err(err) = marked {
+            tracing::warn!(automation = %id, %err, "could not record the archive");
+        }
     }
 
     /// The session request of one fire: the rendered prompt, the issue for
@@ -881,6 +950,8 @@ impl SessionManager {
             enabled: request.enabled,
             trigger,
             session,
+            auto_archive: request.auto_archive,
+            once: request.once,
         })
     }
 

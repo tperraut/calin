@@ -151,6 +151,8 @@ struct Auto {
     _clones: TempDir,
     api: Repo,
     dry_run: bool,
+    /// The scheduler's background tasks run, as in a server.
+    watched: bool,
 }
 
 fn auto_config(clock: &Arc<ManualClock>, gh: &TriggerGh) -> ManagerConfig {
@@ -165,11 +167,19 @@ fn auto_config(clock: &Arc<ManualClock>, gh: &TriggerGh) -> ManagerConfig {
 }
 
 async fn auto(dry_run: bool) -> Auto {
+    auto_with(dry_run, false).await
+}
+
+async fn auto_with(dry_run: bool, watched: bool) -> Auto {
     let clock = Arc::new(ManualClock::new(T0));
     let gh = TriggerGh::new();
     let home = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();
-    let (manager, starts) = manager_with(&home, dry_run, auto_config(&clock, &gh)).await;
+    let config = ManagerConfig {
+        automations: watched,
+        ..auto_config(&clock, &gh)
+    };
+    let (manager, starts) = manager_with(&home, dry_run, config).await;
     let api = registered(&manager, clones.path(), "api").await;
     git(
         Path::new(&api.path),
@@ -184,6 +194,7 @@ async fn auto(dry_run: bool) -> Auto {
         _clones: clones,
         api,
         dry_run,
+        watched,
     }
 }
 
@@ -192,7 +203,10 @@ impl Auto {
     async fn restart(&mut self) {
         self.manager.shutdown().await;
         self.manager.store().close().await;
-        let config = auto_config(&self.clock, &self.gh);
+        let config = ManagerConfig {
+            automations: self.watched,
+            ..auto_config(&self.clock, &self.gh)
+        };
         let (manager, starts) = manager_with(&self.home, self.dry_run, config).await;
         self.manager = manager;
         self.starts = starts;
@@ -252,6 +266,8 @@ fn automation(trigger: AutomationTrigger, prompt: &str, enabled: bool) -> Automa
             model: None,
             permission_mode: PermissionMode::Autonomous,
         },
+        auto_archive: false,
+        once: false,
     }
 }
 
@@ -1059,6 +1075,163 @@ async fn in_dry_run_schedules_fire_and_triggers_do_not_poll() {
 }
 
 #[tokio::test]
+async fn a_once_automation_switches_off_after_a_started_scheduled_run_only() {
+    let mut a = auto(false).await;
+    let mut request = automation(schedule("* * * * *"), "Tick", true);
+    request.once = true;
+    let one = a.manager.create_automation(request.clone()).await.unwrap();
+    assert!(one.once);
+    a.tick_at(T0 + MINUTE).await;
+    assert_eq!(causes(&a.runs(&one.id).await), [started("schedule")]);
+    let off = a.get(&one.id).await;
+    assert!(!off.enabled);
+    assert_eq!(off.disabled_reason, None);
+    let played = play(&mut a.starts).await;
+    a.finish(&played).await;
+    a.tick_at(T0 + 2 * MINUTE).await;
+    assert_eq!(a.runs(&one.id).await.len(), 1);
+
+    // Switched on again: armed for one more run.
+    a.manager
+        .update_automation(&one.id, request.clone())
+        .await
+        .unwrap();
+    a.tick_at(T0 + 4 * MINUTE).await;
+    assert_eq!(a.runs(&one.id).await.len(), 2);
+    assert!(!a.get(&one.id).await.enabled);
+    let played = play(&mut a.starts).await;
+    a.finish(&played).await;
+
+    // A manual run does not use it up.
+    a.manager
+        .update_automation(&one.id, request.clone())
+        .await
+        .unwrap();
+    a.manager
+        .run_automation(&one.id, RunAutomationRequest::default())
+        .await
+        .unwrap();
+    assert!(a.get(&one.id).await.enabled);
+    let played = play(&mut a.starts).await;
+    a.finish(&played).await;
+
+    // A skipped firing does not either: the previous session is at work.
+    let mut busy = automation(schedule("* * * * *"), "Tick", true);
+    let skipping = a.manager.create_automation(busy.clone()).await.unwrap();
+    a.tick_at(T0 + 6 * MINUTE).await;
+    let working = play(&mut a.starts).await;
+    busy.once = true;
+    a.manager
+        .update_automation(&skipping.id, busy)
+        .await
+        .unwrap();
+    a.tick_at(T0 + 7 * MINUTE).await;
+    assert_eq!(
+        a.runs(&skipping.id).await[0].outcome,
+        AutomationOutcome::Skipped
+    );
+    assert!(a.get(&skipping.id).await.enabled);
+    a.finish(&working).await;
+
+    // Nor a failed one.
+    let other = TempDir::new().unwrap();
+    let gone = registered(&a.manager, other.path(), "gone").await;
+    let mut broken = automation(schedule("* * * * *"), "Tick", true);
+    broken.session.repos = vec![attach(&gone, None)];
+    broken.once = true;
+    let failing = a.manager.create_automation(broken).await.unwrap();
+    a.manager.remove_repo(&gone.id).await.unwrap();
+    a.tick_at(T0 + 8 * MINUTE).await;
+    assert_eq!(
+        a.runs(&failing.id).await[0].outcome,
+        AutomationOutcome::Failed
+    );
+    assert!(a.get(&failing.id).await.enabled);
+}
+
+async fn wait_for_archived(manager: &SessionManager, session_id: &str, archived: bool) {
+    within(async {
+        while manager.get(session_id).await.unwrap().session.archived != archived {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+}
+
+/// Runs the automation by hand and returns its session's agent.
+async fn run_now(a: &mut Auto, id: &str) -> Played {
+    a.manager
+        .run_automation(id, RunAutomationRequest::default())
+        .await
+        .unwrap();
+    play(&mut a.starts).await
+}
+
+#[tokio::test]
+async fn an_auto_archive_automation_archives_the_sessions_that_finish_their_work() {
+    let mut a = auto_with(false, true).await;
+    let mut archiving = automation(schedule("0 8 * * *"), "Tidy", false);
+    archiving.auto_archive = true;
+    let plain = automation(schedule("0 8 * * *"), "Plain", false);
+    let mut waits = archiving.clone();
+    waits.name = "Waits".to_owned();
+    let mut fails = archiving.clone();
+    fails.name = "Fails".to_owned();
+    let archiving = a.manager.create_automation(archiving).await.unwrap();
+    assert!(archiving.auto_archive);
+    let plain = a.manager.create_automation(plain).await.unwrap();
+    assert!(!plain.auto_archive);
+    let waits = a.manager.create_automation(waits).await.unwrap();
+    let fails = a.manager.create_automation(fails).await.unwrap();
+
+    // Not archived: the flag is off, the session waits for the user, or it failed.
+    let off = run_now(&mut a, &plain.id).await;
+    a.finish(&off).await;
+    let asking = run_now(&mut a, &waits.id).await;
+    a.manager
+        .agent_ask_user(&asking.agent, "Which one?", Vec::new())
+        .await
+        .unwrap();
+    emit(&asking.io, RunnerOutput::TurnEnded).await;
+    let crashing = run_now(&mut a, &fails.id).await;
+    let crashed = crashing.id.clone();
+    drop(crashing.io);
+    events_until(&a.manager, &crashed, 0, is_status(SessionStatus::Failed)).await;
+
+    // Archived once it is in review.
+    let tidy = run_now(&mut a, &archiving.id).await;
+    a.finish(&tidy).await;
+    wait_for_archived(&a.manager, &tidy.id, true).await;
+    for session in [&off.id, &asking.id, &crashed] {
+        assert!(!a.manager.get(session).await.unwrap().session.archived);
+    }
+    assert_eq!(
+        a.manager.get(&asking.id).await.unwrap().session.status,
+        SessionStatus::Waiting
+    );
+
+    // The user unarchives it: it is not archived a second time.
+    a.manager.set_archived(&tidy.id, false).await.unwrap();
+    let again = run_now(&mut a, &archiving.id).await;
+    a.finish(&again).await;
+    wait_for_archived(&a.manager, &again.id, true).await;
+    assert!(!a.manager.get(&tidy.id).await.unwrap().session.archived);
+
+    // Its setting is read when the session finishes: switched off, a
+    // session in review stays.
+    let last = run_now(&mut a, &archiving.id).await;
+    let switched_off = automation(schedule("0 8 * * *"), "Tidy", false);
+    a.manager
+        .update_automation(&archiving.id, switched_off)
+        .await
+        .unwrap();
+    a.finish(&last).await;
+    let sentinel = run_now(&mut a, &plain.id).await;
+    a.finish(&sentinel).await;
+    assert!(!a.manager.get(&last.id).await.unwrap().session.archived);
+}
+
+#[tokio::test]
 async fn the_cron_preview_says_what_an_expression_means_and_when_it_fires() {
     let a = auto(false).await;
     let preview = a.manager.cron_preview("0 8 * * 1-5");
@@ -1066,7 +1239,13 @@ async fn the_cron_preview_says_what_an_expression_means_and_when_it_fires() {
     // From Monday 07:59:30 at UTC+1.
     assert_eq!(
         preview.next,
-        [T0 + 30_000, T0 + 30_000 + DAY, T0 + 30_000 + 2 * DAY]
+        [
+            T0 + 30_000,
+            T0 + 30_000 + DAY,
+            T0 + 30_000 + 2 * DAY,
+            T0 + 30_000 + 3 * DAY,
+            T0 + 30_000 + 4 * DAY
+        ]
     );
     assert_eq!(preview.problem, None);
     let wrong = a.manager.cron_preview("0 25 * * *");

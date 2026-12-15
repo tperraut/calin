@@ -254,6 +254,8 @@ Stored in `<home>/automations.json` (machine-local; the server's machine is wher
 | `enabled` | Off by default when created. |
 | `trigger` | `schedule` with a five-field cron expression in the server's local time, or `issue` with a repo and an optional label, or `pull_request` with a repo. |
 | `session` | What to start: prompt, workflow, repos, runner, model, permission mode. |
+| `auto_archive` | Off when left out. Archive each session it started once that session finishes its work. |
+| `once` | Off when left out. Switch the automation off after its first scheduled run that starts a session. |
 
 - The prompt is a template. `{{date}}` is the local date. For an `issue` or `pull_request`
   trigger, `{{number}}`, `{{title}}`, `{{body}}`, `{{url}}` and `{{author}}` describe the item.
@@ -274,6 +276,14 @@ Stored in `<home>/automations.json` (machine-local; the server's machine is wher
   therefore never piles up; a trigger keeps the item unseen and tries again at the next poll.
 - An automation is switched off automatically after 3 consecutive runs that end `failed`, with
   the reason recorded, so a broken one cannot burn the plan unattended.
+- **Once**: when an enabled automation with `once` fires from its schedule and starts a session, it
+  is switched off right after, with no `disabled_reason` (that is for failures). A skipped or failed
+  fire and a manual run do not switch it off; switching it on again arms it for one more run.
+- **Auto archive**: when a session started by a run of an automation with `auto_archive` reaches
+  review or done, the server archives it the way the archive route does (archive only: no worktree
+  or branch is touched). The setting is read when the session finishes; a deleted automation does
+  nothing. A session that waits for the user or failed is not archived. It happens once per run, so
+  a session the user unarchived and continued stays. It needs no browser open.
 - Sessions started by automations count against the queue like any other and are marked with the
   automation that started them (`Session.automation_id`).
 - Dry run: schedules fire; GitHub triggers do not poll.
@@ -292,8 +302,10 @@ and result (for a trigger), and its last run.
 
 An Automations page: the list with trigger in words ("Every weekday at 08:00", "New issue labelled
 `agent` in api"), enabled switch, next and last run with the session's status; an editor with the
-same repo, workflow and permission controls as the new-session form, a cron field that shows the
-next three times it would fire, and a "Run now" button; the run history. An automation that was
+same repo, workflow and permission controls as the new-session form, a schedule chooser (every day,
+weekdays, weekly, every N hours, or a custom cron expression) that shows the next five times it
+would fire (`GET /automations/cron?expr=`), the two options above, and a "Run now" button; the run
+history. An automation that was
 switched off after failures says so and why.
 
 ## 4. Home

@@ -327,6 +327,14 @@ pub struct AutomationRequest {
     pub enabled: bool,
     pub trigger: AutomationTrigger,
     pub session: AutomationSession,
+    /// Archive each session it started once that session finishes its work
+    /// (review or done). Off when left out.
+    #[serde(default)]
+    pub auto_archive: bool,
+    /// Switch off after the first scheduled run that starts a session. Off
+    /// when left out.
+    #[serde(default)]
+    pub once: bool,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
@@ -366,6 +374,8 @@ pub struct Automation {
     pub enabled: bool,
     pub trigger: AutomationTrigger,
     pub session: AutomationSession,
+    pub auto_archive: bool,
+    pub once: bool,
     /// The trigger in words, for example "Every weekday at 08:00".
     pub trigger_text: String,
     /// For a schedule that is enabled: the next time it will fire.
@@ -399,7 +409,7 @@ pub struct RunAutomationRequest {
 pub struct CronPreview {
     /// The expression in words. Absent when it is not valid.
     pub text: Option<String>,
-    /// The next three times it would fire, in Unix milliseconds.
+    /// The next five times it would fire, in Unix milliseconds.
     #[ts(type = "Array<number>")]
     pub next: Vec<i64>,
     /// Why the expression is not valid.

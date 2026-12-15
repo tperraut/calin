@@ -9,4 +9,14 @@ export type AutomationRequest = {
 /**
  * 1 to 80 characters.
  */
-name: string, enabled: boolean, trigger: AutomationTrigger, session: AutomationSession, };
+name: string, enabled: boolean, trigger: AutomationTrigger, session: AutomationSession, 
+/**
+ * Archive each session it started once that session finishes its work
+ * (review or done). Off when left out.
+ */
+auto_archive: boolean, 
+/**
+ * Switch off after the first scheduled run that starts a session. Off
+ * when left out.
+ */
+once: boolean, };

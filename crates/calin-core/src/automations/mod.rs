@@ -52,6 +52,10 @@ pub(crate) struct Stored {
     pub enabled: bool,
     pub trigger: AutomationTrigger,
     pub session: AutomationSession,
+    #[serde(default)]
+    pub auto_archive: bool,
+    #[serde(default)]
+    pub once: bool,
     pub created_at: i64,
     /// When it was last switched on: failures before it do not count, and
     /// a schedule does not fire for a time before it.
@@ -84,6 +88,9 @@ pub(crate) struct StoredRun {
     pub session_id: Option<String>,
     #[serde(default)]
     pub detail: Option<String>,
+    /// Its session was archived by the automation's `auto_archive`: once per run.
+    #[serde(default)]
+    pub archived: bool,
 }
 
 impl StoredRun {
@@ -127,6 +134,8 @@ impl Stored {
             enabled: self.enabled,
             trigger: self.trigger.clone(),
             session: self.session.clone(),
+            auto_archive: self.auto_archive,
+            once: self.once,
             trigger_text: trigger_text(&self.trigger, repo_names),
             next_run_at,
             last_poll_at: self.last_poll_at.filter(|_| is_trigger),

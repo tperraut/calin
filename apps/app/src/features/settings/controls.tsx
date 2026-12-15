@@ -50,12 +50,13 @@ export function TextArea(props: {
   );
 }
 
-/** A whole number, with its unit after it. */
+/** A whole number, with its unit after it. With `max`, a bigger one is cut to it as it is typed. */
 export function NumberInput(props: {
   label: string;
   value: number;
   unit: string;
   onChange: (value: number) => void;
+  max?: number;
 }) {
   return (
     <div class="flex items-center gap-2">
@@ -66,7 +67,10 @@ export function NumberInput(props: {
         value={String(props.value)}
         onInput={(event) => {
           const parsed = Number.parseInt(event.currentTarget.value, 10);
-          if (Number.isFinite(parsed) && parsed >= 0) props.onChange(parsed);
+          if (!Number.isFinite(parsed) || parsed < 0) return;
+          const kept = Math.min(parsed, props.max ?? parsed);
+          if (kept !== parsed) event.currentTarget.value = String(kept);
+          props.onChange(kept);
         }}
       />
       <span class="text-muted">{props.unit}</span>

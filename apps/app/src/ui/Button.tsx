@@ -6,6 +6,8 @@ export type ButtonProps = {
   variant?: "default" | "primary";
   /** One choice of several that is the current one. */
   selected?: boolean;
+  /** With `selected`: the button is one radio of a `radiogroup`, and `selected` is its checked state. */
+  radio?: boolean;
   /** `github`: GitHub's own dark-theme buttons (green primary, grey default), for the previews. */
   look?: "github";
   size?: "normal" | "small";
@@ -65,7 +67,17 @@ export function Button(props: ButtonProps) {
         <button
           type={props.type ?? "button"}
           disabled={props.disabled}
-          aria-pressed={props.selected === undefined ? undefined : ariaBool(props.selected)}
+          role={props.radio === true ? "radio" : undefined}
+          aria-checked={
+            props.radio === true && props.selected !== undefined
+              ? ariaBool(props.selected)
+              : undefined
+          }
+          aria-pressed={
+            props.selected === undefined || props.radio === true
+              ? undefined
+              : ariaBool(props.selected)
+          }
           onClick={(event) => props.onClick?.(event)}
           class={classes()}
         >

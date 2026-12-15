@@ -3,7 +3,7 @@ import type { AutomationRun } from "./AutomationRun";
 import type { AutomationSession } from "./AutomationSession";
 import type { AutomationTrigger } from "./AutomationTrigger";
 
-export type Automation = { id: string, name: string, enabled: boolean, trigger: AutomationTrigger, session: AutomationSession, 
+export type Automation = { id: string, name: string, enabled: boolean, trigger: AutomationTrigger, session: AutomationSession, auto_archive: boolean, once: boolean, 
 /**
  * The trigger in words, for example "Every weekday at 08:00".
  */
