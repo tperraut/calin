@@ -176,6 +176,10 @@ clone it finds under the scan roots.
   mid-session, or requested by the agent through the `attach_repo` tool when it discovers it needs it.
 - Attach modes: `write` (a worktree, the default), `read` (the main checkout, edits denied) and
   `live` (edit the main checkout in place).
+- A repo attached `read`, other than the primary repo, can be attached again in `write` mode: its
+  worktree takes the place of the read entry, in the same position of the repo set. Every other
+  repeat is refused. The read-only rule then no longer covers the main checkout, as for any repo
+  attached `write`.
 - After creating a worktree Calin runs the repo's `setup` command. Idle worktrees are reclaimed
   after a period; the branch is kept and the worktree is restored on Continue.
 - The session list shows each session's repo set. Every `Session`, in `GET /sessions` and in each

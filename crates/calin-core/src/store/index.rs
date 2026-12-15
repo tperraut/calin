@@ -1197,10 +1197,16 @@ fn is_lead(agent: &Agent) -> bool {
 }
 
 fn index_repo_attached(db: &Connection, event: &Event, repo: &SessionRepo) -> Result<()> {
+    // A repo attached again, from `read` to `write`, replaces its read row
+    // and keeps its place in the repo set.
     db.prepare_cached(
         "INSERT OR REPLACE INTO session_repos (id, session_id, repo_id, name, mode, \
          path, branch, base_ref, is_primary, attached_seq, attached_ts) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, \
+         COALESCE((SELECT attached_seq FROM session_repos \
+                   WHERE session_id = ?2 AND repo_id = ?3 AND id != ?1), ?10), \
+         COALESCE((SELECT attached_ts FROM session_repos \
+                   WHERE session_id = ?2 AND repo_id = ?3 AND id != ?1), ?11))",
     )?
     .execute(params![
         repo.id,
@@ -1215,6 +1221,10 @@ fn index_repo_attached(db: &Connection, event: &Event, repo: &SessionRepo) -> Re
         event.seq as i64,
         event.ts,
     ])?;
+    db.prepare_cached(
+        "DELETE FROM session_repos WHERE session_id = ?1 AND repo_id = ?2 AND id != ?3",
+    )?
+    .execute(params![event.session_id, repo.repo_id, repo.id])?;
     // The session's branch is the one of the first repo that has one.
     db.prepare_cached("UPDATE sessions SET branch = ?1 WHERE id = ?2 AND branch IS NULL")?
         .execute(params![repo.branch, event.session_id])?;

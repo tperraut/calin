@@ -1709,14 +1709,33 @@ impl Driver {
         let Some(repo) = self.inner.repos.get(&request.repo_id).await else {
             return Err(Error::Missing(format!("unknown repo {}", request.repo_id)));
         };
-        if let Some(attached) = self.repos.iter().find(|r| r.repo_id == repo.id) {
-            return Err(Error::Conflict(format!(
-                "{} is already attached to this session, at {}",
-                attached.name, attached.path
-            )));
+        let mode = request.mode.unwrap_or_default();
+        match self.repos.iter().find(|r| r.repo_id == repo.id) {
+            // The agent's working directory, where its conversation lives,
+            // must not move to a new worktree.
+            Some(read) if read.mode == RepoMode::Read && mode == RepoMode::Write => {
+                if read.primary {
+                    return Err(Error::Conflict(format!(
+                        "{} is the primary repo of this session, attached read-only at {}: \
+                         its mode cannot change",
+                        read.name, read.path
+                    )));
+                }
+            }
+            Some(attached) => {
+                return Err(Error::Conflict(format!(
+                    "{} is already attached to this session, at {}",
+                    attached.name, attached.path
+                )));
+            }
+            None => {}
         }
         // The name is the repo's folder in the session.
-        if self.repos.iter().any(|attached| attached.name == repo.name) {
+        if self
+            .repos
+            .iter()
+            .any(|attached| attached.name == repo.name && attached.repo_id != repo.id)
+        {
             return Err(Error::Conflict(format!(
                 "another repo named {} is attached to this session",
                 repo.name
@@ -1725,7 +1744,7 @@ impl Driver {
         // Refuses a repo without a clone, and holds the others in place.
         let reservation = self.inner.repos.reserve(&[&repo.id]).await?;
         // Never the primary: the agent already works somewhere.
-        let plan = self.plan(repo, request.mode.unwrap_or_default(), false);
+        let plan = self.plan(repo, mode, false);
         Ok((plan, reservation))
     }
 
@@ -3791,7 +3810,7 @@ impl Driver {
             EventBody::AgentStatus { .. } | EventBody::AgentSession { .. } => {
                 self.lead_recorded(&event);
             }
-            EventBody::RepoAttached { repo } => self.repos.push(repo.clone()),
+            EventBody::RepoAttached { repo } => self.repo_attached(repo.clone()),
             EventBody::PullRequestOpened { pull_request }
             | EventBody::PullRequestUpdated { pull_request } => {
                 self.keep_pull_request(pull_request)
@@ -3799,6 +3818,15 @@ impl Driver {
             _ => {}
         }
         Ok(event)
+    }
+
+    /// A repo attached again, from `read` to `write`, takes the place of its
+    /// read entry: the indexes open requests hold still name the same repo.
+    fn repo_attached(&mut self, repo: SessionRepo) {
+        match self.repos.iter_mut().find(|r| r.repo_id == repo.repo_id) {
+            Some(read) => *read = repo,
+            None => self.repos.push(repo),
+        }
     }
 
     /// Keeps the lead as `event` says it is now, when the event is the lead's.

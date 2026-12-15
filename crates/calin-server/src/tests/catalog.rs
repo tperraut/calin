@@ -988,6 +988,10 @@ async fn an_agent_lists_and_attaches_repos_through_its_tools() {
             "api is already attached",
         ),
         (
+            json!({ "name": "docs", "mode": "read" }),
+            "docs is already attached",
+        ),
+        (
             json!({ "name": "web", "mode": "live" }),
             "`mode` must be \"write\" or \"read\"",
         ),
@@ -999,13 +1003,35 @@ async fn an_agent_lists_and_attaches_repos_through_its_tools() {
         assert!(is_error, "{arguments}: {text}");
         assert!(text.contains(said), "{arguments}: {text}");
     }
+
+    // A repo attached read-only can be attached again to be edited.
+    let (text, is_error) = agent
+        .tool("attach_repo", json!({ "name": "docs", "mode": "write" }))
+        .await;
+    assert!(!is_error, "{text}");
     let detail: SessionDetail = get(
         &agent.app,
         &format!("/api/v1/sessions/{}", agent.session_id),
     )
     .await
     .json();
-    assert_eq!(detail.repos.len(), 3);
+    let modes: Vec<(&str, RepoMode)> = detail
+        .repos
+        .iter()
+        .map(|repo| (repo.name.as_str(), repo.mode))
+        .collect();
+    assert_eq!(
+        modes,
+        [
+            ("api", RepoMode::Write),
+            ("web", RepoMode::Write),
+            ("docs", RepoMode::Write)
+        ]
+    );
+    assert!(
+        text.contains(&format!("Work in it at: {}", detail.repos[2].path)),
+        "{text}"
+    );
 }
 
 #[tokio::test]

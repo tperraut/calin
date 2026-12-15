@@ -93,9 +93,15 @@ fn files_verdict(
         .iter()
         .find(|repo| write && repo.mode == RepoMode::Read)
     {
+        let way_out = if read_only.primary {
+            "tell the user: it is the session's primary repo, so only a new session can write \
+             to it"
+        } else {
+            "attach it again in write mode with Calin's attach_repo tool, or ask the user to"
+        };
         return Some(Verdict::Deny(format!(
             "{} is attached to this session read-only: its files cannot be changed. If the \
-             change is needed, tell the user so they can attach it in write mode.",
+             change is needed, {way_out}.",
             read_only.name
         )));
     }

@@ -608,6 +608,22 @@ describe("repo set", () => {
     ]);
   });
 
+  it("replaces a read repo attached again in write mode", () => {
+    const read = makeSessionRepo("docs", { mode: "read", path: "/clones/docs" });
+    const written = makeSessionRepo("docs-2", { repo_id: "repo-docs", name: "docs" });
+    const view = fold(
+      log(
+        [null, { type: "repo_attached", repo: makeSessionRepo("api", { primary: true }) }],
+        [null, { type: "repo_attached", repo: read }],
+        [null, { type: "repo_attached", repo: written }],
+      ),
+    );
+    expect(view.repos).toEqual([makeSessionRepo("api", { primary: true }), written]);
+    expect(mergeRepos([makeSessionRepo("api", { primary: true }), read], [written])).toEqual(
+      view.repos,
+    );
+  });
+
   it("seeds from the REST record and lets events update it", () => {
     const seed = [makeSessionRepo("api", { primary: true }), makeSessionRepo("web")];
     expect(mergeRepos(seed, [])).toBe(seed);

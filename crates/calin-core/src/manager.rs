@@ -954,6 +954,8 @@ impl SessionManager {
     /// `live` and `read`. Returns once the repo is ready, its setup command
     /// included. `Missing` for an unknown repo; `Conflict` in any other
     /// status, when the repo is already attached and when it has no clone.
+    /// A repo attached `read`, other than the primary, can be attached again
+    /// in `write` mode: the worktree then takes the place of the read entry.
     pub async fn attach_repo(
         &self,
         session_id: &str,
