@@ -1,3 +1,4 @@
+import type { GcloudStatus } from "@calin/client/gen/GcloudStatus";
 import type { Health } from "@calin/client/gen/Health";
 import type { ProjectView } from "@calin/client/gen/ProjectView";
 import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
@@ -78,6 +79,39 @@ describe("doctorChecks", () => {
     // Until it is read, the row says so, and does not warn.
     const waiting = doctorChecks({}).find((check) => check.id === "projects");
     expect(waiting?.level).toBe("unknown");
+  });
+
+  it("checks Google Cloud: not installed is fine, signed in names the account, signed out warns", () => {
+    const gcloud = (patch: Partial<GcloudStatus>) =>
+      doctorChecks({
+        gcloud: { installed: true, account: null, signed_in: false, login: null, ...patch },
+      }).find((check) => check.id === "gcloud");
+    const absent = gcloud({ installed: false });
+    expect(absent).toMatchObject({
+      name: "Google Cloud",
+      level: "ok",
+      result: "gcloud is not installed. It is optional.",
+    });
+    expect(absent?.command).toBeUndefined();
+    expect(gcloud({ account: "dev@example.com", signed_in: true })).toMatchObject({
+      level: "ok",
+      result: "Signed in as dev@example.com.",
+    });
+    const signedOut = gcloud({ account: "dev@example.com" });
+    expect(signedOut).toMatchObject({
+      level: "warning",
+      command: "gcloud auth login",
+      action: "gcloud-sign-in",
+    });
+    expect(
+      warningCount(
+        doctorChecks({
+          health: health(),
+          gcloud: { installed: false, account: null, signed_in: false, login: null },
+        }),
+      ),
+    ).toBe(0);
+    expect(doctorChecks({ health: health() }).some((check) => check.id === "gcloud")).toBe(false);
   });
 
   it("warns about a runner that is not signed in or has a problem", () => {

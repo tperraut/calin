@@ -1,13 +1,14 @@
 import type { JSX } from "@solidjs/web";
 import { onSettled, Show } from "solid-js";
 import { Floating } from "./Floating";
+import type { Placement } from "./place";
 
 export type PopoverProps = {
   open: boolean;
   /** The element it opens from. */
   anchor?: HTMLElement;
-  /** right: beside the anchor, tops aligned (a task row's card). below: under it. */
-  placement?: "right" | "below";
+  /** right: beside the anchor, tops aligned (a task row's card). below: under it. above: over it. */
+  placement?: Placement;
   /** What the card is about, for screen readers. */
   label: string;
   /** Escape, or a press outside the card and its anchor. */

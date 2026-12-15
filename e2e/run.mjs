@@ -2148,6 +2148,43 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the home terminal opens from the phone and does not scroll sideways", !(await overflows(homePhone.page)));
   check("the phone home terminal page is clean", homePhone.errors.length === 0, JSON.stringify(homePhone.errors).slice(0, 300));
 
+  // ---- Google Cloud sign-in: the status bar button (desk) and the home screen's (phone) start `gcloud
+  // auth login` on the server; this browser is on localhost, so it runs in local mode.
+  const gcloudSignIn = async (view, label, name) => {
+    await env.signOutGcloud();
+    current = view;
+    const { page } = view;
+    await page.goto(`${base}/settings/doctor`);
+    await page.getByText("gcloud auth login", { exact: true }).waitFor({ timeout: 15000 });
+    check(
+      `${label}: Doctor warns that gcloud is not signed in, with the command and a Sign in button`,
+      (await page.getByRole("button", { name: "Sign in", exact: true }).count()) === 1,
+    );
+    if (label === "desk") await page.screenshot({ path: join(shots, "desk-doctor-gcloud.png") });
+    if (label === "phone") await page.goto(`${base}/`);
+    const button = page.locator('[data-part="gcloud"] button');
+    await button.waitFor({ timeout: 15000 });
+    check(`${label}: the Google Cloud button says to sign in, with a warning dot`, (await button.getAttribute("aria-label")) === "Sign in to Google Cloud" && (await page.locator('[data-part="gcloud-warning"]').count()) === 1);
+    if (label === "phone") {
+      check("phone: the Google Cloud button is at least 44 px and the page does not scroll sideways", (await button.boundingBox()).height >= 44 && !(await overflows(page)));
+    } else {
+      check("desk: the Google Cloud button is in the left group of the status bar", (await page.locator('footer > div:first-child [data-part="gcloud"]').count()) === 1);
+    }
+    await button.click();
+    const toast = page.locator('[data-part="toasts"] [role="status"]').filter({ hasText: "Signed in to Google Cloud as dev@example.com" });
+    await toast.waitFor({ timeout: 20000 });
+    check(`${label}: signing in shows the account in a notice`, true);
+    check(`${label}: the button now says who is signed in, with no warning dot`, (await button.getAttribute("aria-label")) === "Google Cloud: signed in as dev@example.com" && (await page.locator('[data-part="gcloud-warning"]').count()) === 0);
+    await page.screenshot({ path: join(shots, `${label}-${name}.png`) });
+    await page.goto(`${base}/settings/doctor`);
+    await page.getByText("Signed in as dev@example.com.").waitFor({ timeout: 15000 });
+    check(`${label}: Doctor shows Google Cloud signed in`, (await page.getByRole("button", { name: "Sign in", exact: true }).count()) === 0);
+    check(`${label}: the Google Cloud pages are clean`, view.errors.length === 0, JSON.stringify(view.errors).slice(0, 300));
+  };
+  // The pull's two pages again: the server pairs at most 16 browsers and this run has them all.
+  await gcloudSignIn(homePull, "desk", "gcloud");
+  await gcloudSignIn(pullPhone, "phone", "gcloud");
+
   failed = env.results.some((result) => !result.ok);
 } catch (error) {
   console.log(`FAIL  the run broke: ${error.message.split("\n")[0]}`);

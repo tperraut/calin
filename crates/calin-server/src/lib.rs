@@ -7,6 +7,7 @@ mod api;
 mod assets;
 mod auth;
 mod confirm;
+mod gcloud;
 mod guard;
 mod headers;
 mod home;
@@ -26,6 +27,7 @@ mod tests;
 use std::ffi::OsString;
 use std::future::Future;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
@@ -69,6 +71,8 @@ pub struct AppState {
     /// What a terminal runs; the user's interactive shell when `None`.
     terminal_command: Option<Arc<term::TerminalCommand>>,
     terminals: term::Terminals,
+    /// The `gcloud` command and the sign-in the web app started with it.
+    gcloud: gcloud::Gcloud,
     /// Public mode. `None` is local mode: loopback only, nobody signs in.
     sign_in: Option<Arc<SignIn>>,
     /// Web Push, in public mode. `None` in local mode, where it does not exist.
@@ -91,10 +95,12 @@ impl AppState {
         // An archived task's build folders stay while a shell may build in them.
         let open = terminals.clone();
         manager.set_terminal_check(move |session_id| open.session_has_open(session_id));
+        let shutdown = CancellationToken::new();
         Self {
             manager,
             assets: Assets::embedded(),
-            shutdown: CancellationToken::new(),
+            gcloud: gcloud::Gcloud::new("gcloud", shutdown.clone()),
+            shutdown,
             terminal_command: None,
             terminals,
             sign_in: None,
@@ -117,6 +123,12 @@ impl AppState {
             program: program.into(),
             args: args.into_iter().map(Into::into).collect(),
         }));
+        self
+    }
+
+    /// Runs the Google Cloud CLI at `bin` instead of `gcloud` on `PATH`.
+    pub fn with_gcloud_bin(mut self, bin: impl Into<PathBuf>) -> Self {
+        self.gcloud = gcloud::Gcloud::new(bin, self.shutdown.clone());
         self
     }
 
@@ -236,6 +248,11 @@ fn api_routes() -> Vec<ApiRoute> {
     const SESSION_ATTACHMENT: &str = "/sessions/{id}/attachments/{attachment_id}";
     vec![
         route(Get, HEALTH_ROUTE, Anyone, api::health),
+        route(Get, "/gcloud", SignedIn, gcloud::status),
+        // Starting `gcloud auth login` and answering it are a paired browser's.
+        route(Post, "/gcloud/login", Paired, gcloud::start_login),
+        route(Post, "/gcloud/login/code", Paired, gcloud::login_code),
+        route(Delete, "/gcloud/login", Paired, gcloud::cancel_login),
         route(Get, "/me", SignedIn, account::me),
         route(Get, "/auth/sessions", SignedIn, account::list_auth_sessions),
         route(

@@ -4,6 +4,10 @@
 //! | --- | --- | --- | --- |
 //! | GET | `/health` | | [`Health`], or [`PublicHealth`] when sign-in is required and absent |
 //! | GET | `/system/memory` | | [`SystemMemory`]: resident memory of the server process, and of the processes it started (read at most every 5 s: macOS runs `ps`) |
+//! | GET | `/gcloud` | | [`GcloudStatus`]: whether `gcloud` is installed and signed in (asked at most once a minute; the access token is never read) and the sign-in in progress |
+//! | POST | `/gcloud/login` | [`StartGcloudLoginRequest`] | [`GcloudStatus`] after starting `gcloud auth login` (with `--no-launch-browser` when `remote`); a sign-in already waiting is kept; `409` when `gcloud` is not installed |
+//! | POST | `/gcloud/login/code` | [`GcloudLoginCodeRequest`] | [`GcloudStatus`]; hands the code to the waiting sign-in; `400` for an empty, long or multi-word code, `409` when none waits for a code |
+//! | DELETE | `/gcloud/login` | | [`GcloudStatus`]; stops a waiting sign-in, forgets a failed one |
 //! | GET | `/me` | | [`Me`]; 401 when sign-in is required and absent |
 //! | GET | `/auth/sessions` | | `Vec<AuthSessionInfo>`, the current one first |
 //! | DELETE | `/auth/sessions/{id}` | | `204` |

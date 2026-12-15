@@ -8,8 +8,11 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { browserCommand } from "./browser.mjs";
+
+const fakeGcloud = fileURLToPath(new URL("./fake-gcloud.sh", import.meta.url));
 
 export const PHONE = { width: 390, height: 844 };
 export const DESKTOP = { width: 1440, height: 900 };
@@ -84,6 +87,7 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
   };
 
   try {
+    const gcloudState = join(scratch, "gcloud-signed-in");
     const port = await freePort();
     const base = `http://${host}:${port}`;
     const server = spawn(binary, ["serve", "--home", join(scratch, "home"), "--bind", `127.0.0.1:${port}`], {
@@ -93,6 +97,9 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
         CALIN_MOCK_DELAY_MS: process.env.CALIN_MOCK_DELAY_MS ?? "30",
         // `demo: limit` resets in seconds, not hours, so a task is seen to continue by itself.
         CALIN_MOCK_LIMIT_RESET_MS: process.env.CALIN_MOCK_LIMIT_RESET_MS ?? "3000",
+        // A `gcloud` that is signed in while the state file exists.
+        CALIN_GCLOUD_BIN: fakeGcloud,
+        CALIN_E2E_GCLOUD_STATE: gcloudState,
         ...(await serverEnv(port, { scratch, children })),
       },
       stdio: "ignore",
@@ -212,6 +219,11 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
       base,
       scratch,
       api,
+      /** Signs the fake `gcloud` out. The server asks again at once: ending a login drops its answer. */
+      async signOutGcloud() {
+        rmSync(gcloudState, { force: true });
+        await api("DELETE", "/gcloud/login");
+      },
       repo,
       check,
       open,

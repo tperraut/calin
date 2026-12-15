@@ -24,6 +24,8 @@ import type { DeviceTokenInfo } from "../gen/DeviceTokenInfo";
 import type { FileContent } from "../gen/FileContent";
 import type { FileDiff } from "../gen/FileDiff";
 import type { Effort } from "../gen/Effort";
+import type { GcloudLoginCodeRequest } from "../gen/GcloudLoginCodeRequest";
+import type { GcloudStatus } from "../gen/GcloudStatus";
 import type { Graph } from "../gen/Graph";
 import type { Health } from "../gen/Health";
 import type { Issue } from "../gen/Issue";
@@ -40,6 +42,7 @@ import type { PushKey } from "../gen/PushKey";
 import type { PushPreferences } from "../gen/PushPreferences";
 import type { PushSubscriptionInfo } from "../gen/PushSubscriptionInfo";
 import type { PushSubscriptionRequest } from "../gen/PushSubscriptionRequest";
+import type { StartGcloudLoginRequest } from "../gen/StartGcloudLoginRequest";
 import type { SystemMemory } from "../gen/SystemMemory";
 import type { RegisterRepoRequest } from "../gen/RegisterRepoRequest";
 import type { RemoveWorktreesRequest } from "../gen/RemoveWorktreesRequest";
@@ -261,6 +264,14 @@ export interface Api {
   getUsageLimits(options?: { fresh?: boolean }): Promise<RunnerLimits[]>;
   /** The memory the server process uses, and the processes it started; the server reuses a read for 5 s. */
   getSystemMemory(): Promise<SystemMemory>;
+  /** Whether `gcloud` is installed and signed in on the server, and the sign-in in progress; the server asks `gcloud` at most once a minute. */
+  getGcloud(): Promise<GcloudStatus>;
+  /** Starts `gcloud auth login` (`remote`: the browser is not on the server's machine); 409 when `gcloud` is not installed. A sign-in already waiting is kept. */
+  startGcloudLogin(body: StartGcloudLoginRequest): Promise<GcloudStatus>;
+  /** Hands the verification code to the waiting sign-in; 400 for a code that is not one word, 409 when none waits for a code. */
+  sendGcloudLoginCode(body: GcloudLoginCodeRequest): Promise<GcloudStatus>;
+  /** Stops a waiting sign-in, or forgets a failed one. */
+  cancelGcloudLogin(): Promise<GcloudStatus>;
   /** The runners and the models their CLIs list, the default first; cached a minute by the server. */
   listRunners(): Promise<RunnerInfo[]>;
   /** The roles a new install starts with, for the settings' "Restore"; nothing is saved. */
@@ -772,6 +783,10 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
         `/usage/limits${queryString({ fresh: options?.fresh === true ? true : undefined })}`,
       ),
     getSystemMemory: () => json<SystemMemory>("GET", "/system/memory"),
+    getGcloud: () => json<GcloudStatus>("GET", "/gcloud"),
+    startGcloudLogin: (body) => json<GcloudStatus>("POST", "/gcloud/login", body),
+    sendGcloudLoginCode: (body) => json<GcloudStatus>("POST", "/gcloud/login/code", body),
+    cancelGcloudLogin: () => json<GcloudStatus>("DELETE", "/gcloud/login"),
     listRunners: () => json<RunnerInfo[]>("GET", "/runners"),
     listDefaultRoles: () => json<Role[]>("GET", "/roles/defaults"),
     readRolePrompt: (name, as) =>

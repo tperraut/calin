@@ -3,7 +3,9 @@ import { pairIfFirst } from "@calin/client/api/pairing";
 import type { SocketClient } from "@calin/client/api/socket";
 import type { Health } from "@calin/client/gen/Health";
 import { createContext, createSignal, type Accessor } from "solid-js";
+import { doctorOf } from "../features/settings/doctor";
 import { createAuth, type Auth } from "./auth";
+import { createGcloud, type GcloudStore } from "./gcloud";
 import { createMemory, type MemoryStore } from "./memory";
 import { createSessions, type SessionsStore } from "./sessions";
 import { createToasts, type ToastsStore } from "./toasts";
@@ -21,6 +23,8 @@ export type AppData = {
   memory: MemoryStore;
   ui: UiStore;
   toasts: ToastsStore;
+  /** Whether `gcloud` is signed in on the server, and signing in to it. */
+  gcloud: GcloudStore;
   /** Local mode, or who is signed in (public mode); the shell starts it. */
   auth: Auth;
   /** The server's name, version and mode, once read. */
@@ -39,6 +43,9 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
   const sessions = createSessions(api, socket);
   const usage = createUsage(api);
   const memoryStore = createMemory(api);
+  const toasts = createToasts();
+  // Doctor shows the account at once, not at its next check.
+  const gcloud = createGcloud(api, toasts, { onSignedIn: () => void doctorOf(api).run() });
   const [health, setHealth] = createSignal<Health | undefined>();
   const [scheduled, setScheduled] = createSignal<number | undefined>();
   return {
@@ -48,7 +55,8 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
     usage,
     memory: memoryStore,
     ui: createUiStore(),
-    toasts: createToasts(),
+    toasts,
+    gcloud,
     auth: createAuth(api),
     health,
     scheduled,
@@ -66,10 +74,12 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
       const stopSessions = sessions.start();
       const stopUsage = usage.start();
       const stopMemory = memoryStore.start();
+      const stopGcloud = gcloud.start();
       return () => {
         stopSessions();
         stopUsage();
         stopMemory();
+        stopGcloud();
         socket.close();
       };
     },
