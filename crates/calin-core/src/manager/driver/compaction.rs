@@ -1,7 +1,7 @@
 use calin_proto::{CompactionAction as Action, CompactionContext};
 
 use super::{AgentRef, AgentStatus, Driver, Error, EventBody, Result, SessionStatus, briefing};
-use crate::manager::CompactionDecision;
+use crate::manager::{CompactionDecision, CompactionSuggestion};
 
 #[derive(Default)]
 pub(super) struct Compaction {
@@ -56,34 +56,85 @@ impl Driver {
         }
     }
 
-    pub(super) fn compaction_available(&mut self, available: bool) {
+    pub(super) async fn compaction_available(&mut self, available: bool) -> Result<()> {
         self.compaction.available = available;
-        if !available && self.compaction.phase == Phase::Suggested {
+        if !available {
+            self.expire_compaction().await?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn expire_compaction(&mut self) -> Result<()> {
+        if matches!(self.compaction.phase, Phase::Suggested | Phase::Requested) {
             self.clear_suggestion();
+            if self.compaction.phase == Phase::Requested {
+                self.record_compaction(Action::Failed).await?;
+            }
             self.compaction.phase = Phase::Ready;
         }
+        Ok(())
+    }
+
+    fn refresh_suggestion(&self, context: CompactionContext) -> bool {
+        let mut drivers = self.inner.drivers();
+        let Some(suggestion) = drivers
+            .get_mut(&self.root_session_id)
+            .and_then(|root| root.compaction_suggestions.get_mut(&self.session_id))
+        else {
+            return false;
+        };
+        if context.max_tokens != suggestion.context.max_tokens {
+            return false;
+        }
+        suggestion.context = context;
+        true
     }
 
     pub(super) async fn check_context(&mut self, cause: &str, used: u64, max: u64) -> Result<()> {
-        if max == 0 || used == 0 || !self.compaction.available {
+        if !self.compaction.available {
+            return Ok(());
+        }
+        if max == 0 || used == 0 {
+            if self.compaction.phase == Phase::Requested {
+                self.expire_compaction().await?;
+            } else if let Some(suggestion) = self
+                .inner
+                .drivers()
+                .get_mut(&self.root_session_id)
+                .and_then(|root| root.compaction_suggestions.get_mut(&self.session_id))
+            {
+                suggestion.context.used_tokens = 0;
+            }
             return Ok(());
         }
         let percent = self.inner.settings.compaction_threshold().await;
-        if u128::from(used) * 100 <= u128::from(max) * u128::from(percent) {
+        let context = CompactionContext {
+            threshold_percent: percent,
+            used_tokens: used,
+            max_tokens: max,
+        };
+        let mut suggestion = CompactionSuggestion {
+            context,
+            pending: true,
+        };
+        if !suggestion.qualifies(percent) {
             if let Phase::Running { progress, .. } = &mut self.compaction.phase {
                 if *progress == Progress::Confirmed {
                     *progress = Progress::BelowThreshold;
                 }
                 return Ok(());
             }
-            if self.compaction.phase == Phase::Requested {
-                self.record_compaction(Action::Failed).await?;
-            }
-            if self.compaction.phase == Phase::Suggested {
-                self.clear_suggestion();
-            }
+            self.expire_compaction().await?;
             self.compaction.phase = Phase::Ready;
-        } else if self.compaction.phase == Phase::Ready
+            return Ok(());
+        }
+        if matches!(self.compaction.phase, Phase::Suggested | Phase::Requested) {
+            if self.refresh_suggestion(context) {
+                return Ok(());
+            }
+            self.expire_compaction().await?;
+        }
+        if self.compaction.phase == Phase::Ready
             && self
                 .inner
                 .drivers()
@@ -93,20 +144,19 @@ impl Driver {
             let draft = self
                 .by_agent(EventBody::Compaction {
                     action: Action::Suggested,
-                    context: Some(CompactionContext {
-                        threshold_percent: percent,
-                        used_tokens: used,
-                        max_tokens: max,
-                    }),
+                    context: Some(context),
                 })
                 .parent(Some(cause.to_owned()));
             self.append(draft).await?;
-            self.compaction.phase = Phase::Suggested;
-            if let Some(root) = self.inner.drivers().get_mut(&self.root_session_id) {
-                root.compaction_suggestions.insert(self.session_id.clone(), format!(
-                    "[Calin] Session {} uses {used}/{max} context tokens, above {percent}%. Optional: use decide_compaction to compact at a safe checkpoint, defer or decline.",
-                    self.session_id
-                ));
+            let current = self.inner.settings.compaction_threshold().await;
+            if suggestion.qualifies(current)
+                && let Some(root) = self.inner.drivers().get_mut(&self.root_session_id)
+                && root.planner_id.is_some()
+            {
+                suggestion.context.threshold_percent = current;
+                root.compaction_suggestions
+                    .insert(self.session_id.clone(), suggestion);
+                self.compaction.phase = Phase::Suggested;
             }
         }
         Ok(())
@@ -123,10 +173,29 @@ impl Driver {
         Ok(())
     }
 
-    pub(super) async fn decide_compaction(&mut self, decision: CompactionDecision) -> Result<()> {
+    async fn live_suggestion(&self, planner_id: Option<&str>) -> bool {
+        let percent = self.inner.settings.compaction_threshold().await;
+        self.compaction.available
+            && self.handle.is_some()
+            && self
+                .inner
+                .drivers()
+                .get(&self.root_session_id)
+                .filter(|root| {
+                    root.planner_id.is_some()
+                        && planner_id.is_none_or(|id| root.planner_id.as_deref() == Some(id))
+                })
+                .and_then(|root| root.compaction_suggestions.get(&self.session_id))
+                .is_some_and(|suggestion| suggestion.qualifies(percent))
+    }
+
+    pub(super) async fn decide_compaction(
+        &mut self,
+        planner_id: &str,
+        decision: CompactionDecision,
+    ) -> Result<()> {
         if self.compaction.phase != Phase::Suggested
-            || !self.compaction.available
-            || self.handle.is_none()
+            || !self.live_suggestion(Some(planner_id)).await
         {
             return Err(Error::Conflict(
                 "No open compaction suggestion for that session.".into(),
@@ -144,8 +213,17 @@ impl Driver {
                 ));
             }
         };
+        if phase == Phase::Closed {
+            self.clear_suggestion();
+        } else if let Some(suggestion) = self
+            .inner
+            .drivers()
+            .get_mut(&self.root_session_id)
+            .and_then(|root| root.compaction_suggestions.get_mut(&self.session_id))
+        {
+            suggestion.pending = false;
+        }
         self.record_compaction(action).await?;
-        self.clear_suggestion();
         self.compaction.phase = phase;
         if !self.in_turn && self.compaction.phase == Phase::Requested {
             self.start_compaction().await?;
@@ -171,6 +249,11 @@ impl Driver {
     }
 
     async fn start_compaction(&mut self) -> Result<bool> {
+        if !self.live_suggestion(None).await {
+            self.expire_compaction().await?;
+            return Ok(false);
+        }
+        self.clear_suggestion();
         if !self.can_compact() || !self.handle.as_ref().is_some_and(|h| h.compact().is_ok()) {
             self.compaction.phase = Phase::Closed;
             self.record_compaction(Action::Failed).await?;

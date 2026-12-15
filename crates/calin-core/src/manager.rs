@@ -129,7 +129,35 @@ struct DriverHandle {
     commands: mpsc::UnboundedSender<Command>,
     task: JoinHandle<()>,
     planner_id: Option<String>,
-    compaction_suggestions: BTreeMap<String, String>,
+    compaction_suggestions: BTreeMap<String, CompactionSuggestion>,
+}
+
+struct CompactionSuggestion {
+    context: calin_proto::CompactionContext,
+    pending: bool,
+}
+
+impl CompactionSuggestion {
+    fn qualifies(&self, percent: u32) -> bool {
+        self.context.max_tokens > 0
+            && u128::from(self.context.used_tokens) * 100
+                > u128::from(self.context.max_tokens) * u128::from(percent)
+    }
+
+    fn take_note(&mut self, target: &str) -> Option<String> {
+        let calin_proto::CompactionContext {
+            used_tokens,
+            max_tokens,
+            threshold_percent,
+        } = self.context;
+        if !self.pending || !self.qualifies(threshold_percent) {
+            return None;
+        }
+        self.pending = false;
+        Some(format!(
+            "[Calin] Session {target} uses {used_tokens}/{max_tokens} context tokens, above {threshold_percent}%. Optional: use decide_compaction to compact at a safe checkpoint, defer or decline."
+        ))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -513,6 +541,7 @@ impl Inner {
 
 enum Command {
     DecideCompaction {
+        planner_id: String,
         decision: CompactionDecision,
         reply: Reply,
     },
@@ -831,6 +860,16 @@ impl SessionManager {
     }
 
     async fn settings_changed(&self, stored: Settings) -> Result<Settings> {
+        let percent = self.inner.settings.compaction_threshold().await;
+        for driver in self.inner.drivers().values_mut() {
+            driver.compaction_suggestions.retain(|_, suggestion| {
+                if suggestion.context.threshold_percent == percent {
+                    return true;
+                }
+                suggestion.context.threshold_percent = percent;
+                suggestion.qualifies(percent)
+            });
+        }
         let limit = stored.max_parallel.unwrap_or(DEFAULT_MAX_PARALLEL);
         self.inner.queue.set_limit(limit);
         let home = stored.home_repo.as_deref();
@@ -2171,8 +2210,10 @@ impl SessionManager {
         else {
             return vec![];
         };
-        std::mem::take(&mut driver.compaction_suggestions)
-            .into_values()
+        driver
+            .compaction_suggestions
+            .iter_mut()
+            .filter_map(|(target, suggestion)| suggestion.take_note(target))
             .collect()
     }
 
@@ -2190,11 +2231,19 @@ impl SessionManager {
         if self.get(target).await?.session.root_session_id != agent.session_id {
             return Err(Error::Conflict("That session is outside your team.".into()));
         }
-        self.command(target, |reply| Command::DecideCompaction {
-            decision,
-            reply,
-        })
-        .await
+        let (reply, answer) = oneshot::channel();
+        self.inner
+            .drivers()
+            .get(target)
+            .ok_or_else(no_longer_active)?
+            .commands
+            .send(Command::DecideCompaction {
+                planner_id: agent.agent_id.clone(),
+                decision,
+                reply,
+            })
+            .map_err(|_| no_longer_active())?;
+        answer.await.unwrap_or_else(|_| Err(no_longer_active()))
     }
 
     /// The timeline of the whole tree the session belongs to.

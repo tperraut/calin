@@ -85,6 +85,144 @@ async fn compaction_is_suggested_once_per_crossing_and_only_to_the_root_planner(
 }
 
 #[tokio::test]
+async fn compaction_expires_when_the_current_threshold_no_longer_qualifies() {
+    let tree = tree().await;
+    let root = &tree.root;
+    let manager = &tree.manager;
+    emit(&root.io, RunnerOutput::CompactionAvailable(true)).await;
+    emit(&root.io, context(25, 100)).await;
+    until_label(manager, &root.id, 0, "context_usage").await;
+    assert!(matches!(
+        manager
+            .agent_decide_compaction(&root.agent, &root.id, CompactionDecision::Compact)
+            .await,
+        Err(Error::Conflict(_))
+    ));
+    emit(&root.io, context(40, 100)).await;
+    until_label(manager, &root.id, 0, "compaction:Suggested").await;
+    manager
+        .update_settings(Settings {
+            compaction_threshold_percent: Some(40),
+            ..Settings::default()
+        })
+        .await
+        .unwrap();
+    assert!(manager.take_compaction_suggestions(&root.agent).is_empty());
+    assert!(matches!(
+        manager
+            .agent_decide_compaction(&root.agent, &root.id, CompactionDecision::Compact)
+            .await,
+        Err(Error::Conflict(_))
+    ));
+}
+
+#[tokio::test]
+async fn compaction_rejects_a_stopped_descendant_without_restarting_its_driver() {
+    let mut tree = tree().await;
+    let mut child = tree.dispatch("write").await;
+    let manager = &tree.manager;
+    emit(&child.io, RunnerOutput::CompactionAvailable(true)).await;
+    emit(&child.io, context(40, 100)).await;
+    until_label(manager, &child.id, 0, "compaction:Suggested").await;
+    let id = child.id.clone();
+    let (stopped, ()) = tokio::join!(manager.stop(&id), exit_on_stop(&mut child));
+    stopped.unwrap();
+    assert!(
+        manager
+            .take_compaction_suggestions(&tree.root.agent)
+            .is_empty()
+    );
+    assert!(matches!(
+        manager.agent_decide_compaction(&tree.root.agent, &id, CompactionDecision::Compact).await,
+        Err(Error::Conflict(message)) if message.contains("no longer active")
+    ));
+}
+
+#[tokio::test]
+async fn compaction_rechecks_approval_before_sending_to_the_provider() {
+    for changed in [
+        None,
+        Some(context(0, 100)),
+        Some(context(80, 0)),
+        Some(context(25, 100)),
+        Some(RunnerOutput::Event(EventBody::ContextUsage {
+            used_tokens: 80,
+            max_tokens: 100,
+            estimated: true,
+            categories: vec![],
+            details: vec![],
+        })),
+        Some(RunnerOutput::CompactionAvailable(false)),
+        Some(context(80, 200)),
+        Some(RunnerOutput::NativeSession {
+            id: "another".into(),
+            model: Some("new-model".into()),
+        }),
+    ] {
+        let mut tree = tree().await;
+        let root = &mut tree.root;
+        let manager = &tree.manager;
+        emit(&root.io, RunnerOutput::CompactionAvailable(true)).await;
+        emit(&root.io, context(30, 100)).await;
+        until_label(manager, &root.id, 0, "compaction:Suggested").await;
+        manager
+            .agent_decide_compaction(&root.agent, &root.id, CompactionDecision::Compact)
+            .await
+            .unwrap();
+        if let Some(output) = changed {
+            emit(&root.io, output).await;
+        } else {
+            manager
+                .update_settings(Settings {
+                    compaction_threshold_percent: Some(31),
+                    ..Settings::default()
+                })
+                .await
+                .unwrap();
+        }
+        end_turn(manager, root).await;
+        nothing_for(root);
+        assert!(
+            all_events(manager, &root.id)
+                .await
+                .iter()
+                .any(|e| label(e) == "compaction:Failed")
+        );
+    }
+}
+
+#[tokio::test]
+async fn compaction_defer_keeps_the_latest_context_without_repeating_the_note() {
+    let tree = tree().await;
+    let root = &tree.root;
+    let manager = &tree.manager;
+    emit(&root.io, RunnerOutput::CompactionAvailable(true)).await;
+    emit(&root.io, context(30, 100)).await;
+    until_label(manager, &root.id, 0, "compaction:Suggested").await;
+    manager
+        .agent_decide_compaction(&root.agent, &root.id, CompactionDecision::Defer)
+        .await
+        .unwrap();
+    for used in [40, 50, 60] {
+        let after = head(manager, &root.id).await;
+        emit(&root.io, context(used, 100)).await;
+        until_label(manager, &root.id, after, "context_usage").await;
+        assert!(manager.take_compaction_suggestions(&root.agent).is_empty());
+    }
+    manager
+        .update_settings(Settings {
+            compaction_threshold_percent: Some(45),
+            ..Settings::default()
+        })
+        .await
+        .unwrap();
+    manager
+        .agent_decide_compaction(&root.agent, &root.id, CompactionDecision::Compact)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn compaction_withdraws_stale_suggestions_if_support_disappears() {
     let mut tree = tree().await;
     let root = &mut tree.root;

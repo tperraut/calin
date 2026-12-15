@@ -9,14 +9,20 @@ The next reading at or below it arms another suggestion.
 Only the root planner receives suggestions, on its next ordinary input or Calin
 tool response. A suggestion never starts a turn. The planner can ignore it or use
 `decide_compaction` to defer, decline or request compaction for itself or a
-descendant. A deferral leaves the choice open. A decline closes it for this
-crossing. Another team's sessions and in-process subagents are out of scope.
+descendant. A deferral leaves the choice open without further reminders.
+A decline closes it for this crossing. Another team's sessions and in-process
+subagents are out of scope.
 Roles keep their existing runner, model and effort selection rules.
 
 The target driver serializes the decision with input and permission handling.
 It waits for a clean turn boundary before issuing a request to the same live
-process. Messages wait through compaction. No turn is interrupted, no permission
-changes, and Calin never restarts a provider to compact it.
+process. Both the decision and the provider call require a live planner, a
+supported target and a current reading above the current threshold. A change
+of model, native session or context window expires the old choice. Missing
+counts and estimates cannot authorize compaction. A stale approval fails
+without sending anything to the provider. Messages wait through compaction.
+No turn is interrupted, no permission changes, and Calin never restarts a
+provider to compact it.
 
 - [Codex](https://developers.openai.com/codex/app-server/) accepts
   `thread/compact/start` on an open thread. An empty response acknowledges
