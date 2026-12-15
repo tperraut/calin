@@ -273,3 +273,163 @@ describe("the Files changed tab", () => {
     expect(text(link)).toBe("open it on GitHub");
   });
 });
+
+describe("the Reviews part", () => {
+  const comment = (body: string, author = "copilot-pull-request-reviewer") => ({
+    author,
+    body,
+    created_at: 1,
+    url: null,
+  });
+  const detail = (patch: Partial<PullRequestDetail>) => () =>
+    Promise.resolve(makePullDetail(pull, { body: "The body.", ...patch }));
+  const section = (host: HTMLElement) => find(preview(host), 'section[aria-label="Reviews"]');
+
+  it("is absent when nobody was asked, nothing was reviewed and there is no thread", async () => {
+    const { host } = await mountApp(PATH, { api: base() });
+    await until(() => text(preview(host)).includes("The body."));
+    expect(preview(host).querySelector('section[aria-label="Reviews"]')).toBeNull();
+  });
+
+  it("names who was asked, Copilot as Copilot, and each review with its verdict and text", async () => {
+    const { host } = await mountApp(PATH, {
+      api: base({
+        getPullRequest: detail({
+          review_requests: ["octocat", "copilot-pull-request-reviewer"],
+          reviews: [
+            {
+              author: "copilot-pull-request-reviewer",
+              state: "commented",
+              body: "## Overview\n\nTwo **things**.",
+              submitted_at: 1,
+              id: "PRR_1",
+            },
+            { author: "octocat", state: "approved", body: "", submitted_at: null },
+            { author: "hubot", state: "changes_requested", body: "Not yet.", submitted_at: 1 },
+          ],
+        }),
+      }),
+    });
+    await until(() => preview(host).querySelector('section[aria-label="Reviews"]') !== null);
+    const reviews = section(host);
+    expect(text(reviews)).toContain("Asked: octocat, Copilot");
+    expect(text(reviews)).toContain("Copilot · Commented");
+    expect(text(reviews)).toContain("Overview");
+    expect(reviews.querySelector("strong")?.textContent).toBe("things");
+    // An empty body is no card: one line with the verdict.
+    expect(text(reviews)).toContain("octocat · Approved");
+    expect(text(reviews)).toContain("hubot · Changes requested");
+    expect(text(reviews)).toContain("Not yet.");
+  });
+
+  it("unfolds an open thread and folds a resolved and an outdated one, each by its path and line", async () => {
+    const long = "crates/a/very/long/path/that/keeps/going/and/going/handler.rs";
+    const { host } = await mountApp(PATH, {
+      width: PHONE,
+      api: base({
+        getPullRequest: detail({
+          reviews: [
+            {
+              author: "copilot-pull-request-reviewer",
+              state: "commented",
+              body: "",
+              submitted_at: 1,
+              id: "PRR_1",
+            },
+          ],
+          review_threads: [
+            {
+              path: long,
+              line: 42,
+              resolved: false,
+              outdated: false,
+              review_id: "PRR_1",
+              comments: [comment("Why this?"), comment("Fixed.", "octocat")],
+            },
+            {
+              path: "Cargo.toml",
+              line: 7,
+              resolved: true,
+              outdated: false,
+              review_id: "PRR_1",
+              comments: [comment("Pinned on purpose?")],
+            },
+            {
+              path: "src/old.rs",
+              line: null,
+              resolved: false,
+              outdated: true,
+              comments: [comment("Gone now")],
+            },
+          ],
+        }),
+      }),
+    });
+    await until(() => preview(host).querySelector('section[aria-label="Reviews"]') !== null);
+    const reviews = section(host);
+    const heads = [...reviews.querySelectorAll("button[aria-expanded]")];
+    expect(heads.map((one) => text(one))).toEqual([
+      long + ":42",
+      "Cargo.toml:7Resolved",
+      "src/old.rsOutdated",
+    ]);
+    expect(heads.map((one) => one.getAttribute("aria-expanded"))).toEqual([
+      "true",
+      "false",
+      "false",
+    ]);
+    expect(text(reviews)).toContain("Why this?");
+    expect(text(reviews)).toContain("octocat");
+    expect(text(reviews)).not.toContain("Pinned on purpose?");
+    expect(text(reviews)).not.toContain("Gone now");
+    expect(heads[0]?.querySelector("span")?.className).toContain("wrap-anywhere");
+    expect((heads[0] as HTMLElement).className).toContain("min-h-11");
+    (heads[1] as HTMLElement).click();
+    await until(() => text(reviews).includes("Pinned on purpose?"));
+  });
+
+  it("shows the threads of no known review, and says when the threads could not be read", async () => {
+    const { host } = await mountApp(PATH, {
+      api: base({
+        getPullRequest: detail({
+          review_threads: [
+            {
+              path: "a.rs",
+              line: 1,
+              resolved: false,
+              outdated: false,
+              review_id: "PRR_gone",
+              comments: [comment("Stray")],
+            },
+          ],
+        }),
+      }),
+    });
+    await until(() => text(preview(host)).includes("Stray"));
+    const failed = await mountApp(PATH, {
+      api: base({
+        getPullRequest: detail({ review_threads_problem: "The line comments could not be read." }),
+      }),
+    });
+    await until(() => text(preview(failed.host)).includes("The line comments could not be read."));
+  });
+
+  it("renders a review's text as Markdown, never as HTML", async () => {
+    const { host } = await mountApp(PATH, {
+      api: base({
+        getPullRequest: detail({
+          reviews: [
+            {
+              author: "octocat",
+              state: "commented",
+              body: "<img src=x onerror=alert(1)> hi",
+              submitted_at: 1,
+            },
+          ],
+        }),
+      }),
+    });
+    await until(() => preview(host).querySelector('section[aria-label="Reviews"]') !== null);
+    expect(preview(host).querySelector("img")).toBeNull();
+  });
+});

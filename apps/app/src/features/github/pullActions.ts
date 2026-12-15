@@ -4,11 +4,15 @@
 import type { Api } from "@calin/client/api/http";
 import type { MergeMethod } from "@calin/client/gen/MergeMethod";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
+import { COPILOT_REVIEWER } from "@calin/client/work";
 import { createSignal } from "solid-js";
 import { messageOf } from "../../app/errors";
 import { mergeOrder, type PullEntry } from "./merge";
 
-export type PullActionsApi = Pick<Api, "markReady" | "confirm" | "mergePullRequest">;
+export type PullActionsApi = Pick<
+  Api,
+  "markReady" | "requestReview" | "confirm" | "mergePullRequest"
+>;
 
 const keyOf = (pull: Pick<WorkPullRequest, "repo_id" | "number">): string =>
   `${pull.repo_id}#${pull.number}`;
@@ -73,6 +77,15 @@ export function createPullActions(
             throw named(pull, failure);
           });
         }
+      }),
+    /** Asks Copilot to review the pull request (a confirmed action, like marking ready). */
+    askCopilot: (pull: WorkPullRequest) =>
+      act(async () => {
+        await api
+          .requestReview(pull.repo_id, pull.number, COPILOT_REVIEWER)
+          .catch((failure: unknown) => {
+            throw named(pull, failure);
+          });
       }),
     /**
      * Merges the pull requests in order, each bound to the head commit the dialog showed and to

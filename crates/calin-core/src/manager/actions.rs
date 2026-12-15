@@ -8,9 +8,10 @@ use std::path::PathBuf;
 
 use calin_git::FailedJob;
 use calin_proto::{
-    AttachRepoRequest, CiRun, CreateSessionRequest, IssueState, MergeMethod, MergeRequest,
-    PullRequestDetail, PullRequestPreset, PullRequestSessionRequest, PullRequestState, RepoMode,
-    RunState, SentCi, SessionDetail, SessionStatus, WorkComment, WorkKind,
+    AttachRepoRequest, COPILOT_REVIEWER, CiRun, CreateSessionRequest, IssueState,
+    MAX_COMMENT_CHARS, MergeMethod, MergeRequest, PullRequestDetail, PullRequestPreset,
+    PullRequestSessionRequest, PullRequestState, RepoMode, RunState, SentCi, SessionDetail,
+    SessionStatus, WorkComment, WorkKind,
 };
 
 use super::SessionManager;
@@ -20,8 +21,6 @@ use crate::clock::now_ms;
 use crate::error::{Error, Result};
 use crate::repos::blocking;
 
-/// GitHub's own limit on a comment.
-const MAX_COMMENT_CHARS: usize = 65_536;
 /// Who comments in dry run.
 const DRY_RUN_AUTHOR: &str = "you";
 
@@ -107,10 +106,14 @@ impl SessionManager {
             .await
     }
 
-    /// Asks a login, or `org/team`, to review a pull request.
+    /// Asks a login, `org/team` or Copilot (`COPILOT_REVIEWER`) to review a pull request.
     pub async fn request_review(&self, repo_id: &str, number: u32, reviewer: &str) -> Result<()> {
-        let reviewer = reviewer.trim().trim_start_matches('@').to_owned();
-        if !is_reviewer(&reviewer) {
+        let reviewer = match reviewer.trim() {
+            COPILOT_REVIEWER => COPILOT_REVIEWER,
+            other => other.trim_start_matches('@'),
+        }
+        .to_owned();
+        if reviewer != COPILOT_REVIEWER && !is_reviewer(&reviewer) {
             return Err(Error::Invalid(format!(
                 "{reviewer:?} is not a GitHub login or org/team"
             )));

@@ -49,6 +49,14 @@ fn each_action_is_the_one_gh_command_with_nothing_more() {
         ["pr", "edit", "7", "--add-reviewer=-octocat"]
     );
     github
+        .request_review(&repo, 7, calin_proto::COPILOT_REVIEWER)
+        .unwrap();
+    // `gh` 2.97.0 (`pr edit --help`): "Use "@copilot" to request review from Copilot."
+    assert_eq!(
+        fake.args("pr-edit")[4..],
+        ["pr", "edit", "7", "--add-reviewer=@copilot"]
+    );
+    github
         .set_issue_state(&repo, 4, IssueState::Closed)
         .unwrap();
     github.set_issue_state(&repo, 4, IssueState::Open).unwrap();

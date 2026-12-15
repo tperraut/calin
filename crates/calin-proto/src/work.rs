@@ -416,6 +416,29 @@ pub struct WorkReview {
     pub body: String,
     #[ts(type = "number | null")]
     pub submitted_at: Option<i64>,
+    /// GitHub's id of the review: what a [`ReviewThread::review_id`] names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub id: Option<String>,
+}
+
+/// A conversation on lines of the diff, as a review left it (`calin-git`: at most
+/// `MAX_REVIEW_THREADS` threads of `MAX_THREAD_COMMENTS` comments). The comments' bodies are
+/// Markdown from outside.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct ReviewThread {
+    pub path: String,
+    /// Absent when the line is gone from the current diff.
+    pub line: Option<u32>,
+    pub resolved: bool,
+    /// The code it was written on has changed since.
+    pub outdated: bool,
+    /// The review its first comment belongs to ([`WorkReview::id`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub review_id: Option<String>,
+    pub comments: Vec<WorkComment>,
 }
 
 /// One check of a pull request's head commit.
@@ -478,6 +501,15 @@ pub struct PullRequestDetail {
     pub reviews: Vec<WorkReview>,
     /// Logins and team names asked to review.
     pub review_requests: Vec<String>,
+    /// The line comments of the reviews, read with the pull request (section 3). Absent from a
+    /// server older than it.
+    #[serde(default)]
+    #[ts(optional, as = "Option<Vec<ReviewThread>>")]
+    pub review_threads: Vec<ReviewThread>,
+    /// Why `review_threads` is empty although there may be threads: they could not be read.
+    #[serde(default)]
+    #[ts(optional)]
+    pub review_threads_problem: Option<String>,
     pub checks: Vec<CiCheck>,
     pub files: Vec<ChangedPath>,
     pub additions: u32,
@@ -533,6 +565,13 @@ pub struct CommentRequest {
 pub struct ReviewerRequest {
     pub reviewer: String,
 }
+
+/// GitHub's own limit on the text of a comment, in characters: what Calin posts and what it reads.
+pub const MAX_COMMENT_CHARS: usize = 65_536;
+
+/// The `reviewer` that asks GitHub Copilot for a review: `gh pr edit --add-reviewer` takes it
+/// as it is, and it is no login.
+pub const COPILOT_REVIEWER: &str = "@copilot";
 
 /// Close or reopen an issue.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

@@ -1170,6 +1170,17 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await fullDialog.getByText("bump the dependencies").first().waitFor({ timeout: 10000 });
   check("Open at full size shows the same pull request in a dialog, with no way to the page the user is on", new URL(page.url()).searchParams.get("full") === "1" && (await fullDialog.innerText()).includes("bump the dependencies") && (await fullDialog.getByRole("link", { name: "Open in the GitHub page" }).count()) === 0 && (await fullDialog.getByRole("link", { name: "Open at full size" }).count()) === 0, page.url());
   await sizing.shot("github-preview-full");
+  // The made-up Copilot review of this pull request: its text, one open thread, one folded resolved thread; asking Copilot again.
+  const reviewsOf = (within) => within.getByRole("region", { name: "Reviews" });
+  await reviewsOf(fullDialog).waitFor({ timeout: 10000 });
+  const threadHeads = (within) => reviewsOf(within).locator("button[aria-expanded]").evaluateAll((all) => all.map((one) => [one.textContent, one.getAttribute("aria-expanded")]));
+  const reviewsText = await reviewsOf(fullDialog).innerText();
+  const desktopThreads = await threadHeads(fullDialog);
+  check("the Reviews part shows the Copilot review and its open thread, and folds the resolved one", reviewsText.includes("Copilot") && reviewsText.includes("Commented") && reviewsText.includes("Pull request overview") && reviewsText.includes("This unwrap can panic") && !reviewsText.includes("The version is pinned") && desktopThreads.length === 2 && desktopThreads[0][1] === "true" && desktopThreads[1][0].includes("Cargo.toml:7") && desktopThreads[1][0].includes("Resolved") && desktopThreads[1][1] === "false", JSON.stringify({ reviewsText, desktopThreads }));
+  await page.screenshot({ path: join(shots, "desk-pr-reviews.png") });
+  await fullDialog.getByRole("button", { name: "Copilot review", exact: true }).click();
+  await fullDialog.getByRole("button", { name: "Copilot review asked", exact: true }).waitFor({ timeout: 15000 });
+  check("Copilot review turns into Copilot review asked, disabled, and Copilot is named in Asked", (await fullDialog.getByRole("button", { name: "Copilot review asked", exact: true }).isDisabled()) && (await reviewsOf(fullDialog).innerText()).includes("Asked: sample-reviewer, Copilot"));
   // The header keeps its place: the title is still on screen after the body is scrolled to its end.
   // The sample body is short, so a tall block makes it scroll.
   const stuck = async (scroller, within) => {
@@ -1230,6 +1241,13 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const phoneHeaderBox = await phoneHeader.locator("> div").first().boundingBox();
   check("on a phone the header is short and Merge leads the body, a 44 px target", (await phoneHeader.getByRole("button", { name: "Merge", exact: true }).count()) === 0 && phoneHeaderBox.height <= 140 && phoneMerge.height >= 43.5, JSON.stringify({ phoneHeaderBox, phoneMerge }));
   await page.screenshot({ path: join(shots, "phone-pr-header.png") });
+  // The Reviews part at 390 px: the open thread unfolded, a long path wrapped, the resolved one folded, Copilot already asked above.
+  await reviewsOf(headerPage).waitFor({ timeout: 10000 });
+  await reviewsOf(headerPage).scrollIntoViewIfNeeded();
+  const phoneThreads = await threadHeads(headerPage);
+  const phoneCopilot = await headerPage.getByRole("button", { name: "Copilot review asked", exact: true }).boundingBox();
+  check("on a phone the Reviews part shows the open thread and folds the resolved one, with no sideways scroll and 44 px targets", phoneThreads.length === 2 && phoneThreads[0][1] === "true" && phoneThreads[1][1] === "false" && !(await overflows(page)) && phoneCopilot !== null && phoneCopilot.height >= 43.5 && (await reviewsOf(headerPage).locator("button[aria-expanded]").evaluateAll((all) => all.every((one) => one.getBoundingClientRect().height >= 43.5))), JSON.stringify({ phoneThreads, phoneCopilot }));
+  await page.screenshot({ path: join(shots, "phone-pr-reviews.png") });
   // The same pull request's files at 390 px: 44 px tabs, long lines kept inside the file's box, no sideways scroll.
   const phoneTabs = headerPage.getByRole("tab");
   const smallTabs = await phoneTabs.evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().height < 43.5).map((one) => one.textContent));
@@ -1521,7 +1539,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await previewDialog.getByText("✓ Merged").waitFor({ timeout: 15000 });
   await previewDialog.getByRole("button", { name: "Close" }).click();
   await page.getByRole("complementary", { name: "Preview" }).getByText("Merged", { exact: true }).waitFor({ timeout: 15000 });
-  check("a merge from the preview merges the pull request and shows Merged, with no button left", (await previewState())?.state === "merged" && (await actionsBox.count()) === 0);
+  check("a merge from the preview merges the pull request and shows Merged, with no merge button left and Copilot review blocked", (await previewState())?.state === "merged" && (await actionsBox.getByRole("button", { name: /^(Merge|Mark ready)/ }).count()) === 0 && (await actionsBox.getByRole("button", { name: "Copilot review", exact: true }).isDisabled()));
   await prView.shot("preview-merged");
   check("the pull requests console is clean", prView.errors.length === 0, JSON.stringify(prView.errors).slice(0, 300));
 

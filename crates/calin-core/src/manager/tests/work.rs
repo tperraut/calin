@@ -263,6 +263,20 @@ async fn each_action_shows_on_the_samples_and_a_merge_needs_its_confirmation() {
     let err = manager.request_review(id, 5, "--admin").await.unwrap_err();
     assert!(matches!(err, Error::Invalid(_)), "{err:?}");
 
+    // `@copilot` is kept as it is, not read as the login `copilot`.
+    manager.request_review(id, 5, " @copilot ").await.unwrap();
+    let asked = manager
+        .pull_request_detail(id, 5)
+        .await
+        .unwrap()
+        .review_requests;
+    assert!(asked.contains(&"@copilot".to_owned()), "{asked:?}");
+    assert!(!asked.contains(&"copilot".to_owned()), "{asked:?}");
+    for bad in ["@copilot x", "@copilot/", "copilot;x"] {
+        let err = manager.request_review(id, 5, bad).await.unwrap_err();
+        assert!(matches!(err, Error::Invalid(_)), "{bad}: {err:?}");
+    }
+
     // A draft cannot be merged; marked ready, it can, once confirmed for its
     // head commit.
     let head = manager

@@ -111,9 +111,9 @@ describe("the preview's ready and merge", () => {
       { method: "squash", confirm: 77, head_sha: HEAD },
       "tok",
     );
-    // The preview behind the dialog follows, and offers no button any more.
+    // The preview behind the dialog follows, and offers no merge any more.
     await until(() => text(preview(host)).includes("Merged"));
-    expect(host.querySelector('section[aria-label="Pull request actions"]')).toBeNull();
+    expect(button(actions(host), "Merge")).toBeUndefined();
   });
 
   it("calls nothing when the dialog is cancelled", async () => {
@@ -170,13 +170,12 @@ describe("the preview's ready and merge", () => {
     expect(text(preview(host))).toContain("A draft is marked ready once its CI passes.");
   });
 
-  it("shows neither button on a merged or a closed pull request", async () => {
+  it("shows neither Merge nor Mark ready on a merged or a closed pull request", async () => {
     for (const state of ["merged", "closed"] as const) {
       const one = server({ state });
       const { host } = await mountApp(PATH, { api: one.api });
       await until(() => text(host).includes("Add the Export button"));
       await until(() => text(preview(host)).includes("lint"));
-      expect(host.querySelector('section[aria-label="Pull request actions"]')).toBeNull();
       expect(button(preview(host), "Merge")).toBeUndefined();
       expect(button(preview(host), "Mark ready")).toBeUndefined();
     }
@@ -221,5 +220,96 @@ describe("the preview's ready and merge", () => {
     expect(button(actions(host), "Merge")?.className).toContain("bg-gh-button-primary");
     expect(button(actions(host), "Squash")?.className).toContain("bg-gh-button");
     expect(button(actions(host), "Squash")?.className).not.toContain("bg-gh-button-primary");
+  });
+});
+
+/** A server that remembers who was asked to review: asking Copilot adds it to the reviewers. */
+function copilotServer(patch: Partial<WorkPullRequest>, asked: string[] = []) {
+  const state = { pull: makeWorkPull("web", 77, { title: "Add the Export button", ...patch }) };
+  const requestReview = vi.fn<Api["requestReview"]>((_repo, _number, reviewer) => {
+    asked.push(reviewer);
+    return Promise.resolve();
+  });
+  const api: Partial<Api> = {
+    listWorkPullRequests: () =>
+      Promise.resolve({ items: [state.pull], problems: [], updated_at: 1 }),
+    listWorkIssues: () => Promise.resolve({ items: [], problems: [], updated_at: 1 }),
+    listRepos: () => Promise.resolve([makeRepo("web")]),
+    getPullRequest: () =>
+      Promise.resolve(
+        makePullDetail(state.pull, {
+          checks: [makeCiCheck("lint")],
+          review_requests: asked.map((one) => (one === "@copilot" ? "copilot" : one)),
+        }),
+      ),
+    requestReview,
+  };
+  return { api, requestReview };
+}
+
+describe("the preview's Copilot review", () => {
+  it("asks Copilot once, then reads Copilot review asked and stays blocked", async () => {
+    const one = copilotServer({ state: "open", checks: "passing" });
+    const { host } = await mountApp(PATH, { api: one.api });
+    await until(() => button(actions(host), "Copilot review") !== undefined);
+    expect((button(actions(host), "Copilot review") as HTMLButtonElement).disabled).toBe(false);
+    button(actions(host), "Copilot review")?.click();
+    await until(() => button(actions(host), "Copilot review asked") !== undefined);
+    expect(one.requestReview).toHaveBeenCalledExactlyOnceWith("web", 77, "@copilot");
+    expect((button(actions(host), "Copilot review asked") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it("is on a draft too, not blocked by its CI, beside Mark ready", async () => {
+    const one = copilotServer({ state: "draft", checks: "failing" });
+    const { host } = await mountApp(PATH, { api: one.api });
+    await until(() => button(actions(host), "Copilot review") !== undefined);
+    expect((button(actions(host), "Mark ready") as HTMLButtonElement).disabled).toBe(true);
+    expect((button(actions(host), "Copilot review") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("is blocked with its reason on a merged or a closed pull request", async () => {
+    for (const state of ["merged", "closed"] as const) {
+      const one = copilotServer({ state });
+      const { host } = await mountApp(PATH, { api: one.api });
+      await until(() => button(actions(host), "Copilot review") !== undefined);
+      expect((button(actions(host), "Copilot review") as HTMLButtonElement).disabled).toBe(true);
+      expect(text(preview(host))).toContain(
+        `is ${state}: Copilot reviews open pull requests only.`,
+      );
+      expect(button(actions(host), "Merge")).toBeUndefined();
+    }
+  });
+
+  it("is enabled again once Copilot has reviewed, so it asks again", async () => {
+    const one = copilotServer({ state: "open", checks: "passing" });
+    const reviewed = one.api.getPullRequest;
+    one.api.getPullRequest = (...args) =>
+      reviewed?.(...args).then((detail) => ({
+        ...detail,
+        review_requests: [],
+        reviews: [
+          {
+            author: "copilot-pull-request-reviewer",
+            state: "commented",
+            body: "",
+            submitted_at: 1,
+          },
+        ],
+      })) ?? Promise.reject(new Error("no read"));
+    const { host } = await mountApp(PATH, { api: one.api });
+    await until(() => button(actions(host), "Copilot review") !== undefined);
+    expect((button(actions(host), "Copilot review") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows what the server said when asking is refused", async () => {
+    const one = copilotServer({ state: "open", checks: "passing" });
+    one.requestReview.mockRejectedValueOnce(new Error("this browser is not paired"));
+    const { host } = await mountApp(PATH, { api: one.api });
+    await until(() => button(actions(host), "Copilot review") !== undefined);
+    button(actions(host), "Copilot review")?.click();
+    await until(() => text(preview(host)).includes("web #77: this browser is not paired"));
+    expect(button(actions(host), "Copilot review")).toBeDefined();
   });
 });

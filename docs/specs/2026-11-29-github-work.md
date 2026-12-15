@@ -94,6 +94,14 @@ repo filter ("All repos" first) and three tabs.
 - `GET /repos/{id}/pull-requests/{number}` gives one pull request in full: body, comments,
   reviews, the reviewers asked, each check with its state and an `https` link, and the changed
   paths. `GET /repos/{id}/issues/{number}` now also carries the comments.
+- **Review threads** (2026-12-15). The same answer carries `review_threads`: the line comments of
+  the reviews, each a `ReviewThread` (path, line, resolved, outdated, the id of its review and its
+  comments as `WorkComment`). They come from one more call, `gh api graphql` (`reviewThreads`),
+  with at most 100 threads and 50 comments each; a body is cut at 65 536 characters, GitHub's own
+  limit for a comment. When that call fails the pull request still answers, with no threads and a
+  short `review_threads_problem`. Each review also carries its id, which a thread names. Dry run
+  makes up one Copilot review with a body, one open thread and one resolved thread on the open
+  sample pull request that has no review yet.
 - `GET /repos/{id}/pull-requests/{number}/diff` gives the pull request's changed files with their
   patches (`PullRequestDiff`): each file has its path, status (added, modified, deleted,
   renamed), line counts, a `binary` flag and its hunks as text. Read only, with the same access as
@@ -131,7 +139,7 @@ the page shows what the click did.
 | Comment | `POST …/issues/{n}/comments`, `POST …/pull-requests/{n}/comments` | 1 to 65 536 characters; posted with the user's `gh` login |
 | Close or reopen an issue | `POST …/issues/{n}/state` | |
 | Mark a draft ready | `POST …/pull-requests/{n}/ready` | 409 unless it is a draft |
-| Ask for a review | `POST …/pull-requests/{n}/reviewers` | a login or `org/team`; anything else is a 400 |
+| Ask for a review | `POST …/pull-requests/{n}/reviewers` | a login, `org/team` or `@copilot` (Copilot, passed to `gh pr edit --add-reviewer=@copilot` as it is); anything else is a 400 |
 | Re-run failed jobs | `POST …/runs/{id}/rerun` | `gh run rerun --failed` |
 | Send failing CI to the agent | `POST …/pull-requests/{n}/send-ci` | below |
 | Start a session | `POST …/pull-requests/{n}/sessions` with `review` or `fix` | below; from an issue, `POST /sessions` with `issue` as before |

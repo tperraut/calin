@@ -1,17 +1,32 @@
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
+import type { ReviewThread } from "@calin/client/gen/ReviewThread";
 import type { WorkComment } from "@calin/client/gen/WorkComment";
+import type { WorkReview } from "@calin/client/gen/WorkReview";
+import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { panelStyle } from "../../app/panels";
+import { ariaBool } from "../../ui/aria";
 import { Button } from "../../ui/Button";
+import { Chip } from "../../ui/Chip";
 import { Failure } from "../../ui/Failure";
 import { IconButton } from "../../ui/IconButton";
+import { FoldArrow } from "../../ui/Section";
 import { StartButton } from "./IssuesList";
 import { Markdown } from "../flow/Markdown";
-import { RUN_LOOK, agoOf, checksSignature, failedRunsOf, githubMarkdown, safeUrl } from "./model";
+import {
+  RUN_LOOK,
+  WORK_REVIEW_LOOK,
+  agoOf,
+  checksSignature,
+  failedRunsOf,
+  githubMarkdown,
+  personOf,
+  safeUrl,
+} from "./model";
 import { FilesChanged } from "./FilesChanged";
 import { PreviewActions, PreviewTabs, PreviewTitle, PullActions } from "./PreviewHeader";
 import { createPreviewModel, RERUN_POLL_MS, type PreviewModel } from "./previewModel";
@@ -24,7 +39,7 @@ export { RERUN_POLL_MS };
  * A message card: who wrote it in a header band, then what, read as Markdown the way GitHub
  * shows it. The text is outside input: the reader never makes HTML, and loads nothing.
  */
-function Message(props: { who: string; children: string }) {
+function Message(props: { who: JSX.Element; children: string }) {
   return (
     <div class="overflow-hidden rounded-box border border-line bg-card">
       <div class="border-b border-line bg-panel px-4 py-2 text-small font-medium text-muted">
@@ -38,7 +53,108 @@ function Message(props: { who: string; children: string }) {
 }
 
 const authored = (comment: WorkComment): string =>
-  `${comment.author ?? "someone"} · ${agoOf(comment.created_at)}`;
+  `${personOf(comment.author)} · ${agoOf(comment.created_at)}`;
+
+/** One review's header: who, what they decided and when. */
+function ReviewHeader(props: { review: WorkReview }) {
+  const look = () => WORK_REVIEW_LOOK[props.review.state];
+  return (
+    <>
+      {personOf(props.review.author)} · <span style={{ color: look().color }}>{look().label}</span>
+      {props.review.submitted_at === null ? "" : ` · ${agoOf(props.review.submitted_at)}`}
+    </>
+  );
+}
+
+/** A conversation on lines of the diff. Resolved and outdated ones start folded. */
+function Thread(props: { thread: ReviewThread }) {
+  const [open, setOpen] = createSignal(!props.thread.resolved && !props.thread.outdated);
+  return (
+    <div class="overflow-hidden rounded-box border border-line bg-card">
+      <button
+        type="button"
+        aria-expanded={ariaBool(open())}
+        class="flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left desk:min-h-0"
+        onClick={() => setOpen(!open())}
+      >
+        <span class="min-w-0 flex-1 font-code text-mono wrap-anywhere">
+          {props.thread.path}
+          {props.thread.line === null ? "" : `:${props.thread.line}`}
+        </span>
+        <Show when={props.thread.resolved}>
+          <Chip>Resolved</Chip>
+        </Show>
+        <Show when={props.thread.outdated}>
+          <Chip>Outdated</Chip>
+        </Show>
+        <FoldArrow open={open()} />
+      </button>
+      <Show when={open()}>
+        <div class="flex flex-col gap-3 border-t border-line p-3">
+          <For each={props.thread.comments}>
+            {(comment) => <Message who={authored(comment)}>{comment.body}</Message>}
+          </For>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+/**
+ * The reviews of a pull request: who was asked, each review with its verdict and the threads it
+ * opened, then the threads that name no review shown. Nothing when there is none of them.
+ */
+function Reviews(props: { detail: PullRequestDetail }) {
+  const requested = () => props.detail.review_requests.map(personOf);
+  const threads = () => props.detail.review_threads ?? [];
+  const known = () => new Set(props.detail.reviews.flatMap((review) => review.id ?? []));
+  const strays = () =>
+    threads().filter((thread) => thread.review_id === undefined || !known().has(thread.review_id));
+  return (
+    <Show
+      when={
+        requested().length > 0 ||
+        props.detail.reviews.length > 0 ||
+        threads().length > 0 ||
+        props.detail.review_threads_problem !== undefined
+      }
+    >
+      <section aria-label="Reviews" class="flex flex-col gap-3">
+        <h3 class="m-0 text-caption uppercase text-muted">Reviews</h3>
+        <Show when={requested().length > 0}>
+          <p class="m-0 text-small text-muted">Asked: {requested().join(", ")}</p>
+        </Show>
+        <For each={props.detail.reviews}>
+          {(review) => (
+            <>
+              <Show
+                when={review.body.trim() !== ""}
+                fallback={
+                  <p class="m-0 text-small text-muted">
+                    <ReviewHeader review={review} />
+                  </p>
+                }
+              >
+                <Message who={<ReviewHeader review={review} />}>{review.body}</Message>
+              </Show>
+              <For
+                each={threads().filter(
+                  (thread) => review.id !== undefined && thread.review_id === review.id,
+                )}
+              >
+                {(thread) => <Thread thread={thread} />}
+              </For>
+            </>
+          )}
+        </For>
+        <For each={strays()}>{(thread) => <Thread thread={thread} />}</For>
+        <Show when={props.detail.review_threads_problem}>
+          {(text) => <p class="m-0 text-small text-muted">{text()}</p>}
+        </Show>
+      </section>
+    </Show>
+  );
+}
 
 /** The checks of a pull request, and the button that runs the failed ones again. */
 function Checks(props: {
@@ -270,6 +386,7 @@ export function PreviewBody(props: {
                 />
               )}
             </Show>
+            <Show when={model().pull()}>{(detail) => <Reviews detail={detail()} />}</Show>
             <For each={one().comments}>
               {(entry) => <Message who={authored(entry)}>{entry.body}</Message>}
             </For>

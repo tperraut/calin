@@ -10,6 +10,8 @@ import type { PullRequestState } from "@calin/client/gen/PullRequestState";
 import type { ReviewState } from "@calin/client/gen/ReviewState";
 import type { WorkIssue } from "@calin/client/gen/WorkIssue";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
+import type { WorkReviewState } from "@calin/client/gen/WorkReviewState";
+import { isCopilot } from "@calin/client/work";
 import { sorted, type Sort, type SortKeys } from "../../ui/sort";
 
 type Look = { label: string; color: string };
@@ -45,6 +47,19 @@ export const REVIEW_LOOK: Readonly<Record<ReviewState, Look>> = {
   approved: { label: "Approved", color: "var(--c-state-done)" },
   changes_requested: { label: "Changes requested", color: "var(--c-state-question)" },
 };
+
+/** What one review says: its verdict as a few words, in the colours of the decision above. */
+export const WORK_REVIEW_LOOK: Readonly<Record<WorkReviewState, Look>> = {
+  approved: REVIEW_LOOK.approved,
+  changes_requested: REVIEW_LOOK.changes_requested,
+  commented: { label: "Commented", color: "var(--c-muted)" },
+  dismissed: { label: "Dismissed", color: "var(--c-muted)" },
+  pending: { label: "Pending", color: "var(--c-muted)" },
+};
+
+/** Who wrote or was asked: a login, with Copilot under its name rather than its account's. */
+export const personOf = (login: string | null | undefined): string =>
+  isCopilot(login) ? "Copilot" : (login ?? "someone");
 
 /** The CI result of a check or a run, for the drawer's list (README: passed, failed, running). */
 export const RUN_LOOK: Readonly<Record<CiCheck["state"], Look>> = {
