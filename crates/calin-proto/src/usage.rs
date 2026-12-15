@@ -532,9 +532,9 @@ mod tests {
             "current": {
                 "tasks": 1, "sessions": 2, "tokens_in": 20, "tokens_out": 4,
                 "cache_read": 0, "median_tokens": 24.0, "resumes": 0,
-                "failed_sessions": 0, "counter_resets": 1, "suggestions": 0,
-                "accepted": 0, "declined": 0, "deferred": 0, "completed": 0,
-                "failed_compactions": 0, "observed": 0
+                "failed_sessions": 0, "counter_resets": 1, "suggestions": 9,
+                "accepted": 5, "declined": 1, "deferred": 3, "completed": 4,
+                "failed_compactions": 1, "observed": 2
             },
             "tasks": []
         });

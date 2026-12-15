@@ -15,6 +15,10 @@ input, mean and peak context size, tool output bytes before and after reduction,
 retrievals, failures, resumes, counter resets and suggestion outcomes. Group by Task
 and expand a task to inspect its metrics alongside its roles and agents.
 
+Show compactions separately from session failures. Requested counts the planner's
+requests (`accepted`). Show deferred and declined suggestions, completed and failed
+compactions, and compactions the provider initiated on its own (`observed`).
+
 Missing measurements are unavailable. Keep reported zeroes distinct. If any price is
 unknown or a counter reset makes cost ambiguous, omit the affected cost and median cost.
 Some providers report zero when they do not supply prices. Explain this in the summary.

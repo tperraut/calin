@@ -1405,6 +1405,10 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await taskTable.locator("summary").click();
   check("the task reports uncached input and outcomes without horizontal scrolling", (await taskTable.getByRole("row", { name: "Uncached input 300", exact: true }).isVisible()) && (await taskTable.getByRole("row", { name: "Failed sessions 0", exact: true }).isVisible()) && !(await overflows(phoneUsage)));
   await spendPhone.shot("task-details");
+  const compactions = taskTable.getByRole("table", { name: "Compactions" });
+  await compactions.scrollIntoViewIfNeeded();
+  check("compactions separate planner requests, provider activity and failures", (await compactions.getByRole("row", { name: "Requested 0", exact: true }).isVisible()) && (await compactions.getByRole("row", { name: "Provider-initiated 0", exact: true }).isVisible()) && (await compactions.getByRole("row", { name: "Failed compactions 0", exact: true }).isVisible()));
+  await spendPhone.shot("compactions");
   await phoneUsage.route("**/usage?*by=session*", async (route) => {
     const response = await route.fetch();
     const report = await response.json();
