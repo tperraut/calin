@@ -736,8 +736,12 @@ impl Driver {
 
     async fn on_command(&mut self, command: Command) -> std::result::Result<(), Halt> {
         match command {
-            Command::DecideCompaction { decision, reply } => {
-                let result = self.decide_compaction(decision).await;
+            Command::DecideCompaction {
+                planner_id,
+                decision,
+                reply,
+            } => {
+                let result = self.decide_compaction(&planner_id, decision).await;
                 self.answer(reply, result)
             }
             Command::Start {
@@ -968,8 +972,7 @@ impl Driver {
     async fn on_output(&mut self, output: Option<RunnerOutput>) -> Result<()> {
         match output {
             Some(RunnerOutput::CompactionAvailable(available)) => {
-                self.compaction_available(available);
-                Ok(())
+                self.compaction_available(available).await
             }
             Some(RunnerOutput::Event(EventBody::Compaction {
                 action: calin_proto::CompactionAction::Observed,
@@ -2285,6 +2288,7 @@ impl Driver {
         self.compaction = compaction::Compaction::default();
         if let Some(driver) = self.inner.drivers().get_mut(&self.session_id) {
             driver.planner_id = None;
+            driver.compaction_suggestions.clear();
         }
         self.handle = None;
         self.unheeded = None;
@@ -2874,6 +2878,7 @@ impl Driver {
         if !new_id && !new_model {
             return Ok(());
         }
+        self.expire_compaction().await?;
         let announced = EventBody::AgentSession {
             native_session_id: id,
             model,
@@ -2948,11 +2953,15 @@ impl Driver {
             EventBody::ContextUsage {
                 used_tokens,
                 max_tokens,
-                estimated: false,
+                estimated,
                 ..
             } if subagent.is_none() => {
-                self.check_context(&event.id, *used_tokens, *max_tokens)
-                    .await?;
+                self.check_context(
+                    &event.id,
+                    if *estimated { 0 } else { *used_tokens },
+                    *max_tokens,
+                )
+                .await?;
             }
             _ => {}
         }
