@@ -300,8 +300,11 @@ A paired browser can send `PUT /api/v1/sessions/{id}/model` with `{"model":"opus
 and refuses archived sessions. A change records `model_changed` and returns 204. Repeating the
 same choice returns 204 without another event.
 
-The current turn finishes on its original model. Before the next turn Calin restarts the same
-lead on its native conversation if the model or effort changed. Each choice preserves the other.
+The current turn finishes on its original model. While a different model is selected, Calin
+holds unsent input for the next turn even when the runner accepts input during a tool call.
+Selecting the running model again restores normal mid-turn delivery.
+Before the next turn Calin restarts the same lead on its native conversation if the model or
+effort changed. Each choice preserves the other.
 A workflow step that specifies a model or changes runner sets the choice for that lead.
 
 The session and its team entry expose `selected_model` for the next turn, absent for the runner's
