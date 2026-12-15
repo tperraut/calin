@@ -190,7 +190,8 @@ clone it finds under the scan roots.
   `SessionDetail::repos` (mode, branch, base ref), `SessionDetail::pull_requests` matched by
   `session_repo_id` (number, URL, state, checks, review), and the `added`/`removed` totals of
   `GET /sessions/{id}/changes`. Pull request changes arrive as `pull_request_opened` and
-  `pull_request_updated` events on the session's topic.
+  `pull_request_updated` events on the session's topic. A repo's pull requests are listed by
+  number, the lowest first.
 
 ### Unified changes
 
