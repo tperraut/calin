@@ -321,6 +321,27 @@ describe("applyEvent", () => {
     expect(view.usage).toBeNull();
   });
 
+  it("leaves the view as it was for a tool output measure, apart from its seq", () => {
+    const before = fold(log(["a1", { type: "usage", cost_usd: 1, tokens_in: 10, tokens_out: 1 }]));
+    const after = fold(
+      log(
+        ["a1", { type: "usage", cost_usd: 1, tokens_in: 10, tokens_out: 1 }],
+        [
+          "a1",
+          {
+            type: "tool_output_measured",
+            item_id: "toolu_1",
+            tool: "Bash",
+            model_bytes: 2300,
+            bound: { kind: "saved", full: 113858, unit: "bytes" },
+          },
+        ],
+      ),
+    );
+    expect({ ...after, seq: before.seq }).toEqual(before);
+    expect(after.seq).toBe(2);
+  });
+
   it("records session status and its reason", () => {
     const view = fold(
       log(

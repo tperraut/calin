@@ -428,6 +428,91 @@ async fn mixed_provider_cost_is_unavailable_without_hiding_tokens_or_known_costs
 }
 
 #[tokio::test]
+async fn saved_tool_metrics_pair_only_byte_counts_and_include_subagent_reads() {
+    use calin_proto::{OutputBound, OutputBoundKind, SizeUnit};
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("task")).await.unwrap().id;
+    store.close().await;
+    let at = local(FROM);
+    let mut events = vec![
+        (at, None, spawned("a", &id, "claude", None)),
+        (
+            at,
+            None,
+            EventBody::AgentSpawned {
+                agent: Agent {
+                    parent_agent_id: Some("a".into()),
+                    ..agent("b", &id)
+                },
+            },
+        ),
+        (at, Some("a"), totals(0.25, 30, 2)),
+    ];
+    for (item, tool, unit, kind, delivered) in [
+        ("one", "Bash", SizeUnit::Bytes, OutputBoundKind::Saved, 30),
+        (
+            "two",
+            "mcp__test",
+            SizeUnit::Chars,
+            OutputBoundKind::Saved,
+            80,
+        ),
+        (
+            "three",
+            "Read",
+            SizeUnit::Tokens,
+            OutputBoundKind::Refused,
+            100,
+        ),
+    ] {
+        events.push((
+            at,
+            Some("b"),
+            EventBody::ToolOutputMeasured {
+                item_id: item.into(),
+                tool: tool.into(),
+                model_bytes: delivered,
+                bound: Some(OutputBound {
+                    kind,
+                    unit,
+                    full: 8_000,
+                }),
+                reads_back: None,
+            },
+        ));
+    }
+    events.push((
+        at,
+        Some("b"),
+        EventBody::ToolOutputMeasured {
+            item_id: "four".into(),
+            tool: "Read".into(),
+            model_bytes: 90,
+            bound: None,
+            reads_back: Some("one".into()),
+        },
+    ));
+    write_log(&Home::new(dir.path()), &id, events);
+    let store = open(&dir).await;
+    let metrics = store
+        .usage(query(FROM, TO, UsageBy::Session))
+        .await
+        .unwrap()
+        .analytics
+        .unwrap()
+        .current;
+    assert_eq!(
+        (
+            metrics.tool_bytes_before,
+            metrics.tool_bytes_after,
+            metrics.retrievals
+        ),
+        (Some(8_000), Some(30), Some(1))
+    );
+}
+
+#[tokio::test]
 async fn compaction_reports_distinguish_decisions_from_confirmed_outcomes() {
     use calin_proto::CompactionAction::*;
     let dir = TempDir::new().unwrap();

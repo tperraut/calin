@@ -26,12 +26,14 @@ const DETAILS: Metric[] = [
   ["Output tokens", "tokens_out"],
   ["Mean context tokens", "context_mean"],
   ["Peak context tokens", "context_peak"],
-  ["Tool bytes before", "tool_bytes_before"],
-  ["Tool bytes after", "tool_bytes_after"],
-  ["Retrievals", "retrievals"],
   ["Failed sessions", "failed_sessions"],
   ["Resumes", "resumes"],
   ["Counter resets", "counter_resets"],
+];
+const SAVED_OUTPUTS: Metric[] = [
+  ["Original bytes", "tool_bytes_before"],
+  ["Delivered bytes", "tool_bytes_after"],
+  ["Retrievals", "retrievals"],
 ];
 const COMPACTIONS: Metric[] = [
   ["Suggestions", "suggestions"],
@@ -108,9 +110,16 @@ function MoreMetrics(props: { current: TaskMetrics; previous?: TaskMetrics }) {
         previous={props.previous}
         label="Usage details"
       />
+      <p class="my-2 text-small text-muted">A dash means the measurement is unavailable.</p>
+      <Metrics
+        rows={SAVED_OUTPUTS}
+        current={props.current}
+        previous={props.previous}
+        label="Saved outputs"
+      />
       <p class="my-2 text-small text-muted">
-        A dash means the measurement is unavailable. Tool sizes include only saved outputs with both
-        byte counts. Retrievals count reads observed in the same process.
+        Totals include only saved outputs with both sizes measured in bytes. Retrievals count
+        successful Read calls on tracked files in the same process.
       </p>
       <Metrics
         rows={COMPACTIONS}

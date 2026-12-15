@@ -801,6 +801,17 @@ threshold again before sending an approved request at a safe turn boundary. The 
 itself never runs compaction or starts an extra turn. Providers can still compact independently.
 **Settings → Usage** lists requests, confirmed outcomes and provider-initiated compactions.
 
+**Tool output.** Agents are asked to filter long results and read only the ranges they need.
+For Claude Code, Calin defaults to 16,000 characters for Bash and 10,000 tokens for MCP.
+Claude Code saves larger results to a file. Existing user limits take precedence.
+Set `CALIN_BASH_OUTPUT_CHARS` or `CALIN_MCP_OUTPUT_TOKENS` to change a default, or use
+`0` to leave that limit to Claude Code. Codex keeps its own output limit.
+
+Under **Settings → Usage**, expand **Saved outputs** to compare original and delivered
+text for results with both sizes in bytes. Retrievals count successful Claude Code
+`Read` calls on the last 64 files tracked in the same process. Shell reads and reads after
+a restart are outside this count. These figures cannot tell you how many tokens you saved.
+
 **Agents and skills.** **Settings → Agents** lists every Claude Code agent, skill and slash command
 with its description and where it comes from (`GET /catalog`): your Claude Code folder (`~/.claude`,
 or `CLAUDE_CONFIG_DIR`), the home repo's `.claude` folder and installed plugins (their names read

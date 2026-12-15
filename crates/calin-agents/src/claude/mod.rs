@@ -3,6 +3,8 @@
 
 mod context;
 pub(crate) mod mapper;
+mod output;
+mod output_limits;
 mod tools;
 pub(crate) mod usage;
 
@@ -11,6 +13,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use calin_proto::PermissionMode;
+
+pub use output_limits::{OutputLimits, claude_config_dir};
 
 use crate::process;
 use crate::runner::{AgentHandle, DiscoveryFuture, LimitsFuture, Runner, RunnerError, StartParams};
@@ -39,6 +43,8 @@ pub struct ClaudeConfig {
     /// The server's own environment turns the advisor off, so every agent
     /// inherits that and no setting of a task can turn it on.
     pub advisor_off_in_server: bool,
+    /// How much tool output the model receives inline.
+    pub output: OutputLimits,
 }
 
 impl Default for ClaudeConfig {
@@ -48,19 +54,24 @@ impl Default for ClaudeConfig {
             model: None,
             stop_grace: DEFAULT_STOP_GRACE,
             advisor_off_in_server: false,
+            output: OutputLimits::default(),
         }
     }
 }
 
 impl ClaudeConfig {
-    /// Reads `CALIN_CLAUDE_BIN`. Only the binary's wiring calls this;
+    /// Reads `CALIN_CLAUDE_BIN`, the advisor's variable and the output
+    /// limits' ([`OutputLimits`]). Only the binary's wiring calls this;
     /// everything else receives a config, so tests never touch the process
     /// environment.
     pub fn from_env() -> Self {
-        Self::from_values(
-            std::env::var_os(ENV_BIN),
-            std::env::var_os(ENV_NO_ADVISOR).as_deref(),
-        )
+        Self {
+            output: OutputLimits::from_env(),
+            ..Self::from_values(
+                std::env::var_os(ENV_BIN),
+                std::env::var_os(ENV_NO_ADVISOR).as_deref(),
+            )
+        }
     }
 
     fn from_values(bin: Option<OsString>, no_advisor: Option<&OsStr>) -> Self {
@@ -136,11 +147,12 @@ impl Runner for ClaudeRunner {
                 params.cwd.display()
             )));
         }
+        let limits = self.config.output.for_start(&params.cwd);
         let launch = process::Launch {
             program: self.config.binary().to_owned(),
-            args: command_args(&self.config, &params),
+            args: command_args(&self.config, &params, limits),
             cwd: params.cwd.clone(),
-            env: command_env(&params),
+            env: command_env(&params, limits),
             stop_grace: self.config.stop_grace,
             tap: None,
         };
@@ -150,7 +162,11 @@ impl Runner for ClaudeRunner {
 }
 
 /// The CLI's arguments for a long-lived agent that takes its turns on stdin.
-fn command_args(config: &ClaudeConfig, params: &StartParams) -> Vec<OsString> {
+fn command_args(
+    config: &ClaudeConfig,
+    params: &StartParams,
+    limits: output_limits::Applied,
+) -> Vec<OsString> {
     let mut args: Vec<OsString> = [
         "-p",
         "--input-format",
@@ -205,6 +221,9 @@ fn command_args(config: &ClaudeConfig, params: &StartParams) -> Vec<OsString> {
     {
         args.extend(["--append-system-prompt".into(), text.into()]);
     }
+    if let Some(settings) = limits.settings() {
+        args.extend(["--settings".into(), settings.into()]);
+    }
     args
 }
 
@@ -212,12 +231,9 @@ fn command_args(config: &ClaudeConfig, params: &StartParams) -> Vec<OsString> {
 /// CLI starts with `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` (verified on 2.1.333:
 /// the `/advisor` command is gone from its `init` line). With it the variable
 /// stays unset, so the user's own Claude Code settings decide.
-fn command_env(params: &StartParams) -> Vec<(OsString, OsString)> {
-    if params.advisor {
-        Vec::new()
-    } else {
-        vec![(ENV_NO_ADVISOR.into(), "1".into())]
-    }
+fn command_env(params: &StartParams, limits: output_limits::Applied) -> Vec<(OsString, OsString)> {
+    let advisor = (!params.advisor).then(|| (ENV_NO_ADVISOR.into(), "1".into()));
+    advisor.into_iter().chain(limits.env()).collect()
 }
 
 /// The CLI mode that asks exactly when Calin's mode wants to be asked.
@@ -245,7 +261,7 @@ mod tests {
     use super::*;
 
     fn args(config: &ClaudeConfig, params: &StartParams) -> Vec<String> {
-        command_args(config, params)
+        command_args(config, params, output_limits::Applied::default())
             .into_iter()
             .map(|arg| arg.into_string().unwrap())
             .collect()
@@ -305,7 +321,7 @@ mod tests {
 
     #[test]
     fn the_advisor_is_off_unless_the_start_asks_for_it_and_only_the_environment_differs() {
-        let off = command_env(&StartParams::default());
+        let off = command_env(&StartParams::default(), output_limits::Applied::default());
         assert_eq!(
             off,
             [(
@@ -317,7 +333,7 @@ mod tests {
             advisor: true,
             ..StartParams::default()
         };
-        assert!(command_env(&on).is_empty());
+        assert!(command_env(&on, output_limits::Applied::default()).is_empty());
         let config = ClaudeConfig::default();
         assert_eq!(args(&config, &on), args(&config, &StartParams::default()));
     }
@@ -355,6 +371,46 @@ mod tests {
         let args = self::args(&ClaudeConfig::default(), &bare);
         assert!(!args.iter().any(|arg| arg == "--mcp-config"));
         assert!(!args.iter().any(|arg| arg == "--append-system-prompt"));
+    }
+
+    #[test]
+    fn output_limits_go_last_as_one_settings_argument_and_beside_the_advisor_variable() {
+        let limits = output_limits::Applied {
+            bash_chars: Some(16_000),
+            mcp_tokens: Some(10_000),
+        };
+        let params = StartParams {
+            system_prompt: Some("You run inside Calin.".into()),
+            ..StartParams::default()
+        };
+        let args: Vec<String> = command_args(&ClaudeConfig::default(), &params, limits)
+            .into_iter()
+            .map(|arg| arg.into_string().unwrap())
+            .collect();
+        assert_eq!(
+            args[args.len() - 4..],
+            [
+                "--append-system-prompt",
+                "You run inside Calin.",
+                "--settings",
+                r#"{"bashOutputMaxChars":16000}"#
+            ]
+        );
+        assert_eq!(
+            command_env(&StartParams::default(), limits),
+            [
+                ("CLAUDE_CODE_DISABLE_ADVISOR_TOOL".into(), "1".into()),
+                ("MAX_MCP_OUTPUT_TOKENS".into(), "10000".into()),
+            ]
+        );
+        let advisor = StartParams {
+            advisor: true,
+            ..StartParams::default()
+        };
+        assert_eq!(
+            command_env(&advisor, limits),
+            [("MAX_MCP_OUTPUT_TOKENS".into(), "10000".into())]
+        );
     }
 
     #[test]

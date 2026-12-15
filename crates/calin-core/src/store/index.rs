@@ -1054,6 +1054,26 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         EventBody::Compaction { action, .. } => {
             usage_observation(db, event, &wire_name(action)?, None, None)
         }
+        EventBody::ToolOutputMeasured {
+            model_bytes,
+            bound,
+            reads_back,
+            ..
+        } => {
+            let original = bound
+                .as_ref()
+                .filter(|b| {
+                    b.kind == calin_proto::OutputBoundKind::Saved
+                        && b.unit == calin_proto::SizeUnit::Bytes
+                })
+                .map(|b| b.full);
+            let kind = if reads_back.is_some() {
+                "tool_readback"
+            } else {
+                "tool_output"
+            };
+            usage_observation(db, event, kind, original, Some(*model_bytes))
+        }
         EventBody::UserMessage { .. }
         | EventBody::InputQueued { .. }
         | EventBody::InputHanded { .. }
@@ -2050,6 +2070,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::Usage { .. } => "usage",
         EventBody::ContextUsage { .. } => "context_usage",
         EventBody::Compaction { .. } => "compaction",
+        EventBody::ToolOutputMeasured { .. } => "tool_output_measured",
         EventBody::RepoAttached { .. } => "repo_attached",
         EventBody::PermissionRequested { .. } => "permission_requested",
         EventBody::PermissionResolved { .. } => "permission_resolved",

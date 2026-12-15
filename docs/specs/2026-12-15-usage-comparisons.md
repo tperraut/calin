@@ -11,9 +11,14 @@ beside the median tokens, estimated cost and elapsed time per task. Elapsed time
 the whole task, even when filters select only part of its usage.
 
 Expand the comparison for input and output tokens, cache reads and writes, uncached
-input, mean and peak context size, tool output bytes before and after reduction,
+input, mean and peak context size, original and delivered bytes for saved tool outputs,
 retrievals, failures, resumes, counter resets and suggestion outcomes. Group by Task
 and expand a task to inspect its metrics alongside its roles and agents.
+
+Both byte totals cover the same saved outputs. Include an output only when both the
+original and delivered sizes were measured in bytes. Leave the totals unavailable when
+there are no pairs. Count only successful `Read` calls on tracked paths in the same process.
+Do not convert byte counts to token or cost savings.
 
 Show compactions separately from session failures. Requested counts the planner's
 requests (`accepted`). Show deferred and declined suggestions, completed and failed

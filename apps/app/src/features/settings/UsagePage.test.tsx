@@ -153,6 +153,9 @@ describe("task comparisons", () => {
     expect(values(panel, "Median duration")).toEqual(["1 min 35 s", "1 min 35 s"]);
     expect(values(panel, "Cache reads")).toEqual(["0", "0"]);
     expect(values(panel, "Cache writes")).toEqual(["—", "—"]);
+    expect(panel.textContent).toContain("both sizes measured in bytes");
+    expect(panel.textContent).toContain("same process");
+    expect(values(panel, "Retrievals")).toEqual(["0", "0"]);
     expect(values(panel, "Failed sessions")).toEqual(["1", "1"]);
     expect(values(panel, "Failed compactions")).toEqual(["2", "2"]);
     expect(values(panel, "Requested")).toEqual(["6", "6"]);
@@ -222,8 +225,12 @@ describe("task comparisons", () => {
     expect(values(table, "Completed")).toEqual(["4"]);
     expect(values(table, "Failed compactions")).toEqual(["2"]);
     expect(values(table, "Provider-initiated")).toEqual(["5"]);
-    expect(values(table, "Tool bytes before")).toEqual(["800"]);
-    expect(values(table, "Tool bytes after")).toEqual(["40"]);
+    const outputs = table.querySelector("table[aria-label='Saved outputs']")!;
+    expect(outputs).not.toBeNull();
+    expect(values(outputs, "Original bytes")).toEqual(["800"]);
+    expect(values(outputs, "Delivered bytes")).toEqual(["40"]);
+    expect(values(outputs, "Retrievals")).toEqual(["0"]);
+    expect(outputs.textContent).not.toMatch(/tokens|\$/i);
     expect(table.textContent).not.toContain("$3.00");
     expect(host.querySelector("[aria-label=Roles]")?.textContent).not.toContain("$");
   });

@@ -2707,3 +2707,137 @@ fn a_context_answer_that_fails_or_is_garbage_is_ignored() {
     // The next turn goes on as usual.
     assert!(!feed(&mut mapper, &[failed_result("x")]).is_empty());
 }
+
+fn measures(outputs: &[RunnerOutput]) -> Vec<&EventBody> {
+    events(outputs)
+        .into_iter()
+        .filter(|body| matches!(body, EventBody::ToolOutputMeasured { .. }))
+        .collect()
+}
+
+#[test]
+fn saved_output_retrieval_needs_a_successful_read_of_that_exact_path() {
+    let path = "/saved/out.txt";
+    let mut saved = tool_result("saved", json!({ "content": "preview" }));
+    saved["tool_use_result"] = json!({"persistedOutputPath": path, "persistedOutputSize": 70000});
+    let outputs = feed(
+        &mut mapper(),
+        &[
+            tool_use("saved", "Bash", json!({"command": "make"})),
+            saved,
+            tool_use("other", "Read", json!({"file_path": "/saved/out.txt.bak"})),
+            tool_result("other", json!({"content":"other file"})),
+            tool_use("failed", "Read", json!({"file_path":path})),
+            tool_result("failed", json!({"content":"denied","is_error":true})),
+            tool_use("mention", "Bash", json!({"command":"echo /saved/out.txt"})),
+            tool_result("mention", json!({"content":path})),
+        ],
+    );
+    assert_eq!(measures(&outputs).len(), 4);
+    for event in measures(&outputs) {
+        assert!(matches!(
+            event,
+            EventBody::ToolOutputMeasured {
+                reads_back: None,
+                ..
+            }
+        ));
+    }
+}
+
+#[test]
+fn each_tool_result_is_measured_after_its_completion_with_what_the_cli_held_back() {
+    let saved = "/home/u/.claude/projects/-work/c0ffee/tool-results/bbbnogeq1.txt";
+    let preview = format!(
+        "<persisted-output>\nOutput too large (111.2KB). Full output saved to: {saved}\n\n\
+         Preview (first 2KB):\nété ✓\n</persisted-output>"
+    );
+    let mut bash = tool_result("toolu_bash", json!({ "content": preview }));
+    bash["tool_use_result"] = json!({
+        "stdout": "été ✓", "stderr": "", "interrupted": false, "isImage": false,
+        "persistedOutputPath": saved, "persistedOutputSize": 113_858,
+    });
+    let outputs = feed(
+        &mut mapper(),
+        &[
+            tool_use("toolu_bash", "Bash", json!({ "command": "make check" })),
+            bash,
+            tool_use(
+                "toolu_read",
+                "Read",
+                json!({ "file_path": saved, "offset": 40, "limit": 80 }),
+            ),
+            tool_result("toolu_read", json!({ "content": "40\tline" })),
+        ],
+    );
+    let all = events(&outputs);
+    let completed_bash = all
+        .iter()
+        .position(
+            |body| matches!(body, EventBody::ItemCompleted { item } if item.id == "toolu_bash"),
+        )
+        .unwrap();
+    assert!(matches!(
+        all[completed_bash + 1],
+        EventBody::ToolOutputMeasured { item_id, .. } if item_id == "toolu_bash"
+    ));
+    assert_eq!(
+        measures(&outputs),
+        [
+            &EventBody::ToolOutputMeasured {
+                item_id: "toolu_bash".into(),
+                tool: "Bash".into(),
+                model_bytes: preview.len() as u64,
+                bound: Some(calin_proto::OutputBound {
+                    kind: calin_proto::OutputBoundKind::Saved,
+                    full: 113_858,
+                    unit: calin_proto::SizeUnit::Bytes,
+                }),
+                reads_back: None,
+            },
+            &EventBody::ToolOutputMeasured {
+                item_id: "toolu_read".into(),
+                tool: "Read".into(),
+                model_bytes: 7,
+                bound: None,
+                reads_back: Some("toolu_bash".into()),
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_subagents_call_is_measured_as_its_own() {
+    let mut mapper = mapper();
+    let mut outputs = feed(
+        &mut mapper,
+        &[tool_use(
+            "toolu_agent",
+            "Agent",
+            json!({ "description": "look", "prompt": "p" }),
+        )],
+    );
+    outputs.extend(feed(
+        &mut mapper,
+        &[
+            json!({
+                "type": "assistant", "parent_tool_use_id": "toolu_agent",
+                "message": { "id": "msg_sub", "role": "assistant", "content": [
+                    { "type": "tool_use", "id": "toolu_sub", "name": "Grep", "input": { "pattern": "x" } },
+                ] },
+            }),
+            json!({
+                "type": "user", "parent_tool_use_id": "toolu_agent",
+                "message": { "role": "user", "content": [
+                    { "type": "tool_result", "tool_use_id": "toolu_sub", "content": "a.rs" },
+                ] },
+            }),
+        ],
+    ));
+    let measured: Vec<_> = attributed(&outputs)
+        .into_iter()
+        .filter(|(_, body)| matches!(body, EventBody::ToolOutputMeasured { .. }))
+        .map(|(owner, _)| owner)
+        .collect();
+    assert_eq!(measured, [Some("toolu_agent")]);
+}

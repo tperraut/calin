@@ -382,7 +382,8 @@ async fn the_cli_is_started_as_the_start_asks() {
         "-p --input-format stream-json --output-format stream-json --verbose \
          --include-partial-messages --replay-user-messages --permission-prompt-tool stdio \
          --permission-mode acceptEdits \
-         --model haiku --resume conversation-0 --add-dir {}",
+         --model haiku --resume conversation-0 --add-dir {} \
+         --settings {{\"bashOutputMaxChars\":16000}}",
         other.path().display()
     );
     assert_eq!(fake.args().join(" "), expected);
@@ -390,6 +391,10 @@ async fn the_cli_is_started_as_the_start_asks() {
     assert_eq!(
         fake.env_var("CLAUDE_CODE_DISABLE_ADVISOR_TOOL").as_deref(),
         Some("1")
+    );
+    assert_eq!(
+        fake.env_var("MAX_MCP_OUTPUT_TOKENS").as_deref(),
+        Some("10000")
     );
     assert_eq!(
         fake.cwd().canonicalize().unwrap(),

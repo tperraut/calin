@@ -712,3 +712,6 @@ Everything in the original plan is on `main` except:
 - 2026-11-26: Sign-in will be OpenID Connect (Auth0 or another provider) rather than passkeys.
 - 2026-11-26: The home repo does not exist yet. It will hold the repo list and workflows, and a
   script that links its skills and instructions into the host's global Claude configuration.
+- 2026-12-15: Calin defaults to 16,000 Bash characters and 10,000 MCP tokens for Claude Code.
+  Existing limits take precedence. Usage compares saved results with both sizes in bytes
+  and counts successful reads of tracked files (`docs/specs/2026-12-15-tool-output.md`).

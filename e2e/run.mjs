@@ -1405,6 +1405,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await taskTable.locator("summary").click();
   check("the task reports uncached input and outcomes without horizontal scrolling", (await taskTable.getByRole("row", { name: "Uncached input 300", exact: true }).isVisible()) && (await taskTable.getByRole("row", { name: "Failed sessions 0", exact: true }).isVisible()) && !(await overflows(phoneUsage)));
   await spendPhone.shot("task-details");
+  const savedOutputs = taskTable.getByRole("table", { name: "Saved outputs" });
+  await savedOutputs.scrollIntoViewIfNeeded();
+  check("missing saved output measurements stay unknown", (await savedOutputs.getByRole("row", { name: "Original bytes —", exact: true }).isVisible()) && (await savedOutputs.getByRole("row", { name: "Retrievals —", exact: true }).isVisible()));
   const compactions = taskTable.getByRole("table", { name: "Compactions" });
   await compactions.scrollIntoViewIfNeeded();
   check("compactions separate planner requests, provider activity and failures", (await compactions.getByRole("row", { name: "Requested 0", exact: true }).isVisible()) && (await compactions.getByRole("row", { name: "Provider-initiated 0", exact: true }).isVisible()) && (await compactions.getByRole("row", { name: "Failed compactions 0", exact: true }).isVisible()));
@@ -1414,6 +1417,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     const report = await response.json();
     const current = report.analytics.current;
     current.counter_resets = 1;
+    Object.assign(current, { tool_bytes_before: 8400, tool_bytes_after: 320, retrievals: 1 });
     delete current.cost_usd;
     delete current.median_cost_usd;
     await route.fulfill({ response, json: report });
@@ -1421,6 +1425,11 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await phoneUsage.reload();
   await phoneUsage.getByText("A counter reset makes the total cost uncertain.").waitFor();
   check("a counter reset switches the chart to tokens and explains why", /^Tokens per day/.test(await phoneUsage.locator("svg[data-chart]").getAttribute("aria-label")));
+  await comparison.locator("summary").click();
+  const measuredOutputs = comparison.getByRole("table", { name: "Saved outputs" });
+  await measuredOutputs.scrollIntoViewIfNeeded();
+  check("saved outputs show paired byte totals and observed retrievals", (await measuredOutputs.getByRole("row", { name: /Original bytes 8,400/ }).isVisible()) && (await measuredOutputs.getByRole("row", { name: /Delivered bytes 320/ }).isVisible()) && (await measuredOutputs.getByRole("row", { name: /Retrievals 1/ }).isVisible()) && !(await overflows(phoneUsage)));
+  await spendPhone.shot("saved-outputs");
 
   // ---- A table sorts by a header (arrow and aria-sort follow, a third click restores the order); a phone sorts from "Sort by".
   const sorting = await open(DESKTOP, "tables-desk");
