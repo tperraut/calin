@@ -619,6 +619,7 @@ async fn a_repo_attached_read_only_can_be_attached_again_in_write_mode() {
     let read = within(attach("docs", Some(RepoMode::Read))).await.unwrap();
     let again = within(attach("docs", Some(RepoMode::Read))).await;
     assert!(matches!(again, Err(Error::Conflict(_))), "{again:?}");
+    session.attach(&other, None).await.unwrap();
 
     let written = within(attach("docs", None)).await.unwrap();
     assert_eq!(written.repo_id, docs.id);
@@ -632,7 +633,15 @@ async fn a_repo_attached_read_only_can_be_attached_again_in_write_mode() {
         .iter()
         .map(|repo| (repo.name.as_str(), repo.mode))
         .collect();
-    assert_eq!(modes, [("api", RepoMode::Write), ("docs", RepoMode::Write)]);
+    // In the place the read entry had.
+    assert_eq!(
+        modes,
+        [
+            ("api", RepoMode::Write),
+            ("docs", RepoMode::Write),
+            ("web", RepoMode::Write)
+        ]
+    );
 
     // Every other repeat is refused: write again, or write to read.
     for mode in [None, Some(RepoMode::Read), Some(RepoMode::Write)] {
@@ -642,7 +651,6 @@ async fn a_repo_attached_read_only_can_be_attached_again_in_write_mode() {
             "{again:?}"
         );
     }
-    session.attach(&other, None).await.unwrap();
     let downgrade = session.attach(&other, Some(RepoMode::Read)).await;
     assert!(
         matches!(downgrade, Err(Error::Conflict(_))),

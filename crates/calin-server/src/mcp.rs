@@ -592,7 +592,8 @@ fn attached_text(repo: SessionRepo) -> String {
         ),
         _ => format!(
             "Attached {} in {} mode. Work in it at: {}\nIt is a git worktree on this \
-             session's branch{}.",
+             session's branch{}. Edit the repository only there, never in the user's own \
+             checkout.",
             repo.name,
             mode_name(repo.mode),
             repo.path,
