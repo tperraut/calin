@@ -79,6 +79,12 @@ pub enum EventBody {
     /// Running totals for the emitting agent.
     Usage {
         cost_usd: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        cache_read: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        cache_write: Option<u64>,
         #[ts(type = "number")]
         tokens_in: u64,
         #[ts(type = "number")]

@@ -1181,6 +1181,22 @@ run report them too. A CLI that is signed out or uses an API key has none to rep
 then shows its note instead of meters. The home page shows a summary line: what needs you, what is running, and the
 limit closest to full.
 
+**Task comparison** groups matching sessions under their original task. The medians include
+all matching tasks, even when the table only lists the first 200. Compare similar work by
+choosing a repo, role, model or runner. The previous period has the same length. **All**
+has no comparison period. Duration measures elapsed time from creation to the latest review,
+completion, failure or cancellation for a task that had stopped by the end of the period.
+
+Expand **Tokens, tools and outcomes** to inspect cache reads, cache writes, new input,
+context size, failed sessions and returns to work. Input already includes cached tokens.
+Context shows how much the model held at each observation. It can shrink after compaction.
+Group by **Task** and expand a row to inspect that task and its agents.
+
+When a provider counter drops, Calin starts counting a new series and preserves earlier
+usage. A restart and a provider correction can look alike. If a counter resets or a provider
+omits pricing, the comparison shows **Unknown** for the affected cost and the chart uses
+tokens. A dash means Calin lacks the measurement. Older logs may lack cache details.
+
 - **Filter**: the period (today, 7, 30, 90 days or all) and chips for repo, runner, model and
   role. A chip that is on is filled and has a cross; click it to take it off, or use **Clear
   filters**. Filters add up: a task has to match every dimension that has a chip on, and one of

@@ -14,5 +14,5 @@
 {"event":{"delta":{"kind":"text","text":" \"the lazy"},"item_id":"claude-7-3","type":"item_delta"}}
 {"event":{"delta":{"kind":"text","text":" dog.\""},"item_id":"claude-7-3","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"Fixed the typo in notes.txt: \"dgo\" is now \"dog\" in \"the lazy dog.\""},"id":"claude-7-3","status":"completed"},"type":"item_completed"}}
-{"event":{"cost_usd":0.00549549,"tokens_in":91140,"tokens_out":429,"type":"usage"}}
+{"event":{"cache_read":68139,"cache_write":22995,"cost_usd":0.00549549,"tokens_in":91140,"tokens_out":429,"type":"usage"}}
 "turn_ended"

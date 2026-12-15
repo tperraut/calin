@@ -25,5 +25,5 @@
 {"event":{"delta":{"kind":"text","text":"`api`, `web` "},"item_id":"claude-7-3","type":"item_delta"}}
 {"event":{"delta":{"kind":"text","text":"and `docs`."},"item_id":"claude-7-3","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"The web repo is attached in write mode at `/work-web`. The `nope` attach failed because no repo has that name; `list_repos` shows `api`, `web` and `docs`."},"id":"claude-7-3","status":"completed"},"type":"item_completed"}}
-{"event":{"cost_usd":0.00604196,"tokens_in":122414,"tokens_out":385,"type":"usage"}}
+{"event":{"cache_read":98066,"cache_write":24340,"cost_usd":0.00604196,"tokens_in":122414,"tokens_out":385,"type":"usage"}}
 "turn_ended"

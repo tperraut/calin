@@ -144,6 +144,8 @@ struct Totals {
     cost_usd: f64,
     tokens_in: u64,
     tokens_out: u64,
+    cache_read: Option<u64>,
+    cache_write: Option<u64>,
 }
 
 impl Protocol for Mapper {
@@ -852,6 +854,8 @@ impl Mapper {
         self.count(message);
         out.push(event(EventBody::Usage {
             cost_usd: self.totals.cost_usd,
+            cache_read: self.totals.cache_read,
+            cache_write: self.totals.cache_write,
             tokens_in: self.totals.tokens_in,
             tokens_out: self.totals.tokens_out,
         }));
@@ -891,9 +895,30 @@ impl Mapper {
                     + tokens(usage, "cacheCreationInputTokens");
                 tokens_out += tokens(usage, "outputTokens");
             }
-            self.totals.tokens_in = self.totals.tokens_in.max(tokens_in);
+            if tokens_in >= self.totals.tokens_in {
+                let sum = |key: &str| {
+                    models
+                        .values()
+                        .map(|m| m.get(key)?.as_u64())
+                        .sum::<Option<u64>>()
+                };
+                self.totals.cache_read = sum("cacheReadInputTokens");
+                self.totals.cache_write = sum("cacheCreationInputTokens");
+                self.totals.tokens_in = tokens_in;
+            }
             self.totals.tokens_out = self.totals.tokens_out.max(tokens_out);
         } else if let Some(usage) = message.get("usage") {
+            let increment = |previous: Option<u64>, key: &str| {
+                let base = if self.totals.tokens_in == 0 {
+                    0
+                } else {
+                    previous?
+                };
+                base.checked_add(usage.get(key)?.as_u64()?)
+            };
+            self.totals.cache_read = increment(self.totals.cache_read, "cache_read_input_tokens");
+            self.totals.cache_write =
+                increment(self.totals.cache_write, "cache_creation_input_tokens");
             self.totals.tokens_in += tokens(usage, "input_tokens")
                 + tokens(usage, "cache_read_input_tokens")
                 + tokens(usage, "cache_creation_input_tokens");

@@ -8,6 +8,22 @@ const FIXTURE_CWD: &str = "/work";
 
 const PREFIX: &str = "codex-1";
 
+#[test]
+fn cached_input_is_already_in_the_codex_total() {
+    let params = json!({"tokenUsage":{"total":{"inputTokens":120,"cachedInputTokens":90,"outputTokens":12}}});
+    let outputs = report("thread/tokenUsage/updated", &params).unwrap();
+    assert!(matches!(
+        outputs.as_slice(),
+        [RunnerOutput::Event(EventBody::Usage {
+            tokens_in: 120,
+            tokens_out: 12,
+            cache_read: Some(90),
+            cache_write: None,
+            ..
+        })]
+    ));
+}
+
 fn fixture(name: &str) -> PathBuf {
     let path = golden::fixtures_dir("codex")
         .join("0.172.0")

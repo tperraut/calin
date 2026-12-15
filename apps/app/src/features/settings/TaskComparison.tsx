@@ -32,9 +32,13 @@ const DETAILS: Metric[] = [
   ["Failed sessions", "failed_sessions"],
   ["Resumes", "resumes"],
   ["Counter resets", "counter_resets"],
-  ["Suggestions", "suggestions"],
-  ["Accepted", "accepted"],
+  ["Compaction suggestions", "suggestions"],
+  ["Requested", "accepted"],
   ["Declined", "declined"],
+  ["Deferred", "deferred"],
+  ["Completed", "completed"],
+  ["Failed compactions", "failed_compactions"],
+  ["Provider compactions", "observed"],
 ];
 
 const numbers = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
@@ -102,7 +106,10 @@ function MoreMetrics(props: { current: TaskMetrics; previous?: TaskMetrics }) {
         previous={props.previous}
         label="Usage details"
       />
-      <p class="my-2 text-small text-muted">A dash means the measurement is unavailable.</p>
+      <p class="my-2 text-small text-muted">
+        A dash means the measurement is unavailable. Tool sizes include only saved outputs with both
+        byte counts. Retrievals count reads observed in the same process.
+      </p>
     </details>
   );
 }

@@ -306,6 +306,8 @@ async fn events_keep_the_projections_current() {
         .await
         .unwrap();
     let usage = EventBody::Usage {
+        cache_read: None,
+        cache_write: None,
         cost_usd: 0.5,
         tokens_in: 1200,
         tokens_out: 350,
@@ -624,6 +626,8 @@ async fn populate(store: &Store) -> Vec<String> {
         };
         store.append(&id, EventDraft::new(spawned)).await.unwrap();
         let usage = EventBody::Usage {
+            cache_read: None,
+            cache_write: None,
             cost_usd: 0.25,
             tokens_in: 10,
             tokens_out: 20,

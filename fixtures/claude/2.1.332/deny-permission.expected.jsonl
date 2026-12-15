@@ -27,5 +27,5 @@
 {"event":{"delta":{"kind":"text","text":"on or a permis"},"item_id":"claude-7-3","type":"item_delta"}}
 {"event":{"delta":{"kind":"text","text":"sion setting."},"item_id":"claude-7-3","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"I couldn't create made.txt. The Write tool rejected both the absolute path inside the working directory and the relative path with \"Not in this directory.\" I haven't tried another location, so I can't tell whether this is a path restriction or a permission setting."},"id":"claude-7-3","status":"completed"},"type":"item_completed"}}
-{"event":{"cost_usd":0.005709489999999999,"tokens_in":94157,"tokens_out":737,"type":"usage"}}
+{"event":{"cache_read":70999,"cache_write":23152,"cost_usd":0.005709489999999999,"tokens_in":94157,"tokens_out":737,"type":"usage"}}
 "turn_ended"

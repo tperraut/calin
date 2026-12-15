@@ -22,5 +22,5 @@
 {"event":{"delta":{"kind":"text","text":"nt has no Tas"},"item_id":"claude-7-3","type":"item_delta"}}
 {"event":{"delta":{"kind":"text","text":"k tool.)"},"item_id":"claude-7-3","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"The subagent reported that the first line of `notes.txt` is \"Calin fixture note.\" (I used the Agent tool with the general-purpose type, since this environment has no Task tool.)"},"id":"claude-7-3","status":"completed"},"type":"item_completed"}}
-{"event":{"cost_usd":0.008707445000000001,"tokens_in":107115,"tokens_out":699,"type":"usage"}}
+{"event":{"cache_read":57977,"cache_write":49130,"cost_usd":0.008707445000000001,"tokens_in":107115,"tokens_out":699,"type":"usage"}}
 "turn_ended"

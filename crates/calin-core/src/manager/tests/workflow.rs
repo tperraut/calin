@@ -1101,6 +1101,8 @@ async fn a_small_run_leaves_exactly_these_events_and_this_picture_at_each_step()
 
     // Step 2: the agent answers, the check runs, the gate opens.
     let usage = EventBody::Usage {
+        cache_read: None,
+        cache_write: None,
         cost_usd: 0.25,
         tokens_in: 10,
         tokens_out: 5,
@@ -2008,6 +2010,8 @@ edges:
 
 fn usage(cost_usd: f64) -> RunnerOutput {
     RunnerOutput::Event(EventBody::Usage {
+        cache_read: None,
+        cache_write: None,
         cost_usd,
         tokens_in: 100,
         tokens_out: 10,

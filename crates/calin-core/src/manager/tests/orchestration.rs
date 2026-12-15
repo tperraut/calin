@@ -341,6 +341,8 @@ async fn subagents_are_agents_of_their_own_and_their_events_are_theirs() {
     )
     .await;
     let usage = EventBody::Usage {
+        cache_read: None,
+        cache_write: None,
         cost_usd: 0.5,
         tokens_in: 100,
         tokens_out: 10,

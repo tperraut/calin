@@ -712,6 +712,8 @@ fn report(method: &str, params: &Value) -> Option<Vec<RunnerOutput>> {
             let mut reports = vec![event(EventBody::Usage {
                 // A ChatGPT plan has no price per call; Codex reports none.
                 cost_usd: 0.0,
+                cache_read: total["cachedInputTokens"].as_u64(),
+                cache_write: total["cacheWriteInputTokens"].as_u64(),
                 tokens_in: total["inputTokens"].as_u64().unwrap_or(0),
                 tokens_out: total["outputTokens"].as_u64().unwrap_or(0),
             })];

@@ -163,6 +163,18 @@ pub struct TaskMetrics {
     pub accepted: u64,
     #[ts(type = "number")]
     pub declined: u64,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub deferred: u64,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub completed: u64,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub failed_compactions: u64,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub observed: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub tool_bytes_before: Option<u64>,
@@ -521,7 +533,8 @@ mod tests {
                 "tasks": 1, "sessions": 2, "tokens_in": 20, "tokens_out": 4,
                 "cache_read": 0, "median_tokens": 24.0, "resumes": 0,
                 "failed_sessions": 0, "counter_resets": 1, "suggestions": 0,
-                "accepted": 0, "declined": 0
+                "accepted": 0, "declined": 0, "deferred": 0, "completed": 0,
+                "failed_compactions": 0, "observed": 0
             },
             "tasks": []
         });

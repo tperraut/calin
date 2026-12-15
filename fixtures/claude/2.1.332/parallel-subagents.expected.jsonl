@@ -25,6 +25,6 @@
 {"subagent_event":{"event":{"item":{"content":{"kind":"text","text":"Buy milk."},"id":"claude-7-3","status":"completed"},"type":"item_completed"},"key":"toolu-0002"}}
 {"event":{"item":{"content":{"kind":"text","text":"Both subagents are running in the background, so I don't have their answers yet. I'll report what each one returned when the completion notifications arrive."},"id":"claude-7-2","status":"completed"},"type":"item_completed"}}
 {"subagent_ended":{"key":"toolu-0002","ok":true}}
-{"event":{"cost_usd":0.009109925,"tokens_in":115941,"tokens_out":673,"type":"usage"}}
+{"event":{"cache_read":62630,"cache_write":53301,"cost_usd":0.009109925,"tokens_in":115941,"tokens_out":673,"type":"usage"}}
 "turn_ended"
 {"subagent_ended":{"key":"toolu-0001","ok":false}}

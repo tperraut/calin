@@ -39,5 +39,5 @@
 {"event":{"delta":{"kind":"text","text":"ine (its only con"},"item_id":"claude-7-5","type":"item_delta"}}
 {"event":{"delta":{"kind":"text","text":"tent is \"one\")."},"item_id":"claude-7-5","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"notes.txt has 1 line (its only content is \"one\")."},"id":"claude-7-5","status":"completed"},"type":"item_completed"}}
-{"event":{"cost_usd":0.008495250000000001,"tokens_in":258656,"tokens_out":1537,"type":"usage"}}
+{"event":{"cache_read":231595,"cache_write":27047,"cost_usd":0.008495250000000001,"tokens_in":258656,"tokens_out":1537,"type":"usage"}}
 "turn_ended"

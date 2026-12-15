@@ -13,5 +13,5 @@
 {"event":{"delta":{"kind":"text","text":"\" followed by \"S"},"item_id":"claude-7-2","type":"item_delta"}}
 {"event":{"delta":{"kind":"text","text":"econd line.\""},"item_id":"claude-7-2","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"The directory holds only `note.txt` (33 bytes), which reads \"Calin fixture note.\" followed by \"Second line.\""},"id":"claude-7-2","status":"completed"},"type":"item_completed"}}
-{"event":{"cost_usd":0.00434934,"tokens_in":54131,"tokens_out":360,"type":"usage"}}
+{"event":{"cache_read":35034,"cache_write":19093,"cost_usd":0.00434934,"tokens_in":54131,"tokens_out":360,"type":"usage"}}
 "turn_ended"

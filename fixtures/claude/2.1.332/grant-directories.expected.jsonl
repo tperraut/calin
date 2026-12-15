@@ -13,5 +13,5 @@
 {"event":{"item":{"content":{"kind":"text","text":""},"id":"claude-7-1","status":"running"},"type":"item_started"}}
 {"event":{"delta":{"kind":"text","text":"done"},"item_id":"claude-7-1","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"done"},"id":"claude-7-1","status":"completed"},"type":"item_completed"}}
-{"event":{"cost_usd":0.0066733899999999995,"tokens_in":165532,"tokens_out":537,"type":"usage"}}
+{"event":{"cache_read":140529,"cache_write":24993,"cost_usd":0.0066733899999999995,"tokens_in":165532,"tokens_out":537,"type":"usage"}}
 "turn_ended"

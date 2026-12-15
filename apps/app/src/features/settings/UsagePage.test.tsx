@@ -115,6 +115,10 @@ describe("task comparisons", () => {
     suggestions: 4,
     accepted: 2,
     declined: 1,
+    deferred: 1,
+    completed: 1,
+    failed_compactions: 1,
+    observed: 3,
     tool_bytes_before: 800,
     tool_bytes_after: 40,
     retrievals: 0,
@@ -209,7 +213,10 @@ describe("task comparisons", () => {
     const table = host.querySelector("[aria-label=Usage][role=table]")!;
     expect(values(table, "Sessions")).toEqual(["3"]);
     expect(values(table, "Duration")).toEqual(["1 min 35 s"]);
-    expect(values(table, "Accepted")).toEqual(["2"]);
+    expect(values(table, "Requested")).toEqual(["2"]);
+    expect(values(table, "Completed")).toEqual(["1"]);
+    expect(values(table, "Provider compactions")).toEqual(["3"]);
+    expect(values(table, "Failed compactions")).toEqual(["1"]);
     expect(values(table, "Declined")).toEqual(["1"]);
     expect(values(table, "Tool bytes before")).toEqual(["800"]);
     expect(values(table, "Tool bytes after")).toEqual(["40"]);

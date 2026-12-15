@@ -388,6 +388,7 @@ fn usage(outputs: &[RunnerOutput]) -> Vec<(f64, u64, u64)> {
                 cost_usd,
                 tokens_in,
                 tokens_out,
+                ..
             } => Some((*cost_usd, *tokens_in, *tokens_out)),
             _ => None,
         })
@@ -1824,6 +1825,14 @@ fn tokens_add_up_from_per_turn_usage_when_totals_are_missing() {
     };
     let outputs = feed(&mut mapper, &[turn(0.25, 5, 7), turn(0.75, 1, 3)]);
     assert_eq!(usage(&outputs), [(0.25, 115, 7), (0.75, 226, 10)]);
+    assert!(events(&outputs).iter().any(|body| matches!(
+        body,
+        EventBody::Usage {
+            cache_read: Some(200),
+            cache_write: Some(20),
+            ..
+        }
+    )));
 
     // Totals per model, when present, are the totals: several models add up.
     let outputs = feed(

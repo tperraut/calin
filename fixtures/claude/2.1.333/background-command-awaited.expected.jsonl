@@ -19,5 +19,5 @@
 {"event":{"delta":{"kind":"text","text":"finis"},"item_id":"claude-7-4","type":"item_delta"}}
 {"event":{"delta":{"kind":"text","text":"hed."},"item_id":"claude-7-4","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"finished."},"id":"claude-7-4","status":"completed"},"type":"item_completed"}}
-{"event":{"cost_usd":0.00669377,"tokens_in":75224,"tokens_out":599,"type":"usage"}}
+{"event":{"cache_read":45527,"cache_write":29693,"cost_usd":0.00669377,"tokens_in":75224,"tokens_out":599,"type":"usage"}}
 "turn_ended"

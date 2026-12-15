@@ -243,9 +243,8 @@ export type SessionView = {
   /** True once an agent turn began: repos attached from then on were added to a session under way. */
   readonly turnStarted: boolean;
   readonly agents: readonly Agent[];
-  /** Sum of the latest totals of every agent that reported usage. */
   readonly usage: Usage | null;
-  readonly usageByAgent: Readonly<Record<string, Usage>>;
+  readonly usageByAgent: Readonly<Record<string, { reading: Usage; lifetime: Usage }>>;
   /** The newest context report of each agent that made one; a subagent of a Claude agent makes none. */
   readonly contextByAgent: Readonly<Record<string, ContextUsage>>;
   readonly transcript: readonly TranscriptEntry[];
@@ -587,16 +586,31 @@ function patchAgent(view: SessionView, agentId: string | null, patch: Partial<Ag
   };
 }
 
-function applyUsage(view: SessionView, agentId: string | null, usage: Usage): SessionView {
-  // Totals are kept even for an agent that was never announced, so cost is not lost.
-  const usageByAgent = { ...view.usageByAgent, [agentId ?? ""]: usage };
+function applyUsage(view: SessionView, agentId: string | null, reading: Usage): SessionView {
+  const key = agentId ?? "";
+  const prior = view.usageByAgent[key];
+  const reset =
+    prior &&
+    (reading.cost_usd < prior.reading.cost_usd - 1e-9 ||
+      reading.tokens_in < prior.reading.tokens_in ||
+      reading.tokens_out < prior.reading.tokens_out);
+  const increment = (field: "cost_usd" | "tokens_in" | "tokens_out") =>
+    prior
+      ? prior.lifetime[field] + Math.max(0, reading[field] - (reset ? 0 : prior.reading[field]))
+      : reading[field];
+  const lifetime = {
+    cost_usd: increment("cost_usd"),
+    tokens_in: increment("tokens_in"),
+    tokens_out: increment("tokens_out"),
+  };
+  const usageByAgent = { ...view.usageByAgent, [key]: { reading, lifetime } };
   const total: Usage = { cost_usd: 0, tokens_in: 0, tokens_out: 0 };
-  for (const one of Object.values(usageByAgent)) {
+  for (const { lifetime: one } of Object.values(usageByAgent)) {
     total.cost_usd += one.cost_usd;
     total.tokens_in += one.tokens_in;
     total.tokens_out += one.tokens_out;
   }
-  return { ...patchAgent(view, agentId, usage), usage: total, usageByAgent };
+  return { ...patchAgent(view, agentId, lifetime), usage: total, usageByAgent };
 }
 
 /**
