@@ -595,12 +595,15 @@ async fn a_session_that_names_no_runner_or_model_takes_the_settings_defaults() {
     let created = f.manager.create_session(request("go", None)).await.unwrap();
     assert_eq!(created.session.runner, "puppet");
     assert_eq!(created.session.model.as_deref(), Some("big"));
+    let team = f.manager.team(&created.session.id).await.unwrap();
+    assert_eq!(team[0].selected_model.as_deref(), Some("big"));
     let (params, _io) = within(f.starts.recv()).await.unwrap();
     assert_eq!(params.model.as_deref(), Some("big"));
 
     // What the request names wins; a default runner the server lacks is passed over.
     let named = request("go", Some("mock"));
     let created = f.manager.create_session(named).await.unwrap();
+    assert_eq!(created.session.selected_model, None);
     assert_eq!(
         (created.session.runner.as_str(), created.session.model),
         ("mock", None)
