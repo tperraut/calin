@@ -59,11 +59,13 @@ describe("the Info tab", () => {
     const rows = pullsByRepo(repos, [
       makeWorkPull("api", 412),
       makeWorkPull("web", 77, { repository: "acme/web" }),
+      makeWorkPull("api", 9),
+      makeWorkPull("web", 8, { repository: "acme/web" }),
     ]);
     expect(rows.map((row) => [row.repo, row.pulls.map((pull) => pull.number)])).toEqual([
-      ["api", [412]],
+      ["api", [9, 412]],
       ["infra", []],
-      ["web", [77]],
+      ["web", [8, 77]],
     ]);
     expect(pullsCount(rows)).toBe("2 of 3 repos");
   });

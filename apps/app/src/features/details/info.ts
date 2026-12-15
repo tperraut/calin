@@ -9,6 +9,7 @@ import type { TaskStep } from "@calin/client/gen/TaskStep";
 import type { WorkLink } from "@calin/client/gen/WorkLink";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { formatDuration } from "@calin/client/words";
+import { byNumber } from "../../model/task";
 
 type Look = { label: string; color: string; hollow: boolean };
 
@@ -84,7 +85,7 @@ export function pullsByRepo(
   return rows.map((row) => ({
     repo: row.repo,
     ...(row.path === undefined ? {} : { path: row.path }),
-    pulls: row.pulls,
+    pulls: row.pulls.toSorted(byNumber),
   }));
 }
 
