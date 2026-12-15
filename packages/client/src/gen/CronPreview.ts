@@ -9,7 +9,7 @@ export type CronPreview = {
  */
 text: string | null, 
 /**
- * The next three times it would fire, in Unix milliseconds.
+ * The next five times it would fire, in Unix milliseconds.
  */
 next: Array<number>, 
 /**

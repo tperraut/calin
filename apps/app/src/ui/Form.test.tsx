@@ -51,6 +51,30 @@ describe("Choice", () => {
   });
 });
 
+describe("Choice as radios", () => {
+  it("is a radiogroup of radios that carry the chosen one in aria-checked", () => {
+    const onChange = vi.fn();
+    const host = mount(() => (
+      <Choice
+        radio
+        label="Schedule"
+        value="b"
+        onChange={onChange}
+        options={[
+          { value: "a", label: "A" },
+          { value: "b", label: "B" },
+        ]}
+      />
+    ));
+    expect(find(host, '[role="radiogroup"]').getAttribute("aria-label")).toBe("Schedule");
+    const radios = [...host.querySelectorAll('[role="radio"]')];
+    expect(radios.map((one) => one.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+    expect(radios.map((one) => one.getAttribute("aria-pressed"))).toEqual([null, null]);
+    (radios[0] as HTMLElement).click();
+    expect(onChange).toHaveBeenCalledWith("a");
+  });
+});
+
 describe("Failure", () => {
   it("says why in an alert, and says nothing without a message", () => {
     expect(

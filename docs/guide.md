@@ -1155,7 +1155,16 @@ Each automation has a prompt template (`{{date}}`; for issues and pull requests 
 permission mode, which must be Accept edits or Autonomous since nobody is there to answer. At
 most one session of an automation is active at a time; a fire that finds one is skipped. After
 three failed runs in a row an automation switches itself off and says why. **Run now** starts one
-at once. Automations are kept in `automations.json` in the data directory. In dry run, schedules
+at once.
+
+On the **Scheduled tasks** page (Settings) each row has a switch, a play button (run now), an edit
+button and a delete button. The form, for a new or an edited task, chooses the schedule from
+**Every day**, **Weekdays**, **Weekly** (pick the days), **Every N hours** or **Custom** (a cron
+expression), shows the cron expression it makes and the next five runs, and has two options:
+**Archive its tasks when they finish** (an archive icon marks the row; the task is archived when it
+reaches review or done, not when it waits for you or fails) and **Run once, then switch off** (the
+row says "once"; a run by hand does not use it up, and switching the task on again arms it for one
+more run). Automations are kept in `automations.json` in the data directory. In dry run, schedules
 fire and GitHub triggers do not poll.
 
 Issue and pull request triggers have been tested only against a stand-in for `gh`.
@@ -1856,7 +1865,7 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Error | `cancel` | Pin | `keep` |
 | To review | `visibility` | Archive | `archive` |
 | Working | `play_circle` | Unarchive | `unarchive` |
-| Waiting for agents | `hourglass_top` | | |
+| Waiting for agents | `hourglass_top` | Edit, run now | `edit`, `play_arrow` |
 | Done | `check_circle` | Folded, unfolded | `arrow_right`, `arrow_drop_down` |
 | New task | `edit_square` | Open externally | `open_in_new` |
 | Zoom in | `add` | Go to the agent that made it | `arrow_outward` |

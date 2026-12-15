@@ -43,6 +43,8 @@ describe("http api: usage, issues and automations", () => {
       enabled: false,
       trigger: automation.trigger,
       session: automation.session,
+      auto_archive: true,
+      once: false,
     };
 
     await expect(
@@ -120,6 +122,8 @@ describe("http api: usage, issues and automations", () => {
           model: null,
           permission_mode: "autonomous",
         },
+        auto_archive: false,
+        once: false,
       })
       .catch((error: unknown) => error);
     expect(invalid).toMatchObject({ status: 400, message: "cron expression: expected 5 fields" });

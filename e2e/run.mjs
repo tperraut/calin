@@ -2132,6 +2132,88 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the pull status does not scroll sideways on a phone", !(await overflows(pullPhone.page)));
   check("the phone pull page is clean", pullPhone.errors.length === 0, JSON.stringify(pullPhone.errors).slice(0, 300));
 
+  // ---- Scheduled tasks (integrations spec, section 3). The home pull's two pages are reused: the
+  // server pairs at most 16 browsers and this run has them all.
+  current = homePull;
+  const sched = homePull.page;
+  const schedTable = sched.getByRole("table", { name: "Scheduled tasks" });
+  const schedForm = (name) => sched.getByRole("region", { name });
+  await sched.goto(`${base}/settings/scheduled`);
+  await sched.getByRole("button", { name: "+ New scheduled task" }).click();
+  const newForm = schedForm("New scheduled task");
+  await newForm.getByRole("textbox", { name: "Name of the scheduled task" }).fill("Weekday report");
+  await newForm.getByRole("textbox", { name: "Prompt" }).fill("Summarise the day of {{date}}");
+  check("a new scheduled task starts on every day at 02:00", (await newForm.getByRole("radio", { name: "Every day", checked: true }).count()) === 1 && (await newForm.getByLabel("Cron expression").innerText()) === "0 2 * * *");
+  await newForm.getByRole("radio", { name: "Weekdays" }).click();
+  await newForm.getByRole("textbox", { name: "Hour" }).fill("8");
+  await newForm.getByRole("textbox", { name: "Minute" }).fill("0");
+  check("the Weekdays choice makes the cron expression", (await newForm.getByLabel("Cron expression").innerText()) === "0 8 * * 1-5");
+  await newForm.locator("ol li").nth(4).waitFor({ timeout: 10000 });
+  check("the form lists the next five runs", (await newForm.locator("ol li").count()) === 5);
+  await newForm.getByRole("radio", { name: "Custom" }).click();
+  await newForm.getByRole("textbox", { name: "Schedule as a cron expression" }).fill("0 99 * * *");
+  await newForm.getByRole("alert").waitFor({ timeout: 10000 });
+  check("a schedule the server refuses shows why and cannot be created", (await newForm.getByRole("button", { name: "Create" }).isDisabled()) && /hour/.test(await newForm.getByRole("alert").first().innerText()));
+  await newForm.getByRole("radio", { name: "Weekdays" }).click();
+  await newForm.getByRole("textbox", { name: "Hour" }).fill("8");
+  // Nobody is there to answer in a session started by itself.
+  await newForm.getByRole("button", { name: "Autonomous" }).click();
+  await newForm.locator("ol li").nth(4).waitFor({ timeout: 10000 });
+  await sched.screenshot({ path: join(shots, "desk-scheduled-form.png") });
+  await newForm.getByRole("button", { name: "Create" }).click();
+  await schedTable.getByText("Weekday report").waitFor({ timeout: 10000 });
+  check("the new task's row says its trigger in words", /Every weekday at \d\d:\d\d/.test(await schedTable.innerText()), (await schedTable.innerText()).replace(/\s+/g, " ").slice(0, 200));
+  const made = (await api("GET", "/automations")).body.find((one) => one.name === "Weekday report");
+  check("the task is saved with its cron expression and both options off", made?.trigger.cron.endsWith(" * * 1-5") && made.auto_archive === false && made.once === false, JSON.stringify(made?.trigger));
+
+  await sched.getByRole("button", { name: "Edit Weekday report" }).click();
+  const editForm = schedForm("Edit scheduled task");
+  check("editing opens the form filled from the task, as the only form", (await editForm.getByRole("radio", { name: "Weekdays", checked: true }).count()) === 1 && (await editForm.getByRole("textbox", { name: "Name of the scheduled task" }).inputValue()) === "Weekday report" && (await sched.getByRole("region", { name: "New scheduled task" }).count()) === 0);
+  await editForm.getByRole("checkbox", { name: "Archive its tasks when they finish" }).check();
+  await editForm.locator("ol li").nth(4).waitFor({ timeout: 10000 });
+  await editForm.getByRole("button", { name: "Save", exact: true }).click();
+  await schedTable.getByRole("img", { name: "Its tasks are archived when they finish" }).waitFor({ timeout: 10000 });
+  check("an auto-archive task shows the archive icon", true);
+  await sched.screenshot({ path: join(shots, "desk-scheduled-row.png") });
+  check("the edit is saved over the same task", (await api("GET", `/automations/${made.id}`)).body.auto_archive === true && (await api("GET", "/automations")).body.filter((one) => one.name === "Weekday report").length === 1);
+
+  await sched.getByRole("button", { name: "Run Weekday report now" }).click();
+  let ran;
+  for (let i = 0; i < 80 && ran === undefined; i++) {
+    ran = (await api("GET", `/automations/${made.id}/runs`)).body[0]?.session_id ?? undefined;
+    if (ran === undefined) await new Promise((r) => setTimeout(r, 250));
+  }
+  check("Run now starts a session of the task", ran !== undefined);
+  check("its session finishes its work", ["review", "done"].includes(await settled(ran, "review", "done")));
+  let autoArchived = false;
+  for (let i = 0; i < 80 && !autoArchived; i++) {
+    autoArchived = (await api("GET", `/sessions/${ran}`)).body.session.archived === true;
+    if (!autoArchived) await new Promise((r) => setTimeout(r, 250));
+  }
+  check("a session of an auto-archive task is archived by the server once it finishes", autoArchived);
+
+  const toggle = sched.getByRole("switch", { name: "Switch Weekday report off" });
+  await toggle.click();
+  await sched.getByRole("switch", { name: "Switch Weekday report on" }).waitFor({ timeout: 10000 });
+  check("the switch turns the task off", (await api("GET", `/automations/${made.id}`)).body.enabled === false);
+  await sched.getByRole("button", { name: "Delete Weekday report" }).click();
+  await sched.getByRole("dialog").getByRole("button", { name: "Delete the scheduled task" }).click();
+  await schedTable.getByText("Weekday report").waitFor({ state: "detached", timeout: 10000 });
+  check("the scheduled task page is clean", homePull.errors.length === 0, JSON.stringify(homePull.errors).slice(0, 300));
+
+  current = pullPhone;
+  const schedPhone = pullPhone.page;
+  await schedPhone.goto(`${base}/settings/scheduled`);
+  await schedPhone.getByRole("button", { name: "+ New scheduled task" }).click();
+  const phoneForm = schedPhone.getByRole("region", { name: "New scheduled task" });
+  await phoneForm.getByRole("radio", { name: "Weekly" }).click();
+  await phoneForm.getByRole("textbox", { name: "Hour" }).waitFor({ timeout: 10000 });
+  await phoneForm.locator("ol li").nth(4).waitFor({ timeout: 10000 });
+  await schedPhone.screenshot({ path: join(shots, "phone-scheduled-form.png") });
+  const phoneRadio = await phoneForm.getByRole("radio", { name: "Weekdays" }).boundingBox();
+  check("the scheduled task form does not scroll sideways on a phone and its choices are 44 px", !(await overflows(schedPhone)) && phoneRadio.height >= 44, JSON.stringify(phoneRadio));
+  check("the phone scheduled task page is clean", pullPhone.errors.length === 0, JSON.stringify(pullPhone.errors).slice(0, 300));
+
   // ---- The home terminal (workspace spec, section 9): a shell in the home repo, from any screen,
   // that is still the same shell after leaving the page. The home repo was saved above.
   // The pull's two pages are reused: the server pairs at most 16 browsers and this run has them all.

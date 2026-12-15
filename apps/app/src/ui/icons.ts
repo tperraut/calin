@@ -37,6 +37,7 @@ import memory from "@material-symbols/svg-400/outlined/memory.svg?raw";
 import monitorHeart from "@material-symbols/svg-400/outlined/monitor_heart.svg?raw";
 import openInFull from "@material-symbols/svg-400/outlined/open_in_full.svg?raw";
 import openInNew from "@material-symbols/svg-400/outlined/open_in_new.svg?raw";
+import playArrow from "@material-symbols/svg-400/outlined/play_arrow.svg?raw";
 import playCircle from "@material-symbols/svg-400/outlined/play_circle.svg?raw";
 import pullRequest from "@material-symbols/svg-400/outlined/pull_request.svg?raw";
 import refresh from "@material-symbols/svg-400/outlined/refresh.svg?raw";
@@ -96,6 +97,8 @@ const MATERIAL = {
   archive: ["archive", archive],
   unarchive: ["unarchive", unarchive],
   delete: ["delete", deleteIcon],
+  edit: ["edit", edit],
+  play: ["play_arrow", playArrow],
   revoke: ["link_off", linkOff],
   folded: ["arrow_right", arrowRight],
   unfolded: ["arrow_drop_down", arrowDropDown],

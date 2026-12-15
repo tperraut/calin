@@ -89,6 +89,8 @@ export const makeAutomation = (id: string, patch: Partial<Automation> = {}): Aut
     model: null,
     permission_mode: "accept_edits",
   },
+  auto_archive: false,
+  once: false,
   trigger_text: "Every weekday at 08:00",
   next_run_at: null,
   last_poll_at: null,

@@ -64,6 +64,7 @@ fn run(at: i64, outcome: AutomationOutcome, session_id: Option<&str>) -> StoredR
         outcome,
         session_id: session_id.map(str::to_owned),
         detail: None,
+        archived: false,
     }
 }
 
@@ -117,6 +118,8 @@ fn stored(id: &str) -> Stored {
             model: None,
             permission_mode: PermissionMode::Autonomous,
         },
+        auto_archive: false,
+        once: false,
         created_at: 1,
         enabled_at: Some(1),
         disabled_reason: None,
@@ -163,6 +166,21 @@ async fn automations_are_kept_in_a_file_that_survives_a_restart() {
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(names, ["automations.json"]);
+}
+
+#[tokio::test]
+async fn a_file_from_before_auto_archive_and_once_loads_with_both_off() {
+    let dir = TempDir::new().unwrap();
+    let home = Home::new(dir.path());
+    let mut file = serde_json::json!({ "version": 1, "automations": [stored("a1")] });
+    let old = &mut file["automations"][0];
+    old.as_object_mut().unwrap().remove("auto_archive");
+    old.as_object_mut().unwrap().remove("once");
+    old["runs"][0].as_object_mut().unwrap().remove("archived");
+    std::fs::write(home.automations_path(), file.to_string()).unwrap();
+    let loaded = AutomationStore::load(&home).await.all().await;
+    assert_eq!(loaded, [stored("a1")]);
+    assert!(!loaded[0].auto_archive && !loaded[0].once && !loaded[0].runs[0].archived);
 }
 
 #[tokio::test]

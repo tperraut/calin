@@ -66,12 +66,19 @@ export function Choice<T extends string>(props: {
   options: readonly { value: T; label: string; disabled?: boolean }[];
   value: T | undefined;
   onChange: (value: T) => void;
+  /** Exactly one is chosen: a `radiogroup` of radios, not a group of toggles. */
+  radio?: boolean;
 }) {
   return (
-    <div role="group" aria-label={props.label} class="flex flex-wrap gap-2">
+    <div
+      role={props.radio === true ? "radiogroup" : "group"}
+      aria-label={props.label}
+      class="flex flex-wrap gap-2"
+    >
       <For each={props.options}>
         {(option) => (
           <Button
+            radio={props.radio}
             selected={props.value === option.value}
             disabled={option.disabled}
             onClick={() => props.onChange(option.value)}

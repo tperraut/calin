@@ -405,7 +405,7 @@ async fn the_cron_preview_answers_whatever_the_expression() {
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
     let preview: CronPreview = reply.json();
     assert_eq!(preview.text.as_deref(), Some("Every 15 minutes"));
-    assert_eq!(preview.next.len(), 3);
+    assert_eq!(preview.next.len(), 5);
     assert!(
         preview
             .next
