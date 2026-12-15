@@ -730,13 +730,22 @@ try {
   );
   // At the mark the user is away from the end: both pills' places, with only Bottom left.
   const bottomPill = page.getByRole("button", { name: "Go to the bottom", exact: true });
+  /**
+   * Waits until the conversation is at its end: the list holding the mark scrolls on a desk, the
+   * page's main part on a phone. The app goes to the end on the next frame, so a list already at
+   * its end before the click is not yet the end the click asked for.
+   */
+  const untilAtEnd = async (scroller) => {
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await page.waitForFunction((scroller) => {
+      const list = scroller === "main" ? document.querySelector("main") : document.querySelector('[data-part="new-mark"]').parentElement;
+      return list.scrollTop > 0 && list.scrollHeight - list.scrollTop - list.clientHeight <= 40;
+    }, scroller);
+  };
   check("away from the end, a Bottom pill shows", await bottomPill.waitFor({ timeout: 10000 }).then(() => true, () => false));
   await page.screenshot({ path: join(shots, "desk-go-to-bottom.png") });
   await bottomPill.click();
-  await page.waitForFunction(() => {
-    const list = document.querySelector('[data-part="new-mark"]').parentElement;
-    return list.scrollHeight - list.scrollTop - list.clientHeight <= 40;
-  });
+  await untilAtEnd("list");
   await page.waitForTimeout(300);
   check("the Bottom pill goes to the end and goes away", (await bottomPill.count()) === 0);
   // Scrolling the mark away again does not bring the pill back.
@@ -762,26 +771,19 @@ try {
   );
   await page.screenshot({ path: join(shots, "phone-jump-to-new.png") });
   await dismissPill.click();
-  await page.waitForFunction(() => {
-    const page = document.scrollingElement;
-    return page.scrollHeight - page.scrollTop - window.innerHeight <= 40;
-  });
+  await untilAtEnd("main");
   check(
     "the cross removes the mark and the pill, and goes to the end",
     (await newMark.count()) === 0 && (await jumpPill.count()) === 0 && (await dismissPill.count()) === 0,
   );
   // Away from the end a Bottom pill shows, a 44 px target on a phone; it goes back to the end.
-  // (On a phone the page's main part scrolls, not the page.)
   await page.evaluate(() => (document.querySelector("main").scrollTop = 0));
   const bottomShown = await bottomPill.waitFor({ timeout: 10000 }).then(() => true, () => false);
   const bottomBox = bottomShown ? await bottomPill.boundingBox() : { height: 0, width: 0 };
   check("on a phone, away from the end, a 44 px Bottom pill shows", bottomShown && bottomBox.height >= 44 && bottomBox.width >= 44 && !(await overflows(page)), JSON.stringify(bottomBox));
   await page.screenshot({ path: join(shots, "phone-go-to-bottom.png") });
   await bottomPill.click();
-  await page.waitForFunction(() => {
-    const list = document.querySelector("main");
-    return list.scrollTop > 0 && list.scrollHeight - list.scrollTop - list.clientHeight <= 40;
-  });
+  await untilAtEnd("main");
   await page.waitForTimeout(300);
   check("on a phone the Bottom pill goes to the end and goes away", (await bottomPill.count()) === 0);
   await page.setViewportSize(DESKTOP);
