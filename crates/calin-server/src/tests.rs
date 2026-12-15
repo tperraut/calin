@@ -3061,6 +3061,7 @@ async fn the_model_route_selects_the_next_model_and_can_restore_the_runner_defau
     let dir = TempDir::new().unwrap();
     let app = router(state(&dir, true).await);
     let created = create_with(&app, json!({ "prompt": "go", "model": "mock-1" })).await;
+    assert_eq!(created.session.selected_model.as_deref(), Some("mock-1"));
     let id = created.session.id;
     wait_for(&app, &id, SessionStatus::Review).await;
     let path = format!("/api/v1/sessions/{id}/model");
@@ -3191,4 +3192,5 @@ async fn a_stopped_session_resumes_on_a_runner_of_the_users_choice() {
         .collect();
     assert_eq!(leads.len(), 2, "{:?}", detail.agents);
     assert_eq!(leads[1].model.as_deref(), Some("gpt-6"));
+    assert_eq!(detail.session.selected_model.as_deref(), Some("gpt-6"));
 }

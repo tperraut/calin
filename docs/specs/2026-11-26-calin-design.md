@@ -295,6 +295,9 @@ practice and it is what keeps a runner correct when the CLI changes.
 
 ### Changing the lead's model
 
+At creation Calin uses the model in the request, then the role's model for that runner,
+then the runner's model in Settings. If none applies, the runner chooses.
+
 A paired browser can send `PUT /api/v1/sessions/{id}/model` with `{"model":"opus"}` or
 `{"model":null}` for the runner's default. The server validates names as it does at creation
 and refuses archived sessions. A change records `model_changed` and returns 204. Repeating the
@@ -305,7 +308,8 @@ holds unsent input for the next turn even when the runner accepts input during a
 Selecting the running model again restores normal mid-turn delivery.
 Before the next turn Calin restarts the same lead on its native conversation if the model or
 effort changed. Each choice preserves the other.
-A workflow step that specifies a model or changes runner sets the choice for that lead.
+A workflow step or resume request that specifies a model or changes runner sets the choice
+for that lead. Changing runner without specifying a model selects the new runner's default.
 
 The session and its team entry expose `selected_model` for the next turn, absent for the runner's
 default. Replay preserves this choice, including aliases. The existing `model` describes what
