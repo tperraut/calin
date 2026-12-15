@@ -1112,12 +1112,6 @@ impl Driver {
         }
     }
 
-    /// What an input for the lead agent has to wait for now: the repos, a
-    /// ship (which commits and pushes what is in the worktrees, so the agent
-    /// stays out of them), a slot, a workflow node that is not the lead's
-    /// to end, or the turn in progress when its agent cannot take input
-    /// mid-turn or the turn is on its way out (interrupted, or out of the
-    /// plan's allowance). `None` when it may go to the agent now.
     fn input_wait(&self) -> Option<InputWait> {
         if self.preparation.is_some() {
             Some(InputWait::Preparing)
@@ -1128,7 +1122,10 @@ impl Driver {
         } else if self.run_holds_lead() {
             Some(InputWait::Workflow)
         } else if self.in_turn
-            && (!self.takes_input || self.interrupted || self.limit_hit.is_some())
+            && (!self.takes_input
+                || self.model_change_pending()
+                || self.interrupted
+                || self.limit_hit.is_some())
         {
             Some(InputWait::TurnEnd)
         } else {
@@ -1828,9 +1825,13 @@ impl Driver {
         }
     }
 
+    fn model_change_pending(&self) -> bool {
+        self.running_model != self.setup.model
+    }
+
     fn restart_needed(&self) -> bool {
         self.handle.is_some()
-            && (self.running_model != self.setup.model || self.running_effort != self.setup.effort)
+            && (self.model_change_pending() || self.running_effort != self.setup.effort)
     }
 
     /// Starts a turn on `text`, starting the agent first if it is not running.
@@ -1892,6 +1893,12 @@ impl Driver {
             }))
             .await?;
             self.setup.model = model;
+            if self.in_turn && self.takes_input && !self.pending.is_empty() {
+                match self.input_wait() {
+                    Some(until) => self.note_pending(until).await?,
+                    None => self.hand_waiting().await?,
+                }
+            }
         }
         Ok(())
     }
