@@ -34,7 +34,6 @@ mod worktree_sizes;
 
 pub use attachments::MAX_FILE_BYTES as MAX_ATTACHMENT_BYTES;
 pub use calin_git::PullRequestStates;
-pub use claude_catalog::claude_config_dir;
 pub use clock::{Clock, ManualClock, SharedClock, SystemClock, TimeZone};
 pub use error::{Error, Result};
 pub use home::{ENV_HOME, Home, HomeError, resolve_home};

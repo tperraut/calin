@@ -14,6 +14,7 @@ import type { Item } from "./Item";
 import type { ItemDelta } from "./ItemDelta";
 import type { LimitWindow } from "./LimitWindow";
 import type { NodePhase } from "./NodePhase";
+import type { OutputBound } from "./OutputBound";
 import type { PermissionDecision } from "./PermissionDecision";
 import type { PermissionRequest } from "./PermissionRequest";
 import type { PlanEntry } from "./PlanEntry";
@@ -40,7 +41,24 @@ details: Array<ContextDetail>,
 /**
  * True when Calin computed the figures itself rather than the runner.
  */
-estimated: boolean, } | { "type": "repo_attached", repo: SessionRepo, } | { "type": "permission_requested", request: PermissionRequest, } | { "type": "permission_resolved", request_id: string, decision: PermissionDecision, by: DecisionSource, message: string | null, } | { "type": "file_changed", 
+estimated: boolean, } | { "type": "tool_output_measured", item_id: string, 
+/**
+ * The tool's own name, for example `Bash` or `mcp__calin__list_repos`.
+ */
+tool: string, 
+/**
+ * UTF-8 bytes of the result text the model received.
+ */
+model_bytes: number, 
+/**
+ * Set when the CLI kept the whole output from the model.
+ */
+bound?: OutputBound, 
+/**
+ * The `item_id` of an earlier call of this agent whose saved output
+ * this call reads back.
+ */
+reads_back?: string, } | { "type": "repo_attached", repo: SessionRepo, } | { "type": "permission_requested", request: PermissionRequest, } | { "type": "permission_resolved", request_id: string, decision: PermissionDecision, by: DecisionSource, message: string | null, } | { "type": "file_changed", 
 /**
  * Absent when the path is outside every attached repo.
  */

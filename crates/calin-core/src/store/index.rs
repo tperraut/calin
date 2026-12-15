@@ -1027,6 +1027,7 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         | EventBody::Limits { .. }
         | EventBody::AutoResumeArmed { .. }
         | EventBody::ContextUsage { .. }
+        | EventBody::ToolOutputMeasured { .. }
         | EventBody::AttachmentsDeleted { .. }
         | EventBody::WorktreeRemoved { .. }
         | EventBody::WorktreeRestored { .. }
@@ -1957,6 +1958,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::PlanUpdated { .. } => "plan_updated",
         EventBody::Usage { .. } => "usage",
         EventBody::ContextUsage { .. } => "context_usage",
+        EventBody::ToolOutputMeasured { .. } => "tool_output_measured",
         EventBody::RepoAttached { .. } => "repo_attached",
         EventBody::PermissionRequested { .. } => "permission_requested",
         EventBody::PermissionResolved { .. } => "permission_resolved",

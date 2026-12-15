@@ -98,6 +98,27 @@ pub enum EventBody {
         /// True when Calin computed the figures itself rather than the runner.
         estimated: bool,
     },
+    /// What one tool call of the emitting agent returned to its model, and
+    /// what its CLI held back (tool output spec, section 3). Follows the
+    /// tool item's `item_completed`. Measurement only: nothing derives state
+    /// from it, and it is apart from `usage` and `context_usage`.
+    ToolOutputMeasured {
+        item_id: String,
+        /// The tool's own name, for example `Bash` or `mcp__calin__list_repos`.
+        tool: String,
+        /// UTF-8 bytes of the result text the model received.
+        #[ts(type = "number")]
+        model_bytes: u64,
+        /// Set when the CLI kept the whole output from the model.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        bound: Option<OutputBound>,
+        /// The `item_id` of an earlier call of this agent whose saved output
+        /// this call reads back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        reads_back: Option<String>,
+    },
     /// A repo joined the session's repo set.
     RepoAttached {
         repo: SessionRepo,
@@ -529,6 +550,36 @@ pub struct ContextDetail {
     pub tokens: u64,
 }
 
+/// How a CLI kept a tool's whole output from the model.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct OutputBound {
+    pub kind: OutputBoundKind,
+    /// The whole output's size, in `unit`, as the CLI reported it.
+    #[ts(type = "number")]
+    pub full: u64,
+    pub unit: SizeUnit,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum OutputBoundKind {
+    /// The model got a preview and the path of a file that holds the whole.
+    Saved,
+    /// The model got none of it, only an error that asks for a smaller part.
+    Refused,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum SizeUnit {
+    Bytes,
+    Chars,
+    Tokens,
+}
+
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
 pub struct PlanEntry {
@@ -550,6 +601,37 @@ mod old_logs {
         assert_eq!(
             serde_json::from_str::<EventBody>(line).unwrap(),
             EventBody::Ignored
+        );
+    }
+
+    #[test]
+    fn a_tool_output_measure_leaves_out_what_it_does_not_know() {
+        let plain = EventBody::ToolOutputMeasured {
+            item_id: "toolu_1".into(),
+            tool: "Read".into(),
+            model_bytes: 12,
+            bound: None,
+            reads_back: Some("toolu_0".into()),
+        };
+        assert_eq!(
+            serde_json::to_string(&plain).unwrap(),
+            r#"{"type":"tool_output_measured","item_id":"toolu_1","tool":"Read","model_bytes":12,"reads_back":"toolu_0"}"#
+        );
+        let line = r#"{"type":"tool_output_measured","item_id":"toolu_0","tool":"Bash","model_bytes":2300,"bound":{"kind":"saved","full":113858,"unit":"bytes"}}"#;
+        let saved: EventBody = serde_json::from_str(line).unwrap();
+        assert_eq!(
+            saved,
+            EventBody::ToolOutputMeasured {
+                item_id: "toolu_0".into(),
+                tool: "Bash".into(),
+                model_bytes: 2300,
+                bound: Some(OutputBound {
+                    kind: OutputBoundKind::Saved,
+                    full: 113_858,
+                    unit: SizeUnit::Bytes,
+                }),
+                reads_back: None,
+            }
         );
     }
 }

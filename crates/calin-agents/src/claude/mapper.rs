@@ -14,7 +14,7 @@ use calin_proto::{
 };
 use serde_json::{Value, json};
 
-use super::{context, tools};
+use super::{context, output, tools};
 use crate::process::{Protocol, Reply};
 use crate::prose::Prose;
 use crate::runner::{
@@ -65,6 +65,8 @@ pub(crate) struct Mapper {
     refused: Option<LimitWindow>,
     /// The agent's task list, which the CLI reports one change at a time.
     tasks: tools::TaskList,
+    /// Where the CLI saved whole outputs, so that reading one back is known.
+    saved: output::SavedOutputs,
 }
 
 #[derive(Debug, Default)]
@@ -220,6 +222,7 @@ impl Mapper {
             turn_error: None,
             refused: None,
             tasks: tools::TaskList::default(),
+            saved: output::SavedOutputs::default(),
         }
     }
 
@@ -727,13 +730,15 @@ impl Mapper {
         let status = self.result_status(message, block, id);
         let ok = status == ItemStatus::Completed;
         self.call_returned(id, ok, launched_in_background(message), out);
-        let output = tools::result_text(block.get("content").unwrap_or(&Value::Null));
+        let content = block.get("content").unwrap_or(&Value::Null);
+        let result = message.get("tool_use_result").unwrap_or(&Value::Null);
+        let output = tools::result_text(content);
         let plan = ok
-            .then(|| {
-                let result = message.get("tool_use_result").unwrap_or(&Value::Null);
-                self.tasks.apply(&call.name, &call.input, result, &output)
-            })
+            .then(|| self.tasks.apply(&call.name, &call.input, result, &output))
             .flatten();
+        let measure = self
+            .saved
+            .measure(&call.id, &call.name, &call.input, content, result);
         out.push(event_of(
             &call.owner,
             EventBody::ItemCompleted {
@@ -744,6 +749,7 @@ impl Mapper {
         if let Some(entries) = plan {
             out.push(event_of(&call.owner, EventBody::PlanUpdated { entries }));
         }
+        out.push(event_of(&call.owner, measure));
     }
 
     /// Declined when its request was denied or refused, failed when the

@@ -995,6 +995,8 @@ const folds: { [K in EventType]: Fold<K> } = {
   workflow_finished: finishWorkflow,
   // Not a transcript row: the store hands it to the app (integrations spec, section 1).
   limits: (view) => view,
+  // Measurement only (tool output spec, section 3).
+  tool_output_measured: (view) => view,
   ignored: (view) => view,
   error: (view, event, body) =>
     appendRow(view, {

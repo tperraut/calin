@@ -706,3 +706,7 @@ Everything in the original plan is on `main` except:
 - 2026-11-26: Sign-in will be OpenID Connect (Auth0 or another provider) rather than passkeys.
 - 2026-11-26: The home repo does not exist yet. It will hold the repo list and workflows, and a
   script that links its skills and instructions into the host's global Claude configuration.
+- 2026-12-15: Claude agents receive at most 16000 characters of shell output and 10000 tokens of an
+  MCP result inline, unless the user set their own limit; Claude Code saves the rest to a file the
+  agent can read. Each tool result is measured in a `tool_output_measured` event
+  (`docs/specs/2026-12-15-tool-output.md`).
