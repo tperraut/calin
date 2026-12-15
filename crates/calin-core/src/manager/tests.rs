@@ -286,7 +286,7 @@ fn label(event: &Event) -> String {
         EventBody::Usage { .. } => "usage".to_owned(),
         EventBody::Limits { .. } => "limits".to_owned(),
         EventBody::ContextUsage { .. } => "context_usage".to_owned(),
-        EventBody::Compaction { action } => format!("compaction:{action:?}"),
+        EventBody::Compaction { action, .. } => format!("compaction:{action:?}"),
         EventBody::SessionArchived { archived } => format!("session_archived:{archived}"),
         EventBody::SessionPinned { pinned } => format!("session_pinned:{pinned}"),
         EventBody::EffortChanged { effort } => format!("effort_changed:{effort:?}"),

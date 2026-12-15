@@ -132,7 +132,8 @@ async fn only_the_root_planner_gets_compaction_suggestions_and_can_act_on_them()
     assert!(events.iter().any(|e| matches!(
         e.body,
         calin_proto::EventBody::Compaction {
-            action: calin_proto::CompactionAction::Failed
+            action: calin_proto::CompactionAction::Failed,
+            context: None,
         }
     )));
     assert_eq!(

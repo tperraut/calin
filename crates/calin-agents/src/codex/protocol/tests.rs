@@ -315,6 +315,7 @@ fn compaction_observed_only_on_this_threads_completed_item() {
         let reply = codex.line(&line.to_string());
         let expected = event(EventBody::Compaction {
             action: calin_proto::CompactionAction::Observed,
+            context: None,
         });
         assert_eq!(
             reply.outputs,

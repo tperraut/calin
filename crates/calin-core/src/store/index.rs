@@ -2196,6 +2196,7 @@ mod tests {
             EventBody::PlanUpdated { entries: vec![] },
             EventBody::Compaction {
                 action: calin_proto::CompactionAction::Observed,
+                context: None,
             },
             EventBody::ContextUsage {
                 used_tokens: 1,

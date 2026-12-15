@@ -203,7 +203,8 @@ async fn compaction_stays_on_the_live_conversation_between_two_user_messages() {
     let compact = turn(&mut handle, no_requests).await;
     assert!(
         compact.contains(&RunnerOutput::Event(EventBody::Compaction {
-            action: calin_proto::CompactionAction::Observed
+            action: calin_proto::CompactionAction::Observed,
+            context: None,
         }))
     );
     handle.send_message("second").unwrap();

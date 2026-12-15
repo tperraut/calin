@@ -27,7 +27,8 @@ fn compaction_boundary_records_a_provider_observation() {
     assert_eq!(
         outputs,
         [event(EventBody::Compaction {
-            action: calin_proto::CompactionAction::Observed
+            action: calin_proto::CompactionAction::Observed,
+            context: None,
         })]
     );
 }

@@ -50,6 +50,14 @@ async fn compaction_is_suggested_once_per_crossing_and_only_to_the_root_planner(
         .filter(|e| label(e) == "compaction:Suggested")
         .collect::<Vec<_>>();
     assert_eq!(suggested.len(), 1);
+    assert_eq!(
+        serde_json::to_value(&suggested[0].body).unwrap(),
+        serde_json::json!({
+            "type": "compaction",
+            "action": "suggested",
+            "context": { "threshold_percent": 25, "used_tokens": 26, "max_tokens": 100 }
+        })
+    );
     assert!(matches!(
         events[suggested[0].seq as usize - 2].body,
         EventBody::ContextUsage {
@@ -149,6 +157,7 @@ async fn compaction_of_self_waits_for_a_turn_boundary_and_holds_following_input(
         &root.io,
         RunnerOutput::Event(EventBody::Compaction {
             action: CompactionAction::Observed,
+            context: None,
         }),
     )
     .await;
@@ -161,7 +170,7 @@ async fn compaction_of_self_waits_for_a_turn_boundary_and_holds_following_input(
         .await
         .into_iter()
         .filter_map(|e| match e.body {
-            EventBody::Compaction { action } => Some(action),
+            EventBody::Compaction { action, .. } => Some(action),
             _ => None,
         })
         .collect::<Vec<_>>();

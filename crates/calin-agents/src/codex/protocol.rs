@@ -338,9 +338,7 @@ impl Codex {
         }
         match method {
             "item/completed" if params["item"]["type"] == "contextCompaction" => {
-                out.push(event(EventBody::Compaction {
-                    action: calin_proto::CompactionAction::Observed,
-                }));
+                out.push(RunnerOutput::observed_compaction());
             }
             "item/started" => self.item_started(&params["item"], out),
             "item/completed" => self.item_completed(&params["item"], out),

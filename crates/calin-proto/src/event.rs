@@ -100,6 +100,9 @@ pub enum EventBody {
     },
     Compaction {
         action: CompactionAction,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        context: Option<CompactionContext>,
     },
     /// A repo joined the session's repo set.
     RepoAttached {
@@ -351,6 +354,16 @@ pub enum ItemStatus {
     Failed,
     /// A tool call the user or the policy refused.
     Declined,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CompactionContext {
+    pub threshold_percent: u32,
+    #[ts(type = "number")]
+    pub used_tokens: u64,
+    #[ts(type = "number")]
+    pub max_tokens: u64,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]

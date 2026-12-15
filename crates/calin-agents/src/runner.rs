@@ -199,6 +199,15 @@ pub enum RunnerOutput {
     Exited(Exit),
 }
 
+impl RunnerOutput {
+    pub(crate) fn observed_compaction() -> Self {
+        Self::Event(EventBody::Compaction {
+            action: calin_proto::CompactionAction::Observed,
+            context: None,
+        })
+    }
+}
+
 /// Which of the plan's windows ran out, as far as the CLI said.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LimitReached {

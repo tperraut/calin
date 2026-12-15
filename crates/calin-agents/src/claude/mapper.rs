@@ -389,9 +389,7 @@ impl Mapper {
         }
         match str_field(message, "subtype") {
             Some("compact_boundary") if parent_of(message).is_none() => {
-                out.push(event(EventBody::Compaction {
-                    action: calin_proto::CompactionAction::Observed,
-                }));
+                out.push(RunnerOutput::observed_compaction());
                 return;
             }
             Some("task_notification") => return self.task_notification(message, out),

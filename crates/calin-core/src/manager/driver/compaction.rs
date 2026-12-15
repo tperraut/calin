@@ -1,4 +1,4 @@
-use calin_proto::CompactionAction as Action;
+use calin_proto::{CompactionAction as Action, CompactionContext};
 
 use super::{AgentRef, AgentStatus, Driver, Error, EventBody, Result, SessionStatus, briefing};
 use crate::manager::CompactionDecision;
@@ -93,6 +93,11 @@ impl Driver {
             let draft = self
                 .by_agent(EventBody::Compaction {
                     action: Action::Suggested,
+                    context: Some(CompactionContext {
+                        threshold_percent: percent,
+                        used_tokens: used,
+                        max_tokens: max,
+                    }),
                 })
                 .parent(Some(cause.to_owned()));
             self.append(draft).await?;
@@ -109,7 +114,10 @@ impl Driver {
 
     async fn record_compaction(&mut self, action: Action) -> Result<()> {
         let event = self
-            .by_agent(EventBody::Compaction { action })
+            .by_agent(EventBody::Compaction {
+                action,
+                context: None,
+            })
             .parent(self.cause.clone());
         self.append(event).await?;
         Ok(())

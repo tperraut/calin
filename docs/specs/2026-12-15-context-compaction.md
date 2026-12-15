@@ -28,6 +28,8 @@ changes, and Calin never restarts a provider to compact it.
 
 The target's log records `compaction` events with an `action` of `suggested`,
 `deferred`, `declined`, `requested`, `completed` or `failed`. A provider
-boundary outside a Calin request is `observed`. The existing `context_usage`
-events supply the measurements. Calin never infers a compaction from a drop
-in token counts.
+boundary outside a Calin request is `observed`. Each new suggestion stores
+the original `threshold_percent`, `used_tokens` and `max_tokens` together in
+`context`. Its parent is the `context_usage` event that crossed the threshold.
+Older records and other actions omit `context`. Calin never infers a compaction
+from a drop in token counts.

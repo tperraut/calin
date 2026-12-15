@@ -973,6 +973,7 @@ impl Driver {
             }
             Some(RunnerOutput::Event(EventBody::Compaction {
                 action: calin_proto::CompactionAction::Observed,
+                ..
             })) => self.compaction_observed().await,
             Some(RunnerOutput::Event(body)) => self.agent_event(body, None).await,
             Some(RunnerOutput::SubagentEvent { key, body }) => {
