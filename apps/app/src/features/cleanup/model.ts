@@ -6,7 +6,9 @@ import type { CleanupMerged } from "@calin/client/gen/CleanupMerged";
 import type { CleanupOutcome } from "@calin/client/gen/CleanupOutcome";
 import type { CleanupPlan } from "@calin/client/gen/CleanupPlan";
 import type { CleanupRequest } from "@calin/client/gen/CleanupRequest";
+import type { CleanupResult } from "@calin/client/gen/CleanupResult";
 import type { CleanupScope } from "@calin/client/gen/CleanupScope";
+import type { Toast } from "../../app/toasts";
 
 /** The item holds work that nothing else has: it goes only after the second confirmation. */
 export const isUnsaved = (item: CleanupItem): boolean =>
@@ -104,6 +106,33 @@ export function requestFor(
       uncommitted: item.uncommitted,
       unsaved_commits: item.unsaved_commits,
     })),
+  };
+}
+
+/** What an archive with its clean-up came to, for the notice shown when it ends. */
+export function archiveNotice(
+  title: string,
+  items: readonly CleanupItem[],
+  result: CleanupResult,
+): Omit<Toast, "id"> {
+  const outcomeOf = (item: CleanupItem) =>
+    result.items.find(
+      (one) => one.session_id === item.session_id && one.session_repo_id === item.session_repo_id,
+    );
+  const cleaned = items.filter((item) => outcomeOf(item)?.refused === undefined);
+  const lines = items.flatMap((item) => {
+    const outcome = outcomeOf(item);
+    return outcome?.refused === undefined
+      ? []
+      : [`${item.repo_name} ${outcome.branch}: ${outcomeWords(outcome)}`];
+  });
+  return {
+    tone: lines.length === 0 ? "done" : "error",
+    text:
+      cleaned.length === 0
+        ? `Archived “${title}”.`
+        : `Archived “${title}”. Cleaned up ${countWords(cleaned)}.`,
+    lines,
   };
 }
 

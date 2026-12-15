@@ -6,6 +6,7 @@ import { createContext, createSignal, type Accessor } from "solid-js";
 import { createAuth, type Auth } from "./auth";
 import { createMemory, type MemoryStore } from "./memory";
 import { createSessions, type SessionsStore } from "./sessions";
+import { createToasts, type ToastsStore } from "./toasts";
 import { createUiStore, type UiStore } from "./ui";
 import { createUsage, type UsageStore } from "./usage";
 
@@ -19,6 +20,7 @@ export type AppData = {
   /** What this page and the server use in memory. */
   memory: MemoryStore;
   ui: UiStore;
+  toasts: ToastsStore;
   /** Local mode, or who is signed in (public mode); the shell starts it. */
   auth: Auth;
   /** The server's name, version and mode, once read. */
@@ -46,6 +48,7 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
     usage,
     memory: memoryStore,
     ui: createUiStore(),
+    toasts: createToasts(),
     auth: createAuth(api),
     health,
     scheduled,
