@@ -109,6 +109,7 @@ const MATERIAL = {
   changes: ["difference", difference],
   terminal: ["terminal", terminal],
   editor: ["code", code],
+  preview: ["visibility", visibility],
   artifacts: ["draft", draft],
   stopTask: ["stop_circle", stopCircle],
 

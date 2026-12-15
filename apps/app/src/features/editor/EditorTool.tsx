@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import type { ChangeStatus } from "@calin/client/gen/ChangeStatus";
 import type { SessionRepo } from "@calin/client/gen/SessionRepo";
-import { createEffect, createMemo, For, Show, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
@@ -12,11 +12,14 @@ import { IconButton } from "../../ui/IconButton";
 import { fileParam, readFileParam, type FileTarget } from "../changes/changes";
 import { useTaskChanges } from "../changes/useTaskChanges";
 import { OpenIn } from "../details/OpenIn";
+import { Markdown } from "../flow/Markdown";
 import { bufferKey, createBuffers, isDirty, type Buffer } from "./buffers";
 import type { EditorHandle } from "./codemirror";
 import { dirKey, FileTree } from "./FileTree";
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+
+export const isMarkdown = (path: string): boolean => /\.(md|markdown)$/i.test(path);
 
 /** What the tab bar says about the open file. */
 function statusWords(buffer: Buffer): string {
@@ -73,6 +76,18 @@ export function EditorTool(props: { task: string }) {
     buffers()
       .list()
       .find((buffer) => buffer.key === activeKey());
+
+  const [previewed, setPreviewed] = createSignal<ReadonlySet<string>>(new Set());
+  const previewing = () => {
+    const buffer = active();
+    return buffer !== undefined && buffer.load === "text" && previewed().has(buffer.key);
+  };
+  const togglePreview = (key: string) =>
+    setPreviewed((now) => {
+      const next = new Set(now);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
 
   const changed = createMemo(() => {
     const marks = new Map<string, ChangeStatus>();
@@ -212,6 +227,15 @@ export function EditorTool(props: { task: string }) {
         {(buffer) => (
           <span class="flex flex-wrap items-center gap-2 px-3 py-1">
             <span class="text-small text-muted">{statusWords(buffer())}</span>
+            <Show when={buffer().load === "text" && isMarkdown(buffer().target.path)}>
+              <IconButton
+                icon="preview"
+                variant="boxed"
+                label="Preview Markdown"
+                pressed={previewing()}
+                onClick={() => togglePreview(buffer().key)}
+              />
+            </Show>
             <Show when={!buffer().readOnly && buffer().load === "text"}>
               <Button
                 size="small"
@@ -281,9 +305,14 @@ export function EditorTool(props: { task: string }) {
         ref={(element) => (host = element)}
         class={[
           "min-h-0 flex-1 overflow-hidden",
-          { hidden: active()?.load !== "text", "min-h-[60vh]": !desk() },
+          { hidden: active()?.load !== "text" || previewing(), "min-h-[60vh]": !desk() },
         ]}
       />
+      <Show when={previewing()}>
+        <div data-part="markdown-preview" class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          <Markdown text={active()?.text ?? ""} look="document" />
+        </div>
+      </Show>
     </>
   );
 

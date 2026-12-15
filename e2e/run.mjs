@@ -829,6 +829,16 @@ try {
     if (!overwritten) await new Promise((r) => setTimeout(r, 250));
   }
   check("Overwrite writes the editor's version", overwritten);
+  await page.getByRole("button", { name: "Preview Markdown" }).click();
+  const markdownPreview = page.locator('[data-part="markdown-preview"]');
+  const previewText = await markdownPreview.innerText({ timeout: 10000 }).catch(() => "");
+  check(
+    "the editor previews a Markdown file as rendered text",
+    previewText.includes("alpha service") && !previewText.includes("#") && !(await code.isVisible()),
+  );
+  await tools.shot("editor-markdown-preview");
+  await page.getByRole("button", { name: "Preview Markdown" }).click();
+  check("the preview button brings the text back", await code.isVisible());
 
   // A terminal: a real shell in the task's worktree.
   await page.goto(`${base}/tasks/${workId}/terminal`);
@@ -1895,6 +1905,15 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     await page.waitForTimeout(800);
     if (await overflows(page)) wide.push(tool);
   }
+  await page.goto(`${base}/tasks/${workId}/editor?file=alpha-svc/README.md`);
+  await page.getByRole("button", { name: "Preview Markdown" }).click();
+  const phoneMarkdown = await page
+    .locator('[data-part="markdown-preview"]')
+    .innerText({ timeout: 10000 })
+    .catch(() => "");
+  check("on a phone the editor previews a Markdown file", phoneMarkdown.includes("alpha service"));
+  await phone.shot("editor-markdown-preview");
+  if (await overflows(page)) wide.push("editor-markdown-preview");
   const sections = page.getByRole("navigation", { name: "Sections" });
   for (const [label, path] of [
     ["GitHub", "/github/pulls"],

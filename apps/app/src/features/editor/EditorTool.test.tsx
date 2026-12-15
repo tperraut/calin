@@ -46,9 +46,9 @@ const button = (host: HTMLElement, name: string) =>
     (element) => element.textContent === name,
   ) as HTMLButtonElement;
 
-async function mountEditor(options: { api: Partial<Api> }) {
+async function mountEditor(options: { api: Partial<Api> }, file = "api%2Fsrc%2Fmain.rs") {
   editors.length = 0;
-  return mountApp("/tasks/t1/editor?file=api%2Fsrc%2Fmain.rs", {
+  return mountApp(`/tasks/t1/editor?file=${file}`, {
     sessions: [makeSession("t1")],
     api: options.api,
   });
@@ -108,5 +108,32 @@ describe("the Editor tool", () => {
     await settle();
     expect(editors.at(-1)?.text).toBe("theirs\n");
     expect(host.querySelector('main [role="alert"]')).toBeNull();
+  });
+
+  it("previews a Markdown file as it is typed, saved or not", async () => {
+    const r = routes(() => Promise.resolve(content("", "h2")));
+    r.api.readFile.mockImplementation(() => Promise.resolve(content("# Title\n", "h1")));
+    const { host } = await mountEditor(r, "api%2FREADME.md");
+    await until(() => editors.length === 1);
+    const preview = () => host.querySelector('[data-part="markdown-preview"]');
+    const toggle = find(host, 'main button[aria-label="Preview Markdown"]');
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(preview()).toBeNull();
+
+    editors[0].options.onChange("# Draft\n");
+    toggle.click();
+    await settle();
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(preview()?.textContent).toBe("Draft");
+
+    toggle.click();
+    await settle();
+    expect(preview()).toBeNull();
+  });
+
+  it("offers no preview for a file that is not Markdown", async () => {
+    const { host } = await mountEditor(routes(() => Promise.resolve(content("", "h2"))));
+    await until(() => editors.length === 1);
+    expect(host.querySelector('main button[aria-label="Preview Markdown"]')).toBeNull();
   });
 });

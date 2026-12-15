@@ -129,8 +129,8 @@
 //! | GET | `/sessions/{id}/artifacts/file?repo=&path=` | | the artifact's bytes, sandboxed; no `repo` means the session's work folder |
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/diff?path=` | | [`FileDiff`] |
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/tree?path=` | | `Vec<TreeEntry>`, one level |
-//! | GET | `/sessions/{id}/repos/{session_repo_id}/file?path=` | | [`FileContent`] |
-//! | PUT | `/sessions/{id}/repos/{session_repo_id}/file?path=` | [`WriteFileRequest`] | [`FileContent`] |
+//! | GET | `/sessions/{id}/repos/{session_repo_id}/file?path=` | | [`FileContent`]; a file over 5 MiB is `too_large`, without its text |
+//! | PUT | `/sessions/{id}/repos/{session_repo_id}/file?path=` | [`WriteFileRequest`] | [`FileContent`]; a text over 5 MiB is a 400 |
 //! | POST | `/sessions/{id}/repos/{session_repo_id}/worktree` | | `201` [`SessionRepo`]; recreates a deleted worktree |
 //! | POST | `/sessions/{id}/repos/{session_repo_id}/setup` | | `204` once the repo's setup command ran again in its worktree, passed or not |
 //! | GET | `/sessions/{id}/attachments/{attachment_id}` | | the file's bytes |

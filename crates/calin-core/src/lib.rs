@@ -47,4 +47,4 @@ pub use store::{
     SessionSetup, Store, Subscription, UsageFilter,
 };
 pub use tokens::AgentRef;
-pub use workspace::MAX_FILE_BYTES;
+pub use workspace::{MAX_EDIT_BYTES, MAX_FILE_BYTES};

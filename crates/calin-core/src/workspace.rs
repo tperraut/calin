@@ -14,8 +14,11 @@ use crate::manager::SessionManager;
 use crate::repos::blocking;
 use crate::store::EventDraft;
 
-/// The largest file, or side of a diff, whose content is sent to a client.
+/// The largest side of a diff whose content is sent to a client.
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
+
+/// The largest file the editor reads or saves.
+pub const MAX_EDIT_BYTES: u64 = 5 * 1024 * 1024;
 
 /// The remote whose branches a pull request targets (the one a ship pushes to).
 const REMOTE: &str = "origin";
@@ -293,7 +296,7 @@ impl SessionManager {
     ) -> Result<FileContent> {
         let repo = self.session_repo(session_id, session_repo_id).await?;
         let (dir, path) = (PathBuf::from(repo.path), path.to_owned());
-        blocking(move || Ok(calin_git::read_file(&dir, &path, MAX_FILE_BYTES)?)).await
+        blocking(move || Ok(calin_git::read_file(&dir, &path, MAX_EDIT_BYTES)?)).await
     }
 
     /// Saves a file from the editor and records the change in the session's
@@ -310,6 +313,12 @@ impl SessionManager {
             return Err(Error::Conflict(format!(
                 "{} is attached read-only",
                 repo.name
+            )));
+        }
+        if request.text.len() as u64 > MAX_EDIT_BYTES {
+            return Err(Error::Invalid(format!(
+                "the text is larger than {} MB, the most the editor saves",
+                MAX_EDIT_BYTES / 1024 / 1024
             )));
         }
         // Without a hash the library only writes a file that does not exist yet.
