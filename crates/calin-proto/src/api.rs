@@ -108,6 +108,7 @@
 //! | PUT | `/sessions/{id}/title` | [`RenameSessionRequest`] | `204`; appends `session_renamed` |
 //! | POST | `/sessions/{id}/archive` | | `204`; 409 while its agent may still act |
 //! | POST | `/sessions/{id}/unarchive` | | `204` |
+//! | PUT | `/sessions/{id}/model` | [`SetModelRequest`] | `204` on success, `400` for an invalid name, `409` for an archived session |
 //! | PUT | `/sessions/{id}/effort` | [`SetEffortRequest`] | `204`; the lead's effort from its next message |
 //! | PUT | `/sessions/{id}/auto-resume` | [`SetEnabledRequest`] | `204`; appends `auto_resume_changed` unless unchanged |
 //! | PUT | `/sessions/{id}/advisor` | [`SetEnabledRequest`] | `204`; appends `advisor_changed` unless unchanged; applies from the lead's next start; 409 for a child session |
@@ -635,6 +636,14 @@ pub struct ResumeRequest {
     pub runner: Option<String>,
     #[serde(default)]
     #[ts(optional)]
+    pub model: Option<String>,
+}
+
+/// The lead's model from its next turn. Send null for the runner's default.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct SetModelRequest {
+    #[serde(deserialize_with = "Option::deserialize")]
     pub model: Option<String>,
 }
 

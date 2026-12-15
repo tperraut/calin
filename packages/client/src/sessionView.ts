@@ -235,6 +235,7 @@ export type SessionView = {
   readonly seq: number;
   readonly status: SessionStatus | null;
   readonly statusReason: string | null;
+  readonly selectedModel?: Body<"model_changed">["model"];
   /**
    * When Calin will continue the session by itself (Unix ms): set while it waits on a usage
    * limit with automatic resume armed, ended by any later status or by turning the setting off.
@@ -906,6 +907,7 @@ const folds: { [K in EventType]: Fold<K> } = {
   // The session record carries it: the list and the header read `Session::archived`.
   session_archived: (view) => view,
   session_pinned: (view) => view,
+  model_changed: (view, _event, body) => ({ ...view, selectedModel: body.model }),
   // The session and agent records carry them.
   effort_changed: (view) => view,
   advisor_changed: (view) => view,

@@ -450,6 +450,7 @@ impl Writer {
             prompt: new.prompt,
             status: SessionStatus::Queued,
             runner: new.runner,
+            selected_model: new.model.clone(),
             model: new.model,
             effort: new.effort,
             auto_resume: new.auto_resume,
@@ -579,6 +580,7 @@ impl Writer {
                 // The end of the last background work is the end of "working".
                 | EventBody::AgentStatus { .. }
                 | EventBody::AgentSession { .. }
+                | EventBody::ModelChanged { .. }
                 // A session row shows its linked issues.
                 | EventBody::WorkLinked { .. }
                 | EventBody::WorkUnlinked { .. }
@@ -836,6 +838,7 @@ impl Writer {
             status: SessionStatus::Queued,
             runner: start.runner.unwrap_or_else(|| "unknown".to_owned()),
             model: None,
+            selected_model: None,
             effort: None,
             auto_resume: None,
             advisor: None,

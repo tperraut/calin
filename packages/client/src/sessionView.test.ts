@@ -239,6 +239,21 @@ describe("applyEvent", () => {
     expect(view.usage).toEqual({ cost_usd: 0.03, tokens_in: 250, tokens_out: 60 });
   });
 
+  it("keeps the selection through a late model report and replays a reset", () => {
+    const events = log(
+      [null, { type: "agent_spawned", agent }],
+      { type: "model_changed", model: "sonnet" },
+      { type: "agent_session", native_session_id: "conv", model: "opus" },
+      { type: "model_changed", model: null },
+    );
+    const pending = fold(events.slice(0, 3));
+    expect(pending.selectedModel).toBe("sonnet");
+    expect(pending.agents[0]?.model).toBe("opus");
+    const reset = fold(events);
+    expect(reset.selectedModel).toBeNull();
+    expect(reset.transcript).toEqual([]);
+  });
+
   it("records the runner's own conversation id and model on the agent that reports them", () => {
     const other: Agent = { ...agent, id: "a2", model: "haiku" };
     const view = fold(

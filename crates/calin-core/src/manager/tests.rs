@@ -289,6 +289,7 @@ fn label(event: &Event) -> String {
         EventBody::ContextUsage { .. } => "context_usage".to_owned(),
         EventBody::SessionArchived { archived } => format!("session_archived:{archived}"),
         EventBody::SessionPinned { pinned } => format!("session_pinned:{pinned}"),
+        EventBody::ModelChanged { model } => format!("model_changed:{model:?}"),
         EventBody::EffortChanged { effort } => format!("effort_changed:{effort:?}"),
         EventBody::AutoResumeChanged { enabled } => format!("auto_resume_changed:{enabled}"),
         EventBody::AdvisorChanged { enabled } => format!("advisor_changed:{enabled}"),
@@ -410,6 +411,11 @@ fn ask(id: &str, item_id: Option<&str>) -> RunnerOutput {
 
 async fn emit(io: &AgentIo, output: RunnerOutput) {
     io.outputs.send(output).await.unwrap();
+}
+
+async fn obey_stop(io: &mut AgentIo) {
+    assert_eq!(within(io.inputs.recv()).await, Some(RunnerInput::Stop));
+    emit(io, RunnerOutput::Exited(Exit::Ok)).await;
 }
 
 /// The open request the session is waiting on, with the event that recorded it.
@@ -793,8 +799,7 @@ async fn stop_while_running_ends_the_agent_and_cancels_the_session() {
         let (manager, id) = (manager.clone(), id.clone());
         async move { manager.stop(&id).await }
     });
-    assert_eq!(within(io.inputs.recv()).await, Some(RunnerInput::Stop));
-    emit(&io, RunnerOutput::Exited(Exit::Ok)).await;
+    obey_stop(&mut io).await;
     within(stopping).await.unwrap().unwrap();
 
     let events = events_until(&manager, &id, 0, is_status(SessionStatus::Cancelled)).await;
@@ -2620,8 +2625,7 @@ async fn a_cancelled_or_failed_session_continues_its_conversation_on_a_message()
         let (manager, id) = (manager.clone(), id.clone());
         async move { manager.stop(&id).await }
     });
-    assert_eq!(within(io.inputs.recv()).await, Some(RunnerInput::Stop));
-    emit(&io, RunnerOutput::Exited(Exit::Ok)).await;
+    obey_stop(&mut io).await;
     within(stopping).await.unwrap().unwrap();
     let head = manager.get(&id).await.unwrap().session.head_seq;
 

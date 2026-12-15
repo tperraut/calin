@@ -30,7 +30,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 20;
+const SCHEMA_VERSION: i64 = 21;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -55,6 +55,7 @@ CREATE TABLE sessions (
     automation_id     TEXT,
     -- The lead agent's model, as it was started or reported; NULL for the runner's default.
     model             TEXT,
+    selected_model    TEXT,
     -- The newest `session_archived`: 1 when archived (workspace spec, section 5).
     archived          INTEGER NOT NULL DEFAULT 0,
     -- The reason of the newest `session_status` when it is `waiting`; NULL otherwise.
@@ -391,7 +392,7 @@ const SESSION_COLUMNS: &str = "id, title, prompt, status, runner, branch, parent
      EXISTS (SELECT 1 FROM permissions p WHERE p.session_id = sessions.id AND p.resolved = 0), \
      pinned, effort, role, auto_resume, advisor, \
      EXISTS (SELECT 1 FROM agents a WHERE a.session_id = sessions.id \
-             AND a.kind = 'subagent' AND a.status = 'running')";
+             AND a.kind = 'subagent' AND a.status = 'running'), selected_model";
 
 const AGENT_COLUMNS: &str = "id, session_id, parent_agent_id, kind, role, runner, model, status, \
      cost_usd, tokens_in, tokens_out, native_session_id, effort, team_role";
@@ -450,9 +451,9 @@ pub(super) fn insert_session(db: &Connection, session: &Session) -> Result<()> {
         "INSERT OR REPLACE INTO sessions (id, title, prompt, status, runner, branch, \
          parent_session_id, root_session_id, head_seq, created_at, updated_at, \
          permission_mode, workflow, log_len, issue, automation_id, model, effort, role, \
-         auto_resume, advisor) \
+         auto_resume, advisor, selected_model) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0, ?14, ?15, ?16, ?17, \
-         ?18, ?19, ?20)",
+         ?18, ?19, ?20, ?16)",
     )?
     .execute(params![
         session.id,
@@ -727,6 +728,7 @@ pub(super) fn team(db: &Connection, session_id: &str) -> Result<Option<Vec<TeamM
                 .as_ref()
                 .and_then(|lead| lead.model.clone())
                 .or(session.model),
+            selected_model: session.selected_model,
             effort: session.effort,
             state: session.attention.unwrap_or(Attention::Working),
             message_count,
@@ -987,6 +989,11 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         EventBody::SessionArchived { archived } => {
             db.prepare_cached("UPDATE sessions SET archived = ?1 WHERE id = ?2")?
                 .execute(params![archived, event.session_id])?;
+            Ok(())
+        }
+        EventBody::ModelChanged { model } => {
+            db.prepare_cached("UPDATE sessions SET selected_model = ?1 WHERE id = ?2")?
+                .execute(params![model, event.session_id])?;
             Ok(())
         }
         EventBody::EffortChanged { effort } => {
@@ -1977,6 +1984,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::SessionPinned { .. } => "session_pinned",
         EventBody::SessionRenamed { .. } => "session_renamed",
         EventBody::StepsSet { .. } => "steps_set",
+        EventBody::ModelChanged { .. } => "model_changed",
         EventBody::EffortChanged { .. } => "effort_changed",
         EventBody::AutoResumeChanged { .. } => "auto_resume_changed",
         EventBody::AdvisorChanged { .. } => "advisor_changed",
@@ -2071,6 +2079,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         issue: from_json(row, 13)?,
         automation_id: row.get(14)?,
         model: row.get(15)?,
+        selected_model: row.get(28)?,
         archived: row.get(16)?,
         pinned: row.get(22)?,
         effort: from_optional_wire_name(row, 23)?,
