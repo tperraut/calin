@@ -32,9 +32,15 @@ const DETAILS: Metric[] = [
   ["Failed sessions", "failed_sessions"],
   ["Resumes", "resumes"],
   ["Counter resets", "counter_resets"],
+];
+const COMPACTIONS: Metric[] = [
   ["Suggestions", "suggestions"],
-  ["Accepted", "accepted"],
+  ["Requested", "accepted"],
+  ["Deferred", "deferred"],
   ["Declined", "declined"],
+  ["Completed", "completed"],
+  ["Failed compactions", "failed_compactions"],
+  ["Provider-initiated", "observed"],
 ];
 
 const numbers = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
@@ -103,6 +109,16 @@ function MoreMetrics(props: { current: TaskMetrics; previous?: TaskMetrics }) {
         label="Usage details"
       />
       <p class="my-2 text-small text-muted">A dash means the measurement is unavailable.</p>
+      <Metrics
+        rows={COMPACTIONS}
+        current={props.current}
+        previous={props.previous}
+        label="Compactions"
+      />
+      <p class="my-2 text-small text-muted">
+        Requested counts compactions the planner asked for. The provider can also start a compaction
+        on its own.
+      </p>
     </details>
   );
 }

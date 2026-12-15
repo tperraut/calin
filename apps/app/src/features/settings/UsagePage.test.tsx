@@ -112,9 +112,13 @@ describe("task comparisons", () => {
     failed_sessions: 1,
     resumes: 2,
     counter_resets: 1,
-    suggestions: 4,
-    accepted: 2,
+    suggestions: 10,
+    accepted: 6,
     declined: 1,
+    deferred: 3,
+    completed: 4,
+    failed_compactions: 2,
+    observed: 5,
     tool_bytes_before: 800,
     tool_bytes_after: 40,
     retrievals: 0,
@@ -150,6 +154,9 @@ describe("task comparisons", () => {
     expect(values(panel, "Cache reads")).toEqual(["0", "0"]);
     expect(values(panel, "Cache writes")).toEqual(["—", "—"]);
     expect(values(panel, "Failed sessions")).toEqual(["1", "1"]);
+    expect(values(panel, "Failed compactions")).toEqual(["2", "2"]);
+    expect(values(panel, "Requested")).toEqual(["6", "6"]);
+    expect(values(panel, "Provider-initiated")).toEqual(["5", "5"]);
   });
 
   it("never presents an incomplete price as a total, share, change or cost chart", async () => {
@@ -209,8 +216,12 @@ describe("task comparisons", () => {
     const table = host.querySelector("[aria-label=Usage][role=table]")!;
     expect(values(table, "Sessions")).toEqual(["3"]);
     expect(values(table, "Duration")).toEqual(["1 min 35 s"]);
-    expect(values(table, "Accepted")).toEqual(["2"]);
+    expect(values(table, "Requested")).toEqual(["6"]);
     expect(values(table, "Declined")).toEqual(["1"]);
+    expect(values(table, "Deferred")).toEqual(["3"]);
+    expect(values(table, "Completed")).toEqual(["4"]);
+    expect(values(table, "Failed compactions")).toEqual(["2"]);
+    expect(values(table, "Provider-initiated")).toEqual(["5"]);
     expect(values(table, "Tool bytes before")).toEqual(["800"]);
     expect(values(table, "Tool bytes after")).toEqual(["40"]);
     expect(table.textContent).not.toContain("$3.00");

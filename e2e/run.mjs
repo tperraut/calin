@@ -1400,7 +1400,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     const metrics = {
       tasks: 1, sessions: 2, tokens_in: totals.tokens_in, tokens_out: totals.tokens_out,
       median_tokens: totals.tokens_in + totals.tokens_out, median_duration_ms: 95000,
-      failed_sessions: 1, resumes: 1, counter_resets: 1, suggestions: 2, accepted: 1, declined: 1,
+      failed_sessions: 1, resumes: 1, counter_resets: 1, suggestions: 5, accepted: 3, declined: 1,
+      deferred: 1, completed: 1, failed_compactions: 2, observed: 4,
     };
     const analytics = {
       current: metrics, previous: { ...metrics, sessions: 1, median_tokens: 9876 },
@@ -1420,6 +1421,10 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await taskTable.locator("summary").click();
   check("a task shows child sessions and outcomes without horizontal scrolling", (await taskTable.getByRole("row", { name: "Sessions 2", exact: true }).isVisible()) && (await taskTable.getByRole("row", { name: "Failed sessions 1", exact: true }).isVisible()) && !(await overflows(phoneUsage)));
   await spendPhone.shot("task-details");
+  const compactions = taskTable.getByRole("table", { name: "Compactions" });
+  await compactions.scrollIntoViewIfNeeded();
+  check("compactions distinguish planner requests, provider activity and failures", (await compactions.getByRole("row", { name: "Requested 3", exact: true }).isVisible()) && (await compactions.getByRole("row", { name: "Provider-initiated 4", exact: true }).isVisible()) && (await compactions.getByRole("row", { name: "Failed compactions 2", exact: true }).isVisible()));
+  await spendPhone.shot("compactions");
 
   // ---- A table sorts by a header (arrow and aria-sort follow, a third click restores the order); a phone sorts from "Sort by".
   const sorting = await open(DESKTOP, "tables-desk");
