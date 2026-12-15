@@ -88,6 +88,9 @@ pub struct Settings {
     #[serde(default)]
     #[ts(optional)]
     pub max_depth: Option<u32>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub compaction_threshold_percent: Option<u32>,
     /// How long worktrees and archived sessions are kept. Stored only: no
     /// job reclaims anything yet. Absent means no limit at all.
     #[serde(default)]

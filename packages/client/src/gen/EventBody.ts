@@ -4,6 +4,8 @@ import type { AgentMessage } from "./AgentMessage";
 import type { AgentStatus } from "./AgentStatus";
 import type { Attachment } from "./Attachment";
 import type { CleanOutcome } from "./CleanOutcome";
+import type { CompactionAction } from "./CompactionAction";
+import type { CompactionContext } from "./CompactionContext";
 import type { ContextCategory } from "./ContextCategory";
 import type { ContextDetail } from "./ContextDetail";
 import type { DecisionSource } from "./DecisionSource";
@@ -40,7 +42,7 @@ details: Array<ContextDetail>,
 /**
  * True when Calin computed the figures itself rather than the runner.
  */
-estimated: boolean, } | { "type": "repo_attached", repo: SessionRepo, } | { "type": "permission_requested", request: PermissionRequest, } | { "type": "permission_resolved", request_id: string, decision: PermissionDecision, by: DecisionSource, message: string | null, } | { "type": "file_changed", 
+estimated: boolean, } | { "type": "compaction", action: CompactionAction, context?: CompactionContext, } | { "type": "repo_attached", repo: SessionRepo, } | { "type": "permission_requested", request: PermissionRequest, } | { "type": "permission_resolved", request_id: string, decision: PermissionDecision, by: DecisionSource, message: string | null, } | { "type": "file_changed", 
 /**
  * Absent when the path is outside every attached repo.
  */

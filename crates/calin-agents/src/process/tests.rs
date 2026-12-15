@@ -181,6 +181,43 @@ fn success() -> Step {
 }
 
 #[tokio::test]
+async fn compaction_stays_on_the_live_conversation_between_two_user_messages() {
+    let fake = FakeCli::new(&[
+        Step::In,
+        Step::out(
+            &json!({"type":"system","subtype":"init","session_id":"x","slash_commands":["compact"]}),
+        ),
+        success(),
+        Step::In,
+        Step::out(
+            &json!({"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"manual"}}),
+        ),
+        success(),
+        Step::In,
+        success(),
+    ]);
+    let mut handle = start(&fake, "first");
+    let first = turn(&mut handle, no_requests).await;
+    assert!(first.contains(&RunnerOutput::CompactionAvailable(true)));
+    handle.compact().unwrap();
+    let compact = turn(&mut handle, no_requests).await;
+    assert!(
+        compact.contains(&RunnerOutput::Event(EventBody::Compaction {
+            action: calin_proto::CompactionAction::Observed,
+            context: None,
+        }))
+    );
+    handle.send_message("second").unwrap();
+    turn(&mut handle, no_requests).await;
+    handle.stop().unwrap();
+    assert_eq!(until_exit(&mut handle).await, (vec![], Exit::Ok));
+    assert_eq!(
+        fake.stdin_but_context(),
+        ["first", "/compact", "second"].map(Mapper::user_message)
+    );
+}
+
+#[tokio::test]
 async fn two_turns_run_in_one_process_and_a_permission_is_allowed() {
     let recording = fixture("two-turns-with-permission");
     let fake = FakeCli::replaying(&recording);

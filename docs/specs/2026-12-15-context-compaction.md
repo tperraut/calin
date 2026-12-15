@@ -1,0 +1,38 @@
+# Context compaction
+
+Settings → Agents → Team sets `compaction_threshold_percent` to a whole percentage
+from 1 through 100. The default is 25. For each session Calin compares the latest
+reported context size with that model's window. It ignores estimates and missing
+or zero counts. Only a value strictly above the threshold qualifies.
+The next reading at or below it arms another suggestion.
+If the setting changes after a suggestion, recheck the last reported usage against the
+current percentage before accepting a request and again at the turn boundary. Do not send a
+stale request to a runner. Keep the original reading in the log for later inspection.
+
+Only the root planner receives suggestions, on its next ordinary input or Calin
+tool response. A suggestion never starts a turn. The planner can ignore it or use
+`decide_compaction` to defer, decline or request compaction for itself or a
+descendant. A deferral leaves the choice open. A decline closes it for this
+crossing. Another team's sessions and in-process subagents are out of scope.
+Roles keep their existing runner, model and effort selection rules.
+
+The target driver serializes the decision with input and permission handling.
+It waits for a clean turn boundary before issuing a request to the same live
+process. Messages wait through compaction. No turn is interrupted, no permission
+changes, and Calin never restarts a provider to compact it.
+
+- [Codex](https://developers.openai.com/codex/app-server/) accepts
+  `thread/compact/start` on an open thread. An empty response acknowledges
+  the call. A completed `contextCompaction` item confirms it.
+- [Claude Code](https://code.claude.com/docs/en/agent-sdk/skills) must list
+  `compact` in `system.init.slash_commands`. Calin sends the built-in
+  `/compact` and looks for `system.compact_boundary`. Success alone can
+  mean the conversation was too short.
+
+The target's log records `compaction` events with an `action` of `suggested`,
+`deferred`, `declined`, `requested`, `completed` or `failed`. A provider
+boundary outside a Calin request is `observed`. Each new suggestion stores
+the original `threshold_percent`, `used_tokens` and `max_tokens` together in
+`context`. Its parent is the `context_usage` event that crossed the threshold.
+Older records and other actions omit `context`. Calin never infers a compaction
+from a drop in token counts.

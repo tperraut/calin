@@ -44,6 +44,108 @@ async fn next_input(io: &mut calin_agents::AgentIo) -> String {
 }
 
 #[tokio::test]
+async fn only_the_root_planner_gets_compaction_suggestions_and_can_act_on_them() {
+    let mut lead = agent().await;
+    let (_, mut child) = dispatch(&mut lead, "Write").await;
+    let listed = super::catalog::rpc(
+        &lead.app,
+        &child.endpoint,
+        json!(2),
+        "tools/list",
+        Value::Null,
+    )
+    .await;
+    assert!(!listed.to_string().contains("decide_compaction"));
+    let session = &child.session_id;
+    let args = json!({"session_id":session,"decision":"compact"});
+    let (text, err) = call_tool(
+        &lead.app,
+        &child.endpoint,
+        "decide_compaction",
+        args.clone(),
+    )
+    .await;
+    assert!(err && text.contains("root planner"), "{text}");
+    child
+        .io
+        .outputs
+        .send(RunnerOutput::CompactionAvailable(true))
+        .await
+        .unwrap();
+    child
+        .io
+        .outputs
+        .send(RunnerOutput::Event(calin_proto::EventBody::ContextUsage {
+            used_tokens: 51,
+            max_tokens: 200,
+            categories: vec![],
+            details: vec![],
+            estimated: false,
+        }))
+        .await
+        .unwrap();
+    child
+        .io
+        .outputs
+        .send(RunnerOutput::TurnEnded)
+        .await
+        .unwrap();
+    wait_for(&lead.app, session, SessionStatus::Review).await;
+    let (text, err) = lead.tool("team_options", json!({})).await;
+    assert!(
+        !err && text.contains("51/200") && text.contains("decide_compaction"),
+        "{text}"
+    );
+    assert!(
+        !lead
+            .tool("team_options", json!({}))
+            .await
+            .0
+            .contains("51/200")
+    );
+    assert!(
+        lead.tool(
+            "decide_compaction",
+            json!({"session_id":session,"decision":"force"})
+        )
+        .await
+        .1
+    );
+    let (text, err) = lead.tool("decide_compaction", args).await;
+    assert!(!err, "{text}");
+    assert_eq!(child.io.inputs.recv().await, Some(RunnerInput::Compact));
+    child
+        .io
+        .outputs
+        .send(RunnerOutput::TurnEnded)
+        .await
+        .unwrap();
+    wait_for(&lead.app, session, SessionStatus::Review).await;
+    let events = lead
+        .state
+        .manager()
+        .store()
+        .subscribe(session, 0)
+        .await
+        .unwrap()
+        .backlog;
+    assert!(events.iter().any(|e| matches!(
+        e.body,
+        calin_proto::EventBody::Compaction {
+            action: calin_proto::CompactionAction::Failed,
+            context: None,
+        }
+    )));
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e.body, calin_proto::EventBody::MessageSent { .. }))
+            .count(),
+        1
+    );
+}
+
+#[tokio::test]
 async fn an_agent_dispatches_a_child_and_gets_its_report() {
     let mut lead = agent().await;
     let app = lead.app.clone();

@@ -104,6 +104,12 @@ pub enum EventBody {
         /// True when Calin computed the figures itself rather than the runner.
         estimated: bool,
     },
+    Compaction {
+        action: CompactionAction,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        context: Option<CompactionContext>,
+    },
     /// A repo joined the session's repo set.
     RepoAttached {
         repo: SessionRepo,
@@ -354,6 +360,29 @@ pub enum ItemStatus {
     Failed,
     /// A tool call the user or the policy refused.
     Declined,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CompactionContext {
+    pub threshold_percent: u32,
+    #[ts(type = "number")]
+    pub used_tokens: u64,
+    #[ts(type = "number")]
+    pub max_tokens: u64,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CompactionAction {
+    Suggested,
+    Deferred,
+    Declined,
+    Requested,
+    Completed,
+    Failed,
+    Observed,
 }
 
 /// A piece of an agent's turn with a stable id and a lifecycle.

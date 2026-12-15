@@ -37,6 +37,7 @@ pub(crate) struct Mapper {
     minted: u64,
     interrupts: u64,
     contexts: u64,
+    can_compact: bool,
     /// The conversation id and model last announced.
     native: Option<(String, Option<String>)>,
     /// Streaming state per `parent_tool_use_id`: the lead agent's stream and
@@ -178,6 +179,14 @@ impl Protocol for Mapper {
         vec![Self::user_message(text)]
     }
 
+    fn can_compact(&self) -> bool {
+        self.can_compact
+    }
+
+    fn compact(&mut self) -> Option<Value> {
+        self.can_compact.then(|| Self::user_message("/compact"))
+    }
+
     fn acknowledges_input(&self) -> bool {
         true
     }
@@ -210,6 +219,7 @@ impl Mapper {
             minted: 0,
             interrupts: 0,
             contexts: 0,
+            can_compact: false,
             native: None,
             scopes: BTreeMap::new(),
             subagents: Vec::new(),
@@ -380,6 +390,10 @@ impl Mapper {
             return;
         }
         match str_field(message, "subtype") {
+            Some("compact_boundary") if parent_of(message).is_none() => {
+                out.push(RunnerOutput::observed_compaction());
+                return;
+            }
             Some("task_notification") => return self.task_notification(message, out),
             Some("task_started") => return self.task_started(message, out),
             _ => {}
@@ -391,6 +405,9 @@ impl Mapper {
         let Some(id) = str_field(message, "session_id") else {
             return;
         };
+        self.can_compact = message["slash_commands"]
+            .as_array()
+            .is_some_and(|commands| commands.iter().any(|name| name == "compact"));
         let native = (
             id.to_owned(),
             str_field(message, "model").map(str::to_owned),

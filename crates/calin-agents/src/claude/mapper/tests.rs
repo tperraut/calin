@@ -14,6 +14,35 @@ fn mapper() -> Mapper {
     Mapper::new(FIXTURE_CWD.into(), "claude-7".into())
 }
 
+#[test]
+fn compaction_boundary_records_a_provider_observation() {
+    assert!(
+        mapper()
+            .line(r#"{"type":"system","subtype":"compact_boundary","parent_tool_use_id":"child"}"#)
+            .is_empty()
+    );
+    let outputs = mapper().line(
+        r#"{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto"}}"#,
+    );
+    assert_eq!(
+        outputs,
+        [event(EventBody::Compaction {
+            action: calin_proto::CompactionAction::Observed,
+            context: None,
+        })]
+    );
+}
+
+#[test]
+fn compaction_requires_the_advertised_command() {
+    let mut cli = mapper();
+    assert_eq!(cli.compact(), None);
+    cli.line(r#"{"type":"system","subtype":"init","session_id":"x","slash_commands":["compact"]}"#);
+    assert_eq!(cli.compact(), Some(Mapper::user_message("/compact")));
+    cli.line(r#"{"type":"system","subtype":"init","session_id":"x","slash_commands":["context"]}"#);
+    assert_eq!(cli.compact(), None);
+}
+
 fn fixture(name: &str) -> PathBuf {
     fixture_of("2.1.332", name)
 }
@@ -186,7 +215,12 @@ fn check_invariants(name: &str, outputs: &[RunnerOutput]) -> usize {
                 turns += 1;
             }
             (RunnerOutput::Exited(_), _) => panic!("{name}: a mapper never reports an exit"),
-            (RunnerOutput::NativeSession { .. } | RunnerOutput::InputTaken, _) => {}
+            (
+                RunnerOutput::NativeSession { .. }
+                | RunnerOutput::InputTaken
+                | RunnerOutput::CompactionAvailable(_),
+                _,
+            ) => {}
             (RunnerOutput::LimitReached(_), _) => panic!("{name}: no recording ran out"),
             (RunnerOutput::Limits(windows), _) => {
                 assert!(!windows.is_empty(), "{name}: limits without a window");

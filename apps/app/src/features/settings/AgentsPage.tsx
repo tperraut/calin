@@ -562,6 +562,19 @@ function Team(props: { store: SettingsStore }) {
           onChange={(max_depth) => props.store.edit({ max_depth })}
         />
       </Field>
+      <Field
+        label="Suggest compaction above"
+        hint="When a session exceeds this share of its model's context window, only the root planner can ask it to compact. Use 1 to 100%."
+      >
+        <NumberInput
+          label="Suggest compaction above"
+          value={draft()?.compaction_threshold_percent ?? 25}
+          unit="%"
+          onChange={(compaction_threshold_percent) =>
+            props.store.edit({ compaction_threshold_percent })
+          }
+        />
+      </Field>
     </Card>
   );
 }

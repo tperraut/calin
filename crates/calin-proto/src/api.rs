@@ -285,6 +285,9 @@
 //!   session that dispatched the child, one level up. Stopping a session
 //!   stops its running descendants, at every level. Children appear in
 //!   `GET /sessions` like any session.
+//! - **Compaction.** Only the root planner has `decide_compaction` for a
+//!   suggestion on its own or a descendant's session. See
+//!   `docs/specs/2026-12-15-context-compaction.md`.
 //! - **Notes.** `send_message` on the tool endpoint sends a `note` to the
 //!   parent session's agent, to the agent of any other session of the same
 //!   tree (same root: a child, a sibling, the root) by id, or to the user.

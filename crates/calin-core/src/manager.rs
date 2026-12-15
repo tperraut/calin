@@ -128,6 +128,15 @@ type Drivers = HashMap<String, DriverHandle>;
 struct DriverHandle {
     commands: mpsc::UnboundedSender<Command>,
     task: JoinHandle<()>,
+    planner_id: Option<String>,
+    compaction_suggestions: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompactionDecision {
+    Compact,
+    Defer,
+    Decline,
 }
 
 #[derive(Clone)]
@@ -419,11 +428,18 @@ impl Inner {
     /// from when it may dispatch, then its role. The one place it is put
     /// together, for an agent that starts and for the settings' preview.
     async fn system_prompt(&self, prompt: Prompt<'_>) -> String {
+        let planner = prompt.child.is_none()
+            && prompt
+                .role
+                .is_some_and(|(name, _)| name == settings::PLANNER);
         let may_dispatch = prompt.child.as_ref().is_none_or(|child| child.can_dispatch);
         let mut text =
             briefing::system_prompt(prompt.repos, prompt.cwd, prompt.tools, prompt.child);
         if prompt.tools && may_dispatch {
             text.push_str(&self.team_roster(prompt.own).await);
+        }
+        if prompt.tools && planner {
+            text.push_str("\nOnly you can use `decide_compaction` for yourself or a descendant. Treat suggestions as optional. Compact only at a safe checkpoint when losing detail is acceptable. You can defer, decline or ignore them.\n");
         }
         if let Some((name, instructions)) = prompt.role {
             text.push_str(&briefing::role(name, instructions));
@@ -496,6 +512,10 @@ impl Inner {
 }
 
 enum Command {
+    DecideCompaction {
+        decision: CompactionDecision,
+        reply: Reply,
+    },
     /// Record the prompt of a session that was just created, answer with the
     /// session as it is then, and go on to prepare its repos and run its
     /// first turn.
@@ -2135,6 +2155,48 @@ impl SessionManager {
         Ok(text)
     }
 
+    pub fn is_root_planner(&self, agent: &AgentRef) -> bool {
+        self.inner
+            .drivers()
+            .get(&agent.session_id)
+            .and_then(|d| d.planner_id.as_ref())
+            == Some(&agent.agent_id)
+    }
+
+    pub fn take_compaction_suggestions(&self, agent: &AgentRef) -> Vec<String> {
+        let mut drivers = self.inner.drivers();
+        let Some(driver) = drivers
+            .get_mut(&agent.session_id)
+            .filter(|driver| driver.planner_id.as_ref() == Some(&agent.agent_id))
+        else {
+            return vec![];
+        };
+        std::mem::take(&mut driver.compaction_suggestions)
+            .into_values()
+            .collect()
+    }
+
+    pub async fn agent_decide_compaction(
+        &self,
+        agent: &AgentRef,
+        target: &str,
+        decision: CompactionDecision,
+    ) -> Result<()> {
+        if !self.is_root_planner(agent) {
+            return Err(Error::Conflict(
+                "Only the root planner can decide on compaction.".into(),
+            ));
+        }
+        if self.get(target).await?.session.root_session_id != agent.session_id {
+            return Err(Error::Conflict("That session is outside your team.".into()));
+        }
+        self.command(target, |reply| Command::DecideCompaction {
+            decision,
+            reply,
+        })
+        .await
+    }
+
     /// The timeline of the whole tree the session belongs to.
     pub async fn timeline(&self, session_id: &str) -> Result<Timeline> {
         self.inner.store.timeline(session_id).await
@@ -2477,6 +2539,8 @@ impl SessionManager {
         DriverHandle {
             commands: sender,
             task: tokio::spawn(driver.run()),
+            planner_id: None,
+            compaction_suggestions: BTreeMap::new(),
         }
     }
 

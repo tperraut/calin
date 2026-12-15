@@ -1051,6 +1051,9 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         EventBody::ContextUsage { used_tokens, .. } => {
             usage_observation(db, event, "context", Some(*used_tokens), None)
         }
+        EventBody::Compaction { action, .. } => {
+            usage_observation(db, event, &wire_name(action)?, None, None)
+        }
         EventBody::UserMessage { .. }
         | EventBody::InputQueued { .. }
         | EventBody::InputHanded { .. }
@@ -1322,7 +1325,7 @@ fn usage_observation(
         "INSERT OR REPLACE INTO usage_observations (session_id, seq, ts, agent_id, kind, value, secondary) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"
     )?.execute(params![event.session_id, event.seq as i64, event.ts, event.agent_id, kind,
-        value.map(|n| n as i64), secondary.map(|n| n as i64)])?;
+        value.and_then(|n| i64::try_from(n).ok()), secondary.and_then(|n| i64::try_from(n).ok())])?;
     Ok(())
 }
 
@@ -2046,6 +2049,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::PlanUpdated { .. } => "plan_updated",
         EventBody::Usage { .. } => "usage",
         EventBody::ContextUsage { .. } => "context_usage",
+        EventBody::Compaction { .. } => "compaction",
         EventBody::RepoAttached { .. } => "repo_attached",
         EventBody::PermissionRequested { .. } => "permission_requested",
         EventBody::PermissionResolved { .. } => "permission_resolved",
@@ -2289,6 +2293,10 @@ mod tests {
                 status: AgentStatus::Idle,
             },
             EventBody::PlanUpdated { entries: vec![] },
+            EventBody::Compaction {
+                action: calin_proto::CompactionAction::Observed,
+                context: None,
+            },
             EventBody::ContextUsage {
                 used_tokens: 1,
                 max_tokens: 2,

@@ -99,6 +99,13 @@ mod tests {
     }
 
     #[test]
+    fn compaction_records_without_a_context_still_round_trip() {
+        let body = serde_json::json!({"type":"compaction","action":"suggested"});
+        let parsed: EventBody = serde_json::from_value(body.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), body);
+    }
+
+    #[test]
     fn event_body_is_tagged_snake_case() {
         let body = EventBody::ItemDelta {
             item_id: "i1".into(),

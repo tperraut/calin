@@ -353,6 +353,7 @@ async fn analytics_counts_cache_deltas_and_context_samples_once() {
             (start + 2, Some("a"), reading(1)),
             (start + 3, Some("a"), context(600)),
             (start + 4, Some("a"), reading(3)),
+            (start + 5, Some("a"), context(u64::MAX)),
         ],
     );
     let store = open(&dir).await;
@@ -424,6 +425,60 @@ async fn mixed_provider_cost_is_unavailable_without_hiding_tokens_or_known_costs
     assert_eq!(analytics.tasks[1].metrics.cost_usd, None);
     let priced = store.usage(filtered("runner", "claude")).await.unwrap();
     assert_eq!(priced.analytics.unwrap().current.cost_usd, Some(1.0));
+}
+
+#[tokio::test]
+async fn compaction_reports_distinguish_decisions_from_confirmed_outcomes() {
+    use calin_proto::CompactionAction::*;
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("task")).await.unwrap().id;
+    store.close().await;
+    let at = local(FROM);
+    let mut events = vec![
+        (at, None, spawned("a", &id, "claude", None)),
+        (at, Some("a"), totals(0.25, 30, 2)),
+    ];
+    for action in [
+        Suggested, Deferred, Requested, Completed, Suggested, Declined, Suggested, Requested,
+        Failed, Observed,
+    ] {
+        events.push((
+            at,
+            Some("a"),
+            EventBody::Compaction {
+                action,
+                context: None,
+            },
+        ));
+    }
+    write_log(&Home::new(dir.path()), &id, events);
+    let store = open(&dir).await;
+    let metrics = store
+        .usage(query(FROM, TO, UsageBy::Session))
+        .await
+        .unwrap()
+        .analytics
+        .unwrap()
+        .current;
+    assert_eq!(
+        (
+            metrics.suggestions,
+            metrics.accepted,
+            metrics.deferred,
+            metrics.declined
+        ),
+        (3, 2, 1, 1)
+    );
+    assert_eq!(
+        (
+            metrics.completed,
+            metrics.failed_compactions,
+            metrics.observed
+        ),
+        (1, 1, 1)
+    );
+    assert_eq!(metrics.failed_sessions, 0);
 }
 
 #[tokio::test]

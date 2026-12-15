@@ -93,7 +93,7 @@ max_children?: number,
  * How many levels of child sessions may lie below a task: a session at
  * the last level cannot dispatch. The server fills in its default (3).
  */
-max_depth?: number, 
+max_depth?: number, compaction_threshold_percent?: number, 
 /**
  * How long worktrees and archived sessions are kept. Stored only: no
  * job reclaims anything yet. Absent means no limit at all.

@@ -790,6 +790,17 @@ command itself (it dispatches that work to a child session or runs it in the bac
 ends its turn instead of waiting, and it answers a message you send while it works before it
 goes on. This text is not in the role's instructions, so it holds when you rewrite a role.
 
+**Compaction suggestions.** Under **Settings → Agents → Team**, set **Suggest compaction above**
+to a whole percentage from 1 to 100. The default is 25%. A session using 50,000 tokens in a
+200,000-token window reaches that threshold exactly. At 50,001 tokens it qualifies for a
+suggestion. Calin skips estimates and unknown window sizes.
+
+The root planner receives the suggestion during its next interaction. It can ignore, defer,
+decline or request compaction for its own session or a descendant. Calin checks the current
+threshold again before sending an approved request at a safe turn boundary. The suggestion
+itself never runs compaction or starts an extra turn. Providers can still compact independently.
+**Settings → Usage** lists requests, confirmed outcomes and provider-initiated compactions.
+
 **Agents and skills.** **Settings → Agents** lists every Claude Code agent, skill and slash command
 with its description and where it comes from (`GET /catalog`): your Claude Code folder (`~/.claude`,
 or `CLAUDE_CONFIG_DIR`), the home repo's `.claude` folder and installed plugins (their names read

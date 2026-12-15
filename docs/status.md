@@ -189,6 +189,10 @@ Known gaps carried forward from M5:
 
 ## M6: Usage, issues and automations (done 2026-11-28, except GitHub for real)
 
+- [x] Task comparisons in Settings → Usage include cache readings, context size, session outcomes,
+      counter resets and compaction decisions. Session totals and replay preserve earlier spend
+      across provider counter resets. See the [task usage spec](specs/2026-12-15-task-usage.md).
+
 - [x] Spec: `docs/specs/2026-11-28-integrations.md`
 - [x] Usage by day, session, repo, runner and model, from a rebuildable projection; the agent
       plan's limit windows, reported by the runner and shown with their reset times
@@ -660,6 +664,8 @@ The server side of the validated redesign (`docs/design/redesign/`): a task is a
 - [x] Team summary: `GET /sessions/{id}/team` lists every session of the tree with its lead
       (agent id, name, role, runner, model, effort, own state, message count, cost, tokens),
       the root first
+- [x] [Context compaction](specs/2026-12-15-context-compaction.md) suggestions for the root
+      planner. Settings → Agents controls the threshold, which defaults to 25%.
 - [x] Permission for the session: `PermissionDecision::AllowSession`; Calin allows later requests
       of the same tool name in that session by policy (index schema 17), and tells the CLI
       `allow` one call at a time instead of using Claude Code's or Codex's own session rules, so
