@@ -420,7 +420,8 @@ session's repos, a path under `.git`, or a request to widen the agent's own righ
 While a session is running, waiting or in review you can attach another repo from the session
 page. The agent can do the same through Calin's `attach_repo` tool (`write` or `read`); it is told
 how in its system prompt, and it gets the path to work in. Either way the attachment appears in
-the transcript and the graph.
+the transcript and the graph. A repo attached read only can be attached again in write mode: its
+worktree then takes the place of the read-only checkout in the session.
 
 ### The height of the message box
 

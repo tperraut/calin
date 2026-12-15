@@ -607,6 +607,81 @@ async fn an_agent_attaches_a_repo_through_its_token_and_gets_the_path() {
 }
 
 #[tokio::test]
+async fn a_repo_attached_read_only_can_be_attached_again_in_write_mode() {
+    let mut session = running(PermissionMode::AcceptEdits).await;
+    let docs = session.repo("docs").await;
+    let other = session.repo("web").await;
+    let agent = session
+        .manager
+        .agent_for_token(&token_of(&session.params))
+        .unwrap();
+    let attach = |name: &'static str, mode| session.manager.agent_attach_repo(&agent, name, mode);
+    let read = within(attach("docs", Some(RepoMode::Read))).await.unwrap();
+    let again = within(attach("docs", Some(RepoMode::Read))).await;
+    assert!(matches!(again, Err(Error::Conflict(_))), "{again:?}");
+
+    let written = within(attach("docs", None)).await.unwrap();
+    assert_eq!(written.repo_id, docs.id);
+    assert_eq!(written.mode, RepoMode::Write);
+    assert_ne!(written.path, read.path);
+    assert!(Path::new(&written.path).join("README.md").is_file());
+    let detail = session.manager.get(&session.id).await.unwrap();
+    assert_eq!(written.branch, detail.repos[0].branch);
+    let modes: Vec<(&str, RepoMode)> = detail
+        .repos
+        .iter()
+        .map(|repo| (repo.name.as_str(), repo.mode))
+        .collect();
+    assert_eq!(modes, [("api", RepoMode::Write), ("docs", RepoMode::Write)]);
+
+    // Every other repeat is refused: write again, or write to read.
+    for mode in [None, Some(RepoMode::Read), Some(RepoMode::Write)] {
+        let again = within(attach("docs", mode)).await;
+        assert!(
+            matches!(&again, Err(Error::Conflict(message)) if message.contains(&written.path)),
+            "{again:?}"
+        );
+    }
+    session.attach(&other, None).await.unwrap();
+    let downgrade = session.attach(&other, Some(RepoMode::Read)).await;
+    assert!(
+        matches!(downgrade, Err(Error::Conflict(_))),
+        "{downgrade:?}"
+    );
+
+    // The worktree is inside the clone the read entry named: only the write
+    // entry decides, and an edit there is allowed.
+    let inside = vec![format!("{}/README.md", written.path)];
+    emit(&session.io, file_ask("w1", true, &inside)).await;
+    assert_eq!(
+        session.input().await,
+        decision("w1", PermissionDecision::Allow, vec![grant(&written)])
+    );
+}
+
+#[tokio::test]
+async fn a_primary_repo_attached_read_only_stays_the_primary_in_write_mode() {
+    let Fixture {
+        manager,
+        mut starts,
+        dir: _dir,
+    } = fixture().await;
+    let clones = TempDir::new().unwrap();
+    let api = registered(&manager, clones.path(), "api").await;
+    let mut wanted = request_in(PermissionMode::AcceptEdits, "start", Some("puppet"));
+    wanted.repos = vec![attach(&api, Some(RepoMode::Read))];
+    let id = manager.create_session(wanted).await.unwrap().session.id;
+    let (_params, _io) = within(starts.recv()).await.unwrap();
+
+    let written = within(manager.attach_repo(&id, attach(&api, None)))
+        .await
+        .unwrap();
+    assert!(written.primary);
+    assert_eq!(written.mode, RepoMode::Write);
+    assert_eq!(manager.get(&id).await.unwrap().repos, [written]);
+}
+
+#[tokio::test]
 async fn in_accept_edits_the_policy_answers_for_the_sessions_repos_and_opens_each_once() {
     let mut session = running(PermissionMode::AcceptEdits).await;
     let web = session.repo("web").await;

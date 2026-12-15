@@ -95,7 +95,8 @@ fn files_verdict(
     {
         return Some(Verdict::Deny(format!(
             "{} is attached to this session read-only: its files cannot be changed. If the \
-             change is needed, tell the user so they can attach it in write mode.",
+             change is needed, attach it again in write mode with Calin's attach_repo tool, \
+             or ask the user to.",
             read_only.name
         )));
     }

@@ -597,7 +597,9 @@ pub(super) fn sessions(db: &Connection) -> Result<Vec<Session>> {
     // One query for every repo set rather than one per session.
     let repos = query_all(
         db,
-        &format!("SELECT {REPO_COLUMNS} FROM session_repos ORDER BY attached_seq, id"),
+        &format!(
+            "SELECT {REPO_COLUMNS} FROM session_repos ORDER BY is_primary DESC, attached_seq, id"
+        ),
         [],
         repo_from_row,
     )?;
@@ -751,14 +753,14 @@ pub(super) fn agents(db: &Connection, session_id: &str) -> Result<Vec<Agent>> {
     )
 }
 
-/// The repo set of a session in the order the repos were attached, which
-/// puts the primary repo first.
+/// The repo set of a session, the primary repo first and the others in the
+/// order they were attached.
 pub(super) fn session_repos(db: &Connection, session_id: &str) -> Result<Vec<SessionRepo>> {
     query_all(
         db,
         &format!(
             "SELECT {REPO_COLUMNS} FROM session_repos WHERE session_id = ?1 \
-             ORDER BY attached_seq, id"
+             ORDER BY is_primary DESC, attached_seq, id"
         ),
         [session_id],
         repo_from_row,
@@ -1197,6 +1199,9 @@ fn is_lead(agent: &Agent) -> bool {
 }
 
 fn index_repo_attached(db: &Connection, event: &Event, repo: &SessionRepo) -> Result<()> {
+    // A repo attached again, from `read` to `write`, replaces its read row.
+    db.prepare_cached("DELETE FROM session_repos WHERE session_id = ?1 AND repo_id = ?2")?
+        .execute(params![event.session_id, repo.repo_id])?;
     db.prepare_cached(
         "INSERT OR REPLACE INTO session_repos (id, session_id, repo_id, name, mode, \
          path, branch, base_ref, is_primary, attached_seq, attached_ts) \

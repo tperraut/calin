@@ -207,7 +207,8 @@ fn tools() -> Value {
                         "enum": ["write", "read"],
                         "description": "write (the default): a private git worktree on this \
                             session's branch, which you may edit. read: the user's own \
-                            checkout, for reading only.",
+                            checkout, for reading only. A repository attached read can be \
+                            attached again with write when you need to edit it.",
                     },
                 },
                 "required": ["name"],
@@ -585,7 +586,8 @@ fn mode_argument(arguments: &Value) -> Result<Option<RepoMode>, String> {
 fn attached_text(repo: SessionRepo) -> String {
     match repo.mode {
         RepoMode::Read => format!(
-            "Attached {} read-only. Read it at: {}\nEdits there are refused.",
+            "Attached {} read-only. Read it at: {}\nEdits there are refused: to edit it, \
+             call attach_repo again with mode write.",
             repo.name, repo.path
         ),
         _ => format!(

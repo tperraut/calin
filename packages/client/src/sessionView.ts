@@ -599,9 +599,12 @@ function applyUsage(view: SessionView, agentId: string | null, usage: Usage): Se
   return { ...patchAgent(view, agentId, usage), usage: total, usageByAgent };
 }
 
-/** Inserts `repo` or replaces the one with its id, keeping the primary repo first. Pure. */
+/**
+ * Inserts `repo` or replaces the entry of the same repo, such as a read entry attached again in
+ * write mode (api.rs, "Attaching mid-session"), keeping the primary repo first. Pure.
+ */
 export function upsertRepo(list: readonly SessionRepo[], repo: SessionRepo): SessionRepo[] {
-  const index = list.findIndex((one) => one.id === repo.id);
+  const index = list.findIndex((one) => one.repo_id === repo.repo_id);
   const next = index === -1 ? [...list, repo] : list.with(index, repo);
   return [...next.filter((one) => one.primary), ...next.filter((one) => !one.primary)];
 }
