@@ -31,6 +31,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::handler::Handler;
 use axum::http::Method;
 use axum::routing::{MethodFilter, MethodRouter, get, on, post};
@@ -215,6 +216,17 @@ struct ApiRoute {
     path: &'static str,
     access: Access,
     handler: MethodRouter<AppState>,
+}
+
+/// A text of [`calin_core::MAX_EDIT_BYTES`] as JSON: escapes make the body larger than the text.
+const WRITE_FILE_BODY_BYTES: usize = 2 * calin_core::MAX_EDIT_BYTES as usize;
+
+impl ApiRoute {
+    /// Accepts a body of up to `bytes` instead of axum's default of 2 MB.
+    fn body_limit(mut self, bytes: usize) -> Self {
+        self.handler = self.handler.layer(DefaultBodyLimit::max(bytes));
+        self
+    }
 }
 
 fn route<H, T>(verb: Verb, path: &'static str, access: Access, handler: H) -> ApiRoute
@@ -638,7 +650,8 @@ fn api_routes() -> Vec<ApiRoute> {
             "/sessions/{id}/repos/{session_repo_id}/file",
             SignedIn,
             api::write_file,
-        ),
+        )
+        .body_limit(WRITE_FILE_BODY_BYTES),
         route(
             Post,
             "/sessions/{id}/repos/{session_repo_id}/worktree",

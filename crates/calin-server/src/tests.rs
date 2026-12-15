@@ -11,7 +11,9 @@ use axum::http::header::{
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use calin_agents::{ClaudeConfig, MockConfig, RegistryConfig, RunnerRegistry};
 use calin_auth::BROWSER_KEY_HEADER as BROWSER_KEY;
-use calin_core::{EventDraft, Home, MAX_FILE_BYTES, ManagerConfig, SessionManager, Store};
+use calin_core::{
+    EventDraft, Home, MAX_EDIT_BYTES, MAX_FILE_BYTES, ManagerConfig, SessionManager, Store,
+};
 use calin_proto::{
     AgentKind, ApiError, ChangeStatus, ClientMsg, CreateSessionRequest, DecisionSource, EntryKind,
     Event, EventBody, FileContent, FileDiff, FileOp, Health, PermissionDecision, PermissionMode,
@@ -1990,7 +1992,7 @@ async fn the_tree_and_files_are_read_one_level_and_one_file_at_a_time() {
     assert!(!content.binary && !content.too_large);
 
     // Exactly at the limit is still text; one byte more is not sent.
-    let at_limit = "y".repeat(MAX_FILE_BYTES as usize);
+    let at_limit = "y".repeat(MAX_EDIT_BYTES as usize);
     std::fs::write(ws.worktree.join("limit.txt"), &at_limit).unwrap();
     let content: FileContent = get(app, &format!("{}/file?path=limit.txt", ws.api_url))
         .await
@@ -2001,7 +2003,7 @@ async fn the_tree_and_files_are_read_one_level_and_one_file_at_a_time() {
         .await
         .json();
     assert!(content.too_large && content.text.is_none());
-    assert_eq!(content.size, MAX_FILE_BYTES + 1);
+    assert_eq!(content.size, MAX_EDIT_BYTES + 1);
     std::fs::write(ws.worktree.join("blob.bin"), [0u8, 1, 2]).unwrap();
     let content: FileContent = get(app, &format!("{}/file?path=blob.bin", ws.api_url))
         .await
@@ -2088,6 +2090,24 @@ async fn paths_that_leave_the_repo_are_refused_on_every_file_route() {
         .await
         .json();
     assert_eq!(content.text.as_deref(), Some("# readme\n"));
+}
+
+#[tokio::test]
+async fn a_text_at_the_editors_limit_is_saved_and_one_byte_more_is_refused() {
+    let ws = workspace().await;
+    let app = &ws.app;
+    let at_limit = "y".repeat(MAX_EDIT_BYTES as usize);
+    let big = format!("{}/file?path=big.txt", ws.api_url);
+    let reply = send_json(app, Method::PUT, &big, json!({ "text": at_limit })).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    assert_eq!(reply.json::<FileContent>().size, MAX_EDIT_BYTES);
+
+    let bigger = format!("{}/file?path=bigger.txt", ws.api_url);
+    let over = json!({ "text": format!("{at_limit}y") });
+    send_json(app, Method::PUT, &bigger, over)
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    assert!(!ws.worktree.join("bigger.txt").exists());
 }
 
 #[tokio::test]

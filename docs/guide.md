@@ -1877,4 +1877,4 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Memory | `memory` | Google Cloud | `cloud` |
 | Jump to new, mark above | `arrow_upward` | Jump to new, mark below | `arrow_downward` |
 | Open in the GitHub page | `arrow_outward` | Open on GitHub | the GitHub mark (simple-icons, CC0), in the text colour |
-| Edit a queued message | `edit` | | |
+| Edit a queued message | `edit` | Preview Markdown | `visibility` |
