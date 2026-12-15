@@ -313,9 +313,10 @@ session that is shipping stays as it is. The session's status stays `review` thr
 Open the agent's conversation and select **model** beside **effort** in the message box.
 Choose a model offered by that agent's runner or restore the runner's default. The picker
 shows your choice for the next turn. The conversation header shows the model the agent
-last used. If the agent is working, it finishes the current turn first. Your next message
-continues the same conversation with the new model. The agent keeps its effort, and other
-sessions keep their own settings. A later workflow step can still select its own runner or model.
+last used. If the agent is working, it finishes the current turn and handles any messages
+it already received. Your next message continues the same conversation with the new model.
+The agent keeps its effort, and other sessions keep their own settings. A later workflow
+step can still select its own runner or model.
 
 The API accepts a model ID in `PUT /sessions/{id}/model`. Send `{"model": null}` to restore
 the runner's default.
