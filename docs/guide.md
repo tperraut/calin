@@ -1697,6 +1697,11 @@ question (an agent asking another agent, or You). Drag to move, scroll or pinch 
 the pointer, `+` `−` `0` on the focused graph; the star takes the shape that fits the room. The
 graph is read again when an agent of the team does something.
 
+**Active time** in the task list counts the time any member of the team spends preparing or
+running. If two agents work together for five minutes, the task gains five minutes. Each
+agent's node and chat header show that agent's own session time. The clock pauses during a
+wait or review and picks up where it left off when work resumes.
+
 Under its state, a node and an Agents row say what the agent does now, in one short line. The
 server sends the facts as `activity` on each team member and on each agent node of the graph
 (`AgentActivity`: the oldest open tool call with its kind, title and start, how many are open,

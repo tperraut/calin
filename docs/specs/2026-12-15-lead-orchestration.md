@@ -71,6 +71,24 @@ this role is told** (the whole saved prompt as the lead or as a child: `GET
 the missing default roles** appends the defaults the list lacks (`GET /roles/defaults`), so an
 install that saved its roles before this change gets the new ones without losing its edits.
 
+### Active time
+
+The task list counts time while at least one session in the task tree is preparing or running.
+Overlapping intervals count once. Each agent node in Flow and its chat header show the active
+time of that node's session, including earlier turns. Queuing, waiting and review pause the
+clock. Resuming adds to the previous total. The time of the last stop stays visible separately.
+
+The server derives intervals from the indexed session status history. A root `Session` carries
+the task total. Each `TeamMember`, including the lead, carries its own session's time. Both use
+an optional `active_time` with `spent_ms` for closed intervals and `running_since` for the
+start of the current interval in Unix milliseconds, or `null` when paused. The client advances
+an open interval locally and hides the duration when the server omits it.
+
+The recorded state sets the boundary. A workflow that keeps its running slot while it waits
+for child sessions continues to count. Background commands after the session enters review
+do not. If the server crashes during work, the log records the failure at recovery, so the
+interval can include downtime.
+
 ## 6. Compatibility
 
 Every new field is optional. Settings saved before this change load as they were: their roles
