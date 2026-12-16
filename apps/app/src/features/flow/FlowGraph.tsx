@@ -1,4 +1,7 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { PairLink } from "../../app/NotPaired";
+import { Button } from "../../ui/Button";
+import { Failure } from "../../ui/Failure";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
 import { STATE_LOOK } from "../../ui/states";
@@ -16,6 +19,7 @@ import {
   type View,
 } from "./layout";
 import { ActivityText, RunningSubagents, useActivity } from "./ActivityLine";
+import { useResume, type ResumeTarget } from "./NeedsYou";
 import { flowScene } from "./scene";
 import { formatCost } from "../../app/usage";
 import {
@@ -45,7 +49,38 @@ export const LINK_LOOK: Readonly<
 const DRAG_THRESHOLD = 4;
 const ZOOM_STEP = 1.2;
 
-function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
+function Retry(props: ResumeTarget & { reason: string | null }) {
+  const { action, resume, disabled, archived } = useResume(props);
+  return (
+    <div class="mt-2 flex flex-col gap-1 wrap-anywhere">
+      <span class="line-clamp-4 text-error" title={props.reason ?? undefined}>
+        {props.reason || "Session failed."}
+      </span>
+      <Button
+        size="small"
+        class="min-h-[var(--retry-height)]"
+        disabled={disabled()}
+        onClick={() => resume("error")}
+      >
+        {action.busy() ? "Retrying…" : "Retry"}
+      </Button>
+      <Show when={archived()}>
+        <span class="text-muted">Unarchive to retry.</span>
+      </Show>
+      <Show when={!props.paired}>
+        <PairLink />
+      </Show>
+      <Failure message={action.problem()} />
+    </div>
+  );
+}
+
+function AgentNode(props: {
+  agent: FlowAgent;
+  href: string | undefined;
+  paired: boolean;
+  archived: boolean;
+}) {
   const look = () => STATE_LOOK[props.agent.state];
   const activity = useActivity(() => props.agent);
   // The outline says who (the role's colour), the strip on the left says how it stands (the state's).
@@ -85,27 +120,31 @@ function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
     "box-shadow": `inset 4px 0 0 ${look().color}`,
   });
   return (
-    <Show
-      when={props.href}
-      fallback={
-        <div class={classes()} style={style()} title={activity.line()?.hint}>
-          {body()}
-        </div>
-      }
-    >
-      {(link) => (
-        <a
-          href={link()}
-          class={classes()}
-          style={style()}
-          title={activity.line()?.hint}
-          draggable={false}
-          aria-label={`${props.agent.name}: ${look().label}. Open its conversation`}
-        >
-          {body()}
-        </a>
-      )}
-    </Show>
+    <div class={classes()} style={style()} title={activity.line()?.hint}>
+      <Show when={props.href} fallback={body()}>
+        {(link) => (
+          <a
+            href={link()}
+            class="flex flex-col"
+            draggable={false}
+            aria-label={`${props.agent.name}: ${look().label}. Open its conversation`}
+          >
+            {body()}
+          </a>
+        )}
+      </Show>
+      <Show when={props.agent.failure} keyed>
+        {(failure) => (
+          <Retry
+            reason={failure.reason}
+            sessionId={props.agent.sessionId}
+            runner={props.agent.runner}
+            paired={props.paired}
+            archived={props.archived}
+          />
+        )}
+      </Show>
+    </div>
   );
 }
 
@@ -116,6 +155,8 @@ function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
  */
 export function FlowGraph(props: {
   model: FlowModel;
+  paired: boolean;
+  archived: boolean;
   /** Where a node goes: its agent's conversation. */
   agentHref: (agentId: string) => string;
   /** A phone: the fit stays readable, the rest of the team a drag away. */
@@ -290,6 +331,8 @@ export function FlowGraph(props: {
     () => new Map(props.model.agents.map((agent) => [agent.id, agent] as const)),
   );
   const nameOf = (id: string) => (id === USER ? "You" : (agentsById().get(id)?.name ?? id));
+  const conversation = (agent: FlowAgent) =>
+    agent.agentId === undefined ? undefined : props.agentHref(agent.agentId);
   const placed = (id: string) => {
     const box = scene().boxes.get(id);
     return box === undefined ? undefined : { left: `${box.x}px`, top: `${box.y}px` };
@@ -313,6 +356,7 @@ export function FlowGraph(props: {
           class="absolute top-0 left-0 origin-top-left"
           style={{
             transform: `translate(${shown().x}px, ${shown().y}px) scale(${shown().k})`,
+            "--retry-height": props.narrow ? `${Math.ceil(44 / shown().k)}px` : "0px",
           }}
         >
           <svg
@@ -370,17 +414,19 @@ export function FlowGraph(props: {
               </div>
             )}
           </Show>
-          <For each={props.model.agents}>
+          <For each={props.model.agents} keyed={(agent) => agent.id}>
             {(agent) => (
               <div
-                data-node={agent.id}
+                data-node={agent().id}
                 ref={measure}
                 class="absolute -translate-1/2"
-                style={placed(agent.id)}
+                style={placed(agent().id)}
               >
                 <AgentNode
-                  agent={agent}
-                  href={agent.agentId === undefined ? undefined : props.agentHref(agent.agentId)}
+                  agent={agent()}
+                  paired={props.paired}
+                  archived={props.archived}
+                  href={conversation(agent())}
                 />
               </div>
             )}

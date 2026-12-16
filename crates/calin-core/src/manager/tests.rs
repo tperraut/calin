@@ -1684,6 +1684,57 @@ async fn a_session_with_two_repos_gets_a_worktree_a_branch_and_its_directories()
 }
 
 #[tokio::test]
+async fn retry_finishes_preparation_once_and_only_repeats_a_task_no_agent_saw() {
+    let Fixture {
+        manager,
+        mut starts,
+        dir: _dir,
+    } = fixture().await;
+    let clones = TempDir::new().unwrap();
+    let repo = registered(&manager, clones.path(), "web").await;
+    let away = clones.path().join("away");
+    std::fs::rename(&repo.path, &away).unwrap();
+    let mut wanted = request("the original task", Some("puppet"));
+    let attachment = manager
+        .stage_attachment("context.txt".into(), b"important".to_vec())
+        .await
+        .unwrap();
+    wanted.attachments.push(attachment.id.clone());
+    wanted.repos = vec![attach(&repo, None)];
+    let id = manager.create_session(wanted).await.unwrap().session.id;
+    events_until(&manager, &id, 0, is_status(SessionStatus::Failed)).await;
+    std::fs::rename(&away, &repo.path).unwrap();
+    let retry = || ResumeRequest {
+        runner: Some("puppet".into()),
+        model: None,
+    };
+    manager.resume_on(&id, retry()).await.unwrap();
+    let (params, io) = within(starts.recv()).await.unwrap();
+    assert!(params.prompt.starts_with("the original task\n\n[Calin]"));
+    assert!(
+        params
+            .prompt
+            .contains(&format!("{}/context.txt", attachment.id))
+    );
+    assert_eq!(
+        params.cwd,
+        orchestration::repo_path(&manager, &id, "web").await
+    );
+    emit(&io, RunnerOutput::Exited(Exit::Error("lost".into()))).await;
+    events_until(
+        &manager,
+        &id,
+        params.start_seq,
+        is_status(SessionStatus::Failed),
+    )
+    .await;
+    manager.resume_on(&id, retry()).await.unwrap();
+    let (again, _io) = within(starts.recv()).await.unwrap();
+    assert_eq!(again.prompt, "Continue where you stopped.");
+    assert_eq!(again.agent_id, params.agent_id);
+}
+
+#[tokio::test]
 async fn a_repo_that_cannot_be_prepared_fails_the_session_and_a_message_tries_again() {
     let Fixture {
         manager,

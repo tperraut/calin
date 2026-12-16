@@ -67,6 +67,8 @@ export function reachOf(agent: FlowAgent | undefined, agentId: string, leadName?
  */
 export function AgentConversation(props: {
   task: string;
+  paired: boolean;
+  archived: boolean;
   agentId: string;
   team: TeamData;
   /** Another agent's conversation. */
@@ -127,14 +129,11 @@ export function AgentConversation(props: {
     reportShown?.(shown);
     return () => reportShown?.(false);
   });
-  const stop = createMemo(() => (subagent() ? undefined : stopOf(session.view())));
-
-  // Answering, sending and resuming need a paired browser (AGENTS.md): say so before a click.
-  const [paired, setPaired] = createSignal(true);
-  void api.getBrowser().then(
-    (browser) => setPaired(browser.public || browser.paired),
-    () => undefined,
-  );
+  const stop = createMemo(() => {
+    const agent = member();
+    const reason = subagent() ? undefined : stopOf(session.view());
+    return agent && reason ? { agent, reason } : undefined;
+  });
 
   // The list follows the newest only while the user reads the end of it.
   let end: HTMLDivElement | undefined;
@@ -168,7 +167,7 @@ export function AgentConversation(props: {
               block={block()}
               sessionId={sessionId() ?? ""}
               askedBy={name()}
-              paired={paired()}
+              paired={props.paired}
             />
           )}
         </Show>
@@ -179,7 +178,7 @@ export function AgentConversation(props: {
           block={block()}
           sessionId={sessionId() ?? ""}
           askedBy={name()}
-          paired={paired()}
+          paired={props.paired}
         />
       )}
     </Show>
@@ -511,12 +510,13 @@ export function AgentConversation(props: {
         <Show when={stop()}>
           {(stopped) => (
             <ResumeCard
-              sessionId={sessionId() ?? ""}
-              stop={stopped()}
+              sessionId={stopped().agent.sessionId}
+              stop={stopped().reason}
               agentName={name()}
-              runner={member()?.runner ?? "mock"}
-              model={member()?.model}
-              paired={paired()}
+              runner={stopped().agent.runner}
+              model={stopped().agent.model}
+              paired={props.paired}
+              archived={props.archived}
               resumeAt={session.view().resumeAt}
             />
           )}
@@ -655,7 +655,7 @@ export function AgentConversation(props: {
           </ComposerBox>
         </Show>
         <Show when={reach().ok}>
-          <NotPaired paired={paired()} />
+          <NotPaired paired={props.paired} />
         </Show>
         <Show when={handed()}>
           {(text) => (

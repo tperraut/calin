@@ -19,6 +19,8 @@ export const USER = "user";
 
 /** A subagent of the CLI that runs now: what it was asked to do, and since when. */
 export type RunningSubagent = { id: string; name: string; since: number | undefined };
+export type StatusEvent = Extract<EventBody, { type: "session_status" }>;
+const UNKNOWN_FAILURE = { reason: null };
 
 export type FlowAgent = {
   /** The node id: the session's, so a new lead taking over keeps the same node. */
@@ -36,6 +38,7 @@ export type FlowAgent = {
   selectedModel: TeamMember["selected_model"];
   effort: Effort | undefined;
   state: TaskState;
+  failure: Pick<StatusEvent, "reason"> | undefined;
   messages: number;
   toolCalls: number;
   cost: number;
@@ -95,6 +98,7 @@ export function flowModel(
   graph: Graph,
   team: readonly TeamMember[],
   traffic: (sessionId: string) => UserTraffic = () => NO_TRAFFIC,
+  statuses: Readonly<Record<string, StatusEvent>> = {},
 ): FlowModel {
   const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
   // Every agent node of a session stands for that session's member: a lead that took over,
@@ -126,6 +130,7 @@ export function flowModel(
     // Its turn ended while the sessions it dispatched still work: it waits, it is not "to review".
     const waits = activity !== undefined && activity.waiting_for.length > 0;
     const attention = stateOfAttention(member.state);
+    const status = statuses[member.session_id];
     return {
       id: sessionNode(member.session_id),
       sessionId: member.session_id,
@@ -138,6 +143,10 @@ export function flowModel(
       selectedModel: member.selected_model,
       effort: member.effort ?? undefined,
       state: waits && attention === "review" ? "waiting" : attention,
+      failure:
+        member.state === "error" && (!status || status.status === "failed")
+          ? (status ?? UNKNOWN_FAILURE)
+          : undefined,
       messages: member.message_count,
       toolCalls: node?.tool_call_count ?? 0,
       cost: member.cost_usd,

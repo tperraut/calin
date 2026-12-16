@@ -401,6 +401,19 @@ four times (`spikes/graph-layout/README.md`). Its results set the approach:
 - Not measured: a real phone. All rasterization in the spike was in software; check on a device
   early in M3.
 
+### Retrying a failed session in Flow (2026-12-16)
+
+The bottom of a failed lead or child card shows the reason from the latest `session_status`
+and a Retry button, even before the agent has a conversation. A new status clears the failure.
+Retry stays on the graph and resumes only that session. A paired browser can retry an
+unarchived task. The button waits for the request and shows any refusal on the card.
+
+Flow and chat name the current runner when resuming a failed or stopped session.
+An empty resume request still runs a turn held for a usage limit. If a session failed
+before its first agent started, Calin finishes preparing its repos and hands the agent
+the original task with its context and attachments, or the child's dispatch brief.
+This also works after a server restart. An existing agent continues its conversation.
+
 ## 6. Built-in workbench
 
 | Tool | First version | Later |
