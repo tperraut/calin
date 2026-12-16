@@ -5,7 +5,7 @@
 // found by role, label and address rather than by their exact words where the app allows it.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, start } from "./harness.mjs";
 
@@ -1996,6 +1996,24 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("on a phone a task opens on its graph", true);
   await phone.shot("task");
   if (await overflows(page)) wide.push("task");
+  const retryRepo = await repo("retry-api", { "README.md": "# Retry\n" });
+  const away = `${retryRepo.path}.away`;
+  renameSync(retryRepo.path, away);
+  const retryId = await startTask("Pick a queue. demo: ask", [retryRepo]);
+  check("a missing clone fails the session before an agent starts", (await settled(retryId, "failed")) === "failed");
+  renameSync(away, retryRepo.path);
+  await page.goto(`${base}/tasks/${retryId}`);
+  const failedNode = page.locator(`[data-node="session:${retryId}"]`);
+  await failedNode.getByText(/could not prepare repo retry-api/).waitFor({ timeout: 15000 });
+  const retry = failedNode.getByRole("button", { name: "Retry", exact: true });
+  await retry.scrollIntoViewIfNeeded();
+  await phone.shot("retry");
+  const retryTarget = await retry.boundingBox();
+  check("a failed phone card without a conversation shows its reason and a 44 px Retry button", (await failedNode.getByRole("link").count()) === 0 && retryTarget.height >= 44 && retryTarget.width >= 44 && !(await overflows(page)));
+  await retry.click();
+  await agentLink(page).waitFor({ timeout: 15000 });
+  check("Retry prepares the repo and runs the original question in the same session", (await settled(retryId, "waiting")) === "waiting" && page.url() === `${base}/tasks/${retryId}` && (await retry.count()) === 0 && (await api("GET", `/sessions/${retryId}`)).body.repos[0]?.repo_id === retryRepo.id);
+  await api("POST", `/sessions/${retryId}/stop`);
   for (const tool of ["changes", "terminal", "editor"]) {
     await page.goto(`${base}/tasks/${notesId}/${tool}`);
     await page.locator("main").waitFor();

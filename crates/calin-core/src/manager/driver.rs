@@ -1012,7 +1012,6 @@ impl Driver {
         brief: Option<(AgentMessage, String)>,
         reply: Reply<SessionDetail>,
     ) -> std::result::Result<(), Halt> {
-        let dispatched = brief.is_some();
         let recorded = async {
             // A session that has to wait says so from its first event on.
             let reason = (!self.take_slot()).then(|| WAITING_FOR_SLOT.to_owned());
@@ -1044,14 +1043,18 @@ impl Driver {
                 return Err(Halt);
             }
         };
-        let prompt = if dispatched {
+        let prompt = self.initial_prompt().await;
+        let launched = self.launch(prompt, cause, reservation).await;
+        self.or_halt(launched, "could not start the session")
+    }
+
+    async fn initial_prompt(&self) -> String {
+        if self.setup.dispatch.is_some() {
             let parent = self.parent_title().await.unwrap_or_default();
             briefing::dispatch_text(&parent, &self.prompt)
         } else {
             self.task()
-        };
-        let launched = self.launch(prompt, cause, reservation).await;
-        self.or_halt(launched, "could not start the session")
+        }
     }
 
     /// What the session asks of its agent: the prompt the user wrote, then
@@ -1544,7 +1547,7 @@ impl Driver {
         } else {
             // No agent ever saw the prompt (the session failed before one
             // started), so the message alone would have no context.
-            format!("{}\n\n{}", self.task(), next.text)
+            format!("{}\n\n{}", self.initial_prompt().await, next.text)
         };
         self.launch(text, next.event_id, None).await
     }

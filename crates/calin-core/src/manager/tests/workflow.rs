@@ -2320,6 +2320,27 @@ async fn a_session_with_no_changed_repo_passes_its_checks() {
 }
 
 #[tokio::test]
+async fn retry_cannot_bypass_a_workflow_that_never_started() {
+    let flow = flow(&[("review", EXAMPLE)]).await;
+    let repo = flow.repo("web").await;
+    let away = flow.clones.path().join("away");
+    std::fs::rename(&repo.path, &away).unwrap();
+    let id = flow.session("review", "Check API", &[&repo]).await;
+    flow.until(&id, "session_status:failed").await;
+    let flow = restart(flow).await;
+    std::fs::rename(&away, &repo.path).unwrap();
+    let retry = ResumeRequest {
+        runner: Some("puppet".into()),
+        model: None,
+    };
+    assert!(matches!(
+        flow.manager.resume_on(&id, retry).await,
+        Err(Error::Conflict(_))
+    ));
+    assert_eq!(status(&flow.manager, &id).await, SessionStatus::Failed);
+}
+
+#[tokio::test]
 async fn a_restart_ends_the_run_where_it_was_and_the_session_goes_on_plain() {
     let Flow {
         manager,

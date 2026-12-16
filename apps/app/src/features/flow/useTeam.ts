@@ -13,7 +13,14 @@ import {
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { sessionVersion } from "../../app/sessionDetail";
-import { flowModel, foldUserTraffic, NO_TRAFFIC, type FlowModel, type UserTraffic } from "./team";
+import {
+  flowModel,
+  foldUserTraffic,
+  NO_TRAFFIC,
+  type FlowModel,
+  type StatusEvent,
+  type UserTraffic,
+} from "./team";
 
 /** How long a burst of events waits before the graph is read again: one read per burst. */
 export const RELOAD_DELAY_MS = 400;
@@ -40,6 +47,7 @@ export function useTeam(task: Accessor<string>): TeamData {
   const [graph, setGraph] = createSignal<Graph | undefined>();
   const [team, setTeam] = createSignal<readonly TeamMember[]>([]);
   const [traffic, setTraffic] = createSignal<Readonly<Record<string, UserTraffic>>>({});
+  const [statuses, setStatuses] = createSignal<Readonly<Record<string, StatusEvent>>>({});
   const [contexts, setContexts] = createSignal<Readonly<Record<string, ContextUsage>>>({});
   const [problem, setProblem] = createSignal<string | undefined>();
   const [ask, setAsk] = createSignal(0);
@@ -93,6 +101,9 @@ export function useTeam(task: Accessor<string>): TeamData {
         if (msg.op !== "event" || msg.event.seq <= seen) return;
         seen = msg.event.seq;
         const { body, agent_id: agent } = msg.event;
+        if (body.type === "session_status") {
+          setStatuses((all) => ({ ...all, [id]: body }));
+        }
         if (body.type === "context_usage" && agent !== null) {
           setContexts((all) => ({ ...all, [agent]: contextOf(body) }));
         }
@@ -127,6 +138,7 @@ export function useTeam(task: Accessor<string>): TeamData {
   // which would drop the counts of sessions that are still followed and never replay.
   createEffect(createMemo(task), () => {
     setTraffic({});
+    setStatuses({});
     setContexts({});
     // The other task's team says nothing of this one: until this one is read, nothing is known.
     setGraph(undefined);
@@ -143,7 +155,7 @@ export function useTeam(task: Accessor<string>): TeamData {
     const counts = traffic();
     return read === undefined
       ? { agents: [], links: [] }
-      : flowModel(read, team(), (id) => counts[id] ?? NO_TRAFFIC);
+      : flowModel(read, team(), (id) => counts[id] ?? NO_TRAFFIC, statuses());
   });
   return { graph, model, team, contexts, loaded: () => graph() !== undefined, problem };
 }

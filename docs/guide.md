@@ -1748,6 +1748,15 @@ question (an agent asking another agent, or You). Drag to move, scroll or pinch 
 the pointer, `+` `−` `0` on the focused graph; the star takes the shape that fits the room. The
 graph is read again when an agent of the team does something.
 
+If a session fails, the bottom of its node shows the reason and **Retry**, even if the agent
+never started and has no conversation. **Retry** stays on the graph and restarts only that
+session on the same runner, using the same worktrees. If the agent never opened a conversation, Calin
+finishes preparing the repos and gives it the original task or child brief. Otherwise the agent
+continues its conversation. If the retry fails, the node shows the new reason. To retry, use a
+paired browser and unarchive the task if needed.
+If setup failed before a workflow began, start a new task with that workflow. Calin cannot
+recover its original definition and will not skip its steps.
+
 Under its state, a node and an Agents row say what the agent does now, in one short line. The
 server sends the facts as `activity` on each team member and on each agent node of the graph
 (`AgentActivity`: the oldest open tool call with its kind, title and start, how many are open,
