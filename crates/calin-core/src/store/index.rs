@@ -541,19 +541,25 @@ pub(super) fn session(db: &Connection, session_id: &str) -> Result<Option<Sessio
             session_from_row,
         )?;
         let intervals = Intervals::read(db, Scope::Tree(session_id))?;
-        cover_team(&mut session, &children, &intervals);
+        cover_team(db, &mut session, &children, &intervals)?;
     } else {
         session.active_time = Some(Intervals::read(db, Scope::One(session_id))?.own(session_id));
     }
     Ok(Some(session))
 }
 
-fn cover_team(root: &mut Session, children: &[Session], intervals: &Intervals) {
-    root.active_time = Some(intervals.tree(&root.id, children));
+fn cover_team(
+    db: &Connection,
+    root: &mut Session,
+    children: &[Session],
+    intervals: &Intervals,
+) -> Result<()> {
+    root.active_time = Some(intervals.tree(db, &root.id, children)?);
     if let Some(own) = root.attention {
         let team = attention::team(own, children.iter().filter_map(|child| child.attention));
         root.attention = Some(team);
     }
+    Ok(())
 }
 
 /// The session's links in short, as a list of sessions shows them: the
@@ -636,7 +642,7 @@ pub(super) fn sessions(db: &Connection) -> Result<Vec<Session>> {
         .filter(|s| s.parent_session_id.is_none())
     {
         let team = children.get(&session.id).map(Vec::as_slice).unwrap_or(&[]);
-        cover_team(session, team, &intervals);
+        cover_team(db, session, team, &intervals)?;
     }
     Ok(sessions)
 }

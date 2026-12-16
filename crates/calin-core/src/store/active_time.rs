@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use calin_proto::{ActiveTime, Session, SessionStatus};
 use rusqlite::{Connection, params_from_iter};
@@ -27,7 +27,6 @@ impl<'a> Scope<'a> {
 
 #[derive(Clone, Copy)]
 struct Interval {
-    clock_resets: usize,
     start: i64,
     end: Option<i64>,
 }
@@ -46,66 +45,88 @@ impl Intervals {
         let mut rows = statement.query(params_from_iter(id))?;
         let mut intervals = Self::default();
         while let Some(row) = rows.next()? {
-            intervals.record(row.get(0)?, row.get(1)?, from_wire_name(row, 2)?);
+            let spans = intervals.by_session.entry(row.get(0)?).or_default();
+            let status: SessionStatus = from_wire_name(row, 2)?;
+            record(spans, row.get(1)?, status.is_active());
         }
         Ok(intervals)
     }
 
-    fn record(&mut self, id: String, ts: i64, status: SessionStatus) {
-        let spans = self.by_session.entry(id).or_default();
-        if let Some(span) = spans.last_mut().filter(|span| span.end.is_none()) {
-            if !status.is_active() {
-                span.end = Some(ts.max(span.start));
-            }
-        } else if status.is_active() {
-            let clock_resets = spans.last().map_or(0, |previous| {
-                previous.clock_resets + usize::from(previous.end > Some(ts))
-            });
-            spans.push(Interval {
-                clock_resets,
-                start: ts,
-                end: None,
-            });
-        }
-    }
-
     pub(super) fn own(&self, id: &str) -> ActiveTime {
-        total(self.by_session.get(id).into_iter().flatten().copied())
+        total(self.by_session.get(id).into_iter().flatten())
     }
 
-    pub(super) fn tree(&self, root: &str, children: &[Session]) -> ActiveTime {
+    pub(super) fn tree(
+        &self,
+        db: &Connection,
+        root: &str,
+        children: &[Session],
+    ) -> Result<ActiveTime> {
         if children.is_empty() {
-            return self.own(root);
+            return Ok(self.own(root));
         }
-        let mut spans = self.by_session.get(root).cloned().unwrap_or_default();
-        for child in children {
-            if let Some(own) = self.by_session.get(&child.id) {
-                spans.extend_from_slice(own);
+        let mut spans = Vec::new();
+        let ids = std::iter::once(root).chain(children.iter().map(|child| child.id.as_str()));
+        for own in ids.filter_map(|id| self.by_session.get(id)) {
+            if own.windows(2).any(|pair| pair[0].end > Some(pair[1].start)) {
+                return tree_in_event_order(db, root);
             }
+            spans.extend_from_slice(own);
         }
-        spans.sort_unstable_by_key(|span| (span.clock_resets, span.start));
-        total(spans.into_iter())
+        spans.sort_unstable_by_key(|span| span.start);
+        spans.dedup_by(|next, current| {
+            if current.end.is_some_and(|end| end < next.start) {
+                return false;
+            }
+            current.end = current.end.zip(next.end).map(|(a, b)| a.max(b));
+            true
+        });
+        Ok(total(&spans))
     }
 }
 
-fn total(mut spans: impl Iterator<Item = Interval>) -> ActiveTime {
-    let Some(mut current) = spans.next() else {
-        return ActiveTime::default();
-    };
-    let mut time = ActiveTime::default();
-    for next in spans {
-        let Some(end) = current.end else { break };
-        if next.clock_resets == current.clock_resets && next.start <= end {
-            current.end = next.end.map(|stop| stop.max(end));
-        } else {
-            time.spent_ms += end - current.start;
-            current = next;
-        }
+fn record(spans: &mut Vec<Interval>, ts: i64, active: bool) {
+    match (spans.last_mut().filter(|span| span.end.is_none()), active) {
+        (Some(span), false) => span.end = Some(ts.max(span.start)),
+        (None, true) => spans.push(Interval {
+            start: ts,
+            end: None,
+        }),
+        _ => {}
     }
-    time.stopped_at = current.end;
-    match current.end {
-        Some(end) => time.spent_ms += end - current.start,
-        None => time.running_since = Some(current.start),
+}
+
+fn tree_in_event_order(db: &Connection, root: &str) -> Result<ActiveTime> {
+    let mut statement = db.prepare_cached(
+        "SELECT s.session_id, s.ts, s.status FROM session_states s \
+         JOIN events e USING (session_id, seq) \
+         WHERE s.session_id IN (SELECT id FROM sessions WHERE root_session_id = ?1) \
+         ORDER BY e.id",
+    )?;
+    let mut rows = statement.query([root])?;
+    let mut active = HashSet::new();
+    let mut spans = Vec::new();
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let status: SessionStatus = from_wire_name(row, 2)?;
+        if status.is_active() {
+            active.insert(id);
+        } else {
+            active.remove(&id);
+        }
+        record(&mut spans, row.get(1)?, !active.is_empty());
+    }
+    Ok(total(&spans))
+}
+
+fn total<'a>(spans: impl IntoIterator<Item = &'a Interval>) -> ActiveTime {
+    let mut time = ActiveTime::default();
+    for span in spans {
+        time.stopped_at = span.end;
+        match span.end {
+            Some(end) => time.spent_ms += end - span.start,
+            None => time.running_since = Some(span.start),
+        }
     }
     time
 }

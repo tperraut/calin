@@ -104,6 +104,38 @@ async fn active_time_updates_live_while_the_root_still_waits_for_an_answer() {
 }
 
 #[tokio::test]
+async fn a_sibling_starting_after_a_clock_reset_preserves_the_earlier_work() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let task = store.create_session(new_session("task")).await.unwrap();
+    let first = store.create_session(new_child(&task)).await.unwrap();
+    let next = store.create_session(new_child(&task)).await.unwrap();
+    store.close().await;
+    write_log(
+        store.home(),
+        &first.id,
+        vec![
+            (0, None, status(Running).body),
+            (300, None, status(Review).body),
+            (60, None, status(Running).body),
+            (100, None, status(Review).body),
+        ],
+    );
+    write_log(
+        store.home(),
+        &next.id,
+        vec![(110, None, status(Running).body)],
+    );
+    let store = open(&dir).await;
+    let active = store.session(&task.id).await.unwrap().session;
+    assert_eq!(json!(active)["active_time"], time(340, Some(110)));
+    let stop = store.append(&next.id, status(Review)).await.unwrap().ts;
+    let list = store.sessions().await.unwrap();
+    let task = list.iter().find(|row| row.id == task.id).unwrap();
+    assert_eq!(json!(task)["active_time"], stopped(340 + stop - 110, stop));
+}
+
+#[tokio::test]
 async fn resuming_after_a_clock_change_keeps_completed_work_and_pinning_preserves_the_stop() {
     let dir = TempDir::new().unwrap();
     let store = open(&dir).await;
