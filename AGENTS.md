@@ -32,6 +32,13 @@ with the same `PATH` the Makefile exports.
 `main` and every pull request. It installs Rust and Vite+ the way `make setup` does, so the gate
 has one definition, in the Makefile. Change a check there, not in the workflow.
 
+## Merging pull requests
+
+A pull request of this repository is merged with rebase only: `gh pr merge --rebase`, or Rebase
+in Calin's merge dialog. Never squash it and never make a merge commit, so each commit of the
+branch lands on `main` as it is. Since every commit reaches `main`, each one carries a message in
+the style of `git log`.
+
 ## Layout
 
 | Path | What lives there | Rules |
