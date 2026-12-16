@@ -1784,6 +1784,12 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const cleanupPhone = list;
   await page.setViewportSize(PHONE);
   await page.goto(`${base}/settings/worktrees`);
+  const listedBranch = page.getByText(leftover.branch, { exact: true });
+  await listedBranch.waitFor({ timeout: 15000 });
+  check(
+    "Settings lists the archived worktree and omits the one already cleaned up",
+    (await page.getByText(previewRepo.branch, { exact: true }).count()) === 0,
+  );
   await page.getByRole("button", { name: "Clean up", exact: true }).click();
   const planDialog = page.getByRole("dialog", { name: /^Clean up \d+ worktrees?/ });
   await planDialog.waitFor({ timeout: 15000 });
@@ -1810,6 +1816,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   );
   check("the clean-up console is clean", cleanupPhone.errors.length === 0, JSON.stringify(cleanupPhone.errors).slice(0, 300));
   await phoneDone.getByRole("button", { name: "Close" }).click();
+  await listedBranch.waitFor({ state: "detached", timeout: 15000 });
   await page.setViewportSize(DESKTOP);
 
   // ---- Settings: a change is saved and kept across a reload.
