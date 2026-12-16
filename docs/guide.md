@@ -1170,10 +1170,9 @@ a session opened to the review column, then to done once merged. Reading a proje
 `read:project` scope of your `gh` login (`gh auth refresh -s read:project`); moving or adding an
 item needs the `project` scope (`gh auth refresh -s project`). Without the scope the tab and the
 issues page say which command to run. Under the project field, **Settings → Behaviour** shows the
-saved project's title when Calin can read it, else the same reason. **Settings → Doctor** has a
-**GitHub project** check: ok with the title, or a warning with the reason and the command
-(Doctor reads the whole board for it, so on a big project it joins the other checks a few seconds
-later).
+saved project's title when Calin can read it, else the same reason. In **Settings → Doctor**,
+**GitHub project** shows “Checking…” while Calin reads the board. The other checks can finish
+first. When the read finishes, Doctor shows the project title or explains why the check failed.
 
 ### Automations
 

@@ -11,7 +11,12 @@ import { agoOf } from "../github/model";
 import { Card, Page } from "../../ui/Form";
 import { doctorOf, type Check, type CheckLevel } from "./doctor";
 
-const LEVEL_STATE = { ok: "done", warning: "question", error: "error" } as const;
+const LEVEL_STATE = {
+  ok: "done",
+  warning: "question",
+  error: "error",
+  checking: "working",
+} as const;
 
 /** A check's icon: the task states' icons, so a tick, a question mark and a cross mean the same. */
 function LevelIcon(props: { level: CheckLevel }) {

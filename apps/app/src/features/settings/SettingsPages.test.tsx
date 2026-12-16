@@ -5,6 +5,7 @@ import type { RepoProposal } from "@calin/client/gen/RepoProposal";
 import type { Settings } from "@calin/client/gen/Settings";
 import {
   badRequest,
+  deferred,
   makeBrowserStatus,
   makeCatalogEntry,
   makeCleanupItem,
@@ -108,6 +109,35 @@ describe("Behaviour", () => {
       await until(() => host.textContent?.includes("GitHub project") === true);
       return host;
     };
+
+    const openDoctor = async (getProject: Api["getProject"]) => {
+      const { host } = await mountApp("/settings/doctor", { api: server({ getProject }) });
+      await until(() => host.textContent?.includes("GitHub project") === true);
+      return host;
+    };
+
+    it("shows Checking… only while Doctor is waiting for the project", async () => {
+      const request = deferred<ReturnType<typeof view>>();
+      const host = await openDoctor(() => request.promise);
+      expect(host.textContent).toMatch(/GitHub project\s*Checking…/);
+      request.reject(new Error("offline"));
+      await until(() => host.textContent?.includes("Couldn’t check the project.") === true);
+      expect(host.textContent).not.toContain("Checking…");
+    });
+
+    it("keeps the latest Doctor result when an older project read finishes last", async () => {
+      const first = deferred<ReturnType<typeof view>>();
+      const retry = deferred<ReturnType<typeof view>>();
+      let request = first;
+      const host = await openDoctor(() => request.promise);
+      request = retry;
+      await click(button(host, "Check again"));
+      retry.resolve(view({ configured: false, project: null }));
+      await until(() => host.textContent?.includes("No GitHub project is set.") === true);
+      first.resolve(view({ problem: "the project was not found" }));
+      await settle();
+      expect(host.textContent).toContain("No GitHub project is set.");
+    });
 
     it("names the project it can read", async () => {
       const board = { title: "SPRINTS", url: "https://example.test", statuses: [], items: [] };

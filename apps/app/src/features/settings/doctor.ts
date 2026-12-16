@@ -1,6 +1,3 @@
-// Doctor: the checks, from what the server already reports (`GET /health`, `/runners`, `/repos`,
-// `/browser`). The server has no route that lists checks; what it does not report is named in
-// `unreportedChecks`, the one place to change when it does.
 import type { Api } from "@calin/client/api/http";
 import type { BrowserStatus } from "@calin/client/gen/BrowserStatus";
 import type { GcloudStatus } from "@calin/client/gen/GcloudStatus";
@@ -12,8 +9,7 @@ import { createSignal } from "solid-js";
 import { runnerLabel } from "../../model/choices";
 import { sentenceOf } from "../github/model";
 
-/** ok is a tick, warning a question mark, error a cross; unknown is a check nobody ran. */
-export type CheckLevel = "ok" | "warning" | "error" | "unknown";
+export type CheckLevel = "ok" | "warning" | "error" | "unknown" | "checking";
 
 export type Check = {
   id: string;
@@ -29,6 +25,8 @@ export type Check = {
   action?: "gcloud-sign-in";
 };
 
+type ProjectResult = ProjectView | "checking" | "failed";
+
 export type DoctorInputs = {
   health?: Health;
   gcloud?: GcloudStatus;
@@ -36,20 +34,8 @@ export type DoctorInputs = {
   repos?: readonly Repo[];
   browser?: BrowserStatus;
   /** `GET /project`: slow on a big project, so it arrives after the other answers. */
-  project?: ProjectView;
+  project?: ProjectResult;
 };
-
-const PROJECT_CHECK = "projects";
-
-/** What the server does not report yet. Each becomes a check when its data exists. */
-export function unreportedChecks(): Check[] {
-  const not = "Calin does not check this yet.";
-  return [
-    { id: "git", name: "git", level: "unknown", result: not },
-    { id: PROJECT_CHECK, name: "GitHub project", level: "unknown", result: not },
-    { id: "terminal", name: "Terminal", level: "unknown", result: not },
-  ];
-}
 
 function runnerCheck(runner: RunnerInfo, dryRun: boolean): Check {
   const name = runnerLabel(runner.id);
@@ -161,8 +147,14 @@ function gcloudCheck(gcloud: GcloudStatus): Check {
 }
 
 /** The GitHub project of the settings: its title, or the reason the issues page gives too. */
-function projectCheck(project: ProjectView): Check {
-  const base = { id: PROJECT_CHECK, name: "GitHub project" };
+function projectCheck(project: ProjectResult): Check {
+  const base = { id: "projects", name: "GitHub project" };
+  if (project === "checking") {
+    return { ...base, level: "checking", result: "Checking…" };
+  }
+  if (project === "failed") {
+    return { ...base, level: "unknown", result: "Couldn’t check the project." };
+  }
   if (!project.configured) {
     return { ...base, level: "ok", result: "No GitHub project is set. It is optional." };
   }
@@ -244,11 +236,11 @@ export function doctorChecks(inputs: DoctorInputs): Check[] {
           },
     );
   }
-  // The project check takes the place of its "not checked yet" row once its answer is in.
-  const rest = unreportedChecks().map((check) =>
-    check.id === PROJECT_CHECK && project !== undefined ? projectCheck(project) : check,
-  );
-  return [...checks, ...rest];
+  const unsupported = "Calin does not check this yet.";
+  checks.push({ id: "git", name: "git", level: "unknown", result: unsupported });
+  if (project !== undefined) checks.push(projectCheck(project));
+  checks.push({ id: "terminal", name: "Terminal", level: "unknown", result: unsupported });
+  return checks;
 }
 
 /** How many checks need the user: warnings and errors. */
@@ -266,6 +258,7 @@ export function createDoctor(api: DoctorApi) {
   const [checkedAt, setCheckedAt] = createSignal<number | undefined>();
   const [busy, setBusy] = createSignal(false);
   let inFlight: Promise<void> | undefined;
+  let projectRun = 0;
   return {
     /** `undefined` until the first run. */
     checks,
@@ -275,9 +268,9 @@ export function createDoctor(api: DoctorApi) {
       const known = checks();
       return known === undefined ? undefined : warningCount(known);
     },
-    /** Asks the server again. A read that fails leaves its check out: the rest still show. */
     run(): Promise<void> {
       if (inFlight !== undefined) return inFlight;
+      const run = ++projectRun;
       setBusy(true);
       inFlight = Promise.all([
         api.health().catch(() => undefined),
@@ -287,16 +280,16 @@ export function createDoctor(api: DoctorApi) {
         api.getBrowser().catch(() => undefined),
       ]).then(([health, gcloud, runners, repos, browser]) => {
         const inputs = { health, gcloud, runners, repos, browser };
-        setChecks(doctorChecks(inputs));
+        setChecks(doctorChecks({ ...inputs, project: "checking" }));
         setCheckedAt(Date.now());
         setBusy(false);
         inFlight = undefined;
-        // The project reads its whole board, which takes a while on a big one: its check joins
-        // the others when it arrives. A read that fails leaves it as "not checked".
-        void api.getProject().then(
-          (project) => setChecks(doctorChecks({ ...inputs, project })),
-          () => undefined,
-        );
+        void api
+          .getProject()
+          .catch((): ProjectResult => "failed")
+          .then((project) => {
+            if (run === projectRun) setChecks(doctorChecks({ ...inputs, project }));
+          });
       });
       return inFlight;
     },
