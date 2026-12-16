@@ -315,6 +315,8 @@ that already looks at shipping sessions), repo by repo.
 - `GET /project` reads the project (`gh project view`, `field-list`, `item-list --limit=200`)
   and groups its items by the single-select field named `Status`. Each item names its issue or
   pull request, the catalog repo whose remote is its repository, and that item's sessions.
+- Doctor shows “Checking…” while it waits for `GET /project`. Only the latest check can replace
+  that text with the result or, if the request fails, “Couldn’t check the project.”
 - `POST /project/items/{id}/status` moves an item (`gh project item-edit`); `POST /project/items`
   adds an issue or pull request of the catalog (`gh project item-add`). An unknown item or status
   is a 404; no project named is a 409.

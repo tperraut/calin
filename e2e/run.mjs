@@ -2308,8 +2308,18 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     await env.signOutGcloud();
     current = view;
     const { page } = view;
+    const project = Promise.withResolvers();
+    await page.route("**/api/v1/project", async (route) => {
+      await project.promise;
+      await route.continue();
+    });
     await page.goto(`${base}/settings/doctor`);
     await page.getByText("gcloud auth login", { exact: true }).waitFor({ timeout: 15000 });
+    const checking = page.getByText("Checking…", { exact: true });
+    check(`${label}: Doctor shows Checking… while it waits for the GitHub project`, await checking.isVisible());
+    project.resolve();
+    await checking.waitFor({ state: "hidden", timeout: 15000 });
+    await page.unroute("**/api/v1/project");
     check(
       `${label}: Doctor warns that gcloud is not signed in, with the command and a Sign in button`,
       (await page.getByRole("button", { name: "Sign in", exact: true }).count()) === 1,

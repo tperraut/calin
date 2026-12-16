@@ -9,7 +9,7 @@ import {
   mockRunnerInfo,
 } from "@calin/client/testing/fixtures";
 import { describe, expect, it } from "vite-plus/test";
-import { doctorChecks, unreportedChecks, warningCount } from "./doctor";
+import { doctorChecks, warningCount } from "./doctor";
 
 const health = (patch: Partial<Health> = {}): Health =>
   makeHealth({ version: "1.2.3", dry_run: false, runners: ["claude"], ...patch });
@@ -32,9 +32,15 @@ describe("doctorChecks", () => {
       browser: makeBrowserStatus(),
     });
     expect(warningCount(checks)).toBe(0);
-    expect(checks.filter((check) => check.level === "unknown").map((check) => check.id)).toEqual(
-      unreportedChecks().map((check) => check.id),
-    );
+    expect(checks.filter((check) => check.level === "unknown")).toEqual([
+      { id: "git", name: "git", level: "unknown", result: "Calin does not check this yet." },
+      {
+        id: "terminal",
+        name: "Terminal",
+        level: "unknown",
+        result: "Calin does not check this yet.",
+      },
+    ]);
   });
 
   it("warns about the GitHub login with the server's own words and a command to run", () => {
@@ -76,9 +82,9 @@ describe("doctorChecks", () => {
     expect(missing?.level).toBe("warning");
     expect(missing?.command).toBeUndefined();
     expect(missing?.fix).toContain("Settings, Behaviour");
-    // Until it is read, the row says so, and does not warn.
-    const waiting = doctorChecks({}).find((check) => check.id === "projects");
-    expect(waiting?.level).toBe("unknown");
+    const waiting = doctorChecks({ health: health(), project: "checking" });
+    expect(level(waiting, "projects")).toBe("checking");
+    expect(warningCount(waiting)).toBe(0);
   });
 
   it("checks Google Cloud: not installed is fine, signed in names the account, signed out warns", () => {
