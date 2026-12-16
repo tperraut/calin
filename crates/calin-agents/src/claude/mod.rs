@@ -140,6 +140,10 @@ impl Runner for ClaudeRunner {
         ))
     }
 
+    fn start_needs_blocking_io(&self) -> bool {
+        true
+    }
+
     fn start(&self, params: StartParams) -> Result<AgentHandle, RunnerError> {
         if !params.cwd.is_dir() {
             return Err(RunnerError::Start(format!(

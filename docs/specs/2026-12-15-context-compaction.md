@@ -27,6 +27,16 @@ without sending anything to the provider. Messages wait through compaction.
 No turn is interrupted, no permission changes, and Calin never restarts a
 provider to compact it.
 
+An accepted request ends once. Stopping or losing the target before confirmation
+records a failure. Confirmation remains final even if the process exits immediately
+afterwards. A provider-initiated boundary supersedes any unsent request.
+
+An idle child stays in review while its agent compacts. Only new work resumes
+the session. The normal admission rule applies to compaction as well. The
+parallel session queue governs roots and children belong to their root's team.
+When a provider hits its limit during compaction, record that limit. Only
+pending work may pause or switch to a fallback. Never replay the finished turn.
+
 - [Codex](https://developers.openai.com/codex/app-server/) accepts
   `thread/compact/start` on an open thread. An empty response acknowledges
   the call. A completed `contextCompaction` item confirms it.

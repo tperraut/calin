@@ -291,14 +291,7 @@ async fn compaction_of_self_waits_for_a_turn_boundary_and_holds_following_input(
     );
     manager.send_message(&root.id, "next").await.unwrap();
     nothing_for(root);
-    emit(
-        &root.io,
-        RunnerOutput::Event(EventBody::Compaction {
-            action: CompactionAction::Observed,
-            context: None,
-        }),
-    )
-    .await;
+    emit(&root.io, observed_compaction()).await;
     emit(&root.io, context(100, 1200)).await;
     emit(&root.io, RunnerOutput::TurnEnded).await;
     assert_eq!(input(root).await, "next");
@@ -384,6 +377,182 @@ async fn compaction_respects_team_and_planner_boundaries_and_rearms_after_a_decl
         within(coder.io.inputs.recv()).await,
         Some(RunnerInput::Compact)
     );
+}
+
+fn observed_compaction() -> RunnerOutput {
+    RunnerOutput::Event(EventBody::Compaction {
+        action: calin_proto::CompactionAction::Observed,
+        context: None,
+    })
+}
+
+#[tokio::test]
+async fn provider_compaction_supersedes_an_unsent_request() {
+    let mut tree = tree().await;
+    let root = &mut tree.root;
+    let manager = &tree.manager;
+    emit(&root.io, RunnerOutput::CompactionAvailable(true)).await;
+    emit(&root.io, context(40, 100)).await;
+    until_label(manager, &root.id, 0, "compaction:Suggested").await;
+    manager
+        .agent_decide_compaction(&root.agent, &root.id, CompactionDecision::Compact)
+        .await
+        .unwrap();
+    emit(&root.io, observed_compaction()).await;
+    end_turn(manager, root).await;
+    nothing_for(root);
+    let outcomes = labels(&all_events(manager, &root.id).await)
+        .into_iter()
+        .filter(|s| s.starts_with("compaction:"))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        outcomes,
+        [
+            "compaction:Suggested",
+            "compaction:Requested",
+            "compaction:Failed",
+            "compaction:Observed"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn compaction_records_one_outcome_on_stop_or_process_exit() {
+    for (started, confirmed) in [(false, false), (true, false), (true, true)] {
+        let mut tree = tree().await;
+        let mut child = tree.dispatch("write").await;
+        let manager = &tree.manager;
+        emit(&child.io, RunnerOutput::CompactionAvailable(true)).await;
+        emit(&child.io, context(40, 100)).await;
+        until_label(manager, &child.id, 0, "compaction:Suggested").await;
+        manager
+            .agent_decide_compaction(&tree.root.agent, &child.id, CompactionDecision::Compact)
+            .await
+            .unwrap();
+        if started {
+            emit(&child.io, RunnerOutput::TurnEnded).await;
+            assert_eq!(
+                within(child.io.inputs.recv()).await,
+                Some(RunnerInput::Compact)
+            );
+            if confirmed {
+                emit(&child.io, observed_compaction()).await;
+            }
+            emit(&child.io, RunnerOutput::Exited(Exit::Ok)).await;
+            until_label(manager, &child.id, 0, "session_status:review").await;
+        } else {
+            let id = child.id.clone();
+            let (stopped, ()) = tokio::join!(manager.stop(&id), exit_on_stop(&mut child));
+            stopped.unwrap();
+        }
+        let outcomes = labels(&all_events(manager, &child.id).await)
+            .into_iter()
+            .filter(|s| s.starts_with("compaction:"))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            outcomes,
+            [
+                "compaction:Suggested",
+                "compaction:Requested",
+                if confirmed {
+                    "compaction:Completed"
+                } else {
+                    "compaction:Failed"
+                }
+            ]
+        );
+    }
+}
+
+#[tokio::test]
+async fn compaction_of_idle_child_only_resumes_for_new_work() {
+    let mut tree = tree().await;
+    let mut child = tree.dispatch("write").await;
+    let manager = &tree.manager;
+    emit(&child.io, RunnerOutput::CompactionAvailable(true)).await;
+    emit(&child.io, context(40, 100)).await;
+    end_turn(manager, &child).await;
+    until_label(manager, &child.id, 0, "session_status:review").await;
+    let before = head(manager, &child.id).await;
+    manager
+        .agent_decide_compaction(&tree.root.agent, &child.id, CompactionDecision::Compact)
+        .await
+        .unwrap();
+    assert_eq!(
+        within(child.io.inputs.recv()).await,
+        Some(RunnerInput::Compact)
+    );
+    assert_eq!(status(manager, &child.id).await, SessionStatus::Review);
+    manager.send_message(&child.id, "next").await.unwrap();
+    nothing_for(&mut child);
+    emit(&child.io, observed_compaction()).await;
+    emit(&child.io, RunnerOutput::TurnEnded).await;
+    assert_eq!(input(&mut child).await, "next");
+    let events = all_events(manager, &child.id).await;
+    let resumes: Vec<_> = events
+        .iter()
+        .filter(|e| e.seq > before && label(e) == "session_status:running")
+        .collect();
+    assert_eq!(resumes.len(), 1);
+    assert!(
+        events
+            .iter()
+            .any(|e| e.seq < resumes[0].seq && label(e) == "compaction:Completed")
+    );
+}
+
+#[tokio::test]
+async fn compaction_limit_holds_only_the_next_message_and_never_replays_previous_work() {
+    let mut tree = tree().await;
+    let root = &mut tree.root;
+    let manager = &tree.manager;
+    emit(&root.io, RunnerOutput::CompactionAvailable(true)).await;
+    emit(&root.io, context(40, 100)).await;
+    until_label(manager, &root.id, 0, "compaction:Suggested").await;
+    manager
+        .agent_decide_compaction(&root.agent, &root.id, CompactionDecision::Compact)
+        .await
+        .unwrap();
+    emit(&root.io, RunnerOutput::TurnEnded).await;
+    limit_with_pending_message(manager, root).await;
+}
+
+#[tokio::test]
+async fn compaction_limit_on_idle_child_keeps_the_queued_message() {
+    let mut tree = tree().await;
+    let mut child = tree.dispatch("write").await;
+    let manager = &tree.manager;
+    emit(&child.io, RunnerOutput::CompactionAvailable(true)).await;
+    emit(&child.io, context(40, 100)).await;
+    end_turn(manager, &child).await;
+    until_label(manager, &child.id, 0, "session_status:review").await;
+    manager
+        .agent_decide_compaction(&tree.root.agent, &child.id, CompactionDecision::Compact)
+        .await
+        .unwrap();
+    limit_with_pending_message(manager, &mut child).await;
+}
+
+async fn limit_with_pending_message(manager: &SessionManager, root: &mut Played) {
+    assert_eq!(
+        within(root.io.inputs.recv()).await,
+        Some(RunnerInput::Compact)
+    );
+    manager.send_message(&root.id, "next").await.unwrap();
+    emit(
+        &root.io,
+        RunnerOutput::LimitReached(calin_agents::LimitReached {
+            window: Some("five_hour".into()),
+            resets_at: None,
+        }),
+    )
+    .await;
+    emit(&root.io, RunnerOutput::TurnEnded).await;
+    let events = until_label(manager, &root.id, 0, "session_status:waiting").await;
+    assert!(events.iter().any(|e| label(e) == "compaction:Failed"));
+    nothing_for(root);
+    manager.resume(&root.id).await.unwrap();
+    assert_eq!(input(root).await, "next");
 }
 
 #[tokio::test]

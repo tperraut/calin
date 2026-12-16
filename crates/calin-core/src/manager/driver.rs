@@ -1876,7 +1876,7 @@ impl Driver {
             // Started again on its own conversation, with the new effort.
             // Boxed: stopping handles output that may begin another turn.
             Box::pin(self.stop_agent()).await?;
-            self.drop_agent();
+            self.drop_agent().await?;
         }
         let Some(handle) = &self.handle else {
             return self.start_agent(text).await;
@@ -1949,7 +1949,7 @@ impl Driver {
         let system_prompt = self
             .start_prompt(&cwd, tool_endpoint.is_some(), runner.as_ref())
             .await;
-        let started = runner.start(StartParams {
+        let params = StartParams {
             session_id: self.session_id.clone(),
             agent_id: agent_id.clone(),
             prompt: text.clone(),
@@ -1967,7 +1967,13 @@ impl Driver {
             system_prompt: Some(system_prompt),
             agent: self.setup.agent.clone(),
             advisor: self.advisor,
-        });
+        };
+        let started = if runner.start_needs_blocking_io() {
+            let launcher = runner.clone();
+            blocking(move || Ok(launcher.start(params))).await?
+        } else {
+            runner.start(params)
+        };
         match started {
             Ok(handle) => {
                 self.handle = Some(handle);
@@ -2283,9 +2289,8 @@ impl Driver {
 
     /// Forgets the agent that is gone: its handle, its token, and what was
     /// only ever true of that process.
-    fn drop_agent(&mut self) {
-        self.clear_suggestion();
-        self.compaction = compaction::Compaction::default();
+    async fn drop_agent(&mut self) -> Result<()> {
+        self.end_compaction().await?;
         if let Some(driver) = self.inner.drivers().get_mut(&self.session_id) {
             driver.planner_id = None;
             driver.compaction_suggestions.clear();
@@ -2301,6 +2306,7 @@ impl Driver {
         self.granted.clear();
         // Its next start is told about every repo in its system prompt.
         self.notes.clear();
+        Ok(())
     }
 
     /// The tracker of the turn in progress, locked, taken before the agent
@@ -2316,7 +2322,7 @@ impl Driver {
 
     async fn agent_exited(&mut self) -> Result<()> {
         let tracker = self.turn_tracker().await;
-        self.drop_agent();
+        self.drop_agent().await?;
         if self.in_turn {
             let interrupted = self.interrupted;
             self.capture_lead(interrupted);
@@ -2458,7 +2464,7 @@ impl Driver {
         self.workflow = None;
         self.stop_work().await?;
         let tracker = self.turn_tracker().await;
-        self.drop_agent();
+        self.drop_agent().await?;
         self.forget_turn();
         self.drop_pending();
         // Before the session's last status: the changes belong to the turn.
@@ -2562,7 +2568,7 @@ impl Driver {
         self.workflow = None;
         let owes_report = !self.status.is_settled();
         let tracker = self.turn_tracker().await;
-        self.drop_agent();
+        self.drop_agent().await?;
         self.abort_attaching();
         self.abort_shipping();
         self.preparation = None;
@@ -4146,7 +4152,7 @@ impl Driver {
         }
         // A done session takes no more messages: its agent, idle since the
         // last turn, has nothing left to wait for.
-        self.drop_agent();
+        self.drop_agent().await?;
         self.set_agent_status(AgentStatus::Done).await?;
         self.settle(SessionStatus::Done).await
     }

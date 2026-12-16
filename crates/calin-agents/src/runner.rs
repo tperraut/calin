@@ -395,6 +395,11 @@ pub trait Runner: Send + Sync + 'static {
         None
     }
 
+    /// True when starting this runner requires blocking file access before it returns a handle.
+    fn start_needs_blocking_io(&self) -> bool {
+        false
+    }
+
     /// Starts an agent. Must be called inside a tokio runtime: implementations
     /// spawn the task (and the child process, if any) that feeds the handle.
     /// Slow setup belongs in that task, not here.

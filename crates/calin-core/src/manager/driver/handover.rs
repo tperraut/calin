@@ -49,7 +49,7 @@ impl Driver {
         if let Some(model) = wanted.model.filter(|m| Some(*m) != current.as_deref()) {
             // Started again on its own conversation, with the new model.
             self.stop_agent().await?;
-            self.drop_agent();
+            self.drop_agent().await?;
             self.setup.model = Some(model.to_owned());
             self.say(wanted.line(&named)).await?;
         }
@@ -75,7 +75,7 @@ impl Driver {
         );
         let first = self.lead.is_none();
         self.stop_agent().await?;
-        self.drop_agent();
+        self.drop_agent().await?;
         if !first {
             self.set_agent_status(AgentStatus::Done).await?;
         }

@@ -64,6 +64,21 @@ impl Driver {
         Ok(())
     }
 
+    pub(super) async fn end_compaction(&mut self) -> Result<()> {
+        self.clear_suggestion();
+        if matches!(
+            std::mem::take(&mut self.compaction).phase,
+            Phase::Requested
+                | Phase::Running {
+                    progress: Progress::Pending,
+                    ..
+                }
+        ) {
+            self.record_compaction(Action::Failed).await?;
+        }
+        Ok(())
+    }
+
     pub(super) async fn expire_compaction(&mut self) -> Result<()> {
         if matches!(self.compaction.phase, Phase::Suggested | Phase::Requested) {
             self.clear_suggestion();
@@ -254,7 +269,10 @@ impl Driver {
             return Ok(false);
         }
         self.clear_suggestion();
-        if !self.can_compact() || !self.handle.as_ref().is_some_and(|h| h.compact().is_ok()) {
+        if !self.can_compact()
+            || (!self.in_turn && !self.take_slot())
+            || !self.handle.as_ref().is_some_and(|h| h.compact().is_ok())
+        {
             self.compaction.phase = Phase::Closed;
             self.record_compaction(Action::Failed).await?;
             return Ok(false);
@@ -265,7 +283,6 @@ impl Driver {
         };
         if !self.in_turn {
             self.in_turn = true;
-            self.set_status(SessionStatus::Running, None).await?;
             self.set_agent_status(AgentStatus::Running).await?;
         }
         Ok(true)
@@ -279,7 +296,7 @@ impl Driver {
             }
             return Ok(());
         }
-        self.clear_suggestion();
+        self.expire_compaction().await?;
         self.compaction.phase = Phase::Closed;
         self.record_compaction(Action::Observed).await
     }
@@ -300,11 +317,20 @@ impl Driver {
                 if failed {
                     self.record_compaction(Action::Failed).await?;
                 }
-                self.limit_hit = None;
+                if self.interrupted {
+                    self.limit_hit = None;
+                } else if self.limit_hit.is_some() {
+                    if let Some(next) = self.pending.pop_front() {
+                        self.turn_text = Some(next.text);
+                        self.cause = Some(next.event_id);
+                        return Ok(false);
+                    } else if let Some(hit) = self.limit_hit.take() {
+                        self.record_limit(&hit).await?;
+                    }
+                }
                 if was_idle && self.pending.is_empty() {
                     self.forget_turn();
                     self.set_agent_status(AgentStatus::Idle).await?;
-                    self.set_status(SessionStatus::Review, None).await?;
                     return Ok(true);
                 }
             }
