@@ -5,6 +5,7 @@ import { createMemo, createSignal, For, onSettled, Show, useContext } from "soli
 import { AppDataContext } from "../../app/data";
 import { ariaBool } from "../../ui/aria";
 import { Chip } from "../../ui/Chip";
+import { SELECTED } from "../../ui/Row";
 import { workStoreOf } from "../github/work";
 import {
   actionResults,
@@ -86,9 +87,7 @@ export function SearchPage() {
               aria-selected={ariaBool(index() === current())}
               class={[
                 "flex min-h-11 items-center gap-3 border-t border-divider px-4 py-2 text-body text-text first:border-t-0 hover:text-text desk:min-h-8",
-                index() === current()
-                  ? "bg-selected shadow-[inset_2px_0_0_var(--c-accent)]"
-                  : "hover:bg-selected",
+                index() === current() ? SELECTED : "hover:bg-selected",
               ]}
               onMouseMove={() => setChosen(index())}
             >

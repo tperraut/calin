@@ -318,6 +318,18 @@ describe("Current tasks", () => {
     expect(find(list(host), 'a[href="/tasks/old"]').textContent).toContain("Faster invoice list");
   });
 
+  it("opens an archived task from its row without unarchiving it, and marks it while open", async () => {
+    const setArchived = vi.fn(() => Promise.resolve());
+    const { host } = await mountApp("/tasks/old", { sessions: tasks(), api: { setArchived } });
+    const archived = find(list(host), '[role="group"][aria-label="Archived"]');
+    find(archived, "button").click();
+    flush();
+    const link = find(archived, 'a[href^="/tasks/old"]');
+    expect(link.textContent).toBe("Faster invoice list");
+    expect(link.getAttribute("aria-current")).toBe("page");
+    expect(setArchived).not.toHaveBeenCalled();
+  });
+
   it("folds a group and remembers it in this browser", async () => {
     const { host } = await mountApp("/", { sessions: tasks() });
     find(list(host), '[role="group"][aria-label="In progress"] button').click();

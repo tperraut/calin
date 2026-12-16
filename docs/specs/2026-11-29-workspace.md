@@ -412,9 +412,10 @@ by its address and from every link to it, and can be unarchived at any time.
   schema 11). Worktrees, branches and links stay; only build folders are freed (below). The web
   app may then offer the clean-up of section 2, "Cleaning up merged work", which is a confirmed
   action of its own.
-- An archived session takes no message and no resume (409 "unarchive it first"); its page shows
-  the transcript, and in place of the message box a line that says it is archived, with
-  **Unarchive**. The session header has **Archive** while the session is settled.
+- An archived session takes no message and no resume (409 "unarchive it first"). Its page opens
+  as any task's, message box included: sending from it unarchives the task first, then sends,
+  and a refused unarchive sends nothing and keeps the draft (2026-12-16, replacing a line in
+  place of the message box). The session header has **Archive** while the session is settled.
 - The session list has two tabs at its top, **Sessions** and **Archived** (with the count of
   archived sessions when there is one); the **Order** control applies to both, and the tab is
   remembered in the browser. **Sessions** hides archived sessions, and the children of an

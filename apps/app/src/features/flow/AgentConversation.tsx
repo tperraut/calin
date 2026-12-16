@@ -405,17 +405,23 @@ export function AgentConversation(props: {
     setProblem(undefined);
     setHanded(undefined);
     stick = true;
-    api.sendMessage(id, attachments.length === 0 ? { text } : { text, attachments }).then(
-      () => {
-        draft.clear();
-        staging.clear();
-        setSending(false);
-      },
-      (error: unknown) => {
-        setProblem(`Not sent: ${messageOf(error)}`);
-        setSending(false);
-      },
-    );
+    const unarchived =
+      sessions.get(props.task)?.archived === true
+        ? sessions.setArchived(props.task, false)
+        : Promise.resolve();
+    unarchived
+      .then(() => api.sendMessage(id, attachments.length === 0 ? { text } : { text, attachments }))
+      .then(
+        () => {
+          draft.clear();
+          staging.clear();
+          setSending(false);
+        },
+        (error: unknown) => {
+          setProblem(`Not sent: ${messageOf(error)}`);
+          setSending(false);
+        },
+      );
   };
 
   // A lead at work can be interrupted; a subagent's turn is its lead's, so it shows none.

@@ -481,8 +481,10 @@ its dependencies come back. When every repo of the task
 worktrees and M branches?**, listing each worktree and branch and where it goes ("on this machine",
 "and on origin"). **Archive and clean up** archives, then cleans exactly what was listed;
 **Archive only** archives; **Cancel** does nothing. When anything is not merged, the task is
-archived at once with no question. See "Cleaning up merged work" below. An archived session takes no
-message; its page says so and offers **Unarchive**. The session list has two tabs at its top:
+archived at once with no question. See "Cleaning up merged work" below. An archived session opens
+without being unarchived: the titles under **Archived** in the left panel and on `/archived` link to
+it. The server takes no message for it, so sending one from its page unarchives the task first; when
+the unarchive is refused, nothing is sent and the draft stays. The session list has two tabs at its top:
 **Sessions**, and **Archived** with the number of archived sessions. Each archived row has its own
 **Unarchive** button. The tab you chose is remembered in this browser, and **Order** applies to
 both.

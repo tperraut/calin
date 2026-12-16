@@ -230,12 +230,20 @@ export function href(address: Address): string {
   }
 }
 
+/** Whether `address` shows `task`, whichever tool. */
+export function showsTask(
+  address: Address | undefined,
+  task: string,
+): address is Extract<Address, { view: "task" }> {
+  return address?.view === "task" && address.task === task;
+}
+
 /**
  * A task's address, keeping the panel and agent of `from` when it is the same task. The Changes
  * tool opens with the right panel on its Changes tab: the list of files beside the diff.
  */
 export function taskHref(task: string, tool: Tool = "flow", from?: Address): string {
-  const same = from?.view === "task" && from.task === task ? from : undefined;
+  const same = showsTask(from, task) ? from : undefined;
   return href({
     view: "task",
     task,
