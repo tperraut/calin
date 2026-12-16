@@ -27,6 +27,7 @@ impl<'a> Scope<'a> {
 
 #[derive(Clone, Copy)]
 struct Interval {
+    clock_resets: usize,
     start: i64,
     end: Option<i64>,
 }
@@ -47,22 +48,24 @@ impl Intervals {
         while let Some(row) = rows.next()? {
             intervals.record(row.get(0)?, row.get(1)?, from_wire_name(row, 2)?);
         }
-        for spans in intervals.by_session.values_mut() {
-            spans.sort_unstable_by_key(|span| span.start);
-        }
         Ok(intervals)
     }
 
     fn record(&mut self, id: String, ts: i64, status: SessionStatus) {
         let spans = self.by_session.entry(id).or_default();
-        let open = spans.last_mut().filter(|span| span.end.is_none());
-        match (open, status.is_active()) {
-            (Some(span), false) => span.end = Some(ts.max(span.start)),
-            (None, true) => spans.push(Interval {
+        if let Some(span) = spans.last_mut().filter(|span| span.end.is_none()) {
+            if !status.is_active() {
+                span.end = Some(ts.max(span.start));
+            }
+        } else if status.is_active() {
+            let clock_resets = spans.last().map_or(0, |previous| {
+                previous.clock_resets + usize::from(previous.end > Some(ts))
+            });
+            spans.push(Interval {
+                clock_resets,
                 start: ts,
                 end: None,
-            }),
-            _ => {}
+            });
         }
     }
 
@@ -80,7 +83,7 @@ impl Intervals {
                 spans.extend_from_slice(own);
             }
         }
-        spans.sort_unstable_by_key(|span| span.start);
+        spans.sort_unstable_by_key(|span| (span.clock_resets, span.start));
         total(spans.into_iter())
     }
 }
@@ -92,13 +95,14 @@ fn total(mut spans: impl Iterator<Item = Interval>) -> ActiveTime {
     let mut time = ActiveTime::default();
     for next in spans {
         let Some(end) = current.end else { break };
-        if next.start <= end {
+        if next.clock_resets == current.clock_resets && next.start <= end {
             current.end = next.end.map(|stop| stop.max(end));
         } else {
             time.spent_ms += end - current.start;
             current = next;
         }
     }
+    time.stopped_at = current.end;
     match current.end {
         Some(end) => time.spent_ms += end - current.start,
         None => time.running_since = Some(current.start),

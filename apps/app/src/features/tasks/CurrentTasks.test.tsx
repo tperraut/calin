@@ -89,12 +89,12 @@ describe("Current tasks", () => {
         makeSession("ask", 1000, {
           title: "Export invoices",
           status: "waiting",
-          updated_at: stopped,
-          active_time: { spent_ms: 125_000, running_since: null },
+          updated_at: Date.now(),
+          active_time: { spent_ms: 125_000, running_since: null, stopped_at: stopped },
         }),
         makeSession("run", 1000, {
           title: "Nightly check",
-          status: "running",
+          status: "review",
           active_time: { spent_ms: 0, running_since: Date.now() - 30_000 },
         }),
         makeSession("old", 1000, { title: "From an older server", status: "done" }),
@@ -104,6 +104,7 @@ describe("Current tasks", () => {
     expect(timeOf("ask")?.textContent).toBe("2 min 5 s");
     expect(find(taskRow(host, "ask"), '[aria-label="Stopped"]').textContent).toBe("5 min ago");
     expect(timeOf("run")?.textContent).toBe("30 s");
+    expect(taskRow(host, "run").querySelector('[aria-label="Stopped"]')).toBeNull();
     expect(timeOf("old")).toBeNull();
     socket.emit(TOPIC_SESSIONS, {
       op: "session_upserted",

@@ -11,4 +11,8 @@ spent_ms: number,
 /**
  * Start of the open interval in Unix milliseconds, or null while inactive.
  */
-running_since: number | null, };
+running_since: number | null, 
+/**
+ * End of the last active interval in Unix milliseconds, absent while active or before work.
+ */
+stopped_at?: number, };

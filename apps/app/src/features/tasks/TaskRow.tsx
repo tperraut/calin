@@ -36,6 +36,11 @@ export function TaskRow(props: {
     return here.view === "task" && here.task === props.session.id;
   };
   const pinned = () => props.session.pinned === true;
+  const stoppedAt = () => {
+    const { active_time, status, updated_at } = props.session;
+    if (active_time !== undefined) return active_time.stopped_at;
+    return status === "running" || status === "preparing" ? undefined : updated_at;
+  };
   const holds = () => card() === "held";
   const toggleCard = () => {
     clearTimeout(timer);
@@ -85,10 +90,12 @@ export function TaskRow(props: {
           {pullRequestCount(props.session)}
         </IconButton>
         <span class="flex-1" />
-        <Show when={props.session.status !== "running"}>
-          <span class="px-1 text-small" aria-label="Stopped">
-            <When at={props.session.updated_at} />
-          </span>
+        <Show when={stoppedAt()}>
+          {(at) => (
+            <span class="px-1 text-small" aria-label="Stopped">
+              <When at={at()} />
+            </span>
+          )}
         </Show>
         <IconButton
           icon="pin"

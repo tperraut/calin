@@ -7,6 +7,10 @@ fn time(spent_ms: i64, running_since: Option<i64>) -> Value {
     json!({ "spent_ms": spent_ms, "running_since": running_since })
 }
 
+fn stopped(spent_ms: i64, at: i64) -> Value {
+    json!({ "spent_ms": spent_ms, "running_since": null, "stopped_at": at })
+}
+
 #[tokio::test]
 async fn replay_counts_overlapping_work_once_per_task_and_separately_per_member() {
     let dir = TempDir::new().unwrap();
@@ -43,7 +47,7 @@ async fn replay_counts_overlapping_work_once_per_task_and_separately_per_member(
     );
     record(
         &child.id,
-        &[(90, Running), (110, Failed), (20, Running), (40, Done)],
+        &[(20, Running), (40, Failed), (90, Running), (110, Done)],
     );
     record(
         &sibling.id,
@@ -59,9 +63,9 @@ async fn replay_counts_overlapping_work_once_per_task_and_separately_per_member(
     let list = store.sessions().await.unwrap();
     let team = store.team(&nested.id).await.unwrap();
     for (id, own) in [
-        (&root.id, time(45, None)),
-        (&child.id, time(40, None)),
-        (&sibling.id, time(12, None)),
+        (&root.id, stopped(45, 115)),
+        (&child.id, stopped(40, 110)),
+        (&sibling.id, stopped(12, 90)),
         (&nested.id, time(13, Some(105))),
     ] {
         let member = team.iter().find(|m| m.session_id == *id).unwrap();
@@ -88,7 +92,7 @@ async fn active_time_updates_live_while_the_root_still_waits_for_an_answer() {
     let (_, mut updates) = store.subscribe_sessions().await.unwrap();
     let start = store.append(&child.id, status(Running)).await.unwrap().ts;
     let stop = store.append(&child.id, status(Cancelled)).await.unwrap().ts;
-    for expected in [time(0, Some(start)), time(stop - start, None)] {
+    for expected in [time(0, Some(start)), stopped(stop - start, stop)] {
         let child_update = recv(&mut updates).await;
         assert_eq!(child_update.id, child.id);
         assert_eq!(json!(child_update)["active_time"], expected);
@@ -97,4 +101,38 @@ async fn active_time_updates_live_while_the_root_still_waits_for_an_answer() {
         assert_eq!(root_update.attention, Some(Attention::Question));
         assert_eq!(json!(root_update)["active_time"], expected);
     }
+}
+
+#[tokio::test]
+async fn resuming_after_a_clock_change_keeps_completed_work_and_pinning_preserves_the_stop() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let task = store.create_session(new_session("task")).await.unwrap();
+    let child = store.create_session(new_child(&task)).await.unwrap();
+    store.close().await;
+    write_log(
+        store.home(),
+        &child.id,
+        vec![
+            (0, None, status(Running).body),
+            (300, None, status(Review).body),
+            (180, None, status(Running).body),
+        ],
+    );
+    let store = open(&dir).await;
+    let active = store.session(&task.id).await.unwrap().session;
+    assert_eq!(json!(active)["active_time"], time(300, Some(180)));
+    let stop = store.append(&child.id, status(Review)).await.unwrap().ts;
+    store
+        .append(
+            &task.id,
+            EventDraft::new(EventBody::SessionPinned { pinned: true }),
+        )
+        .await
+        .unwrap();
+    let pinned = store.session(&task.id).await.unwrap().session;
+    assert_eq!(
+        json!(pinned)["active_time"],
+        stopped(300 + stop - 180, stop)
+    );
 }

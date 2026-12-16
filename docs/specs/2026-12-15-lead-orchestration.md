@@ -81,8 +81,10 @@ clock. Resuming adds to the previous total. The time of the last stop stays visi
 The server derives intervals from the indexed session status history. A root `Session` carries
 the task total. Each `TeamMember`, including the lead, carries its own session's time. Both use
 an optional `active_time` with `spent_ms` for closed intervals and `running_since` for the
-start of the current interval in Unix milliseconds, or `null` when paused. The client advances
-an open interval locally and hides the duration when the server omits it.
+start of the current interval in Unix milliseconds, or `null` when paused. While paused,
+`stopped_at` gives the end of the last active interval, if any. Pinning or renaming a task
+leaves this time unchanged. The client advances an open interval locally and hides the
+duration when the server omits it.
 
 The recorded state sets the boundary. A workflow that keeps its running slot while it waits
 for child sessions continues to count. Background commands after the session enters review

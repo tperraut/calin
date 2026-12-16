@@ -112,6 +112,10 @@ pub struct ActiveTime {
     /// Start of the open interval in Unix milliseconds, or null while inactive.
     #[ts(type = "number | null")]
     pub running_since: Option<i64>,
+    /// End of the last active interval in Unix milliseconds, absent while active or before work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub stopped_at: Option<i64>,
 }
 
 /// A unit of work started by the user (or dispatched by an agent).
