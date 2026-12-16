@@ -21,6 +21,7 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use super::active_time::{Intervals, Scope};
 use super::attention;
 use super::links::{self, LinkFilter};
 use super::{OpenPermission, OpenQuestion};
@@ -539,15 +540,18 @@ pub(super) fn session(db: &Connection, session_id: &str) -> Result<Option<Sessio
             [session_id],
             session_from_row,
         )?;
-        cover_team(&mut session, children.iter());
+        let intervals = Intervals::read(db, Scope::Tree(session_id))?;
+        cover_team(&mut session, &children, &intervals);
+    } else {
+        session.active_time = Some(Intervals::read(db, Scope::One(session_id))?.own(session_id));
     }
     Ok(Some(session))
 }
 
-/// A root session's attention over its team (`attention::team`).
-fn cover_team<'a>(root: &mut Session, children: impl Iterator<Item = &'a Session>) {
+fn cover_team(root: &mut Session, children: &[Session], intervals: &Intervals) {
+    root.active_time = Some(intervals.tree(&root.id, children));
     if let Some(own) = root.attention {
-        let team = attention::team(own, children.filter_map(|child| child.attention));
+        let team = attention::team(own, children.iter().filter_map(|child| child.attention));
         root.attention = Some(team);
     }
 }
@@ -615,23 +619,24 @@ pub(super) fn sessions(db: &Connection) -> Result<Vec<Session>> {
             .or_default()
             .push(link);
     }
+    let intervals = Intervals::read(db, Scope::All)?;
+    let mut children: HashMap<String, Vec<Session>> = HashMap::new();
     for session in &mut sessions {
         session.attached_repos = by_session.remove(&session.id).unwrap_or_default();
         session.pull_requests = pulls.remove(&session.id).unwrap_or_default();
         fill_linked(session, linked.remove(&session.id).unwrap_or_default());
-    }
-    // Each root over its team, from the children's own attention.
-    let mut children: HashMap<String, Vec<Session>> = HashMap::new();
-    for session in sessions.iter().filter(|s| s.parent_session_id.is_some()) {
-        let team = children.entry(session.root_session_id.clone()).or_default();
-        team.push(session.clone());
+        if session.parent_session_id.is_some() {
+            session.active_time = Some(intervals.own(&session.id));
+            let team = children.entry(session.root_session_id.clone()).or_default();
+            team.push(session.clone());
+        }
     }
     for session in sessions
         .iter_mut()
         .filter(|s| s.parent_session_id.is_none())
     {
         let team = children.get(&session.id).map(Vec::as_slice).unwrap_or(&[]);
-        cover_team(session, team.iter());
+        cover_team(session, team, &intervals);
     }
     Ok(sessions)
 }
@@ -700,6 +705,7 @@ pub(super) fn team(db: &Connection, session_id: &str) -> Result<Option<Vec<TeamM
         session_from_row,
     )?;
     let mut activity = super::activity::of_tree(db, &root)?;
+    let intervals = Intervals::read(db, Scope::Tree(&root))?;
     let mut team = Vec::with_capacity(sessions.len());
     for session in sessions {
         let lead = agents(db, &session.id)?
@@ -733,6 +739,7 @@ pub(super) fn team(db: &Connection, session_id: &str) -> Result<Option<Vec<TeamM
             cost_usd: usage.cost_usd,
             tokens: usage.tokens,
             activity: lead.as_ref().and_then(|lead| activity.remove(&lead.id)),
+            active_time: Some(intervals.own(&session.id)),
             session_id: session.id,
         });
     }
@@ -2077,6 +2084,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         role: row.get(24)?,
         auto_resume: row.get(25)?,
         advisor: row.get(26)?,
+        active_time: None,
         // From `session_repos`: the callers fill it in.
         attached_repos: Vec::new(),
         pull_requests: Vec::new(),

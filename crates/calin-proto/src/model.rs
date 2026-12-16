@@ -102,6 +102,18 @@ pub enum PermissionMode {
     Autonomous,
 }
 
+/// Time in preparing or running, counting overlapping intervals once.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[ts(export)]
+pub struct ActiveTime {
+    /// Milliseconds in completed intervals only.
+    #[ts(type = "number")]
+    pub spent_ms: i64,
+    /// Start of the open interval in Unix milliseconds, or null while inactive.
+    #[ts(type = "number | null")]
+    pub running_since: Option<i64>,
+}
+
 /// A unit of work started by the user (or dispatched by an agent).
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
@@ -202,6 +214,10 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub attention: Option<Attention>,
+    /// A root covers the whole task. A child counts only its own time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub active_time: Option<ActiveTime>,
 }
 
 /// How an agent exists: its own process, or a subagent reported by a parent process.

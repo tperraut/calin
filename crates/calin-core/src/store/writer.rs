@@ -462,6 +462,7 @@ impl Writer {
             archived: false,
             pinned: false,
             attention: None,
+            active_time: None,
             parent_session_id: new
                 .dispatch
                 .as_ref()
@@ -492,6 +493,7 @@ impl Writer {
         index::insert_session(&self.db, &session)?;
         // Queued, with nothing open: as the index reads it from now on.
         session.attention = Some(calin_proto::Attention::Working);
+        session.active_time = Some(Default::default());
         let mut state = LogState::new(Indexed {
             head_seq: 0,
             log_len: 0,
@@ -848,6 +850,7 @@ impl Writer {
             archived: false,
             pinned: false,
             attention: None,
+            active_time: None,
             parent_session_id: None,
             root_session_id: session_id.to_owned(),
             head_seq: 0,
