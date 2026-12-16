@@ -23,7 +23,7 @@ use serde::de::DeserializeOwned;
 
 use super::attention;
 use super::links::{self, LinkFilter};
-use super::{OpenPermission, OpenQuestion};
+use super::{OpenCompaction, OpenPermission, OpenQuestion};
 use crate::error::Result;
 use crate::title::excerpt;
 use crate::workflows::loop_max;
@@ -881,6 +881,30 @@ pub(super) fn open_permissions(
             })
         },
     )
+}
+
+pub(super) fn open_compactions(
+    db: &Connection,
+) -> Result<std::collections::BTreeMap<String, OpenCompaction>> {
+    let rows = query_all(
+        db,
+        "SELECT r.session_id, e.id, r.agent_id FROM usage_observations r \
+         JOIN events e ON e.session_id = r.session_id AND e.seq = r.seq \
+         WHERE r.kind = 'requested' AND NOT EXISTS (\
+             SELECT 1 FROM usage_observations o WHERE o.session_id = r.session_id \
+             AND o.seq > r.seq AND o.kind IN ('completed', 'failed', 'requested'))",
+        [],
+        |row| {
+            Ok((
+                row.get(0)?,
+                OpenCompaction {
+                    event_id: row.get(1)?,
+                    agent_id: row.get(2)?,
+                },
+            ))
+        },
+    )?;
+    Ok(rows.into_iter().collect())
 }
 
 /// Byte offset of an event's line in its session log.

@@ -2344,7 +2344,7 @@ impl Driver {
     }
 
     async fn interrupt(&mut self) -> Result<()> {
-        if !self.in_turn {
+        if !self.in_turn || self.status == SessionStatus::Review {
             return Err(no_turn(self.status));
         }
         // An interrupted turn asks for nothing any more.

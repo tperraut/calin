@@ -34,6 +34,9 @@ afterwards. A provider-initiated boundary supersedes any unsent request.
 An idle child stays in review while its agent compacts. Only new work resumes
 the session. The normal admission rule applies to compaction as well. The
 parallel session queue governs roots and children belong to their root's team.
+An idle compaction has no work turn to interrupt. The driver rejects stale
+interrupts, even if an earlier status check saw a running turn. On server
+restart, close unconfirmed requests once as failed, including idle children.
 When a provider hits its limit during compaction, record that limit. Only
 pending work may pause or switch to a fallback. Never replay the finished turn.
 

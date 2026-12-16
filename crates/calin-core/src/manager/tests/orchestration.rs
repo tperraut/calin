@@ -465,6 +465,94 @@ async fn compaction_records_one_outcome_on_stop_or_process_exit() {
 }
 
 #[tokio::test]
+async fn idle_compaction_refuses_an_interrupt_already_in_the_driver_queue() {
+    let mut tree = tree().await;
+    let mut child = tree.dispatch("write").await;
+    let manager = &tree.manager;
+    emit(&child.io, RunnerOutput::CompactionAvailable(true)).await;
+    emit(&child.io, context(40, 100)).await;
+    end_turn(manager, &child).await;
+    until_label(manager, &child.id, 0, "session_status:review").await;
+    manager
+        .agent_decide_compaction(&tree.root.agent, &child.id, CompactionDecision::Compact)
+        .await
+        .unwrap();
+    assert_eq!(
+        within(child.io.inputs.recv()).await,
+        Some(RunnerInput::Compact)
+    );
+    assert!(matches!(
+        manager.interrupt(&child.id).await,
+        Err(Error::Conflict(_))
+    ));
+    let stale = manager
+        .command(&child.id, |reply| Command::Interrupt { reply })
+        .await;
+    assert!(matches!(stale, Err(Error::Conflict(_))));
+    nothing_for(&mut child);
+    emit(&child.io, observed_compaction()).await;
+    end_turn(manager, &child).await;
+    assert_eq!(status(manager, &child.id).await, SessionStatus::Review);
+}
+
+#[tokio::test]
+async fn restart_closes_compaction_requests_once_in_active_and_idle_sessions() {
+    let mut tree = tree().await;
+    let mut child = tree.dispatch("write").await;
+    let root = &tree.root;
+    let manager = &tree.manager;
+    for session in [&child, root] {
+        emit(&session.io, RunnerOutput::CompactionAvailable(true)).await;
+        emit(&session.io, context(40, 100)).await;
+        until_label(manager, &session.id, 0, "compaction:Suggested").await;
+    }
+    end_turn(manager, &child).await;
+    until_label(manager, &child.id, 0, "session_status:review").await;
+    for target in [&child, root] {
+        manager
+            .agent_decide_compaction(&root.agent, &target.id, CompactionDecision::Compact)
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        within(child.io.inputs.recv()).await,
+        Some(RunnerInput::Compact)
+    );
+    let ids = [root.id.clone(), child.id.clone()];
+    manager.store().close().await;
+    let Tree {
+        _dir: dir,
+        clones: _clones,
+        manager,
+        starts,
+        root,
+        ..
+    } = tree;
+    drop((manager, starts, root, child));
+    for _ in 0..2 {
+        let (manager, _starts) = manager_in(&dir, false).await;
+        for id in &ids {
+            let events = all_events(&manager, id).await;
+            let request = events
+                .iter()
+                .find(|e| label(e) == "compaction:Requested")
+                .unwrap();
+            let failures = events
+                .iter()
+                .filter(|e| label(e) == "compaction:Failed")
+                .collect::<Vec<_>>();
+            assert_eq!(failures.len(), 1);
+            assert_eq!(failures[0].parent_id.as_ref(), Some(&request.id));
+            assert_eq!(failures[0].agent_id, request.agent_id);
+        }
+        let idle = manager.get(&ids[1]).await.unwrap();
+        assert_eq!(idle.session.status, SessionStatus::Review);
+        assert!(idle.agents.iter().all(|a| a.status != AgentStatus::Running));
+        manager.store().close().await;
+    }
+}
+
+#[tokio::test]
 async fn compaction_of_idle_child_only_resumes_for_new_work() {
     let mut tree = tree().await;
     let mut child = tree.dispatch("write").await;

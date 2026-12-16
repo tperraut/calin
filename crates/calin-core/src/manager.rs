@@ -72,8 +72,8 @@ use crate::limits::{Forced, LimitBoard};
 use crate::repos::{RepoRegistry, Reservation, blocking};
 use crate::settings::{self, DEFAULT_MAX_PARALLEL, SettingsStore, default_permission_mode, filled};
 use crate::store::{
-    EventDraft, NewSession, OpenPermission, OpenQuestion, Store, UsageFilter, UsageQuery,
-    agent_ended, resolve_range,
+    EventDraft, NewSession, OpenCompaction, OpenPermission, OpenQuestion, Store, UsageFilter,
+    UsageQuery, agent_ended, resolve_range,
 };
 use crate::title::{TASK_NAME_CHARS, default_title};
 use crate::tokens::{AgentRef, Tokens};
@@ -2600,6 +2600,7 @@ impl SessionManager {
         let store = &self.inner.store;
         let mut open = by_session(store.open_permissions(None).await?, |r| &r.session_id);
         let mut asked = by_session(store.open_questions(None).await?, |q| &q.session_id);
+        let mut compactions = store.open_compactions().await?;
         for session in store.sessions().await? {
             // Waiting on a limit, nothing runs: no agent was lost, and the
             // session goes on by itself or by the user's word.
@@ -2617,10 +2618,20 @@ impl SessionManager {
             // A session at rest that the index shows working has a subagent
             // or a command left running: its process died with the server.
             let background = !lost && session.attention == Some(Attention::Working);
-            if !lost && !background && requests.is_empty() {
+            let compaction = compactions.remove(&session.id);
+            if !lost && !background && requests.is_empty() && compaction.is_none() {
                 continue;
             }
-            match settle_restarted(store, &session.id, lost, background, requests, questions).await
+            match settle_restarted(
+                store,
+                &session.id,
+                lost,
+                background,
+                requests,
+                questions,
+                compaction,
+            )
+            .await
             {
                 Ok(()) => {
                     tracing::info!(session = %session.id, "settled a session cut short by a restart");
@@ -2657,7 +2668,43 @@ async fn settle_restarted(
     background: bool,
     requests: Vec<OpenPermission>,
     questions: Vec<OpenQuestion>,
+    compaction: Option<OpenCompaction>,
 ) -> Result<()> {
+    if let Some(request) = compaction {
+        if !lost
+            && let Some(id) = &request.agent_id
+            && store
+                .session(session_id)
+                .await?
+                .agents
+                .iter()
+                .any(|a| a.id == *id && a.status == AgentStatus::Running)
+        {
+            let idle = EventBody::AgentStatus {
+                status: AgentStatus::Idle,
+            };
+            close(
+                store,
+                session_id,
+                idle,
+                request.event_id.clone(),
+                request.agent_id.clone(),
+            )
+            .await?;
+        }
+        let failed = EventBody::Compaction {
+            action: calin_proto::CompactionAction::Failed,
+            context: None,
+        };
+        close(
+            store,
+            session_id,
+            failed,
+            request.event_id,
+            request.agent_id,
+        )
+        .await?;
+    }
     for request in requests {
         let closing = expired(request.request_id);
         close(
