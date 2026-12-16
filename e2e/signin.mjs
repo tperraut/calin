@@ -6,11 +6,11 @@
 
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
-import { NoBrowser, PHONE, start } from "./harness.mjs";
+import { NoBrowser, PHONE, screenshotDir, start } from "./harness.mjs";
 
 const binary = resolve(process.argv[2] ?? "../target/debug/calin");
 const providerBinary = resolve(process.argv[3] ?? "../target/debug/examples/test-provider");
-const shots = resolve(process.argv[4] ?? "./shots");
+const shots = screenshotDir(process.argv[4]);
 const USER = "alice@example.com";
 
 /** Starts the provider and resolves with its issuer URL, which it prints first. */

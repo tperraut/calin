@@ -82,11 +82,11 @@ e2e: $(APP_DIST) ## browser end-to-end checks against the built binary with the 
 	  && node signin.mjs ../target/debug/calin ../target/debug/examples/test-provider \
 	  && node private.mjs ../target/debug/calin
 
-
+README_SHOTS := target/e2e/shots/readme
 readme-shots: $(APP_DIST) ## retake the README pictures in docs/screenshots from the built binary in dry run (needs a browser and ImageMagick)
 	cargo build -q -p calin-cli
-	cd e2e && vp install && rm -rf shots/readme && node readme-shots.mjs ../target/debug/calin shots/readme
+	cd e2e && vp install && node readme-shots.mjs ../target/debug/calin ../$(README_SHOTS)
 	@mkdir -p docs/screenshots
 	@for name in flow changes editor terminal; do \
-	  magick e2e/shots/readme/desk-$$name.png -resize 1600x -colors 256 -dither None -strip docs/screenshots/$$name.png || exit 1; done
-	magick e2e/shots/readme/phone-task.png -strip docs/screenshots/phone.png
+	  magick $(README_SHOTS)/desk-$$name.png -resize 1600x -colors 256 -dither None -strip docs/screenshots/$$name.png || exit 1; done
+	magick $(README_SHOTS)/phone-task.png -strip docs/screenshots/phone.png

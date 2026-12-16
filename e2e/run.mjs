@@ -7,10 +7,10 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { DESKTOP, NoBrowser, PHONE, start } from "./harness.mjs";
+import { DESKTOP, NoBrowser, PHONE, screenshotDir, start } from "./harness.mjs";
 
 const binary = resolve(process.argv[2] ?? "../target/debug/calin");
-const shots = resolve(process.argv[3] ?? "./shots");
+const shots = screenshotDir(process.argv[3]);
 
 let env;
 try {
