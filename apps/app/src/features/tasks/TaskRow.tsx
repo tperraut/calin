@@ -4,6 +4,7 @@ import { showsTask, taskHref } from "../../app/address";
 import { FormFactorContext } from "../../app/formFactor";
 import { useAddress } from "../../app/useAddress";
 import { pullRequestCount, taskStateOf } from "../../model/task";
+import { ActiveDuration } from "../../ui/ActiveDuration";
 import { IconButton } from "../../ui/IconButton";
 import { Popover } from "../../ui/Popover";
 import { SELECTED } from "../../ui/Row";
@@ -17,13 +18,6 @@ export const CARD_CLOSE_MS = 250;
 
 type Card = "closed" | "hover" | "held";
 
-/**
- * One task in the list, on two lines: its state and title (a link to the task; one line, cut
- * when too long, whole in its tooltip), then its repo count, pull request count, the time since
- * it last stopped, pin and archive. On a desk the pointer resting on the row opens
- * the task's card to the right (repos, pull requests, editors); the counts hold it open. On a
- * phone the counts open the same content under the row.
- */
 export function TaskRow(props: {
   session: Session;
   onArchive: (session: Session) => void;
@@ -40,6 +34,11 @@ export function TaskRow(props: {
   };
   const selected = () => showsTask(address(), props.session.id);
   const pinned = () => props.session.pinned === true;
+  const stoppedAt = () => {
+    const { active_time, status, updated_at } = props.session;
+    if (active_time !== undefined) return active_time.stopped_at;
+    return status === "running" || status === "preparing" ? undefined : updated_at;
+  };
   const holds = () => card() === "held";
   const toggleCard = () => {
     clearTimeout(timer);
@@ -53,7 +52,7 @@ export function TaskRow(props: {
     <div
       ref={(element) => setRow(element)}
       class={[
-        "border-t border-divider bg-panel desk:border-t-0 desk:bg-transparent",
+        "grid grid-cols-[minmax(0,1fr)_auto] items-center border-t border-divider bg-panel desk:border-t-0 desk:bg-transparent",
         { [`${SELECTED} desk:bg-selected`]: selected() },
       ]}
       onPointerEnter={(event) => {
@@ -70,14 +69,18 @@ export function TaskRow(props: {
         href={taskHref(props.session.id, "flow", address())}
         aria-current={selected() ? "page" : undefined}
         title={props.session.title}
-        class="flex items-center gap-2 px-3 pt-3 pb-1 text-body text-text hover:text-text desk:pt-2 desk:pr-2"
+        class="flex min-h-11 items-center gap-2 px-3 pt-3 pb-1 text-body text-text hover:text-text desk:min-h-0 desk:pt-2 desk:pr-2"
       >
         <span class="flex h-5 flex-none items-center">
           <StateIcon state={taskStateOf(props.session)} />
         </span>
         <span class="min-w-0 truncate">{props.session.title}</span>
       </a>
-      <div class="flex items-center gap-1 pr-1 pb-1 pl-7 desk:pr-2 desk:pl-2">
+      <ActiveDuration
+        time={props.session.active_time}
+        class="pt-3 pr-3 pb-1 text-small text-muted desk:pt-2 desk:pr-2"
+      />
+      <div class="col-span-full flex flex-wrap items-center gap-1 pr-1 pb-1 pl-7 desk:pr-2 desk:pl-2">
         <IconButton icon="repo" label="Repos" tooltip="Repos and worktrees" onClick={toggleCard}>
           {props.session.attached_repos.length}
         </IconButton>
@@ -85,11 +88,12 @@ export function TaskRow(props: {
           {pullRequestCount(props.session)}
         </IconButton>
         <span class="flex-1" />
-        {/* A task that works has not stopped: the time is that of its last stop. */}
-        <Show when={props.session.status !== "running"}>
-          <span class="px-1 text-small" aria-label="Stopped">
-            <When at={props.session.updated_at} />
-          </span>
+        <Show when={stoppedAt()}>
+          {(at) => (
+            <span class="px-1 text-small" aria-label="Stopped">
+              <When at={at()} />
+            </span>
+          )}
         </Show>
         <IconButton
           icon="pin"
@@ -102,7 +106,7 @@ export function TaskRow(props: {
         <IconButton icon="archive" label="Archive" onClick={() => props.onArchive(props.session)} />
       </div>
       <Show when={!desk() && holds()}>
-        <div class="mx-3 mb-3 rounded-box border border-line bg-card p-3">
+        <div class="col-span-full mx-3 mb-3 rounded-box border border-line bg-card p-3">
           <TaskDetails session={props.session} desk={false} onOpen={close} />
         </div>
       </Show>

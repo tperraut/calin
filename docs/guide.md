@@ -1748,6 +1748,11 @@ question (an agent asking another agent, or You). Drag to move, scroll or pinch 
 the pointer, `+` `−` `0` on the focused graph; the star takes the shape that fits the room. The
 graph is read again when an agent of the team does something.
 
+**Active time** in the task list counts the time any member of the team spends preparing or
+running. If two agents work together for five minutes, the task gains five minutes. Each
+agent's node and chat header show that agent's own session time. The clock pauses during a
+wait or review and picks up where it left off when work resumes.
+
 If a session fails, the bottom of its node shows the reason and **Retry**, even if the agent
 never started and has no conversation. **Retry** stays on the graph and restarts only that
 session on the same runner, using the same worktrees. If the agent never opened a conversation, Calin

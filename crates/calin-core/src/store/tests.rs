@@ -14,6 +14,7 @@ use tokio::task::JoinSet;
 use super::writer::{LIVE_BUFFER, UPSERT_INTERVAL};
 use super::*;
 
+mod active_time;
 mod usage;
 mod views;
 
@@ -44,6 +45,20 @@ fn new_session(prompt: &str) -> NewSession {
         automation_id: None,
         attachments: Vec::new(),
         branches: Default::default(),
+    }
+}
+
+fn new_child(parent: &Session) -> NewSession {
+    NewSession {
+        dispatch: Some(Dispatch {
+            parent_session_id: parent.id.clone(),
+            root_session_id: parent.root_session_id.clone(),
+            agent_id: "a1".to_owned(),
+            lead_agent_id: "a2".to_owned(),
+            message_id: "m1".to_owned(),
+            start_points: Default::default(),
+        }),
+        ..new_session("child")
     }
 }
 
@@ -80,6 +95,27 @@ fn agent(id: &str, session_id: &str) -> Agent {
     }
 }
 
+fn write_log(home: &Home, session_id: &str, lines: Vec<(i64, Option<&str>, EventBody)>) {
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(home.log_path(session_id))
+        .unwrap();
+    for (index, (ts, agent_id, body)) in lines.into_iter().enumerate() {
+        let event = Event {
+            id: format!("{session_id}-{index:04}"),
+            session_id: session_id.to_owned(),
+            seq: index as u64 + 1,
+            ts,
+            agent_id: agent_id.map(str::to_owned),
+            parent_id: None,
+            body,
+        };
+        let mut line = serde_json::to_vec(&event).unwrap();
+        line.push(b'\n');
+        file.write_all(&line).unwrap();
+    }
+}
+
 fn read_log(store: &Store, session_id: &str) -> Vec<Event> {
     std::fs::read_to_string(store.home().log_path(session_id))
         .unwrap()
@@ -88,7 +124,7 @@ fn read_log(store: &Store, session_id: &str) -> Vec<Event> {
         .collect()
 }
 
-async fn recv(live: &mut Live<Arc<Event>>) -> Arc<Event> {
+async fn recv<T: Clone>(live: &mut Live<T>) -> T {
     tokio::time::timeout(TIMEOUT, live.recv())
         .await
         .expect("no live event arrived")
@@ -371,18 +407,7 @@ async fn a_child_that_waits_on_the_user_announces_its_root_too() {
         .append(&root.id, status(SessionStatus::Review))
         .await
         .unwrap();
-    let child = NewSession {
-        dispatch: Some(Dispatch {
-            parent_session_id: root.id.clone(),
-            root_session_id: root.id.clone(),
-            agent_id: "a1".to_owned(),
-            lead_agent_id: "a2".to_owned(),
-            message_id: "m1".to_owned(),
-            start_points: Default::default(),
-        }),
-        ..new_session("child")
-    };
-    let child = store.create_session(child).await.unwrap();
+    let child = store.create_session(new_child(&root)).await.unwrap();
     let (_, mut updates) = store.subscribe_sessions().await.unwrap();
     let waiting = EventBody::SessionStatus {
         status: SessionStatus::Waiting,

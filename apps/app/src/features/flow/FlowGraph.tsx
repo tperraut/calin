@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { PairLink } from "../../app/NotPaired";
+import { ActiveDuration } from "../../ui/ActiveDuration";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { IconButton } from "../../ui/IconButton";
@@ -108,7 +109,10 @@ function AgentNode(props: {
         </Show>
       </span>
       <RunningSubagents agent={props.agent} now={activity.now()} />
-      <span data-part="cost">≈ {formatCost(props.agent.cost)}</span>
+      <span class="flex flex-wrap gap-x-2">
+        <span data-part="cost">≈ {formatCost(props.agent.cost)}</span>
+        <ActiveDuration time={props.agent.activeTime} class="text-muted" />
+      </span>
     </>
   );
   const classes = () => [

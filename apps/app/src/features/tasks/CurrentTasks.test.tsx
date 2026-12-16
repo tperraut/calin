@@ -1,3 +1,4 @@
+import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { CleanupItem } from "@calin/client/gen/CleanupItem";
 import type { CleanupRequest } from "@calin/client/gen/CleanupRequest";
 import { makeCleanupItem, makeSession } from "@calin/client/testing/fixtures";
@@ -7,6 +8,12 @@ import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
 
 const list = (host: HTMLElement) => find(host, 'section[aria-label="Current tasks"]');
+function taskRow(host: HTMLElement, id: string) {
+  const row = find(list(host), `a[href="/tasks/${id}"]`).parentElement;
+  if (!row) throw new Error(`Missing row for task ${id}`);
+  return row;
+}
+
 const groupTitles = (host: HTMLElement) =>
   [...list(host).querySelectorAll('[role="group"] > button')].map((button) => button.textContent);
 
@@ -40,7 +47,7 @@ describe("Current tasks", () => {
     const { host } = await mountApp("/", { sessions: tasks() });
     const link = find(list(host), 'a[href="/tasks/run"]');
     expect(find(link, "svg").getAttribute("aria-label")).toBe("Working");
-    const row = link.parentElement as HTMLElement;
+    const row = taskRow(host, "run");
     expect(find(row, 'button[aria-label="Repos"]').textContent).toBe("2");
     expect(find(row, 'button[aria-label="Pull requests"]').textContent).toBe("1");
     expect(find(row, 'button[aria-label="Pin to the top"]').getAttribute("aria-pressed")).toBe(
@@ -68,16 +75,53 @@ describe("Current tasks", () => {
     const link = find(list(host), 'a[href="/tasks/ask"]');
     expect(link.getAttribute("title")).toBe("Export invoices");
     expect(find(link, "span.truncate").textContent).toBe("Export invoices");
-    const row = link.parentElement as HTMLElement;
+    const row = taskRow(host, "ask");
     expect(find(row, '[aria-label="Stopped"]').textContent).toBe("5 min ago");
-    const working = find(list(host), 'a[href="/tasks/run"]').parentElement as HTMLElement;
+    const working = taskRow(host, "run");
     expect(working.querySelector('[aria-label="Stopped"]')).toBeNull();
+  });
+
+  it("shows a task's active time beside its last stop, live from the server", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    const stopped = Date.now() - 5 * 60 * 1000;
+    const { host, socket } = await mountApp("/", {
+      sessions: [
+        makeSession("ask", 1000, {
+          title: "Export invoices",
+          status: "waiting",
+          updated_at: Date.now(),
+          active_time: { spent_ms: 125_000, running_since: null, stopped_at: stopped },
+        }),
+        makeSession("run", 1000, {
+          title: "Nightly check",
+          status: "review",
+          active_time: { spent_ms: 0, running_since: Date.now() - 30_000 },
+        }),
+        makeSession("old", 1000, { title: "From an older server", status: "done" }),
+      ],
+    });
+    const timeOf = (id: string) => taskRow(host, id).querySelector('[data-part="active-time"]');
+    expect(timeOf("ask")?.textContent).toBe("2 min 5 s");
+    expect(find(taskRow(host, "ask"), '[aria-label="Stopped"]').textContent).toBe("5 min ago");
+    expect(timeOf("run")?.textContent).toBe("30 s");
+    expect(taskRow(host, "run").querySelector('[aria-label="Stopped"]')).toBeNull();
+    expect(timeOf("old")).toBeNull();
+    socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: makeSession("run", 1000, {
+        title: "Nightly check",
+        status: "review",
+        active_time: { spent_ms: 200_000, running_since: null },
+      }),
+    });
+    flush();
+    expect(timeOf("run")?.textContent).toBe("3 min 20 s");
   });
 
   it("pins a task through the server and moves it to Pinned", async () => {
     const setPinned = vi.fn(() => Promise.resolve());
     const { host } = await mountApp("/", { sessions: tasks(), api: { setPinned } });
-    const row = find(list(host), 'a[href="/tasks/run"]').parentElement as HTMLElement;
+    const row = taskRow(host, "run");
     find(row, 'button[aria-label="Pin to the top"]').click();
     await settle();
     expect(setPinned).toHaveBeenCalledWith("run", true);
@@ -91,7 +135,7 @@ describe("Current tasks", () => {
   it("says why a task could not be pinned", async () => {
     const setPinned = () => Promise.reject(new Error("not signed in"));
     const { host } = await mountApp("/", { sessions: tasks(), api: { setPinned } });
-    const row = find(list(host), 'a[href="/tasks/run"]').parentElement as HTMLElement;
+    const row = taskRow(host, "run");
     find(row, 'button[aria-label="Pin to the top"]').click();
     await settle();
     expect(find(list(host), '[role="alert"]').textContent).toBe(
@@ -107,7 +151,7 @@ describe("Current tasks", () => {
   it("archives a task through the server", async () => {
     const setArchived = vi.fn(() => Promise.resolve());
     const { host } = await mountApp("/", { sessions: tasks(), api: { setArchived } });
-    const row = find(list(host), 'a[href="/tasks/ask"]').parentElement as HTMLElement;
+    const row = taskRow(host, "ask");
     find(row, 'button[aria-label="Archive"]').click();
     await settle();
     expect(setArchived).toHaveBeenCalledWith("ask", true);
@@ -125,7 +169,7 @@ describe("Current tasks", () => {
       all_merged: true,
     });
     const archiveAsk = async (host: HTMLElement) => {
-      const row = find(list(host), 'a[href="/tasks/ask"]').parentElement as HTMLElement;
+      const row = taskRow(host, "ask");
       find(row, 'button[aria-label="Archive"]').click();
       await settle();
     };
@@ -292,7 +336,7 @@ describe("Current tasks", () => {
   it("says why a task could not be archived", async () => {
     const setArchived = () => Promise.reject(new Error("this browser is not paired"));
     const { host } = await mountApp("/", { sessions: tasks(), api: { setArchived } });
-    const row = find(list(host), 'a[href="/tasks/ask"]').parentElement as HTMLElement;
+    const row = taskRow(host, "ask");
     find(row, 'button[aria-label="Archive"]').click();
     await settle();
     expect(find(list(host), '[role="alert"]').textContent).toBe(
@@ -355,7 +399,7 @@ describe("Current tasks", () => {
 
   it("gives every button of a row 44 px on a phone", async () => {
     const { host } = await mountApp("/", { sessions: tasks(), width: PHONE });
-    const row = find(list(host), 'a[href="/tasks/run"]').parentElement as HTMLElement;
+    const row = taskRow(host, "run");
     for (const button of row.querySelectorAll("button"))
       expect(button.className).toContain("min-h-11 min-w-11");
   });

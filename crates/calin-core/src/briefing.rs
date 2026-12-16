@@ -980,6 +980,7 @@ mod tests {
             cost_usd: 0.4167,
             tokens: 12_400,
             activity: None,
+            active_time: None,
         };
         assert_eq!(
             member_line(&member),

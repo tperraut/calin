@@ -58,29 +58,6 @@ fn totals(cost_usd: f64, tokens_in: u64, tokens_out: u64) -> EventBody {
     }
 }
 
-/// Appends `lines` to a session's empty log as the writer would have:
-/// each event at the time given, by the agent given.
-fn write_log(home: &Home, session_id: &str, lines: Vec<(i64, Option<&str>, EventBody)>) {
-    let mut file = std::fs::OpenOptions::new()
-        .append(true)
-        .open(home.log_path(session_id))
-        .unwrap();
-    for (index, (ts, agent_id, body)) in lines.into_iter().enumerate() {
-        let event = Event {
-            id: format!("{session_id}-{index:04}"),
-            session_id: session_id.to_owned(),
-            seq: index as u64 + 1,
-            ts,
-            agent_id: agent_id.map(str::to_owned),
-            parent_id: None,
-            body,
-        };
-        let mut line = serde_json::to_vec(&event).unwrap();
-        line.push(b'\n');
-        file.write_all(&line).unwrap();
-    }
-}
-
 fn query(from: &str, to: &str, by: UsageBy) -> UsageQuery {
     UsageQuery {
         from: local(from),

@@ -399,6 +399,22 @@ try {
   const busyNode = page.locator('[data-node^="session:"]').first();
   await busyNode.getByText(/^Running sleep 600 · /).waitFor({ timeout: 20000 });
   check("a node of the graph says which tool the agent runs and for how long", true);
+  const activeTime = (scope) => scope.locator('[data-part="active-time"]');
+  const fitsLongDuration = (row, width) => row.evaluate((original, width) => {
+    const copy = original.cloneNode(true);
+    if (width) copy.style.width = `${width}px`;
+    copy.querySelector('[data-part="active-time"]').textContent = "12 h 59 min";
+    copy.querySelector('[aria-label="Stopped"]').textContent = "59 min ago";
+    original.after(copy);
+    const fits = copy.scrollWidth <= copy.clientWidth;
+    copy.remove();
+    return fits;
+  }, width);
+  const busyRow = page.getByRole("region", { name: "Current tasks" }).locator('a[aria-current="page"]').locator("..");
+  const taskTime = activeTime(busyRow);
+  const nodeTime = activeTime(busyNode);
+  const clocks = [taskTime, nodeTime];
+  const initialTimes = await Promise.all(clocks.map((clock) => clock.innerText()));
   // The graph view has no message box: Stop task is in the task header, and only once.
   check("on the graph view of a working task Stop task is in the header", (await page.getByRole("button", { name: "Stop task" }).count()) === 1 && (await page.locator('[data-part="composer"]').count()) === 0);
   await desk.shot("task-graph-stop");
@@ -431,6 +447,11 @@ try {
     tick,
   );
   await desk.shot("agent-activity");
+  const liveTimes = await Promise.all(clocks.map(async (clock, i) => {
+    await clock.filter({ hasNotText: initialTimes[i] }).waitFor({ timeout: 15000 });
+    return clock.innerText();
+  }));
+  check("active time advances in the task list and on the graph", liveTimes.every((text) => /[1-9]/.test(text)), liveTimes.join(", "));
   await page.goto(`${base}/tasks/${busyId}?panel=agents`);
   await page.getByRole("region", { name: "Task details" }).getByText(/^Running sleep 600 · /).waitFor({ timeout: 15000 }).catch(() => {});
   check(
@@ -445,6 +466,10 @@ try {
   );
   await page.getByRole("button", { name: "Interrupt the turn" }).click();
   check("interrupting the turn ends the long command", (await settled(busyId, "review", "waiting", "failed")) !== "running");
+  await page.reload();
+  const chatTime = await activeTime(page.locator('[data-part="agent-header"]')).innerText();
+  check("the chat and task list agree on active time after a single agent stops and the page reloads", /[1-9]/.test(chatTime) && chatTime === await taskTime.innerText(), chatTime);
+  check("a long task duration fits in a 182 px task row", await fitsLongDuration(busyRow, 182));
 
   // ---- Work left in the background: the turn is over (status review), but a command still runs,
   // so the task stays "working" until the command ends. (The mock's command runs for 5 seconds.)
@@ -1987,13 +2012,20 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   page = phone.page;
   const wide = [];
   await page.goto(`${base}/`);
-  await page.getByRole("link", { name: "Write the release notes" }).first().waitFor({ timeout: 15000 });
+  const phoneNotes = page.getByRole("link", { name: "Write the release notes" }).first();
+  await phoneNotes.waitFor({ timeout: 15000 });
+  check("the task title remains a 44 px touch target", (await phoneNotes.boundingBox()).height >= 44);
+  const phoneTime = activeTime(phoneNotes.locator(".."));
+  const notesTime = await phoneTime.innerText();
+  check("active time is visible in the phone task list", await phoneTime.isVisible() && /\d/.test(notesTime), notesTime);
+  check("a long task duration fits on a phone", await fitsLongDuration(phoneNotes.locator("..")));
   await phone.shot("inbox");
   if (await overflows(page)) wide.push("/");
-  await page.getByRole("link", { name: "Write the release notes" }).first().click();
+  await phoneNotes.click();
   await page.waitForURL(new RegExp(`/tasks/${notesId}`), { timeout: 10000 });
   await agentLink(page).waitFor({ timeout: 15000 });
   check("on a phone a task opens on its graph", true);
+  check("the single agent on the phone graph shows the task's active time", await activeTime(agentLink(page)).innerText() === notesTime, notesTime);
   await phone.shot("task");
   if (await overflows(page)) wide.push("task");
   const retryRepo = await repo("retry-api", { "README.md": "# Retry\n" });

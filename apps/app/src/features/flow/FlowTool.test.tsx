@@ -299,6 +299,45 @@ describe("the Flow tool", () => {
     expect(window.location.search).toBe("");
   });
 
+  describe("active time", () => {
+    const timed = makeSession("s1", 1000, {
+      title: "Ship the health check",
+      status: "running",
+      active_time: { spent_ms: 600_000, running_since: null },
+    });
+    const members = [
+      { ...team[0], active_time: { spent_ms: 180_000, running_since: null } },
+      { ...team[1], active_time: { spent_ms: 0, running_since: null } },
+      team[2],
+    ];
+    const api = {
+      getGraph: () => Promise.resolve(makeGraph()),
+      getTeam: () => Promise.resolve(members),
+    };
+    const timeIn = (element: Element | null) =>
+      element?.querySelector('[data-part="active-time"]')?.textContent ?? null;
+
+    it("shows on each node the time of that agent's own session, the lead's included", async () => {
+      const { host } = await mountApp("/tasks/s1", { sessions: [timed], api });
+      await until(() => host.querySelectorAll("[data-node]").length === 4);
+      const node = (id: string) => host.querySelector(`[data-node="session:${id}"]`);
+      expect(timeIn(node("s1"))).toBe("3 min");
+      expect(timeIn(node("s2"))).toBe("0 s");
+      expect(timeIn(node("s3"))).toBeNull();
+    });
+
+    it("shows the same time in the chat header of the agent, and none for a subagent", async () => {
+      const { host } = await mountApp("/tasks/s1?agent=a1", { sessions: [timed], api });
+      const header = () => host.querySelector('[data-part="agent-header"]');
+      await until(() => timeIn(header()) !== null);
+      expect(timeIn(header())).toBe("3 min");
+      window.history.pushState(null, "", "/tasks/s1?agent=sub2");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      await until(() => text(header()!).includes("reviewer of"));
+      expect(timeIn(header())).toBeNull();
+    });
+  });
+
   it("works on a phone", async () => {
     const { host } = await mountApp("/tasks/s1", {
       sessions: [session],

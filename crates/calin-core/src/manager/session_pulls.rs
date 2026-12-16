@@ -274,6 +274,7 @@ mod tests {
             advisor: None,
             role: None,
             attention: None,
+            active_time: None,
         }
     }
 

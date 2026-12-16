@@ -5,6 +5,7 @@ import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { SEND_KEYS } from "../../app/keys";
 import { canInterrupt } from "../../model/task";
+import { ActiveDuration } from "../../ui/ActiveDuration";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
 import { Tooltip } from "../../ui/Tooltip";
@@ -98,6 +99,7 @@ export function AgentConversation(props: {
       : (member()?.name ?? "Agent");
   const color = () =>
     member() === undefined || subagent() ? "var(--c-muted)" : agentColor(member()!);
+  const activeTime = () => (subagent() ? undefined : member()?.activeTime);
   // A subagent of a Claude agent has no report of its own: the lead's covers the process.
   const context = () => (subagent() ? undefined : session.view().contextByAgent[props.agentId]);
   // Nothing until the replay is complete: the past then shows at once, at its end, instead of
@@ -462,6 +464,7 @@ export function AgentConversation(props: {
             <span class="min-w-0 text-small wrap-anywhere text-muted">{runsOn(agent())}</span>
           )}
         </Show>
+        <ActiveDuration time={activeTime()} class="text-small text-muted" />
         <Show when={context()}>{(usage) => <ContextBadge usage={usage()} />}</Show>
         <span class="flex-1" />
         <Show when={background().length > 0}>

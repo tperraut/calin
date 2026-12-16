@@ -1,6 +1,7 @@
 // A task's team as the Flow view draws it: one agent per session of the tree (its lead), "You",
 // and the links between them in three kinds (README "Decisions": prompt, report, question).
 // Pure: the graph and the team come from the server, the user's own links from the events.
+import type { ActiveTime } from "@calin/client/gen/ActiveTime";
 import type { AgentActivity } from "@calin/client/gen/AgentActivity";
 import type { Effort } from "@calin/client/gen/Effort";
 import type { EventBody } from "@calin/client/gen/EventBody";
@@ -48,6 +49,7 @@ export type FlowAgent = {
   runningSubagents: readonly RunningSubagent[];
   /** What it does now, from the server; absent from an old server. */
   activity: AgentActivity | undefined;
+  activeTime: ActiveTime | undefined;
   /** The planner: the root session's lead, in the centre. */
   centre: boolean;
 };
@@ -159,6 +161,7 @@ export function flowModel(
           since: one.activity?.turn_started_at ?? undefined,
         })),
       activity,
+      activeTime: member.active_time,
       centre: member.session_id === graph.root_session_id,
     };
   });

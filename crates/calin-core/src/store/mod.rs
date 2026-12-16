@@ -2,6 +2,7 @@
 //! log per session. See the invariants in `AGENTS.md`: append-only, log
 //! first, exact replay.
 
+mod active_time;
 mod activity;
 pub(crate) mod attention;
 mod index;
