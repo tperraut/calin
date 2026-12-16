@@ -24,12 +24,7 @@ async fn settled() -> Settled {
     } = fixture().await;
     let clones = TempDir::new().unwrap();
     let api = registered(&manager, clones.path(), "api").await;
-    let mut wanted = request("start", Some("puppet"));
-    wanted.repos = vec![attach(&api, Some(RepoMode::Write))];
-    let id = manager.create_session(wanted).await.unwrap().session.id;
-    let (_params, io) = within(starts.recv()).await.unwrap();
-    emit(&io, RunnerOutput::TurnEnded).await;
-    events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+    let (id, io) = review(&manager, &mut starts, &api).await;
     let repo = manager.get(&id).await.unwrap().repos.remove(0);
     Settled {
         manager,
@@ -39,6 +34,16 @@ async fn settled() -> Settled {
         repo,
         io,
     }
+}
+
+async fn review(manager: &SessionManager, starts: &mut Starts, api: &Repo) -> (String, AgentIo) {
+    let mut wanted = request("start", Some("puppet"));
+    wanted.repos = vec![attach(api, Some(RepoMode::Write))];
+    let id = manager.create_session(wanted).await.unwrap().session.id;
+    let (_, io) = within(starts.recv()).await.unwrap();
+    emit(&io, RunnerOutput::TurnEnded).await;
+    events_until(manager, &id, 0, is_status(SessionStatus::Review)).await;
+    (id, io)
 }
 
 impl Settled {
@@ -61,6 +66,64 @@ impl Settled {
             .unwrap();
         result.refused.into_iter().map(|r| r.reason).collect()
     }
+}
+
+#[tokio::test]
+async fn worktrees_list_newest_first_and_cleanup_keeps_creation_order() {
+    let mut fixture = fixture().await;
+    let manager = &fixture.manager;
+    let clones = TempDir::new().unwrap();
+    let api = registered(manager, clones.path(), "api").await;
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        let (id, _io) = review(manager, &mut fixture.starts, &api).await;
+        manager.set_archived(&id, true).await.unwrap();
+        ids.push(id);
+    }
+
+    let (list, plan) = tokio::join!(manager.worktrees(), manager.cleanup_plan(None));
+    assert!(
+        list.unwrap()
+            .iter()
+            .map(|one| &one.session_id)
+            .eq(ids.iter().rev())
+    );
+    assert!(
+        plan.unwrap()
+            .items
+            .iter()
+            .map(|one| &one.session_id)
+            .eq(&ids)
+    );
+}
+
+#[tokio::test]
+async fn worktree_reads_overlap_with_a_shared_limit_and_return_in_input_order() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let fixture = fixture().await;
+    let active = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+    let reads = || {
+        (0..8).map(|index| {
+            let (active, peak) = (active.clone(), peak.clone());
+            async move {
+                peak.fetch_max(active.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+                for _ in index..8 {
+                    tokio::task::yield_now().await;
+                }
+                active.fetch_sub(1, Ordering::SeqCst);
+                Ok(index)
+            }
+        })
+    };
+    let (a, b) = tokio::join!(
+        fixture.manager.read_worktrees(reads()),
+        fixture.manager.read_worktrees(reads())
+    );
+    assert_eq!(a.unwrap(), (0..8).collect::<Vec<_>>());
+    assert_eq!(b.unwrap(), (0..8).collect::<Vec<_>>());
+    assert_eq!(peak.load(Ordering::SeqCst), WORKTREE_PARALLEL);
 }
 
 #[tokio::test]

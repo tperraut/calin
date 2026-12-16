@@ -52,8 +52,8 @@ use calin_proto::{
     WorktreeRef, WorktreeRefusal,
 };
 use calin_proto::{ResumeRequest, RunnerInfo, TeamMember, WithdrawnMessage};
-use tokio::sync::{mpsc, oneshot};
-use tokio::task::JoinHandle;
+use tokio::sync::{Semaphore, mpsc, oneshot};
+use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::MissedTickBehavior;
 
 pub use self::auto_resume::AutoResumeTiming;
@@ -88,6 +88,7 @@ const SETUP_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// a large `target`; anything longer is stuck, and the job frees each
 /// worktree of the tree in turn behind it.
 const CLEAN_LIMIT: Duration = Duration::from_secs(5 * 60);
+const WORKTREE_PARALLEL: usize = 4;
 
 /// The GitHub CLI, found on `PATH`.
 const GH_BIN: &str = "gh";
@@ -374,6 +375,7 @@ struct Inner {
     attachments: AttachmentStore,
     /// The sizes of worktrees on disk, measured off the request path.
     worktree_sizes: crate::worktree_sizes::SizeCache,
+    worktree_slots: Arc<Semaphore>,
     /// Sessions with a setup Retry on its way: one at a time, so that
     /// Retries never pile up in front of a Stop.
     retrying: Mutex<std::collections::HashSet<String>>,
@@ -806,6 +808,7 @@ impl SessionManager {
                 scheduler,
                 attachments,
                 worktree_sizes: crate::worktree_sizes::SizeCache::default(),
+                worktree_slots: Arc::new(Semaphore::new(WORKTREE_PARALLEL)),
                 retrying: Mutex::default(),
                 auto_resumes: auto_resume::Timers::default(),
                 home_pull,
@@ -1413,19 +1416,54 @@ impl SessionManager {
         self.record_deleted(session_id, ids).await
     }
 
+    async fn read_worktrees<T: Send + 'static>(
+        &self,
+        reads: impl IntoIterator<Item = impl Future<Output = Result<T>> + Send + 'static>,
+    ) -> Result<Vec<T>> {
+        let mut tasks = JoinSet::new();
+        for (index, read) in reads.into_iter().enumerate() {
+            let slot = self
+                .inner
+                .worktree_slots
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(std::io::Error::other)?;
+            tasks.spawn(async move {
+                let _slot = slot;
+                (index, read.await)
+            });
+        }
+        let mut found = Vec::with_capacity(tasks.len());
+        while let Some(joined) = tasks.join_next().await {
+            found.push(joined.map_err(std::io::Error::other)?);
+        }
+        found.sort_unstable_by_key(|(index, _)| *index);
+        found.into_iter().map(|(_, result)| result).collect()
+    }
+
     /// Every worktree Calin created that is still on disk, newest session
     /// first (workspace spec, section 2).
     pub async fn worktrees(&self) -> Result<Vec<WorktreeInfo>> {
-        let mut found = Vec::new();
-        for session in self.list().await? {
-            let detail = self.get(&session.id).await?;
-            for repo in &detail.repos {
-                if let Some(info) = self.worktree_info(&detail, repo).await {
-                    found.push(info);
+        let reads = self.list().await?.into_iter().map(|session| {
+            let manager = self.clone();
+            async move {
+                let detail = manager.get(&session.id).await?;
+                let mut found = Vec::new();
+                for repo in &detail.repos {
+                    if let Some(info) = manager.worktree_info(&detail, repo).await {
+                        found.push(info);
+                    }
                 }
+                Ok(found)
             }
-        }
-        Ok(found)
+        });
+        Ok(self
+            .read_worktrees(reads)
+            .await?
+            .into_iter()
+            .flatten()
+            .collect())
     }
 
     /// One repo of a session as the clean-up page lists it, when it has a
@@ -1439,12 +1477,12 @@ impl SessionManager {
             .branch
             .clone()
             .filter(|_| repo.mode == RepoMode::Write)?;
-        let clone = self.inner.repos.get(&repo.repo_id).await?;
+        let clone = self.clone_path(&repo.repo_id).await?;
         let (path, wanted) = (PathBuf::from(&repo.path), branch.clone());
         let base = repo.base_ref.clone();
         let looked = blocking(move || {
-            Ok(calin_git::worktree_status(
-                Path::new(&clone.path),
+            Ok(calin_git::worktree_summary(
+                &clone,
                 &path,
                 &wanted,
                 base.as_deref(),
@@ -1452,8 +1490,7 @@ impl SessionManager {
         })
         .await;
         let status = match looked {
-            Ok(status) if status.exists => status,
-            Ok(_) => return None,
+            Ok(status) => status?,
             Err(err) => {
                 tracing::warn!(session = %detail.session.id, repo = %repo.name, %err, "could not look at a worktree");
                 return None;

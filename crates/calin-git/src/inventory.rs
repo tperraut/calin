@@ -41,8 +41,48 @@ pub fn worktree_status(
     branch: &str,
     base: Option<&str>,
 ) -> Result<WorktreeStatus> {
-    let clone = work_dir(clone)?;
     let exists = path.join(".git").exists();
+    let summary = summary(clone, path, branch, base, exists)?;
+    Ok(WorktreeStatus {
+        exists,
+        branch_exists: summary.branch_exists,
+        uncommitted: summary.uncommitted,
+        unpushed: summary.unpushed,
+        upstream: summary.upstream,
+        stray: if exists { stray(path)? } else { 0 },
+        ignored: if exists { ignored(path)? } else { 0 },
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorktreeSummary {
+    branch_exists: bool,
+    pub uncommitted: u32,
+    pub unpushed: u32,
+    pub upstream: bool,
+}
+
+/// Lists only worktrees on disk. Removal needs the full [`worktree_status`].
+pub fn worktree_summary(
+    clone: &Path,
+    path: &Path,
+    branch: &str,
+    base: Option<&str>,
+) -> Result<Option<WorktreeSummary>> {
+    if !path.join(".git").exists() {
+        return Ok(None);
+    }
+    summary(clone, path, branch, base, true).map(Some)
+}
+
+fn summary(
+    clone: &Path,
+    path: &Path,
+    branch: &str,
+    base: Option<&str>,
+    exists: bool,
+) -> Result<WorktreeSummary> {
+    let clone = work_dir(clone)?;
     let tip = branch_tip(&clone, branch)?;
     let pushed = match &tip {
         Some(_) => resolve_commit(&clone, &format!("refs/remotes/origin/{branch}"))?,
@@ -52,14 +92,11 @@ pub fn worktree_status(
         Some(tip) => unpushed(&clone, tip, pushed.as_deref(), base)?,
         None => 0,
     };
-    Ok(WorktreeStatus {
-        exists,
+    Ok(WorktreeSummary {
         branch_exists: tip.is_some(),
         uncommitted: if exists { uncommitted(path)? } else { 0 },
         unpushed,
         upstream: pushed.is_some(),
-        stray: if exists { stray(path)? } else { 0 },
-        ignored: if exists { ignored(path)? } else { 0 },
     })
 }
 
@@ -225,8 +262,48 @@ fn entry_size(entry: &fs::DirEntry, pending: &mut Vec<std::path::PathBuf>) -> u6
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::GIT_CALLS;
     use crate::testing::{Sandbox, commit_all, git, write};
     use crate::{committed_changes, committed_file_diff, create_worktree, remove_worktree};
+
+    #[test]
+    fn listing_a_missing_worktree_runs_no_git() {
+        let sandbox = Sandbox::new();
+        let clone = sandbox.repo("api");
+        let path = sandbox.path().join("gone");
+        GIT_CALLS.set(0);
+        assert!(
+            worktree_summary(&clone, &path, "main", None)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(GIT_CALLS.get(), 0);
+        assert!(
+            worktree_status(&clone, &path, "main", None)
+                .unwrap()
+                .branch_exists
+        );
+    }
+
+    #[test]
+    fn listing_a_worktree_only_reads_its_branch_and_uncommitted_files() {
+        let sandbox = Sandbox::new();
+        let clone = sandbox.repo("api");
+        let path = sandbox.path().join("work/api");
+        let tree = create_worktree(&clone, &path, "calin/fix", None).unwrap();
+        write(&path, "new.txt", "a");
+        commit_all(&path, "one change");
+        write(&path, "new.txt", "b");
+        GIT_CALLS.set(0);
+        let summary = worktree_summary(&clone, &path, "calin/fix", Some(&tree.base_ref))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (summary.uncommitted, summary.unpushed, summary.upstream),
+            (1, 1, false)
+        );
+        assert!(GIT_CALLS.get() <= 5, "{} git calls", GIT_CALLS.get());
+    }
 
     #[test]
     fn one_file_is_told_uncommitted_whatever_else_is() {

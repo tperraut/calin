@@ -135,7 +135,10 @@ pub use github::{
     PullRequestStates, RateLimit, RateWindow, SCOPE_COMMAND, created_by_command, github_origin,
     issue_references, on_github, parse_pull_request_diff, repository_of, scope_command_in,
 };
-pub use inventory::{WorktreeStatus, has_uncommitted, size_within, worktree_status};
+pub use inventory::{
+    WorktreeStatus, WorktreeSummary, has_uncommitted, size_within, worktree_status,
+    worktree_summary,
+};
 pub use path::resolve_path;
 pub use pull::{PullKind, PullOutcome, pull_home};
 pub use repo::{CloneInfo, git_version, head_commit, init_repository, inspect_clone};
