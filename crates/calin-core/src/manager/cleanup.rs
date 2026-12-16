@@ -3,8 +3,9 @@
 //! the plan they give, and the confirmed action that carries a plan out
 //! after reading the facts again. The rule itself is [`crate::cleanup::decide`].
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use calin_proto::{
     CleanupItem, CleanupMerged, CleanupOtherBranch, CleanupOutcome, CleanupPlan, CleanupRequest,
@@ -13,7 +14,9 @@ use calin_proto::{
 };
 
 use super::{Command, SessionManager, status_name};
-use crate::cleanup::{Delivery, Facts, MergedPull, Remote, Scope, Verdict, decide, delivered};
+use crate::cleanup::{
+    Delivery, Facts, MergedPull, Remote, Scope, Verdict, decide, delivered, skip_reason,
+};
 use crate::error::{Error, Result};
 use crate::repos::blocking;
 
@@ -68,6 +71,24 @@ pub(super) fn reason_of(err: &Error, what: &str) -> String {
 /// The branches active tasks use, per registry repo: each with the roots of
 /// the trees that use it.
 type InUse = HashMap<(String, String), HashSet<String>>;
+
+fn by_depth(sessions: Vec<&Session>) -> impl Iterator<Item = Vec<(usize, &Session)>> {
+    let mut depths = HashMap::new();
+    let mut levels = BTreeMap::new();
+    for (index, session) in sessions.into_iter().enumerate() {
+        let depth = session
+            .parent_session_id
+            .as_ref()
+            .and_then(|id| depths.get(id))
+            .map_or(0, |depth| depth + 1);
+        depths.insert(&session.id, depth);
+        levels
+            .entry(depth)
+            .or_insert_with(Vec::new)
+            .push((index, session));
+    }
+    levels.into_values()
+}
 
 impl SessionManager {
     /// `GET /worktrees/cleanup`: what cleaning up `task`'s tree, or with no
@@ -212,49 +233,69 @@ impl SessionManager {
                     .is_none_or(|root| &session.root_session_id == root)
             })
             .collect();
-        // A child is created after its parent: its parent's verdict is known first.
         candidates.sort_by_key(|session| session.created_at);
-        let mut listed: HashMap<String, Option<Vec<WorkPullRequest>>> = HashMap::new();
-        let mut merged: HashMap<(String, String), String> = HashMap::new();
+        let mut listed = HashMap::new();
+        let mut merged = HashMap::new();
         let mut gathered = Vec::new();
-        for session in candidates {
-            let detail = match details.remove(&session.id) {
-                Some(detail) => detail,
-                None => self.get(&session.id).await?,
-            };
-            for repo in &detail.repos {
-                let Some(branch) = repo.branch.clone().filter(|_| repo.mode == RepoMode::Write)
-                else {
-                    continue;
-                };
-                if !listed.contains_key(&repo.repo_id) {
-                    let pulls = self.known_pulls(&repo.repo_id).await;
-                    listed.insert(repo.repo_id.clone(), pulls);
+        for level in by_depth(candidates) {
+            let mut reads = Vec::new();
+            for (index, session) in level {
+                let detail = Arc::new(match details.remove(&session.id) {
+                    Some(detail) => detail,
+                    None => self.get(&session.id).await?,
+                });
+                let archived = archived(session);
+                let busy = (!detail.session.status.is_settled())
+                    .then(|| status_name(detail.session.status));
+                for (offset, repo) in detail.repos.iter().enumerate() {
+                    let Some(branch) = repo.branch.clone().filter(|_| repo.mode == RepoMode::Write)
+                    else {
+                        continue;
+                    };
+                    if !listed.contains_key(&repo.repo_id)
+                        && skip_reason(rule, busy.as_deref(), archived).is_none()
+                    {
+                        let pulls = self.known_pulls(&repo.repo_id).await.map(Arc::from);
+                        listed.insert(repo.repo_id.clone(), pulls);
+                    }
+                    let context = Context {
+                        rule,
+                        archived,
+                        busy: busy.clone(),
+                        used_by_active: in_use
+                            .get(&(repo.repo_id.clone(), branch.clone()))
+                            .is_some_and(|roots| {
+                                roots.iter().any(|root| root != &session.root_session_id)
+                            }),
+                        pulls: listed.get(&repo.repo_id).cloned().flatten(),
+                        parent_branch: session
+                            .parent_session_id
+                            .as_ref()
+                            .and_then(|parent| merged.get(&(parent.clone(), repo.repo_id.clone())))
+                            .cloned(),
+                    };
+                    let manager = self.clone();
+                    let detail = detail.clone();
+                    reads.push(async move {
+                        let one = manager
+                            .gather_one(&detail, &detail.repos[offset], branch, &context)
+                            .await;
+                        Ok((index, one))
+                    });
                 }
-                let pulls = listed.get(&repo.repo_id).and_then(Option::as_deref);
-                let parent_branch = session
-                    .parent_session_id
-                    .as_ref()
-                    .and_then(|parent| merged.get(&(parent.clone(), repo.repo_id.clone())))
-                    .cloned();
-                let context = Context {
-                    rule,
-                    archived: archived(session),
-                    in_use: &in_use,
-                    pulls,
-                    parent_branch,
-                };
-                let one = self.gather_one(&detail, repo, branch, &context).await;
+            }
+            for (index, one) in self.read_worktrees(reads).await? {
                 if one.verdict.merged().is_some() {
                     merged.insert(
-                        (session.id.clone(), repo.repo_id.clone()),
+                        (one.session.id.clone(), one.repo.repo_id.clone()),
                         one.branch.clone(),
                     );
                 }
-                gathered.push(one);
+                gathered.push((index, one));
             }
         }
-        Ok(gathered)
+        gathered.sort_by_key(|(index, _)| *index);
+        Ok(gathered.into_iter().map(|(_, one)| one).collect())
     }
 
     /// The facts of one repo of one session, and the rule's verdict on them.
@@ -263,7 +304,7 @@ impl SessionManager {
         detail: &SessionDetail,
         repo: &SessionRepo,
         branch: String,
-        context: &Context<'_>,
+        context: &Context,
     ) -> Gathered {
         let session = &detail.session;
         let mut gathered = Gathered {
@@ -281,7 +322,11 @@ impl SessionManager {
             gathered.verdict = Verdict::Skip("no longer a registered repo".to_owned());
             return gathered;
         };
-        let listed = context.pulls.unwrap_or_default();
+        if let Some(reason) = skip_reason(context.rule, context.busy.as_deref(), context.archived) {
+            gathered.verdict = Verdict::Skip(reason);
+            return gathered;
+        }
+        let listed = context.pulls.as_deref().unwrap_or_default();
         let recorded = detail
             .pull_requests
             .iter()
@@ -299,7 +344,7 @@ impl SessionManager {
             let (clone, path, branch) = (clone, PathBuf::from(&repo.path), branch.clone());
             let (start, target) = (repo.base_ref.clone(), target.clone());
             let parent_branch = context.parent_branch.clone();
-            let listed = listed.to_vec();
+            let listed = context.pulls.clone().unwrap_or_default();
             let pulls = pulls.clone();
             blocking(move || {
                 let status = calin_git::worktree_status(&clone, &path, &branch, start.as_deref())?;
@@ -347,15 +392,10 @@ impl SessionManager {
                 return gathered;
             }
         };
-        let busy = (!session.status.is_settled()).then(|| status_name(session.status));
-        let used_by_active = context
-            .in_use
-            .get(&(repo.repo_id.clone(), branch.clone()))
-            .is_some_and(|roots| roots.iter().any(|root| root != &session.root_session_id));
         let (status, state) = (&read.status, &read.state);
         let facts = Facts {
             scope: context.rule,
-            busy: busy.as_deref(),
+            busy: context.busy.as_deref(),
             archived: context.archived,
             calin_branch: calin_git::is_session_branch(&branch, &session.id),
             worktree: status.exists,
@@ -365,7 +405,7 @@ impl SessionManager {
             branch_exists: state.local_tip.is_some(),
             default_branch: state.default,
             checked_out_elsewhere: read.elsewhere,
-            used_by_active,
+            used_by_active: context.used_by_active,
             base_of_open_pull,
             delivery: Delivery {
                 open_pull: pulls.open,
@@ -426,14 +466,14 @@ impl OwnedMerged {
     }
 }
 
-/// What every repo of one session shares when it is decided.
-struct Context<'a> {
+struct Context {
     rule: Scope,
     archived: bool,
-    in_use: &'a InUse,
+    busy: Option<String>,
+    used_by_active: bool,
     /// The repo's pull requests as last listed; `None` when not read since
     /// the server started.
-    pulls: Option<&'a [WorkPullRequest]>,
+    pulls: Option<Arc<[WorkPullRequest]>>,
     /// The parent's branch in this repo, when the parent's is merged.
     parent_branch: Option<String>,
 }

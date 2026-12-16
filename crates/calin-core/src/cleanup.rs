@@ -163,15 +163,19 @@ impl Verdict {
 pub(crate) const PULLS_UNKNOWN: &str =
     "this repo's pull requests were not read since the server started";
 
-/// The rule (workspace spec, section 2, "Cleaning up merged work").
-pub(crate) fn decide(facts: &Facts<'_>) -> Verdict {
-    if let Some(status) = facts.busy {
-        return Verdict::Skip(format!(
+pub(crate) fn skip_reason(scope: Scope, busy: Option<&str>, archived: bool) -> Option<String> {
+    if let Some(status) = busy {
+        return Some(format!(
             "the task is {status}: its agent may still work there"
         ));
     }
-    if facts.scope == Scope::Unused && !facts.archived {
-        return Verdict::Skip("in use: its task is not archived".to_owned());
+    (scope == Scope::Unused && !archived).then(|| "in use: its task is not archived".to_owned())
+}
+
+/// The rule (workspace spec, section 2, "Cleaning up merged work").
+pub(crate) fn decide(facts: &Facts<'_>) -> Verdict {
+    if let Some(reason) = skip_reason(facts.scope, facts.busy, facts.archived) {
+        return Verdict::Skip(reason);
     }
     if !facts.worktree && !facts.branch_exists {
         return Verdict::Nothing;

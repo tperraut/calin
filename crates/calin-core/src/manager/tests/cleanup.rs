@@ -565,6 +565,19 @@ async fn an_agents_own_branch_is_said_and_kept() {
 }
 
 #[tokio::test]
+async fn settings_skips_active_tasks_before_git_but_the_archive_preview_reads_them() {
+    let task = task().await;
+    std::fs::rename(&task.clone, task.clones.path().join("moved")).unwrap();
+
+    let unused = task.manager.cleanup_plan(None).await.unwrap();
+    assert!(unused.items.is_empty());
+    assert_eq!(unused.skipped[0].reason, "in use: its task is not archived");
+    let archive = task.plan().await;
+    assert!(archive.items.is_empty());
+    assert_eq!(archive.skipped[0].reason, "git could not read it");
+}
+
+#[tokio::test]
 async fn an_open_or_closed_pull_request_keeps_the_branch_and_settings_still_reclaim_the_worktree() {
     let task = task().await;
     commit(&task.worktree(), "fix.txt", "the fix");

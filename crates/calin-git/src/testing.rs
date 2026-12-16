@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use tempfile::TempDir;
 
 thread_local! {
+    pub(crate) static GIT_CALLS: Cell<usize> = const { Cell::new(0) };
     /// Set while a test wants the library's git to find no identity at all.
     static NO_IDENTITY: Cell<bool> = const { Cell::new(false) };
 }
@@ -27,6 +28,7 @@ pub(crate) fn without_identity<T>(work: impl FnOnce() -> T) -> T {
 /// fixes the identity and the clock. Applied to the commands the tests run
 /// and, in test builds, to the ones the library runs.
 pub(crate) fn isolate(cmd: &mut Command) {
+    GIT_CALLS.set(GIT_CALLS.get() + 1);
     cmd.env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_SYSTEM", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1");
