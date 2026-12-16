@@ -140,6 +140,7 @@ function parseUsageView(params: URLSearchParams): UsageView {
 /** Where the user is: what the URL says, checked. */
 export type Address =
   | { view: "inbox" }
+  | { view: "artifact"; task: string; open: string }
   | {
       view: "task";
       task: string;
@@ -200,6 +201,8 @@ export function href(address: Address): string {
     case "inbox":
     case "unknown":
       return "/";
+    case "artifact":
+      return `/tasks/${segment(address.task)}/artifacts/view${query({ open: address.open })}`;
     case "task": {
       const tool = address.tool === "flow" ? "" : `/${address.tool}`;
       const panel = address.panel === "info" ? undefined : address.panel;
@@ -269,6 +272,10 @@ export function parseAddress(pathname: string, search: string): Address {
   const optional = (key: string) => params.get(key) ?? undefined;
   const [first, second, third] = parts;
   if (parts.length === 0) return { view: "inbox" };
+  if (first === "tasks" && third === "artifacts" && parts[3] === "view" && parts.length === 4) {
+    const open = optional("open");
+    return open ? { view: "artifact", task: second, open } : { view: "unknown" };
+  }
   if (first === "tasks" && second !== undefined && parts.length <= 3) {
     const tool = third ?? "flow";
     if (!isOneOf(TOOLS, tool)) return { view: "unknown" };

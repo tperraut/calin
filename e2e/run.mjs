@@ -908,6 +908,12 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await cardFrame.getByText("Graph ran").waitFor({ timeout: 15000 });
   check("a page's card previews the page itself", true);
   await tools.shot("artifact-cards");
+  const tabLink = (scope) => scope.getByRole("link", { name: "Open in new tab", exact: true });
+  const cardLink = tabLink(page.getByRole("main"));
+  const cardUrl = await cardLink.evaluate((link) => link.href);
+  await cardLink.hover();
+  await page.getByRole("tooltip").filter({ hasText: /^Open in new tab$/ }).waitFor();
+  check("the HTML card offers an icon with an Open in new tab tooltip", (await cardLink.locator("svg").count()) === 1 && (await cardLink.innerText()) === "");
   await page.getByRole("button", { name: "Open full size" }).first().click();
   const graph = page.frameLocator('[role="dialog"] iframe');
   await graph.getByText("Graph ran").waitFor({ timeout: 15000 });
@@ -916,6 +922,29 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the page cannot call the app's API", framed.includes("blocked") && !framed.includes("LEAK"), framed);
   check("the page sees no cookie", !/cookie:\[[^\]]/.test(framed), framed);
   await tools.shot("artifact");
+  const dialogLink = tabLink(page.getByRole("dialog"));
+  const [artifactTab] = await Promise.all([page.waitForEvent("popup"), dialogLink.click()]);
+  const tabFrame = artifactTab.frameLocator("main iframe");
+  await tabFrame.getByText("Graph ran").waitFor({ timeout: 15000 });
+  check("the dialog opens the card's Calin view and stays open", artifactTab.url() === cardUrl && await dialogLink.isVisible());
+  const artifactHeader = await artifactTab.locator("header").innerText();
+  check("the new tab identifies the artifact and has no opener or referrer",
+    artifactHeader.includes("Calin") && artifactHeader.includes("x.html") &&
+    await artifactTab.evaluate(() => window.opener === null && document.referrer === ""));
+  const frameBox = await artifactTab.locator("main iframe").boundingBox();
+  check("the sandbox fills the tab below the header",
+    frameBox.x === 0 && frameBox.width === DESKTOP.width && frameBox.y + frameBox.height === DESKTOP.height,
+    JSON.stringify(frameBox));
+  await artifactTab.screenshot({ path: join(shots, "artifact-tab.png") });
+  await artifactTab.setViewportSize(PHONE);
+  await artifactTab.reload();
+  await tabFrame.getByText("Graph ran").waitFor({ timeout: 15000 });
+  const reloaded = await tabFrame.locator("body").innerText();
+  check("the sandbox survives a reload at phone width", reloaded.includes("blocked") && reloaded.includes("cookie:denied") && !(await overflows(artifactTab)), reloaded);
+  const rawPage = await artifactTab.locator("main iframe").getAttribute("src");
+  const direct = await artifactTab.goto(new URL(rawPage, base).href);
+  check("a direct visit to the HTML file is refused", direct?.status() === 403);
+  await artifactTab.close();
   // The save refused on purpose answers 409.
   // The artifact page's refused request and its refused storage are the sandbox working: the frame reports both.
   const toolErrors = tools.errors.filter((e) => !/409|Content Security Policy|sandboxed and lacks the/.test(e));

@@ -632,7 +632,7 @@ a report from a changed doc.
 - refuses a repo attached `read` (409), as the list skips it;
 - refuses an HTML page (403) when the browser says it is navigating to it (`Sec-Fetch-Dest:
   document`): opened in a tab, a page would run at Calin's address and could show a fake sign-in
-  form. The app's frame says `iframe`, and the Open full size dialog uses that frame;
+  form. The app's frame says `iframe`, including in the full-size dialog and the separate tab;
 - takes the type from the extension, never from the file, with `nosniff`;
 - sends a policy that makes the file inert (next section).
 
@@ -649,6 +649,14 @@ it) and connects nowhere. A diagram or image is drawn by an `img`, where no scri
 is parsed by the app's Markdown parser, which never makes HTML. The app's own policy gains
 `frame-src 'self'`; the route sets `X-Frame-Options: SAMEORIGIN` where every other answer says
 `DENY`.
+
+Only HTML cards and their full-size dialogs offer the **Open in new tab** icon. Its tooltip and
+accessible name say "Open in new tab". It leaves the task and dialog in place and opens
+`/tasks/{task}/artifacts/view?open={key}` with no opener or referrer. The key is the URL-encoded
+combination of owning session id, session repo id (empty for the work folder) and path, separated
+by `|`. On each load, after the usual sign-in and pairing checks, Calin looks up that exact HTML
+page in the task's list. A missing or non-HTML entry shows an unavailable message. A match opens
+in the same sandboxed frame under a small Calin header that identifies the file.
 
 ## 8. Pulling the home repo (2026-12-08)
 

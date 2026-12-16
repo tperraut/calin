@@ -1,6 +1,7 @@
 import { createRouter } from "@solidjs/router";
 import { lazy } from "solid-js";
 import { ArchivedPage } from "../features/archived";
+import { ArtifactPage } from "../features/artifacts";
 import { GitHubPage } from "../features/github";
 import { NewTaskPage } from "../features/newtask";
 import { PairPage } from "../features/pairing";
@@ -19,6 +20,7 @@ import { TaskPage } from "./TaskPage";
 export const Router = createRouter({
   routes: [
     { path: "/", component: InboxPage },
+    { path: "/tasks/:task/artifacts/view", component: ArtifactPage },
     { path: "/tasks/:task/:tool?", component: TaskPage, matchFilters: { tool: [...TOOLS] } },
     { path: "/tasks/:task/ship", component: RemovedToolPage },
     { path: "/github/:list", component: GitHubPage, matchFilters: { list: [...GITHUB_LISTS] } },

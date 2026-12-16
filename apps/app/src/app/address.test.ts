@@ -18,6 +18,10 @@ describe("addresses", () => {
     ["/", { view: "inbox" }],
     ["/tasks/s1", { view: "task", task: "s1", tool: "flow", panel: "info" }],
     [
+      "/tasks/s1/artifacts/view?open=c1%7C%7Cdocs%2Fa+%2B+%23%3F%26%25%7C.htm",
+      { view: "artifact", task: "s1", open: "c1||docs/a + #?&%|.htm" },
+    ],
+    [
       "/tasks/s1/changes?panel=files",
       { view: "task", task: "s1", tool: "changes", panel: "files" },
     ],
@@ -103,6 +107,12 @@ describe("addresses", () => {
     "/tasks",
     "/tasks/s1/nope",
     "/tasks/s1/ship",
+    "/tasks/s1/artifacts/view",
+    "/tasks/s1/artifacts/view?open=",
+    "/tasks/s1/artifacts/view/extra?open=x",
+    "/tasks/s1/editor/view?open=x",
+    "/tasks/s1/artifacts/other?open=x",
+    "/unknown/s1/artifacts/view?open=x",
     "/github/nope",
     "/settings/nope",
     "/nope",

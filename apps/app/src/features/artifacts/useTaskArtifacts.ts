@@ -3,11 +3,12 @@ import type { Artifact } from "@calin/client/gen/Artifact";
 import { createEffect, createMemo, createSignal, useContext, type Accessor } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
-import { artifactsVersion } from "./model";
+import { artifactKey, artifactsVersion } from "./model";
 
 export type TaskArtifacts = {
   /** Undefined until the first answer. */
   list: Accessor<readonly Artifact[] | undefined>;
+  byKey: (key: string | undefined) => Artifact | undefined;
   /** Why the last read failed, until one works. */
   problem: Accessor<string | undefined>;
   /** Reads the list again now. */
@@ -45,7 +46,12 @@ export function createTaskArtifacts(
       };
     },
   );
-  return { list, problem, refresh: () => setReads((count) => count + 1) };
+  return {
+    list,
+    byKey: (key) => list()?.find((one) => artifactKey(one) === key),
+    problem,
+    refresh: () => setReads((count) => count + 1),
+  };
 }
 
 /** The task's artifacts, read again when a session of the task starts or changes status. */
