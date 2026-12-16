@@ -1647,6 +1647,7 @@ address can be shared. Defaults are left out, so one view has one address.
 | `/` | Home: the task list on a phone; on a desk the new-task page (the name Calin at the head of the left panel leads here), or the set-up while nothing is set up |
 | `/tasks/{task}` | A task, on its Flow tool |
 | `/tasks/{task}/{tool}` | A task's tool: `flow`, `changes`, `terminal`, `editor`, `artifacts` |
+| `/tasks/{task}/artifacts/view?open={key}` | A single HTML artifact in its own tab |
 | `?agent={agent}` | On a task's Flow: the agent whose conversation is open |
 | `?panel={tab}` | On a task: the right panel's tab, `info` (default), `changes`, `files`, `agents` |
 | `?file={repo}/{path}` | On a task's Changes or Editor: the open file, by repo name and path in the repo |
@@ -1829,8 +1830,10 @@ Agents list and the Info sections under the graph.
 The Artifacts tool (`/tasks/{task}/artifacts`) shows each artifact as a card with its kind, where it
 is and which session made it. Refresh reads the list again (it is read when a session starts or changes status, not on every event). Open full size shows a page in a sandboxed frame (it runs its own
 script and can reach neither the app nor the network), a diagram or image as a picture, and Markdown
-as text. What counts as an artifact, and why `.gitignore` does not matter, is in the workspace spec,
-section 7.
+as text. On an HTML card or in its full-size dialog, hover over the arrow leaving a square to see
+**Open in new tab**. Click it to open the page in the same sandbox under a small Calin header.
+You can reload the tab while the file remains in the task's artifact list. What counts as an
+artifact, and why `.gitignore` does not matter, is in the workspace spec, section 7.
 
 ### GitHub
 

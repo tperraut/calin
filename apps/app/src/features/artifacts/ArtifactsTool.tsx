@@ -109,6 +109,19 @@ function Preview(props: { artifact: Artifact; onOpen: () => void }) {
   );
 }
 
+function OpenInNewTab(props: { task: string; artifact: Artifact }) {
+  return (
+    <Show when={props.artifact.kind === "html"}>
+      <IconButton
+        icon="openExternal"
+        label="Open in new tab"
+        external
+        href={href({ view: "artifact", task: props.task, open: artifactKey(props.artifact) })}
+      />
+    </Show>
+  );
+}
+
 /** The artifact's path, with the editor links once its repo's worktree is known. */
 function ArtifactPath(props: { artifact: Artifact; root: string | undefined }) {
   return (
@@ -168,7 +181,6 @@ export function ArtifactsTool(props: { task: string }) {
     },
   );
   const agentOf = (one: Artifact): string | undefined => leads()[one.session_id];
-  const opened = () => (artifacts.list() ?? []).find((one) => artifactKey(one) === open());
   return (
     <div class="p-4">
       {/* The list is read when a session's status changes, not on every event: Refresh reads it now. */}
@@ -199,13 +211,15 @@ export function ArtifactsTool(props: { task: string }) {
                   </div>
                 </div>
                 <Preview artifact={artifact} onOpen={() => setOpen(artifactKey(artifact))} />
-                <div class="flex items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <Button onClick={() => setOpen(artifactKey(artifact))}>Open full size</Button>
+                  <OpenInNewTab task={props.task} artifact={artifact} />
                   {/* Bottom right: to the conversation of the agent that made it, named on hover. */}
                   <Show when={agentOf(artifact)}>
                     {(agent) => (
                       <IconButton
                         icon="goToAgent"
+                        class="ml-auto"
                         label={`Open the conversation of ${artifact.session_title}`}
                         tooltip={artifact.session_title}
                         tooltipPlacement="above"
@@ -225,13 +239,14 @@ export function ArtifactsTool(props: { task: string }) {
           </For>
         </ul>
       </Show>
-      <Show when={opened()}>
+      <Show when={artifacts.byKey(open())}>
         {(artifact) => (
           <FullSizeDialog
             open
             label="Artifact, full size"
             onClose={() => setOpen(undefined)}
             title={artifactName(artifact())}
+            actions={<OpenInNewTab task={props.task} artifact={artifact()} />}
             meta={
               <>
                 <span class="text-small text-muted">{KIND_LABEL[artifact().kind]}</span>

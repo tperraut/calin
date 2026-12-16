@@ -1,9 +1,14 @@
 import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { Artifact } from "@calin/client/gen/Artifact";
-import { makeDetail, makeSession, makeSessionRepo } from "@calin/client/testing/fixtures";
+import {
+  makeDetail,
+  makeSession,
+  makeSessionRepo,
+  signedOut,
+} from "@calin/client/testing/fixtures";
 import { makeTeamMember } from "@calin/client/testing/orchestration";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { mountApp, until } from "../../test/app";
+import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle, unmountAll } from "../../test/render";
 
 const artifact = (over: Partial<Artifact>): Artifact => ({
@@ -38,6 +43,96 @@ const buttons = (host: HTMLElement, name: string) =>
   [...host.querySelectorAll<HTMLButtonElement>("button")].filter(
     (button) => (button.getAttribute("aria-label") ?? button.textContent) === name,
   );
+
+describe("an HTML artifact in its own tab", () => {
+  const link = 'a[aria-label="Open in new tab"]';
+  const child = artifact({
+    kind: "html",
+    session_id: "c1",
+    session_title: "coder api",
+    path: "docs/a + #?&%|.htm",
+  });
+  const address = "/tasks/t1/artifacts/view?open=c1%7Cr1%7Cdocs%2Fa+%2B+%23%3F%26%25%7C.htm";
+
+  it("offers the same icon link on the HTML card and in its full-size dialog only", async () => {
+    const { host } = await mountApp("/tasks/t1/artifacts", {
+      sessions: sessions(),
+      api: { listArtifacts: () => Promise.resolve([child, ...found.slice(1)]) },
+    });
+    await until(() => buttons(host, "Open full size").length === 3);
+    expect(host.querySelectorAll(`main ${link}`)).toHaveLength(1);
+    const checkIcon = (root: Element) => {
+      const icon = find<HTMLAnchorElement>(root, link);
+      expect(icon.querySelector("svg")).not.toBeNull();
+      expect(icon.textContent).toBe("");
+      expect(icon.getAttribute("href")).toBe(address);
+      expect(icon.target).toBe("_blank");
+      expect(icon.rel).toBe("noopener noreferrer");
+    };
+    checkIcon(find(host, "main li"));
+    buttons(host, "Open full size")[0].click();
+    await settle();
+    checkIcon(find(document.body, '[role="dialog"]'));
+    buttons(document.body, "Close")[0].click();
+    await settle();
+    buttons(host, "Open full size")[1].click();
+    await settle();
+    expect(find(document.body, '[role="dialog"]').querySelector(link)).toBeNull();
+  });
+
+  it("loads the selected child page by session, repo and path without the task layout", async () => {
+    const listArtifacts = vi.fn(() =>
+      Promise.resolve([
+        { ...child, session_id: "t1" },
+        { ...child, session_repo_id: "r2" },
+        { ...child, path: "other.htm" },
+        child,
+      ]),
+    );
+    const { host } = await mountApp(address, { api: { listArtifacts }, width: PHONE });
+    await until(() => host.querySelector("iframe") !== null);
+    expect(listArtifacts).toHaveBeenCalledWith("t1");
+    expect(find(host, "header").textContent).toContain("Calin");
+    expect(find(host, "header").textContent).toContain("a + #?&%|.htm");
+    expect(host.querySelector("nav")).toBeNull();
+    expect(host.querySelectorAll("iframe")).toHaveLength(1);
+    const frame = find(host, "iframe");
+    expect(frame.getAttribute("src")).toBe(
+      "/api/v1/sessions/c1/artifacts/file?repo=r1&path=docs%2Fa%20%2B%20%23%3F%26%25%7C.htm",
+    );
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+  });
+
+  it.each(["t1%7Cr1%7Cdocs%2Fplan.md", "t1%7C%7Cgone.html"])(
+    "refuses non-HTML or missing entries (%s)",
+    async (key) => {
+      const { host } = await mountApp(`/tasks/t1/artifacts/view?open=${key}`, {
+        api: { listArtifacts: () => Promise.resolve(found) },
+      });
+      await until(() => host.textContent?.includes("This page is unavailable.") === true);
+      expect(host.querySelector("iframe")).toBeNull();
+    },
+  );
+
+  it("waits for sign-in before requesting the artifact list", async () => {
+    const listArtifacts = vi.fn(() => Promise.resolve([child]));
+    const { host } = await mountApp(address, {
+      api: { me: () => Promise.reject(signedOut()), listArtifacts },
+    });
+    await until(() => host.textContent?.includes("Sign in") === true);
+    expect(listArtifacts).not.toHaveBeenCalled();
+    expect(host.querySelector("iframe")).toBeNull();
+  });
+
+  it("shows a failed list request without opening a frame", async () => {
+    const { host } = await mountApp(address, {
+      api: { listArtifacts: () => Promise.reject(new Error("Cannot read this task")) },
+    });
+    await until(() => host.textContent?.includes("Cannot read this task") === true);
+    expect(host.querySelector("iframe")).toBeNull();
+  });
+});
 
 describe("the Artifacts tool", () => {
   it("lists what the task and its child sessions produced, with who made each", async () => {

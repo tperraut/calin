@@ -54,6 +54,7 @@ function Frame(props: { data: AppData; desk: () => boolean; children: JSX.Elemen
  */
 export function Shell(props: { data: AppData; children: JSX.Element }) {
   const form = createIsDesk();
+  const address = useAddress();
   onSettled(() => {
     const stopAuth = props.data.auth.start();
     return () => {
@@ -84,6 +85,7 @@ export function Shell(props: { data: AppData; children: JSX.Element }) {
           {/* Not the frame before the server said who this is: started for nothing, its event
               socket would be closed for good when the pairing screen replaced it. */}
           <Match when={props.data.auth.state().status === "checking"}>{null}</Match>
+          <Match when={address().view === "artifact"}>{props.children}</Match>
         </Switch>
       </FormFactorContext>
     </AppDataContext>

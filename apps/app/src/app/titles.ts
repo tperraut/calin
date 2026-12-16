@@ -18,6 +18,8 @@ export function phoneHeading(
       return { title: "Calin" };
     case "task":
       return { title: taskTitle ?? "Task", back: inbox };
+    case "artifact":
+      return { title: "Artifact", back: inbox };
     case "github":
       return address.preview === undefined
         ? { title: "GitHub" }
