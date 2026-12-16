@@ -1006,6 +1006,19 @@ async fn a_runner_that_cannot_start_fails_the_session() {
             "session_status:failed",
         ]
     );
+    let retry = ResumeRequest {
+        runner: Some("broken".into()),
+        model: None,
+    };
+    manager.resume_on(id, retry).await.unwrap();
+    let repeated = events_until(
+        &manager,
+        id,
+        detail.session.head_seq,
+        is_status(SessionStatus::Failed),
+    )
+    .await;
+    assert_eq!(labels(&repeated), labels(&events[2..]));
 }
 
 /// An agent that no longer takes input, while its output is still open.
@@ -1732,6 +1745,10 @@ async fn retry_finishes_preparation_once_and_only_repeats_a_task_no_agent_saw() 
     let (again, _io) = within(starts.recv()).await.unwrap();
     assert_eq!(again.prompt, "Continue where you stopped.");
     assert_eq!(again.agent_id, params.agent_id);
+    assert!(matches!(
+        manager.resume_on(&id, retry()).await,
+        Err(Error::Conflict(_))
+    ));
 }
 
 #[tokio::test]

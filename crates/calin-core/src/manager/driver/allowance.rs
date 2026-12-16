@@ -204,6 +204,13 @@ impl Driver {
                 "the session neither waits on a usage limit nor is over".to_owned(),
             ));
         }
+        if self.status == SessionStatus::Failed
+            && self.lead.is_some()
+            && runner == self.lead_runner_name()
+            && model.is_none()
+        {
+            return self.message(GO_ON.to_owned(), Vec::new()).await;
+        }
         let wanted = handover::Move {
             runner: Some(&runner),
             model: model.as_deref(),
