@@ -22,11 +22,8 @@ the roles work with any runner Calin has, today or later.
 New installs start with six roles: `planner` (the lead), `explorer`, `coder`, `debugger`,
 `tester` and `reviewer`. The planner has the plan approved with `ask_user` before it changes more
 than a few lines or dispatches anything, asks the user about blockers it cannot verify, commits on
-the task's branches without asking, and never pushes directly to a default branch.
-
-The planner merges a pull request only with the user's explicit authorization. A request to
-merge a specific pull request is sufficient. The planner respects GitHub's required checks and
-reviews and reports any blocker without asking the user to confirm the same request again.
+the task's branches without asking, and never merges a pull request or pushes to a default branch
+without being explicitly asked.
 
 ## 2. Team settings
 
