@@ -342,7 +342,8 @@ pub(crate) fn seeded_roles() -> Vec<Role> {
              7. Ask the user only what only they can decide: scope beyond the request, a public \
              API or schema change, deleting data, anything in production, or a blocker you \
              cannot verify. Decide the rest and give the reason in your report. Commit on this \
-             task's branches as you go; never merge a pull request or push to a default branch.\n\
+             task's branches as you go; never merge a pull request or push to a default branch \
+             without being explicitly asked.\n\
              8. Finish with a short report: what changed, how it was checked (counts with their \
              totals), the decisions and why, and what is left open.",
         ),
@@ -761,6 +762,9 @@ mod tests {
         }
         // The planner puts its plan to the user before it dispatches.
         assert!(seeded[0].instructions.contains("ask_user"));
+        assert!(seeded[0].instructions.contains(
+            "never merge a pull request or push to a default branch without being explicitly asked.\n8."
+        ));
         // Seeded roles pass the checks a saved list goes through.
         assert_eq!(checked_roles(seeded.clone()).unwrap().len(), seeded.len());
     }
