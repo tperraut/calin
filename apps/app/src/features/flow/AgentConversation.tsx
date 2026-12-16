@@ -405,7 +405,13 @@ export function AgentConversation(props: {
     setProblem(undefined);
     setHanded(undefined);
     stick = true;
-    api.sendMessage(id, attachments.length === 0 ? { text } : { text, attachments }).then(
+    const deliver = () =>
+      api.sendMessage(id, attachments.length === 0 ? { text } : { text, attachments });
+    const sent =
+      sessions.get(props.task)?.archived === true
+        ? sessions.setArchived(props.task, false).then(deliver)
+        : deliver();
+    sent.then(
       () => {
         draft.clear();
         staging.clear();

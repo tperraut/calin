@@ -1632,6 +1632,16 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("Archive archives the task", archived);
   check("a script cannot unarchive it", (await api("POST", `/sessions/${workId}/unarchive`, undefined, { stranger: true })).status === 403);
   await list.shot("archived-in-list");
+  const archivedGroup = tasks.getByRole("group", { name: "Archived" });
+  await archivedGroup.getByRole("button", { name: /^Archived/ }).click();
+  await archivedGroup.getByRole("link", { name: "Tidy the notes" }).click();
+  await page.waitForURL(new RegExp(`/tasks/${workId}`), { timeout: 10000 });
+  const openedArchived = await archivedGroup.getByRole("link", { name: "Tidy the notes" }).getAttribute("aria-current");
+  check(
+    "an archived task opens from the left panel and stays archived",
+    openedArchived === "page" && (await api("GET", `/sessions/${workId}`)).body.session.archived === true,
+  );
+  await list.shot("archived-task-open");
   await page.goto(`${base}/archived`);
   const archivedTable = page.getByRole("table", { name: "Archived tasks" });
   await archivedTable.getByText("Tidy the notes").waitFor({ timeout: 15000 });

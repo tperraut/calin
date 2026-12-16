@@ -166,3 +166,41 @@ describe("the draft of the chat box", () => {
     expect(back.data.ui.draft("chat:a1")).toBe("");
   });
 });
+
+describe("a message to an archived task", () => {
+  const archived = makeSession("s1", 1000, { title: "Ship it", status: "done", archived: true });
+  const sendTo = async (setArchived: () => Promise<void>) => {
+    const calls: string[] = [];
+    const sendMessage = vi.fn(() => {
+      calls.push("send");
+      return Promise.resolve();
+    });
+    const unarchive = vi.fn((...args: [string, boolean]) => {
+      calls.push(`archived=${String(args[1])}`);
+      return setArchived();
+    });
+    const app = await mountApp("/tasks/s1?agent=a1", {
+      sessions: [archived],
+      api: { ...api(), sendMessage, setArchived: unarchive },
+    });
+    await until(() => app.host.querySelector("textarea") !== null);
+    type(box(app.host), "One more thing");
+    find<HTMLButtonElement>(app.host, '[aria-label="Send"]').click();
+    return { ...app, calls, unarchive };
+  };
+
+  it("unarchives the task first, then sends", async () => {
+    const { host, calls, unarchive } = await sendTo(() => Promise.resolve());
+    await until(() => calls.length === 2);
+    expect(calls).toEqual(["archived=false", "send"]);
+    expect(unarchive).toHaveBeenCalledWith("s1", false);
+    await until(() => box(host).value === "");
+  });
+
+  it("sends nothing and keeps the draft when the task cannot be unarchived", async () => {
+    const { host, calls } = await sendTo(() => Promise.reject(new Error("not paired")));
+    await until(() => host.textContent?.includes("Not sent: not paired") === true);
+    expect(calls).toEqual(["archived=false"]);
+    expect(box(host).value).toBe("One more thing");
+  });
+});
