@@ -1,3 +1,4 @@
+import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { CleanupItem } from "@calin/client/gen/CleanupItem";
 import type { CleanupRequest } from "@calin/client/gen/CleanupRequest";
 import { makeCleanupItem, makeSession } from "@calin/client/testing/fixtures";
@@ -72,6 +73,43 @@ describe("Current tasks", () => {
     expect(find(row, '[aria-label="Stopped"]').textContent).toBe("5 min ago");
     const working = find(list(host), 'a[href="/tasks/run"]').parentElement as HTMLElement;
     expect(working.querySelector('[aria-label="Stopped"]')).toBeNull();
+  });
+
+  it("shows a task's active time beside its last stop, live from the server", async () => {
+    const stopped = Date.now() - 5 * 60 * 1000;
+    const { host, socket } = await mountApp("/", {
+      sessions: [
+        makeSession("ask", 1000, {
+          title: "Export invoices",
+          status: "waiting",
+          updated_at: stopped,
+          active_time: { spent_ms: 125_000, running_since: null },
+        }),
+        makeSession("run", 1000, {
+          title: "Nightly check",
+          status: "running",
+          active_time: { spent_ms: 0, running_since: Date.now() - 30_000 },
+        }),
+        makeSession("old", 1000, { title: "From an older server", status: "done" }),
+      ],
+    });
+    const rowOf = (id: string) =>
+      find(list(host), `a[href="/tasks/${id}"]`).parentElement as HTMLElement;
+    const timeOf = (id: string) => rowOf(id).querySelector('[data-part="active-time"]');
+    expect(timeOf("ask")?.textContent).toBe("2 min 5 s");
+    expect(find(rowOf("ask"), '[aria-label="Stopped"]').textContent).toBe("5 min ago");
+    expect(timeOf("run")?.textContent).toBe("30 s");
+    expect(timeOf("old")).toBeNull();
+    socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: makeSession("run", 1000, {
+        title: "Nightly check",
+        status: "review",
+        active_time: { spent_ms: 200_000, running_since: null },
+      }),
+    });
+    flush();
+    expect(timeOf("run")?.textContent).toBe("3 min 20 s");
   });
 
   it("pins a task through the server and moves it to Pinned", async () => {

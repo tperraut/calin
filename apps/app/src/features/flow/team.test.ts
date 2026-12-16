@@ -57,6 +57,19 @@ describe("the team model", () => {
     expect(model.agents[2].subagents).toBe(1);
   });
 
+  it("carries each member's own active time, the lead's included, and none from an old server", () => {
+    const members = [
+      makeTeamMember("s1", { active_time: { spent_ms: 60_000, running_since: 1_000 } }),
+      makeTeamMember("s2", { active_time: { spent_ms: 0, running_since: null } }),
+      makeTeamMember("s3"),
+    ];
+    expect(flowModel(makeGraph(), members).agents.map((agent) => agent.activeTime)).toEqual([
+      { spent_ms: 60_000, running_since: 1_000 },
+      { spent_ms: 0, running_since: null },
+      undefined,
+    ]);
+  });
+
   it("turns the graph's edges into prompts, reports and questions with their counts", () => {
     const model = flowModel(makeGraph(), team());
     expect(model.links).toEqual(

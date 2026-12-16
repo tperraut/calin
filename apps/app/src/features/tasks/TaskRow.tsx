@@ -4,6 +4,7 @@ import { taskHref } from "../../app/address";
 import { FormFactorContext } from "../../app/formFactor";
 import { useAddress } from "../../app/useAddress";
 import { pullRequestCount, taskStateOf } from "../../model/task";
+import { ActiveDuration } from "../../ui/ActiveDuration";
 import { IconButton } from "../../ui/IconButton";
 import { Popover } from "../../ui/Popover";
 import { StateIcon } from "../../ui/StateIcon";
@@ -18,8 +19,8 @@ type Card = "closed" | "hover" | "held";
 
 /**
  * One task in the list, on two lines: its state and title (a link to the task; one line, cut
- * when too long, whole in its tooltip), then its repo count, pull request count, the time since
- * it last stopped, pin and archive. On a desk the pointer resting on the row opens
+ * when too long, whole in its tooltip), then its repo count, pull request count, its active
+ * time, the time since it last stopped, pin and archive. On a desk the pointer resting on the row opens
  * the task's card to the right (repos, pull requests, editors); the counts hold it open. On a
  * phone the counts open the same content under the row.
  */
@@ -87,6 +88,7 @@ export function TaskRow(props: {
           {pullRequestCount(props.session)}
         </IconButton>
         <span class="flex-1" />
+        <ActiveDuration time={props.session.active_time} class="px-1 text-small text-muted" />
         {/* A task that works has not stopped: the time is that of its last stop. */}
         <Show when={props.session.status !== "running"}>
           <span class="px-1 text-small" aria-label="Stopped">

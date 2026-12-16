@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { ActiveDuration } from "../../ui/ActiveDuration";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
 import { STATE_LOOK } from "../../ui/states";
@@ -73,7 +74,10 @@ function AgentNode(props: { agent: FlowAgent; href: string | undefined }) {
         </Show>
       </span>
       <RunningSubagents agent={props.agent} now={activity.now()} />
-      <span data-part="cost">≈ {formatCost(props.agent.cost)}</span>
+      <span class="flex flex-wrap gap-x-2">
+        <span data-part="cost">≈ {formatCost(props.agent.cost)}</span>
+        <ActiveDuration time={props.agent.activeTime} class="text-muted" />
+      </span>
     </>
   );
   const classes = () => [
