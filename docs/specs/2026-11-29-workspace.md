@@ -138,6 +138,11 @@ or by hand, with the state the work watcher last read, or open when it read none
 never makes a worktree "safe to delete"). A repo
 attached `read` or `live` has no worktree and is not listed.
 
+The list skips missing worktrees before running Git. It reads only the status fields it
+shows. Counting ignored paths and commits unique to a detached HEAD belongs to the cleanup
+checks. Independent reads may run in parallel with a fixed limit. Completion order never
+changes the order of the rows.
+
 The size is never measured on the request: the list gives the size last measured, or none
 ("size unknown") while a walk of the files runs in the background. A walk is started when no
 size of that worktree is fresh (younger than ten minutes), never twice at once for one worktree,
@@ -218,6 +223,10 @@ worktrees and branches belong to the task; the id of a child stands for its root
 everything no active task uses (active: the tree's root is not archived). The web app asks for
 the first when the user archives a task, and for the second from Settings → Worktrees. The plan
 is read only: it changes nothing and fetches nothing.
+
+The preview may inspect independent tasks in parallel within a fixed limit. A child's
+merge decision still depends on its parent's decision. The preview checks for unsaved work
+itself, and confirmation reads the facts again even if the list has just loaded.
 
 **What an item may do.** For each `write` repo of a session (a `read` or `live` repo has neither
 a worktree nor a branch of the session, and is never listed), one pure function

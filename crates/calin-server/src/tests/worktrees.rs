@@ -8,16 +8,9 @@ use calin_proto::{
 
 use super::*;
 
-/// A clean-up's plan, its request and its token are read and sent through
-/// the router; only the request the token was bound to runs, once.
-#[tokio::test]
-async fn a_clean_up_runs_only_the_plan_its_confirmation_names_and_only_once() {
-    let dir = TempDir::new().unwrap();
-    let app = router(state(&dir, true).await);
-    let clone = git_repo(dir.path(), "api");
-    let repo = register(&app, &clone).await;
+async fn worktree_session(app: &Router, repo: &Repo) -> SessionDetail {
     let detail = create_with(
-        &app,
+        app,
         json!({
             "prompt": "work",
             "permission_mode": "autonomous",
@@ -25,8 +18,63 @@ async fn a_clean_up_runs_only_the_plan_its_confirmation_names_and_only_once() {
         }),
     )
     .await;
-    let id = detail.session.id;
-    let settled = wait_for(&app, &id, SessionStatus::Review).await;
+    wait_for(app, &detail.session.id, SessionStatus::Review).await
+}
+
+#[tokio::test]
+#[ignore = "release benchmark for Settings → Worktrees"]
+async fn measure_worktree_requests() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let repo = register(&app, &git_repo(dir.path(), "api")).await;
+    let mut ids = Vec::new();
+    for index in 0..12 {
+        let session = worktree_session(&app, &repo).await;
+        let id = session.session.id;
+        if index < 8 {
+            let reply = post_empty(&app, &format!("/api/v1/sessions/{id}/archive")).await;
+            assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.text());
+        }
+        ids.push(id);
+    }
+
+    let start = std::time::Instant::now();
+    let list = get(&app, "/api/v1/worktrees").await;
+    let listed = start.elapsed();
+    assert_eq!(list.status, StatusCode::OK);
+    let rows: Vec<WorktreeInfo> = list.json();
+    assert_eq!(rows.len(), ids.len());
+    for (row, id) in rows.iter().zip(ids.iter().rev()) {
+        assert_eq!(&row.session_id, id);
+        assert!(row.uncommitted > 0);
+    }
+
+    let start = std::time::Instant::now();
+    let preview = get(&app, "/api/v1/worktrees/cleanup").await;
+    let planned = start.elapsed();
+    assert_eq!(preview.status, StatusCode::OK);
+    let plan: CleanupPlan = preview.json();
+    assert_eq!(plan.items.len(), 8);
+    assert_eq!(plan.skipped.len(), 4);
+    for (item, id) in plan.items.iter().zip(&ids) {
+        assert_eq!(&item.session_id, id);
+        assert!(item.worktree && item.uncommitted > 0);
+    }
+    for (skip, id) in plan.skipped.iter().zip(&ids[8..]) {
+        assert_eq!(&skip.session_id, id);
+        assert!(skip.reason.contains("not archived"));
+    }
+    println!("list={listed:?} preview={planned:?}");
+}
+
+#[tokio::test]
+async fn a_clean_up_runs_only_the_plan_its_confirmation_names_and_only_once() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let clone = git_repo(dir.path(), "api");
+    let repo = register(&app, &clone).await;
+    let settled = worktree_session(&app, &repo).await;
+    let id = settled.session.id;
     let branch = settled.repos[0].branch.clone().unwrap();
     // The mock agent leaves a file behind: without it nothing was done at all.
     let worktree = Path::new(&settled.repos[0].path);
@@ -136,17 +184,8 @@ async fn worktrees_are_listed_removed_and_recreated_through_the_api() {
     let app = router(state(&dir, true).await);
     let clone = git_repo(dir.path(), "api");
     let repo = register(&app, &clone).await;
-    let detail = create_with(
-        &app,
-        json!({
-            "prompt": "work",
-            "permission_mode": "autonomous",
-            "repos": [{ "repo_id": repo.id, "mode": "write" }],
-        }),
-    )
-    .await;
-    let id = detail.session.id;
-    let settled = wait_for(&app, &id, SessionStatus::Review).await;
+    let settled = worktree_session(&app, &repo).await;
+    let id = settled.session.id;
     let session_repo = settled.repos[0].id.clone();
 
     let listed: Vec<WorktreeInfo> = get(&app, "/api/v1/worktrees").await.json();
