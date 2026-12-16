@@ -43,7 +43,7 @@ async fn replay_counts_overlapping_work_once_per_task_and_separately_per_member(
     );
     record(
         &child.id,
-        &[(20, Running), (40, Failed), (90, Running), (110, Done)],
+        &[(90, Running), (110, Failed), (20, Running), (40, Done)],
     );
     record(
         &sibling.id,

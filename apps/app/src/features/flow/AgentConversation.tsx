@@ -91,7 +91,6 @@ export function AgentConversation(props: {
       : (member()?.name ?? "Agent");
   const color = () =>
     member() === undefined || subagent() ? "var(--c-muted)" : agentColor(member()!);
-  // The time is the session's: a subagent has none of its own.
   const activeTime = () => (subagent() ? undefined : member()?.activeTime);
   // A subagent of a Claude agent has no report of its own: the lead's covers the process.
   const context = () => (subagent() ? undefined : session.view().contextByAgent[props.agentId]);

@@ -45,7 +45,6 @@ export type FlowAgent = {
   runningSubagents: readonly RunningSubagent[];
   /** What it does now, from the server; absent from an old server. */
   activity: AgentActivity | undefined;
-  /** Its own session's active time; absent from an old server. */
   activeTime: ActiveTime | undefined;
   /** The planner: the root session's lead, in the centre. */
   centre: boolean;

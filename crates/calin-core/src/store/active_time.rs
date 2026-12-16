@@ -47,6 +47,9 @@ impl Intervals {
         while let Some(row) = rows.next()? {
             intervals.record(row.get(0)?, row.get(1)?, from_wire_name(row, 2)?);
         }
+        for spans in intervals.by_session.values_mut() {
+            spans.sort_unstable_by_key(|span| span.start);
+        }
         Ok(intervals)
     }
 

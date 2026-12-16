@@ -11,10 +11,6 @@ export function activeMs(time: ActiveTime, now: number): number {
   return time.spent_ms + Math.max(0, now - time.running_since);
 }
 
-/**
- * The active time of a task or of one agent: the duration alone, named in its tooltip and for
- * screen readers. It ticks only while an interval is open, and shows nothing without a time.
- */
 export function ActiveDuration(props: { time: ActiveTime | undefined; class?: string }) {
   return (
     <Show when={props.time}>
