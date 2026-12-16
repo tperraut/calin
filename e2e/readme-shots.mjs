@@ -6,10 +6,10 @@
 // edited into the page. `make readme-shots` runs it and then shrinks the pictures.
 
 import { resolve } from "node:path";
-import { DESKTOP, NoBrowser, PHONE, start } from "./harness.mjs";
+import { DESKTOP, NoBrowser, PHONE, screenshotDir, start } from "./harness.mjs";
 
 const binary = resolve(process.argv[2] ?? "../target/debug/calin");
-const shots = resolve(process.argv[3] ?? "./shots/readme");
+const shots = screenshotDir(process.argv[3], "readme");
 
 // Slow enough that the last task is still working when its picture is taken.
 process.env.CALIN_MOCK_DELAY_MS ??= "120";

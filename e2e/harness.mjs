@@ -7,15 +7,20 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { browserCommand } from "./browser.mjs";
 
 const fakeGcloud = fileURLToPath(new URL("./fake-gcloud.sh", import.meta.url));
+const defaultShots = fileURLToPath(new URL("../target/e2e/shots", import.meta.url));
 
 export const PHONE = { width: 390, height: 844 };
 export const DESKTOP = { width: 1440, height: 900 };
+
+export function screenshotDir(override, subdir = "") {
+  return override === undefined ? join(defaultShots, subdir) : resolve(override);
+}
 
 /** Runs git in `cwd` with a fixed identity and none of this machine's configuration. */
 export function runGit(cwd, ...args) {
