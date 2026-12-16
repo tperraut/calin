@@ -276,8 +276,7 @@ export type Stop = { kind: "limit" | "error" | "stopped"; message: string | unde
 export function stopOf(view: SessionView): Stop | undefined {
   const lastError = view.transcript.findLast((entry) => entry.kind === "error");
   const said = lastError?.kind === "error" ? lastError.message : undefined;
-  if (view.status === "failed")
-    return { kind: "error", message: said ?? view.statusReason ?? undefined };
+  if (view.status === "failed") return { kind: "error", message: view.statusReason ?? said };
   if (view.status === "cancelled") return { kind: "stopped", message: undefined };
   if (view.status === "waiting" && view.statusReason === "limit")
     return { kind: "limit", message: said };
@@ -290,22 +289,49 @@ const STOP_TITLE: Record<Stop["kind"], string> = {
   stopped: "Stopped",
 };
 
+export type ResumeTarget = {
+  sessionId: string;
+  runner: string;
+  paired: boolean;
+  archived: boolean;
+};
+
+export function useResume(props: ResumeTarget) {
+  const { api, sessions } = useContext(AppDataContext);
+  const action = createAction();
+  const archived = () => props.archived || sessions.get(props.sessionId)?.archived === true;
+  const disabled = () => action.busy() || !props.paired || archived();
+  let pending = false;
+  const resume = (kind: Stop["kind"]) => {
+    if (pending || disabled()) return;
+    action.run(async () => {
+      pending = true;
+      try {
+        if (kind === "limit") await api.resumeSession(props.sessionId);
+        else await api.resumeSession(props.sessionId, { runner: props.runner });
+      } finally {
+        pending = false;
+      }
+    });
+  };
+  return { action, resume, disabled, archived };
+}
+
 /**
  * A session that stopped: what happened, that its worktrees keep the work, and how to go on:
  * on the same runner, or on another runner and model chosen with buttons.
  */
-export function ResumeCard(props: {
-  sessionId: string;
-  stop: Stop;
-  agentName: string;
-  runner: string;
-  model: string | undefined;
-  paired: boolean;
-  /** When Calin continues this session by itself (Unix ms), when it is armed to. */
-  resumeAt?: number | null;
-}) {
+export function ResumeCard(
+  props: ResumeTarget & {
+    stop: Stop;
+    agentName: string;
+    model: string | undefined;
+    /** When Calin continues this session by itself (Unix ms), when it is armed to. */
+    resumeAt?: number | null;
+  },
+) {
   const { api } = useContext(AppDataContext);
-  const action = createAction();
+  const { action, resume, disabled } = useResume(props);
   const auto = useAutoResume(() => props.sessionId);
   const [runners, setRunners] = createSignal<readonly RunnerInfo[]>([]);
   void api.listRunners().then(setRunners, () => undefined);
@@ -348,10 +374,7 @@ export function ResumeCard(props: {
         <Failure message={auto.problem()} />
       </Show>
       <div class="mt-2 flex flex-col gap-2 desk:flex-row desk:flex-wrap">
-        <Button
-          disabled={action.busy() || !props.paired}
-          onClick={() => action.run(() => api.resumeSession(props.sessionId))}
-        >
+        <Button disabled={disabled()} onClick={() => resume(props.stop.kind)}>
           {sameRunner()} on {runnerName(props.runner)}
           {props.model === undefined ? "" : ` · ${props.model}`}
         </Button>
@@ -403,7 +426,7 @@ export function ResumeCard(props: {
             <div>
               <Button
                 variant="primary"
-                disabled={action.busy() || !props.paired}
+                disabled={disabled()}
                 onClick={() =>
                   action.run(() =>
                     api.resumeSession(props.sessionId, {

@@ -138,6 +138,8 @@ what changed.
   paired browsers.
 - `docs/specs/2026-12-15-lead-orchestration.md`: roles, the lead's team and how it chooses runners,
   models and effort for its children.
+- `docs/specs/2026-12-15-tool-output.md`: the limits on tool output Claude agents run with, and the
+  `tool_output_measured` event.
 - `docs/status.md`: milestone progress.
 - `crates/calin-proto/src/api.rs`: the REST route table.
 - `crates/calin-proto/src/ws.rs`: the WebSocket protocol.

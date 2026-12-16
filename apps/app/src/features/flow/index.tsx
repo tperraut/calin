@@ -2,8 +2,9 @@
 // conversation when `?agent=` names one) and the right panel's Agents tab.
 import { counted } from "@calin/client/words";
 import { useNavigate } from "@solidjs/router";
-import { createEffect, For, Show, useContext } from "solid-js";
+import { createEffect, createSignal, For, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
+import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
 import { formatCost } from "../../app/usage";
 import { useAddress } from "../../app/useAddress";
@@ -65,6 +66,13 @@ export function FlowTool(props: { task: string }) {
     return here.view === "task" ? here.agent : undefined;
   };
   const team = useTeam(() => props.task);
+  const { api, sessions } = useContext(AppDataContext);
+  const [paired, setPaired] = createSignal(true);
+  void api.getBrowser().then(
+    (browser) => setPaired(browser.public || browser.paired),
+    () => undefined,
+  );
+  const archived = () => sessions.get(props.task)?.archived === true;
   const { desk } = useContext(FormFactorContext);
   const agentHref = (agentId: string) => {
     const here = address();
@@ -77,13 +85,14 @@ export function FlowTool(props: { task: string }) {
   createEffect(
     () => {
       if (agent() !== undefined || !justStarted(props.task)) return undefined;
-      const lead = team.model().agents.find((one) => one.centre)?.agentId;
-      return lead === undefined ? undefined : agentHref(lead);
+      const lead = team.model().agents.find((one) => one.centre);
+      if (lead?.failure) return null;
+      return lead?.agentId === undefined ? undefined : agentHref(lead.agentId);
     },
     (chat) => {
       if (chat === undefined) return;
       clearStarted();
-      navigate(chat, { replace: true });
+      if (chat !== null) navigate(chat, { replace: true });
     },
   );
   return (
@@ -92,6 +101,8 @@ export function FlowTool(props: { task: string }) {
       fallback={
         <AgentConversation
           task={props.task}
+          paired={paired()}
+          archived={archived()}
           agentId={agent() ?? ""}
           team={team}
           agentHref={agentHref}
@@ -113,6 +124,8 @@ export function FlowTool(props: { task: string }) {
         >
           <FlowGraph
             model={team.model()}
+            paired={paired()}
+            archived={archived()}
             agentHref={agentHref}
             narrow={!desk()}
             class="h-120 flex-none desk:h-auto desk:min-h-80 desk:flex-1"

@@ -35,6 +35,7 @@ mod limits;
 mod links;
 mod live_input;
 mod orchestration;
+mod pull_refresh;
 mod queue;
 mod repo_commands;
 mod roles;
@@ -286,8 +287,11 @@ fn label(event: &Event) -> String {
         EventBody::Usage { .. } => "usage".to_owned(),
         EventBody::Limits { .. } => "limits".to_owned(),
         EventBody::ContextUsage { .. } => "context_usage".to_owned(),
+        EventBody::Compaction { action, .. } => format!("compaction:{action:?}"),
+        EventBody::ToolOutputMeasured { .. } => "tool_output_measured".to_owned(),
         EventBody::SessionArchived { archived } => format!("session_archived:{archived}"),
         EventBody::SessionPinned { pinned } => format!("session_pinned:{pinned}"),
+        EventBody::ModelChanged { model } => format!("model_changed:{model:?}"),
         EventBody::EffortChanged { effort } => format!("effort_changed:{effort:?}"),
         EventBody::AutoResumeChanged { enabled } => format!("auto_resume_changed:{enabled}"),
         EventBody::AdvisorChanged { enabled } => format!("advisor_changed:{enabled}"),
@@ -409,6 +413,11 @@ fn ask(id: &str, item_id: Option<&str>) -> RunnerOutput {
 
 async fn emit(io: &AgentIo, output: RunnerOutput) {
     io.outputs.send(output).await.unwrap();
+}
+
+async fn obey_stop(io: &mut AgentIo) {
+    assert_eq!(within(io.inputs.recv()).await, Some(RunnerInput::Stop));
+    emit(io, RunnerOutput::Exited(Exit::Ok)).await;
 }
 
 /// The open request the session is waiting on, with the event that recorded it.
@@ -534,6 +543,7 @@ async fn a_new_session_runs_one_turn_and_waits_for_review() {
             | EventBody::PlanUpdated { .. }
             | EventBody::Usage { .. }
             | EventBody::ContextUsage { .. }
+            | EventBody::ToolOutputMeasured { .. }
             | EventBody::Limits { .. } => {
                 // The prompt caused the turn.
                 assert_eq!(event.parent_id.as_ref(), Some(&events[1].id));
@@ -589,12 +599,15 @@ async fn a_session_that_names_no_runner_or_model_takes_the_settings_defaults() {
     let created = f.manager.create_session(request("go", None)).await.unwrap();
     assert_eq!(created.session.runner, "puppet");
     assert_eq!(created.session.model.as_deref(), Some("big"));
+    let team = f.manager.team(&created.session.id).await.unwrap();
+    assert_eq!(team[0].selected_model.as_deref(), Some("big"));
     let (params, _io) = within(f.starts.recv()).await.unwrap();
     assert_eq!(params.model.as_deref(), Some("big"));
 
     // What the request names wins; a default runner the server lacks is passed over.
     let named = request("go", Some("mock"));
     let created = f.manager.create_session(named).await.unwrap();
+    assert_eq!(created.session.selected_model, None);
     assert_eq!(
         (created.session.runner.as_str(), created.session.model),
         ("mock", None)
@@ -792,8 +805,7 @@ async fn stop_while_running_ends_the_agent_and_cancels_the_session() {
         let (manager, id) = (manager.clone(), id.clone());
         async move { manager.stop(&id).await }
     });
-    assert_eq!(within(io.inputs.recv()).await, Some(RunnerInput::Stop));
-    emit(&io, RunnerOutput::Exited(Exit::Ok)).await;
+    obey_stop(&mut io).await;
     within(stopping).await.unwrap().unwrap();
 
     let events = events_until(&manager, &id, 0, is_status(SessionStatus::Cancelled)).await;
@@ -997,6 +1009,19 @@ async fn a_runner_that_cannot_start_fails_the_session() {
             "session_status:failed",
         ]
     );
+    let retry = ResumeRequest {
+        runner: Some("broken".into()),
+        model: None,
+    };
+    manager.resume_on(id, retry).await.unwrap();
+    let repeated = events_until(
+        &manager,
+        id,
+        detail.session.head_seq,
+        is_status(SessionStatus::Failed),
+    )
+    .await;
+    assert_eq!(labels(&repeated), labels(&events[2..]));
 }
 
 /// An agent that no longer takes input, while its output is still open.
@@ -1672,6 +1697,82 @@ async fn a_session_with_two_repos_gets_a_worktree_a_branch_and_its_directories()
         Err(Error::Missing(_))
     ));
     drop(io);
+}
+
+#[tokio::test]
+async fn retry_finishes_preparation_once_and_only_repeats_a_task_no_agent_saw() {
+    let Fixture {
+        manager,
+        mut starts,
+        dir: _dir,
+    } = fixture().await;
+    let clones = TempDir::new().unwrap();
+    let repo = registered(&manager, clones.path(), "web").await;
+    let away = clones.path().join("away");
+    std::fs::rename(&repo.path, &away).unwrap();
+    let mut wanted = request("the original task", Some("puppet"));
+    let attachment = manager
+        .stage_attachment("context.txt".into(), b"important".to_vec())
+        .await
+        .unwrap();
+    wanted.attachments.push(attachment.id.clone());
+    wanted.repos = vec![attach(&repo, None)];
+    let id = manager.create_session(wanted).await.unwrap().session.id;
+    events_until(&manager, &id, 0, is_status(SessionStatus::Failed)).await;
+    std::fs::rename(&away, &repo.path).unwrap();
+    let retry = || ResumeRequest {
+        runner: Some("puppet".into()),
+        model: None,
+    };
+    manager.resume_on(&id, retry()).await.unwrap();
+    let (params, io) = within(starts.recv()).await.unwrap();
+    assert!(params.prompt.starts_with("the original task\n\n[Calin]"));
+    assert!(
+        params
+            .prompt
+            .contains(&format!("{}/context.txt", attachment.id))
+    );
+    assert_eq!(
+        params.cwd,
+        orchestration::repo_path(&manager, &id, "web").await
+    );
+    emit(&io, RunnerOutput::Exited(Exit::Error("lost".into()))).await;
+    events_until(
+        &manager,
+        &id,
+        params.start_seq,
+        is_status(SessionStatus::Failed),
+    )
+    .await;
+    manager.resume_on(&id, retry()).await.unwrap();
+    let (again, io) = within(starts.recv()).await.unwrap();
+    assert_eq!(again.prompt, params.prompt);
+    assert_eq!(again.resume, None);
+    assert_eq!(again.agent_id, params.agent_id);
+    assert!(matches!(
+        manager.resume_on(&id, retry()).await,
+        Err(Error::Conflict(_))
+    ));
+    emit(
+        &io,
+        RunnerOutput::NativeSession {
+            id: "saved".into(),
+            model: None,
+        },
+    )
+    .await;
+    emit(&io, RunnerOutput::Exited(Exit::Error("lost".into()))).await;
+    events_until(
+        &manager,
+        &id,
+        again.start_seq,
+        is_status(SessionStatus::Failed),
+    )
+    .await;
+    manager.resume_on(&id, retry()).await.unwrap();
+    let (continued, _io) = within(starts.recv()).await.unwrap();
+    assert_eq!(continued.resume.as_deref(), Some("saved"));
+    assert_eq!(continued.prompt, "Continue where you stopped.");
 }
 
 #[tokio::test]
@@ -2619,8 +2720,7 @@ async fn a_cancelled_or_failed_session_continues_its_conversation_on_a_message()
         let (manager, id) = (manager.clone(), id.clone());
         async move { manager.stop(&id).await }
     });
-    assert_eq!(within(io.inputs.recv()).await, Some(RunnerInput::Stop));
-    emit(&io, RunnerOutput::Exited(Exit::Ok)).await;
+    obey_stop(&mut io).await;
     within(stopping).await.unwrap().unwrap();
     let head = manager.get(&id).await.unwrap().session.head_seq;
 

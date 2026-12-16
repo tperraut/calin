@@ -2,11 +2,15 @@
 // reads the same on every screen.
 import type { Effort } from "@calin/client/gen/Effort";
 import type { PermissionMode } from "@calin/client/gen/PermissionMode";
+import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
 
 const RUNNER_NAMES: Readonly<Record<string, string>> = { claude: "Claude Code", codex: "Codex" };
 
 /** A runner as the user knows it: "Claude Code", else its id. The server reports ids only. */
 export const runnerLabel = (id: string): string => RUNNER_NAMES[id] ?? id;
+
+export const modelChoices = (runner: RunnerInfo | undefined) =>
+  (runner?.models ?? []).map((model) => ({ value: model.id, label: model.label }));
 
 /** The server's efforts, from the lightest, as the prototype writes them. */
 export const EFFORTS: readonly { value: Effort; label: string }[] = [

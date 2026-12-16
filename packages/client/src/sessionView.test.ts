@@ -239,6 +239,19 @@ describe("applyEvent", () => {
     expect(view.usage).toEqual({ cost_usd: 0.03, tokens_in: 250, tokens_out: 60 });
   });
 
+  it("keeps the running model and transcript intact when the next model changes", () => {
+    const view = fold(
+      log(
+        [null, { type: "agent_spawned", agent }],
+        { type: "agent_session", native_session_id: "conv", model: "opus" },
+        { type: "model_changed", model: "sonnet" },
+        { type: "model_changed", model: null },
+      ),
+    );
+    expect(view.agents[0]?.model).toBe("opus");
+    expect(view.transcript).toEqual([]);
+  });
+
   it("records the runner's own conversation id and model on the agent that reports them", () => {
     const other: Agent = { ...agent, id: "a2", model: "haiku" };
     const view = fold(
@@ -290,6 +303,17 @@ describe("applyEvent", () => {
     expect(view.usage).toEqual({ cost_usd: 5, tokens_in: 50, tokens_out: 5 });
   });
 
+  it("keeps earlier spend after a counter reset and adds later growth once", () => {
+    const view = fold(
+      log(
+        ["a1", { type: "usage", cost_usd: 2, tokens_in: 100, tokens_out: 20 }],
+        ["a1", { type: "usage", cost_usd: 1, tokens_in: 40, tokens_out: 5 }],
+        ["a1", { type: "usage", cost_usd: 1.5, tokens_in: 50, tokens_out: 7 }],
+      ),
+    );
+    expect(view.usage).toEqual({ cost_usd: 3.5, tokens_in: 150, tokens_out: 27 });
+  });
+
   it("keeps the newest context report of each agent and ignores one without an agent", () => {
     const report = (used: number): EventBody => ({
       type: "context_usage",
@@ -308,6 +332,27 @@ describe("applyEvent", () => {
     expect(view.contextByAgent["a2"]?.categories[0]?.name).toBe("Messages");
     // It is not part of the cost totals.
     expect(view.usage).toBeNull();
+  });
+
+  it("leaves the view as it was for a tool output measure, apart from its seq", () => {
+    const before = fold(log(["a1", { type: "usage", cost_usd: 1, tokens_in: 10, tokens_out: 1 }]));
+    const after = fold(
+      log(
+        ["a1", { type: "usage", cost_usd: 1, tokens_in: 10, tokens_out: 1 }],
+        [
+          "a1",
+          {
+            type: "tool_output_measured",
+            item_id: "toolu_1",
+            tool: "Bash",
+            model_bytes: 2300,
+            bound: { kind: "saved", full: 113858, unit: "bytes" },
+          },
+        ],
+      ),
+    );
+    expect({ ...after, seq: before.seq }).toEqual(before);
+    expect(after.seq).toBe(2);
   });
 
   it("records session status and its reason", () => {

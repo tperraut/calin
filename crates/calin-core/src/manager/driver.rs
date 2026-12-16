@@ -3,6 +3,7 @@
 //! repos, one at a time, and appends what follows from each.
 
 mod allowance;
+mod compaction;
 mod handover;
 mod run;
 mod worktrees;
@@ -304,7 +305,6 @@ pub(super) struct Driver {
     /// can differ from `runner_id`: in dry run every name is the mock.
     lead_runner: Option<String>,
     permission_mode: PermissionMode,
-    /// The model and the repos the session was created with.
     setup: SessionSetup,
     head_seq: u64,
     /// The repos attached so far, in order.
@@ -314,6 +314,7 @@ pub(super) struct Driver {
     /// The running agent. `None` before the first turn, after the agent
     /// exited and after a restart; the next turn starts it (again).
     handle: Option<AgentHandle>,
+    compaction: compaction::Compaction,
     preparation: Option<Preparation>,
     in_turn: bool,
     /// The current turn was asked to end. What waits runs once it has.
@@ -388,9 +389,7 @@ pub(super) struct Driver {
     limit_hit: Option<LimitReached>,
     /// The turn that waits for the user's word to run.
     paused: Option<Paused>,
-    /// The effort the running agent was started with. When the session's
-    /// differs, the agent is started again on its conversation before its
-    /// next turn: Claude Code takes `--effort` per process.
+    running_model: Option<String>,
     running_effort: Option<Effort>,
     /// The tools the user allowed for the whole session: their later
     /// requests are allowed by policy, so each one is still recorded.
@@ -479,6 +478,7 @@ impl Driver {
             runner: None,
             lead: None,
             handle: None,
+            compaction: compaction::Compaction::default(),
             preparation: None,
             in_turn: false,
             interrupted: false,
@@ -492,6 +492,7 @@ impl Driver {
             turn_items: HashMap::new(),
             subagents: HashMap::new(),
             question: None,
+            running_model: None,
             running_effort: None,
             allowed_tools: HashSet::new(),
             report: None,
@@ -684,7 +685,7 @@ impl Driver {
     async fn load(&mut self) -> Result<()> {
         let detail = self.inner.store.session(&self.session_id).await?;
         self.setup = self.inner.store.setup(&self.session_id).await?;
-        // Changed since creation, maybe: the index has the newest.
+        self.setup.model = detail.session.selected_model;
         self.setup.effort = detail.session.effort;
         let allowed = self.inner.store.allowed_tools(&self.session_id).await?;
         self.allowed_tools = allowed.into_iter().collect();
@@ -733,6 +734,14 @@ impl Driver {
 
     async fn on_command(&mut self, command: Command) -> std::result::Result<(), Halt> {
         match command {
+            Command::DecideCompaction {
+                planner_id,
+                decision,
+                reply,
+            } => {
+                let result = self.decide_compaction(&planner_id, decision).await;
+                self.answer(reply, result)
+            }
             Command::Start {
                 runner,
                 reservation,
@@ -743,6 +752,10 @@ impl Driver {
                 self.runner = Some(runner);
                 self.workflow = workflow;
                 self.start(reservation, brief, reply).await
+            }
+            Command::SetModel { model, reply } => {
+                let result = self.set_model(model).await;
+                self.answer_with(reply, result)
             }
             Command::SetEffort { effort, reply } => {
                 let result = self.set_effort(effort).await;
@@ -960,6 +973,13 @@ impl Driver {
 
     async fn on_output(&mut self, output: Option<RunnerOutput>) -> Result<()> {
         match output {
+            Some(RunnerOutput::CompactionAvailable(available)) => {
+                self.compaction_available(available).await
+            }
+            Some(RunnerOutput::Event(EventBody::Compaction {
+                action: calin_proto::CompactionAction::Observed,
+                ..
+            })) => self.compaction_observed().await,
             Some(RunnerOutput::Event(body)) => self.agent_event(body, None).await,
             Some(RunnerOutput::SubagentEvent { key, body }) => {
                 self.agent_event(body, Some(&key)).await
@@ -992,7 +1012,6 @@ impl Driver {
         brief: Option<(AgentMessage, String)>,
         reply: Reply<SessionDetail>,
     ) -> std::result::Result<(), Halt> {
-        let dispatched = brief.is_some();
         let recorded = async {
             // A session that has to wait says so from its first event on.
             let reason = (!self.take_slot()).then(|| WAITING_FOR_SLOT.to_owned());
@@ -1024,14 +1043,18 @@ impl Driver {
                 return Err(Halt);
             }
         };
-        let prompt = if dispatched {
+        let prompt = self.initial_prompt().await;
+        let launched = self.launch(prompt, cause, reservation).await;
+        self.or_halt(launched, "could not start the session")
+    }
+
+    async fn initial_prompt(&self) -> String {
+        if self.setup.dispatch.is_some() {
             let parent = self.parent_title().await.unwrap_or_default();
             briefing::dispatch_text(&parent, &self.prompt)
         } else {
             self.task()
-        };
-        let launched = self.launch(prompt, cause, reservation).await;
-        self.or_halt(launched, "could not start the session")
+        }
     }
 
     /// What the session asks of its agent: the prompt the user wrote, then
@@ -1110,12 +1133,6 @@ impl Driver {
         }
     }
 
-    /// What an input for the lead agent has to wait for now: the repos, a
-    /// ship (which commits and pushes what is in the worktrees, so the agent
-    /// stays out of them), a slot, a workflow node that is not the lead's
-    /// to end, or the turn in progress when its agent cannot take input
-    /// mid-turn or the turn is on its way out (interrupted, or out of the
-    /// plan's allowance). `None` when it may go to the agent now.
     fn input_wait(&self) -> Option<InputWait> {
         if self.preparation.is_some() {
             Some(InputWait::Preparing)
@@ -1126,7 +1143,11 @@ impl Driver {
         } else if self.run_holds_lead() {
             Some(InputWait::Workflow)
         } else if self.in_turn
-            && (!self.takes_input || self.interrupted || self.limit_hit.is_some())
+            && (!self.takes_input
+                || self.model_change_pending()
+                || self.interrupted
+                || self.limit_hit.is_some()
+                || self.compaction.running())
         {
             Some(InputWait::TurnEnd)
         } else {
@@ -1198,7 +1219,7 @@ impl Driver {
             written: true,
         };
         self.record_wait(&queued.event_id, written).await?;
-        let text = briefing::with_notes(std::mem::take(&mut self.notes), queued.text);
+        let text = self.with_notes(queued.text);
         // A turn that runs out of the allowance is handed over with all it read.
         if let Some(turn) = &mut self.turn_text {
             turn.push_str("\n\n");
@@ -1526,7 +1547,7 @@ impl Driver {
         } else {
             // No agent ever saw the prompt (the session failed before one
             // started), so the message alone would have no context.
-            format!("{}\n\n{}", self.task(), next.text)
+            format!("{}\n\n{}", self.initial_prompt().await, next.text)
         };
         self.launch(text, next.event_id, None).await
     }
@@ -1826,6 +1847,15 @@ impl Driver {
         }
     }
 
+    fn model_change_pending(&self) -> bool {
+        self.running_model != self.setup.model
+    }
+
+    fn restart_needed(&self) -> bool {
+        self.handle.is_some()
+            && (self.model_change_pending() || self.running_effort != self.setup.effort)
+    }
+
     /// Starts a turn on `text`, starting the agent first if it is not running.
     async fn begin_turn(&mut self, text: String, cause: String) -> Result<()> {
         // A turn that starts while another is held: the held one runs next.
@@ -1843,20 +1873,18 @@ impl Driver {
         self.interrupted = false;
         self.resume_status().await?;
         // What the agent is handed, which may say more than the user wrote.
-        let text = briefing::with_notes(std::mem::take(&mut self.notes), text);
+        let text = self.with_notes(text);
         self.turn_text = Some(text.clone());
+        if self.restart_needed() {
+            Box::pin(self.stop_agent()).await?;
+            self.drop_agent().await?;
+        }
         // What the repos hold now is not this turn's doing: neither what was
         // there when the agent starts, nor what the user changed in a
         // terminal or another editor since its last turn.
         let mut tracker = unreported::fresh(&self.inner.trackers, &self.session_id).await;
         unreported::baseline(&mut tracker, &self.session_id, &self.repos).await;
         drop(tracker);
-        if self.handle.is_some() && self.running_effort != self.setup.effort {
-            // Started again on its own conversation, with the new effort.
-            // Boxed: stopping handles output that may begin another turn.
-            Box::pin(self.stop_agent()).await?;
-            self.drop_agent();
-        }
         let Some(handle) = &self.handle else {
             return self.start_agent(text).await;
         };
@@ -1880,17 +1908,30 @@ impl Driver {
         self.hand_waiting().await
     }
 
-    /// The lead's effort from its next message on (`begin_turn` restarts a
-    /// running agent for it).
-    async fn set_effort(&mut self, effort: Option<Effort>) -> Result<()> {
-        if self.setup.effort == effort {
-            return Ok(());
+    async fn set_model(&mut self, model: Option<String>) -> Result<()> {
+        if self.setup.model != model {
+            self.append(self.by_agent(EventBody::ModelChanged {
+                model: model.clone(),
+            }))
+            .await?;
+            self.expire_compaction().await?;
+            self.setup.model = model;
+            if self.in_turn && self.takes_input && !self.pending.is_empty() {
+                match self.input_wait() {
+                    Some(until) => self.note_pending(until).await?,
+                    None => self.hand_waiting().await?,
+                }
+            }
         }
-        let lead = self.lead.as_ref().map(|lead| lead.id.clone());
-        let mut event = EventDraft::new(EventBody::EffortChanged { effort });
-        event.agent_id = lead;
-        self.append(event).await?;
-        self.setup.effort = effort;
+        Ok(())
+    }
+
+    async fn set_effort(&mut self, effort: Option<Effort>) -> Result<()> {
+        if self.setup.effort != effort {
+            self.append(self.by_agent(EventBody::EffortChanged { effort }))
+                .await?;
+            self.setup.effort = effort;
+        }
         Ok(())
     }
 
@@ -1928,7 +1969,7 @@ impl Driver {
         let system_prompt = self
             .start_prompt(&cwd, tool_endpoint.is_some(), runner.as_ref())
             .await;
-        let started = runner.start(StartParams {
+        let params = StartParams {
             session_id: self.session_id.clone(),
             agent_id: agent_id.clone(),
             prompt: text.clone(),
@@ -1946,11 +1987,18 @@ impl Driver {
             system_prompt: Some(system_prompt),
             agent: self.setup.agent.clone(),
             advisor: self.advisor,
-        });
+        };
+        let started = if runner.start_needs_blocking_io() {
+            let launcher = runner.clone();
+            blocking(move || Ok(launcher.start(params))).await?
+        } else {
+            runner.start(params)
+        };
         match started {
             Ok(handle) => {
                 self.handle = Some(handle);
                 self.granted = granted;
+                self.running_model.clone_from(&self.setup.model);
                 self.running_effort = self.setup.effort;
                 self.takes_input = runner.takes_input_mid_turn();
             }
@@ -2011,6 +2059,13 @@ impl Driver {
                 agent_id: agent_id.to_owned(),
             })
         });
+        if self.token.is_some()
+            && self.root_session_id == self.session_id
+            && self.setup.role.as_deref() == Some(settings::PLANNER)
+            && let Some(driver) = self.inner.drivers().get_mut(&self.session_id)
+        {
+            driver.planner_id = Some(agent_id.to_owned());
+        }
         match (self.inner.tool_endpoint(), &self.token) {
             (Some(base), Some(token)) => Some(format!("{base}/{}", token.value())),
             _ => None,
@@ -2081,6 +2136,9 @@ impl Driver {
         }
         // The runner voided what was still unanswered; say so in the log.
         self.expire_permissions().await?;
+        if self.compaction_boundary().await? {
+            return Ok(());
+        }
         self.held.clear();
         self.turn_items.clear();
         self.unheeded = None;
@@ -2146,8 +2204,13 @@ impl Driver {
 
     /// The next turn begins on `next`, which the agent is handed.
     async fn next_turn(&mut self, next: Queued) -> Result<()> {
+        if self.restart_needed() {
+            self.in_turn = false;
+            self.end_lead_turn().await?;
+            return self.begin_turn(next.text, next.event_id).await;
+        }
         self.turn_boundary(next.event_id.clone()).await?;
-        let text = briefing::with_notes(std::mem::take(&mut self.notes), next.text);
+        let text = self.with_notes(next.text);
         self.turn_text = Some(text.clone());
         self.send_to_agent(text, next.event_id).await?;
         self.hand_waiting().await
@@ -2252,7 +2315,12 @@ impl Driver {
 
     /// Forgets the agent that is gone: its handle, its token, and what was
     /// only ever true of that process.
-    fn drop_agent(&mut self) {
+    async fn drop_agent(&mut self) -> Result<()> {
+        self.end_compaction().await?;
+        if let Some(driver) = self.inner.drivers().get_mut(&self.session_id) {
+            driver.planner_id = None;
+            driver.compaction_suggestions.clear();
+        }
         self.handle = None;
         self.unheeded = None;
         // What it was handed and never read goes to its next start, first.
@@ -2264,6 +2332,7 @@ impl Driver {
         self.granted.clear();
         // Its next start is told about every repo in its system prompt.
         self.notes.clear();
+        Ok(())
     }
 
     /// The tracker of the turn in progress, locked, taken before the agent
@@ -2279,7 +2348,7 @@ impl Driver {
 
     async fn agent_exited(&mut self) -> Result<()> {
         let tracker = self.turn_tracker().await;
-        self.drop_agent();
+        self.drop_agent().await?;
         if self.in_turn {
             let interrupted = self.interrupted;
             self.capture_lead(interrupted);
@@ -2301,7 +2370,7 @@ impl Driver {
     }
 
     async fn interrupt(&mut self) -> Result<()> {
-        if !self.in_turn {
+        if !self.in_turn || self.status == SessionStatus::Review {
             return Err(no_turn(self.status));
         }
         // An interrupted turn asks for nothing any more.
@@ -2421,7 +2490,7 @@ impl Driver {
         self.workflow = None;
         self.stop_work().await?;
         let tracker = self.turn_tracker().await;
-        self.drop_agent();
+        self.drop_agent().await?;
         self.forget_turn();
         self.drop_pending();
         // Before the session's last status: the changes belong to the turn.
@@ -2525,7 +2594,7 @@ impl Driver {
         self.workflow = None;
         let owes_report = !self.status.is_settled();
         let tracker = self.turn_tracker().await;
-        self.drop_agent();
+        self.drop_agent().await?;
         self.abort_attaching();
         self.abort_shipping();
         self.preparation = None;
@@ -2841,6 +2910,7 @@ impl Driver {
         if !new_id && !new_model {
             return Ok(());
         }
+        self.expire_compaction().await?;
         let announced = EventBody::AgentSession {
             native_session_id: id,
             model,
@@ -2912,6 +2982,19 @@ impl Driver {
                 self.item_completed(&event, item, subagent).await?
             }
             EventBody::Usage { .. } => self.spent().await?,
+            EventBody::ContextUsage {
+                used_tokens,
+                max_tokens,
+                estimated,
+                ..
+            } if subagent.is_none() => {
+                self.check_context(
+                    &event.id,
+                    if *estimated { 0 } else { *used_tokens },
+                    *max_tokens,
+                )
+                .await?;
+            }
             _ => {}
         }
         Ok(())
@@ -4095,7 +4178,7 @@ impl Driver {
         }
         // A done session takes no more messages: its agent, idle since the
         // last turn, has nothing left to wait for.
-        self.drop_agent();
+        self.drop_agent().await?;
         self.set_agent_status(AgentStatus::Done).await?;
         self.settle(SessionStatus::Done).await
     }

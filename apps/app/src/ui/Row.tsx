@@ -12,7 +12,8 @@ export type RowProps = {
 
 const BASE =
   "flex min-h-11 w-full items-center gap-2 border-t border-divider bg-panel px-3 py-3 text-body text-text desk:min-h-8 desk:border-t-0 desk:py-2";
-const SELECTED = "bg-selected shadow-[inset_2px_0_0_var(--c-accent)]";
+/** The look of the selected line of a list: marked on its left edge. */
+export const SELECTED = "bg-selected shadow-[inset_2px_0_0_var(--c-accent)]";
 
 /** One line of a list: a link, a button or plain text; the selected one is marked on its left edge. */
 export function Row(props: RowProps) {

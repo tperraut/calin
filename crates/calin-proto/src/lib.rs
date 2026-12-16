@@ -57,7 +57,8 @@ pub use workflow::*;
 pub use worktree::*;
 pub use ws::*;
 
-/// Topic carrying [`ServerMsg::SessionUpserted`] for every session.
+/// Topic carrying [`ServerMsg::SessionUpserted`] for every session and
+/// [`ServerMsg::WorkChanged`] for every repo.
 pub const TOPIC_SESSIONS: &str = "sessions";
 
 /// Topic carrying the events of one session.
@@ -96,6 +97,13 @@ mod tests {
         assert!(new.issue.is_none());
         let numbers: Vec<u32> = new.issues.iter().map(|issue| issue.number).collect();
         assert_eq!(numbers, [4, 5]);
+    }
+
+    #[test]
+    fn compaction_records_without_a_context_still_round_trip() {
+        let body = serde_json::json!({"type":"compaction","action":"suggested"});
+        let parsed: EventBody = serde_json::from_value(body.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), body);
     }
 
     #[test]

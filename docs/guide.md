@@ -308,7 +308,18 @@ says **review** once the last one ends. A command that never ends keeps the task
 you stop the task. A command still running when the agent's process ends is over. (A
 session that is shipping stays as it is. The session's status stays `review` throughout.)
 
-### Effort
+### Model and effort
+
+Open the agent's conversation and select **model** beside **effort** in the message box.
+Choose a model offered by that agent's runner or restore the runner's default. The picker
+shows your choice for the next turn. The conversation header shows the model the agent
+last used. If the agent is working, it finishes the current turn and handles any messages
+it already received. Your next message continues the same conversation with the new model.
+The agent keeps its effort, and other sessions keep their own settings. A later workflow
+step can still select its own runner or model.
+
+The API accepts a model ID in `PUT /sessions/{id}/model`. Send `{"model": null}` to restore
+the runner's default.
 
 Each lead agent runs at an effort: **low**, **medium**, **high** or **xhigh** (Claude Code's
 `--effort`, Codex's reasoning effort). A new session takes the effort its request names, else
@@ -470,8 +481,10 @@ its dependencies come back. When every repo of the task
 worktrees and M branches?**, listing each worktree and branch and where it goes ("on this machine",
 "and on origin"). **Archive and clean up** archives, then cleans exactly what was listed;
 **Archive only** archives; **Cancel** does nothing. When anything is not merged, the task is
-archived at once with no question. See "Cleaning up merged work" below. An archived session takes no
-message; its page says so and offers **Unarchive**. The session list has two tabs at its top:
+archived at once with no question. See "Cleaning up merged work" below. An archived session opens
+without being unarchived: the titles under **Archived** in the left panel and on `/archived` link to
+it. The server takes no message for it, so sending one from its page unarchives the task first; when
+the unarchive is refused, nothing is sent and the draft stays. The session list has two tabs at its top:
 **Sessions**, and **Archived** with the number of archived sessions. Each archived row has its own
 **Unarchive** button. The tab you chose is remembered in this browser, and **Order** applies to
 both.
@@ -789,6 +802,28 @@ in Calin's own part of the system prompt, that it is your contact: it must not w
 command itself (it dispatches that work to a child session or runs it in the background), it
 ends its turn instead of waiting, and it answers a message you send while it works before it
 goes on. This text is not in the role's instructions, so it holds when you rewrite a role.
+
+**Compaction suggestions.** Under **Settings → Agents → Team**, set **Suggest compaction above**
+to a whole percentage from 1 to 100. The default is 25%. A session using 50,000 tokens in a
+200,000-token window reaches that threshold exactly. At 50,001 tokens it qualifies for a
+suggestion. Calin skips estimates and unknown window sizes.
+
+The root planner receives the suggestion during its next interaction. It can ignore, defer,
+decline or request compaction for its own session or a descendant. Calin checks the current
+threshold again before sending an approved request at a safe turn boundary. The suggestion
+itself never runs compaction or starts an extra turn. Providers can still compact independently.
+**Settings → Usage** lists requests, confirmed outcomes and provider-initiated compactions.
+
+**Tool output.** Agents are asked to filter long results and read only the ranges they need.
+For Claude Code, Calin defaults to 16,000 characters for Bash and 10,000 tokens for MCP.
+Claude Code saves larger results to a file. Existing user limits take precedence.
+Set `CALIN_BASH_OUTPUT_CHARS` or `CALIN_MCP_OUTPUT_TOKENS` to change a default, or use
+`0` to leave that limit to Claude Code. Codex keeps its own output limit.
+
+Under **Settings → Usage**, expand **Saved outputs** to compare original and delivered
+text for results with both sizes in bytes. Retrievals count successful Claude Code
+`Read` calls on the last 64 files tracked in the same process. Shell reads and reads after
+a restart are outside this count. These figures cannot tell you how many tokens you saved.
 
 **Agents and skills.** **Settings → Agents** lists every Claude Code agent, skill and slash command
 with its description and where it comes from (`GET /catalog`): your Claude Code folder (`~/.claude`,
@@ -1180,6 +1215,22 @@ model), and again when a page asks and the last answer is more than five minutes
 run report them too. A CLI that is signed out or uses an API key has none to report: the Usage page
 then shows its note instead of meters. The home page shows a summary line: what needs you, what is running, and the
 limit closest to full.
+
+**Task comparison** groups matching sessions under their original task. The medians include
+all matching tasks, even when the table only lists the first 200. Compare similar work by
+choosing a repo, role, model or runner. The previous period has the same length. **All**
+has no comparison period. Duration measures elapsed time from creation to the latest review,
+completion, failure or cancellation for a task that had stopped by the end of the period.
+
+Expand **Tokens, tools and outcomes** to inspect cache reads, cache writes, new input,
+context size, failed sessions and returns to work. Input already includes cached tokens.
+Context shows how much the model held at each observation. It can shrink after compaction.
+Group by **Task** and expand a row to inspect that task and its agents.
+
+When a provider counter drops, Calin starts counting a new series and preserves earlier
+usage. A restart and a provider correction can look alike. If a counter resets or a provider
+omits pricing, the comparison shows **Unknown** for the affected cost and the chart uses
+tokens. A dash means Calin lacks the measurement. Older logs may lack cache details.
 
 - **Filter**: the period (today, 7, 30, 90 days or all) and chips for repo, runner, model and
   role. A chip that is on is filled and has a cross; click it to take it off, or use **Clear
@@ -1702,6 +1753,15 @@ running. If two agents work together for five minutes, the task gains five minut
 agent's node and chat header show that agent's own session time. The clock pauses during a
 wait or review and picks up where it left off when work resumes.
 
+If a session fails, the bottom of its node shows the reason and **Retry**, even if the agent
+never started and has no conversation. **Retry** stays on the graph and restarts only that
+session on the same runner, using the same worktrees. If the agent never opened a conversation, Calin
+finishes preparing the repos and gives it the original task or child brief. Otherwise the agent
+continues its conversation. If the retry fails, the node shows the new reason. To retry, use a
+paired browser and unarchive the task if needed.
+If setup failed before a workflow began, start a new task with that workflow. Calin cannot
+recover its original definition and will not skip its steps.
+
 Under its state, a node and an Agents row say what the agent does now, in one short line. The
 server sends the facts as `activity` on each team member and on each agent node of the graph
 (`AgentActivity`: the oldest open tool call with its kind, title and start, how many are open,
@@ -1734,11 +1794,11 @@ their buttons; a stop resumes on the same runner or on another runner and model.
 bottom writes to the agent through `POST /sessions/{id}/messages`, which reaches a session's
 lead: a subagent cannot be written to, and says so. Answering, writing and resuming need a
 paired browser. The task header renames the task (click its title). The box is one bordered field
-with a tool row under the text: the paperclip first, then the effort of the agent open
-(`effort: high`, changed from its next message), then **Stop task** (with a confirmation, only
-while the task can be stopped) and Send on the right. Where the box is not on screen (the graph,
-the other tools, an agent that cannot be written to) **Stop task** is in the task header instead:
-never in both places.
+with a tool row under the text. The paperclip comes first, followed by the open agent's
+[model and effort](#model-and-effort). **Stop task** and **Send** sit on the right.
+**Stop task** asks for confirmation and appears only while you can stop the task.
+On the graph, in other tools, or when you cannot message an agent, the task header
+shows **Stop task** instead.
 
 The conversation's header names what the agent runs in the background while it runs
 ("2 in background: shell, Explore": its subagents and shell commands), and shows how full the agent's context window is: a ring with the

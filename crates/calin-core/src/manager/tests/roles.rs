@@ -58,6 +58,8 @@ async fn a_new_lead_is_the_planner_unless_the_request_names_a_role() {
         ("puppet", Some("big"))
     );
     assert_eq!(created.effort, Some(Effort::Xhigh));
+    let team = f.manager.team(&created.id).await.unwrap();
+    assert_eq!(team[0].selected_model.as_deref(), Some("big"));
     assert_eq!(created.role.as_deref(), Some("reviewer"));
     let played = play(&mut f.starts).await;
     let prompt = played.params.system_prompt.unwrap_or_default();
@@ -68,6 +70,7 @@ async fn a_new_lead_is_the_planner_unless_the_request_names_a_role() {
     wanted.role = Some("reviewer".to_owned());
     let created = f.manager.create_session(wanted).await.unwrap().session;
     assert_eq!((created.runner.as_str(), created.model), ("mock", None));
+    assert_eq!(created.selected_model, None);
     assert_eq!(created.effort, None);
 
     // No planner in the settings: no role. An unknown one is refused.

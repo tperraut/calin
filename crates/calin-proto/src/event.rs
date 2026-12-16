@@ -79,6 +79,12 @@ pub enum EventBody {
     /// Running totals for the emitting agent.
     Usage {
         cost_usd: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        cache_read: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        cache_write: Option<u64>,
         #[ts(type = "number")]
         tokens_in: u64,
         #[ts(type = "number")]
@@ -97,6 +103,30 @@ pub enum EventBody {
         details: Vec<ContextDetail>,
         /// True when Calin computed the figures itself rather than the runner.
         estimated: bool,
+    },
+    Compaction {
+        action: CompactionAction,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        context: Option<CompactionContext>,
+    },
+    /// Tool result sizes after `item_completed` (tool output spec, section 3).
+    ToolOutputMeasured {
+        item_id: String,
+        /// The tool's own name, for example `Bash` or `mcp__calin__list_repos`.
+        tool: String,
+        /// UTF-8 bytes of the result text the model received.
+        #[ts(type = "number")]
+        model_bytes: u64,
+        /// Set when the CLI kept the whole output from the model.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        bound: Option<OutputBound>,
+        /// The `item_id` of an earlier call of this agent whose saved output
+        /// this call reads back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        reads_back: Option<String>,
     },
     /// A repo joined the session's repo set.
     RepoAttached {
@@ -243,6 +273,10 @@ pub enum EventBody {
         keys: Vec<crate::RepoCommandKey>,
         reason: String,
     },
+    /// The lead's choice for the next turn. Null restores the runner's default.
+    ModelChanged {
+        model: Option<String>,
+    },
     /// The lead's effort changed (`PUT /sessions/{id}/effort`); it applies
     /// from the lead's next message. `agent_id` is the lead, when it has
     /// started.
@@ -348,6 +382,29 @@ pub enum ItemStatus {
     Failed,
     /// A tool call the user or the policy refused.
     Declined,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct CompactionContext {
+    pub threshold_percent: u32,
+    #[ts(type = "number")]
+    pub used_tokens: u64,
+    #[ts(type = "number")]
+    pub max_tokens: u64,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CompactionAction {
+    Suggested,
+    Deferred,
+    Declined,
+    Requested,
+    Completed,
+    Failed,
+    Observed,
 }
 
 /// A piece of an agent's turn with a stable id and a lifecycle.
@@ -529,6 +586,36 @@ pub struct ContextDetail {
     pub tokens: u64,
 }
 
+/// How a CLI kept a tool's whole output from the model.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct OutputBound {
+    pub kind: OutputBoundKind,
+    /// The whole output's size, in `unit`, as the CLI reported it.
+    #[ts(type = "number")]
+    pub full: u64,
+    pub unit: SizeUnit,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum OutputBoundKind {
+    /// The model got a preview and the path of a file that holds the whole.
+    Saved,
+    /// The model got none of it, only an error that asks for a smaller part.
+    Refused,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum SizeUnit {
+    Bytes,
+    Chars,
+    Tokens,
+}
+
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
 pub struct PlanEntry {
@@ -550,6 +637,37 @@ mod old_logs {
         assert_eq!(
             serde_json::from_str::<EventBody>(line).unwrap(),
             EventBody::Ignored
+        );
+    }
+
+    #[test]
+    fn a_tool_output_measure_leaves_out_what_it_does_not_know() {
+        let plain = EventBody::ToolOutputMeasured {
+            item_id: "toolu_1".into(),
+            tool: "Read".into(),
+            model_bytes: 12,
+            bound: None,
+            reads_back: Some("toolu_0".into()),
+        };
+        assert_eq!(
+            serde_json::to_string(&plain).unwrap(),
+            r#"{"type":"tool_output_measured","item_id":"toolu_1","tool":"Read","model_bytes":12,"reads_back":"toolu_0"}"#
+        );
+        let line = r#"{"type":"tool_output_measured","item_id":"toolu_0","tool":"Bash","model_bytes":2300,"bound":{"kind":"saved","full":113858,"unit":"bytes"}}"#;
+        let saved: EventBody = serde_json::from_str(line).unwrap();
+        assert_eq!(
+            saved,
+            EventBody::ToolOutputMeasured {
+                item_id: "toolu_0".into(),
+                tool: "Bash".into(),
+                model_bytes: 2300,
+                bound: Some(OutputBound {
+                    kind: OutputBoundKind::Saved,
+                    full: 113_858,
+                    unit: SizeUnit::Bytes,
+                }),
+                reads_back: None,
+            }
         );
     }
 }

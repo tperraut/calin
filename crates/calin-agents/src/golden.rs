@@ -64,6 +64,9 @@ pub(crate) fn records(path: &Path) -> Vec<(Dir, Value)> {
 
 pub(crate) fn to_json(output: &RunnerOutput) -> Value {
     match output {
+        RunnerOutput::CompactionAvailable(available) => {
+            json!({ "compaction_available": available })
+        }
         RunnerOutput::Event(body) => json!({ "event": body }),
         RunnerOutput::PermissionRequest(ask) => {
             let access = match &ask.access {

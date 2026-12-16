@@ -1,9 +1,11 @@
+import type { Session } from "@calin/client/gen/Session";
 import { For, Show, useContext } from "solid-js";
-import { href } from "../../app/address";
+import { href, showsTask, taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
+import { useAddress } from "../../app/useAddress";
 import { GROUP_LABEL, listTasks, type TaskGroup } from "../../model/task";
 import { Button } from "../../ui/Button";
-import { Row } from "../../ui/Row";
+import { Row, SELECTED } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { STATE_LOOK } from "../../ui/states";
 import { SubSection } from "../../ui/SubSection";
@@ -23,6 +25,8 @@ export function CurrentTasks() {
   const list = () => listTasks(sessions.list());
   const actions = useTaskActions();
   const groupKey = (group: TaskGroup | "archived") => `tasks:${group}`;
+  const address = useAddress();
+  const open = (session: Session) => showsTask(address(), session.id);
 
   return (
     <Section
@@ -80,8 +84,20 @@ export function CurrentTasks() {
         >
           <For each={list().archived.slice(0, ARCHIVED_SHOWN)}>
             {(session) => (
-              <div class="flex items-center gap-2 border-t border-divider bg-panel py-2 pr-2 pl-3 desk:border-t-0 desk:bg-transparent desk:py-1">
-                <span class="min-w-0 flex-1 text-muted">{session.title}</span>
+              <div
+                class={[
+                  "flex items-center gap-2 border-t border-divider bg-panel pr-2 pl-3 desk:border-t-0 desk:bg-transparent",
+                  { [`${SELECTED} desk:bg-selected`]: open(session) },
+                ]}
+              >
+                <a
+                  href={taskHref(session.id, "flow", address())}
+                  aria-current={open(session) ? "page" : undefined}
+                  title={session.title}
+                  class="flex min-h-11 min-w-0 flex-1 items-center py-2 text-muted hover:text-text desk:min-h-0 desk:py-1"
+                >
+                  <span class="min-w-0 truncate">{session.title}</span>
+                </a>
                 <Button size="small" onClick={() => actions.unarchive(session)}>
                   Unarchive
                 </Button>

@@ -5,6 +5,7 @@ import type { TreeEntry } from "@calin/client/gen/TreeEntry";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { messageOf } from "../../app/errors";
 import { Icon } from "../../ui/Icon";
+import { SELECTED } from "../../ui/Row";
 
 /** The letter and colour of a changed file, as the tree marks it. */
 const MARK: Readonly<Record<ChangeStatus, { letter: string; color: string }>> = {
@@ -135,9 +136,7 @@ export function FileTree(props: FileTreeProps) {
                 type="button"
                 class={[
                   "flex min-h-11 w-full items-center gap-2 pr-3 text-left desk:min-h-8",
-                  selected() === key
-                    ? "bg-selected shadow-[inset_2px_0_0_var(--c-accent)]"
-                    : "hover:bg-card",
+                  selected() === key ? SELECTED : "hover:bg-card",
                 ]}
                 style={{ "padding-left": `${12 + level.depth * 12 + 20}px` }}
                 aria-current={selected() === key ? "true" : undefined}

@@ -50,6 +50,8 @@ fn attached(session_id: &str, repo_id: &str, primary: bool) -> EventBody {
 
 fn totals(cost_usd: f64, tokens_in: u64, tokens_out: u64) -> EventBody {
     EventBody::Usage {
+        cache_read: None,
+        cache_write: None,
         cost_usd,
         tokens_in,
         tokens_out,
@@ -230,6 +232,356 @@ fn a_delta_is_what_the_totals_grew_by_and_a_decrease_is_a_restart() {
 }
 
 #[tokio::test]
+async fn session_and_agent_show_the_same_lifetime_spend_as_the_report_after_restarts() {
+    let data = spent().await;
+    let detail = data.store.session(&data.a).await.unwrap();
+    let agent = &detail.agents[0];
+    let report = data
+        .store
+        .session_usage(filtered("role", "planner"), data.a.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        (report.totals.tokens_in, report.totals.tokens_out),
+        (205, 22)
+    );
+    assert_eq!(agent.tokens_in, report.totals.tokens_in);
+    assert_eq!(agent.tokens_out, report.totals.tokens_out);
+    assert_eq!(agent.cost_usd, report.totals.cost_usd);
+    let session = detail.session.usage.unwrap();
+    assert_eq!(session.tokens, 227);
+    assert_eq!(session.cost_usd, 2.375);
+}
+
+#[tokio::test]
+async fn analytics_counts_distinct_roots_and_preserves_filter_and_period_boundaries() {
+    let data = spent().await;
+    let report = data
+        .store
+        .usage(query(FROM, TO, UsageBy::Day))
+        .await
+        .unwrap();
+    let analytics = report.analytics.unwrap();
+    assert_eq!(analytics.current.tasks, 2);
+    assert_eq!(analytics.current.sessions, 3);
+    assert_eq!(analytics.current.tokens_in, 445);
+    assert_eq!(analytics.current.median_tokens, Some(245.5));
+    assert_eq!(analytics.current.counter_resets, 2);
+    assert_eq!(analytics.current.cost_usd, None);
+    assert_eq!(analytics.current.cache_read, None);
+    assert_eq!(analytics.current.context_peak, None);
+    assert_eq!(analytics.tasks.len(), 2);
+    let task = analytics
+        .tasks
+        .iter()
+        .find(|task| task.id == data.a)
+        .unwrap();
+    assert_eq!(task.metrics.tokens_in, 405);
+    assert_eq!(task.metrics.sessions, 2);
+    let filtered = data
+        .store
+        .usage(filtered("role", "coder"))
+        .await
+        .unwrap()
+        .analytics
+        .unwrap();
+    assert_eq!(filtered.current.sessions, 1);
+    assert_eq!(filtered.current.tokens_in, 200);
+    assert_eq!(filtered.current.median_cost_usd, Some(2.0));
+    assert_eq!(filtered.tasks[0].id, data.a);
+    let report = data
+        .store
+        .usage(query("2026-11-11T00:00:00", TO, UsageBy::Day))
+        .await
+        .unwrap();
+    let previous = report.analytics.unwrap().previous.unwrap();
+    assert_eq!(previous.tokens_in, 100);
+    assert_eq!(previous.median_tokens, Some(110.0));
+}
+
+#[tokio::test]
+async fn analytics_counts_cache_deltas_and_context_samples_once() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("task")).await.unwrap().id;
+    store.close().await;
+    let start = local(FROM);
+    let reading = |n: u64| EventBody::Usage {
+        cost_usd: n as f64,
+        tokens_in: n * 100,
+        tokens_out: n * 10,
+        cache_read: Some(n * 70),
+        cache_write: Some(n * 5),
+    };
+    let context = |used_tokens| EventBody::ContextUsage {
+        used_tokens,
+        max_tokens: 1000,
+        categories: vec![],
+        details: vec![],
+        estimated: false,
+    };
+    write_log(
+        &Home::new(dir.path()),
+        &id,
+        vec![
+            (start, None, spawned("a", &id, "claude", None)),
+            (start, Some("a"), reading(1)),
+            (start + 1, Some("a"), context(400)),
+            (start + 2, Some("a"), reading(1)),
+            (start + 3, Some("a"), context(600)),
+            (start + 4, Some("a"), reading(3)),
+            (start + 5, Some("a"), context(u64::MAX)),
+        ],
+    );
+    let store = open(&dir).await;
+    let mut range = query(FROM, TO, UsageBy::Session);
+    let all = store
+        .usage(range.clone())
+        .await
+        .unwrap()
+        .analytics
+        .unwrap()
+        .current;
+    assert_eq!(
+        (all.cache_read, all.cache_write, all.uncached_input),
+        (Some(210), Some(15), Some(75))
+    );
+    assert_eq!(
+        (all.context_mean, all.context_peak),
+        (Some(500.0), Some(600))
+    );
+    range.from = start + 2;
+    let later = store.usage(range).await.unwrap().analytics.unwrap().current;
+    assert_eq!(
+        (later.cache_read, later.cache_write, later.uncached_input),
+        (Some(140), Some(10), Some(50))
+    );
+    assert_eq!(later.context_mean, Some(600.0));
+}
+
+#[tokio::test]
+async fn mixed_provider_cost_is_unavailable_without_hiding_tokens_or_known_costs() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let first = store
+        .create_session(new_session("priced"))
+        .await
+        .unwrap()
+        .id;
+    let second = store
+        .create_session(new_session("unpriced"))
+        .await
+        .unwrap()
+        .id;
+    store.close().await;
+    let home = Home::new(dir.path());
+    let start = local(FROM);
+    for (id, runner, cost) in [(&first, "claude", 1.0), (&second, "codex", 0.0)] {
+        write_log(
+            &home,
+            id,
+            vec![
+                (start - 2, None, spawned("a", id, runner, None)),
+                (start - 1, Some("a"), totals(cost, 50, 5)),
+                (start, Some("a"), totals(cost * 2.0, 110, 15)),
+            ],
+        );
+    }
+    let store = open(&dir).await;
+    let report = store
+        .usage(query(FROM, TO, UsageBy::Session))
+        .await
+        .unwrap();
+    let analytics = report.analytics.unwrap();
+    assert_eq!(analytics.current.cost_usd, None);
+    assert_eq!(analytics.current.median_cost_usd, None);
+    assert_eq!(analytics.current.tokens_in, 120);
+    assert_eq!(analytics.current.median_tokens, Some(70.0));
+    assert_eq!(analytics.previous.unwrap().tokens_in, 100);
+    assert_eq!(analytics.tasks[0].metrics.cost_usd, Some(1.0));
+    assert_eq!(analytics.tasks[1].metrics.cost_usd, None);
+    let priced = store.usage(filtered("runner", "claude")).await.unwrap();
+    assert_eq!(priced.analytics.unwrap().current.cost_usd, Some(1.0));
+}
+
+#[tokio::test]
+async fn saved_tool_metrics_pair_only_byte_counts_and_include_subagent_reads() {
+    use calin_proto::{OutputBound, OutputBoundKind, SizeUnit};
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("task")).await.unwrap().id;
+    store.close().await;
+    let at = local(FROM);
+    let mut events = vec![
+        (at, None, spawned("a", &id, "claude", None)),
+        (
+            at,
+            None,
+            EventBody::AgentSpawned {
+                agent: Agent {
+                    parent_agent_id: Some("a".into()),
+                    ..agent("b", &id)
+                },
+            },
+        ),
+        (at, Some("a"), totals(0.25, 30, 2)),
+    ];
+    for (item, tool, unit, kind, delivered) in [
+        ("one", "Bash", SizeUnit::Bytes, OutputBoundKind::Saved, 30),
+        (
+            "two",
+            "mcp__test",
+            SizeUnit::Chars,
+            OutputBoundKind::Saved,
+            80,
+        ),
+        (
+            "three",
+            "Read",
+            SizeUnit::Tokens,
+            OutputBoundKind::Refused,
+            100,
+        ),
+    ] {
+        events.push((
+            at,
+            Some("b"),
+            EventBody::ToolOutputMeasured {
+                item_id: item.into(),
+                tool: tool.into(),
+                model_bytes: delivered,
+                bound: Some(OutputBound {
+                    kind,
+                    unit,
+                    full: 8_000,
+                }),
+                reads_back: None,
+            },
+        ));
+    }
+    events.push((
+        at,
+        Some("b"),
+        EventBody::ToolOutputMeasured {
+            item_id: "four".into(),
+            tool: "Read".into(),
+            model_bytes: 90,
+            bound: None,
+            reads_back: Some("one".into()),
+        },
+    ));
+    write_log(&Home::new(dir.path()), &id, events);
+    let store = open(&dir).await;
+    let metrics = store
+        .usage(query(FROM, TO, UsageBy::Session))
+        .await
+        .unwrap()
+        .analytics
+        .unwrap()
+        .current;
+    assert_eq!(
+        (
+            metrics.tool_bytes_before,
+            metrics.tool_bytes_after,
+            metrics.retrievals
+        ),
+        (Some(8_000), Some(30), Some(1))
+    );
+}
+
+#[tokio::test]
+async fn compaction_reports_distinguish_decisions_from_confirmed_outcomes() {
+    use calin_proto::CompactionAction::*;
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("task")).await.unwrap().id;
+    store.close().await;
+    let at = local(FROM);
+    let mut events = vec![
+        (at, None, spawned("a", &id, "claude", None)),
+        (at, Some("a"), totals(0.25, 30, 2)),
+    ];
+    for action in [
+        Suggested, Deferred, Requested, Completed, Suggested, Declined, Suggested, Requested,
+        Failed, Observed,
+    ] {
+        events.push((
+            at,
+            Some("a"),
+            EventBody::Compaction {
+                action,
+                context: None,
+            },
+        ));
+    }
+    write_log(&Home::new(dir.path()), &id, events);
+    let store = open(&dir).await;
+    let metrics = store
+        .usage(query(FROM, TO, UsageBy::Session))
+        .await
+        .unwrap()
+        .analytics
+        .unwrap()
+        .current;
+    assert_eq!(
+        (
+            metrics.suggestions,
+            metrics.accepted,
+            metrics.deferred,
+            metrics.declined
+        ),
+        (3, 2, 1, 1)
+    );
+    assert_eq!(
+        (
+            metrics.completed,
+            metrics.failed_compactions,
+            metrics.observed
+        ),
+        (1, 1, 1)
+    );
+    assert_eq!(metrics.failed_sessions, 0);
+}
+
+#[tokio::test]
+async fn zero_reset_and_return_from_failure_are_independent_events() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let task = store.create_session(new_session("task")).await.unwrap();
+    store.close().await;
+    let start = task.created_at;
+    let state = |status| EventBody::SessionStatus {
+        status,
+        reason: None,
+    };
+    write_log(
+        &Home::new(dir.path()),
+        &task.id,
+        vec![
+            (start, None, spawned("a", &task.id, "claude", None)),
+            (start, Some("a"), totals(0.25, 30, 2)),
+            (start + 1, None, state(SessionStatus::Failed)),
+            (start + 2, None, state(SessionStatus::Queued)),
+            (start + 3, None, state(SessionStatus::Running)),
+            (start + 4, Some("a"), totals(0.0, 0, 0)),
+            (start + 5, Some("a"), totals(0.5, 70, 5)),
+            (start + 6, None, state(SessionStatus::Review)),
+        ],
+    );
+    let store = open(&dir).await;
+    let mut range = query(FROM, TO, UsageBy::Session);
+    range.from = start;
+    range.to = start + 7;
+    let metrics = store.usage(range).await.unwrap().analytics.unwrap().current;
+    assert_eq!(metrics.counter_resets, 1);
+    assert_eq!(metrics.failed_sessions, 1);
+    assert_eq!(metrics.resumes, 1);
+    assert_eq!(metrics.cost_usd, None);
+    assert_eq!(metrics.tokens_in, 100);
+    assert_eq!(metrics.median_duration_ms, Some(6.0));
+}
+
+#[tokio::test]
 async fn usage_by_day_has_every_local_day_of_the_range() {
     let spent = spent().await;
     let usage = spent
@@ -389,6 +741,15 @@ async fn by_session_lists_the_200_most_expensive_roots() {
         .await
         .unwrap();
     assert_eq!(usage.rows.len(), MAX_SESSION_ROWS);
+    let analytics = usage.analytics.as_ref().unwrap();
+    assert_eq!(analytics.current.tasks as usize, MAX_SESSION_ROWS + 5);
+    assert!(
+        analytics
+            .tasks
+            .iter()
+            .map(|task| &task.id)
+            .eq(usage.rows.iter().map(|row| &row.key))
+    );
     assert_eq!(usage.rows[0].key, ids[ids.len() - 1]);
     let costs: Vec<f64> = usage.rows.iter().map(|row| row.totals.cost_usd).collect();
     assert!(costs.windows(2).all(|pair| pair[0] > pair[1]));

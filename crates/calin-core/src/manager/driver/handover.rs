@@ -45,12 +45,11 @@ impl Driver {
             };
             return self.new_lead(runner, named, wanted, text).await;
         }
-        let current = self.setup.model.clone();
-        if let Some(model) = wanted.model.filter(|m| Some(*m) != current.as_deref()) {
-            // Started again on its own conversation, with the new model.
-            self.stop_agent().await?;
-            self.drop_agent();
-            self.setup.model = Some(model.to_owned());
+        if let Some(model) = wanted
+            .model
+            .filter(|m| Some(*m) != self.setup.model.as_deref())
+        {
+            self.set_model(Some(model.to_owned())).await?;
             self.say(wanted.line(&named)).await?;
         }
         Ok(text)
@@ -75,7 +74,7 @@ impl Driver {
         );
         let first = self.lead.is_none();
         self.stop_agent().await?;
-        self.drop_agent();
+        self.drop_agent().await?;
         if !first {
             self.set_agent_status(AgentStatus::Done).await?;
         }
@@ -84,7 +83,7 @@ impl Driver {
         self.runner_id = runner.id().to_owned();
         self.runner = Some(runner);
         self.lead_runner = Some(named.clone());
-        self.setup.model = wanted.model.map(str::to_owned);
+        self.set_model(wanted.model.map(str::to_owned)).await?;
         // Nothing ran yet: the session simply starts there.
         if first {
             return Ok(text);

@@ -1101,6 +1101,8 @@ async fn a_small_run_leaves_exactly_these_events_and_this_picture_at_each_step()
 
     // Step 2: the agent answers, the check runs, the gate opens.
     let usage = EventBody::Usage {
+        cache_read: None,
+        cache_write: None,
         cost_usd: 0.25,
         tokens_in: 10,
         tokens_out: 5,
@@ -2008,6 +2010,8 @@ edges:
 
 fn usage(cost_usd: f64) -> RunnerOutput {
     RunnerOutput::Event(EventBody::Usage {
+        cache_read: None,
+        cache_write: None,
         cost_usd,
         tokens_in: 100,
         tokens_out: 10,
@@ -2316,6 +2320,27 @@ async fn a_session_with_no_changed_repo_passes_its_checks() {
 }
 
 #[tokio::test]
+async fn retry_cannot_bypass_a_workflow_that_never_started() {
+    let flow = flow(&[("review", EXAMPLE)]).await;
+    let repo = flow.repo("web").await;
+    let away = flow.clones.path().join("away");
+    std::fs::rename(&repo.path, &away).unwrap();
+    let id = flow.session("review", "Check API", &[&repo]).await;
+    flow.until(&id, "session_status:failed").await;
+    let flow = restart(flow).await;
+    std::fs::rename(&away, &repo.path).unwrap();
+    let retry = ResumeRequest {
+        runner: Some("puppet".into()),
+        model: None,
+    };
+    assert!(matches!(
+        flow.manager.resume_on(&id, retry).await,
+        Err(Error::Conflict(_))
+    ));
+    assert_eq!(status(&flow.manager, &id).await, SessionStatus::Failed);
+}
+
+#[tokio::test]
 async fn a_restart_ends_the_run_where_it_was_and_the_session_goes_on_plain() {
     let Flow {
         manager,
@@ -2558,12 +2583,7 @@ edges:
 
 /// The lead is told to stop, and goes.
 async fn stopped(lead: &mut Lead) {
-    let played = lead.played();
-    match within(played.io.inputs.recv()).await {
-        Some(RunnerInput::Stop) => {}
-        other => panic!("expected a stop, got {other:?}"),
-    }
-    emit(&played.io, RunnerOutput::Exited(Exit::Ok)).await;
+    obey_stop(&mut lead.played().io).await;
     lead.played = None;
 }
 
@@ -2580,6 +2600,8 @@ async fn a_step_on_another_model_restarts_the_lead_and_one_on_another_runner_han
     let polish = lead.prompt(&mut flow.starts).await;
     assert_eq!(polish, "Polish it.");
     assert_eq!(lead.played().params.model.as_deref(), Some("big"));
+    let detail = flow.manager.get(&id).await.unwrap();
+    assert_eq!(detail.session.selected_model.as_deref(), Some("big"));
     lead.answer("Polished.").await;
 
     // Another runner: the puppet lead is closed and the mock takes over.
@@ -2621,6 +2643,7 @@ async fn a_step_on_another_model_restarts_the_lead_and_one_on_another_runner_han
     let detail = flow.manager.get(&id).await.unwrap();
     assert_eq!(detail.session.runner, "mock");
     assert_eq!(detail.session.model.as_deref(), Some("mock-2"));
+    assert_eq!(detail.session.selected_model.as_deref(), Some("mock-2"));
     assert_eq!(detail.agents[0].status, AgentStatus::Done);
     assert_eq!(finish_reason(&events).0, WorkflowStatus::Success);
 }

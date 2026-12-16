@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
+import { createAction } from "../../app/action";
 import { AppDataContext } from "../../app/data";
 import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
@@ -19,7 +20,8 @@ import { conversationOf, type Block } from "./conversation";
 import { NotPaired, PermissionCard, QuestionCard, ResumeCard, stopOf } from "./NeedsYou";
 import { agentColor, runsOn, type FlowAgent } from "./team";
 import type { TeamData } from "./useTeam";
-import { TaskEffort, TaskStop } from "./TaskHeader";
+import { AgentSettings } from "./AgentSettings";
+import { TaskStop } from "./TaskHeader";
 import { useSessionView } from "./useSessionView";
 import { joinedDraft, takeBack } from "./takeBack";
 
@@ -66,6 +68,8 @@ export function reachOf(agent: FlowAgent | undefined, agentId: string, leadName?
  */
 export function AgentConversation(props: {
   task: string;
+  paired: boolean;
+  archived: boolean;
   agentId: string;
   team: TeamData;
   /** Another agent's conversation. */
@@ -75,7 +79,11 @@ export function AgentConversation(props: {
   const node = createMemo(() =>
     props.team.graph()?.nodes.find((one) => one.agent?.id === props.agentId),
   );
-  const sessionId = () => node()?.session_id ?? undefined;
+  const sessionId = createMemo(() => node()?.session_id ?? undefined);
+  const settings = createMemo(() => {
+    const id = sessionId();
+    return id === undefined ? undefined : { id, model: createAction(), effort: createAction() };
+  });
   const member = createMemo(() =>
     props.team.model().agents.find((agent) => agent.sessionId === sessionId()),
   );
@@ -123,14 +131,11 @@ export function AgentConversation(props: {
     reportShown?.(shown);
     return () => reportShown?.(false);
   });
-  const stop = createMemo(() => (subagent() ? undefined : stopOf(session.view())));
-
-  // Answering, sending and resuming need a paired browser (AGENTS.md): say so before a click.
-  const [paired, setPaired] = createSignal(true);
-  void api.getBrowser().then(
-    (browser) => setPaired(browser.public || browser.paired),
-    () => undefined,
-  );
+  const stop = createMemo(() => {
+    const agent = member();
+    const reason = subagent() ? undefined : stopOf(session.view());
+    return agent && reason ? { agent, reason } : undefined;
+  });
 
   // The list follows the newest only while the user reads the end of it.
   let end: HTMLDivElement | undefined;
@@ -164,7 +169,7 @@ export function AgentConversation(props: {
               block={block()}
               sessionId={sessionId() ?? ""}
               askedBy={name()}
-              paired={paired()}
+              paired={props.paired}
             />
           )}
         </Show>
@@ -175,7 +180,7 @@ export function AgentConversation(props: {
           block={block()}
           sessionId={sessionId() ?? ""}
           askedBy={name()}
-          paired={paired()}
+          paired={props.paired}
         />
       )}
     </Show>
@@ -387,7 +392,11 @@ export function AgentConversation(props: {
 
   // A message may be files alone (workspace spec, section 1).
   const sendable = () =>
-    (draft.text().trim() !== "" || staging.ids().length > 0) && !staging.uploading() && !sending();
+    (draft.text().trim() !== "" || staging.ids().length > 0) &&
+    !staging.uploading() &&
+    !sending() &&
+    !settings()?.model.busy() &&
+    !settings()?.effort.busy();
   const send = () => {
     const text = draft.text().trim();
     const id = sessionId();
@@ -397,7 +406,13 @@ export function AgentConversation(props: {
     setProblem(undefined);
     setHanded(undefined);
     stick = true;
-    api.sendMessage(id, attachments.length === 0 ? { text } : { text, attachments }).then(
+    const deliver = () =>
+      api.sendMessage(id, attachments.length === 0 ? { text } : { text, attachments });
+    const sent =
+      sessions.get(props.task)?.archived === true
+        ? sessions.setArchived(props.task, false).then(deliver)
+        : deliver();
+    sent.then(
       () => {
         draft.clear();
         staging.clear();
@@ -445,7 +460,9 @@ export function AgentConversation(props: {
           {name()}
         </span>
         <Show when={member()}>
-          {(agent) => <span class="text-small text-muted">{runsOn(agent())}</span>}
+          {(agent) => (
+            <span class="min-w-0 text-small wrap-anywhere text-muted">{runsOn(agent())}</span>
+          )}
         </Show>
         <ActiveDuration time={activeTime()} class="text-small text-muted" />
         <Show when={context()}>{(usage) => <ContextBadge usage={usage()} />}</Show>
@@ -502,12 +519,13 @@ export function AgentConversation(props: {
         <Show when={stop()}>
           {(stopped) => (
             <ResumeCard
-              sessionId={sessionId() ?? ""}
-              stop={stopped()}
+              sessionId={stopped().agent.sessionId}
+              stop={stopped().reason}
               agentName={name()}
-              runner={member()?.runner ?? "mock"}
-              model={member()?.model}
-              paired={paired()}
+              runner={stopped().agent.runner}
+              model={stopped().agent.model}
+              paired={props.paired}
+              archived={props.archived}
               resumeAt={session.view().resumeAt}
             />
           )}
@@ -610,7 +628,15 @@ export function AgentConversation(props: {
           <ComposerBox
             staging={staging}
             resizable
-            tools={<TaskEffort task={props.task} agent={props.agentId} />}
+            tools={
+              <Show when={member()}>
+                {(agent) => (
+                  <Show when={settings()} keyed>
+                    {(actions) => <AgentSettings actions={actions} agent={agent()} />}
+                  </Show>
+                )}
+              </Show>
+            }
             actions={
               <>
                 <TaskStop task={props.task} />
@@ -638,7 +664,7 @@ export function AgentConversation(props: {
           </ComposerBox>
         </Show>
         <Show when={reach().ok}>
-          <NotPaired paired={paired()} />
+          <NotPaired paired={props.paired} />
         </Show>
         <Show when={handed()}>
           {(text) => (

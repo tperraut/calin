@@ -4,6 +4,8 @@ import type { AgentMessage } from "./AgentMessage";
 import type { AgentStatus } from "./AgentStatus";
 import type { Attachment } from "./Attachment";
 import type { CleanOutcome } from "./CleanOutcome";
+import type { CompactionAction } from "./CompactionAction";
+import type { CompactionContext } from "./CompactionContext";
 import type { ContextCategory } from "./ContextCategory";
 import type { ContextDetail } from "./ContextDetail";
 import type { DecisionSource } from "./DecisionSource";
@@ -14,6 +16,7 @@ import type { Item } from "./Item";
 import type { ItemDelta } from "./ItemDelta";
 import type { LimitWindow } from "./LimitWindow";
 import type { NodePhase } from "./NodePhase";
+import type { OutputBound } from "./OutputBound";
 import type { PermissionDecision } from "./PermissionDecision";
 import type { PermissionRequest } from "./PermissionRequest";
 import type { PlanEntry } from "./PlanEntry";
@@ -28,7 +31,7 @@ import type { WorkRef } from "./WorkRef";
 import type { WorkflowGraph } from "./WorkflowGraph";
 import type { WorkflowStatus } from "./WorkflowStatus";
 
-export type EventBody = { "type": "session_status", status: SessionStatus, reason: string | null, } | { "type": "user_message", text: string, attachments?: Array<Attachment>, } | { "type": "agent_spawned", agent: Agent, } | { "type": "agent_status", status: AgentStatus, } | { "type": "agent_session", native_session_id: string, model: string | null, } | { "type": "item_started", item: Item, } | { "type": "item_delta", item_id: string, delta: ItemDelta, } | { "type": "item_completed", item: Item, } | { "type": "plan_updated", entries: Array<PlanEntry>, } | { "type": "usage", cost_usd: number, tokens_in: number, tokens_out: number, } | { "type": "context_usage", used_tokens: number, max_tokens: number, 
+export type EventBody = { "type": "session_status", status: SessionStatus, reason: string | null, } | { "type": "user_message", text: string, attachments?: Array<Attachment>, } | { "type": "agent_spawned", agent: Agent, } | { "type": "agent_status", status: AgentStatus, } | { "type": "agent_session", native_session_id: string, model: string | null, } | { "type": "item_started", item: Item, } | { "type": "item_delta", item_id: string, delta: ItemDelta, } | { "type": "item_completed", item: Item, } | { "type": "plan_updated", entries: Array<PlanEntry>, } | { "type": "usage", cost_usd: number, cache_read?: number, cache_write?: number, tokens_in: number, tokens_out: number, } | { "type": "context_usage", used_tokens: number, max_tokens: number, 
 /**
  * Empty when the runner reports only the two totals.
  */
@@ -40,7 +43,24 @@ details: Array<ContextDetail>,
 /**
  * True when Calin computed the figures itself rather than the runner.
  */
-estimated: boolean, } | { "type": "repo_attached", repo: SessionRepo, } | { "type": "permission_requested", request: PermissionRequest, } | { "type": "permission_resolved", request_id: string, decision: PermissionDecision, by: DecisionSource, message: string | null, } | { "type": "file_changed", 
+estimated: boolean, } | { "type": "compaction", action: CompactionAction, context?: CompactionContext, } | { "type": "tool_output_measured", item_id: string, 
+/**
+ * The tool's own name, for example `Bash` or `mcp__calin__list_repos`.
+ */
+tool: string, 
+/**
+ * UTF-8 bytes of the result text the model received.
+ */
+model_bytes: number, 
+/**
+ * Set when the CLI kept the whole output from the model.
+ */
+bound?: OutputBound, 
+/**
+ * The `item_id` of an earlier call of this agent whose saved output
+ * this call reads back.
+ */
+reads_back?: string, } | { "type": "repo_attached", repo: SessionRepo, } | { "type": "permission_requested", request: PermissionRequest, } | { "type": "permission_resolved", request_id: string, decision: PermissionDecision, by: DecisionSource, message: string | null, } | { "type": "file_changed", 
 /**
  * Absent when the path is outside every attached repo.
  */
@@ -48,7 +68,7 @@ session_repo_id: string | null,
 /**
  * Relative to the repo root when `session_repo_id` is set, absolute otherwise.
  */
-path: string, op: FileOp, } | { "type": "pull_request_opened", pull_request: PullRequest, } | { "type": "pull_request_updated", pull_request: PullRequest, } | { "type": "work_linked", link: WorkLink, } | { "type": "work_unlinked", item: WorkRef, } | { "type": "message_sent", message: AgentMessage, } | { "type": "message_received", message: AgentMessage, } | { "type": "question_asked", question: Question, } | { "type": "question_answered", question_id: string, answer: string, by: DecisionSource, } | { "type": "workflow_started", workflow_id: string, name: string, graph: WorkflowGraph, budget_usd: number | null, } | { "type": "workflow_node", node_id: string, phase: NodePhase, port: string | null, outcome: string | null, } | { "type": "workflow_finished", status: WorkflowStatus, reason: string | null, } | { "type": "limits", windows: Array<LimitWindow>, } | { "type": "attachments_deleted", attachment_ids: Array<string>, } | { "type": "worktree_removed", session_repo_id: string, } | { "type": "worktree_restored", session_repo_id: string, } | { "type": "branch_deleted", session_repo_id: string, branch: string, tip: string, local: boolean, remote: boolean, } | { "type": "session_archived", archived: boolean, } | { "type": "build_folders_freed", worktree_session_id: string, session_repo_id: string, repo_name: string, folders: Array<string>, bytes: number, clean?: CleanOutcome, } | { "type": "repo_commands_proposed", repo_name: string, keys: Array<RepoCommandKey>, reason: string, } | { "type": "effort_changed", effort: Effort | null, } | { "type": "auto_resume_changed", enabled: boolean, } | { "type": "advisor_changed", enabled: boolean, } | { "type": "auto_resume_armed", at: number, } | { "type": "steps_set", steps: Array<Step>, } | { "type": "session_renamed", title: string, } | { "type": "session_pinned", pinned: boolean, } | { "type": "input_queued", input_id: string, until: InputWait, 
+path: string, op: FileOp, } | { "type": "pull_request_opened", pull_request: PullRequest, } | { "type": "pull_request_updated", pull_request: PullRequest, } | { "type": "work_linked", link: WorkLink, } | { "type": "work_unlinked", item: WorkRef, } | { "type": "message_sent", message: AgentMessage, } | { "type": "message_received", message: AgentMessage, } | { "type": "question_asked", question: Question, } | { "type": "question_answered", question_id: string, answer: string, by: DecisionSource, } | { "type": "workflow_started", workflow_id: string, name: string, graph: WorkflowGraph, budget_usd: number | null, } | { "type": "workflow_node", node_id: string, phase: NodePhase, port: string | null, outcome: string | null, } | { "type": "workflow_finished", status: WorkflowStatus, reason: string | null, } | { "type": "limits", windows: Array<LimitWindow>, } | { "type": "attachments_deleted", attachment_ids: Array<string>, } | { "type": "worktree_removed", session_repo_id: string, } | { "type": "worktree_restored", session_repo_id: string, } | { "type": "branch_deleted", session_repo_id: string, branch: string, tip: string, local: boolean, remote: boolean, } | { "type": "session_archived", archived: boolean, } | { "type": "build_folders_freed", worktree_session_id: string, session_repo_id: string, repo_name: string, folders: Array<string>, bytes: number, clean?: CleanOutcome, } | { "type": "repo_commands_proposed", repo_name: string, keys: Array<RepoCommandKey>, reason: string, } | { "type": "model_changed", model: string | null, } | { "type": "effort_changed", effort: Effort | null, } | { "type": "auto_resume_changed", enabled: boolean, } | { "type": "advisor_changed", enabled: boolean, } | { "type": "auto_resume_armed", at: number, } | { "type": "steps_set", steps: Array<Step>, } | { "type": "session_renamed", title: string, } | { "type": "session_pinned", pinned: boolean, } | { "type": "input_queued", input_id: string, until: InputWait, 
 /**
  * True once Calin wrote the input to the agent, which reads it at
  * its next step: it can no longer be taken back. Absent while

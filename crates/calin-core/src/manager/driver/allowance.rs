@@ -21,17 +21,22 @@ pub(super) struct Paused {
 }
 
 impl Driver {
-    /// The lead's turn ended because its allowance is spent: the turn runs
-    /// again on the first usable pair of the fallback order, or waits.
-    pub(super) async fn ran_out(&mut self, hit: LimitReached) -> Result<()> {
-        let spent = self.lead_runner_name().to_owned();
+    pub(super) async fn record_limit(&mut self, hit: &LimitReached) -> Result<()> {
         let now = self.inner.config.clock.now_ms();
-        let windows = self
-            .inner
-            .limits
-            .refuse(&spent, hit.window.as_deref(), hit.resets_at, now);
+        let windows = self.inner.limits.refuse(
+            self.lead_runner_name(),
+            hit.window.as_deref(),
+            hit.resets_at,
+            now,
+        );
         let logged = self.by_agent(EventBody::Limits { windows });
         self.append(logged.parent(self.cause.clone())).await?;
+        Ok(())
+    }
+
+    pub(super) async fn ran_out(&mut self, hit: LimitReached) -> Result<()> {
+        self.record_limit(&hit).await?;
+        let spent = self.lead_runner_name().to_owned();
         let text = self.turn_text.take().unwrap_or_else(|| GO_ON.to_owned());
         let cause = self.cause.clone();
         let reached = format!(
@@ -193,8 +198,6 @@ impl Driver {
         self.run_held().await
     }
 
-    /// Goes on with a lead on `runner`: the turn held for a limit, or after
-    /// a failure or a stop, a turn that asks the lead to go on.
     pub(super) async fn resume_on(&mut self, runner: String, model: Option<String>) -> Result<()> {
         let held = self.status == SessionStatus::Waiting && !self.waits_on_user() && !self.in_turn;
         let stopped = matches!(
@@ -206,28 +209,53 @@ impl Driver {
                 "the session neither waits on a usage limit nor is over".to_owned(),
             ));
         }
-        let (text, cause) = match self.paused.take() {
-            Some(paused) => (paused.text, paused.cause),
-            None => (GO_ON.to_owned(), None),
-        };
-        let cause = match cause {
-            Some(cause) => cause,
-            None => {
-                let draft = EventDraft::new(EventBody::UserMessage {
-                    text: GO_ON.to_owned(),
-                    attachments: Vec::new(),
-                });
-                self.append(draft).await?.id.clone()
-            }
-        };
+        let failed = self.status == SessionStatus::Failed;
+        let has_conversation = self
+            .lead
+            .as_ref()
+            .is_some_and(|lead| lead.native_session_id.is_some());
+        if failed && has_conversation && runner == self.lead_runner_name() && model.is_none() {
+            return self.message(GO_ON.to_owned(), Vec::new()).await;
+        }
         let wanted = handover::Move {
             runner: Some(&runner),
             model: model.as_deref(),
             why: "resumed by the user",
             said: None,
         };
+        if stopped {
+            self.restore_missing().await?;
+        }
+        if failed && !has_conversation {
+            return self.retry_first_start(wanted).await;
+        }
+        let (text, cause) = match self.paused.take() {
+            Some(paused) => (paused.text, paused.cause),
+            None => (GO_ON.to_owned(), None),
+        };
+        let cause = self.resume_cause(cause).await?;
         let handed = self.hand_over(wanted, text).await?;
         self.begin_turn(handed, cause).await
+    }
+
+    async fn retry_first_start(&mut self, wanted: handover::Move<'_>) -> Result<()> {
+        let events = self
+            .inner
+            .store
+            .subscribe(&self.session_id, 0)
+            .await?
+            .backlog;
+        let cause = events.into_iter().find_map(|event| match event.body {
+            EventBody::UserMessage { .. } => Some(event.id),
+            EventBody::MessageReceived { message } if message.kind == MessageKind::Dispatch => {
+                Some(event.id)
+            }
+            _ => None,
+        });
+        let prompt = self.initial_prompt().await;
+        let handed = self.hand_over(wanted, prompt).await?;
+        let cause = self.resume_cause(cause).await?;
+        self.launch(handed, cause, None).await
     }
 
     /// Runs the held turn now.
@@ -235,17 +263,19 @@ impl Driver {
         let Some(paused) = self.paused.take() else {
             return Ok(());
         };
-        let cause = match paused.cause {
-            Some(cause) => cause,
-            None => {
-                let draft = EventDraft::new(EventBody::UserMessage {
-                    text: GO_ON.to_owned(),
-                    attachments: Vec::new(),
-                });
-                self.append(draft).await?.id.clone()
-            }
-        };
+        let cause = self.resume_cause(paused.cause).await?;
         self.begin_turn(paused.text, cause).await
+    }
+
+    async fn resume_cause(&mut self, cause: Option<String>) -> Result<String> {
+        if let Some(cause) = cause {
+            return Ok(cause);
+        }
+        let draft = EventDraft::new(EventBody::UserMessage {
+            text: GO_ON.to_owned(),
+            attachments: Vec::new(),
+        });
+        Ok(self.append(draft).await?.id.clone())
     }
 }
 

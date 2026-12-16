@@ -76,7 +76,9 @@ export const canStop = (status: SessionStatus): boolean =>
 /** A task is a root session: the sessions it dispatched are its agents' work, not tasks. */
 export const isTask = (session: Session): boolean => session.parent_session_id === null;
 
-const newestFirst = (a: Session, b: Session): number => b.updated_at - a.updated_at;
+const lastUpdatedFirst = (a: Session, b: Session): number => b.updated_at - a.updated_at;
+const newestCreatedFirst = (a: Session, b: Session): number =>
+  b.created_at - a.created_at || a.id.localeCompare(b.id);
 
 export type TaskList = {
   groups: { group: TaskGroup; tasks: Session[] }[];
@@ -88,13 +90,15 @@ export type TaskList = {
 /** The Current tasks list: each non-empty group in order, newest first, then the archived. */
 export function listTasks(sessions: readonly Session[]): TaskList {
   const tasks = sessions.filter(isTask);
-  const live = tasks.filter((session) => session.archived !== true).sort(newestFirst);
+  const live = tasks.filter((session) => session.archived !== true);
   return {
     groups: TASK_GROUPS.map((group) => ({
       group,
-      tasks: live.filter((session) => taskGroupOf(session) === group),
+      tasks: live
+        .filter((session) => taskGroupOf(session) === group)
+        .sort(group === "in-progress" ? newestCreatedFirst : lastUpdatedFirst),
     })).filter((entry) => entry.tasks.length > 0),
-    archived: tasks.filter((session) => session.archived === true).sort(newestFirst),
+    archived: tasks.filter((session) => session.archived === true).sort(lastUpdatedFirst),
     current: live.length,
   };
 }
@@ -127,6 +131,10 @@ export type PullLine = {
 
 /** One repo of a task's card, with the pull requests of the task in it. */
 export type RepoLine = { repoId: string; name: string; pulls: PullLine[] };
+
+/** The order a repo's pull requests are listed in: by number, the lowest first. */
+export const byNumber = (a: { number: number }, b: { number: number }): number =>
+  a.number - b.number;
 
 /** The repo a pull request of unknown repo is listed under. */
 export const UNKNOWN_REPO = "";
@@ -163,5 +171,5 @@ export function repoLines(session: Session, nameOf: (repoId: string) => string):
       line.pulls.push({ number: link.number });
     }
   }
-  return [...lines.values()];
+  return [...lines.values()].map((line) => ({ ...line, pulls: line.pulls.toSorted(byNumber) }));
 }

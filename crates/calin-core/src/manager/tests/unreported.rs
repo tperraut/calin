@@ -157,6 +157,25 @@ fn change(repo: &SessionRepo, path: &str, op: FileOp) -> (Option<String>, String
 }
 
 #[tokio::test]
+async fn a_model_change_keeps_tracking_shell_edits_in_the_next_turn() {
+    let mut s = shell(&[("a.txt", "a\n")]).await;
+    let api = s.repo("api").await;
+    s.end_turn().await;
+    s.manager
+        .set_model(&s.id, Some("sonnet".into()))
+        .await
+        .unwrap();
+    let (sent, ()) = tokio::join!(s.manager.send_message(&s.id, "more"), obey_stop(&mut s.io));
+    sent.unwrap();
+    s.io = within(s.starts.recv()).await.unwrap().1;
+    write_file(Path::new(&api.path), "a.txt", "changed\n");
+    assert_eq!(
+        changes(&s.end_turn().await),
+        [change(&api, "a.txt", FileOp::Edit)]
+    );
+}
+
+#[tokio::test]
 async fn a_shell_edit_of_a_tracked_file_is_reported_once_by_the_lead_caused_by_its_idle() {
     let s = shell(&[("src/lib.rs", "fn a() {}\n")]).await;
     let api = s.repo("api").await;
@@ -565,11 +584,7 @@ async fn a_stopped_turn_has_its_shell_changes_found_before_the_session_is_cancel
     write_file(Path::new(&api.path), "half.txt", "half done\n");
     let after = s.head().await;
     let stopping = s.manager.stop(&s.id);
-    let obeying = async {
-        assert_eq!(within(s.io.inputs.recv()).await, Some(RunnerInput::Stop));
-        emit(&s.io, RunnerOutput::Exited(Exit::Ok)).await;
-    };
-    let (stopped, ()) = tokio::join!(stopping, obeying);
+    let (stopped, ()) = tokio::join!(stopping, obey_stop(&mut s.io));
     stopped.unwrap();
     let events = events_until(
         &s.manager,

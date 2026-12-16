@@ -134,6 +134,10 @@ pub struct Session {
     #[serde(default)]
     #[ts(optional)]
     pub model: Option<String>,
+    /// The requested model for the next turn, absent for the runner's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub selected_model: Option<String>,
     /// The lead agent's effort, as it was started or last changed; absent
     /// for the runner's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]

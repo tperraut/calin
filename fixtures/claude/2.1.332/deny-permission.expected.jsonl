@@ -3,9 +3,11 @@
 {"limits":[{"name":"five_hour","refused":false,"resets_at":1800000000000,"used":0.1},{"name":"seven_day","refused":false,"resets_at":1800000000000,"used":0.1}]}
 {"access":{"files":["/work/made.txt"],"write":true},"permission_request":{"id":"uuid-0030","input":{"content":"alpha\n","file_path":"/work/made.txt"},"item_id":"toolu-0001","title":"made.txt","tool_kind":"edit","tool_name":"Write"}}
 {"event":{"item":{"content":{"input":{"content":"alpha\n","file_path":"/work/made.txt"},"kind":"tool","locations":["/work/made.txt"],"name":"Write","output":"Not in this directory.","title":"made.txt","tool_kind":"edit"},"id":"toolu-0001","status":"declined"},"type":"item_completed"}}
+{"event":{"item_id":"toolu-0001","model_bytes":22,"tool":"Write","type":"tool_output_measured"}}
 {"event":{"item":{"content":{"input":{"content":"alpha\n","file_path":"made.txt"},"kind":"tool","locations":["/work/made.txt"],"name":"Write","output":null,"title":"made.txt","tool_kind":"edit"},"id":"toolu-0002","status":"running"},"type":"item_started"}}
 {"access":{"files":["/work/made.txt"],"write":true},"permission_request":{"id":"uuid-0049","input":{"content":"alpha\n","file_path":"/work/made.txt"},"item_id":"toolu-0002","title":"made.txt","tool_kind":"edit","tool_name":"Write"}}
 {"event":{"item":{"content":{"input":{"content":"alpha\n","file_path":"made.txt"},"kind":"tool","locations":["/work/made.txt"],"name":"Write","output":"Not in this directory.","title":"made.txt","tool_kind":"edit"},"id":"toolu-0002","status":"declined"},"type":"item_completed"}}
+{"event":{"item_id":"toolu-0002","model_bytes":22,"tool":"Write","type":"tool_output_measured"}}
 {"event":{"item":{"content":{"kind":"text","text":""},"id":"claude-7-3","status":"running"},"type":"item_started"}}
 {"event":{"delta":{"kind":"text","text":"I couldn't cre"},"item_id":"claude-7-3","type":"item_delta"}}
 {"event":{"delta":{"kind":"text","text":"ate made.txt. "},"item_id":"claude-7-3","type":"item_delta"}}
@@ -27,5 +29,5 @@
 {"event":{"delta":{"kind":"text","text":"on or a permis"},"item_id":"claude-7-3","type":"item_delta"}}
 {"event":{"delta":{"kind":"text","text":"sion setting."},"item_id":"claude-7-3","type":"item_delta"}}
 {"event":{"item":{"content":{"kind":"text","text":"I couldn't create made.txt. The Write tool rejected both the absolute path inside the working directory and the relative path with \"Not in this directory.\" I haven't tried another location, so I can't tell whether this is a path restriction or a permission setting."},"id":"claude-7-3","status":"completed"},"type":"item_completed"}}
-{"event":{"cost_usd":0.005709489999999999,"tokens_in":94157,"tokens_out":737,"type":"usage"}}
+{"event":{"cache_read":70999,"cache_write":23152,"cost_usd":0.005709489999999999,"tokens_in":94157,"tokens_out":737,"type":"usage"}}
 "turn_ended"

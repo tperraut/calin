@@ -26,6 +26,10 @@ runner: string,
  */
 model?: string, 
 /**
+ * The requested model for the next turn, absent for the runner's default.
+ */
+selected_model?: string, 
+/**
  * The lead agent's effort, as it was started or last changed; absent
  * for the runner's default.
  */

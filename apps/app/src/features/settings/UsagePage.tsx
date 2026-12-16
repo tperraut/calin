@@ -12,7 +12,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, useContex
 import { DEFAULT_USAGE_VIEW, href, type UsageView } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
-import { formatCost, formatPercent } from "../../app/usage";
+import { estimatedCost, formatPercent, periodCost } from "../../app/usage";
 import { useAddress } from "../../app/useAddress";
 import { runnerLabel } from "../../model/choices";
 import { Card, Page } from "../../ui/Form";
@@ -21,6 +21,7 @@ import { ProviderIcon } from "../../ui/ProviderIcon";
 import { Segmented } from "../../ui/Segmented";
 import { Note } from "./controls";
 import { resetsIn, windowLabel } from "./model";
+import { TaskComparison } from "./TaskComparison";
 import { UsageBreakdown } from "./UsageBreakdown";
 import { UsageChart } from "./UsageChart";
 import { UsageFilters } from "./UsageFilters";
@@ -137,23 +138,24 @@ export function UsagePage() {
       ? PERIOD_NAME[view().period]
       : `${PERIOD_NAME[view().period]} · ${formatTokens(totals.tokens_in)} in · ${formatTokens(totals.tokens_out)} out · ${totals.sessions} ${totals.sessions === 1 ? "task" : "tasks"}`;
   };
-  const delta = () => change(usage()?.totals.cost_usd ?? 0, usage()?.previous?.cost_usd);
+  const cost = () => periodCost(usage());
+  const previous = () => {
+    const report = usage();
+    return report?.analytics === undefined
+      ? report?.previous?.cost_usd
+      : report.analytics.previous?.cost_usd;
+  };
+  const delta = () => change(cost(), previous());
   return (
     <Page
       title="Usage"
-      lead="Today's cost and the plan's limits, as the status bar shows them, and the days behind them. Costs are estimates from the agent CLIs, not a bill."
+      lead="Agent CLIs estimate costs. Some providers report zero when pricing is unavailable. Calin shows an unknown cost when prices are missing or a counter reset makes the estimate uncertain."
     >
       <div class="grid grid-cols-2 gap-3 desk:gap-4 desk:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
-        <Figure
-          title="Today"
-          value={
-            summary.todayCost() === undefined ? "—" : `≈ ${formatCost(summary.todayCost() ?? 0)}`
-          }
-          note="All tasks"
-        />
+        <Figure title="Today" value={estimatedCost(summary.todayCost())} note="All tasks" />
         <Figure
           title="This period"
-          value={usage() === undefined ? "—" : `≈ ${formatCost(usage()?.totals.cost_usd ?? 0)}`}
+          value={usage() === undefined ? "—" : estimatedCost(cost())}
           note={periodNote()}
         />
         <Show when={view().period !== "all"}>
@@ -161,15 +163,18 @@ export function UsagePage() {
             title="Change"
             value={delta() === undefined ? "—" : `${delta()?.up ? "↑" : "↓"} ${delta()?.percent}%`}
             note={
-              !((usage()?.previous?.cost_usd ?? 0) > 0)
-                ? "Nothing used in the period before"
-                : `Against ≈ ${formatCost(usage()?.previous?.cost_usd ?? 0)} in the period before`
+              previous() === undefined
+                ? "Previous cost unknown"
+                : `Previous cost ${estimatedCost(previous())}`
             }
           />
         </Show>
       </div>
       <Limits limits={limits()} />
       <UsageFilters view={view()} options={usage()?.options} onChange={go} />
+      <Show when={usage()?.analytics}>
+        {(analytics) => <TaskComparison analytics={analytics()} />}
+      </Show>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span class="text-caption uppercase text-muted">Group by</span>
         <Segmented
@@ -196,15 +201,18 @@ export function UsagePage() {
               >
                 <UsageChart
                   series={shown().series!}
-                  measure={view().measure}
+                  costAvailable={cost() !== undefined}
+                  counterResets={shown().analytics?.current.counter_resets ?? 0}
+                  measure={cost() === undefined ? "tokens" : view().measure}
                   onMeasure={(measure) => go({ measure })}
                   noun={BUCKET_NOUN[bucket()]}
                 />
               </Show>
             </Card>
             <UsageBreakdown
+              analytics={shown().analytics}
               rows={shown().rows}
-              totals={shown().totals}
+              cost={cost()}
               view={view()}
               bucket={bucket()}
               query={query}

@@ -41,22 +41,6 @@ pub(crate) struct Roots {
     pub home_repo: Option<PathBuf>,
 }
 
-/// The configuration folder Claude Code reads: `CLAUDE_CONFIG_DIR`, else
-/// `~/.claude`.
-pub fn claude_config_dir() -> Option<PathBuf> {
-    claude_dir_from(std::env::var_os("CLAUDE_CONFIG_DIR"), std::env::home_dir())
-}
-
-fn claude_dir_from(
-    config_dir: Option<std::ffi::OsString>,
-    user_home: Option<PathBuf>,
-) -> Option<PathBuf> {
-    match config_dir.filter(|dir| !dir.is_empty()) {
-        Some(dir) => Some(PathBuf::from(dir)),
-        None => user_home.map(|home| home.join(".claude")),
-    }
-}
-
 /// A name that reaches `claude --agent` and a slash: letters, digits and
 /// `._-:`, never a leading `-`.
 pub(crate) fn check_name(name: &str) -> Result<()> {

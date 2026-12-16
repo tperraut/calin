@@ -13,7 +13,7 @@ export type TopicRefusal = Extract<ServerMsg, { op: "error" }> & { topic: string
 
 /** Frames that belong to a topic; `pong` and an `error` that names no topic never reach a subscriber. */
 export type TopicMsg =
-  | Extract<ServerMsg, { op: "subscribed" | "event" | "session_upserted" }>
+  | Extract<ServerMsg, { op: "subscribed" | "event" | "session_upserted" | "work_changed" }>
   | TopicRefusal;
 export type TopicHandler = (msg: TopicMsg) => void;
 
@@ -297,6 +297,7 @@ class EventSocket implements SocketClient {
         this.deliver(msg.topic, msg);
         break;
       case "session_upserted":
+      case "work_changed":
         this.deliver(TOPIC_SESSIONS, msg);
         break;
       case "error":

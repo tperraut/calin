@@ -4,7 +4,7 @@ import { makeBrowserStatus, makeEvent, makeSession } from "@calin/client/testing
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
-import { find } from "../../test/render";
+import { find, settle } from "../../test/render";
 import { justStarted, markStarted } from "./started";
 
 const session = makeSession("s1", 1000, { title: "Ship the health check", status: "running" });
@@ -45,6 +45,158 @@ describe("the Flow tool", () => {
     expect(text(host)).toContain("Drag the background to move");
     for (const label of ["Zoom out", "Zoom in", "Fit the graph"])
       expect(host.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
+  });
+
+  describe("a failed session", () => {
+    const reason = "the agent could not be started: codex: Too many open files (os error 24)";
+    const topic = sessionTopic("s2");
+    const failed = { type: "session_status", status: "failed", reason } satisfies EventBody;
+    const child = makeTeamMember("s2", { runner: "codex", state: "error" });
+    const node = (host: Element) => find<HTMLElement>(host, '[data-node="session:s2"]');
+
+    it("retries a child without an agent once, shows a refusal and clears the failure live", async () => {
+      const resumeSession = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Runner unavailable"))
+        .mockResolvedValue(undefined);
+      const { host, socket } = await mountApp("/tasks/s1", {
+        width: PHONE,
+        sessions: [session],
+        api: {
+          getGraph: async () => makeGraph(),
+          getTeam: async () => [team[0], child],
+          resumeSession,
+        },
+      });
+      await until(() => socket.subscriberCount(topic) > 0);
+      const emit = (seq: number, body: EventBody) =>
+        socket.emit(topic, { op: "event", topic, event: makeEvent(seq, body) });
+      socket.emit(topic, { op: "subscribed", topic, head_seq: 2 });
+      emit(1, { type: "error", message: "Earlier error" });
+      emit(2, failed);
+      await settle();
+      expect(text(node(host))).toContain(reason);
+      expect(node(host).querySelector("a")).toBeNull();
+      const retry = () => find<HTMLButtonElement>(node(host), "button");
+      expect(text(retry())).toBe("Retry");
+      retry().click();
+      retry().click();
+      await until(() => text(node(host)).includes("Runner unavailable"));
+      expect(resumeSession.mock.calls).toEqual([["s2", { runner: "codex" }]]);
+      retry().click();
+      await until(() => resumeSession.mock.calls.length === 2);
+      expect(window.location.search).toBe("");
+      emit(3, { type: "session_status", status: "running", reason: null });
+      await until(() => !text(node(host)).includes(reason));
+      expect(node(host).querySelector("button")).toBeNull();
+      emit(4, { ...failed, reason: "New failure" });
+      await until(() => text(node(host)).includes("New failure"));
+      expect(text(node(host))).not.toContain("Runner unavailable");
+    });
+
+    it("keeps a failed lead's chat link separate from Retry and excludes usage limits", async () => {
+      const resumeSession = vi.fn(async () => {});
+      const { host, socket } = await mountApp("/tasks/s1", {
+        sessions: [{ ...session, status: "failed" }],
+        api: {
+          getGraph: async () => makeGraph(),
+          getTeam: async () => [
+            { ...team[0], state: "error" },
+            { ...child, state: "limit" },
+          ],
+          resumeSession,
+        },
+      });
+      const root = sessionTopic("s1");
+      await until(() => socket.subscriberCount(root) > 0);
+      socket.emit(root, { op: "event", topic: root, event: makeEvent(1, failed) });
+      await settle();
+      const lead = find<HTMLElement>(host, '[data-node="session:s1"]');
+      expect(text(lead)).toContain(reason);
+      expect(find(lead, "a").getAttribute("href")).toBe("/tasks/s1?agent=a1");
+      expect(text(find(lead, "a"))).not.toContain(reason);
+      expect(lead.querySelector("a button")).toBeNull();
+      expect(node(host).querySelector("button")).toBeNull();
+      find<HTMLButtonElement>(lead, "button").click();
+      expect(resumeSession).toHaveBeenCalledWith("s1", { runner: "mock" });
+    });
+
+    it.each(["archived", "unpaired"])("disables Retry when %s", async (why) => {
+      const { host, socket } = await mountApp("/tasks/s1", {
+        sessions: [{ ...session, archived: why === "archived" }],
+        api: {
+          getBrowser: async () => makeBrowserStatus({ paired: why !== "unpaired" }),
+          getGraph: async () => makeGraph(),
+          getTeam: async () => [team[0], child],
+        },
+      });
+      await until(() => socket.subscriberCount(topic) > 0);
+      if (why === "archived")
+        socket.emit(topic, { op: "event", topic, event: makeEvent(1, failed) });
+      await settle();
+      expect(find<HTMLButtonElement>(node(host), "button").disabled).toBe(true);
+    });
+
+    it("allows a retry when the browser status lookup fails", async () => {
+      const resumeSession = vi.fn(async () => {});
+      const { host, socket } = await mountApp("/tasks/s1", {
+        sessions: [session],
+        api: {
+          getBrowser: async () => {
+            throw new Error("Status unavailable");
+          },
+          getGraph: async () => makeGraph(),
+          getTeam: async () => [team[0], child],
+          resumeSession,
+        },
+      });
+      await until(() => socket.subscriberCount(topic) > 0);
+      find<HTMLButtonElement>(node(host), "button").click();
+      expect(resumeSession).toHaveBeenCalledWith("s2", { runner: "codex" });
+    });
+
+    it("stays on the graph when the lead starts after Retry", async () => {
+      markStarted("s1");
+      const resumeSession = vi.fn(async () => {});
+      const { host, socket } = await mountApp("/tasks/s1", {
+        sessions: [{ ...session, status: "failed" }],
+        api: {
+          getGraph: async () => makeGraph(),
+          getTeam: async () =>
+            resumeSession.mock.calls.length ? team : [makeTeamMember("s1", { state: "error" })],
+          resumeSession,
+        },
+      });
+      await until(() => socket.subscriberCount(sessionTopic("s1")) > 0);
+      find<HTMLButtonElement>(host, '[data-node="session:s1"] button').click();
+      socket.emit(TOPIC_SESSIONS, { op: "session_upserted", session });
+      await until(() => host.querySelector('[data-node="session:s1"] a') !== null);
+      expect(window.location.search).toBe("");
+    });
+
+    it.each(["failed", "cancelled"] as const)(
+      "names the runner when resuming a %s chat",
+      async (status) => {
+        const resumeSession = vi.fn(async () => {});
+        const { host, socket } = await mountApp("/tasks/s1?agent=a2", {
+          sessions: [session],
+          api: {
+            getGraph: async () => makeGraph(),
+            getTeam: async () => [team[0], { ...child, agent_id: "a2" }],
+            listRunners: async () => [],
+            resumeSession,
+          },
+        });
+        await until(() => socket.subscriberCount(topic) > 0);
+        socket.emit(topic, { op: "subscribed", topic, head_seq: 1 });
+        socket.emit(topic, { op: "event", topic, event: makeEvent(1, { ...failed, status }) });
+        const resume = () =>
+          [...host.querySelectorAll("button")].find((button) => text(button) === "Resume on Codex");
+        await until(() => resume() !== undefined);
+        resume()?.click();
+        expect(resumeSession).toHaveBeenCalledWith("s2", { runner: "codex" });
+      },
+    );
   });
 
   it("reads the graph again when an agent of the team does something new", async () => {

@@ -11,7 +11,7 @@ import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { SEND_KEYS } from "../../app/keys";
 import { useAddress } from "../../app/useAddress";
-import { EFFORTS, PERMISSIONS, runnerLabel } from "../../model/choices";
+import { EFFORTS, modelChoices, PERMISSIONS, runnerLabel } from "../../model/choices";
 import { ComposerBox } from "../attach/ComposerBox";
 import { createStaging } from "../attach/staging";
 import { AdvisorChoice } from "../flow/Advisor";
@@ -232,10 +232,7 @@ export function NewTaskPage() {
     }
   };
 
-  const modelOptions = () => [
-    { value: DEFAULT, label: "Default" },
-    ...(runner()?.models ?? []).map((model) => ({ value: model.id, label: model.label })),
-  ];
+  const modelOptions = () => [{ value: DEFAULT, label: "Default" }, ...modelChoices(runner())];
   const effortOptions = () => [{ value: DEFAULT, label: "Default" }, ...EFFORTS];
   const pick = (next: Partial<Planner>) => setChosen((now) => ({ ...(now ?? planner()), ...next }));
 

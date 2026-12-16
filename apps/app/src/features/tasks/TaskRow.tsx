@@ -1,12 +1,13 @@
 import type { Session } from "@calin/client/gen/Session";
 import { createSignal, Show, useContext } from "solid-js";
-import { taskHref } from "../../app/address";
+import { showsTask, taskHref } from "../../app/address";
 import { FormFactorContext } from "../../app/formFactor";
 import { useAddress } from "../../app/useAddress";
 import { pullRequestCount, taskStateOf } from "../../model/task";
 import { ActiveDuration } from "../../ui/ActiveDuration";
 import { IconButton } from "../../ui/IconButton";
 import { Popover } from "../../ui/Popover";
+import { SELECTED } from "../../ui/Row";
 import { StateIcon } from "../../ui/StateIcon";
 import { When } from "../github/Chips";
 import { TaskDetails } from "./TaskDetails";
@@ -31,10 +32,7 @@ export function TaskRow(props: {
     clearTimeout(timer);
     timer = setTimeout(() => setCard(next), ms);
   };
-  const selected = () => {
-    const here = address();
-    return here.view === "task" && here.task === props.session.id;
-  };
+  const selected = () => showsTask(address(), props.session.id);
   const pinned = () => props.session.pinned === true;
   const stoppedAt = () => {
     const { active_time, status, updated_at } = props.session;
@@ -55,7 +53,7 @@ export function TaskRow(props: {
       ref={(element) => setRow(element)}
       class={[
         "grid grid-cols-[minmax(0,1fr)_auto] items-center border-t border-divider bg-panel desk:border-t-0 desk:bg-transparent",
-        { "bg-selected shadow-[inset_2px_0_0_var(--c-accent)] desk:bg-selected": selected() },
+        { [`${SELECTED} desk:bg-selected`]: selected() },
       ]}
       onPointerEnter={(event) => {
         if (desk() && event.pointerType !== "touch" && card() === "closed")

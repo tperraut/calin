@@ -90,6 +90,7 @@ fn options() -> Result<Options, String> {
 
 fn describe(output: &RunnerOutput) -> String {
     let line = match output {
+        RunnerOutput::CompactionAvailable(available) => format!("compaction available {available}"),
         RunnerOutput::Event(body) => match serde_json::to_string(body) {
             Ok(json) => format!("event {json}"),
             Err(err) => format!("event that does not serialize: {err}"),

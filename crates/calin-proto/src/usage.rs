@@ -90,6 +90,100 @@ pub struct Usage {
     #[serde(default)]
     #[ts(optional)]
     pub options: Option<UsageOptions>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub analytics: Option<UsageAnalytics>,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
+#[ts(export)]
+pub struct UsageAnalytics {
+    pub current: TaskMetrics,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub previous: Option<TaskMetrics>,
+    pub tasks: Vec<TaskUsage>,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct TaskUsage {
+    pub id: String,
+    pub title: String,
+    pub metrics: TaskMetrics,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq)]
+#[ts(export)]
+pub struct TaskMetrics {
+    #[ts(type = "number")]
+    pub tasks: u64,
+    #[ts(type = "number")]
+    pub sessions: u64,
+    #[ts(type = "number")]
+    pub tokens_in: u64,
+    #[ts(type = "number")]
+    pub tokens_out: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub uncached_input: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub cache_read: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub cache_write: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub cost_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub median_tokens: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub median_cost_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub median_duration_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub context_mean: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub context_peak: Option<u64>,
+    #[ts(type = "number")]
+    pub failed_sessions: u64,
+    #[ts(type = "number")]
+    pub resumes: u64,
+    #[ts(type = "number")]
+    pub counter_resets: u64,
+    #[ts(type = "number")]
+    pub suggestions: u64,
+    #[ts(type = "number")]
+    pub accepted: u64,
+    #[ts(type = "number")]
+    pub declined: u64,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub deferred: u64,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub completed: u64,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub failed_compactions: u64,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub observed: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub tool_bytes_before: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub tool_bytes_after: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub retrievals: Option<u64>,
 }
 
 /// One value a filter offers: what to send and what to show.
@@ -414,4 +508,40 @@ pub struct CronPreview {
     pub next: Vec<i64>,
     /// Why the expression is not valid.
     pub problem: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn usage_preserves_reported_zeroes_and_omits_unavailable_metrics() {
+        let mut reply = json!({
+            "from": 0, "to": 1, "by": "session", "rows": [],
+            "totals": UsageTotals::default()
+        });
+        let old: Usage = serde_json::from_value(reply.clone()).unwrap();
+        assert!(
+            serde_json::to_value(old)
+                .unwrap()
+                .get("analytics")
+                .is_none()
+        );
+        reply["analytics"] = json!({
+            "current": {
+                "tasks": 1, "sessions": 2, "tokens_in": 20, "tokens_out": 4,
+                "cache_read": 0, "median_tokens": 24.0, "resumes": 0,
+                "failed_sessions": 0, "counter_resets": 1, "suggestions": 9,
+                "accepted": 5, "declined": 1, "deferred": 3, "completed": 4,
+                "failed_compactions": 1, "observed": 2
+            },
+            "tasks": []
+        });
+        let usage: Usage = serde_json::from_value(reply.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(usage).unwrap()["analytics"],
+            reply["analytics"]
+        );
+    }
 }

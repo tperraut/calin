@@ -121,6 +121,11 @@ pub struct SessionSetup {
     pub branches: BTreeMap<String, String>,
 }
 
+pub(crate) struct OpenCompaction {
+    pub event_id: String,
+    pub agent_id: Option<String>,
+}
+
 /// A question to the user that nobody answered yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenQuestion {
@@ -186,6 +191,28 @@ pub struct Subscription {
 /// falls too far behind is told so and has to subscribe again.
 pub struct Live<T> {
     receiver: broadcast::Receiver<T>,
+}
+
+/// What the `sessions` feed carries.
+// Nearly every item is a session: boxing it would cost an allocation per upsert.
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, PartialEq)]
+pub enum Feed {
+    /// A session was created or changed.
+    Session(Session),
+    /// A read of the repo's pull requests found them different from the one before.
+    WorkChanged { repo_id: String },
+}
+
+impl Live<Feed> {
+    /// The next session on the feed, skipping what is not one.
+    pub async fn recv_session(&mut self) -> std::result::Result<Session, LiveEnd> {
+        loop {
+            if let Feed::Session(session) = self.recv().await? {
+                return Ok(session);
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -306,10 +333,18 @@ impl Store {
 
     /// Every session, newest first, and the upserts that follow: one when a
     /// session is created, one each time its status changes or a repo is
-    /// attached, and at most about one a second while other events arrive.
-    pub async fn subscribe_sessions(&self) -> Result<(Vec<Session>, Live<Session>)> {
+    /// attached, and at most about one a second while other events arrive;
+    /// and the repos whose pull requests changed ([`Feed::WorkChanged`]).
+    pub async fn subscribe_sessions(&self) -> Result<(Vec<Session>, Live<Feed>)> {
         let (sessions, receiver) = self.call(|reply| Cmd::SubscribeSessions { reply }).await?;
         Ok((sessions, Live { receiver }))
+    }
+
+    /// Tells the `sessions` feed that the repo's pull requests changed.
+    pub async fn work_changed(&self, repo_id: &str) {
+        let repo_id = repo_id.to_owned();
+        // A closed store has nobody left to tell.
+        let _ = self.commands.send(Cmd::WorkChanged { repo_id }).await;
     }
 
     /// Every session, newest first.
@@ -383,6 +418,10 @@ impl Store {
         let session_id = session_id.map(str::to_owned);
         self.call(|reply| Cmd::OpenQuestions { session_id, reply })
             .await
+    }
+
+    pub(crate) async fn open_compactions(&self) -> Result<BTreeMap<String, OpenCompaction>> {
+        self.call(|reply| Cmd::OpenCompactions { reply }).await
     }
 
     /// The graph of the whole tree the session belongs to: as it was at

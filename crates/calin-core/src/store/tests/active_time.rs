@@ -93,10 +93,10 @@ async fn active_time_updates_live_while_the_root_still_waits_for_an_answer() {
     let start = store.append(&child.id, status(Running)).await.unwrap().ts;
     let stop = store.append(&child.id, status(Cancelled)).await.unwrap().ts;
     for expected in [time(0, Some(start)), stopped(stop - start, stop)] {
-        let child_update = recv(&mut updates).await;
+        let child_update = updates.recv_session().await.unwrap();
         assert_eq!(child_update.id, child.id);
         assert_eq!(json!(child_update)["active_time"], expected);
-        let root_update = recv(&mut updates).await;
+        let root_update = updates.recv_session().await.unwrap();
         assert_eq!(root_update.id, root.id);
         assert_eq!(root_update.attention, Some(Attention::Question));
         assert_eq!(json!(root_update)["active_time"], expected);

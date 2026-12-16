@@ -79,8 +79,8 @@ describe("a task's card on a desk", () => {
     expect(shown.querySelectorAll('button[aria-label="Open in VS Code"]')).toHaveLength(3);
     const open = [...shown.querySelectorAll('a[aria-label="Open the pull request"]')];
     expect(open.map((link) => link.getAttribute("href"))).toEqual([
-      "/github/pulls?preview=api%2F412",
       "/github/pulls?preview=api%2F409",
+      "/github/pulls?preview=api%2F412",
     ]);
   });
 
@@ -137,8 +137,8 @@ describe("a task's card on a phone", () => {
     expect(row.querySelector('button[aria-label="Open in Zed"]')).toBeNull();
     const open = [...row.querySelectorAll("a")].filter((link) => link.textContent === "Open");
     expect(open.map((link) => link.getAttribute("href"))).toEqual([
-      "/github/pulls?preview=api%2F412",
       "/github/pulls?preview=api%2F409",
+      "/github/pulls?preview=api%2F412",
     ]);
   });
 

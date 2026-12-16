@@ -344,24 +344,6 @@ fn an_unreadable_plugin_list_is_ignored() {
 }
 
 #[test]
-fn the_configuration_folder_is_the_variable_else_dot_claude() {
-    let home = Some(PathBuf::from("/home/me"));
-    assert_eq!(
-        claude_dir_from(Some("/custom".into()), home.clone()),
-        Some(PathBuf::from("/custom"))
-    );
-    assert_eq!(
-        claude_dir_from(Some("".into()), home.clone()),
-        Some(PathBuf::from("/home/me/.claude"))
-    );
-    assert_eq!(
-        claude_dir_from(None, home),
-        Some(PathBuf::from("/home/me/.claude"))
-    );
-    assert_eq!(claude_dir_from(None, None), None);
-}
-
-#[test]
 fn agent_names_that_could_read_as_options_are_refused() {
     for good in ["reviewer", "plugin:agent", "a.b_c-d", "x"] {
         assert!(check_name(good).is_ok(), "{good}");

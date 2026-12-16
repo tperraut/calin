@@ -72,8 +72,8 @@ use crate::limits::{Forced, LimitBoard};
 use crate::repos::{RepoRegistry, Reservation, blocking};
 use crate::settings::{self, DEFAULT_MAX_PARALLEL, SettingsStore, default_permission_mode, filled};
 use crate::store::{
-    EventDraft, NewSession, OpenPermission, OpenQuestion, Store, UsageFilter, UsageQuery,
-    agent_ended, resolve_range,
+    EventDraft, NewSession, OpenCompaction, OpenPermission, OpenQuestion, Store, UsageFilter,
+    UsageQuery, agent_ended, resolve_range,
 };
 use crate::title::{TASK_NAME_CHARS, default_title};
 use crate::tokens::{AgentRef, Tokens};
@@ -128,6 +128,43 @@ type Drivers = HashMap<String, DriverHandle>;
 struct DriverHandle {
     commands: mpsc::UnboundedSender<Command>,
     task: JoinHandle<()>,
+    planner_id: Option<String>,
+    compaction_suggestions: BTreeMap<String, CompactionSuggestion>,
+}
+
+struct CompactionSuggestion {
+    context: calin_proto::CompactionContext,
+    pending: bool,
+}
+
+impl CompactionSuggestion {
+    fn qualifies(&self, percent: u32) -> bool {
+        self.context.max_tokens > 0
+            && u128::from(self.context.used_tokens) * 100
+                > u128::from(self.context.max_tokens) * u128::from(percent)
+    }
+
+    fn take_note(&mut self, target: &str) -> Option<String> {
+        let calin_proto::CompactionContext {
+            used_tokens,
+            max_tokens,
+            threshold_percent,
+        } = self.context;
+        if !self.pending || !self.qualifies(threshold_percent) {
+            return None;
+        }
+        self.pending = false;
+        Some(format!(
+            "[Calin] Session {target} uses {used_tokens}/{max_tokens} context tokens, above {threshold_percent}%. Optional: use decide_compaction to compact at a safe checkpoint, defer or decline."
+        ))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompactionDecision {
+    Compact,
+    Defer,
+    Decline,
 }
 
 #[derive(Clone)]
@@ -419,11 +456,18 @@ impl Inner {
     /// from when it may dispatch, then its role. The one place it is put
     /// together, for an agent that starts and for the settings' preview.
     async fn system_prompt(&self, prompt: Prompt<'_>) -> String {
+        let planner = prompt.child.is_none()
+            && prompt
+                .role
+                .is_some_and(|(name, _)| name == settings::PLANNER);
         let may_dispatch = prompt.child.as_ref().is_none_or(|child| child.can_dispatch);
         let mut text =
             briefing::system_prompt(prompt.repos, prompt.cwd, prompt.tools, prompt.child);
         if prompt.tools && may_dispatch {
             text.push_str(&self.team_roster(prompt.own).await);
+        }
+        if prompt.tools && planner {
+            text.push_str("\nOnly you can use `decide_compaction` for yourself or a descendant. Treat suggestions as optional. Compact only at a safe checkpoint when losing detail is acceptable. You can defer, decline or ignore them.\n");
         }
         if let Some((name, instructions)) = prompt.role {
             text.push_str(&briefing::role(name, instructions));
@@ -496,6 +540,11 @@ impl Inner {
 }
 
 enum Command {
+    DecideCompaction {
+        planner_id: String,
+        decision: CompactionDecision,
+        reply: Reply,
+    },
     /// Record the prompt of a session that was just created, answer with the
     /// session as it is then, and go on to prepare its repos and run its
     /// first turn.
@@ -560,6 +609,10 @@ enum Command {
     Withdraw {
         input_id: String,
         reply: Reply<WithdrawnMessage>,
+    },
+    SetModel {
+        model: Option<String>,
+        reply: Reply,
     },
     /// The lead's effort from its next message.
     SetEffort {
@@ -811,6 +864,16 @@ impl SessionManager {
     }
 
     async fn settings_changed(&self, stored: Settings) -> Result<Settings> {
+        let percent = self.inner.settings.compaction_threshold().await;
+        for driver in self.inner.drivers().values_mut() {
+            driver.compaction_suggestions.retain(|_, suggestion| {
+                if suggestion.context.threshold_percent == percent {
+                    return true;
+                }
+                suggestion.context.threshold_percent = percent;
+                suggestion.qualifies(percent)
+            });
+        }
         let limit = stored.max_parallel.unwrap_or(DEFAULT_MAX_PARALLEL);
         self.inner.queue.set_limit(limit);
         let home = stored.home_repo.as_deref();
@@ -1245,13 +1308,7 @@ impl SessionManager {
         if text.trim().is_empty() && attachment_ids.is_empty() {
             return Err(Error::Invalid("the message must not be blank".to_owned()));
         }
-        let session = self.get(session_id).await?.session;
-        if session.archived {
-            return Err(Error::Conflict(
-                "the session is archived: unarchive it first".to_owned(),
-            ));
-        }
-        let status = session.status;
+        let status = self.unarchived(session_id).await?.status;
         if !takes_messages(status) {
             return Err(closed(status));
         }
@@ -1599,20 +1656,22 @@ impl SessionManager {
         if let Some(model) = &model {
             check_model(model)?;
         }
-        let session = self.get(session_id).await?.session;
-        if session.archived {
-            return Err(Error::Conflict(
-                "the session is archived: unarchive it first".to_owned(),
-            ));
-        }
-        let status = session.status;
+        let session = self.unarchived(session_id).await?;
         if !matches!(
-            status,
+            session.status,
             SessionStatus::Waiting | SessionStatus::Failed | SessionStatus::Cancelled
         ) {
             return Err(Error::Conflict(format!(
                 "the session is {}: only a waiting, failed or stopped session resumes",
-                status_name(status)
+                status_name(session.status)
+            )));
+        }
+        if session.status == SessionStatus::Failed
+            && let Some(workflow) = session.workflow
+            && self.inner.store.workflow_run(session_id).await?.is_none()
+        {
+            return Err(Error::Conflict(format!(
+                "The workflow {workflow} never started. Start a new task with that workflow to run its steps."
             )));
         }
         self.disarm_auto_resume(session_id);
@@ -1634,13 +1693,7 @@ impl SessionManager {
 
     /// [`Self::resume`], also for the timer of automatic resume.
     async fn resume_with(&self, session_id: &str, automatic: bool) -> Result<()> {
-        let session = self.get(session_id).await?.session;
-        if session.archived {
-            return Err(Error::Conflict(
-                "the session is archived: unarchive it first".to_owned(),
-            ));
-        }
-        let status = session.status;
+        let status = self.unarchived(session_id).await?.status;
         if status != SessionStatus::Waiting {
             return Err(Error::Conflict(format!(
                 "the session is {}: only a waiting session resumes",
@@ -1692,16 +1745,29 @@ impl SessionManager {
         Ok(())
     }
 
-    /// Sets the lead's effort; it applies from the lead's next message. A
-    /// running Claude Code agent is started again on its conversation for
-    /// it, Codex takes it on its next turn. `Conflict` for an archived
-    /// session; the same effort changes nothing.
-    pub async fn set_effort(&self, session_id: &str, effort: Option<Effort>) -> Result<()> {
-        if self.get(session_id).await?.session.archived {
+    async fn unarchived(&self, session_id: &str) -> Result<Session> {
+        let session = self.get(session_id).await?.session;
+        if session.archived {
             return Err(Error::Conflict(
                 "the session is archived: unarchive it first".to_owned(),
             ));
         }
+        Ok(session)
+    }
+
+    /// Sets the model for the lead's next turn. None restores the runner's default.
+    pub async fn set_model(&self, session_id: &str, model: Option<String>) -> Result<()> {
+        if let Some(model) = &model {
+            check_model(model)?;
+        }
+        self.unarchived(session_id).await?;
+        self.command(session_id, |reply| Command::SetModel { model, reply })
+            .await
+    }
+
+    /// Sets the effort for the lead's next turn. None restores the runner's default.
+    pub async fn set_effort(&self, session_id: &str, effort: Option<Effort>) -> Result<()> {
+        self.unarchived(session_id).await?;
         self.command(session_id, |reply| Command::SetEffort { effort, reply })
             .await
     }
@@ -2135,6 +2201,58 @@ impl SessionManager {
         Ok(text)
     }
 
+    pub fn is_root_planner(&self, agent: &AgentRef) -> bool {
+        self.inner
+            .drivers()
+            .get(&agent.session_id)
+            .and_then(|d| d.planner_id.as_ref())
+            == Some(&agent.agent_id)
+    }
+
+    pub fn take_compaction_suggestions(&self, agent: &AgentRef) -> Vec<String> {
+        let mut drivers = self.inner.drivers();
+        let Some(driver) = drivers
+            .get_mut(&agent.session_id)
+            .filter(|driver| driver.planner_id.as_ref() == Some(&agent.agent_id))
+        else {
+            return vec![];
+        };
+        driver
+            .compaction_suggestions
+            .iter_mut()
+            .filter_map(|(target, suggestion)| suggestion.take_note(target))
+            .collect()
+    }
+
+    pub async fn agent_decide_compaction(
+        &self,
+        agent: &AgentRef,
+        target: &str,
+        decision: CompactionDecision,
+    ) -> Result<()> {
+        if !self.is_root_planner(agent) {
+            return Err(Error::Conflict(
+                "Only the root planner can decide on compaction.".into(),
+            ));
+        }
+        if self.get(target).await?.session.root_session_id != agent.session_id {
+            return Err(Error::Conflict("That session is outside your team.".into()));
+        }
+        let (reply, answer) = oneshot::channel();
+        self.inner
+            .drivers()
+            .get(target)
+            .ok_or_else(no_longer_active)?
+            .commands
+            .send(Command::DecideCompaction {
+                planner_id: agent.agent_id.clone(),
+                decision,
+                reply,
+            })
+            .map_err(|_| no_longer_active())?;
+        answer.await.unwrap_or_else(|_| Err(no_longer_active()))
+    }
+
     /// The timeline of the whole tree the session belongs to.
     pub async fn timeline(&self, session_id: &str) -> Result<Timeline> {
         self.inner.store.timeline(session_id).await
@@ -2477,6 +2595,8 @@ impl SessionManager {
         DriverHandle {
             commands: sender,
             task: tokio::spawn(driver.run()),
+            planner_id: None,
+            compaction_suggestions: BTreeMap::new(),
         }
     }
 
@@ -2487,6 +2607,7 @@ impl SessionManager {
         let store = &self.inner.store;
         let mut open = by_session(store.open_permissions(None).await?, |r| &r.session_id);
         let mut asked = by_session(store.open_questions(None).await?, |q| &q.session_id);
+        let mut compactions = store.open_compactions().await?;
         for session in store.sessions().await? {
             // Waiting on a limit, nothing runs: no agent was lost, and the
             // session goes on by itself or by the user's word.
@@ -2504,10 +2625,20 @@ impl SessionManager {
             // A session at rest that the index shows working has a subagent
             // or a command left running: its process died with the server.
             let background = !lost && session.attention == Some(Attention::Working);
-            if !lost && !background && requests.is_empty() {
+            let compaction = compactions.remove(&session.id);
+            if !lost && !background && requests.is_empty() && compaction.is_none() {
                 continue;
             }
-            match settle_restarted(store, &session.id, lost, background, requests, questions).await
+            match settle_restarted(
+                store,
+                &session.id,
+                lost,
+                background,
+                requests,
+                questions,
+                compaction,
+            )
+            .await
             {
                 Ok(()) => {
                     tracing::info!(session = %session.id, "settled a session cut short by a restart");
@@ -2544,7 +2675,43 @@ async fn settle_restarted(
     background: bool,
     requests: Vec<OpenPermission>,
     questions: Vec<OpenQuestion>,
+    compaction: Option<OpenCompaction>,
 ) -> Result<()> {
+    if let Some(request) = compaction {
+        if !lost
+            && let Some(id) = &request.agent_id
+            && store
+                .session(session_id)
+                .await?
+                .agents
+                .iter()
+                .any(|a| a.id == *id && a.status == AgentStatus::Running)
+        {
+            let idle = EventBody::AgentStatus {
+                status: AgentStatus::Idle,
+            };
+            close(
+                store,
+                session_id,
+                idle,
+                request.event_id.clone(),
+                request.agent_id.clone(),
+            )
+            .await?;
+        }
+        let failed = EventBody::Compaction {
+            action: calin_proto::CompactionAction::Failed,
+            context: None,
+        };
+        close(
+            store,
+            session_id,
+            failed,
+            request.event_id,
+            request.agent_id,
+        )
+        .await?;
+    }
     for request in requests {
         let closing = expired(request.request_id);
         close(
