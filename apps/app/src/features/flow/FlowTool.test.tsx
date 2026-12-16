@@ -137,6 +137,24 @@ describe("the Flow tool", () => {
       expect(find<HTMLButtonElement>(node(host), "button").disabled).toBe(true);
     });
 
+    it("allows a retry when the browser status lookup fails", async () => {
+      const resumeSession = vi.fn(async () => {});
+      const { host, socket } = await mountApp("/tasks/s1", {
+        sessions: [session],
+        api: {
+          getBrowser: async () => {
+            throw new Error("Status unavailable");
+          },
+          getGraph: async () => makeGraph(),
+          getTeam: async () => [team[0], child],
+          resumeSession,
+        },
+      });
+      await until(() => socket.subscriberCount(topic) > 0);
+      find<HTMLButtonElement>(node(host), "button").click();
+      expect(resumeSession).toHaveBeenCalledWith("s2", { runner: "codex" });
+    });
+
     it("stays on the graph when the lead starts after Retry", async () => {
       markStarted("s1");
       const resumeSession = vi.fn(async () => {});

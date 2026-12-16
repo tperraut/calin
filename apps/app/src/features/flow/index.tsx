@@ -67,7 +67,7 @@ export function FlowTool(props: { task: string }) {
   };
   const team = useTeam(() => props.task);
   const { api, sessions } = useContext(AppDataContext);
-  const [paired, setPaired] = createSignal(false);
+  const [paired, setPaired] = createSignal(true);
   void api.getBrowser().then(
     (browser) => setPaired(browser.public || browser.paired),
     () => undefined,

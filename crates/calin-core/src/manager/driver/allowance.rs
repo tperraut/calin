@@ -204,11 +204,12 @@ impl Driver {
                 "the session neither waits on a usage limit nor is over".to_owned(),
             ));
         }
-        if self.status == SessionStatus::Failed
-            && self.lead.is_some()
-            && runner == self.lead_runner_name()
-            && model.is_none()
-        {
+        let failed = self.status == SessionStatus::Failed;
+        let has_conversation = self
+            .lead
+            .as_ref()
+            .is_some_and(|lead| lead.native_session_id.is_some());
+        if failed && has_conversation && runner == self.lead_runner_name() && model.is_none() {
             return self.message(GO_ON.to_owned(), Vec::new()).await;
         }
         let wanted = handover::Move {
@@ -220,7 +221,7 @@ impl Driver {
         if stopped {
             self.restore_missing().await?;
         }
-        if self.status == SessionStatus::Failed && self.lead.is_none() {
+        if failed && !has_conversation {
             return self.retry_first_start(wanted).await;
         }
         let (text, cause) = match self.paused.take() {

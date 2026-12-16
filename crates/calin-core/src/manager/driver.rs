@@ -1528,7 +1528,7 @@ impl Driver {
         } else {
             // No agent ever saw the prompt (the session failed before one
             // started), so the message alone would have no context.
-            format!("{}\n\n{}", self.task(), next.text)
+            format!("{}\n\n{}", self.initial_prompt().await, next.text)
         };
         self.launch(text, next.event_id, None).await
     }

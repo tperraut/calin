@@ -1597,14 +1597,22 @@ impl SessionManager {
         if let Some(model) = &model {
             check_model(model)?;
         }
-        let status = self.unarchived(session_id).await?.status;
+        let session = self.unarchived(session_id).await?;
         if !matches!(
-            status,
+            session.status,
             SessionStatus::Waiting | SessionStatus::Failed | SessionStatus::Cancelled
         ) {
             return Err(Error::Conflict(format!(
                 "the session is {}: only a waiting, failed or stopped session resumes",
-                status_name(status)
+                status_name(session.status)
+            )));
+        }
+        if session.status == SessionStatus::Failed
+            && let Some(workflow) = session.workflow
+            && self.inner.store.workflow_run(session_id).await?.is_none()
+        {
+            return Err(Error::Conflict(format!(
+                "The workflow {workflow} never started. Start a new task with that workflow to run its steps."
             )));
         }
         self.disarm_auto_resume(session_id);

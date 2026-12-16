@@ -1742,13 +1742,34 @@ async fn retry_finishes_preparation_once_and_only_repeats_a_task_no_agent_saw() 
     )
     .await;
     manager.resume_on(&id, retry()).await.unwrap();
-    let (again, _io) = within(starts.recv()).await.unwrap();
-    assert_eq!(again.prompt, "Continue where you stopped.");
+    let (again, io) = within(starts.recv()).await.unwrap();
+    assert_eq!(again.prompt, params.prompt);
+    assert_eq!(again.resume, None);
     assert_eq!(again.agent_id, params.agent_id);
     assert!(matches!(
         manager.resume_on(&id, retry()).await,
         Err(Error::Conflict(_))
     ));
+    emit(
+        &io,
+        RunnerOutput::NativeSession {
+            id: "saved".into(),
+            model: None,
+        },
+    )
+    .await;
+    emit(&io, RunnerOutput::Exited(Exit::Error("lost".into()))).await;
+    events_until(
+        &manager,
+        &id,
+        again.start_seq,
+        is_status(SessionStatus::Failed),
+    )
+    .await;
+    manager.resume_on(&id, retry()).await.unwrap();
+    let (continued, _io) = within(starts.recv()).await.unwrap();
+    assert_eq!(continued.resume.as_deref(), Some("saved"));
+    assert_eq!(continued.prompt, "Continue where you stopped.");
 }
 
 #[tokio::test]

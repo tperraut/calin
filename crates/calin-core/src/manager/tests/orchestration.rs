@@ -1915,6 +1915,15 @@ async fn a_lead_that_exits_between_turns_ends_its_background_command() {
 
 #[tokio::test]
 async fn retry_after_restart_gives_a_child_its_original_brief_and_reports_again() {
+    restart_failed_child(None).await;
+}
+
+#[tokio::test]
+async fn a_follow_up_after_a_failed_start_preserves_the_child_brief() {
+    restart_failed_child(Some("Also check the timeout.")).await;
+}
+
+async fn restart_failed_child(follow_up: Option<&str>) {
     let tree = tree().await;
     let manager = &tree.manager;
     let root = &tree.root.id;
@@ -1956,7 +1965,11 @@ async fn retry_after_restart_gives_a_child_its_original_brief_and_reports_again(
         runner: Some("broken".into()),
         model: None,
     };
-    manager.resume_on(id, retry).await.unwrap();
+    if let Some(text) = follow_up {
+        manager.send_message(id, text).await.unwrap();
+    } else {
+        manager.resume_on(id, retry).await.unwrap();
+    }
     let child = play(&mut started).await;
     assert_eq!(&child.id, id);
     assert_eq!(child.params.cwd, cwd);
@@ -1967,9 +1980,18 @@ async fn retry_after_restart_gives_a_child_its_original_brief_and_reports_again(
             .prompt
             .starts_with("[Calin] Brief from the session that dispatched you (\"start\").")
     );
-    assert!(child.params.prompt.ends_with("Check the health endpoint."));
-    let events = until_label(&manager, id, 0, "agent_spawned").await;
-    assert_eq!(events.last().unwrap().parent_id.as_ref(), Some(&brief.id));
+    if let Some(text) = follow_up {
+        assert!(
+            child
+                .params
+                .prompt
+                .ends_with(&format!("Check the health endpoint.\n\n{text}"))
+        );
+    } else {
+        assert!(child.params.prompt.ends_with("Check the health endpoint."));
+        let events = until_label(&manager, id, 0, "agent_spawned").await;
+        assert_eq!(events.last().unwrap().parent_id.as_ref(), Some(&brief.id));
+    }
     say(&child, "result", "Healthy").await;
     end_turn(&manager, &child).await;
     let reports = until_label(&manager, root, before, "message_received:report").await;

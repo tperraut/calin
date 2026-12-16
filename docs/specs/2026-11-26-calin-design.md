@@ -410,9 +410,11 @@ unarchived task. The button waits for the request and shows any refusal on the c
 
 Flow and chat name the current runner when resuming a failed or stopped session.
 An empty resume request still runs a turn held for a usage limit. If a session failed
-before its first agent started, Calin finishes preparing its repos and hands the agent
+before its runner reported a conversation ID, Calin finishes preparing its repos and hands the agent
 the original task with its context and attachments, or the child's dispatch brief.
-This also works after a server restart. An existing agent continues its conversation.
+This also works after a server restart. A runner with a conversation ID continues that conversation.
+If preparation failed before a named workflow began, its original definition is unavailable.
+Retry asks the user to start a new task with that workflow so no steps are skipped.
 
 ## 6. Built-in workbench
 
