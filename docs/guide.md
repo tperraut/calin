@@ -801,6 +801,28 @@ command itself (it dispatches that work to a child session or runs it in the bac
 ends its turn instead of waiting, and it answers a message you send while it works before it
 goes on. This text is not in the role's instructions, so it holds when you rewrite a role.
 
+**Compaction suggestions.** Under **Settings → Agents → Team**, set **Suggest compaction above**
+to a whole percentage from 1 to 100. The default is 25%. A session using 50,000 tokens in a
+200,000-token window reaches that threshold exactly. At 50,001 tokens it qualifies for a
+suggestion. Calin skips estimates and unknown window sizes.
+
+The root planner receives the suggestion during its next interaction. It can ignore, defer,
+decline or request compaction for its own session or a descendant. Calin checks the current
+threshold again before sending an approved request at a safe turn boundary. The suggestion
+itself never runs compaction or starts an extra turn. Providers can still compact independently.
+**Settings → Usage** lists requests, confirmed outcomes and provider-initiated compactions.
+
+**Tool output.** Agents are asked to filter long results and read only the ranges they need.
+For Claude Code, Calin defaults to 16,000 characters for Bash and 10,000 tokens for MCP.
+Claude Code saves larger results to a file. Existing user limits take precedence.
+Set `CALIN_BASH_OUTPUT_CHARS` or `CALIN_MCP_OUTPUT_TOKENS` to change a default, or use
+`0` to leave that limit to Claude Code. Codex keeps its own output limit.
+
+Under **Settings → Usage**, expand **Saved outputs** to compare original and delivered
+text for results with both sizes in bytes. Retrievals count successful Claude Code
+`Read` calls on the last 64 files tracked in the same process. Shell reads and reads after
+a restart are outside this count. These figures cannot tell you how many tokens you saved.
+
 **Agents and skills.** **Settings → Agents** lists every Claude Code agent, skill and slash command
 with its description and where it comes from (`GET /catalog`): your Claude Code folder (`~/.claude`,
 or `CLAUDE_CONFIG_DIR`), the home repo's `.claude` folder and installed plugins (their names read
@@ -1191,6 +1213,22 @@ model), and again when a page asks and the last answer is more than five minutes
 run report them too. A CLI that is signed out or uses an API key has none to report: the Usage page
 then shows its note instead of meters. The home page shows a summary line: what needs you, what is running, and the
 limit closest to full.
+
+**Task comparison** groups matching sessions under their original task. The medians include
+all matching tasks, even when the table only lists the first 200. Compare similar work by
+choosing a repo, role, model or runner. The previous period has the same length. **All**
+has no comparison period. Duration measures elapsed time from creation to the latest review,
+completion, failure or cancellation for a task that had stopped by the end of the period.
+
+Expand **Tokens, tools and outcomes** to inspect cache reads, cache writes, new input,
+context size, failed sessions and returns to work. Input already includes cached tokens.
+Context shows how much the model held at each observation. It can shrink after compaction.
+Group by **Task** and expand a row to inspect that task and its agents.
+
+When a provider counter drops, Calin starts counting a new series and preserves earlier
+usage. A restart and a provider correction can look alike. If a counter resets or a provider
+omits pricing, the comparison shows **Unknown** for the affected cost and the chart uses
+tokens. A dash means Calin lacks the measurement. Older logs may lack cache details.
 
 - **Filter**: the period (today, 7, 30, 90 days or all) and chips for repo, runner, model and
   role. A chip that is on is filled and has a cross; click it to take it off, or use **Clear

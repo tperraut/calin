@@ -1418,6 +1418,45 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await spendPhone.page.getByRole("table", { name: "Usage" }).scrollIntoViewIfNeeded();
   await spendPhone.shot("table");
 
+  const phoneUsage = spendPhone.page;
+  await phoneUsage.goto(`${base}/settings/usage?by=task&role=coder&repo=${beta.id}`);
+  const comparison = phoneUsage.getByRole("region", { name: "Task comparison" });
+  await comparison.scrollIntoViewIfNeeded();
+  check("the filtered task median uses reported input and output", (await comparison.innerText()).includes("1,550") && (await comparison.innerText()).includes("Previous"));
+  await comparison.locator("summary").click();
+  check("the runner's cache readings reach the comparison", (await comparison.getByRole("row", { name: /Cache reads 800/ }).isVisible()) && (await comparison.getByRole("row", { name: /Cache writes 100/ }).isVisible()));
+  await spendPhone.shot("comparison");
+  await phoneUsage.getByRole("button", { name: /^Roles of / }).first().click();
+  const taskTable = phoneUsage.getByRole("table", { name: "Usage", exact: true });
+  await taskTable.locator("summary").click();
+  check("the task reports uncached input and outcomes without horizontal scrolling", (await taskTable.getByRole("row", { name: "Uncached input 300", exact: true }).isVisible()) && (await taskTable.getByRole("row", { name: "Failed sessions 0", exact: true }).isVisible()) && !(await overflows(phoneUsage)));
+  await spendPhone.shot("task-details");
+  const savedOutputs = taskTable.getByRole("table", { name: "Saved outputs" });
+  await savedOutputs.scrollIntoViewIfNeeded();
+  check("missing saved output measurements stay unknown", (await savedOutputs.getByRole("row", { name: "Original bytes —", exact: true }).isVisible()) && (await savedOutputs.getByRole("row", { name: "Retrievals —", exact: true }).isVisible()));
+  const compactions = taskTable.getByRole("table", { name: "Compactions" });
+  await compactions.scrollIntoViewIfNeeded();
+  check("compactions separate planner requests, provider activity and failures", (await compactions.getByRole("row", { name: "Requested 0", exact: true }).isVisible()) && (await compactions.getByRole("row", { name: "Provider-initiated 0", exact: true }).isVisible()) && (await compactions.getByRole("row", { name: "Failed compactions 0", exact: true }).isVisible()));
+  await spendPhone.shot("compactions");
+  await phoneUsage.route("**/usage?*by=session*", async (route) => {
+    const response = await route.fetch();
+    const report = await response.json();
+    const current = report.analytics.current;
+    current.counter_resets = 1;
+    Object.assign(current, { tool_bytes_before: 8400, tool_bytes_after: 320, retrievals: 1 });
+    delete current.cost_usd;
+    delete current.median_cost_usd;
+    await route.fulfill({ response, json: report });
+  });
+  await phoneUsage.reload();
+  await phoneUsage.getByText("A counter reset makes the total cost uncertain.").waitFor();
+  check("a counter reset switches the chart to tokens and explains why", /^Tokens per day/.test(await phoneUsage.locator("svg[data-chart]").getAttribute("aria-label")));
+  await comparison.locator("summary").click();
+  const measuredOutputs = comparison.getByRole("table", { name: "Saved outputs" });
+  await measuredOutputs.scrollIntoViewIfNeeded();
+  check("saved outputs show paired byte totals and observed retrievals", (await measuredOutputs.getByRole("row", { name: /Original bytes 8,400/ }).isVisible()) && (await measuredOutputs.getByRole("row", { name: /Delivered bytes 320/ }).isVisible()) && (await measuredOutputs.getByRole("row", { name: /Retrievals 1/ }).isVisible()) && !(await overflows(phoneUsage)));
+  await spendPhone.shot("saved-outputs");
+
   // ---- A table sorts by a header (arrow and aria-sort follow, a third click restores the order); a phone sorts from "Sort by".
   const sorting = await open(DESKTOP, "tables-desk");
   current = sorting;
@@ -1760,10 +1799,14 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.locator("pre").filter({ hasText: "You are a child session" }).first().waitFor({ timeout: 10000 });
   check("the preview as a child says it is one", true);
   const children = page.getByRole("textbox", { name: "Children running at once" });
+  const threshold = page.getByRole("textbox", { name: "Suggest compaction above" });
+  check("compaction suggestions default to 25 percent", (await threshold.inputValue()) === "25");
+  await threshold.fill("40");
   await children.fill("5");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("status").filter({ hasText: /saved/i }).first().waitFor({ timeout: 10000 });
   check("the team's limit of children is saved on the server", (await api("GET", "/settings")).body.max_children === 5);
+  check("the compaction threshold is saved on the server", (await api("GET", "/settings")).body.compaction_threshold_percent === 40);
   check("the Agents page does not scroll sideways at desk width", !(await overflows(page)));
 
   // ---- Settings, Agents: a file opens at full size, in the address, with its editor links.

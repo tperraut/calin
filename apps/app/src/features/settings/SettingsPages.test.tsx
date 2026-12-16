@@ -371,11 +371,13 @@ describe("Agents", () => {
     await click(button(find(host, '[aria-label="Lead role of new tasks"]'), "boss"));
     await input(host, 'input[aria-label="Children running at once"]', "6");
     await input(host, 'input[aria-label="Levels of children"]', "2");
+    await input(host, 'input[aria-label="Suggest compaction above"]', "38");
     await click(button(host, "Save"));
     expect(putSettings.mock.calls[0]?.[0]).toMatchObject({
       lead_role: "boss",
       max_children: 6,
       max_depth: 2,
+      compaction_threshold_percent: 38,
     });
   });
 

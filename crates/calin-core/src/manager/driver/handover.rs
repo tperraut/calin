@@ -74,7 +74,7 @@ impl Driver {
         );
         let first = self.lead.is_none();
         self.stop_agent().await?;
-        self.drop_agent();
+        self.drop_agent().await?;
         if !first {
             self.set_agent_status(AgentStatus::Done).await?;
         }

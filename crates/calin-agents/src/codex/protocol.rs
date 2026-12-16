@@ -88,6 +88,7 @@ impl Opening {
 enum Call {
     Initialize,
     Thread,
+    Compact,
     Turn,
     Interrupt,
 }
@@ -119,6 +120,7 @@ pub(crate) struct Codex {
     next_id: u64,
     calls: HashMap<u64, Call>,
     thread: Option<String>,
+    compact_unsupported: bool,
     /// The turn in progress, once the server named it.
     turn: Option<String>,
     /// The first turn's text, sent once the thread exists.
@@ -148,6 +150,7 @@ impl Codex {
             next_id: 0,
             calls: HashMap::new(),
             thread: None,
+            compact_unsupported: false,
             turn: None,
             prompt: None,
             interrupt_waiting: false,
@@ -257,7 +260,12 @@ impl Codex {
             return;
         };
         match message.get("error") {
-            Some(error) => refused(call, error, reply),
+            Some(error) => {
+                if call == Call::Compact && error["code"] == METHOD_NOT_FOUND {
+                    self.compact_unsupported = true;
+                }
+                refused(call, error, reply);
+            }
             None => self.answered(call, &message["result"], reply),
         }
     }
@@ -278,7 +286,7 @@ impl Codex {
                     reply.writes.extend(self.interrupt_request());
                 }
             }
-            Call::Interrupt => {}
+            Call::Interrupt | Call::Compact => {}
         }
     }
 
@@ -329,6 +337,9 @@ impl Codex {
             return out.extend(reported);
         }
         match method {
+            "item/completed" if params["item"]["type"] == "contextCompaction" => {
+                out.push(RunnerOutput::observed_compaction());
+            }
             "item/started" => self.item_started(&params["item"], out),
             "item/completed" => self.item_completed(&params["item"], out),
             "item/reasoning/summaryPartAdded" => self.part_added(params, out),
@@ -611,6 +622,20 @@ impl Protocol for Codex {
         }
     }
 
+    fn can_compact(&self) -> bool {
+        self.thread.is_some() && !self.compact_unsupported
+    }
+
+    fn compact(&mut self) -> Option<Value> {
+        self.can_compact().then(|| {
+            self.request(
+                Call::Compact,
+                "thread/compact/start",
+                json!({"threadId": self.thread}),
+            )
+        })
+    }
+
     fn decide(
         &mut self,
         request_id: &str,
@@ -666,7 +691,7 @@ fn refused(call: Call, error: &Value, reply: &mut Reply) {
     let text = clip(error["message"].as_str().unwrap_or("the request failed"));
     match call {
         Call::Initialize | Call::Thread => give_up(text, reply),
-        Call::Turn => {
+        Call::Turn | Call::Compact => {
             reply
                 .outputs
                 .push(event(EventBody::Error { message: text }));
@@ -712,6 +737,8 @@ fn report(method: &str, params: &Value) -> Option<Vec<RunnerOutput>> {
             let mut reports = vec![event(EventBody::Usage {
                 // A ChatGPT plan has no price per call; Codex reports none.
                 cost_usd: 0.0,
+                cache_read: total["cachedInputTokens"].as_u64(),
+                cache_write: total["cacheWriteInputTokens"].as_u64(),
                 tokens_in: total["inputTokens"].as_u64().unwrap_or(0),
                 tokens_out: total["outputTokens"].as_u64().unwrap_or(0),
             })];

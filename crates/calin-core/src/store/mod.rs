@@ -120,6 +120,11 @@ pub struct SessionSetup {
     pub branches: BTreeMap<String, String>,
 }
 
+pub(crate) struct OpenCompaction {
+    pub event_id: String,
+    pub agent_id: Option<String>,
+}
+
 /// A question to the user that nobody answered yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenQuestion {
@@ -412,6 +417,10 @@ impl Store {
         let session_id = session_id.map(str::to_owned);
         self.call(|reply| Cmd::OpenQuestions { session_id, reply })
             .await
+    }
+
+    pub(crate) async fn open_compactions(&self) -> Result<BTreeMap<String, OpenCompaction>> {
+        self.call(|reply| Cmd::OpenCompactions { reply }).await
     }
 
     /// The graph of the whole tree the session belongs to: as it was at

@@ -630,7 +630,7 @@ impl Driver {
     /// The session goes on; the next lead turn starts the agent again.
     pub(super) async fn lead_lost(&mut self, message: String) -> Result<()> {
         let tracker = self.turn_tracker().await;
-        self.drop_agent();
+        self.drop_agent().await?;
         self.abort_attaching();
         self.forget_turn();
         self.expire_permissions().await?;

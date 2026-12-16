@@ -21,17 +21,22 @@ pub(super) struct Paused {
 }
 
 impl Driver {
-    /// The lead's turn ended because its allowance is spent: the turn runs
-    /// again on the first usable pair of the fallback order, or waits.
-    pub(super) async fn ran_out(&mut self, hit: LimitReached) -> Result<()> {
-        let spent = self.lead_runner_name().to_owned();
+    pub(super) async fn record_limit(&mut self, hit: &LimitReached) -> Result<()> {
         let now = self.inner.config.clock.now_ms();
-        let windows = self
-            .inner
-            .limits
-            .refuse(&spent, hit.window.as_deref(), hit.resets_at, now);
+        let windows = self.inner.limits.refuse(
+            self.lead_runner_name(),
+            hit.window.as_deref(),
+            hit.resets_at,
+            now,
+        );
         let logged = self.by_agent(EventBody::Limits { windows });
         self.append(logged.parent(self.cause.clone())).await?;
+        Ok(())
+    }
+
+    pub(super) async fn ran_out(&mut self, hit: LimitReached) -> Result<()> {
+        self.record_limit(&hit).await?;
+        let spent = self.lead_runner_name().to_owned();
         let text = self.turn_text.take().unwrap_or_else(|| GO_ON.to_owned());
         let cause = self.cause.clone();
         let reached = format!(

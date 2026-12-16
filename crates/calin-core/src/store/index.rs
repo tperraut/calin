@@ -23,14 +23,14 @@ use serde::de::DeserializeOwned;
 
 use super::attention;
 use super::links::{self, LinkFilter};
-use super::{OpenPermission, OpenQuestion};
+use super::{OpenCompaction, OpenPermission, OpenQuestion};
 use crate::error::Result;
 use crate::title::excerpt;
 use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 21;
+const SCHEMA_VERSION: i64 = 22;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -301,9 +301,30 @@ CREATE TABLE usage (
     cost_usd   REAL NOT NULL,
     tokens_in  INTEGER NOT NULL,
     tokens_out INTEGER NOT NULL,
+    reported_cost REAL NOT NULL,
+    reported_in INTEGER NOT NULL,
+    reported_out INTEGER NOT NULL,
+    reported_read INTEGER,
+    reported_write INTEGER,
+    cache_read INTEGER,
+    cache_write INTEGER,
+    counter_reset INTEGER NOT NULL,
     PRIMARY KEY (session_id, seq)
 ) WITHOUT ROWID;
 CREATE INDEX usage_by_ts ON usage (ts);
+CREATE INDEX usage_by_agent ON usage (session_id, agent_id, seq);
+
+CREATE TABLE usage_observations (
+    session_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    ts INTEGER NOT NULL,
+    agent_id TEXT,
+    kind TEXT NOT NULL,
+    value INTEGER,
+    secondary INTEGER,
+    PRIMARY KEY (session_id, seq)
+) WITHOUT ROWID;
+CREATE INDEX usage_observations_by_ts ON usage_observations (ts);
 
 -- Issues and pull requests each session is linked to (GitHub work spec,
 -- section 1), from `work_linked`, `work_unlinked` and the pull request events.
@@ -338,7 +359,8 @@ CREATE TABLE steps (
 ";
 
 /// Every table, for dropping a database of another schema version.
-const TABLES: [&str; 18] = [
+const TABLES: [&str; 19] = [
+    "usage_observations",
     "steps",
     "work_links",
     "usage",
@@ -360,7 +382,8 @@ const TABLES: [&str; 18] = [
 ];
 
 /// The tables that hold what a session's events projected, keyed by `session_id`.
-const PROJECTIONS: [&str; 17] = [
+const PROJECTIONS: [&str; 18] = [
+    "usage_observations",
     "steps",
     "work_links",
     "usage",
@@ -862,6 +885,30 @@ pub(super) fn open_permissions(
     )
 }
 
+pub(super) fn open_compactions(
+    db: &Connection,
+) -> Result<std::collections::BTreeMap<String, OpenCompaction>> {
+    let rows = query_all(
+        db,
+        "SELECT r.session_id, e.id, r.agent_id FROM usage_observations r \
+         JOIN events e ON e.session_id = r.session_id AND e.seq = r.seq \
+         WHERE r.kind = 'requested' AND NOT EXISTS (\
+             SELECT 1 FROM usage_observations o WHERE o.session_id = r.session_id \
+             AND o.seq > r.seq AND o.kind IN ('completed', 'failed', 'requested'))",
+        [],
+        |row| {
+            Ok((
+                row.get(0)?,
+                OpenCompaction {
+                    event_id: row.get(1)?,
+                    agent_id: row.get(2)?,
+                },
+            ))
+        },
+    )?;
+    Ok(rows.into_iter().collect())
+}
+
 /// Byte offset of an event's line in its session log.
 pub(super) fn log_offset(db: &Connection, session_id: &str, seq: u64) -> Result<Option<u64>> {
     Ok(db
@@ -938,7 +985,14 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
             cost_usd,
             tokens_in,
             tokens_out,
-        } => index_usage(db, event, (*cost_usd, *tokens_in, *tokens_out)),
+            cache_read,
+            cache_write,
+        } => index_usage(
+            db,
+            event,
+            (*cost_usd, *tokens_in, *tokens_out),
+            (*cache_read, *cache_write),
+        ),
         // Opened or updated, the event carries the whole value: the newest wins.
         EventBody::PullRequestOpened { pull_request }
         | EventBody::PullRequestUpdated { pull_request } => {
@@ -1025,6 +1079,32 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
                 .execute(params![pinned, event.session_id])?;
             Ok(())
         }
+        EventBody::ContextUsage { used_tokens, .. } => {
+            usage_observation(db, event, "context", Some(*used_tokens), None)
+        }
+        EventBody::Compaction { action, .. } => {
+            usage_observation(db, event, &wire_name(action)?, None, None)
+        }
+        EventBody::ToolOutputMeasured {
+            model_bytes,
+            bound,
+            reads_back,
+            ..
+        } => {
+            let original = bound
+                .as_ref()
+                .filter(|b| {
+                    b.kind == calin_proto::OutputBoundKind::Saved
+                        && b.unit == calin_proto::SizeUnit::Bytes
+                })
+                .map(|b| b.full);
+            let kind = if reads_back.is_some() {
+                "tool_readback"
+            } else {
+                "tool_output"
+            };
+            usage_observation(db, event, kind, original, Some(*model_bytes))
+        }
         EventBody::UserMessage { .. }
         | EventBody::InputQueued { .. }
         | EventBody::InputHanded { .. }
@@ -1033,7 +1113,6 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
         | EventBody::PlanUpdated { .. }
         | EventBody::Limits { .. }
         | EventBody::AutoResumeArmed { .. }
-        | EventBody::ContextUsage { .. }
         | EventBody::AttachmentsDeleted { .. }
         | EventBody::WorktreeRemoved { .. }
         | EventBody::WorktreeRestored { .. }
@@ -1286,12 +1365,34 @@ fn follow_turn(db: &Connection, event: &Event, agent_id: &str, status: AgentStat
     Ok(())
 }
 
-fn index_usage(db: &Connection, event: &Event, totals: (f64, u64, u64)) -> Result<()> {
+fn usage_observation(
+    db: &Connection,
+    event: &Event,
+    kind: &str,
+    value: Option<u64>,
+    secondary: Option<u64>,
+) -> Result<()> {
+    db.prepare_cached(
+        "INSERT OR REPLACE INTO usage_observations (session_id, seq, ts, agent_id, kind, value, secondary) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"
+    )?.execute(params![event.session_id, event.seq as i64, event.ts, event.agent_id, kind,
+        value.and_then(|n| i64::try_from(n).ok()), secondary.and_then(|n| i64::try_from(n).ok())])?;
+    Ok(())
+}
+
+type Counters = (f64, u64, u64);
+type CacheCounters = (Option<u64>, Option<u64>);
+
+fn index_usage(
+    db: &Connection,
+    event: &Event,
+    reading: Counters,
+    cache: CacheCounters,
+) -> Result<()> {
     let Some(agent_id) = &event.agent_id else {
         return Ok(());
     };
-    // Before the agent's totals move on: the delta is against them.
-    insert_usage_delta(db, event, agent_id, totals)?;
+    let totals = insert_usage_delta(db, event, agent_id, reading, cache)?;
     db.prepare_cached(
         "UPDATE agents SET cost_usd = ?1, tokens_in = ?2, tokens_out = ?3 \
          WHERE id = ?4 AND session_id = ?5",
@@ -1529,20 +1630,41 @@ fn index_workflow_finished(
     Ok(())
 }
 
-/// Records what a `usage` event added to the agent's totals. Totals are
-/// cumulative per process; when any of them went down, the process started
-/// over from zero and the new totals are all new usage, never a negative.
 fn insert_usage_delta(
     db: &Connection,
     event: &Event,
     agent_id: &str,
-    now: (f64, u64, u64),
-) -> Result<()> {
-    let (before, runner, model) = totals_before(db, event, agent_id)?;
+    now: Counters,
+    cache: CacheCounters,
+) -> Result<Counters> {
+    let (lifetime, runner, model) = totals_before(db, event, agent_id)?;
+    let previous = db
+        .prepare_cached(
+            "SELECT reported_cost, reported_in, reported_out, reported_read, reported_write \
+         FROM usage WHERE session_id = ?1 AND agent_id = ?2 AND seq < ?3 ORDER BY seq DESC LIMIT 1",
+        )?
+        .query_row(
+            params![event.session_id, agent_id, event.seq as i64],
+            |row| {
+                Ok((
+                    totals_from_row(row)?,
+                    (optional_uint(row, 3)?, optional_uint(row, 4)?),
+                ))
+            },
+        )
+        .optional()?;
+    let (before, prior_cache) = previous.unwrap_or_default();
+    let reset = counter_reset(before, now);
     let (cost, tokens_in, tokens_out) = usage_delta(before, now);
+    let component = |value: Option<u64>, prior: Option<u64>| {
+        let base = if reset || before.1 == 0 { 0 } else { prior? };
+        value?.checked_sub(base).filter(|v| *v <= tokens_in)
+    };
     db.prepare_cached(
         "INSERT OR REPLACE INTO usage (session_id, seq, agent_id, ts, runner, model, cost_usd, \
-         tokens_in, tokens_out) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+         tokens_in, tokens_out, reported_cost, reported_in, reported_out, reported_read, \
+         reported_write, cache_read, cache_write, counter_reset) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
     )?
     .execute(params![
         event.session_id,
@@ -1554,12 +1676,24 @@ fn insert_usage_delta(
         cost,
         tokens_in as i64,
         tokens_out as i64,
+        now.0,
+        now.1 as i64,
+        now.2 as i64,
+        cache.0.map(|n| n as i64),
+        cache.1.map(|n| n as i64),
+        component(cache.0, prior_cache.0).map(|n| n as i64),
+        component(cache.1, prior_cache.1).map(|n| n as i64),
+        reset,
     ])?;
-    Ok(())
+    Ok((
+        lifetime.0 + cost,
+        lifetime.1 + tokens_in,
+        lifetime.2 + tokens_out,
+    ))
 }
 
 /// An agent's totals before this event, with the runner and the model it has.
-type KnownTotals = ((f64, u64, u64), String, Option<String>);
+type KnownTotals = (Counters, String, Option<String>);
 
 fn totals_before(db: &Connection, event: &Event, agent_id: &str) -> Result<KnownTotals> {
     let known = db
@@ -1609,12 +1743,14 @@ fn totals_from_row(row: &Row<'_>) -> rusqlite::Result<(f64, u64, u64)> {
     ))
 }
 
-/// What `now` adds to `before`, two readings of an agent's running totals.
-pub(super) fn usage_delta(before: (f64, u64, u64), now: (f64, u64, u64)) -> (f64, u64, u64) {
+fn counter_reset(before: Counters, now: Counters) -> bool {
     // Cost is a float the CLI rounds; a hair below is not a restart.
     const COST_EPSILON: f64 = 1e-9;
-    let restarted = now.0 < before.0 - COST_EPSILON || now.1 < before.1 || now.2 < before.2;
-    if restarted {
+    now.0 < before.0 - COST_EPSILON || now.1 < before.1 || now.2 < before.2
+}
+
+pub(super) fn usage_delta(before: Counters, now: Counters) -> Counters {
+    if counter_reset(before, now) {
         (now.0.max(0.0), now.1, now.2)
     } else {
         (
@@ -1964,6 +2100,8 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::PlanUpdated { .. } => "plan_updated",
         EventBody::Usage { .. } => "usage",
         EventBody::ContextUsage { .. } => "context_usage",
+        EventBody::Compaction { .. } => "compaction",
+        EventBody::ToolOutputMeasured { .. } => "tool_output_measured",
         EventBody::RepoAttached { .. } => "repo_attached",
         EventBody::PermissionRequested { .. } => "permission_requested",
         EventBody::PermissionResolved { .. } => "permission_resolved",
@@ -2028,6 +2166,14 @@ pub(super) fn from_optional_wire_name<T: DeserializeOwned>(
 fn parse_wire_name<T: DeserializeOwned>(name: String, index: usize) -> rusqlite::Result<T> {
     serde_json::from_value(serde_json::Value::String(name))
         .map_err(|err| rusqlite::Error::FromSqlConversionFailure(index, Type::Text, Box::new(err)))
+}
+
+pub(super) fn optional_uint(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<u64>> {
+    row.get::<_, Option<i64>>(index)?
+        .map(|value| {
+            u64::try_from(value).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(index, value))
+        })
+        .transpose()
 }
 
 pub(super) fn uint(row: &Row<'_>, index: usize) -> rusqlite::Result<u64> {
@@ -2201,6 +2347,10 @@ mod tests {
                 status: AgentStatus::Idle,
             },
             EventBody::PlanUpdated { entries: vec![] },
+            EventBody::Compaction {
+                action: calin_proto::CompactionAction::Observed,
+                context: None,
+            },
             EventBody::ContextUsage {
                 used_tokens: 1,
                 max_tokens: 2,
@@ -2210,6 +2360,8 @@ mod tests {
             },
             EventBody::Usage {
                 cost_usd: 0.0,
+                cache_read: None,
+                cache_write: None,
                 tokens_in: 0,
                 tokens_out: 0,
             },

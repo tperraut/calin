@@ -14,7 +14,7 @@ use calin_proto::{
 };
 use serde_json::{Value, json};
 
-use super::{context, tools};
+use super::{context, output, tools};
 use crate::process::{Protocol, Reply};
 use crate::prose::Prose;
 use crate::runner::{
@@ -37,6 +37,7 @@ pub(crate) struct Mapper {
     minted: u64,
     interrupts: u64,
     contexts: u64,
+    can_compact: bool,
     /// The conversation id and model last announced.
     native: Option<(String, Option<String>)>,
     /// Streaming state per `parent_tool_use_id`: the lead agent's stream and
@@ -65,6 +66,7 @@ pub(crate) struct Mapper {
     refused: Option<LimitWindow>,
     /// The agent's task list, which the CLI reports one change at a time.
     tasks: tools::TaskList,
+    saved: output::SavedOutputs,
 }
 
 #[derive(Debug, Default)]
@@ -144,6 +146,8 @@ struct Totals {
     cost_usd: f64,
     tokens_in: u64,
     tokens_out: u64,
+    cache_read: Option<u64>,
+    cache_write: Option<u64>,
 }
 
 impl Protocol for Mapper {
@@ -174,6 +178,14 @@ impl Protocol for Mapper {
 
     fn user_message(&mut self, text: &str) -> Vec<Value> {
         vec![Self::user_message(text)]
+    }
+
+    fn can_compact(&self) -> bool {
+        self.can_compact
+    }
+
+    fn compact(&mut self) -> Option<Value> {
+        self.can_compact.then(|| Self::user_message("/compact"))
     }
 
     fn acknowledges_input(&self) -> bool {
@@ -208,6 +220,7 @@ impl Mapper {
             minted: 0,
             interrupts: 0,
             contexts: 0,
+            can_compact: false,
             native: None,
             scopes: BTreeMap::new(),
             subagents: Vec::new(),
@@ -220,6 +233,7 @@ impl Mapper {
             turn_error: None,
             refused: None,
             tasks: tools::TaskList::default(),
+            saved: output::SavedOutputs::default(),
         }
     }
 
@@ -378,6 +392,10 @@ impl Mapper {
             return;
         }
         match str_field(message, "subtype") {
+            Some("compact_boundary") if parent_of(message).is_none() => {
+                out.push(RunnerOutput::observed_compaction());
+                return;
+            }
             Some("task_notification") => return self.task_notification(message, out),
             Some("task_started") => return self.task_started(message, out),
             _ => {}
@@ -389,6 +407,9 @@ impl Mapper {
         let Some(id) = str_field(message, "session_id") else {
             return;
         };
+        self.can_compact = message["slash_commands"]
+            .as_array()
+            .is_some_and(|commands| commands.iter().any(|name| name == "compact"));
         let native = (
             id.to_owned(),
             str_field(message, "model").map(str::to_owned),
@@ -727,13 +748,20 @@ impl Mapper {
         let status = self.result_status(message, block, id);
         let ok = status == ItemStatus::Completed;
         self.call_returned(id, ok, launched_in_background(message), out);
-        let output = tools::result_text(block.get("content").unwrap_or(&Value::Null));
+        let content = block.get("content").unwrap_or(&Value::Null);
+        let result = message.get("tool_use_result").unwrap_or(&Value::Null);
+        let output = tools::result_text(content);
         let plan = ok
-            .then(|| {
-                let result = message.get("tool_use_result").unwrap_or(&Value::Null);
-                self.tasks.apply(&call.name, &call.input, result, &output)
-            })
+            .then(|| self.tasks.apply(&call.name, &call.input, result, &output))
             .flatten();
+        let read_path = if ok && call.name == "Read" {
+            call.input.get("file_path").and_then(Value::as_str)
+        } else {
+            None
+        };
+        let measure = self
+            .saved
+            .measure(&call.id, &call.name, read_path, content, result);
         out.push(event_of(
             &call.owner,
             EventBody::ItemCompleted {
@@ -744,6 +772,7 @@ impl Mapper {
         if let Some(entries) = plan {
             out.push(event_of(&call.owner, EventBody::PlanUpdated { entries }));
         }
+        out.push(event_of(&call.owner, measure));
     }
 
     /// Declined when its request was denied or refused, failed when the
@@ -852,6 +881,8 @@ impl Mapper {
         self.count(message);
         out.push(event(EventBody::Usage {
             cost_usd: self.totals.cost_usd,
+            cache_read: self.totals.cache_read,
+            cache_write: self.totals.cache_write,
             tokens_in: self.totals.tokens_in,
             tokens_out: self.totals.tokens_out,
         }));
@@ -891,9 +922,30 @@ impl Mapper {
                     + tokens(usage, "cacheCreationInputTokens");
                 tokens_out += tokens(usage, "outputTokens");
             }
-            self.totals.tokens_in = self.totals.tokens_in.max(tokens_in);
+            if tokens_in >= self.totals.tokens_in {
+                let sum = |key: &str| {
+                    models
+                        .values()
+                        .map(|m| m.get(key)?.as_u64())
+                        .sum::<Option<u64>>()
+                };
+                self.totals.cache_read = sum("cacheReadInputTokens");
+                self.totals.cache_write = sum("cacheCreationInputTokens");
+                self.totals.tokens_in = tokens_in;
+            }
             self.totals.tokens_out = self.totals.tokens_out.max(tokens_out);
         } else if let Some(usage) = message.get("usage") {
+            let increment = |previous: Option<u64>, key: &str| {
+                let base = if self.totals.tokens_in == 0 {
+                    0
+                } else {
+                    previous?
+                };
+                base.checked_add(usage.get(key)?.as_u64()?)
+            };
+            self.totals.cache_read = increment(self.totals.cache_read, "cache_read_input_tokens");
+            self.totals.cache_write =
+                increment(self.totals.cache_write, "cache_creation_input_tokens");
             self.totals.tokens_in += tokens(usage, "input_tokens")
                 + tokens(usage, "cache_read_input_tokens")
                 + tokens(usage, "cache_creation_input_tokens");

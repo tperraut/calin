@@ -5,7 +5,7 @@ import type { UsageBucket } from "@calin/client/gen/UsageBucket";
 import type { UsageGroup } from "@calin/client/gen/UsageGroup";
 import type { UsageSeries } from "@calin/client/gen/UsageSeries";
 import type { UsageMeasure, UsagePeriod, UsageView } from "../../app/address";
-import { formatCost, startOfDay } from "../../app/usage";
+import { estimatedCost, formatCost, startOfDay } from "../../app/usage";
 
 /** How many days a period covers, counting today; "all" has no count. */
 const PERIOD_DAYS: Readonly<Record<Exclude<UsagePeriod, "all">, number>> = {
@@ -56,7 +56,7 @@ export const formatTokens = (count: number): string =>
 const shortCost = (usd: number): string => (usd >= 10 ? `$${Math.round(usd)}` : formatCost(usd));
 
 export const formatMeasure = (value: number, measure: UsageMeasure): string =>
-  measure === "cost" ? `≈ ${formatCost(value)}` : `${formatTokens(value)} tokens`;
+  measure === "cost" ? estimatedCost(value) : `${formatTokens(value)} tokens`;
 
 /** What a group counts for under a measure: its cost, or the tokens in and out together. */
 export const valueOf = (
@@ -66,10 +66,10 @@ export const valueOf = (
 
 /** How this period compares with the one before it, or nothing when there is no before. */
 export function change(
-  current: number,
+  current: number | undefined,
   previous: number | undefined,
 ): { percent: number; up: boolean } | undefined {
-  if (previous === undefined || previous <= 0) return undefined;
+  if (current === undefined || previous === undefined || previous <= 0) return undefined;
   const percent = Math.round(((current - previous) / previous) * 100);
   return { percent: Math.abs(percent), up: percent >= 0 };
 }

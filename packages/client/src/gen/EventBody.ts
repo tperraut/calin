@@ -4,6 +4,8 @@ import type { AgentMessage } from "./AgentMessage";
 import type { AgentStatus } from "./AgentStatus";
 import type { Attachment } from "./Attachment";
 import type { CleanOutcome } from "./CleanOutcome";
+import type { CompactionAction } from "./CompactionAction";
+import type { CompactionContext } from "./CompactionContext";
 import type { ContextCategory } from "./ContextCategory";
 import type { ContextDetail } from "./ContextDetail";
 import type { DecisionSource } from "./DecisionSource";
@@ -14,6 +16,7 @@ import type { Item } from "./Item";
 import type { ItemDelta } from "./ItemDelta";
 import type { LimitWindow } from "./LimitWindow";
 import type { NodePhase } from "./NodePhase";
+import type { OutputBound } from "./OutputBound";
 import type { PermissionDecision } from "./PermissionDecision";
 import type { PermissionRequest } from "./PermissionRequest";
 import type { PlanEntry } from "./PlanEntry";
@@ -28,7 +31,7 @@ import type { WorkRef } from "./WorkRef";
 import type { WorkflowGraph } from "./WorkflowGraph";
 import type { WorkflowStatus } from "./WorkflowStatus";
 
-export type EventBody = { "type": "session_status", status: SessionStatus, reason: string | null, } | { "type": "user_message", text: string, attachments?: Array<Attachment>, } | { "type": "agent_spawned", agent: Agent, } | { "type": "agent_status", status: AgentStatus, } | { "type": "agent_session", native_session_id: string, model: string | null, } | { "type": "item_started", item: Item, } | { "type": "item_delta", item_id: string, delta: ItemDelta, } | { "type": "item_completed", item: Item, } | { "type": "plan_updated", entries: Array<PlanEntry>, } | { "type": "usage", cost_usd: number, tokens_in: number, tokens_out: number, } | { "type": "context_usage", used_tokens: number, max_tokens: number, 
+export type EventBody = { "type": "session_status", status: SessionStatus, reason: string | null, } | { "type": "user_message", text: string, attachments?: Array<Attachment>, } | { "type": "agent_spawned", agent: Agent, } | { "type": "agent_status", status: AgentStatus, } | { "type": "agent_session", native_session_id: string, model: string | null, } | { "type": "item_started", item: Item, } | { "type": "item_delta", item_id: string, delta: ItemDelta, } | { "type": "item_completed", item: Item, } | { "type": "plan_updated", entries: Array<PlanEntry>, } | { "type": "usage", cost_usd: number, cache_read?: number, cache_write?: number, tokens_in: number, tokens_out: number, } | { "type": "context_usage", used_tokens: number, max_tokens: number, 
 /**
  * Empty when the runner reports only the two totals.
  */
@@ -40,7 +43,24 @@ details: Array<ContextDetail>,
 /**
  * True when Calin computed the figures itself rather than the runner.
  */
-estimated: boolean, } | { "type": "repo_attached", repo: SessionRepo, } | { "type": "permission_requested", request: PermissionRequest, } | { "type": "permission_resolved", request_id: string, decision: PermissionDecision, by: DecisionSource, message: string | null, } | { "type": "file_changed", 
+estimated: boolean, } | { "type": "compaction", action: CompactionAction, context?: CompactionContext, } | { "type": "tool_output_measured", item_id: string, 
+/**
+ * The tool's own name, for example `Bash` or `mcp__calin__list_repos`.
+ */
+tool: string, 
+/**
+ * UTF-8 bytes of the result text the model received.
+ */
+model_bytes: number, 
+/**
+ * Set when the CLI kept the whole output from the model.
+ */
+bound?: OutputBound, 
+/**
+ * The `item_id` of an earlier call of this agent whose saved output
+ * this call reads back.
+ */
+reads_back?: string, } | { "type": "repo_attached", repo: SessionRepo, } | { "type": "permission_requested", request: PermissionRequest, } | { "type": "permission_resolved", request_id: string, decision: PermissionDecision, by: DecisionSource, message: string | null, } | { "type": "file_changed", 
 /**
  * Absent when the path is outside every attached repo.
  */

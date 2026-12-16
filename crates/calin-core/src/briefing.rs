@@ -228,6 +228,7 @@ pub(crate) fn system_prompt(
              the user can update its setup, checks and clean commands in Calin.\n",
         );
     }
+    text.push_str(TOOL_OUTPUT);
     match (&child, tools) {
         (Some(child), _) => {
             text.push_str(&child_briefing(child, tools));
@@ -243,6 +244,13 @@ pub(crate) fn system_prompt(
     }
     text
 }
+
+/// What every agent is told about tool output (tool output spec, section 4).
+const TOOL_OUTPUT: &str = "\n## Tool output\n\n\
+    Limit output at its source with filters, quiet flags and line ranges. Search before reading. \
+    If a tool says its output was saved to a file, use your file-reading tool to read the part \
+    you need instead of running it again. Mention any truncation that affects your conclusions. \
+    Partial output cannot show that something is absent.\n";
 
 /// What the lead of a task is told about the user: it is the user's contact, and a tool call
 /// that runs for minutes makes it deaf for minutes. In the briefing, not in the planner role's
@@ -763,6 +771,35 @@ mod tests {
         assert!(!text.contains("Staying available to the user"));
         // A report may arrive during a turn now, not only at its start.
         assert!(text.contains("at your next step if you are working"));
+    }
+
+    #[test]
+    fn every_agent_is_told_to_limit_tool_output_at_its_source_and_read_saved_output_in_parts() {
+        let child = || {
+            Some(ChildOf {
+                parent_title: "Ship",
+                can_dispatch: false,
+            })
+        };
+        for text in [
+            system_prompt(&[], Path::new("/w"), true, None),
+            system_prompt(&[], Path::new("/w"), false, None),
+            system_prompt(&[], Path::new("/w"), true, child()),
+        ] {
+            let section = text
+                .split_once("## Tool output")
+                .expect("the section is there")
+                .1;
+            for words in [
+                "at its source",
+                "saved to a file",
+                "file-reading tool",
+                "instead of running it again",
+                "cannot show that something is absent",
+            ] {
+                assert!(section.contains(words), "{words} is missing");
+            }
+        }
     }
 
     #[test]

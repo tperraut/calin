@@ -273,7 +273,9 @@ impl MockAgent {
                 RunnerInput::UserMessage(text) => return Some(text),
                 RunnerInput::Stop => return None,
                 // Nothing to interrupt and nothing waiting between turns.
-                RunnerInput::Interrupt | RunnerInput::PermissionDecision { .. } => {}
+                RunnerInput::Compact
+                | RunnerInput::Interrupt
+                | RunnerInput::PermissionDecision { .. } => {}
             }
         }
     }
@@ -503,6 +505,8 @@ impl MockAgent {
         // Before `Usage`, which closes the turn's events.
         self.emit(mock_context(self.turns)).await?;
         self.emit(EventBody::Usage {
+            cache_read: Some(800 * self.turns),
+            cache_write: Some(100 * self.turns),
             cost_usd: 0.0125 * self.turns as f64,
             tokens_in: 1200 * self.turns,
             tokens_out: 350 * self.turns,
@@ -914,7 +918,7 @@ impl MockAgent {
                 Ok(())
             }
             // Not the request the turn waits for, if it waits at all.
-            RunnerInput::PermissionDecision { .. } => Ok(()),
+            RunnerInput::Compact | RunnerInput::PermissionDecision { .. } => Ok(()),
             RunnerInput::Interrupt => Err(Cut::Interrupted),
             RunnerInput::Stop => Err(Cut::Stopped),
         }
@@ -1315,6 +1319,7 @@ mod tests {
                 cost_usd,
                 tokens_in,
                 tokens_out,
+                ..
             }) => (*cost_usd, *tokens_in, *tokens_out),
             other => panic!("a turn must end with usage, got {other:?}"),
         }

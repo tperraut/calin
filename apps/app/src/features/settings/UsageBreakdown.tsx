@@ -1,6 +1,8 @@
 // The table under the chart: one row per group, sortable. Grouped by task, a row unfolds to the
 // roles of the task and each role to its agents, read from the server when it is opened.
 import type { UsageQuery } from "@calin/client/api/http";
+import type { TaskMetrics } from "@calin/client/gen/TaskMetrics";
+import type { UsageAnalytics } from "@calin/client/gen/UsageAnalytics";
 import type { UsageBucket } from "@calin/client/gen/UsageBucket";
 import type { UsageRow } from "@calin/client/gen/UsageRow";
 import type { UsageSession } from "@calin/client/gen/UsageSession";
@@ -17,13 +19,14 @@ import {
 import { taskHref, type UsageView } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
-import { formatCost } from "../../app/usage";
+import { estimatedCost, formatPercent } from "../../app/usage";
 import { ariaBool } from "../../ui/aria";
 import { Icon } from "../../ui/Icon";
 import type { GridColumn } from "../../ui/Grid";
 import type { SortKeys } from "../../ui/sort";
 import { runnerLabel } from "../../model/choices";
 import { Table } from "./controls";
+import { TaskSummary } from "./TaskComparison";
 import { dateLabel, formatTokens } from "./usageModel";
 
 const COLUMNS: readonly GridColumn[] = [
@@ -35,8 +38,9 @@ const COLUMNS: readonly GridColumn[] = [
   { head: "Tasks", width: 72, sortable: true },
 ];
 
-const cost = (usd: number) => `≈ ${formatCost(usd)}`;
 const roleName = (role: string) => (role === "" ? "No role" : role);
+const costLabel = (usd: number | undefined) =>
+  usd === undefined ? "Cost unknown" : estimatedCost(usd);
 
 /** The tokens of a row or agent, in and out, in one line. */
 function Tokens(props: { totals: UsageTotals }) {
@@ -48,7 +52,8 @@ function Tokens(props: { totals: UsageTotals }) {
 }
 
 /** One role of a task and its agents; closed until asked for. */
-function RoleSection(props: { role: UsageSession["roles"][number] }) {
+function RoleSection(props: { role: UsageSession["roles"][number]; costAvailable: boolean }) {
+  const cost = (usd: number) => costLabel(props.costAvailable ? usd : undefined);
   const [open, setOpen] = createSignal(false);
   return (
     <li class="flex flex-col">
@@ -88,7 +93,12 @@ function RoleSection(props: { role: UsageSession["roles"][number] }) {
 }
 
 /** What unfolds under a task: its roles in the range and filters of the page. */
-function TaskDetail(props: { id: string; query: Accessor<UsageQuery> }) {
+function TaskDetail(props: {
+  id: string;
+  query: Accessor<UsageQuery>;
+  metrics?: TaskMetrics;
+  costAvailable: boolean;
+}) {
   const { api } = useContext(AppDataContext);
   const [detail, setDetail] = createSignal<UsageSession | undefined>();
   const [problem, setProblem] = createSignal<string | undefined>();
@@ -104,6 +114,7 @@ function TaskDetail(props: { id: string; query: Accessor<UsageQuery> }) {
   return (
     <div role="row" class="border-t border-line bg-panel px-4 py-3">
       <div role="cell" class="flex flex-col gap-2">
+        <Show when={props.metrics}>{(metrics) => <TaskSummary metrics={metrics()} />}</Show>
         <Show when={problem()}>
           {(why) => (
             <p role="alert" class="m-0 text-error">
@@ -115,7 +126,9 @@ function TaskDetail(props: { id: string; query: Accessor<UsageQuery> }) {
           {(found) => (
             <>
               <ul aria-label="Roles" class="m-0 flex list-none flex-col p-0">
-                <For each={found().roles}>{(role) => <RoleSection role={role} />}</For>
+                <For each={found().roles}>
+                  {(role) => <RoleSection role={role} costAvailable={props.costAvailable} />}
+                </For>
               </ul>
               <p class="m-0 text-small text-muted">
                 A subagent's use is counted in the agent that ran it.
@@ -130,7 +143,8 @@ function TaskDetail(props: { id: string; query: Accessor<UsageQuery> }) {
 
 export function UsageBreakdown(props: {
   rows: readonly UsageRow[];
-  totals: UsageTotals;
+  analytics?: UsageAnalytics;
+  cost: number | undefined;
   view: UsageView;
   bucket: UsageBucket;
   /** The page's request without a grouping, for the detail of a task. */
@@ -143,13 +157,30 @@ export function UsageBreakdown(props: {
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  const share = (row: UsageRow) =>
-    props.totals.cost_usd > 0 ? row.totals.cost_usd / props.totals.cost_usd : 0;
+  const tasks = createMemo(
+    () => new Map(props.analytics?.tasks.map((task) => [task.id, task.metrics])),
+  );
+  const metrics = (row: UsageRow) =>
+    props.view.by === "session" ? tasks().get(row.key) : undefined;
+  const cost = (row: UsageRow) => {
+    const task = metrics(row);
+    if (task !== undefined) return task.cost_usd;
+    return props.cost === undefined ? undefined : row.totals.cost_usd;
+  };
+  const share = (row: UsageRow) => {
+    const usd = cost(row);
+    if (props.cost === undefined || usd === undefined) return undefined;
+    return props.cost > 0 ? usd / props.cost : 0;
+  };
+  const shareLabel = (row: UsageRow) => {
+    const value = share(row);
+    return value === undefined ? undefined : formatPercent(value);
+  };
   const name = (row: UsageRow) =>
     props.view.by === "day" ? dateLabel(row.key, props.bucket, true) : row.label;
   const keys: SortKeys<UsageRow> = {
     Name: (row) => (props.view.by === "day" ? row.key : row.label),
-    Cost: (row) => row.totals.cost_usd,
+    Cost: cost,
     Share: share,
     "Tokens in": (row) => row.totals.tokens_in,
     "Tokens out": (row) => row.totals.tokens_out,
@@ -174,7 +205,7 @@ export function UsageBreakdown(props: {
                 type="button"
                 aria-expanded={ariaBool(open().has(row.key))}
                 aria-label={`Roles of ${row.label}`}
-                class="-ml-1 flex size-8 flex-none items-center justify-center rounded-small hover:bg-selected desk:size-6"
+                class="-ml-1 flex size-11 flex-none items-center justify-center rounded-small hover:bg-selected desk:size-6"
                 onClick={() => toggle(row.key)}
               >
                 <Icon name={open().has(row.key) ? "unfolded" : "folded"} />
@@ -186,17 +217,21 @@ export function UsageBreakdown(props: {
           ) : (
             <span>{name(row)}</span>
           ),
-        Cost: <span>{cost(row.totals.cost_usd)}</span>,
+        Cost: <span>{costLabel(cost(row))}</span>,
         Share: (
-          <span class="flex items-center gap-2">
-            <span class="h-2 w-16 flex-none overflow-hidden rounded-small bg-selected desk:w-12">
-              <span
-                class="block h-full bg-accent"
-                style={{ width: `${Math.round(share(row) * 100)}%` }}
-              />
-            </span>
-            <span class="text-muted">{Math.round(share(row) * 100)}%</span>
-          </span>
+          <Show
+            when={shareLabel(row)}
+            fallback={<span class="hidden text-muted desk:inline">—</span>}
+          >
+            {(percent) => (
+              <span class="flex items-center gap-2">
+                <span class="h-2 w-16 flex-none overflow-hidden rounded-small bg-selected desk:w-12">
+                  <span class="block h-full bg-accent" style={{ width: percent() }} />
+                </span>
+                <span class="text-muted">{percent()}</span>
+              </span>
+            )}
+          </Show>
         ),
         "Tokens in": <span>{formatTokens(row.totals.tokens_in)} in</span>,
         "Tokens out": <span>{formatTokens(row.totals.tokens_out)} out</span>,
@@ -208,7 +243,12 @@ export function UsageBreakdown(props: {
       })}
       below={(row) => (
         <Show when={props.view.by === "session" && open().has(row.key)}>
-          <TaskDetail id={row.key} query={props.query} />
+          <TaskDetail
+            id={row.key}
+            query={props.query}
+            metrics={metrics(row)}
+            costAvailable={cost(row) !== undefined}
+          />
         </Show>
       )}
     />

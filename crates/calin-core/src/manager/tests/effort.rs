@@ -88,6 +88,8 @@ async fn a_model_change_waits_for_the_turn_and_keeps_usage_on_the_model_that_ran
     emit(
         &io,
         RunnerOutput::Event(EventBody::Usage {
+            cache_read: None,
+            cache_write: None,
             cost_usd: 1.0,
             tokens_in: 100,
             tokens_out: 20,

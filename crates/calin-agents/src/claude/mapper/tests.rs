@@ -14,6 +14,35 @@ fn mapper() -> Mapper {
     Mapper::new(FIXTURE_CWD.into(), "claude-7".into())
 }
 
+#[test]
+fn compaction_boundary_records_a_provider_observation() {
+    assert!(
+        mapper()
+            .line(r#"{"type":"system","subtype":"compact_boundary","parent_tool_use_id":"child"}"#)
+            .is_empty()
+    );
+    let outputs = mapper().line(
+        r#"{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto"}}"#,
+    );
+    assert_eq!(
+        outputs,
+        [event(EventBody::Compaction {
+            action: calin_proto::CompactionAction::Observed,
+            context: None,
+        })]
+    );
+}
+
+#[test]
+fn compaction_requires_the_advertised_command() {
+    let mut cli = mapper();
+    assert_eq!(cli.compact(), None);
+    cli.line(r#"{"type":"system","subtype":"init","session_id":"x","slash_commands":["compact"]}"#);
+    assert_eq!(cli.compact(), Some(Mapper::user_message("/compact")));
+    cli.line(r#"{"type":"system","subtype":"init","session_id":"x","slash_commands":["context"]}"#);
+    assert_eq!(cli.compact(), None);
+}
+
 fn fixture(name: &str) -> PathBuf {
     fixture_of("2.1.332", name)
 }
@@ -186,7 +215,12 @@ fn check_invariants(name: &str, outputs: &[RunnerOutput]) -> usize {
                 turns += 1;
             }
             (RunnerOutput::Exited(_), _) => panic!("{name}: a mapper never reports an exit"),
-            (RunnerOutput::NativeSession { .. } | RunnerOutput::InputTaken, _) => {}
+            (
+                RunnerOutput::NativeSession { .. }
+                | RunnerOutput::InputTaken
+                | RunnerOutput::CompactionAvailable(_),
+                _,
+            ) => {}
             (RunnerOutput::LimitReached(_), _) => panic!("{name}: no recording ran out"),
             (RunnerOutput::Limits(windows), _) => {
                 assert!(!windows.is_empty(), "{name}: limits without a window");
@@ -388,6 +422,7 @@ fn usage(outputs: &[RunnerOutput]) -> Vec<(f64, u64, u64)> {
                 cost_usd,
                 tokens_in,
                 tokens_out,
+                ..
             } => Some((*cost_usd, *tokens_in, *tokens_out)),
             _ => None,
         })
@@ -1824,6 +1859,14 @@ fn tokens_add_up_from_per_turn_usage_when_totals_are_missing() {
     };
     let outputs = feed(&mut mapper, &[turn(0.25, 5, 7), turn(0.75, 1, 3)]);
     assert_eq!(usage(&outputs), [(0.25, 115, 7), (0.75, 226, 10)]);
+    assert!(events(&outputs).iter().any(|body| matches!(
+        body,
+        EventBody::Usage {
+            cache_read: Some(200),
+            cache_write: Some(20),
+            ..
+        }
+    )));
 
     // Totals per model, when present, are the totals: several models add up.
     let outputs = feed(
@@ -2663,4 +2706,138 @@ fn a_context_answer_that_fails_or_is_garbage_is_ignored() {
     assert_eq!(feed(&mut mapper, &answers), []);
     // The next turn goes on as usual.
     assert!(!feed(&mut mapper, &[failed_result("x")]).is_empty());
+}
+
+fn measures(outputs: &[RunnerOutput]) -> Vec<&EventBody> {
+    events(outputs)
+        .into_iter()
+        .filter(|body| matches!(body, EventBody::ToolOutputMeasured { .. }))
+        .collect()
+}
+
+#[test]
+fn saved_output_retrieval_needs_a_successful_read_of_that_exact_path() {
+    let path = "/saved/out.txt";
+    let mut saved = tool_result("saved", json!({ "content": "preview" }));
+    saved["tool_use_result"] = json!({"persistedOutputPath": path, "persistedOutputSize": 70000});
+    let outputs = feed(
+        &mut mapper(),
+        &[
+            tool_use("saved", "Bash", json!({"command": "make"})),
+            saved,
+            tool_use("other", "Read", json!({"file_path": "/saved/out.txt.bak"})),
+            tool_result("other", json!({"content":"other file"})),
+            tool_use("failed", "Read", json!({"file_path":path})),
+            tool_result("failed", json!({"content":"denied","is_error":true})),
+            tool_use("mention", "Bash", json!({"command":"echo /saved/out.txt"})),
+            tool_result("mention", json!({"content":path})),
+        ],
+    );
+    assert_eq!(measures(&outputs).len(), 4);
+    for event in measures(&outputs) {
+        assert!(matches!(
+            event,
+            EventBody::ToolOutputMeasured {
+                reads_back: None,
+                ..
+            }
+        ));
+    }
+}
+
+#[test]
+fn each_tool_result_is_measured_after_its_completion_with_what_the_cli_held_back() {
+    let saved = "/home/u/.claude/projects/-work/c0ffee/tool-results/bbbnogeq1.txt";
+    let preview = format!(
+        "<persisted-output>\nOutput too large (111.2KB). Full output saved to: {saved}\n\n\
+         Preview (first 2KB):\nété ✓\n</persisted-output>"
+    );
+    let mut bash = tool_result("toolu_bash", json!({ "content": preview }));
+    bash["tool_use_result"] = json!({
+        "stdout": "été ✓", "stderr": "", "interrupted": false, "isImage": false,
+        "persistedOutputPath": saved, "persistedOutputSize": 113_858,
+    });
+    let outputs = feed(
+        &mut mapper(),
+        &[
+            tool_use("toolu_bash", "Bash", json!({ "command": "make check" })),
+            bash,
+            tool_use(
+                "toolu_read",
+                "Read",
+                json!({ "file_path": saved, "offset": 40, "limit": 80 }),
+            ),
+            tool_result("toolu_read", json!({ "content": "40\tline" })),
+        ],
+    );
+    let all = events(&outputs);
+    let completed_bash = all
+        .iter()
+        .position(
+            |body| matches!(body, EventBody::ItemCompleted { item } if item.id == "toolu_bash"),
+        )
+        .unwrap();
+    assert!(matches!(
+        all[completed_bash + 1],
+        EventBody::ToolOutputMeasured { item_id, .. } if item_id == "toolu_bash"
+    ));
+    assert_eq!(
+        measures(&outputs),
+        [
+            &EventBody::ToolOutputMeasured {
+                item_id: "toolu_bash".into(),
+                tool: "Bash".into(),
+                model_bytes: preview.len() as u64,
+                bound: Some(calin_proto::OutputBound {
+                    kind: calin_proto::OutputBoundKind::Saved,
+                    full: 113_858,
+                    unit: calin_proto::SizeUnit::Bytes,
+                }),
+                reads_back: None,
+            },
+            &EventBody::ToolOutputMeasured {
+                item_id: "toolu_read".into(),
+                tool: "Read".into(),
+                model_bytes: 7,
+                bound: None,
+                reads_back: Some("toolu_bash".into()),
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_subagents_call_is_measured_as_its_own() {
+    let mut mapper = mapper();
+    let mut outputs = feed(
+        &mut mapper,
+        &[tool_use(
+            "toolu_agent",
+            "Agent",
+            json!({ "description": "look", "prompt": "p" }),
+        )],
+    );
+    outputs.extend(feed(
+        &mut mapper,
+        &[
+            json!({
+                "type": "assistant", "parent_tool_use_id": "toolu_agent",
+                "message": { "id": "msg_sub", "role": "assistant", "content": [
+                    { "type": "tool_use", "id": "toolu_sub", "name": "Grep", "input": { "pattern": "x" } },
+                ] },
+            }),
+            json!({
+                "type": "user", "parent_tool_use_id": "toolu_agent",
+                "message": { "role": "user", "content": [
+                    { "type": "tool_result", "tool_use_id": "toolu_sub", "content": "a.rs" },
+                ] },
+            }),
+        ],
+    ));
+    let measured: Vec<_> = attributed(&outputs)
+        .into_iter()
+        .filter(|(_, body)| matches!(body, EventBody::ToolOutputMeasured { .. }))
+        .map(|(owner, _)| owner)
+        .collect();
+    assert_eq!(measured, [Some("toolu_agent")]);
 }

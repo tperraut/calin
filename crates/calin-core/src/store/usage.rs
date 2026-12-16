@@ -13,7 +13,8 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 use rusqlite::{Connection, Row};
 
-use super::index::{query_all, query_optional};
+use super::index::{optional_uint, query_all, query_optional};
+mod analytics;
 use crate::clock::{TimeZone, local_date};
 use crate::error::{Error, Result};
 
@@ -161,6 +162,8 @@ struct Spent {
     cost_usd: f64,
     tokens_in: u64,
     tokens_out: u64,
+    cache_read: Option<u64>,
+    cache_write: Option<u64>,
 }
 
 impl Spent {
@@ -230,15 +233,24 @@ pub(crate) fn usage(db: &Connection, query: &UsageQuery) -> Result<Usage> {
         labelled(db, &names, by, &groups, MAX_SESSION_ROWS)?
     };
     // "All" has no period before it to compare with.
-    let previous = if query.from == 0 {
-        None
+    let (previous, previous_metrics) = if query.from == 0 {
+        (None, None)
     } else {
         let before = from.saturating_sub(to - from).max(0);
         let mut earlier = self::spent(db, &names, before, from)?;
         earlier.retain(|row| query.filter.keeps(row));
-        Some(sum_of(&earlier).totals())
+        (
+            Some(sum_of(&earlier).totals()),
+            Some(analytics::period(db, &earlier, before, from)?.0),
+        )
     };
+    let (current, tasks) = analytics::period(db, &spent, from, to)?;
     Ok(Usage {
+        analytics: Some(calin_proto::UsageAnalytics {
+            current,
+            previous: previous_metrics,
+            tasks,
+        }),
         from,
         to,
         by,
@@ -337,7 +349,7 @@ fn spent(db: &Connection, names: &Names, from: i64, to: i64) -> Result<Vec<Spent
     let all = query_all(
         db,
         "SELECT u.ts, u.session_id, u.agent_id, s.root_session_id, u.runner, u.model, \
-         COALESCE(s.role, ''), u.cost_usd, u.tokens_in, u.tokens_out \
+         COALESCE(s.role, ''), u.cost_usd, u.tokens_in, u.tokens_out, u.cache_read, u.cache_write \
          FROM usage u JOIN sessions s ON s.id = u.session_id \
          WHERE u.ts >= ?1 AND u.ts < ?2 ORDER BY u.ts, u.session_id, u.seq",
         [from, to],
@@ -366,6 +378,8 @@ fn spent_from_row(row: &Row<'_>) -> rusqlite::Result<Spent> {
         cost_usd: row.get(7)?,
         tokens_in: row.get::<_, i64>(8)?.max(0) as u64,
         tokens_out: row.get::<_, i64>(9)?.max(0) as u64,
+        cache_read: optional_uint(row, 10)?,
+        cache_write: optional_uint(row, 11)?,
     })
 }
 

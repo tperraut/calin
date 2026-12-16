@@ -18,7 +18,7 @@ mod runner;
 #[cfg(all(test, unix))]
 mod testing;
 
-pub use claude::{CLAUDE_RUNNER_ID, ClaudeConfig, ClaudeRunner};
+pub use claude::{CLAUDE_RUNNER_ID, ClaudeConfig, ClaudeRunner, OutputLimits, claude_config_dir};
 pub use codex::{CODEX_RUNNER_ID, CodexConfig, CodexRunner};
 pub use mock::{MOCK_RUNNER_ID, MockConfig, MockRunner};
 pub use registry::{RegistryConfig, RunnerRegistry};

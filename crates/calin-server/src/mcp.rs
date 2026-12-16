@@ -10,7 +10,7 @@ use axum::http::header::HOST;
 use axum::http::request::Parts;
 use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use calin_core::{AgentRef, AgentRepo, ChildSpec, NoteOutcome};
+use calin_core::{AgentRef, AgentRepo, ChildSpec, CompactionDecision, NoteOutcome};
 use calin_proto::{Effort, RepoCommandKey, RepoMode, SessionRepo, Step};
 use serde_json::{Value, json};
 
@@ -33,6 +33,7 @@ const ASK_USER: &str = "ask_user";
 const SET_STEPS: &str = "set_steps";
 const NAME_TASK: &str = "name_task";
 const TEAM_OPTIONS: &str = "team_options";
+const DECIDE_COMPACTION: &str = "decide_compaction";
 const PROPOSE_REPO_COMMANDS: &str = "propose_repo_commands";
 
 // JSON-RPC 2.0 error codes.
@@ -144,7 +145,7 @@ async fn run_method(
     match method {
         "initialize" => Ok(initialize(params)),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools() })),
+        "tools/list" => Ok(json!({ "tools": tools(state.manager.is_root_planner(agent)) })),
         "tools/call" => call_tool(state, agent, params).await,
         _ => Err((METHOD_NOT_FOUND, format!("method not found: {method}"))),
     }
@@ -174,8 +175,8 @@ fn initialize(params: &Value) -> Value {
 
 /// The tool definitions. The descriptions are written for a model: they say
 /// when to call the tool, not how it is built.
-fn tools() -> Value {
-    json!([
+fn tools(planner: bool) -> Value {
+    let mut list = json!([
         {
             "name": LIST_REPOS,
             "description": "List every git repository Calin knows on this machine: its name, \
@@ -410,6 +411,19 @@ fn tools() -> Value {
             },
         },
         {
+            "name": DECIDE_COMPACTION,
+            "description": "Respond to a context suggestion for yourself or a descendant. Compact only when safe to summarize older messages. Calin waits for the turn to finish. Defer keeps the choice open. Decline dismisses this suggestion.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "session_id": { "type": "string", "description": "Session id from the suggestion." },
+                    "decision": { "type": "string", "enum": ["compact", "defer", "decline"] },
+                },
+                "required": ["session_id", "decision"],
+                "additionalProperties": false,
+            },
+        },
+        {
             "name": NAME_TASK,
             "description": "As the lead of the task (not in a child session): give the task \
                 the short title the user sees in lists and tabs. Call it once, first thing on \
@@ -463,7 +477,11 @@ fn tools() -> Value {
                 "additionalProperties": false,
             },
         },
-    ])
+    ]);
+    if !planner && let Some(tools) = list.as_array_mut() {
+        tools.retain(|tool| tool["name"] != DECIDE_COMPACTION);
+    }
+    list
 }
 
 /// Runs a tool. A tool that cannot do what was asked still answers, with
@@ -479,7 +497,7 @@ async fn call_tool(
         .and_then(Value::as_str)
         .unwrap_or_default();
     let arguments = params.get("arguments").unwrap_or(&Value::Null);
-    let outcome = match name {
+    let mut outcome = match name {
         LIST_REPOS => list_repos(state, agent).await,
         ATTACH_REPO => attach_repo(state, agent, arguments).await,
         DISPATCH => dispatch(state, agent, arguments).await,
@@ -489,9 +507,16 @@ async fn call_tool(
         SET_STEPS => set_steps(state, agent, arguments).await,
         NAME_TASK => name_task(state, agent, arguments).await,
         TEAM_OPTIONS => team_options(state, agent).await,
+        DECIDE_COMPACTION => decide_compaction(state, agent, arguments).await,
         PROPOSE_REPO_COMMANDS => propose_repo_commands(state, agent, arguments).await,
         _ => return Err((INVALID_PARAMS, format!("unknown tool: {name}"))),
     };
+    if let Ok(text) = &mut outcome {
+        for note in state.manager.take_compaction_suggestions(agent) {
+            text.push_str("\n\n");
+            text.push_str(&note);
+        }
+    }
     Ok(tool_result(outcome))
 }
 
@@ -779,6 +804,32 @@ async fn team_options(state: &AppState, agent: &AgentRef) -> Result<String, Stri
         .agent_team_options(agent)
         .await
         .map_err(failure)
+}
+
+async fn decide_compaction(
+    state: &AppState,
+    agent: &AgentRef,
+    arguments: &Value,
+) -> Result<String, String> {
+    let target = text_argument(arguments, DECIDE_COMPACTION, "session_id")?;
+    let (decision, reply) = match text_argument(arguments, DECIDE_COMPACTION, "decision")? {
+        "compact" => (
+            CompactionDecision::Compact,
+            "Requested compaction at a safe turn boundary.",
+        ),
+        "defer" => (
+            CompactionDecision::Defer,
+            "Deferred. You can decide again later.",
+        ),
+        "decline" => (CompactionDecision::Decline, "Dismissed this suggestion."),
+        _ => return Err("Choose compact, defer or decline.".into()),
+    };
+    state
+        .manager
+        .agent_decide_compaction(agent, target, decision)
+        .await
+        .map_err(failure)?;
+    Ok(reply.to_owned())
 }
 
 async fn name_task(

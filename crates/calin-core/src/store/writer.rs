@@ -21,8 +21,8 @@ use ulid::Ulid;
 use super::index::{self, Indexed};
 use super::steps;
 use super::{
-    Dispatch, EventDraft, Feed, LinkFilter, NewSession, OpenPermission, OpenQuestion, SessionSetup,
-    UsageQuery, links, log, usage, views,
+    Dispatch, EventDraft, Feed, LinkFilter, NewSession, OpenCompaction, OpenPermission,
+    OpenQuestion, SessionSetup, UsageQuery, links, log, usage, views,
 };
 use crate::clock::now_ms;
 use crate::error::{Error, Result};
@@ -100,6 +100,9 @@ pub(super) enum Cmd {
         session_id: String,
         question_id: String,
         reply: Reply<Option<bool>>,
+    },
+    OpenCompactions {
+        reply: Reply<BTreeMap<String, OpenCompaction>>,
     },
     OpenQuestions {
         session_id: Option<String>,
@@ -358,6 +361,9 @@ impl Writer {
                         &session_id,
                         &question_id,
                     ));
+                }
+                Cmd::OpenCompactions { reply } => {
+                    let _ = reply.send(index::open_compactions(&self.db));
                 }
                 Cmd::OpenQuestions { session_id, reply } => {
                     let _ = reply.send(index::open_questions(&self.db, session_id.as_deref()));
