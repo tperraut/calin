@@ -86,7 +86,7 @@ export function CurrentTasks() {
             {(session) => (
               <div
                 class={[
-                  "flex items-center gap-2 border-t border-divider bg-panel py-2 pr-2 pl-3 desk:border-t-0 desk:bg-transparent desk:py-1",
+                  "flex items-center gap-2 border-t border-divider bg-panel pr-2 pl-3 desk:border-t-0 desk:bg-transparent",
                   { [`${SELECTED} desk:bg-selected`]: open(session) },
                 ]}
               >
@@ -94,9 +94,9 @@ export function CurrentTasks() {
                   href={taskHref(session.id, "flow", address())}
                   aria-current={open(session) ? "page" : undefined}
                   title={session.title}
-                  class="min-w-0 flex-1 truncate text-muted hover:text-text"
+                  class="flex min-h-11 min-w-0 flex-1 items-center py-2 text-muted hover:text-text desk:min-h-0 desk:py-1"
                 >
-                  {session.title}
+                  <span class="min-w-0 truncate">{session.title}</span>
                 </a>
                 <Button size="small" onClick={() => actions.unarchive(session)}>
                   Unarchive

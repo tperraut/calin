@@ -359,4 +359,12 @@ describe("Current tasks", () => {
     for (const button of row.querySelectorAll("button"))
       expect(button.className).toContain("min-h-11 min-w-11");
   });
+
+  it("gives an archived task's link 44 px on a phone", async () => {
+    const { host } = await mountApp("/", { sessions: tasks(), width: PHONE });
+    const archived = find(list(host), '[role="group"][aria-label="Archived"]');
+    find(archived, "button").click();
+    flush();
+    expect(find(archived, 'a[href^="/tasks/old"]').className).toContain("min-h-11");
+  });
 });
