@@ -8,6 +8,7 @@ The next reading at or below it arms another suggestion.
 If the setting changes after a suggestion, recheck the last reported usage against the
 current percentage before accepting a request and again at the turn boundary. Do not send a
 stale request to a runner. Keep the original reading in the log for later inspection.
+Selecting a different model cancels pending requests and suppresses suggestions from the old model until the switch takes effect.
 
 Only the root planner receives suggestions, on its next ordinary input or Calin
 tool response. A suggestion never starts a turn. The planner can ignore it or use

@@ -251,6 +251,7 @@ mod tests {
             status: SessionStatus::Queued,
             runner: "mock".into(),
             model: None,
+            selected_model: None,
             permission_mode: Default::default(),
             workflow: None,
             issue: None,

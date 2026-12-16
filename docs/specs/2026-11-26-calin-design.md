@@ -190,7 +190,8 @@ clone it finds under the scan roots.
   `SessionDetail::repos` (mode, branch, base ref), `SessionDetail::pull_requests` matched by
   `session_repo_id` (number, URL, state, checks, review), and the `added`/`removed` totals of
   `GET /sessions/{id}/changes`. Pull request changes arrive as `pull_request_opened` and
-  `pull_request_updated` events on the session's topic.
+  `pull_request_updated` events on the session's topic. A repo's pull requests are listed by
+  number, the lowest first.
 
 ### Unified changes
 
@@ -291,6 +292,31 @@ those runners and models, with "default", the runner's own choice, always first.
 
 Each runner is tested against recorded transcripts of the real CLI. This is cezar's golden-fixture
 practice and it is what keeps a runner correct when the CLI changes.
+
+### Changing the lead's model
+
+At creation Calin uses the model in the request, then the role's model for that runner,
+then the runner's model in Settings. If none applies, the runner chooses.
+
+A paired browser can send `PUT /api/v1/sessions/{id}/model` with `{"model":"opus"}` or
+`{"model":null}` for the runner's default. The server validates names as it does at creation
+and refuses archived sessions. A change records `model_changed` and returns 204. Repeating the
+same choice returns 204 without another event.
+
+The current turn finishes on its original model. While a different model is selected, Calin
+holds unsent input for the next turn even when the runner accepts input during a tool call.
+Input already sent stays with the running agent, even if the agent reads it in a turn it
+starts itself. Calin never sends that input twice. Selecting the running model again restores
+normal mid-turn delivery.
+
+Before Calin starts its next turn, it restarts the same lead on its native conversation if
+the model or effort changed. Each choice preserves the other.
+A workflow step or resume request that specifies a model or changes runner sets the choice
+for that lead. Changing runner without specifying a model selects the new runner's default.
+
+The session and its team entry expose `selected_model` for the next turn, absent for the runner's
+default. Replay preserves this choice, including aliases. The existing `model` describes what
+ran. Reports and usage from the current turn still belong to that model.
 
 ### Event model
 

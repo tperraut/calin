@@ -49,6 +49,12 @@ pub enum ServerMsg {
     SessionUpserted {
         session: Session,
     },
+    /// A read of a repo's pull requests found them different from the one
+    /// before, on `sessions` (GitHub work spec, section 4). `repo_id` is the
+    /// registry repo: a page that shows its pull requests loads them again.
+    WorkChanged {
+        repo_id: String,
+    },
     Pong,
     /// The last client frame could not be handled. The connection stays open.
     Error {

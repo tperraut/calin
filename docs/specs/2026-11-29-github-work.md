@@ -201,8 +201,16 @@ Pull request and CI state is read again outside shipping, by the manager's one w
 that already looks at shipping sessions), repo by repo.
 
 - **What is watched**: each repo with a pull request linked to a session that is not `done`,
-  `failed` or `cancelled` (Calin has no archive yet; those three stand for it), and each repo the
-  Work page listed in the last 10 minutes. Runs are read for both.
+  `failed` or `cancelled`, and each repo the Work page listed in the last 10 minutes. Runs are
+  read for both. A session that is over and not archived keeps its repo watched while it still
+  has a pull request there that is not merged or closed: one it recorded in `open` or `draft`
+  state, or a linked one. Either must be open in the last list read, or no list was read yet
+  since the server started (one no longer in the list, which is cut at 50, counts as over, so
+  the watch always ends).
+- **Open ones from two lists**: a request for the open pull requests is answered from the open
+  list, brought up to date with a newer list of every state: each pull request both hold as the
+  newer list has it, plus the open ones only the newer list holds. An open pull request too old
+  for the list of every state stays.
 - **Reads per repo**: `gh run list --limit=30`, and the pull requests in one of two lists kept
   apart on a board: `gh pr list --state=open --limit=50` and `gh pr list --state=all --limit=50`.
   Showing open pull requests reads the open list (or cuts it from a fresh list of every state);
@@ -254,8 +262,23 @@ that already looks at shipping sessions), repo by repo.
 - **Names**: a repo's problem is not led by the repo's name; the list names it.
 - **Sessions**: a pull request a session opened that GitHub now describes differently goes to
   that session's driver, which appends `pull_request_updated`, the event shipping already uses.
-  Shipping sessions keep their own per-pull-request look and are skipped here. Reading a repo's
-  pull requests also links sessions by branch (section 1).
+  Shipping sessions keep their own per-pull-request look and are skipped here. A session that is
+  over records it the same way, so a pull request merged after the task ended is seen; recording
+  never changes the session's status and starts nothing. Reading a repo's pull requests also
+  links sessions by branch (section 1).
+- **After an action of Calin's**: a successful merge or "ready for review" (Calin has no close
+  action) reads the repo's pull requests again at once, every state, and hands them to the
+  sessions as above, so the session's record and the page do not wait for the next round. A
+  failure of that read is logged and never fails the action.
+- **Telling the browser**: when a read of a repo's pull requests (the watcher's, the Work page's
+  or the one after an action) gives a list that differs from the one kept before in the same
+  states, by number, state, checks, review or title, the server sends `work_changed { repo_id }`
+  on the `sessions` topic, the one every page follows, with the same feed as `session_upserted`.
+  The first read of a repo after the start counts as a change. No frame for a read that changed
+  nothing, and none in dry run, whose lists are made up on each read. The Info tab of a task,
+  the open preview of a pull request and the Work lists read again on it; a task's card shows
+  `Session.pull_requests`, which arrive by `session_upserted` once the session recorded the
+  change.
 - **Session rows**: `Session.pull_requests` gives each pull request the session opened in short
   (repo, number, state, checks, review). A row with any pull request, opened or linked, shows one
   chip: the pull request icon and the count of the pull requests of the session and of the

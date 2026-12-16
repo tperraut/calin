@@ -308,7 +308,18 @@ says **review** once the last one ends. A command that never ends keeps the task
 you stop the task. A command still running when the agent's process ends is over. (A
 session that is shipping stays as it is. The session's status stays `review` throughout.)
 
-### Effort
+### Model and effort
+
+Open the agent's conversation and select **model** beside **effort** in the message box.
+Choose a model offered by that agent's runner or restore the runner's default. The picker
+shows your choice for the next turn. The conversation header shows the model the agent
+last used. If the agent is working, it finishes the current turn and handles any messages
+it already received. Your next message continues the same conversation with the new model.
+The agent keeps its effort, and other sessions keep their own settings. A later workflow
+step can still select its own runner or model.
+
+The API accepts a model ID in `PUT /sessions/{id}/model`. Send `{"model": null}` to restore
+the runner's default.
 
 Each lead agent runs at an effort: **low**, **medium**, **high** or **xhigh** (Claude Code's
 `--effort`, Codex's reasoning effort). A new session takes the effort its request names, else
@@ -1767,11 +1778,11 @@ their buttons; a stop resumes on the same runner or on another runner and model.
 bottom writes to the agent through `POST /sessions/{id}/messages`, which reaches a session's
 lead: a subagent cannot be written to, and says so. Answering, writing and resuming need a
 paired browser. The task header renames the task (click its title). The box is one bordered field
-with a tool row under the text: the paperclip first, then the effort of the agent open
-(`effort: high`, changed from its next message), then **Stop task** (with a confirmation, only
-while the task can be stopped) and Send on the right. Where the box is not on screen (the graph,
-the other tools, an agent that cannot be written to) **Stop task** is in the task header instead:
-never in both places.
+with a tool row under the text. The paperclip comes first, followed by the open agent's
+[model and effort](#model-and-effort). **Stop task** and **Send** sit on the right.
+**Stop task** asks for confirmation and appears only while you can stop the task.
+On the graph, in other tools, or when you cannot message an agent, the task header
+shows **Stop task** instead.
 
 The conversation's header names what the agent runs in the background while it runs
 ("2 in background: shell, Explore": its subagents and shell commands), and shows how full the agent's context window is: a ring with the

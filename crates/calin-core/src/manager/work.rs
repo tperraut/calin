@@ -413,13 +413,18 @@ impl SessionManager {
                 .map_err(from_github)
         })
         .await;
-        self.on_board(
+        let mut changed = false;
+        let found = self.on_board(
             &repo_id,
             keep,
             read,
-            |board, items| board.store_pulls(&repo_id, states, items),
+            |board, items| changed = board.store_pulls(&repo_id, states, items),
             any_age,
-        )
+        );
+        if changed {
+            self.inner.store.work_changed(&repo_id).await;
+        }
+        found
     }
 
     /// The repo's runs, the same way.

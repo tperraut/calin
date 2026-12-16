@@ -305,7 +305,6 @@ pub(super) struct Driver {
     /// can differ from `runner_id`: in dry run every name is the mock.
     lead_runner: Option<String>,
     permission_mode: PermissionMode,
-    /// The model and the repos the session was created with.
     setup: SessionSetup,
     head_seq: u64,
     /// The repos attached so far, in order.
@@ -390,9 +389,7 @@ pub(super) struct Driver {
     limit_hit: Option<LimitReached>,
     /// The turn that waits for the user's word to run.
     paused: Option<Paused>,
-    /// The effort the running agent was started with. When the session's
-    /// differs, the agent is started again on its conversation before its
-    /// next turn: Claude Code takes `--effort` per process.
+    running_model: Option<String>,
     running_effort: Option<Effort>,
     /// The tools the user allowed for the whole session: their later
     /// requests are allowed by policy, so each one is still recorded.
@@ -495,6 +492,7 @@ impl Driver {
             turn_items: HashMap::new(),
             subagents: HashMap::new(),
             question: None,
+            running_model: None,
             running_effort: None,
             allowed_tools: HashSet::new(),
             report: None,
@@ -687,7 +685,7 @@ impl Driver {
     async fn load(&mut self) -> Result<()> {
         let detail = self.inner.store.session(&self.session_id).await?;
         self.setup = self.inner.store.setup(&self.session_id).await?;
-        // Changed since creation, maybe: the index has the newest.
+        self.setup.model = detail.session.selected_model;
         self.setup.effort = detail.session.effort;
         let allowed = self.inner.store.allowed_tools(&self.session_id).await?;
         self.allowed_tools = allowed.into_iter().collect();
@@ -754,6 +752,10 @@ impl Driver {
                 self.runner = Some(runner);
                 self.workflow = workflow;
                 self.start(reservation, brief, reply).await
+            }
+            Command::SetModel { model, reply } => {
+                let result = self.set_model(model).await;
+                self.answer_with(reply, result)
             }
             Command::SetEffort { effort, reply } => {
                 let result = self.set_effort(effort).await;
@@ -1128,12 +1130,6 @@ impl Driver {
         }
     }
 
-    /// What an input for the lead agent has to wait for now: the repos, a
-    /// ship (which commits and pushes what is in the worktrees, so the agent
-    /// stays out of them), a slot, a workflow node that is not the lead's
-    /// to end, or the turn in progress when its agent cannot take input
-    /// mid-turn or the turn is on its way out (interrupted, or out of the
-    /// plan's allowance). `None` when it may go to the agent now.
     fn input_wait(&self) -> Option<InputWait> {
         if self.preparation.is_some() {
             Some(InputWait::Preparing)
@@ -1145,6 +1141,7 @@ impl Driver {
             Some(InputWait::Workflow)
         } else if self.in_turn
             && (!self.takes_input
+                || self.model_change_pending()
                 || self.interrupted
                 || self.limit_hit.is_some()
                 || self.compaction.running())
@@ -1847,6 +1844,15 @@ impl Driver {
         }
     }
 
+    fn model_change_pending(&self) -> bool {
+        self.running_model != self.setup.model
+    }
+
+    fn restart_needed(&self) -> bool {
+        self.handle.is_some()
+            && (self.model_change_pending() || self.running_effort != self.setup.effort)
+    }
+
     /// Starts a turn on `text`, starting the agent first if it is not running.
     async fn begin_turn(&mut self, text: String, cause: String) -> Result<()> {
         // A turn that starts while another is held: the held one runs next.
@@ -1866,18 +1872,16 @@ impl Driver {
         // What the agent is handed, which may say more than the user wrote.
         let text = self.with_notes(text);
         self.turn_text = Some(text.clone());
+        if self.restart_needed() {
+            Box::pin(self.stop_agent()).await?;
+            self.drop_agent().await?;
+        }
         // What the repos hold now is not this turn's doing: neither what was
         // there when the agent starts, nor what the user changed in a
         // terminal or another editor since its last turn.
         let mut tracker = unreported::fresh(&self.inner.trackers, &self.session_id).await;
         unreported::baseline(&mut tracker, &self.session_id, &self.repos).await;
         drop(tracker);
-        if self.handle.is_some() && self.running_effort != self.setup.effort {
-            // Started again on its own conversation, with the new effort.
-            // Boxed: stopping handles output that may begin another turn.
-            Box::pin(self.stop_agent()).await?;
-            self.drop_agent().await?;
-        }
         let Some(handle) = &self.handle else {
             return self.start_agent(text).await;
         };
@@ -1901,17 +1905,30 @@ impl Driver {
         self.hand_waiting().await
     }
 
-    /// The lead's effort from its next message on (`begin_turn` restarts a
-    /// running agent for it).
-    async fn set_effort(&mut self, effort: Option<Effort>) -> Result<()> {
-        if self.setup.effort == effort {
-            return Ok(());
+    async fn set_model(&mut self, model: Option<String>) -> Result<()> {
+        if self.setup.model != model {
+            self.append(self.by_agent(EventBody::ModelChanged {
+                model: model.clone(),
+            }))
+            .await?;
+            self.expire_compaction().await?;
+            self.setup.model = model;
+            if self.in_turn && self.takes_input && !self.pending.is_empty() {
+                match self.input_wait() {
+                    Some(until) => self.note_pending(until).await?,
+                    None => self.hand_waiting().await?,
+                }
+            }
         }
-        let lead = self.lead.as_ref().map(|lead| lead.id.clone());
-        let mut event = EventDraft::new(EventBody::EffortChanged { effort });
-        event.agent_id = lead;
-        self.append(event).await?;
-        self.setup.effort = effort;
+        Ok(())
+    }
+
+    async fn set_effort(&mut self, effort: Option<Effort>) -> Result<()> {
+        if self.setup.effort != effort {
+            self.append(self.by_agent(EventBody::EffortChanged { effort }))
+                .await?;
+            self.setup.effort = effort;
+        }
         Ok(())
     }
 
@@ -1978,6 +1995,7 @@ impl Driver {
             Ok(handle) => {
                 self.handle = Some(handle);
                 self.granted = granted;
+                self.running_model.clone_from(&self.setup.model);
                 self.running_effort = self.setup.effort;
                 self.takes_input = runner.takes_input_mid_turn();
             }
@@ -2183,6 +2201,11 @@ impl Driver {
 
     /// The next turn begins on `next`, which the agent is handed.
     async fn next_turn(&mut self, next: Queued) -> Result<()> {
+        if self.restart_needed() {
+            self.in_turn = false;
+            self.end_lead_turn().await?;
+            return self.begin_turn(next.text, next.event_id).await;
+        }
         self.turn_boundary(next.event_id.clone()).await?;
         let text = self.with_notes(next.text);
         self.turn_text = Some(text.clone());

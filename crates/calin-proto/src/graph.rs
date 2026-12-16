@@ -128,6 +128,10 @@ pub struct TeamMember {
     pub role: Option<String>,
     pub runner: String,
     pub model: Option<String>,
+    /// The requested model for the next turn, absent for the runner's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub selected_model: Option<String>,
     pub effort: Option<crate::Effort>,
     /// The session's own state (not its team's).
     pub state: crate::Attention,

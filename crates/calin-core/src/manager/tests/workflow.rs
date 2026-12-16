@@ -2562,12 +2562,7 @@ edges:
 
 /// The lead is told to stop, and goes.
 async fn stopped(lead: &mut Lead) {
-    let played = lead.played();
-    match within(played.io.inputs.recv()).await {
-        Some(RunnerInput::Stop) => {}
-        other => panic!("expected a stop, got {other:?}"),
-    }
-    emit(&played.io, RunnerOutput::Exited(Exit::Ok)).await;
+    obey_stop(&mut lead.played().io).await;
     lead.played = None;
 }
 
@@ -2584,6 +2579,8 @@ async fn a_step_on_another_model_restarts_the_lead_and_one_on_another_runner_han
     let polish = lead.prompt(&mut flow.starts).await;
     assert_eq!(polish, "Polish it.");
     assert_eq!(lead.played().params.model.as_deref(), Some("big"));
+    let detail = flow.manager.get(&id).await.unwrap();
+    assert_eq!(detail.session.selected_model.as_deref(), Some("big"));
     lead.answer("Polished.").await;
 
     // Another runner: the puppet lead is closed and the mock takes over.
@@ -2625,6 +2622,7 @@ async fn a_step_on_another_model_restarts_the_lead_and_one_on_another_runner_han
     let detail = flow.manager.get(&id).await.unwrap();
     assert_eq!(detail.session.runner, "mock");
     assert_eq!(detail.session.model.as_deref(), Some("mock-2"));
+    assert_eq!(detail.session.selected_model.as_deref(), Some("mock-2"));
     assert_eq!(detail.agents[0].status, AgentStatus::Done);
     assert_eq!(finish_reason(&events).0, WorkflowStatus::Success);
 }

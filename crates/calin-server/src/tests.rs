@@ -1308,6 +1308,25 @@ async fn a_session_replays_then_streams_and_resumes_from_any_point() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_sessions_topic_tells_when_a_repos_pull_requests_changed() {
+    let dir = TempDir::new().unwrap();
+    let running = start(&dir).await;
+    let mut client = connect(running.addr).await;
+    send(&mut client, &subscribe(TOPIC_SESSIONS, None)).await;
+    assert!(matches!(
+        next(&mut client).await,
+        ServerMsg::Subscribed { .. }
+    ));
+    running.state.manager().store().work_changed("api").await;
+    assert_eq!(
+        next(&mut client).await,
+        ServerMsg::WorkChanged {
+            repo_id: "api".to_owned()
+        }
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_sessions_topic_lists_then_follows() {
     let dir = TempDir::new().unwrap();
     let running = start(&dir).await;
@@ -3038,6 +3057,36 @@ async fn the_advisor_is_set_at_creation_and_changed_by_its_route_for_a_root_sess
 }
 
 #[tokio::test]
+async fn the_model_route_selects_the_next_model_and_can_restore_the_runner_default() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let created = create_with(&app, json!({ "prompt": "go", "model": "mock-1" })).await;
+    assert_eq!(created.session.selected_model.as_deref(), Some("mock-1"));
+    let id = created.session.id;
+    wait_for(&app, &id, SessionStatus::Review).await;
+    let path = format!("/api/v1/sessions/{id}/model");
+    for bad in [
+        json!({}),
+        json!({"model": 1}),
+        json!({"model": "--help"}),
+        json!({"model": ""}),
+    ] {
+        send_json(&app, Method::PUT, &path, bad)
+            .await
+            .assert_error(StatusCode::BAD_REQUEST);
+    }
+    for choice in [Some("mock-2"), None] {
+        let reply = send_json(&app, Method::PUT, &path, json!({"model": choice})).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.text());
+        let team: Vec<serde_json::Value> = get(&app, &format!("/api/v1/sessions/{id}/team"))
+            .await
+            .json();
+        assert_eq!(team[0]["selected_model"], json!(choice));
+        assert_eq!(team[0]["model"], "mock-1");
+    }
+}
+
+#[tokio::test]
 async fn the_leads_effort_is_set_at_creation_and_changed_by_its_route() {
     let dir = TempDir::new().unwrap();
     let app = router(state(&dir, true).await);
@@ -3143,4 +3192,5 @@ async fn a_stopped_session_resumes_on_a_runner_of_the_users_choice() {
         .collect();
     assert_eq!(leads.len(), 2, "{:?}", detail.agents);
     assert_eq!(leads[1].model.as_deref(), Some("gpt-6"));
+    assert_eq!(detail.session.selected_model.as_deref(), Some("gpt-6"));
 }

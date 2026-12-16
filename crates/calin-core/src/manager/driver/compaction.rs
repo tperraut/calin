@@ -106,7 +106,7 @@ impl Driver {
     }
 
     pub(super) async fn check_context(&mut self, cause: &str, used: u64, max: u64) -> Result<()> {
-        if !self.compaction.available {
+        if !self.compaction.available || self.model_change_pending() {
             return Ok(());
         }
         if max == 0 || used == 0 {

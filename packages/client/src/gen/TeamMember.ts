@@ -19,7 +19,11 @@ name: string,
 /**
  * The role from the settings it was started in, if any.
  */
-role: string | null, runner: string, model: string | null, effort: Effort | null, 
+role: string | null, runner: string, model: string | null, 
+/**
+ * The requested model for the next turn, absent for the runner's default.
+ */
+selected_model?: string, effort: Effort | null, 
 /**
  * The session's own state (not its team's).
  */

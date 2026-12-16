@@ -921,6 +921,7 @@ const folds: { [K in EventType]: Fold<K> } = {
   session_archived: (view) => view,
   session_pinned: (view) => view,
   // The session and agent records carry them.
+  model_changed: (view) => view,
   effort_changed: (view) => view,
   advisor_changed: (view) => view,
   // The session record carries the setting; turning it off ends the armed time.

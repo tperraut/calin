@@ -15,8 +15,8 @@ use calin_proto::{
     AnswerQuestionRequest, ApiError, AttachRepoRequest, Attachment, CreateSessionRequest,
     FileContent, FileDiff, Graph, Health, PublicHealth, RegisterRepoRequest, Repo, RepoChanges,
     RepoSet, ResolvePermissionRequest, SendMessageRequest, Session, SessionDetail, SessionRepo,
-    SetEffortRequest, SetEnabledRequest, Settings, ShipRequest, Timeline, TreeEntry,
-    WithdrawnMessage, WorkflowInfo, WorkflowRun, WriteFileRequest,
+    SetEffortRequest, SetEnabledRequest, SetModelRequest, Settings, ShipRequest, Timeline,
+    TreeEntry, WithdrawnMessage, WorkflowInfo, WorkflowRun, WriteFileRequest,
 };
 use calin_proto::{Artifact, ArtifactKind};
 use calin_proto::{CleanupPlan, CleanupRequest, CleanupResult};
@@ -347,6 +347,15 @@ pub(crate) async fn session_team(
     Path(session_id): Path<String>,
 ) -> ApiResult<Json<Vec<TeamMember>>> {
     Ok(Json(state.manager.team(&session_id).await?))
+}
+
+pub(crate) async fn set_model(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+    ApiJson(request): ApiJson<SetModelRequest>,
+) -> ApiResult<StatusCode> {
+    state.manager.set_model(&session_id, request.model).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `PUT /sessions/{id}/effort`.

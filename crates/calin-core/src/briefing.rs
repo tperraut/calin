@@ -973,6 +973,7 @@ mod tests {
             role: Some("coder".to_owned()),
             runner: "claude".to_owned(),
             model: Some("sonnet".to_owned()),
+            selected_model: None,
             effort: Some(Effort::Low),
             state: Attention::Working,
             message_count: 3,

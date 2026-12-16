@@ -610,6 +610,10 @@ enum Command {
         input_id: String,
         reply: Reply<WithdrawnMessage>,
     },
+    SetModel {
+        model: Option<String>,
+        reply: Reply,
+    },
     /// The lead's effort from its next message.
     SetEffort {
         effort: Option<Effort>,
@@ -1304,13 +1308,7 @@ impl SessionManager {
         if text.trim().is_empty() && attachment_ids.is_empty() {
             return Err(Error::Invalid("the message must not be blank".to_owned()));
         }
-        let session = self.get(session_id).await?.session;
-        if session.archived {
-            return Err(Error::Conflict(
-                "the session is archived: unarchive it first".to_owned(),
-            ));
-        }
-        let status = session.status;
+        let status = self.unarchived(session_id).await?.status;
         if !takes_messages(status) {
             return Err(closed(status));
         }
@@ -1658,13 +1656,7 @@ impl SessionManager {
         if let Some(model) = &model {
             check_model(model)?;
         }
-        let session = self.get(session_id).await?.session;
-        if session.archived {
-            return Err(Error::Conflict(
-                "the session is archived: unarchive it first".to_owned(),
-            ));
-        }
-        let status = session.status;
+        let status = self.unarchived(session_id).await?.status;
         if !matches!(
             status,
             SessionStatus::Waiting | SessionStatus::Failed | SessionStatus::Cancelled
@@ -1693,13 +1685,7 @@ impl SessionManager {
 
     /// [`Self::resume`], also for the timer of automatic resume.
     async fn resume_with(&self, session_id: &str, automatic: bool) -> Result<()> {
-        let session = self.get(session_id).await?.session;
-        if session.archived {
-            return Err(Error::Conflict(
-                "the session is archived: unarchive it first".to_owned(),
-            ));
-        }
-        let status = session.status;
+        let status = self.unarchived(session_id).await?.status;
         if status != SessionStatus::Waiting {
             return Err(Error::Conflict(format!(
                 "the session is {}: only a waiting session resumes",
@@ -1751,16 +1737,29 @@ impl SessionManager {
         Ok(())
     }
 
-    /// Sets the lead's effort; it applies from the lead's next message. A
-    /// running Claude Code agent is started again on its conversation for
-    /// it, Codex takes it on its next turn. `Conflict` for an archived
-    /// session; the same effort changes nothing.
-    pub async fn set_effort(&self, session_id: &str, effort: Option<Effort>) -> Result<()> {
-        if self.get(session_id).await?.session.archived {
+    async fn unarchived(&self, session_id: &str) -> Result<Session> {
+        let session = self.get(session_id).await?.session;
+        if session.archived {
             return Err(Error::Conflict(
                 "the session is archived: unarchive it first".to_owned(),
             ));
         }
+        Ok(session)
+    }
+
+    /// Sets the model for the lead's next turn. None restores the runner's default.
+    pub async fn set_model(&self, session_id: &str, model: Option<String>) -> Result<()> {
+        if let Some(model) = &model {
+            check_model(model)?;
+        }
+        self.unarchived(session_id).await?;
+        self.command(session_id, |reply| Command::SetModel { model, reply })
+            .await
+    }
+
+    /// Sets the effort for the lead's next turn. None restores the runner's default.
+    pub async fn set_effort(&self, session_id: &str, effort: Option<Effort>) -> Result<()> {
+        self.unarchived(session_id).await?;
         self.command(session_id, |reply| Command::SetEffort { effort, reply })
             .await
     }

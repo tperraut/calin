@@ -42,8 +42,8 @@ pub use manager::{
     ManagerConfig, NoteOutcome, SessionManager,
 };
 pub use store::{
-    Dispatch, EventDraft, LinkFilter, Live, LiveEnd, NewSession, OpenPermission, OpenQuestion,
-    SessionSetup, Store, Subscription, UsageFilter,
+    Dispatch, EventDraft, Feed, LinkFilter, Live, LiveEnd, NewSession, OpenPermission,
+    OpenQuestion, SessionSetup, Store, Subscription, UsageFilter,
 };
 pub use tokens::AgentRef;
 pub use workspace::{MAX_EDIT_BYTES, MAX_FILE_BYTES};

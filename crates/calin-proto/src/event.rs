@@ -273,6 +273,10 @@ pub enum EventBody {
         keys: Vec<crate::RepoCommandKey>,
         reason: String,
     },
+    /// The lead's choice for the next turn. Null restores the runner's default.
+    ModelChanged {
+        model: Option<String>,
+    },
     /// The lead's effort changed (`PUT /sessions/{id}/effort`); it applies
     /// from the lead's next message. `agent_id` is the lead, when it has
     /// started.

@@ -57,7 +57,8 @@ pub use workflow::*;
 pub use worktree::*;
 pub use ws::*;
 
-/// Topic carrying [`ServerMsg::SessionUpserted`] for every session.
+/// Topic carrying [`ServerMsg::SessionUpserted`] for every session and
+/// [`ServerMsg::WorkChanged`] for every repo.
 pub const TOPIC_SESSIONS: &str = "sessions";
 
 /// Topic carrying the events of one session.

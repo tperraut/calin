@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
+import { createAction } from "../../app/action";
 import { AppDataContext } from "../../app/data";
 import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
@@ -18,7 +19,8 @@ import { conversationOf, type Block } from "./conversation";
 import { NotPaired, PermissionCard, QuestionCard, ResumeCard, stopOf } from "./NeedsYou";
 import { agentColor, runsOn, type FlowAgent } from "./team";
 import type { TeamData } from "./useTeam";
-import { TaskEffort, TaskStop } from "./TaskHeader";
+import { AgentSettings } from "./AgentSettings";
+import { TaskStop } from "./TaskHeader";
 import { useSessionView } from "./useSessionView";
 import { joinedDraft, takeBack } from "./takeBack";
 
@@ -74,7 +76,11 @@ export function AgentConversation(props: {
   const node = createMemo(() =>
     props.team.graph()?.nodes.find((one) => one.agent?.id === props.agentId),
   );
-  const sessionId = () => node()?.session_id ?? undefined;
+  const sessionId = createMemo(() => node()?.session_id ?? undefined);
+  const settings = createMemo(() => {
+    const id = sessionId();
+    return id === undefined ? undefined : { id, model: createAction(), effort: createAction() };
+  });
   const member = createMemo(() =>
     props.team.model().agents.find((agent) => agent.sessionId === sessionId()),
   );
@@ -385,7 +391,11 @@ export function AgentConversation(props: {
 
   // A message may be files alone (workspace spec, section 1).
   const sendable = () =>
-    (draft.text().trim() !== "" || staging.ids().length > 0) && !staging.uploading() && !sending();
+    (draft.text().trim() !== "" || staging.ids().length > 0) &&
+    !staging.uploading() &&
+    !sending() &&
+    !settings()?.model.busy() &&
+    !settings()?.effort.busy();
   const send = () => {
     const text = draft.text().trim();
     const id = sessionId();
@@ -443,7 +453,9 @@ export function AgentConversation(props: {
           {name()}
         </span>
         <Show when={member()}>
-          {(agent) => <span class="text-small text-muted">{runsOn(agent())}</span>}
+          {(agent) => (
+            <span class="min-w-0 text-small wrap-anywhere text-muted">{runsOn(agent())}</span>
+          )}
         </Show>
         <Show when={context()}>{(usage) => <ContextBadge usage={usage()} />}</Show>
         <span class="flex-1" />
@@ -607,7 +619,15 @@ export function AgentConversation(props: {
           <ComposerBox
             staging={staging}
             resizable
-            tools={<TaskEffort task={props.task} agent={props.agentId} />}
+            tools={
+              <Show when={member()}>
+                {(agent) => (
+                  <Show when={settings()} keyed>
+                    {(actions) => <AgentSettings actions={actions} agent={agent()} />}
+                  </Show>
+                )}
+              </Show>
+            }
             actions={
               <>
                 <TaskStop task={props.task} />

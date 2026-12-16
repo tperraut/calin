@@ -128,6 +128,10 @@ export type PullLine = {
 /** One repo of a task's card, with the pull requests of the task in it. */
 export type RepoLine = { repoId: string; name: string; pulls: PullLine[] };
 
+/** The order a repo's pull requests are listed in: by number, the lowest first. */
+export const byNumber = (a: { number: number }, b: { number: number }): number =>
+  a.number - b.number;
+
 /** The repo a pull request of unknown repo is listed under. */
 export const UNKNOWN_REPO = "";
 
@@ -163,5 +167,5 @@ export function repoLines(session: Session, nameOf: (repoId: string) => string):
       line.pulls.push({ number: link.number });
     }
   }
-  return [...lines.values()];
+  return [...lines.values()].map((line) => ({ ...line, pulls: line.pulls.toSorted(byNumber) }));
 }

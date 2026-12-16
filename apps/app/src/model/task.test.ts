@@ -170,7 +170,7 @@ describe("repoLines", () => {
       {
         repoId: "api",
         name: "api",
-        pulls: [{ number: 412, state: "draft", checks: "passing" }, { number: 409 }],
+        pulls: [{ number: 409 }, { number: 412, state: "draft", checks: "passing" }],
       },
       { repoId: "web", name: "web", pulls: [] },
     ]);

@@ -139,6 +139,30 @@ async fn compaction_rejects_a_stopped_descendant_without_restarting_its_driver()
 }
 
 #[tokio::test]
+async fn choosing_a_new_model_cancels_pending_compaction() {
+    let mut tree = tree().await;
+    let root = &mut tree.root;
+    let manager = &tree.manager;
+    emit(&root.io, RunnerOutput::CompactionAvailable(true)).await;
+    emit(&root.io, context(40, 100)).await;
+    until_label(manager, &root.id, 0, "compaction:Suggested").await;
+    manager
+        .agent_decide_compaction(&root.agent, &root.id, CompactionDecision::Compact)
+        .await
+        .unwrap();
+    manager
+        .set_model(&root.id, Some("sonnet".into()))
+        .await
+        .unwrap();
+    let events = all_events(manager, &root.id).await;
+    assert!(events.iter().any(|e| label(e) == "compaction:Failed"));
+    emit(&root.io, context(50, 100)).await;
+    end_turn(manager, root).await;
+    nothing_for(root);
+    assert!(manager.take_compaction_suggestions(&root.agent).is_empty());
+}
+
+#[tokio::test]
 async fn compaction_rechecks_approval_before_sending_to_the_provider() {
     for changed in [
         None,

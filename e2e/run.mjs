@@ -142,8 +142,8 @@ try {
   );
   const runners = (await api("GET", "/runners")).body;
   const mock = runners.find((r) => r.id === "mock");
-  const models = page.getByRole("group", { name: "Model" }).getByRole("button");
-  const offered = await models.allInnerTexts();
+  const modelGroup = (page) => page.getByRole("group", { name: "Model", exact: true });
+  const offered = await modelGroup(page).getByRole("button").allInnerTexts();
   check(
     "the planner's models are the tool's own, after Default",
     offered.length === (mock?.models.length ?? -1) + 1,
@@ -157,7 +157,13 @@ try {
       .getAttribute("aria-pressed")) === "true",
   );
   const second = mock.models[1];
-  await page.getByRole("group", { name: "Model" }).getByRole("button", { name: second.label, exact: true }).click();
+  const secondModel = (page) => modelGroup(page).getByRole("button", { name: second.label, exact: true });
+  const switchModel = async (page) => {
+    await page.getByRole("button", { name: /^model: / }).click();
+    await secondModel(page).click();
+    await page.getByRole("button", { name: `model: ${second.label}`, exact: true }).waitFor({ timeout: 15000 });
+  };
+  await secondModel(page).click();
   await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Ask", exact: true }).click();
   await desk.shot("new-task");
   await page.getByRole("button", { name: /^Start/ }).click();
@@ -595,12 +601,14 @@ try {
     JSON.stringify(takenBack),
   );
   await desk.shot("edit-queued-restored");
+  await switchModel(page);
   await ponderBox.fill("Use the new parser.");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await queuedNote.waitFor({ timeout: 15000 });
   // The turn ends: what Calin held starts the next one.
   await page.getByRole("button", { name: "Interrupt the turn" }).click();
   check("the edited message runs once the turn ends", (await settled(ponderId, "review")) === "review");
+  check("the queued message runs on the newly selected model", (await api("GET", `/sessions/${ponderId}`)).body.agents[0].model === second.id);
   await desk.bodyHas('You asked: "Use the new parser."', 15000);
   check(
     "the agent gets the edited text only",
@@ -621,12 +629,15 @@ try {
   await chips.getByText("notes.txt").waitFor({ timeout: 15000 });
   await chips.getByText("18 B").waitFor({ timeout: 15000 });
   await desk.shot("composer-attached");
-  // The tool row of the box: the paperclip first, then the effort, Stop task and Send on the right.
   const composerTools = page.locator('[data-part="composer"] [data-part="composer-tools"]');
+  const modelButton = composerTools.getByRole("button", { name: /^model: / });
+  await composerTools.getByRole("button", { name: /^effort: / }).waitFor({ timeout: 15000 });
   const toolNames = await composerTools.locator("button").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? el.textContent.trim()));
-  check("the message box's tool row is the paperclip, the effort, then Send", toolNames[0] === "Attach a file" && /^effort: /.test(toolNames[1]) && toolNames.at(-1) === "Send", JSON.stringify(toolNames));
+  check("the message box offers attachment, model and effort before Send", toolNames[0] === "Attach a file" && /^model: /.test(toolNames[1]) && /^effort: /.test(toolNames[2]) && toolNames.at(-1) === "Send", JSON.stringify(toolNames));
   check("the effort and Stop task are in the tool row only, Stop never twice", (await page.getByRole("button", { name: /^effort: / }).count()) === 1 && (await page.getByRole("button", { name: "Stop task" }).count()) === (await composerTools.getByRole("button", { name: "Stop task" }).count()));
   await desk.shot("task-message-box");
+  const beforeSwitch = (await api("GET", `/sessions/${clipId}`)).body.agents[0];
+  await switchModel(page);
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const sentFile = page.locator('[data-part="attachments"] a', { hasText: "notes.txt" });
   await sentFile.waitFor({ timeout: 15000 });
@@ -639,11 +650,26 @@ try {
     String(attachHref),
   );
   await settled(clipId, "review");
+  const afterSwitch = (await api("GET", `/sessions/${clipId}`)).body.agents[0];
+  check(
+    "the next message uses the selected model in the same conversation with the same effort",
+    beforeSwitch.model !== second.id && afterSwitch.model === second.id && beforeSwitch.native_session_id !== null &&
+      afterSwitch.native_session_id === beforeSwitch.native_session_id && afterSwitch.effort === beforeSwitch.effort,
+  );
   const talk = page.url();
   await page.goto(`${base}/settings`);
   await page.goto(talk);
   await page.locator('[data-part="attachments"] a', { hasText: "notes.txt" }).waitFor({ timeout: 15000 });
   check("after a reload the message still lists its file", (await page.locator('[data-part="attachments"] a', { hasText: "notes.txt" }).count()) === 1);
+  await modelButton.waitFor({ timeout: 15000 });
+  check("the model choice survives a reload", (await modelButton.innerText()).includes(second.label));
+  await modelButton.click();
+  const resetModel = page.waitForResponse((response) => response.url().endsWith(`/sessions/${clipId}/model`) && response.request().method() === "PUT");
+  await modelGroup(page).getByRole("button", { name: /default/i }).click();
+  check("the runner default can be restored", (await resetModel).status() === 204);
+  await page.reload();
+  await modelButton.waitFor({ timeout: 15000 });
+  check("the picker remembers default even while the last reply used another model", (await modelButton.innerText()).includes("default"));
 
   // ---- A task with two repos: changes and a line comment, the editor, a terminal.
   const workId = await startTask("Tidy the notes", [alpha, beta]);
@@ -2037,10 +2063,19 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await phone.shot("limit-waiting");
   check("on a phone a task continues by itself at its limit", (await settled(phoneLimit, "review")) === "review");
   await page.getByRole("combobox", { name: /^Message / }).waitFor({ timeout: 15000 });
+  const phoneModel = page.getByRole("button", { name: /^model: / });
+  await phoneModel.waitFor({ timeout: 15000 });
   check("on a phone the message box's tool row does not scroll sideways", !(await overflows(page)));
   const phoneTools = await page.locator('[data-part="composer-tools"] button').evaluateAll((els) => els.map((el) => [el.getAttribute("aria-label") ?? el.textContent.trim(), el.getBoundingClientRect().height, el.getBoundingClientRect().width]));
   check("on a phone each control of the tool row is a 44 px target", phoneTools.length >= 3 && phoneTools.every(([, h, w]) => h >= 44 && w >= 44 - 1), JSON.stringify(phoneTools));
   await phone.shot("task-message-box");
+  await phoneModel.click();
+  const phoneChoice = secondModel(page);
+  await phoneChoice.waitFor({ timeout: 15000 });
+  const choiceBox = await phoneChoice.boundingBox();
+  check("a phone can reach the model choices without sideways scrolling", choiceBox?.height >= 44 && choiceBox.x >= 0 && choiceBox.x + choiceBox.width <= PHONE.width && !(await overflows(page)));
+  await phoneChoice.click();
+  await page.getByRole("button", { name: `model: ${second.label}`, exact: true }).waitFor({ timeout: 15000 });
   // Back, on the phone's top bar, leads from a task to the inbox; the browser's Back returns.
   const inConversation = page.url();
   await page.getByRole("banner").getByRole("link", { name: /^Back/ }).click();

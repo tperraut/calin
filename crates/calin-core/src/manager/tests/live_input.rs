@@ -125,6 +125,60 @@ async fn a_message_while_a_tool_call_runs_goes_at_once_to_an_agent_that_takes_it
 }
 
 #[tokio::test]
+async fn a_pending_model_change_holds_input_even_during_a_live_tool_call() {
+    let mut f = fixture().await;
+    let (id, mut io) = live_turn(&mut f).await;
+    f.manager
+        .set_model(&id, Some("sonnet".into()))
+        .await
+        .unwrap();
+    f.manager.send_message(&id, "second").await.unwrap();
+    assert!(matches!(
+        io.inputs.try_recv(),
+        Err(mpsc::error::TryRecvError::Empty)
+    ));
+    emit(&io, RunnerOutput::TurnEnded).await;
+    obey_stop(&mut io).await;
+    let (second, io) = within(f.starts.recv()).await.unwrap();
+    assert_eq!(second.model.as_deref(), Some("sonnet"));
+    assert_eq!(second.prompt, "second");
+    emit(&io, RunnerOutput::InputTaken).await;
+    emit(&io, RunnerOutput::TurnEnded).await;
+    let events = events_until(&f.manager, &id, 0, is_status(SessionStatus::Review)).await;
+    let input: Vec<_> = labels(&events)
+        .into_iter()
+        .filter(|label| label.starts_with("input_"))
+        .collect();
+    assert_eq!(input, ["input_queued:turnend", "input_handed"]);
+}
+
+#[tokio::test]
+async fn restoring_the_running_model_releases_a_held_message_to_the_live_tool_call() {
+    let mut f = fixture().await;
+    let (id, mut io) = writing_turn(&mut f).await;
+    f.manager.send_message(&id, "second").await.unwrap();
+    f.manager
+        .set_model(&id, Some("sonnet".into()))
+        .await
+        .unwrap();
+    emit(&io, call_started("t1")).await;
+    emit(&io, started("i2")).await;
+    events_until(
+        &f.manager,
+        &id,
+        0,
+        |event| matches!(&event.body, EventBody::ItemStarted { item } if item.id == "i2"),
+    )
+    .await;
+    assert!(matches!(
+        io.inputs.try_recv(),
+        Err(mpsc::error::TryRecvError::Empty)
+    ));
+    f.manager.set_model(&id, None).await.unwrap();
+    assert_eq!(within(io.inputs.recv()).await, written("second"));
+}
+
+#[tokio::test]
 async fn a_message_the_turn_ended_before_reading_runs_in_a_turn_of_its_own_with_no_rest() {
     let mut f = fixture().await;
     let (id, mut io) = live_turn(&mut f).await;
