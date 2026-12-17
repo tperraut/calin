@@ -9,18 +9,12 @@ use std::time::UNIX_EPOCH;
 
 use calin_proto::ArtifactKind;
 
-use crate::cmd::{Git, require_commit, work_dir};
+use crate::cmd::{Git, work_dir};
 use crate::content::read_capped;
 use crate::error::{Error, Result};
 use crate::path::{is_dot_git, metadata_no_follow, resolve_no_follow};
 
-/// Folders that hold other people's files: dependencies and build output.
-/// They are ignored by every repo and are full of pages and Markdown that no
-/// session wrote.
-///
-/// `.worktrees` is where Calin keeps other sessions' worktrees: a `live` repo is
-/// the clone itself, and those checkouts are not its files.
-const SKIPPED_DIRS: [&str; 10] = [
+const SKIPPED_DIRS: &[&str] = &[
     ".worktrees",
     "node_modules",
     "target",
@@ -31,7 +25,33 @@ const SKIPPED_DIRS: [&str; 10] = [
     "venv",
     "__pycache__",
     ".cache",
+    "coverage",
+    "htmlcov",
+    "lcov-report",
+    ".nyc_output",
+    ".pytest_cache",
+    "test-results",
+    "test-reports",
+    "playwright-report",
+    "blob-report",
+    "allure-results",
+    "allure-report",
+    "__snapshots__",
+    "__image_snapshots__",
 ];
+
+fn skip_directory(folder: &str, name: &str) -> bool {
+    is_dot_git(name)
+        || SKIPPED_DIRS.contains(&name)
+        || name.ends_with("-snapshots")
+        || matches!(
+            (folder.rsplit('/').next(), name),
+            (
+                Some("e2e" | "cypress" | "tests" | "test"),
+                "screenshots" | "shots"
+            )
+        )
+}
 
 /// At most this many artifacts are listed, the most recently changed first.
 pub const MAX_ARTIFACTS: usize = 200;
@@ -51,50 +71,23 @@ pub struct FoundArtifact {
     pub modified: i64,
 }
 
-/// The files of `dir` that the session working in it produced: a file of an
-/// artifact kind ([`ArtifactKind::of`]) that
-///
-/// - was last modified at or after `since` (Unix milliseconds: when the
-///   session began), and
-/// - is new or changed against the commit `base`, **whether or not git
-///   ignores it**. An agent's tools write into ignored folders (archify's
-///   `.archify/`), so `.gitignore` says nothing about whether a file is
-///   the session's output. Without a `base` (a folder that is no repository)
-///   every such file counts.
-///
-/// Dependency and build folders ([`SKIPPED_DIRS`]), `.git`, and any folder
-/// that holds a `.git` of its own (a nested checkout, which is another
-/// repository's files) are not entered. Symbolic links are never followed or
-/// listed. At most [`MAX_VISITED`] entries are looked at. Newest first, at
-/// most [`MAX_ARTIFACTS`].
-///
-/// With a `base`, `dir` must be the root of a work tree and `base` a commit.
-pub fn find_artifacts(dir: &Path, base: Option<&str>, since: i64) -> Result<Vec<FoundArtifact>> {
-    find_in(dir, base, since, MAX_VISITED)
+/// List untracked artifacts modified since `since` (Unix milliseconds), newest first.
+/// `dir` is a worktree root or a session work folder. Ignored files count outside
+/// skipped build, dependency and test output directories. The walk skips links
+/// and nested repositories and returns at most [`MAX_ARTIFACTS`] files.
+pub fn find_artifacts(dir: &Path, since: i64) -> Result<Vec<FoundArtifact>> {
+    find_in(dir, since, MAX_VISITED)
 }
 
-fn find_in(
-    dir: &Path,
-    base: Option<&str>,
-    since: i64,
-    max_visited: usize,
-) -> Result<Vec<FoundArtifact>> {
+fn find_in(dir: &Path, since: i64, max_visited: usize) -> Result<Vec<FoundArtifact>> {
     let dir = work_dir(dir)?;
-    let tracked = match base {
-        Some(base) => Some(Tracked::read(&dir, &require_commit(&dir, base)?)?),
-        None => None,
-    };
+    let tracked = tracked_paths(&dir)?;
     let mut found = Vec::new();
     let mut folders = vec![String::new()];
     let mut visited = 0usize;
     'walk: while let Some(folder) = folders.pop() {
-        let here = dir.join(&folder);
-        // The root has the checkout's own `.git`; below it, one marks another repository.
-        if !folder.is_empty() && here.join(".git").symlink_metadata().is_ok() {
+        let Some(read) = folder_entries(&dir, &folder) else {
             continue;
-        }
-        let Ok(read) = fs::read_dir(&here) else {
-            continue; // gone while we walk: an agent deletes folders
         };
         for entry in read.flatten() {
             visited += 1;
@@ -110,32 +103,12 @@ fn find_in(
                 format!("{folder}/{name}")
             };
             if kind.is_dir() {
-                if !is_dot_git(&name) && !SKIPPED_DIRS.contains(&name.as_str()) {
+                if !skip_directory(&folder, &name) {
                     folders.push(path);
                 }
-                continue;
+            } else if kind.is_file() {
+                found.extend(untracked_artifact(&entry, path, &tracked, since));
             }
-            let (true, Some(artifact_kind), Ok(meta)) =
-                (kind.is_file(), ArtifactKind::of(&name), entry.metadata())
-            else {
-                continue;
-            };
-            let modified = meta
-                .modified()
-                .ok()
-                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |since_epoch| {
-                    i64::try_from(since_epoch.as_millis()).unwrap_or(i64::MAX)
-                });
-            if modified < since || tracked.as_ref().is_some_and(|t| t.is_untouched(&path)) {
-                continue;
-            }
-            found.push(FoundArtifact {
-                path,
-                kind: artifact_kind,
-                size: meta.len(),
-                modified,
-            });
         }
     }
     found.sort_by(|a, b| {
@@ -147,43 +120,51 @@ fn find_in(
     Ok(found)
 }
 
-/// What git knows of the files of a work directory.
-struct Tracked {
-    /// Every path in the index.
-    indexed: HashSet<Vec<u8>>,
-    /// The indexed paths whose content differs from the base commit.
-    changed: HashSet<Vec<u8>>,
+fn folder_entries(root: &Path, folder: &str) -> Option<fs::ReadDir> {
+    let here = root.join(folder);
+    if !folder.is_empty() && here.join(".git").symlink_metadata().is_ok() {
+        return None;
+    }
+    fs::read_dir(here).ok()
 }
 
-impl Tracked {
-    fn read(dir: &Path, base: &str) -> Result<Self> {
-        let paths = |git: Git| -> Result<HashSet<Vec<u8>>> {
-            Ok(git
-                .run()?
-                .split(|byte| *byte == 0)
-                .filter(|path| !path.is_empty())
-                .map(<[u8]>::to_vec)
-                .collect())
-        };
-        Ok(Self {
-            indexed: paths(Git::read(dir).args(["ls-files", "-z", "--"]))?,
-            changed: paths(Git::read(dir).args([
-                "diff",
-                "--name-only",
-                "-z",
-                "--no-renames",
-                "--no-ext-diff",
-                base,
-                "--",
-            ]))?,
-        })
+fn untracked_artifact(
+    entry: &fs::DirEntry,
+    path: String,
+    tracked: &HashSet<Vec<u8>>,
+    since: i64,
+) -> Option<FoundArtifact> {
+    let kind = ArtifactKind::of(&path)?;
+    if tracked.contains(path.as_bytes()) {
+        return None;
     }
+    let meta = entry.metadata().ok()?;
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |since_epoch| {
+            i64::try_from(since_epoch.as_millis()).unwrap_or(i64::MAX)
+        });
+    (modified >= since).then_some(FoundArtifact {
+        path,
+        kind,
+        size: meta.len(),
+        modified,
+    })
+}
 
-    /// True for a file that is in the base and has not changed since: the
-    /// session did not produce it.
-    fn is_untouched(&self, path: &str) -> bool {
-        self.indexed.contains(path.as_bytes()) && !self.changed.contains(path.as_bytes())
+fn tracked_paths(dir: &Path) -> Result<HashSet<Vec<u8>>> {
+    if metadata_no_follow(&dir.join(".git"))?.is_none() {
+        return Ok(HashSet::new());
     }
+    Ok(Git::read(dir)
+        .args(["ls-files", "-z", "--"])
+        .run()?
+        .split(|byte| *byte == 0)
+        .filter(|path| !path.is_empty())
+        .map(<[u8]>::to_vec)
+        .collect())
 }
 
 /// The bytes of the artifact `path` inside the work directory `dir`.
@@ -241,50 +222,71 @@ mod tests {
             listed.iter().all(|file| !file.path.contains(".archify")),
             "{listed:?}"
         );
-        let found = find_artifacts(&repo, Some(&base), 0).unwrap();
+        let found = find_artifacts(&repo, 0).unwrap();
         assert_eq!(paths(&found), [".archify/arch-x-1/x.html"]);
         assert_eq!(found[0].kind, ArtifactKind::Html);
         assert_eq!(found[0].size, 7);
     }
 
     #[test]
-    fn only_what_the_session_made_or_changed_counts() {
+    fn only_untracked_files_are_listed_even_after_staging_and_committing() {
         let sandbox = Sandbox::new();
         let repo = sandbox.repo("repo");
-        write(&repo, "docs/old.md", "old\n");
-        write(&repo, "docs/edited.md", "v1\n");
-        let base = commit_all(&repo, "docs");
-        write(&repo, "docs/edited.md", "v2\n");
-        write(&repo, "docs/new.md", "new\n");
+        write(&repo, "AGENTS.md", "v1\n");
+        write(&repo, "docs/diagram.svg", "v1\n");
+        commit_all(&repo, "docs");
+        write(&repo, "README.md", "edited\n");
+        write(&repo, "AGENTS.md", "v2\n");
+        write(&repo, "docs/diagram.svg", "v2\n");
+        write(&repo, "docs/README.md", "new\n");
         write(&repo, "docs/shot.png", "png");
         write(&repo, "docs/notes.txt", "not a kind");
         write(&repo, "node_modules/p/README.md", "dependency");
         write(&repo, "target/doc/index.html", "build output");
 
-        let found = find_artifacts(&repo, Some(&base), 0).unwrap();
-        assert_eq!(
-            paths(&found),
-            ["docs/edited.md", "docs/new.md", "docs/shot.png"]
-        );
-
-        // Committed work counts as much as work in progress.
+        let found = find_artifacts(&repo, 0).unwrap();
+        assert_eq!(paths(&found), ["docs/README.md", "docs/shot.png"]);
+        git(&repo, &["add", "docs/shot.png"]);
+        let staged = find_artifacts(&repo, 0).unwrap();
+        assert_eq!(paths(&staged), ["docs/README.md"]);
         commit_all(&repo, "work");
-        assert_eq!(find_artifacts(&repo, Some(&base), 0).unwrap().len(), 3);
+        assert!(find_artifacts(&repo, 0).unwrap().is_empty());
     }
 
     #[test]
-    fn a_file_older_than_the_session_is_not_its_output() {
+    fn test_output_is_skipped_without_hiding_ordinary_reports_or_screenshots() {
+        let sandbox = Sandbox::new();
+        let work = sandbox.dir("work");
+        for path in [
+            "app/coverage/index.html",
+            "app/htmlcov/index.html",
+            "app/test-results/run/failure.png",
+            "playwright-report/index.html",
+            "tests/__snapshots__/example.md",
+            "app/login.spec.ts-snapshots/desktop.png",
+            "app/cypress/screenshots/login.png",
+            "e2e/shots/desktop.png",
+            "app/e2e/screenshots/phone.png",
+            "docs/screenshots/manual.png",
+            "tests/notes.md",
+        ] {
+            write(&work, path, "output");
+        }
+        let found = find_artifacts(&work, 0).unwrap();
+        assert_eq!(
+            paths(&found),
+            ["docs/screenshots/manual.png", "tests/notes.md"]
+        );
+    }
+
+    #[test]
+    fn a_file_counts_from_the_exact_millisecond_the_session_starts() {
         let sandbox = Sandbox::new();
         let repo = sandbox.repo("repo");
-        let base = git(&repo, &["rev-parse", "HEAD"]);
         write(&repo, "left-over.html", "<html/>");
-        let future = i64::MAX;
-        assert!(
-            find_artifacts(&repo, Some(&base), future)
-                .unwrap()
-                .is_empty()
-        );
-        assert_eq!(find_artifacts(&repo, Some(&base), 0).unwrap().len(), 1);
+        let modified = find_artifacts(&repo, 0).unwrap()[0].modified;
+        assert_eq!(find_artifacts(&repo, modified).unwrap().len(), 1);
+        assert!(find_artifacts(&repo, modified + 1).unwrap().is_empty());
     }
 
     #[test]
@@ -293,7 +295,7 @@ mod tests {
         let work = sandbox.dir("work");
         write(&work, ".archify/a/a.html", "<html/>");
         write(&work, "report.md", "# r\n");
-        let found = find_artifacts(&work, None, 0).unwrap();
+        let found = find_artifacts(&work, 0).unwrap();
         assert_eq!(paths(&found), [".archify/a/a.html", "report.md"]);
     }
 
@@ -305,7 +307,7 @@ mod tests {
         write(&outside, "secret.html", "secret");
         std::os::unix::fs::symlink(outside.join("secret.html"), work.join("l.html")).unwrap();
         std::os::unix::fs::symlink(&outside, work.join("folder")).unwrap();
-        assert!(find_artifacts(&work, None, 0).unwrap().is_empty());
+        assert!(find_artifacts(&work, 0).unwrap().is_empty());
     }
 
     #[test]
@@ -315,18 +317,17 @@ mod tests {
         for n in 0..MAX_ARTIFACTS + 5 {
             write(&work, &format!("{n}.md"), "x");
         }
-        assert_eq!(find_artifacts(&work, None, 0).unwrap().len(), MAX_ARTIFACTS);
+        assert_eq!(find_artifacts(&work, 0).unwrap().len(), MAX_ARTIFACTS);
     }
 
     #[test]
     fn another_sessions_worktree_under_a_live_clone_is_not_entered() {
         let sandbox = Sandbox::new();
         let clone = sandbox.repo("clone");
-        let base = git(&clone, &["rev-parse", "HEAD"]);
         write(&clone, ".gitignore", ".worktrees/\n");
         write(&clone, ".worktrees/other-session/page.html", "<html/>");
         write(&clone, "mine.html", "<html/>");
-        let found = find_artifacts(&clone, Some(&base), 0).unwrap();
+        let found = find_artifacts(&clone, 0).unwrap();
         assert_eq!(paths(&found), ["mine.html"]);
     }
 
@@ -339,7 +340,7 @@ mod tests {
         write(&work, "repo-b/.git/HEAD", "ref");
         write(&work, "repo-b/plan.md", "# b\n");
         write(&work, "notes/plan.md", "# mine\n");
-        let found = find_artifacts(&work, None, 0).unwrap();
+        let found = find_artifacts(&work, 0).unwrap();
         assert_eq!(paths(&found), ["notes/plan.md"]);
     }
 
@@ -350,9 +351,9 @@ mod tests {
         for n in 0..20 {
             write(&work, &format!("dir/{n}.md"), "x");
         }
-        let found = find_in(&work, None, 0, 5).unwrap();
+        let found = find_in(&work, 0, 5).unwrap();
         assert!(found.len() <= 5, "{}", found.len());
-        assert_eq!(find_in(&work, None, 0, 1000).unwrap().len(), 20);
+        assert_eq!(find_in(&work, 0, 1000).unwrap().len(), 20);
     }
 
     #[test]

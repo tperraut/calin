@@ -970,6 +970,9 @@ try {
   // ---- Artifacts: a page a shell command wrote into an ignored folder (what archify does) shows,
   // and runs in a sandbox that reaches neither the app's API nor its cookies.
   const graphDir = join(alphaWt.path, ".archify", "architecture-x-1");
+  const testResults = join(alphaWt.path, "test-results");
+  mkdirSync(testResults, { recursive: true });
+  writeFileSync(join(testResults, "test-failure.png"), "test output");
   mkdirSync(graphDir, { recursive: true });
   writeFileSync(join(alphaWt.path, ".gitignore"), ".archify/\n");
   writeFileSync(
@@ -983,6 +986,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.goto(`${base}/tasks/${workId}/artifacts`);
   await page.getByText("x.html", { exact: true }).first().waitFor({ timeout: 15000 });
   check("a page written into an ignored folder is an artifact", true);
+  const artifactCards = page.locator("main");
+  check("edited tracked files stay out of Artifacts", (await artifactCards.getByText("README.md", { exact: true }).count()) === 0);
+  check("test output stays out of Artifacts", (await artifactCards.getByText("test-failure.png", { exact: true }).count()) === 0);
   const cardFrame = page.frameLocator('main [data-part="preview"] iframe').first();
   await cardFrame.getByText("Graph ran").waitFor({ timeout: 15000 });
   check("a page's card previews the page itself", true);

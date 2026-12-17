@@ -609,18 +609,21 @@ neither the agent's file-write events nor `git status` ever name it.
 
 ### The rule
 
-An artifact is a file **of an artifact kind** in a directory a session works in that is **new or
-changed against the session's base** and **last modified since the session was created**.
-`.gitignore` is not consulted: ignored files count.
+The list includes **untracked** files of an artifact kind last modified since the session
+started. Calin skips known automated test output directories. Ignored files such as reports
+in `.archify/` still count.
 
 - **Kinds**, by extension only: Markdown (`.md`, `.markdown`), page (`.html`, `.htm`), diagram
   (`.svg`), image (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`). Any other file is never an artifact.
 - **Directories**: the worktree of each `write` or `live` repo of the session, and its own work
   folder (where a session with no repo works). A repo attached `read` is not the session's to
   change. A repo whose worktree was deleted has none listed.
-- **New or changed**: not in the base commit's tracked files, or tracked and different from the
-  base (`git ls-files` and `git diff --name-only <base>`). Committed work counts like work in
-  progress. Without a base (the work folder), every file of a kind counts.
+- **Untracked** means absent from the current Git index (`git ls-files`). Edited tracked files
+  stay out of the list. Staging a new file removes it on the next refresh. In a work folder
+  without Git, every file passes this check.
+- **Test output** is identified by directory, since a file does not record what wrote it.
+  Calin skips coverage and test reports, snapshots and test screenshots in the paths listed
+  in `crates/calin-git/src/artifacts.rs`. Custom output elsewhere can still appear.
 - **Since the session began**: modification time at or after the session's `created_at`. This
   drops what a `live` repo already held and what a worktree checkout wrote.
 - **Not entered**: `.git`, `.worktrees` (a `live` repo is the clone itself, and Calin keeps other
