@@ -88,7 +88,7 @@ async fn every_confirmed_route_refuses_no_token_and_a_token_for_anything_else() 
 }
 
 /// The routes that make an agent act (GitHub work spec, section 7.1).
-pub(super) const PAIRED_ROUTES: [(&str, &str); 39] = [
+pub(super) const PAIRED_ROUTES: [(&str, &str); 40] = [
     ("POST", "/gcloud/login"),
     ("POST", "/gcloud/login/code"),
     ("DELETE", "/gcloud/login"),
@@ -116,6 +116,7 @@ pub(super) const PAIRED_ROUTES: [(&str, &str); 39] = [
     ("POST", "/sessions/{id}/questions/{question_id}"),
     ("POST", "/sessions/{id}/resume"),
     ("PUT", "/sessions/{id}/model"),
+    ("PUT", "/sessions/{id}/todo"),
     ("PUT", "/sessions/{id}/effort"),
     ("PUT", "/sessions/{id}/auto-resume"),
     ("PUT", "/sessions/{id}/advisor"),

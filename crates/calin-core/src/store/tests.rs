@@ -886,6 +886,35 @@ async fn agent_sessions_repos_and_permissions_are_projected() {
 }
 
 #[tokio::test]
+async fn manual_todos_and_the_resumed_step_survive_a_reindex() {
+    use serde_json::json;
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("check")).await.unwrap().id;
+    let steps = json!({"type":"steps_set","steps":[
+        {"title":"First","state":"needs_user","todos":[{"kind":"manual","id":"x","text":"Test","blocking":true}]},
+        {"title":"Second","state":"pending","todos":[{"kind":"manual","id":"x","text":"Test","blocking":true}]}
+    ]});
+    let tick =
+        json!({"type":"todo_changed","todo":{"step":"First","id":"x","done":true},"resumed":true});
+    for body in [steps, tick] {
+        store
+            .append(&id, EventDraft::new(serde_json::from_value(body).unwrap()))
+            .await
+            .unwrap();
+    }
+    let expected = store.session(&id).await.unwrap().steps;
+    let view = serde_json::to_value(&expected).unwrap();
+    assert_eq!(view[0]["state"], "running");
+    assert_eq!(view[0]["todos"][0]["done"], true);
+    assert_eq!(view[1]["todos"][0]["done"], false);
+    store.close().await;
+    std::fs::remove_file(store.home().db_path()).unwrap();
+    let reopened = open(&dir).await;
+    assert_eq!(reopened.session(&id).await.unwrap().steps, expected);
+}
+
+#[tokio::test]
 async fn what_a_session_was_created_with_survives_a_reindex() {
     let dir = TempDir::new().unwrap();
     let store = open(&dir).await;

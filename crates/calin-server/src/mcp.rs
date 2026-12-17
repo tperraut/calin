@@ -414,6 +414,15 @@ fn tools(planner: bool) -> Value {
                                     "description": "Optional: what is happening or what went \
                                         wrong, in a sentence or two.",
                                 },
+                                "todos": {
+                                    "type": "array",
+                                    "items": {
+                                        "oneOf": [
+                                            todo_schema("agent", "done"),
+                                            todo_schema("manual", "blocking"),
+                                        ],
+                                    },
+                                },
                             },
                             "required": ["title", "state"],
                             "additionalProperties": false,
@@ -824,6 +833,20 @@ async fn report(state: &AppState, agent: &AgentRef, arguments: &Value) -> Result
     )
 }
 
+fn todo_schema(kind: &str, flag: &str) -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "kind": { "type": "string", "const": kind },
+            "id": { "type": "string" },
+            "text": { "type": "string" },
+            (flag): { "type": "boolean" },
+        },
+        "required": ["kind", "id", "text", flag],
+        "additionalProperties": false,
+    })
+}
+
 async fn set_steps(
     state: &AppState,
     agent: &AgentRef,
@@ -832,7 +855,8 @@ async fn set_steps(
     let steps = arguments.get("steps").cloned().unwrap_or(Value::Null);
     let steps: Vec<Step> = serde_json::from_value(steps).map_err(|_| {
         "set_steps needs `steps`: a list of objects with `title`, `state` (pending, running, \
-         done, failed or needs_user) and an optional `detail`."
+         done, failed or needs_user), optional `detail` and optional `todos`. Each todo needs \
+         `id`, `text`, and either kind agent with `done` or kind manual with `blocking`."
             .to_owned()
     })?;
     let count = steps.len();
