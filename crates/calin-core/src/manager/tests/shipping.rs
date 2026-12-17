@@ -1820,6 +1820,70 @@ async fn a_pull_request_page_carries_its_review_threads_and_survives_their_failu
 }
 
 #[tokio::test]
+async fn a_shipping_merge_updates_a_warm_work_list() {
+    let d = delivery().await;
+    let api = d.github_repo("api").await;
+    let id = d.reviewed(vec![attach(&api, None)]).await.session.id;
+    d.ship(&id, ShipRequest::default(), is_shipping()).await;
+    d.gh.write("api", 1, "head", "");
+    let list = || {
+        d.manager
+            .work_pull_requests(Some(&api.id), calin_git::PullRequestStates::All, false)
+    };
+    assert!(list().await.unwrap().items[0].state.is_open());
+    d.gh.write("api", 1, "state", "MERGED");
+    d.look(&id).await;
+    assert_eq!(
+        list().await.unwrap().items[0].state,
+        PullRequestState::Merged
+    );
+    assert_eq!(d.gh.calls("api\tpr list --state=all"), 1);
+}
+
+#[tokio::test]
+async fn work_refresh_finds_an_archived_sessions_merge_outside_the_list() {
+    use calin_git::PullRequestStates::All;
+    let d = delivery().await;
+    let api = d.github_repo("api").await;
+    let id = d.reviewed(vec![attach(&api, None)]).await.session.id;
+    d.ship(&id, ShipRequest::default(), is_shipping()).await;
+    d.manager.stop(&id).await.unwrap();
+    d.manager.set_archived(&id, true).await.unwrap();
+    let head = d.head(&id).await;
+    d.gh.write("api", 1, "head", "");
+    d.gh.write("api", 1, "draft", "false");
+    let refresh = || d.manager.work_pull_requests(Some(&api.id), All, true);
+    let updated = |event: &Event| matches!(event.body, EventBody::PullRequestUpdated { .. });
+    assert_eq!(
+        refresh().await.unwrap().items[0].state,
+        PullRequestState::Open
+    );
+    events_until(&d.manager, &id, head, updated).await;
+    assert_eq!(
+        d.manager.get(&id).await.unwrap().pull_requests[0].state,
+        PullRequestState::Open
+    );
+    let head = d.head(&id).await;
+    d.gh.write("api", 1, "state", "MERGED");
+    let before = d.gh.calls("api\tpr view");
+    let list = refresh().await.unwrap();
+    assert!(list.problems.is_empty(), "{:?}", list.problems);
+    assert!(list.items.is_empty());
+    assert_eq!(d.gh.calls("api\tpr view"), before + 1);
+    events_until(&d.manager, &id, head, updated).await;
+    let session = d.manager.list().await.unwrap().remove(0);
+    assert!(session.archived);
+    assert_eq!(session.status, SessionStatus::Cancelled);
+    assert_eq!(session.pull_requests[0].state, PullRequestState::Merged);
+    assert_eq!(
+        d.manager.session_pull_requests(&id).await.unwrap()[0].state,
+        PullRequestState::Merged
+    );
+    refresh().await.unwrap();
+    assert_eq!(d.gh.calls("api\tpr view"), before + 1);
+}
+
+#[tokio::test]
 async fn the_work_page_asks_for_every_state_only_when_it_shows_every_state() {
     use calin_git::PullRequestStates::{All, Open};
     let d = delivery().await;

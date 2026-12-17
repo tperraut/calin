@@ -3,7 +3,7 @@
 //! Every GitHub call goes through `calin_git::GitHub`; dry run answers from
 //! `samples.rs` and asks nobody.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use calin_git::{IssueQuery, ProjectFields, ProjectRef, PullRequestStates, RateLimit};
 use calin_proto::{
     CiRun, GithubLimit, Issue, IssueState, LinkedSession, MergeMethod, ProjectProblem,
-    PullRequestDetail, PullRequestDiff, Repo, RepoProblem, WorkIssue, WorkIssues, WorkKind,
-    WorkPullRequest, WorkPullRequests, WorkRuns,
+    PullRequestDetail, PullRequestDiff, PullRequestState, Repo, RepoProblem, WorkIssue, WorkIssues,
+    WorkKind, WorkPullRequest, WorkPullRequests, WorkRuns,
 };
 use tokio::task::JoinSet;
 
@@ -25,7 +25,7 @@ use super::watch::{Fetched, IssueRead, WORK_KEEP_FLOOR, WorkBoard, is_rate_limit
 use crate::clock::now_ms;
 use crate::error::{Error, Result};
 use crate::repos::blocking;
-use crate::store::LinkFilter;
+use crate::store::{LinkFilter, RecordedPullRequest};
 
 /// The most pull requests and runs a repo lists.
 pub(crate) const MAX_PULL_REQUESTS: u32 = 50;
@@ -74,7 +74,7 @@ impl SessionManager {
         let mut oldest = now_ms();
         for (repo, found) in self
             .each_repo(asked, move |m, a| async move {
-                m.repo_pulls(a, states, fresh).await
+                m.repo_pulls(a, states, fresh, None).await
             })
             .await
         {
@@ -221,9 +221,13 @@ impl SessionManager {
         &self,
         repo_id: &str,
         states: PullRequestStates,
+        after_action: Option<u32>,
     ) -> Result<Vec<WorkPullRequest>> {
         let asked = self.asked_one(repo_id).await?;
-        Ok(self.repo_pulls(asked, states, true).await?.0)
+        let reads = self.inner.board.reads_made();
+        let result = self.repo_pulls(asked, states, true, after_action).await;
+        self.settle_limit(reads, &mut Vec::new()).await;
+        Ok(result?.0)
     }
 
     /// One repo's runs read again from GitHub, for the watcher.
@@ -256,19 +260,33 @@ impl SessionManager {
             self.inner.overlay.on_detail(&mut detail);
             detail
         } else {
-            let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
-            let found = blocking(move || {
-                github
-                    .pull_request_detail(&dir, number)
-                    .map_err(from_github)
-            })
-            .await;
-            found.map_err(|err| named(err, &asked.repo))?
+            self.github_detail(&asked, number)
+                .await
+                .map_err(|err| named(err, &asked.repo))?
         };
         detail.pull_request.repo_id = repo_id.to_owned();
         let mut one = vec![detail.pull_request];
         self.with_sessions(repo_id, &mut one).await?;
         detail.pull_request = one.remove(0);
+        Ok(detail)
+    }
+
+    async fn github_detail(&self, asked: &Asked, number: u32) -> Result<PullRequestDetail> {
+        let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
+        let mut detail = blocking(move || {
+            github
+                .pull_request_detail(&dir, number)
+                .map_err(from_github)
+        })
+        .await?;
+        let repo = &asked.repo.id;
+        let pull = &mut detail.pull_request;
+        let recorded = self.reconcile(repo, std::slice::from_mut(pull)).await?;
+        let changed = self.inner.board.store_detail(repo, pull);
+        self.record_changes(recorded, std::slice::from_ref(pull));
+        if changed {
+            self.inner.store.work_changed(repo).await;
+        }
         Ok(detail)
     }
 
@@ -356,12 +374,14 @@ impl SessionManager {
         asked: Asked,
         states: PullRequestStates,
         fresh: bool,
+        after_action: Option<u32>,
     ) -> Result<(Vec<WorkPullRequest>, i64)> {
         let repo_id = asked.repo.id.clone();
         let (mut pulls, at) = if self.inner.registry.dry_run() {
             (self.sample_pulls(&asked.repo).await?, now_ms())
         } else {
-            self.github_pulls(&asked, states, fresh).await?
+            self.github_pulls(&asked, states, fresh, after_action)
+                .await?
         };
         if states == PullRequestStates::Open {
             pulls.retain(|pull| pull.state.is_open());
@@ -392,6 +412,7 @@ impl SessionManager {
         asked: &Asked,
         states: PullRequestStates,
         fresh: bool,
+        after_action: Option<u32>,
     ) -> Result<(Vec<WorkPullRequest>, i64)> {
         let repo_id = asked.repo.id.clone();
         let any_age = |board: &WorkBoard| board.pulls(&repo_id, states, Duration::MAX);
@@ -413,18 +434,83 @@ impl SessionManager {
                 .map_err(from_github)
         })
         .await;
-        let mut changed = false;
-        let found = self.on_board(
-            &repo_id,
-            keep,
-            read,
-            |board, items| changed = board.store_pulls(&repo_id, states, items),
-            any_age,
-        );
-        if changed {
-            self.inner.store.work_changed(&repo_id).await;
+        let mut items = match read {
+            Ok(items) => items,
+            Err(err) => return self.failed_read(&repo_id, keep, err, any_age),
+        };
+        let at = now_ms();
+        let mut linked = self.receive_list(&repo_id, states, &mut items).await?;
+        if states == PullRequestStates::All {
+            if let Some(number) = after_action {
+                linked = BTreeSet::from([number]);
+            }
+            self.refresh_missing(asked, &linked, keep).await;
         }
-        found
+        Ok((items, at))
+    }
+
+    async fn receive_list(
+        &self,
+        repo_id: &str,
+        states: PullRequestStates,
+        items: &mut [WorkPullRequest],
+    ) -> Result<BTreeSet<u32>> {
+        let links = self
+            .inner
+            .store
+            .links(LinkFilter {
+                repo_id: Some(repo_id.to_owned()),
+                kind: Some(WorkKind::PullRequest),
+                ..LinkFilter::default()
+            })
+            .await?;
+        let mut linked: BTreeSet<_> = links.into_iter().map(|link| link.number).collect();
+        let recorded = self.reconcile(repo_id, items).await?;
+        let changed = self.inner.board.store_list(repo_id, states, items, &linked);
+        for one in &recorded {
+            if !one.pull_request.state.is_open() {
+                linked.remove(&one.pull_request.number);
+            }
+        }
+        self.record_changes(recorded, items);
+        if changed {
+            self.inner.store.work_changed(repo_id).await;
+        }
+        Ok(linked)
+    }
+
+    async fn reconcile(
+        &self,
+        repo_id: &str,
+        pulls: &mut [WorkPullRequest],
+    ) -> Result<Vec<RecordedPullRequest>> {
+        let recorded = self.inner.store.recorded_pull_requests(repo_id).await?;
+        for one in &recorded {
+            if one.pull_request.state == PullRequestState::Merged
+                && let Some(pull) = pulls
+                    .iter_mut()
+                    .find(|p| p.number == one.pull_request.number)
+            {
+                super::watch::keep_merge(pull, &one.pull_request);
+            }
+        }
+        Ok(recorded)
+    }
+
+    async fn refresh_missing(&self, asked: &Asked, linked: &BTreeSet<u32>, keep: Duration) {
+        let board = &self.inner.board;
+        if board.paused() || !board.stretched_for().is_zero() {
+            return;
+        }
+        let repo = &asked.repo.id;
+        let Some(number) = board.next_missing(repo, linked) else {
+            return;
+        };
+        board.read_made();
+        if let Err(err) = self.github_detail(asked, number).await {
+            board.failed(repo, keep, &err.to_string());
+            tracing::debug!(%repo, number, %err, "could not refresh a linked pull request");
+        }
     }
 
     /// The repo's runs, the same way.
@@ -491,11 +577,19 @@ impl SessionManager {
                 store(&self.inner.board, items.clone());
                 Ok((items, now_ms()))
             }
-            Err(err) => {
-                self.inner.board.failed(repo_id, keep, &err.to_string());
-                self.paused_answer(any_age).unwrap_or(Err(err))
-            }
+            Err(err) => self.failed_read(repo_id, keep, err, any_age),
         }
+    }
+
+    fn failed_read<T>(
+        &self,
+        repo_id: &str,
+        keep: Duration,
+        err: Error,
+        any_age: impl FnOnce(&WorkBoard) -> Option<Fetched<T>>,
+    ) -> Result<(T, i64)> {
+        self.inner.board.failed(repo_id, keep, &err.to_string());
+        self.paused_answer(any_age).unwrap_or(Err(err))
     }
 
     /// After a list: learns when a limit that was just reached resumes, looks at the budget when
@@ -815,7 +909,7 @@ impl SessionManager {
     async fn repo_runs(&self, asked: Asked, fresh: bool) -> Result<(Vec<CiRun>, i64)> {
         let repo_id = asked.repo.id.clone();
         let (pulls, _) = self
-            .repo_pulls(asked.clone(), PullRequestStates::All, false)
+            .repo_pulls(asked.clone(), PullRequestStates::All, false, None)
             .await?;
         let (mut runs, at) = if self.inner.registry.dry_run() {
             let mut runs = samples::runs(&asked.repo, &pulls);

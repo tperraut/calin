@@ -104,7 +104,8 @@ impl SessionManager {
             self.on_github(repo_id, move |github, dir| github.mark_ready(&dir, number))
                 .await?;
         }
-        self.watch_repo(repo_id, PullRequestStates::All).await;
+        self.watch_repo(repo_id, PullRequestStates::All, Some(number))
+            .await;
         Ok(())
     }
 
@@ -226,7 +227,8 @@ impl SessionManager {
             })
             .await?;
         }
-        self.watch_repo(repo_id, PullRequestStates::All).await;
+        self.watch_repo(repo_id, PullRequestStates::All, Some(number))
+            .await;
         Ok(())
     }
 

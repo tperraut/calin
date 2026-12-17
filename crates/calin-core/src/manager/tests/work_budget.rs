@@ -37,6 +37,8 @@ case "$1 $2" in
 "pr list")
   limited
   if [ -f "$root/prs.json" ]; then cat "$root/prs.json"; else echo '[]'; fi ;;
+"pr view") limited; cat "$root/pr-$3.json" ;;
+"pr ready") cp "$root/ready.json" "$root/pr-$3.json" ;;
 "run list") limited; echo '[]' ;;
 "api graphql")
   limited
@@ -89,10 +91,16 @@ impl Gh {
 
     /// Every call that asks GitHub for something that costs budget.
     fn spent(&self) -> usize {
-        ["issue list", "pr list", "run list", "api graphql"]
-            .iter()
-            .map(|what| self.calls(what).len())
-            .sum()
+        [
+            "issue list",
+            "pr list",
+            "pr view",
+            "run list",
+            "api graphql",
+        ]
+        .iter()
+        .map(|what| self.calls(what).len())
+        .sum()
     }
 }
 
@@ -591,6 +599,129 @@ fn gh_pull(number: u32, state: &str) -> Value {
 }
 
 #[tokio::test]
+async fn linked_pulls_outside_fifty_rotate_and_keep_the_last_confirmed_state() {
+    use calin_proto::{PullRequestState, WorkKind, WorkRef};
+    let gh = Gh::new();
+    let (manager, _dir, _clones) = page(&gh, &["api"], Settings::default()).await;
+    let repo = manager.list_repos().await.remove(0).id;
+    let id = manager
+        .create_session(request("Review", None))
+        .await
+        .unwrap()
+        .session
+        .id;
+    for number in [1, 2] {
+        gh.set(
+            &format!("pr-{number}.json"),
+            &gh_pull(number, "OPEN").to_string(),
+        );
+        manager
+            .link(
+                &id,
+                WorkRef {
+                    repo_id: repo.clone(),
+                    kind: WorkKind::PullRequest,
+                    number,
+                },
+            )
+            .await
+            .unwrap();
+    }
+    let fifty: Vec<_> = (3..=52).map(|n| gh_pull(n, "OPEN")).collect();
+    gh.set("prs.json", &json!(fifty).to_string());
+    let list = |fresh| manager.work_pull_requests(Some(&repo), PullRequestStates::All, fresh);
+    gh.clear("pr-1.json");
+    gh.set("pr-2.json", &gh_pull(2, "MERGED").to_string());
+    assert_eq!(list(true).await.unwrap().items.len(), 50);
+    assert_eq!(gh.calls("pr view").len(), 3);
+    assert_eq!(list(false).await.unwrap().items.len(), 50);
+    assert_eq!(gh.calls("pr view").len(), 3);
+    list(true).await.unwrap();
+    let pulls = manager.session_pull_requests(&id).await.unwrap();
+    assert_eq!(
+        pulls.iter().find(|p| p.number == 1).unwrap().unread,
+        Some(true)
+    );
+    assert_eq!(
+        pulls.iter().find(|p| p.number == 2).unwrap().state,
+        PullRequestState::Merged
+    );
+    assert_eq!(gh.calls("pr view").len(), 4);
+    gh.set("rate_limit.json", &rate(100, 3600).to_string());
+    manager.inner.board.age(2 * MINUTE);
+    open_issues(&manager, false, true).await;
+    list(true).await.unwrap();
+    assert_eq!(gh.calls("pr view").len(), 4);
+    manager.inner.board.age(Duration::from_secs(3700));
+    gh.set("pr-1.json", &gh_pull(1, "CLOSED").to_string());
+    manager.pull_request_detail(&repo, 1).await.unwrap();
+    list(true).await.unwrap();
+    assert_eq!(gh.calls("pr view").len(), 5);
+    assert!(
+        manager
+            .session_pull_requests(&id)
+            .await
+            .unwrap()
+            .iter()
+            .all(|pull| !pull.state.is_open())
+    );
+}
+
+#[tokio::test]
+async fn ready_outside_the_list_updates_work_even_without_a_session() {
+    let gh = Gh::new();
+    let (manager, _dir, _clones) = page(&gh, &["api"], Settings::default()).await;
+    let repo = manager.list_repos().await.remove(0).id;
+    let mut draft = gh_pull(5, "OPEN");
+    draft["isDraft"] = json!(true);
+    gh.set("prs.json", &json!([draft]).to_string());
+    gh.set("pr-5.json", &draft.to_string());
+    gh.set("ready.json", &gh_pull(5, "OPEN").to_string());
+    let open = || manager.work_pull_requests(Some(&repo), PullRequestStates::Open, false);
+    assert_eq!(
+        open().await.unwrap().items[0].state,
+        PullRequestState::Draft
+    );
+    gh.set("prs.json", "[]");
+    manager.mark_ready(&repo, 5).await.unwrap();
+    assert_eq!(open().await.unwrap().items[0].state, PullRequestState::Open);
+    assert_eq!(gh.calls("pr view").len(), 2);
+}
+
+#[tokio::test]
+async fn a_detail_changes_both_work_lists_without_renewing_or_reopening_a_merge() {
+    use calin_proto::PullRequestState;
+    let gh = Gh::new();
+    let (manager, _dir, _clones) = page(&gh, &["api"], Settings::default()).await;
+    let repo = manager.list_repos().await.remove(0).id;
+    let list = |states| manager.work_pull_requests(Some(&repo), states, false);
+    gh.set("prs.json", &json!([gh_pull(5, "OPEN")]).to_string());
+    list(PullRequestStates::Open).await.unwrap();
+    list(PullRequestStates::All).await.unwrap();
+    manager.inner.board.age(4 * MINUTE);
+    gh.set("pr-5.json", &gh_pull(5, "MERGED").to_string());
+    manager.pull_request_detail(&repo, 5).await.unwrap();
+    assert!(
+        list(PullRequestStates::Open)
+            .await
+            .unwrap()
+            .items
+            .is_empty()
+    );
+    assert_eq!(
+        list(PullRequestStates::All).await.unwrap().items[0].state,
+        PullRequestState::Merged
+    );
+    assert_eq!(gh.calls("pr list").len(), 2);
+    manager.inner.board.age(2 * MINUTE);
+    assert_eq!(
+        list(PullRequestStates::All).await.unwrap().items[0].state,
+        PullRequestState::Merged
+    );
+    assert_eq!(gh.calls("pr list").len(), 3);
+}
+
+#[tokio::test]
 async fn the_sessions_feed_says_when_a_read_of_a_repos_pull_requests_found_a_change() {
     use crate::store::Feed;
     let gh = Gh::new();
@@ -606,7 +737,7 @@ async fn the_sessions_feed_says_when_a_read_of_a_repos_pull_requests_found_a_cha
         }
         heard
     };
-    let read = || manager.work_pull_requests_fresh(&repo, PullRequestStates::All);
+    let read = || manager.work_pull_requests_fresh(&repo, PullRequestStates::All, None);
     let changed = vec![Feed::WorkChanged {
         repo_id: repo.clone(),
     }];

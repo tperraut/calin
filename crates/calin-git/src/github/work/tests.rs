@@ -253,6 +253,7 @@ fn a_pull_request_in_full_has_each_check_review_comment_and_path() {
     fake.set("out-pr-view", detail.to_string());
     let got = fake.github().pull_request_detail(&repo, 12).unwrap();
     assert_eq!(got.body, "## Why\nIt broke.");
+    assert_eq!(got.pull_request.checks, CheckState::Pending);
     assert_eq!(got.comments.len(), 1);
     assert_eq!(got.comments[0].author.as_deref(), Some("github-actions"));
     assert_eq!(
@@ -287,7 +288,12 @@ fn a_pull_request_in_full_has_each_check_review_comment_and_path() {
     assert_eq!((got.additions, got.deletions), (12, 3));
     assert_eq!(
         fake.args("pr-view"),
-        ["pr", "view", "12", &format!("--json={DETAIL_FIELDS}")]
+        [
+            "pr",
+            "view",
+            "12",
+            &format!("--json={LIST_FIELDS},{DETAIL_FIELDS}")
+        ]
     );
 
     fake.set("code-pr-view", "1");

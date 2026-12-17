@@ -1554,12 +1554,8 @@ impl SessionManager {
         detail: &SessionDetail,
         repo: &SessionRepo,
     ) -> Vec<PullRequest> {
-        let seen = self.inner.board.last_pulls(&repo.repo_id);
-        pull_requests_of(
-            detail,
-            repo,
-            seen.as_ref().map(|fetched| fetched.items.as_slice()),
-        )
+        let seen = self.inner.board.seen_pulls(&repo.repo_id);
+        pull_requests_of(detail, repo, Some(&seen))
     }
 
     /// A worktree's size as last measured; `None` while it is unknown. Never
@@ -3247,7 +3243,16 @@ fn pull_requests_of(
         .pull_requests
         .iter()
         .filter(|pull| pull.session_repo_id == repo.id)
-        .cloned()
+        .map(|pull| {
+            seen.unwrap_or_default()
+                .iter()
+                .find(|now| {
+                    now.number == pull.number
+                        && now.url == pull.url
+                        && watch::supersedes(now, pull.state, pull.updated_at)
+                })
+                .map_or_else(|| pull.clone(), |now| session_pulls::refreshed(pull, now))
+        })
         .collect();
     let linked = detail
         .links

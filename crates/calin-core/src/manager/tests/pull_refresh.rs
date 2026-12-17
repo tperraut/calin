@@ -62,14 +62,14 @@ async fn an_action_from_calin_is_recorded_on_the_session_without_waiting_for_the
 }
 
 #[tokio::test]
-async fn an_ended_session_is_not_watched_for_a_pull_request_a_read_no_longer_lists() {
+async fn an_ended_session_keeps_watching_a_pull_request_missing_from_a_list() {
     let (manager, _dir, _clones, api, id) = shipped().await;
     manager.stop(&id).await.unwrap();
     assert!(manager.linked_repos().await.unwrap().contains(&api.id));
 
     let all = PullRequestStates::All;
     manager.inner.board.store_pulls(&api.id, all, Vec::new());
-    assert!(!manager.linked_repos().await.unwrap().contains(&api.id));
+    assert!(manager.linked_repos().await.unwrap().contains(&api.id));
 }
 
 #[tokio::test]
@@ -82,9 +82,8 @@ async fn an_ended_session_is_watched_until_its_pull_request_is_over_and_records_
     );
     assert!(manager.linked_repos().await.unwrap().contains(&api.id));
 
-    // Archived, nobody looks at it any more.
     manager.set_archived(&id, true).await.unwrap();
-    assert!(!manager.linked_repos().await.unwrap().contains(&api.id));
+    assert!(manager.linked_repos().await.unwrap().contains(&api.id));
     manager.set_archived(&id, false).await.unwrap();
     assert!(manager.linked_repos().await.unwrap().contains(&api.id));
 

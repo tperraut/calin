@@ -423,7 +423,7 @@ fn review_state(decision: Option<&str>) -> ReviewState {
 
 /// The combined result, sorted the way `gh pr checks` sorts: one failure
 /// makes the whole failing, else one check still to finish makes it pending.
-fn check_state(checks: &[RawCheck]) -> CheckState {
+fn check_state<'a>(checks: impl IntoIterator<Item = &'a RawCheck>) -> CheckState {
     let mut combined = CheckState::None;
     for check in checks {
         let word = |value: &Option<String>| value.clone().filter(|word| !word.is_empty());

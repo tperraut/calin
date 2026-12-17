@@ -1,6 +1,6 @@
 //! A session's pull requests in full, for the card of its row (GitHub work
 //! spec, section 4): what it and the sessions it dispatched opened or are
-//! linked to, each once, as recorded, with `owner/repo` and the lines from
+//! linked to, each once, with `owner/repo` and the lines from
 //! what the watcher last read. Never asks GitHub: the row's card must open
 //! at once.
 
@@ -79,6 +79,9 @@ impl SessionManager {
     /// What is known of a repo's pull requests without asking GitHub: the
     /// watcher's last list, or the made-up ones in dry run; none otherwise.
     pub(crate) async fn seen_pulls(&self, repo_id: &str) -> Vec<WorkPullRequest> {
+        if !self.inner.registry.dry_run() {
+            return self.inner.board.seen_pulls(repo_id);
+        }
         self.known_pulls(repo_id).await.unwrap_or_default()
     }
 
@@ -86,11 +89,7 @@ impl SessionManager {
     /// server started: then an open pull request cannot be ruled out.
     pub(crate) async fn known_pulls(&self, repo_id: &str) -> Option<Vec<WorkPullRequest>> {
         if !self.inner.registry.dry_run() {
-            return self
-                .inner
-                .board
-                .last_pulls(repo_id)
-                .map(|fetched| fetched.items);
+            return self.inner.board.last_pulls(repo_id);
         }
         let samples = match self.issue_repo(repo_id).await {
             Ok(repo) => self.sample_pulls(&repo).await,
@@ -168,14 +167,7 @@ fn linked_entry(
     linked: LinkedSession,
 ) -> WorkPullRequest {
     if let Some(seen) = seen {
-        return WorkPullRequest {
-            sessions: vec![linked],
-            repository: seen
-                .repository
-                .clone()
-                .or_else(|| calin_git::repository_of(&seen.url)),
-            ..seen.clone()
-        };
+        return listed_entry(&link.repo_id, seen, linked);
     }
     WorkPullRequest {
         repo_id: link.repo_id.clone(),
@@ -202,14 +194,41 @@ fn linked_entry(
     }
 }
 
-/// A recorded pull request as the card shows it. What the session recorded
-/// wins, so the card agrees with the row; the list adds what only it knows.
+fn listed_entry(repo_id: &str, seen: &WorkPullRequest, session: LinkedSession) -> WorkPullRequest {
+    WorkPullRequest {
+        repo_id: repo_id.to_owned(),
+        sessions: vec![session],
+        repository: seen
+            .repository
+            .clone()
+            .or_else(|| calin_git::repository_of(&seen.url)),
+        ..seen.clone()
+    }
+}
+
+pub(super) fn refreshed(pull: &PullRequest, seen: &WorkPullRequest) -> PullRequest {
+    PullRequest {
+        session_repo_id: pull.session_repo_id.clone(),
+        number: pull.number,
+        url: pull.url.clone(),
+        title: seen.title.clone(),
+        state: seen.state,
+        checks: seen.checks,
+        review: seen.review,
+        updated_at: seen.updated_at,
+    }
+}
+
 pub(super) fn entry(
     repo_id: &str,
     pull: &PullRequest,
     seen: Option<&WorkPullRequest>,
     opened: LinkedSession,
 ) -> WorkPullRequest {
+    if let Some(now) = seen.filter(|now| super::watch::supersedes(now, pull.state, pull.updated_at))
+    {
+        return listed_entry(repo_id, now, opened);
+    }
     WorkPullRequest {
         repo_id: repo_id.to_owned(),
         number: pull.number,
@@ -292,11 +311,12 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_keeps_the_recorded_state_and_adds_the_lines_of_the_list() {
+    fn an_entry_uses_a_newer_github_observation_for_a_recorded_pull() {
         let url = "https://github.com/acme/api/pull/12";
         let seen = WorkPullRequest {
             state: PullRequestState::Merged,
             checks: CheckState::Passing,
+            updated_at: 6,
             repository: Some("acme/api".into()),
             additions: Some(40),
             deletions: Some(7),
@@ -306,7 +326,7 @@ mod tests {
         let got = entry("api", &pull(12, url), Some(&seen), opened("root"));
         assert_eq!(
             (got.state, got.checks),
-            (PullRequestState::Open, CheckState::Failing)
+            (PullRequestState::Merged, CheckState::Passing)
         );
         assert_eq!(got.title, "Recorded #12");
         assert_eq!((got.additions, got.deletions), (Some(40), Some(7)));
@@ -317,6 +337,17 @@ mod tests {
             (bare.additions, bare.repository.as_deref()),
             (None, Some("acme/api"))
         );
+    }
+
+    #[test]
+    fn a_recorded_merge_survives_a_late_open_observation() {
+        let url = "https://github.com/acme/api/pull/12";
+        let mut recorded = pull(12, url);
+        let mut stale = entry("api", &recorded, None, opened("root"));
+        stale.updated_at += 1;
+        recorded.state = PullRequestState::Merged;
+        let got = entry("api", &recorded, Some(&stale), opened("root"));
+        assert_eq!(got.state, PullRequestState::Merged);
     }
 
     #[test]
