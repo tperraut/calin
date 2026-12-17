@@ -28,8 +28,20 @@ impl Unsaved {
         }
     }
 
-    pub(crate) fn any(&self) -> bool {
-        self.uncommitted > 0 || self.commits > 0
+    /// No limit: `POST /worktrees/remove` with `discard_unsaved`.
+    pub(crate) const ANY: Self = Self {
+        uncommitted: u32::MAX,
+        commits: u32::MAX,
+    };
+
+    /// Neither kind of work goes past what `limit` allows.
+    pub(crate) fn within(&self, limit: &Self) -> bool {
+        self.uncommitted <= limit.uncommitted && self.commits <= limit.commits
+    }
+
+    /// What would be lost beyond `limit`, in words; `None` when nothing would.
+    pub(crate) fn beyond(&self, limit: &Self) -> Option<String> {
+        self.words().filter(|_| !self.within(limit))
     }
 
     /// What would be lost, in words; `None` when nothing would.
@@ -169,7 +181,7 @@ pub(crate) fn skip_reason(scope: Scope, busy: Option<&str>, archived: bool) -> O
             "the task is {status}: its agent may still work there"
         ));
     }
-    (scope == Scope::Unused && !archived).then(|| "in use: its task is not archived".to_owned())
+    (scope == Scope::Unused && !archived).then(|| "its task is not archived".to_owned())
 }
 
 /// The rule (workspace spec, section 2, "Cleaning up merged work").
@@ -639,7 +651,7 @@ mod tests {
             (
                 "an active task in Settings",
                 |f| f.archived = false,
-                skip("in use: its task is not archived"),
+                skip("its task is not archived"),
             ),
             (
                 "an active task being archived",

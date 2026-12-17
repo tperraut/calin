@@ -835,12 +835,12 @@ impl Driver {
             }
             Command::RemoveWorktree {
                 session_repo_id,
-                discard_unsaved,
+                discard,
                 commits_kept,
                 reply,
             } => {
                 let result = self
-                    .remove_worktree(&session_repo_id, discard_unsaved, commits_kept)
+                    .remove_worktree(&session_repo_id, discard, commits_kept)
                     .await;
                 self.answer(reply, result)
             }
