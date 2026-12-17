@@ -285,7 +285,10 @@
 //!   may dispatch is told its team in its system prompt: each role's
 //!   description and hint, each runner with its models and current limits. A report goes to the
 //!   session that dispatched the child, one level up. Stopping a session
-//!   stops its running descendants, at every level. Children appear in
+//!   stops its running descendants, at every level. `cancel_child`
+//!   (`session_id`) lets the agent that dispatched a child stop it while it
+//!   is not settled, as the user would, then its running descendants; see
+//!   `docs/specs/2026-12-15-lead-orchestration.md`, section 4. Children appear in
 //!   `GET /sessions` like any session.
 //! - **Compaction.** Only the root planner has `decide_compaction` for a
 //!   suggestion on its own or a descendant's session. See
@@ -430,8 +433,9 @@
 //!   each `title`, `state` of `pending`, `running`, `done`, `failed` or
 //!   `needs_user`, optional `detail`) records `steps_set` in a root session;
 //!   a child session's call is a tool error, as are more than 50 steps, a
-//!   title that is blank, longer than 200 characters or listed twice, and a
-//!   detail longer than 2000. `SessionDetail::steps` serves the newest list
+//!   title that is blank, longer than 200 characters or listed twice, a
+//!   detail longer than 2000, and a list whose steps are all `done` while a
+//!   session below the root is not settled (the error names each one). `SessionDetail::steps` serves the newest list
 //!   with each step's start, finish and time spent, kept per title.
 //! - **Roles** come from `Settings::roles` (four are seeded when it is
 //!   absent). A new session's lead takes `CreateSessionRequest::role`, else

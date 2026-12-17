@@ -710,7 +710,7 @@ pub(super) struct Played {
 /// started and its first turn still running; children are dispatched from it.
 pub(super) struct Tree {
     pub(super) manager: SessionManager,
-    starts: Starts,
+    pub(super) starts: Starts,
     pub(super) _dir: TempDir,
     clones: TempDir,
     pub(super) root: Played,
@@ -789,7 +789,7 @@ impl Tree {
     }
 
     /// Dispatches a child of the root with every `write` repo and takes its agent.
-    async fn dispatch(&mut self, title: &str) -> Played {
+    pub(super) async fn dispatch(&mut self, title: &str) -> Played {
         self.dispatch_with(title, "Do the thing.", None).await.1
     }
 }
@@ -2981,7 +2981,12 @@ async fn the_lead_names_the_task_once_and_never_over_a_title_someone_chose() {
 impl Tree {
     /// Dispatches a child of the session `parent` in `role` and takes its
     /// agent, which has started and whose first turn is still running.
-    async fn dispatch_in(&mut self, parent: &AgentRef, title: &str, role: &str) -> Played {
+    pub(super) async fn dispatch_in(
+        &mut self,
+        parent: &AgentRef,
+        title: &str,
+        role: &str,
+    ) -> Played {
         let spec = ChildSpec {
             role: Some(role.to_owned()),
             ..ChildSpec::default()

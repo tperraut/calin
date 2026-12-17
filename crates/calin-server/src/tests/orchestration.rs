@@ -395,6 +395,65 @@ async fn the_orchestration_tools_say_what_is_wrong_in_words_a_model_can_act_on()
 }
 
 #[tokio::test]
+async fn a_lead_cancels_its_child_through_its_tools_and_only_then_finishes_the_task() {
+    let mut lead = agent().await;
+    let app = lead.app.clone();
+    let (_, mut child) = dispatch(&mut lead, "Too slow").await;
+    wait_for(&app, &child.session_id, SessionStatus::Running).await;
+    let all_done = json!({ "steps": [{ "title": "Build", "state": "done" }] });
+
+    let (text, is_error) = lead.tool("set_steps", all_done.clone()).await;
+    assert!(is_error, "{text}");
+    assert!(
+        text.contains(&format!("{} (\"Too slow\", running)", child.session_id)),
+        "{text}"
+    );
+    assert!(text.contains("cancel_child"), "{text}");
+
+    let (text, is_error) = lead.tool("cancel_child", json!({})).await;
+    assert!(is_error);
+    assert_eq!(
+        text,
+        "cancel_child needs `session_id`: a string that is not blank."
+    );
+    let stranger = json!({ "session_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV" });
+    let (text, is_error) = lead.tool("cancel_child", stranger).await;
+    assert!(is_error, "{text}");
+    assert!(
+        text.contains("is not a child session you dispatched"),
+        "{text}"
+    );
+    let up = json!({ "session_id": lead.session_id });
+    let (text, is_error) = call_tool(&app, &child.endpoint, "cancel_child", up).await;
+    assert!(is_error, "{text}");
+    assert!(
+        text.contains("is the session that dispatched you"),
+        "{text}"
+    );
+
+    let target = json!({ "session_id": child.session_id });
+    let obey = async {
+        assert_eq!(child.io.inputs.recv().await, Some(RunnerInput::Stop));
+        let exited = RunnerOutput::Exited(calin_agents::Exit::Ok);
+        child.io.outputs.send(exited).await.unwrap();
+    };
+    let ((text, is_error), ()) = tokio::join!(lead.tool("cancel_child", target.clone()), obey);
+    assert!(!is_error && text.starts_with("Cancelled."), "{text}");
+    wait_for(&app, &child.session_id, SessionStatus::Cancelled).await;
+    let (text, is_error) = lead.tool("cancel_child", target).await;
+    assert!(is_error && text.contains("cancelled"), "{text}");
+
+    let (text, is_error) = lead.tool("set_steps", all_done).await;
+    assert!(!is_error, "{text}");
+    lead.io.outputs.send(RunnerOutput::TurnEnded).await.unwrap();
+    let handed = next_input(&mut lead.io).await;
+    assert!(
+        handed.starts_with("[Calin] Report from child session \"Too slow\" (cancelled)"),
+        "{handed}"
+    );
+}
+
+#[tokio::test]
 async fn a_question_is_answered_through_the_api() {
     let mut lead = agent().await;
     let app = lead.app.clone();

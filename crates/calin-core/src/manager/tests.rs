@@ -25,6 +25,7 @@ mod attention;
 mod auto_resume;
 mod automations;
 mod build_folders;
+mod cancel_child;
 mod cleanup;
 mod created;
 mod demo;

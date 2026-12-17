@@ -51,7 +51,7 @@ use calin_proto::{
     RemoveWorktreesResult, ReviewState, WorkKind, WorkLink, WorkPullRequest, WorktreeInfo,
     WorktreeRef, WorktreeRefusal,
 };
-use calin_proto::{ResumeRequest, RunnerInfo, TeamMember, WithdrawnMessage};
+use calin_proto::{ResumeRequest, RunnerInfo, StepState, TeamMember, WithdrawnMessage};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::MissedTickBehavior;
@@ -285,6 +285,20 @@ pub enum NoteOutcome {
     Delivered,
     /// Recorded, but the other session is over and nobody will act on it.
     Unread(SessionStatus),
+}
+
+/// Who stops a session: it decides whether the session may be stopped once
+/// it came to rest, and whether it reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StopBy {
+    /// Any session that is not over; a child reports that it was stopped.
+    User,
+    /// An ancestor that is being stopped: the report would go to an agent
+    /// that is going away, so none is sent.
+    Ancestor,
+    /// The agent that dispatched it (`cancel_child`): only while it is at
+    /// work, and it reports as when the user stops it.
+    Parent,
 }
 
 /// Who an agent's note is for.
@@ -643,9 +657,7 @@ enum Command {
         reply: Reply,
     },
     Stop {
-        /// Stopped because an ancestor is: its report would go to an agent
-        /// that is going away, so none is sent.
-        cascade: bool,
+        by: StopBy,
         reply: Reply,
     },
     Permission {
@@ -1876,24 +1888,57 @@ impl SessionManager {
             return Err(closed(status));
         }
         // Deepest first, so that no child is left running under a parent
-        // that is gone. They send no report: everyone they would report to
-        // is being stopped too. The session itself reports to its own parent.
+        // that is gone. The session itself reports to its own parent.
+        self.stop_descendants(session_id).await?;
+        self.stop_one(session_id, StopBy::User).await
+    }
+
+    /// Stops every session below this one that is still at work, deepest
+    /// first. They send no report: everyone they would report to is being
+    /// stopped too.
+    async fn stop_descendants(&self, session_id: &str) -> Result<()> {
         for descendant in self.descendants(session_id).await?.into_iter().rev() {
             if descendant.status.is_settled() {
                 continue;
             }
-            match self.stop_one(&descendant.id, true).await {
+            match self.stop_one(&descendant.id, StopBy::Ancestor).await {
                 // It ended on its own meanwhile.
                 Ok(()) | Err(Error::Conflict(_)) => {}
                 Err(err) => return Err(err),
             }
         }
-        self.stop_one(session_id, false).await
+        Ok(())
     }
 
-    async fn stop_one(&self, session_id: &str, cascade: bool) -> Result<()> {
-        self.command(session_id, |reply| Command::Stop { cascade, reply })
+    async fn stop_one(&self, session_id: &str, by: StopBy) -> Result<()> {
+        self.command(session_id, |reply| Command::Stop { by, reply })
             .await
+    }
+
+    /// Cancels, at once, a child session the agent dispatched
+    /// (`cancel_child`): the child stops and reports that it was stopped,
+    /// as when the user stops it, then every session below it still at
+    /// work stops without a report. The child goes first, so that one that
+    /// came to rest meanwhile is refused with everything below it intact.
+    ///
+    /// `Missing` for an id that is no session of the agent's team;
+    /// `Conflict` for the agent's own session, for any session the agent
+    /// did not dispatch itself, and for a child that already came to rest
+    /// or is over.
+    pub async fn agent_cancel_child(&self, agent: &AgentRef, child_id: &str) -> Result<()> {
+        let child_id = child_id.trim();
+        let sessions = self.inner.store.sessions().await?;
+        let child = own_child(&sessions, agent, child_id)?;
+        let dispatched_by = self.inner.store.setup(&child.id).await?.dispatch;
+        if dispatched_by.is_none_or(|dispatch| dispatch.agent_id != agent.agent_id) {
+            return Err(Error::Conflict(format!(
+                "{} (\"{}\") was dispatched by another agent of your session: only the agent \
+                 that dispatched a session may cancel it",
+                child.id, child.title
+            )));
+        }
+        self.stop_one(child_id, StopBy::Parent).await?;
+        self.stop_descendants(child_id).await
     }
 
     /// Every session dispatched from this one, directly or not: a parent
@@ -2054,9 +2099,38 @@ impl SessionManager {
             ));
         }
         let steps = checked_steps(steps)?;
+        if !steps.is_empty() && steps.iter().all(|step| step.state == StepState::Done) {
+            self.nothing_at_work_below(&agent.session_id).await?;
+        }
         let event = EventDraft::new(EventBody::StepsSet { steps }).agent(agent.agent_id.clone());
         self.inner.store.append(&agent.session_id, event).await?;
         Ok(())
+    }
+
+    /// `Conflict` naming every session below this one that is still at work.
+    async fn nothing_at_work_below(&self, session_id: &str) -> Result<()> {
+        let below = self.descendants(session_id).await?;
+        let at_work: Vec<String> = below
+            .iter()
+            .filter(|session| !session.status.is_settled())
+            .map(|session| {
+                let line = at_work_line(session);
+                let parent = session.parent_session_id.as_deref();
+                match below.iter().find(|above| Some(above.id.as_str()) == parent) {
+                    Some(above) => format!("{line}, dispatched by \"{}\"", above.title),
+                    None => line,
+                }
+            })
+            .collect();
+        if at_work.is_empty() {
+            return Ok(());
+        }
+        Err(Error::Conflict(format!(
+            "the steps cannot all be done while sessions of your team are still at work: {}. \
+             Wait for their reports, or cancel a child you dispatched with cancel_child, then \
+             mark the steps done",
+            at_work.join("; ")
+        )))
     }
 
     /// Names the task as its lead summarizes the request (`name_task`): a
@@ -3026,6 +3100,68 @@ fn has_turn(status: SessionStatus) -> bool {
 
 fn status_name(status: SessionStatus) -> String {
     format!("{status:?}").to_lowercase()
+}
+
+/// A session at work as an agent names it: its id, title and status.
+fn at_work_line(session: &Session) -> String {
+    let status = status_name(session.status);
+    format!("{} (\"{}\", {status})", session.id, session.title)
+}
+
+/// The session `id` when it was dispatched from the agent's session; else
+/// why not, in words the agent can act on.
+fn own_child<'a>(sessions: &'a [Session], agent: &AgentRef, id: &str) -> Result<&'a Session> {
+    if id == agent.session_id {
+        return Err(Error::Conflict(
+            "that is your own session: cancel_child cancels a child session you dispatched"
+                .to_owned(),
+        ));
+    }
+    let own = sessions
+        .iter()
+        .find(|session| session.id == agent.session_id);
+    let team =
+        |session: &&Session| own.is_some_and(|own| own.root_session_id == session.root_session_id);
+    let Some(target) = sessions
+        .iter()
+        .filter(team)
+        .find(|session| session.id == id)
+    else {
+        let at_work: Vec<String> = sessions
+            .iter()
+            .rev()
+            .filter(|session| session.parent_session_id.as_deref() == Some(&agent.session_id))
+            .filter(|session| !session.status.is_settled())
+            .map(at_work_line)
+            .collect();
+        let at_work = match at_work.is_empty() {
+            true => "You have no child session at work.".to_owned(),
+            false => format!("Your child sessions at work: {}.", at_work.join(", ")),
+        };
+        return Err(Error::Missing(format!(
+            "{id} is not a child session you dispatched. {at_work}"
+        )));
+    };
+    let parent = target.parent_session_id.as_deref();
+    if parent == Some(agent.session_id.as_str()) {
+        return Ok(target);
+    }
+    let dispatched_you = own.and_then(|own| own.parent_session_id.as_deref()) == Some(id);
+    let why = match parent.and_then(|parent| sessions.iter().find(|s| s.id == parent)) {
+        _ if dispatched_you => {
+            "is the session that dispatched you: report to it, or send it a note".to_owned()
+        }
+        Some(parent) => format!(
+            "was dispatched by \"{}\" (session {}), not by you: only the agent that \
+             dispatched a session may cancel it. Ask that session with send_message",
+            parent.title, parent.id
+        ),
+        None => "is the task's lead session: only the user can stop it".to_owned(),
+    };
+    Err(Error::Conflict(format!(
+        "{} (\"{}\") {why}",
+        target.id, target.title
+    )))
 }
 
 fn closed(status: SessionStatus) -> Error {

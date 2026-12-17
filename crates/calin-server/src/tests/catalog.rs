@@ -843,6 +843,7 @@ async fn the_tool_endpoint_speaks_the_handshake_a_client_expects() {
             "list_repos",
             "attach_repo",
             "dispatch",
+            "cancel_child",
             "send_message",
             "report",
             "ask_user",

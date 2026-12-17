@@ -37,8 +37,8 @@ use super::queue::Slot;
 use super::unreported::{self, MAX_CHANGES_PER_TURN, Tracker};
 use super::{
     ChildEnd, Command, Dispatched, DispatchedRepo, Inner, NoteOutcome, NoteTarget, Prompt, Reply,
-    SessionManager, closed, expired, is_closed, no_attaching, no_longer_active, no_shipping,
-    no_turn, ships, status_name, takes_messages, takes_repos, unanswered,
+    SessionManager, StopBy, closed, expired, is_closed, no_attaching, no_longer_active,
+    no_shipping, no_turn, ships, status_name, takes_messages, takes_repos, unanswered,
 };
 use crate::briefing::{self, ChildOf, ReportedBranch};
 use crate::clock::now_ms;
@@ -902,8 +902,8 @@ impl Driver {
                 let result = self.set_advisor(enabled).await;
                 self.answer_with(reply, result)
             }
-            Command::Stop { cascade, reply } => {
-                let result = self.stop(cascade).await;
+            Command::Stop { by, reply } => {
+                let result = self.stop(by).await;
                 self.answer(reply, result)
             }
             Command::Permission {
@@ -2479,12 +2479,21 @@ impl Driver {
 
     /// Ends the agent and cancels the session. A child that had not come
     /// to rest since its last report tells its parent it was stopped,
-    /// unless the parent is being stopped too (`cascade`).
-    async fn stop(&mut self, cascade: bool) -> Result<()> {
+    /// unless an ancestor is being stopped too. The agent that dispatched
+    /// the session only stops it while it is at work: decided here, where
+    /// the status cannot change under the decision.
+    async fn stop(&mut self, by: StopBy) -> Result<()> {
         if is_closed(self.status) {
             return Err(closed(self.status));
         }
         let owes_report = !self.status.is_settled();
+        if by == StopBy::Parent && !owes_report {
+            return Err(Error::Conflict(format!(
+                "\"{}\" already came to rest ({}) and reported: there is nothing to cancel",
+                self.title,
+                status_name(self.status)
+            )));
+        }
         // The run ends with the session (workflows spec, section 6).
         self.abort_run(Abort::Stopped).await?;
         self.workflow = None;
@@ -2497,7 +2506,7 @@ impl Driver {
         self.close_agents(tracker, AgentStatus::Stopped, AgentStatus::Stopped)
             .await?;
         self.set_status(SessionStatus::Cancelled, None).await?;
-        if owes_report && !cascade {
+        if owes_report && by != StopBy::Ancestor {
             self.send_report(Ending::Stopped).await?;
         }
         Ok(())
