@@ -886,11 +886,12 @@ async fn agent_sessions_repos_and_permissions_are_projected() {
 }
 
 #[tokio::test]
-async fn manual_todos_and_the_resumed_step_survive_a_reindex() {
+async fn manual_todos_are_announced_at_once_and_survive_a_reindex() {
     use serde_json::json;
     let dir = TempDir::new().unwrap();
     let store = open(&dir).await;
     let id = store.create_session(new_session("check")).await.unwrap().id;
+    let (_, mut updates) = store.subscribe_sessions().await.unwrap();
     let steps = json!({"type":"steps_set","steps":[
         {"title":"First","state":"needs_user","todos":[{"kind":"manual","id":"x","text":"Test","blocking":true}]},
         {"title":"Second","state":"pending","todos":[{"kind":"manual","id":"x","text":"Test","blocking":true}]}
@@ -902,6 +903,13 @@ async fn manual_todos_and_the_resumed_step_survive_a_reindex() {
             .append(&id, EventDraft::new(serde_json::from_value(body).unwrap()))
             .await
             .unwrap();
+    }
+    store
+        .append(&id, status(SessionStatus::Running))
+        .await
+        .unwrap();
+    for seq in 1..=3 {
+        assert_eq!(updates.recv_session().await.unwrap().head_seq, seq);
     }
     let expected = store.session(&id).await.unwrap().steps;
     let view = serde_json::to_value(&expected).unwrap();
