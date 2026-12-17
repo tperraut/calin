@@ -94,6 +94,51 @@ async fn links_are_made_listed_and_removed_with_the_documented_statuses() {
 }
 
 #[tokio::test]
+async fn review_links_leave_the_task_card_when_removed_through_the_api() {
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let state = state(&dir, true).await;
+    let app = router(state.clone());
+    let repo = register(&app, &git_repo(clones.path(), "web")).await;
+    let task = create_with(
+        &app,
+        json!({"prompt": "Review web #5", "permission_mode": "autonomous"}),
+    )
+    .await;
+    let id = task.session.id;
+    let detail = wait_for(&app, &id, SessionStatus::Review).await;
+    let agent = calin_core::AgentRef {
+        session_id: id.clone(),
+        agent_id: detail.agents[0].id.clone(),
+    };
+    let target = calin_core::ReviewTarget::Url {
+        url: "https://github.com/sample-org/web/pull/5".into(),
+    };
+    state
+        .manager()
+        .agent_link_pull_request(&agent, target)
+        .await
+        .unwrap();
+
+    let session = format!("/api/v1/sessions/{id}");
+    let pulls = format!("{session}/pull-requests");
+    let before: Vec<calin_proto::WorkPullRequest> = get(&app, &pulls).await.json();
+    assert_eq!(before.len(), 1);
+    assert_eq!(before[0].number, 5);
+    assert_eq!(before[0].repo_id, repo.id);
+    let link = format!(
+        "{session}/links?repo_id={}&kind=pull_request&number=5",
+        repo.id
+    );
+    assert_eq!(delete(&app, &link).await.status, StatusCode::NO_CONTENT);
+    let after: Vec<calin_proto::WorkPullRequest> = get(&app, &pulls).await.json();
+    assert!(after.is_empty());
+    let detail: SessionDetail = get(&app, &session).await.json();
+    assert!(detail.session.linked_pull_requests.is_empty());
+    assert!(detail.links.is_empty());
+}
+
+#[tokio::test]
 async fn the_work_lists_and_a_pull_request_answer_with_the_documented_statuses() {
     let dir = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();
