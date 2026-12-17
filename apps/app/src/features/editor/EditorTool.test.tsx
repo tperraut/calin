@@ -67,6 +67,52 @@ const routes = (writeFile: () => Promise<FileContent>) => ({
 });
 
 describe("the Editor tool", () => {
+  it("uses the Changes panel comparison for file markers without reopening the buffer", async () => {
+    const r = routes(() => Promise.resolve(content("", "h2")));
+    const { host } = await mountApp("/tasks/t1/editor?panel=changes&file=api%2Fsrc%2Fmain.rs", {
+      sessions: [makeSession("t1")],
+      api: {
+        ...r.api,
+        listBranches: () => Promise.resolve(["dev"]),
+        getChanges: (_id, targets) =>
+          Promise.resolve([
+            {
+              session_repo_id: "r1",
+              name: "api",
+              branch: "calin/task",
+              base_ref: "abc",
+              target: targets?.r1,
+              added: targets?.r1 ? 1 : 0,
+              removed: 0,
+              files: targets?.r1
+                ? [
+                    {
+                      path: "src/main.rs",
+                      old_path: null,
+                      status: "added",
+                      added: 1,
+                      removed: 0,
+                      binary: false,
+                    },
+                  ]
+                : [],
+            },
+          ]),
+      },
+    });
+    const marked = () =>
+      find(host, 'nav[aria-label="Files of the task"] [aria-current="true"]').textContent;
+    await until(() => marked() === "main.rs");
+    const select = find<HTMLSelectElement>(host, 'select[aria-label="Compare api against"]');
+    select.value = "dev";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => marked() === "main.rsA");
+    select.value = "";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => marked() === "main.rs");
+    expect(r.api.readFile).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the tree with the open file's folders open, and the file in a tab", async () => {
     const { host } = await mountEditor(routes(() => Promise.resolve(content("", "h2"))));
     await until(() => editors.length === 1);

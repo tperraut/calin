@@ -798,3 +798,9 @@ branch in `target`. If a selected branch disappears, is invalid or has no merge 
 its repo has no comparison base or files and the diff returns a conflict. The other repos
 remain usable. Changes names the unavailable choice and offers Automatic. Refreshes and
 late responses must keep the file list, counts and open diff on the same comparison.
+
+When the selected file leaves the list, the desktop opens the first remaining file.
+A phone returns to the list. An empty list clears the file selection on both layouts.
+A comparison change closes the line editor. Saved comments on removed lines follow the
+comparison branch, base commit and quoted line. Older comments without a comparison
+belong to Automatic. All saved drafts remain available to send together.

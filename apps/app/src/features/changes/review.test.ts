@@ -32,6 +32,23 @@ describe("a task's review", () => {
     expect(loadReview("t1").comments.map((c) => c.text)).toEqual(["second"]);
   });
 
+  it("only updates a removed-line draft on the same comparison and quoted code", () => {
+    const review = createRoot(() => createReview("t1"));
+    const line = { ...where, side: "old" as const, branch: "dev", base: "a" };
+    review.write(line, "first");
+    review.write({ ...line, branch: "main" }, "other branch");
+    review.write({ ...line, base: "b" }, "other base");
+    review.write({ ...line, code: "y" }, "other code");
+    review.write(line, "edited");
+    flush();
+    expect(loadReview("t1").comments.map((c) => c.text)).toEqual([
+      "edited",
+      "other branch",
+      "other base",
+      "other code",
+    ]);
+  });
+
   it("marks sent comments, and a new one on the same line starts again", () => {
     const review = createRoot(() => createReview("t1"));
     review.write(where, "first");
