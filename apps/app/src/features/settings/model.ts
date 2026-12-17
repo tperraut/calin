@@ -52,32 +52,12 @@ export const withMissingDefaults = (roles: readonly Role[], defaults: readonly R
 export const retentionOf = (stored: WorktreeRetention | undefined | null): WorktreeRetention =>
   stored ?? { keep_finished: 0, idle_days: 0, archived_days: 0 };
 
-/** Where a worktree stands: what the user can safely do with it. */
-export type WorktreeState = "in-use" | "unsaved" | "safe";
+export type WorktreeState = "in-use" | "idle";
 
-const BUSY: readonly SessionStatus[] = [
-  "queued",
-  "preparing",
-  "running",
-  "waiting",
-  "review",
-  "shipping",
-];
+const BUSY: readonly SessionStatus[] = ["queued", "preparing", "running", "waiting"];
 
-/**
- * Safe to delete (docs/guide.md, "Cleaning up worktrees"): nothing uncommitted, nothing
- * unpushed, no session still on it, and either every pull request merged or closed or, with no
- * pull request, the branch pushed to its own branch on the remote.
- */
-export function worktreeState(worktree: WorktreeInfo): WorktreeState {
-  if (BUSY.includes(worktree.session_status)) return "in-use";
-  if (worktree.uncommitted > 0 || worktree.unpushed > 0) return "unsaved";
-  const done = worktree.pull_requests.every(
-    (pull) => pull.state === "merged" || pull.state === "closed",
-  );
-  const shipped = worktree.pull_requests.length > 0 ? done : worktree.upstream;
-  return shipped ? "safe" : "unsaved";
-}
+export const worktreeState = (worktree: WorktreeInfo): WorktreeState =>
+  BUSY.includes(worktree.session_status) ? "in-use" : "idle";
 
 /** A size in bytes as a few characters; "size unknown" while the server has not measured it. */
 export function sizeOf(bytes: number | null): string {

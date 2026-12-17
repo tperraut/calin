@@ -9,7 +9,7 @@ import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { CleanupDialog } from "../cleanup/CleanupDialog";
-import { requestFor } from "../cleanup/model";
+import { requestFor, unsavedWords } from "../cleanup/model";
 import { agoOf } from "../github/model";
 import { Card, Field, Page } from "../../ui/Form";
 import { PathLink } from "../details/PathLink";
@@ -19,8 +19,7 @@ import { useSettingsStore } from "./store";
 
 const STATE_WORDS: Readonly<Record<WorktreeState, { label: string; color: string }>> = {
   "in-use": { label: "in use", color: "var(--c-state-working)" },
-  unsaved: { label: "work not shipped", color: "var(--c-state-question)" },
-  safe: { label: "safe to delete", color: "var(--c-state-done)" },
+  idle: { label: "idle", color: "var(--c-muted)" },
 };
 
 function WorktreeRow(props: { worktree: WorktreeInfo }) {
@@ -45,11 +44,8 @@ function WorktreeRow(props: { worktree: WorktreeInfo }) {
         </a>
         <span>{agoOf(props.worktree.last_activity)}</span>
         <span>{sizeOf(props.worktree.size_bytes)}</span>
-        <Show when={props.worktree.uncommitted > 0}>
-          <span>{props.worktree.uncommitted} uncommitted</span>
-        </Show>
-        <Show when={props.worktree.unpushed > 0}>
-          <span>{props.worktree.unpushed} unpushed</span>
+        <Show when={unsavedWords(props.worktree)}>
+          {(words) => <span style={{ color: "var(--c-state-question)" }}>{words()}</span>}
         </Show>
       </div>
     </div>
@@ -89,17 +85,16 @@ function OnDisk() {
           Clean up
         </Button>
         <span class="min-w-0 flex-1 text-small text-muted">
-          The worktrees of archived tasks, and the branches Calin made for them once merged. You see
-          the list before anything is deleted.
+          Cleanup applies only to archived tasks. Idle means the agent has stopped working. You can
+          review what will be deleted before confirming.
         </span>
       </div>
       <Show when={plan()} keyed>
         {(shown) => (
           <CleanupDialog
-            mode="settings"
             plan={shown}
-            run={async (items, discard) => {
-              const done = await api.cleanUp(requestFor({ scope: "unused" }, items, discard));
+            run={async (items) => {
+              const done = await api.cleanUp(requestFor({ scope: "unused" }, items));
               load();
               return done;
             }}
