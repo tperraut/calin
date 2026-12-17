@@ -378,7 +378,7 @@ Should the export refuse an invoice above 200 lines, or split it over several fi
 <sc-if value="{{ show.changes }}" hint-placeholder-val="{{ false }}">
 <div style="flex: 1; min-height: 0; display: flex">
 <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-<div style="padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-bottom: 1px solid #3d444d"><span class="mono" style="flex: 1">api/src/pdf/render.rs</span><span class="mu">Send to</span><button class="btn {{ rv.toCls.coderApi }}" onClick="{{ rv.to.coderApi }}">coder api</button><button class="btn {{ rv.toCls.reviewer }}" onClick="{{ rv.to.reviewer }}">reviewer</button><button class="btn {{ rv.toCls.planner }}" onClick="{{ rv.to.planner }}">planner</button><button class="btn pri" disabled="{{ rv.sendOff }}" onClick="{{ rv.send }}">{{ rv.sendLabel }}</button></div>
+<div style="padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-bottom: 1px solid #3d444d"><span class="mono" style="flex: 1">api/src/pdf/render.rs</span><button class="btn pri" disabled="{{ rv.sendOff }}" onClick="{{ rv.send }}">{{ rv.sendLabel }}</button></div>
 <div style="flex: 1; min-height: 0; overflow-y: auto; padding: 8px 0">
 <sc-for list="{{ rv.lines }}" as="ln" hint-placeholder-count="8">
 <button class="dl mono" style="background: {{ ln.bg }}" onClick="{{ ln.pick }}"><span class="dn">{{ ln.n }}</span><span class="ds" style="color: {{ ln.sc }}">{{ ln.sign }}</span><span style="flex: 1; white-space: pre-wrap">{{ ln.text }}</span><span class="dplus">+ comment</span></button>
@@ -386,7 +386,7 @@ Should the export refuse an invoice above 200 lines, or split it over several fi
 <sc-if value="{{ ln.editing }}" hint-placeholder-val="{{ false }}"><div class="card" style="margin: 4px 16px 8px 64px; padding: 8px 12px; display: flex; flex-direction: column; gap: 8px"><textarea aria-label="Comment on this line" rows="2" placeholder="Comment on this line" value="{{ rv.draft }}" onChange="{{ rv.onDraft }}" style="font: inherit; color: #f0f6fc; background: none; border: 0; resize: none; width: 100%"></textarea><div style="display: flex; gap: 8px; justify-content: flex-end"><button class="btn" onClick="{{ rv.cancel }}">Cancel</button><button class="btn pri" onClick="{{ rv.add }}">Add comment</button></div></div></sc-if>
 </sc-for>
 </div>
-<div class="mu" style="padding: 8px 16px; border-top: 1px solid #3d444d">Select a line to comment on it. Your comments stay here until you send them, all at once, to one agent.</div>
+<div class="mu" style="padding: 8px 16px; border-top: 1px solid #3d444d">Select a line to comment on it. Your comments stay here until you send them, all at once, to the planner.</div>
 </div>
 </div>
 </sc-if>
@@ -884,7 +884,7 @@ test result: <span class="f">ok</span>. 2 passed; 0 failed
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
-state = { view: 'session', sid: 'pdf', tab: 'flow', rtab: 'info', gh: 'pulls', page: 'behaviour', answer: null, col: { sched: true }, eff: {}, hideL: false, hideR: false, gz: 1, gx: 0, gy: 0, big: false, rvEdit: null, rvDraft: '', rvComments: {}, rvSent: false, rvTo: 'coderApi', ship: 0, full: null, prompt: '', pop: null, popY: 0, popSticky: false, pins: {}, arc: {}, perm: null, pr: 'claude', pm: 'Opus 5.5', pe: 'high', errFix: null, rev: null, unarch: {}, setup: 'run', pal: false, palQ: '', preview: null, draft: '', comments: {}, rerun: {}, issue: null, repos: { api: true, web: true, infra: true }, kind: 'deliver' };
+state = { view: 'session', sid: 'pdf', tab: 'flow', rtab: 'info', gh: 'pulls', page: 'behaviour', answer: null, col: { sched: true }, eff: {}, hideL: false, hideR: false, gz: 1, gx: 0, gy: 0, big: false, rvEdit: null, rvDraft: '', rvComments: {}, rvSent: false, ship: 0, full: null, prompt: '', pop: null, popY: 0, popSticky: false, pins: {}, arc: {}, perm: null, pr: 'claude', pm: 'Opus 5.5', pe: 'high', errFix: null, rev: null, unarch: {}, setup: 'run', pal: false, palQ: '', preview: null, draft: '', comments: {}, rerun: {}, issue: null, repos: { api: true, web: true, infra: true }, kind: 'deliver' };
 renderVals() {
 const s = this.state;
 const set = (p) => () => this.setState(p);
@@ -974,21 +974,19 @@ if (s.preview) {
 }
 const addComment = () => { const t = s.draft.trim(); if (!t || !pvKey) return; this.setState({ comments: { ...s.comments, [pvKey]: (s.comments[pvKey] || []).concat([t]) }, draft: '' }); };
 const onDraft = (e) => this.setState({ draft: e.target.value });
-const agentNames = { coderApi: 'coder api', reviewer: 'reviewer', planner: 'planner' };
 const diff = [[39, ' ', '/// Draws one invoice as a PDF file.'], [40, ' ', 'pub fn render_invoice(invoice: &Invoice) -> Result<Vec<u8>, PdfError> {'], ['', '-', '    todo!("pdf export")'], [41, '+', '    let title = "invoice";'], [42, '+', '    let rows = invoice.lines.len();'], [43, '+', '    let pages = rows / 40 + 1;'], [44, '+', '    PdfDocument::new(title, pages).draw(invoice)'], [45, ' ', '}']];
 const mine = Object.keys(s.rvComments).length;
 const rv = {
   lines: diff.map((d, idx) => {
     const own = s.rvComments[idx];
     const fromReviewer = idx === 4 && !own;
-    return { n: d[0], sign: d[1], text: d[2], bg: d[1] === '+' ? '#2ea04326' : d[1] === '-' ? '#f8514926' : 'transparent', sc: d[1] === '+' ? '#56d364' : d[1] === '-' ? '#f85149' : '#9198a1', pick: set({ rvEdit: idx, rvDraft: own || '' }), editing: s.rvEdit === idx, hasComment: !!own || fromReviewer, comment: own || 'Must fix: no limit on the number of invoice lines.', cwho: own ? (s.rvSent ? 'You · sent to ' + agentNames[s.rvTo] : 'You · not sent yet') : 'reviewer', cc: own ? '#4493f8' : '#db6d28' };
+    return { n: d[0], sign: d[1], text: d[2], bg: d[1] === '+' ? '#2ea04326' : d[1] === '-' ? '#f8514926' : 'transparent', sc: d[1] === '+' ? '#56d364' : d[1] === '-' ? '#f85149' : '#9198a1', pick: set({ rvEdit: idx, rvDraft: own || '' }), editing: s.rvEdit === idx, hasComment: !!own || fromReviewer, comment: own || 'Must fix: no limit on the number of invoice lines.', cwho: own ? (s.rvSent ? 'You · sent to planner' : 'You · not sent yet') : 'reviewer', cc: own ? '#4493f8' : '#db6d28' };
   }),
   draft: s.rvDraft, onDraft: (e) => this.setState({ rvDraft: e.target.value }), cancel: set({ rvEdit: null, rvDraft: '' }),
   add: () => { const t = s.rvDraft.trim(); if (!t) return; this.setState({ rvComments: { ...s.rvComments, [s.rvEdit]: t }, rvEdit: null, rvDraft: '', rvSent: false }); },
-  toCls: classes(Object.keys(agentNames), s.rvTo), to: setters(Object.keys(agentNames), (k) => ({ rvTo: k })),
-  sendOff: s.rvSent || mine === 0, sendLabel: s.rvSent ? 'Sent to ' + agentNames[s.rvTo] : mine === 0 ? 'No comment to send' : 'Send ' + mine + (mine === 1 ? ' comment' : ' comments'), send: set({ rvSent: true }),
+  sendOff: s.rvSent || mine === 0, sendLabel: s.rvSent ? 'Sent to planner' : mine === 0 ? 'No comment to send' : 'Send ' + mine + (mine === 1 ? ' comment' : ' comments'), send: set({ rvSent: true }),
 };
-if (s.rvSent) { const a = agents[s.rvTo]; a.state = 'Working: handles your ' + mine + (mine === 1 ? ' comment' : ' comments'); a.stateColor = '#66d9ef'; }
+if (s.rvSent) { const a = agents.planner; a.state = 'Working: handles your ' + mine + (mine === 1 ? ' comment' : ' comments'); a.stateColor = '#66d9ef'; }
 const stage = s.ship;
 const stepNow = [0, 1, 1, 2, 3, 4, 5, 6][stage];
 const shipText = [

@@ -804,3 +804,8 @@ A phone returns to the list. An empty list clears the file selection on both lay
 A comparison change closes the line editor. Saved comments on removed lines follow the
 comparison branch, base commit and quoted line. Older comments without a comparison
 belong to Automatic. All saved drafts remain available to send together.
+
+On desktop and phone, Changes sends all drafts in one message to the task's root
+planner, even from a child session's URL. There is no recipient picker. Ignore any
+saved recipient and keep the original attribution on sent comments. If the root
+session is missing or cannot take a message, disable sending and keep the drafts.

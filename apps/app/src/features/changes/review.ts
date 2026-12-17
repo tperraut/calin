@@ -22,10 +22,7 @@ export type LineComment = LineAnchor & {
   sentTo?: string;
 };
 
-/** Where an agent of the task takes a message: the session whose lead it is. */
-export type ReviewTarget = { session: string; name: string; ready: boolean };
-
-export type ReviewState = { comments: LineComment[]; target?: string };
+export type ReviewState = { comments: LineComment[] };
 
 export const reviewKey = (task: string): string => `calin.app.review.v1.${task}`;
 
@@ -66,7 +63,7 @@ export function loadReview(task: string): ReviewState {
   const comments = Array.isArray(stored.comments)
     ? stored.comments.flatMap((value) => readComment(value) ?? [])
     : [];
-  return { comments, target: typeof stored.target === "string" ? stored.target : undefined };
+  return { comments };
 }
 
 type CommentLine = Omit<LineComment, "id" | "text" | "sentTo">;
@@ -90,22 +87,10 @@ const TAKES_MESSAGES: readonly SessionStatus[] = [
   "cancelled",
 ];
 
-/**
- * The agents a review can go to: the task's planner (its root session's lead), then the lead of
- * each session it dispatched. The message route reaches a session's lead, so these are the
- * agents a message can reach.
- */
-export function reviewTargets(task: string, sessions: readonly Session[]): ReviewTarget[] {
-  const root = sessions.find((session) => session.id === task);
-  if (root === undefined) return [];
-  const ready = (session: Session) => TAKES_MESSAGES.includes(session.status);
-  const children = sessions
-    .filter((session) => session.id !== root.id && session.root_session_id === root.id)
-    .sort((a, b) => a.created_at - b.created_at);
-  return [
-    { session: root.id, name: "planner", ready: ready(root) },
-    ...children.map((child) => ({ session: child.id, name: child.title, ready: ready(child) })),
-  ];
+export function reviewPlanner(task: string, sessions: readonly Session[]): string | undefined {
+  const rootId = sessions.find((session) => session.id === task)?.root_session_id;
+  const root = sessions.find((session) => session.id === rootId);
+  return root && TAKES_MESSAGES.includes(root.status) ? root.id : undefined;
 }
 
 /**
@@ -151,7 +136,6 @@ const newId = (): string => `${Date.now().toString(36)}-${(lastId += 1)}`;
 
 export type Review = ReturnType<typeof createReview>;
 
-/** The comments of one task and the agent chosen to receive them, kept in this browser. */
 export function createReview(task: string) {
   // What writers decide from: a plain copy, so a write never reads the signal (as ui.ts does).
   let current = loadReview(task);
@@ -164,10 +148,6 @@ export function createReview(task: string) {
   return {
     comments: (): readonly LineComment[] => state().comments,
     unsent: (): readonly LineComment[] => state().comments.filter((c) => c.sentTo === undefined),
-    target: (): string | undefined => state().target,
-    setTarget(session: string): void {
-      change((from) => ({ ...from, target: session }));
-    },
     /** Writes the comment of a line: a new one, or the text of the unsent one already there. */
     write(where: CommentLine, text: string): void {
       change((from) => {
@@ -181,10 +161,10 @@ export function createReview(task: string) {
     remove(id: string): void {
       change((from) => ({ ...from, comments: from.comments.filter((c) => c.id !== id) }));
     },
-    markSent(ids: readonly string[], to: string): void {
+    markSent(ids: readonly string[]): void {
       change((from) => ({
         ...from,
-        comments: from.comments.map((c) => (ids.includes(c.id) ? { ...c, sentTo: to } : c)),
+        comments: from.comments.map((c) => (ids.includes(c.id) ? { ...c, sentTo: "planner" } : c)),
       }));
     },
   };

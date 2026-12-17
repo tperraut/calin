@@ -1,22 +1,22 @@
 import { makeSession } from "@calin/client/testing/fixtures";
 import { createRoot, flush } from "solid-js";
 import { describe, expect, it } from "vite-plus/test";
-import { createReview, inert, loadReview, reviewKey, reviewMessage, reviewTargets } from "./review";
+import { createReview, inert, loadReview, reviewKey, reviewMessage, reviewPlanner } from "./review";
 
-describe("reviewTargets", () => {
-  it("offers the planner, then each dispatched session's lead, and says which take a message", () => {
+describe("reviewPlanner", () => {
+  it("resolves a child to its root planner and never falls back to a ready child", () => {
     const sessions = [
       makeSession("t1", 1000, { status: "review" }),
       makeSession("c2", 3000, { title: "tester", status: "done", root_session_id: "t1" }),
       makeSession("c1", 2000, { title: "coder api", status: "running", root_session_id: "t1" }),
       makeSession("other", 4000, { status: "running" }),
     ];
-    expect(reviewTargets("t1", sessions)).toEqual([
-      { session: "t1", name: "planner", ready: true },
-      { session: "c1", name: "coder api", ready: true },
-      { session: "c2", name: "tester", ready: false },
-    ]);
-    expect(reviewTargets("missing", sessions)).toEqual([]);
+    expect(reviewPlanner("t1", sessions)).toBe("t1");
+    expect(reviewPlanner("c1", sessions)).toBe("t1");
+    expect(reviewPlanner("missing", sessions)).toBeUndefined();
+    expect(reviewPlanner("c1", sessions.slice(1))).toBeUndefined();
+    sessions[0].status = "done";
+    expect(reviewPlanner("c1", sessions)).toBeUndefined();
   });
 });
 
@@ -53,7 +53,7 @@ describe("a task's review", () => {
     const review = createRoot(() => createReview("t1"));
     review.write(where, "first");
     flush();
-    review.markSent([review.comments()[0].id], "planner");
+    review.markSent([review.comments()[0].id]);
     review.write(where, "again");
     flush();
     expect(review.comments().map((c) => [c.text, c.sentTo])).toEqual([
@@ -63,6 +63,16 @@ describe("a task's review", () => {
     expect(review.unsent()).toHaveLength(1);
   });
 
+  it("ignores an old recipient and preserves drafts and past attribution", () => {
+    const draft = { ...where, id: "a", text: "pending" };
+    const past = { ...where, id: "b", text: "sent", sentTo: "coder api" };
+    localStorage.setItem(
+      reviewKey("t1"),
+      JSON.stringify({ comments: [past, draft], target: "c1" }),
+    );
+    expect(loadReview("t1")).toEqual({ comments: [past, draft] });
+  });
+
   it("drops what it cannot read back", () => {
     localStorage.setItem(
       reviewKey("t1"),
@@ -70,7 +80,6 @@ describe("a task's review", () => {
     );
     expect(loadReview("t1")).toEqual({
       comments: [{ ...where, id: "a", text: "ok", sentTo: undefined }],
-      target: undefined,
     });
   });
 });
