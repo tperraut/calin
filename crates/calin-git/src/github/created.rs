@@ -119,9 +119,21 @@ fn addresses_in(output: &str) -> Vec<Address> {
     found
 }
 
+fn address_of(text: &str, line: usize, json: bool) -> Option<Address> {
+    let (kind, repository, number) = parse_work_url(text)?;
+    Some(Address {
+        kind,
+        repository,
+        number,
+        url: text.to_owned(),
+        line,
+        json,
+    })
+}
+
 /// `https://github.com/<owner>/<repo>/pull/<n>` or `…/issues/<n>`, and
 /// nothing else: no other host, scheme, path, query or text around it.
-fn address_of(text: &str, line: usize, json: bool) -> Option<Address> {
+pub fn parse_work_url(text: &str) -> Option<(WorkKind, String, u32)> {
     let path = text.strip_prefix("https://github.com/")?;
     let parts: Vec<&str> = path.split('/').collect();
     let [owner, repo, which, number] = parts[..] else {
@@ -132,6 +144,12 @@ fn address_of(text: &str, line: usize, json: bool) -> Option<Address> {
         "issues" => WorkKind::Issue,
         _ => return None,
     };
+    let digits = number.len() <= 9 && number.bytes().all(|b| b.is_ascii_digit());
+    let number: u32 = number.parse().ok().filter(|n| digits && *n > 0)?;
+    Some((kind, repository_name(owner, repo)?, number))
+}
+
+fn repository_name(owner: &str, repo: &str) -> Option<String> {
     let owner_ok = (1..=39).contains(&owner.len())
         && owner
             .bytes()
@@ -140,17 +158,8 @@ fn address_of(text: &str, line: usize, json: bool) -> Option<Address> {
         && !matches!(repo, "." | "..")
         && repo
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.');
-    let digits = number.len() <= 9 && number.bytes().all(|b| b.is_ascii_digit());
-    let number: u32 = number.parse().ok().filter(|n| digits && *n > 0)?;
-    (owner_ok && repo_ok).then(|| Address {
-        kind,
-        repository: format!("{owner}/{repo}"),
-        number,
-        url: text.to_owned(),
-        line,
-        json,
-    })
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
+    (owner_ok && repo_ok).then(|| format!("{owner}/{repo}"))
 }
 
 /// The creating invocations in `script`, nested `-c` scripts included.

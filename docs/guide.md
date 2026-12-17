@@ -1038,6 +1038,13 @@ branch as chips, and **Links** lists every link with **Unlink** for those made b
 branch; a session's row and its repo strip name its linked issues ("#4"). `GET /api/v1/links`
 answers by session, repo, item or branch.
 
+**Reviewing an existing pull request.** Ask the lead to review a pull request in your first
+message or a follow-up. Give its GitHub URL or the repo and PR number. The lead calls
+`link_pull_request` to link it to the task before handing off the review.
+The repo must be in Calin's catalog. If the lead
+cannot identify the pull request, it asks you. If the lookup fails, it tells you why.
+You can remove the link in **Links** with **Unlink**. Linking changes nothing on GitHub.
+
 **What an agent creates is linked at once.** When an agent runs `gh pr create` or `gh issue
 create` in a shell call (also inside a longer line, with `-R`, in `bash -c '…'`, or as a plain
 `gh api` call that posts to `repos/<owner>/<repo>/pulls` or `…/issues`) and the call succeeds,

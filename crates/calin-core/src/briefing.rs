@@ -239,7 +239,13 @@ pub(crate) fn system_prompt(
         (None, true) => {
             text.push_str(&staying_available(true));
             text.push_str(
-                "\n## Steps and to-dos\n\n\
+                "\n## Pull request reviews\n\n\
+                 When the user explicitly asks you to review an existing PR, in the first message \
+                 or a follow-up, call `link_pull_request` for each review target right away, \
+                 before delegating. Use its GitHub URL or the catalog repo and PR number. \
+                 Skip incidental mentions. If the target is unclear, ask the user instead of \
+                 guessing. If linking fails, tell the user why.\n\
+                 \n## Steps and to-dos\n\n\
                  Use `set_steps` for milestones. Include `todos` for the concrete work in each \
                  active step and keep the checklist current. Use `agent` for your work and \
                  `manual` for actions only the user can take. When waiting for those actions, \
@@ -784,7 +790,11 @@ mod tests {
         assert!(bare.contains("## Staying available to the user"));
         assert!(!bare.contains("`dispatch`"));
         assert!(!bare.contains("`set_steps`"));
+        assert!(!bare.contains("link_pull_request"));
         for word in [
+            "`link_pull_request`",
+            "follow-up",
+            "before delegating",
             "`set_steps`",
             "`todos`",
             "`manual`",
@@ -801,6 +811,7 @@ mod tests {
         let text = system_prompt(&[], Path::new("/w"), true, child);
         assert!(!text.contains("Staying available to the user"));
         assert!(!text.contains("`set_steps`"));
+        assert!(!text.contains("link_pull_request"));
         // A report may arrive during a turn now, not only at its start.
         assert!(text.contains("at your next step if you are working"));
     }

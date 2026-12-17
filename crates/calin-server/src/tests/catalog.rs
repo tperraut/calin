@@ -803,6 +803,76 @@ async fn manual_todos_are_checked_by_the_browser_and_survive_steps_updates() {
 }
 
 #[tokio::test]
+async fn review_links_reuse_only_the_calling_sessions_existing_pull_request() {
+    let agent = agent().await;
+    let other = create_with(&agent.app, json!({"prompt":"other"})).await;
+    let manager = agent.state.manager();
+    let link = calin_proto::WorkLink {
+        session_id: agent.session_id.clone(),
+        repo_id: agent.web.id.clone(),
+        kind: calin_proto::WorkKind::PullRequest,
+        number: 5,
+        url: "https://github.com/acme/web/pull/5".into(),
+        title: "Test CI".into(),
+        origin: calin_proto::LinkOrigin::Opened,
+        branch: None,
+        linked_at: 1,
+    };
+    manager
+        .store()
+        .append(
+            &agent.session_id,
+            EventDraft::new(EventBody::WorkLinked { link: link.clone() }),
+        )
+        .await
+        .unwrap();
+    let args = json!({"repo":"web","number":5});
+    let (text, failed) = agent.tool("link_pull_request", args.clone()).await;
+    assert!(!failed && text.contains(&link.url), "{text}");
+    let mut forged = args;
+    forged["session_id"] = json!(other.session.id);
+    assert!(agent.tool("link_pull_request", forged).await.1);
+    assert!(
+        manager
+            .get(&other.session.id)
+            .await
+            .unwrap()
+            .links
+            .is_empty()
+    );
+    assert_eq!(manager.get(&agent.session_id).await.unwrap().links, [link]);
+}
+
+#[tokio::test]
+async fn review_links_require_a_single_explicit_target_in_the_callers_session() {
+    let agent = agent().await;
+    let url = "https://github.com/acme/web/pull/5";
+    for (arguments, reason) in [
+        (json!({"number":5}), "repo"),
+        (json!({"repo":"web","number":0}), "number"),
+        (json!({"repo":"web","number":1.5}), "number"),
+        (json!({"url":url,"repo":"api","number":5}), "url"),
+        (json!({"url":url,"session_id":"other"}), "url"),
+        (
+            json!({"url":"https://github.com/acme/web/issues/5"}),
+            "pull",
+        ),
+        (
+            json!({"url":"https://elsewhere.test/acme/web/pull/5"}),
+            "pull",
+        ),
+        (json!({"url":url}), "acme/web"),
+        (json!({"repo":"missing","number":5}), "missing"),
+        (json!({"repo":"web","number":5}), "GitHub"),
+    ] {
+        let (text, failed) = agent.tool("link_pull_request", arguments.clone()).await;
+        assert!(failed && text.contains(reason), "{arguments}: {text}");
+    }
+    let detail = agent.state.manager().get(&agent.session_id).await.unwrap();
+    assert!(detail.links.is_empty());
+}
+
+#[tokio::test]
 async fn the_tool_endpoint_speaks_the_handshake_a_client_expects() {
     let agent = agent().await;
 
@@ -885,6 +955,7 @@ async fn the_tool_endpoint_speaks_the_handshake_a_client_expects() {
         [
             "list_repos",
             "attach_repo",
+            "link_pull_request",
             "dispatch",
             "cancel_child",
             "send_message",
@@ -902,6 +973,12 @@ async fn the_tool_endpoint_speaks_the_handshake_a_client_expects() {
         assert_eq!(tool["inputSchema"]["type"], "object");
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);
     }
+    let review = &tools[2]["inputSchema"]["properties"];
+    assert_eq!(review["url"]["type"], "string");
+    assert_eq!(review["repo"]["type"], "string");
+    assert_eq!(review["number"]["minimum"], 1);
+    assert_eq!(review["number"]["type"], "integer");
+    assert!(review.get("session_id").is_none());
     let attach = &tools[1]["inputSchema"];
     assert_eq!(attach["required"], json!(["name"]));
     assert_eq!(attach["properties"]["name"]["type"], "string");

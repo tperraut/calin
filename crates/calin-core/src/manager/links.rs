@@ -3,16 +3,24 @@
 //! projects them.
 
 use std::collections::HashMap;
+use std::num::NonZeroU32;
 
 use calin_proto::{
     EventBody, Item, ItemContent, ItemStatus, LinkOrigin, ToolKind, WorkKind, WorkLink, WorkRef,
 };
 
-use super::SessionManager;
 use super::projects::repo_slug;
+use super::{AgentRef, SessionManager};
 use crate::clock::now_ms;
 use crate::error::{Error, Result};
 use crate::store::{EventDraft, LinkFilter};
+
+#[derive(serde::Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum ReviewTarget {
+    Url { url: String },
+    Number { repo: String, number: NonZeroU32 },
+}
 
 /// A pull request Calin saw on GitHub, for linking it by its head branch.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,17 +42,71 @@ impl SessionManager {
     /// `NotFound` for an unknown session; `Invalid` for an unknown repo or
     /// item; `Conflict` when it is linked already or GitHub cannot answer.
     pub async fn link(&self, session_id: &str, item: WorkRef) -> Result<WorkLink> {
-        self.get(session_id).await?;
-        if self.linked(session_id, &item).await?.is_some() {
-            return Err(Error::Conflict(format!(
+        self.link_item(session_id, item, None).await
+    }
+
+    pub async fn agent_link_pull_request(
+        &self,
+        agent: &AgentRef,
+        target: ReviewTarget,
+    ) -> Result<WorkLink> {
+        let (repo, number) = match target {
+            ReviewTarget::Url { url } => {
+                let Some((WorkKind::PullRequest, repo, number)) =
+                    calin_git::parse_work_url(url.trim())
+                else {
+                    return Err(Error::Invalid(
+                        "Use https://github.com/owner/repo/pull/number for the pull request URL."
+                            .into(),
+                    ));
+                };
+                (repo, number)
+            }
+            ReviewTarget::Number { repo, number } => (repo, number.get()),
+        };
+        let repo = repo.trim();
+        let repo_id = if repo.contains('/') {
+            self.catalog_id(repo).await?
+        } else {
+            self.repo_named(repo).await?.id
+        };
+        let item = WorkRef {
+            repo_id,
+            kind: WorkKind::PullRequest,
+            number,
+        };
+        self.link_item(&agent.session_id, item, Some(&agent.agent_id))
+            .await
+    }
+
+    async fn link_item(
+        &self,
+        session_id: &str,
+        item: WorkRef,
+        agent_id: Option<&str>,
+    ) -> Result<WorkLink> {
+        let existing = |link| {
+            if agent_id.is_some() {
+                return Ok(link);
+            }
+            Err(Error::Conflict(format!(
                 "the session is already linked to {}",
                 item_words(&item)
-            )));
+            )))
+        };
+        let detail = self.get(session_id).await?;
+        let filter = LinkFilter::item(&item);
+        if let Some(link) = detail.links.into_iter().find(|link| filter.admits(link)) {
+            return existing(link);
         }
         let (url, title) = self
             .describe_item(&item)
             .await
             .map_err(unknown_is_invalid)?;
+        let _held = self.inner.links_lock.lock().await;
+        if let Some(link) = self.linked(session_id, &item).await? {
+            return existing(link);
+        }
         let link = WorkLink {
             session_id: session_id.to_owned(),
             repo_id: item.repo_id,
@@ -56,11 +118,9 @@ impl SessionManager {
             branch: None,
             linked_at: now_ms(),
         };
-        let event = EventBody::WorkLinked { link: link.clone() };
-        self.inner
-            .store
-            .append(session_id, EventDraft::new(event))
-            .await?;
+        let mut draft = EventDraft::new(EventBody::WorkLinked { link: link.clone() });
+        draft.agent_id = agent_id.map(str::to_owned);
+        self.inner.store.append(session_id, draft).await?;
         Ok(link)
     }
 
@@ -104,6 +164,7 @@ impl SessionManager {
         };
         let mut made = 0;
         for session_id in on_branch {
+            let _held = self.inner.links_lock.lock().await;
             if self.linked(&session_id, &item).await?.is_some() {
                 continue;
             }

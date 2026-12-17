@@ -26,6 +26,7 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 
 const LIST_REPOS: &str = "list_repos";
 const ATTACH_REPO: &str = "attach_repo";
+const LINK_PULL_REQUEST: &str = "link_pull_request";
 const DISPATCH: &str = "dispatch";
 const CANCEL_CHILD: &str = "cancel_child";
 const SEND_MESSAGE: &str = "send_message";
@@ -46,7 +47,8 @@ const INVALID_PARAMS: i64 = -32602;
 /// Told to the agent's client when it connects.
 const INSTRUCTIONS: &str = "Calin's own tools for the agent of one session. Use attach_repo to \
     work in a repository that is not attached to the session yet, and list_repos to see which \
-    repositories exist. Use dispatch to hand an independent piece of work to a child session, \
+    repositories exist. As the lead, call link_pull_request before delegating a PR review the \
+    user requested. Use dispatch to hand an independent piece of work to a child session, \
     cancel_child to stop at once a child of yours whose work is no longer needed, report (in a child session) to hand the result back, send_message for a note to another \
     agent or to the user, ask_user when only the user can decide, and set_steps (as the lead) to \
     show the user the steps of the task, and team_options for the roles, runners, models, limits and spend you choose children by. As the lead, call name_task once, first thing on your \
@@ -214,6 +216,21 @@ fn tools(planner: bool) -> Value {
                     },
                 },
                 "required": ["name"],
+                "additionalProperties": false,
+            },
+        },
+        {
+            "name": LINK_PULL_REQUEST,
+            "description": "Link an existing pull request to this session when the user explicitly \
+                asks for its review. Give either url or both repo and number. The repo must be \
+                in the catalog. Repeating the call keeps the existing link. Nothing changes on GitHub.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "url": { "type": "string", "description": "https://github.com/owner/repo/pull/123" },
+                    "repo": { "type": "string", "description": "Name from list_repos or GitHub owner/repo." },
+                    "number": { "type": "integer", "minimum": 1, "maximum": u32::MAX },
+                },
                 "additionalProperties": false,
             },
         },
@@ -536,6 +553,7 @@ async fn call_tool(
     let mut outcome = match name {
         LIST_REPOS => list_repos(state, agent).await,
         ATTACH_REPO => attach_repo(state, agent, arguments).await,
+        LINK_PULL_REQUEST => link_pull_request(state, agent, arguments).await,
         DISPATCH => dispatch(state, agent, arguments).await,
         CANCEL_CHILD => cancel_child(state, agent, arguments).await,
         SEND_MESSAGE => send_message(state, agent, arguments).await,
@@ -630,6 +648,23 @@ async fn attach_repo(
         other => failure(other),
     })?;
     Ok(attached_text(repo))
+}
+
+async fn link_pull_request(
+    state: &AppState,
+    agent: &AgentRef,
+    arguments: &Value,
+) -> Result<String, String> {
+    let target = serde_json::from_value(arguments.clone()).map_err(|_| {
+        "link_pull_request needs only `url` or both `repo` and a positive integer `number`."
+            .to_owned()
+    })?;
+    let link = state
+        .manager
+        .agent_link_pull_request(agent, target)
+        .await
+        .map_err(failure)?;
+    Ok(format!("Linked {} to this session.", link.url))
 }
 
 /// `attach_repo`'s optional `mode`: `write` or `read`.

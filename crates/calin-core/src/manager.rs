@@ -62,6 +62,7 @@ pub use self::auto_resume::AutoResumeTiming;
 use self::automate::Scheduler;
 use self::build_folders::FreedWorktree;
 use self::driver::Driver;
+pub use self::links::ReviewTarget;
 use self::projects::ProjectCheck;
 use self::queue::Queue;
 use crate::attachments::AttachmentStore;
@@ -363,6 +364,7 @@ struct Inner {
     terminal_open: Mutex<Option<build_folders::TerminalOpen>>,
     /// Held across each read and write of the repo proposals file.
     proposals_lock: tokio::sync::Mutex<()>,
+    links_lock: tokio::sync::Mutex<()>,
     /// What each running agent's repos looked like at its last turn end,
     /// to find the changes it made without a tool call (`unreported.rs`).
     trackers: unreported::Trackers,
@@ -814,6 +816,7 @@ impl SessionManager {
                 tool_endpoint: Mutex::new(None),
                 terminal_open: Mutex::new(None),
                 proposals_lock: tokio::sync::Mutex::new(()),
+                links_lock: tokio::sync::Mutex::new(()),
                 trackers: Mutex::new(HashMap::new()),
                 drivers: Mutex::new(HashMap::new()),
                 limits: LimitBoard::default(),
@@ -1020,16 +1023,27 @@ impl SessionManager {
         if mode == Some(RepoMode::Live) {
             return Err(Error::Invalid("the mode must be write or read".to_owned()));
         }
-        let repos = self.inner.repos.list().await;
-        let Some(repo) = repos.into_iter().find(|repo| repo.name == name) else {
-            return Err(Error::Missing(format!("no repository is named {name}")));
-        };
+        let repo = self.repo_named(name).await?;
         let request = AttachRepoRequest {
             repo_id: repo.id,
             mode,
         };
         self.attach(&agent.session_id, request, Some(agent.agent_id.clone()))
             .await
+    }
+
+    async fn repo_named(&self, name: &str) -> Result<Repo> {
+        self.inner
+            .repos
+            .list()
+            .await
+            .into_iter()
+            .find(|repo| repo.name == name)
+            .ok_or_else(|| {
+                Error::Missing(format!(
+                    "no repository is named {name}; call list_repos to see the names"
+                ))
+            })
     }
 
     /// Adds a repo to a session that is `running`, `waiting` or `review`:

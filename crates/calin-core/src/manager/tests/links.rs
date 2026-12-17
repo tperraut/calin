@@ -232,6 +232,78 @@ async fn a_pull_request_linked_by_hand_is_on_the_row_and_its_card_until_it_is_un
 }
 
 #[tokio::test]
+async fn review_links_show_once_on_the_calling_session_and_can_be_removed() {
+    let dir = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let (manager, _starts) = manager_in(&dir, true).await;
+    let web = registered(&manager, clones.path(), "web").await;
+    let session = manager
+        .create_session(request("Review", None))
+        .await
+        .unwrap();
+    let id = session.session.id;
+    let events = events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+    let agent = AgentRef {
+        session_id: id.clone(),
+        agent_id: lead_id(&events),
+    };
+    let url = ReviewTarget::Url {
+        url: "https://github.com/Sample-Org/web/pull/5".into(),
+    };
+    let numbered = |repo: &str| ReviewTarget::Number {
+        repo: repo.into(),
+        number: 5u32.try_into().unwrap(),
+    };
+    let (link, concurrent) = tokio::join!(
+        manager.agent_link_pull_request(&agent, url),
+        manager.agent_link_pull_request(&agent, numbered("web")),
+    );
+    let link = link.unwrap();
+    assert_eq!(concurrent.unwrap(), link);
+    let added = manager
+        .store()
+        .subscribe(&id, events.last().unwrap().seq)
+        .await
+        .unwrap()
+        .backlog;
+    let linked: Vec<_> = added
+        .iter()
+        .filter(|event| matches!(event.body, EventBody::WorkLinked { .. }))
+        .collect();
+    assert_eq!(linked.len(), 1);
+    assert_eq!(linked[0].agent_id.as_ref(), Some(&agent.agent_id));
+    assert_eq!(link.origin, LinkOrigin::User);
+    assert_eq!(link.url, "https://example.invalid/web/pull/5");
+    assert_eq!(link.title, "Sample pull request: bump the dependencies");
+    let detail = manager.get(&id).await.unwrap();
+    let five = item(&web, WorkKind::PullRequest, 5);
+    assert_eq!(
+        detail.session.linked_pull_requests,
+        std::slice::from_ref(&five)
+    );
+    assert!(detail.session.pull_requests.is_empty());
+    assert!(detail.repos.is_empty());
+    assert_eq!(detail.links, std::slice::from_ref(&link));
+    let again = manager
+        .agent_link_pull_request(&agent, numbered("sample-org/web"))
+        .await
+        .unwrap();
+    assert_eq!(again, link);
+    assert_eq!(
+        manager.get(&id).await.unwrap().session.head_seq,
+        detail.session.head_seq
+    );
+    assert!(matches!(
+        manager.link(&id, five.clone()).await,
+        Err(Error::Conflict(_))
+    ));
+    manager.unlink(&id, five).await.unwrap();
+    let after = manager.get(&id).await.unwrap();
+    assert!(after.session.linked_pull_requests.is_empty());
+    assert!(after.links.is_empty());
+}
+
+#[tokio::test]
 async fn an_unknown_session_repo_or_item_is_refused() {
     let dir = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();

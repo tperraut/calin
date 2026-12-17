@@ -73,7 +73,7 @@ impl SessionManager {
             .into_iter()
             .map(|(key, values)| Ok((key, home_init::check_commands(key, &values)?)))
             .collect::<Result<Vec<_>>>()?;
-        let repo = self.declared_repo_named(name).await?;
+        let repo = declared(self.repo_named(name).await?)?;
         let now = self.inner.config.clock.now_ms();
         {
             let _held = self.inner.proposals_lock.lock().await;
@@ -162,17 +162,6 @@ impl SessionManager {
             repos,
             status: status_of(home).await?,
         })
-    }
-
-    async fn declared_repo_named(&self, name: &str) -> Result<Repo> {
-        let repos = self.inner.repos.list().await;
-        let repo = repos.into_iter().find(|repo| repo.name == name);
-        let repo = repo.ok_or_else(|| {
-            Error::Missing(format!(
-                "no repository is named {name}; call list_repos to see the names"
-            ))
-        })?;
-        declared(repo)
     }
 
     fn proposals_path(&self) -> PathBuf {
