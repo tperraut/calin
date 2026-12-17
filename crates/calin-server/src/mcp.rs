@@ -27,6 +27,7 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 const LIST_REPOS: &str = "list_repos";
 const ATTACH_REPO: &str = "attach_repo";
 const DISPATCH: &str = "dispatch";
+const CANCEL_CHILD: &str = "cancel_child";
 const SEND_MESSAGE: &str = "send_message";
 const REPORT: &str = "report";
 const ASK_USER: &str = "ask_user";
@@ -46,7 +47,7 @@ const INVALID_PARAMS: i64 = -32602;
 const INSTRUCTIONS: &str = "Calin's own tools for the agent of one session. Use attach_repo to \
     work in a repository that is not attached to the session yet, and list_repos to see which \
     repositories exist. Use dispatch to hand an independent piece of work to a child session, \
-    report (in a child session) to hand the result back, send_message for a note to another \
+    cancel_child to stop at once a child of yours whose work is no longer needed, report (in a child session) to hand the result back, send_message for a note to another \
     agent or to the user, ask_user when only the user can decide, and set_steps (as the lead) to \
     show the user the steps of the task, and team_options for the roles, runners, models, limits and spend you choose children by. As the lead, call name_task once, first thing on your \
     first turn, to give the task a short title. When you change how a repo installs, builds or \
@@ -281,6 +282,27 @@ fn tools(planner: bool) -> Value {
             },
         },
         {
+            "name": CANCEL_CHILD,
+            "description": "Cancel, at once, a child session you dispatched that is still at \
+                work: its agent stops, so do the sessions it dispatched that are still at \
+                work, and its report (cancelled, with its branch names) is delivered to you \
+                like any child's. What it committed stays on its branch. Use it when the \
+                child's work is no longer needed or went the wrong way; to change what a \
+                child does, send it a note instead. Refused for a child that already came \
+                to rest or is over, and for any session you did not dispatch yourself.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "session_id": {
+                        "type": "string",
+                        "description": "The child's id, as dispatch returned it.",
+                    },
+                },
+                "required": ["session_id"],
+                "additionalProperties": false,
+            },
+        },
+        {
             "name": SEND_MESSAGE,
             "description": "Send a note, or a question, to another participant: `parent` \
                 (the agent that dispatched this session, when it is a child session), the id \
@@ -363,7 +385,8 @@ fn tools(planner: bool) -> Value {
                 steps, so the user sees where the work stands. Call it once you have a plan, \
                 then again whenever a step starts, ends, fails or waits on the user. Always \
                 send the whole list, in order; a step keeps its timing as long as its title \
-                stays the same.",
+                stays the same. Every step done is refused while a session of your team is \
+                still at work: the refusal names them.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -501,6 +524,7 @@ async fn call_tool(
         LIST_REPOS => list_repos(state, agent).await,
         ATTACH_REPO => attach_repo(state, agent, arguments).await,
         DISPATCH => dispatch(state, agent, arguments).await,
+        CANCEL_CHILD => cancel_child(state, agent, arguments).await,
         SEND_MESSAGE => send_message(state, agent, arguments).await,
         REPORT => report(state, agent, arguments).await,
         ASK_USER => ask_user(state, agent, arguments).await,
@@ -738,6 +762,21 @@ fn effort_argument(arguments: &Value) -> Result<Option<Effort>, String> {
 /// A commit id, as short as people write them.
 fn short(commit: &str) -> &str {
     commit.get(..10).unwrap_or(commit)
+}
+
+async fn cancel_child(
+    state: &AppState,
+    agent: &AgentRef,
+    arguments: &Value,
+) -> Result<String, String> {
+    let child = text_argument(arguments, CANCEL_CHILD, "session_id")?;
+    let cancelled = state.manager.agent_cancel_child(agent, child).await;
+    cancelled.map_err(failure)?;
+    Ok(
+        "Cancelled. The child and the sessions it still had at work have stopped. Its report \
+         (cancelled) is delivered to you as a message, with its branch names."
+            .to_owned(),
+    )
 }
 
 async fn send_message(

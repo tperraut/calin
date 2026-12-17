@@ -313,6 +313,12 @@ fn working_with_agents() -> &'static str {
          - `send_message` sends a note to a child session (by the id `dispatch` \
          returned) or to the user. A note to the user only shows in the transcript; \
          it does not wait for an answer.\n\
+         - `cancel_child` stops at once a child you dispatched whose work is no longer \
+         needed, with what it dispatched; its report still comes to you. A child that \
+         already reported is not cancelled.\n\
+         - The task is done only when no session of your team is still at work: wait \
+         for their reports, or cancel the children you no longer need, before you mark \
+         every step done.\n\
          - `ask_user` puts a question to the user when you are blocked on a decision \
          only they can make. After calling it, end your turn: the answer arrives as \
          your next message. Do not use it for things you can decide or find out \
@@ -730,13 +736,19 @@ mod tests {
     #[test]
     fn a_lead_is_told_when_to_dispatch_ask_and_send() {
         let text = system_prompt(&[], Path::new("/w"), true, None);
-        for tool in ["`dispatch`", "`send_message`", "`ask_user`"] {
+        for tool in [
+            "`dispatch`",
+            "`cancel_child`",
+            "`send_message`",
+            "`ask_user`",
+        ] {
             assert!(text.contains(tool), "{tool} is not explained");
         }
         assert!(text.contains("point to files and lines instead of pasting them"));
         assert!(text.contains("stands on its own"));
         assert!(text.contains("git merge <branch>"));
         assert!(text.contains("[Calin] Report from child session"));
+        assert!(text.contains("before you mark every step done"));
         // Only a child reports.
         assert!(!text.contains("`report`"));
         assert!(!text.contains("mcp__"));

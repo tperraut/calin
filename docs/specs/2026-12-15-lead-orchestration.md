@@ -51,7 +51,33 @@ The section is a snapshot at start. The `team_options` tool returns the same lis
 limits, followed by one line per session of the team: title, id, role, runner, model, effort,
 state, tokens and cost. A lead calls it before a round of dispatches when limits or spend matter.
 
-## 4. Lean messages
+## 4. Cancelling a child and finishing the task
+
+`cancel_child` (`session_id`) lets the agent that dispatched a child stop it at once, when its work
+is no longer needed. It is a stop, not a note: nothing waits for the child's next turn.
+
+- **Who.** Only the agent that dispatched the session, and only a direct child of its own
+  session. Refused, with the reason: the agent's own session, its parent, a sibling, a grandchild
+  (the refusal names the session that dispatched it), the root, and a child that another agent of
+  the same session dispatched. An id outside the team, or unknown, is refused with the list of the
+  agent's children still at work.
+- **When.** Only while the child is at work, that is not settled (`queued`, `preparing`,
+  `running` or `waiting`), the same test that counts toward `max_children`. A child in `review`
+  already reported and is refused, as is one that is over. The child's own driver decides, so a
+  child that comes to rest while the call is on its way is never cancelled.
+- **What happens.** The child stops as when the user stops it: `cancelled`, a pending message is
+  dropped, and it sends its one report (`cancelled`, with its branch names) to the agent that
+  dispatched it. Then each session below it still at work stops, deepest first, without a report.
+  The child goes first so that a refusal leaves everything below it as it was.
+- **Afterwards.** A note to a cancelled child is recorded and starts nothing; the agent gets it
+  only if the user continues the session.
+
+The task is not done while its team works. `set_steps` with every step `done` is refused while any
+session below the root is not settled. The refusal names each one by id, title and status, and
+for a session further down, the title of the session that dispatched it, so the lead can wait for
+its report or cancel the child it dispatched. Any other list of steps is accepted as before.
+
+## 5. Lean messages
 
 Every token a team sends is read in full by a model. Calin's own part of the prompt, which holds
 however the user rewrites a role, says so:
@@ -63,7 +89,7 @@ however the user rewrites a role, says so:
   it was checked, with commands and counts; what is left open or not verified. No narration, no
   pasted code or logs.
 
-## 5. In the interface
+## 6. In the interface
 
 Settings → Agents has a **Team** card (lead role, children at once, levels of children) and, in
 each role's editor, **When to dispatch it**, **Model and effort hint**, **May dispatch**, **What
@@ -92,7 +118,7 @@ for child sessions continues to count. Background commands after the session ent
 do not. If the server crashes during work, the log records the failure at recovery, so the
 interval can include downtime.
 
-## 6. Compatibility
+## 7. Compatibility
 
 Every new field is optional. Settings saved before this change load as they were: their roles
 have no description or hint, and only the lead role may dispatch, as before.
