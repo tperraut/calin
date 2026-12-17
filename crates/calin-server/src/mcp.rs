@@ -385,8 +385,12 @@ fn tools(planner: bool) -> Value {
                 steps, so the user sees where the work stands. Call it once you have a plan, \
                 then again whenever a step starts, ends, fails or waits on the user. Always \
                 send the whole list, in order; a step keeps its timing as long as its title \
-                stays the same. Every step done is refused while a session of your team is \
-                still at work: the refusal names them.",
+                stays the same. Include todos for the work in each active step. Keep each id \
+                stable within its step and reuse it only for the same action. Set done for \
+                agent items. Only the user checks manual items. If manual items block a step, \
+                mark them blocking, set the step to needs_user and wait for Calin to resume you. \
+                Calin refuses to mark all steps done while any team session is still at work \
+                and names the sessions that are still working.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
