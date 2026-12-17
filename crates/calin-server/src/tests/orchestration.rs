@@ -120,22 +120,17 @@ async fn only_the_root_planner_gets_compaction_suggestions_and_can_act_on_them()
         .send(RunnerOutput::TurnEnded)
         .await
         .unwrap();
+    let events = events_until(&lead.state, session, |event| {
+        matches!(
+            event.body,
+            calin_proto::EventBody::Compaction {
+                action: calin_proto::CompactionAction::Failed,
+                context: None,
+            }
+        )
+    })
+    .await;
     wait_for(&lead.app, session, SessionStatus::Review).await;
-    let events = lead
-        .state
-        .manager()
-        .store()
-        .subscribe(session, 0)
-        .await
-        .unwrap()
-        .backlog;
-    assert!(events.iter().any(|e| matches!(
-        e.body,
-        calin_proto::EventBody::Compaction {
-            action: calin_proto::CompactionAction::Failed,
-            context: None,
-        }
-    )));
     assert_eq!(
         events
             .iter()

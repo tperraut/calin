@@ -385,6 +385,29 @@ async fn a_user_model_choice_or_a_different_retry_does_not_drop_the_interrupted_
 }
 
 #[tokio::test]
+async fn terminal_overload_resumes_on_the_model_chosen_between_retries() {
+    let (mut f, mut root, _) = session(Some("a")).await;
+    native(&root).await;
+    emit(&root.io, BUSY).await;
+    events_until(&f.manager, &root.id, 0, |event| {
+        said(std::slice::from_ref(event))
+            .iter()
+            .any(|text| text.contains("is retrying"))
+    })
+    .await;
+    f.manager
+        .set_model(&root.id, Some("c".into()))
+        .await
+        .unwrap();
+    emit(&root.io, BUSY).await;
+    emit(&root.io, RunnerOutput::Retry(Retry::OverloadFailed)).await;
+    let next = switched(&mut f.starts, &mut root, "c").await;
+    assert_eq!(next.params.prompt, root.params.prompt);
+    let notices = said(&all_events(&f.manager, &root.id).await);
+    assert_eq!(notices.iter().filter(|s| s.contains("Skipping")).count(), 1);
+}
+
+#[tokio::test]
 async fn a_successful_retry_wins_the_interrupt_race() {
     let (mut f, mut root, _) = session(None).await;
     repeated(&mut root).await;

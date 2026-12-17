@@ -190,12 +190,18 @@ impl Driver {
                 return Ok(());
             }
         }
-        if !self.overload.tried.insert(model.clone()) {
+        if self.overload.tried.insert(model.clone()) {
+            self.exclude_model(&model, &label).await?;
+        } else if retrying || self.overload.pending.is_some() {
             return Ok(());
         }
+        self.prepare_recovery(retrying).await
+    }
+
+    async fn exclude_model(&mut self, model: &str, label: &str) -> Result<()> {
         self.overload.tried.extend(self.running_model.clone());
         let until = self.inner.config.clock.now_ms().saturating_add(COOLDOWN_MS);
-        let names = std::iter::once(model.clone()).chain(self.running_model.clone());
+        let names = std::iter::once(model.to_owned()).chain(self.running_model.clone());
         self.inner
             .model_overloads
             .lock()
@@ -204,8 +210,7 @@ impl Driver {
         self.say(format!(
             "Skipping `{model}` for new {label} dispatches for 10 minutes after overload."
         ))
-        .await?;
-        self.prepare_recovery(retrying).await
+        .await
     }
 
     async fn prepare_recovery(&mut self, retrying: bool) -> Result<()> {
