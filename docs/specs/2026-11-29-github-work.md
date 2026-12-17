@@ -28,8 +28,9 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
   unclear targets and tells the user why a lookup failed.
   The tool takes a GitHub pull request `url` or a `repo` (catalog name or `owner/repo`) and
   positive `number`. It links only the session of the calling agent. The repo must be in the
-  catalog. The same lookup as a manual link supplies the title and address. The user can
-  unlink it. Linking writes nothing to GitHub and records no delivery. A repeat returns the
+  catalog. The same lookup as a manual link supplies the title and address. The pull request
+  appears in **Info → Pull requests** and on the task card. The API can remove the link.
+  Linking writes nothing to GitHub and records no delivery. A repeat returns the
   existing link with its original origin and no new event. The manual route still returns 409.
 
 - **Created by the agent.** A completed tool item (`item_completed`, tool kind `execute`, status
@@ -63,10 +64,9 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
 - CI runs and project items are GitHub's own state, not links: a run belongs to a pull request by
   its head branch, a project item to an issue or pull request by its URL (sections 2 and 5).
 - `GET /links` answers the same query over HTTP; `SessionDetail.links` holds a session's links.
-- **By hand in the web app**: the session page's **Link…** (repo, issue or pull request, number)
-  and the Work item page's **Link to a session…** (the sessions not over, newest first) make a
-  `user` link; a `user` or `branch` link chip has **Unlink**. Neither is a confirmed action: a
-  link changes nothing outside Calin.
+- `DELETE /sessions/{id}/links` takes the repo ID, kind and number as query parameters.
+  Adding and removing links require no confirmed action because a link changes nothing
+  outside Calin.
 - `Session.linked_issues` gives each issue a session is linked to by hand (repo, number, title),
   besides `Session.issue`, the one it started from, and the other issues of a session started
   from several. A session row shows them as "#4" beside its

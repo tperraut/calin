@@ -702,21 +702,10 @@ Each repo's entry in the repo strip then shows its pull request in short; select
 request in full and the link to it. The server looks at the pull requests on its own while the
 session is `shipping`.
 
-In the sessions list, a row whose session (or a session it dispatched) has pull requests shows a
-chip with the pull request icon and their count, each counted once: the ones they opened and the
-ones in their Links panel (linked by hand, on their branch, or for an impact report). It takes
-GitHub's color of the most urgent state: green while any is open, gray when all still in play are
-drafts, purple when all are merged, red when all are closed. A red dot beside the count means
-checks fail on one still open, an amber dot that changes were requested. Calin keeps no state for
-a linked pull request, so the chip only counts it ("1 open, 1 linked") and stays plain gray when
-none of the others is in play. Rest the pointer on it, reach it with Tab, or click it (tap it on a
-phone) for the card: each pull request with its title, state, `owner/repo`, number and the lines
-it adds and removes, open ones first; one the session did not open says how it is linked, as the
-Links panel does ("linked by hand"). An entry opens it on the Work page; the small arrow opens it
-on GitHub. Escape or a click elsewhere closes the card. The lines, and a linked pull request's
-state, show once the server has listed the repo's pull requests (the Work page or its watcher);
-until then a linked one says "State not read yet". Unlink it in the Links panel and it leaves the
-chip.
+In the task list, select the pull request count to open the task card. On a phone the card
+opens below the row. The card groups the pull requests the task opened or linked by repo.
+Select **Open the pull request** on a computer or **Open** on a phone to see the pull
+request on the GitHub page.
 
 A repo that fails is reported and the others carry on. The session is then `shipping`: Calin
 watches each pull request's state, checks and review, and **Send back to the agent** hands a
@@ -1028,28 +1017,26 @@ issue that cannot be read fails the start with a message that names it.
 
 ### Links to issues and pull requests
 
-A session is **linked** to the issues and pull requests it works on: the issue it started from,
-the pull requests it opened, a pull request opened outside Calin whose branch is the session's
-branch (linked as soon as Calin lists that repo's pull requests), and anything you link by hand
-(**Links** in the session's header: a repo, issue or pull request, and its number; or **Link to
-a session…** on the issue's or pull request's page). A link can point at any repo of the
-catalog, not only the session's own. The session header shows the links made by hand or by
-branch as chips, and **Links** lists every link with **Unlink** for those made by hand or by
-branch; a session's row and its repo strip name its linked issues ("#4"). `GET /api/v1/links`
-answers by session, repo, item or branch.
+A session links to the issue it started from and the pull requests it opened. When Calin
+lists a repo's pull requests, it also links any whose head branch is the session's branch.
+A link can point to any repo in the catalog, even one the session has not attached.
+`GET /api/v1/links` lists links by session, repo, item or branch.
 
 **Reviewing an existing pull request.** Ask the lead to review a pull request in your first
 message or a follow-up. Give its GitHub URL or the repo and PR number. The lead calls
-`link_pull_request` to link it to the task before handing off the review.
-The repo must be in Calin's catalog. If the lead
-cannot identify the pull request, it asks you. If the lookup fails, it tells you why.
-You can remove the link in **Links** with **Unlink**. Linking changes nothing on GitHub.
+`link_pull_request` before handing off the review. The pull request appears in
+**Info → Pull requests** and on the task card. If the target is unclear, the lead asks you
+which pull request to review. If the lookup fails, it tells you why. Linking changes nothing
+on GitHub.
+
+To remove a review link through the API, use
+`DELETE /api/v1/sessions/{id}/links?repo_id={repo_id}&kind=pull_request&number={number}`.
 
 **What an agent creates is linked at once.** When an agent runs `gh pr create` or `gh issue
 create` in a shell call (also inside a longer line, with `-R`, in `bash -c '…'`, or as a plain
 `gh api` call that posts to `repos/<owner>/<repo>/pulls` or `…/issues`) and the call succeeds,
 Calin reads the address `gh` printed, from the call's output only, and links the session that
-ran it: a child session's pull request goes to the child (the lead's card still lists it), and a
+ran it: a child session's pull request goes to the child (the task's Info panel also lists it), and a
 subagent inside the lead's process goes to the lead's session. Nothing is asked of GitHub, so the
 pull request shows on the task, its row and the GitHub tables' Task column as soon as the call
 ends; until a listing says its title it shows the `--title` of the command, else its number. The
