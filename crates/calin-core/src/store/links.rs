@@ -41,7 +41,7 @@ impl LinkFilter {
         }
     }
 
-    fn admits(&self, link: &WorkLink) -> bool {
+    pub(crate) fn admits(&self, link: &WorkLink) -> bool {
         let is =
             |wanted: &Option<String>, value: &str| wanted.as_deref().is_none_or(|w| w == value);
         is(&self.session_id, &link.session_id)

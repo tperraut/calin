@@ -20,7 +20,17 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
 | `started_from` | `Session.issue`, the issue the session was started from; and, for a session started from several issues, a `work_linked` event for each issue after the first (integrations spec, section 2) |
 | `opened` | a `pull_request_opened` event: the session shipped it; or a `work_linked` event the driver writes when a completed shell call of one of the session's agents created it (below) |
 | `branch` | a `work_linked` event: a pull request Calin did not open whose head branch is the session's branch in that repo, found when Calin lists the repo's pull requests |
-| `user` | a `work_linked` event: the user linked it (`POST /sessions/{id}/links`) |
+| `user` | a `work_linked` event when the user links an item (`POST /sessions/{id}/links`) or asks the lead to review a pull request |
+
+- **Review requests.** When the user explicitly asks to review an existing pull request, in
+  the first message or a follow-up, the lead calls `link_pull_request` for each target as soon
+  as it is clear, before delegating. A mention alone does not count. The lead asks about
+  unclear targets and tells the user why a lookup failed.
+  The tool takes a GitHub pull request `url` or a `repo` (catalog name or `owner/repo`) and
+  positive `number`. It links only the session of the calling agent. The repo must be in the
+  catalog. The same lookup as a manual link supplies the title and address. The user can
+  unlink it. Linking writes nothing to GitHub and records no delivery. A repeat returns the
+  existing link with its original origin and no new event. The manual route still returns 409.
 
 - **Created by the agent.** A completed tool item (`item_completed`, tool kind `execute`, status
   `completed`) whose `input.command` runs `gh pr create`, `gh issue create` or a `gh api` call

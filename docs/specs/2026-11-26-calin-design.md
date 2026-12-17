@@ -370,6 +370,7 @@ per-session token:
 | Tool | Effect |
 | --- | --- |
 | `attach_repo` | Add a repo to the session and receive its worktree path |
+| `link_pull_request` | Link the current session to an existing pull request the user asked to review (GitHub work spec, section 1) |
 | `dispatch` | Start a child session with a brief, a repo subset and a budget |
 | `send_message` | Message another agent in the session tree, or the user |
 | `report` | Return a result or a verdict to the parent |
