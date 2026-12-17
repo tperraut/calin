@@ -199,7 +199,7 @@ describe("Worktrees", () => {
             session_repo_id: "r2",
             repo_name: "web",
             branch: "calin/web-def456",
-            reason: "in use: its task is not archived",
+            reason: "its task is not archived",
           },
         ],
         all_merged: false,
@@ -229,16 +229,71 @@ describe("Worktrees", () => {
       "Deletes the branch calin/fix-abc123 on this machine and on origin",
     );
     expect(find(dialog, "details").textContent).toContain(
-      "Still at work): in use: its task is not archived",
+      "Still at work): its task is not archived",
     );
     const reads = listWorktrees.mock.calls.length;
     await click(button(dialog, "Clean up"));
     await until(() => listWorktrees.mock.calls.length === reads + 1);
     expect(cleanUp.mock.calls[0]?.[0].scope).toEqual({ scope: "unused" });
+    expect(cleanUp.mock.calls[0]?.[0].discard_unsaved).toBe(false);
     expect(cleanUp.mock.calls[0]?.[0].items[0]?.remote_tip).toBe("b".repeat(40));
     const done = find(document.body, '[role="dialog"]');
     expect(done.textContent).toContain("origin kept it: protected branch");
     expect(listWorktrees.mock.calls.length).toBe(reads + 1);
+  });
+
+  it("previews one batch and submits only the selected items with their exact risks", async () => {
+    const items = [
+      makeCleanupItem(),
+      makeCleanupItem({ session_repo_id: "files", uncommitted: 1 }),
+      makeCleanupItem({ session_repo_id: "commits", unsaved_commits: 1 }),
+      makeCleanupItem({ session_repo_id: "both", uncommitted: 2, unsaved_commits: 3 }),
+    ];
+    const cleanUp = vi.fn((_body: CleanupRequest) => Promise.resolve({ items: [] }));
+    const { host } = await mountApp("/settings/worktrees", {
+      api: server({
+        cleanupPlan: () => Promise.resolve({ items, skipped: [], all_merged: false }),
+        cleanUp,
+      }),
+    });
+    await until(() => host.textContent?.includes("Worktrees on disk") === true);
+    await click(button(host, "Clean up"));
+    const dialog = find(document.body, '[role="dialog"]');
+    const toggle = (words: string) => {
+      const label = [...dialog.querySelectorAll("label")].find((one) =>
+        one.textContent?.includes(words),
+      );
+      if (!label) throw new Error(`Missing choice for ${words}`);
+      return find<HTMLInputElement>(label, "input");
+    };
+    const files = toggle("uncommitted files");
+    const commits = toggle("unpushed commits");
+    expect(files.checked).toBe(false);
+    expect(commits.checked).toBe(false);
+    expect(dialog.textContent).toContain("1 worktree and 1 branch");
+    expect(dialog.textContent).toContain("2 uncommitted files and 3 unpushed commits");
+    const rows = dialog.querySelectorAll("li");
+    expect(rows[1]?.textContent).toContain("Excluded");
+    await click(commits);
+    expect(rows[2]?.textContent).toContain("Deletes the worktree");
+    expect(rows[3]?.textContent).toContain("Excluded");
+    await click(files);
+    expect(dialog.textContent).toContain("4 worktrees and 4 branches");
+    expect(rows[3]?.textContent).toContain("Deletes the worktree");
+    await click(commits);
+    expect(rows[3]?.textContent).toContain("Excluded");
+    expect(dialog.textContent).toContain("2 worktrees and 2 branches");
+    expect(cleanUp).not.toHaveBeenCalled();
+    await click(button(dialog, "Clean up"));
+    expect(cleanUp).toHaveBeenCalledOnce();
+    expect(cleanUp.mock.calls[0]?.[0]).toMatchObject({
+      scope: { scope: "unused" },
+      discard_unsaved: true,
+      items: [
+        { session_repo_id: "r1", uncommitted: 0, unsaved_commits: 0 },
+        { session_repo_id: "files", uncommitted: 1, unsaved_commits: 0 },
+      ],
+    });
   });
 });
 

@@ -8,10 +8,9 @@ export function ArchiveDialog(props: { actions: TaskActions }) {
     <Show when={props.actions.pending()} keyed>
       {(pending) => (
         <CleanupDialog
-          mode="archive"
           plan={pending.plan}
-          run={(items, discard) => {
-            props.actions.archiveAndClean(pending.session, items, discard);
+          run={(items) => {
+            props.actions.archiveAndClean(pending.session, items);
             return Promise.resolve(undefined);
           }}
           archiveOnly={() => props.actions.archiveOnly(pending.session)}
