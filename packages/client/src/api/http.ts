@@ -62,6 +62,7 @@ import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { RunnerLimits } from "../gen/RunnerLimits";
 import type { SendMessageRequest } from "../gen/SendMessageRequest";
 import type { SetModelRequest } from "../gen/SetModelRequest";
+import type { SetTodoRequest } from "../gen/SetTodoRequest";
 import type { Session } from "../gen/Session";
 import type { SessionDetail } from "../gen/SessionDetail";
 import type { SessionRepo } from "../gen/SessionRepo";
@@ -365,6 +366,7 @@ export interface Api {
   /** Renames the task: one line, not blank, at most 200 characters. */
   renameSession(id: string, title: string): Promise<void>;
   setModel(id: string, model: SetModelRequest["model"]): Promise<void>;
+  setTodo(id: string, body: SetTodoRequest): Promise<void>;
   /** The lead's effort from its next message; `null` goes back to the runner's default. */
   setEffort(id: string, effort: Effort | null): Promise<void>;
   /** Whether the task continues by itself when a usage limit it waits on has reset. */
@@ -885,6 +887,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     resumeSession: (id, body) => empty("POST", `${sessionPath(id)}/resume`, body),
     renameSession: (id, title) => empty("PUT", `${sessionPath(id)}/title`, { title }),
     setModel: (id, model) => empty("PUT", `${sessionPath(id)}/model`, { model }),
+    setTodo: (id, body) => empty("PUT", `${sessionPath(id)}/todo`, body),
     setEffort: (id, effort) => empty("PUT", `${sessionPath(id)}/effort`, { effort }),
     setAutoResume: setOption("auto-resume"),
     setAdvisor: setOption("advisor"),

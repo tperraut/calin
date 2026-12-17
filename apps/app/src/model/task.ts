@@ -70,8 +70,9 @@ export function taskGroupOf(session: Session): TaskGroup {
  */
 export const canInterrupt = (status: SessionStatus): boolean =>
   status === "running" || status === "waiting" || status === "queued";
-export const canStop = (status: SessionStatus): boolean =>
+export const isOpen = (status: SessionStatus): boolean =>
   status !== "done" && status !== "failed" && status !== "cancelled";
+export const canStop = isOpen;
 
 /** A task is a root session: the sessions it dispatched are its agents' work, not tasks. */
 export const isTask = (session: Session): boolean => session.parent_session_id === null;

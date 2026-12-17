@@ -338,6 +338,21 @@ describe("http api", () => {
     ]);
   });
 
+  it("sets a manual check by step and id and reports a stale check", async () => {
+    const { api, fetchFn } = setup(() => Promise.resolve(new Response(null, { status: 204 })));
+    const item = { step: "Review", id: "pdf", done: true };
+    await expect(api.setTodo("s 1", item)).resolves.toBeUndefined();
+    expect(fetchFn).toHaveBeenCalledWith(
+      "/api/v1/sessions/s%201/todo",
+      expect.objectContaining({ method: "PUT", body: JSON.stringify(item) }),
+    );
+    fetchFn.mockResolvedValueOnce(json({ error: "step changed" }, 409));
+    await expect(api.setTodo("s 1", { ...item, done: false })).rejects.toMatchObject({
+      status: 409,
+      message: "step changed",
+    });
+  });
+
   it("reads a team, renames a task, sets an effort and resumes on another runner", async () => {
     const { api, fetchFn } = setup((_input, init) =>
       Promise.resolve(
