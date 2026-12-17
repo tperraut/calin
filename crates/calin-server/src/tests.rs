@@ -1854,6 +1854,19 @@ async fn workspace() -> Workspace {
 }
 
 #[tokio::test]
+async fn a_failed_branch_lookup_leaves_the_other_repos_readable() {
+    let ws = workspace().await;
+    let list = format!("/api/v1/sessions/{}/changes", ws.session_id);
+    let before: Vec<RepoChanges> = get(&ws.app, &list).await.json();
+    let id = &before[0].session_repo_id;
+    std::fs::write(ws.worktree.join(".git"), "gitdir: unavailable\n").unwrap();
+    let url = format!("{list}?targets=%7B%22{id}%22%3A%22main%22%7D");
+    let changes: Vec<RepoChanges> = get(&ws.app, &url).await.json();
+    assert!(changes[0].base_ref.is_none() && changes[0].files.is_empty());
+    assert_eq!(changes[1], before[1]);
+}
+
+#[tokio::test]
 async fn comparison_targets_are_read_only_and_scoped_to_one_write_repo() {
     let ws = workspace().await;
     let dir = &ws.worktree;

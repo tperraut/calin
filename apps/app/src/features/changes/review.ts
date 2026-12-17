@@ -123,8 +123,12 @@ export function inert(text: string): string {
   return out;
 }
 
-const lineLabel = (comment: LineComment): string =>
-  comment.side === "old" ? `line ${comment.line} (removed)` : `line ${comment.line}`;
+function lineLabel(comment: LineComment): string {
+  const line = `line ${comment.line}`;
+  if (comment.side === "new") return line;
+  const target = comment.branch ? ` against ${inert(comment.branch)}` : "";
+  return `${line} (removed${target})`;
+}
 
 /** The one message that carries every comment: each file, line, the line itself and the comment. */
 export function reviewMessage(comments: readonly LineComment[]): string {

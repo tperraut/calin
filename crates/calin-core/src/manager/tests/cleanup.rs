@@ -209,14 +209,13 @@ async fn a_task_merged_into_its_target_is_offered_and_cleaned_only_once_archived
     commit(&task.worktree(), "fix.txt", "the fix");
     task.merge_into_main();
 
-    let comparison = task
-        .manager
-        .changes_against(
+    let compare = || {
+        task.manager.changes_against(
             &task.id,
             [(task.repo.id.clone(), "review-base".to_owned())].into(),
         )
-        .await
-        .unwrap();
+    };
+    let comparison = compare().await.unwrap();
     assert_eq!(comparison[0].target.as_deref(), Some("review-base"));
     assert_eq!(comparison[0].files[0].path, "fix.txt");
 
@@ -273,6 +272,7 @@ async fn a_task_merged_into_its_target_is_offered_and_cleaned_only_once_archived
     // Still readable: no files and the branch said deleted, never an error.
     let changes = task.manager.changes(&task.id).await.unwrap();
     assert!(changes[0].branch_deleted && changes[0].files.is_empty());
+    assert!(compare().await.unwrap()[0].branch_deleted);
     // The worktree cannot come back without its branch.
     assert!(
         task.manager

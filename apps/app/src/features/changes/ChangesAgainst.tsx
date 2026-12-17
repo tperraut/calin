@@ -1,18 +1,18 @@
 import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
-import { sessionVersion } from "../../app/sessionDetail";
 import { TaskChangesContext, unavailable, type Comparison } from "./useTaskChanges";
 
 export function BranchPicker(props: { task: string; repo: Comparison }) {
-  const { api, sessions } = useContext(AppDataContext);
+  const { api } = useContext(AppDataContext);
   const changes = useContext(TaskChangesContext);
   const id = createMemo(() => props.repo.session_repo_id);
   const selected = () => props.repo.choice;
   const [branches, setBranches] = createSignal<string[]>([]);
   const [problem, setProblem] = createSignal<string>();
+  const [refresh, setRefresh] = createSignal(0);
   createEffect(
-    () => [props.task, id(), sessionVersion(sessions.get(props.task))] as const,
+    () => [props.task, id(), refresh()] as const,
     ([task, repo]) => {
       let current = true;
       api.listBranches(task, repo).then(
@@ -40,6 +40,7 @@ export function BranchPicker(props: { task: string; repo: Comparison }) {
         Compare with
         <select
           aria-label={`Compare ${props.repo.name} against`}
+          onFocus={() => setRefresh((n) => n + 1)}
           class="min-h-11 min-w-0 flex-1 cursor-pointer truncate rounded-box border border-line bg-panel px-2 text-text desk:min-h-7"
           onChange={(event) => changes.choose(id(), event.currentTarget.value)}
         >
