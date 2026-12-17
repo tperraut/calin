@@ -394,7 +394,8 @@ try {
   await page.getByRole("button", { name: /^Start/ }).click();
   // A task just started moves to its lead's chat; the Flow tab is the way back to the graph.
   await page.waitForURL(/[?&]agent=/, { timeout: 15000 });
-  await page.getByRole("tablist", { name: "Task tools" }).getByRole("tab", { name: "Flow" }).click();
+  const openFlow = (view) => view.getByRole("tablist", { name: "Task tools" }).getByRole("tab", { name: "Flow" }).click();
+  await openFlow(page);
   const busyId = taskOf(page.url());
   const busyNode = page.locator('[data-node^="session:"]').first();
   await busyNode.getByText(/^Running sleep 600 · /).waitFor({ timeout: 20000 });
@@ -984,7 +985,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
 </script></body></html>`,
   );
   const flowUrl = `${base}/tasks/${workId}`;
-  await page.goto(flowUrl);
+  await page.goto(agentChat);
+  await openFlow(page);
+  await page.waitForURL(flowUrl, { timeout: 15000 });
   const infoArtifact = page.getByRole("button", { name: /x\.html/ });
   const artifactDialog = page.getByRole("dialog", { name: "Artifact, full size" });
   const graph = page.frameLocator('[role="dialog"] iframe');
@@ -992,10 +995,10 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     await page.setViewportSize(viewport);
     await infoArtifact.click();
     await graph.getByText("Graph ran").waitFor({ timeout: 15000 });
-    check(`Info opens the page over Flow at ${viewport.width}px`, page.url() === flowUrl && !(await overflows(page)));
+    check(`Info opens the page over Flow at ${viewport.width}px`, page.url() === flowUrl && !(await overflows(page)), page.url());
     await artifactDialog.getByRole("button", { name: "Close", exact: true }).click();
     await artifactDialog.waitFor({ state: "hidden" });
-    check(`closing the page keeps Info at ${viewport.width}px`, page.url() === flowUrl && await infoArtifact.isVisible());
+    check(`closing the page keeps Info at ${viewport.width}px`, page.url() === flowUrl && await infoArtifact.isVisible(), page.url());
   }
   await page.setViewportSize(DESKTOP);
   await page.goto(`${flowUrl}/artifacts`);

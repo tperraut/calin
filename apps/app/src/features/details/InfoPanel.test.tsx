@@ -327,6 +327,17 @@ describe("the Info tab", () => {
     expect(location.href).toBe(url);
   });
 
+  it("shows a plain path when the artifact's repo is no longer attached", async () => {
+    const [page] = await api.listArtifacts();
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { ...api, listArtifacts: async () => [{ ...page, session_repo_id: "detached" }] },
+    });
+    const { dialog } = await openArtifact(host);
+    expect(text(dialog)).toContain(page.path);
+    expect(dialog.querySelector('a[href^="vscode:"], a[href^="zed:"]')).toBeNull();
+  });
+
   it("opens a child work folder file without fetching repos and closes on Escape", async () => {
     const [page] = await api.listArtifacts();
     const file = { ...page, session_id: "child", session_repo_id: null, repo: null };
