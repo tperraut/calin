@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::manager::work::{Asked, GITHUB_PARALLEL};
+use crate::store::{Feed, Live};
 use crate::testing::write_executable;
 use calin_git::PullRequestStates;
 
@@ -60,6 +61,13 @@ struct Gh {
 }
 
 impl Gh {
+    fn config(&self) -> ManagerConfig {
+        ManagerConfig {
+            gh_bin: self.dir.path().join("gh"),
+            ..config()
+        }
+    }
+
     fn new() -> Self {
         let dir = TempDir::new().unwrap();
         write_executable(&dir.path().join("gh"), GH);
@@ -159,11 +167,7 @@ fn mine(found: &[(&str, u32)], more: bool) -> String {
 async fn page(gh: &Gh, names: &[&str], settings: Settings) -> (SessionManager, TempDir, TempDir) {
     let dir = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();
-    let config = ManagerConfig {
-        gh_bin: gh.dir.path().join("gh"),
-        ..config()
-    };
-    let (manager, _starts) = manager_with(&dir, false, config).await;
+    let (manager, _starts) = manager_with(&dir, false, gh.config()).await;
     for name in names {
         let repo = registered(&manager, clones.path(), name).await;
         git(
@@ -721,22 +725,71 @@ async fn a_detail_changes_both_work_lists_without_renewing_or_reopening_a_merge(
     assert_eq!(gh.calls("pr list").len(), 3);
 }
 
+async fn heard(feed: &mut Live<Feed>) -> Vec<Feed> {
+    let mut heard = Vec::new();
+    while let Ok(Ok(item)) = tokio::time::timeout(Duration::from_millis(300), feed.recv()).await {
+        heard.push(item);
+    }
+    heard
+}
+
+#[tokio::test]
+async fn preview_and_watch_resolve_an_agents_archived_link_outside_the_list() {
+    let tree = super::created::archived_with_agent_pull().await;
+    let id = &tree.root.id;
+    let gh = Gh::new();
+    let fifty: Vec<_> = (13..=62).map(|n| gh_pull(n, "OPEN")).collect();
+    gh.set("prs.json", &json!(fifty).to_string());
+    let (manager, _starts) = manager_with(&tree._dir, false, gh.config()).await;
+    let repo = manager.list_repos().await.remove(0).id;
+    let before = manager.get(id).await.unwrap();
+    assert!(before.session.archived && before.pull_requests.is_empty());
+    let card = async || manager.session_pull_requests(id).await.unwrap().remove(0);
+    assert_eq!(card().await.unread, Some(true));
+    within(async {
+        while gh.calls("pr view 12 ").is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert_eq!(gh.calls("pr view 12 ").len(), 1);
+    assert_eq!(card().await.unread, Some(true));
+    let (_, mut feed) = manager.store().subscribe_sessions().await.unwrap();
+    let changed = [Feed::WorkChanged {
+        repo_id: repo.clone(),
+    }];
+    gh.set("pr-12.json", &gh_pull(12, "OPEN").to_string());
+    manager.pull_request_page(&repo, 12).await.unwrap();
+    assert_eq!(heard(&mut feed).await, changed);
+    let open = card().await;
+    assert_eq!((open.unread, open.state), (None, PullRequestState::Open));
+    gh.set("pr-12.json", &gh_pull(12, "MERGED").to_string());
+    manager
+        .watch_repo(&repo, PullRequestStates::All, None)
+        .await;
+    assert_eq!(heard(&mut feed).await, changed);
+    let merged = card().await;
+    assert_eq!(
+        (merged.unread, merged.state),
+        (None, PullRequestState::Merged)
+    );
+    assert_eq!(merged.sessions[0].origin, LinkOrigin::Opened);
+    assert!(!manager.linked_repos().await.unwrap().contains(&repo));
+    manager.pull_request_page(&repo, 12).await.unwrap();
+    assert_eq!(heard(&mut feed).await, []);
+    assert_eq!(
+        manager.get(id).await.unwrap().session.head_seq,
+        before.session.head_seq
+    );
+}
+
 #[tokio::test]
 async fn the_sessions_feed_says_when_a_read_of_a_repos_pull_requests_found_a_change() {
-    use crate::store::Feed;
     let gh = Gh::new();
     gh.set("prs.json", &json!([gh_pull(5, "OPEN")]).to_string());
     let (manager, _dir, _clones) = page(&gh, &["api"], Settings::default()).await;
     let repo = manager.list_repos().await.remove(0).id;
     let (_, mut feed) = manager.store().subscribe_sessions().await.unwrap();
-    let heard = async |feed: &mut crate::store::Live<Feed>| {
-        let mut heard = Vec::new();
-        while let Ok(Ok(item)) = tokio::time::timeout(Duration::from_millis(300), feed.recv()).await
-        {
-            heard.push(item);
-        }
-        heard
-    };
     let read = || manager.work_pull_requests_fresh(&repo, PullRequestStates::All, None);
     let changed = vec![Feed::WorkChanged {
         repo_id: repo.clone(),
