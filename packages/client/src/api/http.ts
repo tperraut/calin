@@ -473,9 +473,10 @@ export interface Api {
   /** An artifact's text, for Markdown; `sessionRepoId` is absent for the session's work folder. */
   readArtifactText(id: string, sessionRepoId: string | undefined, path: string): Promise<string>;
   /** What the session changed, one entry per attached repo. */
-  getChanges(id: string): Promise<RepoChanges[]>;
+  getChanges(id: string, targets?: Readonly<Record<string, string>>): Promise<RepoChanges[]>;
+  listBranches(id: string, sessionRepoId: string): Promise<string[]>;
   /** Both sides of one changed file. `path` is relative to the repo root (api.rs, Semantics). */
-  getDiff(id: string, sessionRepoId: string, path: string): Promise<FileDiff>;
+  getDiff(id: string, sessionRepoId: string, path: string, target?: string): Promise<FileDiff>;
   /** One level of a repo's tree; an empty `path` lists the root. */
   listTree(id: string, sessionRepoId: string, path: string): Promise<TreeEntry[]>;
   readFile(id: string, sessionRepoId: string, path: string): Promise<FileContent>;
@@ -535,10 +536,16 @@ const automationPath = (id: string) => `/automations/${encodeURIComponent(id)}`;
 const tokenPath = (id: string) => `/tokens/${encodeURIComponent(id)}`;
 
 // A path is one query value: `/` and every awkward character in it travel percent-encoded.
-function inRepoPath(id: string, sessionRepoId: string, route: string, path: string): string {
+function inRepoPath(
+  id: string,
+  sessionRepoId: string,
+  route: string,
+  path?: string,
+  target?: string,
+): string {
   return (
     `${sessionPath(id)}/repos/${encodeURIComponent(sessionRepoId)}/${route}` +
-    (path === "" ? "" : `?path=${encodeURIComponent(path)}`)
+    queryString({ path: path || undefined, target })
   );
 }
 
@@ -990,8 +997,14 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     listArtifacts: (id) => json<Artifact[]>("GET", `${sessionPath(id)}/artifacts`),
     readArtifactText: async (id, repo, path) =>
       (await http.sendTo(artifactUrl(id, repo, path), "GET")).text(),
-    getChanges: (id) => json<RepoChanges[]>("GET", `${sessionPath(id)}/changes`),
-    getDiff: (id, repo, path) => json<FileDiff>("GET", inRepoPath(id, repo, "diff", path)),
+    getChanges: (id, targets) =>
+      json<RepoChanges[]>(
+        "GET",
+        `${sessionPath(id)}/changes${queryString({ targets: JSON.stringify(targets) })}`,
+      ),
+    listBranches: (id, repo) => json<string[]>("GET", inRepoPath(id, repo, "branches")),
+    getDiff: (id, repo, path, target) =>
+      json<FileDiff>("GET", inRepoPath(id, repo, "diff", path, target)),
     listTree: (id, repo, path) => json<TreeEntry[]>("GET", inRepoPath(id, repo, "tree", path)),
     readFile: (id, repo, path) => json<FileContent>("GET", inRepoPath(id, repo, "file", path)),
     writeFile: (id, repo, path, body) =>

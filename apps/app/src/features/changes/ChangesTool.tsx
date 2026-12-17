@@ -14,9 +14,9 @@ import type { FileDiffView } from "./fileDiff";
 import { LineCounts } from "./LineCounts";
 import { anchorOf, type LineAnchor } from "./lineDiff";
 import { createReview, reviewMessage, reviewTargets, type ReviewTarget } from "./review";
-import { sessionVersion, useSessionDetail } from "../../app/sessionDetail";
+import { useSessionDetail } from "../../app/sessionDetail";
 import { PathLink } from "../details/PathLink";
-import { useTaskChanges } from "./useTaskChanges";
+import { TaskChangesContext, unavailable } from "./useTaskChanges";
 
 const commentsLabel = (count: number): string =>
   count === 1 ? "Send 1 comment" : `Send ${count} comments`;
@@ -31,7 +31,7 @@ export function ChangesTool(props: { task: string }) {
   const { desk } = useContext(FormFactorContext);
   const address = useAddress();
   const navigate = useNavigate();
-  const changes = useTaskChanges(() => props.task);
+  const changes = useContext(TaskChangesContext);
   const detail = useSessionDetail(() => props.task);
   const review = createMemo(() => createReview(props.task));
 
@@ -52,12 +52,7 @@ export function ChangesTool(props: { task: string }) {
   });
   const repoOfTarget = () =>
     changes.list()?.find((repo) => repo.session_repo_id === target()?.sessionRepoId);
-  const changed = () =>
-    changedFiles(changes.list() ?? []).find(
-      (entry) =>
-        entry.target.sessionRepoId === target()?.sessionRepoId &&
-        entry.target.path === target()?.path,
-    )?.file;
+  const changed = () => repoOfTarget()?.files.find((file) => file.path === target()?.path);
   const openFile = (task: string, file: FileTarget, replace = false) =>
     navigate(
       href({
@@ -93,12 +88,19 @@ export function ChangesTool(props: { task: string }) {
   const [view, setView] = createSignal<FileDiffView | undefined>();
   const [problem, setProblem] = createSignal<string | undefined>();
   createEffect(
-    () => [target(), props.task, sessionVersion(sessions.get(props.task))] as const,
-    ([file, task]) => {
+    () => {
+      const file = target();
+      if (!file || !changed()) return;
+      return { file, task: props.task, branch: repoOfTarget()?.choice };
+    },
+    (request) => {
       let current = true;
-      if (file === undefined) return;
+      setView(undefined);
+      setProblem(undefined);
+      if (!request) return;
+      const { file, task, branch } = request;
       import("./fileDiff")
-        .then(({ loadFileDiff }) => loadFileDiff(api, task, file))
+        .then(({ loadFileDiff }) => loadFileDiff(api, task, file, branch))
         .then(
           (loaded) => {
             if (!current) return;
@@ -199,16 +201,16 @@ export function ChangesTool(props: { task: string }) {
     </For>
   );
 
+  const diffStatus = () => {
+    const repo = repoOfTarget();
+    if (changes.problem() || problem() || (repo && unavailable(repo))) return;
+    if (!changes.list() || repo?.pending || changed()) return "Loading…";
+    return repo ? "This file has no change left." : "No change yet.";
+  };
   const Diff = () => (
     <Show
       when={target() === undefined ? undefined : view()}
-      fallback={
-        <p class="m-0 px-4 py-3 text-muted">
-          {changes.list() !== undefined && changedFiles(changes.list() ?? []).length === 0
-            ? "No change yet."
-            : "Loading…"}
-        </p>
-      }
+      fallback={<p class="m-0 px-4 py-3 text-muted">{diffStatus()}</p>}
     >
       {(shown) => (
         <Show

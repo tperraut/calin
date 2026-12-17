@@ -1,9 +1,10 @@
 import type { FileDiff } from "@calin/client/gen/FileDiff";
 import type { RepoChanges } from "@calin/client/gen/RepoChanges";
-import { makeSession } from "@calin/client/testing/fixtures";
+import { TOPIC_SESSIONS } from "@calin/client/api/socket";
+import { deferred, makeSession } from "@calin/client/testing/fixtures";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
-import { find, settle } from "../../test/render";
+import { find, settle, unmountAll } from "../../test/render";
 import { reviewKey } from "./review";
 
 const changes = (): RepoChanges[] => [
@@ -70,6 +71,133 @@ async function comment(host: HTMLElement, line: string, text: string) {
 }
 
 describe("the Changes tool", () => {
+  const picker = (host: HTMLElement, repo = "api") =>
+    find<HTMLSelectElement>(host, `select[aria-label="Compare ${repo} against"]`);
+  const choose = async (select: HTMLSelectElement, value: string) => {
+    select.value = value;
+    expect(select.value).toBe(value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+  };
+
+  it("keeps the totals and diff on the selected branch across late reads and session refreshes", async () => {
+    const lateList = deferred<RepoChanges[]>();
+    const lateDiff = deferred<FileDiff>();
+    let revision = 4;
+    const getDiff = vi.fn((_id: string, _repo: string, _path: string, target?: string) =>
+      target === "slow"
+        ? lateDiff.promise
+        : Promise.resolve({ ...diff(), old: target ? `base ${revision}\n` : diff().old }),
+    );
+    const { host, socket } = await mountApp(FILE_URL, {
+      sessions: team(),
+      api: {
+        listBranches: () => Promise.resolve(["dev", "slow", "late"]),
+        getChanges: (_id, targets) => {
+          const target = targets?.r1;
+          if (target === "late") return lateList.promise;
+          return Promise.resolve(
+            target ? [{ ...changes()[0], target, added: revision }] : changes(),
+          );
+        },
+        getDiff,
+      },
+    });
+    await until(() => lineButton(host, "todo!()") !== undefined);
+    await choose(picker(host), "slow");
+    await until(() => getDiff.mock.calls.some((args) => args[3] === "slow"));
+    expect(lineButton(host, "todo!()")).toBeUndefined();
+    await choose(picker(host), "late");
+    await choose(picker(host), "dev");
+    await until(() => lineButton(host, "base 4") !== undefined);
+    lateList.resolve(changes());
+    lateDiff.resolve(diff());
+    await settle();
+    expect(find(host, "main").textContent).toContain("Changes against dev");
+    expect(find(host, "main").textContent).not.toContain("no pull request yet");
+    expect(find(host, 'section[aria-label="api"] button').textContent).toContain("+4");
+    expect(lineButton(host, "base 4")).toBeDefined();
+    revision = 8;
+    socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: { ...team()[0], head_seq: 42 },
+    });
+    await until(() => lineButton(host, "base 8") !== undefined);
+    expect(find(host, 'section[aria-label="api"] button').textContent).toContain("+8");
+    await choose(picker(host), "");
+    await until(() => lineButton(host, "todo!()") !== undefined);
+  });
+
+  it("remembers a phone choice per task and repo, including a clean repo, and recovers when the branch vanishes", async () => {
+    let gone = false;
+    const open = (id: string) =>
+      mountApp(`/tasks/${id}/changes`, {
+        sessions: [makeSession(id)],
+        width: PHONE,
+        api: {
+          listBranches: () => Promise.resolve(gone ? [] : ["release/a"]),
+          getChanges: (_task, targets) => {
+            const clean = { ...changes()[0], files: [], added: 0, removed: 0 };
+            return Promise.resolve([
+              targets?.r1
+                ? gone
+                  ? { ...clean, base_ref: null }
+                  : { ...changes()[0], target: targets.r1 }
+                : clean,
+              { ...clean, name: "lib", session_repo_id: "r2", target: targets?.r2 },
+              { ...clean, name: "docs", session_repo_id: "r3", branch: null },
+            ]);
+          },
+        },
+      });
+    const first = await open("t1");
+    await until(() => first.host.querySelectorAll("select option").length >= 4);
+    expect(first.host.querySelectorAll("select")).toHaveLength(2);
+    await choose(picker(first.host), "release/a");
+    await until(() => first.host.textContent?.includes("src/main.rs") === true);
+    unmountAll();
+    const other = await open("t2");
+    await settle();
+    expect(picker(other.host).value).toBe("");
+    unmountAll();
+    gone = true;
+    const { host } = await open("t1");
+    await until(() => host.textContent?.includes("Cannot compare against release/a") === true);
+    expect(picker(host, "lib").value).toBe("");
+    await choose(picker(host), "");
+    await settle();
+    expect(host.textContent).not.toContain("Cannot compare");
+    expect(host.textContent).toContain("No change yet");
+  });
+
+  it("clears the open diff when its file drops out and distinguishes an unavailable comparison", async () => {
+    const { host } = await mountApp(FILE_URL, {
+      sessions: team(),
+      api: {
+        listBranches: () => Promise.resolve(["clean", "gone"]),
+        getChanges: (_id, targets) => {
+          const target = targets?.r1;
+          if (!target) return Promise.resolve(changes());
+          const clean = { ...changes()[0], files: [], added: 0, removed: 0 };
+          return Promise.resolve([
+            target === "gone" ? { ...clean, base_ref: null } : { ...clean, target },
+          ]);
+        },
+        getDiff: () => Promise.resolve(diff()),
+      },
+    });
+    await until(() => lineButton(host, "todo!()") !== undefined);
+    await choose(picker(host), "clean");
+    const main = find(host, "main");
+    await until(() => main.textContent?.includes("This file has no change left") === true);
+    expect(lineButton(host, "todo!()")).toBeUndefined();
+    await choose(picker(host), "gone");
+    await until(() => main.textContent?.includes("Cannot compare against gone") === true);
+    expect(main.textContent).not.toContain("no change left");
+    await choose(picker(host), "");
+    await until(() => lineButton(host, "todo!()") !== undefined);
+  });
+
   it("shows the open file's diff, coloured by kind of line", async () => {
     const { host } = await mountApp(FILE_URL, {
       sessions: team(),
@@ -102,7 +230,7 @@ describe("the Changes tool", () => {
     await until(() => window.location.search.includes("file="));
     expect(window.location.search).toBe("?panel=changes&file=api%2Fsrc%2Fmain.rs");
     await until(() => getDiff.mock.calls.length > 0);
-    expect(getDiff).toHaveBeenCalledWith("t1", "r1", "src/main.rs");
+    expect(getDiff).toHaveBeenCalledWith("t1", "r1", "src/main.rs", undefined);
   });
 
   it("collects line comments and sends them all at once to the chosen agent", async () => {

@@ -1854,6 +1854,92 @@ async fn workspace() -> Workspace {
 }
 
 #[tokio::test]
+async fn comparison_targets_are_read_only_and_scoped_to_one_write_repo() {
+    let ws = workspace().await;
+    let dir = &ws.worktree;
+    let app = &ws.app;
+    let list = format!("/api/v1/sessions/{}/changes", ws.session_id);
+    let before: Vec<RepoChanges> = get(app, &list).await.json();
+    let id = &before[0].session_repo_id;
+    let compare =
+        |repo: &str, name: &str| format!("{list}?targets=%7B%22{repo}%22%3A%22{name}%22%7D");
+    git(dir, &["branch", "release/one"]);
+    std::fs::write(dir.join("README.md"), "committed\n").unwrap();
+    git(dir, &["commit", "-qm", "edit", "--", "README.md"]);
+    git(
+        dir,
+        &["update-ref", "refs/remotes/origin/release/one", "HEAD"],
+    );
+    git(dir, &["update-ref", "refs/remotes/origin/dev", "HEAD"]);
+    git(
+        dir,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/dev",
+        ],
+    );
+    git(dir, &["update-ref", "refs/remotes/other/ignored", "HEAD"]);
+    git(dir, &["tag", "ignored"]);
+    std::fs::write(dir.join("README.md"), "unstaged\n").unwrap();
+    let branches: Vec<String> = get(app, &format!("{}/branches", ws.api_url)).await.json();
+    assert_eq!(
+        branches,
+        [
+            before[0].branch.as_deref().unwrap(),
+            "dev",
+            "main",
+            "release/one"
+        ]
+    );
+    let changes: Vec<RepoChanges> = get(app, &compare(id, "release%2Fone")).await.json();
+    assert_eq!(changes[0].target.as_deref(), Some("release/one"));
+    assert_eq!(changes[0].base_ref, Some(git(dir, &["rev-parse", "HEAD"])));
+    assert_eq!((changes[0].added, changes[0].removed), (2, 1));
+    assert_eq!(changes[1], before[1]);
+    let diff = format!("{}/diff?path=README.md", ws.api_url);
+    let selected: FileDiff = get(app, &format!("{diff}&target=release%2Fone"))
+        .await
+        .json();
+    assert_eq!(selected.old.as_deref(), Some("committed\n"));
+    assert_eq!(selected.new.as_deref(), Some("unstaged\n"));
+    let automatic: FileDiff = get(app, &diff).await.json();
+    assert_eq!(automatic.old.as_deref(), Some("# readme\n"));
+    git(
+        dir,
+        &["update-ref", "-d", "refs/remotes/origin/release/one"],
+    );
+    let local: Vec<RepoChanges> = get(app, &compare(id, "release%2Fone")).await.json();
+    assert_eq!(local[0].base_ref, before[0].base_ref);
+    assert_eq!(local[0].target.as_deref(), Some("release/one"));
+    for bad in ["missing", "HEAD", "dev~1", "--help", "ignored"] {
+        let unavailable: Vec<RepoChanges> = get(app, &compare(id, bad)).await.json();
+        assert!(unavailable[0].base_ref.is_none(), "{bad}");
+        assert!(unavailable[0].files.is_empty());
+        assert_eq!(unavailable[1], before[1]);
+        get(app, &format!("{diff}&target={bad}"))
+            .await
+            .assert_error(StatusCode::CONFLICT);
+    }
+    get(app, &format!("{}/branches", ws.docs_url))
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    get(app, &compare(&before[1].session_repo_id, "main"))
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    get(app, &compare("other", "main"))
+        .await
+        .assert_error(StatusCode::NOT_FOUND);
+    get(app, &format!("{list}?targets=invalid"))
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    let after: Vec<RepoChanges> = get(app, &list).await.json();
+    assert_eq!(after[0].base_ref, before[0].base_ref);
+    assert_eq!(after[0].target, None);
+    assert_eq!(git(dir, &["branch", "--show-current"]), branches[0]);
+}
+
+#[tokio::test]
 async fn changes_and_diffs_show_what_the_session_did() {
     let ws = workspace().await;
     let app = &ws.app;

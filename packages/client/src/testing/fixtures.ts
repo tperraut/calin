@@ -500,6 +500,7 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     listArtifacts: missing("listArtifacts"),
     readArtifactText: missing("readArtifactText"),
     getChanges: missing("getChanges"),
+    listBranches: missing("listBranches"),
     getDiff: missing("getDiff"),
     listTree: missing("listTree"),
     readFile: missing("readFile"),

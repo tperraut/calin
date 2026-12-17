@@ -630,6 +630,12 @@ fn api_routes() -> Vec<ApiRoute> {
         ),
         route(
             Get,
+            "/sessions/{id}/repos/{session_repo_id}/branches",
+            SignedIn,
+            api::comparison_branches,
+        ),
+        route(
+            Get,
             "/sessions/{id}/repos/{session_repo_id}/diff",
             SignedIn,
             api::file_diff,

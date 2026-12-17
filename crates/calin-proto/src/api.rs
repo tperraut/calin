@@ -125,10 +125,11 @@
 //! | POST | `/sessions/{id}/pull-requests/refresh` | | `202`, empty body |
 //! | POST | `/sessions/{id}/links` | [`WorkRef`] | `201` [`WorkLink`] |
 //! | DELETE | `/sessions/{id}/links?repo_id=&kind=&number=` | | `204` |
-//! | GET | `/sessions/{id}/changes` | | `Vec<RepoChanges>`, one per attached repo |
+//! | GET | `/sessions/{id}/changes?targets=` | | `Vec<RepoChanges>`, one per attached repo. Optional JSON map of write session repo IDs to branch names. An unavailable comparison has a null base and no files. |
 //! | GET | `/sessions/{id}/artifacts` | | `Vec<Artifact>`: what the session and those it dispatched produced, newest first |
 //! | GET | `/sessions/{id}/artifacts/file?repo=&path=` | | the artifact's bytes, sandboxed; no `repo` means the session's work folder |
-//! | GET | `/sessions/{id}/repos/{session_repo_id}/diff?path=` | | [`FileDiff`] |
+//! | GET | `/sessions/{id}/repos/{session_repo_id}/branches` | | `Vec<String>`, local and origin branches of a write repo, without fetching |
+//! | GET | `/sessions/{id}/repos/{session_repo_id}/diff?path=&target=` | | [`FileDiff`], 409 if the optional comparison branch is unavailable |
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/tree?path=` | | `Vec<TreeEntry>`, one level |
 //! | GET | `/sessions/{id}/repos/{session_repo_id}/file?path=` | | [`FileContent`]; a file over 5 MiB is `too_large`, without its text |
 //! | PUT | `/sessions/{id}/repos/{session_repo_id}/file?path=` | [`WriteFileRequest`] | [`FileContent`]; a text over 5 MiB is a 400 |

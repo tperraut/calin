@@ -713,11 +713,22 @@ try {
   // branch a pull request would target once it has one (the panel names it).
   check("without a remote the changes name no target branch", changed.every((r) => !r.target));
   const alphaGit = (...args) => execFileSync("git", ["-C", alpha.path, ...args], { stdio: "ignore" });
+  alphaGit("branch", "release/review");
   alphaGit("remote", "add", "origin", "https://example.invalid/alpha-svc.git");
   const withRemote = (await api("GET", `/sessions/${workId}/changes`)).body;
   check("with a remote the API names the target", withRemote[0].target === "main", JSON.stringify(withRemote).slice(0, 300));
   await page.reload();
   await tools.bodyHas("Changes against main (no pull request yet)", 15000);
+  const compare = (name) => page.getByRole("combobox", { name: `Compare ${name} against` });
+  await compare("beta-web").selectOption("main");
+  await compare("alpha-svc").selectOption("release/review");
+  await page.locator("main").getByText("Changes against release/review").waitFor();
+  await page.reload();
+  await page.locator("main").getByText("Changes against release/review").waitFor();
+  check("Changes remembers a separate comparison for the clean repo", await compare("beta-web").inputValue() === "main");
+  await compare("alpha-svc").selectOption("");
+  await page.locator("main").getByText("Changes against main (no pull request yet)").waitFor();
+  check("Automatic restores the default without resetting the other repo", await compare("beta-web").inputValue() === "main");
   alphaGit("remote", "remove", "origin");
   const fileName = firstFile.path.split("/").pop();
   await page.getByText(fileName, { exact: false }).first().click();
@@ -2212,6 +2223,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const phoneWork = await startTask("Tidy the phone notes", [beta]);
   await settled(phoneWork, "review");
   await page.goto(`${base}/tasks/${phoneWork}/changes`);
+  await compare("beta-web").selectOption("main");
+  await phone.bodyHas("Changes against main", 15000);
+  check("a phone can compare against a local branch without a remote", await compare("beta-web").inputValue() === "main");
   await page.getByText("calin-mock-notes.md").first().click();
   await page.waitForURL(/[?&]file=/, { timeout: 10000 });
   const phoneLine = page.locator("main button.bg-diff-added-bg").first();

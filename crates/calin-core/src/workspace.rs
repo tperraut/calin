@@ -1,6 +1,7 @@
 //! A session's files: what it changed, diffs, directory listings, reading
 //! and writing. Everything here is `calin-git` behind `spawn_blocking`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use calin_git::Tip;
@@ -112,39 +113,21 @@ impl SessionManager {
             Target::Branch(base) => Some(base.to_owned()),
             Target::Default => None,
         };
-        // The clone itself when the worktree is gone: only the branch is left.
-        let gone = self.deleted_worktree(repo).await;
-        let dir = match &gone {
-            Some((clone, _)) => clone.clone(),
-            None => PathBuf::from(&repo.path),
-        };
-        let found = blocking(move || {
-            if !calin_git::has_remote(&dir, REMOTE)? {
-                return Ok(None);
-            }
-            let Some(target) = (match named {
-                Some(named) => Some(named),
-                None => calin_git::default_branch(&dir, REMOTE)?,
-            }) else {
-                return Ok(None);
-            };
-            let tip = match &gone {
-                Some((_, branch)) => Tip::Branch(branch),
-                None => Tip::WorktreeHead,
-            };
-            let base = calin_git::target_merge_base(&dir, REMOTE, &target, tip)?;
-            Ok(base.map(|base| (base, target)))
-        })
-        .await;
+        let found = self
+            .branch_reference(repo, move |dir| {
+                if !calin_git::has_remote(dir, REMOTE)? {
+                    return Ok(None);
+                }
+                match named {
+                    Some(named) => Ok(Some(named)),
+                    None => Ok(calin_git::default_branch(dir, REMOTE)?),
+                }
+            })
+            .await;
         match found {
-            Ok(Some((base, target))) => Some(Reference {
-                base,
-                target: Some(target),
+            Ok(reference) => Some(Reference {
                 pull_request: number,
-            }),
-            Ok(None) => Some(Reference {
-                pull_request: number,
-                ..plain
+                ..reference.unwrap_or(plain)
             }),
             Err(err) => {
                 tracing::debug!(repo = %repo.name, %err, "no target branch to measure against");
@@ -153,13 +136,86 @@ impl SessionManager {
         }
     }
 
+    async fn comparison_location(&self, repo: &SessionRepo) -> (PathBuf, Option<String>) {
+        match self.deleted_worktree(repo).await {
+            Some((clone, branch)) => (clone, Some(branch)),
+            None => (PathBuf::from(&repo.path), None),
+        }
+    }
+
+    async fn branch_reference(
+        &self,
+        repo: &SessionRepo,
+        choose: impl FnOnce(&Path) -> Result<Option<String>> + Send + 'static,
+    ) -> Result<Option<Reference>> {
+        let (dir, branch) = self.comparison_location(repo).await;
+        blocking(move || {
+            let Some(target) = choose(&dir)? else {
+                return Ok(None);
+            };
+            let tip = branch.as_deref().map_or(Tip::WorktreeHead, Tip::Branch);
+            let base = calin_git::target_merge_base(&dir, REMOTE, &target, tip)?;
+            Ok(base.map(|base| Reference {
+                base,
+                target: Some(target),
+                pull_request: None,
+            }))
+        })
+        .await
+    }
+
+    pub async fn comparison_branches(
+        &self,
+        session_id: &str,
+        session_repo_id: &str,
+    ) -> Result<Vec<String>> {
+        let repo = self.session_repo(session_id, session_repo_id).await?;
+        require_write(&repo)?;
+        let (dir, _) = self.comparison_location(&repo).await;
+        blocking(move || {
+            Ok(calin_git::comparison_branches(&dir, REMOTE)?
+                .into_iter()
+                .collect())
+        })
+        .await
+    }
+
+    async fn comparison_reference(
+        &self,
+        detail: &SessionDetail,
+        repo: &SessionRepo,
+        target: Option<&str>,
+    ) -> Result<Option<Reference>> {
+        let Some(target) = target else {
+            return Ok(self.reference(detail, repo).await);
+        };
+        require_write(repo)?;
+        let target = target.to_owned();
+        self.branch_reference(repo, move |dir| {
+            Ok(calin_git::comparison_branches(dir, REMOTE)?.take(&target))
+        })
+        .await
+    }
+
     /// What the session changed, one entry per attached repo, primary first.
     /// A repo without a base, or attached `read`, has no files.
     pub async fn changes(&self, session_id: &str) -> Result<Vec<RepoChanges>> {
+        self.changes_against(session_id, HashMap::new()).await
+    }
+
+    pub async fn changes_against(
+        &self,
+        session_id: &str,
+        targets: HashMap<String, String>,
+    ) -> Result<Vec<RepoChanges>> {
         let detail = self.get(session_id).await?;
+        for id in targets.keys() {
+            find_repo(&detail, id)?;
+        }
         let mut all = Vec::with_capacity(detail.repos.len());
         for repo in detail.repos.clone() {
-            let reference = self.reference(&detail, &repo).await;
+            let target = targets.get(&repo.id).map(String::as_str);
+            let reference = self.comparison_reference(&detail, &repo, target).await?;
             let mut branch_deleted = false;
             let files = match &reference {
                 Some(reference) if repo.mode != RepoMode::Read => {
@@ -211,24 +267,33 @@ impl SessionManager {
         session_repo_id: &str,
         path: &str,
     ) -> Result<FileDiff> {
+        self.file_diff_against(session_id, session_repo_id, path, None)
+            .await
+    }
+
+    pub async fn file_diff_against(
+        &self,
+        session_id: &str,
+        session_repo_id: &str,
+        path: &str,
+        target: Option<&str>,
+    ) -> Result<FileDiff> {
         let detail = self.get(session_id).await?;
-        let repo = detail
-            .repos
-            .iter()
-            .find(|repo| repo.id == session_repo_id)
-            .cloned()
-            .ok_or_else(|| {
-                Error::Missing(format!(
-                    "session {session_id} has no repo {session_repo_id}"
-                ))
-            })?;
-        let Some(Reference { base, .. }) = self.reference(&detail, &repo).await else {
+        let repo = find_repo(&detail, session_repo_id)?;
+        let Some(Reference { base, .. }) = self.comparison_reference(&detail, repo, target).await?
+        else {
+            if let Some(target) = target {
+                return Err(Error::Conflict(format!(
+                    "Cannot compare {} against {target}",
+                    repo.name
+                )));
+            }
             return Err(Error::Conflict(format!(
                 "{} has no commit to compare with",
                 repo.name
             )));
         };
-        if let Some((clone, branch)) = self.deleted_worktree(&repo).await {
+        if let Some((clone, branch)) = self.deleted_worktree(repo).await {
             let path = path.to_owned();
             return blocking(move || {
                 let renamed_from = calin_git::committed_changes(&clone, &base, &branch)?
@@ -246,7 +311,7 @@ impl SessionManager {
             })
             .await;
         }
-        let (dir, path) = (PathBuf::from(repo.path), path.to_owned());
+        let (dir, path) = (PathBuf::from(&repo.path), path.to_owned());
         blocking(move || {
             // The library shows a link as git stores it, without following
             // it. The contract is stricter: a path that leads outside the
@@ -383,17 +448,25 @@ impl SessionManager {
     }
 
     async fn session_repo(&self, session_id: &str, session_repo_id: &str) -> Result<SessionRepo> {
-        self.get(session_id)
-            .await?
-            .repos
-            .into_iter()
-            .find(|repo| repo.id == session_repo_id)
-            .ok_or_else(|| {
-                Error::Missing(format!(
-                    "session {session_id} has no repo {session_repo_id}"
-                ))
-            })
+        find_repo(&self.get(session_id).await?, session_repo_id).cloned()
     }
+}
+
+fn find_repo<'a>(detail: &'a SessionDetail, id: &str) -> Result<&'a SessionRepo> {
+    detail
+        .repos
+        .iter()
+        .find(|repo| repo.id == id)
+        .ok_or_else(|| Error::Missing(format!("session {} has no repo {id}", detail.session.id)))
+}
+
+fn require_write(repo: &SessionRepo) -> Result<()> {
+    if repo.mode != RepoMode::Write {
+        return Err(Error::Invalid(
+            "Only write repos have comparison branches".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// The directory the session's agent works in: its primary repo, or the
