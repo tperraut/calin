@@ -262,7 +262,7 @@ export function InfoPanel(props: { task: string }) {
   const others = useSessionRepos(() => {
     const ids = pulls().flatMap((pull) => pull.sessions.map((linked) => linked.session_id));
     const artifact = openArtifact();
-    if (artifact) ids.push(artifact.session_id);
+    if (artifact && artifact.session_repo_id !== null) ids.push(artifact.session_id);
     return ids.filter((id) => id !== props.task);
   });
   const reposOf = (sessionId: string) =>

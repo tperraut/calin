@@ -268,6 +268,16 @@ describe("the Info tab", () => {
     expect(link?.contains(out ?? null)).toBe(false);
   });
 
+  const openArtifact = async (host: HTMLElement, label = "x.html") => {
+    const section = find(host, 'section[aria-label="Artifacts"]');
+    await until(() => text(section).includes(label));
+    const row = [...section.querySelectorAll("button")].find((one) => text(one).includes(label))!;
+    row.click();
+    await settle();
+    const dialog = find(document.body, '[role="dialog"][aria-label="Artifact, full size"]');
+    return { row, dialog };
+  };
+
   it.each([DESK, PHONE])("opens the selected Info artifact in place at width %i", async (width) => {
     const [page] = await api.listArtifacts();
     const child = makeSession("child", 2000, {
@@ -294,16 +304,9 @@ describe("the Info tab", () => {
         listArtifacts: async () => [page, other],
       },
     });
-    const section = find(host, 'section[aria-label="Artifacts"]');
-    await until(() => text(section).includes("by Coder"));
     const url = location.href;
-    const row = [...section.querySelectorAll("button")].find((one) =>
-      text(one).includes("by Coder"),
-    )!;
-    row.click();
-    await settle();
+    const { row, dialog } = await openArtifact(host, "by Coder");
     expect(location.href).toBe(url);
-    const dialog = find(document.body, '[role="dialog"][aria-label="Artifact, full size"]');
     expect(find(dialog, "iframe").getAttribute("src")).toBe(
       "/api/v1/sessions/child/artifacts/file?repo=r3&path=.archify%2Farchitecture-x-1%2Fx.html",
     );
@@ -324,6 +327,22 @@ describe("the Info tab", () => {
     expect(location.href).toBe(url);
   });
 
+  it("opens a child work folder file without fetching repos and closes on Escape", async () => {
+    const [page] = await api.listArtifacts();
+    const file = { ...page, session_id: "child", session_repo_id: null, repo: null };
+    const getSession = vi.fn(async (_id: string) => detail);
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { ...api, getSession, listArtifacts: async () => [file] },
+    });
+    const { dialog } = await openArtifact(host);
+    expect(text(dialog)).toContain(file.path);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await until(() => !dialog.isConnected);
+    expect(location.pathname + location.search).toBe("/tasks/s1");
+    expect(getSession).not.toHaveBeenCalledWith("child");
+  });
+
   it("dismisses the Info artifact when switching tasks before the next list loads", async () => {
     const next = makeSession("s2", 2000);
     const pending = deferred<Awaited<ReturnType<typeof api.listArtifacts>>>();
@@ -334,11 +353,7 @@ describe("the Info tab", () => {
         listArtifacts: (id) => (id === session.id ? api.listArtifacts() : pending.promise),
       },
     });
-    const section = find(host, 'section[aria-label="Artifacts"]');
-    await until(() => text(section).includes("x.html"));
-    [...section.querySelectorAll("button")].find((one) => text(one).includes("x.html"))!.click();
-    await settle();
-    const dialog = find(document.body, '[role="dialog"][aria-label="Artifact, full size"]');
+    const { dialog } = await openArtifact(host);
     window.history.pushState(null, "", "/tasks/s2");
     window.dispatchEvent(new PopStateEvent("popstate"));
     await until(() => !dialog.isConnected);
