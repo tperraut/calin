@@ -479,9 +479,10 @@ back). Unarchiving runs each freed repo's setup command again, so
 its dependencies come back. When every repo of the task
 (its child tasks included) is merged or empty, archiving first asks **Archive, and clean up N
 worktrees and M branches?**, listing each worktree and branch and where it goes ("on this machine",
-"and on origin"). **Archive and clean up** archives, then cleans exactly what was listed;
-**Archive only** archives; **Cancel** does nothing. When anything is not merged, the task is
-archived at once with no question. See "Cleaning up merged work" below. An archived session opens
+"and on origin"). **Archive and clean up** archives first, then cleans the selected items.
+**Archive only** keeps the worktrees and branches. **Cancel** does nothing. If any repo has
+unmerged work, Calin archives the task without asking. See "Cleaning up merged work" below.
+An archived session opens
 without being unarchived: the titles under **Archived** in the left panel and on `/archived` link to
 it. The server takes no message for it, so sending one from its page unarchives the task first; when
 the unarchive is refused, nothing is sent and the draft stays. The session list has two tabs at its top:
@@ -518,25 +519,19 @@ Settings store how long worktrees and archived sessions should be kept (`worktre
 `keep_finished`, `idle_days`, `archived_days`; 0 means no limit). **Nothing acts on them yet**:
 no job reclaims worktrees or deletes sessions, and they never delete a branch.
 
-Each session keeps a worktree of every repo it writes to, and they add up. **Worktrees** (in
-Settings, and at the foot of the sidebar) lists every one still on disk, across all repos: the
-session (title, status, link), the repo and branch, when the session last moved, the size, how
-many files are uncommitted and how many commits no remote has, and the session's pull requests
-with their state, checks and review. A size is measured in the background and shows "size
-unknown" until it is in (a very large worktree may stay unknown). Sort by last activity, size or repo; filter by repo, or to
-the ones **safe to delete**: nothing uncommitted, nothing unpushed, no session still running on
-it, and either every pull request merged or closed or, with no pull request, the branch pushed to
-its own branch on the remote.
+**Settings > Worktrees** lists the worktrees on disk across all repos. **In use** means
+the session is queued, preparing, running or waiting. **Idle** means the agent has finished
+its turn, including sessions in review or shipping. An idle worktree can still contain
+uncommitted files or unpushed commits. Archive the task before cleaning up its worktrees.
 
-Select one or several and press Delete. The confirmation lists what goes; when any of them holds
-uncommitted files or unpushed commits, a second checkbox must be ticked first. "Also delete
-attachments" (off by default) removes the files sent with those sessions' messages too. Delete
-never deletes a branch (only **Clean up** does, below), and a session that is running or waiting
-keeps its worktree.
+- **Uncommitted files** include staged changes, unstaged changes and untracked files.
+- **Unpushed commits** count commits on the session branch since its starting point that
+  Git cannot reach from any remote branch as of the last fetch. A squash or rebase can give
+  the merged changes new commit IDs. The cleanup preview checks the merge separately.
 
-The session stays readable: its transcript, and its changes as committed on the branch. Its
-header says the worktree was deleted, with **Recreate worktree**; sending it a message recreates
-the worktree too. A recreated worktree runs the repo's setup command again, as when it was first
+The transcript stays readable. If the branch stays, you can still review its commits and use
+**Recreate worktree**. Sending a message also recreates the worktree when the branch exists.
+A recreated worktree runs the repo's setup command again, as when it was first
 made: the session waits for it, and a notice above the transcript says which repo is being set
 up, for how long, and the last lines the command printed. When the setup fails, the notice
 stays with the log and a **Retry** button. Files and Terminal need the worktree back first.
@@ -567,13 +562,14 @@ click.
 - **A branch your agent made itself** in the worktree (a `tp-…` branch, say) is never deleted:
   the dialog names it with what is known of it ("merged into main; on origin"), and archiving
   offers the clean-up only when it is merged too.
-- **Work nothing else has** (uncommitted files, commits no remote has, commits on a detached
-  HEAD) is marked in the list, and a second question asks before it goes: **Delete them too**, or
-  **Leave them out**. Only what the dialog showed can go: work that appears while it is open is
-  refused. Ignored files (a `.env`, build output) go with the worktree; the list says how many.
-- **Nothing moves under you.** The dialog's confirmation names each worktree and branch with the
-  commit it showed. If a commit lands in between, that item is refused, nothing of it is deleted,
-  and the others go on.
+- **Confirm once for the whole batch.** The preview leaves out items with uncommitted files
+  or commits at risk by default. You can include uncommitted files without agreeing to discard
+  commits. If an item has both, it stays out until you allow both. Review the counts and the
+  local and remote branches listed before you confirm. Removing a worktree also removes its
+  ignored files, such as `.env` and build output. The preview shows how many.
+- **Changes during cleanup.** Calin checks the selected items again. It skips an item if
+  the branch it plans to delete has moved or either count of unsaved work has increased.
+  The remaining items can still go ahead.
 - **Afterwards** the task stays readable: its transcript stays, and its Changes say the branch
   was deleted instead of listing files. The worktree cannot be recreated without its branch.
 - The retention settings, automations and agents never delete a branch.
