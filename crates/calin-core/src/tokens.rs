@@ -60,6 +60,10 @@ impl Tokens {
         self.lock().get(token).cloned()
     }
 
+    pub(crate) fn is_live(&self, agent: &AgentRef) -> bool {
+        self.lock().values().any(|current| current == agent)
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, AgentRef>> {
         // Every critical section is one insert, remove or lookup.
         self.agents.lock().unwrap_or_else(PoisonError::into_inner)

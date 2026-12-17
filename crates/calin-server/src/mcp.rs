@@ -221,14 +221,15 @@ fn tools(planner: bool) -> Value {
         },
         {
             "name": LINK_PULL_REQUEST,
-            "description": "Link an existing pull request to this session when the user explicitly \
-                asks for its review. Give either url or both repo and number. The repo must be \
-                in the catalog. Repeating the call keeps the existing link. Nothing changes on GitHub.",
+            "description": "Only the task's lead can link a pull request to the root session. \
+                When the user explicitly asks for a review, give either url or both repo and \
+                number. The base repo must be in the catalog. Repeating the call keeps the \
+                existing link. Nothing changes on GitHub.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "url": { "type": "string", "description": "https://github.com/owner/repo/pull/123" },
-                    "repo": { "type": "string", "description": "Name from list_repos or GitHub owner/repo." },
+                    "repo": { "type": "string", "description": "Base repo name from list_repos or GitHub owner/repo." },
                     "number": { "type": "integer", "minimum": 1, "maximum": u32::MAX },
                 },
                 "additionalProperties": false,

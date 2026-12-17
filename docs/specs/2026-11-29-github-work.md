@@ -27,8 +27,9 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
   as it is clear, before delegating. A mention alone does not count. The lead asks about
   unclear targets and tells the user why a lookup failed.
   The tool takes a GitHub pull request `url` or a `repo` (catalog name or `owner/repo`) and
-  positive `number`. It links only the session of the calling agent. The repo must be in the
-  catalog. The same lookup as a manual link supplies the title and address. The pull request
+  positive `number`. Only the task's lead can call it. The live agent token identifies the
+  root session. Calls from children fail. Calin resolves the base repository to its catalog
+  ID and uses the manual link lookup for the title and address. The pull request
   appears in **Info → Pull requests** and on the task card. The API can remove the link.
   Linking writes nothing to GitHub and records no delivery. A repeat returns the
   existing link with its original origin and no new event. The manual route still returns 409.

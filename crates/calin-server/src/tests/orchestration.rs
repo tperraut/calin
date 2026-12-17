@@ -44,6 +44,24 @@ async fn next_input(io: &mut calin_agents::AgentIo) -> String {
 }
 
 #[tokio::test]
+async fn review_links_are_refused_for_a_child_before_looking_up_the_pull_request() {
+    let mut lead = agent().await;
+    let (_, child) = dispatch(&mut lead, "Review").await;
+    let (text, failed) = call_tool(
+        &lead.app,
+        &child.endpoint,
+        "link_pull_request",
+        json!({"repo":"web","number":5}),
+    )
+    .await;
+    assert!(failed && text.contains("only the lead"), "{text}");
+    for session in [&lead.session_id, &child.session_id] {
+        let detail = lead.state.manager().get(session).await.unwrap();
+        assert!(detail.links.is_empty());
+    }
+}
+
+#[tokio::test]
 async fn only_the_root_planner_gets_compaction_suggestions_and_can_act_on_them() {
     let mut lead = agent().await;
     let (_, mut child) = dispatch(&mut lead, "Write").await;

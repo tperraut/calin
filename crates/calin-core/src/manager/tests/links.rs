@@ -236,6 +236,7 @@ async fn review_links_show_once_on_the_calling_session_and_can_be_removed() {
     let dir = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();
     let (manager, _starts) = manager_in(&dir, true).await;
+    manager.set_tool_endpoint("http://127.0.0.1:4680/api/v1/mcp");
     let web = registered(&manager, clones.path(), "web").await;
     let session = manager
         .create_session(request("Review", None))
@@ -254,6 +255,16 @@ async fn review_links_show_once_on_the_calling_session_and_can_be_removed() {
         repo: repo.into(),
         number: 5u32.try_into().unwrap(),
     };
+    let unknown = AgentRef {
+        session_id: id.clone(),
+        agent_id: "not-the-lead".into(),
+    };
+    assert!(matches!(
+        manager
+            .agent_link_pull_request(&unknown, numbered("web"))
+            .await,
+        Err(Error::Conflict(_))
+    ));
     let (link, concurrent) = tokio::join!(
         manager.agent_link_pull_request(&agent, url),
         manager.agent_link_pull_request(&agent, numbered("web")),

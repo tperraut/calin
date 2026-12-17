@@ -2107,18 +2107,23 @@ impl SessionManager {
         .await
     }
 
+    async fn root_session(&self, agent: &AgentRef, action: &str) -> Result<SessionDetail> {
+        let detail = self.get(&agent.session_id).await?;
+        if detail.session.parent_session_id.is_some() {
+            return Err(Error::Conflict(format!(
+                "only the lead of the team {action}: this is a child session"
+            )));
+        }
+        Ok(detail)
+    }
+
     /// Records the task's steps as the agent declares them (`set_steps`):
     /// the full list, in order. Only the lead of a root session declares
     /// them (`Conflict` for a child). `Invalid` for more than 50 steps, a
     /// title that is blank, not one line or longer than 200 characters, a
     /// title twice, or a detail longer than 2000.
     pub async fn agent_set_steps(&self, agent: &AgentRef, steps: Vec<Step>) -> Result<()> {
-        let session = self.get(&agent.session_id).await?.session;
-        if session.parent_session_id.is_some() {
-            return Err(Error::Conflict(
-                "only the lead of the team declares the steps: this is a child session".to_owned(),
-            ));
-        }
+        self.root_session(agent, "declares the steps").await?;
         let steps = checked_steps(steps)?;
         if !steps.is_empty() && steps.iter().all(|step| step.state == StepState::Done) {
             self.nothing_at_work_below(&agent.session_id).await?;
@@ -2181,12 +2186,7 @@ impl SessionManager {
                 "the title must be one line of at most {TASK_NAME_CHARS} characters"
             )));
         }
-        let session = self.get(&agent.session_id).await?.session;
-        if session.parent_session_id.is_some() {
-            return Err(Error::Conflict(
-                "only the lead of the team names the task: this is a child session".to_owned(),
-            ));
-        }
+        let session = self.root_session(agent, "names the task").await?.session;
         if session.title != default_title(&session.prompt) {
             return Ok(false);
         }
