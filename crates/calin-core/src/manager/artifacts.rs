@@ -12,12 +12,10 @@ use crate::repos::blocking;
 /// The largest artifact the server sends.
 const MAX_ARTIFACT_BYTES: u64 = 25 * 1024 * 1024;
 
-/// One place a session works in, and what its files are measured against.
 struct Root {
     session_repo_id: Option<String>,
     repo: Option<String>,
     dir: PathBuf,
-    base: Option<String>,
 }
 
 /// Newest first, then by path.
@@ -92,14 +90,12 @@ impl SessionManager {
                 session_repo_id: Some(repo.id),
                 repo: Some(repo.name),
                 dir: PathBuf::from(repo.path),
-                base: repo.base_ref,
             })
             .collect();
         roots.push(Root {
             session_repo_id: None,
             repo: None,
             dir: self.store().home().work_dir(&session.id),
-            base: None,
         });
         let (session_id, session_title, since) = (
             session.id.clone(),
@@ -113,8 +109,7 @@ impl SessionManager {
                 if !root.dir.is_dir() {
                     continue;
                 }
-                let files = match calin_git::find_artifacts(&root.dir, root.base.as_deref(), since)
-                {
+                let files = match calin_git::find_artifacts(&root.dir, since) {
                     Ok(files) => files,
                     Err(err) => {
                         tracing::warn!(session = %session_id, dir = %root.dir.display(), "no artifacts listed: {err}");
