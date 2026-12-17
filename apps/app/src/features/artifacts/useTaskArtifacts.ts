@@ -27,6 +27,10 @@ export function createTaskArtifacts(
   const [list, setList] = createSignal<readonly Artifact[] | undefined>();
   const [problem, setProblem] = createSignal<string | undefined>();
   const [reads, setReads] = createSignal(0);
+  createEffect(task, () => {
+    setList(undefined);
+    setProblem(undefined);
+  });
   createEffect(
     () => [task(), version(), reads()] as const,
     ([id]) => {

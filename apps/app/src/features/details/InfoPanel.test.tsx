@@ -15,7 +15,7 @@ import {
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { makePullDetail, makeWorkPull } from "@calin/client/testing/work";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { mountApp, PHONE, until } from "../../test/app";
+import { DESK, mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
 import { STEP_LOOK } from "./info";
 
@@ -258,8 +258,6 @@ describe("the Info tab", () => {
     expect(text(panel)).toContain("No pull request yet");
     await until(() => text(panel).includes("x.html"));
     expect(text(panel)).toContain("Page · by Export invoices");
-    const artifact = [...panel.querySelectorAll("a")].find((one) => text(one).includes("x.html"));
-    expect(artifact?.getAttribute("href")).toBe("/tasks/s1/artifacts");
     const link = [...panel.querySelectorAll("a")].find((one) => text(one).includes("#412"));
     // The link opens the pull request over the task: the address stays the task's.
     expect(link?.getAttribute("href")).toBe("/tasks/s1?pull=acme%2Fapi%2F412");
@@ -268,6 +266,84 @@ describe("the Info tab", () => {
     expect(out?.getAttribute("href")).toBe("https://github.com/acme/api/pull/412");
     expect(out?.getAttribute("target")).toBe("_blank");
     expect(link?.contains(out ?? null)).toBe(false);
+  });
+
+  it.each([DESK, PHONE])("opens the selected Info artifact in place at width %i", async (width) => {
+    const [page] = await api.listArtifacts();
+    const child = makeSession("child", 2000, {
+      title: "Coder",
+      parent_session_id: "s1",
+      root_session_id: "s1",
+    });
+    const repo = makeSessionRepo("r3", {
+      session_id: child.id,
+      path: "/code/api/.worktrees/child",
+    });
+    const other = {
+      ...page,
+      session_id: child.id,
+      session_repo_id: repo.id,
+      session_title: child.title,
+    };
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session, child],
+      width,
+      api: {
+        ...api,
+        getSession: async (id) => (id === child.id ? makeDetail(child, [repo]) : detail),
+        listArtifacts: async () => [page, other],
+      },
+    });
+    const section = find(host, 'section[aria-label="Artifacts"]');
+    await until(() => text(section).includes("by Coder"));
+    const url = location.href;
+    const row = [...section.querySelectorAll("button")].find((one) =>
+      text(one).includes("by Coder"),
+    )!;
+    row.click();
+    await settle();
+    expect(location.href).toBe(url);
+    const dialog = find(document.body, '[role="dialog"][aria-label="Artifact, full size"]');
+    expect(find(dialog, "iframe").getAttribute("src")).toBe(
+      "/api/v1/sessions/child/artifacts/file?repo=r3&path=.archify%2Farchitecture-x-1%2Fx.html",
+    );
+    expect(find(dialog, "iframe").getAttribute("sandbox")).toBe("allow-scripts");
+    expect(find(dialog, 'a[aria-label="Open in new tab"]').getAttribute("href")).toBe(
+      "/tasks/s1/artifacts/view?open=child%7Cr3%7C.archify%2Farchitecture-x-1%2Fx.html",
+    );
+    await until(
+      () =>
+        dialog.querySelector(
+          '[title="/code/api/.worktrees/child/.archify/architecture-x-1/x.html"]',
+        ) !== null,
+    );
+    find<HTMLButtonElement>(dialog, 'button[aria-label="Close"]').click();
+    await settle();
+    expect(dialog.isConnected).toBe(false);
+    expect(row.isConnected).toBe(true);
+    expect(location.href).toBe(url);
+  });
+
+  it("dismisses the Info artifact when switching tasks before the next list loads", async () => {
+    const next = makeSession("s2", 2000);
+    const pending = deferred<Awaited<ReturnType<typeof api.listArtifacts>>>();
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session, next],
+      api: {
+        ...api,
+        listArtifacts: (id) => (id === session.id ? api.listArtifacts() : pending.promise),
+      },
+    });
+    const section = find(host, 'section[aria-label="Artifacts"]');
+    await until(() => text(section).includes("x.html"));
+    [...section.querySelectorAll("button")].find((one) => text(one).includes("x.html"))!.click();
+    await settle();
+    const dialog = find(document.body, '[role="dialog"][aria-label="Artifact, full size"]');
+    window.history.pushState(null, "", "/tasks/s2");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await until(() => !dialog.isConnected);
+    expect(text(find(host, 'section[aria-label="Artifacts"]'))).not.toContain("x.html");
+    pending.resolve([]);
   });
 
   it("reads its pull requests again when the server says its repo's pull requests changed", async () => {
