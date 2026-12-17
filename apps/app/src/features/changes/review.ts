@@ -116,7 +116,8 @@ function lineLabel(comment: LineComment): string {
 }
 
 /** The one message that carries every comment: each file, line, the line itself and the comment. */
-export function reviewMessage(comments: readonly LineComment[]): string {
+export function reviewMessage(comments: readonly LineComment[], childSession?: string): string {
+  const source = childSession === undefined ? "" : ` in child session ${inert(childSession)}`;
   const count = comments.length === 1 ? "1 comment" : `${comments.length} comments`;
   const parts = comments.map((comment, at) => {
     const code = comment.code.trim() === "" ? "(an empty line)" : inert(comment.code);
@@ -126,9 +127,8 @@ export function reviewMessage(comments: readonly LineComment[]): string {
       .join("\n");
     return `${at + 1}. ${inert(`${comment.repo}/${comment.path}`)}, ${lineLabel(comment)}:\n   > ${code}\n${text}`;
   });
-  return [`Review of the changes: ${count}. Please address each one.`, "", parts.join("\n\n")].join(
-    "\n",
-  );
+  const header = `Review of the changes${source}: ${count}. Please address each one.`;
+  return [header, "", parts.join("\n\n")].join("\n");
 }
 
 let lastId = 0;
