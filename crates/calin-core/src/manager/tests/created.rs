@@ -23,6 +23,19 @@ async fn on_github() -> Tree {
     .await
 }
 
+pub(super) async fn archived_with_agent_pull() -> Tree {
+    let tree = on_github().await;
+    ran(&tree.root.io, "gh pr create --fill", PR_OUTPUT).await;
+    end_turn(&tree.manager, &tree.root).await;
+    tree.manager
+        .set_archived(&tree.root.id, true)
+        .await
+        .unwrap();
+    tree.manager.shutdown().await;
+    tree.manager.store().close().await;
+    tree
+}
+
 fn shell(id: &str, command: &str, output: &str, status: ItemStatus) -> Item {
     Item {
         id: id.to_owned(),

@@ -72,8 +72,8 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
   besides `Session.issue`, the one it started from, and the other issues of a session started
   from several. A session row shows them as "#4" beside its
   pull requests' states, and the repo strip shows them on the entry of their repo.
-  `Session.linked_pull_requests` names each pull request the session is linked to and did not
-  open (by hand, by branch, or for an impact report), for its row's chip (section 4). Both come
+  `Session.linked_pull_requests` names each linked pull request without a shipping record,
+  including ones the agent created with `gh pr create`, for its row's chip (section 4). Both come
   from `Store::links`, without the links that have their own fields. A link or an unlink
   announces the session again at once.
 
@@ -221,6 +221,11 @@ that already looks at shipping sessions), repo by repo.
   turns by number, including after a failure, and skips this read during a pause or while
   the budget is low. After a merge or ready action, the lookup goes to that pull request
   if it is missing. The result updates existing entries without extending the list.
+- **Links without a shipping record**: the watcher also checks links from `gh pr create`
+  after a restart, even for an archived task. Opening a preview supplies the same state
+  immediately. A failed read or an omission leaves the last observation intact. When there
+  is none, the link stays unread. These observations live in memory and leave the session
+  history and the link's origin unchanged.
 - **One state per pull request**: lists and individual reads share the latest GitHub
   observation per repo and number. A merge is final. Otherwise a newer GitHub update wins,
   including a reopen, with the latest read breaking ties. A detail read does not renew
@@ -279,7 +284,7 @@ that already looks at shipping sessions), repo by repo.
   `reached: false`. `fresh=true` still reads: it is a deliberate act.
 - **Names**: a repo's problem is not led by the repo's name; the list names it.
 - **Sessions**: when a Work list, a detail read or the watcher finds a change to a pull
-  request a session opened, its driver appends `pull_request_updated`, as shipping does.
+  request recorded by shipping, its driver appends `pull_request_updated`, as shipping does.
   Shipping sessions keep their own per-pull-request look and are skipped here. A session that is
   over records it the same way, so a pull request merged after the task ended is seen; recording
   never changes the session's status and starts nothing. Reading a repo's pull requests also
@@ -291,11 +296,10 @@ that already looks at shipping sessions), repo by repo.
 - **Telling the browser**: when the list of numbers changes or a list, detail read or shipping
   poll changes a cached state, checks, review or title, the server sends `work_changed { repo_id }`
   on the `sessions` topic, the one every page follows, with the same feed as `session_upserted`.
-  The first read of a repo after the start counts as a change. No frame for a read that changed
-  nothing, and none in dry run, whose lists are made up on each read. The Info tab of a task,
-  the open preview of a pull request and the Work lists read again on it; a task's card shows
-  `Session.pull_requests`, which arrive by `session_upserted` once the session recorded the
-  change.
+  The first successful read of a pull request counts as a change, even if the request
+  is outside the list and the list itself did not change. Unchanged reads and dry runs
+  send no frame. Info, an open preview and Work can refresh on this signal.
+  A shipping record also reaches the task row through `session_upserted`.
 - **Session rows**: `Session.pull_requests` gives each pull request the session opened in short
   (repo, number, state, checks, review). A row with any pull request, opened or linked, shows one
   chip: the pull request icon and the count of the pull requests of the session and of the
@@ -305,9 +309,8 @@ that already looks at shipping sessions), repo by repo.
   open, draft when all in play are drafts, merged or closed when all are, else Pencil. A dot
   beside the count marks what needs the reader: Danger for failing checks on one in play, else
   Attention for requested changes. Its name says the count and the state ("5 pull requests,
-  checks failing"). A linked pull request's state is not stored (only the watcher holds it, in
-  memory), so on the chip it only counts: "2 open, 1 linked", and Pencil when none of the others
-  is in play.
+  checks failing"). A link whose state is unknown counts as linked, as in "2 open, 1 linked".
+  It contributes no open state or checks.
 - **The card**: hovering the chip (after a short delay), focusing it with the keyboard, or
   clicking it opens a card (the shared popover; a sheet on a phone). It lists the same pull
   requests, open first (failing checks first), then drafts, merged, closed: the title; the state
@@ -318,8 +321,9 @@ that already looks at shipping sessions), repo by repo.
   the shared state for each pull request in the tree, falling back to what the session
   recorded of the ones it opened. For each link (`Store::links`, by session and kind) it includes
   `owner/repo` and the lines from the last read, or the samples in dry run. A linked pull
-  request Calin has yet to read is `unread`, with the link's title and "not
-  read yet" for its state. The route never asks GitHub: the card must open at once. It answers
+  request Calin has yet to read carries `unread: true`. Info and the card show the link's
+  title and treat the state as unknown. The placeholder `open` in the response cannot
+  establish that the pull request is open. The route never asks GitHub. It answers
   for any session the caller may read, like `GET /sessions/{id}`.
 
 ## 5. One GitHub project, optional
