@@ -299,6 +299,7 @@ fn label(event: &Event) -> String {
         EventBody::AdvisorChanged { enabled } => format!("advisor_changed:{enabled}"),
         EventBody::AutoResumeArmed { at } => format!("auto_resume_armed:{at}"),
         EventBody::StepsSet { steps } => format!("steps_set:{}", steps.len()),
+        EventBody::TodoChanged { todo, .. } => format!("todo_changed:{}", todo.id),
         EventBody::SessionRenamed { title } => format!("session_renamed:{title}"),
         EventBody::Ignored => "ignored".to_owned(),
         EventBody::AttachmentsDeleted { attachment_ids } => {

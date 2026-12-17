@@ -305,6 +305,10 @@ pub enum EventBody {
     StepsSet {
         steps: Vec<Step>,
     },
+    TodoChanged {
+        todo: crate::SetTodoRequest,
+        resumed: bool,
+    },
     /// The session got another title: the user's, or with an agent id the
     /// lead's summary of the request (`name_task`).
     SessionRenamed {
@@ -520,6 +524,42 @@ pub struct Step {
     #[serde(default)]
     #[ts(optional)]
     pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<StepTodo>>")]
+    pub todos: Vec<StepTodo>,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[ts(export)]
+pub enum StepTodo {
+    Agent {
+        id: String,
+        text: String,
+        done: bool,
+    },
+    Manual {
+        id: String,
+        text: String,
+        blocking: bool,
+    },
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum TaskTodo {
+    Agent {
+        id: String,
+        text: String,
+        done: bool,
+    },
+    Manual {
+        id: String,
+        text: String,
+        blocking: bool,
+        done: bool,
+    },
 }
 
 /// A step with when it ran, as `SessionDetail::steps` serves it.
@@ -531,6 +571,9 @@ pub struct TaskStep {
     #[serde(default)]
     #[ts(optional)]
     pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<TaskTodo>>")]
+    pub todos: Vec<TaskTodo>,
     /// Unix milliseconds: when it first ran (or was declared finished).
     #[ts(type = "number | null")]
     pub started_at: Option<i64>,

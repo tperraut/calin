@@ -25,7 +25,7 @@ use calin_proto::{
     Effort, Event, EventBody, FileOp, InputWait, IssueRef, Item, ItemContent, ItemStatus,
     LimitWindow, MessageKind, PermissionDecision, PermissionMode, PermissionRequest, PullRequest,
     PullRequestState, Question, Repo, RepoMode, SessionDetail, SessionRepo, SessionStatus,
-    ToolKind, WithdrawnMessage,
+    SetTodoRequest, StepState, TaskStep, TaskTodo, ToolKind, WithdrawnMessage,
 };
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Sleep;
@@ -832,8 +832,22 @@ impl Driver {
                 let result = self.message(text, attachments).await;
                 self.answer(reply, result)
             }
-            Command::Record { body, reply } => {
-                let result = self.record(body).await.map(|_| ());
+            Command::Record { draft, reply } => {
+                let result = self
+                    .append(draft.parent(self.cause.clone()))
+                    .await
+                    .map(|_| ());
+                self.answer(reply, result)
+            }
+            Command::SetTodo { todo, reply } => {
+                let result = self.set_todo(todo).await;
+                self.answer(reply, result)
+            }
+            Command::SetArchived { archived, reply } => {
+                let result = self
+                    .manager()
+                    .archive_session(&self.session_id, archived)
+                    .await;
                 self.answer(reply, result)
             }
             Command::RemoveWorktree {
@@ -1118,6 +1132,44 @@ impl Driver {
             event_id: message.id.clone(),
         };
         self.hand_on(queued).await
+    }
+
+    async fn set_todo(&mut self, todo: SetTodoRequest) -> Result<()> {
+        let detail = self.inner.store.session(&self.session_id).await?;
+        if detail.session.archived || is_closed(self.status) {
+            return Err(Error::Conflict("the session is archived or closed".into()));
+        }
+        let input = match todo_change(&detail.steps, &todo)? {
+            TodoChange::Unchanged => return Ok(()),
+            TodoChange::Record => None,
+            TodoChange::Resume => {
+                if self.waits_on_user()
+                    || !matches!(self.status, SessionStatus::Running | SessionStatus::Review)
+                {
+                    return Err(Error::Conflict(
+                        "the session cannot resume from a checklist right now".into(),
+                    ));
+                }
+                self.restore_missing().await?;
+                Some(format!(
+                    "[Calin] The user checked the last blocking manual item for step {:?}. \
+                     Continue this step. This does not grant permission or answer a question.",
+                    todo.step
+                ))
+            }
+        };
+        let resumed = input.is_some();
+        let event = self
+            .append(EventDraft::new(EventBody::TodoChanged { todo, resumed }))
+            .await?;
+        if let Some(text) = input {
+            self.hand_on(Queued {
+                text,
+                event_id: event.id.clone(),
+            })
+            .await?;
+        }
+        Ok(())
     }
 
     /// Hands an input to the lead: into the turn that runs when its agent
@@ -4224,6 +4276,40 @@ impl Driver {
         };
         self.append(EventDraft::new(body)).await?;
         Ok(())
+    }
+}
+
+enum TodoChange {
+    Unchanged,
+    Record,
+    Resume,
+}
+
+fn todo_change(steps: &[TaskStep], todo: &SetTodoRequest) -> Result<TodoChange> {
+    let step = steps
+        .iter()
+        .find(|step| step.title == todo.step)
+        .ok_or_else(|| Error::Conflict("the step is no longer listed".into()))?;
+    let (done, blocking) = step
+        .todos
+        .iter()
+        .find_map(|item| match item {
+            TaskTodo::Manual {
+                id, done, blocking, ..
+            } if *id == todo.id => Some((*done, *blocking)),
+            _ => None,
+        })
+        .ok_or_else(|| Error::Conflict("the manual todo is no longer listed".into()))?;
+    if done == todo.done {
+        return Ok(TodoChange::Unchanged);
+    }
+    let blocked = step.todos.iter().any(|item| {
+        matches!(item, TaskTodo::Manual { id, blocking: true, done: false, .. } if *id != todo.id)
+    });
+    if todo.done && blocking && step.state == StepState::NeedsUser && !blocked {
+        Ok(TodoChange::Resume)
+    } else {
+        Ok(TodoChange::Record)
     }
 }
 

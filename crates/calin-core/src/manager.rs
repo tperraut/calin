@@ -51,7 +51,9 @@ use calin_proto::{
     RemoveWorktreesResult, ReviewState, WorkKind, WorkLink, WorkPullRequest, WorktreeInfo,
     WorktreeRef, WorktreeRefusal,
 };
-use calin_proto::{ResumeRequest, RunnerInfo, StepState, TeamMember, WithdrawnMessage};
+use calin_proto::{
+    ResumeRequest, RunnerInfo, SetTodoRequest, StepState, StepTodo, TeamMember, WithdrawnMessage,
+};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::MissedTickBehavior;
@@ -577,7 +579,15 @@ enum Command {
     },
     /// Append an event that only records what happened outside the driver.
     Record {
-        body: EventBody,
+        draft: EventDraft,
+        reply: Reply,
+    },
+    SetTodo {
+        todo: SetTodoRequest,
+        reply: Reply,
+    },
+    SetArchived {
+        archived: bool,
         reply: Reply,
     },
     /// Delete the worktree of one repo (workspace spec, section 2).
@@ -1401,8 +1411,8 @@ impl SessionManager {
     }
 
     async fn record_deleted(&self, session_id: &str, attachment_ids: Vec<String>) -> Result<()> {
-        let body = EventBody::AttachmentsDeleted { attachment_ids };
-        self.command(session_id, |reply| Command::Record { body, reply })
+        let draft = EventDraft::new(EventBody::AttachmentsDeleted { attachment_ids });
+        self.command(session_id, |reply| Command::Record { draft, reply })
             .await
     }
 
@@ -1756,6 +1766,11 @@ impl SessionManager {
     /// a `session_archived` event. Archiving one whose agent may still act
     /// is a `Conflict`; asking for what already is changes nothing.
     pub async fn set_archived(&self, session_id: &str, archived: bool) -> Result<()> {
+        self.command_existing(session_id, |reply| Command::SetArchived { archived, reply })
+            .await
+    }
+
+    async fn archive_session(&self, session_id: &str, archived: bool) -> Result<()> {
         let session = self.get(session_id).await?.session;
         if session.archived == archived {
             return Ok(());
@@ -2094,9 +2109,14 @@ impl SessionManager {
         if !steps.is_empty() && steps.iter().all(|step| step.state == StepState::Done) {
             self.nothing_at_work_below(&agent.session_id).await?;
         }
-        let event = EventDraft::new(EventBody::StepsSet { steps }).agent(agent.agent_id.clone());
-        self.inner.store.append(&agent.session_id, event).await?;
-        Ok(())
+        let draft = EventDraft::new(EventBody::StepsSet { steps }).agent(agent.agent_id.clone());
+        self.command(&agent.session_id, |reply| Command::Record { draft, reply })
+            .await
+    }
+
+    pub async fn set_todo(&self, session_id: &str, todo: SetTodoRequest) -> Result<()> {
+        self.command_existing(session_id, |reply| Command::SetTodo { todo, reply })
+            .await
     }
 
     async fn nothing_at_work_below(&self, session_id: &str) -> Result<()> {
@@ -2671,6 +2691,17 @@ impl SessionManager {
             tracing::warn!(session = %session_id, repo = %repo.name, %err, "could not take the user's save into the snapshot");
         }
         Ok(saved)
+    }
+
+    async fn command_existing(
+        &self,
+        session_id: &str,
+        make: impl FnOnce(Reply) -> Command,
+    ) -> Result<()> {
+        if !self.inner.drivers().contains_key(session_id) {
+            self.get(session_id).await?;
+        }
+        self.command(session_id, make).await
     }
 
     /// Hands a command to the session's driver, starting one if the session
@@ -3315,13 +3346,30 @@ fn checked_steps(steps: Vec<Step>) -> Result<Vec<Step>> {
                 "a step's detail must be at most {MAX_STEP_DETAIL} characters"
             )));
         }
+        check_todos(&step.todos)?;
         checked.push(Step {
             title,
             state: step.state,
             detail,
+            todos: step.todos,
         });
     }
     Ok(checked)
+}
+
+fn check_todos(todos: &[StepTodo]) -> Result<()> {
+    let mut ids = std::collections::HashSet::new();
+    for todo in todos {
+        let (id, text) = match todo {
+            StepTodo::Agent { id, text, .. } | StepTodo::Manual { id, text, .. } => (id, text),
+        };
+        if id.trim().is_empty() || text.trim().is_empty() || !ids.insert(id) {
+            return Err(Error::Invalid(
+                "each todo needs text and a unique, nonblank id within its step".into(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The role called `name`. `Invalid`, naming the roles there are, otherwise.

@@ -31,7 +31,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 22;
+const SCHEMA_VERSION: i64 = 23;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -353,6 +353,7 @@ CREATE TABLE steps (
     title       TEXT NOT NULL,
     state       TEXT NOT NULL,
     detail      TEXT,
+    todos       TEXT NOT NULL,
     started_at  INTEGER,
     finished_at INTEGER,
     PRIMARY KEY (session_id, position)
@@ -1082,6 +1083,9 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
             Ok(())
         }
         EventBody::StepsSet { steps } => super::steps::index_steps_set(db, event, steps),
+        EventBody::TodoChanged { todo, resumed } => {
+            super::steps::index_todo_changed(db, event, todo, *resumed)
+        }
         EventBody::SessionRenamed { title } => {
             db.prepare_cached("UPDATE sessions SET title = ?1 WHERE id = ?2")?
                 .execute(params![title, event.session_id])?;
@@ -2135,6 +2139,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::SessionPinned { .. } => "session_pinned",
         EventBody::SessionRenamed { .. } => "session_renamed",
         EventBody::StepsSet { .. } => "steps_set",
+        EventBody::TodoChanged { .. } => "todo_changed",
         EventBody::ModelChanged { .. } => "model_changed",
         EventBody::EffortChanged { .. } => "effort_changed",
         EventBody::AutoResumeChanged { .. } => "auto_resume_changed",
@@ -2268,7 +2273,10 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
 }
 
 /// A column that holds a value as JSON, or NULL.
-fn from_json<T: DeserializeOwned>(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<T>> {
+pub(super) fn from_json<T: DeserializeOwned>(
+    row: &Row<'_>,
+    index: usize,
+) -> rusqlite::Result<Option<T>> {
     let Some(json) = row.get::<_, Option<String>>(index)? else {
         return Ok(None);
     };

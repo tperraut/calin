@@ -2878,15 +2878,202 @@ async fn siblings_write_to_each_other_and_ask_questions() {
 }
 
 #[tokio::test]
+async fn manual_todos_resume_the_lead_once_for_the_last_blocker() {
+    let mut tree = tree().await;
+    let manager = &tree.manager;
+    let root = &mut tree.root;
+    let id = root.id.clone();
+    manager
+        .agent_set_steps(&root.agent, checklist())
+        .await
+        .unwrap();
+    end_turn(manager, root).await;
+    manager.set_todo(&id, tick("optional")).await.unwrap();
+    manager.set_todo(&id, tick("a")).await.unwrap();
+    assert_eq!(
+        manager.get(&id).await.unwrap().steps[0].state,
+        StepState::NeedsUser
+    );
+    nothing_for(root);
+    let (a, b) = tokio::join!(
+        manager.set_todo(&id, tick("b")),
+        manager.set_todo(&id, tick("b"))
+    );
+    a.unwrap();
+    b.unwrap();
+    let text = input(root).await;
+    assert!(text.contains("Verify"), "{text}");
+    let detail = manager.get(&id).await.unwrap();
+    assert_eq!(detail.steps[0].state, StepState::Running);
+    assert_eq!(detail.steps[0].finished_at, None);
+    end_turn(manager, root).await;
+    events_until(
+        manager,
+        &id,
+        detail.session.head_seq,
+        is_status(SessionStatus::Review),
+    )
+    .await;
+    nothing_for(root);
+    assert_eq!(
+        all_events(manager, &id)
+            .await
+            .iter()
+            .filter(|e| matches!(e.body, EventBody::TodoChanged { .. }))
+            .count(),
+        3
+    );
+}
+
+#[tokio::test]
+async fn manual_todos_checked_concurrently_on_a_running_step_do_not_start_a_turn() {
+    let mut tree = tree().await;
+    let manager = &tree.manager;
+    let root = &mut tree.root;
+    let mut steps = checklist();
+    steps[0].state = StepState::Running;
+    manager.agent_set_steps(&root.agent, steps).await.unwrap();
+    end_turn(manager, root).await;
+    let (a, b) = tokio::join!(
+        manager.set_todo(&root.id, tick("a")),
+        manager.set_todo(&root.id, tick("b"))
+    );
+    a.unwrap();
+    b.unwrap();
+    let detail = manager.get(&root.id).await.unwrap();
+    assert_eq!(detail.session.status, SessionStatus::Review);
+    assert!(
+        detail.steps[0].todos[..2]
+            .iter()
+            .all(|item| matches!(item, calin_proto::TaskTodo::Manual { done: true, .. }))
+    );
+    nothing_for(root);
+}
+
+#[tokio::test]
+async fn manual_todos_and_archiving_cannot_both_wake_and_hide_the_lead() {
+    let mut tree = tree().await;
+    let manager = &tree.manager;
+    let root = &mut tree.root;
+    manager
+        .agent_set_steps(&root.agent, checklist())
+        .await
+        .unwrap();
+    manager.set_todo(&root.id, tick("a")).await.unwrap();
+    end_turn(manager, root).await;
+    let (tick, archive) = tokio::join!(
+        manager.set_todo(&root.id, tick("b")),
+        manager.set_archived(&root.id, true)
+    );
+    let detail = manager.get(&root.id).await.unwrap();
+    match (tick, archive) {
+        (Ok(()), Err(Error::Conflict(_))) => {
+            assert!(!detail.session.archived);
+            assert_eq!(detail.session.status, SessionStatus::Running);
+            assert!(input(root).await.contains("Verify"));
+        }
+        (Err(Error::Conflict(_)), Ok(())) => {
+            assert!(detail.session.archived);
+            assert_eq!(detail.steps[0].state, StepState::NeedsUser);
+            nothing_for(root);
+        }
+        result => panic!("{result:?}"),
+    }
+}
+
+fn checklist() -> Vec<Step> {
+    serde_json::from_value(
+        serde_json::json!([{"title":"Verify","state":"needs_user","todos":[
+            {"kind":"manual","id":"a","text":"First","blocking":true},
+            {"kind":"manual","id":"b","text":"Second","blocking":true},
+            {"kind":"manual","id":"optional","text":"Optional","blocking":false}
+        ]}]),
+    )
+    .unwrap()
+}
+
+fn tick(id: &str) -> calin_proto::SetTodoRequest {
+    calin_proto::SetTodoRequest {
+        step: "Verify".into(),
+        id: id.into(),
+        done: true,
+    }
+}
+
+#[tokio::test]
+async fn manual_todos_cannot_bypass_an_open_question_or_permission() {
+    for permission in [true, false] {
+        let mut tree = tree_in(PermissionMode::Ask).await;
+        let manager = &tree.manager;
+        let root = &mut tree.root;
+        manager
+            .agent_set_steps(&root.agent, checklist())
+            .await
+            .unwrap();
+        manager.set_todo(&root.id, tick("a")).await.unwrap();
+        if permission {
+            emit(&root.io, ask("ask", None)).await;
+            waiting_request(manager, &root.id, 0).await;
+        } else {
+            manager
+                .agent_ask_user(&root.agent, "Which?", vec![])
+                .await
+                .unwrap();
+        }
+        let before = head(manager, &root.id).await;
+        assert!(matches!(
+            manager.set_todo(&root.id, tick("b")).await,
+            Err(Error::Conflict(_))
+        ));
+        assert_eq!(head(manager, &root.id).await, before);
+        nothing_for(root);
+    }
+}
+
+#[tokio::test]
+async fn manual_todos_cannot_restart_a_stopped_or_archived_session() {
+    let mut tree = tree().await;
+    let manager = &tree.manager;
+    let root = &mut tree.root;
+    let id = root.id.clone();
+    manager
+        .agent_set_steps(&root.agent, checklist())
+        .await
+        .unwrap();
+    manager.set_todo(&id, tick("a")).await.unwrap();
+    end_turn(manager, root).await;
+    manager.set_archived(&id, true).await.unwrap();
+    assert!(matches!(
+        manager.set_todo(&id, tick("b")).await,
+        Err(Error::Conflict(_))
+    ));
+    manager.set_archived(&id, false).await.unwrap();
+    let (stopped, ()) = tokio::join!(manager.stop(&id), exit_on_stop(root));
+    stopped.unwrap();
+    assert!(matches!(
+        manager.set_todo(&id, tick("b")).await,
+        Err(Error::Conflict(_))
+    ));
+    assert_eq!(
+        manager.get(&id).await.unwrap().session.status,
+        SessionStatus::Cancelled
+    );
+}
+
+pub(super) fn step(title: &str, state: StepState) -> Step {
+    Step {
+        title: title.to_owned(),
+        state,
+        detail: None,
+        todos: vec![],
+    }
+}
+
+#[tokio::test]
 async fn the_lead_declares_steps_and_the_root_serves_them_with_their_times() {
     let mut tree = tree().await;
     let manager = tree.manager.clone();
     let lead = tree.root.agent.clone();
-    let step = |title: &str, state: StepState| Step {
-        title: title.to_owned(),
-        state,
-        detail: None,
-    };
     let set = |steps: Vec<Step>| {
         let (manager, lead) = (manager.clone(), lead.clone());
         async move { within(manager.agent_set_steps(&lead, steps)).await }

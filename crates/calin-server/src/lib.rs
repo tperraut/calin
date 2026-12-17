@@ -554,6 +554,7 @@ fn api_routes() -> Vec<ApiRoute> {
             api::unarchive_session,
         ),
         route(Put, "/sessions/{id}/model", Paired, api::set_model),
+        route(Put, "/sessions/{id}/todo", Paired, api::set_todo),
         route(Put, "/sessions/{id}/effort", Paired, api::set_effort),
         route(
             Put,

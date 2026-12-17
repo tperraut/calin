@@ -929,6 +929,7 @@ const folds: { [K in EventType]: Fold<K> } = {
   auto_resume_armed: (view, _event, body) => ({ ...view, resumeAt: body.at }),
   // The session detail serves the steps with their times.
   steps_set: (view) => view,
+  todo_changed: (view) => view,
   // The session record carries the new title.
   session_renamed: (view) => view,
   worktree_restored: (view, _event, body) => ({

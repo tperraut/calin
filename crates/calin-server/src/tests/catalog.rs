@@ -760,6 +760,49 @@ impl Agent {
 }
 
 #[tokio::test]
+async fn manual_todos_are_checked_by_the_browser_and_survive_steps_updates() {
+    let agent = agent().await;
+    let session = format!("/api/v1/sessions/{}", agent.session_id);
+    let path = format!("{session}/todo");
+    let todo = |id: &str, done| json!({"step":"Test","id":id,"done":done});
+    let steps = json!({"steps":[{"title":"Test","state":"needs_user","todos":[
+        {"kind":"manual","id":"a","text":"Try it","blocking":true},
+        {"kind":"manual","id":"b","text":"Verify","blocking":true},
+        {"kind":"agent","id":"c","text":"Run tests","done":false}
+    ]}]});
+    let (result, failed) = agent.tool("set_steps", steps.clone()).await;
+    assert!(!failed, "{result}");
+    for id in ["c", "missing"] {
+        put(&agent.app, &path, todo(id, true))
+            .await
+            .assert_error(StatusCode::CONFLICT);
+    }
+    let (tick, (_, failed)) = tokio::join!(
+        put(&agent.app, &path, todo("a", true)),
+        agent.tool("set_steps", steps.clone())
+    );
+    assert_eq!(tick.status, StatusCode::NO_CONTENT);
+    assert!(!failed);
+    assert!(!agent.tool("set_steps", steps.clone()).await.1);
+    let detail: Value = get(&agent.app, &session).await.json();
+    assert_eq!(detail["steps"][0]["todos"][0]["done"], true);
+    assert_eq!(detail["steps"][0]["todos"][1]["done"], false);
+    assert_eq!(detail["steps"][0]["state"], "needs_user");
+    assert_eq!(
+        put(&agent.app, &path, todo("a", false)).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let detail: Value = get(&agent.app, &session).await.json();
+    assert_eq!(detail["steps"][0]["todos"][0]["done"], false);
+    let mut forged = steps.clone();
+    forged["steps"][0]["todos"][0]["done"] = json!(true);
+    assert!(agent.tool("set_steps", forged).await.1);
+    let mut duplicate = steps;
+    duplicate["steps"][0]["todos"][1]["id"] = json!("a");
+    assert!(agent.tool("set_steps", duplicate).await.1);
+}
+
+#[tokio::test]
 async fn the_tool_endpoint_speaks_the_handshake_a_client_expects() {
     let agent = agent().await;
 

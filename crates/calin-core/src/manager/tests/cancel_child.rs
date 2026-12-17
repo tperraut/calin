@@ -2,7 +2,7 @@ use calin_proto::{Step, StepState};
 
 use super::orchestration::{
     all_events, end_turn, exit_on_stop, head, input, nothing_for, play, received, sent, status,
-    tree, until_label,
+    step, tree, until_label,
 };
 use super::*;
 use crate::manager::NoteOutcome;
@@ -11,11 +11,7 @@ use crate::tokens::AgentRef;
 fn steps(states: &[(&str, StepState)]) -> Vec<Step> {
     states
         .iter()
-        .map(|(title, state)| Step {
-            title: (*title).to_owned(),
-            state: *state,
-            detail: None,
-        })
+        .map(|(title, state)| step(title, *state))
         .collect()
 }
 

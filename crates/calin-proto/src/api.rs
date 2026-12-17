@@ -109,6 +109,7 @@
 //! | POST | `/sessions/{id}/archive` | | `204`; 409 while its agent may still act |
 //! | POST | `/sessions/{id}/unarchive` | | `204` |
 //! | PUT | `/sessions/{id}/model` | [`SetModelRequest`] | `204` on success, `400` for an invalid name, `409` for an archived session |
+//! | PUT | `/sessions/{id}/todo` | [`SetTodoRequest`] | `204` on success, `409` for a stale or agent item, an archived session or a blocked resume |
 //! | PUT | `/sessions/{id}/effort` | [`SetEffortRequest`] | `204`; the lead's effort from its next message |
 //! | PUT | `/sessions/{id}/auto-resume` | [`SetEnabledRequest`] | `204`; appends `auto_resume_changed` unless unchanged |
 //! | PUT | `/sessions/{id}/advisor` | [`SetEnabledRequest`] | `204`; appends `advisor_changed` unless unchanged; applies from the lead's next start; 409 for a child session |
@@ -431,12 +432,15 @@
 //!   and an issue's title are kept; a child session's call is a tool error.
 //! - **Steps.** `set_steps` on the tool endpoint (`steps`: the whole list,
 //!   each `title`, `state` of `pending`, `running`, `done`, `failed` or
-//!   `needs_user`, optional `detail`) records `steps_set` in a root session;
+//!   `needs_user`, optional `detail` and `todos`) records `steps_set` in a root session;
 //!   a child session's call is a tool error, as are more than 50 steps, a
 //!   title that is blank, longer than 200 characters or listed twice, a
 //!   detail longer than 2000, and a list whose steps are all `done` while a
 //!   session below the root is not settled (the error names each one). `SessionDetail::steps` serves the newest list
 //!   with each step's start, finish and time spent, kept per title.
+//!   Only the user sets a manual item's `done`, kept by step title and item id.
+//!   Checking the last blocking item of a `needs_user` step records
+//!   `todo_changed` with `resumed` true and returns the step to `running`.
 //! - **Roles** come from `Settings::roles` (four are seeded when it is
 //!   absent). A new session's lead takes `CreateSessionRequest::role`, else
 //!   `planner` when that role exists; `dispatch` takes an optional `role`.
@@ -645,6 +649,14 @@ pub struct ResumeRequest {
     #[serde(default)]
     #[ts(optional)]
     pub model: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct SetTodoRequest {
+    pub step: String,
+    pub id: String,
+    pub done: bool,
 }
 
 /// The lead's model from its next turn. Send null for the runner's default.
