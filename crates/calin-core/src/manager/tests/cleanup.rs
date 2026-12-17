@@ -622,6 +622,37 @@ async fn an_open_or_closed_pull_request_keeps_the_branch_and_settings_still_recl
 }
 
 #[tokio::test]
+async fn cleanup_keeps_local_commits_on_an_unmerged_branch_without_discard_consent() {
+    let task = task().await;
+    let tip = commit(&task.worktree(), "draft.txt", "local work");
+    task.manager.set_archived(&task.id, true).await.unwrap();
+    let plan = task.manager.cleanup_plan(None).await.unwrap();
+    let item = &plan.items[0];
+    assert!(item.worktree && item.branch_kept.is_some() && item.merged.is_none());
+    assert_eq!(item.unsaved_commits, 0);
+    let result = task
+        .manager
+        .clean_up(CleanupRequest {
+            scope: CleanupScope::Unused,
+            items: targets(&plan),
+            discard_unsaved: false,
+        })
+        .await
+        .unwrap();
+    let outcome = &result.items[0];
+    assert!(outcome.worktree_removed && !outcome.local_deleted && !outcome.remote_deleted);
+    assert!(!task.worktree().exists());
+    assert_eq!(task.tip(), tip);
+    assert_eq!(
+        git(
+            &task.clone,
+            &["show", &format!("{}:draft.txt", task.branch())]
+        ),
+        "content"
+    );
+}
+
+#[tokio::test]
 async fn uncommitted_work_requires_explicit_consent_and_keeps_the_empty_branch() {
     let task = task().await;
     task.manager.set_archived(&task.id, true).await.unwrap();

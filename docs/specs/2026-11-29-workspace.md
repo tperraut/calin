@@ -276,10 +276,11 @@ a worktree nor a branch of the session, and is never listed), one pure function
   clone itself; a branch another active task uses (any session outside this tree whose root is not
   archived, in any mode); a branch that is the base of an open pull request the server knows of;
   a session that is queued, preparing, running or waiting (its whole item is skipped).
-- **Unsaved work** is the existing rule of `POST /worktrees/remove`, one function for both:
-  uncommitted paths in the worktree, commits of the branch no remote has, and commits of the
-  worktree's `HEAD` that no branch and no remote has (a detached `HEAD`). Commits of a branch that
-  is merged by any of the rules above are delivered, so they do not count. An item with unsaved
+- **Unsaved work** in a batch includes uncommitted paths and commits reachable only from the
+  worktree's detached `HEAD`. Commits on a retained branch stay on it, even when unpushed.
+  Commits on a branch eligible for deletion have already been delivered. Neither requires
+  permission to discard commits. The separate `POST /worktrees/remove` route still checks
+  all unpushed commits. An item with unsaved
   work is in the plan, marked; the action refuses it unless `discard_unsaved`, and then only up
   to the counts the item carries (below). Ignored paths (a `.env`, a build folder) are deleted
   with the worktree: the plan counts them and the dialog says so; they are not unsaved work.

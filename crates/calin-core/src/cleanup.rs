@@ -16,15 +16,10 @@ pub(crate) struct Unsaved {
 }
 
 impl Unsaved {
-    /// From what a worktree holds (`calin_git::WorktreeStatus`). `merged`:
-    /// every commit of the branch is in work that was delivered (its pull
-    /// request's head, its target, its parent's branch), so none of them is
-    /// lost even when no remote has it. `stray` commits (a detached `HEAD`)
-    /// are lost whatever the branch is.
-    pub(crate) fn of(uncommitted: u32, unpushed: u32, stray: u32, merged: bool) -> Self {
+    pub(crate) fn in_worktree(uncommitted: u32, stray: u32) -> Self {
         Self {
             uncommitted,
-            commits: if merged { 0 } else { unpushed } + stray,
+            commits: stray,
         }
     }
 
@@ -124,8 +119,6 @@ pub(crate) struct Facts<'a> {
     /// The worktree is on disk.
     pub(crate) worktree: bool,
     pub(crate) uncommitted: u32,
-    /// Commits of the branch no remote has (`calin_git::WorktreeStatus::unpushed`).
-    pub(crate) unpushed: u32,
     /// Commits of the worktree's `HEAD` that no branch and no remote has.
     pub(crate) stray: u32,
     /// The branch exists in the clone.
@@ -221,7 +214,7 @@ pub(crate) fn decide(facts: &Facts<'_>) -> Verdict {
     let stray = if facts.worktree { facts.stray } else { 0 };
     Verdict::Clean {
         worktree: facts.worktree,
-        unsaved: Unsaved::of(uncommitted, facts.unpushed, stray, branch.is_ok()),
+        unsaved: Unsaved::in_worktree(uncommitted, stray),
         branch,
         remote_kept,
     }
@@ -328,7 +321,6 @@ mod tests {
             calin_branch: true,
             worktree: true,
             uncommitted: 0,
-            unpushed: 0,
             stray: 0,
             branch_exists: true,
             default_branch: false,
@@ -404,11 +396,6 @@ mod tests {
         let rows: Vec<(&str, Change, Verdict)> = vec![
             ("merged pull request", |_| {}, clean(pull(), 0, 0)),
             (
-                "merged pull request: its commits are in it even when no remote has them",
-                |f| f.unpushed = 1,
-                clean(pull(), 0, 0),
-            ),
-            (
                 "a commit pushed after the merge",
                 |f| merged_pull(f).after = Some(1),
                 clean(
@@ -418,12 +405,12 @@ mod tests {
                 ),
             ),
             (
-                "commits after the merge, unpushed: kept, and counted",
-                |f| (merged_pull(f).after, f.unpushed) = (Some(2), 2),
+                "commits after the merge stay on the branch",
+                |f| merged_pull(f).after = Some(2),
                 clean(
                     Err("not merged: 2 commits after pull request #7 was merged"),
                     0,
-                    2,
+                    0,
                 ),
             ),
             (
@@ -484,11 +471,8 @@ mod tests {
                 clean(Err("not merged: its commits are not in main"), 0, 0),
             ),
             (
-                "merged by ancestry: commits no remote has stay in the target",
-                |f| {
-                    (f.delivery.merged_pull, f.delivery.in_target, f.unpushed) =
-                        (None, Some(true), 3)
-                },
+                "merged by ancestry",
+                |f| (f.delivery.merged_pull, f.delivery.in_target) = (None, Some(true)),
                 clean(target(), 0, 0),
             ),
             (
@@ -522,9 +506,9 @@ mod tests {
                 clean(target(), 0, 0),
             ),
             (
-                "no pull request and not in the target: its unpushed commits are kept",
-                |f| (f.delivery.merged_pull, f.unpushed) = (None, 2),
-                clean(Err("not merged: its commits are not in main"), 0, 2),
+                "a retained branch does not protect a detached commit",
+                |f| (f.delivery.merged_pull, f.stray) = (None, 1),
+                clean(Err("not merged: its commits are not in main"), 0, 1),
             ),
             (
                 "no target known",
@@ -699,17 +683,11 @@ mod tests {
     }
 
     #[test]
-    fn unsaved_work_is_said_in_words_and_merged_commits_are_not_lost() {
-        assert_eq!(Unsaved::of(0, 0, 0, false).words(), None);
+    fn unsaved_work_names_both_files_and_detached_commits() {
+        assert_eq!(Unsaved::in_worktree(0, 0).words(), None);
         assert_eq!(
-            Unsaved::of(1, 2, 0, false).words().as_deref(),
+            Unsaved::in_worktree(1, 2).words().as_deref(),
             Some("1 uncommitted paths and 2 unpushed commits")
         );
-        assert_eq!(
-            Unsaved::of(0, 2, 0, true).words(),
-            None,
-            "delivered commits"
-        );
-        assert_eq!(Unsaved::of(0, 2, 1, true).commits, 1, "a detached HEAD's");
     }
 }
