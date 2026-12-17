@@ -167,26 +167,22 @@ pub struct ChangedFile {
     pub binary: bool,
 }
 
-/// Everything a session changed in one repo: committed on its branch,
-/// staged, unstaged and untracked, all measured against `base_ref`: the
-/// merge base of the branch the pull request targets (`target`) and the
-/// session's branch, or the commit the session started from when no target
-/// is known (see `SessionRepo::base_ref`).
+/// Committed, staged, unstaged and untracked changes in one session repo.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
 pub struct RepoChanges {
     pub session_repo_id: String,
     pub name: String,
     pub branch: Option<String>,
-    /// The commit the changes below are measured against.
+    /// The merge base with the comparison branch, or the session's start
+    /// commit under Automatic. Null when a comparison is unavailable.
     pub base_ref: Option<String>,
-    /// The branch the changes are measured against: the base of the session's
-    /// pull request, or the one it would open against. Absent when they are
-    /// measured against the commit the session started from.
+    /// The selected branch or the branch Automatic resolved. Absent when
+    /// comparing with the start commit or when no comparison is available.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub target: Option<String>,
-    /// The number of the session's pull request in this repo, when it has one.
+    /// The session's pull request number when known under Automatic.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub pull_request: Option<u32>,
