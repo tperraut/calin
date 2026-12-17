@@ -118,7 +118,8 @@ export function createPreviewModel(props: {
         const detail = await api.getPullRequest(repo, named.number);
         if (mine !== generation) return undefined;
         const own = detail.pull_request.repo_id;
-        if (repo !== own && changed(own)) return load({ ...asked, repo: own });
+        if (repo !== own && changed(own) && detail.pull_request.state !== "merged")
+          return load({ ...asked, repo: own });
         props.work.keepPull(key, detail);
         setPull(detail);
         read = detail;

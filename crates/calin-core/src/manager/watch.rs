@@ -4,7 +4,7 @@
 //! errors and on GitHub's rate limit. Off in dry run.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use calin_git::{ProjectFields, ProjectRef, PullRequestStates, RateWindow};
@@ -115,6 +115,7 @@ pub(crate) struct Fetched<T> {
 
 #[derive(Default)]
 struct RepoState {
+    pull_read: Arc<tokio::sync::Mutex<()>>,
     /// The open pull requests only.
     open: Option<Fetched<Vec<u32>>>,
     /// Every state: an open-only list can be cut from it too.
@@ -153,6 +154,17 @@ pub(crate) enum Listed {
 }
 
 impl WorkBoard {
+    pub(super) async fn lock_pull_list(&self, repo_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let lock = self
+            .board()
+            .repos
+            .entry(repo_id.to_owned())
+            .or_default()
+            .pull_read
+            .clone();
+        lock.lock_owned().await
+    }
+
     fn board(&self) -> MutexGuard<'_, Board> {
         // Each critical section is one read or one change of the maps.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
@@ -289,6 +301,25 @@ impl WorkBoard {
             .entry(repo_id.to_owned())
             .or_default()
             .observe(repo_id, pull)
+    }
+
+    pub(super) fn reconcile_merge(
+        &self,
+        repo_id: &str,
+        pull: &mut WorkPullRequest,
+        recorded: &PullRequest,
+    ) {
+        if keep_merge(pull, recorded)
+            && let Some(previous) = self
+                .board()
+                .repos
+                .get(repo_id)
+                .and_then(|state| state.latest.get(&pull.number))
+            && previous.url == pull.url
+            && previous.state == PullRequestState::Merged
+        {
+            pull.clone_from(previous);
+        }
     }
 
     pub(super) fn record_merge(&self, repo_id: &str, recorded: &PullRequest) -> bool {
@@ -542,7 +573,7 @@ impl RepoState {
     }
 }
 
-pub(super) fn keep_merge(pull: &mut WorkPullRequest, known: &PullRequest) -> bool {
+fn keep_merge(pull: &mut WorkPullRequest, known: &PullRequest) -> bool {
     if known.state != PullRequestState::Merged
         || pull.state == PullRequestState::Merged
         || pull.number != known.number
@@ -554,7 +585,10 @@ pub(super) fn keep_merge(pull: &mut WorkPullRequest, known: &PullRequest) -> boo
     pull.title.clone_from(&known.title);
     pull.checks = known.checks;
     pull.review = known.review;
-    pull.updated_at = known.updated_at;
+    pull.head_sha = None;
+    pull.base = None;
+    pull.additions = None;
+    pull.deletions = None;
     true
 }
 
@@ -827,6 +861,48 @@ mod tests {
             issues: None,
             unread: None,
         }
+    }
+
+    #[test]
+    fn a_shipping_merge_uses_only_the_head_confirmed_by_github_after_the_merge() {
+        let board = WorkBoard::default();
+        let all = PullRequestStates::All;
+        let open = WorkPullRequest {
+            head_sha: Some("before".into()),
+            base: Some("old-base".into()),
+            updated_at: 1,
+            ..listed(7, PullRequestState::Open)
+        };
+        let recorded = PullRequest {
+            session_repo_id: "one".into(),
+            number: open.number,
+            url: open.url.clone(),
+            title: open.title.clone(),
+            state: PullRequestState::Merged,
+            checks: open.checks,
+            review: open.review,
+            updated_at: 3,
+        };
+        board.store_pulls("api", all, vec![open]);
+        assert!(board.record_merge("api", &recorded));
+        let cached = board.last_pulls("api").unwrap().remove(0);
+        let merged = WorkPullRequest {
+            head_sha: Some("merged".into()),
+            base: Some("main".into()),
+            updated_at: 2,
+            ..listed(7, PullRequestState::Merged)
+        };
+        board.store_pulls("api", all, vec![merged]);
+        let fresh = board.last_pulls("api").unwrap().remove(0);
+        assert_eq!(fresh.head_sha.as_deref(), Some("merged"));
+        assert_eq!(fresh.base.as_deref(), Some("main"));
+        assert_eq!(cached.state, PullRequestState::Merged);
+        assert_eq!((cached.head_sha, cached.base), (None, None));
+        let mut late = listed(7, PullRequestState::Open);
+        late.updated_at = 2;
+        board.reconcile_merge("api", &mut late, &recorded);
+        board.store_pulls("api", all, vec![late]);
+        assert_eq!(board.last_pulls("api").unwrap()[0], fresh);
     }
 
     #[test]

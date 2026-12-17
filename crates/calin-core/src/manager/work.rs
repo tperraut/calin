@@ -425,6 +425,7 @@ impl SessionManager {
         after_action: Option<u32>,
     ) -> Result<(Vec<WorkPullRequest>, i64)> {
         let repo_id = asked.repo.id.clone();
+        let _read = self.inner.board.lock_pull_list(&repo_id).await;
         let any_age = |board: &WorkBoard| board.pulls(&repo_id, states, Duration::MAX);
         if let Some(paused) = self.paused_answer(any_age) {
             return paused;
@@ -454,7 +455,7 @@ impl SessionManager {
             if let Some(number) = after_action {
                 linked = BTreeSet::from([number]);
             }
-            self.refresh_missing(asked, &linked, keep).await;
+            self.refresh_missing(asked, &linked).await;
         }
         Ok((items, at))
     }
@@ -501,13 +502,15 @@ impl SessionManager {
                     .iter_mut()
                     .find(|p| p.number == one.pull_request.number)
             {
-                super::watch::keep_merge(pull, &one.pull_request);
+                self.inner
+                    .board
+                    .reconcile_merge(repo_id, pull, &one.pull_request);
             }
         }
         Ok(recorded)
     }
 
-    async fn refresh_missing(&self, asked: &Asked, linked: &BTreeSet<u32>, keep: Duration) {
+    async fn refresh_missing(&self, asked: &Asked, linked: &BTreeSet<u32>) {
         let board = &self.inner.board;
         if board.paused() || !board.stretched_for().is_zero() {
             return;
@@ -519,7 +522,7 @@ impl SessionManager {
         }
         board.read_made();
         if let Err(err) = self.read_missing(asked, numbers).await {
-            board.failed(repo, keep, &err.to_string());
+            board.failed_everywhere(&err.to_string());
             tracing::debug!(%repo, %err, "could not refresh linked pull requests");
         }
     }

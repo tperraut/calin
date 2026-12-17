@@ -604,6 +604,18 @@ fn gh_pull(number: u32, state: &str) -> Value {
 }
 
 #[tokio::test]
+async fn simultaneous_panel_reads_share_one_repo_snapshot() {
+    let gh = Gh::new();
+    gh.set("prs.json", &json!([gh_pull(7, "OPEN")]).to_string());
+    let (manager, _dir, _clones) = page(&gh, &["api"], Settings::default()).await;
+    let list = || manager.work_pull_requests(None, PullRequestStates::Open, false);
+    let (left, right) = tokio::join!(list(), list());
+    assert_eq!(left.unwrap().items[0].number, 7);
+    assert_eq!(right.unwrap().items[0].number, 7);
+    assert_eq!(gh.calls("pr list").len(), 1);
+}
+
+#[tokio::test]
 async fn linked_pulls_outside_fifty_share_a_read_and_keep_the_last_confirmed_state() {
     use calin_proto::{PullRequestState, WorkKind, WorkRef};
     let gh = Gh::new();
@@ -659,16 +671,21 @@ async fn linked_pulls_outside_fifty_share_a_read_and_keep_the_last_confirmed_sta
     );
     list(true).await.unwrap();
     assert_eq!(gh.calls("pr view").len(), 3);
+    let lists = gh.calls("pr list").len();
+    manager.inner.board.age(6 * MINUTE);
+    manager.watch_work().await;
+    assert_eq!(gh.calls("pr list").len(), lists + 1);
+    assert_eq!(gh.calls("pr view").len(), 4);
     gh.set("rate_limit.json", &rate(100, 3600).to_string());
     manager.inner.board.age(2 * MINUTE);
     open_issues(&manager, false, true).await;
     list(true).await.unwrap();
-    assert_eq!(gh.calls("pr view").len(), 3);
+    assert_eq!(gh.calls("pr view").len(), 4);
     manager.inner.board.age(Duration::from_secs(3700));
     gh.set("pr-1.json", &gh_pull(1, "CLOSED").to_string());
     manager.pull_request_detail(&repo, 1).await.unwrap();
     list(true).await.unwrap();
-    assert_eq!(gh.calls("pr view").len(), 4);
+    assert_eq!(gh.calls("pr view").len(), 5);
     assert!(
         manager
             .session_pull_requests(&id)

@@ -93,21 +93,28 @@ describe("the preview's header", () => {
     await until(() => listWorkPullRequests.mock.calls.length > lists);
   });
 
-  it("follows a merge while the preview is still resolving owner/repo to a catalog id", async () => {
-    const stale = deferred<PullRequestDetail>();
-    const getPullRequest = vi
-      .fn<Api["getPullRequest"]>()
-      .mockReturnValueOnce(stale.promise)
-      .mockResolvedValue(makePullDetail({ ...pull, state: "merged" }));
-    const { host, socket } = await mountApp(PATH, {
-      api: base({ getPullRequest, listWorkPullRequests: async () => ({ ...list, items: [] }) }),
-    });
-    await until(() => getPullRequest.mock.calls.length === 1);
-    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "web" });
-    stale.resolve(makePullDetail(pull));
-    await until(() => text(preview(host)).includes("Conversation"));
-    expect(text(preview(host))).toContain("Merged");
-  });
+  it.each([
+    { state: "open", reads: 2 },
+    { state: "merged", reads: 1 },
+  ] as const)(
+    "follows a merge while resolving a $state preview in $reads reads",
+    async ({ state, reads }) => {
+      const first = deferred<PullRequestDetail>();
+      const getPullRequest = vi
+        .fn<Api["getPullRequest"]>()
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValue(makePullDetail({ ...pull, state: "merged" }));
+      const { host, socket } = await mountApp(PATH, {
+        api: base({ getPullRequest, listWorkPullRequests: async () => ({ ...list, items: [] }) }),
+      });
+      await until(() => getPullRequest.mock.calls.length === 1);
+      socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "web" });
+      first.resolve(makePullDetail({ ...pull, state }));
+      await until(() => text(preview(host)).includes("Conversation"));
+      expect(text(preview(host))).toContain("Merged");
+      expect(getPullRequest).toHaveBeenCalledTimes(reads);
+    },
+  );
 
   it("reads the detail at once, by owner/repo, without waiting for the list, and not again after it", async () => {
     let release: (value: WorkPullRequests) => void = () => undefined;
