@@ -46,16 +46,12 @@ export function useTaskActions() {
      * The dialog's "Archive and clean up": archived first, as the server requires. The work goes
      * on after the dialog closed, and a notice says what it came to.
      */
-    archiveAndClean: (
-      session: Session,
-      items: readonly CleanupItem[],
-      discardUnsaved: boolean,
-    ): void => {
+    archiveAndClean: (session: Session, items: readonly CleanupItem[]): void => {
       const work = async (): Promise<CleanupResult> => {
         await sessions.setArchived(session.id, true);
         if (items.length === 0) return { items: [] };
         const scope = { scope: "task" as const, session_id: session.id };
-        return api.cleanUp(requestFor(scope, items, discardUnsaved));
+        return api.cleanUp(requestFor(scope, items));
       };
       work().then(
         (result) => toasts.show(archiveNotice(session.title, items, result)),

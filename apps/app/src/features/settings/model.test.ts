@@ -69,23 +69,27 @@ describe("retentionOf", () => {
 
 describe("worktreeState", () => {
   it("is in use while the task runs or waits", () => {
+    expect(worktreeState(worktree({ session_status: "queued" }))).toBe("in-use");
+    expect(worktreeState(worktree({ session_status: "preparing" }))).toBe("in-use");
     expect(worktreeState(worktree({ session_status: "running" }))).toBe("in-use");
     expect(worktreeState(worktree({ session_status: "waiting", unpushed: 2 }))).toBe("in-use");
   });
 
-  it("is not safe with uncommitted files, unpushed commits, or an open pull request", () => {
-    expect(worktreeState(worktree({ uncommitted: 1, upstream: true }))).toBe("unsaved");
-    expect(worktreeState(worktree({ unpushed: 1, upstream: true }))).toBe("unsaved");
+  it("reports idle sessions independently of uncommitted files, unpushed commits and open pull requests", () => {
+    expect(worktreeState(worktree({ session_status: "review", uncommitted: 1 }))).toBe("idle");
+    expect(worktreeState(worktree({ session_status: "shipping", unpushed: 1 }))).toBe("idle");
+    expect(worktreeState(worktree({ session_status: "failed" }))).toBe("idle");
+    expect(worktreeState(worktree({ session_status: "cancelled" }))).toBe("idle");
     expect(
       worktreeState(worktree({ pull_requests: [makePullRequest("r1", 1, { state: "open" })] })),
-    ).toBe("unsaved");
+    ).toBe("idle");
   });
 
-  it("is safe with every pull request merged or closed, or a pushed branch and no pull request", () => {
+  it("does not promise deletion even after a merge or a push", () => {
     const merged = [makePullRequest("r1", 1, { state: "merged" })];
-    expect(worktreeState(worktree({ pull_requests: merged }))).toBe("safe");
-    expect(worktreeState(worktree({ upstream: true }))).toBe("safe");
-    expect(worktreeState(worktree({ upstream: false }))).toBe("unsaved");
+    expect(worktreeState(worktree({ pull_requests: merged }))).toBe("idle");
+    expect(worktreeState(worktree({ upstream: true }))).toBe("idle");
+    expect(worktreeState(worktree({ upstream: false }))).toBe("idle");
   });
 });
 

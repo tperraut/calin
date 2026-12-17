@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { DESKTOP, NoBrowser, PHONE, screenshotDir, start } from "./harness.mjs";
+import { DESKTOP, NoBrowser, PHONE, runGit, screenshotDir, start } from "./harness.mjs";
 
 const binary = resolve(process.argv[2] ?? "../target/debug/calin");
 const shots = screenshotDir(process.argv[3]);
@@ -1709,7 +1709,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
 
   // ---- Archiving a task whose pull request is merged offers to clean it up (workspace spec,
   // section 2, "Cleaning up merged work"). The merge took the branch's tip: every commit of it is
-  // in the pull request, so nothing is unsaved and no second confirmation is asked.
+  // in the pull request, so nothing is unsaved.
   const branchExists = (path, branch) => {
     try {
       execFileSync("git", ["-C", path, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { stdio: "ignore" });
@@ -1728,7 +1728,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check(
     "archiving a merged task offers the clean-up, naming the branch, where it goes and why",
     offerText.includes(`Deletes the branch ${previewRepo.branch} on this machine (pull request #${previewPull?.number} is merged)`) &&
-      !offerText.includes("lost if deleted"),
+      (await offer.getByRole("checkbox").count()) === 0,
     offerText.slice(0, 400),
   );
   check("the offer archives nothing yet", (await api("GET", `/sessions/${previewId}`)).body.session.archived !== true);
@@ -1780,33 +1780,44 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await settled(leftoverId, "review");
   await api("POST", `/sessions/${leftoverId}/archive`);
   const leftover = (await api("GET", `/sessions/${leftoverId}`)).body.repos[0];
+  const mixedId = await startTask("Keep a detached commit and a draft", [alpha]);
+  await settled(mixedId, "review");
+  const mixed = (await api("GET", `/sessions/${mixedId}`)).body.repos[0];
+  runGit(mixed.path, "switch", "--detach");
+  runGit(mixed.path, "commit", "--allow-empty", "-m", "Detached work");
+  await api("POST", `/sessions/${mixedId}/archive`);
   // The list's own page at a phone's width: the server pairs at most 16 browsers.
   const cleanupPhone = list;
   await page.setViewportSize(PHONE);
   await page.goto(`${base}/settings/worktrees`);
   const listedBranch = page.getByText(leftover.branch, { exact: true });
   await listedBranch.waitFor({ timeout: 15000 });
+  const listedWorktree = listedBranch.locator("xpath=../..");
   check(
     "Settings lists the archived worktree and omits the one already cleaned up",
-    (await page.getByText(previewRepo.branch, { exact: true }).count()) === 0,
+    (await page.getByText(previewRepo.branch, { exact: true }).count()) === 0 &&
+      await listedWorktree.getByText("idle", { exact: true }).isVisible() &&
+      await listedWorktree.getByText("1 uncommitted file", { exact: true }).isVisible(),
   );
   await page.getByRole("button", { name: "Clean up", exact: true }).click();
-  const planDialog = page.getByRole("dialog", { name: /^Clean up \d+ worktrees?/ });
+  const planDialog = page.getByRole("dialog");
   await planDialog.waitFor({ timeout: 15000 });
+  const discardFiles = planDialog.getByRole("checkbox", { name: /uncommitted files/ });
+  const discardCommits = planDialog.getByRole("checkbox", { name: /unpushed commits/ });
+  check("neither kind of unsaved work is selected by default", !(await discardFiles.isChecked()) && !(await discardCommits.isChecked()));
+  await discardFiles.check();
+  const mixedRow = planDialog.getByRole("listitem").filter({ hasText: mixed.branch });
+  check("including files keeps a worktree with a detached commit excluded", (await mixedRow.innerText()).includes("Excluded"));
   await planDialog.getByText(/^Left as they are/).click();
   const planned = await planDialog.innerText();
   check(
     "Settings' clean-up lists the archived task's worktree, keeps its branch, and folds what it skips with the reason",
-    planned.includes(`Keeps the branch ${leftover.branch}`) && planned.includes("in use: its task is not archived"),
+    planned.includes(`Keeps the branch ${leftover.branch}`) && planned.includes("its task is not archived"),
     planned.slice(0, 400),
   );
-  check("the clean-up dialog never scrolls sideways on a phone", !(await overflows(cleanupPhone.page)));
+  check("the clean-up dialog never scrolls sideways on a phone", !(await overflows(cleanupPhone.page)) && await planDialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await cleanupPhone.shot("settings-cleanup");
   await planDialog.getByRole("button", { name: "Clean up", exact: true }).click();
-  const phoneUnsaved = cleanupPhone.page.getByRole("dialog", { name: "Delete work nothing else has?" });
-  await phoneUnsaved.waitFor({ timeout: 10000 });
-  await cleanupPhone.shot("settings-cleanup-unsaved");
-  await phoneUnsaved.getByRole("button", { name: /^Delete (it|them) too$/ }).click();
   const phoneDone = cleanupPhone.page.getByRole("dialog", { name: "Clean-up done" });
   await phoneDone.waitFor({ timeout: 15000 });
   await cleanupPhone.shot("settings-cleanup-done");
@@ -1814,6 +1825,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     "the clean-up removed the archived task's worktree and kept its branch, which is not merged",
     !existsSync(leftover.path) && branchExists(alpha.path, leftover.branch),
   );
+  check("the worktree with both risks stays on disk", existsSync(mixed.path) && existsSync(join(mixed.path, "calin-mock-notes.md")));
   check("the clean-up console is clean", cleanupPhone.errors.length === 0, JSON.stringify(cleanupPhone.errors).slice(0, 300));
   await phoneDone.getByRole("button", { name: "Close" }).click();
   await listedBranch.waitFor({ state: "detached", timeout: 15000 });

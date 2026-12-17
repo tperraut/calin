@@ -55,14 +55,17 @@ describe("a clean-up in words", () => {
     expect(isUnsaved(makeCleanupItem())).toBe(false);
     const dirty = makeCleanupItem({ uncommitted: 2, unsaved_commits: 1 });
     expect(isUnsaved(dirty)).toBe(true);
-    expect(unsavedWords(dirty)).toBe("2 uncommitted files and 1 commit no remote has");
+    expect(unsavedWords(dirty)).toBe("2 uncommitted files and 1 unpushed commit");
+    expect(unsavedWords(makeCleanupItem({ uncommitted: 1, unsaved_commits: 2 }))).toBe(
+      "1 uncommitted file and 2 unpushed commits",
+    );
   });
 
   it("asks for exactly the items shown, with their commits and the unsaved work shown", () => {
-    const request = requestFor({ scope: "unused" }, [makeCleanupItem({ uncommitted: 2 })], false);
+    const request = requestFor({ scope: "unused" }, [makeCleanupItem({ uncommitted: 2 })]);
     expect(request).toEqual({
       scope: { scope: "unused" },
-      discard_unsaved: false,
+      discard_unsaved: true,
       items: [
         {
           session_id: "s1",

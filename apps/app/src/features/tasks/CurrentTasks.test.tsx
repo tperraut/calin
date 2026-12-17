@@ -299,25 +299,40 @@ describe("Current tasks", () => {
       expect(cleanUp).not.toHaveBeenCalled();
     });
 
-    it("asks a second time before work nothing else has is deleted", async () => {
+    it("requires both choices for a mixed item, then archives and cleans with one confirmation", async () => {
       const cleanUp = vi.fn((_body: CleanupRequest) => Promise.resolve({ items: [] }));
+      const setArchived = vi.fn(() => Promise.resolve());
       const { host } = await mountApp("/", {
         sessions: tasks(),
         api: {
-          cleanupPlan: () => Promise.resolve(merged({ uncommitted: 2 })),
-          setArchived: () => Promise.resolve(),
+          cleanupPlan: () => Promise.resolve(merged({ uncommitted: 2, unsaved_commits: 1 })),
+          setArchived,
           cleanUp,
         },
       });
       await archiveAsk(host);
-      expect(dialog().textContent).toContain("Holds 2 uncommitted files: lost if deleted.");
-      button(dialog(), "Archive and clean up")?.click();
+      expect(dialog().textContent).toContain("2 uncommitted files and 1 unpushed commit");
+      const confirm = () => button(dialog(), "Archive and clean up");
+      expect(confirm()?.disabled).toBe(true);
+      expect(button(dialog(), "Archive only")?.disabled).toBe(false);
+      expect(dialog().textContent).toContain("Nothing selected");
+      const choices = dialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+      choices[0]?.click();
       await settle();
+      expect(confirm()?.disabled).toBe(true);
+      choices[1]?.click();
+      await settle();
+      expect(confirm()?.disabled).toBe(false);
+      expect(setArchived).not.toHaveBeenCalled();
       expect(cleanUp).not.toHaveBeenCalled();
-      expect(dialog().getAttribute("aria-label")).toBe("Delete work nothing else has?");
-      button(dialog(), "Delete it too")?.click();
+      confirm()?.click();
       await until(() => cleanUp.mock.calls.length === 1);
-      expect(cleanUp.mock.calls[0]?.[0].discard_unsaved).toBe(true);
+      expect(setArchived).toHaveBeenCalledWith("ask", true);
+      expect(cleanUp.mock.calls[0]?.[0]).toMatchObject({
+        scope: { scope: "task", session_id: "ask" },
+        discard_unsaved: true,
+        items: [{ uncommitted: 2, unsaved_commits: 1 }],
+      });
     });
 
     it("archives at once when something is not merged", async () => {

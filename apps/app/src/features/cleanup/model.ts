@@ -8,9 +8,9 @@ import type { CleanupPlan } from "@calin/client/gen/CleanupPlan";
 import type { CleanupRequest } from "@calin/client/gen/CleanupRequest";
 import type { CleanupResult } from "@calin/client/gen/CleanupResult";
 import type { CleanupScope } from "@calin/client/gen/CleanupScope";
+import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import type { Toast } from "../../app/toasts";
 
-/** The item holds work that nothing else has: it goes only after the second confirmation. */
 export const isUnsaved = (item: CleanupItem): boolean =>
   item.uncommitted > 0 || item.unsaved_commits > 0;
 
@@ -73,13 +73,12 @@ export function deletesWords(item: CleanupItem): string[] {
   return lines;
 }
 
-/** What would be lost, when anything would. */
-export function unsavedWords(item: CleanupItem): string | undefined {
+export function unsavedWords(item: CleanupItem | WorktreeInfo): string | undefined {
+  const commits = "unsaved_commits" in item ? item.unsaved_commits : item.unpushed;
   const parts = [];
   if (item.uncommitted > 0)
     parts.push(plural(item.uncommitted, "uncommitted file", "uncommitted files"));
-  if (item.unsaved_commits > 0)
-    parts.push(plural(item.unsaved_commits, "commit no remote has", "commits no remote has"));
+  if (commits > 0) parts.push(plural(commits, "unpushed commit", "unpushed commits"));
   return parts.length === 0 ? undefined : parts.join(" and ");
 }
 
@@ -87,14 +86,10 @@ export function unsavedWords(item: CleanupItem): string | undefined {
  * The request for these items of the plan, each as shown: the confirmation the server checks is
  * bound to this, so a tip that moved, or unsaved work that grew, since is refused there.
  */
-export function requestFor(
-  scope: CleanupScope,
-  items: readonly CleanupItem[],
-  discardUnsaved: boolean,
-): CleanupRequest {
+export function requestFor(scope: CleanupScope, items: readonly CleanupItem[]): CleanupRequest {
   return {
     scope,
-    discard_unsaved: discardUnsaved,
+    discard_unsaved: items.some(isUnsaved),
     items: items.map((item) => ({
       session_id: item.session_id,
       session_repo_id: item.session_repo_id,
