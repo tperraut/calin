@@ -84,19 +84,18 @@ fn summary(
 ) -> Result<WorktreeSummary> {
     let clone = work_dir(clone)?;
     let tip = branch_tip(&clone, branch)?;
-    let pushed = match &tip {
-        Some(_) => resolve_commit(&clone, &format!("refs/remotes/origin/{branch}"))?,
-        None => None,
-    };
-    let unpushed = match &tip {
-        Some(tip) => unpushed(&clone, tip, base)?,
-        None => 0,
+    let (unpushed, upstream) = match &tip {
+        Some(tip) => (
+            unpushed(&clone, tip, base)?,
+            resolve_commit(&clone, &format!("refs/remotes/origin/{branch}"))?.is_some(),
+        ),
+        None => (0, false),
     };
     Ok(WorktreeSummary {
         branch_exists: tip.is_some(),
         uncommitted: if exists { uncommitted(path)? } else { 0 },
         unpushed,
-        upstream: pushed.is_some(),
+        upstream,
     })
 }
 
@@ -134,8 +133,7 @@ fn ignored(dir: &Path) -> Result<u32> {
             "--untracked-files=normal",
         ])
         .run()?;
-    let count = status
-        .split(|b| *b == 0)
+    let count = status_records(&status)
         .filter(|entry| entry.starts_with(b"!! "))
         .count();
     Ok(u32::try_from(count).unwrap_or(u32::MAX))
@@ -163,8 +161,6 @@ pub fn has_uncommitted(dir: &Path, rel: &str) -> Result<bool> {
     Ok(status_entries(dir, Some(&rel))? > 0)
 }
 
-/// How many paths `git status` lists: under `pathspec` each side of a rename
-/// on its own, without it a rename once.
 fn status_entries(dir: &Path, pathspec: Option<&str>) -> Result<usize> {
     let dir = work_dir(dir)?;
     let git = Git::read(&dir).literal_pathspecs().args([
@@ -177,11 +173,13 @@ fn status_entries(dir: &Path, pathspec: Option<&str>) -> Result<usize> {
         Some(pathspec) => git.args(["--no-renames", "--", pathspec]),
         None => git.arg("--find-renames"),
     };
-    let status = git.run()?;
+    Ok(status_records(&git.run()?).count())
+}
+
+pub(crate) fn status_records(status: &[u8]) -> impl Iterator<Item = &[u8]> {
     let mut entries = status.split(|b| *b == 0).filter(|e| !e.is_empty());
-    let mut count = 0;
-    while let Some(entry) = entries.next() {
-        count += 1;
+    std::iter::from_fn(move || {
+        let entry = entries.next()?;
         // `XY to\0from\0`: a rename or a copy names its source in the next field.
         if entry
             .get(..2)
@@ -189,11 +187,10 @@ fn status_entries(dir: &Path, pathspec: Option<&str>) -> Result<usize> {
         {
             entries.next();
         }
-    }
-    Ok(count)
+        Some(entry)
+    })
 }
 
-/// Commits of `tip` since `base` that no remote branch has, its own included.
 fn unpushed(clone: &Path, tip: &str, base: Option<&str>) -> Result<u32> {
     let mut range: Vec<String> = vec![tip.to_owned(), "--not".to_owned(), "--remotes".to_owned()];
     if let Some(base) = base
@@ -437,12 +434,13 @@ mod tests {
         let clone = sandbox.repo("api");
         let path = sandbox.path().join("work/api");
         create_worktree(&clone, &path, "calin/fix", None).unwrap();
-        write(&path, "old.txt", "same content\nacross the rename\n");
+        let old = "!! old.txt";
+        write(&path, old, "same content\nacross the rename\n");
         commit_all(&path, "add");
-        git(&path, &["mv", "old.txt", "new.txt"]);
+        git(&path, &["mv", old, "new.txt"]);
         let status = worktree_status(&clone, &path, "calin/fix", None).unwrap();
-        assert_eq!(status.uncommitted, 1);
-        assert!(has_uncommitted(&path, "old.txt").unwrap());
+        assert_eq!((status.uncommitted, status.ignored), (1, 0));
+        assert!(has_uncommitted(&path, old).unwrap());
         assert!(has_uncommitted(&path, "new.txt").unwrap());
         write(&path, "other.txt", "x\n");
         let status = worktree_status(&clone, &path, "calin/fix", None).unwrap();

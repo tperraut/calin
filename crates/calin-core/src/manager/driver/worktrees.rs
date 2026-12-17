@@ -102,11 +102,6 @@ impl Driver {
         }
     }
 
-    /// Deletes the worktree of one repo, never its branch. Refused while an
-    /// agent may be in it, and when it holds more work no commit or no remote
-    /// has than `discard` allows (`commits_kept`: its branch's commits are in
-    /// a branch that stays, so only uncommitted work and a detached `HEAD`'s
-    /// commits count).
     pub(super) async fn remove_worktree(
         &mut self,
         session_repo_id: &str,
@@ -145,7 +140,7 @@ impl Driver {
             status.stray,
             commits_kept,
         );
-        if let Some(lost) = unsaved.beyond(&discard) {
+        if let Some(lost) = unsaved.words_if_over_limit(&discard) {
             return Err(Error::Conflict(format!(
                 "the worktree of {name} holds {lost}"
             )));

@@ -482,8 +482,6 @@ async fn origin_ahead_of_this_machine_keeps_its_branch() {
     assert_eq!(on_origin, theirs);
 }
 
-/// M2: what the dialog showed as clean is never deleted with unsaved work,
-/// whatever the second confirmation said for another item.
 #[tokio::test]
 async fn work_that_came_after_the_dialog_is_never_discarded() {
     let task = task().await;
@@ -624,7 +622,7 @@ async fn an_open_or_closed_pull_request_keeps_the_branch_and_settings_still_recl
 }
 
 #[tokio::test]
-async fn uncommitted_work_needs_the_second_confirmation_and_an_empty_branch_goes_without_it() {
+async fn uncommitted_work_requires_explicit_consent_and_keeps_the_empty_branch() {
     let task = task().await;
     task.manager.set_archived(&task.id, true).await.unwrap();
     // Nothing done at all: an empty branch, said so.

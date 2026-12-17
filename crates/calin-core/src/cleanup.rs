@@ -28,20 +28,20 @@ impl Unsaved {
         }
     }
 
-    /// No limit: `POST /worktrees/remove` with `discard_unsaved`.
     pub(crate) const ANY: Self = Self {
         uncommitted: u32::MAX,
         commits: u32::MAX,
     };
 
-    /// Neither kind of work goes past what `limit` allows.
     pub(crate) fn within(&self, limit: &Self) -> bool {
         self.uncommitted <= limit.uncommitted && self.commits <= limit.commits
     }
 
-    /// What would be lost beyond `limit`, in words; `None` when nothing would.
-    pub(crate) fn beyond(&self, limit: &Self) -> Option<String> {
-        self.words().filter(|_| !self.within(limit))
+    pub(crate) fn words_if_over_limit(&self, limit: &Self) -> Option<String> {
+        if self.within(limit) {
+            return None;
+        }
+        self.words()
     }
 
     /// What would be lost, in words; `None` when nothing would.

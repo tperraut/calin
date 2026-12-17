@@ -148,7 +148,6 @@ impl SessionManager {
         let session_id = asked.session_id.clone();
         if worktree {
             let session_repo_id = asked.session_repo_id.clone();
-            // The driver reads the worktree again and refuses work beyond what was confirmed.
             let removed = self
                 .command(&session_id, |reply| Command::RemoveWorktree {
                     session_repo_id,
@@ -674,7 +673,6 @@ struct Checked {
     worktree: bool,
     /// The branch goes: its work was delivered.
     merged: bool,
-    /// The unsaved work that may go with it: what the user saw and confirmed.
     discard: Unsaved,
 }
 
@@ -732,7 +730,7 @@ fn check(
     } else {
         Unsaved::default()
     };
-    if let Some(lost) = unsaved.beyond(&discard) {
+    if let Some(lost) = unsaved.words_if_over_limit(&discard) {
         return Err(format!("it holds {lost}: confirm again to discard them"));
     }
     Ok(Checked {

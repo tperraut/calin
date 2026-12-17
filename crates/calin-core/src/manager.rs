@@ -575,7 +575,6 @@ enum Command {
     /// Delete the worktree of one repo (workspace spec, section 2).
     RemoveWorktree {
         session_repo_id: String,
-        /// The unsaved work it may lose, at most.
         discard: crate::cleanup::Unsaved,
         /// Every commit of its branch is in a branch that stays: none is lost.
         commits_kept: bool,
