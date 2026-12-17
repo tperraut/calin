@@ -230,8 +230,12 @@ impl GitHub {
         args: &[&str],
         stdin: Option<&str>,
     ) -> Result<Ran> {
+        self.check_result(what, self.run(dir, args, stdin))
+    }
+
+    fn check_result(&self, what: &str, result: std::result::Result<Ran, Failure>) -> Result<Ran> {
         let command = format!("{} {what}", self.program.display());
-        match self.run(dir, args, stdin) {
+        match result {
             Ok(ran) if ran.status.success() => Ok(ran),
             Ok(ran) => Err(Error::Git {
                 command,
@@ -423,7 +427,7 @@ fn review_state(decision: Option<&str>) -> ReviewState {
 
 /// The combined result, sorted the way `gh pr checks` sorts: one failure
 /// makes the whole failing, else one check still to finish makes it pending.
-fn check_state(checks: &[RawCheck]) -> CheckState {
+fn check_state<'a>(checks: impl IntoIterator<Item = &'a RawCheck>) -> CheckState {
     let mut combined = CheckState::None;
     for check in checks {
         let word = |value: &Option<String>| value.clone().filter(|word| !word.is_empty());

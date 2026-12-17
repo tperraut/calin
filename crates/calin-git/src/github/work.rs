@@ -2,6 +2,7 @@
 //! the Work page (GitHub work spec, section 2). Linked sessions are not
 //! GitHub's to know: the lists come back with none, and the caller adds them.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use calin_proto::{
@@ -21,6 +22,9 @@ use crate::error::{Error, Result};
 const LIST_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
      baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions,assignees,createdAt,labels,\
      body,closingIssuesReferences,headRefOid";
+const SUMMARY: &str = "fragment Summary on PullRequest { number title state isDraft author { login } \
+    updatedAt createdAt url headRefName baseRefName headRefOid isCrossRepository reviewDecision \
+    additions deletions check:statusCheckRollup { state } }";
 /// What `gh repo view` is asked for the merge methods the repository allows.
 const MERGE_FIELDS: &str = "mergeCommitAllowed,rebaseMergeAllowed,squashMergeAllowed";
 
@@ -37,9 +41,7 @@ struct RawMergeMethods {
 }
 
 /// And about one pull request in full.
-const DETAIL_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
-     baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,body,comments,reviews,\
-     reviewRequests,files,additions,deletions,headRefOid,closingIssuesReferences";
+const DETAIL_FIELDS: &str = "comments,reviews,reviewRequests,files";
 /// The review threads of a pull request. `gh` fills `{owner}` and `{repo}` from the clone.
 const THREADS_QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) { \
      repository(owner: $owner, name: $name) { pullRequest(number: $number) { \
@@ -93,11 +95,54 @@ impl GitHub {
         Ok(items)
     }
 
+    pub fn pull_requests_by_number(
+        &self,
+        dir: &Path,
+        numbers: &[u32],
+    ) -> Result<Vec<WorkPullRequest>> {
+        let dir = on_github(dir)?;
+        let fields = numbers
+            .iter()
+            .map(|n| format!("p{n}:pullRequest(number:{n}){{...Summary}}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let query = format!(
+            "query=query MissingPulls($owner:String!,$name:String!) {{ \
+            repository(owner:$owner,name:$name) {{ {fields} }} }} {SUMMARY}"
+        );
+        let args = [
+            "api",
+            "graphql",
+            "-f",
+            &query,
+            "-F",
+            "owner={owner}",
+            "-F",
+            "name={repo}",
+        ];
+        let result = self.run(Some(&dir), &args, None);
+        // gh exits nonzero even when only one alias was not found.
+        if let Ok(ran) = &result
+            && !ran.status.success()
+            && let Ok(answer) = serde_json::from_str::<RawBatch>(&ran.stdout)
+            && !answer.errors.is_empty()
+            && answer.errors.iter().all(|error| error.kind == "NOT_FOUND")
+        {
+            return answer.pulls(numbers);
+        }
+        let ran = self.check_result("api graphql", result)?;
+        let answer: RawBatch = parse("api graphql", &ran.stdout)?;
+        answer.pulls(numbers)
+    }
+
     /// Pull request `number` in full: body, comments, reviews, each check
     /// and the changed paths. `NotFound` when there is none.
     pub fn pull_request_detail(&self, dir: &Path, number: u32) -> Result<PullRequestDetail> {
         let dir = on_github(dir)?;
-        let (reference, json) = (number.to_string(), format!("--json={DETAIL_FIELDS}"));
+        let (reference, json) = (
+            number.to_string(),
+            format!("--json={LIST_FIELDS},{DETAIL_FIELDS}"),
+        );
         let ran = self
             .gh(&dir, "pr view", &["pr", "view", &reference, &json], None)
             .map_err(|err| not_found(err, number))?;
@@ -276,6 +321,36 @@ const OUTCOMES: [(&str, RunState); 15] = [
 ];
 
 #[derive(Deserialize)]
+struct RawBatch {
+    data: RawBatchData,
+    #[serde(default)]
+    errors: Vec<RawBatchError>,
+}
+
+#[derive(Deserialize)]
+struct RawBatchError {
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+#[derive(Deserialize)]
+struct RawBatchData {
+    repository: BTreeMap<String, Option<RawWorkPullRequest>>,
+}
+
+impl RawBatch {
+    fn pulls(mut self, numbers: &[u32]) -> Result<Vec<WorkPullRequest>> {
+        numbers
+            .iter()
+            .filter_map(|number| {
+                let raw = self.data.repository.remove(&format!("p{number}"))??;
+                (raw.number == *number).then(|| raw.into_work("api graphql"))
+            })
+            .collect()
+    }
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawWorkPullRequest {
     number: u32,
@@ -294,6 +369,7 @@ struct RawWorkPullRequest {
     is_cross_repository: bool,
     #[serde(default)]
     status_check_rollup: Option<Vec<RawCheck>>,
+    check: Option<RawCheck>,
     #[serde(default)]
     review_decision: Option<String>,
     #[serde(default)]
@@ -362,7 +438,7 @@ impl RawWorkPullRequest {
                 .filter(|branch| !self.is_cross_repository && !branch.is_empty()),
             base: self.base_ref_name.filter(|base| !base.is_empty()),
             head_sha: self.head_ref_oid.filter(|sha| !sha.is_empty()),
-            checks: check_state(&self.status_check_rollup.unwrap_or_default()),
+            checks: check_state(self.status_check_rollup.iter().flatten().chain(&self.check)),
             review: review_state(self.review_decision.as_deref()),
             sessions: Vec::new(),
             repository,
@@ -408,7 +484,8 @@ impl RawDetail {
             .map(RawReview::into_review)
             .collect::<Result<Vec<_>>>()?;
         let body = self.summary.body.clone().unwrap_or_default();
-        let pull_request = self.summary.into_work("pr view")?;
+        let mut pull_request = self.summary.into_work("pr view")?;
+        pull_request.checks = check_state(rollup.iter().map(|entry| &entry.check));
         // The head commit, which a merge is bound to.
         let head_sha = pull_request.head_sha.clone();
         Ok(PullRequestDetail {

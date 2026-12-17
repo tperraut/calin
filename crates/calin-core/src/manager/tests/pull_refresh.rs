@@ -6,19 +6,28 @@ use calin_proto::{MergeMethod, MergeRequest, PullRequestState, ShipRequest};
 use super::*;
 use crate::PullRequestStates;
 
-/// A session in review whose ship recorded the made-up pull request #1 of the `api` repo.
-async fn shipped() -> (SessionManager, TempDir, TempDir, Repo, String) {
+async fn shipping() -> (SessionManager, TempDir, TempDir, Repo, String) {
     let dir = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();
     let (manager, _starts) = manager_in(&dir, true).await;
     let api = registered(&manager, clones.path(), "api").await;
-    let mut wanted = request("Fix it", None);
-    wanted.repos = vec![attach(&api, None)];
+    let id = ship_task(&manager, &api, "Fix it").await;
+    (manager, dir, clones, api, id)
+}
+
+async fn ship_task(manager: &SessionManager, api: &Repo, title: &str) -> String {
+    let mut wanted = request(title, None);
+    wanted.repos = vec![attach(api, None)];
     let id = manager.create_session(wanted).await.unwrap().session.id;
-    events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+    events_until(manager, &id, 0, is_status(SessionStatus::Review)).await;
     let head = manager.get(&id).await.unwrap().session.head_seq;
     manager.ship(&id, ShipRequest::default()).await.unwrap();
-    events_until(&manager, &id, head, is_status(SessionStatus::Shipping)).await;
+    events_until(manager, &id, head, is_status(SessionStatus::Shipping)).await;
+    id
+}
+
+async fn shipped() -> (SessionManager, TempDir, TempDir, Repo, String) {
+    let (manager, dir, clones, api, id) = shipping().await;
     // The user goes on with it: back in review, outside the shipping watch.
     let head = manager.get(&id).await.unwrap().session.head_seq;
     manager.send_message(&id, "one more thing").await.unwrap();
@@ -33,43 +42,73 @@ fn is_pull_update(event: &Event) -> bool {
 #[tokio::test]
 async fn an_action_from_calin_is_recorded_on_the_session_without_waiting_for_the_watcher() {
     let (manager, _dir, _clones, api, id) = shipped().await;
-    let head = manager.get(&id).await.unwrap().session.head_seq;
-    manager.mark_ready(&api.id, 1).await.unwrap();
-    let events = events_until(&manager, &id, head, is_pull_update).await;
+    ready_and_merge(&manager, &api, &id, 1).await;
     assert_eq!(
-        manager.get(&id).await.unwrap().pull_requests[0].state,
+        manager.get(&id).await.unwrap().session.status,
+        SessionStatus::Review
+    );
+}
+
+#[tokio::test]
+async fn a_dry_run_preview_merge_updates_only_its_shipping_task_and_survives_archive() {
+    let (manager, _dir, _clones, api, first) = shipping().await;
+    let id = ship_task(&manager, &api, "Review from the preview").await;
+    ready_and_merge(&manager, &api, &id, 2).await;
+    events_until(&manager, &id, 0, is_status(SessionStatus::Done)).await;
+    manager.set_archived(&id, true).await.unwrap();
+    let archived = manager.get(&id).await.unwrap();
+    assert!(archived.session.archived);
+    assert_eq!(archived.pull_requests[0].number, 2);
+    assert_eq!(archived.pull_requests[0].state, PullRequestState::Merged);
+    assert_eq!(
+        archived.session.pull_requests[0].state,
+        PullRequestState::Merged
+    );
+    let info = manager.session_pull_requests(&id).await.unwrap();
+    assert_eq!(info[0].state, PullRequestState::Merged);
+    assert_eq!(info[0].unread, None);
+    let other = manager.get(&first).await.unwrap();
+    assert_eq!(other.session.status, SessionStatus::Shipping);
+    assert_eq!(other.pull_requests[0].state, PullRequestState::Draft);
+}
+
+async fn ready_and_merge(manager: &SessionManager, api: &Repo, id: &str, number: u32) {
+    let head = manager.get(id).await.unwrap().session.head_seq;
+    manager.mark_ready(&api.id, number).await.unwrap();
+    let events = events_until(manager, id, head, is_pull_update).await;
+    assert_eq!(
+        manager.get(id).await.unwrap().pull_requests[0].state,
         PullRequestState::Open
     );
     let head = events.last().unwrap().seq;
     let sha = manager
-        .pull_request_detail(&api.id, 1)
+        .pull_request_detail(&api.id, number)
         .await
         .unwrap()
         .head_sha;
     let request = MergeRequest {
         method: MergeMethod::Squash,
-        confirm: 1,
+        confirm: number,
         head_sha: sha,
     };
-    manager.merge(&api.id, 1, request).await.unwrap();
-    events_until(&manager, &id, head, is_pull_update).await;
-    let recorded = manager.get(&id).await.unwrap();
+    manager.merge(&api.id, number, request).await.unwrap();
+    events_until(manager, id, head, is_pull_update).await;
+    let recorded = manager.get(id).await.unwrap();
     assert_eq!(recorded.pull_requests[0].state, PullRequestState::Merged);
-    assert_eq!(
-        manager.list().await.unwrap()[0].pull_requests[0].state,
-        PullRequestState::Merged
-    );
+    let rows = manager.list().await.unwrap();
+    let row = rows.iter().find(|row| row.id == id).unwrap();
+    assert_eq!(row.pull_requests[0].state, PullRequestState::Merged);
 }
 
 #[tokio::test]
-async fn an_ended_session_is_not_watched_for_a_pull_request_a_read_no_longer_lists() {
+async fn an_ended_session_keeps_watching_a_pull_request_missing_from_a_list() {
     let (manager, _dir, _clones, api, id) = shipped().await;
     manager.stop(&id).await.unwrap();
     assert!(manager.linked_repos().await.unwrap().contains(&api.id));
 
     let all = PullRequestStates::All;
     manager.inner.board.store_pulls(&api.id, all, Vec::new());
-    assert!(!manager.linked_repos().await.unwrap().contains(&api.id));
+    assert!(manager.linked_repos().await.unwrap().contains(&api.id));
 }
 
 #[tokio::test]
@@ -82,12 +121,8 @@ async fn an_ended_session_is_watched_until_its_pull_request_is_over_and_records_
     );
     assert!(manager.linked_repos().await.unwrap().contains(&api.id));
 
-    // Archived, nobody looks at it any more.
     manager.set_archived(&id, true).await.unwrap();
-    assert!(!manager.linked_repos().await.unwrap().contains(&api.id));
-    manager.set_archived(&id, false).await.unwrap();
     assert!(manager.linked_repos().await.unwrap().contains(&api.id));
-
     let mut seen = manager
         .work_pull_requests(Some(&api.id), PullRequestStates::All, false)
         .await
@@ -101,8 +136,13 @@ async fn an_ended_session_is_watched_until_its_pull_request_is_over_and_records_
     manager.observe(&api.id, &[seen]).await.unwrap();
     events_until(&manager, &id, head, is_pull_update).await;
 
-    let session = manager.get(&id).await.unwrap().session;
+    let detail = manager.get(&id).await.unwrap();
+    assert!(detail.session.archived);
+    assert_eq!(detail.pull_requests[0].state, PullRequestState::Merged);
+    let session = detail.session;
     assert_eq!(session.status, SessionStatus::Cancelled);
     assert_eq!(session.pull_requests[0].state, PullRequestState::Merged);
+    assert!(!manager.linked_repos().await.unwrap().contains(&api.id));
+    manager.set_archived(&id, false).await.unwrap();
     assert!(!manager.linked_repos().await.unwrap().contains(&api.id));
 }

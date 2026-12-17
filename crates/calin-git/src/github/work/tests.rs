@@ -253,6 +253,7 @@ fn a_pull_request_in_full_has_each_check_review_comment_and_path() {
     fake.set("out-pr-view", detail.to_string());
     let got = fake.github().pull_request_detail(&repo, 12).unwrap();
     assert_eq!(got.body, "## Why\nIt broke.");
+    assert_eq!(got.pull_request.checks, CheckState::Pending);
     assert_eq!(got.comments.len(), 1);
     assert_eq!(got.comments[0].author.as_deref(), Some("github-actions"));
     assert_eq!(
@@ -287,7 +288,12 @@ fn a_pull_request_in_full_has_each_check_review_comment_and_path() {
     assert_eq!((got.additions, got.deletions), (12, 3));
     assert_eq!(
         fake.args("pr-view"),
-        ["pr", "view", "12", &format!("--json={DETAIL_FIELDS}")]
+        [
+            "pr",
+            "view",
+            "12",
+            &format!("--json={LIST_FIELDS},{DETAIL_FIELDS}")
+        ]
     );
 
     fake.set("code-pr-view", "1");
@@ -500,6 +506,44 @@ fn the_shapes_github_gave_on_a_real_repository_parse() {
 fn threads_answer(nodes: Value) -> String {
     json!({"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": nodes}}}}})
         .to_string()
+}
+
+#[test]
+fn missing_pulls_keep_available_answers_but_propagate_rate_limits() {
+    let (fake, repo) = fake();
+    let merged = pull(json!({
+        "state":"MERGED", "statusCheckRollup":null, "check":{"state":"SUCCESS"}
+    }));
+    fake.set(
+        "out-api-graphql",
+        json!({
+            "data":{"repository":{"p12":merged, "p5":null}},
+            "errors":[{"type":"NOT_FOUND"}]
+        })
+        .to_string(),
+    );
+    fake.set("code-api-graphql", "1");
+    let pulls = fake
+        .github()
+        .pull_requests_by_number(&repo, &[5, 12])
+        .unwrap();
+    assert_eq!(pulls.len(), 1);
+    assert_eq!(pulls[0].number, 12);
+    assert_eq!(pulls[0].state, PullRequestState::Merged);
+    assert_eq!(pulls[0].checks, CheckState::Passing);
+    let args = fake.args("api-graphql");
+    assert!(args[3].contains("p5:pullRequest(number:5)"));
+    assert!(args[3].contains("p12:pullRequest(number:12)"));
+    fake.set(
+        "out-api-graphql",
+        r#"{"data":{"repository":{}},"errors":[{"type":"RATE_LIMITED"}]}"#,
+    );
+    fake.set("err-api-graphql", "API rate limit exceeded");
+    let error = fake
+        .github()
+        .pull_requests_by_number(&repo, &[5, 12])
+        .unwrap_err();
+    assert!(error.to_string().contains("rate limit"));
 }
 
 #[test]

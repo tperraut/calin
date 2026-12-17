@@ -820,8 +820,17 @@ impl Driver {
                 let checked = self.spent().await;
                 self.or_halt(checked, "could not check the budget")
             }
+            Command::Observed { .. }
+                if self.status == SessionStatus::Shipping && !self.inner.registry.dry_run() =>
+            {
+                Ok(())
+            }
             Command::Observed { observed } => {
-                let recorded = self.record_observed(observed).await;
+                let recorded = if self.status == SessionStatus::Shipping {
+                    self.on_polled(observed).await
+                } else {
+                    self.record_observed(observed).await
+                };
                 self.or_halt(recorded, "could not record the pull requests")
             }
             Command::Message {
@@ -3980,7 +3989,16 @@ impl Driver {
             EventBody::RepoAttached { repo } => self.repo_attached(repo.clone()),
             EventBody::PullRequestOpened { pull_request }
             | EventBody::PullRequestUpdated { pull_request } => {
-                self.keep_pull_request(pull_request)
+                self.keep_pull_request(pull_request);
+                if pull_request.state == PullRequestState::Merged
+                    && let Some(repo) = self
+                        .repos
+                        .iter()
+                        .find(|repo| repo.id == pull_request.session_repo_id)
+                    && self.inner.board.record_merge(&repo.repo_id, pull_request)
+                {
+                    self.inner.store.work_changed(&repo.repo_id).await;
+                }
             }
             _ => {}
         }
@@ -4223,6 +4241,9 @@ impl Driver {
             let Some(known) = on_record else {
                 continue;
             };
+            if known.state == PullRequestState::Merged && now.state != PullRequestState::Merged {
+                continue;
+            }
             if !delivery::same(known, &now) {
                 let updated = EventBody::PullRequestUpdated { pull_request: now };
                 self.append(EventDraft::new(updated)).await?;
