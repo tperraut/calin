@@ -575,7 +575,8 @@ enum Command {
     /// Delete the worktree of one repo (workspace spec, section 2).
     RemoveWorktree {
         session_repo_id: String,
-        discard_unsaved: bool,
+        /// The unsaved work it may lose, at most.
+        discard: crate::cleanup::Unsaved,
         /// Every commit of its branch is in a branch that stays: none is lost.
         commits_kept: bool,
         reply: Reply,
@@ -1593,7 +1594,11 @@ impl SessionManager {
         let session_repo_id = worktree.session_repo_id.clone();
         self.command(&worktree.session_id, |reply| Command::RemoveWorktree {
             session_repo_id,
-            discard_unsaved,
+            discard: if discard_unsaved {
+                crate::cleanup::Unsaved::ANY
+            } else {
+                crate::cleanup::Unsaved::default()
+            },
             commits_kept: false,
             reply,
         })

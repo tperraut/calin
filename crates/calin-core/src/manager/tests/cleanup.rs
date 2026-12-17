@@ -571,7 +571,7 @@ async fn settings_skips_active_tasks_before_git_but_the_archive_preview_reads_th
 
     let unused = task.manager.cleanup_plan(None).await.unwrap();
     assert!(unused.items.is_empty());
-    assert_eq!(unused.skipped[0].reason, "in use: its task is not archived");
+    assert_eq!(unused.skipped[0].reason, "its task is not archived");
     let archive = task.plan().await;
     assert!(archive.items.is_empty());
     assert_eq!(archive.skipped[0].reason, "git could not read it");
@@ -594,7 +594,7 @@ async fn an_open_or_closed_pull_request_keeps_the_branch_and_settings_still_recl
     // Settings: an active task is skipped with its reason.
     let unused = task.manager.cleanup_plan(None).await.unwrap();
     assert!(unused.items.is_empty());
-    assert_eq!(unused.skipped[0].reason, "in use: its task is not archived");
+    assert_eq!(unused.skipped[0].reason, "its task is not archived");
 
     task.manager.set_archived(&task.id, true).await.unwrap();
     let unused = task.manager.cleanup_plan(None).await.unwrap();
@@ -808,4 +808,40 @@ async fn a_child_sessions_branch_merged_by_its_parent_goes_with_the_task() {
         "{done:?}"
     );
     assert!(!work.exists() && !child_work.exists());
+}
+
+#[tokio::test]
+async fn the_last_check_discards_no_more_unsaved_work_than_the_item_was_cleared_for() {
+    let task = task().await;
+    let work = task.worktree();
+    git(&work, &["checkout", "-q", "--detach"]);
+    commit(&work, "lost.txt", "on no branch, after the dialog read it");
+    std::fs::write(work.join("notes.txt"), "uncommitted\n").unwrap();
+    let remove = |discard: crate::cleanup::Unsaved| {
+        let session_repo_id = task.repo.id.clone();
+        task.manager
+            .command(&task.id, move |reply| Command::RemoveWorktree {
+                session_repo_id,
+                discard,
+                commits_kept: true,
+                reply,
+            })
+    };
+    let files_only = crate::cleanup::Unsaved {
+        uncommitted: 1,
+        commits: 0,
+    };
+    let refused = remove(files_only).await.unwrap_err();
+    assert!(
+        refused.to_string().contains("1 unpushed commits"),
+        "{refused}"
+    );
+    assert!(work.exists());
+
+    let both = crate::cleanup::Unsaved {
+        uncommitted: 1,
+        commits: 1,
+    };
+    remove(both).await.unwrap();
+    assert!(!work.exists());
 }

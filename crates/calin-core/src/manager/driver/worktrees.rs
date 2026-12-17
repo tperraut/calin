@@ -103,13 +103,14 @@ impl Driver {
     }
 
     /// Deletes the worktree of one repo, never its branch. Refused while an
-    /// agent may be in it, and, unless `discard_unsaved`, when it holds
-    /// work no commit or no remote has (`commits_kept`: its commits are in a
-    /// branch that stays, so only uncommitted work counts).
+    /// agent may be in it, and when it holds more work no commit or no remote
+    /// has than `discard` allows (`commits_kept`: its branch's commits are in
+    /// a branch that stays, so only uncommitted work and a detached `HEAD`'s
+    /// commits count).
     pub(super) async fn remove_worktree(
         &mut self,
         session_repo_id: &str,
-        discard_unsaved: bool,
+        discard: Unsaved,
         commits_kept: bool,
     ) -> Result<()> {
         self.refuse_if_busy()?;
@@ -144,7 +145,7 @@ impl Driver {
             status.stray,
             commits_kept,
         );
-        if let Some(lost) = unsaved.words().filter(|_| !discard_unsaved) {
+        if let Some(lost) = unsaved.beyond(&discard) {
             return Err(Error::Conflict(format!(
                 "the worktree of {name} holds {lost}"
             )));
