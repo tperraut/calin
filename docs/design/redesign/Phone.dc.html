@@ -185,7 +185,7 @@ body{margin:0}
 </section>
 </div>
 <div style="flex: none; padding: 8px 12px; border-top: 1px solid #3d444d; background: #0d1117; display: flex; flex-direction: column; gap: 8px">
-<div class="mu sm">Tap a line to comment on it. Send all your comments at once.</div>
+<div class="mu sm">Tap a line to comment on it. Send all your comments to the planner at once.</div>
 <button class="btn pri" disabled="{{ rv.sendOff }}" onClick="{{ rv.send }}">{{ rv.sendLabel }}</button>
 </div>
 </sc-if>
@@ -509,10 +509,10 @@ if (s.preview) {
 const diff = [[' ', 'pub fn render_invoice(invoice: &Invoice) -> Result<Vec<u8>, PdfError> {'], ['-', '    todo!("pdf export")'], ['+', '    let rows = invoice.lines.len();'], ['+', '    let pages = rows / 40 + 1;'], ['+', '    PdfDocument::new("invoice", pages).draw(invoice)'], [' ', '}']];
 const mine = Object.keys(s.rvComments).length;
 const rv = {
-  lines: diff.map((d, idx) => { const own = s.rvComments[idx]; const fromReviewer = idx === 2 && !own; return { sign: d[0], text: d[1], bg: d[0] === '+' ? '#2ea04326' : d[0] === '-' ? '#f8514926' : 'transparent', sc: d[0] === '+' ? '#56d364' : d[0] === '-' ? '#f85149' : '#9198a1', pick: set({ rvEdit: idx, rvDraft: own || '' }), editing: s.rvEdit === idx, hasComment: !!own || fromReviewer, comment: own || 'Must fix: no limit on the number of invoice lines.', cwho: own ? (s.rvSent ? 'You · sent to coder api' : 'You · not sent yet') : 'reviewer', cc: own ? '#4493f8' : '#db6d28' }; }),
+  lines: diff.map((d, idx) => { const own = s.rvComments[idx]; const fromReviewer = idx === 2 && !own; return { sign: d[0], text: d[1], bg: d[0] === '+' ? '#2ea04326' : d[0] === '-' ? '#f8514926' : 'transparent', sc: d[0] === '+' ? '#56d364' : d[0] === '-' ? '#f85149' : '#9198a1', pick: set({ rvEdit: idx, rvDraft: own || '' }), editing: s.rvEdit === idx, hasComment: !!own || fromReviewer, comment: own || 'Must fix: no limit on the number of invoice lines.', cwho: own ? (s.rvSent ? 'You · sent to planner' : 'You · not sent yet') : 'reviewer', cc: own ? '#4493f8' : '#db6d28' }; }),
   draft: s.rvDraft, onDraft: (e) => this.setState({ rvDraft: e.target.value }), cancel: set({ rvEdit: null, rvDraft: '' }),
   add: () => { const t = s.rvDraft.trim(); if (!t) return; this.setState({ rvComments: { ...s.rvComments, [s.rvEdit]: t }, rvEdit: null, rvDraft: '', rvSent: false }); },
-  sendOff: s.rvSent || mine === 0, sendLabel: s.rvSent ? 'Sent to coder api' : mine === 0 ? 'No comment to send' : 'Send ' + mine + (mine === 1 ? ' comment' : ' comments') + ' to coder api', send: set({ rvSent: true }),
+  sendOff: s.rvSent || mine === 0, sendLabel: s.rvSent ? 'Sent to planner' : mine === 0 ? 'No comment to send' : 'Send ' + mine + (mine === 1 ? ' comment' : ' comments'), send: set({ rvSent: true }),
 };
 
 const stage = s.ship;

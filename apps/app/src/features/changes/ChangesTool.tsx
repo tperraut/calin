@@ -13,7 +13,7 @@ import { DiffLines } from "./DiffLines";
 import type { FileDiffView } from "./fileDiff";
 import { LineCounts } from "./LineCounts";
 import { anchorOf, type DiffLine, type LineAnchor } from "./lineDiff";
-import { createReview, reviewMessage, reviewTargets, sameLine, type ReviewTarget } from "./review";
+import { createReview, reviewMessage, reviewPlanner, sameLine } from "./review";
 import { useSessionDetail } from "../../app/sessionDetail";
 import { PathLink } from "../details/PathLink";
 import { TaskChangesContext, unavailable } from "./useTaskChanges";
@@ -21,11 +21,6 @@ import { TaskChangesContext, unavailable } from "./useTaskChanges";
 const commentsLabel = (count: number): string =>
   count === 1 ? "Send 1 comment" : `Send ${count} comments`;
 
-/**
- * The Changes tool: one file's diff at full width (the right panel lists the files), where a
- * line takes a comment. The comments of the whole task wait in this browser until they are
- * sent, all at once, to one agent of the task.
- */
 export function ChangesTool(props: { task: string }) {
   const { api, sessions, ui } = useContext(AppDataContext);
   const { desk } = useContext(FormFactorContext);
@@ -146,70 +141,43 @@ export function ChangesTool(props: { task: string }) {
     return { ...anchor, branch, base: base ?? undefined };
   };
 
-  // Sending.
-  const targets = () => reviewTargets(props.task, sessions.list());
-  const chosen = (): ReviewTarget | undefined => {
-    const stored = targets().find((t) => t.session === review().target());
-    return stored ?? targets().find((t) => t.ready);
-  };
+  const planner = () => reviewPlanner(props.task, sessions.list());
   const [sending, setSending] = createSignal(false);
-  const [sent, setSent] = createSignal<string | undefined>();
+  const [sent, setSent] = createSignal(false);
   const [sendProblem, setSendProblem] = createSignal<string | undefined>();
   const unsent = () => review().unsent().length;
   const sendLabel = () => {
     if (sending()) return "Sending…";
     if (unsent() > 0) return commentsLabel(unsent());
-    const last = sent();
-    return last === undefined ? "No comment to send" : `Sent to ${last}`;
+    return sent() ? "Sent to planner" : "No comment to send";
   };
   const send = () => {
-    const to = chosen();
+    const to = planner();
     const comments = review().unsent();
     if (to === undefined || comments.length === 0 || sending()) return;
     setSending(true);
     setSendProblem(undefined);
-    api.sendMessage(to.session, { text: reviewMessage(comments) }).then(
+    api.sendMessage(to, { text: reviewMessage(comments) }).then(
       () => {
-        review().markSent(
-          comments.map((c) => c.id),
-          to.name,
-        );
-        setSent(to.name);
+        review().markSent(comments.map((c) => c.id));
+        setSent(true);
         setSending(false);
       },
       (error: unknown) => {
-        setSendProblem(`Could not send to ${to.name}: ${messageOf(error)}`);
+        setSendProblem(`Could not send to planner: ${messageOf(error)}`);
         setSending(false);
       },
     );
   };
 
-  const SendTo = () => (
-    <>
-      {/* On a phone one agent needs no choice: the button says where the comments go. */}
-      <Show when={targets().length > (desk() ? 0 : 1)}>
-        <span class="text-muted">Send to</span>
-        <For each={targets()}>
-          {(option) => (
-            <Button
-              selected={chosen()?.session === option.session}
-              disabled={!option.ready}
-              onClick={() => review().setTarget(option.session)}
-              class="max-w-60 truncate"
-            >
-              {option.name}
-            </Button>
-          )}
-        </For>
-      </Show>
-      <Button
-        variant="primary"
-        disabled={sending() || unsent() === 0 || chosen()?.ready !== true}
-        onClick={send}
-      >
-        {sendLabel()}
-      </Button>
-    </>
+  const SendComments = () => (
+    <Button
+      variant="primary"
+      disabled={sending() || unsent() === 0 || planner() === undefined}
+      onClick={send}
+    >
+      {sendLabel()}
+    </Button>
   );
 
   const Problems = () => (
@@ -268,7 +236,7 @@ export function ChangesTool(props: { task: string }) {
                 const where = commentLine(line);
                 if (!where) return;
                 review().write(where, text);
-                setSent(undefined);
+                setSent(false);
                 setEditing(undefined);
               }}
               onDelete={(comment) => {
@@ -284,8 +252,8 @@ export function ChangesTool(props: { task: string }) {
 
   const hint = () =>
     desk()
-      ? "Select a line to comment on it. Your comments stay here until you send them, all at once, to one agent."
-      : "Tap a line to comment on it. Send all your comments at once.";
+      ? "Select a line to comment on it. Your comments stay here until you send them, all at once, to the planner."
+      : "Tap a line to comment on it. Send all your comments to the planner at once.";
 
   return (
     <Show
@@ -317,9 +285,7 @@ export function ChangesTool(props: { task: string }) {
           <Show when={target() !== undefined || unsent() > 0}>
             <div class="sticky bottom-0 mt-auto flex flex-col gap-2 border-t border-line bg-panel px-3 py-2">
               <span class="text-small text-muted">{hint()}</span>
-              <div class="flex flex-wrap items-center gap-2 [&>button:last-child]:w-full">
-                <SendTo />
-              </div>
+              <SendComments />
             </div>
           </Show>
         </div>
@@ -337,7 +303,7 @@ export function ChangesTool(props: { task: string }) {
             </Show>
           </span>
           <ChangesAgainst repo={comparison()} />
-          <SendTo />
+          <SendComments />
         </div>
         <Problems />
         <div class="min-h-0 flex-1 overflow-y-auto py-2">

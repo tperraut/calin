@@ -740,9 +740,13 @@ try {
   await page.getByRole("textbox", { name: "Comment on this line" }).fill("Please explain this line.");
   await page.getByRole("button", { name: "Add comment" }).click();
   await tools.shot("line-comment");
-  const sendButton = page.getByRole("button", { name: /^Send/ }).last();
-  await sendButton.click();
-  await tools.bodyHas("sent to", 15000);
+  const sendReview = async (view) => {
+    const main = view.page.getByRole("main");
+    check("Changes has no recipient picker", await main.getByText("Send to", { exact: true }).count() === 0);
+    await main.getByRole("button", { name: "Send 1 comment", exact: true }).click();
+    await view.bodyHas("You · sent to planner", 15000);
+  };
+  await sendReview(tools);
   await page.goto(`${base}/tasks/${workId}?agent=${workDetail.agents[0].id}`);
   const commented = await tools.bodyHas("Please explain this line.", 15000).then(() => true, () => false);
   check("a line comment reaches the agent's conversation as a message", commented);
@@ -2248,8 +2252,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await phoneLine.click();
   await page.getByRole("textbox", { name: "Comment on this line" }).fill("Shorter, please.");
   await page.getByRole("button", { name: "Add comment" }).click();
-  await page.getByRole("button", { name: /^Send/ }).last().click();
-  await phone.bodyHas("sent to", 15000);
+  await sendReview(phone);
   if (await overflows(page)) wide.push("changes with a comment");
   await phone.shot("line-comment");
   const phoneLead = (await api("GET", `/sessions/${phoneWork}`)).body.agents[0].id;

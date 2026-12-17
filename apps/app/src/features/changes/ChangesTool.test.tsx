@@ -370,7 +370,8 @@ describe("the Changes tool", () => {
     expect(getDiff).toHaveBeenCalledWith("t1", "r1", "src/main.rs", undefined);
   });
 
-  it("collects line comments and sends them all at once to the chosen agent", async () => {
+  it("collects line comments and sends them all at once to the planner despite a saved child recipient", async () => {
+    localStorage.setItem(reviewKey("t1"), JSON.stringify({ target: "c1" }));
     const sendMessage = vi.fn(() => Promise.resolve());
     const { host } = await mountApp(FILE_URL, {
       sessions: team(),
@@ -385,14 +386,15 @@ describe("the Changes tool", () => {
     await comment(host, "todo!()", "Keep the todo for the PDF export.");
     expect(find(host, "main").textContent).toContain("You · not sent yet");
 
-    buttonNamed(host, "coder api").click();
-    await settle();
+    expect(find(host, "main").textContent).not.toContain("Send to");
+    expect(lineButton(host, "coder api")).toBeUndefined();
+    expect(lineButton(host, "planner")).toBeUndefined();
     buttonNamed(host, "Send 2 comments").click();
     await settle();
 
     expect(sendMessage).toHaveBeenCalledTimes(1);
     const [session, body] = sendMessage.mock.calls[0] as unknown as [string, { text: string }];
-    expect(session).toBe("c1");
+    expect(session).toBe("t1");
     expect(body.text).toBe(
       [
         "Review of the changes: 2 comments. Please address each one.",
@@ -406,8 +408,21 @@ describe("the Changes tool", () => {
         "   Keep the todo for the PDF export.",
       ].join("\n"),
     );
-    expect(buttonNamed(host, "Sent to coder api").disabled).toBe(true);
-    expect(find(host, "main").textContent).toContain("You · sent to coder api");
+    expect(buttonNamed(host, "Sent to planner").disabled).toBe(true);
+    expect(find(host, "main").textContent).toContain("You · sent to planner");
+  });
+
+  it("keeps drafts when the planner cannot receive messages even with a running child", async () => {
+    const sessions = team();
+    sessions[0].status = "done";
+    const { host } = await mountApp(FILE_URL, {
+      sessions,
+      api: { getChanges: () => Promise.resolve(changes()), getDiff: () => Promise.resolve(diff()) },
+    });
+    await until(() => lineButton(host, "let rows") !== undefined);
+    await comment(host, "let rows", "Keep this draft.");
+    expect(buttonNamed(host, "Send 1 comment").disabled).toBe(true);
+    expect(loadReview("t1").comments[0].text).toBe("Keep this draft.");
   });
 
   it("keeps unsent comments in this browser across a reload", async () => {
@@ -425,16 +440,28 @@ describe("the Changes tool", () => {
     expect(buttonNamed(again.host, "Send 1 comment")).toBeDefined();
   });
 
-  it("on a phone, lists the files first, then shows a file with one send button", async () => {
-    const { host } = await mountApp("/tasks/t1/changes", {
+  it("on a phone, lists files first and sends from a child URL to the planner", async () => {
+    const sendMessage = vi.fn(() => Promise.resolve());
+    const { host } = await mountApp("/tasks/c1/changes", {
       sessions: team(),
       width: PHONE,
-      api: { getChanges: () => Promise.resolve(changes()), getDiff: () => Promise.resolve(diff()) },
+      api: {
+        getChanges: () => Promise.resolve(changes()),
+        getDiff: () => Promise.resolve(diff()),
+        sendMessage,
+      },
     });
     await until(() => host.querySelector('main section[aria-label="api"] a') !== null);
     expect(window.location.search).toBe("");
     find<HTMLAnchorElement>(host, 'main section[aria-label="api"] a').click();
     await until(() => lineButton(host, "let rows") !== undefined);
+    expect(find(host, "main").textContent).not.toContain("Send to");
     expect(buttonNamed(host, "No comment to send").disabled).toBe(true);
+    await comment(host, "let rows", "Name it row_count.");
+    buttonNamed(host, "Send 1 comment").click();
+    await settle();
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith("t1", {
+      text: expect.stringContaining("row_count"),
+    });
   });
 });
