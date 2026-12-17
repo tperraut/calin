@@ -170,6 +170,36 @@ describe("the Changes tool", () => {
     expect(host.textContent).toContain("No change yet");
   });
 
+  it("keeps a comment in progress when another repo changes comparison", async () => {
+    const { host } = await mountApp(FILE_URL, {
+      sessions: team(),
+      api: {
+        listBranches: () => Promise.resolve(["dev"]),
+        getChanges: (_id, targets) =>
+          Promise.resolve([
+            ...changes(),
+            { ...changes()[0], name: "lib", session_repo_id: "r2", target: targets?.r2 },
+          ]),
+        getDiff: () => Promise.resolve(diff()),
+      },
+    });
+    await until(() => lineButton(host, "todo!()") !== undefined);
+    lineButton(host, "todo!()").click();
+    await settle();
+    const box = find<HTMLTextAreaElement>(host, 'textarea[aria-label="Comment on this line"]');
+    box.value = "Still typing";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    await choose(picker(host, "lib"), "dev");
+    await until(
+      () =>
+        find(host, 'section[aria-label="lib"]').textContent?.includes("Changes against dev") ===
+        true,
+    );
+    expect(box.isConnected).toBe(true);
+    expect(box.value).toBe("Still typing");
+  });
+
   it("keeps removed-line drafts and closes the editor across comparisons and reloads", async () => {
     localStorage.setItem(
       reviewKey("t1"),
