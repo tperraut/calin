@@ -223,6 +223,7 @@ that already looks at shipping sessions), repo by repo.
   missing number does not discard the other answers. Calin skips this read during a pause
   or while the budget is low. After a merge or ready action, the lookup goes to that pull request
   if it is missing. The result updates existing entries without extending the list.
+  A failed lookup leaves the next list refresh on schedule unless GitHub reports a rate limit.
 - **Links without a shipping record**: the watcher also checks links from `gh pr create`
   after a restart, even for an archived task. Opening a preview supplies the same state
   immediately. A failed read or an omission leaves the last observation intact. When there
@@ -231,7 +232,9 @@ that already looks at shipping sessions), repo by repo.
 - **One state per pull request**: lists and individual reads share the latest GitHub
   observation per repo and number. A merge is final. Otherwise a newer GitHub update wins,
   including a reopen, with the latest read breaking ties. A detail read does not renew
-  the lifetime of a list.
+  the lifetime of a list. List reads run one at a time for each repo. A shipping update
+  confirms the merge but clears the earlier head and base until GitHub reports them for
+  the merged PR. The time Calin saw the merge never replaces GitHub's update time.
 - **Open ones from two lists**: a request for the open pull requests is answered from the open
   list, brought up to date with a newer list of every state: each pull request both hold as the
   newer list has it, plus the open ones only the newer list holds. An open pull request too old
