@@ -1,6 +1,7 @@
 import type { Session } from "@calin/client/gen/Session";
 import type { SessionStatus } from "@calin/client/gen/SessionStatus";
 import { makeSession } from "@calin/client/testing/fixtures";
+import { makeWorkPull } from "@calin/client/testing/work";
 import { describe, expect, it } from "vite-plus/test";
 import type { Attention } from "@calin/client/gen/Attention";
 import {
@@ -176,6 +177,21 @@ describe("pullRequestCount", () => {
 
 describe("repoLines", () => {
   const name = (repoId: string) => `name of ${repoId}`;
+
+  it("only labels links with a confirmed state for the same repo and number", () => {
+    const session = makeSession("s1", 1000, {
+      linked_pull_requests: [
+        { repo_id: "api", kind: "pull_request", number: 7 },
+        { repo_id: "api", kind: "pull_request", number: 8 },
+      ],
+    });
+    const [api] = repoLines(session, name, [
+      makeWorkPull("web", 7, { state: "open" }),
+      makeWorkPull("api", 8, { unread: true }),
+      makeWorkPull("api", 7, { state: "closed" }),
+    ]);
+    expect(api.pulls).toEqual([{ number: 7, state: "closed", checks: "passing" }, { number: 8 }]);
+  });
 
   it("lists the attached repos in order, each with its pull requests and linked ones", () => {
     const session = makeSession("s1", 1000, {

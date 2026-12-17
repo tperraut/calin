@@ -30,18 +30,29 @@ export function createSessions(
   const [loaded, setLoaded] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>();
   const workListeners = new Set<(repoId: string) => void>();
+  const changedAt = new Map<string, number>();
+  let revision = 0;
 
-  const load = (): Promise<void> =>
-    api.listSessions().then(
-      (sessions) => {
-        setList(sessions);
-        setLoaded(true);
-        setProblem(undefined);
-      },
-      (error: unknown) => {
-        setProblem(messageOf(error));
-      },
-    );
+  let loading: Map<string, Session> | undefined;
+  const load = async (): Promise<void> => {
+    const updates = new Map<string, Session>();
+    loading = updates;
+    try {
+      const sessions = await api.listSessions();
+      if (loading !== updates) return;
+      const snapshot = new Map(sessions.map((session) => [session.id, session]));
+      for (const [id, session] of updates) {
+        if (session.head_seq >= (snapshot.get(id)?.head_seq ?? 0)) snapshot.set(id, session);
+      }
+      setList([...snapshot.values()]);
+      setLoaded(true);
+      setProblem(undefined);
+    } catch (error) {
+      if (loading === updates) setProblem(messageOf(error));
+    } finally {
+      if (loading === updates) loading = undefined;
+    }
+  };
 
   /** Shows a change the server accepted at once; the socket's upsert follows. */
   const mark = (id: string, patch: Partial<Session>): void => {
@@ -69,10 +80,18 @@ export function createSessions(
       void load();
       return socket.subscribe(TOPIC_SESSIONS, (msg) => {
         if (msg.op === "subscribed") void load();
-        else if (msg.op === "session_upserted")
+        else if (msg.op === "session_upserted") {
+          loading?.set(msg.session.id, msg.session);
           setList((current) => upsertSession(current, msg.session));
-        else if (msg.op === "work_changed") workListeners.forEach((listen) => listen(msg.repo_id));
+        } else if (msg.op === "work_changed") {
+          changedAt.set(msg.repo_id, ++revision);
+          workListeners.forEach((listen) => listen(msg.repo_id));
+        }
       });
+    },
+    trackWorkChanges() {
+      const start = revision;
+      return (repoId: string) => (changedAt.get(repoId) ?? 0) > start;
     },
     /**
      * Calls `listen` with the repo's catalog id each time the server read its pull requests and

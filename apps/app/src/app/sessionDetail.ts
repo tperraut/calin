@@ -1,7 +1,15 @@
 import type { Session } from "@calin/client/gen/Session";
 import type { SessionDetail } from "@calin/client/gen/SessionDetail";
 import type { SessionRepo } from "@calin/client/gen/SessionRepo";
-import { createEffect, createMemo, createSignal, useContext, type Accessor } from "solid-js";
+import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onSettled,
+  useContext,
+  type Accessor,
+} from "solid-js";
 import { AppDataContext } from "./data";
 import { messageOf } from "./errors";
 
@@ -77,8 +85,45 @@ export function useSessionRepos(
  * What moves when anything in a task's tree may have changed: the version of each session of the
  * task (the task itself and the sessions it dispatched), for what is read across the tree.
  */
-export const taskTreeVersion = (sessions: readonly Session[], task: string): string =>
+const taskTreeVersion = (sessions: readonly Session[], task: string): string =>
   sessions
     .filter((session) => session.root_session_id === task)
     .map(sessionVersion)
     .join("|");
+
+export function useTaskPulls(task: Accessor<string | undefined>) {
+  const { api, sessions } = useContext(AppDataContext);
+  const [pulls, setPulls] = createSignal<readonly WorkPullRequest[]>([]);
+  const [changes, setChanges] = createSignal(0);
+  const refresh = () => setChanges((count) => count + 1);
+  onSettled(() =>
+    sessions.onWorkChanged((repoId) => {
+      if (pulls().some((pull) => pull.repo_id === repoId)) refresh();
+    }),
+  );
+  const treeVersion = createMemo(() => {
+    const id = task();
+    return id === undefined ? undefined : taskTreeVersion(sessions.list(), id);
+  });
+  createEffect(
+    () => [task(), treeVersion(), changes()] as const,
+    ([id], before) => {
+      if (id !== before?.[0]) setPulls([]);
+      if (id === undefined) return;
+      let current = true;
+      const changed = sessions.trackWorkChanges();
+      api.sessionPullRequests(id).then(
+        (list) => {
+          if (!current) return;
+          if (list.some((pull) => changed(pull.repo_id))) refresh();
+          else setPulls(list);
+        },
+        () => undefined,
+      );
+      return () => {
+        current = false;
+      };
+    },
+  );
+  return pulls;
+}

@@ -10,7 +10,7 @@ import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
 import { PairLink, usePaired } from "../../app/NotPaired";
-import { taskTreeVersion, useSessionDetail, useSessionRepos } from "../../app/sessionDetail";
+import { useSessionDetail, useSessionRepos, useTaskPulls } from "../../app/sessionDetail";
 import { useAddress } from "../../app/useAddress";
 import { useNow } from "../../app/useNow";
 import { isOpen } from "../../model/task";
@@ -83,8 +83,10 @@ function PullItem(props: { pull: WorkPullRequest; path?: string }) {
           <span class="flex-none text-muted">#{props.pull.number}</span>
         </span>
         <span class="flex flex-wrap gap-2">
-          <StateChip state={props.pull.state} />
-          <CiTag state={props.pull.checks} />
+          <Show when={!props.pull.unread} fallback={<span class="text-muted">Not read yet</span>}>
+            <StateChip state={props.pull.state} />
+            <CiTag state={props.pull.checks} />
+          </Show>
         </span>
       </a>
       <OpenOnGitHub pull={props.pull} />
@@ -182,31 +184,7 @@ export function InfoPanel(props: { task: string }) {
   );
   const openArtifact = () => artifacts.byKey(openKey());
 
-  // The pull requests of the task and of the sessions it dispatched, read again when one moves
-  // and when the server read its repo's pull requests and found them changed.
-  const [pulls, setPulls] = createSignal<readonly WorkPullRequest[]>([]);
-  const [changes, setChanges] = createSignal(0);
-  const treeVersion = createMemo(() => taskTreeVersion(sessions.list(), props.task));
-  onSettled(() =>
-    sessions.onWorkChanged((repoId) => {
-      if (pulls().some((pull) => pull.repo_id === repoId)) setChanges((count) => count + 1);
-    }),
-  );
-  createEffect(
-    () => [props.task, treeVersion(), changes()] as const,
-    ([id]) => {
-      let current = true;
-      api.sessionPullRequests(id).then(
-        (list) => {
-          if (current) setPulls(list);
-        },
-        () => undefined,
-      );
-      return () => {
-        current = false;
-      };
-    },
-  );
+  const pulls = useTaskPulls(() => props.task);
 
   // A step under way shows how long it has run; the clock moves twice a minute.
   const [now] = useNow(30_000);

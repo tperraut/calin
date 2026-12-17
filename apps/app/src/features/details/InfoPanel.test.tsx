@@ -372,6 +372,34 @@ describe("the Info tab", () => {
     pending.resolve([]);
   });
 
+  it("does not label an unread link open while waiting for GitHub", async () => {
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: {
+        ...api,
+        sessionPullRequests: async () => [makeWorkPull("api", 412, { unread: true })],
+      },
+    });
+    await until(() => host.querySelector('[data-pull="412"]') !== null);
+    const row = text(find(host, '[data-pull="412"]'));
+    expect(row).not.toContain("Open");
+    expect(row).toContain("Not read yet");
+  });
+
+  it("shows a merge announced while the task's first pull request read is pending", async () => {
+    const stale = deferred<Awaited<ReturnType<typeof api.sessionPullRequests>>>();
+    const sessionPullRequests = vi.fn(() => stale.promise);
+    const { host, socket } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { ...api, sessionPullRequests },
+    });
+    await until(() => sessionPullRequests.mock.calls.length > 0);
+    sessionPullRequests.mockResolvedValue([makeWorkPull("api", 412, { state: "merged" })]);
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "api" });
+    stale.resolve([makeWorkPull("api", 412, { state: "open" })]);
+    await until(() => text(find(host, '[data-pull="412"]')).includes("Merged"));
+  });
+
   it("reads its pull requests again when the server says its repo's pull requests changed", async () => {
     let state: "open" | "merged" = "open";
     const sessionPullRequests = vi.fn(() =>

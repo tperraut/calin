@@ -208,6 +208,10 @@ export function createWork(api: WorkApi) {
     },
     /** Asks again; a call while one runs shares it. */
     refresh,
+    async refreshAfterChange(): Promise<void> {
+      await inFlight;
+      await refresh();
+    },
     /**
      * `who` needs every issue (`yes`), or no longer does. The server reads each repo for them,
      * so the lists ask for them only while someone does.
