@@ -238,6 +238,15 @@ pub(crate) fn system_prompt(
         }
         (None, true) => {
             text.push_str(&staying_available(true));
+            text.push_str(
+                "\n## Steps and to-dos\n\n\
+                 Use `set_steps` for milestones. Include `todos` for the concrete work in each \
+                 active step and keep the checklist current. Use `agent` for your work and \
+                 `manual` for actions only the user can take. When waiting for those actions, \
+                 set the step to `needs_user`, mark the required items `blocking` and end your \
+                 turn. Calin tells you when the last blocker is checked. Ask for decisions and \
+                 approvals separately with `ask_user`.\n",
+            );
             text.push_str(working_with_agents());
         }
         (None, false) => text.push_str(&staying_available(false)),
@@ -774,6 +783,16 @@ mod tests {
         let bare = system_prompt(&[], Path::new("/w"), false, None);
         assert!(bare.contains("## Staying available to the user"));
         assert!(!bare.contains("`dispatch`"));
+        assert!(!bare.contains("`set_steps`"));
+        for word in [
+            "`set_steps`",
+            "`todos`",
+            "`manual`",
+            "`blocking`",
+            "`needs_user`",
+        ] {
+            assert!(section.contains(word), "{word} is missing");
+        }
         // A child answers to its parent, not to the user.
         let child = Some(ChildOf {
             parent_title: "Ship the release",
@@ -781,6 +800,7 @@ mod tests {
         });
         let text = system_prompt(&[], Path::new("/w"), true, child);
         assert!(!text.contains("Staying available to the user"));
+        assert!(!text.contains("`set_steps`"));
         // A report may arrive during a turn now, not only at its start.
         assert!(text.contains("at your next step if you are working"));
     }

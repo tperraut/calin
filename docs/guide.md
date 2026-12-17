@@ -59,6 +59,7 @@ A few words in the prompt make the simulated agent do more:
 | `demo: orchestrate` | Dispatches two child sessions, tells you so, answers each child's report and then sums up. |
 | `demo: orchestrate demo: note` | The same, and the second child also sends its parent a note before reporting. |
 | `demo: orchestrate demo: steps` | The same, and the lead also declares the task's three steps and its to-do list. |
+| `demo: checklist` | Waits for you to check two manual items in **To do**. Checking the second one resumes the lead. |
 | `demo: ask` | Asks you a question with two suggested answers, then repeats your answer. |
 | `demo: overload` | Simulates repeated overload on `mock-1` so you can watch the session continue on `mock-2`. |
 | `demo: limit` | Starts on the work, then runs out of its plan's 5-hour window: the session goes on with the fallback in Settings, or waits and then continues by itself (unless the task is set to wait for you). Once per agent, so the resumed turn works. |
@@ -776,6 +777,16 @@ step is known by its title: renaming it starts its timing again. A child session
 steps. Calin refuses to mark every step done while a child or deeper descendant is still
 active. The lead can finish the remaining work or cancel an unneeded child before trying
 again. In dry run, `demo: steps` makes the mock declare three steps and work through two.
+
+**To do** shows each step's checklist in the Info tab. On a phone, open Flow and scroll
+below the graph. The lead checks off its own work. You can tick manual items there,
+and your checks survive a reload or an update from the lead. If the lead sends only
+a native plan, its checklist is read-only.
+
+An item blocking a step uses the same color as **needs you** on that step. When you
+tick its last blocker, Calin puts the step back in progress and tells the lead to
+continue. The lead still has to finish the step. Questions and permission requests
+need separate answers.
 
 **The team** (`GET /sessions/{id}/team`, from any session of the tree): one row per session of
 the tree, the root first, with its lead agent's id, the session's title as the agent's name, its
@@ -1519,7 +1530,7 @@ yet; the generated Caddy file has never been checked by Caddy.
 | `CALIN_PUBLIC_URL`, `CALIN_OIDC_ISSUER`, `CALIN_OIDC_CLIENT_ID`, `CALIN_OIDC_CLIENT_SECRET`, `CALIN_ALLOWED_USERS` | Public mode and sign-in (section 9). |
 | `CALIN_PUSH_CONTACT` | Public mode, optional: a `mailto:` address push services can reach the operator at. Default: the public URL. |
 | `CALIN_UNSAFE_DEV_ALLOW_HTTP_LOOPBACK=1` | Development and browser tests only: allows plain `http` on loopback for the public URL, the provider and push. Never on a real server. |
-| `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` | Claude Code's own, passed through: without it, current models get no task tools and a session shows no plan. |
+| `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` | Enables Claude Code's native task tools for every model. Calin's step checklists work without this setting. |
 | `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` | Claude Code's own. Calin sets it for every agent whose task has the advisor off (the default), see "Advisor". Set in the server's own environment, it turns the advisor off for every agent and the task option cannot turn it on. |
 
 Inside a task's Terminal panel, `CALIN_SESSION_ID` is set to the session's id; the home terminal has none.
@@ -1578,7 +1589,7 @@ What has not been tried for real:
 
 Rough edges you may meet:
 
-- Real Claude sessions show no plan unless you set `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`.
+- If a Claude session has no step checklist, **To do** can still show Claude's native plan when the model uses its task tools.
 - Stopping a session leaves its running tool calls shown as open; a tool call cut short by an
   interrupt shows as failed.
 - Descendants stopped with their parent and children that fail during a server restart

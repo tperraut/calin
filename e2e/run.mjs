@@ -573,6 +573,45 @@ try {
   const advised = (await api("PUT", `/sessions/${advisorId}/advisor`, { enabled: true })).status;
   check("the route turns it on again", advised === 204, String(advised));
 
+  const checklistId = await startTask("Verify the export. demo: checklist");
+  await settled(checklistId, "review");
+  await page.goto(`${base}/tasks/${checklistId}`);
+  await page.getByRole("tablist", { name: "Task details" }).getByRole("tab", { name: "Info" }).click();
+  const checklist = page.locator('section[aria-label="To do"]');
+  const exportSteps = page.locator('section[aria-label="Steps"]');
+  const buildPreview = checklist.getByRole("checkbox", { name: /Build preview/ });
+  const openPreview = checklist.getByRole("checkbox", { name: /Open preview/ });
+  const checkRows = checklist.getByRole("checkbox", { name: /Check exported rows/ });
+  const itemColor = (locator) => locator.evaluate((el) => getComputedStyle(el).color);
+  const blockedColor = await itemColor(exportSteps.getByText("needs you", { exact: true }));
+  check("the lead's completed item is read-only", await buildPreview.isChecked() && await buildPreview.isDisabled());
+  check("both manual blockers share the waiting step's color",
+    await itemColor(checklist.getByText("Open preview", { exact: true })) === blockedColor &&
+    await itemColor(checklist.getByText("Check exported rows", { exact: true })) === blockedColor);
+  await desk.shot("manual-checklist");
+  const tickManual = async (item) => {
+    const saved = page.waitForResponse((response) =>
+      response.url().endsWith(`/sessions/${checklistId}/todo`) && response.request().method() === "PUT");
+    await item.click();
+    check("Calin saves the manual check", (await saved).status() === 204);
+  };
+  await tickManual(openPreview);
+  await page.setViewportSize(PHONE);
+  await page.reload();
+  await openPreview.waitFor({ timeout: 15000 });
+  check("the first check survives reload on a phone and the step still waits",
+    await openPreview.isChecked() && !(await checkRows.isChecked()) && (await exportSteps.innerText()).includes("needs you"));
+  await checkRows.scrollIntoViewIfNeeded();
+  check("the checklist fits the phone", !(await overflows(page)));
+  await desk.shot("manual-checklist-phone");
+  await tickManual(checkRows);
+  await exportSteps.getByText(/^running/).waitFor({ timeout: 15000 });
+  check("the last check unblocks the step live", await checkRows.isChecked() && !(await exportSteps.innerText()).includes("needs you"));
+  await page.setViewportSize(DESKTOP);
+  await leadChat(page);
+  await desk.bodyHas("running the test suite to see where things stand", 15000);
+  check("the lead runs a new turn after the final check", (await settled(checklistId, "review")) === "review");
+
   // ---- A message sent while the agent works reaches it in the turn that runs, as in Claude Code.
   const liveId = await startTask("Tidy the logging");
   const extra = "Also keep the debug lines.";

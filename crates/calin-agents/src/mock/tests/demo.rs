@@ -68,6 +68,7 @@ fn canned(call: &Value) -> Answer {
             ),
             false,
         ),
+        "set_steps" => result("Recorded.", false),
         "send_message" => result("Noted for the user.", false),
         "report" => result("Recorded. End your turn now.", false),
         "ask_user" => result("The question was put to the user (question q1).", false),
@@ -423,6 +424,28 @@ async fn orchestrate_with_note_asks_the_second_child_for_a_note() {
         .collect();
     assert!(briefs[0].ends_with("demo: child"), "{briefs:?}");
     assert!(briefs[1].ends_with("demo: note"), "{briefs:?}");
+}
+
+#[tokio::test]
+async fn checklist_waits_for_two_manual_checks() {
+    let endpoint = fake(canned).await;
+    let mut handle = start_with(
+        Some(&endpoint.url),
+        PermissionMode::Autonomous,
+        "Test the export demo: checklist",
+    );
+    collect_turn(&mut handle).await;
+    assert_eq!(endpoint.tools(), ["set_steps"]);
+    let step = &endpoint.calls()[0]["params"]["arguments"]["steps"][0];
+    assert_eq!(step["state"], "needs_user");
+    let todos = step["todos"].as_array().unwrap();
+    assert_eq!(todos[0]["kind"], "agent");
+    assert_eq!(todos[0]["done"], true);
+    assert_eq!(todos.len(), 3);
+    for todo in &todos[1..] {
+        assert_eq!(todo["kind"], "manual");
+        assert_eq!(todo["blocking"], true);
+    }
 }
 
 #[tokio::test]

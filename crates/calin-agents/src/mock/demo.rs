@@ -51,6 +51,7 @@ pub(super) enum Directive {
     Question,
     Ask,
     Steps,
+    Checklist,
     Impact,
     Limit,
     Overload,
@@ -78,6 +79,7 @@ impl Directive {
             "note" => Some(Self::Note),
             "question" => Some(Self::Question),
             "steps" => Some(Self::Steps),
+            "checklist" => Some(Self::Checklist),
             "ask" => Some(Self::Ask),
             "impact" => Some(Self::Impact),
             "limit" => Some(Self::Limit),
@@ -115,6 +117,7 @@ pub(super) enum Script {
     Steps {
         subject: String,
     },
+    Checklist,
     /// Write a sample impact report of the pull request named in the request.
     Impact {
         subject: String,
@@ -301,6 +304,7 @@ fn requested(request: &str) -> Option<Script> {
         }
         Directive::Ask => Script::Ask { subject },
         Directive::Steps => Script::Steps { subject },
+        Directive::Checklist => Script::Checklist,
         Directive::Impact => Script::Impact { subject },
         Directive::Limit => Script::Limit,
         Directive::Overload => Script::Overload,
@@ -357,6 +361,7 @@ impl MockAgent {
                 | Script::Child { .. }
                 | Script::Ask { .. }
                 | Script::Steps { .. }
+                | Script::Checklist
         );
         if needs_tools && let Err(reason) = &self.tools {
             let text = format!(
@@ -373,6 +378,7 @@ impl MockAgent {
             Script::Child { subject, extra } => self.child(&subject, extra).await,
             Script::Ask { subject } => self.ask_user(&subject).await,
             Script::Steps { subject } => self.steps(&subject).await,
+            Script::Checklist => self.checklist().await,
             Script::Impact { subject } => self.impact_report(&subject).await,
             Script::Limit => self.run_out().await,
             Script::Overload if self.model == super::MOCK_MODEL => {
@@ -525,6 +531,25 @@ impl MockAgent {
         self.declare_steps(["done", "running", "pending"]).await?;
         self.declare_steps(["done", "done", "running"]).await?;
         self.streamed(Prose::Text, &["Implemented; the tests are next."])
+            .await
+    }
+
+    async fn checklist(&mut self) -> Result<(), Cut> {
+        let steps = json!([{
+            "title": "Verify export", "state": "needs_user",
+            "todos": [
+                {"id": "build", "kind": "agent", "text": "Build preview", "done": true},
+                {"id": "open", "kind": "manual", "text": "Open preview", "blocking": true},
+                {"id": "rows", "kind": "manual", "text": "Check exported rows", "blocking": true}
+            ]
+        }]);
+        self.calin_tool(
+            "set_steps",
+            "Verify export".to_owned(),
+            json!({ "steps": steps }),
+        )
+        .await?;
+        self.streamed(Prose::Text, &["Please check the export in To do."])
             .await
     }
 
