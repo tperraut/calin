@@ -1,6 +1,7 @@
 import type { RepoChanges } from "@calin/client/gen/RepoChanges";
-import { makeSession } from "@calin/client/testing/fixtures";
-import { describe, expect, it } from "vite-plus/test";
+import { TOPIC_SESSIONS } from "@calin/client/api/socket";
+import { deferred, makeSession } from "@calin/client/testing/fixtures";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp } from "../../test/app";
 import { find, settle } from "../../test/render";
 import { readFileParam } from "./changes";
@@ -46,6 +47,18 @@ const sampleChanges = (): RepoChanges[] => [
 const panel = (host: HTMLElement) => find(host, 'aside[aria-label="Task details"]');
 
 describe("the right panel's Changes tab", () => {
+  it("shows a deleted branch even with a saved comparison", async () => {
+    localStorage.setItem("calin.app.comparisons.v1.t1", JSON.stringify({ r2: "dev" }));
+    const deleted = { ...sampleChanges()[1], branch_deleted: true, base_ref: null };
+    const { host } = await mountApp("/tasks/t1?panel=changes", {
+      sessions: [makeSession("t1")],
+      api: { getChanges: () => Promise.resolve([deleted]) },
+    });
+    await settle();
+    expect(panel(host).textContent).toContain("Branch calin/pdf deleted");
+    expect(panel(host).textContent).not.toContain("Cannot compare");
+  });
+
   it("shows each repo as a box with its totals, and each file with its counts", async () => {
     const { host } = await mountApp("/tasks/t1?panel=changes", {
       sessions: [makeSession("t1")],
@@ -117,15 +130,31 @@ describe("the right panel's Changes tab", () => {
     expect(data.ui.isFolded("changes:api")).toBe(true);
   });
 
-  it("says why the changes could not be read", async () => {
-    const { host } = await mountApp("/tasks/t1?panel=changes", {
-      sessions: [makeSession("t1")],
-      api: { getChanges: () => Promise.reject(new Error("unknown session")) },
+  it("keeps a read error visible until a refresh succeeds", async () => {
+    const retry = deferred<RepoChanges[]>();
+    const session = makeSession("t1");
+    const getChanges = vi.fn((): Promise<RepoChanges[]> =>
+      Promise.reject(new Error("unknown session")),
+    );
+    const { host, socket } = await mountApp("/tasks/t1?panel=changes", {
+      sessions: [session],
+      api: { getChanges },
     });
     await settle();
     expect(find(panel(host), '[role="alert"]').textContent).toBe(
       "Could not read the changes: unknown session",
     );
+    getChanges.mockClear().mockReturnValue(retry.promise);
+    socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: { ...session, head_seq: session.head_seq + 1 },
+    });
+    await settle();
+    expect(getChanges).toHaveBeenCalledOnce();
+    expect(panel(host).textContent).toContain("unknown session");
+    retry.resolve([]);
+    await settle();
+    expect(panel(host).textContent).not.toContain("unknown session");
   });
 });
 

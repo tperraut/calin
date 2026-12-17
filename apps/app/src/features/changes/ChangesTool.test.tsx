@@ -83,6 +83,7 @@ describe("the Changes tool", () => {
   it("keeps the totals and diff on the selected branch across late reads and session refreshes", async () => {
     const lateList = deferred<RepoChanges[]>();
     const lateDiff = deferred<FileDiff>();
+    const listBranches = vi.fn(() => Promise.resolve(["dev", "slow", "late"]));
     let revision = 4;
     const getDiff = vi.fn((_id: string, _repo: string, _path: string, target?: string) =>
       target === "slow"
@@ -92,7 +93,7 @@ describe("the Changes tool", () => {
     const { host, socket } = await mountApp(FILE_URL, {
       sessions: team(),
       api: {
-        listBranches: () => Promise.resolve(["dev", "slow", "late"]),
+        listBranches,
         getChanges: (_id, targets) => {
           const target = targets?.r1;
           if (target === "late") return lateList.promise;
@@ -117,6 +118,7 @@ describe("the Changes tool", () => {
     expect(find(host, "main").textContent).not.toContain("no pull request yet");
     expect(find(host, 'section[aria-label="api"] button').textContent).toContain("+4");
     expect(lineButton(host, "base 4")).toBeDefined();
+    listBranches.mockClear();
     revision = 8;
     socket.emit(TOPIC_SESSIONS, {
       op: "session_upserted",
@@ -124,6 +126,10 @@ describe("the Changes tool", () => {
     });
     await until(() => lineButton(host, "base 8") !== undefined);
     expect(find(host, 'section[aria-label="api"] button').textContent).toContain("+8");
+    expect(listBranches).not.toHaveBeenCalled();
+    listBranches.mockResolvedValue(["dev", "next"]);
+    picker(host).focus();
+    await until(() => picker(host).querySelector('option[value="next"]') !== null);
     await choose(picker(host), "");
     await until(() => lineButton(host, "todo!()") !== undefined);
   });

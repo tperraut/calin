@@ -129,10 +129,7 @@ impl SessionManager {
                 pull_request: number,
                 ..reference.unwrap_or(plain)
             }),
-            Err(err) => {
-                tracing::debug!(repo = %repo.name, %err, "no target branch to measure against");
-                Some(plain)
-            }
+            Err(_) => Some(plain),
         }
     }
 
@@ -162,6 +159,9 @@ impl SessionManager {
             }))
         })
         .await
+        .inspect_err(|err| {
+            tracing::debug!(repo = %repo.name, %err, "no target branch to measure against");
+        })
     }
 
     pub async fn comparison_branches(
@@ -191,10 +191,12 @@ impl SessionManager {
         };
         require_write(repo)?;
         let target = target.to_owned();
-        self.branch_reference(repo, move |dir| {
-            Ok(calin_git::comparison_branches(dir, REMOTE)?.take(&target))
-        })
-        .await
+        let reference = self
+            .branch_reference(repo, move |dir| {
+                Ok(calin_git::comparison_branches(dir, REMOTE)?.take(&target))
+            })
+            .await;
+        Ok(reference.unwrap_or_default())
     }
 
     /// What the session changed, one entry per attached repo, primary first.
@@ -216,39 +218,40 @@ impl SessionManager {
         for repo in detail.repos.clone() {
             let target = targets.get(&repo.id).map(String::as_str);
             let reference = self.comparison_reference(&detail, &repo, target).await?;
-            let mut branch_deleted = false;
-            let files = match &reference {
-                Some(reference) if repo.mode != RepoMode::Read => {
-                    let (dir, base) = (PathBuf::from(&repo.path), reference.base.clone());
-                    match self.deleted_worktree(&repo).await {
-                        // Only what was committed is left to show, and nothing
-                        // once the branch went too (section 2, "Cleaning up merged work").
-                        Some((clone, branch)) => {
-                            let read = blocking(move || {
-                                if calin_git::branch_state(&clone, REMOTE, &branch, None, None)?
-                                    .local_tip
-                                    .is_none()
-                                {
-                                    return Ok(None);
-                                }
-                                Ok(Some(calin_git::committed_changes(&clone, &base, &branch)?))
-                            })
-                            .await?;
-                            branch_deleted = read.is_none();
-                            read.unwrap_or_default()
-                        }
-                        None => blocking(move || Ok(calin_git::changes(&dir, &base)?)).await?,
+            let base_ref = reference.as_ref().map(|reference| reference.base.clone());
+            let (files, branch_deleted) =
+                match (self.deleted_worktree(&repo).await, base_ref.clone()) {
+                    (Some((clone, branch)), base) => {
+                        blocking(move || {
+                            let state =
+                                calin_git::branch_state(&clone, REMOTE, &branch, None, None)?;
+                            if state.local_tip.is_none() {
+                                return Ok((Vec::new(), true));
+                            }
+                            let files = match base {
+                                Some(base) => calin_git::committed_changes(&clone, &base, &branch)?,
+                                None => Vec::new(),
+                            };
+                            Ok((files, false))
+                        })
+                        .await?
                     }
-                }
-                _ => Vec::new(),
-            };
+                    (None, Some(base)) if repo.mode != RepoMode::Read => {
+                        let dir = PathBuf::from(&repo.path);
+                        (
+                            blocking(move || Ok(calin_git::changes(&dir, &base)?)).await?,
+                            false,
+                        )
+                    }
+                    _ => (Vec::new(), false),
+                };
             all.push(RepoChanges {
                 added: files.iter().map(|file| file.added).sum(),
                 removed: files.iter().map(|file| file.removed).sum(),
                 session_repo_id: repo.id,
                 name: repo.name,
                 branch: repo.branch,
-                base_ref: reference.as_ref().map(|reference| reference.base.clone()),
+                base_ref,
                 target: reference
                     .as_ref()
                     .and_then(|reference| reference.target.clone()),

@@ -11,7 +11,9 @@ export type Comparison = RepoChanges & { choice?: string; pending: boolean };
 type Answer = { id: string; repos: RepoChanges[]; targets: Targets; version: string };
 
 export function unavailable(repo: Comparison): boolean {
-  return !repo.pending && repo.choice !== undefined && repo.base_ref === null;
+  return (
+    !repo.pending && !repo.branch_deleted && repo.choice !== undefined && repo.base_ref === null
+  );
 }
 
 function storedTargets(key: string): Targets {
@@ -38,13 +40,15 @@ export function createTaskChanges() {
   const [targets, setTargets] = createSignal<Targets>(() => (task() ? storedTargets(key()) : {}));
   const [answer, setAnswer] = createSignal<Answer>();
   const [problem, setProblem] = createSignal<string>();
+  createEffect(targets, () => {
+    setProblem(undefined);
+  });
   createEffect(
     () => {
       const id = task();
       return id && { id, selected: targets(), version: sessionVersion(sessions.get(id)) };
     },
     (request) => {
-      setProblem(undefined);
       if (!request) {
         setAnswer(undefined);
         return;
@@ -53,7 +57,9 @@ export function createTaskChanges() {
       let current = true;
       api.getChanges(id, Object.keys(selected).length > 0 ? selected : undefined).then(
         (repos) => {
-          if (current) setAnswer({ id, repos, targets: selected, version });
+          if (!current) return;
+          setAnswer({ id, repos, targets: selected, version });
+          setProblem(undefined);
         },
         (error: unknown) => {
           if (current) setProblem(messageOf(error));

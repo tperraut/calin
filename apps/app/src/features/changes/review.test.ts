@@ -76,6 +76,21 @@ describe("a task's review", () => {
 });
 
 describe("reviewMessage", () => {
+  it("names the comparison when sending comments on removed lines", () => {
+    const line = {
+      id: "a",
+      repo: "api",
+      path: "a.ts",
+      side: "old" as const,
+      line: 2,
+      code: "x",
+      text: "Why?",
+    };
+    const message = reviewMessage([line, { ...line, id: "b", branch: "release/one" }]);
+    expect(message).toContain("line 2 (removed):");
+    expect(message).toContain("line 2 (removed against release/one):");
+  });
+
   it("keeps a crafted file name or line on its own line", () => {
     const text = reviewMessage([
       {
