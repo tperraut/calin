@@ -89,7 +89,7 @@ fn summary(
         None => None,
     };
     let unpushed = match &tip {
-        Some(tip) => unpushed(&clone, tip, pushed.as_deref(), base)?,
+        Some(tip) => unpushed(&clone, tip, base)?,
         None => 0,
     };
     Ok(WorktreeSummary {
@@ -163,30 +163,39 @@ pub fn has_uncommitted(dir: &Path, rel: &str) -> Result<bool> {
     Ok(status_entries(dir, Some(&rel))? > 0)
 }
 
-/// How many paths `git status` lists, under `pathspec` when given.
+/// How many paths `git status` lists: under `pathspec` each side of a rename
+/// on its own, without it a rename once.
 fn status_entries(dir: &Path, pathspec: Option<&str>) -> Result<usize> {
     let dir = work_dir(dir)?;
-    let mut git = Git::read(&dir).literal_pathspecs().args([
+    let git = Git::read(&dir).literal_pathspecs().args([
         "status",
         "--porcelain",
         "-z",
-        "--no-renames",
         "--untracked-files=all",
     ]);
-    if let Some(pathspec) = pathspec {
-        git = git.arg("--").arg(pathspec);
-    }
+    let git = match pathspec {
+        Some(pathspec) => git.args(["--no-renames", "--", pathspec]),
+        None => git.arg("--find-renames"),
+    };
     let status = git.run()?;
-    Ok(status.split(|b| *b == 0).filter(|e| !e.is_empty()).count())
+    let mut entries = status.split(|b| *b == 0).filter(|e| !e.is_empty());
+    let mut count = 0;
+    while let Some(entry) = entries.next() {
+        count += 1;
+        // `XY to\0from\0`: a rename or a copy names its source in the next field.
+        if entry
+            .get(..2)
+            .is_some_and(|xy| xy.iter().any(|c| matches!(c, b'R' | b'C')))
+        {
+            entries.next();
+        }
+    }
+    Ok(count)
 }
 
-/// Commits of `tip` that no remote has: none on its own `origin` branch
-/// (`pushed`), or, without one, on any remote branch.
-fn unpushed(clone: &Path, tip: &str, pushed: Option<&str>, base: Option<&str>) -> Result<u32> {
-    let mut range: Vec<String> = match pushed {
-        Some(pushed) => vec![tip.to_owned(), "--not".to_owned(), pushed.to_owned()],
-        None => vec![tip.to_owned(), "--not".to_owned(), "--remotes".to_owned()],
-    };
+/// Commits of `tip` since `base` that no remote branch has, its own included.
+fn unpushed(clone: &Path, tip: &str, base: Option<&str>) -> Result<u32> {
+    let mut range: Vec<String> = vec![tip.to_owned(), "--not".to_owned(), "--remotes".to_owned()];
     if let Some(base) = base
         .map(|base| resolve_commit(clone, base))
         .transpose()?
@@ -374,6 +383,70 @@ mod tests {
                 .unwrap()
                 .branch_exists
         );
+    }
+
+    #[test]
+    fn commits_another_remote_branch_has_are_pushed_though_the_own_branch_is_behind() {
+        let sandbox = Sandbox::new();
+        let clone = sandbox.repo("api");
+        let remote = sandbox.dir("remote.git");
+        git(&remote, &["init", "-q", "--bare"]);
+        git(
+            &clone,
+            &["remote", "add", "origin", remote.to_str().unwrap()],
+        );
+        git(&clone, &["push", "-q", "origin", "main"]);
+        let path = sandbox.path().join("work/api");
+        let tree = create_worktree(&clone, &path, "calin/fix", None).unwrap();
+        let base = Some(tree.base_ref.as_str());
+        write(&path, "a.txt", "a\n");
+        commit_all(&path, "pushed on its own branch");
+        git(&path, &["push", "-q", "origin", "calin/fix"]);
+        write(&path, "b.txt", "b\n");
+        commit_all(&path, "merged through main");
+        write(&path, "c.txt", "c\n");
+        commit_all(&path, "on no remote");
+        git(&path, &["push", "-q", "origin", "HEAD~1:refs/heads/main"]);
+        git(&clone, &["fetch", "-q", "origin"]);
+
+        let status = worktree_status(&clone, &path, "calin/fix", base).unwrap();
+        assert_eq!((status.unpushed, status.upstream), (1, true));
+        git(&path, &["push", "-q", "origin", "HEAD:refs/heads/other"]);
+        git(&clone, &["fetch", "-q", "origin"]);
+        let status = worktree_status(&clone, &path, "calin/fix", base).unwrap();
+        assert_eq!((status.unpushed, status.upstream), (0, true));
+    }
+
+    #[test]
+    fn commits_before_the_base_never_count_as_unpushed() {
+        let sandbox = Sandbox::new();
+        let clone = sandbox.repo("api");
+        write(&clone, "local.txt", "on main only\n");
+        commit_all(&clone, "never pushed, before the session");
+        let path = sandbox.path().join("work/api");
+        let tree = create_worktree(&clone, &path, "calin/fix", None).unwrap();
+        write(&path, "a.txt", "a\n");
+        commit_all(&path, "the session's");
+        let status = worktree_status(&clone, &path, "calin/fix", Some(&tree.base_ref)).unwrap();
+        assert_eq!((status.unpushed, status.upstream), (1, false));
+    }
+
+    #[test]
+    fn a_staged_rename_is_one_uncommitted_path() {
+        let sandbox = Sandbox::new();
+        let clone = sandbox.repo("api");
+        let path = sandbox.path().join("work/api");
+        create_worktree(&clone, &path, "calin/fix", None).unwrap();
+        write(&path, "old.txt", "same content\nacross the rename\n");
+        commit_all(&path, "add");
+        git(&path, &["mv", "old.txt", "new.txt"]);
+        let status = worktree_status(&clone, &path, "calin/fix", None).unwrap();
+        assert_eq!(status.uncommitted, 1);
+        assert!(has_uncommitted(&path, "old.txt").unwrap());
+        assert!(has_uncommitted(&path, "new.txt").unwrap());
+        write(&path, "other.txt", "x\n");
+        let status = worktree_status(&clone, &path, "calin/fix", None).unwrap();
+        assert_eq!(status.uncommitted, 2);
     }
 
     #[test]
