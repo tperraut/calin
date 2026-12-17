@@ -1,5 +1,6 @@
 import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import { makeSession } from "@calin/client/testing/fixtures";
+import { makeWorkPull } from "@calin/client/testing/work";
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE } from "../../test/app";
@@ -32,6 +33,26 @@ const leave = (element: Element) => element.dispatchEvent(new PointerEvent("poin
 afterEach(() => vi.useRealTimers());
 
 describe("a task's card on a desk", () => {
+  it("shows a linked pull request's confirmed state and follows a merge while open", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let linked = makeWorkPull("api", 409);
+    const { host, socket } = await mountApp("/", {
+      sessions: [task()],
+      api: { sessionPullRequests: async () => [linked] },
+    });
+    enter(rowOf(host));
+    vi.advanceTimersByTime(CARD_OPEN_MS);
+    flush();
+    await settle();
+    expect(card()?.textContent).toContain("#409Open");
+    linked = { ...linked, state: "merged" };
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "api" });
+    await settle();
+    await settle();
+    expect(card()?.textContent).toContain("#409Merged");
+    expect(card()?.textContent).toContain("#412Draft");
+  });
+
   it("opens to the right of the row after a rest, with its repos and pull requests", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { host } = await mountApp("/", { sessions: [task()] });

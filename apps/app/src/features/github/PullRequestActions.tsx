@@ -41,7 +41,7 @@ export function PullRequestActions(props: {
   const repoName = (pull: { repo_id: string }) => props.work.repoName(pull);
   // The row of the lists behind the preview follows: its State column reads the lists again.
   const actions = createPullActions(api, repoName, async () => {
-    await Promise.all([props.reload(), props.work.refresh()]);
+    await Promise.all([props.reload(), props.work.refreshAfterChange()]);
   });
   const [method, setMethod] = createSignal<MergeMethod | undefined>();
   // What the dialog showed when it opened: kept while it is open, though the pull request reads

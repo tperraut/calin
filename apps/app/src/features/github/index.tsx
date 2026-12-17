@@ -35,7 +35,7 @@ function followWork(work: WorkStore, who: string): void {
     void work.refresh();
     const timer = setInterval(() => void work.refresh(), REFRESH_MS);
     // The server read some repo's pull requests and found them changed: the lists follow.
-    const stopHearing = sessions.onWorkChanged(() => void work.refresh());
+    const stopHearing = sessions.onWorkChanged(() => void work.refreshAfterChange());
     return () => {
       clearInterval(timer);
       stopHearing();

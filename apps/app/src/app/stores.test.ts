@@ -1,5 +1,6 @@
 import { TOPIC_SESSIONS } from "@calin/client/api/socket";
-import { fakeApi, FakeSocket, makeSession } from "@calin/client/testing/fixtures";
+import type { Session } from "@calin/client/gen/Session";
+import { deferred, fakeApi, FakeSocket, makeSession } from "@calin/client/testing/fixtures";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { settle } from "../test/render";
@@ -20,6 +21,24 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 describe("the sessions store", () => {
+  it("keeps a merge received while the initial task list was loading", async () => {
+    const socket = new FakeSocket();
+    const list = deferred<Session[]>();
+    const sessions = createSessions(fakeApi({ listSessions: () => list.promise }), socket);
+    const task = (state: "merged" | "open", head_seq: number) =>
+      makeSession("a", 1000, {
+        head_seq,
+        pull_requests: [{ repo_id: "web", number: 7, state, checks: "none", review: "none" }],
+      });
+    sessions.start();
+    socket.emit(TOPIC_SESSIONS, { op: "session_upserted", session: task("merged", 2) });
+    socket.emit(TOPIC_SESSIONS, { op: "session_upserted", session: makeSession("b") });
+    list.resolve([task("open", 1), makeSession("c")]);
+    await settle();
+    expect(sessions.get("a")?.pull_requests[0].state).toBe("merged");
+    expect(sessions.list().map((session) => session.id)).toEqual(["a", "c", "b"]);
+  });
+
   it("replaces a session by id, or adds it", () => {
     const a = makeSession("a");
     const b = makeSession("b");

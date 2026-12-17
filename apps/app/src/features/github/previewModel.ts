@@ -114,13 +114,15 @@ export function createPreviewModel(props: {
     let read: PullRequestDetail | undefined;
     try {
       if (list === "pulls") {
+        const changed = sessions.trackWorkChanges();
         const detail = await api.getPullRequest(repo, named.number);
         if (mine !== generation) return undefined;
+        const own = detail.pull_request.repo_id;
+        if (repo !== own && changed(own)) return load({ ...asked, repo: own });
         props.work.keepPull(key, detail);
         setPull(detail);
         read = detail;
         // The checks changed since Re-run CI was asked: the wait is over.
-        const own = detail.pull_request.repo_id;
         const wait = props.work.rerunAskedAt(own, named.number);
         if (wait !== undefined && (await checksChanged(wait, detail))) {
           props.work.setRerunAsked(own, named.number, undefined);

@@ -5,6 +5,7 @@ import type { CheckState } from "@calin/client/gen/CheckState";
 import type { PullRequestState } from "@calin/client/gen/PullRequestState";
 import type { Session } from "@calin/client/gen/Session";
 import type { SessionStatus } from "@calin/client/gen/SessionStatus";
+import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import type { TaskState } from "../ui/states";
 
 /** The groups of the Current tasks list, in their order, then the archived ones. */
@@ -123,7 +124,6 @@ export function countTasks(sessions: readonly Session[]): TaskCounts {
 export const pullRequestCount = (session: Session): number =>
   session.pull_requests.length + session.linked_pull_requests.length;
 
-/** One pull request line of a task's card. A linked one has no state: its state is not stored. */
 export type PullLine = {
   number: number;
   state?: PullRequestState;
@@ -145,7 +145,11 @@ export const UNKNOWN_REPO = "";
  * name, each with the pull requests it opened and the ones linked to it. `nameOf` names a repo
  * the task did not attach.
  */
-export function repoLines(session: Session, nameOf: (repoId: string) => string): RepoLine[] {
+export function repoLines(
+  session: Session,
+  nameOf: (repoId: string) => string,
+  listed: readonly WorkPullRequest[] = [],
+): RepoLine[] {
   const lines = new Map<string, RepoLine>();
   for (const repo of session.attached_repos) {
     lines.set(repo.repo_id, { repoId: repo.repo_id, name: repo.name, pulls: [] });
@@ -169,7 +173,10 @@ export function repoLines(session: Session, nameOf: (repoId: string) => string):
   for (const link of session.linked_pull_requests) {
     const line = lineOf(link.repo_id);
     if (!line.pulls.some((pull) => pull.number === link.number)) {
-      line.pulls.push({ number: link.number });
+      const known = listed.find(
+        (pull) => pull.repo_id === link.repo_id && pull.number === link.number && !pull.unread,
+      );
+      line.pulls.push({ number: link.number, state: known?.state, checks: known?.checks });
     }
   }
   return [...lines.values()].map((line) => ({ ...line, pulls: line.pulls.toSorted(byNumber) }));

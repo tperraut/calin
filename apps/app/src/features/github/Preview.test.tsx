@@ -3,7 +3,7 @@ import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { PullRequestDiff } from "@calin/client/gen/PullRequestDiff";
 import type { WorkPullRequests } from "@calin/client/gen/WorkPullRequests";
-import { makeRepo } from "@calin/client/testing/fixtures";
+import { deferred, makeRepo } from "@calin/client/testing/fixtures";
 import {
   makeFileDiff,
   makePullDetail,
@@ -31,6 +31,23 @@ const base = (patch: Partial<Api> = {}): Partial<Api> => ({
 });
 
 describe("the preview's header", () => {
+  it("removes a merged pull from the open list even when the change arrives during a read", async () => {
+    const stale = deferred<WorkPullRequests>();
+    const listWorkPullRequests = vi.fn<Api["listWorkPullRequests"]>().mockResolvedValue(list);
+    const { host, socket } = await mountApp(PATH, { api: base({ listWorkPullRequests }) });
+    const table = () => find(host, '[role="table"][aria-label="Pull requests"]');
+    await until(() => text(table()).includes("#77"));
+    const reads = listWorkPullRequests.mock.calls.length;
+    listWorkPullRequests.mockReturnValueOnce(stale.promise);
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "api" });
+    await until(() => listWorkPullRequests.mock.calls.length > reads);
+    listWorkPullRequests.mockResolvedValue({ ...list, items: [] });
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "web" });
+    stale.resolve(list);
+    await until(() => text(find(host, "main")).includes("No open pull request."));
+    expect(text(find(host, 'nav[aria-label="Work"]'))).not.toContain("Pull requests1");
+  });
+
   it("shows the title, number, state and repo of a known row before the detail arrives", async () => {
     const { host } = await mountApp(PATH, {
       api: base({ getPullRequest: () => never<PullRequestDetail>() }),
@@ -74,6 +91,22 @@ describe("the preview's header", () => {
     socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "web" });
     await until(() => getPullRequest.mock.calls.length === details + 1);
     await until(() => listWorkPullRequests.mock.calls.length > lists);
+  });
+
+  it("follows a merge while the preview is still resolving owner/repo to a catalog id", async () => {
+    const stale = deferred<PullRequestDetail>();
+    const getPullRequest = vi
+      .fn<Api["getPullRequest"]>()
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue(makePullDetail({ ...pull, state: "merged" }));
+    const { host, socket } = await mountApp(PATH, {
+      api: base({ getPullRequest, listWorkPullRequests: async () => ({ ...list, items: [] }) }),
+    });
+    await until(() => getPullRequest.mock.calls.length === 1);
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "web" });
+    stale.resolve(makePullDetail(pull));
+    await until(() => text(preview(host)).includes("Conversation"));
+    expect(text(preview(host))).toContain("Merged");
   });
 
   it("reads the detail at once, by owner/repo, without waiting for the list, and not again after it", async () => {

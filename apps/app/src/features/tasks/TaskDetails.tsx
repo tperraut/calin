@@ -13,7 +13,7 @@ import { Button } from "../../ui/Button";
 import { CiTag } from "../../ui/CiTag";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon } from "../../ui/StateIcon";
-import { useSessionDetail } from "../../app/sessionDetail";
+import { useSessionDetail, useTaskPulls } from "../../app/sessionDetail";
 import { Editors } from "../details/OpenIn";
 import { StateChip } from "../github/Chips";
 import { previewParam } from "../github/model";
@@ -83,7 +83,11 @@ function PullRow(props: { repoId: string; pull?: PullLine; desk: boolean; worktr
 export function TaskDetails(props: { session: Session; desk: boolean; onOpen: () => void }) {
   const { api } = useContext(AppDataContext);
   const work = workStoreOf(api);
-  const repos = () => repoLines(props.session, (repoId) => work.repoName({ repo_id: repoId }));
+  const pulls = useTaskPulls(() =>
+    props.session.linked_pull_requests.length ? props.session.id : undefined,
+  );
+  const repos = () =>
+    repoLines(props.session, (repoId) => work.repoName({ repo_id: repoId }), pulls());
   const detail = useSessionDetail(() => props.session.id);
   const worktreeOf = (repoId: string) =>
     detail.detail()?.repos.find((repo) => repo.repo_id === repoId)?.path;

@@ -1209,6 +1209,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("tablist", { name: "Task details" }).getByRole("tab", { name: "Info" }).click();
   await madePanel.getByText("#41").first().waitFor({ timeout: 15000 });
   check("the Info panel lists the pull request the task created", (await madePanel.innerText()).includes("Created by the agent"), await madePanel.innerText());
+  const unreadPull = await madePanel.locator('[data-pull="41"] a[href*="pull="]').innerText();
+  check("an unread pull request does not claim to be open", unreadPull.includes("Not read yet") && !unreadPull.includes("Open"), unreadPull);
   for (const id of [madePull, madeIssue]) {
     await api("POST", `/sessions/${id}/stop`);
     await settled(id, "cancelled");
@@ -1737,6 +1739,10 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("complementary", { name: "Preview" }).getByText("Merged", { exact: true }).waitFor({ timeout: 15000 });
   check("a merge from the preview merges the pull request and shows Merged, with no merge button left and Copilot review blocked", (await previewState())?.state === "merged" && (await actionsBox.getByRole("button", { name: /^(Merge|Mark ready)/ }).count()) === 0 && (await actionsBox.getByRole("button", { name: "Copilot review", exact: true }).isDisabled()));
   await prView.shot("preview-merged");
+  await page.goto(`${base}/tasks/${previewId}`);
+  const mergedPull = page.getByRole("complementary", { name: "Task details" }).locator(`[data-pull="${previewPull.number}"] a[href*="pull="]`);
+  await mergedPull.getByText("Merged", { exact: true }).waitFor({ timeout: 15000 });
+  check("the task's Info panel agrees with the merged preview", !(await mergedPull.innerText()).includes("Open"), await mergedPull.innerText());
   check("the pull requests console is clean", prView.errors.length === 0, JSON.stringify(prView.errors).slice(0, 300));
 
   // ---- Current tasks: pin, archive, unarchive; the archived page.
@@ -1841,6 +1847,10 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
       previewChanges[0]?.branch_deleted === true,
     JSON.stringify({ archived: previewAfter.session.archived, changes: previewChanges[0]?.branch_deleted }),
   );
+  await page.goto(`${base}/archived`);
+  const archivedPull = archivedTable.getByRole("row").filter({ hasText: "Review from the preview" });
+  await archivedPull.waitFor({ timeout: 15000 });
+  check("the archived task still shows the merged pull request", (await archivedPull.innerText()).includes(`alpha-svc #${previewPull.number} · Merged`), await archivedPull.innerText());
   await page.goto(`${base}/tasks/${previewId}/changes`);
   await page.getByText("deleted: its changes are no longer on this machine").first().waitFor({ timeout: 15000 });
   check("the archived task's changes say its branch was deleted", true);
