@@ -37,9 +37,7 @@ struct RawMergeMethods {
 }
 
 /// And about one pull request in full.
-const DETAIL_FIELDS: &str = "number,title,state,isDraft,author,updatedAt,url,headRefName,\
-     baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,body,comments,reviews,\
-     reviewRequests,files,additions,deletions,headRefOid,closingIssuesReferences";
+const DETAIL_FIELDS: &str = "comments,reviews,reviewRequests,files";
 /// The review threads of a pull request. `gh` fills `{owner}` and `{repo}` from the clone.
 const THREADS_QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) { \
      repository(owner: $owner, name: $name) { pullRequest(number: $number) { \
@@ -97,7 +95,10 @@ impl GitHub {
     /// and the changed paths. `NotFound` when there is none.
     pub fn pull_request_detail(&self, dir: &Path, number: u32) -> Result<PullRequestDetail> {
         let dir = on_github(dir)?;
-        let (reference, json) = (number.to_string(), format!("--json={DETAIL_FIELDS}"));
+        let (reference, json) = (
+            number.to_string(),
+            format!("--json={LIST_FIELDS},{DETAIL_FIELDS}"),
+        );
         let ran = self
             .gh(&dir, "pr view", &["pr", "view", &reference, &json], None)
             .map_err(|err| not_found(err, number))?;
@@ -408,7 +409,8 @@ impl RawDetail {
             .map(RawReview::into_review)
             .collect::<Result<Vec<_>>>()?;
         let body = self.summary.body.clone().unwrap_or_default();
-        let pull_request = self.summary.into_work("pr view")?;
+        let mut pull_request = self.summary.into_work("pr view")?;
+        pull_request.checks = check_state(rollup.iter().map(|entry| &entry.check));
         // The head commit, which a merge is bound to.
         let head_sha = pull_request.head_sha.clone();
         Ok(PullRequestDetail {
