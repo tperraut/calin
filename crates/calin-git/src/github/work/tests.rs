@@ -509,6 +509,44 @@ fn threads_answer(nodes: Value) -> String {
 }
 
 #[test]
+fn missing_pulls_keep_available_answers_but_propagate_rate_limits() {
+    let (fake, repo) = fake();
+    let merged = pull(json!({
+        "state":"MERGED", "statusCheckRollup":null, "check":{"state":"SUCCESS"}
+    }));
+    fake.set(
+        "out-api-graphql",
+        json!({
+            "data":{"repository":{"p12":merged, "p5":null}},
+            "errors":[{"type":"NOT_FOUND"}]
+        })
+        .to_string(),
+    );
+    fake.set("code-api-graphql", "1");
+    let pulls = fake
+        .github()
+        .pull_requests_by_number(&repo, &[5, 12])
+        .unwrap();
+    assert_eq!(pulls.len(), 1);
+    assert_eq!(pulls[0].number, 12);
+    assert_eq!(pulls[0].state, PullRequestState::Merged);
+    assert_eq!(pulls[0].checks, CheckState::Passing);
+    let args = fake.args("api-graphql");
+    assert!(args[3].contains("p5:pullRequest(number:5)"));
+    assert!(args[3].contains("p12:pullRequest(number:12)"));
+    fake.set(
+        "out-api-graphql",
+        r#"{"data":{"repository":{}},"errors":[{"type":"RATE_LIMITED"}]}"#,
+    );
+    fake.set("err-api-graphql", "API rate limit exceeded");
+    let error = fake
+        .github()
+        .pull_requests_by_number(&repo, &[5, 12])
+        .unwrap_err();
+    assert!(error.to_string().contains("rate limit"));
+}
+
+#[test]
 fn review_threads_are_read_with_one_graphql_call_and_name_their_review() {
     let (fake, repo) = fake();
     let comment = |body: &str| {

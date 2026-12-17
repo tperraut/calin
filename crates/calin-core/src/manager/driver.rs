@@ -820,9 +820,17 @@ impl Driver {
                 let checked = self.spent().await;
                 self.or_halt(checked, "could not check the budget")
             }
-            Command::Observed { .. } if self.status == SessionStatus::Shipping => Ok(()),
+            Command::Observed { .. }
+                if self.status == SessionStatus::Shipping && !self.inner.registry.dry_run() =>
+            {
+                Ok(())
+            }
             Command::Observed { observed } => {
-                let recorded = self.record_observed(observed).await;
+                let recorded = if self.status == SessionStatus::Shipping {
+                    self.on_polled(observed).await
+                } else {
+                    self.record_observed(observed).await
+                };
                 self.or_halt(recorded, "could not record the pull requests")
             }
             Command::Message {

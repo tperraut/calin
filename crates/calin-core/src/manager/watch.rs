@@ -120,7 +120,7 @@ struct RepoState {
     /// Every state: an open-only list can be cut from it too.
     all: Option<Fetched<Vec<u32>>>,
     latest: BTreeMap<u32, WorkPullRequest>,
-    last_checked: u32,
+    checked: HashMap<u32, Instant>,
     runs: Option<Fetched<Vec<CiRun>>>,
     failures: u32,
     retry_at: Option<Instant>,
@@ -277,6 +277,7 @@ impl WorkBoard {
         state
             .latest
             .retain(|number, _| listed.contains(number) || linked.contains(number));
+        state.checked.retain(|number, _| linked.contains(number));
         state.failures = 0;
         state.retry_at = None;
         changed
@@ -298,18 +299,25 @@ impl WorkBoard {
             .is_some_and(|pull| keep_merge(pull, recorded))
     }
 
-    pub(super) fn next_missing(&self, repo_id: &str, linked: &BTreeSet<u32>) -> Option<u32> {
+    pub(super) fn next_missing(&self, repo_id: &str, linked: &BTreeSet<u32>) -> Vec<u32> {
         let mut board = self.board();
-        let state = board.repos.get_mut(repo_id)?;
-        let listed = &state.all.as_ref()?.items;
-        let number = linked
+        let Some(state) = board.repos.get_mut(repo_id) else {
+            return Vec::new();
+        };
+        let Some(listed) = &state.all else {
+            return Vec::new();
+        };
+        let mut missing: Vec<_> = linked
             .iter()
             .copied()
-            .filter(|n| !listed.contains(n))
+            .filter(|n| !listed.items.contains(n))
             .filter(|n| state.latest.get(n).is_none_or(|pull| pull.state.is_open()))
-            .min_by_key(|n| (*n <= state.last_checked, *n))?;
-        state.last_checked = number;
-        Some(number)
+            .collect();
+        missing.sort_by_key(|n| (state.checked.get(n).copied(), state.latest.contains_key(n)));
+        missing.truncate(super::work::MAX_PULL_REQUESTS as usize);
+        let now = Instant::now();
+        state.checked.extend(missing.iter().map(|n| (*n, now)));
+        missing
     }
 
     pub(crate) fn store_runs(&self, repo_id: &str, items: Vec<CiRun>) {
@@ -819,6 +827,22 @@ mod tests {
             issues: None,
             unread: None,
         }
+    }
+
+    #[test]
+    fn missing_pulls_start_with_unread_links_and_rotate_after_failures() {
+        let board = WorkBoard::default();
+        let links = (1..=52).collect();
+        board.store_pulls("api", PullRequestStates::All, vec![]);
+        for n in 1..=2 {
+            board.store_detail("api", &mut listed(n, PullRequestState::Open));
+        }
+        assert_eq!(
+            board.next_missing("api", &links),
+            (3..=52).collect::<Vec<_>>()
+        );
+        assert_eq!(&board.next_missing("api", &links)[..2], &[1, 2]);
+        assert_eq!(&board.next_missing("api", &links)[..2], &[51, 52]);
     }
 
     #[test]
