@@ -387,16 +387,13 @@ describe("the Changes tool", () => {
     expect(find(host, "main").textContent).toContain("You · not sent yet");
 
     expect(find(host, "main").textContent).not.toContain("Send to");
-    expect(lineButton(host, "coder api")).toBeUndefined();
-    expect(lineButton(host, "planner")).toBeUndefined();
+    expect(buttonNamed(find(host, "main"), "coder api")).toBeUndefined();
+    expect(buttonNamed(find(host, "main"), "planner")).toBeUndefined();
     buttonNamed(host, "Send 2 comments").click();
     await settle();
 
-    expect(sendMessage).toHaveBeenCalledTimes(1);
-    const [session, body] = sendMessage.mock.calls[0] as unknown as [string, { text: string }];
-    expect(session).toBe("t1");
-    expect(body.text).toBe(
-      [
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith("t1", {
+      text: [
         "Review of the changes: 2 comments. Please address each one.",
         "",
         "1. api/src/main.rs, line 2:",
@@ -407,7 +404,7 @@ describe("the Changes tool", () => {
         "   >     todo!()",
         "   Keep the todo for the PDF export.",
       ].join("\n"),
-    );
+    });
     expect(buttonNamed(host, "Sent to planner").disabled).toBe(true);
     expect(find(host, "main").textContent).toContain("You · sent to planner");
   });
@@ -422,6 +419,7 @@ describe("the Changes tool", () => {
     await until(() => lineButton(host, "let rows") !== undefined);
     await comment(host, "let rows", "Keep this draft.");
     expect(buttonNamed(host, "Send 1 comment").disabled).toBe(true);
+    expect(find(host, "main").textContent).toContain("The planner is unavailable");
     expect(loadReview("t1").comments[0].text).toBe("Keep this draft.");
   });
 
@@ -461,7 +459,7 @@ describe("the Changes tool", () => {
     buttonNamed(host, "Send 1 comment").click();
     await settle();
     expect(sendMessage).toHaveBeenCalledExactlyOnceWith("t1", {
-      text: expect.stringContaining("row_count"),
+      text: expect.stringMatching(/changes in child session c1:.*row_count/s),
     });
   });
 });

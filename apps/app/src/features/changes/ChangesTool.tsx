@@ -157,7 +157,8 @@ export function ChangesTool(props: { task: string }) {
     if (to === undefined || comments.length === 0 || sending()) return;
     setSending(true);
     setSendProblem(undefined);
-    api.sendMessage(to, { text: reviewMessage(comments) }).then(
+    const text = reviewMessage(comments, props.task === to ? undefined : props.task);
+    api.sendMessage(to, { text }).then(
       () => {
         review().markSent(comments.map((c) => c.id));
         setSent(true);
@@ -250,10 +251,13 @@ export function ChangesTool(props: { task: string }) {
     </Show>
   );
 
-  const hint = () =>
-    desk()
+  const hint = () => {
+    if (unsent() > 0 && planner() === undefined)
+      return "The planner is unavailable. Your comments are still here as drafts.";
+    return desk()
       ? "Select a line to comment on it. Your comments stay here until you send them, all at once, to the planner."
       : "Tap a line to comment on it. Send all your comments to the planner at once.";
+  };
 
   return (
     <Show

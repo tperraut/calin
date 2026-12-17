@@ -806,6 +806,8 @@ comparison branch, base commit and quoted line. Older comments without a compari
 belong to Automatic. All saved drafts remain available to send together.
 
 On desktop and phone, Changes sends all drafts in one message to the task's root
-planner, even from a child session's URL. There is no recipient picker. Ignore any
-saved recipient and keep the original attribution on sent comments. If the root
-session is missing or cannot take a message, disable sending and keep the drafts.
+planner. Reviews from a child session's URL include that session's ID so the planner
+can identify the worktree. Changes has no recipient picker. It ignores saved
+recipients and keeps the original attribution on sent comments. If the planner
+is missing or cannot take a message, Changes disables sending, explains why and
+keeps the drafts.
