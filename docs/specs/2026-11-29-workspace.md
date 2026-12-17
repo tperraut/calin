@@ -129,8 +129,7 @@ second is refused because the branch is checked out elsewhere, as before).
 `GET /worktrees` lists every worktree Calin created that is still on disk, across all sessions
 and repos, newest session first. Each `WorktreeInfo` has the session (id, title, status, last
 activity), the repo (session repo id, registry id, name), the branch, the path, the size on disk,
-the number of uncommitted paths, the number of commits no remote has (those on the branch's own
-`origin` branch, or reachable from any remote branch, do not count), whether that own `origin`
+the number of uncommitted paths, the number of unpushed commits, whether its own `origin`
 branch exists (`upstream`), and the session's pull
 requests for that repo (state, checks, review), from the links projection (github-work spec,
 section 1): those the session opened, as it last recorded them, then those linked to it by branch
@@ -150,10 +149,16 @@ and stops after five seconds, checked on every entry; a tree
 that takes longer stays "size unknown" until the next try. The page reads the list again a few
 times, two seconds apart, while a size is unknown, and sorts unknown sizes last.
 
-The web app's Worktrees page (`/worktrees`, linked from Settings and from the sidebar's footer)
-shows them as a table on a desk and as cards on a phone, sorted by last activity, size or repo,
-and filtered by repo and by **safe to delete**, one rule (`isSafe` in `lib/worktrees.ts`) for both
-kinds of worktree:
+Settings > Worktrees (`/settings/worktrees`) shows separate file and commit counts.
+Uncommitted files include staged, unstaged and untracked paths. Unpushed commits are those
+reachable from the session branch after excluding its recorded base and all remote-tracking
+branches in the clone. The comparison uses local Git data and does not fetch.
+
+Only queued, preparing, running and waiting sessions are **in use**. All other sessions
+show **idle**, including review and shipping. File and commit counts appear independently
+of activity. The cleanup preview checks the archive and merge rules separately.
+
+The **safe to delete** criteria for the after-merge offer in the GitHub work spec are
 
 - nothing uncommitted, nothing unpushed, and no live session on it (queued, preparing, running
   or waiting: its agent may still write there);
@@ -170,8 +175,7 @@ kinds of worktree:
 - A session that is `queued`, `preparing`, `running` or `waiting` is refused: its agent may be in
   the worktree.
 - A worktree with uncommitted paths or unpushed commits is refused unless `discard_unsaved` is
-  true. The web app asks a first confirmation that lists what is lost per worktree, and a second,
-  explicit one when any of them holds unsaved work.
+  true. Settings uses the batch cleanup below.
 - Otherwise the worktree's folder and its git registration are removed (this route never deletes
   the branch) and `worktree_removed` (`session_repo_id`) is appended to the session.
 - With `delete_attachments`, every attachment of each session touched is deleted too, with an
@@ -279,6 +283,13 @@ a worktree nor a branch of the session, and is never listed), one pure function
   work is in the plan, marked; the action refuses it unless `discard_unsaved`, and then only up
   to the counts the item carries (below). Ignored paths (a `.env`, a build folder) are deleted
   with the worktree: the plan counts them and the dialog says so; they are not unsaved work.
+
+**One confirmation per batch.** The Settings and archive dialogs list the selected worktrees
+and show whether each branch would be deleted locally or both locally and on `origin`.
+The choices to discard uncommitted files and unpushed commits start unchecked.
+An item with both kinds of work requires both choices. The selection counts update
+before confirmation. Only selected items enter the confirmed request. No second prompt follows.
+The server checks each item's limits again before removing its worktree.
 
 `CleanupPlan::all_merged` (task scope) is true when every `write` repo of the tree is either
 deletable as merged or empty, or has nothing left: the archive dialog appears only then.
