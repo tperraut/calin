@@ -287,17 +287,10 @@ pub enum NoteOutcome {
     Unread(SessionStatus),
 }
 
-/// Who stops a session: it decides whether the session may be stopped once
-/// it came to rest, and whether it reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StopBy {
-    /// Any session that is not over; a child reports that it was stopped.
     User,
-    /// An ancestor that is being stopped: the report would go to an agent
-    /// that is going away, so none is sent.
     Ancestor,
-    /// The agent that dispatched it (`cancel_child`): only while it is at
-    /// work, and it reports as when the user stops it.
     Parent,
 }
 
@@ -377,6 +370,7 @@ struct Inner {
     drivers: Mutex<Drivers>,
     /// The newest plan limits of each runner, and which were logged.
     limits: LimitBoard,
+    model_overloads: Mutex<HashMap<(String, String), i64>>,
     automations: AutomationStore,
     /// What the user did to the made-up GitHub items of a dry run.
     overlay: samples::Overlay,
@@ -813,6 +807,7 @@ impl SessionManager {
                 trackers: Mutex::new(HashMap::new()),
                 drivers: Mutex::new(HashMap::new()),
                 limits: LimitBoard::default(),
+                model_overloads: Mutex::default(),
                 automations,
                 overlay: samples::Overlay::default(),
                 board: watch::WorkBoard::default(),
@@ -1888,14 +1883,11 @@ impl SessionManager {
             return Err(closed(status));
         }
         // Deepest first, so that no child is left running under a parent
-        // that is gone. The session itself reports to its own parent.
+        // that is gone.
         self.stop_descendants(session_id).await?;
         self.stop_one(session_id, StopBy::User).await
     }
 
-    /// Stops every session below this one that is still at work, deepest
-    /// first. They send no report: everyone they would report to is being
-    /// stopped too.
     async fn stop_descendants(&self, session_id: &str) -> Result<()> {
         for descendant in self.descendants(session_id).await?.into_iter().rev() {
             if descendant.status.is_settled() {
@@ -2107,17 +2099,23 @@ impl SessionManager {
         Ok(())
     }
 
-    /// `Conflict` naming every session below this one that is still at work.
     async fn nothing_at_work_below(&self, session_id: &str) -> Result<()> {
         let below = self.descendants(session_id).await?;
+        let by_id: HashMap<_, _> = below
+            .iter()
+            .map(|session| (session.id.as_str(), session))
+            .collect();
         let at_work: Vec<String> = below
             .iter()
             .filter(|session| !session.status.is_settled())
             .map(|session| {
                 let line = at_work_line(session);
                 let parent = session.parent_session_id.as_deref();
-                match below.iter().find(|above| Some(above.id.as_str()) == parent) {
-                    Some(above) => format!("{line}, dispatched by \"{}\"", above.title),
+                match parent.and_then(|id| by_id.get(id)) {
+                    Some(parent) => format!(
+                        "{line}, dispatched by \"{}\" ({}). Ask that session with send_message to cancel this child",
+                        parent.title, parent.id
+                    ),
                     None => line,
                 }
             })
@@ -2127,7 +2125,7 @@ impl SessionManager {
         }
         Err(Error::Conflict(format!(
             "the steps cannot all be done while sessions of your team are still at work: {}. \
-             Wait for their reports, or cancel a child you dispatched with cancel_child, then \
+             Wait for their reports, or use cancel_child on an active direct child, then \
              mark the steps done",
             at_work.join("; ")
         )))
@@ -3102,14 +3100,21 @@ fn status_name(status: SessionStatus) -> String {
     format!("{status:?}").to_lowercase()
 }
 
-/// A session at work as an agent names it: its id, title and status.
 fn at_work_line(session: &Session) -> String {
     let status = status_name(session.status);
     format!("{} (\"{}\", {status})", session.id, session.title)
 }
 
-/// The session `id` when it was dispatched from the agent's session; else
-/// why not, in words the agent can act on.
+fn teammates<'a>(
+    sessions: &'a [Session],
+    root: &str,
+    caller: &str,
+) -> impl DoubleEndedIterator<Item = &'a Session> + Clone {
+    sessions
+        .iter()
+        .filter(move |s| s.root_session_id == root && s.id != caller)
+}
+
 fn own_child<'a>(sessions: &'a [Session], agent: &AgentRef, id: &str) -> Result<&'a Session> {
     if id == agent.session_id {
         return Err(Error::Conflict(
@@ -3120,13 +3125,10 @@ fn own_child<'a>(sessions: &'a [Session], agent: &AgentRef, id: &str) -> Result<
     let own = sessions
         .iter()
         .find(|session| session.id == agent.session_id);
-    let team =
-        |session: &&Session| own.is_some_and(|own| own.root_session_id == session.root_session_id);
-    let Some(target) = sessions
-        .iter()
-        .filter(team)
-        .find(|session| session.id == id)
-    else {
+    let target = own.and_then(|caller| {
+        teammates(sessions, &caller.root_session_id, &caller.id).find(|session| session.id == id)
+    });
+    let Some(target) = target else {
         let at_work: Vec<String> = sessions
             .iter()
             .rev()

@@ -207,7 +207,6 @@ struct MockAgent {
     dispatched: Vec<String>,
     /// The titles of the children that reported since.
     reported: Vec<String>,
-    /// The model it was started with, which it announces and otherwise ignores.
     model: String,
     /// The key of the background command that runs on after its turn, and
     /// when it ends.

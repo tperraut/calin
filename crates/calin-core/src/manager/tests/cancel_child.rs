@@ -1,6 +1,3 @@
-//! A lead cancelling a child it dispatched (`cancel_child`), and the task's
-//! steps that cannot all be done while a session of the team is at work.
-
 use calin_proto::{Step, StepState};
 
 use super::orchestration::{
@@ -37,7 +34,6 @@ async fn a_lead_cancels_its_busy_child_which_reports_once_and_never_starts_again
     assert_eq!(within(queued).await.unwrap(), NoteOutcome::Delivered);
     until_label(&manager, &child.id, 0, "message_received:note").await;
 
-    // The lead is in its own turn, the child in the middle of its turn.
     let child_id = child.id.clone();
     let (cancelled, ()) = tokio::join!(
         manager.agent_cancel_child(&root.agent, &child_id),
@@ -53,7 +49,6 @@ async fn a_lead_cancels_its_busy_child_which_reports_once_and_never_starts_again
     );
     assert_eq!(sent(&all_events(&manager, &child.id).await).len(), 1);
 
-    // The note that waited was dropped, and a later one starts nothing.
     let later = manager.agent_send_message(&root.agent, &child.id, "Still there?", false);
     assert_eq!(
         within(later).await.unwrap(),
@@ -112,7 +107,6 @@ async fn only_the_agent_that_dispatched_a_child_may_cancel_it() {
         "{grandchild}"
     );
 
-    // An id that is no child of the agent's lists the ones it may cancel.
     let unknown = within(manager.agent_cancel_child(&root_agent, "01NOSUCHSESSION")).await;
     let unknown = unknown.unwrap_err();
     assert!(matches!(unknown, Error::Missing(_)), "{unknown:?}");
@@ -157,7 +151,6 @@ async fn cancelling_a_child_cancels_its_children_at_work_and_only_it_reports() {
     let mut first = tree.dispatch_in(&planner.agent, "First", "coder").await;
     let mut second = tree.dispatch_in(&planner.agent, "Second", "coder").await;
 
-    // A child planner cancels a child of its own.
     let first_id = first.id.clone();
     let (cancelled, ()) = tokio::join!(
         manager.agent_cancel_child(&planner.agent, &first_id),
@@ -167,7 +160,6 @@ async fn cancelling_a_child_cancels_its_children_at_work_and_only_it_reports() {
     assert_eq!(status(&manager, &first.id).await, SessionStatus::Cancelled);
     until_label(&manager, &planner.id, 0, "message_received:report").await;
 
-    // Its parent cancels it: the planner first, then what it still has at work.
     let cancelling = tokio::spawn({
         let (manager, agent, id) = (manager.clone(), root_agent.clone(), planner.id.clone());
         async move { manager.agent_cancel_child(&agent, &id).await }
@@ -197,7 +189,6 @@ async fn the_lead_cannot_mark_every_step_done_while_a_session_of_its_team_is_at_
     let root_agent = tree.root.agent.clone();
     let mut planner = tree.dispatch_in(&root_agent, "Plan", "planner").await;
     let coder = tree.dispatch_in(&planner.agent, "Code", "coder").await;
-    // The planner rests while its own child works on.
     end_turn(&manager, &planner).await;
     until_label(&manager, &planner.id, 0, "session_status:review").await;
 
@@ -209,14 +200,14 @@ async fn the_lead_cannot_mark_every_step_done_while_a_session_of_its_team_is_at_
         refused.contains(&format!("{} (\"Code\", running", coder.id)),
         "{refused}"
     );
-    assert!(!refused.contains(&planner.id), "{refused}");
+    assert!(refused.contains(&planner.id), "{refused}");
+    assert!(refused.contains("send_message"), "{refused}");
     assert!(manager.get(&tree.root.id).await.unwrap().steps.is_empty());
     let unfinished = steps(&[("Plan", StepState::Done), ("Ship", StepState::Running)]);
     within(manager.agent_set_steps(&root_agent, unfinished))
         .await
         .unwrap();
 
-    // Once the coder rests and the planner has taken its report, the task can be done.
     end_turn(&manager, &coder).await;
     let _ = input(&mut planner).await;
     let turn = head(&manager, &planner.id).await;

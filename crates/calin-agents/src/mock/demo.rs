@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use super::tools;
 use super::{Cut, MockAgent, quote};
 use crate::prose::Prose;
-use crate::runner::ToolAccess;
+use crate::runner::{Retry, RunnerOutput, ToolAccess};
 
 /// What Calin hands an agent, as `calin-core`'s briefing writes it.
 const BRIEF: &str = "[Calin] Brief from the session that dispatched you";
@@ -53,6 +53,7 @@ pub(super) enum Directive {
     Steps,
     Impact,
     Limit,
+    Overload,
     Busy,
     Ponder,
     Background,
@@ -80,6 +81,7 @@ impl Directive {
             "ask" => Some(Self::Ask),
             "impact" => Some(Self::Impact),
             "limit" => Some(Self::Limit),
+            "overload" => Some(Self::Overload),
             "busy" => Some(Self::Busy),
             "ponder" => Some(Self::Ponder),
             "background" => Some(Self::Background),
@@ -119,6 +121,7 @@ pub(super) enum Script {
     },
     /// Run out of the plan's allowance mid-turn.
     Limit,
+    Overload,
     /// Start a long command and keep it open until the turn is interrupted.
     Busy,
     /// Write with no tool call until the turn is interrupted.
@@ -300,6 +303,7 @@ fn requested(request: &str) -> Option<Script> {
         Directive::Steps => Script::Steps { subject },
         Directive::Impact => Script::Impact { subject },
         Directive::Limit => Script::Limit,
+        Directive::Overload => Script::Overload,
         Directive::Busy => Script::Busy,
         Directive::Ponder => Script::Ponder,
         Directive::Background => Script::Background,
@@ -371,6 +375,16 @@ impl MockAgent {
             Script::Steps { subject } => self.steps(&subject).await,
             Script::Impact { subject } => self.impact_report(&subject).await,
             Script::Limit => self.run_out().await,
+            Script::Overload if self.model == super::MOCK_MODEL => {
+                self.send(RunnerOutput::Retry(Retry::Overloaded)).await?;
+                self.pause().await?;
+                self.send(RunnerOutput::Retry(Retry::Overloaded)).await?;
+                self.hold(super::BUSY_FOR).await
+            }
+            Script::Overload => {
+                self.streamed(Prose::Text, &["The model resumed the work."])
+                    .await
+            }
             Script::Busy => self.busy().await,
             Script::Ponder => self.ponder().await,
             Script::Background => self.background_command().await,

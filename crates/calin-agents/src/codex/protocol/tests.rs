@@ -752,6 +752,126 @@ fn the_tool_endpoint_never_shows_in_debug_output_or_what_codex_says() {
 }
 
 #[test]
+fn overload_retries_are_visible_and_scoped_to_the_active_turn() {
+    let mut codex = started(PermissionMode::Ask);
+    codex.line(r#"{"method":"turn/started","params":{"threadId":"t1","turn":{"id":"u1"}}}"#);
+    let mut retry = json!({"method":"error","params":{
+        "threadId":"t1","turnId":"u1","willRetry":true,"error":{
+            "message":"Reconnecting... 1/2",
+            "codexErrorInfo":{"responseStreamDisconnected":{"httpStatusCode":503}},
+            "additionalDetails":"unexpected status 503 Service Unavailable: The model is overloaded., url: http://localhost/responses"
+        }
+    }});
+    for (thread, turn) in [("other", "u1"), ("t1", "old")] {
+        let mut stale = retry.clone();
+        stale["params"]["threadId"] = json!(thread);
+        stale["params"]["turnId"] = json!(turn);
+        assert!(codex.line(&stale.to_string()).outputs.is_empty());
+    }
+    let outputs = codex.line(&retry.to_string()).outputs;
+    assert_eq!(outputs, [RunnerOutput::Retry(Retry::Overloaded)]);
+    retry["params"]["error"]["additionalDetails"] = json!("connection reset");
+    let network = codex.line(&retry.to_string()).outputs;
+    assert_eq!(network, [RunnerOutput::Retry(Retry::Other)]);
+    retry["params"]["error"]["additionalDetails"] =
+        json!("stream disconnected before completion: The model is overloaded.");
+    for (info, expected) in [
+        (json!("rateLimitExceeded"), Retry::Other),
+        (
+            json!({"responseStreamDisconnected":{"httpStatusCode":null}}),
+            Retry::Overloaded,
+        ),
+        (json!("serverOverloaded"), Retry::Overloaded),
+    ] {
+        retry["params"]["error"]["codexErrorInfo"] = info;
+        assert_eq!(
+            codex.line(&retry.to_string()).outputs,
+            [RunnerOutput::Retry(expected)]
+        );
+    }
+    retry["params"]["error"]["codexErrorInfo"] = json!("other");
+    retry["params"]["error"]["additionalDetails"] = json!("connection reset");
+    assert_eq!(
+        codex.line(&retry.to_string()).outputs,
+        [RunnerOutput::Retry(Retry::Other)]
+    );
+    let done = json!({"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"u1","status":"completed"}}});
+    assert_eq!(
+        codex.line(&done.to_string()).outputs,
+        [
+            RunnerOutput::Retry(Retry::Finished),
+            RunnerOutput::TurnEnded
+        ]
+    );
+}
+
+#[test]
+fn websocket_overload_keeps_its_meaning_when_codex_drops_the_error_code() {
+    let mut codex = started(PermissionMode::Ask);
+    codex.line(r#"{"method":"turn/started","params":{"threadId":"t1","turn":{"id":"u1"}}}"#);
+    let capacity = "Selected model is at capacity. Please try a different model.";
+    let disconnected = json!({"responseStreamDisconnected":{"httpStatusCode":null}});
+    for (attempt, info, details, expected) in [
+        (1, json!("serverOverloaded"), capacity, Retry::Overloaded),
+        (2, disconnected.clone(), capacity, Retry::Overloaded),
+        (3, disconnected.clone(), "connection reset", Retry::Other),
+        (
+            4,
+            disconnected.clone(),
+            "Previous model is at capacity. Connection reset.",
+            Retry::Other,
+        ),
+        (5, json!("other"), capacity, Retry::Other),
+        (
+            6,
+            disconnected,
+            "Selected model is at capacity.",
+            Retry::Other,
+        ),
+    ] {
+        let retry = json!({"method":"error","params":{
+            "threadId":"t1","turnId":"u1","willRetry":true,"error":{
+                "message":format!("Reconnecting... {attempt}/6"),
+                "codexErrorInfo":info, "additionalDetails":details,
+            }
+        }});
+        assert_eq!(
+            codex.line(&retry.to_string()).outputs,
+            [RunnerOutput::Retry(expected)],
+            "retry {attempt}"
+        );
+    }
+}
+
+#[test]
+fn a_terminal_overload_counts_once_even_if_repeated_at_completion() {
+    let error = json!({"message":"busy","codexErrorInfo":"serverOverloaded"});
+    for (earlier, final_error) in [
+        (true, Value::Null),
+        (true, error.clone()),
+        (false, error.clone()),
+    ] {
+        let mut codex = started(PermissionMode::Ask);
+        codex.line(r#"{"method":"turn/started","params":{"threadId":"t1","turn":{"id":"u1"}}}"#);
+        if earlier {
+            let failed = json!({"method":"error","params":{"threadId":"t1","turnId":"u1","willRetry":false,"error":error}});
+            assert!(codex.line(&failed.to_string()).outputs.is_empty());
+        }
+        let done = json!({"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"u1","status":"failed","error":final_error}}});
+        assert_eq!(
+            codex.line(&done.to_string()).outputs,
+            [
+                event(EventBody::Error {
+                    message: "busy".into()
+                }),
+                RunnerOutput::Retry(Retry::OverloadFailed),
+                RunnerOutput::TurnEnded,
+            ]
+        );
+    }
+}
+
+#[test]
 fn a_turn_that_fails_on_the_usage_limit_says_which_window_ran_out() {
     let mut codex = started(PermissionMode::Ask);
     let send = |codex: &mut Codex, message: Value| codex.line(&message.to_string()).outputs;
@@ -769,7 +889,10 @@ fn a_turn_that_fails_on_the_usage_limit_says_which_window_ran_out() {
     );
     let error = json!({ "message": "You've hit your usage limit.", "codexErrorInfo": "usageLimitExceeded" });
     let retried = json!({ "threadId": "t1", "turnId": "u1", "willRetry": true, "error": { "message": "x", "codexErrorInfo": "usageLimitExceeded" } });
-    assert!(send(&mut codex, json!({ "method": "error", "params": retried })).is_empty());
+    assert_eq!(
+        send(&mut codex, json!({ "method": "error", "params": retried })),
+        [RunnerOutput::Retry(Retry::Other)]
+    );
     send(
         &mut codex,
         json!({ "method": "error", "params": { "threadId": "t1", "turnId": "u1", "willRetry": false, "error": error } }),

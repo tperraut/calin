@@ -1,0 +1,10 @@
+model_provider = "localprobe"
+model = "gpt-6.2-sol"
+[model_providers.localprobe]
+name = "localprobe"
+base_url = "http://127.0.0.1:49187/v1"
+wire_api = "responses"
+requires_openai_auth = false
+supports_websockets = false
+stream_max_retries = 2
+request_max_retries = 0

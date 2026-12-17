@@ -154,9 +154,20 @@ pub struct DirGrant {
     pub write: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Retry {
+    Overloaded,
+    Other,
+    OverloadFailed,
+    /// The turn ended without overload or interruption. Cancel any pending recovery.
+    Finished,
+}
+
 /// What an agent tells the orchestrator.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RunnerOutput {
+    /// A retry or its outcome, scoped to the current turn.
+    Retry(Retry),
     /// The live conversation now accepts or no longer accepts a compaction request.
     CompactionAvailable(bool),
     /// Something to append to the session log, attributed to the agent.

@@ -221,6 +221,7 @@ fn check_invariants(name: &str, outputs: &[RunnerOutput]) -> usize {
                 | RunnerOutput::CompactionAvailable(_),
                 _,
             ) => {}
+            (RunnerOutput::Retry(_), _) => panic!("{name}: unexpected retry"),
             (RunnerOutput::LimitReached(_), _) => panic!("{name}: no recording ran out"),
             (RunnerOutput::Limits(windows), _) => {
                 assert!(!windows.is_empty(), "{name}: limits without a window");

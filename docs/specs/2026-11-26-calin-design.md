@@ -318,6 +318,37 @@ The session and its team entry expose `selected_model` for the next turn, absent
 default. Replay preserves this choice, including aliases. The existing `model` describes what
 ran. Reports and usage from the current turn still belong to that model.
 
+### Codex overload
+
+Calin shows Codex retries in the transcript. A retry counts as overload when Codex reports
+`serverOverloaded` or wraps an explicit overload reason in a stream error. On later WebSocket
+retries Codex 0.178.0 can replace that code with `responseStreamDisconnected`. Calin recognizes
+the CLI's exact capacity notice in `additionalDetails` as the same overload. A disconnect,
+HTTP status, rate limit or spent allowance alone never counts. Two consecutive overload
+retries on the same model in one turn exclude that model for ten minutes across the server.
+Agent output, tool activity or a different retry breaks the streak. If Codex ends a turn
+because of overload, Calin excludes the model and tries to continue immediately, even
+without a prior retry. The error notification and turn completion count as one failure.
+
+For a lead or a child, Calin prefers available Codex models in the configured fallback order,
+then the catalog default, then the remaining catalog order. It skips excluded models and
+models already tried for this turn. It interrupts a retry only if it can resume the same
+conversation. At the turn boundary it changes the session model. If the agent has produced
+no output and attempted no tool call, Calin gives the new model the original turn input.
+After any progress, Calin asks the agent to continue without repeating completed work.
+Queued inputs keep their order. A user stop or interrupt cancels recovery. A model the
+user selects during the switch takes precedence. If no alternative is available, Calin
+says so and leaves the current turn to Codex. If the last alternative becomes unavailable
+after Calin has requested an interrupt, it continues on the selected model. A different
+retry cannot undo an interrupt already sent. A successful turn needs no continuation.
+
+Child dispatch applies the same exclusion to named, inherited and default Codex models.
+Calin announces a substitution or refuses dispatch if no alternative is available.
+Exclusions live in memory. They leave settings, login and usage limits unchanged.
+The mock runner can simulate these signals with its own catalog. The transcript names
+the runner that reported the overload, including Mock in dry runs. A simulated overload
+never excludes a model on another runner, even when both use the same model name.
+
 ### Event model
 
 Every runner emits the same normalized events, modeled on ACP's vocabulary:

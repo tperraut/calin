@@ -24,6 +24,6 @@ pub use mock::{MOCK_RUNNER_ID, MockConfig, MockRunner};
 pub use registry::{RegistryConfig, RunnerRegistry};
 pub use runner::{
     AgentHandle, AgentIo, DirGrant, Discovery, DiscoveryFuture, Exit, LimitReached, LimitsFuture,
-    PermissionAsk, Runner, RunnerError, RunnerInput, RunnerOutput, StartParams, SubagentStart,
-    ToolAccess, cut_status,
+    PermissionAsk, Retry, Runner, RunnerError, RunnerInput, RunnerOutput, StartParams,
+    SubagentStart, ToolAccess, cut_status,
 };
