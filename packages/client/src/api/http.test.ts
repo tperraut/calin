@@ -497,6 +497,19 @@ describe("http api", () => {
       );
     });
 
+    it("encodes comparison targets separately for the list and the open file", async () => {
+      const { api, fetchFn } = setup(() => Promise.resolve(json([])));
+      const targets = { "sr/1": "release/a+b&c", sr2: "dev" };
+      await api.getChanges("s 1", targets);
+      await api.getDiff("s 1", "sr/1", "a b", targets["sr/1"]);
+      await api.listBranches("s 1", "sr/1");
+      expect(fetchFn.mock.calls.map(([url]) => url)).toEqual([
+        `/api/v1/sessions/s%201/changes?targets=${encodeURIComponent(JSON.stringify(targets))}`,
+        "/api/v1/sessions/s%201/repos/sr%2F1/diff?path=a%20b&target=release%2Fa%2Bb%26c",
+        "/api/v1/sessions/s%201/repos/sr%2F1/branches",
+      ]);
+    });
+
     it("calls changes, diff, tree and file with their method, path and body", async () => {
       const { api, fetchFn } = setup((input) =>
         Promise.resolve(json(input.includes("/file") ? content : [])),

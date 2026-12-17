@@ -513,21 +513,64 @@ pub(crate) async fn refresh_pull_requests(
     Ok(StatusCode::ACCEPTED)
 }
 
+#[derive(Deserialize)]
+pub(crate) struct ChangesQuery {
+    targets: Option<String>,
+}
+
 pub(crate) async fn session_changes(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
+    ApiQuery(query): ApiQuery<ChangesQuery>,
 ) -> ApiResult<Json<Vec<RepoChanges>>> {
-    Ok(Json(state.manager.changes(&session_id).await?))
+    let targets = query
+        .targets
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|_| {
+            ApiFailure::new(
+                StatusCode::BAD_REQUEST,
+                "expected a map of session repo IDs to branch names",
+            )
+        })?
+        .unwrap_or_default();
+    Ok(Json(
+        state.manager.changes_against(&session_id, targets).await?,
+    ))
+}
+
+pub(crate) async fn comparison_branches(
+    State(state): State<AppState>,
+    Path((session_id, session_repo_id)): Path<(String, String)>,
+) -> ApiResult<Json<Vec<String>>> {
+    Ok(Json(
+        state
+            .manager
+            .comparison_branches(&session_id, &session_repo_id)
+            .await?,
+    ))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct DiffQuery {
+    path: String,
+    target: Option<String>,
 }
 
 pub(crate) async fn file_diff(
     State(state): State<AppState>,
     Path((session_id, session_repo_id)): Path<(String, String)>,
-    ApiQuery(query): ApiQuery<PathQuery>,
+    ApiQuery(query): ApiQuery<DiffQuery>,
 ) -> ApiResult<Json<FileDiff>> {
     let diff = state
         .manager
-        .file_diff(&session_id, &session_repo_id, &query.path)
+        .file_diff_against(
+            &session_id,
+            &session_repo_id,
+            &query.path,
+            query.target.as_deref(),
+        )
         .await?;
     Ok(Json(diff))
 }

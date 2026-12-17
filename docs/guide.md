@@ -646,7 +646,7 @@ The lines come from the same list the Changes panel reads. It is read again when
 a repo is attached, and while the Changes panel is on screen; between those, the strip can lag
 behind the files the agent is writing.
 
-**What the changes are against.** The Changes panel shows what a pull request of the session's
+**What the changes are against.** With **Automatic**, the Changes panel shows what a pull request of the session's
 branch would show: the changes since the point where the branch left its target, plus uncommitted
 work, so commits that landed on the target meanwhile do not count, and a branch that was rebased
 or merged with the target shows only its own work. The panel names the target: "Changes against
@@ -655,6 +655,13 @@ for the branch a pull request would go to. Calin uses the copy of the target it 
 (`origin/<branch>`), and never fetches to draw this. A child session without a pull request of its
 own is measured against the commit it started from. Repos attached read-only or live, a repo without
 an `origin` remote and a detached head keep the start commit, and say nothing.
+
+To compare with a different branch, open **Changes** and use **Compare with** under the
+repo name. Each write repo has its own choice, even when it has no changes. The list includes
+local branches and branches already fetched from `origin`. If both have the same name,
+Calin uses the copy from `origin`. The choice changes the file list, counts and diff in this
+browser for this task. It leaves the checkout and pull request alone. Choose **Automatic**
+to clear the choice, including when a branch disappears.
 
 ### The panels
 
@@ -1680,9 +1687,9 @@ been on screen, the pill is gone for this visit. What arrives while the chat is 
 counts as read.
 Search and filter fields and secrets are never kept.
 
-This browser keeps three things in local storage: the store above (`calin.app.ui.v1`), the line
-comments written in a task's Changes tool and not sent yet (`calin.app.review.v1.<task>`), and its
-pairing key (`calin.browserKey.v1`). Of these only part of the store is configuration, listed in
+This browser keeps the store above (`calin.app.ui.v1`), comparison branches
+(`calin.app.comparisons.v1.<task>`), unsent line comments (`calin.app.review.v1.<task>`) and its
+pairing key (`calin.browserKey.v1`) in local storage. Only part of the store is configuration, listed in
 `CONFIG_KEYS` in `apps/app/src/app/ui.ts` (folded sections, hidden panels, issue and pull request
 views, panel sizes, column widths): Settings, Export and import carries it. A new configuration
 key is added to `CONFIG_KEYS` and to `loadUi`, and is then exported and imported with no other

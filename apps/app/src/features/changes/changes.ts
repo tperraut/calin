@@ -1,8 +1,5 @@
-import type { Api } from "@calin/client/api/http";
 import type { ChangedFile } from "@calin/client/gen/ChangedFile";
 import type { RepoChanges } from "@calin/client/gen/RepoChanges";
-import { createEffect, createSignal, type Accessor } from "solid-js";
-import { messageOf } from "../../app/errors";
 
 /** A file of a task: its repo (the session repo) and its path in that repo. */
 export type FileTarget = { sessionRepoId: string; repo: string; path: string };
@@ -51,44 +48,4 @@ export function taskTotals(changes: readonly RepoChanges[]): { added: number; re
     removed += repo.removed;
   }
   return { added, removed };
-}
-
-export type TaskChanges = {
-  /** Undefined until the first answer. */
-  list: Accessor<readonly RepoChanges[] | undefined>;
-  /** Why the last read failed, until one works. */
-  problem: Accessor<string | undefined>;
-};
-
-/**
- * What the task changed, per repo (`GET /sessions/{id}/changes`), read again whenever `version`
- * moves: the session's status or its newest event, as the task list follows them.
- */
-export function createTaskChanges(
-  api: Pick<Api, "getChanges">,
-  task: Accessor<string>,
-  version: Accessor<unknown>,
-): TaskChanges {
-  const [list, setList] = createSignal<readonly RepoChanges[] | undefined>();
-  const [problem, setProblem] = createSignal<string | undefined>();
-  createEffect(
-    () => [task(), version()] as const,
-    ([id]) => {
-      let current = true;
-      api.getChanges(id).then(
-        (changes) => {
-          if (!current) return;
-          setList(changes);
-          setProblem(undefined);
-        },
-        (error: unknown) => {
-          if (current) setProblem(messageOf(error));
-        },
-      );
-      return () => {
-        current = false;
-      };
-    },
-  );
-  return { list, problem };
 }

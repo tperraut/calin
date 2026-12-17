@@ -57,8 +57,9 @@ export async function loadFileDiff(
   api: Pick<Api, "getDiff">,
   task: string,
   target: FileTarget,
+  branch?: string,
 ): Promise<FileDiffView> {
-  const content = diffContent(await api.getDiff(task, target.sessionRepoId, target.path));
+  const content = diffContent(await api.getDiff(task, target.sessionRepoId, target.path, branch));
   switch (content.kind) {
     case "binary":
       return { kind: "note", text: BINARY_NOTE };

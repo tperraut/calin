@@ -6,12 +6,36 @@
 //! already knows: `refs/remotes/<remote>/<target>` when it exists (the
 //! freshest copy), else the local branch.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::cmd::{Git, resolve_commit, work_dir};
 use crate::delivery::local_ref;
 use crate::error::Result;
 use crate::repo::checked_out_branch;
+
+pub fn comparison_branches(dir: &Path, remote: &str) -> Result<BTreeSet<String>> {
+    let dir = work_dir(dir)?;
+    let tracking = format!("refs/remotes/{remote}/");
+    let refs = Git::read(&dir)
+        .args([
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/heads/",
+            &tracking,
+        ])
+        .run()?;
+    Ok(refs
+        .split(|byte| *byte == b'\n')
+        .filter_map(|line| std::str::from_utf8(line).ok())
+        .filter_map(|name| {
+            name.strip_prefix("refs/heads/")
+                .or_else(|| name.strip_prefix(&tracking))
+        })
+        .filter(|branch| *branch != "HEAD" && local_ref(branch).is_ok())
+        .map(str::to_owned)
+        .collect())
+}
 
 /// The session's side of a comparison.
 #[derive(Clone, Copy, Debug)]

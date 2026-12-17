@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Loading, Match, onSettled, Show, Switch } from "solid-js";
 import { PairScreen } from "../features/pairing";
+import { createTaskChanges, TaskChangesContext } from "../features/changes/useTaskChanges";
 import { Toasts } from "../ui/Toasts";
 import { AppDataContext, type AppData } from "./data";
 import { DesktopLayout } from "./DesktopLayout";
@@ -30,6 +31,7 @@ function Keys(props: { data: AppData }) {
 
 /** The layout of this form factor, reading the server while it is on screen. */
 function Frame(props: { data: AppData; desk: () => boolean; children: JSX.Element }) {
+  const changes = createTaskChanges();
   // A page whose code loads on demand waits here, inside the frame, not before the first paint.
   const page = () => (
     <Loading fallback={<p class="m-0 p-6 text-muted">Loading…</p>}>{props.children}</Loading>
@@ -38,9 +40,11 @@ function Frame(props: { data: AppData; desk: () => boolean; children: JSX.Elemen
   return (
     <>
       <Keys data={props.data} />
-      <Show when={props.desk()} fallback={<PhoneLayout>{page()}</PhoneLayout>}>
-        <DesktopLayout>{page()}</DesktopLayout>
-      </Show>
+      <TaskChangesContext value={changes}>
+        <Show when={props.desk()} fallback={<PhoneLayout>{page()}</PhoneLayout>}>
+          <DesktopLayout>{page()}</DesktopLayout>
+        </Show>
+      </TaskChangesContext>
       <Toasts list={props.data.toasts.list()} onDismiss={props.data.toasts.dismiss} />
     </>
   );

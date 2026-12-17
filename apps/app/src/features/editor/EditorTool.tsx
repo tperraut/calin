@@ -10,7 +10,7 @@ import { useAddress } from "../../app/useAddress";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { fileParam, readFileParam, type FileTarget } from "../changes/changes";
-import { useTaskChanges } from "../changes/useTaskChanges";
+import { TaskChangesContext } from "../changes/useTaskChanges";
 import { OpenIn } from "../details/OpenIn";
 import { Markdown } from "../flow/Markdown";
 import { bufferKey, createBuffers, isDirty, type Buffer } from "./buffers";
@@ -40,7 +40,7 @@ export function EditorTool(props: { task: string }) {
   const address = useAddress();
   const navigate = useNavigate();
   const session = useSessionDetail(() => props.task);
-  const changes = useTaskChanges(() => props.task);
+  const changes = useContext(TaskChangesContext);
   const repos = () => session.detail()?.repos ?? [];
   const buffers = createMemo(() => createBuffers(api, props.task));
 

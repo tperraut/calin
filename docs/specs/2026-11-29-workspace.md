@@ -752,7 +752,7 @@ and Calin's view of the same session drift apart: commits that landed on the tar
 session started show as the session's changes, and so does everything a rebase or a merge of the
 target brought in.
 
-So the changes of a `write` repo (`GET /sessions/{id}/changes`, `GET .../diff`, and everything
+By default the changes of a `write` repo (`GET /sessions/{id}/changes`, `GET .../diff`, and everything
 that counts or lists them) are what GitHub shows for a pull request: the changes since the merge
 base of the target branch and the session's branch (three dots), plus the uncommitted work in the
 worktree. One function holds the rule (`SessionManager::reference`, `calin-core/src/workspace.rs`):
@@ -779,3 +779,22 @@ While the worktree is deleted the branch in the clone stands for it, against the
 base of, and `pull_request` the pull request's number. Both are absent when `base_ref` is the
 session's start. The Changes panel and the Changes tool name it: "Changes against `dev`", or
 "Changes against `main` (no pull request yet)".
+
+### Choosing a comparison branch (2026-12-17)
+
+In Changes, each `write` repo has a branch picker on desktop and phone, even when its file
+list is empty. **Automatic** uses the rule above. The browser remembers an explicit choice
+for this task and repo until the user chooses Automatic. It affects only the comparison.
+The recorded base, pull requests, shipping and cleanup stay the same.
+
+`GET /sessions/{id}/repos/{session_repo_id}/branches` lists distinct local and already
+fetched origin branch names, excluding the symbolic origin HEAD. A name selects the origin
+branch first, then the local one, even in a clone with no remote. Calin never fetches or
+checks out a branch for this. A comparison uses the merge base and includes uncommitted work.
+
+`GET /sessions/{id}/changes` accepts an optional `targets` query parameter containing a JSON
+object mapping session repo IDs to branch names. The file's `GET .../diff` takes the same
+branch in `target`. If a selected branch disappears, is invalid or has no merge base,
+its repo has no comparison base or files and the diff returns a conflict. The other repos
+remain usable. Changes names the unavailable choice and offers Automatic. Refreshes and
+late responses must keep the file list, counts and open diff on the same comparison.
