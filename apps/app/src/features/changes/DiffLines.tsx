@@ -8,8 +8,7 @@ export type DiffLinesProps = {
   rows: readonly DiffRow[];
   old: readonly CodeToken[][];
   new: readonly CodeToken[][];
-  /** This file's comments. */
-  comments?: readonly LineComment[];
+  comments?: (line: DiffLine) => readonly LineComment[];
   /** The line whose comment box is open. */
   editing?: LineAnchor | undefined;
   /** The phone's narrow column: no line numbers, a narrower indent. */
@@ -40,8 +39,7 @@ export function DiffLines(props: DiffLinesProps) {
 
   const Line = (line: DiffLine) => {
     const anchor = anchorOf(line);
-    const comments = () =>
-      (props.comments ?? []).filter((c) => c.side === anchor.side && c.line === anchor.line);
+    const comments = () => props.comments?.(line) ?? [];
     const own = () => comments().find((c) => c.sentTo === undefined);
     const classes = () => [
       "group flex w-full items-start gap-2 px-4 text-left font-code text-mono leading-5 text-code-default",

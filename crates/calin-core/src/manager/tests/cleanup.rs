@@ -205,8 +205,20 @@ fn targets(plan: &CleanupPlan) -> Vec<CleanupTarget> {
 #[tokio::test]
 async fn a_task_merged_into_its_target_is_offered_and_cleaned_only_once_archived() {
     let task = task().await;
+    git(&task.clone, &["branch", "review-base"]);
     commit(&task.worktree(), "fix.txt", "the fix");
     task.merge_into_main();
+
+    let comparison = task
+        .manager
+        .changes_against(
+            &task.id,
+            [(task.repo.id.clone(), "review-base".to_owned())].into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(comparison[0].target.as_deref(), Some("review-base"));
+    assert_eq!(comparison[0].files[0].path, "fix.txt");
 
     let plan = task.plan().await;
     assert!(plan.all_merged, "{plan:?}");

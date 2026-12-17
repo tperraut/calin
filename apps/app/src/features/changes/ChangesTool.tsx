@@ -12,8 +12,8 @@ import { ChangesPanel } from "./ChangesPanel";
 import { DiffLines } from "./DiffLines";
 import type { FileDiffView } from "./fileDiff";
 import { LineCounts } from "./LineCounts";
-import { anchorOf, type LineAnchor } from "./lineDiff";
-import { createReview, reviewMessage, reviewTargets, type ReviewTarget } from "./review";
+import { anchorOf, type DiffLine, type LineAnchor } from "./lineDiff";
+import { createReview, reviewMessage, reviewTargets, sameLine, type ReviewTarget } from "./review";
 import { useSessionDetail } from "../../app/sessionDetail";
 import { PathLink } from "../details/PathLink";
 import { TaskChangesContext, unavailable } from "./useTaskChanges";
@@ -53,17 +53,6 @@ export function ChangesTool(props: { task: string }) {
   const repoOfTarget = () =>
     changes.list()?.find((repo) => repo.session_repo_id === target()?.sessionRepoId);
   const changed = () => repoOfTarget()?.files.find((file) => file.path === target()?.path);
-  const openFile = (task: string, file: FileTarget, replace = false) =>
-    navigate(
-      href({
-        view: "task",
-        task,
-        tool: "changes",
-        panel: "changes",
-        file: fileParam(file),
-      }),
-      { replace },
-    );
 
   // Opening the tool on a desk shows the right panel on its Changes tab, the list of files.
   onSettled(() => {
@@ -73,20 +62,35 @@ export function ChangesTool(props: { task: string }) {
     if (here.view === "task" && here.panel !== "changes")
       navigate(href({ ...here, panel: "changes" }), { replace: true });
   });
-  // On a desk the centre always shows a file: the first one until the user picks another.
   createEffect(
-    () =>
-      desk() && fileParamHere() === undefined
-        ? { task: props.task, target: changedFiles(changes.list() ?? [])[0]?.target }
-        : undefined,
-    (first) => {
-      if (first?.target !== undefined) openFile(first.task, first.target, true);
+    () => {
+      const here = address();
+      const list = changes.list();
+      if (
+        here.view !== "task" ||
+        here.tool !== "changes" ||
+        !list ||
+        changed() ||
+        list.some((repo) => repo.pending)
+      )
+        return;
+      const first = desk() ? changedFiles(list)[0]?.target : undefined;
+      if (!here.file && !first) return;
+      return href({
+        ...here,
+        panel: desk() ? "changes" : here.panel,
+        file: first && fileParam(first),
+      });
+    },
+    (next) => {
+      if (next) navigate(next, { replace: true });
     },
   );
 
   // The diff of the open file, read again when the session moves.
   const [view, setView] = createSignal<FileDiffView | undefined>();
   const [problem, setProblem] = createSignal<string | undefined>();
+  const [editing, setEditing] = createSignal<LineAnchor | undefined>();
   createEffect(
     () => {
       const file = target();
@@ -97,6 +101,7 @@ export function ChangesTool(props: { task: string }) {
       let current = true;
       setView(undefined);
       setProblem(undefined);
+      setEditing(undefined);
       if (!request) return;
       const { file, task, branch } = request;
       import("./fileDiff")
@@ -118,12 +123,14 @@ export function ChangesTool(props: { task: string }) {
   );
 
   // Commenting.
-  const [editing, setEditing] = createSignal<LineAnchor | undefined>();
-  createEffect(target, () => setEditing(undefined));
-  const fileComments = () =>
-    review()
-      .comments()
-      .filter((c) => c.repo === target()?.repo && c.path === target()?.path);
+  const commentLine = (line: DiffLine) => {
+    const file = target();
+    if (!file) return;
+    const anchor = { repo: file.repo, path: file.path, code: line.text, ...anchorOf(line) };
+    if (line.kind !== "removed") return anchor;
+    const repo = repoOfTarget();
+    return { ...anchor, branch: repo?.choice, base: repo?.base_ref ?? undefined };
+  };
 
   // Sending.
   const targets = () => reviewTargets(props.task, sessions.list());
@@ -201,8 +208,9 @@ export function ChangesTool(props: { task: string }) {
     </For>
   );
 
+  const comparison = () => repoOfTarget() ?? changes.list()?.find(unavailable);
   const diffStatus = () => {
-    const repo = repoOfTarget();
+    const repo = comparison();
     if (changes.problem() || problem() || (repo && unavailable(repo))) return;
     if (!changes.list() || repo?.pending || changed()) return "Loading…";
     return repo ? "This file has no change left." : "No change yet.";
@@ -230,18 +238,22 @@ export function ChangesTool(props: { task: string }) {
               rows={lines().rows}
               old={lines().old}
               new={lines().new}
-              comments={fileComments()}
+              comments={(line) => {
+                const where = commentLine(line);
+                return where
+                  ? review()
+                      .comments()
+                      .filter((comment) => sameLine(comment, where))
+                  : [];
+              }}
               editing={editing()}
               compact={!desk()}
               onPick={(line) => setEditing(anchorOf(line))}
               onCancel={() => setEditing(undefined)}
               onSave={(line, text) => {
-                const file = target();
-                if (file === undefined) return;
-                review().write(
-                  { repo: file.repo, path: file.path, code: line.text, ...anchorOf(line) },
-                  text,
-                );
+                const where = commentLine(line);
+                if (!where) return;
+                review().write(where, text);
                 setSent(undefined);
                 setEditing(undefined);
               }}
@@ -310,7 +322,7 @@ export function ChangesTool(props: { task: string }) {
               )}
             </Show>
           </span>
-          <ChangesAgainst repo={repoOfTarget()} />
+          <ChangesAgainst repo={comparison()} />
           <SendTo />
         </div>
         <Problems />

@@ -5,7 +5,7 @@ import { deferred, makeSession } from "@calin/client/testing/fixtures";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle, unmountAll } from "../../test/render";
-import { reviewKey } from "./review";
+import { loadReview, reviewKey } from "./review";
 
 const changes = (): RepoChanges[] => [
   {
@@ -170,14 +170,86 @@ describe("the Changes tool", () => {
     expect(host.textContent).toContain("No change yet");
   });
 
-  it("clears the open diff when its file drops out and distinguishes an unavailable comparison", async () => {
+  it("keeps removed-line drafts and closes the editor across comparisons and reloads", async () => {
+    localStorage.setItem(
+      reviewKey("t1"),
+      JSON.stringify({
+        comments: [
+          {
+            id: "legacy",
+            repo: "api",
+            path: "src/main.rs",
+            code: "    todo!()",
+            side: "old",
+            line: 2,
+            text: "Automatic note",
+          },
+        ],
+      }),
+    );
+    let base = "first";
+    const open = () =>
+      mountApp(FILE_URL, {
+        sessions: team(),
+        api: {
+          listBranches: () => Promise.resolve(["dev"]),
+          getChanges: (_id, targets) =>
+            Promise.resolve([{ ...changes()[0], target: targets?.r1, base_ref: base }]),
+          getDiff: (_id, _repo, _path, branch) =>
+            Promise.resolve(branch ? { ...diff(), old: "fn main() {\n    other()\n}\n" } : diff()),
+        },
+      });
+    const { host } = await open();
+    await until(() => host.textContent?.includes("Automatic note") === true);
+    await comment(host, "let rows", "Working tree note");
+    lineButton(host, "todo!()").click();
+    await settle();
+    expect(
+      find<HTMLTextAreaElement>(host, 'textarea[aria-label="Comment on this line"]').value,
+    ).toBe("Automatic note");
+    await choose(picker(host), "dev");
+    await until(() => lineButton(host, "other()") !== undefined);
+    expect(host.querySelector('textarea[aria-label="Comment on this line"]')).toBeNull();
+    expect(host.textContent).not.toContain("Automatic note");
+    expect(host.textContent).toContain("Working tree note");
+    await comment(host, "other()", "Dev note");
+    expect(loadReview("t1").comments.map((c) => c.text)).toEqual([
+      "Automatic note",
+      "Working tree note",
+      "Dev note",
+    ]);
+    unmountAll();
+    const again = await open();
+    await until(() => again.host.textContent?.includes("Dev note") === true);
+    expect(again.host.textContent).not.toContain("Automatic note");
+    base = "second";
+    again.socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: { ...team()[0], head_seq: 42 },
+    });
+    await until(
+      () =>
+        lineButton(again.host, "other()") !== undefined &&
+        !again.host.textContent?.includes("Dev note"),
+    );
+    await choose(picker(again.host), "");
+    await until(() => again.host.textContent?.includes("Automatic note") === true);
+    expect(again.host.textContent).not.toContain("Dev note");
+    expect(buttonNamed(again.host, "Send 3 comments")).toBeDefined();
+  });
+
+  it("selects the first remaining file or clears the address for an empty comparison", async () => {
     const { host } = await mountApp(FILE_URL, {
       sessions: team(),
       api: {
-        listBranches: () => Promise.resolve(["clean", "gone"]),
+        listBranches: () => Promise.resolve(["clean", "gone", "other"]),
         getChanges: (_id, targets) => {
           const target = targets?.r1;
           if (!target) return Promise.resolve(changes());
+          if (target === "other")
+            return Promise.resolve([
+              { ...changes()[0], target, files: [{ ...changes()[0].files[0], path: "other.rs" }] },
+            ]);
           const clean = { ...changes()[0], files: [], added: 0, removed: 0 };
           return Promise.resolve([
             target === "gone" ? { ...clean, base_ref: null } : { ...clean, target },
@@ -187,15 +259,44 @@ describe("the Changes tool", () => {
       },
     });
     await until(() => lineButton(host, "todo!()") !== undefined);
+    await choose(picker(host), "other");
+    await until(() => window.location.search.includes("file=api%2Fother.rs"));
+    await until(() => lineButton(host, "todo!()") !== undefined);
     await choose(picker(host), "clean");
     const main = find(host, "main");
-    await until(() => main.textContent?.includes("This file has no change left") === true);
+    await until(() => !window.location.search.includes("file="));
+    expect(main.textContent).toContain("No change yet.");
     expect(lineButton(host, "todo!()")).toBeUndefined();
     await choose(picker(host), "gone");
     await until(() => main.textContent?.includes("Cannot compare against gone") === true);
     expect(main.textContent).not.toContain("no change left");
     await choose(picker(host), "");
     await until(() => lineButton(host, "todo!()") !== undefined);
+  });
+
+  it("returns a phone to the list and keeps Automatic available when a file disappears", async () => {
+    const { host } = await mountApp(FILE_URL, {
+      sessions: team(),
+      width: PHONE,
+      api: {
+        listBranches: () => Promise.resolve(["clean"]),
+        getChanges: (_id, targets) =>
+          Promise.resolve(
+            targets?.r1
+              ? [{ ...changes()[0], files: [], added: 0, removed: 0, target: targets.r1 }]
+              : changes(),
+          ),
+        getDiff: () => Promise.resolve(diff()),
+      },
+    });
+    await until(() => lineButton(host, "todo!()") !== undefined);
+    await choose(picker(host), "clean");
+    await until(() => !window.location.search.includes("file="));
+    expect(host.textContent).toContain("No change yet");
+    expect(host.textContent).not.toContain("api/src/main.rs");
+    await choose(picker(host), "");
+    await until(() => host.querySelector('main section[aria-label="api"] a') !== null);
+    expect(window.location.search).not.toContain("file=");
   });
 
   it("shows the open file's diff, coloured by kind of line", async () => {

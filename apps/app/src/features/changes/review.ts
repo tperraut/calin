@@ -13,6 +13,8 @@ export type LineComment = LineAnchor & {
   /** The repo's name and the file's path in it. */
   repo: string;
   path: string;
+  branch?: string;
+  base?: string;
   /** The line as it read when the comment was written, quoted in the message. */
   code: string;
   text: string;
@@ -32,7 +34,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 function readComment(value: unknown): LineComment | undefined {
   if (!isRecord(value)) return undefined;
-  const { id, repo, path, code, text, side, line, sentTo } = value;
+  const { id, repo, path, code, text, side, line, sentTo, branch, base } = value;
   if (
     typeof id !== "string" ||
     typeof repo !== "string" ||
@@ -47,6 +49,8 @@ function readComment(value: unknown): LineComment | undefined {
     id,
     repo,
     path,
+    branch: typeof branch === "string" ? branch : undefined,
+    base: typeof base === "string" ? base : undefined,
     code,
     text,
     side,
@@ -65,15 +69,17 @@ export function loadReview(task: string): ReviewState {
   return { comments, target: typeof stored.target === "string" ? stored.target : undefined };
 }
 
-/** The same line of the same file. */
-export const sameLine = (
-  comment: LineComment,
-  where: { repo: string; path: string } & LineAnchor,
-): boolean =>
+type CommentLine = Omit<LineComment, "id" | "text" | "sentTo">;
+
+export const sameLine = (comment: LineComment, where: CommentLine): boolean =>
   comment.repo === where.repo &&
   comment.path === where.path &&
   comment.side === where.side &&
-  comment.line === where.line;
+  comment.line === where.line &&
+  (comment.side === "new" ||
+    (comment.code === where.code &&
+      comment.branch === where.branch &&
+      (comment.base === undefined || comment.base === where.base)));
 
 /** States in which a session takes a message (api.rs, Semantics: Messages). */
 const TAKES_MESSAGES: readonly SessionStatus[] = [
@@ -159,11 +165,11 @@ export function createReview(task: string) {
       change((from) => ({ ...from, target: session }));
     },
     /** Writes the comment of a line: a new one, or the text of the unsent one already there. */
-    write(where: Omit<LineComment, "id" | "text" | "sentTo">, text: string): void {
+    write(where: CommentLine, text: string): void {
       change((from) => {
         const at = from.comments.findIndex((c) => c.sentTo === undefined && sameLine(c, where));
         const comments = [...from.comments];
-        if (at >= 0) comments[at] = { ...comments[at], text };
+        if (at >= 0) comments[at] = { ...comments[at], ...where, text };
         else comments.push({ ...where, id: newId(), text });
         return { ...from, comments };
       });
