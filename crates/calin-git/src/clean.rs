@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use crate::cmd::{Git, work_dir};
 use crate::error::Result;
+use crate::inventory::status_records;
 use crate::setup::{SetupEnd, run_setup};
 
 /// A clean command that ran, however it ended.
@@ -52,15 +53,10 @@ fn tracked_status(root: &Path) -> Result<Vec<(String, String)>> {
         .args(["status", "--porcelain", "-z", "--untracked-files=no"])
         .run()?;
     let mut entries = Vec::new();
-    let mut records = listing.split(|b| *b == 0).filter(|r| !r.is_empty());
-    while let Some(record) = records.next() {
+    for record in status_records(&listing) {
         let record = String::from_utf8_lossy(record);
         let (status, path) = record.split_at(record.len().min(3));
         let status = status.trim_end().to_owned();
-        // A rename or copy is followed by the path it came from.
-        if status.contains(['R', 'C']) {
-            records.next();
-        }
         entries.push((status, path.to_owned()));
     }
     Ok(entries)
