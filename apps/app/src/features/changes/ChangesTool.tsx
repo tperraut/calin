@@ -87,22 +87,34 @@ export function ChangesTool(props: { task: string }) {
     },
   );
 
-  // The diff of the open file, read again when the session moves.
   const [view, setView] = createSignal<FileDiffView | undefined>();
   const [problem, setProblem] = createSignal<string | undefined>();
   const [editing, setEditing] = createSignal<LineAnchor | undefined>();
-  createEffect(
+  const comparisonFile = createMemo(
     () => {
       const file = target();
-      if (!file || !changed()) return;
-      return { file, task: props.task, branch: repoOfTarget()?.choice };
+      const repo = repoOfTarget();
+      if (!file || !repo || !changed()) return;
+      return { file, task: props.task, branch: repo.choice, base: repo.base_ref };
     },
-    (request) => {
-      let current = true;
-      setView(undefined);
-      setProblem(undefined);
-      setEditing(undefined);
+    {
+      equals: (a, b) =>
+        a?.file === b?.file &&
+        a?.task === b?.task &&
+        a?.branch === b?.branch &&
+        a?.base === b?.base,
+    },
+  );
+  createEffect(comparisonFile, () => {
+    setView(undefined);
+    setProblem(undefined);
+    setEditing(undefined);
+  });
+  createEffect(
+    () => [comparisonFile(), changes.version()] as const,
+    ([request]) => {
       if (!request) return;
+      let current = true;
       const { file, task, branch } = request;
       import("./fileDiff")
         .then(({ loadFileDiff }) => loadFileDiff(api, task, file, branch))
@@ -113,7 +125,9 @@ export function ChangesTool(props: { task: string }) {
             setProblem(undefined);
           },
           (error: unknown) => {
-            if (current) setProblem(messageOf(error));
+            if (!current) return;
+            setView(undefined);
+            setProblem(messageOf(error));
           },
         );
       return () => {
@@ -124,12 +138,12 @@ export function ChangesTool(props: { task: string }) {
 
   // Commenting.
   const commentLine = (line: DiffLine) => {
-    const file = target();
-    if (!file) return;
+    const current = comparisonFile();
+    if (!current) return;
+    const { file, branch, base } = current;
     const anchor = { repo: file.repo, path: file.path, code: line.text, ...anchorOf(line) };
     if (line.kind !== "removed") return anchor;
-    const repo = repoOfTarget();
-    return { ...anchor, branch: repo?.choice, base: repo?.base_ref ?? undefined };
+    return { ...anchor, branch, base: base ?? undefined };
   };
 
   // Sending.

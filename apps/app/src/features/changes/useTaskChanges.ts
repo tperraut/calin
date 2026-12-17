@@ -8,7 +8,7 @@ import { useAddress } from "../../app/useAddress";
 
 type Targets = Readonly<Record<string, string>>;
 export type Comparison = RepoChanges & { choice?: string; pending: boolean };
-type Answer = { id: string; repos: RepoChanges[]; targets: Targets };
+type Answer = { id: string; repos: RepoChanges[]; targets: Targets; version: string };
 
 export function unavailable(repo: Comparison): boolean {
   return !repo.pending && repo.choice !== undefined && repo.base_ref === null;
@@ -49,11 +49,11 @@ export function createTaskChanges() {
         setAnswer(undefined);
         return;
       }
-      const { id, selected } = request;
+      const { id, selected, version } = request;
       let current = true;
       api.getChanges(id, Object.keys(selected).length > 0 ? selected : undefined).then(
         (repos) => {
-          if (current) setAnswer({ id, repos, targets: selected });
+          if (current) setAnswer({ id, repos, targets: selected, version });
         },
         (error: unknown) => {
           if (current) setProblem(messageOf(error));
@@ -82,7 +82,8 @@ export function createTaskChanges() {
     writeStored(key(), next);
     setTargets(next);
   }
-  return { list, problem, choose };
+  const version = createMemo(() => answer()?.version);
+  return { list, problem, choose, version };
 }
 
 export const TaskChangesContext = createContext<ReturnType<typeof createTaskChanges>>();
