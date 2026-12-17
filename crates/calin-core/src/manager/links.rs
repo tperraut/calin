@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use std::num::NonZeroU32;
 
 use calin_proto::{
-    EventBody, Item, ItemContent, ItemStatus, LinkOrigin, ToolKind, WorkKind, WorkLink, WorkRef,
+    EventBody, Item, ItemContent, ItemStatus, LinkOrigin, SessionDetail, ToolKind, WorkKind,
+    WorkLink, WorkRef,
 };
 
 use super::projects::repo_slug;
@@ -42,7 +43,8 @@ impl SessionManager {
     /// `NotFound` for an unknown session; `Invalid` for an unknown repo or
     /// item; `Conflict` when it is linked already or GitHub cannot answer.
     pub async fn link(&self, session_id: &str, item: WorkRef) -> Result<WorkLink> {
-        self.link_item(session_id, item, None).await
+        self.link_item(self.get(session_id).await?, item, None)
+            .await
     }
 
     pub async fn agent_link_pull_request(
@@ -50,6 +52,12 @@ impl SessionManager {
         agent: &AgentRef,
         target: ReviewTarget,
     ) -> Result<WorkLink> {
+        let detail = self
+            .root_session(agent, "links pull requests for review")
+            .await?;
+        if !self.inner.tokens.is_live(agent) {
+            return Err(Error::Conflict("the lead is no longer running".to_owned()));
+        }
         let (repo, number) = match target {
             ReviewTarget::Url { url } => {
                 let Some((WorkKind::PullRequest, repo, number)) =
@@ -75,13 +83,12 @@ impl SessionManager {
             kind: WorkKind::PullRequest,
             number,
         };
-        self.link_item(&agent.session_id, item, Some(&agent.agent_id))
-            .await
+        self.link_item(detail, item, Some(&agent.agent_id)).await
     }
 
     async fn link_item(
         &self,
-        session_id: &str,
+        detail: SessionDetail,
         item: WorkRef,
         agent_id: Option<&str>,
     ) -> Result<WorkLink> {
@@ -94,7 +101,7 @@ impl SessionManager {
                 item_words(&item)
             )))
         };
-        let detail = self.get(session_id).await?;
+        let session_id = &detail.session.id;
         let filter = LinkFilter::item(&item);
         if let Some(link) = detail.links.into_iter().find(|link| filter.admits(link)) {
             return existing(link);

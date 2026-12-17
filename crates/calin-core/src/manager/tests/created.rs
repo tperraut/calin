@@ -258,8 +258,15 @@ async fn the_same_pull_request_seen_twice_or_found_by_its_branch_is_one_link() {
         branch,
     };
     assert_eq!(manager.link_by_branch(&seen).await.unwrap(), 0);
+    let target = ReviewTarget::Url { url: PULL.into() };
+    let existing = manager
+        .agent_link_pull_request(&tree.root.agent, target)
+        .await
+        .unwrap();
+    assert_eq!(existing.repo_id, repos[0].id);
     let links = links_of(manager, id).await;
     assert_eq!(links.len(), 1);
+    assert_eq!(existing, links[0]);
     assert_eq!(links[0].origin, LinkOrigin::Opened);
     let linked = all_events(manager, id)
         .await

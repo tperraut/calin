@@ -98,6 +98,9 @@ async fn review_links_leave_the_task_card_when_removed_through_the_api() {
     let dir = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();
     let state = state(&dir, true).await;
+    state
+        .manager()
+        .set_tool_endpoint(format!("http://{LOCAL}/api/v1/mcp"));
     let app = router(state.clone());
     let repo = register(&app, &git_repo(clones.path(), "web")).await;
     let task = create_with(
