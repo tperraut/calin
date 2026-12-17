@@ -1853,9 +1853,9 @@ pull requests table has the same button after the pull request's number.
 On a desk each pull request has the buttons Zed and VS Code, which open the worktree of the
 session that opened it (a repo can have several pull requests, each from its own session); a repo
 with no pull request yet has them for its worktree in the task.
-Artifacts lists what the task and its child sessions produced (workspace spec, section 7), each a
-link to the Artifacts tool. On a phone, the Flow page shows the
-Agents list and the Info sections under the graph.
+Artifacts lists what the task and its child sessions produced (workspace spec, section 7).
+Select a file to open it at full size over the current view. Close it to pick up where you left off.
+On a phone, the Flow page shows the Agents list and the Info sections under the graph.
 
 The Artifacts tool (`/tasks/{task}/artifacts`) shows each artifact as a card with its kind, where it
 is and which session made it. Refresh reads the list again (it is read when a session starts or changes status, not on every event). Open full size shows a page in a sandboxed frame (it runs its own

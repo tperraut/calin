@@ -983,7 +983,22 @@ fetch("/api/v1/sessions").then(() => document.body.append(" LEAK"), () => docume
 try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { document.body.append(" cookie:denied"); }
 </script></body></html>`,
   );
-  await page.goto(`${base}/tasks/${workId}/artifacts`);
+  const flowUrl = `${base}/tasks/${workId}`;
+  await page.goto(flowUrl);
+  const infoArtifact = page.getByRole("button", { name: /x\.html/ });
+  const artifactDialog = page.getByRole("dialog", { name: "Artifact, full size" });
+  const graph = page.frameLocator('[role="dialog"] iframe');
+  for (const viewport of [DESKTOP, PHONE]) {
+    await page.setViewportSize(viewport);
+    await infoArtifact.click();
+    await graph.getByText("Graph ran").waitFor({ timeout: 15000 });
+    check(`Info opens the page over Flow at ${viewport.width}px`, page.url() === flowUrl && !(await overflows(page)));
+    await artifactDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await artifactDialog.waitFor({ state: "hidden" });
+    check(`closing the page keeps Info at ${viewport.width}px`, page.url() === flowUrl && await infoArtifact.isVisible());
+  }
+  await page.setViewportSize(DESKTOP);
+  await page.goto(`${flowUrl}/artifacts`);
   await page.getByText("x.html", { exact: true }).first().waitFor({ timeout: 15000 });
   check("a page written into an ignored folder is an artifact", true);
   const artifactCards = page.locator("main");
@@ -1000,7 +1015,6 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.getByRole("tooltip").filter({ hasText: /^Open in new tab$/ }).waitFor();
   check("the HTML card offers an icon with an Open in new tab tooltip", (await cardLink.locator("svg").count()) === 1 && (await cardLink.innerText()) === "");
   await page.getByRole("button", { name: "Open full size" }).first().click();
-  const graph = page.frameLocator('[role="dialog"] iframe');
   await graph.getByText("Graph ran").waitFor({ timeout: 15000 });
   const framed = await graph.locator("body").innerText();
   check("the page's own script runs in its frame", framed.includes("Graph ran"));

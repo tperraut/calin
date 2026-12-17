@@ -663,6 +663,11 @@ a report from a changed doc.
 
 ### Showing an agent's file
 
+Selecting an artifact in Info opens the same full-size dialog as its card in the Artifacts tool.
+The row identifies the file by session, repo and path, even when names match. Opening and closing
+the dialog leaves the current view, address and the tool's saved selection unchanged. This also
+applies to Info below the Flow graph on a phone. Switching tasks dismisses the Info dialog.
+
 The file is untrusted. A page is shown in an `iframe` with `sandbox="allow-scripts"` and no
 `allow-same-origin`: its origin is opaque, so it has no cookie, no storage and no access to the
 app or its API. The route's own policy repeats it for anyone who opens the address directly:

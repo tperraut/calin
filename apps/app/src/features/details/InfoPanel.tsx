@@ -6,7 +6,7 @@ import type { TaskTodo } from "@calin/client/gen/TaskTodo";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
 import { createAction } from "../../app/action";
-import { href, taskHref } from "../../app/address";
+import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
 import { PairLink, usePaired } from "../../app/NotPaired";
@@ -19,7 +19,8 @@ import { CiTag } from "../../ui/CiTag";
 import { Failure } from "../../ui/Failure";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
-import { KIND_LABEL, artifactName } from "../artifacts/model";
+import { ArtifactDialog } from "../artifacts/ArtifactDialog";
+import { KIND_LABEL, artifactKey, artifactName } from "../artifacts/model";
 import { useTaskArtifacts } from "../artifacts/useTaskArtifacts";
 import { AdvisorChoice, useAdvisor } from "../flow/Advisor";
 import { AutoResumeChoice, useAutoResume } from "../flow/AutoResume";
@@ -174,6 +175,12 @@ export function InfoPanel(props: { task: string }) {
   const detail = useSessionDetail(() => props.task);
   const events = useSessionView(() => props.task);
   const artifacts = useTaskArtifacts(() => props.task);
+  const [openKey, setOpenKey] = createSignal<string>();
+  createEffect(
+    () => props.task,
+    () => setOpenKey(undefined),
+  );
+  const openArtifact = () => artifacts.byKey(openKey());
 
   // The pull requests of the task and of the sessions it dispatched, read again when one moves
   // and when the server read its repo's pull requests and found them changed.
@@ -252,12 +259,12 @@ export function InfoPanel(props: { task: string }) {
   const rows = createMemo(() =>
     pullsByRepo(detail.detail()?.repos ?? [], [...pulls()], (repoId) => remotes()[repoId]),
   );
-  // The repos of the sessions the pull requests come from: the task's own are already read.
-  const others = useSessionRepos(() =>
-    pulls()
-      .flatMap((pull) => pull.sessions.map((linked) => linked.session_id))
-      .filter((id) => id !== props.task),
-  );
+  const others = useSessionRepos(() => {
+    const ids = pulls().flatMap((pull) => pull.sessions.map((linked) => linked.session_id));
+    const artifact = openArtifact();
+    if (artifact) ids.push(artifact.session_id);
+    return ids.filter((id) => id !== props.task);
+  });
   const reposOf = (sessionId: string) =>
     sessionId === props.task ? detail.detail()?.repos : others(sessionId);
   const repoName = (repoId: string) =>
@@ -450,7 +457,7 @@ export function InfoPanel(props: { task: string }) {
           }
         >
           {(artifact) => (
-            <Row href={taskHref(props.task, "artifacts")} class="items-start">
+            <Row onClick={() => setOpenKey(artifactKey(artifact))} class="items-start text-left">
               <span class="flex min-w-0 flex-1 flex-col">
                 <span class="min-w-0 break-words text-accent">{artifactName(artifact)}</span>
                 <span class="text-small text-muted">
@@ -461,6 +468,16 @@ export function InfoPanel(props: { task: string }) {
           )}
         </For>
       </Section>
+      <Show when={openArtifact()}>
+        {(artifact) => (
+          <ArtifactDialog
+            task={props.task}
+            artifact={artifact()}
+            reposOf={reposOf}
+            onClose={() => setOpenKey(undefined)}
+          />
+        )}
+      </Show>
     </div>
   );
 }

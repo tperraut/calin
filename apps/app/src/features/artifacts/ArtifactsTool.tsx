@@ -15,19 +15,11 @@ import { AppDataContext } from "../../app/data";
 import { useSessionRepos } from "../../app/sessionDetail";
 import { Markdown } from "../flow/Markdown";
 import { Button } from "../../ui/Button";
-import { FullSizeDialog } from "../../ui/FullSizeDialog";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
-import { PathLink } from "../details/PathLink";
-import { ArtifactView, useArtifactText } from "./ArtifactView";
-import {
-  artifactKey,
-  artifactMeta,
-  artifactName,
-  artifactWhere,
-  isPicture,
-  KIND_LABEL,
-} from "./model";
+import { ArtifactDialog, ArtifactPath, OpenInNewTab } from "./ArtifactDialog";
+import { useArtifactText } from "./ArtifactView";
+import { artifactKey, artifactMeta, artifactName, isPicture, KIND_LABEL } from "./model";
 import { useTaskArtifacts } from "./useTaskArtifacts";
 
 /** The place key (`ui.place`) that holds the artifact open at full size. */
@@ -109,32 +101,6 @@ function Preview(props: { artifact: Artifact; onOpen: () => void }) {
   );
 }
 
-function OpenInNewTab(props: { task: string; artifact: Artifact }) {
-  return (
-    <Show when={props.artifact.kind === "html"}>
-      <IconButton
-        icon="openExternal"
-        label="Open in new tab"
-        external
-        href={href({ view: "artifact", task: props.task, open: artifactKey(props.artifact) })}
-      />
-    </Show>
-  );
-}
-
-/** The artifact's path, with the editor links once its repo's worktree is known. */
-function ArtifactPath(props: { artifact: Artifact; root: string | undefined }) {
-  return (
-    <Show when={props.root} fallback={artifactWhere(props.artifact)}>
-      {(root) => (
-        <PathLink target={{ path: props.artifact.path, root: root() }}>
-          {artifactWhere(props.artifact)}
-        </PathLink>
-      )}
-    </Show>
-  );
-}
-
 /**
  * The Artifacts tool: what the task and the sessions it dispatched produced, however it was
  * written (a skill's shell command included), as cards; one opens at full size.
@@ -156,11 +122,6 @@ export function ArtifactsTool(props: { task: string }) {
   // A session's detail is read once for all its artifacts; its repos give the worktree roots.
   const { api } = useContext(AppDataContext);
   const reposOf = useSessionRepos(() => (artifacts.list() ?? []).map((one) => one.session_id));
-  // A work folder has no repo and the server does not tell where it is: its path stays text.
-  const rootOf = (one: Artifact): string | undefined =>
-    one.session_repo_id === null
-      ? undefined
-      : reposOf(one.session_id)?.find((repo) => repo.id === one.session_repo_id)?.path;
   // Who made each artifact: the lead of its session, whose conversation the card links to.
   const [leads, setLeads] = createSignal<Readonly<Record<string, string>>>({});
   createEffect(
@@ -206,7 +167,7 @@ export function ArtifactsTool(props: { task: string }) {
                   <div class="font-medium break-words">{artifactName(artifact)}</div>
                   <div class="text-small wrap-anywhere text-muted" title={artifactMeta(artifact)}>
                     {KIND_LABEL[artifact.kind]} ·{" "}
-                    <ArtifactPath artifact={artifact} root={rootOf(artifact)} /> · by{" "}
+                    <ArtifactPath artifact={artifact} reposOf={reposOf} /> · by{" "}
                     {artifact.session_title}
                   </div>
                 </div>
@@ -241,23 +202,12 @@ export function ArtifactsTool(props: { task: string }) {
       </Show>
       <Show when={artifacts.byKey(open())}>
         {(artifact) => (
-          <FullSizeDialog
-            open
-            label="Artifact, full size"
+          <ArtifactDialog
+            task={props.task}
+            artifact={artifact()}
+            reposOf={reposOf}
             onClose={() => setOpen(undefined)}
-            title={artifactName(artifact())}
-            actions={<OpenInNewTab task={props.task} artifact={artifact()} />}
-            meta={
-              <>
-                <span class="text-small text-muted">{KIND_LABEL[artifact().kind]}</span>
-                <span class="text-small text-muted">
-                  <ArtifactPath artifact={artifact()} root={rootOf(artifact())} />
-                </span>
-              </>
-            }
-          >
-            <ArtifactView artifact={artifact()} />
-          </FullSizeDialog>
+          />
         )}
       </Show>
     </div>
