@@ -1,14 +1,22 @@
 // The right panel's Info tab: the task's steps, to-dos, pull requests, linked issues and
 // artifacts, each a foldable outlined section (README "Decisions": every section folds).
+import type { SetTodoRequest } from "@calin/client/gen/SetTodoRequest";
+import type { TaskStep } from "@calin/client/gen/TaskStep";
+import type { TaskTodo } from "@calin/client/gen/TaskTodo";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { createAction } from "../../app/action";
 import { href, taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
+import { PairLink, usePaired } from "../../app/NotPaired";
 import { taskTreeVersion, useSessionDetail, useSessionRepos } from "../../app/sessionDetail";
 import { useAddress } from "../../app/useAddress";
 import { useNow } from "../../app/useNow";
+import { isOpen } from "../../model/task";
+import { Check } from "../../ui/Check";
 import { CiTag } from "../../ui/CiTag";
+import { Failure } from "../../ui/Failure";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { KIND_LABEL, artifactName } from "../artifacts/model";
@@ -86,6 +94,79 @@ function PullItem(props: { pull: WorkPullRequest; path?: string }) {
   );
 }
 
+function TodoItem(props: {
+  step: TaskStep;
+  todo: TaskTodo;
+  disabled: boolean;
+  pending?: SetTodoRequest;
+  save: (change: SetTodoRequest) => void;
+}) {
+  const blocks = () => {
+    const todo = props.todo;
+    return (
+      todo.kind === "manual" && todo.blocking && !todo.done && props.step.state === "needs_user"
+    );
+  };
+  const checked = () => {
+    const change = props.pending;
+    return change?.step === props.step.title && change.id === props.todo.id
+      ? change.done
+      : props.todo.done;
+  };
+  return (
+    <Row class="flex-col items-start gap-1">
+      <Check
+        label={props.todo.text}
+        checked={checked()}
+        color={blocks() ? STEP_LOOK[props.step.state].color : undefined}
+        disabled={props.todo.kind === "agent" || props.disabled || props.pending !== undefined}
+        onChange={(done) => props.save({ step: props.step.title, id: props.todo.id, done })}
+      />
+      <Show when={blocks()}>
+        <span class="max-w-full pl-7 text-small break-words desk:pl-6">
+          Blocks {props.step.title}
+        </span>
+      </Show>
+    </Row>
+  );
+}
+
+function StepTodos(props: {
+  steps: readonly TaskStep[];
+  disabled: boolean;
+  pending?: SetTodoRequest;
+  save: (change: SetTodoRequest) => void;
+}) {
+  const paired = usePaired();
+  return (
+    <>
+      <Show when={!paired()}>
+        <Row>
+          <PairLink />
+        </Row>
+      </Show>
+      <For each={props.steps} keyed={(step) => step.title}>
+        {(step) => (
+          <div role="group" aria-label={step().title}>
+            <h4 class="m-0 px-3 pt-2 text-small font-medium break-words">{step().title}</h4>
+            <For each={step().todos} keyed={(todo) => todo.id}>
+              {(todo) => (
+                <TodoItem
+                  step={step()}
+                  todo={todo()}
+                  disabled={!paired() || props.disabled}
+                  pending={props.pending}
+                  save={props.save}
+                />
+              )}
+            </For>
+          </div>
+        )}
+      </For>
+    </>
+  );
+}
+
 /** The right panel's Info tab (the default one). */
 export function InfoPanel(props: { task: string }) {
   const { api, sessions, ui } = useContext(AppDataContext);
@@ -125,7 +206,31 @@ export function InfoPanel(props: { task: string }) {
 
   const steps = () => detail.detail()?.steps ?? [];
   const current = () => currentStep(steps());
-  const todos = () => todosOf(events.view().plan);
+  const checklists = createMemo(() => steps().filter((step) => step.todos?.length));
+  const canEdit = () => {
+    const session = sessions.get(props.task) ?? detail.detail()?.session;
+    return (
+      session !== undefined && !session.archived && isOpen(session.status) && !detail.problem()
+    );
+  };
+  const save = createMemo(() => ({ task: props.task, ...createAction() }));
+  const [pending, setPending] = createSignal<SetTodoRequest>();
+  const setTodo = (change: SetTodoRequest) => {
+    const action = save();
+    action.run(async () => {
+      setPending(change);
+      try {
+        await api.setTodo(action.task, change);
+      } finally {
+        if (action.task === props.task) await detail.refresh();
+      }
+    });
+  };
+  const todos = createMemo(() => todosOf(events.view().plan));
+  const remaining = () => {
+    const items = checklists().length ? checklists().flatMap((step) => step.todos ?? []) : todos();
+    return items.length ? items.filter((todo) => !todo.done).length : undefined;
+  };
   const { desk } = useContext(FormFactorContext);
   // Each registered repo's `owner/name` on GitHub: a pull request is matched to its repo by it,
   // since a clone's folder may be named otherwise than the repo.
@@ -229,37 +334,43 @@ export function InfoPanel(props: { task: string }) {
           )}
         </For>
       </Section>
-      <Section
-        title="To do"
-        count={todos().length > 0 ? todos().filter((todo) => !todo.done).length : undefined}
-        {...fold("todo")}
-      >
-        <For
-          each={todos()}
+      <Section title="To do" count={remaining()} {...fold("todo")}>
+        <Show
+          when={checklists().length}
           fallback={
-            <Row>
-              <span class="text-muted">No to-do list from the agents.</span>
-            </Row>
+            <For
+              each={todos()}
+              fallback={
+                <Row>
+                  <span class="text-muted">No to-do list from the agents.</span>
+                </Row>
+              }
+            >
+              {(todo) => (
+                <Row>
+                  <Check label={todo.text} checked={todo.done} />
+                  <Show when={todo.now}>
+                    <span class="flex-none text-small text-working">now</span>
+                  </Show>
+                </Row>
+              )}
+            </For>
           }
         >
-          {(todo) => (
+          <StepTodos
+            steps={checklists()}
+            pending={save().busy() ? pending() : undefined}
+            save={setTodo}
+            disabled={!canEdit()}
+          />
+        </Show>
+        <Show when={save().problem()}>
+          {(message) => (
             <Row>
-              <input
-                type="checkbox"
-                checked={todo.done}
-                disabled
-                aria-label={todo.done ? "Done" : "To do"}
-                class="size-4 flex-none"
-              />
-              <span class={["min-w-0 flex-1 break-words", { "text-muted": todo.done }]}>
-                {todo.text}
-              </span>
-              <Show when={todo.now}>
-                <span class="flex-none text-small text-working">now</span>
-              </Show>
+              <Failure message={message()} />
             </Row>
           )}
-        </For>
+        </Show>
       </Section>
       <Section title="Pull requests" count={pullsCount(rows())} {...fold("pulls")}>
         <For

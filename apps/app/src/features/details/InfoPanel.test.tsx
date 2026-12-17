@@ -1,7 +1,13 @@
-import { TOPIC_SESSIONS } from "@calin/client/api/socket";
+import { sessionTopic, TOPIC_SESSIONS } from "@calin/client/api/socket";
+import type { EventBody } from "@calin/client/gen/EventBody";
+import type { SessionDetail } from "@calin/client/gen/SessionDetail";
 import type { WorkLink } from "@calin/client/gen/WorkLink";
 import {
+  conflict,
+  deferred,
+  makeBrowserStatus,
   makeDetail,
+  makeEvent,
   makeHealth,
   makeSession,
   makeSessionRepo,
@@ -10,6 +16,8 @@ import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { makePullDetail, makeWorkPull } from "@calin/client/testing/work";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
+import { find, settle } from "../../test/render";
+import { STEP_LOOK } from "./info";
 
 const session = makeSession("s1", 1000, {
   title: "Export invoices",
@@ -62,7 +70,183 @@ const api = {
 };
 const text = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
 
+const checklist = (done = false): SessionDetail => ({
+  ...detail,
+  steps: [
+    { ...detail.steps[0], todos: [{ kind: "agent", id: "pdf", text: "Generate PDF", done: true }] },
+    {
+      ...detail.steps[1],
+      state: done ? "running" : "needs_user",
+      todos: [
+        { kind: "manual", id: "pdf", text: "Check PDF", done, blocking: true },
+        { kind: "manual", id: "note", text: "Add note", done: false, blocking: false },
+      ],
+    },
+  ],
+});
+
+const todos = (host: HTMLElement) => find(host, 'section[aria-label="To do"]');
+const todo = (host: HTMLElement, label: string) =>
+  find<HTMLInputElement>(todos(host), `input[aria-label="${label}"]`);
+
 describe("the Info tab", () => {
+  it("replaces the native plan with step checklists and follows changes from another browser", async () => {
+    let read: SessionDetail = detail;
+    const { host, socket } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { ...api, getSession: async () => read },
+    });
+    await until(() => text(host).includes("set by planner"));
+    const topic = sessionTopic("s1");
+    const emit = (seq: number, body: EventBody) => {
+      socket.emit(topic, { op: "event", topic, event: makeEvent(seq, body) });
+      socket.emit(TOPIC_SESSIONS, {
+        op: "session_upserted",
+        session: { ...session, head_seq: seq },
+      });
+    };
+    emit(1, { type: "plan_updated", entries: [{ content: "Draft", status: "in_progress" }] });
+    await settle();
+    expect(todo(host, "Draft").disabled).toBe(true);
+    read = checklist();
+    emit(2, { type: "steps_set", steps: read.steps ?? [] });
+    await until(() => text(todos(host)).includes("Generate PDF"));
+    expect(text(todos(host))).toMatch(/Plan.*Generate PDF.*Review.*Check PDF.*Blocks Review/);
+    expect(text(todos(host))).not.toContain("Draft");
+    expect(todo(host, "Generate PDF").disabled).toBe(true);
+    expect(todo(host, "Generate PDF").checked).toBe(true);
+    expect(todo(host, "Check PDF").checked).toBe(false);
+    expect(todo(host, "Check PDF").style.accentColor).toBe(STEP_LOOK.needs_user.color);
+    const label = todo(host, "Check PDF").closest("label")!;
+    expect(
+      [...label.querySelectorAll("span")].find((s) => text(s) === "Check PDF")?.style.color,
+    ).toBe(STEP_LOOK.needs_user.color);
+    expect(todo(host, "Add note").style.accentColor).not.toBe(STEP_LOOK.needs_user.color);
+    read = checklist(true);
+    emit(3, {
+      type: "todo_changed",
+      todo: { step: "Review", id: "pdf", done: true },
+      resumed: true,
+    });
+    await until(() => todo(host, "Check PDF").checked);
+    expect(text(todos(host))).not.toContain("Blocks Review");
+    expect(text(find(host, 'section[aria-label="Steps"]'))).toContain("running");
+    read = detail;
+    emit(4, { type: "steps_set", steps: detail.steps });
+    await until(() => text(todos(host)).includes("Draft"));
+    expect(text(todos(host))).not.toContain("Check PDF");
+  });
+
+  it("keeps a late read from replacing a newer check", async () => {
+    const stale = deferred<SessionDetail>();
+    let read = Promise.resolve(checklist());
+    const { host, socket } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { ...api, getSession: () => read },
+    });
+    await until(() => text(host).includes("set by planner"));
+    read = stale.promise;
+    socket.emit(TOPIC_SESSIONS, { op: "session_upserted", session: { ...session, head_seq: 1 } });
+    await settle();
+    read = Promise.resolve(checklist(true));
+    socket.emit(TOPIC_SESSIONS, { op: "session_upserted", session: { ...session, head_seq: 2 } });
+    await until(() => todo(host, "Check PDF").checked);
+    stale.resolve(checklist());
+    await settle();
+    expect(todo(host, "Check PDF").checked).toBe(true);
+  });
+
+  it("saves a phone label tap once, reads back the result and undoes the check on request", async () => {
+    const save = deferred();
+    let read = checklist();
+    const setTodo = vi.fn(() => save.promise);
+    const { host } = await mountApp("/tasks/s1", {
+      width: PHONE,
+      sessions: [session],
+      api: { ...api, getSession: async () => read, setTodo },
+    });
+    await until(() => text(host).includes("set by planner"));
+    const box = () => todo(host, "Check PDF");
+    box().closest("label")!.click();
+    await settle();
+    expect(box().checked).toBe(true);
+    expect(box().disabled).toBe(true);
+    box().click();
+    expect(setTodo).toHaveBeenCalledTimes(1);
+    expect(setTodo).toHaveBeenCalledWith("s1", { step: "Review", id: "pdf", done: true });
+    read = checklist(true);
+    save.resolve();
+    await until(() => box().checked && !box().disabled);
+    read = checklist();
+    box().click();
+    await until(() => !box().checked && !box().disabled);
+    expect(setTodo).toHaveBeenLastCalledWith("s1", { step: "Review", id: "pdf", done: false });
+  });
+
+  it("restores a refused change and refreshes the checklist after a conflict", async () => {
+    let read = checklist();
+    const setTodo = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("this browser is not paired"))
+      .mockRejectedValueOnce(conflict("Checklist changed"));
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: { ...api, getSession: async () => read, setTodo },
+    });
+    await until(() => text(host).includes("set by planner"));
+    todo(host, "Add note").click();
+    await until(() => text(todos(host)).includes("How to pair this browser"));
+    expect(todo(host, "Add note").checked).toBe(false);
+    read = detail;
+    todo(host, "Add note").click();
+    await until(() => !text(todos(host)).includes("Add note"));
+    await until(() => text(todos(host)).includes("Checklist changed"));
+  });
+
+  it("keeps the previous task's checks and pending errors out of the next task", async () => {
+    const save = deferred();
+    const load = deferred<SessionDetail>();
+    const other = makeSession("s2", 2000, { title: "Next task" });
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session, other],
+      api: {
+        ...api,
+        getSession: async (id) => (id === session.id ? checklist() : load.promise),
+        setTodo: () => save.promise,
+      },
+    });
+    await until(() => text(host).includes("set by planner"));
+    todo(host, "Add note").click();
+    window.history.pushState(null, "", "/tasks/s2");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await until(() => !text(todos(host)).includes("Add note"));
+    load.resolve({ ...checklist(), session: other });
+    await until(() => text(todos(host)).includes("Add note"));
+    save.reject(conflict("Previous task changed"));
+    await settle();
+    expect(text(todos(host))).not.toContain("Previous task changed");
+    expect(todo(host, "Add note").checked).toBe(false);
+    expect(todo(host, "Add note").disabled).toBe(false);
+  });
+
+  it.each(["archived", "unpaired", "cancelled"])("disables manual checks when %s", async (why) => {
+    const task = makeSession("s1", 1000, {
+      ...session,
+      archived: why === "archived",
+      status: why === "cancelled" ? "cancelled" : session.status,
+    });
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [task],
+      api: {
+        ...api,
+        getBrowser: async () => makeBrowserStatus({ paired: why !== "unpaired" }),
+        getSession: async () => ({ ...checklist(), session: task }),
+      },
+    });
+    await until(() => text(host).includes("set by planner"));
+    expect(todo(host, "Check PDF").disabled).toBe(true);
+  });
+
   it("shows the steps, the pull requests repo by repo, and the artifacts", async () => {
     const { host } = await mountApp("/tasks/s1", { sessions: [session], api });
     await until(() => text(host).includes("Export invoices as PDF"));

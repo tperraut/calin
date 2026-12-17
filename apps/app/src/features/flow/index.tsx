@@ -2,10 +2,11 @@
 // conversation when `?agent=` names one) and the right panel's Agents tab.
 import { counted } from "@calin/client/words";
 import { useNavigate } from "@solidjs/router";
-import { createEffect, createSignal, For, Show, useContext } from "solid-js";
+import { createEffect, For, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
+import { usePaired } from "../../app/NotPaired";
 import { formatCost } from "../../app/usage";
 import { useAddress } from "../../app/useAddress";
 import { AgentConversation } from "./AgentConversation";
@@ -66,12 +67,8 @@ export function FlowTool(props: { task: string }) {
     return here.view === "task" ? here.agent : undefined;
   };
   const team = useTeam(() => props.task);
-  const { api, sessions } = useContext(AppDataContext);
-  const [paired, setPaired] = createSignal(true);
-  void api.getBrowser().then(
-    (browser) => setPaired(browser.public || browser.paired),
-    () => undefined,
-  );
+  const { sessions } = useContext(AppDataContext);
+  const paired = usePaired();
   const archived = () => sessions.get(props.task)?.archived === true;
   const { desk } = useContext(FormFactorContext);
   const agentHref = (agentId: string) => {

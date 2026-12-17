@@ -1,7 +1,7 @@
 import type { Session } from "@calin/client/gen/Session";
 import type { SessionDetail } from "@calin/client/gen/SessionDetail";
 import type { SessionRepo } from "@calin/client/gen/SessionRepo";
-import { createEffect, createSignal, useContext, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, useContext, type Accessor } from "solid-js";
 import { AppDataContext } from "./data";
 import { messageOf } from "./errors";
 
@@ -16,30 +16,38 @@ export const sessionVersion = (session: Session | undefined): string =>
 export function useSessionDetail(task: Accessor<string>): {
   detail: Accessor<SessionDetail | undefined>;
   problem: Accessor<string | undefined>;
+  refresh: () => Promise<void>;
 } {
   const { api, sessions } = useContext(AppDataContext);
   const [detail, setDetail] = createSignal<SessionDetail | undefined>();
   const [problem, setProblem] = createSignal<string | undefined>();
+  const version = createMemo(() => sessionVersion(sessions.get(task())));
+  let latest = 0;
+  const readDetail = async (id: string) => {
+    const request = ++latest;
+    try {
+      const read = await api.getSession(id);
+      if (request !== latest) return;
+      setDetail(read);
+      setProblem(undefined);
+    } catch (error) {
+      if (request === latest) setProblem(messageOf(error));
+    }
+  };
   createEffect(
-    () => [task(), sessionVersion(sessions.get(task()))] as const,
+    () => [task(), version()] as const,
     ([id]) => {
-      let current = true;
-      api.getSession(id).then(
-        (read) => {
-          if (!current) return;
-          setDetail(read);
-          setProblem(undefined);
-        },
-        (error: unknown) => {
-          if (current) setProblem(messageOf(error));
-        },
-      );
+      void readDetail(id);
       return () => {
-        current = false;
+        latest++;
       };
     },
   );
-  return { detail, problem };
+  return {
+    detail: () => (detail()?.session.id === task() ? detail() : undefined),
+    problem,
+    refresh: () => readDetail(task()),
+  };
 }
 
 /**
