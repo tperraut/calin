@@ -15,7 +15,7 @@ use calin_proto::{
 
 use super::{Command, SessionManager, status_name};
 use crate::cleanup::{
-    Delivery, Facts, MergedPull, Remote, Scope, Verdict, decide, delivered, skip_reason,
+    Delivery, Facts, MergedPull, Remote, Scope, Unsaved, Verdict, decide, delivered, skip_reason,
 };
 use crate::error::{Error, Result};
 use crate::repos::blocking;
@@ -148,11 +148,11 @@ impl SessionManager {
         let session_id = asked.session_id.clone();
         if worktree {
             let session_repo_id = asked.session_repo_id.clone();
-            // The driver reads the worktree again: work that came since is refused there too.
+            // The driver reads the worktree again and refuses work beyond what was confirmed.
             let removed = self
                 .command(&session_id, |reply| Command::RemoveWorktree {
                     session_repo_id,
-                    discard_unsaved: discard,
+                    discard,
                     commits_kept: merged,
                     reply,
                 })
@@ -674,8 +674,8 @@ struct Checked {
     worktree: bool,
     /// The branch goes: its work was delivered.
     merged: bool,
-    /// Unsaved work goes with it: the user saw it and confirmed it.
-    discard: bool,
+    /// The unsaved work that may go with it: what the user saw and confirmed.
+    discard: Unsaved,
 }
 
 /// The rule's verdict on an item asked for, read again: what may be done,
@@ -720,15 +720,24 @@ fn check(
             _ => changed(),
         });
     }
-    if unsaved.uncommitted > asked.uncommitted || unsaved.commits > asked.unsaved_commits {
+    let shown = Unsaved {
+        uncommitted: asked.uncommitted,
+        commits: asked.unsaved_commits,
+    };
+    if !unsaved.within(&shown) {
         return Err("it holds unsaved work the dialog did not show: look at it again".to_owned());
     }
-    if let Some(lost) = unsaved.words().filter(|_| !discard_unsaved) {
+    let discard = if discard_unsaved {
+        *unsaved
+    } else {
+        Unsaved::default()
+    };
+    if let Some(lost) = unsaved.beyond(&discard) {
         return Err(format!("it holds {lost}: confirm again to discard them"));
     }
     Ok(Checked {
         worktree,
         merged,
-        discard: discard_unsaved && unsaved.any(),
+        discard,
     })
 }
