@@ -564,8 +564,6 @@ impl Writer {
         Ok(event)
     }
 
-    /// Announces the session after an event was appended: a status change
-    /// an attached repo and a link at once, anything else at most once per interval.
     fn upsert_after(&mut self, session_id: &str, body: &EventBody) {
         let Some(state) = self.logs.get_mut(session_id) else {
             return;
@@ -589,6 +587,8 @@ impl Writer {
                 | EventBody::AgentStatus { .. }
                 | EventBody::AgentSession { .. }
                 | EventBody::ModelChanged { .. }
+                | EventBody::StepsSet { .. }
+                | EventBody::TodoChanged { .. }
                 // A session row shows its linked issues.
                 | EventBody::WorkLinked { .. }
                 | EventBody::WorkUnlinked { .. }
