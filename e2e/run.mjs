@@ -1778,8 +1778,10 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   // with its reason, and a branch that is not merged stays.
   const leftoverId = await startTask("Leave a draft behind", [alpha]);
   await settled(leftoverId, "review");
-  await api("POST", `/sessions/${leftoverId}/archive`);
   const leftover = (await api("GET", `/sessions/${leftoverId}`)).body.repos[0];
+  runGit(leftover.path, "commit", "--allow-empty", "-m", "Unpushed work on the branch");
+  const keptTip = runGit(leftover.path, "rev-parse", "HEAD");
+  await api("POST", `/sessions/${leftoverId}/archive`);
   const mixedId = await startTask("Keep a detached commit and a draft", [alpha]);
   await settled(mixedId, "review");
   const mixed = (await api("GET", `/sessions/${mixedId}`)).body.repos[0];
@@ -1797,7 +1799,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     "Settings lists the archived worktree and omits the one already cleaned up",
     (await page.getByText(previewRepo.branch, { exact: true }).count()) === 0 &&
       await listedWorktree.getByText("idle", { exact: true }).isVisible() &&
-      await listedWorktree.getByText("1 uncommitted file", { exact: true }).isVisible(),
+      await listedWorktree.getByText("1 uncommitted file and 1 unpushed commit", { exact: true }).isVisible(),
   );
   await page.getByRole("button", { name: "Clean up", exact: true }).click();
   const planDialog = page.getByRole("dialog");
@@ -1812,7 +1814,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const planned = await planDialog.innerText();
   check(
     "Settings' clean-up lists the archived task's worktree, keeps its branch, and folds what it skips with the reason",
-    planned.includes(`Keeps the branch ${leftover.branch}`) && planned.includes("its task is not archived"),
+    planned.includes(`Keeps the branch ${leftover.branch}`) && planned.includes("its task is not archived") &&
+      !planned.includes("in use: its task is not archived"),
     planned.slice(0, 400),
   );
   check("the clean-up dialog never scrolls sideways on a phone", !(await overflows(cleanupPhone.page)) && await planDialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
@@ -1822,8 +1825,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await phoneDone.waitFor({ timeout: 15000 });
   await cleanupPhone.shot("settings-cleanup-done");
   check(
-    "the clean-up removed the archived task's worktree and kept its branch, which is not merged",
-    !existsSync(leftover.path) && branchExists(alpha.path, leftover.branch),
+    "file-only cleanup removes the archived worktree and preserves its unpushed commit",
+    !existsSync(leftover.path) && runGit(alpha.path, "rev-parse", `refs/heads/${leftover.branch}`) === keptTip,
   );
   check("the worktree with both risks stays on disk", existsSync(mixed.path) && existsSync(join(mixed.path, "calin-mock-notes.md")));
   check("the clean-up console is clean", cleanupPhone.errors.length === 0, JSON.stringify(cleanupPhone.errors).slice(0, 300));

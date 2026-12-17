@@ -528,6 +528,8 @@ uncommitted files or unpushed commits. Archive the task before cleaning up its w
 - **Unpushed commits** count commits on the session branch since its starting point that
   Git cannot reach from any remote branch as of the last fetch. A squash or rebase can give
   the merged changes new commit IDs. The cleanup preview checks the merge separately.
+  When Calin keeps a branch, its unpushed commits stay on that branch. Only commits that
+  would disappear with the worktree require the commit checkbox.
 
 The transcript stays readable. If the branch stays, you can still review its commits and use
 **Recreate worktree**. Sending a message also recreates the worktree when the branch exists.

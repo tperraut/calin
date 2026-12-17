@@ -152,7 +152,7 @@ impl SessionManager {
                 .command(&session_id, |reply| Command::RemoveWorktree {
                     session_repo_id,
                     discard,
-                    commits_kept: merged,
+                    commits_kept: true,
                     reply,
                 })
                 .await;
@@ -399,7 +399,6 @@ impl SessionManager {
             calin_branch: calin_git::is_session_branch(&branch, &session.id),
             worktree: status.exists,
             uncommitted: status.uncommitted,
-            unpushed: status.unpushed,
             stray: status.stray,
             branch_exists: state.local_tip.is_some(),
             default_branch: state.default,
