@@ -60,6 +60,7 @@ A few words in the prompt make the simulated agent do more:
 | `demo: orchestrate demo: note` | The same, and the second child also sends its parent a note before reporting. |
 | `demo: orchestrate demo: steps` | The same, and the lead also declares the task's three steps and its to-do list. |
 | `demo: ask` | Asks you a question with two suggested answers, then repeats your answer. |
+| `demo: overload` | Simulates repeated overload on `mock-1` so you can watch the session continue on `mock-2`. |
 | `demo: limit` | Starts on the work, then runs out of its plan's 5-hour window: the session goes on with the fallback in Settings, or waits and then continues by itself (unless the task is set to wait for you). Once per agent, so the resumed turn works. |
 | `demo: gh <address>` | Runs `gh pr create` or `gh issue create` and prints the GitHub pull request or issue address you give (`https://github.com/<owner>/<repo>/pull/<n>` or `/issues/<n>`): the task is linked to it when its repo is in the catalog. |
 | `demo: background` | Starts a command in the background and ends the turn: the task shows working while it runs, and to review about 5 seconds later when it ends. |
@@ -748,6 +749,10 @@ Agents talk to Calin through a tool endpoint it serves on loopback, scoped to th
   default only the lead role, the planner), so a planner can dispatch planners and make a tree. Stopping a session stops everything below it.
 - **Reports** (`report`): when a child reaches review or fails, its report (or its last text) and
   its branch names go back to the agent that dispatched it, one level up.
+- **Cancellation** (`cancel_child`) lets the lead stop a session it dispatched directly.
+  Stopping an active child sends a report to its parent and stops any active descendants.
+  A message asking an agent to stop can stay queued until its turn ends. Cancellation
+  reaches the session manager directly.
 - **Notes and questions** (`send_message`): a note to the parent, to any other session of the
   same team (a child, a sibling, the root, by id), or to you. A note to an agent becomes its next
   input; a note to you only appears in the transcript. With `question`, a message to another
@@ -768,7 +773,9 @@ a state (pending, running, done, failed, needs user) and an optional detail, and
 list again whenever one moves. The root session's detail (`GET /sessions/{id}`, `steps`) serves
 them in order with when each one started and finished and the time spent in each finished one. A
 step is known by its title: renaming it starts its timing again. A child session cannot declare
-steps. In dry run, `demo: steps` makes the mock declare three steps and work through two.
+steps. Calin refuses to mark every step done while a child or deeper descendant is still
+active. The lead can finish the remaining work or cancel an unneeded child before trying
+again. In dry run, `demo: steps` makes the mock declare three steps and work through two.
 
 **The team** (`GET /sessions/{id}/team`, from any session of the tree): one row per session of
 the tree, the root first, with its lead agent's id, the session's title as the agent's name, its
@@ -1302,6 +1309,19 @@ while it runs. If it fails, the old numbers stay and the button's tooltip says "
 …" for a few seconds. The server refuses to ask the same CLI again within ten seconds of the last
 forced question and then returns what it has (`GET /usage/limits?fresh=true`).
 
+### When a model is overloaded
+
+When Codex reports that a model is at capacity, the conversation shows the retry.
+After two consecutive overloads without progress, Calin tries another model on the
+same runner. It keeps the session and worktrees. A final capacity refusal can trigger
+the switch immediately. Ordinary network errors and usage limits have separate handling.
+
+For the next ten minutes, new child sessions avoid the overloaded model. This applies
+even when the lead names the model or the child would inherit it. The exclusion expires
+automatically and clears on a Calin server restart. If all models are excluded, Calin
+refuses new child sessions on that runner. If you choose a model while Calin switches,
+your choice takes precedence. Stopping the session cancels the switch.
+
 ### When a plan runs out
 
 When the lead agent's plan runs out in the middle of a turn (Claude's 5-hour or weekly window,
@@ -1561,7 +1581,8 @@ Rough edges you may meet:
 - Real Claude sessions show no plan unless you set `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`.
 - Stopping a session leaves its running tool calls shown as open; a tool call cut short by an
   interrupt shows as failed.
-- A child session that is stopped, or failed by a server restart, sends no report to its parent.
+- Descendants stopped with their parent and children that fail during a server restart
+  send no report.
 - A workflow run or a session cut short by a server restart is marked failed; continue it with a
   message.
 - Idle worktrees are never cleaned up; disk use grows with sessions.

@@ -475,6 +475,46 @@ async fn demo_question_asks_the_lead_and_the_graph_shows_it() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn overload_moves_the_turn_and_later_children_avoid_the_busy_model() {
+    let dir = TempDir::new().unwrap();
+    let (running, app) = served(&dir).await;
+    let id = create(&app, "Check the queue demo: overload")
+        .await
+        .session
+        .id;
+    let recovered = wait_for(&app, &id, SessionStatus::Review).await;
+    assert_eq!(recovered.session.model.as_deref(), Some("mock-2"));
+    let events = events_until(&running.state, &id, is_review).await;
+    let threads: Vec<_> = events
+        .iter()
+        .filter_map(|event| match &event.body {
+            EventBody::AgentSession {
+                native_session_id, ..
+            } => Some(native_session_id),
+            _ => None,
+        })
+        .collect();
+    assert!(matches!(threads.as_slice(), [first, second] if first == second));
+    assert!(
+        texts(&events)
+            .iter()
+            .any(|text| text == "The model resumed the work.")
+    );
+
+    let lead = create(&app, "Split the work demo: orchestrate")
+        .await
+        .session
+        .id;
+    events_until(&running.state, &lead, is_summary).await;
+    let team = children(&app, &lead).await;
+    assert_eq!(team.len(), 2);
+    for child in team {
+        assert_eq!(child.model.as_deref(), Some("mock-2"));
+    }
+    let _ = running.stop.send(());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn demo_steps_declares_steps_that_the_root_serves() {
     let dir = TempDir::new().unwrap();
     let (running, app) = served(&dir).await;

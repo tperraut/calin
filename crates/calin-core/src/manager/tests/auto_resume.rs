@@ -82,7 +82,7 @@ fn due(manager: &SessionManager, id: &str) -> Option<i64> {
     manager.inner.auto_resumes.due(id)
 }
 
-fn said(events: &[Event]) -> Vec<String> {
+pub(super) fn said(events: &[Event]) -> Vec<String> {
     events
         .iter()
         .filter_map(|event| match &event.body {

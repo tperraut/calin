@@ -98,7 +98,33 @@ Made with codex-cli 0.172.0, model `gpt-6-luna`, on a ChatGPT plan.
 | `resume` | `thread/resume` of `edit-file`'s thread in a new process; the model remembers |
 | `unknown-model` | A model the plan does not offer: the turn fails with an error |
 
-Record with the runner itself, then scrub:
+The `0.178.0/overload` recording uses the real Codex CLI with a local Responses server
+and an empty `CODEX_HOME`. The server returns a `response.failed` event with error code
+`server_is_overloaded` and `error.headers["retry-after"]` set to `"1"`. With WebSockets
+disabled and two stream retries, the CLI reports two disconnections with the capacity
+message in `additionalDetails`, then a terminal `serverOverloaded` error.
+
+For `overload` only, start this loopback responder in a separate terminal with Ncat.
+Stop it with Ctrl+C after recording.
+
+```sh
+export reply="$(mktemp)"
+printf 'HTTP/1.1 200 OK\r\nRetry-After: 1\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n' > "$reply"
+printf '%s\n' 'event: response.failed' 'data: {"type":"response.failed","response":{"id":"resp_probe","status":"failed","error":{"type":"server_error","code":"server_is_overloaded","headers":{"retry-after":"1"},"message":"The requested model is currently overloaded. Please retry."}}}' '' >> "$reply"
+ncat -lk 127.0.0.1 49187 --sh-exec 'dd bs=65536 count=1 of=/dev/null 2>/dev/null && cat "$reply"'
+```
+
+In the recording terminal, give just this recording a fresh Codex home. Without this
+configuration the recorder would contact your usual provider.
+
+```sh
+probe="$(mktemp -d)"
+cp fixtures/codex/overload.toml "$probe/config.toml"
+CODEX_HOME="$probe" cargo run -p calin-agents --example record_codex -- \
+    fixtures/codex/scenarios/overload.json fixtures/raw/codex-0.178.0/overload.jsonl
+```
+
+For the other scenarios use the first command below. Scrub all recordings with the second:
 
 ```sh
 cargo run -p calin-agents --example record_codex -- \

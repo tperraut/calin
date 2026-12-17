@@ -74,8 +74,9 @@ is no longer needed. It is a stop, not a note: nothing waits for the child's nex
 
 The task is not done while its team works. `set_steps` with every step `done` is refused while any
 session below the root is not settled. The refusal names each one by id, title and status, and
-for a session further down, the title of the session that dispatched it, so the lead can wait for
-its report or cancel the child it dispatched. Any other list of steps is accepted as before.
+for a session further down, the title and id of the session that dispatched it. The lead can
+cancel an active direct child or ask the dispatching session by `send_message` to cancel its
+own child. Any other list of steps is accepted as before.
 
 ## 5. Lean messages
 

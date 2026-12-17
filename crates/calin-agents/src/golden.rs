@@ -98,6 +98,7 @@ pub(crate) fn to_json(output: &RunnerOutput) -> Value {
         RunnerOutput::NativeSession { id, model } => {
             json!({ "native_session": { "id": id, "model": model } })
         }
+        RunnerOutput::Retry(retry) => json!({ "retry": format!("{retry:?}") }),
         RunnerOutput::Limits(windows) => json!({ "limits": windows }),
         RunnerOutput::LimitReached(hit) => {
             json!({ "limit_reached": { "window": hit.window, "resets_at": hit.resets_at } })

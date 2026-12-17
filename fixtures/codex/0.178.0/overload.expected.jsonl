@@ -1,0 +1,6 @@
+{"native_session":{"id":"uuid-0001","model":"gpt-6.2-sol"}}
+{"retry":"Overloaded"}
+{"retry":"Overloaded"}
+{"event":{"message":"Selected model is at capacity. Please try a different model.","type":"error"}}
+{"retry":"OverloadFailed"}
+"turn_ended"

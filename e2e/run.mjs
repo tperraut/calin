@@ -2520,6 +2520,25 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await gcloudSignIn(homePull, "desk", "gcloud");
   await gcloudSignIn(pullPhone, "phone", "gcloud");
 
+  const capacityId = await startTask("Check the queue. demo: overload");
+  const capacityState = await settled(capacityId, "review", "failed", "waiting");
+  const recovered = (await api("GET", `/sessions/${capacityId}`)).body.session;
+  check(
+    "an overloaded model yields the turn to the other model in the same session",
+    capacityState === "review" && recovered.model === second.id,
+    JSON.stringify([capacityState, recovered.model]),
+  );
+  for (const view of [homePull, pullPhone]) {
+    current = view;
+    await view.page.goto(`${base}/tasks/${capacityId}`);
+    await leadChat(view.page);
+    const conversation = view.page.locator("main");
+    await conversation.getByText(/mock-1.*overloaded/i).first().waitFor({ timeout: 15000 });
+    await conversation.getByText(/Continuing on .*mock-2/i).first().waitFor({ timeout: 15000 });
+    check(`overload recovery is visible at ${view.page.viewportSize().width} px`, !(await overflows(view.page)));
+    await view.shot("overload");
+  }
+
   failed = env.results.some((result) => !result.ok);
 } catch (error) {
   console.log(`FAIL  the run broke: ${error.message.split("\n")[0]}`);

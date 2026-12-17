@@ -5,6 +5,7 @@
 mod allowance;
 mod compaction;
 mod handover;
+mod overload;
 mod run;
 mod worktrees;
 
@@ -315,6 +316,7 @@ pub(super) struct Driver {
     /// exited and after a restart; the next turn starts it (again).
     handle: Option<AgentHandle>,
     compaction: compaction::Compaction,
+    overload: overload::Overload,
     preparation: Option<Preparation>,
     in_turn: bool,
     /// The current turn was asked to end. What waits runs once it has.
@@ -479,6 +481,7 @@ impl Driver {
             lead: None,
             handle: None,
             compaction: compaction::Compaction::default(),
+            overload: overload::Overload::default(),
             preparation: None,
             in_turn: false,
             interrupted: false,
@@ -973,6 +976,7 @@ impl Driver {
 
     async fn on_output(&mut self, output: Option<RunnerOutput>) -> Result<()> {
         match output {
+            Some(RunnerOutput::Retry(retry)) => self.retry(retry).await,
             Some(RunnerOutput::CompactionAvailable(available)) => {
                 self.compaction_available(available).await
             }
@@ -1146,6 +1150,7 @@ impl Driver {
             && (!self.takes_input
                 || self.model_change_pending()
                 || self.interrupted
+                || self.overload.pending.is_some()
                 || self.limit_hit.is_some()
                 || self.compaction.running())
         {
@@ -2136,12 +2141,13 @@ impl Driver {
         }
         // The runner voided what was still unanswered; say so in the log.
         self.expire_permissions().await?;
+        if let Some(model) = self.overload_boundary().await? {
+            return self.continue_on(model).await;
+        }
         if self.compaction_boundary().await? {
             return Ok(());
         }
-        self.held.clear();
-        self.turn_items.clear();
-        self.unheeded = None;
+        self.clear_turn_activity();
         let interrupted = std::mem::take(&mut self.interrupted);
         // Asked to stop, it stops: running out on the way changes nothing.
         if let Some(hit) = self.limit_hit.take().filter(|_| !interrupted) {
@@ -2347,6 +2353,12 @@ impl Driver {
     }
 
     async fn agent_exited(&mut self) -> Result<()> {
+        if let Some(model) = self.overload_boundary().await? {
+            self.expire_permissions().await?;
+            self.close_subagents(AgentStatus::Stopped).await?;
+            self.handle = None;
+            return self.continue_on(model).await;
+        }
         let tracker = self.turn_tracker().await;
         self.drop_agent().await?;
         if self.in_turn {
@@ -2389,6 +2401,13 @@ impl Driver {
     /// does not end its turn in time is restarted (`unheeded_interrupt`).
     async fn ask_to_end_turn(&mut self) -> Result<()> {
         self.interrupted = true;
+        self.request_interrupt().await
+    }
+
+    async fn request_interrupt(&mut self) -> Result<()> {
+        if self.unheeded.is_some() && self.overload.pending.is_some() {
+            return Ok(());
+        }
         let asked = self
             .handle
             .as_ref()
@@ -2446,8 +2465,13 @@ impl Driver {
 
     /// Forgets the turn in progress: nothing of it runs any more.
     fn forget_turn(&mut self) {
+        self.overload = overload::Overload::default();
         self.in_turn = false;
         self.interrupted = false;
+        self.clear_turn_activity();
+    }
+
+    fn clear_turn_activity(&mut self) {
         self.unheeded = None;
         self.turn_items.clear();
         self.held.clear();
@@ -2479,9 +2503,7 @@ impl Driver {
 
     /// Ends the agent and cancels the session. A child that had not come
     /// to rest since its last report tells its parent it was stopped,
-    /// unless an ancestor is being stopped too. The agent that dispatched
-    /// the session only stops it while it is at work: decided here, where
-    /// the status cannot change under the decision.
+    /// unless an ancestor is being stopped too.
     async fn stop(&mut self, by: StopBy) -> Result<()> {
         if is_closed(self.status) {
             return Err(closed(self.status));
@@ -2585,7 +2607,8 @@ impl Driver {
                     .await?;
                 self.expire(open).await?;
             }
-            RunnerOutput::TurnEnded => {}
+            RunnerOutput::Retry(calin_agents::Retry::Finished) => self.overload.pending = None,
+            RunnerOutput::TurnEnded | RunnerOutput::Retry(_) => {}
             RunnerOutput::Exited(_) => return Ok(false),
             // Recorded as it is mid-turn.
             output => self.on_output(Some(output)).await?,
@@ -2623,6 +2646,9 @@ impl Driver {
     }
 
     async fn permission_requested(&mut self, ask: PermissionAsk) -> Result<()> {
+        if self.in_turn && ask.subagent.is_none() {
+            self.overload.record_progress();
+        }
         let PermissionAsk {
             mut request,
             access,
@@ -2979,6 +3005,9 @@ impl Driver {
     /// Appends what the agent said (or, with `subagent`, what one of its
     /// subagents did), and what follows from it.
     async fn agent_event(&mut self, body: EventBody, subagent: Option<&str>) -> Result<()> {
+        if self.in_turn && subagent.is_none() && overload::progress(&body) {
+            self.overload.record_progress();
+        }
         let draft = self.by(subagent, body).parent(self.cause.clone());
         let event = self.append(draft).await?;
         match &event.body {
@@ -3188,6 +3217,10 @@ impl Driver {
         };
         // The parent's model and effort mean nothing to another runner.
         let same = with.runner.as_deref().is_none_or(|r| r == self.runner_id);
+        let model = with
+            .model
+            .or_else(|| same.then(|| self.setup.model.clone()).flatten());
+        let model = self.dispatch_model(runner.as_ref(), model).await?;
         let link = Dispatch {
             parent_session_id: self.session_id.clone(),
             root_session_id: self.root_session_id.clone(),
@@ -3225,9 +3258,7 @@ impl Driver {
                 permission_mode: self.permission_mode,
                 // A child session never runs a workflow of its own.
                 workflow: None,
-                model: with
-                    .model
-                    .or_else(|| same.then(|| self.setup.model.clone()).flatten()),
+                model,
                 effort: with
                     .effort
                     .or_else(|| same.then_some(self.setup.effort).flatten()),
@@ -3492,18 +3523,10 @@ impl Driver {
     /// a sibling or the root. Refused, with the team's sessions, otherwise.
     async fn team_route(&self, id: &str, kind: MessageKind, text: &str) -> Result<NoteRoute> {
         let sessions = self.inner.store.sessions().await?;
-        let team = |session: &&calin_proto::Session| {
-            session.root_session_id == self.root_session_id && session.id != self.session_id
-        };
-        let Some(target) = sessions
-            .iter()
-            .filter(team)
-            .find(|session| session.id == id)
-        else {
-            let members: Vec<String> = sessions
-                .iter()
+        let team = super::teammates(&sessions, &self.root_session_id, &self.session_id);
+        let Some(target) = team.clone().find(|session| session.id == id) else {
+            let members: Vec<String> = team
                 .rev()
-                .filter(team)
                 .map(|session| format!("{} (\"{}\")", session.id, session.title))
                 .collect();
             let members = match members.is_empty() {

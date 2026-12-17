@@ -18,7 +18,9 @@ use calin_proto::{
 use serde_json::{Value, json};
 
 use crate::process::{Protocol, Reply};
-use crate::runner::{DirGrant, LimitReached, PermissionAsk, RunnerOutput, StartParams, ToolAccess};
+use crate::runner::{
+    DirGrant, LimitReached, PermissionAsk, Retry, RunnerOutput, StartParams, ToolAccess,
+};
 
 /// The name the orchestrator's tool server gets in the thread's config.
 pub(crate) const TOOL_SERVER: &str = "calin";
@@ -133,9 +135,8 @@ pub(crate) struct Codex {
     patches: HashMap<String, Vec<PathBuf>>,
     pending: HashMap<String, Pending>,
     /// The last error the server reported for this turn without retrying.
-    turn_error: Option<String>,
-    /// That error said the plan's allowance is spent.
-    turn_spent: bool,
+    turn_error: Option<Value>,
+    retrying_overload: bool,
     /// The newest rate-limit snapshot's windows.
     windows: Vec<LimitWindow>,
     /// Directories opened with an allow, writable from the next turn on.
@@ -158,7 +159,7 @@ impl Codex {
             patches: HashMap::new(),
             pending: HashMap::new(),
             turn_error: None,
-            turn_spent: false,
+            retrying_overload: false,
             windows: Vec::new(),
             granted: Vec::new(),
         }
@@ -353,11 +354,21 @@ impl Codex {
             "turn/started" => {
                 self.turn_named(&params["turn"]);
                 self.turn_error = None;
-                self.turn_spent = false;
+                self.retrying_overload = false;
             }
-            "error" if !params["willRetry"].as_bool().unwrap_or(false) => {
-                self.turn_error = error_text(&params["error"]);
-                self.turn_spent = spent(&params["error"]);
+            "error" if self.turn.is_some() && self.turn.as_deref() == params["turnId"].as_str() => {
+                let error = &params["error"];
+                if params["willRetry"] == true {
+                    let busy = overloaded(error);
+                    self.retrying_overload |= busy;
+                    out.push(RunnerOutput::Retry(if busy {
+                        Retry::Overloaded
+                    } else {
+                        Retry::Other
+                    }));
+                } else {
+                    self.turn_error = Some(error.clone());
+                }
             }
             "turn/completed" => self.turn_completed(&params["turn"], out),
             _ => {}
@@ -465,17 +476,23 @@ impl Codex {
         self.pending.clear();
         self.turn = None;
         self.interrupt_waiting = false;
-        if turn["status"].as_str() == Some("failed") {
+        let earlier = self.turn_error.take().unwrap_or_default();
+        let retrying = std::mem::take(&mut self.retrying_overload);
+        if turn["status"] == "failed" {
             let message = error_text(&turn["error"])
-                .or_else(|| self.turn_error.take())
+                .or_else(|| error_text(&earlier))
                 .unwrap_or_else(|| "the turn failed".to_owned());
             out.push(event(EventBody::Error { message }));
-            if spent(&turn["error"]) || self.turn_spent {
+            if spent(&turn["error"]) || spent(&earlier) {
                 out.push(RunnerOutput::LimitReached(self.full_window()));
+            } else if overloaded(&turn["error"]) || overloaded(&earlier) {
+                out.push(RunnerOutput::Retry(Retry::OverloadFailed));
+            } else if retrying {
+                out.push(RunnerOutput::Retry(Retry::Finished));
             }
+        } else if retrying && turn["status"] != "interrupted" {
+            out.push(RunnerOutput::Retry(Retry::Finished));
         }
-        self.turn_error = None;
-        self.turn_spent = false;
         out.push(RunnerOutput::TurnEnded);
     }
 
@@ -1030,6 +1047,42 @@ fn mcp_result_text(result: &Value) -> String {
     } else {
         text
     }
+}
+
+// Codex 0.178.0 core/src/responses_retry.rs:194-215 loses the typed overload on later retries.
+fn overloaded(error: &Value) -> bool {
+    let info = &error["codexErrorInfo"];
+    if info == "serverOverloaded" {
+        return true;
+    }
+    let disconnected = info["responseStreamDisconnected"].is_object();
+    if disconnected
+        && error["additionalDetails"]
+            == "Selected model is at capacity. Please try a different model."
+    {
+        return true;
+    }
+    if !disconnected && info.get("httpConnectionFailed").is_none() && info != "other" {
+        return false;
+    }
+    [&error["additionalDetails"], &error["message"]]
+        .into_iter()
+        .filter_map(Value::as_str)
+        .any(|text| {
+            let reason = text
+                .split(", url:")
+                .next()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+                .replace("currently ", "");
+            [
+                "model is overloaded",
+                "server overloaded",
+                "server is overloaded",
+            ]
+            .iter()
+            .any(|phrase| reason.contains(phrase))
+        })
 }
 
 /// A turn error that says the plan's allowance is spent. `rateLimitExceeded`
