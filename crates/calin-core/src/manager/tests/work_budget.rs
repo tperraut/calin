@@ -44,6 +44,7 @@ case "$1 $2" in
 "api graphql")
   limited
   case "$*" in
+  *MissingPulls*) cat "$root/missing.json" ;;
   *archived:false*)
     case "$*" in
     *projectItems*) if [ -f "$root/scope-fail" ]; then cat "$root/scope-fail" >&2; exit 1; fi ;;
@@ -603,7 +604,7 @@ fn gh_pull(number: u32, state: &str) -> Value {
 }
 
 #[tokio::test]
-async fn linked_pulls_outside_fifty_rotate_and_keep_the_last_confirmed_state() {
+async fn linked_pulls_outside_fifty_share_a_read_and_keep_the_last_confirmed_state() {
     use calin_proto::{PullRequestState, WorkKind, WorkRef};
     let gh = Gh::new();
     let (manager, _dir, _clones) = page(&gh, &["api"], Settings::default()).await;
@@ -635,12 +636,18 @@ async fn linked_pulls_outside_fifty_rotate_and_keep_the_last_confirmed_state() {
     gh.set("prs.json", &json!(fifty).to_string());
     let list = |fresh| manager.work_pull_requests(Some(&repo), PullRequestStates::All, fresh);
     gh.clear("pr-1.json");
-    gh.set("pr-2.json", &gh_pull(2, "MERGED").to_string());
+    gh.set(
+        "missing.json",
+        &json!({"data":{"repository":{
+            "p1": null, "p2": gh_pull(2, "MERGED")
+        }}})
+        .to_string(),
+    );
     assert_eq!(list(true).await.unwrap().items.len(), 50);
-    assert_eq!(gh.calls("pr view").len(), 3);
+    assert_eq!(gh.calls("api graphql").len(), 1);
+    assert_eq!(gh.calls("pr view").len(), 2);
     assert_eq!(list(false).await.unwrap().items.len(), 50);
-    assert_eq!(gh.calls("pr view").len(), 3);
-    list(true).await.unwrap();
+    assert_eq!(gh.calls("api graphql").len(), 1);
     let pulls = manager.session_pull_requests(&id).await.unwrap();
     assert_eq!(
         pulls.iter().find(|p| p.number == 1).unwrap().unread,
@@ -650,17 +657,18 @@ async fn linked_pulls_outside_fifty_rotate_and_keep_the_last_confirmed_state() {
         pulls.iter().find(|p| p.number == 2).unwrap().state,
         PullRequestState::Merged
     );
-    assert_eq!(gh.calls("pr view").len(), 4);
+    list(true).await.unwrap();
+    assert_eq!(gh.calls("pr view").len(), 3);
     gh.set("rate_limit.json", &rate(100, 3600).to_string());
     manager.inner.board.age(2 * MINUTE);
     open_issues(&manager, false, true).await;
     list(true).await.unwrap();
-    assert_eq!(gh.calls("pr view").len(), 4);
+    assert_eq!(gh.calls("pr view").len(), 3);
     manager.inner.board.age(Duration::from_secs(3700));
     gh.set("pr-1.json", &gh_pull(1, "CLOSED").to_string());
     manager.pull_request_detail(&repo, 1).await.unwrap();
     list(true).await.unwrap();
-    assert_eq!(gh.calls("pr view").len(), 5);
+    assert_eq!(gh.calls("pr view").len(), 4);
     assert!(
         manager
             .session_pull_requests(&id)

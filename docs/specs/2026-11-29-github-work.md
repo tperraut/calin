@@ -216,10 +216,12 @@ that already looks at shipping sessions), repo by repo.
   read for both. A finished or archived session keeps its repo watched until GitHub has
   confirmed a merge or closure for each recorded or linked pull request. Absence from a
   list says nothing about state.
-- **Outside the list**: after a successful read of every state, Calin checks at most one
-  missing, unresolved linked pull request per repo by number with `gh pr view`. It takes
-  turns by number, including after a failure, and skips this read during a pause or while
-  the budget is low. After a merge or ready action, the lookup goes to that pull request
+- **Outside the list**: after a successful read of every state, Calin checks up to 50
+  missing, unresolved linked pull requests per repo. It uses `gh pr view` for one and
+  a single `gh api graphql` query by number for several. Unread links go first on the
+  first pass, then the least recently attempted go first, even after failures. One
+  missing number does not discard the other answers. Calin skips this read during a pause
+  or while the budget is low. After a merge or ready action, the lookup goes to that pull request
   if it is missing. The result updates existing entries without extending the list.
 - **Links without a shipping record**: the watcher also checks links from `gh pr create`
   after a restart, even for an archived task. Opening a preview supplies the same state
@@ -285,7 +287,8 @@ that already looks at shipping sessions), repo by repo.
 - **Names**: a repo's problem is not led by the repo's name; the list names it.
 - **Sessions**: when a Work list, a detail read or the watcher finds a change to a pull
   request recorded by shipping, its driver appends `pull_request_updated`, as shipping does.
-  Shipping sessions keep their own per-pull-request look and are skipped here. A session that is
+  Shipping sessions use their own poll. In dry run, the simulated ready and merge actions
+  supply its results, including the transition to done when all pulls are over. A session that is
   over records it the same way, so a pull request merged after the task ended is seen; recording
   never changes the session's status and starts nothing. Reading a repo's pull requests also
   links sessions by branch (section 1).

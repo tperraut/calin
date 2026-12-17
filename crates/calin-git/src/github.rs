@@ -230,8 +230,12 @@ impl GitHub {
         args: &[&str],
         stdin: Option<&str>,
     ) -> Result<Ran> {
+        self.check_result(what, self.run(dir, args, stdin))
+    }
+
+    fn check_result(&self, what: &str, result: std::result::Result<Ran, Failure>) -> Result<Ran> {
         let command = format!("{} {what}", self.program.display());
-        match self.run(dir, args, stdin) {
+        match result {
             Ok(ran) if ran.status.success() => Ok(ran),
             Ok(ran) => Err(Error::Git {
                 command,

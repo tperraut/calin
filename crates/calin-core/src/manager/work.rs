@@ -279,15 +279,25 @@ impl SessionManager {
                 .map_err(from_github)
         })
         .await?;
-        let repo = &asked.repo.id;
-        let pull = &mut detail.pull_request;
-        let recorded = self.reconcile(repo, std::slice::from_mut(pull)).await?;
-        let changed = self.inner.board.store_detail(repo, pull);
-        self.record_changes(recorded, std::slice::from_ref(pull));
+        self.receive_details(
+            &asked.repo.id,
+            std::slice::from_mut(&mut detail.pull_request),
+        )
+        .await?;
+        Ok(detail)
+    }
+
+    async fn receive_details(&self, repo: &str, pulls: &mut [WorkPullRequest]) -> Result<()> {
+        let recorded = self.reconcile(repo, pulls).await?;
+        let mut changed = false;
+        for pull in pulls.iter_mut() {
+            changed |= self.inner.board.store_detail(repo, pull);
+        }
+        self.record_changes(recorded, pulls);
         if changed {
             self.inner.store.work_changed(repo).await;
         }
-        Ok(detail)
+        Ok(())
     }
 
     /// The changed files of one pull request with their patches (`gh pr diff`; made up in dry
@@ -503,14 +513,29 @@ impl SessionManager {
             return;
         }
         let repo = &asked.repo.id;
-        let Some(number) = board.next_missing(repo, linked) else {
+        let numbers = board.next_missing(repo, linked);
+        if numbers.is_empty() {
             return;
-        };
-        board.read_made();
-        if let Err(err) = self.github_detail(asked, number).await {
-            board.failed(repo, keep, &err.to_string());
-            tracing::debug!(%repo, number, %err, "could not refresh a linked pull request");
         }
+        board.read_made();
+        if let Err(err) = self.read_missing(asked, numbers).await {
+            board.failed(repo, keep, &err.to_string());
+            tracing::debug!(%repo, %err, "could not refresh linked pull requests");
+        }
+    }
+
+    async fn read_missing(&self, asked: &Asked, numbers: Vec<u32>) -> Result<()> {
+        if let [number] = numbers.as_slice() {
+            return self.github_detail(asked, *number).await.map(drop);
+        }
+        let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
+        let mut pulls = blocking(move || {
+            github
+                .pull_requests_by_number(&dir, &numbers)
+                .map_err(from_github)
+        })
+        .await?;
+        self.receive_details(&asked.repo.id, &mut pulls).await
     }
 
     /// The repo's runs, the same way.
