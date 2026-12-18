@@ -1,21 +1,22 @@
 import type { Api } from "@calin/client/api/http";
 import type { SendMessageRequest } from "@calin/client/gen/SendMessageRequest";
-import { createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { Dialog } from "../../ui/Dialog";
 import { Button } from "../../ui/Button";
 
 type Decision = "fresh" | "resume" | "cancel";
 
-export function createFollowUp(api: Pick<Api, "sendMessage">) {
+export function createFollowUp(api: Pick<Api, "sendMessage">, scope: () => string) {
   const [pending, setPending] = createSignal<{ resolve: (choice: Decision) => void }>();
   let sending = false;
   let disposed = false;
 
   function choose(choice: Decision) {
-    pending()?.resolve(choice);
+    untrack(pending)?.resolve(choice);
     setPending(undefined);
   }
 
+  createEffect(scope, () => () => choose("cancel"));
   onCleanup(() => {
     disposed = true;
     choose("cancel");
@@ -32,9 +33,10 @@ export function createFollowUp(api: Pick<Api, "sendMessage">) {
   }
 
   async function submit(id: string, message: SendMessageRequest): Promise<boolean> {
+    const from = scope();
     const offer = await api.sendMessage(id, message);
+    if (disposed || from !== scope()) return false;
     if (!offer) return true;
-    if (disposed) return false;
     const choice = await new Promise<Decision>((resolve) => setPending({ resolve }));
     if (choice === "cancel") return false;
     const idle = choice === "fresh" ? { fresh: offer.after_seq } : { resume: offer.after_seq };

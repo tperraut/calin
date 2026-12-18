@@ -3,7 +3,7 @@ import { sessionTopic } from "@calin/client/api/socket";
 import type { Attachment } from "@calin/client/gen/Attachment";
 import { makeEvent, makeSession } from "@calin/client/testing/fixtures";
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
-import { createRoot } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
@@ -48,10 +48,25 @@ const enabled = (host: HTMLElement) => send(host).getAttribute("aria-disabled") 
 
 function pendingChoice() {
   const sendMessage = vi.fn(() => Promise.resolve({ after_seq: 42 }));
-  return createRoot((dispose) => ({ ...createFollowUp({ sendMessage }), sendMessage, dispose }));
+  return createRoot((dispose) => {
+    const [task, navigate] = createSignal("s1");
+    return { ...createFollowUp({ sendMessage }, task), sendMessage, dispose, navigate };
+  });
 }
 
 describe("files in the message box of a task", () => {
+  it("cancels the open choice when browser navigation changes the task", async () => {
+    const { send, sendMessage, dispose, navigate } = pendingChoice();
+    await settle();
+    const sent = send("s1", { text: "Continue" });
+    await settle();
+    navigate("s2");
+    await settle();
+    expect(await sent).toBe(false);
+    expect(sendMessage).toHaveBeenCalledOnce();
+    dispose();
+  });
+
   it("ignores an offer that arrives after leaving the task", async () => {
     const { send, sendMessage, dispose } = pendingChoice();
     const sent = send("s1", { text: "Continue" });

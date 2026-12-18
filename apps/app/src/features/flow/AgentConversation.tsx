@@ -77,7 +77,7 @@ export function AgentConversation(props: {
   agentHref: (agentId: string) => string;
 }) {
   const { api, sessions, ui } = useContext(AppDataContext);
-  const followUp = createFollowUp(api);
+  const followUp = createFollowUp(api, () => props.agentId);
   const node = createMemo(() =>
     props.team.graph()?.nodes.find((one) => one.agent?.id === props.agentId),
   );

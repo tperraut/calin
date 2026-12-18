@@ -29,7 +29,7 @@ export function worktreeLabel(repo: Pick<SessionRepo, "name" | "path">): string 
  */
 export function FilesPanel(props: { task: string }) {
   const { api, ui } = useContext(AppDataContext);
-  const followUp = createFollowUp(api);
+  const followUp = createFollowUp(api, () => props.task);
   const session = useSessionDetail(() => props.task);
   const attachments = useTaskAttachments(() => props.task);
   const staging = createStaging();
