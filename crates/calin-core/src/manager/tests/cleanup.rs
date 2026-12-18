@@ -8,14 +8,15 @@ use calin_proto::{
     PullRequest, PullRequestState, ReviewState, WorkPullRequest,
 };
 
-use super::orchestration::{commit, end_turn, head, input, repo_path, tree, until_label};
+use super::orchestration::{
+    commit, end_turn, head, input, repo_path, text_item, tree, until_label,
+};
 use super::*;
 use crate::store::EventDraft;
 
-/// A settled session on the puppet runner, its `api` clone pushed to a bare
-/// `origin` whose `HEAD` is `main`.
 struct Task {
     manager: SessionManager,
+    io: AgentIo,
     _dir: TempDir,
     clones: TempDir,
     id: String,
@@ -25,6 +26,10 @@ struct Task {
 }
 
 async fn task() -> Task {
+    task_with_result(None).await
+}
+
+async fn task_with_result(result: Option<&str>) -> Task {
     let Fixture {
         manager,
         mut starts,
@@ -45,11 +50,21 @@ async fn task() -> Task {
     wanted.repos = vec![attach(&api, Some(RepoMode::Write))];
     let id = manager.create_session(wanted).await.unwrap().session.id;
     let (_params, io) = within(starts.recv()).await.unwrap();
+    if let Some(result) = result {
+        emit(
+            &io,
+            RunnerOutput::Event(EventBody::ItemCompleted {
+                item: text_item("handoff", result),
+            }),
+        )
+        .await;
+    }
     emit(&io, RunnerOutput::TurnEnded).await;
     events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
     let repo = manager.get(&id).await.unwrap().repos.remove(0);
     Task {
         manager,
+        io,
         _dir: dir,
         clones,
         id,
@@ -200,6 +215,71 @@ fn targets(plan: &CleanupPlan) -> Vec<CleanupTarget> {
             unsaved_commits: item.unsaved_commits,
         })
         .collect()
+}
+
+#[tokio::test]
+async fn continuing_after_cleanup_without_a_runner_conversation_recovers_the_handoff() {
+    let prompt = restart_after_cleanup(Some("Next, check the importer.")).await;
+    assert!(prompt.contains("Calin checkpoint"), "{prompt}");
+    assert!(prompt.contains("Next, check the importer."), "{prompt}");
+}
+
+#[tokio::test]
+async fn continuing_after_cleanup_without_a_result_asks_for_analysis() {
+    let prompt = restart_after_cleanup(None).await;
+    assert!(!prompt.contains("Calin checkpoint"), "{prompt}");
+    assert!(
+        prompt.contains("Review the current code and git history"),
+        "{prompt}"
+    );
+}
+
+async fn restart_after_cleanup(result: Option<&str>) -> String {
+    let task = task_with_result(result).await;
+    task.manager.set_archived(&task.id, true).await.unwrap();
+    let done = task.clean(&task.plan().await, false).await;
+    assert!(done[0].local_deleted);
+    task.manager.store().close().await;
+    drop((task.manager, task.io));
+
+    let (manager, mut starts) = manager_in(&task._dir, false).await;
+    manager.set_archived(&task.id, false).await.unwrap();
+    manager.send_message(&task.id, "continue").await.unwrap();
+    let (params, _io) = within(starts.recv()).await.unwrap();
+    assert!(params.resume.is_none());
+    assert!(params.prompt.contains("\"start\""), "{}", params.prompt);
+    assert!(params.prompt.ends_with("continue"));
+    params.prompt
+}
+
+#[tokio::test]
+async fn continuing_after_cleanup_starts_from_the_default_branch_and_delivers_the_message() {
+    let mut task = task().await;
+    commit(&task.worktree(), "fix.txt", "the fix");
+    task.merge_into_main();
+    task.manager.set_archived(&task.id, true).await.unwrap();
+    let done = task.clean(&task.plan().await, false).await;
+    assert!(done[0].worktree_removed && done[0].local_deleted);
+
+    let merged = git(&task.clone, &["rev-parse", "origin/main"]);
+    git(&task.clone, &["switch", "-qc", "unrelated"]);
+    commit(&task.clone, "other.txt", "unrelated work");
+    task.manager.set_archived(&task.id, false).await.unwrap();
+    task.manager
+        .send_message(&task.id, "continue")
+        .await
+        .unwrap();
+
+    assert_eq!(
+        git(&task.worktree(), &["branch", "--show-current"]),
+        task.branch()
+    );
+    assert_eq!(task.tip(), merged);
+    assert!(task.worktree().join("fix.txt").exists());
+    assert!(matches!(
+        within(task.io.inputs.recv()).await,
+        Some(RunnerInput::UserMessage(text)) if text.contains("handoff") && text.ends_with("continue")
+    ));
 }
 
 #[tokio::test]
@@ -635,7 +715,7 @@ async fn an_open_or_closed_pull_request_keeps_the_branch_and_settings_still_recl
 
 #[tokio::test]
 async fn cleanup_keeps_local_commits_on_an_unmerged_branch_without_discard_consent() {
-    let task = task().await;
+    let mut task = task().await;
     let tip = commit(&task.worktree(), "draft.txt", "local work");
     task.manager.set_archived(&task.id, true).await.unwrap();
     let plan = task.manager.cleanup_plan(None).await.unwrap();
@@ -662,6 +742,16 @@ async fn cleanup_keeps_local_commits_on_an_unmerged_branch_without_discard_conse
         ),
         "content"
     );
+    task.manager.set_archived(&task.id, false).await.unwrap();
+    task.manager
+        .send_message(&task.id, "continue")
+        .await
+        .unwrap();
+    assert_eq!(git(&task.worktree(), &["rev-parse", "HEAD"]), tip);
+    assert!(matches!(
+        within(task.io.inputs.recv()).await,
+        Some(RunnerInput::UserMessage(text)) if text == "continue"
+    ));
 }
 
 #[tokio::test]

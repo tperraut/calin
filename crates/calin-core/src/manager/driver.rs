@@ -860,10 +860,7 @@ impl Driver {
                 self.answer(reply, result)
             }
             Command::SetArchived { archived, reply } => {
-                let result = self
-                    .manager()
-                    .archive_session(&self.session_id, archived)
-                    .await;
+                let result = self.set_archived(archived).await;
                 self.answer(reply, result)
             }
             Command::RemoveWorktree {
@@ -890,7 +887,9 @@ impl Driver {
                 session_repo_id,
                 reply,
             } => {
-                let result = self.restore_worktree(&session_repo_id).await;
+                let result = self
+                    .restore_worktree(&session_repo_id, worktrees::Restore::ExistingBranch)
+                    .await;
                 self.answer_with(reply, result)
             }
             Command::RerunSetup {
@@ -1132,6 +1131,27 @@ impl Driver {
         let parent = &self.setup.dispatch.as_ref()?.parent_session_id;
         let detail = self.inner.store.session(parent).await.ok()?;
         Some(detail.session.title)
+    }
+
+    async fn set_archived(&mut self, archived: bool) -> Result<()> {
+        let manager = self.manager();
+        if !manager
+            .archive_change_needed(&self.session_id, archived)
+            .await?
+        {
+            return Ok(());
+        }
+        self.append(EventDraft::new(EventBody::SessionArchived { archived }))
+            .await?;
+        if archived {
+            manager.free_build_folders_later(&self.session_id);
+        } else {
+            if self.status == SessionStatus::Done {
+                self.settle(SessionStatus::Review).await?;
+            }
+            manager.set_up_freed_later(&self.session_id);
+        }
+        Ok(())
     }
 
     async fn message(&mut self, text: String, attachments: Vec<Attachment>) -> Result<()> {

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::cmd::{Git, no_ssh_prompt, resolve_commit, work_dir};
+use crate::compare::target_commit;
 use crate::delivery::{count, default_branch, has_remote, local_ref};
 use crate::error::{Error, Result};
 use crate::worktree::{list, prune};
@@ -146,18 +147,6 @@ pub fn in_default(clone: &Path, remote: &str, branch: &str) -> Result<bool> {
     ) {
         (Some(tip), Some(default)) => is_ancestor(&dir, &tip, &default),
         _ => Ok(false),
-    }
-}
-
-/// The commit of `<remote>/<target>` when the clone has it, else of the local
-/// branch `target`; `None` for neither, or a name that is not a branch's.
-fn target_commit(dir: &Path, remote: &str, target: &str) -> Result<Option<String>> {
-    let Ok(local) = local_ref(target) else {
-        return Ok(None);
-    };
-    match resolve_commit(dir, &format!("refs/remotes/{remote}/{target}"))? {
-        Some(commit) => Ok(Some(commit)),
-        None => resolve_commit(dir, &local),
     }
 }
 

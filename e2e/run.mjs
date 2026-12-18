@@ -1923,6 +1923,23 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await listedBranch.waitFor({ state: "detached", timeout: 15000 });
   await page.setViewportSize(DESKTOP);
 
+  const previewLead = previewAfter.agents.find((agent) => agent.role === "lead");
+  await page.goto(`${base}/tasks/${previewId}?agent=${previewLead.id}`);
+  const followUp = "Continue the merged task";
+  await page.getByRole("combobox", { name: /^Message / }).fill(followUp);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await list.bodyHas(followUp, 15000);
+  const continued = await settled(previewId, "review");
+  check(
+    "sending from the archived conversation continues the cleaned task on a fresh branch",
+    continued === "review" &&
+      !(await api("GET", `/sessions/${previewId}`)).body.session.archived &&
+      existsSync(join(previewRepo.path, "calin-mock-notes.md")) &&
+      runGit(previewRepo.path, "branch", "--show-current").trim() === previewRepo.branch &&
+      runGit(previewRepo.path, "rev-parse", "HEAD") === runGit(alpha.path, "rev-parse", "main"),
+    continued,
+  );
+
   // ---- Settings: a change is saved and kept across a reload.
   await page.goto(`${base}/settings/behaviour`);
   const defaults = page.getByRole("group", { name: "Default permissions" });

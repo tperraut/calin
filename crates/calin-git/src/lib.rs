@@ -122,7 +122,7 @@ pub use cleanup::{
     commits_after, delete_session_branch, in_default,
 };
 pub use clone::clone_repo;
-pub use compare::{Tip, comparison_branches, target_merge_base};
+pub use compare::{Tip, comparison_branches, default_branch_tip, target_merge_base};
 pub use delivery::{
     CommitOutcome, commit_all, commit_file, commits_ahead, current_branch, default_branch,
     fetch_branch, has_remote, has_unpushed_commits, is_dirty, push_branch,

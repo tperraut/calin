@@ -1317,7 +1317,7 @@ async fn pull_requests_are_recorded_when_they_change_and_the_session_ends_with_t
     let states: Vec<PullRequestState> = detail.pull_requests.iter().map(|pr| pr.state).collect();
     assert_eq!(states, [PullRequestState::Merged, PullRequestState::Closed]);
 
-    // Done is done: nothing is watched, shipped or said any more.
+    d.manager.set_archived(&id, false).await.unwrap();
     let asked = d.gh.log().len();
     assert!(d.look(&id).await.is_empty());
     assert_eq!(d.gh.log().len(), asked);
@@ -1328,6 +1328,11 @@ async fn pull_requests_are_recorded_when_they_change_and_the_session_ends_with_t
     ] {
         assert!(matches!(refused, Err(Error::Conflict(_))), "{refused:?}");
     }
+
+    d.manager.set_archived(&id, true).await.unwrap();
+    d.manager.set_archived(&id, false).await.unwrap();
+    let turn = d.turn(&id, "one more thing").await;
+    assert!(turn.iter().any(is_status(SessionStatus::Running)));
 }
 
 #[tokio::test]

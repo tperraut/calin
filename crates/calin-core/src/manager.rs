@@ -1802,10 +1802,10 @@ impl SessionManager {
             .await
     }
 
-    async fn archive_session(&self, session_id: &str, archived: bool) -> Result<()> {
+    async fn archive_change_needed(&self, session_id: &str, archived: bool) -> Result<bool> {
         let session = self.get(session_id).await?.session;
         if session.archived == archived {
-            return Ok(());
+            return Ok(false);
         }
         if archived && !session.status.is_settled() {
             return Err(Error::Conflict(format!(
@@ -1828,16 +1828,7 @@ impl SessionManager {
                 status_name(busy.status)
             )));
         }
-        let event = EventBody::SessionArchived { archived };
-        self.inner
-            .store
-            .append(session_id, EventDraft::new(event))
-            .await?;
-        match archived {
-            true => self.free_build_folders_later(session_id),
-            false => self.set_up_freed_later(session_id),
-        }
-        Ok(())
+        Ok(true)
     }
 
     async fn unarchived(&self, session_id: &str) -> Result<Session> {

@@ -42,29 +42,53 @@ fn own_folder(path: &Path, work: &Path, clone: &Path, session_id: &str) -> bool 
         .file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| !suffix.is_empty() && name.ends_with(&suffix));
-    let in_repo = named
-        && (calin_git::in_worktrees_dir(clone, path)
-            || real(clone).is_some_and(|real| calin_git::in_worktrees_dir(&real, path)));
-    !linked && (in_work || in_repo)
+    !linked && (in_work || (named && in_repo_worktrees(clone, path)))
 }
 
-/// Puts the worktree back at `path` on `branch`, which must still exist.
-fn recreate(clone: &Path, path: &Path, branch: &str) -> Result<()> {
+fn in_repo_worktrees(clone: &Path, path: &Path) -> bool {
+    calin_git::in_worktrees_dir(clone, path)
+        || std::fs::canonicalize(clone).is_ok_and(|real| calin_git::in_worktrees_dir(&real, path))
+}
+
+pub(super) enum Restore {
+    ExistingBranch,
+    Continue,
+}
+
+impl Restore {
+    fn allows_new_branch(&self, driver: &Driver, repo: &SessionRepo, branch: &str) -> bool {
+        matches!(self, Self::Continue)
+            && !driver.setup.branches.contains_key(&repo.repo_id)
+            && calin_git::is_session_branch(branch, &driver.session_id)
+    }
+}
+
+fn recreate(
+    clone: &Path,
+    path: &Path,
+    branch: &str,
+    allow_fresh_branch: bool,
+) -> Result<calin_git::WorktreeOutcome> {
     let status = calin_git::worktree_status(clone, path, branch, None)?;
-    if !status.branch_exists {
+    let start = if status.branch_exists {
+        None
+    } else if allow_fresh_branch {
+        Some(
+            calin_git::default_branch_tip(clone, REMOTE)?.ok_or_else(|| {
+                Error::Conflict(format!(
+                    "cannot recreate {branch}: the default branch is unknown"
+                ))
+            })?,
+        )
+    } else {
         return Err(Error::Conflict(format!(
             "the branch {branch} is gone: the worktree cannot come back"
         )));
-    }
-    // Its `.worktrees/` may have gone with it; one made before 2026-11-30
-    // comes back in the data directory, where it was.
-    if calin_git::in_worktrees_dir(clone, path)
-        || std::fs::canonicalize(clone).is_ok_and(|real| calin_git::in_worktrees_dir(&real, path))
-    {
+    };
+    if in_repo_worktrees(clone, path) {
         calin_git::prepare_worktrees_dir(clone)?;
     }
-    calin_git::create_worktree(clone, path, branch, None)?;
-    Ok(())
+    Ok(calin_git::create_worktree(clone, path, branch, start.as_deref())?.outcome)
 }
 
 impl Driver {
@@ -201,8 +225,11 @@ impl Driver {
         Ok(remote)
     }
 
-    /// Puts a deleted worktree back on its branch, at the same path.
-    pub(super) async fn restore_worktree(&mut self, session_repo_id: &str) -> Result<SessionRepo> {
+    pub(super) async fn restore_worktree(
+        &mut self,
+        session_repo_id: &str,
+        restore: Restore,
+    ) -> Result<SessionRepo> {
         let (repo, branch) = worktree_repo(&self.repos, session_repo_id)?;
         let repo = repo.clone();
         let path = PathBuf::from(&repo.path);
@@ -213,13 +240,21 @@ impl Driver {
             )));
         }
         let clone = self.clone_of(&repo).await?;
-        blocking(move || recreate(&clone, &path, &branch)).await?;
+        let allow_fresh_branch = restore.allows_new_branch(self, &repo, &branch);
+        let outcome =
+            blocking(move || recreate(&clone, &path, &branch, allow_fresh_branch)).await?;
         self.record(EventBody::WorktreeRestored {
             session_repo_id: session_repo_id.to_owned(),
         })
         .await?;
         self.inner.worktree_sizes.forget(Path::new(&repo.path));
         self.setup_restored(&repo).await?;
+        if outcome == calin_git::WorktreeOutcome::Created {
+            self.notes.push(format!(
+                "[Calin] The previous branch for {} was gone. Its new worktree at {} starts from the default branch. Use the handoff if available. Otherwise review the task history and current code before continuing.",
+                repo.name, repo.path
+            ));
+        }
         Ok(repo)
     }
 
@@ -318,18 +353,26 @@ impl Driver {
         .await
     }
 
-    /// Recreates every worktree of the session that was deleted, before a
-    /// turn needs them.
     pub(super) async fn restore_missing(&mut self) -> Result<()> {
-        let missing: Vec<String> = self
+        let missing: Vec<_> = self
             .repos
             .iter()
             .filter(|repo| repo.mode == RepoMode::Write && repo.branch.is_some())
             .filter(|repo| !Path::new(&repo.path).exists())
             .map(|repo| repo.id.clone())
             .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
         for id in missing {
-            self.restore_worktree(&id).await?;
+            self.restore_worktree(&id, Restore::Continue).await?;
+        }
+        if self.handle.is_none()
+            && let Some(lead) = &self.lead
+            && lead.native_session_id.is_none()
+        {
+            let context = self.restored_context(lead).await;
+            self.notes.push(context);
         }
         Ok(())
     }
