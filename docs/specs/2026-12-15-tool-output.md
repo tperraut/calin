@@ -86,10 +86,15 @@ that something is absent.
 
 `CALIN_CHECK_OUTPUT=1` opts into saving verbose workflow checks. Unset it and restart
 to disable both capture and retrieval. Each check combines stdout and stderr on one pipe.
-Calin saves the raw bytes before the 16 KiB tail limit. It keeps results over 4096 bytes
-in private files alongside the session log until the session data is removed. They may
-contain secrets. A check that runs out of storage or fails to drain its pipe keeps the
-ordinary tail and warns that the full output is unavailable. It never advertises a partial file.
+Calin buffers up to 8 MiB of raw output per command in memory. Only after the pipe drains
+completely does Calin write results over 4096 bytes to a private file and publish it
+atomically alongside the session log. Files may contain secrets and remain until the
+session data is removed.
+
+If output exceeds 8 MiB, Calin discards the buffer, keeps the ordinary 16 KiB tail and
+warns that the command exceeded the limit and no full file is available. If storage fails
+or the pipe fails to drain, Calin also keeps the ordinary tail and warns that full output
+is unavailable. A lingering drain cannot write a file. Calin never advertises a partial file.
 
 The check item and any reference to its output in a lead prompt show at most 4096 bytes
 when saved, including the exit status or reason, the omitted byte count and the tail.
