@@ -1,6 +1,6 @@
 use super::orchestration::{all_events, head, text_item};
 use super::*;
-use calin_proto::Effort;
+use calin_proto::{Effort, IdleResumeReason as Reason};
 
 fn enabled() -> ManagerConfig {
     ManagerConfig {
@@ -304,6 +304,7 @@ async fn matched_mock_tasks_finish_the_follow_up_and_reread_on_both_paths() {
         let mut decisions = vec![];
         for event in events {
             if let EventBody::IdleReturn {
+                reason,
                 eligible,
                 fresh,
                 checkpoint_bytes,
@@ -311,6 +312,16 @@ async fn matched_mock_tasks_finish_the_follow_up_and_reread_on_both_paths() {
             } = event.body
             {
                 assert!(eligible);
+                assert_eq!(
+                    reason,
+                    if observe_only {
+                        Some(Reason::ObserveOnly)
+                    } else if fresh {
+                        None
+                    } else {
+                        Some(Reason::ResumeRequested)
+                    }
+                );
                 decisions.push((fresh, checkpoint_bytes.unwrap()));
             }
         }
@@ -481,7 +492,27 @@ async fn progress_followed_by_a_failed_tool_or_interrupt_is_not_a_result() {
         emit(&io, RunnerOutput::TurnEnded).await;
         events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
         manager.send_message(&id, "continue").await.unwrap();
-        assert_return(&all_events(&manager, &id).await, 120_000, None);
+        let events = all_events(&manager, &id).await;
+        let decision = events
+            .iter()
+            .find(|e| matches!(e.body, EventBody::IdleReturn { .. }))
+            .unwrap();
+        let mut wire = serde_json::to_value(&decision.body).unwrap();
+        wire.as_object_mut().unwrap().remove("reason");
+        assert!(matches!(
+            serde_json::from_value::<EventBody>(wire).unwrap(),
+            EventBody::IdleReturn { reason: None, .. }
+        ));
+        assert_return(
+            &events,
+            120_000,
+            None,
+            Some(if interrupted {
+                Reason::Interrupted
+            } else {
+                Reason::MissingResult
+            }),
+        );
     }
 }
 
@@ -519,7 +550,12 @@ async fn a_gap_before_idle_replays_the_missing_usage_for_recent_input() {
     emit(&io, RunnerOutput::TurnEnded).await;
     events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
     manager.send_message(&id, "go").await.unwrap();
-    assert_return(&all_events(&manager, &id).await, 120_000, None);
+    assert_return(
+        &all_events(&manager, &id).await,
+        120_000,
+        None,
+        Some(Reason::Recent),
+    );
 }
 
 #[tokio::test]
@@ -547,7 +583,12 @@ async fn recent_input_records_the_live_reading_without_reopening_the_log() {
         within(old.inputs.recv()).await,
         Some(RunnerInput::UserMessage("go".into()))
     );
-    assert_return(&all_events(&manager, id).await, 123_456, None);
+    assert_return(
+        &all_events(&manager, id).await,
+        123_456,
+        None,
+        Some(Reason::Recent),
+    );
 }
 
 #[tokio::test]
@@ -569,10 +610,16 @@ async fn only_the_last_reading_after_idle_counts_and_the_event_times_measure_the
         &all_events(&manager, id).await,
         100_001,
         Some((next.prompt.len() - "go".len()) as u32),
+        None,
     );
 }
 
-fn assert_return(events: &[Event], tokens: u64, checkpoint_bytes: Option<u32>) {
+fn assert_return(
+    events: &[Event],
+    tokens: u64,
+    checkpoint_bytes: Option<u32>,
+    reason: Option<Reason>,
+) {
     let idle = events
         .iter()
         .find(|e| {
@@ -597,6 +644,7 @@ fn assert_return(events: &[Event], tokens: u64, checkpoint_bytes: Option<u32>) {
     assert_eq!(
         decision.body,
         EventBody::IdleReturn {
+            reason,
             idle_ms: Some(message.ts - idle.ts),
             used_tokens: Some(tokens),
             eligible: checkpoint_bytes.is_some(),
