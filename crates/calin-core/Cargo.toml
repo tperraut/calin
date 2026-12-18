@@ -21,6 +21,7 @@ serde-saphyr = { version = "2.2.0", default-features = false, features = ["deser
 # Its event parser: tells whether a workflow file has comments a graph edit would drop.
 granit-parser = { version = "2.2.0", default-features = false, features = ["std", "comments"] }
 thiserror = "2.0.21"
+tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros"] }
 tracing = "0.1.44"
 ulid = "3.0.0"
@@ -29,5 +30,4 @@ ulid = "3.0.0"
 workspace = true
 
 [dev-dependencies]
-tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["rt-multi-thread"] }

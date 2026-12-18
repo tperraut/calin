@@ -196,6 +196,8 @@ pub struct NodeResult {
     /// Outputs; each key must be an output of the node's type. Missing ones render empty.
     #[serde(default)]
     pub outputs: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_preview: Option<String>,
 }
 
 impl NodeResult {
@@ -205,6 +207,7 @@ impl NodeResult {
             node: node.into(),
             port: port.into(),
             outputs: BTreeMap::new(),
+            check_preview: None,
         }
     }
 
@@ -291,6 +294,8 @@ pub struct RunState {
     finish: Option<Finish>,
     nodes: BTreeMap<String, NodeRun>,
     outputs: Outputs,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    check_previews: BTreeMap<String, String>,
     taken: Vec<TakenEdge>,
 }
 
@@ -305,6 +310,7 @@ pub fn start(workflow: Workflow, context: Context) -> (RunState, Vec<Action>) {
         finish: None,
         nodes: BTreeMap::new(),
         outputs: Outputs::new(),
+        check_previews: BTreeMap::new(),
         taken: Vec::new(),
     };
     let action = match state.workflow.start_node().map(|n| n.id.clone()) {
@@ -362,6 +368,10 @@ pub fn advance(
     let mut next = state.clone();
     next.active = None;
     next.outputs.record(&result.node, result.outputs);
+    next.check_previews.remove(&result.node);
+    if let Some(preview) = result.check_preview {
+        next.check_previews.insert(result.node.clone(), preview);
+    }
     let action = next.leave(&result.node, &result.port);
     Ok((next, vec![action]))
 }
@@ -633,7 +643,15 @@ impl RunState {
 
     /// With verdicts, the prompt ends with the instruction to give one.
     fn agent_action(&self, node: String, agent: &AgentNode) -> Action {
-        let mut prompt = agent.prompt.render(&self.context, &self.outputs);
+        let mut prompt = agent
+            .prompt
+            .render_with(&self.context, &self.outputs, |id, key| {
+                if !agent.fresh && key == "output" {
+                    self.check_previews.get(id).map(String::as_str)
+                } else {
+                    None
+                }
+            });
         if !agent.verdicts.is_empty() {
             prompt.push_str("\n\n");
             prompt.push_str(&verdict_instruction(&agent.verdicts));

@@ -81,3 +81,34 @@ that something is absent.
 - No shell interception: Calin does not rewrite commands or wrap the agent's shell.
 - Saved bytes and retrievals describe tool behavior. They cannot establish token or cost savings.
 - The mock runner emits no `tool_output_measured`.
+
+## 6. Workflow checks
+
+`CALIN_CHECK_OUTPUT=1` opts into saving verbose workflow checks. Unset it and restart
+to disable both capture and retrieval. Each check combines stdout and stderr on one pipe.
+Calin saves the raw bytes before the 16 KiB tail limit. It keeps results over 4096 bytes
+in private files alongside the session log until the session data is removed. They may
+contain secrets. A check that runs out of storage or fails to drain its pipe keeps the
+ordinary tail and warns that the full output is unavailable. It never advertises a partial file.
+
+The check item and any reference to its output in a lead prompt show at most 4096 bytes
+when saved, including the exit status or reason, the omitted byte count and the tail.
+Short output stays unchanged. A partial result cannot prove absence. Calin directs the
+lead to read ranges with `read_check_output` instead of repeating the command. The tool
+takes a check id and a zero-based byte offset in the calling session only. An optional
+`limit` asks for 1 to 4096 bytes, default 4096. Each result includes the next offset.
+Text ranges respect UTF-8 characters. Invalid bytes display as replacement characters.
+When the tail contains a replacement character, the preview reports the original size
+and leaves the omitted byte count unknown. Missing files and invalid offsets are errors.
+
+Measure the prompt at runner input and the range at MCP delivery. Count UTF-8 bytes and
+characters separately. Neither proves provider token use. Check items can exist without
+ever reaching an agent, so they do not count as `tool_output_measured`. Claude keeps its
+own measurements. Setup goes to the transcript and failed clean commands to the server
+log. Neither sends its output to the lead.
+
+In an offline Codex CLI 0.178.0 probe, a local Responses endpoint requested an
+`exec_command` that printed 120014 ASCII bytes and exited 7. The command event contained
+the whole output. The next request and rollout held 10213 characters in the tool result,
+including the truncation warning. The middle marker was gone and the model got no
+retrieval path. Keep the runner's limits and the source filtering guidance.
