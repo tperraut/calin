@@ -343,18 +343,6 @@ pub enum EventBody {
     InputWithdrawn {
         input_id: String,
     },
-    IdleReturn {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        reason: Option<IdleResumeReason>,
-        #[ts(type = "number | null")]
-        idle_ms: Option<i64>,
-        #[ts(type = "number | null")]
-        used_tokens: Option<u64>,
-        checkpoint_bytes: Option<u32>,
-        eligible: bool,
-        fresh: bool,
-    },
     /// Something went wrong that the user should see in the transcript.
     Error {
         message: String,
@@ -365,24 +353,6 @@ pub enum EventBody {
     /// reader skips this one.
     #[serde(other)]
     Ignored,
-}
-
-#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum IdleResumeReason {
-    Recent,
-    SmallContext,
-    MissingContext,
-    Interrupted,
-    Stale,
-    PriorAttachment,
-    IncompleteHistory,
-    MissingResult,
-    UnsafeText,
-    TooLarge,
-    ObserveOnly,
-    ResumeRequested,
 }
 
 /// What an input for the lead agent waits for (`input_queued`).

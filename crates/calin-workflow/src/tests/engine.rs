@@ -191,25 +191,6 @@ fn spec_example_success() {
 }
 
 #[test]
-fn check_previews_only_apply_to_the_latest_run_in_lead_prompts() {
-    let (mut state, _) = begin(ok(spec_example()));
-    step(&mut state, NodeResult::new("implement", "done"));
-    let mut result = NodeResult::new("tests", "fail").with("output", "original");
-    result.check_preview = Some("partial {{task}}".into());
-    let action = step(&mut state, result);
-    assert!(
-        matches!(action, Action::RunAgent {prompt,..} if prompt.ends_with("partial {{task}}\n"))
-    );
-    assert_eq!(state.outputs().get("tests", "output"), Some("original"));
-    step(&mut state, NodeResult::new("fix", "done"));
-    let next = step(
-        &mut state,
-        NodeResult::new("tests", "fail").with("output", "short"),
-    );
-    assert!(matches!(next, Action::RunAgent {prompt,..} if prompt.ends_with("short\n")));
-}
-
-#[test]
 fn spec_example_retry_loop() {
     let (mut s, _) = begin(ok(spec_example()));
     step(&mut s, NodeResult::new("implement", "done"));

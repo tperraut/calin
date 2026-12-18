@@ -29,7 +29,7 @@ mod references;
 mod work;
 
 pub use actions::FailedJob;
-pub use created::{CreatedItem, created_by_command, parse_work_url, visit_shell_commands};
+pub use created::{CreatedItem, created_by_command, parse_work_url};
 pub use diff::parse_pull_request_diff;
 pub use issues::{IssueQuery, PullRequestItem, github_origin, on_github};
 pub use limit::{RateLimit, RateWindow};

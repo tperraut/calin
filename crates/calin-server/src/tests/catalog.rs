@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use calin_agents::{AgentHandle, AgentIo, Runner, RunnerError, RunnerOutput, StartParams};
-use calin_proto::{ItemContent, ItemStatus, RepoSet, SessionRepo, Settings};
+use calin_proto::{RepoSet, SessionRepo, Settings};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
@@ -615,10 +615,6 @@ impl Runner for Capture {
 pub(super) type Starts = mpsc::UnboundedReceiver<(StartParams, AgentIo)>;
 
 pub(super) async fn capturing_state(dir: &TempDir) -> (AppState, Starts) {
-    capture_with(dir, config()).await
-}
-
-async fn capture_with(dir: &TempDir, config: ManagerConfig) -> (AppState, Starts) {
     let store = Store::open(Home::new(dir.path())).await.unwrap();
     let mut registry = RunnerRegistry::new(RegistryConfig {
         mock: MockConfig {
@@ -629,185 +625,13 @@ async fn capture_with(dir: &TempDir, config: ManagerConfig) -> (AppState, Starts
     });
     let (starts, started) = mpsc::unbounded_channel();
     registry.register(Arc::new(Capture { starts }));
-    let manager = SessionManager::start_with(store, registry, config)
+    let manager = SessionManager::start_with(store, registry, config())
         .await
         .unwrap();
     let state = AppState::new(manager)
         .with_assets(Assets::empty())
         .with_paired_browsers(paired_test_browser());
     (state, started)
-}
-
-async fn verbose_check(
-    data: &TempDir,
-    clones: &TempDir,
-    settings: ManagerConfig,
-) -> (Router, Starts, StartParams, AgentIo) {
-    let home = git_repo(clones.path(), "home");
-    write(
-        &home,
-        ".calin/workflows/check.yaml",
-        r#"
-version: 1
-name: Check
-nodes:
-  - { id: start, type: start }
-  - id: loud
-    type: check
-    command: |
-      echo ran >> runs
-      printf abc
-      i=0; while [ $i -lt 6000 ]; do printf '🌊'; i=$((i+1)); done
-      printf 'failure' >&2
-      exit 7
-  - id: next
-    type: check
-    command: |
-      printf '%s' '{{nodes.loud.output}}' > previous
-      printf short
-  - { id: fix, type: agent, prompt: "{{nodes.next.output}} {{nodes.loud.exit_code}} {{nodes.loud.output}}" }
-  - { id: end, type: end }
-edges:
-  - { from: start, to: loud }
-  - { from: loud.fail, to: next }
-  - { from: next.pass, to: fix }
-  - { from: fix.done, to: end }
-"#,
-    );
-    let (state, mut starts) = capture_with(data, settings).await;
-    state
-        .manager()
-        .set_tool_endpoint(format!("http://{LOCAL}/api/v1/mcp"));
-    let app = router(state.clone());
-    let reply = put(&app, "/api/v1/settings", json!({"home_repo":home})).await;
-    assert_eq!(reply.status, StatusCode::OK);
-    create_with(
-        &app,
-        json!({"prompt":"test","runner":"capture","workflow":"check"}),
-    )
-    .await;
-    let (params, io) = tokio::time::timeout(TIMEOUT, starts.recv())
-        .await
-        .unwrap()
-        .unwrap();
-    let previous = std::fs::read_to_string(params.cwd.join("previous")).unwrap();
-    assert!(previous.len() <= 16384 && previous.len() > 16378);
-    assert!(previous.ends_with("🌊failure"));
-    let events = events_until(&state, &params.session_id, |event| {
-        matches!(&event.body, EventBody::ItemCompleted { item } if item.status == ItemStatus::Failed)
-    })
-    .await;
-    let EventBody::ItemCompleted { item } = &events.last().unwrap().body else {
-        panic!("missing failed check");
-    };
-    assert!(matches!(
-        &item.content,
-        ItemContent::Tool { name, output: Some(output), .. } if name == "check" && output == &previous
-    ));
-    (app, starts, params, io)
-}
-
-#[tokio::test]
-async fn verbose_checks_by_default_keep_only_the_tail_and_refuse_reads() {
-    let data = TempDir::new().unwrap();
-    let clones = TempDir::new().unwrap();
-    let (app, _starts, params, _io) = verbose_check(&data, &clones, config()).await;
-    assert_eq!(
-        params.prompt,
-        format!("short 7 {}failure", "🌊".repeat(4094))
-    );
-    let session = Home::new(data.path()).session_dir(&params.session_id);
-    for entry in session.read_dir().unwrap() {
-        let name = entry.unwrap().file_name();
-        assert!(!name.to_string_lossy().starts_with("check-"), "{name:?}");
-    }
-    let endpoint = endpoint_of(&params);
-    let name = "read_check_output";
-    let listed = rpc(&app, &endpoint, json!(1), "tools/list", Value::Null).await;
-    let tools = listed["result"]["tools"].as_array().unwrap();
-    assert!(!tools.is_empty() && tools.iter().all(|tool| tool["name"] != name));
-    let args = json!({"id":"check-01ARZ3NDEKTSV4RRFFQ69G5FAV","offset":0});
-    let call = json!({"name":name,"arguments":args});
-    let refused = rpc(&app, &endpoint, json!(2), "tools/call", call).await;
-    assert_eq!(refused["error"]["message"], format!("unknown tool: {name}"));
-}
-
-#[tokio::test]
-async fn verbose_checks_are_recoverable_only_from_the_session_that_ran_them() {
-    let data = TempDir::new().unwrap();
-    let clones = TempDir::new().unwrap();
-    let mut settings = config();
-    settings.check_output = true;
-    let (app, mut starts, params, _io) = verbose_check(&data, &clones, settings).await;
-    let endpoint = endpoint_of(&params);
-    let prompt = &params.prompt;
-    assert!(prompt.starts_with("short 7 [Partial check output"));
-    assert!(prompt.ends_with("🌊failure"));
-    assert!(prompt.contains("exit status 7"));
-    assert!(prompt.contains("cannot prove absence"));
-    assert!(prompt.contains("read_check_output"));
-    assert!(prompt.len() <= 4104);
-    assert!(!prompt.contains('�'));
-    let tail = prompt.split_once('\n').unwrap().1;
-    assert_eq!(tail.len(), 3583);
-    assert_eq!(tail.chars().count(), 901);
-    assert!(prompt.contains("20427 of 24010 bytes omitted"));
-    let id = prompt
-        .split_whitespace()
-        .find(|s| s.starts_with("check-"))
-        .unwrap();
-    let name = "read_check_output";
-    let listed = rpc(&app, &endpoint, json!(1), "tools/list", Value::Null).await;
-    assert!(listed.to_string().contains(name));
-    let mut offset = 0;
-    let mut recovered = String::new();
-    let mut delivered = (0, 0);
-    while offset < 24010 {
-        let args = json!({"id":id,"offset":offset});
-        let (text, error) = call_tool(&app, &endpoint, name, args).await;
-        assert!(!error, "{text}");
-        delivered.0 += text.len();
-        delivered.1 += text.chars().count();
-        let (header, range) = text.split_once('\n').unwrap();
-        assert!(range.len() <= 4096 && !range.is_empty());
-        offset += range.len();
-        assert!(header.contains(&format!("next offset {offset}")));
-        recovered.push_str(range);
-    }
-    assert_eq!(recovered, format!("abc{}failure", "🌊".repeat(6000)));
-    println!(
-        "Runner prompt {} bytes, {} chars. MCP reads {} bytes, {} chars.",
-        prompt.len(),
-        prompt.chars().count(),
-        delivered.0,
-        delivered.1
-    );
-    let (page, error) =
-        call_tool(&app, &endpoint, name, json!({"id":id,"offset":3,"limit":5})).await;
-    assert!(!error && page.ends_with("\n🌊") && page.contains("next offset 7"));
-    assert_eq!(
-        std::fs::read_to_string(params.cwd.join("runs")).unwrap(),
-        "ran\n"
-    );
-    for args in [
-        json!({"id":"../events.ndjson","offset":0}),
-        json!({"id":id,"offset":4}),
-        json!({"id":id,"offset":24011}),
-        json!({"id":id,"offset":-1}),
-        json!({"id":id,"offset":3,"limit":1}),
-        json!({"id":id,"offset":0,"limit":0}),
-        json!({"id":id,"offset":0,"limit":4097}),
-    ] {
-        assert!(call_tool(&app, &endpoint, name, args).await.1);
-    }
-    create_with(&app, json!({"prompt":"other","runner":"capture"})).await;
-    let (other, _other_io) = tokio::time::timeout(TIMEOUT, starts.recv())
-        .await
-        .unwrap()
-        .unwrap();
-    let args = json!({"id":id,"offset":0});
-    let (text, error) = call_tool(&app, &endpoint_of(&other), name, args).await;
-    assert!(error && text.contains("unavailable"));
 }
 
 /// A session whose agent the test plays, with `api` attached, and the

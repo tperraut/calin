@@ -118,12 +118,6 @@ is a failure port too. All outputs are strings. `timeout_seconds` is 1 to 86,400
   `write` repo's own `checks` from the home repo's `repos.yaml`, in the order of the session's repo
   set, stopping at the first failure; a session with no changed repo that declares checks passes.
   `output` is the combined output of the last command that ran, capped at 16 KiB from the end.
-  The transcript's completed check item always keeps that same tail. With `CALIN_CHECK_OUTPUT=1`,
-  only references to `output` in the lead's agent prompts use a recoverable preview for saved
-  output. Above 8 MiB per command the prompt includes the ordinary tail and a warning.
-  Other templates keep the original value. Fresh and parallel agents run in separate sessions
-  and have no access to the parent's saved files. [Tool output, section 6](2026-12-15-tool-output.md#6-workflow-checks)
-  distinguishes test measurements from runtime usage counters and unknown provider token use.
 - **`loop`** counts. Each time it is entered it adds one to `iteration` and leaves through
   `repeat`, until `iteration` would exceed `max`, when it leaves through `exhausted`.
 - **`gate`** asks the user to approve or reject, with an optional comment. The session waits.

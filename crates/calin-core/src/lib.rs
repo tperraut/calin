@@ -39,7 +39,7 @@ pub use error::{Error, Result};
 pub use home::{ENV_HOME, Home, HomeError, resolve_home};
 pub use manager::{
     AgentRepo, AutoResumeTiming, ChildSpec, CompactionDecision, Dispatched, DispatchedRepo,
-    IdleHandoff, ManagerConfig, NoteOutcome, ReviewTarget, SessionManager,
+    ManagerConfig, NoteOutcome, ReviewTarget, SessionManager,
 };
 pub use store::{
     Dispatch, EventDraft, Feed, LinkFilter, Live, LiveEnd, NewSession, OpenPermission,

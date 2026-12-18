@@ -12,7 +12,6 @@ mod artifacts;
 mod auto_resume;
 mod automate;
 mod build_folders;
-mod check_output;
 mod cleanup;
 mod delivery;
 mod driver;
@@ -181,11 +180,9 @@ pub struct SessionManager {
 /// default; tests shorten the waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManagerConfig {
-    pub check_output: bool,
     /// How long the setup command of a new worktree may run before it is
     /// stopped and counted as failed.
     pub setup_limit: Duration,
-    pub idle_handoff: Option<IdleHandoff>,
     /// How long a repo's clean command may run when its task is archived
     /// before it is killed with what it started.
     pub clean_limit: Duration,
@@ -228,29 +225,10 @@ pub struct ManagerConfig {
     pub interrupt_grace: Duration,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct IdleHandoff {
-    pub observe_only: bool,
-    pub min_idle: Duration,
-    pub min_tokens: u64,
-}
-
-impl Default for IdleHandoff {
-    fn default() -> Self {
-        Self {
-            observe_only: true,
-            min_idle: Duration::from_secs(3600),
-            min_tokens: 100_000,
-        }
-    }
-}
-
 impl Default for ManagerConfig {
     fn default() -> Self {
         Self {
-            check_output: false,
             setup_limit: SETUP_LIMIT,
-            idle_handoff: None,
             clean_limit: CLEAN_LIMIT,
             gh_bin: PathBuf::from(GH_BIN),
             gh_timeout: GH_TIMEOUT,

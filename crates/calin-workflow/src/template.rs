@@ -131,15 +131,6 @@ impl Template {
     /// Renders with `context` and the outputs recorded so far. An output not recorded yet
     /// renders as the empty string.
     pub fn render(&self, context: &Context, outputs: &Outputs) -> String {
-        self.render_with(context, outputs, |_, _| None)
-    }
-
-    pub(crate) fn render_with<'a>(
-        &self,
-        context: &Context,
-        outputs: &'a Outputs,
-        preview: impl Fn(&str, &str) -> Option<&'a str>,
-    ) -> String {
         let mut out = String::with_capacity(self.source.len());
         for segment in &self.segments {
             match segment {
@@ -148,11 +139,7 @@ impl Template {
                 Segment::SessionTitle => out.push_str(&context.session_title),
                 Segment::SessionBranch => out.push_str(&context.session_branch),
                 Segment::NodeOutput { node, output } => {
-                    out.push_str(
-                        preview(node, output)
-                            .or_else(|| outputs.get(node, output))
-                            .unwrap_or(""),
-                    );
+                    out.push_str(outputs.get(node, output).unwrap_or(""));
                 }
             }
         }

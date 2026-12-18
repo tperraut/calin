@@ -8,7 +8,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, runGit, screenshotDir, start } from "./harness.mjs";
-import { idleHandoff } from "./idle-handoff.mjs";
 
 const binary = resolve(process.argv[2] ?? "../target/debug/calin");
 const shots = screenshotDir(process.argv[3]);
@@ -26,7 +25,7 @@ try {
       mkdirSync(join(claude, "skills", "e2e-skill"), { recursive: true });
       writeFileSync(join(claude, "agents", "e2e-reviewer.md"), "---\nname: e2e-reviewer\ndescription: Reviews the e2e diff.\n---\n\n# E2E reviewer\n\nReads the **whole** file.\n");
       writeFileSync(join(claude, "skills", "e2e-skill", "SKILL.md"), "---\nname: e2e-skill\ndescription: Does the e2e thing.\n---\nBody\n");
-      return { CLAUDE_CONFIG_DIR: claude, CALIN_CHECK_OUTPUT: "1" };
+      return { CLAUDE_CONFIG_DIR: claude };
     },
   });
 } catch (error) {
@@ -93,11 +92,10 @@ try {
     return status;
   }
   /** Starts a session through the API, as setup for what the page is checked on. */
-  async function startTask(prompt, repos = [], mode = "autonomous", workflow) {
+  async function startTask(prompt, repos = [], mode = "autonomous") {
     const made = await api("POST", "/sessions", {
       prompt,
       permission_mode: mode,
-      workflow,
       repos: repos.map((r) => ({ repo_id: r.id })),
     });
     if (made.status !== 201) throw new Error(`could not start "${prompt}": ${JSON.stringify(made.body)}`);
@@ -2399,32 +2397,11 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the phone console is clean", phone.errors.length === 0, JSON.stringify(phone.errors).slice(0, 300));
 
   // ---- The home repo's pull (workspace spec, section 8): in dry run the status is made up, with no remote.
-  const homeRepo = await repo("home", {
-    "README.md": "# home\n",
-    ".calin/workflows/verbose.yaml": `
-version: 1
-name: Verbose
-nodes:
-  - { id: start, type: start }
-  - { id: tests, type: check, command: "yes x | head -10000; echo failed >&2; exit 7" }
-  - { id: fix, type: agent, prompt: "Investigate {{nodes.tests.output}}" }
-  - { id: end, type: end }
-edges:
-  - { from: start, to: tests }
-  - { from: tests.fail, to: fix }
-  - { from: fix.done, to: end }
-`,
-  }, { under: "homes" });
+  const homeRepo = await repo("home", { "README.md": "# home\n" }, { under: "homes" });
   const savedHome = await api("PUT", "/settings", { ...(await api("GET", "/settings")).body, home_repo: homeRepo.path });
   check("a home repo is saved for the pull", savedHome.status === 200, JSON.stringify(savedHome.body).slice(0, 200));
   const homePull = await open(DESKTOP, "home-pull");
   current = homePull;
-  const verbose = await startTask("Run the verbose check", [], "autonomous", "verbose");
-  check("the failed check reached its recovery step", (await settled(verbose, "review", "failed")) === "review");
-  const checkLead = (await api("GET", `/sessions/${verbose}`)).body.agents[0].id;
-  await homePull.page.goto(`${base}/tasks/${verbose}?agent=${checkLead}`);
-  await homePull.bodyHas("Investigate [Partial check output, exit status 7", 15000);
-  check("the mock lead received the partial output warning", (await homePull.page.locator("body").innerText()).includes("cannot prove absence"));
   await homePull.page.goto(`${base}/settings/projects`);
   const whereLooks = homePull.page.getByRole("region", { name: "Where Calin looks" });
   await whereLooks.getByText(/Last pull:/).waitFor({ timeout: 15000 });
@@ -2634,7 +2611,6 @@ edges:
     await view.shot("overload");
   }
 
-  env.results.push(...await idleHandoff(binary, shots));
   failed = env.results.some((result) => !result.ok);
 } catch (error) {
   console.log(`FAIL  the run broke: ${error.message.split("\n")[0]}`);

@@ -984,7 +984,6 @@ const folds: { [K in EventType]: Fold<K> } = {
       tokens_out: body.tokens_out,
     }),
   compaction: (view) => view,
-  idle_return: (view) => view,
   context_usage: (view, event, body) =>
     event.agent_id === null
       ? view

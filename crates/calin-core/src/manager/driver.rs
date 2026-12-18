@@ -5,7 +5,6 @@
 mod allowance;
 mod compaction;
 mod handover;
-mod idle_handoff;
 mod overload;
 mod run;
 mod worktrees;
@@ -75,8 +74,6 @@ pub(super) const WAITING_FOR_SLOT: &str = "waiting for a slot: as many sessions 
 struct Lead {
     id: String,
     status: AgentStatus,
-    idle_readings: idle_handoff::Readings,
-    last_turn_interrupted: bool,
     /// The runner's conversation id, passed back to resume the agent.
     native_session_id: Option<String>,
     model: Option<String>,
@@ -315,7 +312,6 @@ pub(super) struct Driver {
     repos: Vec<SessionRepo>,
     runner: Option<Arc<dyn Runner>>,
     lead: Option<Lead>,
-    previous_lead: Option<Lead>,
     /// The running agent. `None` before the first turn, after the agent
     /// exited and after a restart; the next turn starts it (again).
     handle: Option<AgentHandle>,
@@ -483,7 +479,6 @@ impl Driver {
             repos: Vec::new(),
             runner: None,
             lead: None,
-            previous_lead: None,
             handle: None,
             compaction: compaction::Compaction::default(),
             overload: overload::Overload::default(),
@@ -717,8 +712,6 @@ impl Driver {
             .map(|agent| Lead {
                 id: agent.id,
                 status: agent.status,
-                idle_readings: Default::default(),
-                last_turn_interrupted: false,
                 native_session_id: agent.native_session_id,
                 model: agent.model,
             });
@@ -1028,10 +1021,6 @@ impl Driver {
                 Ok(())
             }
             Some(RunnerOutput::InputTaken) => self.input_taken().await,
-            Some(RunnerOutput::TurnEnded) if self.previous_lead.is_some() => {
-                self.fail("The replacement did not report a conversation.".into())
-                    .await
-            }
             Some(RunnerOutput::TurnEnded) => self.turn_ended().await,
             Some(RunnerOutput::Exited(Exit::Ok)) => self.agent_exited().await,
             Some(RunnerOutput::Exited(Exit::Error(message))) => self.fail(message).await,
@@ -1140,18 +1129,7 @@ impl Driver {
         }
         // A worktree deleted by the clean-up comes back for the turn.
         self.restore_missing().await?;
-        let body = if self
-            .inner
-            .config
-            .idle_handoff
-            .is_some_and(|policy| !policy.observe_only)
-            && self.session_id == self.root_session_id
-        {
-            idle_handoff::resume_text(&text).unwrap_or(&text)
-        } else {
-            &text
-        };
-        let handed = self.with_attachments(body, &attachments);
+        let handed = self.with_attachments(&text, &attachments);
         let message = self
             .append(EventDraft::new(EventBody::UserMessage {
                 text,
@@ -1958,7 +1936,6 @@ impl Driver {
             return self.wait_for_slot(text, cause, None).await;
         }
         self.cause = Some(cause);
-        let text = self.idle_return(text).await?;
         self.interrupted = false;
         self.resume_status().await?;
         // What the agent is handed, which may say more than the user wrote.
@@ -2065,7 +2042,7 @@ impl Driver {
             cwd,
             add_dirs,
             permission_mode,
-            model: self.start_model(),
+            model: self.setup.model.clone(),
             effort: self.setup.effort,
             resume: self
                 .lead
@@ -2093,10 +2070,7 @@ impl Driver {
             }
             Err(err) => return self.fail(err.to_string()).await,
         }
-        if self.previous_lead.is_none() {
-            let model = self.setup.model.clone().or_else(|| runner.model());
-            self.record_lead(agent_id, model, None).await?;
-        }
+        self.record_lead(&runner, agent_id).await?;
         self.in_turn = true;
         self.turn_handed(text).await
     }
@@ -2172,7 +2146,7 @@ impl Driver {
             parent_title: parent_title.as_deref().unwrap_or_default(),
             can_dispatch,
         });
-        let model = self.start_model().or_else(|| runner.model());
+        let model = self.setup.model.clone().or_else(|| runner.model());
         let role = match (&self.setup.role, &self.setup.instructions) {
             (Some(name), Some(instructions)) => Some((name.as_str(), instructions.as_str())),
             _ => None,
@@ -2190,16 +2164,12 @@ impl Driver {
 
     /// The lead that just started runs again, or, at its first start, is
     /// put on record.
-    async fn record_lead(
-        &mut self,
-        agent_id: String,
-        model: Option<String>,
-        native_session_id: Option<String>,
-    ) -> Result<()> {
+    async fn record_lead(&mut self, runner: &Arc<dyn Runner>, agent_id: String) -> Result<()> {
         if self.lead.is_some() {
             self.set_agent_status(AgentStatus::Running).await?;
             return Ok(());
         }
+        let model = self.setup.model.clone().or_else(|| runner.model());
         let agent = Agent {
             id: agent_id.clone(),
             session_id: self.session_id.clone(),
@@ -2208,9 +2178,9 @@ impl Driver {
             effort: self.setup.effort,
             team_role: self.setup.role.clone(),
             role: LEAD_ROLE.to_owned(),
-            runner: self.runner_id.clone(),
+            runner: runner.id().to_owned(),
             model: model.clone(),
-            native_session_id: native_session_id.clone(),
+            native_session_id: None,
             status: AgentStatus::Running,
             cost_usd: 0.0,
             tokens_in: 0,
@@ -2220,9 +2190,7 @@ impl Driver {
         self.lead = Some(Lead {
             id: agent_id,
             status: AgentStatus::Running,
-            idle_readings: Default::default(),
-            last_turn_interrupted: false,
-            native_session_id,
+            native_session_id: None,
             model,
         });
         Ok(())
@@ -2242,9 +2210,6 @@ impl Driver {
         }
         self.clear_turn_activity();
         let interrupted = std::mem::take(&mut self.interrupted);
-        if let Some(lead) = &mut self.lead {
-            lead.last_turn_interrupted = interrupted;
-        }
         // Asked to stop, it stops: running out on the way changes nothing.
         if let Some(hit) = self.limit_hit.take().filter(|_| !interrupted) {
             // Boxed: moving the lead waits for it to stop, which reads its output.
@@ -2419,11 +2384,6 @@ impl Driver {
     /// only ever true of that process.
     async fn drop_agent(&mut self) -> Result<()> {
         self.end_compaction().await?;
-        if let Some(previous) = self.previous_lead.take() {
-            self.lead = Some(previous);
-            self.reserved_lead = None;
-            self.sent.clear();
-        }
         if let Some(driver) = self.inner.drivers().get_mut(&self.session_id) {
             driver.planner_id = None;
             driver.compaction_suggestions.clear();
@@ -2454,11 +2414,6 @@ impl Driver {
     }
 
     async fn agent_exited(&mut self) -> Result<()> {
-        if self.previous_lead.is_some() {
-            return self
-                .fail("The replacement exited before reporting a conversation.".into())
-                .await;
-        }
         if let Some(model) = self.overload_boundary().await? {
             self.expire_permissions().await?;
             self.close_subagents(AgentStatus::Stopped).await?;
@@ -3043,18 +2998,6 @@ impl Driver {
 
     /// Records the runner's conversation id and model when either is news.
     async fn native_session(&mut self, id: String, model: Option<String>) -> Result<()> {
-        if let Some(previous) = &self.previous_lead {
-            if id.trim().is_empty() || previous.native_session_id.as_ref() == Some(&id) {
-                return self
-                    .fail("The runner did not start a fresh conversation.".into())
-                    .await;
-            }
-            let model = model.or_else(|| self.start_model());
-            let agent_id = self.lead_agent_id();
-            self.record_lead(agent_id, model, Some(id)).await?;
-            self.previous_lead = None;
-            return self.say("Started a fresh conversation after idle time. The previous conversation stays in Flow.".into()).await;
-        }
         let Some(lead) = &self.lead else {
             return Ok(());
         };
@@ -4037,11 +3980,6 @@ impl Driver {
     /// session in step with what it just wrote.
     async fn append(&mut self, draft: EventDraft) -> Result<Arc<Event>> {
         let event = self.inner.store.append(&self.session_id, draft).await?;
-        if self.inner.config.idle_handoff.is_some()
-            && let Some(lead) = &mut self.lead
-        {
-            lead.idle_readings.observe(&event, &lead.id, self.head_seq);
-        }
         self.head_seq = event.seq;
         match &event.body {
             EventBody::SessionStatus { status, .. } => self.status_recorded(*status),
