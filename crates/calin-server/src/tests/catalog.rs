@@ -638,10 +638,11 @@ async fn capture_with(dir: &TempDir, config: ManagerConfig) -> (AppState, Starts
     (state, started)
 }
 
-#[tokio::test]
-async fn verbose_checks_are_recoverable_only_from_the_session_that_ran_them() {
-    let data = TempDir::new().unwrap();
-    let clones = TempDir::new().unwrap();
+async fn verbose_check(
+    data: &TempDir,
+    clones: &TempDir,
+    settings: ManagerConfig,
+) -> (Router, Starts, StartParams, AgentIo) {
     let home = git_repo(clones.path(), "home");
     write(
         &home,
@@ -673,9 +674,7 @@ edges:
   - { from: fix.done, to: end }
 "#,
     );
-    let mut settings = config();
-    settings.check_output = true;
-    let (state, mut starts) = capture_with(&data, settings).await;
+    let (state, mut starts) = capture_with(data, settings).await;
     state
         .manager()
         .set_tool_endpoint(format!("http://{LOCAL}/api/v1/mcp"));
@@ -687,10 +686,48 @@ edges:
         json!({"prompt":"test","runner":"capture","workflow":"check"}),
     )
     .await;
-    let (params, _io) = tokio::time::timeout(TIMEOUT, starts.recv())
+    let (params, io) = tokio::time::timeout(TIMEOUT, starts.recv())
         .await
         .unwrap()
         .unwrap();
+    let previous = std::fs::read_to_string(params.cwd.join("previous")).unwrap();
+    assert!(previous.len() <= 16384 && previous.len() > 16378);
+    assert!(previous.ends_with("🌊failure"));
+    (app, starts, params, io)
+}
+
+#[tokio::test]
+async fn verbose_checks_by_default_keep_only_the_tail_and_refuse_reads() {
+    let data = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let (app, _starts, params, _io) = verbose_check(&data, &clones, config()).await;
+    assert_eq!(
+        params.prompt,
+        format!("short 7 {}failure", "🌊".repeat(4094))
+    );
+    let session = Home::new(data.path()).session_dir(&params.session_id);
+    for entry in session.read_dir().unwrap() {
+        let name = entry.unwrap().file_name();
+        assert!(!name.to_string_lossy().starts_with("check-"), "{name:?}");
+    }
+    let endpoint = endpoint_of(&params);
+    let name = "read_check_output";
+    let listed = rpc(&app, &endpoint, json!(1), "tools/list", Value::Null).await;
+    let tools = listed["result"]["tools"].as_array().unwrap();
+    assert!(!tools.is_empty() && tools.iter().all(|tool| tool["name"] != name));
+    let args = json!({"id":"check-01ARZ3NDEKTSV4RRFFQ69G5FAV","offset":0});
+    let call = json!({"name":name,"arguments":args});
+    let refused = rpc(&app, &endpoint, json!(2), "tools/call", call).await;
+    assert_eq!(refused["error"]["message"], format!("unknown tool: {name}"));
+}
+
+#[tokio::test]
+async fn verbose_checks_are_recoverable_only_from_the_session_that_ran_them() {
+    let data = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let mut settings = config();
+    settings.check_output = true;
+    let (app, mut starts, params, _io) = verbose_check(&data, &clones, settings).await;
     let endpoint = endpoint_of(&params);
     let prompt = &params.prompt;
     assert!(prompt.starts_with("short 7 [Partial check output"));
@@ -704,9 +741,6 @@ edges:
     assert_eq!(tail.len(), 3583);
     assert_eq!(tail.chars().count(), 901);
     assert!(prompt.contains("20427 of 24010 bytes omitted"));
-    let previous = std::fs::read_to_string(params.cwd.join("previous")).unwrap();
-    assert!(previous.len() <= 16384 && previous.len() > 16378);
-    assert!(previous.ends_with("🌊failure"));
     let id = prompt
         .split_whitespace()
         .find(|s| s.starts_with("check-"))

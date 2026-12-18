@@ -1,6 +1,7 @@
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use calin_git::{CheckEnd, CheckRun, LiveOutput};
@@ -11,6 +12,7 @@ use super::{AgentRef, Result, SessionManager};
 
 const PAGE: usize = 4096;
 const TAIL: usize = PAGE - 512;
+const MAX_CAPTURE: usize = 8 * 1024 * 1024;
 const UNAVAILABLE: &str = "Check output unavailable in this session";
 
 pub(super) fn check(
@@ -21,18 +23,38 @@ pub(super) fn check(
     session: Option<&Path>,
     id: &str,
 ) -> Result<(CheckRun, Option<String>)> {
-    let file = session.and_then(|path| NamedTempFile::new_in(path).ok());
-    let live = file.as_ref().and_then(listener);
-    let run = calin_git::run_check_live(dir, command, limit, stop, live)?;
-    let preview = session.and_then(|path| preview(&run, file, path, id));
+    let Some(session) = session else {
+        return Ok((calin_git::run_check(dir, command, limit, stop)?, None));
+    };
+    let capture = Arc::new(Mutex::new(Some(Vec::with_capacity(MAX_CAPTURE))));
+    let live = listener(&capture);
+    let run = calin_git::run_check_live(dir, command, limit, stop, Some(live))?;
+    let bytes = Arc::into_inner(capture).and_then(|buffer| buffer.into_inner().ok()?);
+    let preview = preview(&run, bytes, session, id);
     Ok((run, preview))
 }
 
-fn listener(file: &NamedTempFile) -> Option<LiveOutput> {
-    let mut writer = file.as_file().try_clone().ok()?;
-    Some(Box::new(move |bytes| {
-        let _ = writer.write_all(bytes);
-    }))
+fn listener(capture: &Arc<Mutex<Option<Vec<u8>>>>) -> LiveOutput {
+    let capture = Arc::downgrade(capture);
+    Box::new(move |bytes| {
+        if let Some(capture) = capture.upgrade()
+            && let Ok(mut buffer) = capture.lock()
+            && let Some(data) = buffer.as_mut()
+        {
+            if data.len() + bytes.len() > MAX_CAPTURE {
+                *buffer = None;
+            } else {
+                data.extend_from_slice(bytes);
+            }
+        }
+    })
+}
+
+fn publish(session: &Path, id: &str, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = NamedTempFile::new_in(session)?;
+    file.write_all(bytes)?;
+    file.persist_noclobber(session.join(id))?;
+    Ok(())
 }
 
 pub(super) fn exit_how(code: Option<i32>) -> String {
@@ -42,35 +64,34 @@ pub(super) fn exit_how(code: Option<i32>) -> String {
     }
 }
 
-fn preview(
-    run: &CheckRun,
-    file: Option<NamedTempFile>,
-    session: &Path,
-    id: &str,
-) -> Option<String> {
-    if run.complete && run.bytes <= PAGE {
-        return None;
-    }
-    let status = match run.end {
+fn warning(end: &CheckEnd) -> String {
+    let status = match *end {
         CheckEnd::Exited(code) => exit_how(code),
         CheckEnd::TimedOut => "timed out".into(),
         CheckEnd::Cancelled => "cancelled".into(),
     };
-    let warning = format!("Partial check output, {status}. A preview cannot prove absence.");
+    format!("Partial check output, {status}. A preview cannot prove absence.")
+}
+
+fn preview(run: &CheckRun, bytes: Option<Vec<u8>>, session: &Path, id: &str) -> Option<String> {
+    if run.complete && run.bytes <= PAGE {
+        return None;
+    }
+    let warning = warning(&run.end);
+    let unavailable = if run.bytes > MAX_CAPTURE {
+        "Output exceeded the 8 MiB limit. Full output unavailable. No file saved."
+    } else {
+        "Full output unavailable."
+    };
     if !run.complete {
         return Some(format!(
-            "[{warning} Full output unavailable. The stream ended early, total size unknown.]\n{}",
+            "[{warning} {unavailable} The stream ended early, total size unknown.]\n{}",
             run.output
         ));
     }
-    let saved = file
-        .filter(|file| {
-            file.as_file()
-                .metadata()
-                .is_ok_and(|m| m.len() == run.bytes as u64)
-        })
-        .and_then(|file| file.persist_noclobber(session.join(id)).ok());
-    let (tail, recovery) = if saved.is_some() {
+    let saved =
+        bytes.is_some_and(|data| data.len() == run.bytes && publish(session, id, &data).is_ok());
+    let (tail, recovery) = if saved {
         let start = run
             .output
             .ceil_char_boundary(run.output.len().saturating_sub(TAIL));
@@ -80,7 +101,7 @@ fn preview(
             format!("Use read_check_output id {id} offset 0 instead of rerunning."),
         )
     } else {
-        (run.output.as_str(), "Full output unavailable.".to_owned())
+        (run.output.as_str(), unavailable.to_owned())
     };
     let amount = if tail.contains(char::REPLACEMENT_CHARACTER) {
         format!("{} bytes, omitted count unknown", run.bytes)
@@ -175,22 +196,98 @@ fn floor_boundary(bytes: &[u8], at: usize) -> usize {
 mod tests {
     use super::*;
 
+    fn capture(dir: &Path, command: &str, session: &Path) -> (CheckRun, Option<String>) {
+        check(
+            dir,
+            command,
+            Duration::from_secs(10),
+            &AtomicBool::new(false),
+            Some(session),
+            "check-test",
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn exactly_eight_mib_can_be_recovered() {
+        let dir = tempfile::tempdir().unwrap();
+        let (run, message) = capture(dir.path(), "yes x | head -4194304", dir.path());
+        assert!(run.passed());
+        assert!(message.unwrap().contains("read_check_output"));
+        let path = dir.path().join("check-test");
+        let size = path.metadata().unwrap().len();
+        assert_eq!(size, 8 * 1024 * 1024);
+        assert!(
+            read_range(&path, size - 2, PAGE)
+                .unwrap()
+                .ends_with("\nx\n")
+        );
+    }
+
+    #[test]
+    fn a_publication_failure_at_the_limit_leaves_only_the_original_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("check-test");
+        std::fs::write(&path, "original").unwrap();
+        let (run, message) = capture(dir.path(), "yes x | head -4194304", dir.path());
+        let message = message.unwrap();
+        assert!(message.ends_with(&run.output) && message.contains("unavailable"));
+        assert!(!message.contains("8 MiB") && !message.contains("read_check_output"));
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "original");
+        assert_eq!(dir.path().read_dir().unwrap().count(), 1);
+    }
+
+    #[test]
+    fn one_extra_byte_discards_the_capture_and_keeps_the_failure_tail() {
+        let dir = tempfile::tempdir().unwrap();
+        let (run, message) = capture(
+            dir.path(),
+            "yes x | head -4194304; printf '!' >&2; exit 7",
+            dir.path(),
+        );
+        assert_eq!(run.end, CheckEnd::Exited(Some(7)));
+        assert_eq!(run.bytes, 8 * 1024 * 1024 + 1);
+        assert_eq!(run.output.len(), calin_git::CHECK_OUTPUT_CAP);
+        let message = message.unwrap();
+        assert!(message.ends_with(&run.output) && message.ends_with('!'));
+        assert!(message.contains("exit status 7"));
+        assert!(message.contains("8 MiB") && message.contains("unavailable"));
+        assert!(message.contains("No file saved"));
+        assert!(!message.contains("read_check_output"));
+        assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_lingering_drain_never_gets_a_file_to_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = dir.path().join("session");
+        std::fs::create_dir(&session).unwrap();
+        let (run, message) = capture(
+            dir.path(),
+            r#"yes x | head -3000
+               perl -MPOSIX -e 'POSIX::setsid(); mkdir "ready"; sleep 2; print "late"' &
+               while [ ! -d ready ]; do sleep 0.01; done
+               ls -A session
+               printf done"#,
+            &session,
+        );
+        assert!(run.passed() && !run.complete);
+        assert_eq!(run.bytes, 6004, "a file was visible while draining");
+        let message = message.unwrap();
+        assert!(message.contains("unavailable") && message.ends_with(&run.output));
+        assert!(!message.contains("read_check_output"));
+        assert_eq!(session.read_dir().unwrap().count(), 0);
+    }
+
     #[test]
     fn short_outputs_are_not_saved_and_partial_files_are_never_advertised() {
         let dir = tempfile::tempdir().unwrap();
-        let (run, message) = check(
-            dir.path(),
-            "yes x | head -2048",
-            Duration::from_secs(10),
-            &AtomicBool::new(false),
-            Some(dir.path()),
-            "check-test",
-        )
-        .unwrap();
+        let (run, message) = capture(dir.path(), "yes x | head -2048", dir.path());
         assert_eq!(run.output.len(), 4096);
         assert!(message.is_none());
         assert_eq!(dir.path().read_dir().unwrap().count(), 0);
-        let short = NamedTempFile::new_in(dir.path()).unwrap();
+        let short = vec![b'x'; 4096];
         let large = CheckRun {
             bytes: 4097,
             output: format!("{}x", run.output),
@@ -204,15 +301,7 @@ mod tests {
     #[test]
     fn lossy_text_does_not_count_replacement_bytes_as_source_bytes() {
         let dir = tempfile::tempdir().unwrap();
-        let (_, message) = check(
-            dir.path(),
-            "yes x | head -2048; printf '\\377'",
-            Duration::from_secs(10),
-            &AtomicBool::new(false),
-            Some(dir.path()),
-            "check-test",
-        )
-        .unwrap();
+        let (_, message) = capture(dir.path(), "yes x | head -2048; printf '\\377'", dir.path());
         let message = message.unwrap();
         assert!(message.ends_with('�'));
         assert!(message.contains("4097 bytes, omitted count unknown"));
@@ -247,15 +336,11 @@ mod tests {
     #[test]
     fn unavailable_storage_keeps_the_failure_and_the_existing_tail() {
         let dir = tempfile::tempdir().unwrap();
-        let (run, preview) = check(
+        let (run, preview) = capture(
             dir.path(),
             "yes a | head -10000; printf broken >&2; exit 6",
-            Duration::from_secs(10),
-            &AtomicBool::new(false),
-            Some(&dir.path().join("missing")),
-            "check-test",
-        )
-        .unwrap();
+            &dir.path().join("missing"),
+        );
         assert_eq!(run.end, CheckEnd::Exited(Some(6)));
         let preview = preview.unwrap();
         assert!(preview.contains("unavailable"));
@@ -270,14 +355,13 @@ mod tests {
     #[test]
     fn incomplete_drains_never_publish_the_file() {
         let dir = tempfile::tempdir().unwrap();
-        let file = NamedTempFile::new_in(dir.path()).unwrap();
         let run = CheckRun {
             output: String::new(),
             bytes: 0,
             end: CheckEnd::TimedOut,
             complete: false,
         };
-        let message = preview(&run, Some(file), dir.path(), "check-test").unwrap();
+        let message = preview(&run, Some(Vec::new()), dir.path(), "check-test").unwrap();
         assert!(message.contains("timed out") && message.contains("unavailable"));
         assert_eq!(dir.path().read_dir().unwrap().count(), 0);
     }
