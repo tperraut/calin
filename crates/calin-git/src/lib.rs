@@ -144,10 +144,10 @@ pub use path::resolve_path;
 pub use pull::{PullKind, PullOutcome, pull_home};
 pub use repo::{CloneInfo, git_version, head_commit, init_repository, inspect_clone};
 pub use setup::{
-    CHECK_OUTPUT_CAP, CheckEnd, CheckRun, LiveOutput, SetupEnd, SetupRun, run_check, run_setup,
-    run_setup_live,
+    CHECK_OUTPUT_CAP, CheckEnd, CheckRun, LiveOutput, SetupEnd, SetupRun, run_check,
+    run_check_live, run_setup, run_setup_live,
 };
-pub use state::{FileState, file_states};
+pub use state::{FileState, file_states, open_no_follow};
 pub use worktree::{
     WORKTREES_DIR, Worktree, WorktreeOutcome, create_worktree, in_worktrees_dir,
     prepare_worktrees_dir, remove_worktree, session_worktree_path,

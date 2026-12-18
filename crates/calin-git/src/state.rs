@@ -93,7 +93,7 @@ fn hash_file(path: &Path) -> Result<Option<(String, bool)>> {
 /// Opens without following a final link and without blocking on a pipe that
 /// replaced the file after it was looked at.
 #[cfg(unix)]
-fn open_no_follow(path: &Path) -> Result<File> {
+pub fn open_no_follow(path: &Path) -> Result<File> {
     use std::os::unix::fs::OpenOptionsExt as _;
     let flags = rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK;
     OpenOptions::new()
@@ -104,7 +104,7 @@ fn open_no_follow(path: &Path) -> Result<File> {
 }
 
 #[cfg(not(unix))]
-fn open_no_follow(path: &Path) -> Result<File> {
+pub fn open_no_follow(path: &Path) -> Result<File> {
     OpenOptions::new()
         .read(true)
         .open(path)

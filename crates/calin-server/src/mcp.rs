@@ -35,6 +35,7 @@ const ASK_USER: &str = "ask_user";
 const SET_STEPS: &str = "set_steps";
 const NAME_TASK: &str = "name_task";
 const TEAM_OPTIONS: &str = "team_options";
+const READ_CHECK_OUTPUT: &str = "read_check_output";
 const DECIDE_COMPACTION: &str = "decide_compaction";
 const PROPOSE_REPO_COMMANDS: &str = "propose_repo_commands";
 
@@ -148,7 +149,9 @@ async fn run_method(
     match method {
         "initialize" => Ok(initialize(params)),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools(state.manager.is_root_planner(agent)) })),
+        "tools/list" => Ok(
+            json!({ "tools": tools(state.manager.is_root_planner(agent), state.manager.check_output_enabled()) }),
+        ),
         "tools/call" => call_tool(state, agent, params).await,
         _ => Err((METHOD_NOT_FOUND, format!("method not found: {method}"))),
     }
@@ -178,7 +181,7 @@ fn initialize(params: &Value) -> Value {
 
 /// The tool definitions. The descriptions are written for a model: they say
 /// when to call the tool, not how it is built.
-fn tools(planner: bool) -> Value {
+fn tools(planner: bool, check_output: bool) -> Value {
     let mut list = json!([
         {
             "name": LIST_REPOS,
@@ -452,6 +455,20 @@ fn tools(planner: bool) -> Value {
             },
         },
         {
+            "name": READ_CHECK_OUTPUT,
+            "description": "Read up to 4096 bytes of a saved workflow check from this session. Use the id in its preview and a byte offset. Stop when the next offset equals the total.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string" },
+                    "offset": { "type": "integer", "minimum": 0 },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": calin_core::SessionManager::CHECK_OUTPUT_PAGE },
+                },
+                "required": ["id", "offset"],
+                "additionalProperties": false,
+            },
+        },
+        {
             "name": TEAM_OPTIONS,
             "description": "What you choose a child by, as it is now: each role with its \
                 description and hint, each runner with its models and current limits, and \
@@ -532,8 +549,11 @@ fn tools(planner: bool) -> Value {
             },
         },
     ]);
-    if !planner && let Some(tools) = list.as_array_mut() {
-        tools.retain(|tool| tool["name"] != DECIDE_COMPACTION);
+    if let Some(tools) = list.as_array_mut() {
+        tools.retain(|tool| {
+            (planner || tool["name"] != DECIDE_COMPACTION)
+                && (check_output || tool["name"] != READ_CHECK_OUTPUT)
+        });
     }
     list
 }
@@ -563,6 +583,9 @@ async fn call_tool(
         SET_STEPS => set_steps(state, agent, arguments).await,
         NAME_TASK => name_task(state, agent, arguments).await,
         TEAM_OPTIONS => team_options(state, agent).await,
+        READ_CHECK_OUTPUT if state.manager.check_output_enabled() => {
+            read_check_output(state, agent, arguments).await
+        }
         DECIDE_COMPACTION => decide_compaction(state, agent, arguments).await,
         PROPOSE_REPO_COMMANDS => propose_repo_commands(state, agent, arguments).await,
         _ => return Err((INVALID_PARAMS, format!("unknown tool: {name}"))),
@@ -899,6 +922,29 @@ async fn set_steps(
     let kept = state.manager.agent_set_steps(agent, steps).await;
     kept.map_err(failure)?;
     Ok(format!("Recorded {count} steps. The user sees them now."))
+}
+
+async fn read_check_output(
+    state: &AppState,
+    agent: &AgentRef,
+    arguments: &Value,
+) -> Result<String, String> {
+    let id = text_argument(arguments, READ_CHECK_OUTPUT, "id")?;
+    let offset = arguments["offset"]
+        .as_u64()
+        .ok_or("Expected a non-negative byte offset")?;
+    let limit = match arguments.get("limit") {
+        None => calin_core::SessionManager::CHECK_OUTPUT_PAGE,
+        Some(value) => value
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or("Expected a byte count")?,
+    };
+    state
+        .manager
+        .read_check_output(agent, id, offset, limit)
+        .await
+        .map_err(str::to_owned)
 }
 
 async fn team_options(state: &AppState, agent: &AgentRef) -> Result<String, String> {

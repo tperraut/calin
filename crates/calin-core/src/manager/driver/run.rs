@@ -17,7 +17,7 @@ use calin_workflow::{
 
 use super::handover;
 use super::*;
-use crate::manager::ChildEnd;
+use crate::manager::{ChildEnd, check_output};
 use crate::title::excerpt;
 use crate::workflows;
 
@@ -823,6 +823,10 @@ impl Driver {
             limit,
             results,
             Arc::clone(&cancel),
+            self.inner
+                .config
+                .check_output
+                .then(|| self.inner.store.home().session_dir(&self.session_id)),
         ));
         if let Some(run) = &mut self.run {
             run.wait = Wait::Check { node };
@@ -1387,10 +1391,11 @@ async fn run_checks(
     limit: Duration,
     results: mpsc::Sender<Worked>,
     cancel: Arc<AtomicBool>,
+    session: Option<PathBuf>,
 ) {
     let deadline = Instant::now() + limit;
     let mut changes = Changes::default();
-    let mut last: Option<(String, String)> = None;
+    let mut last = None;
     let mut ran = 0;
     for job in jobs {
         if cancel.load(Ordering::Relaxed) {
@@ -1399,20 +1404,20 @@ async fn run_checks(
         if !changes.differs(&job).await {
             continue;
         }
-        let Some(checked) = run_check(&job, deadline, limit, &results, &cancel).await else {
+        let Some((checked, preview)) =
+            run_check(&job, deadline, limit, &results, &cancel, session.clone()).await
+        else {
             return;
         };
-        let code = checked.exit_code.map(|code| code.to_string());
-        if let Some(why) = checked.failure {
-            let done = check_failed(&node, &why, checked.output, code);
-            let _ = results.send(Worked::CheckDone(done)).await;
-            return;
-        }
         ran += 1;
-        last = Some((checked.output, code.unwrap_or_default()));
+        let failed = checked.failure.is_some();
+        last = Some((checked, preview));
+        if failed {
+            break;
+        }
     }
     let _ = results
-        .send(Worked::CheckDone(checks_passed(&node, ran, last)))
+        .send(Worked::CheckDone(checks_done(&node, ran, last)))
         .await;
 }
 
@@ -1461,7 +1466,8 @@ async fn run_check(
     limit: Duration,
     results: &mpsc::Sender<Worked>,
     cancel: &Arc<AtomicBool>,
-) -> Option<Checked> {
+    session: Option<PathBuf>,
+) -> Option<(Checked, Option<String>)> {
     let mut item = tool_item("check", &job.repo, &job.command);
     results
         .send(Worked::CheckStarted(item.clone()))
@@ -1469,14 +1475,25 @@ async fn run_check(
         .ok()?;
     let left = deadline.saturating_duration_since(Instant::now());
     let (dir, command, stop) = (job.dir.clone(), job.command.clone(), Arc::clone(cancel));
-    let ran = blocking(move || Ok(calin_git::run_check(&dir, &command, left, &stop)?)).await;
+    let id = item.id.clone();
+    let ran =
+        blocking(move || check_output::check(&dir, &command, left, &stop, session.as_deref(), &id))
+            .await;
+    let (ran, preview) = match ran {
+        Ok((ran, preview)) => (Ok(ran), preview),
+        Err(err) => (Err(err), None),
+    };
     let mut checked = check_outcome(ran, job, limit);
     checked.output = tail(checked.output, calin_git::CHECK_OUTPUT_CAP);
-    finish_item(&mut item, checked.output.clone(), checked.failure.is_some());
+    finish_item(
+        &mut item,
+        preview.as_ref().unwrap_or(&checked.output).clone(),
+        checked.failure.is_some(),
+    );
     if results.send(Worked::CheckEnded(item)).await.is_err() || cancel.load(Ordering::Relaxed) {
         return None;
     }
-    Some(checked)
+    Some((checked, preview))
 }
 
 /// What a command's run means for the node. The output is the node's
@@ -1497,7 +1514,11 @@ fn check_outcome(ran: Result<calin_git::CheckRun>, job: &CheckJob, limit: Durati
     let (output, exit_code, failure) = match run.end {
         calin_git::CheckEnd::Exited(Some(0)) => (run.output, Some(0), None),
         calin_git::CheckEnd::Exited(code) => {
-            let why = format!("failed{place} ({}): `{}`", exit_how(code), job.command);
+            let why = format!(
+                "failed{place} ({}): `{}`",
+                check_output::exit_how(code),
+                job.command
+            );
             (run.output, code, Some(why))
         }
         calin_git::CheckEnd::TimedOut => {
@@ -1520,14 +1541,6 @@ fn place(repo: &str) -> String {
     }
 }
 
-/// How a command that exited with `code` ended.
-fn exit_how(code: Option<i32>) -> String {
-    match code {
-        Some(code) => format!("exit status {code}"),
-        None => "killed by a signal".to_owned(),
-    }
-}
-
 /// A command stopped at the time limit: its output says so at its end.
 fn timed_out(mut output: String, place: &str, command: &str, limit: Duration) -> Checked {
     let seconds = limit.as_secs();
@@ -1543,26 +1556,19 @@ fn timed_out(mut output: String, place: &str, command: &str, limit: Duration) ->
     }
 }
 
-/// The result of a check node whose command failed for `why`.
-fn check_failed(node: &str, why: &str, output: String, code: Option<String>) -> Done {
-    let done = Done::new(node, "fail", excerpt(why)).with("output", output);
-    match code {
-        Some(code) => done.with("exit_code", code),
-        None => done,
-    }
-}
-
-/// The result of a check node whose `ran` commands all passed; `last` is
-/// the output and exit code of the last one.
-fn checks_passed(node: &str, ran: u32, last: Option<(String, String)>) -> Done {
-    let line = match ran {
-        0 => "nothing to check".to_owned(),
-        1 => "passed".to_owned(),
-        ran => format!("{ran} commands passed"),
+fn checks_done(node: &str, ran: u32, last: Option<(Checked, Option<String>)>) -> Done {
+    let Some((checked, preview)) = last else {
+        return Done::new(node, "pass", "nothing to check");
     };
-    let done = Done::new(node, "pass", line);
-    match last {
-        Some((output, code)) => done.with("output", output).with("exit_code", code),
+    let mut done = match checked.failure {
+        Some(why) => Done::new(node, "fail", excerpt(&why)),
+        None if ran == 1 => Done::new(node, "pass", "passed"),
+        None => Done::new(node, "pass", format!("{ran} commands passed")),
+    }
+    .with("output", checked.output);
+    done.result.check_preview = preview;
+    match checked.exit_code {
+        Some(code) => done.with("exit_code", code.to_string()),
         None => done,
     }
 }

@@ -615,6 +615,10 @@ impl Runner for Capture {
 pub(super) type Starts = mpsc::UnboundedReceiver<(StartParams, AgentIo)>;
 
 pub(super) async fn capturing_state(dir: &TempDir) -> (AppState, Starts) {
+    capture_with(dir, config()).await
+}
+
+async fn capture_with(dir: &TempDir, config: ManagerConfig) -> (AppState, Starts) {
     let store = Store::open(Home::new(dir.path())).await.unwrap();
     let mut registry = RunnerRegistry::new(RegistryConfig {
         mock: MockConfig {
@@ -625,13 +629,140 @@ pub(super) async fn capturing_state(dir: &TempDir) -> (AppState, Starts) {
     });
     let (starts, started) = mpsc::unbounded_channel();
     registry.register(Arc::new(Capture { starts }));
-    let manager = SessionManager::start_with(store, registry, config())
+    let manager = SessionManager::start_with(store, registry, config)
         .await
         .unwrap();
     let state = AppState::new(manager)
         .with_assets(Assets::empty())
         .with_paired_browsers(paired_test_browser());
     (state, started)
+}
+
+#[tokio::test]
+async fn verbose_checks_are_recoverable_only_from_the_session_that_ran_them() {
+    let data = TempDir::new().unwrap();
+    let clones = TempDir::new().unwrap();
+    let home = git_repo(clones.path(), "home");
+    write(
+        &home,
+        ".calin/workflows/check.yaml",
+        r#"
+version: 1
+name: Check
+nodes:
+  - { id: start, type: start }
+  - id: loud
+    type: check
+    command: |
+      echo ran >> runs
+      printf abc
+      i=0; while [ $i -lt 6000 ]; do printf '🌊'; i=$((i+1)); done
+      printf 'failure' >&2
+      exit 7
+  - id: next
+    type: check
+    command: |
+      printf '%s' '{{nodes.loud.output}}' > previous
+      printf short
+  - { id: fix, type: agent, prompt: "{{nodes.next.output}} {{nodes.loud.exit_code}} {{nodes.loud.output}}" }
+  - { id: end, type: end }
+edges:
+  - { from: start, to: loud }
+  - { from: loud.fail, to: next }
+  - { from: next.pass, to: fix }
+  - { from: fix.done, to: end }
+"#,
+    );
+    let mut settings = config();
+    settings.check_output = true;
+    let (state, mut starts) = capture_with(&data, settings).await;
+    state
+        .manager()
+        .set_tool_endpoint(format!("http://{LOCAL}/api/v1/mcp"));
+    let app = router(state);
+    let reply = put(&app, "/api/v1/settings", json!({"home_repo":home})).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    create_with(
+        &app,
+        json!({"prompt":"test","runner":"capture","workflow":"check"}),
+    )
+    .await;
+    let (params, _io) = tokio::time::timeout(TIMEOUT, starts.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let endpoint = endpoint_of(&params);
+    let prompt = &params.prompt;
+    assert!(prompt.starts_with("short 7 [Partial check output"));
+    assert!(prompt.ends_with("🌊failure"));
+    assert!(prompt.contains("exit status 7"));
+    assert!(prompt.contains("cannot prove absence"));
+    assert!(prompt.contains("read_check_output"));
+    assert!(prompt.len() <= 4104);
+    assert!(!prompt.contains('�'));
+    let tail = prompt.split_once('\n').unwrap().1;
+    assert_eq!(tail.len(), 3583);
+    assert_eq!(tail.chars().count(), 901);
+    assert!(prompt.contains("20427 of 24010 bytes omitted"));
+    let previous = std::fs::read_to_string(params.cwd.join("previous")).unwrap();
+    assert!(previous.len() <= 16384 && previous.len() > 16378);
+    assert!(previous.ends_with("🌊failure"));
+    let id = prompt
+        .split_whitespace()
+        .find(|s| s.starts_with("check-"))
+        .unwrap();
+    let name = "read_check_output";
+    let listed = rpc(&app, &endpoint, json!(1), "tools/list", Value::Null).await;
+    assert!(listed.to_string().contains(name));
+    let mut offset = 0;
+    let mut recovered = String::new();
+    let mut delivered = (0, 0);
+    while offset < 24010 {
+        let args = json!({"id":id,"offset":offset});
+        let (text, error) = call_tool(&app, &endpoint, name, args).await;
+        assert!(!error, "{text}");
+        delivered.0 += text.len();
+        delivered.1 += text.chars().count();
+        let (header, range) = text.split_once('\n').unwrap();
+        assert!(range.len() <= 4096 && !range.is_empty());
+        offset += range.len();
+        assert!(header.contains(&format!("next offset {offset}")));
+        recovered.push_str(range);
+    }
+    assert_eq!(recovered, format!("abc{}failure", "🌊".repeat(6000)));
+    println!(
+        "Runner prompt {} bytes, {} chars. MCP reads {} bytes, {} chars.",
+        prompt.len(),
+        prompt.chars().count(),
+        delivered.0,
+        delivered.1
+    );
+    let (page, error) =
+        call_tool(&app, &endpoint, name, json!({"id":id,"offset":3,"limit":5})).await;
+    assert!(!error && page.ends_with("\n🌊") && page.contains("next offset 7"));
+    assert_eq!(
+        std::fs::read_to_string(params.cwd.join("runs")).unwrap(),
+        "ran\n"
+    );
+    for args in [
+        json!({"id":"../events.ndjson","offset":0}),
+        json!({"id":id,"offset":4}),
+        json!({"id":id,"offset":24011}),
+        json!({"id":id,"offset":-1}),
+        json!({"id":id,"offset":3,"limit":1}),
+        json!({"id":id,"offset":0,"limit":0}),
+        json!({"id":id,"offset":0,"limit":4097}),
+    ] {
+        assert!(call_tool(&app, &endpoint, name, args).await.1);
+    }
+    create_with(&app, json!({"prompt":"other","runner":"capture"})).await;
+    let (other, _other_io) = tokio::time::timeout(TIMEOUT, starts.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let args = json!({"id":id,"offset":0});
+    let (text, error) = call_tool(&app, &endpoint_of(&other), name, args).await;
+    assert!(error && text.contains("unavailable"));
 }
 
 /// A session whose agent the test plays, with `api` attached, and the

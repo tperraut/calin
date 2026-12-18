@@ -87,7 +87,7 @@ fn setup(
     cancel: &AtomicBool,
     live: Option<LiveOutput>,
 ) -> Result<SetupRun> {
-    let (output, ended) = run(
+    let (capture, ended) = run(
         dir,
         command,
         limit,
@@ -101,7 +101,10 @@ fn setup(
         Ended::TimedOut => SetupEnd::TimedOut,
         Ended::Cancelled => SetupEnd::Cancelled,
     };
-    Ok(SetupRun { output, end })
+    Ok(SetupRun {
+        output: capture.output,
+        end,
+    })
 }
 
 /// A check command that ran, however it ended.
@@ -111,6 +114,8 @@ pub struct CheckRun {
     /// cut to its last 16 KiB.
     pub output: String,
     pub end: CheckEnd,
+    pub bytes: usize,
+    pub complete: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,20 +144,42 @@ pub fn run_check(
     limit: Duration,
     cancel: &AtomicBool,
 ) -> Result<CheckRun> {
-    let (output, ended) = run(
+    run_check_live(dir, command, limit, cancel, None)
+}
+
+/// Like [`run_check`], with an optional listener before the tail limit.
+pub fn run_check_live(
+    dir: &Path,
+    command: &str,
+    limit: Duration,
+    cancel: &AtomicBool,
+    live: Option<LiveOutput>,
+) -> Result<CheckRun> {
+    let (capture, ended) = run(
         dir,
         command,
         limit,
         cancel,
         (CHECK_OUTPUT_CAP, false),
-        ("the check command", None),
+        ("the check command", live),
     )?;
     let end = match ended {
         Ended::Exited(status) => CheckEnd::Exited(status.code()),
         Ended::TimedOut => CheckEnd::TimedOut,
         Ended::Cancelled => CheckEnd::Cancelled,
     };
-    Ok(CheckRun { output, end })
+    Ok(CheckRun {
+        output: capture.output,
+        bytes: capture.bytes,
+        complete: capture.complete,
+        end,
+    })
+}
+
+struct Capture {
+    output: String,
+    bytes: usize,
+    complete: bool,
 }
 
 /// How a command stopped running.
@@ -212,7 +239,7 @@ fn run(
     cancel: &AtomicBool,
     (cap, noted): (usize, bool),
     (what, live): (&str, Option<LiveOutput>),
-) -> Result<(String, Ended)> {
+) -> Result<(Capture, Ended)> {
     let dir = work_dir(dir)?;
     let failed = |source| Error::Io {
         context: format!("running {what} in {}", dir.display()),
@@ -225,9 +252,16 @@ fn run(
     // What the command left running may still hold the pipe; kill the group
     // even after a clean exit, then take what was written.
     kill_group(&child);
-    let _ = drained.recv_timeout(DRAIN);
-    let output = lock(&tail).text(noted);
-    Ok((output, end))
+    let complete = matches!(drained.recv_timeout(DRAIN), Ok(true));
+    let tail = lock(&tail);
+    Ok((
+        Capture {
+            output: tail.text(noted),
+            bytes: tail.total,
+            complete,
+        },
+        end,
+    ))
 }
 
 /// Starts `command` with `sh -c` in `dir`, in a process group of its own,
@@ -260,13 +294,15 @@ fn drain(
     mut reader: PipeReader,
     tail: Arc<Mutex<Tail>>,
     mut live: Option<LiveOutput>,
-) -> mpsc::Receiver<()> {
+) -> mpsc::Receiver<bool> {
     let (finished, drained) = mpsc::channel();
     thread::spawn(move || {
         let mut chunk = [0u8; 8192];
-        loop {
+        let complete = loop {
             match reader.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
+                Ok(0) => break true,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => break false,
                 Ok(n) => {
                     lock(&tail).push(&chunk[..n]);
                     if let Some(live) = live.as_mut() {
@@ -274,9 +310,9 @@ fn drain(
                     }
                 }
             }
-        }
+        };
         // Nobody listens when the drain was given up.
-        let _ = finished.send(());
+        let _ = finished.send(complete);
     });
     drained
 }

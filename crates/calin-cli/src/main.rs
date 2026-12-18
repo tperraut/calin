@@ -369,6 +369,7 @@ fn push_setup(
 /// Claude Code's configuration folder where the agent catalog reads from.
 fn manager_config() -> ManagerConfig {
     let config = ManagerConfig {
+        check_output: std::env::var("CALIN_CHECK_OUTPUT").as_deref() == Ok("1"),
         claude_dir: calin_agents::claude_config_dir(),
         ..ManagerConfig::default()
     };
