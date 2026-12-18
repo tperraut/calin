@@ -435,6 +435,71 @@ async fn working_child_keeps_the_leads_conversation_open() {
 }
 
 #[tokio::test]
+async fn a_gap_before_idle_replays_the_missing_usage_for_recent_input() {
+    let dir = TempDir::new().unwrap();
+    let config = ManagerConfig {
+        idle_handoff: Some(IdleHandoff::default()),
+        ..config()
+    };
+    let (manager, mut starts) = manager_with(&dir, false, config).await;
+    let id = manager
+        .create_session(request("Fix the parser", Some("puppet")))
+        .await
+        .unwrap()
+        .session
+        .id;
+    let (first, io) = within(starts.recv()).await.unwrap();
+    emit(&io, native("original")).await;
+    events_until(&manager, &id, 0, |event| {
+        matches!(event.body, EventBody::AgentSession { .. })
+    })
+    .await;
+    let RunnerOutput::Event(body) = usage(120_000) else {
+        unreachable!()
+    };
+    manager
+        .store()
+        .append(
+            &id,
+            crate::store::EventDraft::new(body).agent(first.agent_id),
+        )
+        .await
+        .unwrap();
+    emit(&io, RunnerOutput::TurnEnded).await;
+    events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+    manager.send_message(&id, "go").await.unwrap();
+    assert_return(&all_events(&manager, &id).await, 120_000, None);
+}
+
+#[tokio::test]
+async fn recent_input_records_the_live_reading_without_reopening_the_log() {
+    let dir = TempDir::new().unwrap();
+    let config = ManagerConfig {
+        idle_handoff: Some(IdleHandoff::default()),
+        ..config()
+    };
+    let (manager, mut starts) = manager_with(&dir, false, config).await;
+    let (first, mut old) = ready(&manager, &mut starts, vec![]).await;
+    let id = &first.session_id;
+    let after = head(&manager, id).await;
+    emit(&old, usage(123_456)).await;
+    events_until(&manager, id, after, |event| {
+        matches!(event.body, EventBody::ContextUsage { .. })
+    })
+    .await;
+    let log = manager.store().home().log_path(id);
+    let moved = dir.path().join("open-log");
+    std::fs::rename(&log, &moved).unwrap();
+    manager.send_message(id, "go").await.unwrap();
+    std::fs::rename(&moved, &log).unwrap();
+    assert_eq!(
+        within(old.inputs.recv()).await,
+        Some(RunnerInput::UserMessage("go".into()))
+    );
+    assert_return(&all_events(&manager, id).await, 123_456, None);
+}
+
+#[tokio::test]
 async fn only_the_last_reading_after_idle_counts_and_the_event_times_measure_the_gap() {
     let dir = TempDir::new().unwrap();
     let (manager, mut starts) = manager_with(&dir, false, enabled()).await;
@@ -449,7 +514,14 @@ async fn only_the_last_reading_after_idle_counts_and_the_event_times_measure_the
     let (sent, ()) = tokio::join!(manager.send_message(id, "go"), obey_stop(&mut old));
     sent.unwrap();
     let (next, _io) = within(starts.recv()).await.unwrap();
-    let events = all_events(&manager, id).await;
+    assert_return(
+        &all_events(&manager, id).await,
+        100_001,
+        Some((next.prompt.len() - "go".len()) as u32),
+    );
+}
+
+fn assert_return(events: &[Event], tokens: u64, checkpoint_bytes: Option<u32>) {
     let idle = events
         .iter()
         .find(|e| {
@@ -475,10 +547,10 @@ async fn only_the_last_reading_after_idle_counts_and_the_event_times_measure_the
         decision.body,
         EventBody::IdleReturn {
             idle_ms: Some(message.ts - idle.ts),
-            used_tokens: Some(100_001),
-            eligible: true,
-            fresh: true,
-            checkpoint_bytes: Some((next.prompt.len() - "go".len()) as u32),
+            used_tokens: Some(tokens),
+            eligible: checkpoint_bytes.is_some(),
+            fresh: checkpoint_bytes.is_some(),
+            checkpoint_bytes,
         }
     );
 }

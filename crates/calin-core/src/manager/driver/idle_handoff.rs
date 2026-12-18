@@ -63,8 +63,22 @@ impl Driver {
                 })
     }
 
-    async fn history(&self, agent: String, seq: u64) -> Result<History> {
-        let cause = self.cause.clone();
+    async fn history(
+        &self,
+        lead: &Lead,
+        cause: &str,
+        policy: IdleHandoff,
+    ) -> Result<Option<History>> {
+        if lead
+            .idle_readings
+            .returned(cause)
+            .and_then(|input| input.idle_ms)
+            .is_some_and(|ms| !idle_enough(policy, ms))
+        {
+            return Ok(None);
+        }
+        let agent = lead.id.clone();
+        let seq = self.head_seq;
         let mut history = History::default();
         if let Some(context) = &self.setup.context {
             history.add("Task context", &self.session_id, context);
@@ -75,46 +89,44 @@ impl Driver {
         self.inner
             .store
             .fold_log(&self.session_id, seq, history, move |state, event| {
-                if event.seq == seq {
-                    if cause.as_ref() == Some(&event.id)
-                        && let EventBody::UserMessage { text, .. } = event.body
-                    {
-                        state.returned = Some((event.ts, resume_text(&text).is_some()));
-                    }
-                } else {
+                state.readings.apply(&event, &agent);
+                if event.seq < seq {
                     state.apply(event, &agent);
                 }
             })
             .await
+            .map(Some)
     }
 
     pub(super) async fn idle_return(&mut self, text: String) -> Result<String> {
         let Some(policy) = self.inner.config.idle_handoff else {
             return Ok(text);
         };
-        let Some(lead) = self.lead.as_ref().filter(|_| self.clean_boundary()) else {
+        let (Some(lead), Some(cause)) = (&self.lead, self.cause.as_deref()) else {
             return Ok(text);
         };
+        if !self.clean_boundary() {
+            return Ok(text);
+        }
         let seq = self.head_seq;
-        let Ok(history) = self.history(lead.id.clone(), seq).await else {
+        let Ok(history) = self.history(lead, cause, policy).await else {
             return Ok(text);
         };
-        let Some((sent, forced)) = history.returned else {
+        let readings = history
+            .as_ref()
+            .map_or(&lead.idle_readings, |h| &h.readings);
+        let Some(input) = readings.returned(cause) else {
             return Ok(text);
         };
-        let idle_ms = history
-            .idle
-            .and_then(|ts| sent.checked_sub(ts))
-            .filter(|ms| *ms >= 0);
-        let used_tokens = history.tokens;
+        let idle_ms = input.idle_ms;
+        let forced = input.forced;
+        let used_tokens = readings.tokens;
         let candidate = qualifies(policy, idle_ms, used_tokens)
-            && lead
-                .native_session_id
-                .as_deref()
-                .is_some_and(|id| !id.is_empty())
-            && lead.model.as_deref().is_some_and(|model| !model.is_empty())
+            && [&lead.native_session_id, &lead.model]
+                .into_iter()
+                .all(|value| value.as_ref().is_some_and(|s| !s.is_empty()))
             && self.current_checkpoint(seq).await;
-        let checkpoint = candidate.then(|| history.finish()).flatten();
+        let checkpoint = history.filter(|_| candidate).and_then(History::finish);
         let eligible = checkpoint.is_some();
         let fresh = eligible
             && !policy.observe_only
@@ -136,40 +148,50 @@ impl Driver {
 }
 
 fn qualifies(policy: IdleHandoff, idle_ms: Option<i64>, used: Option<u64>) -> bool {
-    idle_ms.is_some_and(|ms| i128::from(ms) >= policy.min_idle.as_millis() as i128)
+    idle_ms.is_some_and(|ms| idle_enough(policy, ms))
         && used.is_some_and(|tokens| tokens >= policy.min_tokens)
 }
 
-#[derive(Default)]
-struct History {
-    idle: Option<i64>,
-    returned: Option<(i64, bool)>,
-    tokens: Option<u64>,
-    lines: String,
-    objective: bool,
-    incomplete: bool,
-    summary: Option<(String, String)>,
-    commands: VecDeque<String>,
+fn idle_enough(policy: IdleHandoff, ms: i64) -> bool {
+    i128::from(ms) >= policy.min_idle.as_millis() as i128
 }
 
-impl History {
-    fn lead_event(&mut self, event: Event) {
+#[derive(Default)]
+pub(super) struct Readings {
+    missed_events: bool,
+    idle: Option<i64>,
+    tokens: Option<u64>,
+    input: Option<Arrival>,
+}
+
+struct Arrival {
+    id: String,
+    idle_ms: Option<i64>,
+    forced: bool,
+}
+
+impl Readings {
+    fn returned(&self, cause: &str) -> Option<&Arrival> {
+        self.input
+            .as_ref()
+            .filter(|input| !self.missed_events && input.id == cause)
+    }
+
+    pub(super) fn observe(&mut self, event: &Event, agent: &str, head: u64) {
+        self.missed_events |= event.seq != head + 1;
+        self.apply(event, agent);
+    }
+
+    fn lead_event(&mut self, event: &Event) {
         use EventBody::*;
-        match event.body {
+        match &event.body {
             AgentStatus {
                 status: calin_proto::AgentStatus::Idle,
             } => self.idle = Some(event.ts),
             AgentStatus {
                 status: calin_proto::AgentStatus::Running,
-            } => {
-                self.idle = None;
-                self.tokens = None;
-                self.summary = None;
             }
-            AgentSession { .. } => {
-                self.idle = None;
-                self.tokens = None;
-            }
+            | AgentSession { .. } => *self = Self::default(),
             ContextUsage {
                 estimated,
                 used_tokens,
@@ -177,20 +199,29 @@ impl History {
                 ..
             } => {
                 self.tokens =
-                    (!estimated && used_tokens > 0 && max_tokens > 0).then_some(used_tokens);
+                    (!estimated && *used_tokens > 0 && *max_tokens > 0).then_some(*used_tokens);
             }
-            ItemCompleted { item } => {
-                self.idle = None;
-                self.completed(event.id, item);
-            }
+            ItemCompleted { .. } => self.idle = None,
             _ => {}
         }
     }
 
-    fn apply(&mut self, event: Event, agent: &str) {
+    fn apply(&mut self, event: &Event, agent: &str) {
         use EventBody::*;
-        let id = &event.id;
-        match event.body {
+        self.input = None;
+        match &event.body {
+            UserMessage { text, .. } => {
+                let gap = self
+                    .idle
+                    .take()
+                    .and_then(|ts| event.ts.checked_sub(ts))
+                    .filter(|ms| *ms >= 0);
+                self.input = Some(Arrival {
+                    id: event.id.clone(),
+                    idle_ms: gap,
+                    forced: resume_text(text).is_some(),
+                });
+            }
             Compaction {
                 action:
                     CompactionAction::Completed
@@ -210,29 +241,83 @@ impl History {
             | WorktreeRemoved { .. }
             | TodoChanged { .. }
             | StepsSet { .. }
+            | MessageReceived { .. }
+            | QuestionAsked { .. }
+            | QuestionAnswered { .. }
             | InputQueued { .. } => self.idle = None,
+            FileChanged { .. } if event.agent_id.is_none() => self.idle = None,
+            _ if event.agent_id.as_deref() == Some(agent) => self.lead_event(event),
+            _ => {}
+        }
+    }
+}
+
+#[derive(Default)]
+struct History {
+    readings: Readings,
+    lines: String,
+    objective: bool,
+    incomplete: bool,
+    summary: Option<(String, String)>,
+    references: References,
+}
+
+#[derive(Default)]
+struct References {
+    reports: VecDeque<(String, Option<String>)>,
+    paths: VecDeque<String>,
+    failures: VecDeque<String>,
+    commands: VecDeque<String>,
+}
+
+impl History {
+    fn lead_event(&mut self, event: Event) {
+        match event.body {
+            EventBody::AgentStatus {
+                status: AgentStatus::Running,
+            }
+            | EventBody::AgentSession { .. } => self.summary = None,
+            EventBody::ItemCompleted { item } => self.completed(event.id, item),
+            _ => {}
+        }
+    }
+
+    fn apply(&mut self, event: Event, agent: &str) {
+        use EventBody::*;
+        let id = &event.id;
+        match event.body {
             FileChanged {
                 session_repo_id: Some(repo),
                 path,
                 ..
-            } => {
-                if event.agent_id.is_none() {
-                    self.idle = None;
-                }
-                self.add("Changed", &repo, &path);
-            }
+            } => self.references.changed(&repo, &path),
             UserMessage { text, attachments } => {
-                self.idle = None;
-                self.incomplete |= !attachments.is_empty() || text.trim().is_empty();
+                self.summary = None;
+                self.incomplete |= !attachments.is_empty();
                 self.objective = true;
                 self.add("User", id, &text);
             }
             InputWithdrawn { .. } => self.incomplete = true,
-            QuestionAsked { question } => self.add("Question", id, &question.text),
-            QuestionAnswered { answer, .. } => self.add("Decision", id, &answer),
+            QuestionAsked { question } => {
+                self.summary = None;
+                self.add("Question", id, &question.text);
+            }
+            QuestionAnswered { answer, .. } => {
+                self.summary = None;
+                self.add("Decision", id, &answer);
+            }
             MessageReceived { message } => {
-                self.idle = None;
-                self.add("Team", id, &message.body);
+                self.summary = None;
+                if message.from_agent_id.is_none() {
+                    self.add("User", id, &message.body);
+                } else {
+                    let quote = quote(&message.body, 512);
+                    remember(
+                        &mut self.references.reports,
+                        (format!("Team {id}"), quote),
+                        8,
+                    );
+                }
             }
             _ if event.agent_id.as_deref() == Some(agent) => self.lead_event(event),
             _ => {}
@@ -241,48 +326,28 @@ impl History {
 
     fn completed(&mut self, id: String, item: Item) {
         match item.content {
-            ItemContent::Text { text } if item.status == ItemStatus::Completed => {
-                self.summary =
-                    (text.len() <= LIMIT && !text.trim().is_empty()).then_some((id, text));
+            ItemContent::Reasoning { .. } => {}
+            ItemContent::Text { text } => {
+                self.summary = (item.status == ItemStatus::Completed && text.len() <= LIMIT)
+                    .then_some((id, text));
             }
             ItemContent::Tool {
-                tool_kind: ToolKind::Execute,
-                title,
-                ..
+                tool_kind, title, ..
             } => {
-                if self.commands.len() == 8 {
-                    self.commands.pop_front();
+                self.summary = None;
+                if tool_kind == ToolKind::Execute {
+                    self.references.command(&id, &title, item.status);
                 }
-                let check = [
-                    "cargo test",
-                    "cargo clippy",
-                    "make check",
-                    "make test",
-                    "vp test",
-                    "vp check",
-                    "pytest",
-                    "npm test",
-                ]
-                .into_iter()
-                .find(|name| {
-                    title
-                        .strip_prefix(name)
-                        .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
-                })
-                .unwrap_or("Command");
-                self.commands
-                    .push_back(format!("{check} {id} {:?}\n", item.status));
             }
-            _ => {}
         }
     }
 
     fn add(&mut self, kind: &str, id: &str, data: &str) {
-        if self.incomplete || data.len() + self.lines.len() > LIMIT || sensitive(data) {
+        let Some(quoted) = quote(data, LIMIT.saturating_sub(self.lines.len())) else {
             self.incomplete = true;
             return;
-        }
-        self.lines.push_str(&format!("{kind} {id} {data:?}\n"));
+        };
+        self.lines.push_str(&format!("{kind} {id} {quoted}\n"));
     }
 
     fn finish(mut self) -> Option<String> {
@@ -296,10 +361,125 @@ impl History {
              Verify the current worktrees with git status and git log. References are Calin event or repo IDs.\n",
         );
         prefix.push_str(&self.lines);
-        prefix.extend(self.commands);
-        prefix.push_str("No outstanding user questions. Next action from the user follows.\n\n");
-        (prefix.len() <= LIMIT).then_some(prefix)
+        const NEXT: &str = "No outstanding user questions. Next action from the user follows.\n\n";
+        self.references.append(&mut prefix, LIMIT - NEXT.len())?;
+        prefix.push_str(NEXT);
+        Some(prefix)
     }
+}
+
+impl References {
+    fn changed(&mut self, repo: &str, path: &str) {
+        if path.len() <= 256 && !sensitive(path) {
+            let line = format!("Changed {repo} {path:?}\n");
+            self.paths.retain(|p| p != &line);
+            remember(&mut self.paths, line, 16);
+        }
+    }
+
+    fn command(&mut self, id: &str, title: &str, status: ItemStatus) {
+        let check = [
+            "cargo test",
+            "cargo clippy",
+            "make check",
+            "make test",
+            "vp test",
+            "vp check",
+            "pytest",
+            "npm test",
+        ]
+        .into_iter()
+        .find(|name| {
+            title
+                .strip_prefix(name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        });
+        let name = check.unwrap_or("Command");
+        let line = format!("{name} {id} {status:?}\n");
+        if check.is_some() && status == ItemStatus::Failed {
+            remember(&mut self.failures, line, 8);
+        } else {
+            remember(&mut self.commands, line, 8);
+        }
+    }
+
+    fn append(self, prefix: &mut String, limit: usize) -> Option<()> {
+        prefix.extend(self.failures);
+        let mut remaining = limit.checked_sub(prefix.len())?;
+        let mut reports = Vec::new();
+        for (line, quote) in self.reports.into_iter().rev() {
+            if line.len() < remaining {
+                remaining -= line.len() + 1;
+                reports.push((line, quote));
+            }
+        }
+        for line in self
+            .commands
+            .into_iter()
+            .rev()
+            .chain(self.paths.into_iter().rev())
+        {
+            if line.len() <= remaining {
+                prefix.push_str(&line);
+                remaining -= line.len();
+            }
+        }
+        for (line, quote) in reports {
+            prefix.push_str(&line);
+            if let Some(quote) = quote.filter(|quote| quote.len() < remaining) {
+                remaining -= quote.len() + 1;
+                prefix.push(' ');
+                prefix.push_str(&quote);
+            }
+            prefix.push('\n');
+        }
+        Some(())
+    }
+}
+
+fn remember<T>(items: &mut VecDeque<T>, item: T, limit: usize) {
+    if items.len() == limit {
+        items.pop_front();
+    }
+    items.push_back(item);
+}
+
+fn quote(text: &str, limit: usize) -> Option<String> {
+    if text.len() > limit || text.trim().is_empty() {
+        return None;
+    }
+    let safe = github_references(text)?;
+    if sensitive(&safe) {
+        return None;
+    }
+    let quoted = format!("{safe:?}");
+    (quoted.len() <= limit).then_some(quoted)
+}
+
+fn github_references(text: &str) -> Option<String> {
+    let mut safe = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("https://github.com/") {
+        let (before, url) = rest.split_at(start);
+        safe.push_str(before);
+        let end = url
+            .find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"' | '\'' | '`'))
+            .unwrap_or(url.len());
+        let (url, after) = url.split_at(end);
+        let address = url
+            .split(['?', '#'])
+            .next()?
+            .trim_end_matches(['.', ',', ':', ';', '!', '/']);
+        let (kind, repo, number) = calin_git::parse_work_url(address)?;
+        let label = match kind {
+            calin_proto::WorkKind::Issue => "Issue",
+            calin_proto::WorkKind::PullRequest => "PR",
+        };
+        safe.push_str(&format!("{label} {repo}#{number}"));
+        rest = after;
+    }
+    safe.push_str(rest);
+    Some(safe)
 }
 
 fn sensitive(text: &str) -> bool {
@@ -342,6 +522,216 @@ fn sensitive(text: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn event(id: &str, body: EventBody) -> Event {
+        Event {
+            id: id.into(),
+            session_id: "root".into(),
+            seq: 1,
+            ts: 0,
+            parent_id: None,
+            agent_id: Some("lead".into()),
+            body,
+        }
+    }
+
+    fn report(body: String) -> EventBody {
+        EventBody::MessageReceived {
+            message: AgentMessage {
+                id: "message".into(),
+                kind: MessageKind::Report,
+                from_session_id: "child".into(),
+                from_agent_id: Some("reviewer".into()),
+                to_session_id: "root".into(),
+                to_agent_id: Some("lead".into()),
+                body,
+                in_reply_to: None,
+                ts: 0,
+            },
+        }
+    }
+
+    fn task(objective: &str) -> History {
+        let mut history = History::default();
+        history.apply(
+            event(
+                "goal",
+                EventBody::UserMessage {
+                    text: objective.into(),
+                    attachments: vec![],
+                },
+            ),
+            "lead",
+        );
+        history
+    }
+
+    fn edit(path: String) -> Event {
+        event(
+            "edit",
+            EventBody::FileChanged {
+                session_repo_id: Some("api".into()),
+                path,
+                op: FileOp::Edit,
+            },
+        )
+    }
+
+    fn command(title: &str, status: ItemStatus) -> Item {
+        Item {
+            id: "tool".into(),
+            status,
+            content: ItemContent::Tool {
+                name: "Bash".into(),
+                tool_kind: ToolKind::Execute,
+                title: title.into(),
+                input: serde_json::json!({"command":"sk-private"}),
+                output: Some("secret dump".repeat(10_000)),
+                locations: vec![],
+            },
+        }
+    }
+
+    fn result(history: &mut History, text: &str) {
+        history.completed(
+            "result".into(),
+            Item {
+                id: "final".into(),
+                status: ItemStatus::Completed,
+                content: ItemContent::Text { text: text.into() },
+            },
+        );
+    }
+
+    #[test]
+    fn large_reports_and_repeated_edits_leave_room_for_the_task_and_failed_checks() {
+        let mut history = task("Fix pagination without new dependencies");
+        history.apply(
+            event(
+                "choice",
+                EventBody::QuestionAnswered {
+                    question_id: "question".into(),
+                    answer: "Keep cursor order".into(),
+                    by: DecisionSource::User,
+                },
+            ),
+            "lead",
+        );
+        for i in 0..50 {
+            history.apply(
+                event(
+                    &format!("old-{i}"),
+                    report("Reviewed the parser. ".repeat(100)),
+                ),
+                "lead",
+            );
+            history.apply(edit(format!("src/old{i}.rs")), "lead");
+        }
+        for _ in 0..200 {
+            history.apply(edit("src/parser.rs".into()), "lead");
+        }
+        for (id, body) in [
+            ("huge", "Ran many checks. ".repeat(2000)),
+            ("private", "password=unsafe".into()),
+            ("short", "Reviewed offsets".into()),
+        ] {
+            history.apply(event(id, report(body)), "lead");
+        }
+        history.completed("check-0".into(), command("cargo test", ItemStatus::Failed));
+        for i in 1..20 {
+            history.completed(
+                format!("search-{i}"),
+                command("rg unused", ItemStatus::Failed),
+            );
+            history.completed(
+                format!("check-{i}"),
+                command("git status", ItemStatus::Completed),
+            );
+        }
+        result(&mut history, "Updated parser, still debugging Unicode");
+        let checkpoint = history.finish().unwrap();
+        assert!(checkpoint.len() <= LIMIT);
+        for expected in [
+            "Fix pagination without new dependencies",
+            "Keep cursor order",
+            "still debugging Unicode",
+            "cargo test check-0 Failed",
+            "huge",
+            "private",
+            "Reviewed offsets",
+        ] {
+            assert!(checkpoint.contains(expected), "{expected}");
+        }
+        assert_eq!(checkpoint.matches("src/parser.rs").count(), 1);
+        assert_eq!(checkpoint.matches("Team short").count(), 1);
+        for excluded in ["old-0", "src/old0.rs", "unsafe", "Ran many checks"] {
+            assert!(!checkpoint.contains(excluded), "{excluded}");
+        }
+    }
+
+    #[test]
+    fn references_fit_around_required_text_without_cutting_utf8() {
+        let mut history = task("Preserve Unicode");
+        history.apply(
+            event("latest", report("More evidence. ".repeat(30))),
+            "lead",
+        );
+        for i in 0..16 {
+            history.apply(edit(format!("src/changed{i}.rs")), "lead");
+        }
+        let latest = "🍎".repeat(1900);
+        result(&mut history, &latest);
+        let checkpoint = history.finish().unwrap();
+        assert!(checkpoint.len() <= LIMIT);
+        assert!(checkpoint.contains(&latest));
+        assert!(checkpoint.contains("Team latest"));
+        assert!(checkpoint.contains("src/changed15.rs"));
+        assert!(!checkpoint.contains("More evidence"));
+    }
+
+    #[test]
+    fn github_links_keep_only_work_identifiers() {
+        let mut history =
+            task("Review [this](https://github.com/acme/api/pull/42?token=hidden#top) carefully.");
+        result(
+            &mut history,
+            "Fixed https://github.com/acme/web/issues/7#comment.",
+        );
+        let checkpoint = history.finish().unwrap();
+        for expected in ["acme/api#42", "acme/web#7", "carefully"] {
+            assert!(checkpoint.contains(expected));
+        }
+        for excluded in ["://", "hidden", "#comment", "token="] {
+            assert!(!checkpoint.contains(excluded));
+        }
+    }
+
+    #[test]
+    fn essential_context_must_be_complete_safe_and_current() {
+        for objective in [
+            "",
+            "https://user:pass@github.com/acme/api/pull/1",
+            "https://github.com.evil/acme/api/issues/1",
+            "https://github.com/acme/api/pull/1 password=unsafe",
+        ] {
+            let mut history = task(objective);
+            result(&mut history, "Done");
+            assert!(history.finish().is_none());
+        }
+        for text in ["", "API_KEY=unsafe", &"🍎".repeat(2200)] {
+            let mut history = task("Fix pagination");
+            result(&mut history, text);
+            assert!(history.finish().is_none());
+        }
+        let mut history = task("Fix pagination");
+        result(&mut history, "Done");
+        history.apply(event("late", report("New blocker".into())), "lead");
+        assert!(history.finish().is_none());
+        let mut history = task("Fix pagination");
+        result(&mut history, "Done");
+        history.completed("late".into(), command("make check", ItemStatus::Failed));
+        assert!(history.finish().is_none());
+    }
+
     #[test]
     fn both_thresholds_are_inclusive() {
         for ms in [0, 3_599_999, 3_600_000, 3_600_001] {
@@ -358,26 +748,12 @@ mod tests {
 
     #[test]
     fn commands_report_the_check_and_its_status_without_arguments_or_output() {
-        let mut history = History {
-            objective: true,
-            summary: Some(("result".into(), "done".into())),
-            ..History::default()
-        };
+        let mut history = task("Check the parser");
         history.completed(
             "event-id".into(),
-            Item {
-                id: "tool".into(),
-                status: ItemStatus::Failed,
-                content: ItemContent::Tool {
-                    name: "Bash".into(),
-                    tool_kind: ToolKind::Execute,
-                    title: "cargo test --private-key".into(),
-                    input: serde_json::json!({"command":"sk-private"}),
-                    output: Some("secret dump".repeat(10_000)),
-                    locations: vec![],
-                },
-            },
+            command("cargo test --private-key", ItemStatus::Failed),
         );
+        result(&mut history, "Checked");
         let checkpoint = history.finish().unwrap();
         assert!(
             checkpoint.contains("cargo test")
