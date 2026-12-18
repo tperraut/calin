@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use calin_agents::{AgentHandle, AgentIo, Runner, RunnerError, RunnerOutput, StartParams};
-use calin_proto::{RepoSet, SessionRepo, Settings};
+use calin_proto::{ItemContent, ItemStatus, RepoSet, SessionRepo, Settings};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
@@ -678,7 +678,7 @@ edges:
     state
         .manager()
         .set_tool_endpoint(format!("http://{LOCAL}/api/v1/mcp"));
-    let app = router(state);
+    let app = router(state.clone());
     let reply = put(&app, "/api/v1/settings", json!({"home_repo":home})).await;
     assert_eq!(reply.status, StatusCode::OK);
     create_with(
@@ -693,6 +693,17 @@ edges:
     let previous = std::fs::read_to_string(params.cwd.join("previous")).unwrap();
     assert!(previous.len() <= 16384 && previous.len() > 16378);
     assert!(previous.ends_with("🌊failure"));
+    let events = events_until(&state, &params.session_id, |event| {
+        matches!(&event.body, EventBody::ItemCompleted { item } if item.status == ItemStatus::Failed)
+    })
+    .await;
+    let EventBody::ItemCompleted { item } = &events.last().unwrap().body else {
+        panic!("missing failed check");
+    };
+    assert!(matches!(
+        &item.content,
+        ItemContent::Tool { name, output: Some(output), .. } if name == "check" && output == &previous
+    ));
     (app, starts, params, io)
 }
 
