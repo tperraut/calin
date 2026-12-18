@@ -1,6 +1,6 @@
 # Task preferences
 
-Settings → Behaviour selects idle handoff (Off, Observe, Ask every time, Start fresh automatically)
+Settings → Behaviour selects idle handoff (Off, Observe, Ask every time, Automatically start fresh)
 and recoverable workflow output (Off or On). Each can fall back to the server environment.
 New Task can override either value independently. Store only explicit overrides in session.json.
 When a task uses the default, read the current setting at the next follow-up, workflow check or

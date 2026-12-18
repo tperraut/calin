@@ -6,8 +6,20 @@ const idleLabels = {
   off: "Off",
   observe: "Observe",
   ask: "Ask every time",
-  fresh: "Start fresh automatically",
+  fresh: "Automatically start fresh",
 } satisfies Record<IdleMode, string>;
+
+const outputLabels = { default: undefined, on: "On", off: "Off" };
+
+function outputChoice(enabled?: boolean) {
+  if (enabled === undefined) return "default";
+  return enabled ? "on" : "off";
+}
+
+function defaultLabel(scope: "settings" | "task", label?: string) {
+  if (scope === "settings") return "Server default";
+  return label ? `Use default (${label})` : "Use default";
+}
 
 export function TaskPreferencesFields(props: {
   value?: TaskPreferences;
@@ -15,21 +27,12 @@ export function TaskPreferencesFields(props: {
   defaults?: TaskPreferences;
   onChange: (value: TaskPreferences) => void;
 }) {
-  const inherit = (label?: string) =>
-    props.scope === "settings"
-      ? "Server default"
-      : label
-        ? `Use default (${label})`
-        : "Use default";
   const idleDefault = () => {
     const mode = props.defaults?.idle_handoff;
-    return inherit(mode === undefined ? undefined : idleLabels[mode]);
+    return defaultLabel(props.scope, mode === undefined ? undefined : idleLabels[mode]);
   };
-  const outputDefault = () => {
-    const enabled = props.defaults?.check_output;
-    return inherit(enabled === undefined ? undefined : enabled ? "On" : "Off");
-  };
-  const output = () => props.value?.check_output;
+  const outputDefault = () =>
+    defaultLabel(props.scope, outputLabels[outputChoice(props.defaults?.check_output)]);
   return (
     <>
       <Field
@@ -60,11 +63,11 @@ export function TaskPreferencesFields(props: {
       >
         <Choice<"default" | "on" | "off">
           label="Recoverable check output"
-          value={output() === undefined ? "default" : output() ? "on" : "off"}
+          value={outputChoice(props.value?.check_output)}
           options={[
             { value: "default", label: outputDefault() },
-            { value: "off", label: "Off" },
-            { value: "on", label: "On" },
+            { value: "off", label: outputLabels.off },
+            { value: "on", label: outputLabels.on },
           ]}
           onChange={(value) =>
             props.onChange({
