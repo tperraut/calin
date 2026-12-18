@@ -3,9 +3,11 @@ import { sessionTopic } from "@calin/client/api/socket";
 import type { Attachment } from "@calin/client/gen/Attachment";
 import { makeEvent, makeSession } from "@calin/client/testing/fixtures";
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
+import { createRoot } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
+import { createFollowUp } from "./FollowUp";
 
 const session = makeSession("s1", 1000, { title: "Ship it", status: "running" });
 const team = [makeTeamMember("s1", { agent_id: "a1", name: "Ship it", role: "planner" })];
@@ -44,7 +46,31 @@ const type = (host: HTMLElement, text: string) => {
 };
 const enabled = (host: HTMLElement) => send(host).getAttribute("aria-disabled") !== "true";
 
+function pendingChoice() {
+  const sendMessage = vi.fn(() => Promise.resolve({ after_seq: 42 }));
+  return createRoot((dispose) => ({ ...createFollowUp({ sendMessage }), sendMessage, dispose }));
+}
+
 describe("files in the message box of a task", () => {
+  it("ignores an offer that arrives after leaving the task", async () => {
+    const { send, sendMessage, dispose } = pendingChoice();
+    const sent = send("s1", { text: "Continue" });
+    dispose();
+    expect(await sent).toBe(false);
+    expect(sendMessage).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the first choice pending until the user leaves", async () => {
+    const { send, sendMessage, dispose } = pendingChoice();
+    const first = send("s1", { text: "Continue" });
+    await settle();
+    const second = send("s1", { text: "Try again" });
+    await settle();
+    dispose();
+    expect(await Promise.all([first, second])).toEqual([false, false]);
+    expect(sendMessage).toHaveBeenCalledOnce();
+  });
+
   it("keeps the draft and files on cancel, then sends one confirmed choice", async () => {
     const sendMessage = vi
       .fn<Api["sendMessage"]>()
@@ -62,6 +88,7 @@ describe("files in the message box of a task", () => {
       [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
         .find((button) => button.textContent === name)!
         .click();
+    expect(dialog()).toBeNull();
     send(host).click();
     await until(() => dialog() !== null);
     choose("Cancel");

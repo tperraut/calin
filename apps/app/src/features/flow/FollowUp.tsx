@@ -7,29 +7,35 @@ import { Button } from "../../ui/Button";
 type Decision = "fresh" | "resume" | "cancel";
 
 export function createFollowUp(api: Pick<Api, "sendMessage">) {
-  const [open, setOpen] = createSignal(false);
-  let resolve: ((choice: Decision) => void) | undefined;
+  const [pending, setPending] = createSignal<{ resolve: (choice: Decision) => void }>();
+  let sending = false;
   let disposed = false;
 
   function choose(choice: Decision) {
-    resolve?.(choice);
-    resolve = undefined;
-    setOpen(false);
+    pending()?.resolve(choice);
+    setPending(undefined);
   }
 
   onCleanup(() => {
     disposed = true;
-    resolve?.("cancel");
+    choose("cancel");
   });
 
   async function send(id: string, message: SendMessageRequest): Promise<boolean> {
+    if (sending) return false;
+    sending = true;
+    try {
+      return await submit(id, message);
+    } finally {
+      sending = false;
+    }
+  }
+
+  async function submit(id: string, message: SendMessageRequest): Promise<boolean> {
     const offer = await api.sendMessage(id, message);
     if (!offer) return true;
     if (disposed) return false;
-    const choice = await new Promise<Decision>((done) => {
-      resolve = done;
-      setOpen(true);
-    });
+    const choice = await new Promise<Decision>((resolve) => setPending({ resolve }));
     if (choice === "cancel") return false;
     const idle = choice === "fresh" ? { fresh: offer.after_seq } : { resume: offer.after_seq };
     await api.sendMessage(id, { ...message, idle });
@@ -37,7 +43,7 @@ export function createFollowUp(api: Pick<Api, "sendMessage">) {
   }
 
   const Prompt = () => (
-    <Dialog open={open()} label="Start a fresh conversation?" onClose={() => choose("cancel")}>
+    <Dialog open={!!pending()} label="Start a fresh conversation?" onClose={() => choose("cancel")}>
       <h2 class="m-0 text-title font-semibold">Start a fresh conversation?</h2>
       <p class="m-0">
         This task has a long conversation and has been idle. Start fresh with a short checkpoint, or

@@ -10,6 +10,19 @@ pub(super) struct IdleInput {
     resume: bool,
 }
 
+fn idle_policy(configured: Option<IdleHandoff>, mode: Option<IdleMode>) -> Option<IdleHandoff> {
+    let observe_only = match mode {
+        None => return configured,
+        Some(IdleMode::Off) => return None,
+        Some(IdleMode::Observe) => true,
+        Some(IdleMode::Fresh | IdleMode::Ask) => false,
+    };
+    Some(IdleHandoff {
+        observe_only,
+        ..configured.unwrap_or_default()
+    })
+}
+
 pub(super) fn resume_text(text: &str) -> Option<&str> {
     text.strip_prefix("/resume ")
         .filter(|body| !body.trim().is_empty())
@@ -75,7 +88,7 @@ impl Driver {
         choice: Option<IdleChoice>,
     ) -> Result<Option<IdleInput>> {
         if let Some(IdleChoice::Fresh(seq) | IdleChoice::Resume(seq)) = choice
-            && (self.head_seq != seq || !self.current_checkpoint(seq).await)
+            && !self.current_checkpoint(seq).await
         {
             return Err(Error::Conflict(
                 "The task changed. Send your message again.".into(),
@@ -84,22 +97,16 @@ impl Driver {
         if self.session_id != self.root_session_id {
             return Ok(None);
         }
-        let configured = self.inner.config.idle_handoff;
         let mode = self
             .inner
             .settings
             .task_preferences(self.setup.task_preferences)
             .await
             .idle_handoff;
-        let mut policy = configured.unwrap_or_default();
-        let ask = mode == Some(IdleMode::Ask);
-        policy.observe_only = match mode {
-            Some(IdleMode::Off) => return Ok(None),
-            Some(IdleMode::Observe) => true,
-            Some(IdleMode::Fresh | IdleMode::Ask) => false,
-            None if configured.is_none() => return Ok(None),
-            None => policy.observe_only,
+        let Some(policy) = idle_policy(self.inner.config.idle_handoff, mode) else {
+            return Ok(None);
         };
+        let ask = mode == Some(IdleMode::Ask);
         let offer = ask
             && choice == Some(IdleChoice::Check)
             && resume_text(text).is_none()
