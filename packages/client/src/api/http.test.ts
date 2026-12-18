@@ -39,6 +39,21 @@ async function failureOf(promise: Promise<unknown>): Promise<HttpError> {
 }
 
 describe("http api", () => {
+  it("returns an idle choice before sending, then includes the confirmed sequence", async () => {
+    const { api, fetchFn } = setup((_, init) =>
+      Promise.resolve(
+        init?.body === '{"text":"go","idle":"check"}'
+          ? json({ after_seq: 5 })
+          : new Response(null, { status: 202 }),
+      ),
+    );
+    await expect(api.sendMessage("s", { text: "go" })).resolves.toEqual({ after_seq: 5 });
+    await expect(
+      api.sendMessage("s", { text: "go", idle: { resume: 5 } }),
+    ).resolves.toBeUndefined();
+    expect(fetchFn.mock.calls[1]?.[1]?.body).toBe('{"text":"go","idle":{"resume":5}}');
+  });
+
   it("takes back a queued message and gets what the box restores", async () => {
     const back: WithdrawnMessage = { text: "hi", attachments: [] };
     const { api, fetchFn } = setup(() => Promise.resolve(json(back)));
@@ -73,7 +88,7 @@ describe("http api", () => {
       ["GET", "/api/v1/sessions", undefined],
       ["POST", "/api/v1/sessions", '{"prompt":"go","repos":[]}'],
       ["GET", "/api/v1/sessions/s%201", undefined],
-      ["POST", "/api/v1/sessions/s%201/messages", '{"text":"hi"}'],
+      ["POST", "/api/v1/sessions/s%201/messages", '{"text":"hi","idle":"check"}'],
       ["POST", "/api/v1/sessions/s%201/stop", undefined],
     ]);
   });

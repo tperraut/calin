@@ -279,12 +279,20 @@ pub(crate) async fn send_message(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
     ApiJson(request): ApiJson<SendMessageRequest>,
-) -> ApiResult<StatusCode> {
-    state
+) -> ApiResult<Response> {
+    let offer = state
         .manager
-        .send_message_with(&session_id, &request.text, &request.attachments)
+        .send_follow_up(
+            &session_id,
+            &request.text,
+            &request.attachments,
+            request.idle,
+        )
         .await?;
-    Ok(StatusCode::ACCEPTED)
+    Ok(match offer {
+        Some(offer) => Json(offer).into_response(),
+        None => StatusCode::ACCEPTED.into_response(),
+    })
 }
 
 pub(crate) async fn withdraw_message(

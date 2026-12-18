@@ -66,6 +66,24 @@ const choice = (host: HTMLElement, group: string, label: string) =>
   ) as HTMLButtonElement;
 
 describe("the new task page", () => {
+  it("sends explicit task overrides, including off", async () => {
+    const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("new1", 1))));
+    const { host } = await mountApp("/new", { api: api({ createSession }) });
+    await until(() => tick(host, "Continue when usage is back") !== undefined);
+    choice(host, "Idle conversations", "Ask every time").click();
+    flush();
+    choice(host, "Recoverable check output", "Off").click();
+    flush();
+    type(box(host), "Fix the build");
+    start(host).click();
+    await settle();
+    expect(createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task_preferences: { idle_handoff: "ask", check_output: false },
+      }),
+    );
+  });
+
   it("has one box, no repo picker and a Start button that is off while the box is empty", async () => {
     const { host } = await mountApp("/new", { api: api() });
     expect(host.querySelectorAll("textarea")).toHaveLength(1);

@@ -13,6 +13,7 @@ import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { useTaskAttachments } from "./attachments";
 import { OpenIn } from "./OpenIn";
+import { createFollowUp } from "../flow/FollowUp";
 
 /** A worktree as the user knows it: from its repo's name, not from the root of the disk. */
 export function worktreeLabel(repo: Pick<SessionRepo, "name" | "path">): string {
@@ -26,6 +27,7 @@ export function worktreeLabel(repo: Pick<SessionRepo, "name" | "path">): string 
  */
 export function FilesPanel(props: { task: string }) {
   const { api, ui } = useContext(AppDataContext);
+  const followUp = createFollowUp(api);
   const session = useSessionDetail(() => props.task);
   const attachments = useTaskAttachments(() => props.task);
   const [attaching, setAttaching] = createSignal(false);
@@ -49,7 +51,7 @@ export function FilesPanel(props: { task: string }) {
     setProblem(undefined);
     Promise.all(files.map((file) => api.uploadAttachment(file.name, file)))
       .then((uploaded) =>
-        api.sendMessage(props.task, { text: "", attachments: uploaded.map((file) => file.id) }),
+        followUp.send(props.task, { text: "", attachments: uploaded.map((file) => file.id) }),
       )
       .then(
         () => setAttaching(false),
@@ -62,6 +64,7 @@ export function FilesPanel(props: { task: string }) {
 
   return (
     <div class="py-1">
+      <followUp.Prompt />
       <Show when={session.problem()}>
         {(text) => (
           <p role="alert" class="m-0 px-4 py-2 text-small text-error">

@@ -61,6 +61,12 @@ impl Queue {
         state.grant();
     }
 
+    pub(super) fn available(&self, session_id: &str) -> bool {
+        let state = self.state();
+        state.active.contains(session_id)
+            || (state.waiting.is_empty() && state.active.len() < state.limit)
+    }
+
     /// True when the session holds a slot after the call: it did already,
     /// or one was free. Never waits.
     pub(super) fn try_acquire(&self, session_id: &str) -> bool {

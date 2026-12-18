@@ -824,8 +824,8 @@ impl Driver {
             results,
             Arc::clone(&cancel),
             self.inner
-                .config
-                .check_output
+                .capture_checks(&self.setup)
+                .await
                 .then(|| self.inner.store.home().session_dir(&self.session_id)),
         ));
         if let Some(run) = &mut self.run {

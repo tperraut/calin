@@ -45,6 +45,42 @@ const type = (host: HTMLElement, text: string) => {
 const enabled = (host: HTMLElement) => send(host).getAttribute("aria-disabled") !== "true";
 
 describe("files in the message box of a task", () => {
+  it("keeps the draft and files on cancel, then sends one confirmed choice", async () => {
+    const sendMessage = vi
+      .fn<Api["sendMessage"]>()
+      .mockResolvedValueOnce({ after_seq: 42 })
+      .mockResolvedValueOnce({ after_seq: 42 })
+      .mockResolvedValueOnce(undefined);
+    const uploadAttachment = vi.fn(() => Promise.resolve(staged("up1", "notes.txt")));
+    const { host } = await chat({ sendMessage, uploadAttachment }, PHONE);
+    pick(host, [new File(["abc"], "notes.txt")]);
+    type(host, "Check this");
+    await until(() => enabled(host));
+    const dialog = () =>
+      document.querySelector('[role="dialog"][aria-label="Start a fresh conversation?"]');
+    const choose = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+        .find((button) => button.textContent === name)!
+        .click();
+    send(host).click();
+    await until(() => dialog() !== null);
+    choose("Cancel");
+    await until(() => dialog() === null && enabled(host));
+    expect(find<HTMLTextAreaElement>(host, "textarea").value).toBe("Check this");
+    expect(chips(host)?.textContent).toContain("notes.txt");
+    send(host).click();
+    await until(() => dialog() !== null);
+    choose("Start fresh");
+    await until(() => chips(host) === null);
+    expect(sendMessage).toHaveBeenCalledTimes(3);
+    expect(sendMessage).toHaveBeenLastCalledWith("s1", {
+      text: "Check this",
+      attachments: ["up1"],
+      idle: { fresh: 42 },
+    });
+    expect(uploadAttachment).toHaveBeenCalledOnce();
+  });
+
   it("sends a staged file with its message, then clears the chips", async () => {
     const uploadAttachment = vi.fn(() => Promise.resolve(staged("up1", "notes.txt")));
     const sendMessage = vi.fn(() => Promise.resolve());

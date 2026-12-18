@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
 import { createAction } from "../../app/action";
+import { createFollowUp } from "./FollowUp";
 import { AppDataContext } from "../../app/data";
 import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
@@ -76,6 +77,7 @@ export function AgentConversation(props: {
   agentHref: (agentId: string) => string;
 }) {
   const { api, sessions, ui } = useContext(AppDataContext);
+  const followUp = createFollowUp(api);
   const node = createMemo(() =>
     props.team.graph()?.nodes.find((one) => one.agent?.id === props.agentId),
   );
@@ -407,15 +409,17 @@ export function AgentConversation(props: {
     setHanded(undefined);
     stick = true;
     const deliver = () =>
-      api.sendMessage(id, attachments.length === 0 ? { text } : { text, attachments });
+      followUp.send(id, attachments.length === 0 ? { text } : { text, attachments });
     const sent =
       sessions.get(props.task)?.archived === true
         ? sessions.setArchived(props.task, false).then(deliver)
         : deliver();
     sent.then(
-      () => {
-        draft.clear();
-        staging.clear();
+      (accepted) => {
+        if (accepted) {
+          draft.clear();
+          staging.clear();
+        }
         setSending(false);
       },
       (error: unknown) => {
@@ -450,6 +454,7 @@ export function AgentConversation(props: {
 
   return (
     <div class="flex h-full flex-col">
+      <followUp.Prompt />
       <div
         data-part="agent-header"
         class="flex flex-none flex-wrap items-center gap-2 border-b border-line px-4 py-2"

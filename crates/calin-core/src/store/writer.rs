@@ -230,6 +230,8 @@ fn write_line(file: &mut File, line: &[u8], offset: u64) -> std::io::Result<()> 
 /// plus the parts of the request that no event and no wire type carries.
 #[derive(Serialize, Deserialize)]
 struct Meta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    task_preferences: Option<calin_proto::TaskPreferences>,
     /// Its `model` is the one the request named: the key older files spell alike.
     #[serde(flatten)]
     session: Session,
@@ -490,6 +492,7 @@ impl Writer {
             updated_at: now,
         };
         let meta = Meta {
+            task_preferences: new.task_preferences,
             session,
             repos: new.repos,
             dispatch: new.dispatch,
@@ -719,6 +722,7 @@ impl Writer {
             .and_then(|bytes| serde_json::from_slice::<Meta>(&bytes).ok());
         Ok(match meta {
             Some(meta) => SessionSetup {
+                task_preferences: meta.task_preferences,
                 model: meta.session.model,
                 effort: meta.session.effort,
                 role: meta.session.role,

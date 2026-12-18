@@ -103,6 +103,23 @@ impl SettingsStore {
     pub(crate) async fn compaction_threshold(&self) -> u32 {
         compaction_threshold(&*self.current.lock().await)
     }
+
+    pub(crate) async fn task_preferences(
+        &self,
+        overrides: Option<calin_proto::TaskPreferences>,
+    ) -> calin_proto::TaskPreferences {
+        let defaults = self
+            .current
+            .lock()
+            .await
+            .task_preferences
+            .unwrap_or_default();
+        let task = overrides.unwrap_or_default();
+        calin_proto::TaskPreferences {
+            idle_handoff: task.idle_handoff.or(defaults.idle_handoff),
+            check_output: task.check_output.or(defaults.check_output),
+        }
+    }
 }
 
 fn compaction_threshold(settings: &Settings) -> u32 {
@@ -223,6 +240,7 @@ fn validate(wanted: Settings) -> Result<Settings> {
         }
     }
     Ok(Settings {
+        task_preferences: wanted.task_preferences,
         home_repo,
         scan_roots,
         clone_root,
@@ -842,6 +860,7 @@ mod tests {
                 max_children: Some(2),
                 max_depth: Some(5),
                 compaction_threshold_percent: Some(45),
+                task_preferences: None,
                 worktree_retention: Some(WorktreeRetention {
                     keep_finished: 5,
                     idle_days: 0,
@@ -883,6 +902,7 @@ mod tests {
             max_children: Some(2),
             max_depth: Some(5),
             compaction_threshold_percent: Some(45),
+            task_preferences: None,
             worktree_retention: Some(WorktreeRetention {
                 keep_finished: 5,
                 idle_days: 0,

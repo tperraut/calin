@@ -1,8 +1,14 @@
 use super::*;
 use crate::IdleHandoff;
-use calin_proto::{Attention, CompactionAction, IdleResumeReason as Reason};
+use calin_proto::{Attention, CompactionAction, IdleChoice, IdleMode, IdleResumeReason as Reason};
 
 const LIMIT: usize = 8192;
+
+pub(super) struct IdleInput {
+    pub policy: IdleHandoff,
+    pub offer: bool,
+    resume: bool,
+}
 
 pub(super) fn resume_text(text: &str) -> Option<&str> {
     text.strip_prefix("/resume ")
@@ -63,23 +69,71 @@ impl Driver {
                 })
     }
 
-    async fn history(
+    pub(super) async fn idle_input(
         &self,
-        lead: &Lead,
-        cause: &str,
-        policy: IdleHandoff,
-    ) -> Result<Option<History>> {
-        if lead
-            .idle_readings
-            .returned(cause)
-            .and_then(|input| input.idle_ms)
-            .is_some_and(|ms| !idle_enough(policy, ms))
+        text: &str,
+        choice: Option<IdleChoice>,
+    ) -> Result<Option<IdleInput>> {
+        if let Some(IdleChoice::Fresh(seq) | IdleChoice::Resume(seq)) = choice
+            && (self.head_seq != seq || !self.current_checkpoint(seq).await)
         {
+            return Err(Error::Conflict(
+                "The task changed. Send your message again.".into(),
+            ));
+        }
+        if self.session_id != self.root_session_id {
             return Ok(None);
         }
-        self.read_history(self.head_seq.saturating_sub(1))
+        let configured = self.inner.config.idle_handoff;
+        let mode = self
+            .inner
+            .settings
+            .task_preferences(self.setup.task_preferences)
             .await
-            .map(Some)
+            .idle_handoff;
+        let mut policy = configured.unwrap_or_default();
+        let ask = mode == Some(IdleMode::Ask);
+        policy.observe_only = match mode {
+            Some(IdleMode::Off) => return Ok(None),
+            Some(IdleMode::Observe) => true,
+            Some(IdleMode::Fresh | IdleMode::Ask) => false,
+            None if configured.is_none() => return Ok(None),
+            None => policy.observe_only,
+        };
+        let offer = ask
+            && choice == Some(IdleChoice::Check)
+            && resume_text(text).is_none()
+            && self.can_offer(policy).await;
+        let resume = matches!(choice, Some(IdleChoice::Resume(_)))
+            || (ask && !matches!(choice, Some(IdleChoice::Fresh(_))));
+        Ok(Some(IdleInput {
+            policy,
+            offer,
+            resume,
+        }))
+    }
+
+    async fn can_offer(&self, policy: IdleHandoff) -> bool {
+        let Some(lead) = &self.lead else { return false };
+        if !self.clean_boundary() || !self.inner.queue.available(&self.session_id) {
+            return false;
+        }
+        let now = now_ms();
+        if !lead.idle_readings.missed_events
+            && lead
+                .idle_readings
+                .idle
+                .is_some_and(|ts| !idle_enough(policy, now.saturating_sub(ts)))
+        {
+            return false;
+        }
+        let Ok(history) = self.read_history(self.head_seq).await else {
+            return false;
+        };
+        let gap = history.readings.idle.and_then(|ts| now.checked_sub(ts));
+        qualifies(policy, gap, history.readings.tokens).is_ok()
+            && history.finish(lead).is_ok()
+            && self.current_checkpoint(self.head_seq).await
     }
 
     pub(super) async fn recover_conversation(&mut self) {
@@ -144,7 +198,7 @@ impl Driver {
     }
 
     pub(super) async fn idle_return(&mut self, text: String) -> Result<String> {
-        let Some(policy) = self.inner.config.idle_handoff else {
+        let Some(IdleInput { policy, resume, .. }) = self.idle_input.take() else {
             return Ok(text);
         };
         let (Some(lead), Some(cause)) = (&self.lead, self.cause.as_deref()) else {
@@ -154,8 +208,18 @@ impl Driver {
             return Ok(text);
         }
         let seq = self.head_seq;
-        let Ok(history) = self.history(lead, cause, policy).await else {
-            return Ok(text);
+        let history = if lead
+            .idle_readings
+            .returned(cause)
+            .and_then(|input| input.idle_ms)
+            .is_some_and(|ms| !idle_enough(policy, ms))
+        {
+            None
+        } else {
+            let Ok(history) = self.read_history(seq.saturating_sub(1)).await else {
+                return Ok(text);
+            };
+            Some(history)
         };
         let readings = history
             .as_ref()
@@ -173,7 +237,7 @@ impl Driver {
             Err(reason) => Some(*reason),
             Ok(_) if !self.current_checkpoint(seq).await => Some(Reason::Stale),
             Ok(_) if policy.observe_only => Some(Reason::ObserveOnly),
-            Ok(_) if forced => Some(Reason::ResumeRequested),
+            Ok(_) if forced || resume => Some(Reason::ResumeRequested),
             Ok(_) if !Box::pin(self.new_lead(Some(seq))).await? => Some(Reason::Stale),
             Ok(_) => None,
         };

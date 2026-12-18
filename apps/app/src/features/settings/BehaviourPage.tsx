@@ -6,6 +6,7 @@ import { NumberInput, SaveBar, TextInput, WhenLoaded } from "./controls";
 import { PERMISSIONS } from "../../model/choices";
 import { ProjectReading } from "./ProjectReading";
 import { useSettingsStore } from "./store";
+import { TaskPreferencesFields } from "../newtask/TaskPreferencesFields";
 
 /** `/settings/behaviour`. */
 export function BehaviourPage() {
@@ -46,6 +47,17 @@ export function BehaviourPage() {
                   onChange={(max_parallel) => store.edit({ max_parallel })}
                 />
               </Field>
+            </Card>
+            <Card title="Conversations and checks">
+              <p class="m-0 text-small text-muted">
+                Changes apply to tasks that use defaults. Server defaults follow the launch
+                environment and are off unless enabled.
+              </p>
+              <TaskPreferencesFields
+                scope="settings"
+                value={settings().task_preferences}
+                onChange={(task_preferences) => store.edit({ task_preferences })}
+              />
             </Card>
             <Card title="GitHub">
               <Field

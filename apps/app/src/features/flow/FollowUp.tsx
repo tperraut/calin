@@ -1,0 +1,60 @@
+import type { Api } from "@calin/client/api/http";
+import type { SendMessageRequest } from "@calin/client/gen/SendMessageRequest";
+import { createSignal, onCleanup } from "solid-js";
+import { Dialog } from "../../ui/Dialog";
+import { Button } from "../../ui/Button";
+
+type Decision = "fresh" | "resume" | "cancel";
+
+export function createFollowUp(api: Pick<Api, "sendMessage">) {
+  const [open, setOpen] = createSignal(false);
+  let resolve: ((choice: Decision) => void) | undefined;
+  let disposed = false;
+
+  function choose(choice: Decision) {
+    resolve?.(choice);
+    resolve = undefined;
+    setOpen(false);
+  }
+
+  onCleanup(() => {
+    disposed = true;
+    resolve?.("cancel");
+  });
+
+  async function send(id: string, message: SendMessageRequest): Promise<boolean> {
+    const offer = await api.sendMessage(id, message);
+    if (!offer) return true;
+    if (disposed) return false;
+    const choice = await new Promise<Decision>((done) => {
+      resolve = done;
+      setOpen(true);
+    });
+    if (choice === "cancel") return false;
+    const idle = choice === "fresh" ? { fresh: offer.after_seq } : { resume: offer.after_seq };
+    await api.sendMessage(id, { ...message, idle });
+    return true;
+  }
+
+  const Prompt = () => (
+    <Dialog open={open()} label="Start a fresh conversation?" onClose={() => choose("cancel")}>
+      <h2 class="m-0 text-title font-semibold">Start a fresh conversation?</h2>
+      <p class="m-0">
+        This task has a long conversation and has been idle. Start fresh with a short checkpoint, or
+        resume with the full conversation.
+      </p>
+      <p class="m-0 text-small text-muted">
+        Both choices keep your files and task history. Cancel keeps your message unsent.
+      </p>
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button onClick={() => choose("cancel")}>Cancel</Button>
+        <Button onClick={() => choose("resume")}>Resume</Button>
+        <Button variant="primary" onClick={() => choose("fresh")}>
+          Start fresh
+        </Button>
+      </div>
+    </Dialog>
+  );
+
+  return { send, Prompt };
+}

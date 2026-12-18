@@ -1,3 +1,5 @@
+import type { TaskPreferences } from "@calin/client/gen/TaskPreferences";
+import { TaskPreferencesFields } from "./TaskPreferencesFields";
 import { useNavigate } from "@solidjs/router";
 import type { IssueDetail } from "@calin/client/gen/IssueDetail";
 import type { PermissionMode } from "@calin/client/gen/PermissionMode";
@@ -117,6 +119,7 @@ export function NewTaskPage() {
   const [pickedRole, setPickedRole] = createSignal<string | undefined>();
   const [permission, setPermission] = createSignal<PermissionMode | undefined>();
   const [autoResume, setAutoResume] = createSignal(true);
+  const [preferences, setPreferences] = createSignal<TaskPreferences>();
   const [advisor, setAdvisor] = createSignal(false);
   const staging = createStaging();
   const [busy, setBusy] = createSignal(false);
@@ -218,6 +221,7 @@ export function NewTaskPage() {
           ),
           attachments: staging.ids(),
           autoResume: autoResume(),
+          preferences: preferences(),
           advisor: advisor(),
         }),
       );
@@ -367,6 +371,12 @@ export function NewTaskPage() {
           <AutoResumeChoice option={formOption(autoResume, setAutoResume)} />
           <AdvisorChoice fresh option={formOption(advisor, setAdvisor)} />
         </Field>
+        <TaskPreferencesFields
+          scope="task"
+          defaults={machine.settings()?.task_preferences}
+          value={preferences()}
+          onChange={setPreferences}
+        />
       </Card>
 
       <Show when={machine.repos() !== undefined && workRepos(machine.repos() ?? []).length === 0}>

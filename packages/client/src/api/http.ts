@@ -61,6 +61,7 @@ import type { RunAutomationRequest } from "../gen/RunAutomationRequest";
 import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { RunnerLimits } from "../gen/RunnerLimits";
 import type { SendMessageRequest } from "../gen/SendMessageRequest";
+import type { IdleOffer } from "../gen/IdleOffer";
 import type { SetModelRequest } from "../gen/SetModelRequest";
 import type { SetTodoRequest } from "../gen/SetTodoRequest";
 import type { Session } from "../gen/Session";
@@ -351,7 +352,7 @@ export interface Api {
   listSessions(): Promise<Session[]>;
   createSession(body: CreateSessionRequest): Promise<SessionDetail>;
   getSession(id: string): Promise<SessionDetail>;
-  sendMessage(id: string, body: SendMessageRequest): Promise<void>;
+  sendMessage(id: string, body: SendMessageRequest): Promise<void | IdleOffer>;
   /**
    * Takes back the user's message `inputId` while it still waits in Calin: the text as typed
    * and its files, staged again. 409 once the agent has it.
@@ -877,7 +878,24 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     listSessions: () => json<Session[]>("GET", "/sessions"),
     createSession: (body) => json<SessionDetail>("POST", "/sessions", body),
     getSession: (id) => json<SessionDetail>("GET", sessionPath(id)),
-    sendMessage: (id, body) => empty("POST", `${sessionPath(id)}/messages`, body),
+    async sendMessage(id, body) {
+      const response = await http.sendTo(base + sessionPath(id) + "/messages", "POST", {
+        ...body,
+        idle: body.idle ?? "check",
+      });
+      if (response.status === 202) return;
+      const offer: unknown = await response.json();
+      if (
+        typeof offer === "object" &&
+        offer !== null &&
+        "after_seq" in offer &&
+        typeof offer.after_seq === "number" &&
+        Number.isSafeInteger(offer.after_seq)
+      ) {
+        return { after_seq: offer.after_seq };
+      }
+      throw new HttpError(response.status, "Unexpected response from the server", false);
+    },
     withdrawMessage: (id, inputId) =>
       json<WithdrawnMessage>(
         "POST",

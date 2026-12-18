@@ -101,6 +101,7 @@ export function startRequest(input: {
   attachments: readonly string[];
   /** False to wait for the user at a usage limit; the default (on) is not sent. */
   autoResume?: boolean;
+  preferences?: CreateSessionRequest["task_preferences"];
   /** True to let the main agent use its advisor; the default (off) is not sent. */
   advisor?: boolean;
 }): CreateSessionRequest {
@@ -116,6 +117,10 @@ export function startRequest(input: {
     ...(input.issues.length === 0 ? {} : { issues: [...input.issues] }),
     ...(input.attachments.length === 0 ? {} : { attachments: [...input.attachments] }),
     ...(input.autoResume === false ? { auto_resume: false } : {}),
+    ...(input.preferences?.idle_handoff !== undefined ||
+    input.preferences?.check_output !== undefined
+      ? { task_preferences: input.preferences }
+      : {}),
     ...(input.advisor === true ? { advisor: true } : {}),
   };
 }

@@ -3,6 +3,7 @@ import type { Effort } from "./Effort";
 import type { Fallback } from "./Fallback";
 import type { PermissionMode } from "./PermissionMode";
 import type { Role } from "./Role";
+import type { TaskPreferences } from "./TaskPreferences";
 import type { WorktreeRetention } from "./WorktreeRetention";
 
 /**
@@ -103,4 +104,4 @@ worktree_retention?: WorktreeRetention,
  * Where a session goes on when its lead's plan allowance runs out
  * (integrations spec, section 1). Off by default.
  */
-fallback: Fallback, };
+fallback: Fallback, task_preferences?: TaskPreferences, };

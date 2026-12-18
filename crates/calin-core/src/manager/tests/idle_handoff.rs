@@ -1,6 +1,176 @@
 use super::orchestration::{all_events, head, text_item};
 use super::*;
-use calin_proto::{Effort, IdleResumeReason as Reason};
+use calin_proto::{Effort, IdleChoice, IdleMode, IdleResumeReason as Reason, TaskPreferences};
+
+#[tokio::test]
+async fn saved_task_preferences_survive_restart() {
+    let dir = TempDir::new().unwrap();
+    let (manager, _) = manager_in(&dir, false).await;
+    let mut settings = serde_json::to_value(manager.settings().await).unwrap();
+    let prefs = serde_json::json!({"idle_handoff":"ask","check_output":false});
+    settings["task_preferences"] = prefs.clone();
+    manager
+        .update_settings(serde_json::from_value(settings).unwrap())
+        .await
+        .unwrap();
+    manager.shutdown().await;
+    manager.store().close().await;
+    let (manager, _) = manager_in(&dir, false).await;
+    assert_eq!(
+        serde_json::to_value(manager.settings().await).unwrap()["task_preferences"],
+        prefs
+    );
+}
+
+async fn ask_default(manager: &SessionManager) {
+    let mut settings = manager.settings().await;
+    settings.task_preferences = Some(TaskPreferences {
+        idle_handoff: Some(IdleMode::Ask),
+        check_output: None,
+    });
+    manager.update_settings(settings).await.unwrap();
+}
+
+#[tokio::test]
+async fn ask_leaves_uploads_staged_until_a_single_confirmed_send() {
+    let dir = TempDir::new().unwrap();
+    let (manager, mut starts) = manager_with(&dir, false, enabled()).await;
+    let (first, mut original) = ready(&manager, &mut starts, vec![]).await;
+    let id = &first.session_id;
+    ask_default(&manager).await;
+    let shot = manager
+        .stage_attachment("test.png".into(), super::attachments::PNG.to_vec())
+        .await
+        .unwrap();
+    let ids = [shot.id];
+    let before = all_events(&manager, id).await;
+    let offer = manager
+        .send_follow_up(id, "check again", &ids, Some(IdleChoice::Check))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(all_events(&manager, id).await, before);
+    assert!(manager.attachments(id).await.unwrap().is_empty());
+    assert!(starts.try_recv().is_err());
+    let choice = Some(IdleChoice::Fresh(offer.after_seq));
+    let send = manager.send_follow_up(id, "check again", &ids, choice);
+    let (sent, ()) = tokio::join!(send, obey_stop(&mut original));
+    assert!(sent.unwrap().is_none());
+    let (next, _io) = within(starts.recv()).await.unwrap();
+    assert_eq!(next.resume, None);
+    assert_eq!(next.prompt.matches("check again").count(), 1);
+    assert_eq!(manager.attachments(id).await.unwrap().len(), 1);
+    assert!(
+        manager
+            .send_follow_up(id, "check again", &[], choice)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn ask_resumes_for_older_clients_explicit_resume_and_ineligible_input() {
+    let dir = TempDir::new().unwrap();
+    let (manager, mut starts) = manager_with(&dir, false, enabled()).await;
+    ask_default(&manager).await;
+    for (text, choice) in [
+        ("continue", None),
+        ("/resume continue", Some(IdleChoice::Check)),
+        ("continue", Some(IdleChoice::Check)),
+    ] {
+        let (first, mut old) = ready(&manager, &mut starts, vec![]).await;
+        let id = &first.session_id;
+        if choice.is_some() && text == "continue" {
+            let after = head(&manager, id).await;
+            emit(&old, usage(500)).await;
+            events_until(&manager, id, after, |_| true).await;
+        }
+        assert!(
+            manager
+                .send_follow_up(id, text, &[], choice)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            within(old.inputs.recv()).await,
+            Some(RunnerInput::UserMessage("continue".into()))
+        );
+    }
+}
+
+#[tokio::test]
+async fn stale_choice_does_not_consume_a_draft() {
+    let dir = TempDir::new().unwrap();
+    let (manager, mut starts) = manager_with(&dir, false, enabled()).await;
+    let (first, old) = ready(&manager, &mut starts, vec![]).await;
+    let id = &first.session_id;
+    ask_default(&manager).await;
+    let offer = manager
+        .send_follow_up(id, "continue", &[], Some(IdleChoice::Check))
+        .await
+        .unwrap()
+        .unwrap();
+    emit(&old, usage(2)).await;
+    events_until(&manager, id, offer.after_seq, |_| true).await;
+    let before = head(&manager, id).await;
+    assert!(matches!(
+        manager
+            .send_follow_up(
+                id,
+                "continue",
+                &[],
+                Some(IdleChoice::Fresh(offer.after_seq))
+            )
+            .await,
+        Err(Error::Conflict(_))
+    ));
+    assert_eq!(head(&manager, id).await, before);
+}
+
+#[tokio::test]
+async fn task_off_survives_restart_and_wins_over_saved_and_launch_defaults() {
+    let dir = TempDir::new().unwrap();
+    let (manager, mut starts) = manager_with(&dir, false, enabled()).await;
+    let mut wanted = request("Review the parser", Some("puppet"));
+    wanted.task_preferences = Some(TaskPreferences {
+        idle_handoff: Some(IdleMode::Off),
+        check_output: None,
+    });
+    let id = manager.create_session(wanted).await.unwrap().session.id;
+    let (_, old) = within(starts.recv()).await.unwrap();
+    emit(&old, native("first")).await;
+    emit(
+        &old,
+        RunnerOutput::Event(EventBody::ItemCompleted {
+            item: text_item("result", "Checked"),
+        }),
+    )
+    .await;
+    emit(&old, usage(123_456)).await;
+    emit(&old, RunnerOutput::TurnEnded).await;
+    events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+    manager.shutdown().await;
+    manager.store().close().await;
+    drop((manager, old));
+    let (manager, mut starts) = manager_with(&dir, false, enabled()).await;
+    ask_default(&manager).await;
+    assert!(
+        manager
+            .send_follow_up(&id, "go", &[], Some(IdleChoice::Check))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let (next, _io) = within(starts.recv()).await.unwrap();
+    assert_eq!(next.resume.as_deref(), Some("first"));
+    assert!(
+        !all_events(&manager, &id)
+            .await
+            .iter()
+            .any(|e| matches!(e.body, EventBody::IdleReturn { .. }))
+    );
+}
 
 fn enabled() -> ManagerConfig {
     ManagerConfig {

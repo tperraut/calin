@@ -316,6 +316,7 @@ pub(super) struct Driver {
     runner: Option<Arc<dyn Runner>>,
     lead: Option<Lead>,
     previous_lead: Option<Lead>,
+    idle_input: Option<idle_handoff::IdleInput>,
     /// The running agent. `None` before the first turn, after the agent
     /// exited and after a restart; the next turn starts it (again).
     handle: Option<AgentHandle>,
@@ -484,6 +485,7 @@ impl Driver {
             runner: None,
             lead: None,
             previous_lead: None,
+            idle_input: None,
             handle: None,
             compaction: compaction::Compaction::default(),
             overload: overload::Overload::default(),
@@ -843,10 +845,11 @@ impl Driver {
             Command::Message {
                 text,
                 attachments,
+                idle,
                 reply,
             } => {
-                let result = self.message(text, attachments).await;
-                self.answer(reply, result)
+                let result = self.message(text, attachments, idle).await;
+                self.answer_with(reply, result)
             }
             Command::Record { draft, reply } => {
                 let result = self
@@ -1154,19 +1157,32 @@ impl Driver {
         Ok(())
     }
 
-    async fn message(&mut self, text: String, attachments: Vec<Attachment>) -> Result<()> {
+    async fn message(
+        &mut self,
+        text: String,
+        attachments: Vec<Attachment>,
+        choice: Option<calin_proto::IdleChoice>,
+    ) -> Result<Option<calin_proto::IdleOffer>> {
         if !takes_messages(self.status) {
             return Err(closed(self.status));
         }
+        let idle = self.idle_input(&text, choice).await?;
+        if idle.as_ref().is_some_and(|input| input.offer) {
+            return Ok(Some(calin_proto::IdleOffer {
+                after_seq: self.head_seq,
+            }));
+        }
+        let manager = self.manager();
+        manager
+            .take_attachments(&self.session_id, attachments.clone())
+            .await?;
+        manager.disarm_auto_resume(&self.session_id);
         // A worktree deleted by the clean-up comes back for the turn.
         self.restore_missing().await?;
         self.recover_conversation().await;
-        let body = if self
-            .inner
-            .config
-            .idle_handoff
-            .is_some_and(|policy| !policy.observe_only)
-            && self.session_id == self.root_session_id
+        let body = if idle
+            .as_ref()
+            .is_some_and(|input| !input.policy.observe_only)
         {
             idle_handoff::resume_text(&text).unwrap_or(&text)
         } else {
@@ -1183,7 +1199,10 @@ impl Driver {
             text: handed,
             event_id: message.id.clone(),
         };
-        self.hand_on(queued).await
+        self.idle_input = idle;
+        let result = self.hand_on(queued).await;
+        self.idle_input = None;
+        result.map(|()| None)
     }
 
     async fn set_todo(&mut self, todo: SetTodoRequest) -> Result<()> {
@@ -3389,6 +3408,7 @@ impl Driver {
             .create_session(NewSession {
                 title,
                 auto_resume,
+                task_preferences: self.setup.task_preferences,
                 // The advisor is the task's option, for its own lead only.
                 advisor: None,
                 prompt: brief.clone(),
@@ -4058,9 +4078,7 @@ impl Driver {
     /// session in step with what it just wrote.
     async fn append(&mut self, draft: EventDraft) -> Result<Arc<Event>> {
         let event = self.inner.store.append(&self.session_id, draft).await?;
-        if self.inner.config.idle_handoff.is_some()
-            && let Some(lead) = &mut self.lead
-        {
+        if let Some(lead) = &mut self.lead {
             lead.idle_readings.observe(&event, &lead.id, self.head_seq);
         }
         self.head_seq = event.seq;

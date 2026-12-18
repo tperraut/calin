@@ -1,9 +1,10 @@
 # Returning to a large idle task
 
-The server keeps ordinary resume by default. Set `CALIN_IDLE_HANDOFF=observe`
-to record eligibility only, then `fresh` to opt in. Prefix a follow-up with
-`/resume ` to keep the conversation for that message. The prefix stays in
-the transcript. Calin removes it from the runner input only in fresh mode.
+The server resumes by default. Set `CALIN_IDLE_HANDOFF=observe` to record
+eligibility only or `fresh` to opt in. [Task preferences](2026-12-18-task-preferences.md)
+can override this and offer Ask every time. In Ask and automatic fresh modes,
+prefix a follow-up with `/resume ` to keep the conversation for that message.
+The prefix stays in the transcript. Calin removes it from the runner input.
 
 Only an immediate user follow-up in a root task in review can qualify.
 Measure from the lead's idle event to the message, never to dispatch.

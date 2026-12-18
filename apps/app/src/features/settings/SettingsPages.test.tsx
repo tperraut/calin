@@ -62,6 +62,19 @@ const click = async (element: HTMLElement) => {
 };
 
 describe("Behaviour", () => {
+  it("saves independent task defaults", async () => {
+    const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
+    const { host } = await mountApp("/settings/behaviour", { api: server({ putSettings }) });
+    await until(() => host.textContent?.includes("Default permissions") === true);
+    await click(button(host, "Ask every time"));
+    await click(button(host, "On"));
+    await click(button(host, "Save"));
+    expect(putSettings.mock.calls[0]?.[0].task_preferences).toEqual({
+      idle_handoff: "ask",
+      check_output: true,
+    });
+  });
+
   it("saves the permission mode that was chosen, and says it was saved", async () => {
     const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
     const { host } = await mountApp("/settings/behaviour", { api: server({ putSettings }) });

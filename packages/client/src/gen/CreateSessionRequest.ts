@@ -3,6 +3,7 @@ import type { AttachRepoRequest } from "./AttachRepoRequest";
 import type { Effort } from "./Effort";
 import type { FromIssue } from "./FromIssue";
 import type { PermissionMode } from "./PermissionMode";
+import type { TaskPreferences } from "./TaskPreferences";
 
 export type CreateSessionRequest = { 
 /**
@@ -79,4 +80,4 @@ repos: Array<AttachRepoRequest>,
  * Ids of staged uploads to send with the prompt (workspace spec,
  * section 1). An unknown id is a 400.
  */
-attachments?: Array<string>, };
+attachments?: Array<string>, task_preferences?: TaskPreferences, };
