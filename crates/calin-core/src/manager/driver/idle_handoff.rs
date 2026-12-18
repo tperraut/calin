@@ -349,8 +349,7 @@ impl History {
         match item.content {
             ItemContent::Reasoning { .. } => {}
             ItemContent::Text { text } => {
-                self.summary = (item.status == ItemStatus::Completed && text.len() <= LIMIT)
-                    .then_some((id, text));
+                self.summary = (item.status == ItemStatus::Completed).then_some((id, text));
             }
             ItemContent::Tool {
                 tool_kind,
@@ -421,16 +420,20 @@ impl References {
     }
 
     fn command(&mut self, id: &str, script: &str, status: ItemStatus) {
-        let mut check = None;
+        let mut recognized = false;
         if script.len() <= LIMIT {
             calin_git::visit_shell_commands(script, |program, args| {
-                check = check_name(program, args);
+                if let Some(name) = check_name(program, args) {
+                    recognized = true;
+                    self.checks
+                        .insert(name, format!("Command {id} {status:?} (includes {name})\n"));
+                }
             });
         }
-        if let Some(name) = check {
-            self.checks
-                .insert(name, format!("{name} {id} {status:?}\n"));
-        } else if status == ItemStatus::Failed {
+        if recognized {
+            return;
+        }
+        if status == ItemStatus::Failed {
             remember(&mut self.failures, format!("Command {id} Failed\n"), 4);
         } else {
             remember(&mut self.commands, format!("Command {id} {status:?}\n"), 8);
@@ -721,7 +724,7 @@ mod tests {
             "Fix pagination without new dependencies",
             "Keep cursor order",
             "still debugging Unicode",
-            "cargo test check-0 Failed",
+            "Command check-0 Failed (includes cargo test)",
             "huge",
             "private",
             "Reviewed offsets",
@@ -770,10 +773,10 @@ mod tests {
         result(&mut history, "Finished the checks");
         let checkpoint = history.checkpoint().unwrap();
         for expected in [
-            "make check gate Completed",
-            "cargo clippy lint Failed",
-            "cargo test unit Completed",
-            "pytest python Completed",
+            "Command gate Completed (includes make check)",
+            "Command lint Failed (includes cargo clippy)",
+            "Command unit Completed (includes cargo test)",
+            "Command python Completed (includes pytest)",
             "Command echo Failed",
             "Command grep Failed",
         ] {
@@ -788,6 +791,30 @@ mod tests {
         ] {
             assert!(!checkpoint.contains(excluded), "{excluded}");
         }
+    }
+
+    #[test]
+    fn subsequent_shell_syntax_cannot_leave_a_stale_check_result() {
+        for script in [
+            "make check 2>&1",
+            "make check 2>&1 | tail -40",
+            "make check && echo ok",
+            "make check; echo $?",
+            "cargo test && make check && pytest",
+        ] {
+            let mut refs = References::default();
+            refs.command("old", "make check", ItemStatus::Completed);
+            refs.command("new", script, ItemStatus::Failed);
+            let entry = &refs.checks["make check"];
+            assert!(entry.contains("new Failed"), "{script}: {entry}");
+        }
+    }
+
+    #[test]
+    fn oversized_final_result_has_a_size_reason() {
+        let mut history = task("Fix pagination");
+        result(&mut history, &"🍎".repeat(2200));
+        assert_eq!(history.checkpoint(), Err(Reason::TooLarge));
     }
 
     #[test]
@@ -874,7 +901,7 @@ mod tests {
             result(&mut history, "Done");
             assert!(history.checkpoint().is_err());
         }
-        for text in ["", "API_KEY=unsafe", &"🍎".repeat(2200)] {
+        for text in ["", "API_KEY=unsafe"] {
             let mut history = task("Fix pagination");
             result(&mut history, text);
             assert!(history.checkpoint().is_err());
