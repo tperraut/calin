@@ -76,6 +76,7 @@ struct Lead {
     id: String,
     status: AgentStatus,
     idle_readings: idle_handoff::Readings,
+    last_turn_interrupted: bool,
     /// The runner's conversation id, passed back to resume the agent.
     native_session_id: Option<String>,
     model: Option<String>,
@@ -717,6 +718,7 @@ impl Driver {
                 id: agent.id,
                 status: agent.status,
                 idle_readings: Default::default(),
+                last_turn_interrupted: false,
                 native_session_id: agent.native_session_id,
                 model: agent.model,
             });
@@ -2219,6 +2221,7 @@ impl Driver {
             id: agent_id,
             status: AgentStatus::Running,
             idle_readings: Default::default(),
+            last_turn_interrupted: false,
             native_session_id,
             model,
         });
@@ -2239,6 +2242,9 @@ impl Driver {
         }
         self.clear_turn_activity();
         let interrupted = std::mem::take(&mut self.interrupted);
+        if let Some(lead) = &mut self.lead {
+            lead.last_turn_interrupted = interrupted;
+        }
         // Asked to stop, it stops: running out on the way changes nothing.
         if let Some(hit) = self.limit_hit.take().filter(|_| !interrupted) {
             // Boxed: moving the lead waits for it to stop, which reads its output.

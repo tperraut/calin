@@ -37,7 +37,11 @@ pub struct CreatedItem {
 /// (`--web`, a failure, a command that only views).
 pub fn created_by_command(command: &str, output: &str) -> Vec<CreatedItem> {
     let mut creations = Vec::new();
-    collect(command, 0, &mut creations);
+    visit_shell_commands(command, |program, args| {
+        if program == "gh" {
+            gh(args, &mut creations);
+        }
+    });
     if creations.is_empty() {
         return Vec::new();
     }
@@ -162,10 +166,14 @@ fn repository_name(owner: &str, repo: &str) -> Option<String> {
     (owner_ok && repo_ok).then(|| format!("{owner}/{repo}"))
 }
 
-/// The creating invocations in `script`, nested `-c` scripts included.
-fn collect(script: &str, depth: u8, into: &mut Vec<Creation>) {
+/// Visits program names and arguments, including nested shell scripts, without running them.
+pub fn visit_shell_commands(script: &str, mut visit: impl FnMut(&str, &[String])) {
+    collect(script, 0, &mut visit);
+}
+
+fn collect(script: &str, depth: u8, visit: &mut impl FnMut(&str, &[String])) {
     for words in simple_commands(script) {
-        invocation(&words, depth, into);
+        invocation(&words, depth, visit);
     }
 }
 
@@ -186,7 +194,7 @@ fn is_assignment(word: &str) -> bool {
     })
 }
 
-fn invocation(words: &[String], depth: u8, into: &mut Vec<Creation>) {
+fn invocation(words: &[String], depth: u8, visit: &mut impl FnMut(&str, &[String])) {
     let mut at = 0;
     while at < words.len()
         && (is_prefix(&words[at])
@@ -206,11 +214,10 @@ fn invocation(words: &[String], depth: u8, into: &mut Vec<Creation>) {
                 .iter()
                 .position(|w| w.starts_with('-') && !w.starts_with("--") && w.contains('c'));
             if let Some(script) = flag.and_then(|flag| rest.get(flag + 1)) {
-                collect(script, depth + 1, into);
+                collect(script, depth + 1, visit);
             }
         }
-        "gh" => gh(rest, into),
-        _ => {}
+        _ => visit(name, rest),
     }
 }
 

@@ -435,6 +435,57 @@ async fn working_child_keeps_the_leads_conversation_open() {
 }
 
 #[tokio::test]
+async fn progress_followed_by_a_failed_tool_or_interrupt_is_not_a_result() {
+    let dir = TempDir::new().unwrap();
+    let config = ManagerConfig {
+        idle_handoff: Some(IdleHandoff {
+            min_idle: Duration::ZERO,
+            ..IdleHandoff::default()
+        }),
+        ..config()
+    };
+    let (manager, mut starts) = manager_with(&dir, false, config).await;
+    for interrupted in [false, true] {
+        let id = manager
+            .create_session(request("Fix the parser", Some("puppet")))
+            .await
+            .unwrap()
+            .session
+            .id;
+        let (_, mut io) = within(starts.recv()).await.unwrap();
+        emit(&io, native("original")).await;
+        emit(
+            &io,
+            RunnerOutput::Event(EventBody::ItemCompleted {
+                item: text_item("progress", "Starting checks"),
+            }),
+        )
+        .await;
+        emit(&io, usage(120_000)).await;
+        if interrupted {
+            events_until(&manager, &id, 0, |event| {
+                matches!(event.body, EventBody::ContextUsage { .. })
+            })
+            .await;
+            manager.interrupt(&id).await.unwrap();
+            assert_eq!(within(io.inputs.recv()).await, Some(RunnerInput::Interrupt));
+        } else {
+            emit(
+                &io,
+                RunnerOutput::Event(EventBody::ItemCompleted {
+                    item: tool("make check", ToolKind::Execute, ItemStatus::Failed, &[]),
+                }),
+            )
+            .await;
+        }
+        emit(&io, RunnerOutput::TurnEnded).await;
+        events_until(&manager, &id, 0, is_status(SessionStatus::Review)).await;
+        manager.send_message(&id, "continue").await.unwrap();
+        assert_return(&all_events(&manager, &id).await, 120_000, None);
+    }
+}
+
+#[tokio::test]
 async fn a_gap_before_idle_replays_the_missing_usage_for_recent_input() {
     let dir = TempDir::new().unwrap();
     let config = ManagerConfig {
