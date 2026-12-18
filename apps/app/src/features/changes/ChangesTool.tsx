@@ -24,7 +24,7 @@ const commentsLabel = (count: number): string =>
 
 export function ChangesTool(props: { task: string }) {
   const { api, sessions, ui } = useContext(AppDataContext);
-  const followUp = createFollowUp(api);
+  const followUp = createFollowUp(api, () => props.task);
   const { desk } = useContext(FormFactorContext);
   const address = useAddress();
   const navigate = useNavigate();
