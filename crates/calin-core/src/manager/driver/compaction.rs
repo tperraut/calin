@@ -30,6 +30,10 @@ enum Progress {
 }
 
 impl Compaction {
+    pub(super) fn pending(&self) -> bool {
+        matches!(self.phase, Phase::Requested | Phase::Running { .. })
+    }
+
     pub(super) fn running(&self) -> bool {
         matches!(self.phase, Phase::Running { .. })
     }

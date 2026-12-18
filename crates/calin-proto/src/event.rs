@@ -343,6 +343,15 @@ pub enum EventBody {
     InputWithdrawn {
         input_id: String,
     },
+    IdleReturn {
+        #[ts(type = "number | null")]
+        idle_ms: Option<i64>,
+        #[ts(type = "number | null")]
+        used_tokens: Option<u64>,
+        checkpoint_bytes: Option<u32>,
+        eligible: bool,
+        fresh: bool,
+    },
     /// Something went wrong that the user should see in the transcript.
     Error {
         message: String,

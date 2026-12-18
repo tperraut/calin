@@ -10,7 +10,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, anyhow, bail};
 use calin_agents::{RegistryConfig, RunnerRegistry};
 use calin_auth::{AuthMode, ConfigError, LoopbackHttp, SystemClock};
-use calin_core::{Home, ManagerConfig, SessionManager, Store, resolve_home};
+use calin_core::{Home, IdleHandoff, ManagerConfig, SessionManager, Store, resolve_home};
 use calin_push::EndpointPolicy;
 use calin_server::{
     AUTH_FILE, AppState, Assets, BROWSERS_FILE, BrowsersLoaded, PairedBrowsers, PrivateNetwork,
@@ -147,7 +147,8 @@ impl Setup {
             .with_context(|| format!("cannot open the data directory {}", home.root().display()))?;
         let private = private_network(&mode);
         let public = Public::open(mode, &home).await?;
-        let manager = SessionManager::start_with(store.clone(), registry, manager_config())
+        let config = manager_config(registry.dry_run());
+        let manager = SessionManager::start_with(store.clone(), registry, config)
             .await
             .context("cannot recover the sessions of the previous run")?;
         let browsers = paired_browsers(&home).await?;
@@ -367,8 +368,21 @@ fn push_setup(
 
 /// The defaults, with `gh` replaced by `CALIN_GH_BIN` when that is set, and
 /// Claude Code's configuration folder where the agent catalog reads from.
-fn manager_config() -> ManagerConfig {
+fn manager_config(dry_run: bool) -> ManagerConfig {
     let config = ManagerConfig {
+        idle_handoff: match std::env::var("CALIN_IDLE_HANDOFF").as_deref() {
+            Ok("observe") => Some(IdleHandoff::default()),
+            Ok("fresh") => Some(IdleHandoff {
+                observe_only: false,
+                ..IdleHandoff::default()
+            }),
+            Ok("mock") if dry_run => Some(IdleHandoff {
+                observe_only: false,
+                min_idle: std::time::Duration::ZERO,
+                min_tokens: 1,
+            }),
+            _ => None,
+        },
         claude_dir: calin_agents::claude_config_dir(),
         check_output: std::env::var("CALIN_CHECK_OUTPUT").as_deref() == Ok("1"),
         ..ManagerConfig::default()

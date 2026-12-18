@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, runGit, screenshotDir, start } from "./harness.mjs";
+import { idleHandoff } from "./idle-handoff.mjs";
 
 const binary = resolve(process.argv[2] ?? "../target/debug/calin");
 const shots = screenshotDir(process.argv[3]);
@@ -2633,6 +2634,7 @@ edges:
     await view.shot("overload");
   }
 
+  env.results.push(...await idleHandoff(binary, shots));
   failed = env.results.some((result) => !result.ok);
 } catch (error) {
   console.log(`FAIL  the run broke: ${error.message.split("\n")[0]}`);

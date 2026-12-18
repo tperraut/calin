@@ -272,6 +272,26 @@ impl Store {
         &self.home
     }
 
+    pub(crate) async fn fold_log<T: Send + 'static>(
+        &self,
+        session_id: &str,
+        through: u64,
+        mut state: T,
+        mut apply: impl FnMut(&mut T, Event) + Send + 'static,
+    ) -> Result<T> {
+        let path = self.home.log_path(session_id);
+        let session_id = session_id.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let reader = std::io::BufReader::new(std::fs::File::open(path)?);
+            for event in log::events(reader, &session_id, 1).take(through as usize) {
+                apply(&mut state, event?);
+            }
+            Ok(state)
+        })
+        .await
+        .map_err(std::io::Error::other)?
+    }
+
     /// Stops the writer after the commands already queued. Later calls on
     /// any clone fail with [`Error::Closed`].
     pub async fn close(&self) {
