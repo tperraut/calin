@@ -17,7 +17,7 @@ async fn limited(limit: u32) -> Fixture {
     fixture
 }
 
-async fn set_limit(manager: &SessionManager, limit: u32) {
+pub(super) async fn set_limit(manager: &SessionManager, limit: u32) {
     let settings = Settings {
         max_parallel: Some(limit),
         ..Settings::default()

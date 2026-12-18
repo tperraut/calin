@@ -62,9 +62,15 @@ pub(super) fn read_range(
     file.seek(SeekFrom::Start(start))?;
     // Appends may land while this runs; the range ends where the subscription was cut.
     let reader = BufReader::new(file.take(end.saturating_sub(start)));
-    let mut events = Vec::new();
-    for (seq, line) in (first_seq..).zip(reader.split(b'\n')) {
-        events.push(parse_line(&line?, session_id, seq)?);
-    }
-    Ok(events)
+    events(reader, session_id, first_seq).collect()
+}
+
+pub(super) fn events(
+    reader: impl BufRead,
+    session_id: &str,
+    first_seq: u64,
+) -> impl Iterator<Item = Result<Event>> {
+    (first_seq..)
+        .zip(reader.split(b'\n'))
+        .map(move |(seq, line)| parse_line(&line?, session_id, seq))
 }

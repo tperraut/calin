@@ -1123,6 +1123,7 @@ fn project(db: &Connection, event: &Event) -> Result<()> {
             usage_observation(db, event, kind, original, Some(*model_bytes))
         }
         EventBody::UserMessage { .. }
+        | EventBody::IdleReturn { .. }
         | EventBody::InputQueued { .. }
         | EventBody::InputHanded { .. }
         | EventBody::InputWithdrawn { .. }
@@ -2118,6 +2119,7 @@ fn kind(body: &EventBody) -> &'static str {
         EventBody::Usage { .. } => "usage",
         EventBody::ContextUsage { .. } => "context_usage",
         EventBody::Compaction { .. } => "compaction",
+        EventBody::IdleReturn { .. } => "idle_return",
         EventBody::ToolOutputMeasured { .. } => "tool_output_measured",
         EventBody::RepoAttached { .. } => "repo_attached",
         EventBody::PermissionRequested { .. } => "permission_requested",

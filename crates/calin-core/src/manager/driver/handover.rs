@@ -43,7 +43,7 @@ impl Driver {
             let Some(runner) = self.inner.registry.resolve(Some(&named)) else {
                 return Err(Error::Conflict(format!("runner {named} is not available")));
             };
-            return self.new_lead(runner, named, wanted, text).await;
+            return self.change_runner(runner, named, wanted, text).await;
         }
         if let Some(model) = wanted
             .model
@@ -55,8 +55,7 @@ impl Driver {
         Ok(text)
     }
 
-    /// Closes the lead and makes the next start a new lead on `runner`.
-    async fn new_lead(
+    async fn change_runner(
         &mut self,
         runner: Arc<dyn Runner>,
         named: String,
@@ -73,18 +72,11 @@ impl Driver {
                 .unwrap_or_default()
         );
         let first = self.lead.is_none();
-        self.stop_agent().await?;
-        self.drop_agent().await?;
-        if !first {
-            self.set_agent_status(AgentStatus::Done).await?;
-        }
-        self.lead = None;
-        self.reserved_lead = None;
+        self.new_lead(None).await?;
         self.runner_id = runner.id().to_owned();
         self.runner = Some(runner);
         self.lead_runner = Some(named.clone());
         self.set_model(wanted.model.map(str::to_owned)).await?;
-        // Nothing ran yet: the session simply starts there.
         if first {
             return Ok(text);
         }
@@ -95,6 +87,20 @@ impl Driver {
             self.last_text.as_deref(),
             &text,
         ))
+    }
+
+    pub(super) async fn new_lead(&mut self, checkpoint_seq: Option<u64>) -> Result<bool> {
+        self.stop_agent().await?;
+        self.drop_agent().await?;
+        if let Some(seq) = checkpoint_seq
+            && !self.current_checkpoint(seq).await
+        {
+            return Ok(false);
+        }
+        self.set_agent_status(AgentStatus::Done).await?;
+        self.previous_lead = self.lead.take().filter(|_| checkpoint_seq.is_some());
+        self.reserved_lead = None;
+        Ok(true)
     }
 
     /// A line of the orchestrator's own in the transcript.

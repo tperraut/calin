@@ -7,7 +7,7 @@ use calin_proto::Attachment;
 
 use super::*;
 
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+pub(super) const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
 fn ids(attachments: &[&Attachment]) -> Vec<String> {
     attachments.iter().map(|one| one.id.clone()).collect()

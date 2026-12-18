@@ -31,6 +31,7 @@ mod created;
 mod demo;
 mod effort;
 mod home_pull;
+mod idle_handoff;
 mod issues;
 mod limits;
 mod links;
@@ -289,6 +290,7 @@ fn label(event: &Event) -> String {
         EventBody::Usage { .. } => "usage".to_owned(),
         EventBody::Limits { .. } => "limits".to_owned(),
         EventBody::ContextUsage { .. } => "context_usage".to_owned(),
+        EventBody::IdleReturn { .. } => "idle_return".to_owned(),
         EventBody::Compaction { action, .. } => format!("compaction:{action:?}"),
         EventBody::ToolOutputMeasured { .. } => "tool_output_measured".to_owned(),
         EventBody::SessionArchived { archived } => format!("session_archived:{archived}"),
