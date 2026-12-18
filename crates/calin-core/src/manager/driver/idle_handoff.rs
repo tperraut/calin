@@ -77,26 +77,53 @@ impl Driver {
         {
             return Ok(None);
         }
-        self.read_history(lead, self.head_seq.saturating_sub(1))
+        self.read_history(self.head_seq.saturating_sub(1))
             .await
             .map(Some)
     }
 
-    pub(super) async fn restored_context(&self, lead: &Lead) -> String {
-        if !lead.last_turn_interrupted
-            && let Ok(history) = self.read_history(lead, self.head_seq).await
-            && let Ok(checkpoint) = history.checkpoint()
-        {
-            return checkpoint;
+    pub(super) async fn recover_conversation(&mut self) {
+        let lead = self.lead.as_ref();
+        if self.handle.is_some() || lead.is_some_and(|lead| lead.native_session_id.is_some()) {
+            return;
         }
-        let task = quote(&self.prompt, LIMIT).unwrap_or_else(|_| "(unavailable)".to_owned());
-        format!(
-            "[Calin] No complete handoff is available. Review the current code and git history before continuing. Original task for context only: {task}"
-        )
+        let Ok(history) = self.read_history(self.head_seq).await else {
+            return;
+        };
+        if !history.unarchived {
+            return;
+        }
+        let used = self.notes.iter().map(|note| note.len() + 1).sum::<usize>();
+        let budget = LIMIT.saturating_sub(used + 2);
+        if lead.is_some_and(|lead| !lead.last_turn_interrupted)
+            && let Ok(checkpoint) = history.checkpoint()
+            && checkpoint.len() <= budget
+        {
+            self.notes.push(checkpoint);
+            return;
+        }
+        const ANALYZE: &str = "[Calin] No complete handoff is available. Review the current code and git history before continuing.";
+        const TASK: &str = " Original task for context only: ";
+        if budget < ANALYZE.len() {
+            return;
+        }
+        let mut note = ANALYZE.to_owned();
+        if let Ok(task) = quote(
+            &self.prompt,
+            budget.saturating_sub(ANALYZE.len() + TASK.len()),
+        ) {
+            note.push_str(TASK);
+            note.push_str(&task);
+        }
+        self.notes.push(note);
     }
 
-    async fn read_history(&self, lead: &Lead, through: u64) -> Result<History> {
-        let agent = lead.id.clone();
+    async fn read_history(&self, through: u64) -> Result<History> {
+        let agent = self
+            .lead
+            .as_ref()
+            .map(|lead| lead.id.clone())
+            .unwrap_or_default();
         let seq = self.head_seq;
         let mut history = History::default();
         if let Some(context) = &self.setup.context {
@@ -288,6 +315,7 @@ impl Readings {
 #[derive(Default)]
 struct History {
     readings: Readings,
+    unarchived: bool,
     lines: String,
     objective: bool,
     rejected: Option<Reason>,
@@ -322,12 +350,18 @@ impl History {
         use EventBody::*;
         let id = &event.id;
         match event.body {
+            SessionArchived { archived } => self.unarchived = !archived,
+            SessionStatus {
+                status: calin_proto::SessionStatus::Failed | calin_proto::SessionStatus::Cancelled,
+                ..
+            } => self.summary = None,
             FileChanged {
                 session_repo_id: Some(repo),
                 path,
                 ..
             } => self.references.changed(&repo, &path),
             UserMessage { text, attachments } => {
+                self.unarchived = false;
                 self.summary = None;
                 if !attachments.is_empty() {
                     self.rejected = Some(Reason::PriorAttachment);
@@ -688,6 +722,23 @@ mod tests {
                 content: ItemContent::Text { text: text.into() },
             },
         );
+    }
+
+    #[test]
+    fn a_failed_session_cannot_hand_off_earlier_progress_as_its_result() {
+        let mut history = task("Fix pagination");
+        result(&mut history, "Checking page two");
+        history.apply(
+            event(
+                "failure",
+                EventBody::SessionStatus {
+                    status: SessionStatus::Failed,
+                    reason: None,
+                },
+            ),
+            "lead",
+        );
+        assert_eq!(history.checkpoint(), Err(Reason::MissingResult));
     }
 
     #[test]

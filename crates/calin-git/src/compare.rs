@@ -15,10 +15,11 @@ use crate::error::Result;
 use crate::repo::checked_out_branch;
 
 pub fn default_branch_tip(dir: &Path, remote: &str) -> Result<Option<String>> {
-    let Some(default) = default_branch(dir, remote)? else {
+    let dir = work_dir(dir)?;
+    let Some(default) = default_branch(&dir, remote)? else {
         return Ok(None);
     };
-    target_commit(dir, remote, &default)
+    target_commit(&dir, remote, &default)
 }
 
 pub(crate) fn target_commit(dir: &Path, remote: &str, target: &str) -> Result<Option<String>> {
