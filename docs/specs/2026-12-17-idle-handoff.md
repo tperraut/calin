@@ -14,12 +14,24 @@ subsequent compaction or model change, and stale or incomplete checkpoints.
 Leave live compaction under planner control. Skip queued, active, background,
 child, workflow and recovery work and outstanding questions or permissions.
 
+For a live lead, track idle time and reported usage as events arrive. If
+the recorded message arrived too soon, record the gap and usage without
+reading the log again. Replay when the timing is unknown after a restart
+or a gap in the events, and for every potential handoff.
+
 Build the checkpoint locally from the log through the clean boundary. Limit
 the entire prefix to 8192 UTF-8 bytes. Quote historical material as data.
-Keep user goals, constraints, answers, reports, completed work and references
-to file and command events. Leave out tool payloads and reasoning. Fall back
-to resume for suspicious or oversized required text. The next action is the
-new message. The session briefing still supplies current worktree paths.
+Keep the task context, repos, user messages, questions, decisions and
+the lead's latest result. Resume if any required text is unsafe, missing,
+stale or too large. Replace ordinary GitHub issue and pull request links
+with their kind, repository and number. Discard queries and fragments.
+Reject links with credentials.
+
+Prioritize recent check failures over successful commands. Keep recent
+distinct paths per repo and cite recent team reports by event ID. Include
+short safe reports when space permits. Limit each list and omit tool
+arguments, output and reasoning. The next action is the new message.
+The session briefing still supplies current worktree paths.
 
 Record the decision and checkpoint size against the input. Recheck before
 launch. Use the same runner, settings, permissions and directories. Start

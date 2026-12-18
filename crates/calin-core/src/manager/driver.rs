@@ -75,6 +75,7 @@ pub(super) const WAITING_FOR_SLOT: &str = "waiting for a slot: as many sessions 
 struct Lead {
     id: String,
     status: AgentStatus,
+    idle_readings: idle_handoff::Readings,
     /// The runner's conversation id, passed back to resume the agent.
     native_session_id: Option<String>,
     model: Option<String>,
@@ -715,6 +716,7 @@ impl Driver {
             .map(|agent| Lead {
                 id: agent.id,
                 status: agent.status,
+                idle_readings: Default::default(),
                 native_session_id: agent.native_session_id,
                 model: agent.model,
             });
@@ -2216,6 +2218,7 @@ impl Driver {
         self.lead = Some(Lead {
             id: agent_id,
             status: AgentStatus::Running,
+            idle_readings: Default::default(),
             native_session_id,
             model,
         });
@@ -4028,6 +4031,11 @@ impl Driver {
     /// session in step with what it just wrote.
     async fn append(&mut self, draft: EventDraft) -> Result<Arc<Event>> {
         let event = self.inner.store.append(&self.session_id, draft).await?;
+        if self.inner.config.idle_handoff.is_some()
+            && let Some(lead) = &mut self.lead
+        {
+            lead.idle_readings.observe(&event, &lead.id, self.head_seq);
+        }
         self.head_seq = event.seq;
         match &event.body {
             EventBody::SessionStatus { status, .. } => self.status_recorded(*status),
