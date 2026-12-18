@@ -1,7 +1,7 @@
 import { attachmentUrl } from "@calin/client/api/http";
 import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import { sizeWords } from "@calin/client/sizes";
-import { createSignal, For, Show, useContext } from "solid-js";
+import { createEffect, createSignal, For, Show, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
@@ -11,6 +11,8 @@ import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
+import { AttachChips } from "../attach/Attach";
+import { createStaging } from "../attach/staging";
 import { useTaskAttachments } from "./attachments";
 import { OpenIn } from "./OpenIn";
 import { createFollowUp } from "../flow/FollowUp";
@@ -30,6 +32,11 @@ export function FilesPanel(props: { task: string }) {
   const followUp = createFollowUp(api);
   const session = useSessionDetail(() => props.task);
   const attachments = useTaskAttachments(() => props.task);
+  const staging = createStaging();
+  createEffect(
+    () => props.task,
+    () => staging.discard(),
+  );
   const [attaching, setAttaching] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>();
   let picker: HTMLInputElement | undefined;
@@ -45,21 +52,31 @@ export function FilesPanel(props: { task: string }) {
 
   // A file is given to the planner with a message of its own: the server keeps an upload only
   // once a message names it (workspace spec, section 1).
-  const attach = (files: readonly File[]) => {
-    if (files.length === 0) return;
+  const attach = async (files?: readonly File[]) => {
+    if (attaching() || files?.length === 0) return;
+    const task = props.task;
     setAttaching(true);
     setProblem(undefined);
-    Promise.all(files.map((file) => api.uploadAttachment(file.name, file)))
-      .then((uploaded) =>
-        followUp.send(props.task, { text: "", attachments: uploaded.map((file) => file.id) }),
-      )
-      .then(
-        () => setAttaching(false),
-        (error: unknown) => {
-          setProblem(`Could not attach: ${messageOf(error)}`);
-          setAttaching(false);
-        },
-      );
+    try {
+      let ids = staging.ids();
+      if (files) {
+        const uploads = await Promise.all(
+          files.map((file) => api.uploadAttachment(file.name, file)),
+        );
+        if (task !== props.task) {
+          for (const file of uploads) void api.forgetAttachment(file.id).catch(() => undefined);
+          return;
+        }
+        staging.restore(uploads);
+        ids = uploads.map((file) => file.id);
+      }
+      const accepted = await followUp.send(task, { text: "", attachments: ids });
+      if (accepted) staging.clear();
+    } catch (error) {
+      setProblem(`Could not attach: ${messageOf(error)}`);
+    } finally {
+      setAttaching(false);
+    }
   };
 
   return (
@@ -141,6 +158,15 @@ export function FilesPanel(props: { task: string }) {
             </p>
           )}
         </Show>
+        <Show when={!attaching() && staging.items().length > 0}>
+          <div class="flex flex-col items-start gap-2 px-3 py-2">
+            <span class="text-small text-muted">Not sent</span>
+            <AttachChips staging={staging} />
+            <Button size="small" onClick={() => void attach()}>
+              Send again
+            </Button>
+          </div>
+        </Show>
         <Row>
           <input
             ref={(element) => (picker = element)}
@@ -150,12 +176,16 @@ export function FilesPanel(props: { task: string }) {
             tabindex="-1"
             aria-hidden="true"
             onChange={(event) => {
-              attach(Array.from(event.currentTarget.files ?? []));
+              void attach(Array.from(event.currentTarget.files ?? []));
               // The same file can be picked again.
               event.currentTarget.value = "";
             }}
           />
-          <Button size="small" disabled={attaching()} onClick={() => picker?.click()}>
+          <Button
+            size="small"
+            disabled={attaching() || staging.items().length > 0}
+            onClick={() => picker?.click()}
+          >
             <Icon name="attach" size={14} />
             {attaching() ? "Attaching…" : "Attach a file"}
           </Button>

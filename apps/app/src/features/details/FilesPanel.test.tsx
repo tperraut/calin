@@ -81,18 +81,46 @@ describe("the right panel's Files tab", () => {
     expect(find(attached, "a").getAttribute("href")).toBe("/api/v1/sessions/t1/attachments/a1");
   });
 
-  it("attaches a file by sending it to the planner", async () => {
+  async function pickNotes(sendMessage: Api["sendMessage"]) {
     const uploadAttachment = vi.fn(() =>
       Promise.resolve({ id: "up1", name: "notes.txt", content_type: "text/plain", size: 3 }),
     );
-    const sendMessage = vi.fn(() => Promise.resolve());
     const { host } = await mountFiles({ uploadAttachment, sendMessage });
     const input = find<HTMLInputElement>(panel(host), 'input[type="file"]');
     Object.defineProperty(input, "files", { value: [new File(["abc"], "notes.txt")] });
     input.dispatchEvent(new Event("change", { bubbles: true }));
     await settle();
+    return { host, uploadAttachment };
+  }
+
+  it("attaches a file by sending it to the planner", async () => {
+    const sendMessage = vi.fn(() => Promise.resolve());
+    const { uploadAttachment } = await pickNotes(sendMessage);
     expect(uploadAttachment).toHaveBeenCalledWith("notes.txt", expect.any(File));
     expect(sendMessage).toHaveBeenCalledWith("t1", { text: "", attachments: ["up1"] });
+  });
+
+  it("keeps a cancelled upload separate until it is sent again", async () => {
+    const sendMessage = vi
+      .fn<Api["sendMessage"]>()
+      .mockResolvedValueOnce({ after_seq: 42 })
+      .mockResolvedValueOnce(undefined);
+    const { host, uploadAttachment } = await pickNotes(sendMessage);
+    const click = (root: Element, label: string) =>
+      [...root.querySelectorAll("button")].find((button) => button.textContent === label)!.click();
+    click(find(document.body, '[role="dialog"]'), "Cancel");
+    await settle();
+    expect(sendMessage).toHaveBeenCalledOnce();
+    expect(sendMessage).toHaveBeenCalledWith("t1", { text: "", attachments: ["up1"] });
+    expect(panel(host).textContent).toContain("Not sent");
+    expect(panel(host).textContent).toContain("notes.txt");
+    expect(panel(host).querySelector('a[href*="/attachments/"]')).toBeNull();
+    click(panel(host), "Send again");
+    await settle();
+    expect(uploadAttachment).toHaveBeenCalledOnce();
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage).toHaveBeenLastCalledWith("t1", { text: "", attachments: ["up1"] });
+    expect(panel(host).textContent).not.toContain("Not sent");
   });
 });
 

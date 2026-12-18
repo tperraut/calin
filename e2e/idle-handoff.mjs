@@ -86,6 +86,20 @@ export async function idleHandoff(binary, shots) {
     await box.fill("Try a fresh conversation");
     const changed = await confirm("Start fresh");
     check("only the chosen follow-up starts fresh", changed.length === 3);
+    await page.goto(`${base}/tasks/${id}?panel=files`);
+    const files = page.getByRole("region", { name: "Attached", exact: true });
+    const choice = page.getByRole("dialog", { name: "Start a fresh conversation?" });
+    await files.locator("input[type=file]").setInputFiles({
+      name: "sample.txt", mimeType: "text/plain", buffer: Buffer.from("sample"),
+    });
+    await button(choice, "Cancel").click();
+    await files.getByText("Not sent").waitFor();
+    const link = files.getByRole("link", { name: "sample.txt" });
+    check("cancel leaves the file unsent", (await link.count()) === 0);
+    await button(files, "Send again").click();
+    await button(choice, "Resume").click();
+    await link.waitFor();
+    check("retry attaches the file once", (await link.count()) === 1);
     check("both conversations render without errors", !desk.errors.length && !phone.errors.length);
     return env.results;
   } finally {
