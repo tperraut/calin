@@ -1485,11 +1485,7 @@ async fn run_check(
     };
     let mut checked = check_outcome(ran, job, limit);
     checked.output = tail(checked.output, calin_git::CHECK_OUTPUT_CAP);
-    finish_item(
-        &mut item,
-        preview.as_ref().unwrap_or(&checked.output).clone(),
-        checked.failure.is_some(),
-    );
+    finish_item(&mut item, checked.output.clone(), checked.failure.is_some());
     if results.send(Worked::CheckEnded(item)).await.is_err() || cancel.load(Ordering::Relaxed) {
         return None;
     }

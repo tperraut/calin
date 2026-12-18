@@ -91,13 +91,16 @@ completely does Calin write results over 4096 bytes to a private file and publis
 atomically alongside the session log. Files may contain secrets and remain until the
 session data is removed.
 
-If output exceeds 8 MiB, Calin discards the buffer, keeps the ordinary 16 KiB tail and
-warns that the command exceeded the limit and no full file is available. If storage fails
-or the pipe fails to drain, Calin also keeps the ordinary tail and warns that full output
-is unavailable. A lingering drain cannot write a file. Calin never advertises a partial file.
+The completed check item in the transcript always keeps the ordinary tail of up to
+16 KiB. Only a lead prompt that references the output gets a preview or warning.
+If output exceeds 8 MiB, Calin discards the buffer. The prompt keeps the ordinary tail
+and warns that the command exceeded the limit and no full file is available. If storage
+fails or the pipe fails to drain, the prompt also keeps the ordinary tail and warns that
+full output is unavailable. A lingering drain cannot write a file. Calin never advertises
+a partial file.
 
-The check item and any reference to its output in a lead prompt show at most 4096 bytes
-when saved, including the exit status or reason, the omitted byte count and the tail.
+For saved output, each reference in a lead prompt uses at most 4096 bytes, including
+the exit status or reason, the omitted byte count and the tail.
 Short output stays unchanged. A partial result cannot prove absence. Calin directs the
 lead to read ranges with `read_check_output` instead of repeating the command. The tool
 takes a check id and a zero-based byte offset in the calling session only. An optional
@@ -106,11 +109,16 @@ Text ranges respect UTF-8 characters. Invalid bytes display as replacement chara
 When the tail contains a replacement character, the preview reports the original size
 and leaves the omitted byte count unknown. Missing files and invalid offsets are errors.
 
-Measure the prompt at runner input and the range at MCP delivery. Count UTF-8 bytes and
-characters separately. Neither proves provider token use. Check items can exist without
-ever reaching an agent, so they do not count as `tool_output_measured`. Claude keeps its
-own measurements. Setup goes to the transcript and failed clean commands to the server
-log. Neither sends its output to the lead.
+The workflow test counts UTF-8 bytes and characters separately in the prompt handed to
+the test runner and in the range responses delivered over MCP, including their headers.
+These counts are test-only. At runtime, Calin counts raw command bytes for capture and
+preview sizes. It emits no `tool_output_measured` for the check item and adds no usage
+counters for workflow previews or range reads. Claude's own tool results still follow
+section 3. How much of a prompt or range reaches the provider, how many tokens it costs
+and how much the provider caches remain unknown.
+
+Setup goes to the transcript and failed clean commands to the server log. Neither sends
+its output to the lead.
 
 In an offline Codex CLI 0.178.0 probe, a local Responses endpoint requested an
 `exec_command` that printed 120014 ASCII bytes and exited 7. The command event contained
