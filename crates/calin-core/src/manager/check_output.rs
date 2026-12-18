@@ -111,11 +111,24 @@ fn preview(run: &CheckRun, bytes: Option<Vec<u8>>, session: &Path, id: &str) -> 
     Some(format!("[{warning} {amount}. {recovery}]\n{tail}"))
 }
 
+impl super::Inner {
+    pub(super) async fn capture_checks(&self, setup: &crate::store::SessionSetup) -> bool {
+        self.settings
+            .task_preferences(setup.task_preferences)
+            .await
+            .check_output
+            .unwrap_or(self.config.check_output)
+    }
+}
+
 impl SessionManager {
     pub const CHECK_OUTPUT_PAGE: usize = PAGE;
 
-    pub fn check_output_enabled(&self) -> bool {
-        self.inner.config.check_output
+    pub async fn check_output_enabled(&self, agent: &AgentRef) -> bool {
+        let Ok(setup) = self.inner.store.setup(&agent.session_id).await else {
+            return false;
+        };
+        self.inner.capture_checks(&setup).await
     }
 
     pub async fn read_check_output(
@@ -125,7 +138,7 @@ impl SessionManager {
         offset: u64,
         limit: usize,
     ) -> std::result::Result<String, &'static str> {
-        if !self.check_output_enabled() {
+        if !self.check_output_enabled(agent).await {
             return Err(UNAVAILABLE);
         }
         let key = id

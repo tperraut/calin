@@ -150,7 +150,7 @@ async fn run_method(
         "initialize" => Ok(initialize(params)),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(
-            json!({ "tools": tools(state.manager.is_root_planner(agent), state.manager.check_output_enabled()) }),
+            json!({ "tools": tools(state.manager.is_root_planner(agent), state.manager.check_output_enabled(agent).await) }),
         ),
         "tools/call" => call_tool(state, agent, params).await,
         _ => Err((METHOD_NOT_FOUND, format!("method not found: {method}"))),
@@ -583,7 +583,7 @@ async fn call_tool(
         SET_STEPS => set_steps(state, agent, arguments).await,
         NAME_TASK => name_task(state, agent, arguments).await,
         TEAM_OPTIONS => team_options(state, agent).await,
-        READ_CHECK_OUTPUT if state.manager.check_output_enabled() => {
+        READ_CHECK_OUTPUT if state.manager.check_output_enabled(agent).await => {
             read_check_output(state, agent, arguments).await
         }
         DECIDE_COMPACTION => decide_compaction(state, agent, arguments).await,

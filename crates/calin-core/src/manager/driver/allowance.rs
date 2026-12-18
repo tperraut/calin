@@ -178,6 +178,12 @@ impl Driver {
         )
     }
 
+    async fn continue_after_limit(&mut self) -> Result<()> {
+        self.message(GO_ON.to_owned(), Vec::new(), None)
+            .await
+            .map(|_| ())
+    }
+
     /// The user's word to go on: the turn that was held runs now. After a
     /// restart nothing is held, and the lead is asked to go on.
     pub(super) async fn resume(&mut self, automatic: bool) -> Result<()> {
@@ -192,7 +198,7 @@ impl Driver {
         }
         if self.paused.is_none() {
             // A restart lost what was held: the lead is asked to go on.
-            return self.message(GO_ON.to_owned(), Vec::new()).await;
+            return self.continue_after_limit().await;
         }
         self.inner.limits.lift(self.lead_runner_name());
         self.run_held().await
@@ -215,7 +221,7 @@ impl Driver {
             .as_ref()
             .is_some_and(|lead| lead.native_session_id.is_some());
         if failed && has_conversation && runner == self.lead_runner_name() && model.is_none() {
-            return self.message(GO_ON.to_owned(), Vec::new()).await;
+            return self.continue_after_limit().await;
         }
         let wanted = handover::Move {
             runner: Some(&runner),

@@ -186,6 +186,7 @@ fn request_in(mode: PermissionMode, prompt: &str, runner: Option<&str>) -> Creat
         model: None,
         effort: None,
         auto_resume: None,
+        task_preferences: None,
         advisor: None,
         role: None,
         permission_mode: Some(mode),

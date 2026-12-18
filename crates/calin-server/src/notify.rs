@@ -491,6 +491,7 @@ mod tests {
                     prompt: "fix it".to_owned(),
                     effort: None,
                     auto_resume: None,
+                    task_preferences: None,
                     advisor: None,
                     role: None,
                     instructions: None,

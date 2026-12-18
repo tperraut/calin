@@ -597,9 +597,9 @@ enum Command {
     },
     Message {
         text: String,
-        /// Already in the session's folder.
         attachments: Vec<Attachment>,
-        reply: Reply,
+        idle: Option<calin_proto::IdleChoice>,
+        reply: Reply<Option<calin_proto::IdleOffer>>,
     },
     /// Append an event that only records what happened outside the driver.
     Record {
@@ -1186,6 +1186,7 @@ impl SessionManager {
                 model,
                 effort,
                 auto_resume: request.auto_resume,
+                task_preferences: request.task_preferences,
                 advisor: request.advisor,
                 role: role.as_ref().map(|role| role.name.clone()),
                 instructions: role.and_then(|role| filled(Some(role.instructions))),
@@ -1361,6 +1362,18 @@ impl SessionManager {
         text: &str,
         attachment_ids: &[String],
     ) -> Result<()> {
+        self.send_follow_up(session_id, text, attachment_ids, None)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn send_follow_up(
+        &self,
+        session_id: &str,
+        text: &str,
+        attachment_ids: &[String],
+        idle: Option<calin_proto::IdleChoice>,
+    ) -> Result<Option<calin_proto::IdleOffer>> {
         if text.trim().is_empty() && attachment_ids.is_empty() {
             return Err(Error::Invalid("the message must not be blank".to_owned()));
         }
@@ -1369,14 +1382,11 @@ impl SessionManager {
             return Err(closed(status));
         }
         let attachments = self.staged(attachment_ids).await?;
-        self.take_attachments(session_id, attachments.clone())
-            .await?;
-        // A message starts a turn of its own: the timer has nothing to resume.
-        self.disarm_auto_resume(session_id);
         let text = text.to_owned();
         self.command(session_id, |reply| Command::Message {
             text,
             attachments,
+            idle,
             reply,
         })
         .await

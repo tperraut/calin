@@ -43,6 +43,7 @@ const COMMAND_BUFFER: usize = 256;
 /// What a session is created with. The store assigns the id and the timestamps.
 #[derive(Clone, Debug)]
 pub struct NewSession {
+    pub task_preferences: Option<calin_proto::TaskPreferences>,
     pub title: String,
     pub prompt: String,
     pub runner: String,
@@ -103,6 +104,7 @@ pub struct Dispatch {
 /// Kept so the agent can be started again the way it was first started.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SessionSetup {
+    pub task_preferences: Option<calin_proto::TaskPreferences>,
     pub model: Option<String>,
     /// The lead's effort as created; the driver takes the index's newer one.
     pub effort: Option<calin_proto::Effort>,

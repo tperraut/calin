@@ -100,7 +100,7 @@
 //! | GET | `/sessions` | | `Vec<Session>`, newest first |
 //! | POST | `/sessions` | [`CreateSessionRequest`] | `201` [`SessionDetail`] |
 //! | GET | `/sessions/{id}` | | [`SessionDetail`] |
-//! | POST | `/sessions/{id}/messages` | [`SendMessageRequest`] | `202`, empty body |
+//! | POST | `/sessions/{id}/messages` | [`SendMessageRequest`] | `202`, empty body after sending, or `200` [`IdleOffer`] before sending when `idle` is `check` |
 //! | POST | `/sessions/{id}/inputs/{input_id}/withdraw` | | [`WithdrawnMessage`]; appends `input_withdrawn`; see "Messages" |
 //! | POST | `/sessions/{id}/interrupt` | | `202`, empty body |
 //! | POST | `/sessions/{id}/stop` | | `202`, empty body |
@@ -626,6 +626,9 @@ pub struct CreateSessionRequest {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<String>>")]
     pub attachments: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub task_preferences: Option<crate::TaskPreferences>,
 }
 
 /// `PUT /sessions/{id}/title`.
@@ -694,6 +697,25 @@ pub struct SendMessageRequest {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<String>>")]
     pub attachments: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub idle: Option<IdleChoice>,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum IdleChoice {
+    Check,
+    Resume(#[ts(type = "number")] u64),
+    Fresh(#[ts(type = "number")] u64),
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct IdleOffer {
+    #[ts(type = "number")]
+    pub after_seq: u64,
 }
 
 /// `POST /sessions/{id}/inputs/{input_id}/withdraw`: the message as the user

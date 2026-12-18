@@ -61,6 +61,17 @@ The server listens on this computer only. Two ways to open it up:
 
 Whoever gets in can run a shell on that machine, and agents are not sandboxed.
 
+## Choose how tasks resume and save check output
+
+In **Settings → Behaviour**, choose **Idle conversations** and **Recoverable check output**.
+Choose **Ask every time** to decide between resuming and starting fresh on each eligible
+follow-up. Cancel keeps your message and attachments in the composer.
+
+**New Task** lets you override either preference. **Use default** follows later changes
+without a restart. **Server default** in Settings uses the launch variables below.
+Both features default to Off. An explicit Off overrides an enabled launch variable.
+[How task preferences work](docs/specs/2026-12-18-task-preferences.md)
+
 <details>
 <summary>Every environment variable</summary>
 
@@ -69,13 +80,13 @@ Whoever gets in can run a shell on that machine, and agents are not sandboxed.
 | `CALIN_HOME` | Data directory. Default `~/.calin`. `calin serve --home <dir>` overrides it. A session's worktrees are not in it: each lives in its repo, at `<repo>/.worktrees/`, which Calin adds to that repo's `.git/info/exclude`. |
 | `CALIN_DRY_RUN=1` | Run every agent on the built-in mock runner. |
 | `CALIN_MOCK_DELAY_MS` | Delay between the mock runner's chunks. Default 40. |
-| `CALIN_IDLE_HANDOFF` | Unset to disable. `observe` records eligibility in `idle_return` events. `fresh` starts a new conversation for eligible root follow-ups after at least an hour idle with at least 100,000 reported context tokens. Prefix your message with `/resume ` to keep the conversation. In dry run only, `mock` lowers the thresholds to zero minutes and one token for browser tests. See [idle handoff](docs/specs/2026-12-17-idle-handoff.md). |
+| `CALIN_IDLE_HANDOFF` | Server default is Off when unset. `observe` records eligibility in `idle_return` events. `fresh` starts a new conversation for eligible root follow-ups after at least an hour idle with at least 100,000 reported context tokens. Prefix your message with `/resume ` to keep the conversation. In dry run only, `mock` lowers the thresholds to zero minutes and one token for browser tests. See [idle handoff](docs/specs/2026-12-17-idle-handoff.md). |
 | `CALIN_MOCK_LIMIT_RESET_MS` | Dry run, for tests of the real binary: how many milliseconds ahead the mock runner's `demo: limit` says its usage window resets (default: the end of the current 5-hour stretch). When set, a task that waits on that limit also continues by itself one second after the reset instead of 45 seconds. |
 | `CALIN_CLAUDE_BIN` | Path of the Claude Code CLI. Default `claude` on `PATH`. When it runs, `claude` is the default runner; without it sessions run on the mock runner. |
 | `CALIN_BASH_OUTPUT_CHARS` | How many characters of a shell command's output a Claude Code agent's model receives inline. Default 16000; Claude Code clamps it to 4000–128000. Past it, Claude Code saves the whole output to a file and the model gets a preview and the path. `0` keeps Claude Code's own default (30000). Calin sets nothing when your own Claude Code settings or environment already set `bashOutputMaxChars` or `BASH_MAX_OUTPUT_LENGTH`. ([Spec](docs/specs/2026-12-15-tool-output.md)) |
 | `CALIN_MCP_OUTPUT_TOKENS` | The same for an MCP tool's result, in tokens (`MAX_MCP_OUTPUT_TOKENS`). Default 10000. `0` keeps Claude Code's own default (25000). Calin sets nothing when your environment or Claude Code settings already set `MAX_MCP_OUTPUT_TOKENS`. Codex agents keep Codex's own limits, which drop what does not fit. |
 | `CALIN_CODEX_BIN` | Path of the Codex CLI. Default `codex` on `PATH`. When it runs, `codex` is offered as a runner, and is the default when Claude Code is missing. Dry run never starts it. |
-| `CALIN_CHECK_OUTPUT` | Set to `1` to save workflow check output over 4096 bytes and up to 8 MiB per command in the session directory. The lead gets a tail preview and can read ranges with `read_check_output`. Above 8 MiB, Calin saves no file and shows the usual tail with a warning. Files can contain secrets and use disk space until you remove the session data. Unset and restart to disable capture and reads. [Details](docs/specs/2026-12-15-tool-output.md#6-workflow-checks) |
+| `CALIN_CHECK_OUTPUT` | Server default is Off when unset. Set to `1` to save workflow check output over 4096 bytes and up to 8 MiB per command in the session directory. The lead gets a tail preview and can read ranges with `read_check_output`. Above 8 MiB, Calin saves no file and shows the usual tail with a warning. Files can contain secrets and use disk space until you remove the session data. [Details](docs/specs/2026-12-15-tool-output.md#6-workflow-checks) |
 | `CALIN_GH_BIN` | Path of the GitHub CLI, which opens and watches pull requests with your `gh` login. Default `gh` on `PATH`. Never run in dry run, where pull requests are made up. |
 | `CALIN_GCLOUD_BIN` | Path of the Google Cloud CLI, which Doctor checks and which the Google Cloud button signs in with (`gcloud auth login`). Default `gcloud` on `PATH`. |
 | `CALIN_LOG` | Log filter, for example `debug` or `calin_core=trace`. Default `info`. |

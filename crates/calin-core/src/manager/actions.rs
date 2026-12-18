@@ -315,6 +315,7 @@ impl SessionManager {
         let request = CreateSessionRequest {
             effort: None,
             auto_resume: None,
+            task_preferences: None,
             advisor: None,
             role: None,
             prompt,

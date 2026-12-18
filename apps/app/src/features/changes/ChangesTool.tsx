@@ -6,6 +6,7 @@ import { messageOf } from "../../app/errors";
 import { FormFactorContext } from "../../app/formFactor";
 import { useAddress } from "../../app/useAddress";
 import { Button } from "../../ui/Button";
+import { createFollowUp } from "../flow/FollowUp";
 import { changedFiles, fileParam, readFileParam, type FileTarget } from "./changes";
 import { ChangesAgainst } from "./ChangesAgainst";
 import { ChangesPanel } from "./ChangesPanel";
@@ -23,6 +24,7 @@ const commentsLabel = (count: number): string =>
 
 export function ChangesTool(props: { task: string }) {
   const { api, sessions, ui } = useContext(AppDataContext);
+  const followUp = createFollowUp(api);
   const { desk } = useContext(FormFactorContext);
   const address = useAddress();
   const navigate = useNavigate();
@@ -158,10 +160,12 @@ export function ChangesTool(props: { task: string }) {
     setSending(true);
     setSendProblem(undefined);
     const text = reviewMessage(comments, props.task === to ? undefined : props.task);
-    api.sendMessage(to, { text }).then(
-      () => {
-        review().markSent(comments.map((c) => c.id));
-        setSent(true);
+    followUp.send(to, { text }).then(
+      (accepted) => {
+        if (accepted) {
+          review().markSent(comments.map((c) => c.id));
+          setSent(true);
+        }
         setSending(false);
       },
       (error: unknown) => {
@@ -182,13 +186,16 @@ export function ChangesTool(props: { task: string }) {
   );
 
   const Problems = () => (
-    <For each={[changes.problem(), problem(), sendProblem()].filter((p) => p !== undefined)}>
-      {(text) => (
-        <p role="alert" class="m-0 px-4 py-2 text-small text-error">
-          {text}
-        </p>
-      )}
-    </For>
+    <>
+      <followUp.Prompt />
+      <For each={[changes.problem(), problem(), sendProblem()].filter((p) => p !== undefined)}>
+        {(text) => (
+          <p role="alert" class="m-0 px-4 py-2 text-small text-error">
+            {text}
+          </p>
+        )}
+      </For>
+    </>
   );
 
   const comparison = () => repoOfTarget() ?? changes.list()?.find(unavailable);

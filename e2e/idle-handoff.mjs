@@ -38,6 +38,54 @@ export async function idleHandoff(binary, shots) {
     check("the new chat keeps the follow-up once", (await phone.page.getByText("Check the parser", { exact: true }).count()) === 1);
     check("handoff fits on a phone", await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     await phone.shot("idle-handoff");
+    const mobile = phone.page;
+    await mobile.goto(`${base}/settings/behaviour`);
+    const group = (screen, name) => screen.getByRole("group", { name, exact: true });
+    const button = (screen, name) => screen.getByRole("button", { name, exact: true });
+    await button(group(mobile, "Idle conversations"), "Ask every time").click();
+    await button(group(mobile, "Recoverable check output"), "On").click();
+    const saved = mobile.waitForResponse((response) =>
+      response.url().endsWith("/settings") && response.request().method() === "PUT",
+    );
+    await button(mobile, "Save").click();
+    const preferences = (await (await saved).json()).task_preferences;
+    check("phone saves both task defaults", preferences.idle_handoff === "ask" && preferences.check_output === true);
+    await phone.shot("task-defaults");
+    await page.goto(`${base}/new`);
+    await button(group(page, "Idle conversations"), "Use default (Ask every time)").waitFor();
+    await button(group(page, "Recoverable check output"), "Off").click();
+    await page.locator("textarea").fill("Check the parser again");
+    const created = page.waitForResponse((response) =>
+      response.url().endsWith("/sessions") && response.request().method() === "POST",
+    );
+    await button(page, "Start task").click();
+    const request = (await created).request().postDataJSON();
+    check("New Task sends only the explicit override", request.task_preferences?.check_output === false && !("idle_handoff" in request.task_preferences));
+    await mobile.goto(`${base}/tasks/${id}?agent=${leads[1].id}`);
+    const box = mobile.getByRole("combobox", { name: /^Message / });
+    const dialog = mobile.getByRole("dialog", { name: "Start a fresh conversation?" });
+    await box.fill("Confirm the changes");
+    await button(mobile, "Send").click();
+    await dialog.waitFor();
+    await phone.shot("idle-choice");
+    check("idle prompt fits on a phone", await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await button(dialog, "Cancel").click();
+    check("cancel keeps the unsent message", await box.inputValue() === "Confirm the changes");
+    const confirm = async (label) => {
+      await button(mobile, "Send").click();
+      await dialog.waitFor();
+      const accepted = mobile.waitForResponse((response) =>
+        response.url().endsWith(`/sessions/${id}/messages`) && response.status() === 202,
+      );
+      await button(dialog, label).click();
+      await accepted;
+      return review();
+    };
+    const resumed = await confirm("Resume");
+    check("resume keeps both existing conversations", resumed.length === 2);
+    await box.fill("Try a fresh conversation");
+    const changed = await confirm("Start fresh");
+    check("only the chosen follow-up starts fresh", changed.length === 3);
     check("both conversations render without errors", !desk.errors.length && !phone.errors.length);
     return env.results;
   } finally {

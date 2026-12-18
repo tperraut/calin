@@ -17,6 +17,7 @@ export const SETTING_LABELS: Readonly<Record<keyof Settings, string>> = {
   default_models: "Default models",
   default_efforts: "Default efforts",
   default_permission_mode: "Default permissions",
+  task_preferences: "Idle conversations and recoverable check output",
   github_refresh_minutes: "GitHub read every (minutes)",
   home_pull: "Pull the home repo",
   github_project: "GitHub project",

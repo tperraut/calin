@@ -84,8 +84,9 @@ that something is absent.
 
 ## 6. Workflow checks
 
-`CALIN_CHECK_OUTPUT=1` opts into saving verbose workflow checks. Unset it and restart
-to disable both capture and retrieval. Each check combines stdout and stderr on one pipe.
+`CALIN_CHECK_OUTPUT=1` enables saving verbose workflow checks by default.
+[Task preferences](2026-12-18-task-preferences.md) override that default for both
+capture and retrieval. Each check combines stdout and stderr on one pipe.
 Calin buffers up to 8 MiB of raw output per command in memory. Only after the pipe drains
 completely does Calin write results over 4096 bytes to a private file and publish it
 atomically alongside the session log. Files may contain secrets and remain until the

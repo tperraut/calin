@@ -875,6 +875,7 @@ impl SessionManager {
             model: stored.session.model.clone(),
             effort: None,
             auto_resume: None,
+            task_preferences: None,
             advisor: None,
             role: None,
             permission_mode: Some(stored.session.permission_mode),

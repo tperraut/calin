@@ -642,6 +642,7 @@ async fn verbose_check(
     data: &TempDir,
     clones: &TempDir,
     settings: ManagerConfig,
+    task: Option<bool>,
 ) -> (Router, Starts, StartParams, AgentIo) {
     let home = git_repo(clones.path(), "home");
     write(
@@ -683,7 +684,7 @@ edges:
     assert_eq!(reply.status, StatusCode::OK);
     create_with(
         &app,
-        json!({"prompt":"test","runner":"capture","workflow":"check"}),
+        json!({"prompt":"test","runner":"capture","workflow":"check","task_preferences":{"check_output":task}}),
     )
     .await;
     let (params, io) = tokio::time::timeout(TIMEOUT, starts.recv())
@@ -711,7 +712,7 @@ edges:
 async fn verbose_checks_by_default_keep_only_the_tail_and_refuse_reads() {
     let data = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();
-    let (app, _starts, params, _io) = verbose_check(&data, &clones, config()).await;
+    let (app, _starts, params, _io) = verbose_check(&data, &clones, config(), None).await;
     assert_eq!(
         params.prompt,
         format!("short 7 {}failure", "🌊".repeat(4094))
@@ -733,12 +734,34 @@ async fn verbose_checks_by_default_keep_only_the_tail_and_refuse_reads() {
 }
 
 #[tokio::test]
+async fn task_output_choice_controls_capture_and_tools_over_server_defaults() {
+    for enabled in [false, true] {
+        let data = TempDir::new().unwrap();
+        let clones = TempDir::new().unwrap();
+        let mut settings = config();
+        settings.check_output = !enabled;
+        let (app, _starts, params, _io) =
+            verbose_check(&data, &clones, settings, Some(enabled)).await;
+        let listed = rpc(
+            &app,
+            &endpoint_of(&params),
+            json!(1),
+            "tools/list",
+            Value::Null,
+        )
+        .await;
+        assert_eq!(listed.to_string().contains("read_check_output"), enabled);
+        assert_eq!(params.prompt.contains("read_check_output"), enabled);
+    }
+}
+
+#[tokio::test]
 async fn verbose_checks_are_recoverable_only_from_the_session_that_ran_them() {
     let data = TempDir::new().unwrap();
     let clones = TempDir::new().unwrap();
     let mut settings = config();
     settings.check_output = true;
-    let (app, mut starts, params, _io) = verbose_check(&data, &clones, settings).await;
+    let (app, mut starts, params, _io) = verbose_check(&data, &clones, settings, None).await;
     let endpoint = endpoint_of(&params);
     let prompt = &params.prompt;
     assert!(prompt.starts_with("short 7 [Partial check output"));
@@ -808,6 +831,13 @@ async fn verbose_checks_are_recoverable_only_from_the_session_that_ran_them() {
     let args = json!({"id":id,"offset":0});
     let (text, error) = call_tool(&app, &endpoint_of(&other), name, args).await;
     assert!(error && text.contains("unavailable"));
+
+    let updated = json!({"task_preferences":{"check_output":false}});
+    let reply = put(&app, "/api/v1/settings", updated).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let call = json!({"name":name,"arguments":{"id":id,"offset":0}});
+    let refused = rpc(&app, &endpoint, json!(2), "tools/call", call).await;
+    assert_eq!(refused["error"]["message"], format!("unknown tool: {name}"));
 }
 
 /// A session whose agent the test plays, with `api` attached, and the

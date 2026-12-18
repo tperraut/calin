@@ -1211,6 +1211,7 @@ async fn new_session(state: &AppState, prompt: &str) -> String {
     let request = CreateSessionRequest {
         effort: None,
         auto_resume: None,
+        task_preferences: None,
         advisor: None,
         role: None,
         prompt: prompt.to_owned(),

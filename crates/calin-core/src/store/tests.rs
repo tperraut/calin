@@ -34,6 +34,7 @@ fn new_session(prompt: &str) -> NewSession {
         model: None,
         effort: None,
         auto_resume: None,
+        task_preferences: None,
         advisor: None,
         role: None,
         instructions: None,
@@ -948,6 +949,7 @@ async fn what_a_session_was_created_with_survives_a_reindex() {
     assert_eq!(configured.permission_mode, PermissionMode::Autonomous);
     let plain = store.create_session(new_session("plain")).await.unwrap();
     let expected = SessionSetup {
+        task_preferences: None,
         model: Some("opus".to_owned()),
         effort: None,
         role: None,

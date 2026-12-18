@@ -5,6 +5,27 @@ use ts_rs::TS;
 
 use crate::{Effort, PermissionMode};
 
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum IdleMode {
+    Off,
+    Observe,
+    Ask,
+    Fresh,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[ts(export)]
+pub struct TaskPreferences {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub idle_handoff: Option<IdleMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub check_output: Option<bool>,
+}
+
 /// Machine-local settings, stored in the data directory.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
 #[ts(export)]
@@ -100,6 +121,9 @@ pub struct Settings {
     /// (integrations spec, section 1). Off by default.
     #[serde(default)]
     pub fallback: Fallback,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub task_preferences: Option<TaskPreferences>,
 }
 
 /// What an agent started in a role runs on and is told. Each absent field
