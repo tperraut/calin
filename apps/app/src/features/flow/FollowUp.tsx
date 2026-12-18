@@ -22,7 +22,7 @@ export function createFollowUp(api: Pick<Api, "sendMessage">) {
   });
 
   async function send(id: string, message: SendMessageRequest): Promise<boolean> {
-    if (sending) return false;
+    if (sending || disposed) return false;
     sending = true;
     try {
       return await submit(id, message);

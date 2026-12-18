@@ -63,8 +63,7 @@ impl Queue {
 
     pub(super) fn available(&self, session_id: &str) -> bool {
         let state = self.state();
-        state.active.contains(session_id)
-            || (state.waiting.is_empty() && state.active.len() < state.limit)
+        state.active.contains(session_id) || state.free_for_newcomer()
     }
 
     /// True when the session holds a slot after the call: it did already,
@@ -111,6 +110,10 @@ impl Queue {
 }
 
 impl State {
+    fn free_for_newcomer(&self) -> bool {
+        self.waiting.is_empty() && self.active.len() < self.limit
+    }
+
     /// True when `session_id` holds a slot, taking a free one if it must.
     fn take(&mut self, session_id: &str) -> bool {
         if self.active.contains(session_id) {
@@ -118,7 +121,7 @@ impl State {
         }
         // Whoever waits is older than a newcomer and goes first.
         self.grant();
-        if self.active.len() >= self.limit {
+        if !self.free_for_newcomer() {
             return false;
         }
         self.active.insert(session_id.to_owned());
@@ -151,8 +154,10 @@ mod tests {
     #[test]
     fn slots_are_taken_up_to_the_limit_and_given_to_the_oldest_waiter() {
         let queue = Queue::new(2);
+        assert!(queue.available("01") && !queue.holds("01"));
         assert!(queue.try_acquire("01"));
         assert!(matches!(queue.acquire("02"), Slot::Held));
+        assert!(queue.available("01") && !queue.available("05"));
         // Holding one already is holding one.
         assert!(queue.try_acquire("01"));
         assert!(!queue.try_acquire("05"));

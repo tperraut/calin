@@ -57,6 +57,7 @@ describe("files in the message box of a task", () => {
     const sent = send("s1", { text: "Continue" });
     dispose();
     expect(await sent).toBe(false);
+    expect(await send("s1", { text: "Late upload" })).toBe(false);
     expect(sendMessage).toHaveBeenCalledOnce();
   });
 
