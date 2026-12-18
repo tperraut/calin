@@ -1160,6 +1160,7 @@ impl Driver {
         }
         // A worktree deleted by the clean-up comes back for the turn.
         self.restore_missing().await?;
+        self.recover_conversation().await;
         let body = if self
             .inner
             .config

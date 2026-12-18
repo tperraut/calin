@@ -55,14 +55,6 @@ pub(super) enum Restore {
     Continue,
 }
 
-impl Restore {
-    fn allows_new_branch(&self, driver: &Driver, repo: &SessionRepo, branch: &str) -> bool {
-        matches!(self, Self::Continue)
-            && !driver.setup.branches.contains_key(&repo.repo_id)
-            && calin_git::is_session_branch(branch, &driver.session_id)
-    }
-}
-
 fn recreate(
     clone: &Path,
     path: &Path,
@@ -225,6 +217,12 @@ impl Driver {
         Ok(remote)
     }
 
+    fn allows_new_branch(&self, restore: Restore, repo: &SessionRepo, branch: &str) -> bool {
+        matches!(restore, Restore::Continue)
+            && !self.setup.branches.contains_key(&repo.repo_id)
+            && calin_git::is_session_branch(branch, &self.session_id)
+    }
+
     pub(super) async fn restore_worktree(
         &mut self,
         session_repo_id: &str,
@@ -240,7 +238,7 @@ impl Driver {
             )));
         }
         let clone = self.clone_of(&repo).await?;
-        let allow_fresh_branch = restore.allows_new_branch(self, &repo, &branch);
+        let allow_fresh_branch = self.allows_new_branch(restore, &repo, &branch);
         let outcome =
             blocking(move || recreate(&clone, &path, &branch, allow_fresh_branch)).await?;
         self.record(EventBody::WorktreeRestored {
@@ -249,11 +247,11 @@ impl Driver {
         .await?;
         self.inner.worktree_sizes.forget(Path::new(&repo.path));
         self.setup_restored(&repo).await?;
-        if outcome == calin_git::WorktreeOutcome::Created {
-            self.notes.push(format!(
-                "[Calin] The previous branch for {} was gone. Its new worktree at {} starts from the default branch. Use the handoff if available. Otherwise review the task history and current code before continuing.",
-                repo.name, repo.path
-            ));
+        const FRESH: &str = "[Calin] Cleanup removed a task branch. Calin recreated it from the default branch. Verify each worktree against the handoff, or review the task history and current code if there is no handoff.";
+        if outcome == calin_git::WorktreeOutcome::Created
+            && !self.notes.iter().any(|note| note == FRESH)
+        {
+            self.notes.push(FRESH.to_owned());
         }
         Ok(repo)
     }
@@ -361,18 +359,8 @@ impl Driver {
             .filter(|repo| !Path::new(&repo.path).exists())
             .map(|repo| repo.id.clone())
             .collect();
-        if missing.is_empty() {
-            return Ok(());
-        }
         for id in missing {
             self.restore_worktree(&id, Restore::Continue).await?;
-        }
-        if self.handle.is_none()
-            && let Some(lead) = &self.lead
-            && lead.native_session_id.is_none()
-        {
-            let context = self.restored_context(lead).await;
-            self.notes.push(context);
         }
         Ok(())
     }

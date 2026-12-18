@@ -17,7 +17,7 @@ use crate::store::EventDraft;
 struct Task {
     manager: SessionManager,
     io: AgentIo,
-    _dir: TempDir,
+    dir: TempDir,
     clones: TempDir,
     id: String,
     repo: SessionRepo,
@@ -65,7 +65,7 @@ async fn task_with_result(result: Option<&str>) -> Task {
     Task {
         manager,
         io,
-        _dir: dir,
+        dir,
         clones,
         id,
         repo,
@@ -75,6 +75,14 @@ async fn task_with_result(result: Option<&str>) -> Task {
 }
 
 impl Task {
+    async fn follow_up(&self) {
+        self.manager.set_archived(&self.id, false).await.unwrap();
+        self.manager
+            .send_message(&self.id, "continue")
+            .await
+            .unwrap();
+    }
+
     fn worktree(&self) -> PathBuf {
         PathBuf::from(&self.repo.path)
     }
@@ -219,14 +227,16 @@ fn targets(plan: &CleanupPlan) -> Vec<CleanupTarget> {
 
 #[tokio::test]
 async fn continuing_after_cleanup_without_a_runner_conversation_recovers_the_handoff() {
-    let prompt = restart_after_cleanup(Some("Next, check the importer.")).await;
-    assert!(prompt.contains("Calin checkpoint"), "{prompt}");
-    assert!(prompt.contains("Next, check the importer."), "{prompt}");
+    for clean in [true, false] {
+        let prompt = restart_archived(Some("Next, check the importer."), clean).await;
+        assert!(prompt.contains("Calin checkpoint"), "{prompt}");
+        assert!(prompt.contains("Next, check the importer."), "{prompt}");
+    }
 }
 
 #[tokio::test]
 async fn continuing_after_cleanup_without_a_result_asks_for_analysis() {
-    let prompt = restart_after_cleanup(None).await;
+    let prompt = restart_archived(None, true).await;
     assert!(!prompt.contains("Calin checkpoint"), "{prompt}");
     assert!(
         prompt.contains("Review the current code and git history"),
@@ -234,22 +244,30 @@ async fn continuing_after_cleanup_without_a_result_asks_for_analysis() {
     );
 }
 
-async fn restart_after_cleanup(result: Option<&str>) -> String {
-    let task = task_with_result(result).await;
+async fn restart_archived(result: Option<&str>, clean: bool) -> String {
+    let mut task = task_with_result(result).await;
     task.manager.set_archived(&task.id, true).await.unwrap();
-    let done = task.clean(&task.plan().await, false).await;
-    assert!(done[0].local_deleted);
+    if clean {
+        let done = task.clean(&task.plan().await, false).await;
+        assert!(done[0].local_deleted);
+    }
     task.manager.store().close().await;
-    drop((task.manager, task.io));
+    drop(task.manager);
 
-    let (manager, mut starts) = manager_in(&task._dir, false).await;
-    manager.set_archived(&task.id, false).await.unwrap();
-    manager.send_message(&task.id, "continue").await.unwrap();
+    let (manager, mut starts) = manager_in(&task.dir, false).await;
+    task.manager = manager;
+    task.follow_up().await;
     let (params, _io) = within(starts.recv()).await.unwrap();
     assert!(params.resume.is_none());
     assert!(params.prompt.contains("\"start\""), "{}", params.prompt);
     assert!(params.prompt.ends_with("continue"));
+    assert!(params.prompt.len() <= 8192 + "continue".len());
     params.prompt
+}
+
+#[tokio::test]
+async fn recovery_keeps_the_branch_notice_inside_the_checkpoint_budget() {
+    restart_archived(Some(&"Notes from the test. ".repeat(365)), true).await;
 }
 
 #[tokio::test]
@@ -264,11 +282,7 @@ async fn continuing_after_cleanup_starts_from_the_default_branch_and_delivers_th
     let merged = git(&task.clone, &["rev-parse", "origin/main"]);
     git(&task.clone, &["switch", "-qc", "unrelated"]);
     commit(&task.clone, "other.txt", "unrelated work");
-    task.manager.set_archived(&task.id, false).await.unwrap();
-    task.manager
-        .send_message(&task.id, "continue")
-        .await
-        .unwrap();
+    task.follow_up().await;
 
     assert_eq!(
         git(&task.worktree(), &["branch", "--show-current"]),
@@ -742,11 +756,7 @@ async fn cleanup_keeps_local_commits_on_an_unmerged_branch_without_discard_conse
         ),
         "content"
     );
-    task.manager.set_archived(&task.id, false).await.unwrap();
-    task.manager
-        .send_message(&task.id, "continue")
-        .await
-        .unwrap();
+    task.follow_up().await;
     assert_eq!(git(&task.worktree(), &["rev-parse", "HEAD"]), tip);
     assert!(matches!(
         within(task.io.inputs.recv()).await,
