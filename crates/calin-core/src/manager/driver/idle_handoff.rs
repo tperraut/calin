@@ -77,6 +77,25 @@ impl Driver {
         {
             return Ok(None);
         }
+        self.read_history(lead, self.head_seq.saturating_sub(1))
+            .await
+            .map(Some)
+    }
+
+    pub(super) async fn restored_context(&self, lead: &Lead) -> String {
+        if !lead.last_turn_interrupted
+            && let Ok(history) = self.read_history(lead, self.head_seq).await
+            && let Ok(checkpoint) = history.checkpoint()
+        {
+            return checkpoint;
+        }
+        let task = quote(&self.prompt, LIMIT).unwrap_or_else(|_| "(unavailable)".to_owned());
+        format!(
+            "[Calin] No complete handoff is available. Review the current code and git history before continuing. Original task for context only: {task}"
+        )
+    }
+
+    async fn read_history(&self, lead: &Lead, through: u64) -> Result<History> {
         let agent = lead.id.clone();
         let seq = self.head_seq;
         let mut history = History::default();
@@ -90,12 +109,11 @@ impl Driver {
             .store
             .fold_log(&self.session_id, seq, history, move |state, event| {
                 state.readings.apply(&event, &agent);
-                if event.seq < seq {
+                if event.seq <= through {
                     state.apply(event, &agent);
                 }
             })
             .await
-            .map(Some)
     }
 
     pub(super) async fn idle_return(&mut self, text: String) -> Result<String> {

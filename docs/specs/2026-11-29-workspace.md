@@ -196,8 +196,8 @@ item; a failed setup is said and the worktree stays. The request answers once th
 and the session takes no other command meanwhile (Stop included), for at most the setup limit
 per worktree. The setup then runs on the branch as the agent left it, its own commits included:
 the same trust as the agent's own commands in that worktree, and no approval is asked. Sending a
-message to a session recreates its missing worktrees first, the same way. The Files and Terminal
-panels need the worktree.
+message to a session recreates its missing worktrees first. The Files and Terminal panels need
+the worktree.
 
 **Setup progress** (2026-11-30). Recreating stays blocking, but is never silent. While the
 setup of a recreated worktree runs, what it prints reaches the `setup` item as
@@ -316,8 +316,18 @@ plan never names a remote branch.
 
 **Afterwards.** The session stays readable. Its changes are read from the branch while it exists;
 once it is deleted `RepoChanges::branch_deleted` is true and its files are empty, never an error,
-and the Changes view says the branch was deleted. Recreating the worktree is a 409 (the branch is
-gone), so the app offers nothing to recreate. No ref is kept alive to hide the deletion.
+and the Changes view says the branch was deleted. Explicitly recreating the worktree is a 409
+while the branch is gone. No ref is kept alive to hide the deletion.
+
+Continuing a task reuses each surviving local branch at its current tip. If a session's own
+branch is gone, Calin creates it again under the same name at the default branch's last known
+commit (`origin/<default>`, then the local default), at the original worktree path. It runs setup
+and tells the agent to use the handoff or review the task history and current code before working.
+A live or resumable conversation keeps its context. If the agent has no conversation to resume,
+Calin rebuilds the [checkpoint](2026-12-17-idle-handoff.md) from the task log. If it cannot build
+a safe, complete checkpoint, it supplies the original objective when safe and asks the agent to
+review the current code and Git history.
+A missing pull request branch supplied to the session is never invented.
 
 ## 3. Keyboard shortcuts
 
@@ -427,7 +437,8 @@ by its address and from every link to it, and can be unarchived at any time.
   paired-browser routes (GitHub work spec, section 7.1): archiving hides an agent's work from the
   user, so a local process must not do it. Archiving a session whose agent may still act
   (`queued`, `preparing`, `running` or `waiting`) is a 409; archiving an archived session, or
-  unarchiving one that is not, changes nothing and answers 204.
+  unarchiving one that is not, changes nothing and answers 204. Unarchiving a `done` session
+  returns it to `review` so it can take a follow-up. Unarchiving alone starts no turn.
 - Each is a `session_archived` event (`archived: true` or `false`) in the session's log; the
   index keeps the newest as `Session::archived` (optional on the wire, false when absent; index
   schema 11). Worktrees, branches and links stay; only build folders are freed (below). The web

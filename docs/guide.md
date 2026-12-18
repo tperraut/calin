@@ -574,8 +574,10 @@ click.
 - **Changes during cleanup.** Calin checks the selected items again. It skips an item if
   the branch it plans to delete has moved or either count of unsaved work has increased.
   The remaining items can still go ahead.
-- **Afterwards** the task stays readable: its transcript stays, and its Changes say the branch
-  was deleted instead of listing files. The worktree cannot be recreated without its branch.
+- **Afterwards** the transcript stays readable and Changes shows when the branch was deleted.
+  Send a message to continue the task. Calin unarchives it and reuses the old branch if it
+  still exists. If cleanup deleted the task branch, Calin starts it again from the last known
+  default branch and asks the agent to use the handoff or review the task history and code.
 - The retention settings, automations and agents never delete a branch.
 
 Routes: `GET /api/v1/worktrees/cleanup?task=<id>` reads the plan (one task's tree, or without

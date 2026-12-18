@@ -10,9 +10,26 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::cmd::{Git, resolve_commit, work_dir};
-use crate::delivery::local_ref;
+use crate::delivery::{default_branch, local_ref};
 use crate::error::Result;
 use crate::repo::checked_out_branch;
+
+pub fn default_branch_tip(dir: &Path, remote: &str) -> Result<Option<String>> {
+    let Some(default) = default_branch(dir, remote)? else {
+        return Ok(None);
+    };
+    target_commit(dir, remote, &default)
+}
+
+pub(crate) fn target_commit(dir: &Path, remote: &str, target: &str) -> Result<Option<String>> {
+    let Ok(local) = local_ref(target) else {
+        return Ok(None);
+    };
+    match resolve_commit(dir, &format!("refs/remotes/{remote}/{target}"))? {
+        Some(commit) => Ok(Some(commit)),
+        None => resolve_commit(dir, &local),
+    }
+}
 
 pub fn comparison_branches(dir: &Path, remote: &str) -> Result<BTreeSet<String>> {
     let dir = work_dir(dir)?;
@@ -63,7 +80,7 @@ pub fn target_merge_base(
     tip: Tip<'_>,
 ) -> Result<Option<String>> {
     let dir = work_dir(dir)?;
-    let Ok(local) = local_ref(target) else {
+    let Some(target) = target_commit(&dir, remote, target)? else {
         return Ok(None);
     };
     let tip = match tip {
@@ -80,14 +97,6 @@ pub fn target_merge_base(
     };
     let Some(tip) = tip else {
         return Ok(None);
-    };
-    let tracking = format!("refs/remotes/{remote}/{target}");
-    let target = match resolve_commit(&dir, &tracking)? {
-        Some(commit) => commit,
-        None => match resolve_commit(&dir, &local)? {
-            Some(commit) => commit,
-            None => return Ok(None),
-        },
     };
     // Both are full commit ids, which git cannot read as an option.
     Git::read(&dir).args(["merge-base", &target, &tip]).probe()
