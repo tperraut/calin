@@ -80,6 +80,24 @@ let failed = false;
 let current;
 try {
   const { base, api, check, open, repo } = env;
+  const checkCodeSample = async (page, width) => {
+    const preview = page.locator('[data-part="markdown-preview"]');
+    const gaps = await preview.locator("pre").evaluate((pre) => {
+      const text = document.createRange();
+      text.selectNodeContents(pre.querySelector("code"));
+      const left = pre.getBoundingClientRect().left + pre.clientLeft;
+      const start = text.getBoundingClientRect().left - left;
+      pre.scrollLeft = pre.scrollWidth;
+      const end = left + pre.clientWidth - text.getBoundingClientRect().right;
+      return { start, end, scrolled: pre.scrollLeft };
+    });
+    check(`long code has equal padding at both ends at ${width}px`,
+      gaps.scrolled > 0 && gaps.start > 0 && Math.abs(gaps.start - gaps.end) < 1, JSON.stringify(gaps));
+    const copy = preview.getByRole("button", { name: "Copy code" });
+    const box = await copy.boundingBox({ timeout: 1500 }).catch(() => null);
+    check(`the code copy button stays visible at ${width}px`,
+      box && box.x >= 0 && box.x + box.width <= width && (width !== PHONE.width || (box.width >= 44 && box.height >= 44)));
+  };
 
   /** Waits until the session's status is one of `statuses` (the server's own words); returns it. */
   async function settled(id, ...statuses) {
@@ -102,7 +120,8 @@ try {
     return made.body.session.id;
   }
 
-  const alpha = await repo("alpha-svc", { "README.md": "# alpha service\n", "src/main.rs": "fn main() {}\n" });
+  const readmeText = ["# alpha service", "", "```sh", "echo " + "sample ".repeat(40) + "end", "```", ""].join("\n");
+  const alpha = await repo("alpha-svc", { "README.md": readmeText, "src/main.rs": "fn main() {}\n" });
   const beta = await repo("beta-web", { "README.md": "# beta web\n" });
 
   // ---- Start a task in dry run, follow it live, answer its permission requests (desk).
@@ -942,6 +961,7 @@ try {
     "the editor previews a Markdown file as rendered text",
     previewText.includes("alpha service") && !previewText.includes("#") && !(await code.isVisible()),
   );
+  await checkCodeSample(page, DESKTOP.width);
   await tools.shot("editor-markdown-preview");
   await page.getByRole("button", { name: "Preview Markdown" }).click();
   check("the preview button brings the text back", await code.isVisible());
@@ -2187,6 +2207,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     .innerText({ timeout: 10000 })
     .catch(() => "");
   check("on a phone the editor previews a Markdown file", phoneMarkdown.includes("alpha service"));
+  await checkCodeSample(page, PHONE.width);
   await phone.shot("editor-markdown-preview");
   if (await overflows(page)) wide.push("editor-markdown-preview");
   const sections = page.getByRole("navigation", { name: "Sections" });

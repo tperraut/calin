@@ -13,6 +13,7 @@ import type { Language } from "@codemirror/language";
 import { Dynamic, type JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
 import { codePath, linkPaths } from "../../model/externalEditor";
+import { CopyButton } from "../../ui/CopyButton";
 import { PathLink } from "../details/PathLink";
 import { PathIndexContext } from "./pathIndex";
 import { highlightLines } from "../editor/code";
@@ -168,21 +169,24 @@ export function CodeBlock(props: { text: string; lang: string }) {
       <Show when={props.lang.toLowerCase() === "mermaid"}>
         <span class="text-small text-muted">Mermaid diagram (source)</span>
       </Show>
-      <pre
-        tabindex="0"
-        aria-label={props.lang === "" ? "Code" : `Code, ${props.lang}`}
-        class="m-0 overflow-x-auto rounded-box border border-line bg-panel px-4 py-3 font-code text-mono text-code-default"
-      >
-        <code>
-          <For each={lines()}>
-            {(line) => (
-              <span class="block min-h-5">
-                <For each={line}>{(token) => <span class={token.class}>{token.text}</span>}</For>
-              </span>
-            )}
-          </For>
-        </code>
-      </pre>
+      <div class="flex items-start rounded-box border border-line bg-panel">
+        <pre
+          tabindex="0"
+          aria-label={props.lang === "" ? "Code" : `Code, ${props.lang}`}
+          class="m-0 min-w-0 flex-1 overflow-x-auto px-4 py-3 font-code text-mono text-code-default"
+        >
+          <code class="block w-max">
+            <For each={lines()}>
+              {(line) => (
+                <span class="block min-h-5">
+                  <For each={line}>{(token) => <span class={token.class}>{token.text}</span>}</For>
+                </span>
+              )}
+            </For>
+          </code>
+        </pre>
+        <CopyButton text={props.text} label="Copy code" class="desk:mt-2 desk:mr-2" />
+      </div>
     </div>
   );
 }

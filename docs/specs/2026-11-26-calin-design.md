@@ -433,6 +433,13 @@ four times (`spikes/graph-layout/README.md`). Its results set the approach:
 - Not measured: a real phone. All rasterization in the spike was in software; check on a device
   early in M3.
 
+### Code samples in Markdown
+
+Each fenced code block in a conversation or preview has a **Copy code** button. It copies the
+sample with its indentation and line breaks, excluding the fences and surrounding text.
+**Copy message** still copies the full Markdown message. Long lines scroll within the block,
+with equal space at both ends and the copy button always in reach.
+
 ### Retrying a failed session in Flow (2026-12-16)
 
 The bottom of a failed lead or child card shows the reason from the latest `session_status`
