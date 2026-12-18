@@ -11,6 +11,7 @@ import type { ContextDetail } from "./ContextDetail";
 import type { DecisionSource } from "./DecisionSource";
 import type { Effort } from "./Effort";
 import type { FileOp } from "./FileOp";
+import type { IdleResumeReason } from "./IdleResumeReason";
 import type { InputWait } from "./InputWait";
 import type { Item } from "./Item";
 import type { ItemDelta } from "./ItemDelta";
@@ -75,4 +76,4 @@ path: string, op: FileOp, } | { "type": "pull_request_opened", pull_request: Pul
  * its next step: it can no longer be taken back. Absent while
  * Calin holds it.
  */
-written?: boolean, } | { "type": "input_handed", input_id: string, } | { "type": "input_withdrawn", input_id: string, } | { "type": "idle_return", idle_ms: number | null, used_tokens: number | null, checkpoint_bytes: number | null, eligible: boolean, fresh: boolean, } | { "type": "error", message: string, } | { "type": "ignored" };
+written?: boolean, } | { "type": "input_handed", input_id: string, } | { "type": "input_withdrawn", input_id: string, } | { "type": "idle_return", reason?: IdleResumeReason, idle_ms: number | null, used_tokens: number | null, checkpoint_bytes: number | null, eligible: boolean, fresh: boolean, } | { "type": "error", message: string, } | { "type": "ignored" };

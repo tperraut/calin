@@ -40,8 +40,12 @@ short safe reports when space permits. Limit each list and omit tool
 arguments, output and reasoning. The next action is the new message.
 The session briefing still supplies current worktree paths.
 
-Record the decision and checkpoint size against the input. Recheck before
-launch. Use the same runner, settings, permissions and directories. Start
+Record the decision and checkpoint size against the input. When the original
+conversation continues, include a reason in `idle_return`. Distinguish time
+and usage thresholds, missing or stale context, interrupted work, incomplete
+or unsafe history, size, observation mode and explicit resume. Use only a
+fixed category, never the rejected text. Older events may omit the reason.
+Recheck before launch. Use the same runner, settings, permissions and directories. Start
 without a resume ID. The old lead stays resumable until the new native ID
 and lead are durable together. Show the switch in chat. Restart never
 redispatches a logged input. A start cut short requires manual recovery
