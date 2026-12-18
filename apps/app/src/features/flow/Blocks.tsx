@@ -5,12 +5,12 @@ import type { InputWait } from "@calin/client/gen/InputWait";
 import { counted } from "@calin/client/words";
 import type { JSX } from "@solidjs/web";
 import { Dynamic } from "@solidjs/web";
-import { createSignal, For, onCleanup, Show, useContext } from "solid-js";
+import { createSignal, For, Show, useContext } from "solid-js";
 import { relativeTo } from "../../model/externalEditor";
 import { SentAttachments } from "../attach/Attach";
 import { PathLink } from "../details/PathLink";
 import { PathIndexContext } from "./pathIndex";
-import { copyText } from "../../app/clipboard";
+import { CopyButton } from "../../ui/CopyButton";
 import { Chip } from "../../ui/Chip";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
@@ -27,34 +27,6 @@ export type Names = {
   /** The colour of an agent of the team. */
   color(sessionId: string, agentId: string | null): string;
 };
-
-/** How long the check mark stays after a copy. */
-const COPIED_MS = 1500;
-
-/** A copy icon: puts `text` on the clipboard and shows a check mark for a moment. */
-function CopyButton(props: { text: string }) {
-  const [copied, setCopied] = createSignal(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(timer));
-  const copy = async () => {
-    if (!(await copyText(props.text))) return;
-    setCopied(true);
-    clearTimeout(timer);
-    timer = setTimeout(() => setCopied(false), COPIED_MS);
-  };
-  return (
-    <button
-      type="button"
-      aria-label={copied() ? "Copied" : "Copy message"}
-      title={copied() ? "Copied" : "Copy message"}
-      onClick={() => void copy()}
-      // Shown on a phone (no hover there); on the desk when the card is hovered or focused.
-      class="-my-2 -mr-2 flex min-h-11 min-w-11 items-center justify-center rounded-small text-muted hover:bg-selected hover:text-text focus-visible:opacity-100 desk:min-h-0 desk:min-w-0 desk:p-1 desk:opacity-0 desk:[.group:hover_&]:opacity-100"
-    >
-      <Icon name={copied() ? "copied" : "copy"} />
-    </button>
-  );
-}
 
 /** A message card: who in their colour, then what. */
 export function Card(props: {
@@ -91,7 +63,15 @@ export function Card(props: {
         <div class="text-small font-medium" style={{ color: props.color ?? props.tone }}>
           {props.who}
         </div>
-        <Show when={props.copy}>{(text) => <CopyButton text={text()} />}</Show>
+        <Show when={props.copy}>
+          {(text) => (
+            <CopyButton
+              text={text()}
+              label="Copy message"
+              class="-my-2 -mr-2 focus-visible:opacity-100 desk:opacity-0 desk:[.group:hover_&]:opacity-100"
+            />
+          )}
+        </Show>
       </div>
       {props.children}
     </div>

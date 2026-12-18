@@ -23,7 +23,9 @@ const REPLY = [
   "- [ ] todo",
   "",
   "```rust",
-  "fn main() {}",
+  "fn main() {",
+  "    run();",
+  "}",
   "```",
   "",
   "```mermaid",
@@ -93,7 +95,7 @@ describe("chat rendering", () => {
     expect(hrefs).toEqual(["https://example.com/ok"]);
   });
 
-  it("tints my messages and copies any message as raw Markdown, with a check mark", async () => {
+  it("copies each sample separately and still copies whole messages as raw Markdown", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     try {
@@ -110,7 +112,21 @@ describe("chat rendering", () => {
       copies[1].click();
       await until(() => writeText.mock.calls.length === 2);
       expect(writeText).toHaveBeenLastCalledWith(REPLY);
+      const samples = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Copy code"]')];
+      expect(samples).toHaveLength(2);
+      vi.useFakeTimers();
+      samples[0].click();
+      await until(() => samples[0].getAttribute("aria-label") === "Copied");
+      expect(writeText).toHaveBeenLastCalledWith("fn main() {\n    run();\n}");
+      expect(samples[1].getAttribute("aria-label")).toBe("Copy code");
+      samples[1].click();
+      await until(() => writeText.mock.calls.length === 4);
+      expect(writeText).toHaveBeenLastCalledWith("graph TD; A-->B");
+      await vi.advanceTimersByTimeAsync(1500);
+      flush();
+      expect(samples[0].getAttribute("aria-label")).toBe("Copy code");
     } finally {
+      vi.useRealTimers();
       Reflect.deleteProperty(navigator, "clipboard");
     }
   });
