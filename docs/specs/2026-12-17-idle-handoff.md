@@ -23,11 +23,18 @@ Build the checkpoint locally from the log through the clean boundary. Limit
 the entire prefix to 8192 UTF-8 bytes. Quote historical material as data.
 Keep the task context, repos, user messages, questions, decisions and
 the lead's latest result. Resume if any required text is unsafe, missing,
-stale or too large. Replace ordinary GitHub issue and pull request links
+stale or too large. The last lead item must be completed, nonempty text.
+A later tool, unfinished item or failure invalidates earlier progress text.
+Skip turns the live driver knows were interrupted. After a restart the
+log can show unfinished or failed work but does not record every interrupt.
+Replace ordinary GitHub issue and pull request links
 with their kind, repository and number. Discard queries and fragments.
 Reject links with credentials.
 
-Prioritize recent check failures over successful commands. Keep recent
+Keep the latest status per recognized check, even after other commands.
+Recognize the command inside shell, environment and RTK wrappers. Ignore
+check names that appear only in arguments. Reserve a separate, bounded
+list for other failed commands. Keep recent
 distinct paths per repo and cite recent team reports by event ID. Include
 short safe reports when space permits. Limit each list and omit tool
 arguments, output and reasoning. The next action is the new message.

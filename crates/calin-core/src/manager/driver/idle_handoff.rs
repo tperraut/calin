@@ -122,6 +122,7 @@ impl Driver {
         let forced = input.forced;
         let used_tokens = readings.tokens;
         let candidate = qualifies(policy, idle_ms, used_tokens)
+            && !lead.last_turn_interrupted
             && [&lead.native_session_id, &lead.model]
                 .into_iter()
                 .all(|value| value.as_ref().is_some_and(|s| !s.is_empty()))
@@ -266,6 +267,7 @@ struct History {
 struct References {
     reports: VecDeque<(String, Option<String>)>,
     paths: VecDeque<String>,
+    checks: BTreeMap<&'static str, String>,
     failures: VecDeque<String>,
     commands: VecDeque<String>,
 }
@@ -276,7 +278,9 @@ impl History {
             EventBody::AgentStatus {
                 status: AgentStatus::Running,
             }
-            | EventBody::AgentSession { .. } => self.summary = None,
+            | EventBody::AgentSession { .. }
+            | EventBody::ItemStarted { .. }
+            | EventBody::ItemDelta { .. } => self.summary = None,
             EventBody::ItemCompleted { item } => self.completed(event.id, item),
             _ => {}
         }
@@ -325,6 +329,7 @@ impl History {
     }
 
     fn completed(&mut self, id: String, item: Item) {
+        self.summary = None;
         match item.content {
             ItemContent::Reasoning { .. } => {}
             ItemContent::Text { text } => {
@@ -332,11 +337,14 @@ impl History {
                     .then_some((id, text));
             }
             ItemContent::Tool {
-                tool_kind, title, ..
+                tool_kind,
+                title,
+                input,
+                ..
             } => {
-                self.summary = None;
                 if tool_kind == ToolKind::Execute {
-                    self.references.command(&id, &title, item.status);
+                    let script = input["command"].as_str().unwrap_or(&title);
+                    self.references.command(&id, script, item.status);
                 }
             }
         }
@@ -377,34 +385,25 @@ impl References {
         }
     }
 
-    fn command(&mut self, id: &str, title: &str, status: ItemStatus) {
-        let check = [
-            "cargo test",
-            "cargo clippy",
-            "make check",
-            "make test",
-            "vp test",
-            "vp check",
-            "pytest",
-            "npm test",
-        ]
-        .into_iter()
-        .find(|name| {
-            title
-                .strip_prefix(name)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
-        });
-        let name = check.unwrap_or("Command");
-        let line = format!("{name} {id} {status:?}\n");
-        if check.is_some() && status == ItemStatus::Failed {
-            remember(&mut self.failures, line, 8);
+    fn command(&mut self, id: &str, script: &str, status: ItemStatus) {
+        let mut check = None;
+        if script.len() <= LIMIT {
+            calin_git::visit_shell_commands(script, |program, args| {
+                check = check_name(program, args);
+            });
+        }
+        if let Some(name) = check {
+            self.checks
+                .insert(name, format!("{name} {id} {status:?}\n"));
+        } else if status == ItemStatus::Failed {
+            remember(&mut self.failures, format!("Command {id} Failed\n"), 4);
         } else {
-            remember(&mut self.commands, line, 8);
+            remember(&mut self.commands, format!("Command {id} {status:?}\n"), 8);
         }
     }
 
     fn append(self, prefix: &mut String, limit: usize) -> Option<()> {
-        prefix.extend(self.failures);
+        prefix.extend(self.checks.into_values());
         let mut remaining = limit.checked_sub(prefix.len())?;
         let mut reports = Vec::new();
         for (line, quote) in self.reports.into_iter().rev() {
@@ -414,9 +413,10 @@ impl References {
             }
         }
         for line in self
-            .commands
+            .failures
             .into_iter()
             .rev()
+            .chain(self.commands.into_iter().rev())
             .chain(self.paths.into_iter().rev())
         {
             if line.len() <= remaining {
@@ -434,6 +434,31 @@ impl References {
             prefix.push('\n');
         }
         Some(())
+    }
+}
+
+fn check_name<'a>(mut program: &'a str, mut args: &'a [String]) -> Option<&'static str> {
+    if program == "rtk" {
+        if args
+            .first()
+            .is_some_and(|arg| matches!(arg.as_str(), "proxy" | "test"))
+        {
+            args = &args[1..];
+        }
+        let (wrapped, rest) = args.split_first()?;
+        program = wrapped;
+        args = rest;
+    }
+    match (program, args.first().map(String::as_str)) {
+        ("cargo", Some("test")) => Some("cargo test"),
+        ("cargo", Some("clippy")) => Some("cargo clippy"),
+        ("make", Some("check")) => Some("make check"),
+        ("make", Some("test")) => Some("make test"),
+        ("vp", Some("test")) => Some("vp test"),
+        ("vp", Some("check")) => Some("vp check"),
+        ("pytest", _) => Some("pytest"),
+        ("npm", Some("test")) => Some("npm test"),
+        _ => None,
     }
 }
 
@@ -497,7 +522,6 @@ fn sensitive(text: &str) -> bool {
         "token=",
         "token:",
         "token ",
-        "sk-",
         "ghp_",
         "github_pat_",
         "://",
@@ -513,6 +537,9 @@ fn sensitive(text: &str) -> bool {
     ]
     .iter()
     .any(|key| lower.contains(key))
+        || lower
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+            .any(|word| word.starts_with("sk-"))
         || text
             .split(|c: char| !c.is_ascii_alphanumeric() && !matches!(c, '_' | '-'))
             .any(|word| word.len() >= 32)
@@ -584,7 +611,7 @@ mod tests {
                 name: "Bash".into(),
                 tool_kind: ToolKind::Execute,
                 title: title.into(),
-                input: serde_json::json!({"command":"sk-private"}),
+                input: serde_json::json!({"command":title, "key":"sk-private"}),
                 output: Some("secret dump".repeat(10_000)),
                 locations: vec![],
             },
@@ -665,6 +692,96 @@ mod tests {
         assert_eq!(checkpoint.matches("Team short").count(), 1);
         for excluded in ["old-0", "src/old0.rs", "unsafe", "Ran many checks"] {
             assert!(!checkpoint.contains(excluded), "{excluded}");
+        }
+    }
+
+    #[test]
+    fn wrapped_checks_keep_their_latest_result_and_never_copy_arguments() {
+        let mut history = task("Review the parser");
+        for (id, script, status) in [
+            ("earlier", "make check", ItemStatus::Failed),
+            (
+                "gate",
+                "/bin/zsh -lc 'cd /private/path && make check TARGET=private'",
+                ItemStatus::Completed,
+            ),
+            (
+                "lint",
+                "env CI=1 rtk cargo clippy --private",
+                ItemStatus::Failed,
+            ),
+            (
+                "unit",
+                "RUST_TEST_THREADS=12 rtk proxy cargo test --private",
+                ItemStatus::Completed,
+            ),
+            ("python", "rtk test pytest private", ItemStatus::Completed),
+            ("echo", "echo 'make check'", ItemStatus::Failed),
+            ("grep", "grep -n 'cargo test' private", ItemStatus::Failed),
+        ] {
+            history.completed(id.into(), command(script, status));
+        }
+        for i in 0..20 {
+            history.completed(
+                format!("read-{i}"),
+                command("git status", ItemStatus::Completed),
+            );
+        }
+        result(&mut history, "Finished the checks");
+        let checkpoint = history.finish().unwrap();
+        for expected in [
+            "make check gate Completed",
+            "cargo clippy lint Failed",
+            "cargo test unit Completed",
+            "pytest python Completed",
+            "Command echo Failed",
+            "Command grep Failed",
+        ] {
+            assert!(checkpoint.contains(expected), "{expected}");
+        }
+        for excluded in [
+            "earlier",
+            "private",
+            "secret",
+            "TARGET",
+            "RUST_TEST_THREADS",
+        ] {
+            assert!(!checkpoint.contains(excluded), "{excluded}");
+        }
+    }
+
+    #[test]
+    fn task_names_are_safe_but_key_prefixes_at_word_boundaries_are_not() {
+        let mut history = task("Review task-123");
+        result(&mut history, "Finished task-123");
+        assert!(history.finish().unwrap().contains("Finished task-123"));
+        for objective in ["Use sk-private", "key=sk-private", "key: 'SK-private'"] {
+            let mut history = task(objective);
+            result(&mut history, "Done");
+            assert!(history.finish().is_none());
+        }
+    }
+
+    #[test]
+    fn later_work_invalidates_progress_even_if_the_item_never_completed() {
+        for body in [
+            EventBody::ItemStarted {
+                item: command("make check", ItemStatus::Running),
+            },
+            EventBody::ItemCompleted {
+                item: Item {
+                    id: "failed".into(),
+                    status: ItemStatus::Failed,
+                    content: ItemContent::Reasoning {
+                        text: "private".into(),
+                    },
+                },
+            },
+        ] {
+            let mut history = task("Review the parser");
+            result(&mut history, "Starting checks");
+            history.apply(event("later", body), "lead");
+            assert!(history.finish().is_none());
         }
     }
 

@@ -134,7 +134,7 @@ pub use github::{
     NOT_FOUND_WORDS, ProjectFields, ProjectRead, ProjectRef, PullRequestInfo, PullRequestItem,
     PullRequestStates, RateLimit, RateWindow, SCOPE_COMMAND, created_by_command, github_origin,
     issue_references, on_github, parse_pull_request_diff, parse_work_url, repository_of,
-    scope_command_in,
+    scope_command_in, visit_shell_commands,
 };
 pub use inventory::{
     WorktreeStatus, WorktreeSummary, has_uncommitted, size_within, worktree_status,
