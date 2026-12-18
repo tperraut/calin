@@ -31,8 +31,11 @@ Replace ordinary GitHub issue and pull request links
 with their kind, repository and number. Discard queries and fragments.
 Reject links with credentials.
 
-Keep the latest status per recognized check, even after other commands.
-Recognize the command inside shell, environment and RTK wrappers. Ignore
+For each recognized check, keep the latest command that mentions it and
+the status of that command. A pipeline or compound command only reports
+an overall status. Never infer that each check ran or passed. Recognize
+checks inside shell, environment and RTK wrappers, including when a
+redirection, pipeline or another command follows the check. Ignore
 check names that appear only in arguments. Reserve a separate, bounded
 list for other failed commands. Keep recent
 distinct paths per repo and cite recent team reports by event ID. Include
@@ -44,7 +47,8 @@ Record the decision and checkpoint size against the input. When the original
 conversation continues, include a reason in `idle_return`. Distinguish time
 and usage thresholds, missing or stale context, interrupted work, incomplete
 or unsafe history, size, observation mode and explicit resume. Use only a
-fixed category, never the rejected text. Older events may omit the reason.
+fixed category, never the rejected text. A final result above the byte
+limit counts as too large. Older events may omit the reason.
 Recheck before launch. Use the same runner, settings, permissions and directories. Start
 without a resume ID. The old lead stays resumable until the new native ID
 and lead are durable together. Show the switch in chat. Restart never
@@ -61,7 +65,7 @@ Run the `matched_mock_tasks` test in `calin-core` with `--nocapture`.
 It reads [task analytics](2026-12-15-usage-comparisons.md) after three
 turns in each mode. In a pair of mock root tasks with no children,
 the ordinary path sent zero checkpoint bytes and the fresh path sent
-504 UTF-8 bytes. Both finished with 900 uncached input tokens, 300 cache
+523 UTF-8 bytes. Both finished with 900 uncached input tokens, 300 cache
 writes, 2,400 cache reads, 1,050 output tokens and no failed sessions.
 The mock emits fixed counters. It cannot measure actual rereads, retries,
 provider input or completion quality. Keep fresh mode opt-in until a
