@@ -1,8 +1,10 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { Loading, Match, onSettled, Show, Switch } from "solid-js";
+import { createEffect, Loading, Match, onSettled, Show, Switch } from "solid-js";
+import favicon from "../../public/favicon.svg?raw";
 import { PairScreen } from "../features/pairing";
 import { createTaskChanges, TaskChangesContext } from "../features/changes/useTaskChanges";
+import { countTasks } from "../model/task";
 import { Toasts } from "../ui/Toasts";
 import { AppDataContext, type AppData } from "./data";
 import { DesktopLayout } from "./DesktopLayout";
@@ -11,6 +13,11 @@ import { keyAction } from "./keys";
 import { PhoneLayout } from "./PhoneLayout";
 import { SignInScreen } from "./SignIn";
 import { useAddress } from "./useAddress";
+
+const badgedIcon = favicon.replace(
+  "</svg>",
+  '<circle cx="26" cy="26" r="5" fill="#ffda38" stroke="#161b22" stroke-width="2" paint-order="stroke"/></svg>',
+);
 
 function Keys(props: { data: AppData }) {
   const navigate = useNavigate();
@@ -37,6 +44,19 @@ function Frame(props: { data: AppData; desk: () => boolean; children: JSX.Elemen
     <Loading fallback={<p class="m-0 p-6 text-muted">Loading…</p>}>{props.children}</Loading>
   );
   onSettled(() => props.data.start());
+  createEffect(
+    () => countTasks(props.data.sessions.list()).needYou > 0,
+    (needed) => {
+      if (!needed) return;
+      const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+      const plain = icon?.getAttribute("href");
+      if (!icon || !plain) return;
+      icon.href = `data:image/svg+xml,${encodeURIComponent(badgedIcon)}`;
+      return () => {
+        icon.href = plain;
+      };
+    },
+  );
   return (
     <>
       <Keys data={props.data} />

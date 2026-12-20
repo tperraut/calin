@@ -198,6 +198,16 @@ try {
     .waitFor({ timeout: 20000 })
     .then(() => true, () => false);
   check("the task's state follows the server live: it waits for a permission", livePermission);
+  const favicon = page.locator('link[rel="icon"]');
+  const dot = await favicon.evaluate(async (link) => {
+    const image = new Image();
+    image.src = link.href;
+    await image.decode();
+    const context = document.createElement("canvas").getContext("2d");
+    context.drawImage(image, 0, 0, 32, 32);
+    return [...context.getImageData(26, 26, 1, 1).data];
+  });
+  check("the tab shows a yellow dot for a pending permission", dot[0] > 220 && dot[1] > 180 && dot[2] < 140 && dot[3] === 255, JSON.stringify(dot));
   const askDetail = (await api("GET", `/sessions/${askId}`)).body;
   check(
     "the planner runs on the tool and model chosen, in the mode chosen",
@@ -231,6 +241,7 @@ try {
   }
   check("answered, the task comes to rest for review", (await settled(askId, "review")) === "review");
   await stateIcon(page.locator("main"), "To review").waitFor({ timeout: 15000 }).catch(() => {});
+  check("review alone restores the plain tab icon", (await favicon.getAttribute("href")) === "/favicon.svg");
   const conversation = async () => (await page.locator("main").innerText()).replace(/\s+/g, " ");
   const before = await conversation();
   check("the conversation shows the prompt", before.includes("Add a health check endpoint"));

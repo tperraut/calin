@@ -3,7 +3,7 @@ import { makeSession } from "@calin/client/testing/fixtures";
 import { flush } from "solid-js";
 import { describe, expect, it } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../test/app";
-import { find, settle } from "../test/render";
+import { find, settle, unmountAll } from "../test/render";
 
 const tasks = () => [
   makeSession("s1", 1000, { title: "Export invoices as PDF", status: "waiting", updated_at: 5 }),
@@ -15,6 +15,33 @@ const placeholder = (host: HTMLElement) =>
   [...host.querySelectorAll<HTMLElement>("[data-placeholder]")].map(
     (element) => element.textContent,
   );
+
+it("badges the tab for pinned tasks that need you even away from the task list", async () => {
+  const icon = document.createElement("link");
+  icon.rel = "icon";
+  icon.href = "/favicon.svg";
+  document.head.append(icon);
+  const plain = icon.href;
+  try {
+    const waiting = makeSession("s1", 1000, { status: "waiting", pinned: true });
+    const { socket } = await mountApp("/settings", { sessions: [waiting], width: PHONE });
+    const badged = icon.href;
+    expect(badged).not.toBe(plain);
+    socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: makeSession("s1", 1000, { status: "review", pinned: true }),
+    });
+    await settle();
+    expect(icon.href).toBe(plain);
+    socket.emit(TOPIC_SESSIONS, { op: "session_upserted", session: waiting });
+    await settle();
+    expect(icon.href).toBe(badged);
+    unmountAll();
+    expect(icon.href).toBe(plain);
+  } finally {
+    icon.remove();
+  }
+});
 
 describe("the desk layout", () => {
   it("shows both panels of a task and the status bar, with no bar across the top", async () => {
