@@ -396,6 +396,13 @@ Three modes per session: *ask* (requests appear as cards in the UI and as push n
 *accept edits* (file edits are allowed, commands ask) and *autonomous* (never asks). cezar has no
 channel for answering a permission request from its UI; Calin has one from the start.
 
+### Browser tab
+
+On every route, the Calin favicon shows a yellow dot in its lower right corner while the
+status bar's **need you** count is positive. Pinned tasks count. Tasks awaiting review alone
+leave the icon plain. The icon follows live session updates and returns to the plain logo
+when the count reaches zero or the app frame closes.
+
 ## 5. Graph views
 
 The graph is a first-class view, not a decoration, because the data model records causality.
