@@ -398,8 +398,8 @@ channel for answering a permission request from its UI; Calin has one from the s
 
 ### Browser tab
 
-On every route, the Calin favicon shows a yellow dot in its lower right corner while the
-status bar's **need you** count is positive. Pinned tasks count. Tasks awaiting review alone
+Across the desktop and phone layouts, the Calin favicon shows a yellow dot in its lower right
+corner when the status bar's **need you** count is positive. Pinned tasks count. Reviews alone
 leave the icon plain. The icon follows live session updates and returns to the plain logo
 when the count reaches zero or the app frame closes.
 
