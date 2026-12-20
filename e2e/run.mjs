@@ -977,6 +977,12 @@ try {
     .waitForFunction(() => document.querySelector(".xterm-rows")?.textContent.trim(), null, { timeout: 15000 })
     .then(() => true, () => false);
   check("a terminal opens with a prompt", prompted);
+  const bottomGap = await page.getByRole("group", { name: "Terminal", exact: true }).evaluate((panel) => {
+    const lastRow = panel.querySelector(".xterm-rows > :last-child");
+    const bottom = panel.getBoundingClientRect().top + panel.clientTop + panel.clientHeight;
+    return bottom - lastRow.getBoundingClientRect().bottom;
+  });
+  check("the last terminal row leaves at least 8px of bottom padding", bottomGap >= 8, `${bottomGap}px`);
   await page.locator(".xterm").first().click();
   await page.waitForTimeout(500);
   await page.keyboard.type("echo calin-$((6*7)) && pwd\n");

@@ -109,11 +109,12 @@ export function Shell(props: { task?: string; sessionRepoId?: string; visible: b
         )}
       </Show>
       <div
-        ref={(element) => (host = element)}
         role="group"
         aria-label="Terminal"
         class="min-h-60 flex-1 overflow-hidden rounded-box border border-line bg-panel p-2"
-      />
+      >
+        <div ref={(element) => (host = element)} class="h-full" />
+      </div>
     </div>
   );
 }
