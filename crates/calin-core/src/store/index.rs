@@ -24,7 +24,7 @@ use serde::de::DeserializeOwned;
 use super::active_time::{Intervals, Scope};
 use super::attention;
 use super::links::{self, LinkFilter};
-use super::{OpenCompaction, OpenPermission, OpenQuestion};
+use super::{OpenCompaction, OpenPermission, OpenQuestion, TeamCost};
 use crate::error::Result;
 use crate::title::excerpt;
 use crate::workflows::loop_max;
@@ -720,7 +720,11 @@ pub(super) fn allowed_tools(db: &Connection, session_id: &str) -> Result<Vec<Str
 
 /// The team of the tree `session_id` belongs to (`Store::team`); `None`
 /// for an unknown session.
-pub(super) fn team(db: &Connection, session_id: &str) -> Result<Option<Vec<TeamMember>>> {
+pub(super) fn team(
+    db: &Connection,
+    session_id: &str,
+    cost: TeamCost,
+) -> Result<Option<Vec<TeamMember>>> {
     let root: Option<String> = db
         .prepare_cached("SELECT root_session_id FROM sessions WHERE id = ?1")?
         .query_row([session_id], |row| row.get(0))
@@ -741,8 +745,9 @@ pub(super) fn team(db: &Connection, session_id: &str) -> Result<Option<Vec<TeamM
     let intervals = Intervals::read(db, Scope::Tree(&root))?;
     let mut team = Vec::with_capacity(sessions.len());
     for session in sessions {
-        let lead = agents(db, &session.id)?
-            .into_iter()
+        let members = agents(db, &session.id)?;
+        let lead = members
+            .iter()
             .rev()
             .find(|agent| agent.kind == AgentKind::Process);
         let message_count: u32 = match &lead {
@@ -770,7 +775,10 @@ pub(super) fn team(db: &Connection, session_id: &str) -> Result<Option<Vec<TeamM
             effort: session.effort,
             state: session.attention.unwrap_or(Attention::Working),
             message_count,
-            cost_usd: usage.cost_usd,
+            cost_usd: match cost {
+                TeamCost::Display => usage.cost_usd,
+                TeamCost::Reported => members.iter().map(|agent| agent.cost_usd).sum(),
+            },
             tokens: usage.tokens,
             activity: lead.as_ref().and_then(|lead| activity.remove(&lead.id)),
             active_time: Some(intervals.own(&session.id)),

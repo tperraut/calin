@@ -49,7 +49,8 @@ between Calin's own instructions and its role:
 
 The section is a snapshot at start. The `team_options` tool returns the same list with fresh
 limits, followed by one line per session of the team: title, id, role, runner, model, effort,
-state, tokens and cost. A lead calls it before a round of dispatches when limits or spend matter.
+state, tokens and runner-reported cost. The tool excludes Calin's Codex display estimates.
+A lead calls it before a round of dispatches when limits or spend matter.
 
 ## 4. Cancelling a child and finishing the task
 
