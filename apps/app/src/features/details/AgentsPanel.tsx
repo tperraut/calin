@@ -3,13 +3,12 @@
 import { counted } from "@calin/client/words";
 import { For, Show } from "solid-js";
 import { href } from "../../app/address";
-import { formatCost } from "../../app/usage";
 import { useAddress } from "../../app/useAddress";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
 import { ActivityText, useActivity } from "../flow/ActivityLine";
-import { ContextRing } from "../flow/ContextUsage";
+import { agentUsage, ContextRing, teamUsage } from "../flow/ContextUsage";
 import { agentColor, runsOn, type FlowAgent } from "../flow/team";
 import { useTeam, type TeamData } from "../flow/useTeam";
 
@@ -37,14 +36,13 @@ export function AgentList(props: { task: string; team: TeamData }) {
           agent: agent.agentId,
         });
   };
-  const cost = () => team.model().agents.reduce((sum, agent) => sum + agent.cost, 0);
   return (
     <>
       <Section
         title="Agents"
         count={
           team.model().agents.length > 0
-            ? `${team.model().agents.length} · ≈ ${formatCost(cost())}`
+            ? `${team.model().agents.length} · ${teamUsage(team.model().agents)}`
             : undefined
         }
       >
@@ -97,7 +95,7 @@ export function AgentList(props: { task: string; team: TeamData }) {
                 <ActivityText line={activity.line()} class="pl-4 text-small" />
                 <span class="pl-4 text-small text-muted">
                   {runsOn(agent)} · {counted(agent.messages, "message", "messages")} ·{" "}
-                  {formatCost(agent.cost)}
+                  {agentUsage(agent)}
                 </span>
               </Row>
             );

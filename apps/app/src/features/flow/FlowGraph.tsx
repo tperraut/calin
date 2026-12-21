@@ -22,7 +22,7 @@ import {
 import { ActivityText, RunningSubagents, useActivity } from "./ActivityLine";
 import { useResume, type ResumeTarget } from "./NeedsYou";
 import { flowScene } from "./scene";
-import { formatCost } from "../../app/usage";
+import { teamUsage } from "./ContextUsage";
 import {
   agentColor,
   modelAndEffort,
@@ -110,7 +110,7 @@ function AgentNode(props: {
       </span>
       <RunningSubagents agent={props.agent} now={activity.now()} />
       <span class="flex flex-wrap gap-x-2">
-        <span data-part="cost">≈ {formatCost(props.agent.cost)}</span>
+        <span data-part="cost">{teamUsage([props.agent])}</span>
         <ActiveDuration time={props.agent.activeTime} class="text-muted" />
       </span>
     </>

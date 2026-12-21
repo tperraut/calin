@@ -133,6 +133,10 @@ pub(super) enum Cmd {
         session_id: String,
         reply: Reply<SessionUsage>,
     },
+    SetModelPrices {
+        prices: HashMap<String, super::pricing::Rates>,
+        reply: Reply<()>,
+    },
     Usage {
         query: UsageQuery,
         reply: Reply<Usage>,
@@ -393,6 +397,9 @@ impl Writer {
                 }
                 Cmd::TreeUsage { session_id, reply } => {
                     let _ = reply.send(index::tree_usage(&self.db, &session_id));
+                }
+                Cmd::SetModelPrices { prices, reply } => {
+                    let _ = reply.send(super::pricing::replace(&mut self.db, prices));
                 }
                 Cmd::Usage { query, reply } => {
                     let _ = reply.send(usage::usage(&self.db, &query));

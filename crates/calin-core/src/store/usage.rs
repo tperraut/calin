@@ -349,8 +349,8 @@ fn spent(db: &Connection, names: &Names, from: i64, to: i64) -> Result<Vec<Spent
     let all = query_all(
         db,
         "SELECT u.ts, u.session_id, u.agent_id, s.root_session_id, u.runner, u.model, \
-         COALESCE(s.role, ''), u.cost_usd, u.tokens_in, u.tokens_out, u.cache_read, u.cache_write \
-         FROM usage u JOIN sessions s ON s.id = u.session_id \
+         COALESCE(s.role, ''), COALESCE(u.display_cost, 0.0), u.tokens_in, u.tokens_out, u.cache_read, u.cache_write \
+         FROM display_usage u JOIN sessions s ON s.id = u.session_id \
          WHERE u.ts >= ?1 AND u.ts < ?2 ORDER BY u.ts, u.session_id, u.seq",
         [from, to],
         spent_from_row,

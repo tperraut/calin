@@ -149,7 +149,7 @@ export function UsagePage() {
   return (
     <Page
       title="Usage"
-      lead="Agent CLIs estimate costs. Some providers report zero when pricing is unavailable. Calin shows an unknown cost when prices are missing or a counter reset makes the estimate uncertain."
+      lead="Codex estimates use OpenAI API rates from models.dev. Your subscription charge may differ. Some providers report zero when pricing is unavailable. Calin shows an unknown cost for missing prices or counter resets."
     >
       <div class="grid grid-cols-2 gap-3 desk:gap-4 desk:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
         <Figure title="Today" value={estimatedCost(summary.todayCost())} note="All tasks" />

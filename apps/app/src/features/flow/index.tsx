@@ -7,9 +7,9 @@ import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { FormFactorContext } from "../../app/formFactor";
 import { usePaired } from "../../app/NotPaired";
-import { formatCost } from "../../app/usage";
 import { useAddress } from "../../app/useAddress";
 import { AgentConversation } from "./AgentConversation";
+import { teamUsage } from "./ContextUsage";
 import { FlowGraph, LINK_LOOK } from "./FlowGraph";
 import { clearStarted, justStarted } from "./started";
 import { LINK_KINDS, type FlowModel } from "./team";
@@ -42,7 +42,7 @@ function Summary(props: { model: FlowModel }) {
           "tool calls",
         )}
       </span>
-      <span>≈ {formatCost(total((agent) => agent.cost))}</span>
+      <span>{teamUsage(props.model.agents)}</span>
       <span class="flex-1" />
       <For each={LINK_KINDS}>
         {(kind) => (

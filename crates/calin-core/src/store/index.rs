@@ -409,7 +409,8 @@ const PROJECTIONS: [&str; 18] = [
 const SESSION_COLUMNS: &str = "id, title, prompt, status, runner, branch, parent_session_id, \
      root_session_id, head_seq, created_at, updated_at, permission_mode, workflow, issue, \
      automation_id, model, archived, \
-     (SELECT COALESCE(SUM(a.cost_usd), 0.0) FROM agents a WHERE a.session_id = sessions.id), \
+     (SELECT CASE WHEN COUNT(*) = COUNT(u.display_cost) THEN COALESCE(SUM(u.display_cost), 0.0) \
+                  ELSE 0.0 END FROM display_usage u WHERE u.session_id = sessions.id), \
      (SELECT COALESCE(SUM(a.tokens_in + a.tokens_out), 0) FROM agents a \
       WHERE a.session_id = sessions.id), \
      wait_reason, \
@@ -435,6 +436,7 @@ pub(super) fn open(path: &Path) -> Result<Connection> {
     if version != SCHEMA_VERSION {
         recreate(&db)?;
     }
+    super::pricing::init(&db)?;
     Ok(db)
 }
 

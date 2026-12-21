@@ -196,8 +196,13 @@ The session header shows at all times, on a phone too, in one line that opens th
 
 - **the estimated cost** of the session's tree (the root and its child sessions), as the runners
   report it, prefixed "≈" and titled "Estimated cost": on a subscription plan it is a value, not a
-  bill. A runner that reports tokens and no cost (Codex: a ChatGPT plan has no price per call)
-  shows its tokens instead, never "$0.00";
+  bill. For Codex, Calin estimates the API equivalent of each usage increment at the current
+  model rates from [models.dev](https://models.dev/api.json). It prices cached reads and writes
+  separately from the remaining input and output. It uses standard rates, without service
+  or context tier adjustments. Missing prices leave the tokens available and the cost unknown.
+  The server caches rates in memory and refreshes daily outside dry run. The request sends
+  no task data. Estimates apply to existing history too. Logs and workflow budgets use only
+  runner-reported costs.
 - **the 5-hour and the weekly plan use** (`five_hour` and `seven_day` windows) of the runners its
   agents run on, the fuller of each kind when several runners report one, from the same store as
   the Usage page (one `GET /usage/limits`, then `limits` events). A window no runner reported yet

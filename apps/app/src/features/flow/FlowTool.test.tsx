@@ -17,6 +17,23 @@ const team = [
 const text = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
 
 describe("the Flow tool", () => {
+  it("shows a Codex estimate and falls back to tokens for an incomplete task", async () => {
+    const { host } = await mountApp("/tasks/s1", {
+      sessions: [session],
+      api: {
+        getGraph: async () => makeGraph(),
+        getTeam: async () => [
+          { ...team[0], runner: "codex", tokens: 2000, cost_usd: 0.75 },
+          { ...team[1], runner: "codex", tokens: 1000 },
+        ],
+      },
+    });
+    await until(() => host.querySelectorAll('[data-part="cost"]').length === 2);
+    expect(text(find(host, '[data-node="session:s1"]'))).toContain("≈ $0.75");
+    expect(text(find(host, '[data-node="session:s2"]'))).toContain("1k tokens");
+    expect(text(host)).toContain("3k tokens");
+  });
+
   it("moves a task that was just started to the chat of its lead, once", async () => {
     markStarted("s1");
     const api = {

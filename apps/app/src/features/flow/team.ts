@@ -43,6 +43,7 @@ export type FlowAgent = {
   messages: number;
   toolCalls: number;
   cost: number;
+  tokens: number;
   /** Subagents its lead started, finished ones included. */
   subagents: number;
   /** The ones that run now, each drawn inside the node of its session. */
@@ -152,6 +153,7 @@ export function flowModel(
       messages: member.message_count,
       toolCalls: node?.tool_call_count ?? 0,
       cost: member.cost_usd,
+      tokens: member.tokens,
       subagents: subagents.length,
       runningSubagents: subagents
         .filter((one) => one.agent?.status === "running")
