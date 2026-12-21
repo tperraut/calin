@@ -3,9 +3,23 @@ import type { ContextDetail } from "@calin/client/gen/ContextDetail";
 import type { ContextUsage } from "@calin/client/sessionView";
 import { createSignal, For, Show, useContext } from "solid-js";
 import { FormFactorContext } from "../../app/formFactor";
+import { estimatedCost, formatCost } from "../../app/usage";
 import { Button } from "../../ui/Button";
 import { Popover } from "../../ui/Popover";
 import { ProgressRing } from "../../ui/ProgressRing";
+import type { FlowAgent } from "./team";
+
+export function teamUsage(agents: readonly FlowAgent[]): string {
+  if (agents.some((agent) => agent.cost === 0 && agent.tokens > 0)) {
+    const tokens = agents.reduce((sum, agent) => sum + agent.tokens, 0);
+    return `${formatTokens(tokens)} tokens`;
+  }
+  return estimatedCost(agents.reduce((sum, agent) => sum + agent.cost, 0));
+}
+
+export function agentUsage(agent: FlowAgent): string {
+  return agent.runner === "codex" ? teamUsage([agent]) : formatCost(agent.cost);
+}
 
 /** 950, 3.5k, 182k, 1M: tokens in the fewest characters that still tell them apart. */
 export function formatTokens(tokens: number): string {

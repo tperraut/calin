@@ -990,7 +990,8 @@ between `{{ }}` is an error when the file is loaded.
 
 ### Budgets and runs
 
-When the session tree's cost passes `budget_usd`, the current node is interrupted and the run ends
+Only costs reported by runners count toward `budget_usd`. Calin's Codex estimates do not.
+When the session tree's reported cost passes `budget_usd`, the current node is interrupted and the run ends
 as failed. Whatever happens, a run ends with the session in review (or shipping, if a `ship` node
 opened pull requests); you decide what to do with the work. A message you send during a run
 reaches the agent at its next turn. After the run, the session is an ordinary one.
@@ -1226,8 +1227,17 @@ Issue and pull request triggers have been tested only against a stand-in for `gh
 
 The **Usage** page (`/settings/usage`) shows three figures (today, this period, and the change
 against the period before it), the agent plan's limit windows with their reset times ("5-hour
-window: 62% used"), then the use over a period. The cost is what the agent CLI reports; on a
-subscription it is an estimate, not a bill. Limits are not kept on disk: the server asks each
+window: 62% used"), then the use over a period. Costs are estimates. For Codex, Calin uses
+current standard OpenAI API rates from [models.dev](https://models.dev/) for each model's
+input, cached tokens and output. This shows what the tokens would cost at those rates.
+Your subscription and special pricing tiers may differ. Historical estimates can change as
+rates change. Other runners supply their own costs.
+
+When Codex is installed, the server fetches the public catalog at startup and daily, except in
+dry run. It sends no task data. A failed refresh keeps the last rates in memory until restart.
+When a price is missing, Flow shows tokens and Usage marks the cost unknown.
+
+Limits are not kept on disk: the server asks each
 agent CLI for them when it starts (Claude Code and Codex answer without running an agent or a
 model), and again when a page asks and the last answer is more than five minutes old. Agents that
 run report them too. A CLI that is signed out or uses an API key has none to report: the Usage page

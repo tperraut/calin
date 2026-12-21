@@ -296,6 +296,8 @@ Known gaps carried forward from M6:
       weekly plan use of its runners; the list and the agents order by cost. Old `budget_set`
       events parse as `ignored`; index schema 10 rebuilds the index without its budget column.
       A workflow's own `budget_usd` stays.
+- [x] Flow, Agents and Usage estimate Codex task costs from current OpenAI token prices
+      on models.dev. Workflow budget checks still use only reported costs.
 
 Known gaps:
 

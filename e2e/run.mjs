@@ -1544,6 +1544,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.goto(`${base}/settings/usage?period=30`);
   const chart = page.locator("svg[data-chart]");
   await chart.waitFor({ timeout: 20000 });
+  check("Usage explains the basis of Codex estimates", await page.getByText(/Codex estimates use OpenAI API rates from models.dev/).isVisible());
   const usageRows = () => page.getByRole("table", { name: "Usage" }).getByRole("row");
   const pressed = async (group, name) => (await page.getByRole("group", { name: group }).getByRole("button", { name, exact: true }).getAttribute("aria-pressed")) === "true";
   check("the usage chart has a text alternative and a bar for each of the 30 days", /^Cost per day/.test((await chart.getAttribute("aria-label")) ?? "") && (await page.locator("[data-bar]").count()) >= 30);

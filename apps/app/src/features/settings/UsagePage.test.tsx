@@ -144,6 +144,7 @@ describe("task comparisons", () => {
       ...sample(by),
       analytics: { current, previous, tasks: [] },
     }));
+    expect(page.app.host.textContent).toContain("Codex estimates use OpenAI API rates");
     const panel = page.app.host.querySelector("section[aria-label='Task comparison']")!;
     expect(panel).not.toBeNull();
     expect(values(panel, "Tasks")).toEqual(["3", "1"]);

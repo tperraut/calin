@@ -72,7 +72,17 @@ impl SystemProbes {
         }
     }
 
-    async fn fetch(&self, url: &str) -> Result<HttpResponse, HttpError> {
+    pub async fn get_limited(
+        &self,
+        url: &str,
+        max_bytes: usize,
+    ) -> Result<HttpResponse, HttpError> {
+        tokio::time::timeout(REQUEST_TIMEOUT, self.fetch(url, max_bytes))
+            .await
+            .map_err(|_| HttpError::TimedOut)?
+    }
+
+    async fn fetch(&self, url: &str, max_bytes: usize) -> Result<HttpResponse, HttpError> {
         let request = Request::get(url)
             .header(header::USER_AGENT, USER_AGENT)
             .header(header::ACCEPT, "application/json")
@@ -85,9 +95,9 @@ impl SystemProbes {
         while let Some(frame) = body.frame().await {
             let frame = frame.map_err(|error| HttpError::Other(chain(&error)))?;
             if let Some(data) = frame.data_ref() {
-                if collected.len() + data.len() > MAX_BODY {
+                if collected.len() + data.len() > max_bytes {
                     return Err(HttpError::Other(format!(
-                        "the answer is larger than {MAX_BODY} bytes"
+                        "the answer is larger than {max_bytes} bytes"
                     )));
                 }
                 collected.extend_from_slice(data);
@@ -150,12 +160,7 @@ impl HttpGet for SystemProbes {
                     .enable_all()
                     .build()
                     .map_err(|error| HttpError::Other(error.to_string()))?;
-                runtime.block_on(async {
-                    match tokio::time::timeout(REQUEST_TIMEOUT, self.fetch(url)).await {
-                        Ok(result) => result,
-                        Err(_) => Err(HttpError::TimedOut),
-                    }
-                })
+                runtime.block_on(self.get_limited(url, MAX_BODY))
             });
             worker
                 .join()

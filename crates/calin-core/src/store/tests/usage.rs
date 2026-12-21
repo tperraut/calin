@@ -300,6 +300,145 @@ async fn analytics_counts_distinct_roots_and_preserves_filter_and_period_boundar
 }
 
 #[tokio::test]
+async fn codex_estimates_follow_model_and_cache_deltas_without_spending_the_budget() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("task")).await.unwrap().id;
+    store.close().await;
+    let at = local(FROM);
+    let usage = |n: u64| EventBody::Usage {
+        cost_usd: 0.0,
+        tokens_in: 100_000 * n,
+        tokens_out: 10_000 * n,
+        cache_read: Some(50_000 * n),
+        cache_write: Some(10_000 * n),
+    };
+    write_log(
+        &Home::new(dir.path()),
+        &id,
+        vec![
+            (at, None, spawned("a", &id, "codex", Some("first"))),
+            (at, Some("a"), usage(1)),
+            (
+                at + 1,
+                Some("a"),
+                EventBody::AgentSession {
+                    native_session_id: "resume".into(),
+                    model: Some("second".into()),
+                },
+            ),
+            (at + 2, Some("a"), usage(1)),
+            (at + 3, Some("a"), usage(2)),
+        ],
+    );
+    let store = open(&dir).await;
+    let range = query(FROM, TO, UsageBy::Session);
+    let unpriced = store
+        .usage(range.clone())
+        .await
+        .unwrap()
+        .analytics
+        .unwrap()
+        .current;
+    assert_eq!((unpriced.cost_usd, unpriced.tokens_in), (None, 200_000));
+    let partial = br#"{"openai":{"models":{
+        "first":{"cost":{"input":2,"cache_read":1,"cache_write":3,"output":9}}
+    }}}"#;
+    store.set_model_prices(partial.to_vec()).await.unwrap();
+    assert_eq!(store.team(&id).await.unwrap()[0].cost_usd, 0.0);
+    let catalog = br#"{"openai":{"models":{
+        "first":{"cost":{"input":2,"cache_read":1,"cache_write":3,"output":9}},
+        "second":{"cost":{"input":4,"cache_read":2,"cache_write":6,"output":18}}
+    }}}"#;
+    store.set_model_prices(catalog.to_vec()).await.unwrap();
+    assert!(store.set_model_prices(b"{}".to_vec()).await.is_err());
+    let report = store.usage(range.clone()).await.unwrap();
+    assert_eq!(report.analytics.unwrap().current.cost_usd, Some(0.75));
+    assert_eq!(
+        store
+            .session_usage(range, id.clone())
+            .await
+            .unwrap()
+            .totals
+            .cost_usd,
+        0.75
+    );
+    assert_eq!(store.team(&id).await.unwrap()[0].cost_usd, 0.75);
+    assert_eq!(store.tree_cost(&id).await.unwrap(), 0.0);
+}
+
+#[tokio::test]
+async fn estimates_require_positive_base_rates_but_allow_free_cache_tokens() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    for (input, output, read, write, valid) in [
+        (0, 1, 1, 1, false),
+        (1, 0, 1, 1, false),
+        (1, 1, -1, 1, false),
+        (1, 1, 1, -1, false),
+        (1, 1, 0, 0, true),
+    ] {
+        let catalog = serde_json::json!({"openai":{"models":{"base":{"cost":{
+            "input":input, "output":output, "cache_read":read, "cache_write":write
+        }}}}});
+        let result = store
+            .set_model_prices(catalog.to_string().into_bytes())
+            .await;
+        assert_eq!(result.is_ok(), valid, "{catalog}");
+    }
+}
+
+#[tokio::test]
+async fn estimates_need_rates_only_for_tokens_used_and_never_replace_reported_costs() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("task")).await.unwrap().id;
+    let catalog = br#"{"openai":{"models":{
+        "base":{"cost":{"input":2,"output":8}},
+        "invalid":{"cost":{"input":-1,"output":8}}
+    }}}"#;
+    store.set_model_prices(catalog.to_vec()).await.unwrap();
+    for (agent, runner, model, cached, reported, expected) in [
+        ("uncached", "codex", "base", Some(0), 0.0, 1.0),
+        ("read", "codex", "base", Some(100), 0.0, 0.0),
+        ("missing", "codex", "base", None, 0.0, 0.0),
+        ("invalid", "codex", "invalid", Some(0), 0.0, 0.0),
+        ("reported", "codex", "base", Some(0), 0.25, 0.25),
+        ("other", "mock", "base", Some(0), 0.0, 0.0),
+    ] {
+        store
+            .append(
+                &id,
+                EventDraft::new(spawned(agent, &id, runner, Some(model))),
+            )
+            .await
+            .unwrap();
+        let usage = EventBody::Usage {
+            cost_usd: reported,
+            tokens_in: 100_000,
+            tokens_out: 100_000,
+            cache_read: cached,
+            cache_write: None,
+        };
+        store
+            .append(&id, EventDraft::new(usage).agent(agent))
+            .await
+            .unwrap();
+        let mut range = query(FROM, TO, UsageBy::Session);
+        range.from = 0;
+        range.to = i64::MAX;
+        let detail = store.session_usage(range, id.clone()).await.unwrap();
+        let row = detail
+            .roles
+            .iter()
+            .flat_map(|role| &role.agents)
+            .find(|row| row.agent_id == agent)
+            .unwrap();
+        assert_eq!(row.totals.cost_usd, expected, "{agent}");
+    }
+}
+
+#[tokio::test]
 async fn analytics_counts_cache_deltas_and_context_samples_once() {
     let dir = TempDir::new().unwrap();
     let store = open(&dir).await;

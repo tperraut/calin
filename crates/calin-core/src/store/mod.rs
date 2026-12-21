@@ -8,6 +8,7 @@ pub(crate) mod attention;
 mod index;
 mod links;
 mod log;
+mod pricing;
 mod steps;
 mod usage;
 mod views;
@@ -470,6 +471,14 @@ impl Store {
     pub async fn workflow_run(&self, session_id: &str) -> Result<Option<WorkflowRun>> {
         let session_id = session_id.to_owned();
         self.call(|reply| Cmd::WorkflowRun { session_id, reply })
+            .await
+    }
+
+    pub async fn set_model_prices(&self, catalog: Vec<u8>) -> Result<()> {
+        let prices = tokio::task::spawn_blocking(move || pricing::parse(&catalog))
+            .await
+            .map_err(std::io::Error::other)??;
+        self.call(|reply| Cmd::SetModelPrices { prices, reply })
             .await
     }
 
