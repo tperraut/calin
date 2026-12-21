@@ -41,6 +41,11 @@ pub(crate) use self::usage::{UsageQuery, resolve_range};
 /// instead of growing without bound.
 const COMMAND_BUFFER: usize = 256;
 
+pub(crate) enum TeamCost {
+    Display,
+    Reported,
+}
+
 /// What a session is created with. The store assigns the id and the timestamps.
 #[derive(Clone, Debug)]
 pub struct NewSession {
@@ -520,8 +525,21 @@ impl Store {
     /// Every session of the tree `session_id` belongs to, each with its
     /// lead: the root first, then by creation. `NotFound` for an unknown session.
     pub async fn team(&self, session_id: &str) -> Result<Vec<TeamMember>> {
+        self.team_with_cost(session_id, TeamCost::Display).await
+    }
+
+    pub(crate) async fn team_with_cost(
+        &self,
+        session_id: &str,
+        cost: TeamCost,
+    ) -> Result<Vec<TeamMember>> {
         let session_id = session_id.to_owned();
-        self.call(|reply| Cmd::Team { session_id, reply }).await
+        self.call(|reply| Cmd::Team {
+            session_id,
+            cost,
+            reply,
+        })
+        .await
     }
 
     pub async fn tree_usage(&self, session_id: &str) -> Result<SessionUsage> {

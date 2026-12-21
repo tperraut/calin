@@ -127,6 +127,7 @@ pub(super) enum Cmd {
     },
     Team {
         session_id: String,
+        cost: super::TeamCost,
         reply: Reply<Vec<TeamMember>>,
     },
     TreeUsage {
@@ -390,8 +391,12 @@ impl Writer {
                 Cmd::AllowedTools { session_id, reply } => {
                     let _ = reply.send(index::allowed_tools(&self.db, &session_id));
                 }
-                Cmd::Team { session_id, reply } => {
-                    let team = index::team(&self.db, &session_id);
+                Cmd::Team {
+                    session_id,
+                    cost,
+                    reply,
+                } => {
+                    let team = index::team(&self.db, &session_id, cost);
                     let found = team.and_then(|team| team.ok_or(Error::NotFound(session_id)));
                     let _ = reply.send(found);
                 }

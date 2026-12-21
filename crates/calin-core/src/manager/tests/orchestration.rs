@@ -3409,6 +3409,38 @@ async fn stopping_the_root_stops_every_level_deepest_first_and_nobody_reports() 
 }
 
 #[tokio::test]
+async fn team_options_exclude_codex_display_estimates() {
+    let tree = tree().await;
+    let manager = &tree.manager;
+    let store = manager.store();
+    let id = &tree.root.id;
+    let mut agent = manager.get(id).await.unwrap().agents.remove(0);
+    agent.id = "codex-lead".into();
+    agent.runner = "codex".into();
+    agent.model = Some("base".into());
+    store
+        .append(id, EventDraft::new(EventBody::AgentSpawned { agent }))
+        .await
+        .unwrap();
+    let usage = EventBody::Usage {
+        cost_usd: 0.0,
+        tokens_in: 100_000,
+        tokens_out: 100_000,
+        cache_read: Some(0),
+        cache_write: None,
+    };
+    store
+        .append(id, EventDraft::new(usage).agent("codex-lead"))
+        .await
+        .unwrap();
+    let catalog = br#"{"openai":{"models":{"base":{"cost":{"input":2,"output":8}}}}}"#;
+    store.set_model_prices(catalog.to_vec()).await.unwrap();
+    assert_eq!(manager.team(id).await.unwrap()[0].cost_usd, 1.0);
+    let options = manager.agent_team_options(&tree.root.agent).await.unwrap();
+    assert!(options.contains("200000 tokens, $0.00."), "{options}");
+}
+
+#[tokio::test]
 async fn team_options_show_the_choices_and_what_each_session_of_the_team_spent() {
     let mut tree = tree().await;
     let child = tree.dispatch("Child work").await;

@@ -76,8 +76,8 @@ use crate::limits::{Forced, LimitBoard};
 use crate::repos::{RepoRegistry, Reservation, blocking};
 use crate::settings::{self, DEFAULT_MAX_PARALLEL, SettingsStore, default_permission_mode, filled};
 use crate::store::{
-    EventDraft, NewSession, OpenCompaction, OpenPermission, OpenQuestion, Store, UsageFilter,
-    UsageQuery, agent_ended, resolve_range,
+    EventDraft, NewSession, OpenCompaction, OpenPermission, OpenQuestion, Store, TeamCost,
+    UsageFilter, UsageQuery, agent_ended, resolve_range,
 };
 use crate::title::{TASK_NAME_CHARS, default_title};
 use crate::tokens::{AgentRef, Tokens};
@@ -2361,7 +2361,12 @@ impl SessionManager {
         );
         let mut text = self.inner.team_roster(own).await.trim_start().to_owned();
         text.push_str("\nSpent so far:\n");
-        for member in self.team(&agent.session_id).await? {
+        let team = self
+            .inner
+            .store
+            .team_with_cost(&agent.session_id, TeamCost::Reported)
+            .await?;
+        for member in team {
             text.push_str(&briefing::member_line(&member));
         }
         Ok(text)
