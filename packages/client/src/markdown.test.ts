@@ -455,6 +455,10 @@ describe("Markdown a person typed", () => {
     ["~~~~\nsee ```a b\nc```\n~~~~", ["code():see ```a b\nc```"]],
     ["```first line\nsecond```after", ["code():first line\nsecond", "p:after"]],
     ["> try ```first line\n> second```\nend", ["q(p:try ;code():first line\nsecond)", "p:end"]],
+    ["fix ```cat file.js\nnpm start```", ["p:fix ", "code():cat file.js\nnpm start"]],
+    ["```cat file.js\nnpm start\n```", ["code():cat file.js\nnpm start"]],
+    ["```run.sh\nnpm start```", ["code():run.sh\nnpm start"]],
+    ["```text\nshow ```foo``` here\n```\nafter", ["code(text):show ```foo``` here", "p:after"]],
     ["- ```js\n  1\n  ```\nend", ["ul[]", "code(js):  1", "p:end"]],
   ])("reads %j", (source, expected) => {
     expect(parseMarkdown(looseFences(source)).map(block)).toEqual(expected);

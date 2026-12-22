@@ -732,24 +732,34 @@ export function looseFences(source: string, depth = 0): string {
   return out.join("\n");
 }
 
-const opensLanguage = (line: string): boolean =>
-  languageOfFence(fenceAt(line)?.info ?? "") !== undefined;
+const WORD = /^[\w+#.-]*$/;
 
-/** A fence only Markdown's own rules apply to: of `~` or more than three backticks, or one that names nothing or a language. */
+/** `words` after an opening ``` name a language: `js`, and neither `cat file.js` nor `file.js`. */
+const namesLanguage = (words: string): boolean =>
+  !/[\s.]/.test(words) && languageOfFence(words) !== undefined;
+
+const opensLanguage = (line: string): boolean => namesLanguage(fenceAt(line)?.info ?? "");
+
+/** A fence only Markdown's own rules apply to: of `~`, of more than three backticks, or well formed. */
 function standardFence(lines: readonly string[], from: number): Rewrite | undefined {
   const fence = fenceAt(lines[from]);
   if (!fence) return undefined;
   const threeTicks = fence.char === "`" && fence.length === 3;
-  if (threeTicks && fence.info !== "" && !opensLanguage(lines[from])) return undefined;
+  if (threeTicks && !WORD.test(fence.info)) return undefined;
   const end = threeTicks ? closingLine(lines, from, fence) : readFence(lines, from, fence).next;
   return end === -1 ? undefined : { written: lines.slice(from, end), next: end };
 }
 
-/** The line after the one that closes `fence`, or -1 when another fence starts first or none does. */
+/**
+ * The line after the one that closes `fence`, or -1 when none does or another fence starts first.
+ * After a word that may be code, a ``` left open on a line is taken for the end of that code.
+ */
 function closingLine(lines: readonly string[], from: number, fence: Fence): number {
+  const mayBeCode = fence.info !== "" && !namesLanguage(fence.info);
   for (let index = from + 1; index < lines.length; index += 1) {
     if (closesFence(lines[index], fence)) return index + 1;
     if (opensLanguage(lines[index])) return -1;
+    if (mayBeCode && openingTicks(lines[index]) !== -1) return -1;
   }
   return -1;
 }
@@ -794,22 +804,17 @@ function closedFence(
   const closeAt = lines[end].search(THREE_TICKS);
   const last = lines[end].slice(0, closeAt);
   const rest = lines[end].slice(closeAt + 3).trimStart();
-  const isFence = isBlank(before) && isBlank(last) && rest === "";
-  const named = isFence ? /^[\w+#.-]*$/.test(first.trim()) : namesFence(first);
-  if (isFence && named) return { written: lines.slice(from, end + 1), next: end + 1 };
+  const info = first.trim();
+  const named = info === "" || namesLanguage(info);
   const written = [
     ...(isBlank(before) ? [] : [before]),
-    ...(named ? [`\`\`\`${first.trim()}`] : ["```", first]),
+    ...(named ? [`\`\`\`${info}`] : ["```", first]),
     ...lines.slice(from + 1, end),
     ...(isBlank(last) ? [] : [last]),
     "```",
   ];
   return { written, next: end, rest };
 }
-
-/** The words after an opening ``` are the fence's own rather than code. */
-const namesFence = (words: string): boolean =>
-  isBlank(words) || languageOfFence(words) !== undefined;
 
 function readList(lines: readonly string[], from: number, first: Bullet): Read {
   const bullets = [first];
