@@ -1,4 +1,4 @@
-// An agent's text, read as Markdown (the parser shared with the old app: nothing in it is ever
+// A chat or document text, read as Markdown (the parser shared with the old app: nothing in it is ever
 // HTML), with fenced code in the GapStyle colours of the editor and the diff.
 import { languageOfFence } from "@calin/client/languages";
 import {

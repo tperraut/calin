@@ -437,6 +437,13 @@ the transcript and the graph. A repo attached read only can be attached again in
 worktree then takes the place of the read-only checkout in the session. The primary repo keeps its
 mode.
 
+### Formatting a message
+
+Your messages are drawn as Markdown in the conversation, as the agents' are. Text between triple
+backticks shows as code: in the sentence when it fits on one line, as a block with a **Copy code**
+button when it has several. The agent receives your message exactly as you typed it, and **Copy
+message** copies it that way.
+
 ### The height of the message box
 
 On the desk, the message box of a task has a handle on its top edge: drag it up and the text field

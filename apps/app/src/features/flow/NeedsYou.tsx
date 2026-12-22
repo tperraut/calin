@@ -4,6 +4,7 @@
 import type { PermissionDecision } from "@calin/client/gen/PermissionDecision";
 import type { PermissionRequest } from "@calin/client/gen/PermissionRequest";
 import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
+import { looseFences } from "@calin/client/markdown";
 import type { QuestionOutcome, SessionView } from "@calin/client/sessionView";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show, useContext } from "solid-js";
@@ -112,7 +113,7 @@ export function QuestionCard(props: {
                   class="mt-2 flex flex-col gap-1 rounded-box border border-line bg-[color-mix(in_srgb,var(--c-accent)_12%,var(--c-card))] px-3 py-2"
                 >
                   <span class="text-small font-medium text-accent">You answered</span>
-                  <Markdown text={text()} />
+                  <Markdown text={looseFences(text())} />
                 </div>
               </Card>
             </div>

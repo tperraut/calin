@@ -447,6 +447,10 @@ sample with its indentation and line breaks, excluding the fences and surroundin
 **Copy message** still copies the full Markdown message. Long lines scroll within the block,
 with equal space at both ends and the copy button always in reach.
 
+The user's own messages and answers are drawn as Markdown too. In them, triple backticks around
+several lines make a code block wherever on a line the backticks sit, and words that follow the
+opening ones stay in the code unless they name its language. The agent receives the text as typed.
+
 ### Retrying a failed session in Flow (2026-12-16)
 
 The bottom of a failed lead or child card shows the reason from the latest `session_status`
