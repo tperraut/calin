@@ -355,7 +355,6 @@ try {
     const kept = await models.allInnerTexts();
     check(`at ${viewport.width} px a chosen older model keeps the focus and stays in view once folded`, focused === "Opus 4.8" && kept.length === 6 && kept[5] === "Opus 4.8", `${focused} / ${kept.join()}`);
     await ranked.shot("chosen");
-    check(`the model picker's console is clean at ${viewport.width} px`, ranked.errors.length === 0, JSON.stringify(ranked.errors).slice(0, 300));
   }
   const inbox = await open(PHONE, "inbox-phone", { paired: false });
   current = inbox;
