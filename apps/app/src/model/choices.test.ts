@@ -90,10 +90,10 @@ describe("rankModels", () => {
     });
   });
 
-  it("counts a ranked family with no version as its newest", () => {
-    expect(labels(rankModels(models(["Opus 5.5", "opus", "sonnet"])))).toEqual({
-      current: ["opus", "sonnet"],
-      older: ["Opus 5.5"],
+  it("keeps a model with no version in view, and lets it fold no newer version", () => {
+    expect(labels(rankModels(models(["fable", "Fable 5.2", "Fable 5.3"])))).toEqual({
+      current: ["Fable 5.3", "fable"],
+      older: ["Fable 5.2"],
     });
   });
 

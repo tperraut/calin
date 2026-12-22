@@ -395,9 +395,10 @@ the mode saved with it, and a child session the mode of its parent.
 that runner's CLI lists: Claude Code answers a `list_models` request, Codex its app-server's
 `model/list`. The server asks each CLI at most once a minute; when a CLI cannot be asked, the last
 list stays. The app shows the newest version of each family first, strongest family first (Fable,
-Opus, Sonnet, Haiku; Astra, Sol, Terra, Luna), then models of any other family in the CLI's order;
-older versions wait behind an "N older" button, and a chosen older one stays in view. Flat lists,
-such as the model menu of a chat and the fallback agents to add, take the same order.
+Opus, Sonnet, Haiku; Astra, Sol, Terra, Luna), then models of any other family, or with no version
+in their name, in the CLI's order; older versions wait behind an "N older" button, and a chosen
+older one stays in view. Flat lists, such as the model menu of a chat and the fallback agents to
+add, take the same order.
 
 With a home repo set, the new-session form starts with the home repo selected, first, in `live`
 mode, so a session starts where you would start Claude by hand. Pick a different mode or primary

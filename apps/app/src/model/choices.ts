@@ -24,8 +24,6 @@ const FAMILIES: readonly string[] = [
 
 type Ranked = { family: number; version: readonly number[] };
 
-const NEWEST: readonly number[] = [Infinity];
-
 /** "GPT-6.1 Terra" is family terra, version 6.1; "claude-haiku-4-5-20251001" is haiku 4.5. */
 const rankOf = (label: string): Ranked | undefined => {
   const plain = label.toLowerCase().replace(/\([^)]*\)/g, " ");
@@ -35,10 +33,7 @@ const rankOf = (label: string): Ranked | undefined => {
   const parts = (digits ?? "").split(/[.-]/).filter((part) => part !== "");
   const dated = parts.findIndex((part) => part.length >= 6);
   const version = (dated === -1 ? parts : parts.slice(0, dated)).map(Number);
-  return {
-    family: FAMILIES.indexOf(family),
-    version: version.length === 0 ? NEWEST : version,
-  };
+  return version.length === 0 ? undefined : { family: FAMILIES.indexOf(family), version };
 };
 
 const compareVersions = (a: readonly number[], b: readonly number[]): number => {
@@ -51,8 +46,8 @@ const compareVersions = (a: readonly number[], b: readonly number[]): number => 
 
 /**
  * A runner's models as the app offers them: the newest of each known family, strongest family
- * first, then every model of an unknown family in the CLI's order; the older versions apart, by
- * family, newest first.
+ * first, then every model whose label names no known family or no version, in the CLI's order; the
+ * older versions apart, by family, newest first.
  */
 export function rankModels<M extends { label: string }>(
   models: readonly M[],
