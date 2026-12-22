@@ -1,4 +1,4 @@
-import { flush } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { find, mount } from "../test/render";
 import { Failure } from "./Failure";
@@ -48,6 +48,27 @@ describe("Choice", () => {
     flush();
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith("low");
+  });
+});
+
+describe("Choice with older options", () => {
+  it("keeps the focus on the picked button when the page rebuilds its options", () => {
+    const [value, setValue] = createSignal("fable");
+    const host = mount(() => (
+      <Choice
+        label="Model"
+        value={value()}
+        onChange={setValue}
+        options={["fable", "opus"].map((id) => ({ value: id, label: id }))}
+        older={["fable-old"].map((id) => ({ value: id, label: id }))}
+      />
+    ));
+    const opus = [...host.querySelectorAll("button")].find((one) => one.textContent === "opus");
+    opus?.focus();
+    opus?.click();
+    flush();
+    expect(opus?.getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(opus);
   });
 });
 
