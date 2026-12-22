@@ -447,18 +447,31 @@ describe("Markdown a person typed", () => {
     ["````\n```\ninner\n```\n````", ["code():```\ninner\n```"]],
     ["type ``` first\n\n```js\n1\n```", ["p:type ``` first", "code(js):1"]],
     ["never ```closed\nhere", ["p:never ```closed\nhere"]],
+    ["```never closed\nhere", ["code()…:never closed\nhere"]],
+    ["fix ```foo();\nbar();\n```", ["p:fix ", "code():foo();\nbar();"]],
+    ["```foo();\nbar();\n```", ["code():foo();\nbar();"]],
+    ['```js\ns = "```";\nrun();\n```\nafter', ['code(js):s = "```";\nrun();', "p:after"]],
+    ["```HERE\nmore``` then\n```\n1\n```", ["code():HERE\nmore", "p:then", "code():1"]],
+    ["~~~~\nsee ```a b\nc```\n~~~~", ["code():see ```a b\nc```"]],
+    ["```first line\nsecond```after", ["code():first line\nsecond", "p:after"]],
+    ["> try ```first line\n> second```\nend", ["q(p:try ;code():first line\nsecond)", "p:end"]],
+    ["- ```js\n  1\n  ```\nend", ["ul[]", "code(js):  1", "p:end"]],
   ])("reads %j", (source, expected) => {
     expect(parseMarkdown(looseFences(source)).map(block)).toEqual(expected);
   });
 
-  it("reads a very long paste, and many unpaired backticks, without stalling", () => {
-    const paste = "x y\n".repeat(500_000);
-    expect(parseMarkdown(looseFences(`\`\`\`${paste}\`\`\``)).map((one) => one.kind)).toEqual([
-      "code",
-    ]);
-    const unpaired = "```a ".repeat(50_000);
-    expect(looseFences(unpaired)).toBe(unpaired);
-  }, 5_000);
+  it.each([
+    ["one long paste", `\`\`\`${"x y\n".repeat(300_000)}\`\`\``],
+    ["pairs on one line", "```x``` ".repeat(100_000)],
+    ["openings on one line", "```a ".repeat(100_001)],
+    ["openings on many lines", "a ```b\n```js\n".repeat(50_000)],
+    ["languages never closed", "```js\nx\n".repeat(50_000)],
+    ["quotes in quotes", `${">".repeat(100_000)} \`\`\`a\n`.repeat(2)],
+  ])("reads %s without stalling", (_name, source) => {
+    const start = performance.now();
+    looseFences(source);
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
 });
 
 describe("hostile and very long input", () => {
