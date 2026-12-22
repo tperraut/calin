@@ -109,15 +109,17 @@ export function Choice<T extends string>(props: {
     <Show when={older().length > 0} fallback={group()}>
       <div class="flex flex-wrap items-center gap-2">
         {group()}
-        <button
-          type="button"
-          aria-expanded={ariaBool(open())}
-          onClick={() => setOpen(!open())}
-          class="inline-flex min-h-11 items-center gap-1 px-2 text-small text-muted hover:text-text desk:min-h-0"
-        >
-          {older().length} older
-          <FoldArrow open={open()} />
-        </button>
+        <Show when={older().some((option) => option.value !== props.value)}>
+          <button
+            type="button"
+            aria-expanded={ariaBool(open())}
+            onClick={() => setOpen(!open())}
+            class="inline-flex min-h-11 items-center gap-1 px-2 text-small text-muted hover:text-text desk:min-h-0"
+          >
+            {older().length} older
+            <FoldArrow open={open()} />
+          </button>
+        </Show>
       </div>
     </Show>
   );
