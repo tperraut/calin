@@ -90,16 +90,16 @@ export function Choice<T extends string>(props: {
       aria-label={props.label}
       class="flex flex-wrap gap-2"
     >
-      <For each={shown()}>
+      <For each={shown()} keyed={(option) => option.value}>
         {(option) => (
           <Button
             radio={props.radio}
             size={props.size}
-            selected={props.value === option.value}
-            disabled={option.disabled}
-            onClick={() => props.onChange(option.value)}
+            selected={props.value === option().value}
+            disabled={option().disabled}
+            onClick={() => props.onChange(option().value)}
           >
-            {option.label}
+            {option().label}
           </Button>
         )}
       </For>
