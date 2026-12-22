@@ -2,8 +2,10 @@
 // a titled bar, a field with its name on the left, and a row of choices as buttons. Phone first:
 // a field stacks its name above its control; from the desk it puts them side by side.
 import type { JSX } from "@solidjs/web";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
+import { ariaBool } from "./aria";
 import { Button } from "./Button";
+import { FoldArrow } from "./Section";
 
 /** A page that fills the whole centre, at any window size: its title (the phone's top bar names the page, so only the desk shows it) and a line under it. */
 export function Page(props: {
@@ -60,25 +62,39 @@ export function Field(props: { label: string; hint?: string; children: JSX.Eleme
   );
 }
 
-/** A row of choices as buttons (a few values never need a dropdown); the chosen one is marked. */
+type ChoiceOption<T extends string> = { value: T; label: string; disabled?: boolean };
+
+/**
+ * A row of choices as buttons (a few values never need a dropdown); the chosen one is marked.
+ * The `older` ones wait behind a fold button after the row, except the chosen one.
+ */
 export function Choice<T extends string>(props: {
   label: string;
-  options: readonly { value: T; label: string; disabled?: boolean }[];
+  options: readonly ChoiceOption<T>[];
+  older?: readonly ChoiceOption<T>[];
   value: T | undefined;
   onChange: (value: T) => void;
   /** Exactly one is chosen: a `radiogroup` of radios, not a group of toggles. */
   radio?: boolean;
+  size?: "normal" | "small";
 }) {
-  return (
+  const [open, setOpen] = createSignal(false);
+  const older = () => props.older ?? [];
+  const shown = () => [
+    ...props.options,
+    ...(open() ? older() : older().filter((option) => option.value === props.value)),
+  ];
+  const group = () => (
     <div
       role={props.radio === true ? "radiogroup" : "group"}
       aria-label={props.label}
       class="flex flex-wrap gap-2"
     >
-      <For each={props.options}>
+      <For each={shown()}>
         {(option) => (
           <Button
             radio={props.radio}
+            size={props.size}
             selected={props.value === option.value}
             disabled={option.disabled}
             onClick={() => props.onChange(option.value)}
@@ -88,5 +104,21 @@ export function Choice<T extends string>(props: {
         )}
       </For>
     </div>
+  );
+  return (
+    <Show when={older().length > 0} fallback={group()}>
+      <div class="flex flex-wrap items-center gap-2">
+        {group()}
+        <button
+          type="button"
+          aria-expanded={ariaBool(open())}
+          onClick={() => setOpen(!open())}
+          class="inline-flex min-h-11 items-center gap-1 px-2 text-small text-muted hover:text-text desk:min-h-0"
+        >
+          {older().length} older
+          <FoldArrow open={open()} />
+        </button>
+      </div>
+    </Show>
   );
 }

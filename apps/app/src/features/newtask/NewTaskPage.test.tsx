@@ -272,6 +272,66 @@ describe("the new task page", () => {
     expect(choice(host, "Model", "Default").getAttribute("aria-pressed")).toBe("true");
   });
 
+  describe("with older model versions", () => {
+    const claude = {
+      ...makeRunner("claude", [], true),
+      models: [
+        { id: "claude-opus-5", label: "Opus 5", description: "", default: false },
+        { id: "opus", label: "Opus 5.6", description: "", default: true },
+        { id: "claude-opus-4-8", label: "Opus 4.8", description: "", default: false },
+      ],
+    };
+    const withOlder = (patch: Partial<Api> = {}) =>
+      api({ listRunners: () => Promise.resolve([claude]), ...patch });
+    const models = (host: HTMLElement) =>
+      [...find(host, '[role="group"][aria-label="Model"]').querySelectorAll("button")].map(
+        (button) => button.textContent,
+      );
+    const fold = (host: HTMLElement) =>
+      [...host.querySelectorAll("button")].find((button) =>
+        button.textContent?.startsWith("2 older"),
+      ) as HTMLButtonElement;
+
+    it("shows the newest version first and folds the older ones behind a button", async () => {
+      const { host } = await mountApp("/new", { api: withOlder() });
+      await until(() => choice(host, "Model", "Opus 5.6") !== undefined);
+      expect(models(host)).toEqual(["Default", "Opus 5.6"]);
+      expect(fold(host).getAttribute("aria-expanded")).toBe("false");
+      expect(fold(host).hasAttribute("aria-pressed")).toBe(false);
+      expect(fold(host).closest('[role="group"][aria-label="Model"]')).toBeNull();
+      fold(host).click();
+      flush();
+      expect(models(host)).toEqual(["Default", "Opus 5.6", "Opus 5", "Opus 4.8"]);
+      expect(fold(host).getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("keeps a chosen older model in view while the fold is closed", async () => {
+      const getSettings = () =>
+        Promise.resolve(makeSettings({ default_models: { claude: "claude-opus-4-8" } }));
+      const { host } = await mountApp("/new", { api: withOlder({ getSettings }) });
+      await until(() => choice(host, "Model", "Opus 4.8") !== undefined);
+      expect(models(host)).toEqual(["Default", "Opus 5.6", "Opus 4.8"]);
+      expect(choice(host, "Model", "Opus 4.8").getAttribute("aria-pressed")).toBe("true");
+      expect(fold(host).getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("starts the task on an older model picked from the fold", async () => {
+      const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("new1", 1))));
+      const { host } = await mountApp("/new", { api: withOlder({ createSession }) });
+      await until(() => fold(host) !== undefined);
+      fold(host).click();
+      flush();
+      choice(host, "Model", "Opus 5").click();
+      flush();
+      type(box(host), "Fix the build");
+      start(host).click();
+      await settle();
+      expect(createSession).toHaveBeenCalledWith(
+        expect.objectContaining({ runner: "claude", model: "claude-opus-5" }),
+      );
+    });
+  });
+
   it("starts the task with the linked issue and opens it", async () => {
     const createSession = vi.fn(() =>
       Promise.resolve(makeDetail(makeSession("new1", 1, { title: "Fix it" }))),
