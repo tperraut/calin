@@ -602,6 +602,17 @@ const quoteText = (line: string): string | undefined => {
 
 /** A run of `>` lines: its text, read as blocks of its own. */
 function readQuote(lines: readonly string[], from: number, depth: number): Read {
+  const { inner, next } = quotedLines(lines, from);
+  const block: Block = {
+    kind: "quote",
+    raw: rawOf(lines, from, next),
+    blocks: parseMarkdown(inner.join("\n"), depth + 1),
+  };
+  return { block, next };
+}
+
+/** The run of `>` lines from the line `from`, without their `>`, and the line after it. */
+function quotedLines(lines: readonly string[], from: number): { inner: string[]; next: number } {
   const inner: string[] = [];
   let index = from;
   while (index < lines.length) {
@@ -610,12 +621,7 @@ function readQuote(lines: readonly string[], from: number, depth: number): Read 
     inner.push(text);
     index += 1;
   }
-  const block: Block = {
-    kind: "quote",
-    raw: rawOf(lines, from, index),
-    blocks: parseMarkdown(inner.join("\n"), depth + 1),
-  };
-  return { block, next: index };
+  return { inner, next: index };
 }
 
 /** The cells of a table row, split at the `|` that is not escaped; `\|` is a `|` in a cell. */
@@ -703,32 +709,107 @@ function readFence(lines: readonly string[], from: number, fence: Fence): Read {
   return { block, next: index };
 }
 
-const TICK_PAIR = /(?<!`)```(?!`)((?:(?!```)[^])*?)```(?![`\w])[ \t]*/g;
+/** Lines rewritten, the line where reading goes on, and what is left of that line when it is cut. */
+type Rewrite = { written: string[]; next: number; rest?: string };
 
 /**
- * `source` with every ``` pair that spans lines written as a fence, wherever on a line its
- * backticks sit. Markdown would hide the words after the opening ones, and miss the closing ones.
+ * What a person typed, with every ``` pair that spans lines written as a fence, wherever on a
+ * line its backticks sit. Markdown would hide the words after the opening ones, and miss the
+ * closing ones. A fence that is already one stays as it is.
  */
-export const looseFences = (source: string): string =>
-  source.replace(/\r\n?/g, "\n").replace(TICK_PAIR, fenceOfPair);
-
-/** The pair of ``` found at `at` in `source`, as a fence; as it is when it is one or fits on a line. */
-function fenceOfPair(pair: string, body: string, at: number, source: string): string {
-  const before = source.slice(source.lastIndexOf("\n", at) + 1, at);
-  if (!body.includes("\n") || quoteText(before) !== undefined) return pair;
-  const [first, ...code] = body.split("\n");
-  const endsBlank = isBlank(code[code.length - 1]);
-  const closedAlone = endsBlank && (source[at + pair.length] ?? "\n") === "\n";
-  const info = isFenceInfo(first.trim(), closedAlone);
-  if (info && closedAlone && isBlank(before)) return pair;
-  if (endsBlank) code.pop();
-  const opening = info ? [`\`\`\`${first.trim()}`] : ["```", first];
-  return ["", ...opening, ...code, "```", ""].join("\n");
+export function looseFences(source: string, depth = 0): string {
+  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  const out: string[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const step = standardFence(lines, index) ??
+      looseQuote(lines, index, depth) ??
+      looseFence(lines, index) ?? { written: [lines[index]], next: index + 1 };
+    for (const line of step.written) out.push(line);
+    index = step.next;
+    if (step.rest !== undefined) lines[index] = step.rest;
+  }
+  return out.join("\n");
 }
 
-/** What follows the opening ``` is the fence's own rather than code: nothing, or one language name. */
-const isFenceInfo = (text: string, closedAlone: boolean): boolean =>
-  text === "" || languageOfFence(text) !== undefined || (closedAlone && !/\s/.test(text));
+const opensLanguage = (line: string): boolean =>
+  languageOfFence(fenceAt(line)?.info ?? "") !== undefined;
+
+/** A fence only Markdown's own rules apply to: of `~` or more than three backticks, or one that names nothing or a language. */
+function standardFence(lines: readonly string[], from: number): Rewrite | undefined {
+  const fence = fenceAt(lines[from]);
+  if (!fence) return undefined;
+  const threeTicks = fence.char === "`" && fence.length === 3;
+  if (threeTicks && fence.info !== "" && !opensLanguage(lines[from])) return undefined;
+  const end = threeTicks ? closingLine(lines, from, fence) : readFence(lines, from, fence).next;
+  return end === -1 ? undefined : { written: lines.slice(from, end), next: end };
+}
+
+/** The line after the one that closes `fence`, or -1 when another fence starts first or none does. */
+function closingLine(lines: readonly string[], from: number, fence: Fence): number {
+  for (let index = from + 1; index < lines.length; index += 1) {
+    if (closesFence(lines[index], fence)) return index + 1;
+    if (opensLanguage(lines[index])) return -1;
+  }
+  return -1;
+}
+
+function looseQuote(lines: readonly string[], from: number, depth: number): Rewrite | undefined {
+  if (depth >= MAX_QUOTE_DEPTH || quoteText(lines[from]) === undefined) return undefined;
+  const { inner, next } = quotedLines(lines, from);
+  const written = looseFences(inner.join("\n"), depth + 1).split("\n");
+  return { written: written.map((line) => `> ${line}`), next };
+}
+
+const THREE_TICKS = /(?<!`)```(?!`)/g;
+
+/** Where the ``` that no other on the line closes starts, or -1. */
+function openingTicks(line: string): number {
+  const runs = [...line.matchAll(THREE_TICKS)];
+  return runs.length % 2 === 1 ? runs[runs.length - 1].index : -1;
+}
+
+/** The ``` left open on the line `from` and the next ones, as a fence; what follows them is read next. */
+function looseFence(lines: readonly string[], from: number): Rewrite | undefined {
+  const at = openingTicks(lines[from]);
+  if (at === -1) return undefined;
+  const before = lines[from].slice(0, at);
+  const first = lines[from].slice(at + 3);
+  let end = from + 1;
+  while (end < lines.length && lines[end].search(THREE_TICKS) === -1) end += 1;
+  if (end === lines.length || opensLanguage(lines[end])) {
+    const hidesWords = isBlank(before) && !opensLanguage(lines[from]);
+    return hidesWords ? { written: ["```", first], next: from + 1 } : undefined;
+  }
+  return closedFence(lines, { from, at, end });
+}
+
+/** The lines from the ``` at `at` on the line `from` to the first ``` on the line `end`, as a fence. */
+function closedFence(
+  lines: readonly string[],
+  { from, at, end }: { from: number; at: number; end: number },
+): Rewrite {
+  const before = lines[from].slice(0, at);
+  const first = lines[from].slice(at + 3);
+  const closeAt = lines[end].search(THREE_TICKS);
+  const last = lines[end].slice(0, closeAt);
+  const rest = lines[end].slice(closeAt + 3).trimStart();
+  const isFence = isBlank(before) && isBlank(last) && rest === "";
+  const named = isFence ? /^[\w+#.-]*$/.test(first.trim()) : namesFence(first);
+  if (isFence && named) return { written: lines.slice(from, end + 1), next: end + 1 };
+  const written = [
+    ...(isBlank(before) ? [] : [before]),
+    ...(named ? [`\`\`\`${first.trim()}`] : ["```", first]),
+    ...lines.slice(from + 1, end),
+    ...(isBlank(last) ? [] : [last]),
+    "```",
+  ];
+  return { written, next: end, rest };
+}
+
+/** The words after an opening ``` are the fence's own rather than code. */
+const namesFence = (words: string): boolean =>
+  isBlank(words) || languageOfFence(words) !== undefined;
 
 function readList(lines: readonly string[], from: number, first: Bullet): Read {
   const bullets = [first];
