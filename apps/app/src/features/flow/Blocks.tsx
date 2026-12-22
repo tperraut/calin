@@ -2,6 +2,7 @@
 // calls folded to one line that opens to the calls, each call to its result.
 import type { AgentMessage } from "@calin/client/gen/AgentMessage";
 import type { InputWait } from "@calin/client/gen/InputWait";
+import { looseFences } from "@calin/client/markdown";
 import { counted } from "@calin/client/words";
 import type { JSX } from "@solidjs/web";
 import { Dynamic } from "@solidjs/web";
@@ -263,7 +264,7 @@ const runOpen = (ctx: BlocksContext, calls: readonly ToolCall[]): boolean =>
 const VIEWS: { [K in Block["kind"]]: (props: ViewProps<K>) => JSX.Element } = {
   user: (props) => (
     <Card who="You" color="var(--c-accent)" own copy={props.block.text}>
-      <span class="break-words whitespace-pre-wrap">{props.block.text}</span>
+      <Markdown text={looseFences(props.block.text)} />
       <SentAttachments
         sessionId={props.ctx.sessionId}
         files={props.block.attachments}

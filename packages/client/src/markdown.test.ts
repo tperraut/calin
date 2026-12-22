@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  looseFences,
   parseInline,
   parseMarkdown,
   reuseBlocks,
@@ -428,6 +429,36 @@ describe("Markdown blocks", () => {
     expect(list.kind === "list" && depth(list)).toBe(6);
     expect(block(list)).toContain("step 39");
   });
+});
+
+describe("Markdown a person typed", () => {
+  it.each([
+    ["see ```HERE``` please", ["p:see <c>HERE</c> please"]],
+    ["```some text\nmore text```", ["code():some text\nmore text"]],
+    ["```some text\nmore text\n```", ["code():some text\nmore text"]],
+    ["fix ```a();\nb();``` please", ["p:fix ", "code():a();\nb();", "p:please"]],
+    ["fix ```rust\na();\n```\nplease", ["p:fix ", "code(rust):a();", "p:please"]],
+    ["fix ```yes\nno```", ["p:fix ", "code():yes\nno"]],
+    ["```a\nb``` and ```c d\ne```", ["code():a\nb", "p:and ", "code():c d\ne"]],
+    ["```a b\r\nc```", ["code():a b\nc"]],
+    ["```console\n$ ls\n```", ["code(console):$ ls"]],
+    ["  ```\n  in\n    deeper\n  ```", ["code():in\n  deeper"]],
+    ["> ```\n> quoted\n> ```", ["q(code():quoted)"]],
+    ["````\n```\ninner\n```\n````", ["code():```\ninner\n```"]],
+    ["type ``` first\n\n```js\n1\n```", ["p:type ``` first", "code(js):1"]],
+    ["never ```closed\nhere", ["p:never ```closed\nhere"]],
+  ])("reads %j", (source, expected) => {
+    expect(parseMarkdown(looseFences(source)).map(block)).toEqual(expected);
+  });
+
+  it("reads a very long paste, and many unpaired backticks, without stalling", () => {
+    const paste = "x y\n".repeat(500_000);
+    expect(parseMarkdown(looseFences(`\`\`\`${paste}\`\`\``)).map((one) => one.kind)).toEqual([
+      "code",
+    ]);
+    const unpaired = "```a ".repeat(50_000);
+    expect(looseFences(unpaired)).toBe(unpaired);
+  }, 5_000);
 });
 
 describe("hostile and very long input", () => {

@@ -10,6 +10,8 @@
 // It runs on every streamed chunk, over text an agent chose, so every scan is
 // bounded: a search that fails once is not repeated, and nesting has a limit.
 
+import { languageOfFence } from "./languages";
+
 export type Inline =
   | { kind: "text"; text: string }
   | { kind: "code"; text: string }
@@ -700,6 +702,33 @@ function readFence(lines: readonly string[], from: number, fence: Fence): Read {
   };
   return { block, next: index };
 }
+
+const TICK_PAIR = /(?<!`)```(?!`)((?:(?!```)[^])*?)```(?![`\w])[ \t]*/g;
+
+/**
+ * `source` with every ``` pair that spans lines written as a fence, wherever on a line its
+ * backticks sit. Markdown would hide the words after the opening ones, and miss the closing ones.
+ */
+export const looseFences = (source: string): string =>
+  source.replace(/\r\n?/g, "\n").replace(TICK_PAIR, fenceOfPair);
+
+/** The pair of ``` found at `at` in `source`, as a fence; as it is when it is one or fits on a line. */
+function fenceOfPair(pair: string, body: string, at: number, source: string): string {
+  const before = source.slice(source.lastIndexOf("\n", at) + 1, at);
+  if (!body.includes("\n") || quoteText(before) !== undefined) return pair;
+  const [first, ...code] = body.split("\n");
+  const endsBlank = isBlank(code[code.length - 1]);
+  const closedAlone = endsBlank && (source[at + pair.length] ?? "\n") === "\n";
+  const info = isFenceInfo(first.trim(), closedAlone);
+  if (info && closedAlone && isBlank(before)) return pair;
+  if (endsBlank) code.pop();
+  const opening = info ? [`\`\`\`${first.trim()}`] : ["```", first];
+  return ["", ...opening, ...code, "```", ""].join("\n");
+}
+
+/** What follows the opening ``` is the fence's own rather than code: nothing, or one language name. */
+const isFenceInfo = (text: string, closedAlone: boolean): boolean =>
+  text === "" || languageOfFence(text) !== undefined || (closedAlone && !/\s/.test(text));
 
 function readList(lines: readonly string[], from: number, first: Bullet): Read {
   const bullets = [first];

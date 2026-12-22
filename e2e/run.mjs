@@ -739,6 +739,22 @@ try {
       (await page.locator("[data-own]", { hasText: "Use the new parser." }).count()) === 1,
   );
 
+  await ponderBox.fill("Keep ```fn parse()``` and **this**:\n```first line\nsecond line``` please");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await desk.bodyHas('You asked: "Keep', 15000);
+  const typed = page.locator("[data-own]", { hasText: "fn parse()" });
+  check(
+    "my own message is drawn as Markdown, with text between triple backticks as code",
+    (await typed.locator("p code").allInnerTexts()).join() === "fn parse()" &&
+      (await typed.locator("strong").innerText()) === "this" &&
+      (await typed.locator("pre").innerText()).trim().split(/\n+/).join("|") === "first line|second line" &&
+      !(await typed.innerText()).includes("```"),
+    await typed.innerText(),
+  );
+  await typed.scrollIntoViewIfNeeded();
+  await desk.shot("own-message-code");
+  await settled(ponderId, "review");
+
   // ---- A file attached from the message box of a resting task: staged, sent with no text, shown
   // under the message, and served by the session's attachment route.
   const clipId = await startTask("Tidy the readme");

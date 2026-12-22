@@ -83,6 +83,20 @@ describe("chat rendering", () => {
     );
   });
 
+  it("draws my own message as Markdown, with text between triple backticks as code", async () => {
+    const { host, emit } = await openConversation();
+    const text = "Use ```HERE``` in **this**:\n```first line\nsecond line```\n<b>raw</b>";
+    emit(3, { type: "user_message", text }, null);
+    const mine = () => [...host.querySelectorAll<HTMLElement>("[data-own]")].at(-1)!;
+    await until(() => mine().textContent?.includes("HERE") === true);
+    expect(mine().querySelector("p code")?.textContent).toBe("HERE");
+    expect(mine().querySelector("strong")?.textContent).toBe("this");
+    const lines = [...mine().querySelectorAll('pre[aria-label="Code"] code > span')];
+    expect(lines.map((line) => line.textContent)).toEqual(["first line", "second line"]);
+    expect(mine().textContent).toContain("<b>raw</b>");
+    expect(mine().textContent).not.toContain("```");
+  });
+
   it("never injects HTML and links only http(s) addresses", async () => {
     const { host } = await openConversation();
     expect(host.querySelector("script")).toBeNull();
