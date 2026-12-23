@@ -653,6 +653,20 @@ every event of a running agent. A file an agent deletes leaves the
 list. A Markdown file the agent merely edited (a README) is listed too: the rule does not tell
 a report from a changed doc.
 
+### Finding artifacts
+
+Beside Refresh, **Search artifacts** filters the loaded cards as you type. It ignores case
+and surrounding spaces and matches any part of the filename, path, repo, type or session
+title. A search with no results says "No matching artifacts." Clearing the search restores
+all cards in the chosen order. Refresh keeps both the search and the order.
+
+**Sort by** defaults to **Newest**, the order the server returns. **Name** sorts by filename
+from A to Z. **Value** shows files the main planner references in the closing recap first.
+Calin uses the root lead's last completed text when the task is in review, shipping or done.
+It matches paths and unique filenames across the full list, including files from child sessions.
+Ties keep the newest first. Without a recap, Value keeps the original order. Search and sort
+leave the saved selection and Info list alone.
+
 ### Routes
 
 `GET /sessions/{id}/artifacts` answers `Vec<Artifact>` (`session_id`, `session_title`,
