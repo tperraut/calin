@@ -240,11 +240,12 @@ describe("the Artifacts tool", () => {
     await settle();
     expect(names(host)).toEqual(["x.html", "flow.svg", "plan.md"]);
     reply(3, "a1", "Read [the plan](api/docs/plan.md) and flow.svg.");
-    reply(4, "helper", "x.html");
+    reply(4, "a1", "   ");
+    reply(5, "helper", "x.html");
     socket.emit(topic, {
       op: "event",
       topic,
-      event: makeEvent(5, { type: "session_status", status: "review", reason: null }),
+      event: makeEvent(6, { type: "session_status", status: "review", reason: null }),
     });
     await settle();
     expect(names(host)).toEqual(["flow.svg", "plan.md", "x.html"]);
