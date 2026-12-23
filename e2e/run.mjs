@@ -1057,6 +1057,7 @@ try {
   writeFileSync(join(testResults, "test-failure.png"), "test output");
   mkdirSync(graphDir, { recursive: true });
   writeFileSync(join(alphaWt.path, ".gitignore"), ".archify/\n");
+  writeFileSync(join(graphDir, "analysis.md"), "# Analysis\n\nThe graph shows how the services connect.");
   writeFileSync(
     join(graphDir, "x.html"),
     `<html><body><h1 id="t">Graph</h1><script>
@@ -1092,13 +1093,38 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await cardFrame.getByText("Graph ran").waitFor({ timeout: 15000 });
   check("a page's card previews the page itself", true);
   await tools.shot("artifact-cards");
+  const searchArtifacts = artifactCards.getByRole("searchbox", { name: "Search artifacts" });
+  const sortArtifacts = artifactCards.getByRole("combobox", { name: "Sort by" });
+  const cards = artifactCards.locator("li[aria-label]");
+  const cardNames = () => cards.evaluateAll((items) => items.map((item) => item.ariaLabel));
+  const newest = await cardNames();
+  for (const viewport of [DESKTOP, PHONE]) {
+    await page.setViewportSize(viewport);
+    await searchArtifacts.fill(".MD");
+    await sortArtifacts.selectOption({ label: "Name" });
+    check(`search and Name order at ${viewport.width}px`,
+      (await cardNames()).join() === "analysis.md,calin-mock-notes.md" && !(await overflows(page)));
+    await tools.shot(`artifact-search-name-${viewport.width}`);
+    await sortArtifacts.selectOption({ label: "Value" });
+    await cards.first().getByText("calin-mock-notes.md", { exact: true }).waitFor({ timeout: 15000 });
+    check(`Value puts the planner's file first at ${viewport.width}px`,
+      (await cardNames()).join() === "calin-mock-notes.md,analysis.md");
+    await tools.shot(`artifact-search-value-${viewport.width}`);
+    await searchArtifacts.fill("missing-file");
+    await artifactCards.getByText("No matching artifacts.").waitFor();
+    await searchArtifacts.clear();
+    await sortArtifacts.selectOption({ label: "Newest" });
+    check(`clearing restores all cards in the original order at ${viewport.width}px`,
+      (await cardNames()).join() === newest.join());
+  }
+  await page.setViewportSize(DESKTOP);
   const tabLink = (scope) => scope.getByRole("link", { name: "Open in new tab", exact: true });
   const cardLink = tabLink(page.getByRole("main"));
   const cardUrl = await cardLink.evaluate((link) => link.href);
   await cardLink.hover();
   await page.getByRole("tooltip").filter({ hasText: /^Open in new tab$/ }).waitFor();
   check("the HTML card offers an icon with an Open in new tab tooltip", (await cardLink.locator("svg").count()) === 1 && (await cardLink.innerText()) === "");
-  await page.getByRole("button", { name: "Open full size" }).first().click();
+  await artifactCards.getByRole("listitem", { name: "x.html" }).getByRole("button", { name: "Open full size" }).click();
   await graph.getByText("Graph ran").waitFor({ timeout: 15000 });
   const framed = await graph.locator("body").innerText();
   check("the page's own script runs in its frame", framed.includes("Graph ran"));

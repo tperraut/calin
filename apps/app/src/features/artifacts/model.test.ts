@@ -2,7 +2,14 @@ import type { Artifact } from "@calin/client/gen/Artifact";
 import { describe, expect, it } from "vite-plus/test";
 import type { Session } from "@calin/client/gen/Session";
 import { makeSession } from "@calin/client/testing/fixtures";
-import { artifactKey, artifactMeta, artifactName, artifactsVersion, isPicture } from "./model";
+import {
+  artifactCards,
+  artifactKey,
+  artifactMeta,
+  artifactName,
+  artifactsVersion,
+  isPicture,
+} from "./model";
 
 const graph: Artifact = {
   session_id: "s1",
@@ -47,6 +54,36 @@ describe("an artifact's words", () => {
       true,
       true,
     ]);
+  });
+});
+
+describe("Value order", () => {
+  const other = { ...graph, repo: "web", path: "other/x.html" };
+  const plan = { ...graph, path: "docs/plan.md", kind: "markdown" } satisfies Artifact;
+  const all = [other, plan, graph];
+
+  it("recognizes complete paths in links and keeps newest within each group", () => {
+    expect(
+      artifactCards(all, "", "value", "See [graph](/work/" + graph.path + ") and plan.md."),
+    ).toEqual([plan, graph, other]);
+    expect(artifactCards(all, "", "value", "Read my-plan.md or plan.md.bak.")).toEqual(all);
+    expect(all).toEqual([other, plan, graph]);
+  });
+
+  it("resolves a duplicate filename against the whole list before filtering", () => {
+    expect(artifactCards(all, "api", "value", "x.html")).toEqual([plan, graph]);
+    expect(artifactCards(all, "", "value", graph.path)).toEqual([graph, other, plan]);
+    expect(artifactCards(all, "", "newest", graph.path)).toEqual(all);
+  });
+
+  it("recognizes paths with spaces in code spans and encoded links", () => {
+    const report = { ...plan, path: "reports/test results.md" };
+    for (const text of [
+      "See `reports/test results.md`",
+      "[Results](./reports/test%20results.md)",
+    ]) {
+      expect(artifactCards([other, report], "", "value", text)).toEqual([report, other]);
+    }
   });
 });
 

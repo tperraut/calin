@@ -1,12 +1,14 @@
-import { TOPIC_SESSIONS } from "@calin/client/api/socket";
+import { sessionTopic, TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { Artifact } from "@calin/client/gen/Artifact";
 import {
+  deferred,
   makeDetail,
+  makeEvent,
   makeSession,
   makeSessionRepo,
   signedOut,
 } from "@calin/client/testing/fixtures";
-import { makeTeamMember } from "@calin/client/testing/orchestration";
+import { makeAgent, makeTeamMember } from "@calin/client/testing/orchestration";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle, unmountAll } from "../../test/render";
@@ -135,6 +137,124 @@ describe("an HTML artifact in its own tab", () => {
 });
 
 describe("the Artifacts tool", () => {
+  const search = async (host: HTMLElement, value: string) => {
+    const input = find<HTMLInputElement>(host, 'main input[aria-label="Search artifacts"]');
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+  };
+
+  const sortBy = async (host: HTMLElement, value: string) => {
+    const select = find<HTMLSelectElement>(host, 'main select[aria-label="Sort by"]');
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+  };
+
+  const names = (host: HTMLElement) =>
+    [...host.querySelectorAll("main li[aria-label]")].map((card) =>
+      card.getAttribute("aria-label"),
+    );
+
+  it("searches only card metadata as you type without reloading the list", async () => {
+    const listArtifacts = vi.fn(() => Promise.resolve(found));
+    const { host } = await mountApp("/tasks/t1/artifacts", {
+      sessions: sessions(),
+      api: { listArtifacts, readArtifactText: () => Promise.resolve("Secret content") },
+    });
+    await until(() => buttons(host, "Open full size").length === 3);
+    const reads = listArtifacts.mock.calls.length;
+    await search(host, "  FlOw.Sv  ");
+    expect(names(host)).toEqual(["flow.svg"]);
+    await search(host, "API/DoCs");
+    expect(names(host)).toEqual(["flow.svg", "plan.md"]);
+    await search(host, "docuMent");
+    expect(names(host)).toEqual(["plan.md"]);
+    await search(host, "CODER");
+    expect(names(host)).toEqual(["flow.svg"]);
+    await search(host, "secret content");
+    expect(names(host)).toEqual([]);
+    expect(find(host, "main").textContent).toContain("No matching artifacts.");
+    expect(find(host, 'section[aria-label="Artifacts"]').textContent).toContain("x.html");
+    await search(host, "  ");
+    expect(names(host)).toEqual(["x.html", "flow.svg", "plan.md"]);
+    expect(listArtifacts).toHaveBeenCalledTimes(reads);
+  });
+
+  it("keeps the query and order through refresh and restores newest on demand", async () => {
+    let files = found;
+    const { host } = await mountApp("/tasks/t1/artifacts", {
+      sessions: sessions(),
+      width: PHONE,
+      api: { listArtifacts: () => Promise.resolve(files) },
+    });
+    await until(() => buttons(host, "Open full size").length === 3);
+    await sortBy(host, "name");
+    expect(names(host)).toEqual(["flow.svg", "plan.md", "x.html"]);
+    await search(host, "export");
+    expect(names(host)).toEqual(["plan.md", "x.html"]);
+    files = [artifact({ path: "z/A.md" }), ...found];
+    buttons(host, "Refresh")[0]!.click();
+    await until(() => names(host).length === 3);
+    expect(names(host)).toEqual(["A.md", "plan.md", "x.html"]);
+    await search(host, "");
+    expect(names(host)).toEqual(["A.md", "flow.svg", "plan.md", "x.html"]);
+    await sortBy(host, "newest");
+    expect(names(host)).toEqual(["A.md", "x.html", "flow.svg", "plan.md"]);
+  });
+
+  it("puts the files from the main planner's last reply first only for Value", async () => {
+    const { host, socket } = await mountApp("/tasks/t1/artifacts", {
+      sessions: sessions(),
+      api: {
+        listArtifacts: () => Promise.resolve(found),
+        getTeam: async () => [makeTeamMember("t1", { agent_id: "a1" })],
+      },
+    });
+    await until(() => names(host).length === 3);
+    const topic = sessionTopic("t1");
+    const reply = (seq: number, agent: string, text: string) => {
+      socket.emit(topic, {
+        op: "event",
+        topic,
+        event: makeEvent(
+          seq,
+          {
+            type: "item_completed",
+            item: { id: String(seq), status: "completed", content: { kind: "text", text } },
+          },
+          agent,
+        ),
+      });
+    };
+    const before = socket.subscriberCount(topic);
+    await sortBy(host, "value");
+    expect(names(host)).toEqual(["x.html", "flow.svg", "plan.md"]);
+    socket.emit(topic, {
+      op: "event",
+      topic,
+      event: makeEvent(1, { type: "agent_spawned", agent: makeAgent("a1", { session_id: "t1" }) }),
+    });
+    reply(2, "a1", "Working on plan.md");
+    socket.emit(topic, { op: "subscribed", topic, head_seq: 2 });
+    await settle();
+    expect(names(host)).toEqual(["x.html", "flow.svg", "plan.md"]);
+    reply(3, "a1", "Read [the plan](api/docs/plan.md) and flow.svg.");
+    reply(4, "helper", "x.html");
+    socket.emit(topic, {
+      op: "event",
+      topic,
+      event: makeEvent(5, { type: "session_status", status: "review", reason: null }),
+    });
+    await settle();
+    expect(names(host)).toEqual(["flow.svg", "plan.md", "x.html"]);
+    await search(host, "invoices");
+    expect(names(host)).toEqual(["plan.md", "x.html"]);
+    await sortBy(host, "newest");
+    expect(names(host)).toEqual(["x.html", "plan.md"]);
+    expect(socket.subscriberCount(topic)).toBe(before);
+  });
+
   it("lists what the task and its child sessions produced, with who made each", async () => {
     const listArtifacts = vi.fn(() => Promise.resolve(found));
     const { host } = await mountApp("/tasks/t1/artifacts", {
@@ -275,7 +395,8 @@ describe("the Artifacts tool", () => {
       });
     const first = await mount();
     await until(() => buttons(first.host, "Open full size").length === 3);
-    buttons(first.host, "Open full size")[1]!.click();
+    await search(first.host, "diagram");
+    buttons(first.host, "Open full size")[0]!.click();
     await settle();
     unmountAll();
 
@@ -307,12 +428,23 @@ describe("the Artifacts tool", () => {
     expect(dialog.querySelector("img")).toBeNull();
   });
 
-  it("says when nothing was produced", async () => {
+  it("keeps loading, errors and an empty task distinct from an empty search", async () => {
+    const pending = deferred<Artifact[]>();
+    let response = pending.promise;
     const { host } = await mountApp("/tasks/t1/artifacts", {
       sessions: sessions(),
-      api: { listArtifacts: () => Promise.resolve([]) },
+      api: { listArtifacts: () => response },
     });
+    await until(() => buttons(host, "Refresh").length > 0);
+    await search(host, "missing");
+    const main = find(host, "main");
+    expect(main.textContent).toContain("Loading…");
+    pending.reject(new Error("Cannot list artifacts"));
+    await until(() => main.textContent?.includes("Cannot list artifacts") === true);
+    response = Promise.resolve([]);
+    buttons(host, "Refresh")[0]!.click();
     await until(() => find(host, "main").textContent?.includes("Nothing produced yet") === true);
+    expect(main.textContent).not.toContain("No matching artifacts.");
   });
 });
 

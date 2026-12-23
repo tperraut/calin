@@ -2,6 +2,8 @@
 import type { Artifact } from "@calin/client/gen/Artifact";
 import type { ArtifactKind } from "@calin/client/gen/ArtifactKind";
 import type { Session } from "@calin/client/gen/Session";
+import type { SessionView } from "@calin/client/sessionView";
+import { compare } from "../../ui/sort";
 
 /** How each kind is named to the user. */
 export const KIND_LABEL: Record<ArtifactKind, string> = {
@@ -22,6 +24,66 @@ export function artifactMeta(artifact: Artifact): string {
 /** Its path as the user reads it: under its repo's name, or alone in a work folder. */
 export const artifactWhere = (artifact: Artifact): string =>
   artifact.repo === null ? artifact.path : `${artifact.repo}/${artifact.path}`;
+
+export const ARTIFACT_ORDERS = ["newest", "name", "value"] as const;
+export type ArtifactOrder = (typeof ARTIFACT_ORDERS)[number];
+
+export function plannerRecap(view: SessionView): string {
+  if (!["review", "shipping", "done"].includes(view.status ?? "")) return "";
+  const lead = view.agents.findLast((agent) => agent.role === "lead");
+  if (!lead) return "";
+  for (let i = view.transcript.length - 1; i >= 0; i--) {
+    const entry = view.transcript[i];
+    if (entry.kind !== "item" || entry.agentId !== lead.id) continue;
+    const { content, status } = entry.item;
+    if (content.kind === "text" && status === "completed") return content.text;
+  }
+  return "";
+}
+
+function artifactPaths(list: readonly Artifact[]) {
+  const byPath = new Map<string, Artifact | undefined>();
+  for (const one of list) {
+    for (const path of new Set([artifactWhere(one), one.path, artifactName(one)])) {
+      byPath.set(path, byPath.has(path) ? undefined : one);
+    }
+  }
+  return byPath;
+}
+
+function referencedArtifacts(list: readonly Artifact[], recap: string) {
+  const byPath = artifactPaths(list);
+  const referenced = new Set<Artifact>();
+  for (const [word, token = word] of recap.matchAll(/`([^`\n]+)`|[\p{L}\p{N}_@+~./%-]+/gu)) {
+    let path = token.replace(/^\.\/|\.+$/g, "").replaceAll("%20", " ");
+    if (path.startsWith("/")) {
+      while (path.includes("/") && !byPath.has(path)) path = path.slice(path.indexOf("/") + 1);
+    }
+    const file = byPath.get(path);
+    if (file) referenced.add(file);
+  }
+  return referenced;
+}
+
+export function artifactCards(
+  list: readonly Artifact[],
+  query: string,
+  order: ArtifactOrder,
+  recap = "",
+) {
+  const search = query.trim().toLowerCase();
+  const matches = list.filter((one) =>
+    [artifactWhere(one), one.session_title, KIND_LABEL[one.kind], one.kind].some((field) =>
+      field.toLowerCase().includes(search),
+    ),
+  );
+  if (order === "name") matches.sort((a, b) => compare(artifactName(a), artifactName(b)));
+  if (order === "value" && recap) {
+    const referenced = referencedArtifacts(list, recap);
+    matches.sort((a, b) => Number(referenced.has(b)) - Number(referenced.has(a)));
+  }
+  return matches;
+}
 
 /** One artifact among the task's: the session, the repo (none for the work folder) and the path. */
 export const artifactKey = (artifact: Artifact): string =>

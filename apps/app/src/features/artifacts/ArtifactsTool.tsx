@@ -2,6 +2,7 @@ import { artifactUrl } from "@calin/client/api/http";
 import type { Artifact } from "@calin/client/gen/Artifact";
 import {
   createEffect,
+  createMemo,
   createSignal,
   For,
   Match,
@@ -14,12 +15,23 @@ import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { useSessionRepos } from "../../app/sessionDetail";
 import { Markdown } from "../flow/Markdown";
+import { useSessionView } from "../flow/useSessionView";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { ArtifactDialog, ArtifactPath, OpenInNewTab } from "./ArtifactDialog";
 import { useArtifactText } from "./ArtifactView";
-import { artifactKey, artifactMeta, artifactName, isPicture, KIND_LABEL } from "./model";
+import {
+  ARTIFACT_ORDERS,
+  artifactCards,
+  artifactKey,
+  artifactMeta,
+  artifactName,
+  isPicture,
+  KIND_LABEL,
+  plannerRecap,
+  type ArtifactOrder,
+} from "./model";
 import { useTaskArtifacts } from "./useTaskArtifacts";
 
 /** The place key (`ui.place`) that holds the artifact open at full size. */
@@ -107,8 +119,14 @@ function Preview(props: { artifact: Artifact; onOpen: () => void }) {
  */
 export function ArtifactsTool(props: { task: string }) {
   const artifacts = useTaskArtifacts(() => props.task);
+  const list = createMemo(() => artifacts.list() ?? []);
+  const [query, setQuery] = createSignal("");
+  const [order, setOrder] = createSignal<ArtifactOrder>("newest");
+  const planner = useSessionView(() => (order() === "value" ? props.task : undefined));
+  const recap = createMemo(() => (planner.caughtUp() ? plannerRecap(planner.view()) : ""));
+  const cards = createMemo(() => artifactCards(list(), query(), order(), recap()));
   // The open artifact is part of the user's place in the task: kept, and open again on return.
-  const { ui } = useContext(AppDataContext);
+  const { api, ui } = useContext(AppDataContext);
   const [open, show] = createSignal(
     ui.place(
       untrack(() => props.task),
@@ -120,12 +138,12 @@ export function ArtifactsTool(props: { task: string }) {
     ui.setPlace(props.task, OPEN_ARTIFACT, key);
   };
   // A session's detail is read once for all its artifacts; its repos give the worktree roots.
-  const { api } = useContext(AppDataContext);
-  const reposOf = useSessionRepos(() => (artifacts.list() ?? []).map((one) => one.session_id));
+  const sessions = createMemo(() => list().map((one) => one.session_id));
+  const reposOf = useSessionRepos(sessions);
   // Who made each artifact: the lead of its session, whose conversation the card links to.
   const [leads, setLeads] = createSignal<Readonly<Record<string, string>>>({});
   createEffect(
-    () => ({ task: props.task, sessions: (artifacts.list() ?? []).map((one) => one.session_id) }),
+    () => ({ task: props.task, sessions: sessions() }),
     ({ task, sessions }) => {
       if (sessions.every((id) => untrack(leads)[id] !== undefined)) return;
       api.getTeam(task).then(
@@ -144,12 +162,35 @@ export function ArtifactsTool(props: { task: string }) {
   const agentOf = (one: Artifact): string | undefined => leads()[one.session_id];
   return (
     <div class="p-4">
-      {/* The list is read when a session's status changes, not on every event: Refresh reads it now. */}
-      <div class="mb-4 flex justify-end">
+      <div class="mb-4 flex flex-wrap items-stretch justify-end gap-2">
+        <input
+          type="search"
+          aria-label="Search artifacts"
+          placeholder="Search artifacts"
+          class="min-h-11 min-w-0 grow basis-48 rounded-box border border-line bg-panel px-3 text-body text-text placeholder:text-disabled desk:min-h-0"
+          value={query()}
+          onInput={(event) => setQuery(event.currentTarget.value)}
+        />
+        <label class="flex items-center gap-2 text-small text-muted">
+          Sort by
+          <select
+            aria-label="Sort by"
+            class="min-h-11 cursor-pointer self-stretch rounded-box border border-line bg-panel px-2 text-body text-text desk:min-h-0"
+            onChange={(event) => {
+              setOrder(ARTIFACT_ORDERS[event.currentTarget.selectedIndex]);
+            }}
+          >
+            <For each={ARTIFACT_ORDERS}>
+              {(choice) => (
+                <option value={choice}>{choice[0].toUpperCase() + choice.slice(1)}</option>
+              )}
+            </For>
+          </select>
+        </label>
         <Button onClick={artifacts.refresh}>Refresh</Button>
       </div>
       <Show
-        when={(artifacts.list() ?? []).length > 0}
+        when={list().length > 0}
         fallback={
           <p class="text-muted">
             {artifacts.problem() ??
@@ -160,9 +201,12 @@ export function ArtifactsTool(props: { task: string }) {
         }
       >
         <ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 desk:grid-cols-2">
-          <For each={artifacts.list()}>
+          <For each={cards()}>
             {(artifact) => (
-              <li class="flex min-w-0 flex-col gap-3 rounded-box border border-line bg-card p-4">
+              <li
+                aria-label={artifactName(artifact)}
+                class="flex min-w-0 flex-col gap-3 rounded-box border border-line bg-card p-4"
+              >
                 <div class="min-w-0">
                   <div class="font-medium break-words">{artifactName(artifact)}</div>
                   <div class="text-small wrap-anywhere text-muted" title={artifactMeta(artifact)}>
@@ -199,6 +243,11 @@ export function ArtifactsTool(props: { task: string }) {
             )}
           </For>
         </ul>
+        <Show when={cards().length === 0}>
+          <p role="status" class="text-muted">
+            No matching artifacts.
+          </p>
+        </Show>
       </Show>
       <Show when={artifacts.byKey(open())}>
         {(artifact) => (
