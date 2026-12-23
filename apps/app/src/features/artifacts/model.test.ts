@@ -122,8 +122,36 @@ describe("Value order", () => {
     ).toEqual([work, other]);
   });
 
+  it("recognizes a home-relative worktree and keeps similar paths separate", () => {
+    const child = { ...plan, session_id: "child" };
+    const repos = (id: string) => [makeSessionRepo("r1", { path: `/home/me/code/${id}` })];
+    expect(artifactCards([plan, child], "", "value", "~/code/child/docs/plan.md", repos)).toEqual([
+      child,
+      plan,
+    ]);
+    expect(artifactCards([other, plan], "", "value", "~/wrong/docs/plan.md", repos)).toEqual([
+      other,
+      plan,
+    ]);
+  });
+
+  it("keeps paths visible between angle brackets outside Markdown link destinations", () => {
+    for (const text of [
+      "Load < 2 s, see `docs/plan.md` -> ok",
+      '<a href="docs/plan.md">Plan</a>',
+    ]) {
+      expect(artifactCards(all, "", "value", text)).toEqual([plan, other, graph]);
+    }
+  });
+
   it("understands line references in code spans", () => {
-    for (const ref of ["`docs/plan.md:12`", "`plan.md:12:8`", "`docs/plan.md#L12`"]) {
+    for (const ref of [
+      "`docs/plan.md:12`",
+      "`plan.md:12:8`",
+      "`docs/plan.md#L12`",
+      "`docs/plan.md:12-20`",
+      "`docs/plan.md#L12-L20`",
+    ]) {
       expect(artifactCards(all, "", "value", ref)).toEqual([plan, other, graph]);
     }
   });
