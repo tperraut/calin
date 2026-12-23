@@ -264,18 +264,20 @@ export function toolHref(task: string, tool: Tool, from: Address): string {
   return taskHref(task, tool, from.view === "task" ? { ...from, agent: undefined } : from);
 }
 
+export function decodePath(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 /** Reads an address; anything the app does not know reads as `unknown`. */
 export function parseAddress(pathname: string, search: string): Address {
   const parts = pathname
     .split("/")
     .filter((part) => part !== "")
-    .map((part) => {
-      try {
-        return decodeURIComponent(part);
-      } catch {
-        return part;
-      }
-    });
+    .map(decodePath);
   const params = new URLSearchParams(search);
   const optional = (key: string) => params.get(key) ?? undefined;
   const [first, second, third] = parts;

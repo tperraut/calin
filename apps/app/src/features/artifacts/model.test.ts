@@ -76,8 +76,25 @@ describe("Value order", () => {
     expect(artifactCards(all, "", "newest", graph.path)).toEqual(all);
   });
 
+  it("prefers an exact path at the root over another file's basename", () => {
+    const root = { ...plan, path: "plan.md" };
+    expect(artifactCards([other, plan, root], "", "value", "plan.md")).toEqual([root, other, plan]);
+  });
+
+  it("decodes link destinations without changing literal plus signs or invalid escapes", () => {
+    const report = { ...plan, path: "docs/été+100%.md" };
+    for (const text of ["[report](docs/%C3%A9t%C3%A9+100%25.md)", "`docs/été+100%.md`"]) {
+      expect(artifactCards([other, report], "", "value", text)).toEqual([report, other]);
+    }
+  });
+
   it("uses the absolute worktree or work folder to distinguish identical paths", () => {
     const child = { ...plan, session_id: "child" };
+    expect(artifactCards([other, plan, child], "", "value", "api/docs/plan.md")).toEqual([
+      other,
+      plan,
+      child,
+    ]);
     const repos = (id: string) => [makeSessionRepo("r1", { path: `/code/.worktrees/${id}` })];
     expect(
       artifactCards([plan, child], "", "value", "/code/.worktrees/child/docs/plan.md", repos),
@@ -89,11 +106,25 @@ describe("Value order", () => {
     expect(artifactCards(all, "", "value", "/unrelated/plan.md")).toEqual(all);
   });
 
+  it("recognizes a work folder under the user's home", () => {
+    const work = { ...plan, session_repo_id: null, repo: null };
+    expect(
+      artifactCards([other, work], "", "value", "~/.calin/sessions/s1/work/docs/plan.md"),
+    ).toEqual([work, other]);
+  });
+
+  it("understands line references in code spans", () => {
+    for (const ref of ["`docs/plan.md:12`", "`plan.md:12:8`", "`docs/plan.md#L12`"]) {
+      expect(artifactCards(all, "", "value", ref)).toEqual([plan, other, graph]);
+    }
+  });
+
   it("recognizes paths with spaces in code spans and encoded links", () => {
     const report = { ...plan, path: "reports/test results.md" };
     for (const text of [
       "See `reports/test results.md`",
       "[Results](./reports/test%20results.md)",
+      "[Results](<reports/test results.md>)",
     ]) {
       expect(artifactCards([other, report], "", "value", text)).toEqual([report, other]);
     }
