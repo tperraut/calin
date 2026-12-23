@@ -2,8 +2,10 @@
 import type { Artifact } from "@calin/client/gen/Artifact";
 import type { ArtifactKind } from "@calin/client/gen/ArtifactKind";
 import type { Session } from "@calin/client/gen/Session";
-import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import type { SessionView } from "@calin/client/sessionView";
+import { decodePath } from "../../app/address";
+import type { useSessionRepos } from "../../app/sessionDetail";
+import { splitPosition } from "../../model/externalEditor";
 import { compare } from "../../ui/sort";
 
 /** How each kind is named to the user. */
@@ -42,7 +44,7 @@ export function plannerRecap(view: SessionView): string {
   return "";
 }
 
-type SessionRepos = (sessionId: string) => readonly SessionRepo[] | undefined;
+type SessionRepos = ReturnType<typeof useSessionRepos>;
 
 export function artifactRoot(one: Artifact, reposOf: SessionRepos) {
   if (one.session_repo_id === null) return undefined;
@@ -51,8 +53,11 @@ export function artifactRoot(one: Artifact, reposOf: SessionRepos) {
 
 function artifactPaths(list: readonly Artifact[], reposOf: SessionRepos) {
   const byPath = new Map<string, Artifact | undefined>();
+  const byName = new Map<string, Artifact | undefined>();
   for (const one of list) {
-    const paths = new Set([artifactWhere(one), one.path, artifactName(one)]);
+    const name = artifactName(one);
+    byName.set(name, byName.has(name) ? undefined : one);
+    const paths = new Set([artifactWhere(one), one.path]);
     const root = artifactRoot(one, reposOf);
     if (root) paths.add(`${root}/${one.path}`);
     if (one.session_repo_id === null) paths.add(`/sessions/${one.session_id}/work/${one.path}`);
@@ -60,16 +65,17 @@ function artifactPaths(list: readonly Artifact[], reposOf: SessionRepos) {
       byPath.set(path, byPath.has(path) ? undefined : one);
     }
   }
-  return byPath;
+  return (path: string) => (byPath.has(path) ? byPath.get(path) : byName.get(path));
 }
 
 function referencedArtifacts(list: readonly Artifact[], recap: string, reposOf: SessionRepos) {
-  const byPath = artifactPaths(list, reposOf);
+  const resolve = artifactPaths(list, reposOf);
   const referenced = new Set<Artifact>();
-  for (const [word, token = word] of recap.matchAll(/`([^`\n]+)`|[\p{L}\p{N}_@+~./%-]+/gu)) {
-    const path = token.replace(/^\.\/|\.+$/g, "").replaceAll("%20", " ");
-    const workPath = path.replace(/^\/.*?\/sessions\//, "/sessions/");
-    const file = byPath.get(path) ?? byPath.get(workPath);
+  const tokens = /`([^`\n]+)`|<([^>\n]+)>|[\p{L}\p{N}_@+~./%-]+/gu;
+  for (const [word, code, link] of recap.matchAll(tokens)) {
+    const token = code ?? link ?? word;
+    const path = decodePath(splitPosition(token).path.replace(/^\.\/|\.+$/g, ""));
+    const file = resolve(path) ?? resolve(path.replace(/^~?\/.*?\/sessions\//, "/sessions/"));
     if (file) referenced.add(file);
   }
   return referenced;

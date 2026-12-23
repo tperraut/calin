@@ -663,7 +663,8 @@ all cards in the chosen order. Refresh keeps both the search and the order.
 **Sort by** defaults to **Newest**, the order the server returns. **Name** sorts by filename
 from A to Z. **Value** shows files the main planner references in the closing recap first.
 Calin uses the root lead's last completed text when the task is in review, shipping or done.
-It matches paths and unique filenames across the full list, including files from child sessions.
+It matches paths and filenames that identify one file across the full list, including child
+sessions. When two sessions have the same relative path, use the absolute path to distinguish them.
 Ties keep the newest first. Without a recap, Value keeps the original order. Search and sort
 leave the saved selection and Info list alone.
 

@@ -137,15 +137,15 @@ export function ArtifactsTool(props: { task: string }) {
     ui.setPlace(props.task, OPEN_ARTIFACT, key);
   };
   // A session's detail is read once for all its artifacts; its repos give the worktree roots.
-  const sessions = createMemo(() => list().map((one) => one.session_id));
-  const reposOf = useSessionRepos(sessions);
+  const sessionIds = createMemo(() => list().map((one) => one.session_id));
+  const reposOf = useSessionRepos(sessionIds);
   const cards = createMemo(() => artifactCards(list(), query(), order(), recap(), reposOf));
   // Who made each artifact: the lead of its session, whose conversation the card links to.
   const [leads, setLeads] = createSignal<Readonly<Record<string, string>>>({});
   createEffect(
-    () => ({ task: props.task, sessions: sessions() }),
-    ({ task, sessions }) => {
-      if (sessions.every((id) => untrack(leads)[id] !== undefined)) return;
+    () => ({ task: props.task, ids: sessionIds() }),
+    ({ task, ids }) => {
+      if (ids.every((id) => untrack(leads)[id] !== undefined)) return;
       api.getTeam(task).then(
         (team) =>
           setLeads(
