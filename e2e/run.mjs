@@ -1098,6 +1098,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const cards = artifactCards.locator("li[aria-label]");
   const cardNames = () => cards.evaluateAll((items) => items.map((item) => item.ariaLabel));
   const newest = await cardNames();
+  check("direct load puts the newer analysis ahead of the planner's notes",
+    await sortArtifacts.inputValue() === "newest" && newest.indexOf("analysis.md") >= 0 &&
+    newest.indexOf("analysis.md") < newest.indexOf("calin-mock-notes.md"));
   for (const viewport of [DESKTOP, PHONE]) {
     await page.setViewportSize(viewport);
     await searchArtifacts.fill(".MD");
