@@ -71,8 +71,9 @@ function artifactPaths(list: readonly Artifact[], reposOf: SessionRepos) {
 function referencedArtifacts(list: readonly Artifact[], recap: string, reposOf: SessionRepos) {
   const resolve = artifactPaths(list, reposOf);
   const referenced = new Set<Artifact>();
+  const destinations = recap.replace(/\[[^\]\n]*\]\(/g, "(");
   const tokens = /`([^`\n]+)`|<([^>\n]+)>|[\p{L}\p{N}_@+~./%-]+/gu;
-  for (const [word, code, link] of recap.matchAll(tokens)) {
+  for (const [word, code, link] of destinations.matchAll(tokens)) {
     const token = code ?? link ?? word;
     const path = decodePath(splitPosition(token).path.replace(/^\.\/|\.+$/g, ""));
     const file = resolve(path) ?? resolve(path.replace(/^~?\/.*?\/sessions\//, "/sessions/"));

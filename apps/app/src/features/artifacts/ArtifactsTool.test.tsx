@@ -229,23 +229,30 @@ describe("the Artifacts tool", () => {
     };
     const before = socket.subscriberCount(topic);
     await sortBy(host, "value");
+    expect(socket.subscriberCount(topic)).toBe(before + 1);
+    expect(socket.subscriberCount(sessionTopic("c1"))).toBe(0);
     expect(names(host)).toEqual(["x.html", "flow.svg", "plan.md"]);
     socket.emit(topic, {
       op: "event",
       topic,
       event: makeEvent(1, { type: "agent_spawned", agent: makeAgent("a1", { session_id: "t1" }) }),
     });
-    reply(2, "a1", "Working on plan.md");
-    socket.emit(topic, { op: "subscribed", topic, head_seq: 2 });
-    await settle();
-    expect(names(host)).toEqual(["x.html", "flow.svg", "plan.md"]);
-    reply(3, "a1", "Read [the plan](api/docs/plan.md) and flow.svg.");
-    reply(4, "a1", "   ");
-    reply(5, "helper", "x.html");
     socket.emit(topic, {
       op: "event",
       topic,
-      event: makeEvent(6, { type: "session_status", status: "review", reason: null }),
+      event: makeEvent(2, { type: "session_status", status: "running", reason: null }),
+    });
+    reply(3, "a1", "Working on plan.md");
+    socket.emit(topic, { op: "subscribed", topic, head_seq: 3 });
+    await settle();
+    expect(names(host)).toEqual(["x.html", "flow.svg", "plan.md"]);
+    reply(4, "a1", "Read [the plan](api/docs/plan.md) and flow.svg.");
+    reply(5, "a1", "  \n ");
+    reply(6, "helper", "x.html");
+    socket.emit(topic, {
+      op: "event",
+      topic,
+      event: makeEvent(7, { type: "session_status", status: "review", reason: null }),
     });
     await settle();
     expect(names(host)).toEqual(["flow.svg", "plan.md", "x.html"]);

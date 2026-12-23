@@ -81,6 +81,15 @@ describe("Value order", () => {
     expect(artifactCards([other, plan, root], "", "value", "plan.md")).toEqual([root, other, plan]);
   });
 
+  it("uses a Markdown link's destination even when the label names another file", () => {
+    expect(artifactCards(all, "", "value", "[plan.md](other/old.md)")).toEqual(all);
+    expect(artifactCards(all, "", "value", "[plan.md](<api/docs/plan.md>)")).toEqual([
+      plan,
+      other,
+      graph,
+    ]);
+  });
+
   it("decodes link destinations without changing literal plus signs or invalid escapes", () => {
     const report = { ...plan, path: "docs/été+100%.md" };
     for (const text of ["[report](docs/%C3%A9t%C3%A9+100%25.md)", "`docs/été+100%.md`"]) {
