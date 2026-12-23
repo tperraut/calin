@@ -31,8 +31,10 @@ export const artifactWhere = (artifact: Artifact): string =>
 export const ARTIFACT_ORDERS = ["newest", "name", "value"] as const;
 export type ArtifactOrder = (typeof ARTIFACT_ORDERS)[number];
 
+const successfulTurn = new Set<SessionView["status"]>(["review", "shipping", "done"]);
+
 export function plannerRecap(view: SessionView): string {
-  if (!["review", "shipping", "done"].includes(view.status ?? "")) return "";
+  if (!successfulTurn.has(view.status)) return "";
   const leadId = view.agents.findLast((agent) => agent.role === "lead")?.id;
   for (let i = view.transcript.length - 1; i >= 0; i--) {
     const entry = view.transcript[i];
@@ -59,7 +61,11 @@ function artifactPaths(list: readonly Artifact[], reposOf: SessionRepos) {
     byName.set(name, byName.has(name) ? undefined : one);
     const paths = new Set([artifactWhere(one), one.path]);
     const root = artifactRoot(one, reposOf);
-    if (root) paths.add(`${root}/${one.path}`);
+    if (root) {
+      const full = `${root}/${one.path}`;
+      paths.add(full);
+      paths.add(full.replace(/^\/(?:home\/[^/]+|Users\/[^/]+|root)\//, "~/"));
+    }
     if (one.session_repo_id === null) paths.add(`/sessions/${one.session_id}/work/${one.path}`);
     for (const path of paths) {
       byPath.set(path, byPath.has(path) ? undefined : one);
@@ -72,9 +78,9 @@ function referencedArtifacts(list: readonly Artifact[], recap: string, reposOf: 
   const resolve = artifactPaths(list, reposOf);
   const referenced = new Set<Artifact>();
   const destinations = recap.replace(/\[[^\]\n]*\]\(/g, "(");
-  const tokens = /`([^`\n]+)`|<([^>\n]+)>|[\p{L}\p{N}_@+~./%-]+/gu;
+  const tokens = /`([^`\n]+)`|\(<([^>\n]+)>\)|[\p{L}\p{N}_@+~./%-]+/gu;
   for (const [word, code, link] of destinations.matchAll(tokens)) {
-    const token = code ?? link ?? word;
+    const token = (code ?? link ?? word).replace(/([:#]L?\d+)-L?\d+$/, "$1");
     const path = decodePath(splitPosition(token).path.replace(/^\.\/|\.+$/g, ""));
     const file = resolve(path) ?? resolve(path.replace(/^~?\/.*?\/sessions\//, "/sessions/"));
     if (file) referenced.add(file);
