@@ -124,7 +124,6 @@ export function ArtifactsTool(props: { task: string }) {
   const [order, setOrder] = createSignal<ArtifactOrder>("newest");
   const planner = useSessionView(() => (order() === "value" ? props.task : undefined));
   const recap = createMemo(() => (planner.caughtUp() ? plannerRecap(planner.view()) : ""));
-  const cards = createMemo(() => artifactCards(list(), query(), order(), recap()));
   // The open artifact is part of the user's place in the task: kept, and open again on return.
   const { api, ui } = useContext(AppDataContext);
   const [open, show] = createSignal(
@@ -140,6 +139,7 @@ export function ArtifactsTool(props: { task: string }) {
   // A session's detail is read once for all its artifacts; its repos give the worktree roots.
   const sessions = createMemo(() => list().map((one) => one.session_id));
   const reposOf = useSessionRepos(sessions);
+  const cards = createMemo(() => artifactCards(list(), query(), order(), recap(), reposOf));
   // Who made each artifact: the lead of its session, whose conversation the card links to.
   const [leads, setLeads] = createSignal<Readonly<Record<string, string>>>({});
   createEffect(

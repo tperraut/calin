@@ -6,7 +6,7 @@ import { FullSizeDialog } from "../../ui/FullSizeDialog";
 import { IconButton } from "../../ui/IconButton";
 import { PathLink } from "../details/PathLink";
 import { ArtifactView } from "./ArtifactView";
-import { artifactKey, artifactName, artifactWhere, KIND_LABEL } from "./model";
+import { artifactKey, artifactName, artifactRoot, artifactWhere, KIND_LABEL } from "./model";
 
 type ArtifactLocation = { artifact: Artifact; reposOf: ReturnType<typeof useSessionRepos> };
 
@@ -24,12 +24,7 @@ export function OpenInNewTab(props: { task: string; artifact: Artifact }) {
 }
 
 export function ArtifactPath(props: ArtifactLocation) {
-  const root = () =>
-    props.artifact.session_repo_id === null
-      ? undefined
-      : props
-          .reposOf(props.artifact.session_id)
-          ?.find((repo) => repo.id === props.artifact.session_repo_id)?.path;
+  const root = () => artifactRoot(props.artifact, props.reposOf);
   return (
     <Show when={root()} fallback={artifactWhere(props.artifact)}>
       {(root) => (

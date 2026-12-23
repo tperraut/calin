@@ -1,7 +1,7 @@
 import type { Artifact } from "@calin/client/gen/Artifact";
 import { describe, expect, it } from "vite-plus/test";
 import type { Session } from "@calin/client/gen/Session";
-import { makeSession } from "@calin/client/testing/fixtures";
+import { makeSession, makeSessionRepo } from "@calin/client/testing/fixtures";
 import {
   artifactCards,
   artifactKey,
@@ -64,7 +64,7 @@ describe("Value order", () => {
 
   it("recognizes complete paths in links and keeps newest within each group", () => {
     expect(
-      artifactCards(all, "", "value", "See [graph](/work/" + graph.path + ") and plan.md."),
+      artifactCards(all, "", "value", "See [graph](api/" + graph.path + ") and plan.md."),
     ).toEqual([plan, graph, other]);
     expect(artifactCards(all, "", "value", "Read my-plan.md or plan.md.bak.")).toEqual(all);
     expect(all).toEqual([other, plan, graph]);
@@ -74,6 +74,19 @@ describe("Value order", () => {
     expect(artifactCards(all, "api", "value", "x.html")).toEqual([plan, graph]);
     expect(artifactCards(all, "", "value", graph.path)).toEqual([graph, other, plan]);
     expect(artifactCards(all, "", "newest", graph.path)).toEqual(all);
+  });
+
+  it("uses the absolute worktree or work folder to distinguish identical paths", () => {
+    const child = { ...plan, session_id: "child" };
+    const repos = (id: string) => [makeSessionRepo("r1", { path: `/code/.worktrees/${id}` })];
+    expect(
+      artifactCards([plan, child], "", "value", "/code/.worktrees/child/docs/plan.md", repos),
+    ).toEqual([child, plan]);
+    const work = { ...child, session_repo_id: null, repo: null };
+    expect(
+      artifactCards([plan, work], "", "value", "/home/me/.calin/sessions/child/work/docs/plan.md"),
+    ).toEqual([work, plan]);
+    expect(artifactCards(all, "", "value", "/unrelated/plan.md")).toEqual(all);
   });
 
   it("recognizes paths with spaces in code spans and encoded links", () => {

@@ -2,6 +2,7 @@
 import type { Artifact } from "@calin/client/gen/Artifact";
 import type { ArtifactKind } from "@calin/client/gen/ArtifactKind";
 import type { Session } from "@calin/client/gen/Session";
+import type { SessionRepo } from "@calin/client/gen/SessionRepo";
 import type { SessionView } from "@calin/client/sessionView";
 import { compare } from "../../ui/sort";
 
@@ -30,36 +31,45 @@ export type ArtifactOrder = (typeof ARTIFACT_ORDERS)[number];
 
 export function plannerRecap(view: SessionView): string {
   if (!["review", "shipping", "done"].includes(view.status ?? "")) return "";
-  const lead = view.agents.findLast((agent) => agent.role === "lead");
-  if (!lead) return "";
+  const leadId = view.agents.findLast((agent) => agent.role === "lead")?.id;
   for (let i = view.transcript.length - 1; i >= 0; i--) {
     const entry = view.transcript[i];
-    if (entry.kind !== "item" || entry.agentId !== lead.id) continue;
+    if (entry.kind !== "item" || entry.agentId !== leadId) continue;
     const { content, status } = entry.item;
-    if (content.kind === "text" && status === "completed") return content.text;
+    if (content.kind === "text" && status === "completed" && content.text.trim())
+      return content.text;
   }
   return "";
 }
 
-function artifactPaths(list: readonly Artifact[]) {
+type SessionRepos = (sessionId: string) => readonly SessionRepo[] | undefined;
+
+export function artifactRoot(one: Artifact, reposOf: SessionRepos) {
+  if (one.session_repo_id === null) return undefined;
+  return reposOf(one.session_id)?.find((repo) => repo.id === one.session_repo_id)?.path;
+}
+
+function artifactPaths(list: readonly Artifact[], reposOf: SessionRepos) {
   const byPath = new Map<string, Artifact | undefined>();
   for (const one of list) {
-    for (const path of new Set([artifactWhere(one), one.path, artifactName(one)])) {
+    const paths = new Set([artifactWhere(one), one.path, artifactName(one)]);
+    const root = artifactRoot(one, reposOf);
+    if (root) paths.add(`${root}/${one.path}`);
+    if (one.session_repo_id === null) paths.add(`/sessions/${one.session_id}/work/${one.path}`);
+    for (const path of paths) {
       byPath.set(path, byPath.has(path) ? undefined : one);
     }
   }
   return byPath;
 }
 
-function referencedArtifacts(list: readonly Artifact[], recap: string) {
-  const byPath = artifactPaths(list);
+function referencedArtifacts(list: readonly Artifact[], recap: string, reposOf: SessionRepos) {
+  const byPath = artifactPaths(list, reposOf);
   const referenced = new Set<Artifact>();
   for (const [word, token = word] of recap.matchAll(/`([^`\n]+)`|[\p{L}\p{N}_@+~./%-]+/gu)) {
-    let path = token.replace(/^\.\/|\.+$/g, "").replaceAll("%20", " ");
-    if (path.startsWith("/")) {
-      while (path.includes("/") && !byPath.has(path)) path = path.slice(path.indexOf("/") + 1);
-    }
-    const file = byPath.get(path);
+    const path = token.replace(/^\.\/|\.+$/g, "").replaceAll("%20", " ");
+    const workPath = path.replace(/^\/.*?\/sessions\//, "/sessions/");
+    const file = byPath.get(path) ?? byPath.get(workPath);
     if (file) referenced.add(file);
   }
   return referenced;
@@ -70,6 +80,7 @@ export function artifactCards(
   query: string,
   order: ArtifactOrder,
   recap = "",
+  reposOf: SessionRepos = () => undefined,
 ) {
   const search = query.trim().toLowerCase();
   const matches = list.filter((one) =>
@@ -79,7 +90,7 @@ export function artifactCards(
   );
   if (order === "name") matches.sort((a, b) => compare(artifactName(a), artifactName(b)));
   if (order === "value" && recap) {
-    const referenced = referencedArtifacts(list, recap);
+    const referenced = referencedArtifacts(list, recap, reposOf);
     matches.sort((a, b) => Number(referenced.has(b)) - Number(referenced.has(a)));
   }
   return matches;
