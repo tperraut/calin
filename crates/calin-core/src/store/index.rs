@@ -31,7 +31,7 @@ use crate::workflows::loop_max;
 
 /// Bumped when the tables change. A database with another version is
 /// dropped and rebuilt from the logs, so there are no migrations to write.
-const SCHEMA_VERSION: i64 = 23;
+const SCHEMA_VERSION: i64 = 24;
 
 const SCHEMA: &str = "
 CREATE TABLE sessions (
@@ -113,6 +113,9 @@ CREATE TABLE events (
     -- For an event that can start a turn (a user message, a message that
     -- arrived, an answer): its first line, which titles the turn.
     label      TEXT,
+    conversation_key TEXT,
+    tool_item_id TEXT,
+    item_kind TEXT,
     PRIMARY KEY (session_id, seq)
 ) WITHOUT ROWID;
 CREATE UNIQUE INDEX events_by_id ON events (id);
@@ -944,9 +947,11 @@ pub(super) fn log_offset(db: &Connection, session_id: &str, seq: u64) -> Result<
 /// Indexes one logged event and brings the projections up to date.
 /// `offset..end` is the event's line in the log. Call inside a transaction.
 pub(super) fn index_event(db: &Connection, event: &Event, offset: u64, end: u64) -> Result<()> {
+    let (key, tool) = super::conversation::keys(event);
     db.prepare_cached(
         "INSERT INTO events (session_id, seq, id, agent_id, parent_id, kind, log_offset, ts, \
-         label) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+         label, conversation_key, tool_item_id, item_kind) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
     )?
     .execute(params![
         event.session_id,
@@ -958,6 +963,9 @@ pub(super) fn index_event(db: &Connection, event: &Event, offset: u64, end: u64)
         offset as i64,
         event.ts,
         input_label(&event.body),
+        key,
+        tool,
+        super::conversation::item_kind(event),
     ])?;
     project(db, event)?;
     db.prepare_cached(
@@ -1771,7 +1779,7 @@ fn totals_from_row(row: &Row<'_>) -> rusqlite::Result<(f64, u64, u64)> {
     ))
 }
 
-pub(super) fn counter_reset(before: Counters, now: Counters) -> bool {
+fn counter_reset(before: Counters, now: Counters) -> bool {
     // Cost is a float the CLI rounds; a hair below is not a restart.
     const COST_EPSILON: f64 = 1e-9;
     now.0 < before.0 - COST_EPSILON || now.1 < before.1 || now.2 < before.2
@@ -2112,7 +2120,7 @@ fn edge_from_row(row: &Row<'_>) -> rusqlite::Result<WorkflowEdge> {
 }
 
 /// The event's `type` tag, as it appears on the wire.
-fn kind(body: &EventBody) -> &'static str {
+pub(super) fn kind(body: &EventBody) -> &'static str {
     match body {
         EventBody::SessionStatus { .. } => "session_status",
         EventBody::UserMessage { .. } => "user_message",

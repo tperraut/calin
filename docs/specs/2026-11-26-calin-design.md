@@ -470,15 +470,18 @@ and answered questions too. Only a snapshot can skip sequence numbers. The brows
 subscribes after `head_seq`, even when the last returned event has a smaller sequence.
 The socket continues to require contiguous events.
 
-The server fixes the end of the log at the same point as a socket subscription. A
-worker reads through that point and selects events without blocking the writer.
-This scans the whole log on a cold read and needs no additional index.
-The response keeps the 60 most recent transcript rows, outstanding requests, work in
-progress and the context the client needs to interpret them. Events before
+The writer selects event offsets from SQLite at a fixed log head. A worker then
+reads only those lines of the log. Schema 24 adds a conversation row key, an
+item kind and a tool item ID to the events index so a read can group related events without
+parsing every line. On the first startup after upgrading from schema 23, Calin
+rebuilds the index from the existing event logs. Later startups reuse the index.
+The response starts with the latest 60 transcript rows. It reaches farther back
+to fill the first 30 lead blocks, keeping tool runs and subagent groups together.
+It preserves pending actions, file links, stop reasons and work in progress. Events before
 `recent_from` provide context, such as a prior repo attachment, without inserting
 isolated old messages into the recent conversation. Pending requests stay actionable.
-Completed items replace
-their streaming deltas. When local rows run out, the same route with `?full=true`
+Completed items replace their streaming deltas. When local rows run out, the same
+route with `?full=true`
 returns the whole log through a new head. The browser keeps live events beyond that
 head. Readers share one request. A saved position outside the snapshot requires the
 full history before scrolling. An unread marker outside it can wait until the user

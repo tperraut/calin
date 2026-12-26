@@ -22,7 +22,7 @@ use super::index::{self, Indexed};
 use super::steps;
 use super::{
     Dispatch, EventDraft, Feed, LinkFilter, NewSession, OpenCompaction, OpenPermission,
-    OpenQuestion, SessionSetup, UsageQuery, links, log, usage, views,
+    OpenQuestion, SessionSetup, UsageQuery, conversation, links, log, usage, views,
 };
 use crate::clock::now_ms;
 use crate::error::{Error, Result};
@@ -55,6 +55,10 @@ pub(super) enum Cmd {
         session_id: String,
         draft: Box<EventDraft>,
         reply: Reply<Arc<Event>>,
+    },
+    Conversation {
+        session_id: String,
+        reply: Reply<conversation::Selection>,
     },
     Cut {
         session_id: String,
@@ -306,6 +310,16 @@ impl Writer {
                     reply,
                 } => {
                     let _ = reply.send(self.append(&session_id, *draft));
+                }
+                Cmd::Conversation { session_id, reply } => {
+                    let result = self.load(&session_id).and_then(|()| {
+                        let state = self
+                            .logs
+                            .get(&session_id)
+                            .ok_or_else(|| Error::NotFound(session_id.clone()))?;
+                        conversation::select(&self.db, &session_id, state.head_seq)
+                    });
+                    let _ = reply.send(result);
                 }
                 Cmd::Cut {
                     session_id,

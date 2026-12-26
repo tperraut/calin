@@ -69,6 +69,19 @@ async fn conversation_keeps_open_rows_and_their_causes_across_the_cut() {
     let dir = TempDir::new().unwrap();
     let store = open(&dir).await;
     let id = store.create_session(new_session("p")).await.unwrap().id;
+    let brief = letter(
+        "brief",
+        MessageKind::Dispatch,
+        ("parent", Some("P")),
+        (&id, Some("L")),
+        "start",
+    );
+    add(
+        &store,
+        &id,
+        EventDraft::new(EventBody::MessageReceived { message: brief }),
+    )
+    .await;
     let queued = add(&store, &id, message(0)).await;
     let draft = |body| EventDraft::new(body).agent("L");
     let mut request = permission_request("check");
@@ -109,6 +122,8 @@ async fn conversation_keeps_open_rows_and_their_causes_across_the_cut() {
     assert!(snap.events.starts_with(&pending));
     assert_eq!(snap.recent_from, pending.len() as u64 + 2);
     assert!(snap.events.windows(2).all(|pair| pair[0].seq < pair[1].seq));
+    let store = reopen_with_v23_index(&dir, store, &id).await;
+    assert_eq!(store.conversation(&id, false).await.unwrap(), snap);
     let next = add(&store, &id, draft(delta("call"))).await;
     let tail = store.subscribe(&id, snap.head_seq).await.unwrap();
     assert_eq!(tail.backlog, [(*next).clone()]);
@@ -132,12 +147,32 @@ async fn conversation_keeps_open_rows_and_their_causes_across_the_cut() {
         add(&store, &id, draft(body)).await;
     }
     let closed = store.conversation(&id, false).await.unwrap();
-    assert_eq!(closed.events.len(), 61);
-    assert_eq!(closed.events.first(), pending.last());
+    assert_eq!(closed.events.len(), 62);
+    assert_eq!(closed.events.first(), pending.first());
+    assert_eq!(closed.events.get(1), pending.last());
     assert!(closed.head_seq > closed.events.last().unwrap().seq);
     assert_eq!((closed.prompts, closed.questions), (62, 1));
     let full = store.conversation(&id, true).await.unwrap();
+    assert_eq!(full.recent_from, 1);
     assert_eq!((full.prompts, full.questions), (62, 1));
+}
+
+async fn reopen_with_v23_index(dir: &TempDir, store: Store, id: &str) -> Store {
+    store.close().await;
+    let log = store.home().log_path(id);
+    let bytes = std::fs::read(&log).unwrap();
+    let db = rusqlite::Connection::open(store.home().db_path()).unwrap();
+    db.execute_batch(
+        "ALTER TABLE events DROP COLUMN conversation_key;
+         ALTER TABLE events DROP COLUMN tool_item_id;
+         ALTER TABLE events DROP COLUMN item_kind;
+         PRAGMA user_version = 23;",
+    )
+    .unwrap();
+    drop(db);
+    let reopened = open(dir).await;
+    assert_eq!(std::fs::read(log).unwrap(), bytes);
+    reopened
 }
 
 #[tokio::test]
@@ -153,7 +188,19 @@ async fn conversation_reads_a_compact_tail_from_a_long_reindexed_log() {
     ];
     for i in 1..=797 {
         let key = format!("call-{i}");
-        let call = |state| tool(&key, ToolKind::Read, "file", state);
+        let call = |state| {
+            if i % 2 == 0 {
+                Item {
+                    id: key.clone(),
+                    status: state,
+                    content: ItemContent::Text {
+                        text: "Summary".into(),
+                    },
+                }
+            } else {
+                tool(&key, ToolKind::Read, "file", state)
+            }
+        };
         lines.push((i, Some("lead"), started(call(ItemStatus::Running))));
         for _ in 0..8 {
             lines.push((
@@ -195,6 +242,61 @@ async fn conversation_reads_a_compact_tail_from_a_long_reindexed_log() {
 }
 
 #[tokio::test]
+async fn conversation_keeps_complete_tool_runs_and_the_lead_page_before_a_busy_subagent() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("p")).await.unwrap().id;
+    store.close().await;
+    let mut lines = vec![(0, None, spawned(agent("L", &id)))];
+    let call = |key: &str, kind| completed(tool(key, kind, "do", ItemStatus::Completed));
+    for i in 0..70 {
+        lines.push((i, None, message(i as u64).body));
+    }
+    for i in 0..80 {
+        lines.push((80 + i, Some("L"), call(&format!("t{i}"), ToolKind::Read)));
+    }
+    lines.push((160, Some("L"), call("delegate", ToolKind::Task)));
+    lines.push((161, Some("L"), spawned(subagent("S", &id, "L", "helper"))));
+    for i in 0..80 {
+        lines.push((162 + i, Some("S"), call(&format!("s{i}"), ToolKind::Read)));
+    }
+    write_log(&Home::new(dir.path()), &id, lines);
+    let store = open(&dir).await;
+    let recent = store.conversation(&id, false).await.unwrap();
+    assert!(recent.has_older);
+    let tail = read_log(&store, &id);
+    assert!(recent.events.ends_with(&tail[42..]));
+    assert!(recent.recent_from <= 43);
+}
+
+#[tokio::test]
+async fn conversation_keeps_older_locations_and_errors_as_context() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("p")).await.unwrap().id;
+    let mut read = tool("read", ToolKind::Read, "file", ItemStatus::Completed);
+    if let ItemContent::Tool { locations, .. } = &mut read.content {
+        locations.push("/repo/file.rs".into());
+    }
+    add(&store, &id, EventDraft::new(completed(read))).await;
+    add(
+        &store,
+        &id,
+        EventDraft::new(EventBody::Error {
+            message: "Limit".into(),
+        }),
+    )
+    .await;
+    let context = read_log(&store, &id);
+    for i in 1..=65 {
+        add(&store, &id, message(i)).await;
+    }
+    let recent = store.conversation(&id, false).await.unwrap();
+    assert!(recent.events.starts_with(&context));
+    assert_eq!(recent.recent_from, 8);
+}
+
+#[tokio::test]
 async fn conversation_retains_item_order_but_skips_replaced_deltas_and_withdrawals() {
     let dir = TempDir::new().unwrap();
     let store = open(&dir).await;
@@ -203,6 +305,8 @@ async fn conversation_retains_item_order_but_skips_replaced_deltas_and_withdrawa
     let end = completed(tool("x", ToolKind::Execute, "run", ItemStatus::Completed));
     let user = add(&store, &id, message(1)).await;
     for body in [
+        start.clone(),
+        end.clone(),
         start,
         EventBody::ItemDelta {
             item_id: "x".into(),
@@ -217,9 +321,10 @@ async fn conversation_retains_item_order_but_skips_replaced_deltas_and_withdrawa
     }
     let snap = store.conversation(&id, false).await.unwrap();
     assert!(!snap.has_older);
+    assert_eq!(snap.recent_from, 1);
     let all = read_log(&store, &id);
-    assert_eq!(snap.events, [all[1].clone(), all[4].clone()]);
-    assert_eq!(snap.head_seq, 5);
+    assert_eq!(snap.events, [all[1].clone(), all[6].clone()]);
+    assert_eq!(snap.head_seq, 7);
     assert_eq!((snap.prompts, snap.questions), (1, 0));
 }
 
