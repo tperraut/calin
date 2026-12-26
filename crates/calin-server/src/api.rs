@@ -784,6 +784,37 @@ pub(crate) async fn unstage_attachment(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub(crate) async fn github_attachment(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
+    const REFUSAL: &str = "GitHub images can only be loaded from Calin";
+    if headers
+        .get_all("sec-fetch-site")
+        .iter()
+        .any(|site| site != "same-origin" && site != "none")
+    {
+        return Err(ApiFailure::new(StatusCode::FORBIDDEN, REFUSAL));
+    }
+    if headers.contains_key(axum::http::header::ORIGIN) {
+        crate::confirm::from_the_app(&headers, REFUSAL)?;
+    }
+    let (kind, bytes) = state.manager.github_attachment(&id).await?;
+    let policy = "default-src 'none'; sandbox; style-src 'unsafe-inline'; font-src data:; \
+                  frame-ancestors 'none'; base-uri 'none'";
+    let headers = [
+        (CONTENT_TYPE, kind),
+        (CONTENT_DISPOSITION, "inline"),
+        (CONTENT_SECURITY_POLICY, policy),
+        (
+            axum::http::HeaderName::from_static("cross-origin-resource-policy"),
+            "same-origin",
+        ),
+    ];
+    Ok((headers, axum::body::Bytes::from_owner(bytes)).into_response())
+}
+
 /// Served with the type the server recognised, as a download unless it is
 /// an image, and sandboxed: nothing in it can run on this origin.
 pub(crate) async fn get_attachment(

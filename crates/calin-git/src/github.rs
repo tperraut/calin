@@ -1,13 +1,11 @@
 //! GitHub through the `gh` CLI: whether it can be used at all, and the pull
 //! request of a branch. `gh` brings the user's login, so Calin holds no token.
 //!
-//! Every invocation runs without prompts, with a time limit, and with its
-//! standard error kept for the error message.
+//! Every invocation runs without prompts and with a time limit.
 
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
-use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -19,6 +17,7 @@ use crate::error::{Error, Result};
 use crate::setup::{Ended, in_own_group, kill_group, wait_until};
 
 mod actions;
+mod attachment;
 mod created;
 mod diff;
 mod issues;
@@ -29,6 +28,7 @@ mod references;
 mod work;
 
 pub use actions::FailedJob;
+pub use attachment::AttachmentId;
 pub use created::{CreatedItem, created_by_command, parse_work_url, visit_shell_commands};
 pub use diff::parse_pull_request_diff;
 pub use issues::{IssueQuery, PullRequestItem, github_origin, on_github};
@@ -260,10 +260,22 @@ impl GitHub {
         args: &[&str],
         stdin: Option<&str>,
     ) -> std::result::Result<Ran, Failure> {
-        let mut child = self
-            .command(dir, args, stdin.is_some())
-            .spawn()
-            .map_err(Failure::Start)?;
+        let mut command = self.command(dir, args, stdin.is_some());
+        let ran = self.run_bytes(&mut command, stdin, u64::MAX)?;
+        Ok(Ran {
+            status: ran.status,
+            stdout: String::from_utf8_lossy(&ran.stdout).into_owned(),
+            stderr: ran.stderr,
+        })
+    }
+
+    fn run_bytes(
+        &self,
+        command: &mut Command,
+        stdin: Option<&str>,
+        limit: u64,
+    ) -> std::result::Result<Ran<Vec<u8>>, Failure> {
+        let mut child = command.spawn().map_err(Failure::Start)?;
 
         if let (Some(mut pipe), Some(text)) = (child.stdin.take(), stdin) {
             let bytes = text.as_bytes().to_vec();
@@ -273,7 +285,7 @@ impl GitHub {
                 let _ = pipe.write_all(&bytes);
             });
         }
-        let stdout = collect(child.stdout.take());
+        let stdout = collect(child.stdout.take().map(|pipe| pipe.take(limit)));
         let stderr = collect(child.stderr.take());
 
         let status = match wait_until(&mut child, Instant::now() + self.timeout, POLL, None) {
@@ -283,13 +295,12 @@ impl GitHub {
         };
         // Something it left running would hold the pipes open.
         kill_group(&child);
-        let text = |stream: mpsc::Receiver<Vec<u8>>| {
-            String::from_utf8_lossy(&stream.recv_timeout(DRAIN).unwrap_or_default()).into_owned()
-        };
+        let stdout = stdout.recv_timeout(DRAIN).unwrap_or_default();
+        let stderr = stderr.recv_timeout(DRAIN).unwrap_or_default();
         Ok(Ran {
             status,
-            stdout: text(stdout),
-            stderr: text(stderr).trim().to_owned(),
+            stdout,
+            stderr: String::from_utf8_lossy(&stderr).trim().to_owned(),
         })
     }
 
@@ -322,9 +333,9 @@ impl GitHub {
 }
 
 /// A finished invocation.
-struct Ran {
+struct Ran<T = String> {
     status: ExitStatus,
-    stdout: String,
+    stdout: T,
     /// Trimmed.
     stderr: String,
 }
@@ -513,6 +524,21 @@ exit 0
         pub(super) fn log(&self) -> Vec<String> {
             self.read("log").lines().map(str::to_owned).collect()
         }
+    }
+
+    #[test]
+    fn github_attachment_rejects_an_oversized_download_without_truncating_it() {
+        let fake = Fake::new();
+        let id = AttachmentId::parse("ab12cdef-1234-4321-9012-abcdef123456").unwrap();
+        let mut reply = b"HTTP/2.0 200 OK\r\nContent-Type: image/gif\r\n\r\n".to_vec();
+        let size = 10 * 1024 * 1024;
+        reply.extend_from_slice(b"GIF89a");
+        reply.resize(reply.len() + size - 6, 0);
+        fake.set("out-api---include", &reply);
+        assert_eq!(fake.github().attachment(&id).unwrap().len(), size);
+        reply.resize(reply.len() + 128 * 1024, 0);
+        fake.set("out-api---include", &reply);
+        assert!(fake.github().attachment(&id).is_none());
     }
 
     fn pull_request(overrides: Value) -> Value {
