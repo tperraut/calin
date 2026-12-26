@@ -10,7 +10,7 @@ import {
 } from "@calin/client/testing/fixtures";
 import { makeAgent, makeTeamMember } from "@calin/client/testing/orchestration";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { mountApp, PHONE, until } from "../../test/app";
+import { DESK, mountApp, PHONE, until } from "../../test/app";
 import { find, settle, unmountAll } from "../../test/render";
 
 const artifact = (over: Partial<Artifact>): Artifact => ({
@@ -203,8 +203,9 @@ describe("the Artifacts tool", () => {
     expect(names(host)).toEqual(["A.md", "x.html", "flow.svg", "plan.md"]);
   });
 
-  it("puts the files from the main planner's last reply first only for Value", async () => {
+  it.each([DESK, PHONE])("puts the planner's files first only for Value at %i", async (width) => {
     const { host, socket } = await mountApp("/tasks/t1/artifacts", {
+      width,
       sessions: sessions(),
       api: {
         listArtifacts: () => Promise.resolve(found),
@@ -227,9 +228,10 @@ describe("the Artifacts tool", () => {
         ),
       });
     };
-    const before = socket.subscriberCount(topic);
+    const before = width === DESK ? 1 : 0;
+    expect(socket.subscriberCount(topic)).toBe(before);
     await sortBy(host, "value");
-    expect(socket.subscriberCount(topic)).toBe(before + 1);
+    expect(socket.subscriberCount(topic)).toBe(1);
     expect(socket.subscriberCount(sessionTopic("c1"))).toBe(0);
     expect(names(host)).toEqual(["x.html", "flow.svg", "plan.md"]);
     socket.emit(topic, {
