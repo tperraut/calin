@@ -1,6 +1,6 @@
 import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { DESKTOP, start } from "./harness.mjs";
+import { DESKTOP, PHONE, start } from "./harness.mjs";
 
 const [binary, fixture, task, marker, count = "100"] = process.argv.slice(2);
 const runs = Number(count);
@@ -38,20 +38,21 @@ async function timeOpen(page, warm) {
   return ready.jsonValue();
 }
 
-async function checkOlderMessages(page, lead) {
+async function checkOlderMessages(page, lead, phone = false) {
   const older = page.locator('[data-part="show-older"]');
   await older.waitFor({ timeout: 5000 });
   const list = page.getByRole("region", { name: "Conversation", exact: true });
-  const anchor = await list.evaluateHandle((el) => {
-    el.scrollTop = Math.floor(el.scrollHeight / 2);
-    const box = el.getBoundingClientRect();
+  const anchor = await list.evaluateHandle((el, phone) => {
+    const scroller = phone ? el.closest("main") : el;
+    scroller.scrollTop = Math.floor(scroller.scrollHeight / 2);
+    const box = scroller.getBoundingClientRect();
     const row = [...el.children].find((child) => {
       const bounds = child.getBoundingClientRect();
       return bounds.bottom > box.top + 32 && bounds.top < box.bottom;
     });
     if (!row) throw new Error("No message at the reading position");
     return { list: el, row, height: el.scrollHeight, top: row.getBoundingClientRect().top };
-  });
+  }, phone);
   await older.evaluate((button) => button.focus({ preventScroll: true }));
   await page.keyboard.press("Enter");
   await page.waitForFunction(({ list, height }) => list.scrollHeight > height, anchor);
@@ -67,11 +68,11 @@ async function checkOlderMessages(page, lead) {
     top: row.getBoundingClientRect().top,
     text: row.textContent,
   }));
-  await page.waitForFunction(({ task, lead }) => {
-    const list = document.querySelector('[role="region"][aria-label="Conversation"]');
+  await page.waitForFunction(({ task, lead, phone }) => {
+    const list = document.querySelector(phone ? "main" : '[role="region"][aria-label="Conversation"]');
     const ui = JSON.parse(localStorage.getItem("calin.app.ui.v1"));
     return ui?.places?.[task]?.[`scroll:${lead}`]?.startsWith(`${Math.round(list.scrollTop)}:`);
-  }, { task, lead });
+  }, { task, lead, phone });
   await page.reload();
   await page.waitForFunction(({ index, top, text }) => {
     const row = document.querySelector('[role="region"][aria-label="Conversation"]')?.children[index];
@@ -113,6 +114,7 @@ try {
     await page.evaluate(() => document.addEventListener("click", () => performance.mark("open-chat"), { capture: true, once: true }));
     await link.click();
     warm.push(await timeOpen(page, true));
+    console.log(JSON.stringify({ run: i + 1, freshMs: cold[i], reloadMs: reload[i], reopenMs: warm[i] }));
     if (i === 0) await checkOlderMessages(page, lead);
     if (errors.length) throw new Error(errors.join("\n"));
     await page.context().close();
@@ -120,6 +122,16 @@ try {
   report("Direct URL, fresh context", cold);
   report("Reload in the same tab", reload);
   report("Reopen from Flow", warm);
+  const phone = await env.open(PHONE, "phone", { storageState });
+  await phone.page.goto(url);
+  await phone.page.waitForFunction(() => {
+    const main = document.querySelector("main");
+    return main?.scrollTop > 0 && main.scrollHeight - main.clientHeight - main.scrollTop <= 32;
+  });
+  await checkOlderMessages(phone.page, lead, true);
+  if (phone.errors.length) throw new Error(phone.errors.join("\n"));
+  await phone.page.context().close();
+  console.log("Reading position preserved on desktop and phone");
 } finally {
   await env.close();
 }
