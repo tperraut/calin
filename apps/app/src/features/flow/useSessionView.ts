@@ -11,20 +11,25 @@ import {
 import { AppDataContext, type AppData } from "../../app/data";
 
 const RECENT_LIMIT = 4;
-type Replay = { folded: SessionView; head: number };
+type Replay = { folded: SessionView; head: number; subscribed: boolean };
 type LiveView = ReturnType<typeof follow>;
 type Views = { live: Map<string, LiveView>; recent: Map<string, Replay> };
 const bySocket = new WeakMap<SocketClient, Views>();
 
-function follow(socket: SocketClient, id: string, replay: Replay) {
+function follow(socket: SocketClient, id: string, replay: Replay, knownHead: Accessor<number>) {
   const topic = sessionTopic(id);
-  const ready = () => replay.folded.seq >= replay.head;
+  const advanceHead = (seq = 0) => {
+    replay.head = Math.max(replay.head, knownHead(), seq);
+  };
+  advanceHead();
+  const ready = () => replay.subscribed && replay.folded.seq >= replay.head;
   const [published, publish] = createSignal(ready() ? replay.folded : undefined);
   const stop = socket.subscribe(
     topic,
     (msg) => {
       if (msg.op === "subscribed") {
-        replay.head = replay.head === Infinity ? msg.head_seq : Math.max(replay.head, msg.head_seq);
+        advanceHead(msg.head_seq);
+        replay.subscribed = true;
       } else if (msg.op === "event") {
         const result = applyEvent(replay.folded, msg.event);
         if (result.outcome === "gap") {
@@ -50,10 +55,9 @@ function acquire({ socket, sessions }: AppData, id: string) {
   const { live, recent } = views;
   let entry = live.get(id);
   if (!entry) {
-    const replay = recent.get(id) ?? { folded: emptySessionView, head: Infinity };
-    const headAtOpen = untrack(() => sessions.get(id)?.head_seq ?? 0);
-    replay.head = Math.max(replay.head, headAtOpen);
-    entry = follow(socket, id, replay);
+    const replay = recent.get(id) ?? { folded: emptySessionView, head: 0, subscribed: false };
+    const knownHead = () => untrack(() => sessions.get(id)?.head_seq ?? 0);
+    entry = follow(socket, id, replay, knownHead);
     recent.delete(id);
     live.set(id, entry);
   }
