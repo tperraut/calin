@@ -22,6 +22,33 @@ const team = [
 const text = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
 
 describe("the Flow tool", () => {
+  it("stops starting child replays when the planner opens between frames", async () => {
+    const callbacks = new Map<number, FrameRequestCallback>();
+    let frame = 0;
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      callbacks.set(++frame, callback);
+      return frame;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => callbacks.delete(id));
+    try {
+      const { host, socket } = await mountApp("/tasks/s1", {
+        sessions: [session],
+        api: { getGraph: async () => makeGraph(), getTeam: async () => team },
+      });
+      await until(() => socket.subscriberCount(sessionTopic("s2")) > 0);
+      expect(socket.subscriberCount(sessionTopic("s3"))).toBe(0);
+      find<HTMLAnchorElement>(host, '[data-node="session:s1"] a').click();
+      await until(() => host.querySelector('[data-part="agent-header"]') !== null);
+      for (const callback of [...callbacks.values()]) callback(0);
+      expect(socket.subscriberCount(sessionTopic("s3"))).toBe(0);
+      find<HTMLAnchorElement>(host, 'a[aria-label="Flow"]').click();
+      await until(() => socket.subscriberCount(sessionTopic("s3")) > 0);
+      expect(socket.subscriberCount(sessionTopic("s2"))).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps the planner reply ready when opening it from the graph without Info", async () => {
     const { host, socket } = await mountApp("/tasks/s1?panel=agents", {
       sessions: [session],
