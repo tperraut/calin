@@ -39,7 +39,7 @@ describe("the Flow tool", () => {
       expect(socket.subscriberCount(sessionTopic("s3"))).toBe(0);
       find<HTMLAnchorElement>(host, '[data-node="session:s1"] a').click();
       await until(() => host.querySelector('[data-part="agent-header"]') !== null);
-      for (const callback of [...callbacks.values()]) callback(0);
+      for (const callback of callbacks.values()) callback(0);
       expect(socket.subscriberCount(sessionTopic("s3"))).toBe(0);
       find<HTMLAnchorElement>(host, 'a[aria-label="Flow"]').click();
       await until(() => socket.subscriberCount(sessionTopic("s3")) > 0);
