@@ -8,6 +8,10 @@ import { PullImage } from "./PullImage";
 type Fold = { kind: "fold"; summary: string; content: Part[]; open: boolean };
 type Part = Block | Fold;
 
+function fold(attrs: string, summary: string, content: Part[]): Fold {
+  return { kind: "fold", summary, content, open: /\sopen(?:\s|=|$)/i.test(attrs) };
+}
+
 function* sections(text: string, patterns: readonly RegExp[]) {
   let start = 0;
   for (const match of matchesOutsideCode(text, patterns)) {
@@ -66,17 +70,12 @@ function parts(blocks: Block[]): Part[] {
     }
     for (const section of sections(raw, folding)) {
       if (typeof section === "string") {
-        stack[0].push(...parseMarkdown(section, 0, richInline));
+        stack[0].push(...parseMarkdown(section, 0, reader));
       } else if (section.fields.summary === undefined) {
         if (stack.length > 1) stack.shift();
       } else if (stack.length < 8) {
         const content: Part[] = [];
-        stack[0].push({
-          kind: "fold",
-          summary: section.fields.summary,
-          open: /\sopen(?:\s|=|$)/i.test(section.fields.attrs),
-          content,
-        });
+        stack[0].push(fold(section.fields.attrs, section.fields.summary, content));
         stack.unshift(content);
       }
     }
@@ -86,11 +85,12 @@ function parts(blocks: Block[]): Part[] {
 
 const inline = new RegExp(
   [
+    /<details\b(?<attrs>[^<>]*)>\s*<summary\b[^<>]*>(?<summary>[^<\n]{0,2048})<\/summary>(?<content>[^<\n]{0,2048})<\/details>/,
     /<(?<name>b|sub|code)\b[^<>]*>(?<body>[^<]*)<\/\k<name>>/,
     /<br\s*\/?>/,
     /(?:<a\b[^<>]*>\s*)?(?:<picture>\s*(?:<source\b[^<>]*>\s*)*)?<img\b[^<>]*>(?:\s*<\/picture>)?(?:\s*<\/a>)?/,
-    /\[!\[(?<badge>[^\][\n]*)\]\((?<image>[^\s)]+)\)\]\((?<link>[^\s)]+)\)/,
-    /!\[(?<alt>[^\][\n]*)\]\((?<src>[^\s)]+)(?:\s+"[^"]*")?\)/,
+    /\[!\[(?<badge>[^\][\n]*)\]\((?<image>[^\s)[]{1,2048})\)\]\((?<link>[^\s)[]{1,2048})\)/,
+    /!\[(?<alt>[^\][\n]*)\]\((?<src>[^\s)[]{1,2048})(?:\s+"[^"]*")?\)/,
   ]
     .map((pattern) => pattern.source)
     .join("|"),
@@ -98,6 +98,10 @@ const inline = new RegExp(
 );
 
 const richInline = (text: string) => parseInline(text, 0, false, inline);
+const reader = {
+  inline: richInline,
+  startsBlock: (line: string) => /^\s*<\/?details\b/i.test(line),
+};
 
 function decode(text: string): string {
   return text.replace(/&(?:\w+|#\w+);/g, (entity) => {
@@ -124,6 +128,10 @@ function picture(tag: string) {
 
 function markup(match: RegExpExecArray): JSX.Element {
   const { name, body, alt, src, badge, image, link } = match.groups ?? {};
+  if (match.groups?.summary !== undefined) {
+    const { attrs, summary, content } = match.groups;
+    return partElement(fold(attrs, summary, parseMarkdown(content, 0, reader)));
+  }
   switch (name?.toLowerCase()) {
     case "code":
       return inlines([{ kind: "code", text: decode(body) }]);
@@ -164,7 +172,7 @@ function partElement(part: Part): JSX.Element {
 export function PullMarkdown(props: { text: string }) {
   const text = createMemo(() => props.text);
   const content = createMemo(() =>
-    parts(parseMarkdown(withoutComments(text().replace(/\r\n?/g, "\n")), 0, richInline)),
+    parts(parseMarkdown(withoutComments(text().replace(/\r\n?/g, "\n")), 0, reader)),
   );
   return (
     <div class="flex min-w-0 flex-col gap-3 wrap-anywhere whitespace-pre-wrap">
