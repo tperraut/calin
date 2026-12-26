@@ -23,8 +23,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use calin_proto::{
-    AttachRepoRequest, Attachment, Event, EventBody, Graph, IssueRef, PermissionMode, Session,
-    SessionDetail, SessionUsage, TeamMember, Timeline, Usage, UsageSession, WorkLink, WorkflowRun,
+    AttachRepoRequest, Attachment, ConversationSnapshot, Event, EventBody, Graph, IssueRef,
+    PermissionMode, Session, SessionDetail, SessionUsage, TeamMember, Timeline, Usage,
+    UsageSession, WorkLink, WorkflowRun,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -330,17 +331,22 @@ impl Store {
         .await
     }
 
-    pub async fn conversation(
-        &self,
-        session_id: &str,
-        full: bool,
-    ) -> Result<calin_proto::ConversationSnapshot> {
-        let replay = self.subscribe(session_id, 0).await?;
-        tokio::task::spawn_blocking(move || {
-            conversation::snapshot(replay.head_seq, replay.backlog, full)
-        })
-        .await
-        .map_err(|error| std::io::Error::other(error).into())
+    pub async fn conversation(&self, session_id: &str, full: bool) -> Result<ConversationSnapshot> {
+        if full {
+            let replay = self.subscribe(session_id, 0).await?;
+            return Ok(conversation::full(replay.head_seq, replay.backlog));
+        }
+        let selection = self
+            .call(|reply| Cmd::Conversation {
+                session_id: session_id.to_owned(),
+                reply,
+            })
+            .await?;
+        let path = self.home.log_path(session_id);
+        let session_id = session_id.to_owned();
+        tokio::task::spawn_blocking(move || selection.read(&path, &session_id))
+            .await
+            .map_err(std::io::Error::other)?
     }
 
     /// Everything after `after_seq`: the backlog from the log, then live events.
