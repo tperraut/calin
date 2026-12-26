@@ -135,16 +135,18 @@ repo filter ("All repos" first) and three tabs.
   comments and reviews can mix Markdown with inline formatting, collapsible sections and linked
   pictures. Code samples stay literal. Scripts, event handlers and arbitrary styles never run.
   Only GitHub images load automatically. Pictures can supply a dark version and must fit the
-  preview at phone width. Other web images stay links. Issues and agent messages keep their
-  existing Markdown behavior.
+  preview at phone width, including in comparison tables. Refreshing unchanged messages keeps
+  expanded sections and their loaded images. Other web images stay links. Issues and agent
+  messages keep their existing Markdown behavior.
 - Opening a PR never waits for images. The browser loads pictures near the viewport and keeps
   their links usable while they load. It can read images directly from `raw.githubusercontent.com`,
   `user-images.githubusercontent.com` and `private-user-images.githubusercontent.com` over HTTPS.
   For `github.com/user-attachments/assets/<UUID>`, the paired client requests
   `GET /github/attachments/{id}`. Calin accepts only an attachment UUID, builds the GitHub URL
   itself and uses its signed-in GitHub CLI. It serves sandboxed images up to 10 MiB. Up to four
-  downloads run at once, and simultaneous requests for the same ID share one download. A missing
-  image or denied access leaves the link available. Dry run supplies a sample SVG offline.
+  downloads run at once, independently of list reads. Simultaneous requests for the same ID
+  share one download. A missing image or denied access leaves the link available. Dry run
+  supplies a sample SVG offline.
 - Detail pages: `/work/<repo id>/pull/<number>` and `/work/<repo id>/issue/<number>`. The pull
   request popover of a session's repo strip and the link chips lead there.
 - Dry run: the sample issues, three sample pull requests (open with a failing check, draft with
