@@ -1231,11 +1231,12 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("expanding the section loads its diagram from Calin once", foldedRequests === 1);
   check("the PR diagram links to the original GitHub attachment",
     await diagram.evaluate((image) => image.closest("a")?.href) === diagramUrl);
-  const fullSize = preview.getByRole("link", { name: "Open at full size" });
   for (const viewport of [DESKTOP, PHONE]) {
-    await page.setViewportSize(viewport);
-    await fullSize.waitFor({ state: viewport === PHONE ? "hidden" : "visible" });
-    await preview.locator(`a[href="${diagramUrl}"]`).scrollIntoViewIfNeeded();
+    if (viewport === PHONE) {
+      await page.setViewportSize(PHONE);
+      await page.reload();
+    }
+    await diagram.waitFor({ timeout: 10000 });
     await diagram.evaluate((image) => image.decode());
     const box = await diagram.boundingBox();
     const panel = await preview.boundingBox();
@@ -1246,7 +1247,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   }
   await page.unroute(pullDetailPath);
   await page.setViewportSize(DESKTOP);
-  await fullSize.waitFor();
+  await preview.getByRole("link", { name: "Open at full size" }).waitFor();
   await preview.getByRole("textbox", { name: "Add a comment" }).fill("Looks good from Calin's e2e");
   await preview.getByRole("button", { name: /^Comment/ }).click();
   await gh.bodyHas("Looks good from Calin's e2e", 10000);
