@@ -486,6 +486,19 @@ pub(crate) async fn working_directory(work_dir: &Path, repos: &[SessionRepo]) ->
     .await
 }
 
+/// Makes sure the session's artifacts folder is there. A link in its place is
+/// refused: the agent would be let into whatever it points to.
+pub(crate) async fn make_artifacts_dir(dir: PathBuf) -> Result<PathBuf> {
+    blocking(move || {
+        std::fs::create_dir_all(&dir)?;
+        if std::fs::symlink_metadata(&dir)?.is_symlink() {
+            return Err(Error::Conflict(format!("{} is a link", dir.display())));
+        }
+        Ok(dir)
+    })
+    .await
+}
+
 /// The repo the agent's working directory is in. A session started without
 /// repos has none, whatever is attached to it later: its agent keeps working
 /// in the session's own folder, which is also where its conversation lives.

@@ -24,11 +24,10 @@ pub(crate) enum Verdict {
 pub(crate) enum Target {
     /// One of Calin's own tools.
     Orchestrator,
-    /// A file tool: for each path it names, the index of the repo that holds
-    /// it, or `None` when no repo of the session does.
+    /// A file tool, with where each path it names lies.
     Files {
         write: bool,
-        repos: Vec<Option<usize>>,
+        places: Vec<Place>,
         guarded: bool,
     },
     Other,
@@ -36,16 +35,40 @@ pub(crate) enum Target {
     Escalation,
 }
 
+/// Where a path lies in what the session may touch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// In the repo at this index of the session's repo set.
+    Repo(usize),
+    /// In the session's artifacts folder (workspace spec, section 7).
+    Artifacts,
+    Outside,
+}
+
+impl Place {
+    pub(crate) fn repo(&self) -> Option<usize> {
+        match self {
+            Self::Repo(index) => Some(*index),
+            Self::Artifacts | Self::Outside => None,
+        }
+    }
+}
+
+/// Whether every path lies in a repo of the session or its artifacts folder.
+fn all_inside(places: &[Place]) -> bool {
+    !places.is_empty() && !places.contains(&Place::Outside)
+}
+
 /// Whether a session-wide allow of a tool covers this request: never a
 /// widening of the agent's rights, and for a file tool only paths inside
-/// the session's repos, none of them under `.git`. What the policy would
-/// ask about for those is asked again.
+/// the session's repos or its artifacts folder, none of them under `.git`.
+/// What the policy would ask about for those is asked again.
 pub(crate) fn covered_by_session_allow(target: &Target) -> bool {
     match target {
         Target::Escalation => false,
-        Target::Files { repos, guarded, .. } => {
-            !guarded && !repos.is_empty() && repos.iter().all(Option::is_some)
-        }
+        Target::Files {
+            places, guarded, ..
+        } => !guarded && all_inside(places),
         Target::Orchestrator | Target::Other => true,
     }
 }
@@ -54,18 +77,18 @@ pub(crate) fn covered_by_session_allow(target: &Target) -> bool {
 ///
 /// - Calin's own tools are always allowed: they do nothing the session could
 ///   not already do.
-/// - A file tool whose every path is inside the session's repos reads freely
-///   and writes when the mode accepts edits. Writing to a repo attached
-///   `read` is refused in every mode.
+/// - A file tool whose every path is inside the session's repos or its
+///   artifacts folder reads freely and writes when the mode accepts edits.
+///   Writing to a repo attached `read` is refused in every mode.
 /// - Everything else is as before repos could be attached mid-session:
 ///   `autonomous` allows, the other modes ask.
 pub(crate) fn decide(mode: PermissionMode, target: &Target, repos: &[SessionRepo]) -> Verdict {
     if let Target::Files {
         write,
-        repos: placed,
+        places,
         guarded,
     } = target
-        && let Some(verdict) = files_verdict(mode, *write, placed, *guarded, repos)
+        && let Some(verdict) = files_verdict(mode, *write, places, *guarded, repos)
     {
         return verdict;
     }
@@ -76,21 +99,17 @@ pub(crate) fn decide(mode: PermissionMode, target: &Target, repos: &[SessionRepo
 }
 
 /// The verdict on a file tool from where its paths are, when that settles
-/// it: a write to a `read` repo, or paths all inside the session's repos.
+/// it: a write to a `read` repo, or paths all inside what the session may touch.
 fn files_verdict(
     mode: PermissionMode,
     write: bool,
-    placed: &[Option<usize>],
+    places: &[Place],
     guarded: bool,
     repos: &[SessionRepo],
 ) -> Option<Verdict> {
-    let held: Vec<&SessionRepo> = placed
+    if let Some(read_only) = places
         .iter()
-        .flatten()
-        .filter_map(|i| repos.get(*i))
-        .collect();
-    if let Some(read_only) = held
-        .iter()
+        .filter_map(|place| repos.get(place.repo()?))
         .find(|repo| write && repo.mode == RepoMode::Read)
     {
         let way_out = if read_only.primary {
@@ -105,11 +124,10 @@ fn files_verdict(
             read_only.name
         )));
     }
-    let all_inside = !placed.is_empty() && held.len() == placed.len();
     // What is inside `.git` is the repository itself, not one of its
     // files: Calin's own file routes never write there either.
     let may_write = !guarded && mode != PermissionMode::Ask;
-    (all_inside && (!write || may_write)).then_some(Verdict::Allow)
+    (all_inside(places) && (!write || may_write)).then_some(Verdict::Allow)
 }
 
 /// Blocking: resolves links on disk. The verdict on a file tool that reaches
@@ -142,34 +160,44 @@ pub(crate) fn attachments_verdict(access: &ToolAccess, dir: &Path) -> Option<Ver
 }
 
 /// Blocking: resolves links on disk. Places what a request reaches for.
-pub(crate) fn place(access: &ToolAccess, repos: &[SessionRepo]) -> Target {
+pub(crate) fn place(access: &ToolAccess, repos: &[SessionRepo], artifacts: &Path) -> Target {
     let (paths, write) = match access {
         ToolAccess::Orchestrator => return Target::Orchestrator,
         ToolAccess::Files { paths, write } if !paths.is_empty() => (paths, *write),
         ToolAccess::Files { .. } | ToolAccess::Other => return Target::Other,
         ToolAccess::Escalation => return Target::Escalation,
     };
-    let roots: Vec<PathBuf> = repos
+    let roots: Vec<(Place, PathBuf)> = repos
         .iter()
-        .map(|repo| real(Path::new(&repo.path)))
+        .enumerate()
+        .map(|(index, repo)| (Place::Repo(index), real(Path::new(&repo.path))))
+        .chain([(Place::Artifacts, real_but_last(artifacts))])
         .collect();
     let real_paths: Vec<PathBuf> = paths.iter().map(|path| real(path)).collect();
     Target::Files {
         write,
-        repos: real_paths.iter().map(|path| holder(path, &roots)).collect(),
+        places: real_paths.iter().map(|path| holder(path, &roots)).collect(),
         guarded: real_paths.iter().chain(paths).any(|path| in_git_dir(path)),
     }
 }
 
-/// The index of the root that holds `path`: the longest one that is a prefix
-/// of it, so a repo nested in another one wins. The root itself is inside.
-fn holder(path: &Path, roots: &[PathBuf]) -> Option<usize> {
+/// Where `path` lies: in the longest root that is a prefix of it, so a repo
+/// nested in another one wins. The root itself is inside.
+fn holder(path: &Path, roots: &[(Place, PathBuf)]) -> Place {
     roots
         .iter()
-        .enumerate()
         .filter(|(_, root)| path.starts_with(root))
         .max_by_key(|(_, root)| root.components().count())
-        .map(|(index, _)| index)
+        .map_or(Place::Outside, |(place, _)| *place)
+}
+
+/// [`real`], except that a link at `path` itself is not followed: replacing
+/// the folder with a link does not open what the link points to.
+fn real_but_last(path: &Path) -> PathBuf {
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => real(parent).join(name),
+        _ => real(path),
+    }
 }
 
 /// The path with every link in it resolved, which is where a write through it
@@ -206,16 +234,26 @@ mod tests {
 
     #[test]
     fn a_session_wide_allow_never_covers_guarded_outside_or_escalating_requests() {
-        let files = |repos: Vec<Option<usize>>, guarded: bool| Target::Files {
+        let files = |places: Vec<Place>, guarded: bool| Target::Files {
             write: true,
-            repos,
+            places,
             guarded,
         };
-        assert!(covered_by_session_allow(&files(vec![Some(0)], false)));
+        assert!(covered_by_session_allow(&files(
+            vec![Place::Repo(0)],
+            false
+        )));
+        assert!(covered_by_session_allow(&files(
+            vec![Place::Artifacts],
+            false
+        )));
         assert!(covered_by_session_allow(&Target::Other));
-        assert!(!covered_by_session_allow(&files(vec![Some(0)], true)));
         assert!(!covered_by_session_allow(&files(
-            vec![Some(0), None],
+            vec![Place::Repo(0)],
+            true
+        )));
+        assert!(!covered_by_session_allow(&files(
+            vec![Place::Repo(0), Place::Outside],
             false
         )));
         assert!(!covered_by_session_allow(&files(vec![], false)));
@@ -231,6 +269,8 @@ mod tests {
         PermissionMode::AcceptEdits,
         PermissionMode::Autonomous,
     ];
+
+    const ARTIFACTS: &str = "work/artifacts";
 
     fn repo(name: &str, mode: RepoMode, path: &Path) -> SessionRepo {
         SessionRepo {
@@ -257,7 +297,14 @@ mod tests {
     fn world() -> World {
         let dir = TempDir::new().unwrap();
         let root = std::fs::canonicalize(dir.path()).unwrap();
-        for folder in ["api/src", "web", "docs/guide", "outside", "api/.git"] {
+        for folder in [
+            "api/src",
+            "web",
+            "docs/guide",
+            "outside",
+            "api/.git",
+            ARTIFACTS,
+        ] {
             std::fs::create_dir_all(root.join(folder)).unwrap();
         }
         std::fs::write(root.join("api/src/lib.rs"), "").unwrap();
@@ -280,7 +327,11 @@ mod tests {
                 paths: paths.iter().map(|path| self.root.join(path)).collect(),
                 write,
             };
-            decide(mode, &place(&access, &self.repos), &self.repos)
+            decide(
+                mode,
+                &place(&access, &self.repos, &self.root.join(ARTIFACTS)),
+                &self.repos,
+            )
         }
     }
 
@@ -337,6 +388,35 @@ mod tests {
                 assert_eq!(world.verdict(Autonomous, write, &[path]), Allow, "{path}");
             }
         }
+    }
+
+    #[test]
+    fn the_artifacts_folder_follows_the_mode_like_a_write_repo() {
+        use PermissionMode::{AcceptEdits, Ask, Autonomous};
+        let world = world();
+        let report = "work/artifacts/report.md";
+        for mode in MODES {
+            assert_eq!(world.verdict(mode, false, &[report]), Verdict::Allow);
+        }
+        assert_eq!(world.verdict(Ask, true, &[report]), Verdict::Ask);
+        for mode in [AcceptEdits, Autonomous] {
+            assert_eq!(world.verdict(mode, true, &[report]), Verdict::Allow);
+        }
+        let with_code = ["api/src/lib.rs", report];
+        assert_eq!(world.verdict(AcceptEdits, true, &with_code), Verdict::Allow);
+        for beside in ["work/notes.md", "work/artifacts/../notes.md"] {
+            assert_eq!(world.verdict(AcceptEdits, true, &[beside]), Verdict::Ask);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_place_of_the_artifacts_folder_opens_nothing() {
+        let world = world();
+        std::fs::remove_dir(world.root.join(ARTIFACTS)).unwrap();
+        std::os::unix::fs::symlink(world.root.join("outside"), world.root.join(ARTIFACTS)).unwrap();
+        let verdict = world.verdict(PermissionMode::AcceptEdits, true, &["work/artifacts/x.md"]);
+        assert_eq!(verdict, Verdict::Ask);
     }
 
     #[test]
@@ -435,28 +515,29 @@ mod tests {
     #[test]
     fn other_tools_follow_the_mode_and_calins_own_are_always_allowed() {
         let world = world();
+        let artifacts = world.root.join(ARTIFACTS);
         for mode in MODES {
-            let own = place(&ToolAccess::Orchestrator, &world.repos);
+            let own = place(&ToolAccess::Orchestrator, &world.repos, &artifacts);
             assert_eq!(decide(mode, &own, &world.repos), Verdict::Allow, "{mode:?}");
             let expected = match mode {
                 PermissionMode::Autonomous => Verdict::Allow,
                 _ => Verdict::Ask,
             };
-            let other = place(&ToolAccess::Other, &world.repos);
+            let other = place(&ToolAccess::Other, &world.repos, &artifacts);
             assert_eq!(decide(mode, &other, &world.repos), expected, "{mode:?}");
             // A file tool that names nothing is like any other tool.
             let nothing = ToolAccess::Files {
                 paths: Vec::new(),
                 write: false,
             };
-            assert_eq!(place(&nothing, &world.repos), Target::Other);
+            assert_eq!(place(&nothing, &world.repos, &artifacts), Target::Other);
             // And so is every file tool in a session without repos.
             let access = ToolAccess::Files {
                 paths: vec![world.root.join("api/src/lib.rs")],
                 write: false,
             };
             assert_eq!(
-                decide(mode, &place(&access, &[]), &[]),
+                decide(mode, &place(&access, &[], &artifacts), &[]),
                 expected,
                 "{mode:?}"
             );
@@ -485,8 +566,8 @@ mod tests {
                 paths: vec![world.root.join(path)],
                 write: true,
             };
-            match place(&access, &repos) {
-                Target::Files { repos: placed, .. } => placed[0].map(|i| repos[i].name.clone()),
+            match place(&access, &repos, &world.root.join(ARTIFACTS)) {
+                Target::Files { places, .. } => places[0].repo().map(|i| repos[i].name.clone()),
                 other => panic!("{other:?}"),
             }
         };
@@ -539,7 +620,11 @@ mod tests {
             write: true,
         };
         assert_eq!(
-            decide(AcceptEdits, &place(&access, &repos), &repos),
+            decide(
+                AcceptEdits,
+                &place(&access, &repos, &world.root.join(ARTIFACTS)),
+                &repos
+            ),
             Verdict::Allow
         );
     }

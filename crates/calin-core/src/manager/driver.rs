@@ -45,13 +45,14 @@ use super::{
 use crate::briefing::{self, ChildOf, ReportedBranch};
 use crate::clock::now_ms;
 use crate::error::{Error, Result};
-use crate::policy::{self, Target, Verdict};
+use crate::home::ENV_ARTIFACTS_DIR;
+use crate::policy::{self, Place, Target, Verdict};
 use crate::repos::{Reservation, blocking};
 use crate::settings;
 use crate::store::attention::{WAITING_FOR_ANSWER, WAITING_FOR_PERMISSION};
 use crate::store::{Dispatch, EventDraft, NewSession, OpenQuestion, SessionSetup, agent_ended};
 use crate::tokens::{AgentRef, Token};
-use crate::workspace::{locate, primary, working_directory};
+use crate::workspace::{locate, make_artifacts_dir, primary, working_directory};
 
 /// How long a stopped agent, or a git command of a stopped preparation, may
 /// take to end before the session is cancelled without it.
@@ -2091,12 +2092,21 @@ impl Driver {
                 return self.fail(message).await;
             }
         };
-        let (add_dirs, granted) = self.start_dirs();
+        let artifacts = self.inner.store.home().artifacts_dir(&self.session_id);
+        let artifacts = match make_artifacts_dir(artifacts).await {
+            Ok(dir) => dir,
+            Err(err) => {
+                let message = format!("the artifacts folder cannot be used: {err}");
+                return self.fail(message).await;
+            }
+        };
+        let (mut add_dirs, granted) = self.start_dirs();
+        add_dirs.push(artifacts.clone());
         let permission_mode = self.start_mode();
         let agent_id = self.start_agent_id();
         let tool_endpoint = self.issue_token(&agent_id);
         let system_prompt = self
-            .start_prompt(&cwd, tool_endpoint.is_some(), runner.as_ref())
+            .start_prompt(&cwd, &artifacts, tool_endpoint.is_some(), runner.as_ref())
             .await;
         let params = StartParams {
             session_id: self.session_id.clone(),
@@ -2104,6 +2114,7 @@ impl Driver {
             prompt: text.clone(),
             cwd,
             add_dirs,
+            env: vec![(ENV_ARTIFACTS_DIR.into(), artifacts.into())],
             permission_mode,
             model: self.start_model(),
             effort: self.setup.effort,
@@ -2205,7 +2216,13 @@ impl Driver {
     }
 
     /// The system prompt of an agent that starts in `cwd` on `runner`.
-    async fn start_prompt(&self, cwd: &Path, tools: bool, runner: &dyn Runner) -> String {
+    async fn start_prompt(
+        &self,
+        cwd: &Path,
+        artifacts: &Path,
+        tools: bool,
+        runner: &dyn Runner,
+    ) -> String {
         let parent_title = self.parent_title().await;
         let can_dispatch = self.may_have_children().await;
         let child = self.setup.dispatch.as_ref().map(|_| ChildOf {
@@ -2220,6 +2237,7 @@ impl Driver {
         let prompt = Prompt {
             repos: &self.repos,
             cwd,
+            artifacts,
             tools,
             child,
             role,
@@ -2821,8 +2839,8 @@ impl Driver {
         };
         request.asks_user = Some(matches!(verdict, Verdict::Ask) && self.in_turn);
         let mut open = self.record_request(request, subagent.as_deref()).await?;
-        if let Target::Files { repos, .. } = &target {
-            open.repos = repos.iter().flatten().copied().collect();
+        if let Target::Files { places, .. } = &target {
+            open.repos = places.iter().filter_map(Place::repo).collect();
         }
         match verdict {
             Verdict::Allow => {
@@ -2923,13 +2941,11 @@ impl Driver {
         })
     }
 
-    /// Finds the repos a request reaches into. Resolving links reads the disk.
+    /// Finds the places a request reaches into. Resolving links reads the disk.
     async fn place(&self, access: ToolAccess) -> Result<Target> {
-        if !matches!(access, ToolAccess::Files { .. }) || self.repos.is_empty() {
-            return Ok(policy::place(&access, &[]));
-        }
+        let artifacts = self.inner.store.home().artifacts_dir(&self.session_id);
         let repos = self.repos.clone();
-        blocking(move || Ok(policy::place(&access, &repos))).await
+        blocking(move || Ok(policy::place(&access, &repos, &artifacts))).await
     }
 
     async fn answer_permission(

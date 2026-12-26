@@ -342,6 +342,8 @@ pub struct AgentRepo {
 struct Prompt<'a> {
     repos: &'a [SessionRepo],
     cwd: &'a Path,
+    /// The session's artifacts folder.
+    artifacts: &'a Path,
     /// Whether the agent can reach Calin's tools.
     tools: bool,
     /// Set for the agent of a child session.
@@ -502,6 +504,7 @@ impl Inner {
         let may_dispatch = prompt.child.as_ref().is_none_or(|child| child.can_dispatch);
         let mut text =
             briefing::system_prompt(prompt.repos, prompt.cwd, prompt.tools, prompt.child);
+        text.push_str(&briefing::artifacts(prompt.artifacts));
         if prompt.tools && may_dispatch {
             text.push_str(&self.team_roster(prompt.own).await);
         }
@@ -2346,6 +2349,7 @@ impl SessionManager {
         let prompt = Prompt {
             repos: &[],
             cwd: Path::new("<the session's worktree>"),
+            artifacts: Path::new("<the session's artifacts folder>"),
             tools: true,
             child,
             role: Some((&found.name, &found.instructions)),

@@ -768,3 +768,25 @@ async fn a_short_conversation_ends_with_its_answer_or_says_why_not() {
     .await;
     assert!(missing.unwrap_err().starts_with("/nonexistent/calin"));
 }
+
+#[tokio::test]
+async fn every_cli_gets_the_environment_the_start_asks_for() {
+    let started = |fake: &FakeCli| StartParams {
+        env: vec![("CALIN_ARTIFACTS_DIR".into(), "/data/artifacts".into())],
+        ..params(fake, "hello")
+    };
+    let claude = FakeCli::new(&[]);
+    let codex = FakeCli::codex(&[]);
+    let codex_runner = crate::codex::CodexRunner::new(codex.codex_config());
+    for (fake, mut handle) in [
+        (&claude, start_with(claude.config(), started(&claude))),
+        (&codex, codex_runner.start(started(&codex)).unwrap()),
+    ] {
+        handle.stop().unwrap();
+        until_exit(&mut handle).await;
+        assert_eq!(
+            fake.env_var("CALIN_ARTIFACTS_DIR").as_deref(),
+            Some("/data/artifacts")
+        );
+    }
+}

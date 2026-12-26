@@ -267,6 +267,20 @@ const TOOL_OUTPUT: &str = "\n## Tool output\n\n\
     you need instead of running it again. Mention any truncation that affects your conclusions. \
     Partial output cannot show that something is absent.\n";
 
+/// What every agent is told about files for the user (workspace spec, section 7).
+pub(crate) fn artifacts(dir: &Path) -> String {
+    format!(
+        "\n## Files for the user\n\n\
+         Create every file meant for the user to read (a report, a plan, a page, a diagram, a \
+         picture) directly in {} (`$CALIN_ARTIFACTS_DIR`), with a clear file name. Never in \
+         /tmp or a scratch folder: the user would not see it. When a tool or a skill asks for \
+         an output folder, pass this one. A file that belongs to a repository's change goes in \
+         that repository; intermediate files stay out of this folder. A subagent you start \
+         inside your own process does not see this: put the rule and the path in its brief.\n",
+        dir.display()
+    )
+}
+
 /// What the lead of a task is told about the user: it is the user's contact, and a tool call
 /// that runs for minutes makes it deaf for minutes. In the briefing, not in the planner role's
 /// instructions: a role's text is the user's to rewrite, and this holds for every lead.

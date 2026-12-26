@@ -19,6 +19,7 @@ use crate::home::Home;
 use crate::testing::{git, git_repo, write_file};
 
 mod advisor;
+mod artifacts;
 mod attach;
 mod attachments;
 mod attention;
@@ -259,6 +260,13 @@ async fn events_until(
             return events;
         }
     }
+}
+
+/// The artifacts folder an agent was started with, as its process sees it.
+fn artifacts_of(params: &StartParams) -> PathBuf {
+    let (name, dir) = &params.env[0];
+    assert_eq!(name, "CALIN_ARTIFACTS_DIR");
+    PathBuf::from(dir)
 }
 
 fn is_status(status: SessionStatus) -> impl Fn(&Event) -> bool {
@@ -1548,7 +1556,7 @@ async fn a_session_without_repos_works_in_its_own_folder() {
     assert_eq!(params.cwd, work);
     assert_eq!(work, dir.path().join("sessions").join(&id).join("work"));
     assert!(work.is_dir());
-    assert!(params.add_dirs.is_empty());
+    assert_eq!(params.add_dirs, [artifacts_of(&params)]);
     assert_eq!(params.permission_mode, PermissionMode::Ask);
     // A blank model is no model: the runner chooses.
     assert_eq!(params.model, None);
@@ -1685,7 +1693,10 @@ async fn a_session_with_two_repos_gets_a_worktree_a_branch_and_its_directories()
 
     // The agent starts in the primary repo and is granted the other one.
     assert_eq!(params.cwd, worktree);
-    assert_eq!(params.add_dirs, [PathBuf::from(&web.path)]);
+    assert_eq!(
+        params.add_dirs,
+        [PathBuf::from(&web.path), artifacts_of(&params)]
+    );
     assert_eq!(params.permission_mode, PermissionMode::AcceptEdits);
     assert_eq!(params.model.as_deref(), Some("opus"));
     assert_eq!(params.resume, None);
@@ -1853,7 +1864,10 @@ async fn a_repo_that_cannot_be_prepared_fails_the_session_and_a_message_tries_ag
     );
     let title = manager.get(&id).await.unwrap().session.title;
     assert_eq!(params.cwd, worktree_in(&api, &title, &id));
-    assert_eq!(params.add_dirs, [worktree_in(&web, &title, &id)]);
+    assert_eq!(
+        params.add_dirs,
+        [worktree_in(&web, &title, &id), artifacts_of(&params)]
+    );
     // No agent had seen the prompt, so this one gets it with the message.
     assert_eq!(params.prompt, "the prompt\n\ntry again");
     assert_eq!(params.resume, None);
@@ -1894,7 +1908,10 @@ async fn a_session_stopped_while_its_repos_are_prepared_can_be_continued() {
     let names: Vec<&str> = detail.repos.iter().map(|repo| repo.name.as_str()).collect();
     assert_eq!(names, ["api", "web"]);
     assert_eq!(params.cwd, PathBuf::from(&detail.repos[0].path));
-    assert_eq!(params.add_dirs, [PathBuf::from(&detail.repos[1].path)]);
+    assert_eq!(
+        params.add_dirs,
+        [PathBuf::from(&detail.repos[1].path), artifacts_of(&params)]
+    );
     for repo in &detail.repos {
         assert!(Path::new(&repo.path).join("README.md").is_file());
     }

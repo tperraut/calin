@@ -122,6 +122,15 @@ describe("Value order", () => {
     ).toEqual([work, other]);
   });
 
+  it("recognizes a file of the artifacts folder by its absolute path", () => {
+    const mine = { ...plan, session_repo_id: null, repo: null, path: "artifacts/report.md" };
+    const childs = { ...mine, session_id: "child" };
+    const path = "/home/me/.calin/sessions/child/work/artifacts/report.md";
+    for (const text of [path, `See \`${path}\`.`, `[the report](${path})`]) {
+      expect(artifactCards([mine, childs], "", "value", text)).toEqual([childs, mine]);
+    }
+  });
+
   it("recognizes a home-relative worktree and keeps similar paths separate", () => {
     const child = { ...plan, session_id: "child" };
     const repos = (id: string) => [makeSessionRepo("r1", { path: `/home/me/code/${id}` })];

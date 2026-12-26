@@ -268,7 +268,7 @@ async fn restart_after_review_uses_a_fresh_lead_once_in_both_worktrees() {
     assert_ne!(next.agent_id, first.agent_id);
     assert_eq!(next.cwd, first.cwd);
     assert_eq!(next.add_dirs, first.add_dirs);
-    assert_eq!(next.add_dirs.len(), 1);
+    assert_eq!(next.add_dirs.len(), 2);
     for path in [&next.cwd, &next.add_dirs[0]] {
         assert_eq!(
             std::fs::read_to_string(path.join("parser.rs")).unwrap(),

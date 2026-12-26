@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use std::future::Future;
@@ -26,6 +27,8 @@ pub struct StartParams {
     /// Further directories the agent may read and write, for example the
     /// session's other worktrees.
     pub add_dirs: Vec<PathBuf>,
+    /// Variables to set in the environment of the agent's process.
+    pub env: Vec<(OsString, OsString)>,
     /// Decides which tool calls the agent asks about at all. The runner never
     /// answers a request itself: see [`RunnerOutput::PermissionRequest`].
     pub permission_mode: PermissionMode,
@@ -65,6 +68,7 @@ impl std::fmt::Debug for StartParams {
             .field("prompt", &self.prompt)
             .field("cwd", &self.cwd)
             .field("add_dirs", &self.add_dirs)
+            .field("env", &self.env)
             .field("permission_mode", &self.permission_mode)
             .field("model", &self.model)
             .field("effort", &self.effort)

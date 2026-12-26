@@ -101,7 +101,7 @@ impl Running {
     }
 }
 
-async fn exit(manager: &SessionManager, id: &str, io: &AgentIo) {
+pub(super) async fn exit(manager: &SessionManager, id: &str, io: &AgentIo) {
     let after = manager.get(id).await.unwrap().session.head_seq;
     emit(io, RunnerOutput::Exited(Exit::Ok)).await;
     events_until(manager, id, after, |event| {
@@ -115,7 +115,7 @@ async fn exit(manager: &SessionManager, id: &str, io: &AgentIo) {
     .await;
 }
 
-fn file_ask(id: &str, write: bool, paths: &[String]) -> RunnerOutput {
+pub(super) fn file_ask(id: &str, write: bool, paths: &[String]) -> RunnerOutput {
     RunnerOutput::PermissionRequest(PermissionAsk {
         request: PermissionRequest {
             id: id.to_owned(),
@@ -138,7 +138,11 @@ fn file_ask(id: &str, write: bool, paths: &[String]) -> RunnerOutput {
     })
 }
 
-fn decision(id: &str, decision: PermissionDecision, grants: Vec<DirGrant>) -> RunnerInput {
+pub(super) fn decision(
+    id: &str,
+    decision: PermissionDecision,
+    grants: Vec<DirGrant>,
+) -> RunnerInput {
     RunnerInput::PermissionDecision {
         request_id: id.to_owned(),
         decision,
@@ -960,7 +964,7 @@ async fn a_restarted_agent_is_given_the_repos_attached_since_except_the_read_onl
     let docs = session.repo("docs").await;
     let web = session.attach(&web, None).await.unwrap();
     let docs = session.attach(&docs, Some(RepoMode::Read)).await.unwrap();
-    assert!(session.params.add_dirs.is_empty());
+    assert_eq!(session.params.add_dirs, [artifacts_of(&session.params)]);
     session.end_turn().await;
     session.exit_agent().await;
     session
@@ -973,7 +977,10 @@ async fn a_restarted_agent_is_given_the_repos_attached_since_except_the_read_onl
 
     // Same working directory; the write repo is a directory of its own now.
     assert_eq!(params.cwd, session.params.cwd);
-    assert_eq!(params.add_dirs, [PathBuf::from(&web.path)]);
+    assert_eq!(
+        params.add_dirs,
+        [PathBuf::from(&web.path), artifacts_of(&params)]
+    );
     let prompt = params.system_prompt.unwrap();
     assert!(
         prompt.contains(&format!("- web (write) at {}", web.path)),
@@ -1040,7 +1047,10 @@ async fn a_session_started_without_repos_keeps_its_working_directory_when_one_is
     manager.send_message(&id, "again").await.unwrap();
     let (params, _io) = within(starts.recv()).await.unwrap();
     assert_eq!(params.cwd, work_dir);
-    assert_eq!(params.add_dirs, [PathBuf::from(&attached.path)]);
+    assert_eq!(
+        params.add_dirs,
+        [PathBuf::from(&attached.path), artifacts_of(&params)]
+    );
     assert_eq!(manager.terminal_dir(&id, None).await.unwrap(), work_dir);
 }
 
@@ -1063,7 +1073,10 @@ async fn an_agent_that_works_in_a_read_only_repo_asks_about_every_edit() {
     assert_eq!(params.permission_mode, PermissionMode::Ask);
     let detail = manager.get(&id).await.unwrap();
     assert_eq!(detail.session.permission_mode, PermissionMode::AcceptEdits);
-    assert_eq!(params.add_dirs, [PathBuf::from(&detail.repos[1].path)]);
+    assert_eq!(
+        params.add_dirs,
+        [PathBuf::from(&detail.repos[1].path), artifacts_of(&params)]
+    );
 
     // The session still accepts edits where they are allowed, and refuses
     // them in the read-only repo.
@@ -1117,7 +1130,10 @@ async fn a_repo_is_attached_in_review_after_the_agent_has_exited() {
         .unwrap();
     let (params, _io) = within(session.starts.recv()).await.unwrap();
     assert_eq!(params.prompt, "use it");
-    assert_eq!(params.add_dirs, [PathBuf::from(&attached.path)]);
+    assert_eq!(
+        params.add_dirs,
+        [PathBuf::from(&attached.path), artifacts_of(&params)]
+    );
     assert!(params.system_prompt.unwrap().contains("- web (write) at"));
 }
 
