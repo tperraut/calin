@@ -49,7 +49,7 @@ const INVALID_PARAMS: i64 = -32602;
 const INSTRUCTIONS: &str = "Calin's own tools for the agent of one session. Use attach_repo to \
     work in a repository that is not attached to the session yet, and list_repos to see which \
     repositories exist. As the lead, call link_pull_request before delegating a PR review the \
-    user requested. Use dispatch to hand an independent piece of work to a child session, \
+    user requested, or for a PR this task opened that is not linked. Use dispatch to hand an independent piece of work to a child session, \
     cancel_child to stop at once a child of yours whose work is no longer needed, report (in a child session) to hand the result back, send_message for a note to another \
     agent or to the user, ask_user when only the user can decide, and set_steps (as the lead) to \
     show the user the steps of the task, and team_options for the roles, runners, models, limits and spend you choose children by. As the lead, call name_task once, first thing on your \
@@ -225,7 +225,8 @@ fn tools(planner: bool, check_output: bool) -> Value {
         {
             "name": LINK_PULL_REQUEST,
             "description": "Only the task's lead can link a pull request to the root session. \
-                When the user explicitly asks for a review, give either url or both repo and \
+                Use it when the user explicitly asks for a review, or for a pull request this \
+                task opened that Calin did not link by itself. Give either url or both repo and \
                 number. The base repo must be in the catalog. Repeating the call keeps the \
                 existing link. Nothing changes on GitHub.",
             "inputSchema": {

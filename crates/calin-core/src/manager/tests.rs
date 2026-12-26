@@ -37,6 +37,7 @@ mod issues;
 mod limits;
 mod links;
 mod live_input;
+mod opened;
 mod orchestration;
 mod overload;
 mod pull_refresh;

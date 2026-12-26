@@ -319,3 +319,27 @@ fn an_odd_command_does_not_panic() {
         );
     }
 }
+
+#[test]
+fn addresses_of_pull_requests_are_found_anywhere_in_a_text_each_once() {
+    let text = "branch=tp-tool\npr=https://github.com/Acme/Api/pull/35\n\
+         see <https://github.com/acme/api/pull/35/files#diff>, (github.com/acme/web.js/pull/7). \
+         {\"html_url\":\"https://github.com/acme/api/pull/36\"}";
+    let of = |repository: &str, number| (repository.to_owned(), number);
+    assert_eq!(
+        pull_requests_in(text),
+        [of("acme/api", 35), of("acme/web.js", 7), of("acme/api", 36)]
+    );
+    for text in [
+        "",
+        "https://github.com/",
+        "https://github.com/acme/api/issues/7",
+        "https://github.com/acme/api/pull/new/x",
+        "https://github.com/acme/api/pull/0",
+        "https://github.com/acme/api/pull/99999999999",
+        "https://github.com/acme and/api/pull/3",
+        "https://gitlab.com/acme/api/pull/3",
+    ] {
+        assert_eq!(pull_requests_in(text), [], "{text}");
+    }
+}

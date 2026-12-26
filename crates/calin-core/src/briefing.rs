@@ -239,12 +239,14 @@ pub(crate) fn system_prompt(
         (None, true) => {
             text.push_str(&staying_available(true));
             text.push_str(
-                "\n## Pull request reviews\n\n\
+                "\n## Linking pull requests\n\n\
                  When the user explicitly asks you to review an existing PR, in the first message \
                  or a follow-up, call `link_pull_request` for each review target right away, \
                  before delegating. Use its GitHub URL or the catalog repo and PR number. \
                  Skip incidental mentions. If the target is unclear, ask the user instead of \
-                 guessing. If linking fails, tell the user why.\n\
+                 guessing. If linking fails, tell the user why. Calin links the PRs this task opens \
+                 by itself: call the tool for one only when it stays unlinked after the turn that \
+                 opened it.\n\
                  \n## Steps and to-dos\n\n\
                  Use `set_steps` for milestones. Include `todos` for the concrete work in each \
                  active step and keep the checklist current. Use `agent` for your work and \
@@ -809,6 +811,7 @@ mod tests {
             "`link_pull_request`",
             "follow-up",
             "before delegating",
+            "stays unlinked",
             "`set_steps`",
             "`todos`",
             "`manual`",

@@ -736,11 +736,15 @@ async fn tree_in(mode: PermissionMode) -> Tree {
 
 /// A tree whose `api` clone has `remote` as its `origin`, when given.
 pub(super) async fn tree_with_remote(mode: PermissionMode, remote: Option<&str>) -> Tree {
+    tree_of(mode, remote, fixture().await).await
+}
+
+pub(super) async fn tree_of(mode: PermissionMode, remote: Option<&str>, fixture: Fixture) -> Tree {
     let Fixture {
         manager,
         mut starts,
         dir,
-    } = fixture().await;
+    } = fixture;
     manager.set_tool_endpoint(TOOLS);
     let clones = TempDir::new().unwrap();
     let path = git_repo(clones.path(), "api");

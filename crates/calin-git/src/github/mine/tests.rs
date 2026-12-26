@@ -180,3 +180,62 @@ fn the_issue_level_priority_reaches_the_issues_of_the_viewer() {
             .any(|arg| arg.contains("issueFieldValues"))
     );
 }
+
+fn my_pull(url: &str, branch: &str, from_fork: bool) -> Value {
+    json!({
+        "title": "Add the tool",
+        "url": url,
+        "createdAt": "2026-12-26T13:57:08Z",
+        "headRefName": branch,
+        "isCrossRepository": from_fork,
+    })
+}
+
+fn my_answer(nodes: Vec<Value>) -> Value {
+    json!({"data": {"viewer": {"pullRequests": {"nodes": nodes}}}})
+}
+
+#[test]
+fn the_viewers_newest_pull_requests_come_in_one_call() {
+    let fake = Fake::new();
+    let nodes = vec![
+        my_pull("https://github.com/Acme/Home/pull/35", "tp-tool", false),
+        my_pull("https://github.com/other/lib/pull/2", "main", true),
+    ];
+    fake.set("out-api-graphql", my_answer(nodes).to_string());
+    let mine = fake.github().my_pull_requests().unwrap();
+    assert_eq!(mine.len(), 2);
+    assert_eq!(
+        mine[0],
+        MyPullRequest {
+            repository: "acme/home".to_owned(),
+            number: 35,
+            url: "https://github.com/Acme/Home/pull/35".to_owned(),
+            title: "Add the tool".to_owned(),
+            branch: "tp-tool".to_owned(),
+            from_fork: false,
+            created_at: 1_798_293_428_000,
+        }
+    );
+    assert!(mine[1].from_fork);
+    assert_eq!(fake.log(), ["api-graphql"]);
+    let query = fake.args("api-graphql").join(" ");
+    assert!(query.contains("viewer{pullRequests(") && query.contains("CREATED_AT"));
+}
+
+#[test]
+fn a_pull_request_github_hides_does_not_hide_the_others() {
+    let fake = Fake::new();
+    let shown = my_pull("https://github.com/acme/home/pull/35", "tp-tool", false);
+    let mut answer = my_answer(vec![Value::Null, shown]);
+    answer["errors"] = json!([{"type": "FORBIDDEN"}]);
+    fake.set("out-api-graphql", answer.to_string());
+    fake.set("code-api-graphql", "1");
+    fake.set("err-api-graphql", "gh: Resource protected by SAML");
+    assert_eq!(fake.github().my_pull_requests().unwrap().len(), 1);
+
+    fake.set("out-api-graphql", "");
+    fake.set("err-api-graphql", "gh: API rate limit exceeded");
+    let err = fake.github().my_pull_requests().unwrap_err();
+    assert!(err.to_string().contains("rate limit"), "{err}");
+}

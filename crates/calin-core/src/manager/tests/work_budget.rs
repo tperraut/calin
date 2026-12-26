@@ -18,7 +18,8 @@ const MINUTE: Duration = Duration::from_secs(60);
 
 /// Answers `gh` from files beside it, and logs each call as `repo|arguments` (the repo is the
 /// folder `gh` runs in). `issues-<repo>.json` and `mine-<repo>.json` answer `issue list`,
-/// `mine.json` the one search for the viewer's issues, `rate_limit.json` the free budget call.
+/// `mine.json` the one search for the viewer's issues, `my-pulls.json` the viewer's newest pull
+/// requests, `missing.json` the pull requests asked by number, `rate_limit.json` the free budget call.
 /// `prs.json` answers `pr list`; `limit` makes every list fail with its words; `fail-<repo>` fails that repo's issue list;
 /// `scope-fail` refuses a search that asks for project fields.
 const GH: &str = r#"#!/bin/sh
@@ -46,6 +47,7 @@ case "$1 $2" in
   limited
   case "$*" in
   *MissingPulls*) cat "$root/missing.json" ;;
+  *pullRequests*) cat "$root/my-pulls.json" ;;
   *archived:false*)
     case "$*" in
     *projectItems*) if [ -f "$root/scope-fail" ]; then cat "$root/scope-fail" >&2; exit 1; fi ;;
@@ -58,19 +60,19 @@ case "$1 $2" in
 esac
 "#;
 
-struct Gh {
+pub(super) struct Gh {
     dir: TempDir,
 }
 
 impl Gh {
-    fn config(&self) -> ManagerConfig {
+    pub(super) fn config(&self) -> ManagerConfig {
         ManagerConfig {
             gh_bin: self.dir.path().join("gh"),
             ..config()
         }
     }
 
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = TempDir::new().unwrap();
         write_executable(&dir.path().join("gh"), GH);
         let gh = Self { dir };
@@ -79,7 +81,7 @@ impl Gh {
         gh
     }
 
-    fn set(&self, file: &str, content: &str) {
+    pub(super) fn set(&self, file: &str, content: &str) {
         std::fs::write(self.dir.path().join(file), content).unwrap();
     }
 
@@ -92,12 +94,12 @@ impl Gh {
         .unwrap();
     }
 
-    fn clear(&self, file: &str) {
+    pub(super) fn clear(&self, file: &str) {
         let _ = std::fs::remove_file(self.dir.path().join(file));
     }
 
     /// The calls whose arguments start with `what`, as `repo|arguments`.
-    fn calls(&self, what: &str) -> Vec<String> {
+    pub(super) fn calls(&self, what: &str) -> Vec<String> {
         let log = std::fs::read_to_string(self.dir.path().join("log")).unwrap_or_default();
         log.lines()
             .filter(|line| {
