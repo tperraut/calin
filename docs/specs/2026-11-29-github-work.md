@@ -70,12 +70,15 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
     requests from their account (`viewer.pullRequests`; the search index lags behind a creation).
     Those of catalog repos created since the turn's first call or up to 2 hours before it, to
     which no session is linked as `opened`, are matched with the calls in the session logs. A
-    session has a claim when one of its calls ran at the time of creation (the same 2 seconds),
-    or when a call that began before it, at most 2 hours earlier, names the head branch or the
-    address in what it was given or printed (it may have gone on in the background). A session
-    whose worktree is on the head branch counts as naming it. Only the strongest kind of claim
-    counts: named and running, then named, then running. One session with it is linked. Several
-    are not, and that is logged. A session with no such call is left to the `branch` rule.
+    session has a claim when a call that began before the creation, at most 2 hours earlier,
+    names the head branch or the address in what it was given or printed (it may have gone on in
+    the background), or when its worktree is on the head branch. Of several sessions with a
+    claim, those with a call running at the time of creation (the same 2 seconds) count. One left
+    is linked. Several are not, and that is logged. A session on the branch with no call that
+    named it or ran then is left to the `branch` rule.
+  - **A running call alone is no claim**: the user opens pull requests by hand or from other tools
+    while a task runs a long command, and an `opened` link cannot be removed. So a pull request a
+    script opened stays unlinked when neither a call nor a worktree names its branch or address.
   - **When GitHub cannot be read**: the turn has ended already, and nothing waits for the answer.
     A failed look for a call is left to the look for turns. That one is kept in memory and made
     again by the watcher's loop (at the pull request poll, 1 minute doubled per failure, 30 at
