@@ -44,8 +44,9 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
   caused by the item and by the agent that ran it (the lead, a subagent of its process, or the
   agent of a child session, whose own driver sees it). `calin_git::created_by_command` is the one
   pure recogniser. The command and the output are untrusted text: the command must run `gh` as
-  a command word (not in a quoted string but a `$(…)` in double quotes, a comment or a
-  here-document), the address must parse
+  a command word (not in a quoted string, a comment or a here-document; a `$(…)` in double
+  quotes, a wrapper such as `rtk`, `gh pr new` and `gh -R … pr create` are left to the look at
+  GitHub below, where the creation time decides), the address must parse
   strictly (host `github.com`, owner and repo charset, positive number, nothing around it), the
   number comes from the output only, and `owner/repo` must match a repo of the catalog
   (`repo_slug`, case-insensitive). The title is the command's plain `--title`, else `#<n>` until
@@ -76,6 +77,11 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
       address, in the output of a call that ran at the creation, give or take 2 seconds (GitHub
       cuts the time to the second, and clocks differ); or its worktree, on that branch now or
       when it was attached. For a head in a fork, only a creation or the address names it.
+    - An explicit creation counts only for a pull request nothing it says contradicts: the
+      repository of `-R` or of the API call, the head (`fix` is a branch of the repo itself,
+      `me:fix` one of a fork), the addresses the call printed. It makes one pull request: once one
+      is linked because of it, or when several fit it equally, it is no evidence for another.
+      `gh pr create --dry-run` creates nothing.
     - A call that **only reads** is no evidence: `gh pr` other than `create`, the other groups of
       `gh`, `gh api` without a post, git's own commands, `curl` that sends nothing, text filters,
       and a tool named `get…`, `list…`, `read…`, `search…`, `view…` or `fetch…`. Nor is a
@@ -89,7 +95,8 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
       background). So a running call alone, or a branch that was only pushed, links nothing: the
       user opens pull requests by hand meanwhile. A session on the branch without such a call is
       left to the `branch` rule.
-    - A session whose log or worktree **cannot be read** may be the one: no pull request created
+    - A session whose log ends before its last indexed event, or whose log or worktree **cannot
+      be read**, may be the one: no pull request created
       around its activity is decided, and the look is made again, until it is 2 hours old.
   - **Beside everything else**: one look is made at a time, and those that wait become one. The
     watcher's loop wakes the looks that are due and never waits for them. The rate limit pause

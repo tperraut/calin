@@ -293,8 +293,16 @@ impl Store {
         let session_id = session_id.to_owned();
         tokio::task::spawn_blocking(move || {
             let reader = std::io::BufReader::new(std::fs::File::open(path)?);
+            let mut read = 0;
             for event in log::events(reader, &session_id, 1).take(through as usize) {
                 apply(&mut state, event?);
+                read += 1;
+            }
+            if read < through {
+                return Err(Error::Corrupt {
+                    session: session_id,
+                    detail: format!("it ends at event {read} of {through}"),
+                });
             }
             Ok(state)
         })

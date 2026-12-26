@@ -35,7 +35,7 @@ pub use diff::parse_pull_request_diff;
 pub use issues::{IssueQuery, PullRequestItem, github_origin, on_github};
 pub use limit::{RateLimit, RateWindow};
 pub use mine::{MINE_LIMIT, Mine, MineIssue, MyPullRequest};
-pub use opening::{Opening, branches_printed, opening_of};
+pub use opening::{Opening, PullRequestCreation, branches_printed, opening_of};
 pub use projects::{
     MISSING_SCOPE, NOT_FOUND_WORDS, ProjectFields, ProjectRead, ProjectRef, SCOPE_COMMAND,
     scope_command_in,
