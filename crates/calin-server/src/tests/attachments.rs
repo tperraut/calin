@@ -8,6 +8,51 @@ use calin_proto::Attachment;
 use super::*;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+const GITHUB_IMAGE: &str = "/api/v1/github/attachments/ab12cdef-1234-4321-9012-abcdef123456";
+
+#[tokio::test]
+async fn github_attachment_is_a_sandboxed_same_origin_image_even_offline() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    let image = get(&app, GITHUB_IMAGE).await;
+    assert_eq!(image.status, StatusCode::OK);
+    assert_eq!(image.content_type(), "image/svg+xml");
+    assert!(image.text().contains("<svg "));
+    assert_eq!(image.headers["cross-origin-resource-policy"], "same-origin");
+    assert_eq!(image.headers[CACHE_CONTROL], "no-store");
+    assert_eq!(image.headers[X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert_eq!(
+        image.headers[CONTENT_SECURITY_POLICY],
+        "default-src 'none'; sandbox; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'none'; base-uri 'none'"
+    );
+}
+
+#[tokio::test]
+async fn github_attachment_rejects_foreign_pages_and_malformed_ids() {
+    let dir = TempDir::new().unwrap();
+    let app = router(state(&dir, true).await);
+    for (name, value) in [
+        ("sec-fetch-site", "cross-site"),
+        ("sec-fetch-site", "same-site"),
+        ("origin", "https://evil.example"),
+    ] {
+        let req = request(Method::GET, GITHUB_IMAGE)
+            .header(name, value)
+            .body(Body::empty())
+            .unwrap();
+        call(&app, req).await.assert_error(StatusCode::FORBIDDEN);
+    }
+    for id in [
+        "https%3A%2F%2Fevil.example",
+        "ab12cdef-1234-4321-9012-abcdef12345g",
+        "ab12cdef1234-4321-9012-abcdef123456",
+        "ab12cdef-1234-4321-9012-abcdef123456%2Fother",
+    ] {
+        get(&app, &format!("/api/v1/github/attachments/{id}"))
+            .await
+            .assert_error(StatusCode::BAD_REQUEST);
+    }
+}
 
 async fn upload(app: &Router, name: &str, bytes: &[u8], claimed: &str) -> Reply {
     let path = format!("/api/v1/attachments?name={name}");

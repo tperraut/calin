@@ -81,7 +81,7 @@ fn cut(name: &str) -> String {
 
 /// The type of a file from its leading bytes, for the kinds recognised by
 /// signature. `None` for anything else.
-fn signature_type(bytes: &[u8]) -> Option<&'static str> {
+pub(crate) fn signature_type(bytes: &[u8]) -> Option<&'static str> {
     let types: [(&[u8], &str); 5] = [
         (b"\x89PNG\r\n\x1a\n", "image/png"),
         (b"\xff\xd8\xff", "image/jpeg"),

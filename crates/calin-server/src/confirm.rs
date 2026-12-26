@@ -116,7 +116,7 @@ fn socket_key(headers: &HeaderMap) -> Option<&str> {
 /// app's own origin: an `Origin` whose authority is exactly the `Host`. The
 /// guard lets any loopback origin through (the dev server); a page on another
 /// port of this machine must not get these.
-fn from_the_app(headers: &HeaderMap, refusal: &str) -> ApiResult<()> {
+pub(crate) fn from_the_app(headers: &HeaderMap, refusal: &str) -> ApiResult<()> {
     let host = headers.get(HOST).and_then(|value| value.to_str().ok());
     let origin = headers.get(ORIGIN).and_then(|value| value.to_str().ok());
     let same = origin

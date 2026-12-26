@@ -445,6 +445,12 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Post, "/worktrees/cleanup", Confirmed, api::clean_up),
         route(Get, "/links", SignedIn, work::list_links),
         route(Get, "/work/issues", SignedIn, work::issues),
+        route(
+            Get,
+            "/github/attachments/{id}",
+            SignedIn,
+            api::github_attachment,
+        ),
         route(Get, "/work/pull-requests", SignedIn, work::pull_requests),
         route(Get, "/work/runs", SignedIn, work::runs),
         route(Get, "/project", SignedIn, work::project),

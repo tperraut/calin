@@ -79,6 +79,7 @@
 //! | GET | `/links?session=&repo=&kind=&number=` | | `Vec<WorkLink>`, oldest first |
 //! | GET | `/work/issues?repo=&state=&assignee=&fresh=` | | [`WorkIssues`]; `assignee=me` keeps the issues assigned to the signed-in user |
 //! | GET | `/work/pull-requests?repo=&state=&fresh=` | | [`WorkPullRequests`] |
+//! | GET | `/github/attachments/{id}` | | image bytes for a GitHub attachment UUID |
 //! | GET | `/work/runs?repo=&fresh=` | | [`WorkRuns`] |
 //! | GET | `/project` | | [`ProjectView`] |
 //! | POST | `/project/items` | [`WorkRef`] | `204` |
