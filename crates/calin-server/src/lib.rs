@@ -448,7 +448,7 @@ fn api_routes() -> Vec<ApiRoute> {
         route(
             Get,
             "/github/attachments/{id}",
-            SignedIn,
+            Paired,
             api::github_attachment,
         ),
         route(Get, "/work/pull-requests", SignedIn, work::pull_requests),

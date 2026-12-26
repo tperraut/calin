@@ -14,7 +14,17 @@ const GITHUB_IMAGE: &str = "/api/v1/github/attachments/ab12cdef-1234-4321-9012-a
 async fn github_attachment_is_a_sandboxed_same_origin_image_even_offline() {
     let dir = TempDir::new().unwrap();
     let app = router(state(&dir, true).await);
-    let image = get(&app, GITHUB_IMAGE).await;
+    let request_image = || {
+        request(Method::GET, GITHUB_IMAGE)
+            .header("accept", "image/*")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::empty())
+            .unwrap()
+    };
+    call(&app, as_stranger(request_image()))
+        .await
+        .assert_error(StatusCode::FORBIDDEN);
+    let image = call(&app, request_image()).await;
     assert_eq!(image.status, StatusCode::OK);
     assert_eq!(image.content_type(), "image/svg+xml");
     assert!(image.text().contains("<svg "));
