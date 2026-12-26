@@ -1,7 +1,5 @@
 //! GitHub through the `gh` CLI: whether it can be used at all, and the pull
 //! request of a branch. `gh` brings the user's login, so Calin holds no token.
-//!
-//! Every invocation runs without prompts and with a time limit.
 
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
