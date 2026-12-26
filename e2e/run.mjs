@@ -252,21 +252,28 @@ try {
   const copyOpacity = await copyButton.evaluate((el) => getComputedStyle(el).opacity);
   check("hovering a message shows its copy button", copyOpacity === "1", `(opacity ${copyOpacity})`);
   let replays = 0;
-  page.once("websocket", (socket) => {
+  let subscriptions = 0;
+  const watchPlanner = (socket) => {
+    if (new URL(socket.url()).pathname !== "/api/v1/ws") return;
     socket.on("framesent", ({ payload }) => {
       const frame = JSON.parse(payload);
-      if (frame.op === "subscribe" && frame.topic === `session:${askId}` && !frame.after_seq) replays++;
+      if (frame.op !== "subscribe" || frame.topic !== `session:${askId}`) return;
+      subscriptions++;
+      if (!frame.after_seq) replays++;
     });
-  });
+  };
+  page.on("websocket", watchPlanner);
   await page.reload();
   await desk.bodyHas("Add a health check endpoint", 15000);
   await page.waitForTimeout(800);
   check("the conversation is the same after a reload", (await conversation()) === before, `(${before.length} vs ${(await conversation()).length} chars)`);
   const readsAfterReload = replays;
+  check("the planner subscribes to live events after reload", subscriptions > 0);
   await openFlow(page);
   await leadChat(page);
   await desk.bodyHas("The tests pass and the change is in calin-mock-notes.md.");
   check("reopening the planner from Flow uses its loaded conversation", replays === readsAfterReload && (await conversation()) === before);
+  page.off("websocket", watchPlanner);
 
   // The agent has run and reported its window: the status bar shows its ring and countdown.
   const fiveHour = page.locator("footer").getByRole("img", { name: /^5 hour limit: \d+% used$/ });

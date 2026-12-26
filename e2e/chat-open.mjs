@@ -23,8 +23,8 @@ const env = await start({
   },
 });
 
-async function timeOpen(page, warm) {
-  const ready = await page.waitForFunction(({ marker, warm }) => {
+async function timeOpen(page, fromClick) {
+  const ready = await page.waitForFunction(({ marker, fromClick }) => {
     const composer = document.querySelector('main textarea[aria-label^="Message "]:enabled');
     const reply = [...document.querySelectorAll("main p, main li")].find((el) => el.textContent.includes(marker));
     const visible = (el) => {
@@ -32,10 +32,34 @@ async function timeOpen(page, warm) {
       return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
     };
     if (!composer || !reply || !visible(composer) || !visible(reply)) return false;
-    const start = warm ? performance.getEntriesByName("open-chat").at(-1).startTime : 0;
+    const start = fromClick ? performance.getEntriesByName("open-chat").at(-1).startTime : 0;
     return new Promise((resolve) => requestAnimationFrame(() => resolve(performance.now() - start)));
-  }, { marker, warm }, { timeout: 30000 });
+  }, { marker, fromClick }, { timeout: 30000 });
   return ready.jsonValue();
+}
+
+async function openDesktop(storageState) {
+  const { page, errors } = await env.open(DESKTOP, "conversation", { storageState });
+  page.on("response", (response) => {
+    if (response.status() >= 400) errors.push(`HTTP ${response.status()} on ${new URL(response.url()).pathname}`);
+  });
+  return { page, errors };
+}
+
+async function firstClick(storageState, lead) {
+  const { page, errors } = await openDesktop(storageState);
+  await page.goto(`${env.base}/tasks/${task}`, { waitUntil: "commit" });
+  await page.waitForFunction(({ task, lead }) => {
+    const link = document.querySelector(`[data-node="session:${task}"] a[href*="agent=${lead}"]`);
+    if (!link || !link.getClientRects().length) return false;
+    performance.mark("open-chat");
+    link.click();
+    return true;
+  }, { task, lead });
+  const ms = await timeOpen(page, true);
+  if (errors.length) throw new Error(errors.join("\n"));
+  await page.context().close();
+  return ms;
 }
 
 async function checkOlderMessages(page, lead, phone = false) {
@@ -100,11 +124,9 @@ try {
   const cold = [];
   const reload = [];
   const warm = [];
+  const first = [];
   for (let i = 0; i < runs; i++) {
-    const { page, errors } = await env.open(DESKTOP, "conversation", { storageState });
-    page.on("response", (response) => {
-      if (response.status() >= 400) errors.push(`HTTP ${response.status()} on ${new URL(response.url()).pathname}`);
-    });
+    const { page, errors } = await openDesktop(storageState);
     await page.goto(url, { waitUntil: "commit" });
     cold.push(await timeOpen(page, false));
     await page.reload({ waitUntil: "commit" });
@@ -114,14 +136,16 @@ try {
     await page.evaluate(() => document.addEventListener("click", () => performance.mark("open-chat"), { capture: true, once: true }));
     await link.click();
     warm.push(await timeOpen(page, true));
-    console.log(JSON.stringify({ run: i + 1, freshMs: cold[i], reloadMs: reload[i], reopenMs: warm[i] }));
     if (i === 0) await checkOlderMessages(page, lead);
     if (errors.length) throw new Error(errors.join("\n"));
     await page.context().close();
+    first.push(await firstClick(storageState, lead));
+    console.log(JSON.stringify({ run: i + 1, freshMs: cold[i], reloadMs: reload[i], reopenMs: warm[i], firstClickMs: first[i] }));
   }
   report("Direct URL, fresh context", cold);
   report("Reload in the same tab", reload);
   report("Reopen from Flow", warm);
+  report("First click as the Flow link appears", first);
   const phone = await env.open(PHONE, "phone", { storageState });
   await phone.page.goto(url);
   await phone.page.waitForFunction(() => {
