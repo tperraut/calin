@@ -41,7 +41,13 @@ impl SessionManager {
     }
 
     async fn download_image(&self, id: AttachmentId) -> Option<Image> {
-        let slot = self.inner.github_slots.clone().acquire_owned().await.ok()?;
+        let slot = self
+            .inner
+            .attachment_slots
+            .clone()
+            .acquire_owned()
+            .await
+            .ok()?;
         if self.inner.board.paused() {
             return None;
         }
@@ -64,12 +70,29 @@ fn image_type(bytes: &[u8]) -> Option<&'static str> {
         .ok()?
         .trim_start_matches('\u{feff}')
         .trim_start();
-    let root = if text.starts_with("<?xml ") {
+    let xml = if text.starts_with("<?xml ") {
         text.split_once("?>")?.1.trim_start()
     } else {
         text
     };
+    let mut root = skip_comments(xml)?;
+    if let Some(declaration) = root.strip_prefix("<!DOCTYPE svg") {
+        let (doctype, after) = declaration.split_once('>')?;
+        if (!doctype.is_empty() && !doctype.starts_with(char::is_whitespace))
+            || doctype.contains(['[', '<'])
+        {
+            return None;
+        }
+        root = skip_comments(after.trim_start())?;
+    }
     let rest = root.strip_prefix("<svg")?;
     (rest.starts_with(char::is_whitespace) || rest.starts_with('>') || rest.starts_with("/>"))
         .then_some("image/svg+xml")
+}
+
+fn skip_comments(mut text: &str) -> Option<&str> {
+    while let Some(comment) = text.strip_prefix("<!--") {
+        text = comment.split_once("-->")?.1.trim_start();
+    }
+    Some(text)
 }
