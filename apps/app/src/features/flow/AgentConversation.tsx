@@ -18,6 +18,7 @@ import { Composer } from "./Composer";
 import { ContextBadge } from "./ContextUsage";
 import { PathIndexContext, pathIndexOf } from "./pathIndex";
 import { conversationOf, type Block } from "./conversation";
+import { createConversationWindow, readingPlace } from "./conversationWindow";
 import { NotPaired, PermissionCard, QuestionCard, ResumeCard, stopOf } from "./NeedsYou";
 import { agentColor, runsOn, type FlowAgent } from "./team";
 import type { TeamData } from "./useTeam";
@@ -42,6 +43,9 @@ function scrollerOf(element: HTMLElement): HTMLElement {
 
 /** Within this many pixels of the end, the user reads the newest and the list follows. */
 const AT_END = 32;
+const LOAD_OLDER_AT = 160;
+const atEnd = (scroller: HTMLElement) =>
+  scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= AT_END;
 /** A pill over the end of the list: "Jump to new", "Bottom". */
 const PILL = "flex items-center rounded-box border border-line bg-raised shadow-raised";
 /** What a conversation shows while its past is still being replayed: one list, never a new one. */
@@ -193,11 +197,40 @@ export function AgentConversation(props: {
   let scrolled = false;
   // Whether the user reads away from the end of the list: the "Bottom" pill shows then.
   const [away, setAway] = createSignal(false);
+  const slot = createMemo(
+    () => {
+      const task = props.task;
+      const key = `scroll:${props.agentId}`;
+      return { task, key, saved: readingPlace(ui.place(task, key)) };
+    },
+    { equals: (a, b) => a.task === b.task && a.key === b.key },
+  );
+  const history = createConversationWindow(blocks, slot);
+  let olderButton: HTMLButtonElement | undefined;
+  let lastTop = 0;
+  let frame: number | undefined;
+  const showOlder = () => {
+    const anchor = olderButton?.nextElementSibling;
+    if (!end || !anchor || !history.hasOlder()) return;
+    const scroller = scrollerOf(end);
+    const before = anchor.getBoundingClientRect().top;
+    stick = false;
+    history.showOlder();
+    onSettled(() => {
+      if (!anchor.isConnected) return;
+      const shift = anchor.getBoundingClientRect().top - before;
+      scroller.scrollTop += shift;
+      lastTop = scroller.scrollTop;
+    });
+  };
   const scrollToEnd = () => {
     if (!end) return;
     const scroller = scrollerOf(end);
-    requestAnimationFrame(() => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      if (!stick) return;
       scroller.scrollTop = scroller.scrollHeight;
+      lastTop = scroller.scrollTop;
     });
   };
   /** Back to the end of the list, which follows the newest again. */
@@ -206,47 +239,43 @@ export function AgentConversation(props: {
     setAway(false);
     scrollToEnd();
   };
-  // Where this conversation's scroll position is kept; read by handlers, set when the agent changes.
   let restored = false;
-  let slot = { task: "", key: "" };
-  createEffect(
-    () => ({ task: props.task, key: `scroll:${props.agentId}` }),
-    (next) => {
-      if (slot.key !== next.key) {
-        restored = false;
-        stick = true;
-        setAway(false);
-      }
-      slot = next;
-    },
-  );
-  onSettled(() => {
+  createEffect(slot, ({ task, key }) => {
     if (!end) return;
+    restored = false;
+    stick = true;
+    setAway(false);
     const scroller = scrollerOf(end);
-    let lastTop = scroller.scrollTop;
-    // Where the user stopped reading, kept for the next visit; at the end, nothing to keep.
+    lastTop = scroller.scrollTop;
     let saving: ReturnType<typeof setTimeout> | undefined;
+    let place: string | undefined;
     const savePlace = () => {
       clearTimeout(saving);
-      ui.setPlace(slot.task, slot.key, stick ? undefined : String(Math.round(lastTop)));
+      ui.setPlace(task, key, place);
     };
     // Only the user moving up stops the following: new content and the list's own jump to
     // the end only ever move down.
     const onScroll = () => {
+      if (!restored) return;
       scrolled = true;
       const top = scroller.scrollTop;
-      const atEnd = scroller.scrollHeight - top - scroller.clientHeight <= AT_END;
-      setAway(!atEnd);
-      if (atEnd) stick = true;
-      else if (top < lastTop) stick = false;
+      const following = atEnd(scroller);
+      setAway(!following);
+      if (following) stick = true;
+      else if (top < lastTop) {
+        stick = false;
+        if (top <= LOAD_OLDER_AT) showOlder();
+      }
       lastTop = top;
+      place = stick ? undefined : history.place(top);
       clearTimeout(saving);
       saving = setTimeout(savePlace, 300);
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       scroller.removeEventListener("scroll", onScroll);
-      if (restored) savePlace();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      if (saving !== undefined) savePlace();
     };
   });
   // The New mark: where the last visit of this conversation ended, when this visit finds more.
@@ -270,6 +299,7 @@ export function AgentConversation(props: {
       if (decided !== now.visit) {
         decided = now.visit;
         scrolled = false;
+        setSeenIn("");
         const seen = ui.place(now.task, now.key);
         const left = now.shown.findIndex((block) => block.key === seen);
         const from = left === -1 ? undefined : now.shown[left + 1]?.key;
@@ -289,11 +319,17 @@ export function AgentConversation(props: {
   const markOf = () => end?.parentElement?.querySelector<HTMLElement>('[data-part="new-mark"]');
   // Watched again when the blocks change: a streamed block can draw its mark anew.
   createEffect(
-    () => ({ from: newFrom(), shown: blocks() }),
+    () => ({ from: newFrom(), shown: history.shown() }),
     ({ from }) => {
-      if (from === undefined) setSide(undefined);
+      if (from === undefined) {
+        setSide(undefined);
+        return;
+      }
       const mark = markOf();
-      if (from === undefined || !end || !mark) return;
+      if (!end || !mark) {
+        setSide("above");
+        return;
+      }
       const scroller = scrollerOf(end);
       // The page itself scrolls on a phone: its viewport is the observer's null root.
       const watcher = new IntersectionObserver(
@@ -316,31 +352,38 @@ export function AgentConversation(props: {
     },
   );
   const jumpToNew = () => {
+    const from = newFrom();
+    if (from === undefined) return;
     stick = false;
     setSeenIn(visit());
-    markOf()?.scrollIntoView({ block: "start" });
+    history.reveal(from);
+    onSettled(() => markOf()?.scrollIntoView({ block: "start" }));
   };
   const dismissNew = () => {
     setMarked({ visit: visit(), from: undefined });
     goToEnd();
   };
-  createEffect(blocks, (shown) => {
-    if (!end) return;
-    // Once the conversation is there, a visit that left it mid-way comes back to that line.
-    if (!restored && shown.length > 0) {
-      restored = true;
-      const saved = Number(ui.place(slot.task, slot.key));
-      if (Number.isFinite(saved) && saved > 0) {
-        stick = false;
-        const scroller = scrollerOf(end);
-        requestAnimationFrame(() => {
-          scroller.scrollTop = saved;
-        });
-        return;
+  createEffect(
+    () => ({ shown: blocks(), saved: slot().saved }),
+    ({ shown, saved }) => {
+      if (!end || shown.length === 0) return;
+      if (!restored) {
+        restored = true;
+        if (saved) {
+          stick = false;
+          const scroller = scrollerOf(end);
+          frame = requestAnimationFrame(() => {
+            scroller.scrollTop = saved.top;
+            lastTop = scroller.scrollTop;
+            stick = atEnd(scroller);
+            setAway(!stick);
+          });
+          return;
+        }
       }
-    }
-    if (stick) scrollToEnd();
-  });
+      if (stick) scrollToEnd();
+    },
+  );
 
   const draft = createDraft(() => `chat:${props.agentId}`);
   const [sending, setSending] = createSignal(false);
@@ -480,7 +523,12 @@ export function AgentConversation(props: {
           </Tooltip>
         </Show>
       </div>
-      <div class="flex flex-col gap-3 p-4 desk:min-h-0 desk:flex-1 desk:overflow-y-auto">
+      <div
+        role="region"
+        aria-label="Conversation"
+        tabindex="0"
+        class="flex flex-col gap-3 p-4 desk:min-h-0 desk:flex-1 desk:overflow-y-auto"
+      >
         <Show when={props.team.loaded() && sessionId() === undefined}>
           <p class="m-0 text-muted">This agent is not part of this task.</p>
         </Show>
@@ -490,9 +538,23 @@ export function AgentConversation(props: {
         <Show when={session.caughtUp() && blocks().length === 0}>
           <p class="m-0 text-muted">Nothing said yet.</p>
         </Show>
+        <Show when={history.hasOlder()}>
+          <button
+            type="button"
+            data-part="show-older"
+            ref={(element) => (olderButton = element)}
+            class="min-h-11 flex-none self-center rounded-small px-3 text-small text-accent hover:bg-selected"
+            onClick={(event) => {
+              event.currentTarget.parentElement?.focus({ preventScroll: true });
+              showOlder();
+            }}
+          >
+            Show older messages
+          </button>
+        </Show>
         <PathIndexContext value={pathIndex}>
           <Blocks
-            blocks={blocks()}
+            blocks={history.shown()}
             agentName={name()}
             agentColor={color()}
             names={names}
