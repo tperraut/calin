@@ -44,7 +44,8 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
   caused by the item and by the agent that ran it (the lead, a subagent of its process, or the
   agent of a child session, whose own driver sees it). `calin_git::created_by_command` is the one
   pure recogniser. The command and the output are untrusted text: the command must run `gh` as
-  a command word (not in a quoted string, a comment or a here-document), the address must parse
+  a command word (not in a quoted string but a `$(…)` in double quotes, a comment or a
+  here-document), the address must parse
   strictly (host `github.com`, owner and repo charset, positive number, nothing around it), the
   number comes from the output only, and `owner/repo` must match a repo of the catalog
   (`repo_slug`, case-insensitive). The title is the command's plain `--title`, else `#<n>` until
@@ -58,33 +59,45 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
 - **Opened in a way the command does not show** (a script, a tool that is no shell, a lost
   address). Calin asks GitHub, beside the driver and never in dry run, and links with origin
   `opened`, the title and the head branch GitHub gives, caused by the call and as the agent that
-  ran it. Issues are not looked for this way.
-  - **As a call ends**: when the output of a tool call of any kind, failed ones included, has the
-    address of a pull request of a catalog repo anywhere in its text, and neither this session is
-    linked to it nor any session as `opened`, its number is looked up: on the board when it was
-    read before, else in one request per repo, for the 5 highest numbers at most. It is linked
-    when its author is the login `gh` is signed in as and it was created between the start and
-    the end of the call, give or take 2 seconds (GitHub cuts the time to the second, and clocks
-    differ). The address is untrusted: it only says which number to ask about.
-  - **As a turn that made tool calls ends**: one request reads the user's 100 newest pull
-    requests from their account (`viewer.pullRequests`; the search index lags behind a creation).
-    Those of catalog repos created since the turn's first call or up to 2 hours before it, to
-    which no session is linked as `opened`, are matched with the calls in the session logs. A
-    session has a claim when a call that began before the creation, at most 2 hours earlier,
-    names the head branch or the address in what it was given or printed (it may have gone on in
-    the background), or when its worktree is on the head branch. Of several sessions with a
-    claim, those with a call running at the time of creation (the same 2 seconds) count. One left
-    is linked. Several are not, and that is logged. A session on the branch with no call that
-    named it or ran then is left to the `branch` rule.
-  - **A running call alone is no claim**: the user opens pull requests by hand or from other tools
-    while a task runs a long command, and an `opened` link cannot be removed. So a pull request a
-    script opened stays unlinked when neither a call nor a worktree names its branch or address.
-  - **When GitHub cannot be read**: the turn has ended already, and nothing waits for the answer.
-    A failed look for a call is left to the look for turns. That one is kept in memory and made
-    again by the watcher's loop (at the pull request poll, 1 minute doubled per failure, 30 at
-    most), not during a rate limit pause nor while the budget is under its reserve (section 4).
-    Turns that wait share one request. Each start makes one such look for the 2 hours before the
-    last activity on record, which stands for what a stop cut off.
+  ran it. Issues are not looked for this way. A wrong `opened` link cannot be removed, while the
+  lead can add a missing one: what is not clear links nothing.
+  - **When it looks**: as a turn that made tool calls ends, and before that as a call ends whose
+    output has the address of a pull request of a catalog repo that no session is linked to as
+    `opened`. The address is untrusted: it is only a reason to look. A look is one request for the
+    user's 100 newest pull requests, from their account (`viewer.pullRequests`; the search index
+    lags behind a creation). It seeks those of catalog repos created since the call or the turn's
+    first call began, or up to 2 hours before, to which no session is linked as `opened`.
+  - **Who opened it** is one decision for every look, over all sessions active around the
+    creation, from their logs and worktrees. Nothing is read when nothing is sought.
+    - A session has a claim when it **names** the pull request: the head branch, where a branch
+      stands in a command (`gh pr create --head`, a script's `--head`, the refspec of a
+      `git push`, `git checkout -b`, `git switch -c`, `refs/heads/…`) or in what a script or a
+      push printed (git's `-> name`, `/pull/new/name`, `refs/heads/name`, `branch=name`); or the
+      address, in the output of a call that ran at the creation, give or take 2 seconds (GitHub
+      cuts the time to the second, and clocks differ); or its worktree, on that branch now or
+      when it was attached. For a head in a fork, only a creation or the address names it.
+    - A call that **only reads** is no evidence: `gh pr` other than `create`, the other groups of
+      `gh`, `gh api` without a post, git's own commands, `curl` that sends nothing, text filters,
+      and a tool named `get…`, `list…`, `read…`, `search…`, `view…` or `fetch…`. Nor is a
+      delegation: what the subagent ran is on record itself. A program Calin does not know may
+      open a pull request.
+    - The strongest claim decides: an **explicit creation** (`gh pr create` or its API call with
+      this head, or with none while it ran), then a call that may open one and ran at the
+      creation, then the rest. One session with it is linked. Several are not, and that is logged.
+    - The link needs the call that opened it: one that may open a pull request, and either ran at
+      the creation or names it and began at most 2 hours before (it may have gone on in the
+      background). So a running call alone, or a branch that was only pushed, links nothing: the
+      user opens pull requests by hand meanwhile. A session on the branch without such a call is
+      left to the `branch` rule.
+    - A session whose log or worktree **cannot be read** may be the one: no pull request created
+      around its activity is decided, and the look is made again, until it is 2 hours old.
+  - **Beside everything else**: one look is made at a time, and those that wait become one. The
+    watcher's loop wakes the looks that are due and never waits for them. The rate limit pause
+    and the budget's reserve (section 4) are checked before a look and again once it has its slot
+    among the reads; what was not asked stays owed. A look without an answer is made again after
+    the pull request poll (1 minute) doubled per failure, 30 minutes at most, and new turns do not
+    wait for it. What is owed is kept in memory: each start makes one look for the 2 hours before
+    the last activity on record, which stands for what a stop cut off.
 - A session links at most once to an item, and an item may be linked to several sessions.
 - A link is not limited to the session's attached repos: an issue of another repo of the catalog
   can be linked too.

@@ -4,7 +4,6 @@
 //! `samples.rs` and asks nobody.
 
 use std::collections::{BTreeSet, HashMap};
-use std::future::Future;
 use std::path::PathBuf;
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
@@ -515,7 +514,7 @@ impl SessionManager {
 
     async fn refresh_missing(&self, asked: &Asked, linked: &BTreeSet<u32>) {
         let board = &self.inner.board;
-        if board.paused() || !board.stretched_for().is_zero() {
+        if !board.may_ask() {
             return;
         }
         let repo = &asked.repo.id;
@@ -530,64 +529,30 @@ impl SessionManager {
         }
     }
 
-    /// Pull requests `numbers` of the repo as last read; those Calin has not read yet are asked
-    /// of GitHub in one request. A number that names none is left out.
-    pub(super) async fn pulls_by_number(
-        &self,
-        repo_id: &str,
-        numbers: &[u32],
-    ) -> Result<Vec<WorkPullRequest>> {
-        let known = |wanted: &[u32]| -> Vec<WorkPullRequest> {
-            let mut seen = self.inner.board.seen_pulls(repo_id);
-            seen.retain(|pull| wanted.contains(&pull.number));
-            seen
-        };
-        let kept = known(numbers);
-        let missing: Vec<u32> = numbers
-            .iter()
-            .copied()
-            .filter(|number| !kept.iter().any(|pull| pull.number == *number))
-            .collect();
-        if missing.is_empty() {
-            return Ok(kept);
-        }
-        let asked = self.asked_one(repo_id).await?;
-        self.one_read(self.read_by_number(&asked, missing)).await?;
-        Ok(known(numbers))
-    }
-
-    /// The signed-in user's newest pull requests, in every repository: one request.
-    pub(super) async fn my_pull_requests(&self) -> Result<Vec<MyPullRequest>> {
-        let github = self.inner.github.clone();
-        self.one_read(blocking(move || {
-            github.my_pull_requests().map_err(from_github)
-        }))
-        .await
-    }
-
-    /// Makes one read of GitHub outside the lists, within the same slots, limit and budget.
-    async fn one_read<T>(&self, read: impl Future<Output = Result<T>>) -> Result<T> {
+    /// The signed-in user's newest pull requests, in every repository: one request. `None` when
+    /// the limit or the budget keeps it from being made.
+    pub(super) async fn my_pull_requests(&self) -> Result<Option<Vec<MyPullRequest>>> {
         // The semaphore is never closed: a refusal would only mean asking at once.
         let _slot = self.inner.github_slots.acquire().await.ok();
         let board = &self.inner.board;
+        if !board.may_ask() {
+            return Ok(None);
+        }
         let reads = board.reads_made();
         board.read_made();
-        let found = read.await;
+        let github = self.inner.github.clone();
+        let found = blocking(move || github.my_pull_requests().map_err(from_github)).await;
         if let Err(err) = &found {
             board.failed_everywhere(&err.to_string());
         }
         self.settle_limit(reads, &mut Vec::new()).await;
-        found
+        found.map(Some)
     }
 
     async fn read_missing(&self, asked: &Asked, numbers: Vec<u32>) -> Result<()> {
         if let [number] = numbers.as_slice() {
             return self.github_detail(asked, *number).await.map(drop);
         }
-        self.read_by_number(asked, numbers).await
-    }
-
-    async fn read_by_number(&self, asked: &Asked, numbers: Vec<u32>) -> Result<()> {
         let (github, dir) = (self.inner.github.clone(), asked.dir.clone());
         let mut pulls = blocking(move || {
             github

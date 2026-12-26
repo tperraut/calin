@@ -19,7 +19,7 @@ const MINUTE: Duration = Duration::from_secs(60);
 /// Answers `gh` from files beside it, and logs each call as `repo|arguments` (the repo is the
 /// folder `gh` runs in). `issues-<repo>.json` and `mine-<repo>.json` answer `issue list`,
 /// `mine.json` the one search for the viewer's issues, `my-pulls.json` the viewer's newest pull
-/// requests, `missing.json` the pull requests asked by number, `rate_limit.json` the free budget call.
+/// requests (held back while `wait` is there), `missing.json` the pull requests asked by number, `rate_limit.json` the free budget call.
 /// `prs.json` answers `pr list`; `limit` makes every list fail with its words; `fail-<repo>` fails that repo's issue list;
 /// `scope-fail` refuses a search that asks for project fields.
 const GH: &str = r#"#!/bin/sh
@@ -47,7 +47,9 @@ case "$1 $2" in
   limited
   case "$*" in
   *MissingPulls*) cat "$root/missing.json" ;;
-  *pullRequests*) cat "$root/my-pulls.json" ;;
+  *pullRequests*)
+    while [ -e "$root/wait" ]; do sleep 0.02; done
+    cat "$root/my-pulls.json" ;;
   *archived:false*)
     case "$*" in
     *projectItems*) if [ -f "$root/scope-fail" ]; then cat "$root/scope-fail" >&2; exit 1; fi ;;

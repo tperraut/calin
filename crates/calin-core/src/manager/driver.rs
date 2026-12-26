@@ -3260,7 +3260,7 @@ impl Driver {
         self.file_changes(event, item).await?;
         self.created_links(event, item).await?;
         let started_at = started.map_or(event.ts, |item| item.started_at);
-        self.manager().call_ended(event, item, started_at);
+        self.manager().call_ended(item, started_at);
         Ok(())
     }
 
