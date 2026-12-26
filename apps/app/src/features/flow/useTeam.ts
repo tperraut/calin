@@ -1,5 +1,11 @@
 import { sessionTopic } from "@calin/client/api/socket";
-import { contextOf, type ContextUsage } from "@calin/client/sessionView";
+import {
+  contextOf,
+  foldUserTraffic,
+  NO_TRAFFIC,
+  type ContextUsage,
+  type UserTraffic,
+} from "@calin/client/sessionView";
 import type { Graph } from "@calin/client/gen/Graph";
 import type { TeamMember } from "@calin/client/gen/TeamMember";
 import {
@@ -12,18 +18,40 @@ import {
 } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
-import { sessionVersion } from "../../app/sessionDetail";
-import {
-  flowModel,
-  foldUserTraffic,
-  NO_TRAFFIC,
-  type FlowModel,
-  type StatusEvent,
-  type UserTraffic,
-} from "./team";
+import { taskTreeVersion } from "../../app/sessionDetail";
+import { flowModel, type FlowModel, type StatusEvent } from "./team";
+import { useSessionView } from "./useSessionView";
 
 /** How long a burst of events waits before the graph is read again: one read per burst. */
 export const RELOAD_DELAY_MS = 400;
+
+function refreshTeam(read: () => Promise<void>) {
+  let state: "reading" | "queued" | "idle" | "stopped" = "idle";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const finished = () => {
+    if (state === "stopped") return;
+    const queued = state === "queued";
+    state = "idle";
+    if (queued) request();
+  };
+  const start = () => {
+    timer = undefined;
+    state = "reading";
+    void read().finally(finished);
+  };
+  const request = () => {
+    if (state === "reading") state = "queued";
+    if (state === "idle" && timer === undefined) timer = setTimeout(start, RELOAD_DELAY_MS);
+  };
+  start();
+  return {
+    request,
+    stop() {
+      state = "stopped";
+      clearTimeout(timer);
+    },
+  };
+}
 
 export type TeamData = {
   graph: Accessor<Graph | undefined>;
@@ -42,54 +70,60 @@ export type TeamData = {
  * again when a session of the tree moves or one of its agents does something, and what the
  * user and the agents said to each other, counted from each session's events.
  */
-export function useTeam(task: Accessor<string>): TeamData {
+export function useTeam(
+  task: Accessor<string>,
+  showTeam: Accessor<boolean> = () => true,
+): TeamData {
   const { api, socket, sessions } = useContext(AppDataContext);
   const [graph, setGraph] = createSignal<Graph | undefined>();
   const [team, setTeam] = createSignal<readonly TeamMember[]>([]);
   const [traffic, setTraffic] = createSignal<Readonly<Record<string, UserTraffic>>>({});
   const [statuses, setStatuses] = createSignal<Readonly<Record<string, StatusEvent>>>({});
-  const [contexts, setContexts] = createSignal<Readonly<Record<string, ContextUsage>>>({});
+  const [childContexts, setContexts] = createSignal<Readonly<Record<string, ContextUsage>>>({});
   const [problem, setProblem] = createSignal<string | undefined>();
-  const [ask, setAsk] = createSignal(0);
+  const currentTask = createMemo(task);
+  const planner = useSessionView(() => (showTeam() ? currentTask() : undefined));
+  const plannerTraffic = createMemo(() => planner.view().traffic);
+  const plannerContexts = createMemo(() => planner.view().contextByAgent);
+  const contexts = createMemo(() => ({ ...childContexts(), ...plannerContexts() }));
+  const plannerStatus = createMemo(() => planner.view().status);
+  const plannerReason = createMemo(() => planner.view().statusReason);
+  let reload: () => void;
 
-  // Every session of the tree, as the task list last announced them.
-  const treeVersion = createMemo(() =>
-    sessions
-      .list()
-      .filter((session) => session.root_session_id === task())
-      .map(sessionVersion)
-      .join("|"),
-  );
+  const treeVersion = createMemo(() => taskTreeVersion(sessions.list(), currentTask()));
+
+  createEffect(currentTask, (id) => {
+    setTraffic({});
+    setStatuses({});
+    setContexts({});
+    setGraph(undefined);
+    setTeam([]);
+    let current = true;
+    const refresh = refreshTeam(async () => {
+      try {
+        const [next, members] = await Promise.all([api.getGraph(id), api.getTeam(id)]);
+        if (!current) return;
+        setGraph(next);
+        setTeam(members);
+        setProblem(undefined);
+      } catch (error) {
+        if (current) setProblem(messageOf(error));
+      }
+    });
+    reload = refresh.request;
+    return () => {
+      current = false;
+      refresh.stop();
+    };
+  });
 
   createEffect(
-    () => [task(), treeVersion(), ask()] as const,
-    ([id]) => {
-      let current = true;
-      Promise.all([api.getGraph(id), api.getTeam(id)]).then(
-        ([read, members]) => {
-          if (!current) return;
-          setGraph(read);
-          setTeam(members);
-          setProblem(undefined);
-        },
-        (error: unknown) => {
-          if (current) setProblem(messageOf(error));
-        },
-      );
-      return () => {
-        current = false;
-      };
+    () => [currentTask(), treeVersion()] as const,
+    ([id], before) => {
+      if (before?.[0] === id) reload();
     },
   );
 
-  // One subscription per session of the team: its events count the user's links and say when
-  // to read the graph again. A session that stays in the team keeps its subscription; only a new
-  // one replays its log.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const reload = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => setAsk((n) => n + 1), RELOAD_DELAY_MS);
-  };
   const follow = (id: string) => {
     let seen = 0;
     let head = Infinity;
@@ -122,40 +156,43 @@ export function useTeam(task: Accessor<string>): TeamData {
   const members = createMemo(() =>
     team()
       .map((member) => member.session_id)
+      .filter((id) => id !== currentTask())
       .join(" "),
   );
-  createEffect(members, (joined) => {
-    const ids = new Set(joined === "" ? [] : joined.split(" "));
-    for (const [id, stop] of followed)
-      if (!ids.has(id)) {
-        stop();
-        followed.delete(id);
+  createEffect(
+    () => [members(), showTeam()] as const,
+    ([joined, visible]) => {
+      const ids = new Set(joined === "" ? [] : joined.split(" "));
+      for (const [id, stop] of followed)
+        if (!ids.has(id)) {
+          stop();
+          followed.delete(id);
+        }
+      if (visible) {
+        for (const id of ids) if (!followed.has(id)) followed.set(id, follow(id));
       }
-    for (const id of ids) if (!followed.has(id)) followed.set(id, follow(id));
-  });
-  // A new task starts from nothing: its sessions are other sessions. Through a memo: an effect
-  // does not compare, and the task's accessor also moves when another part of the address does,
-  // which would drop the counts of sessions that are still followed and never replay.
-  createEffect(createMemo(task), () => {
-    setTraffic({});
-    setStatuses({});
-    setContexts({});
-    // The other task's team says nothing of this one: until this one is read, nothing is known.
-    setGraph(undefined);
-    setTeam([]);
-  });
+    },
+  );
   onSettled(() => () => {
-    clearTimeout(timer);
     for (const stop of followed.values()) stop();
     followed.clear();
   });
 
   const model = createMemo(() => {
     const read = graph();
+    if (read === undefined) return { agents: [], links: [] };
     const counts = traffic();
-    return read === undefined
-      ? { agents: [], links: [] }
-      : flowModel(read, team(), (id) => counts[id] ?? NO_TRAFFIC, statuses());
+    const root = currentTask();
+    const status = plannerStatus();
+    const allStatuses = { ...statuses() };
+    if (status !== null)
+      allStatuses[root] = { type: "session_status", status, reason: plannerReason() };
+    return flowModel(
+      read,
+      team(),
+      (id) => (id === root ? plannerTraffic() : (counts[id] ?? NO_TRAFFIC)),
+      allStatuses,
+    );
   });
   return { graph, model, team, contexts, loaded: () => graph() !== undefined, problem };
 }

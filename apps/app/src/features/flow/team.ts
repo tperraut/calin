@@ -8,6 +8,7 @@ import type { EventBody } from "@calin/client/gen/EventBody";
 import type { Graph } from "@calin/client/gen/Graph";
 import type { GraphEdge } from "@calin/client/gen/GraphEdge";
 import type { TeamMember } from "@calin/client/gen/TeamMember";
+import { NO_TRAFFIC, type UserTraffic } from "@calin/client/sessionView";
 import { runnerLabel } from "../../model/choices";
 import { stateOfAttention } from "../../model/task";
 import type { TaskState } from "../../ui/states";
@@ -58,18 +59,6 @@ export type FlowAgent = {
 export type FlowLink = { from: string; to: string; kind: LinkKind; count: number };
 
 export type FlowModel = { agents: FlowAgent[]; links: FlowLink[] };
-
-/** What the user's own messages and the agents' questions to the user add, per session. */
-export type UserTraffic = { prompts: number; questions: number };
-
-export const NO_TRAFFIC: UserTraffic = { prompts: 0, questions: 0 };
-
-/** Counts what the user sent a session and what its agents asked the user, event by event. */
-export function foldUserTraffic(traffic: UserTraffic, body: EventBody): UserTraffic {
-  if (body.type === "user_message") return { ...traffic, prompts: traffic.prompts + 1 };
-  if (body.type === "question_asked") return { ...traffic, questions: traffic.questions + 1 };
-  return traffic;
-}
 
 const sessionNode = (sessionId: string): string => `session:${sessionId}`;
 

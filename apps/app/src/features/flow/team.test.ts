@@ -1,4 +1,5 @@
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
+import { foldUserTraffic, NO_TRAFFIC, type UserTraffic } from "@calin/client/sessionView";
 import { describe, expect, it } from "vite-plus/test";
 import { boxGap } from "./layout";
 import { flowScene, pillSize } from "./scene";
@@ -6,13 +7,10 @@ import {
   agentColor,
   flowModel,
   modelAndEffort,
-  foldUserTraffic,
   linkKindOf,
-  NO_TRAFFIC,
   runsOn,
   USER,
   type FlowModel,
-  type UserTraffic,
 } from "./team";
 
 const team = () => [

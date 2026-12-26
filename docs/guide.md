@@ -1854,6 +1854,10 @@ with a tool row under the text. The paperclip comes first, followed by the open 
 On the graph, in other tools, or when you cannot message an agent, the task header
 shows **Stop task** instead.
 
+Long conversations open on the newest messages unless you left partway through.
+Scroll up or select **Show older messages** to read earlier replies without losing
+your place. Calin keeps recent conversations in this tab's memory.
+
 The conversation's header names what the agent runs in the background while it runs
 ("2 in background: shell, Explore": its subagents and shell commands), and shows how full the agent's context window is: a ring with the
 percentage inside and the size ("182k / 1M"). It opens a card titled Context that lists what

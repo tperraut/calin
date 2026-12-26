@@ -229,10 +229,21 @@ export type FileChange = {
   revision: number;
 };
 
+export type UserTraffic = { prompts: number; questions: number };
+
+export const NO_TRAFFIC: UserTraffic = { prompts: 0, questions: 0 };
+
+export function foldUserTraffic(traffic: UserTraffic, body: EventBody): UserTraffic {
+  if (body.type === "user_message") return { ...traffic, prompts: traffic.prompts + 1 };
+  if (body.type === "question_asked") return { ...traffic, questions: traffic.questions + 1 };
+  return traffic;
+}
+
 /** Everything the session screen shows, as a fold of the session's event log. */
 export type SessionView = {
   /** `seq` of the last event applied; 0 before the first one. */
   readonly seq: number;
+  readonly traffic: UserTraffic;
   readonly status: SessionStatus | null;
   readonly statusReason: string | null;
   /**
@@ -285,6 +296,7 @@ export type SessionView = {
 
 export const emptySessionView: SessionView = {
   seq: 0,
+  traffic: NO_TRAFFIC,
   status: null,
   statusReason: null,
   resumeAt: null,
@@ -1041,7 +1053,9 @@ function applyBody(view: SessionView, event: Event): SessionView {
   const body = event.body as EventBody | null | undefined;
   // An event type from a newer server: it still takes its place in the sequence.
   if (!body || !Object.hasOwn(folds, body.type)) return view;
-  return foldAs(body.type, view, event, body);
+  const next = foldAs(body.type, view, event, body);
+  const traffic = foldUserTraffic(view.traffic, body);
+  return traffic === view.traffic ? next : { ...next, traffic };
 }
 
 /**

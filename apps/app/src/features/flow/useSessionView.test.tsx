@@ -137,6 +137,8 @@ describe("shared session views", () => {
     });
     chat.select("s1");
     expect(chat.caughtUp()).toBe(false);
+    push({ op: "subscribed", topic, head_seq: 1 });
+    expect(chat.caughtUp()).toBe(false);
     push({ op: "event", topic, event: makeEvent(2, { type: "user_message", text: "Two" }) });
     expect(chat.caughtUp()).toBe(true);
     expect(chat.view().transcript).toHaveLength(2);

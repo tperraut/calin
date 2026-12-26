@@ -22,6 +22,116 @@ const team = [
 const text = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
 
 describe("the Flow tool", () => {
+  it("keeps the planner reply ready when opening it from the graph without Info", async () => {
+    const { host, socket } = await mountApp("/tasks/s1?panel=agents", {
+      sessions: [session],
+      api: { getGraph: async () => makeGraph(), getTeam: async () => team },
+    });
+    const link = '[data-node="session:s1"] a';
+    await until(() => host.querySelector(link) !== null);
+    const topic = sessionTopic("s1");
+    socket.emit(topic, {
+      op: "event",
+      topic,
+      event: makeEvent(
+        1,
+        {
+          type: "item_completed",
+          item: {
+            id: "m",
+            status: "completed",
+            content: { kind: "text", text: "Already loaded." },
+          },
+        },
+        "a1",
+      ),
+    });
+    socket.emit(topic, { op: "subscribed", topic, head_seq: 1 });
+    find<HTMLAnchorElement>(host, link).click();
+    await until(() => host.querySelector('[data-part="agent-header"]') !== null);
+    expect(text(host)).toContain("Already loaded.");
+  });
+
+  it("opens a direct conversation without replaying the other agents until Flow is visible", async () => {
+    const { host, socket } = await mountApp("/tasks/s1?agent=a1", {
+      sessions: [session],
+      api: { getGraph: async () => makeGraph(), getTeam: async () => team },
+    });
+    await until(() => host.querySelector('[data-part="agent-header"]') !== null);
+    const topic = sessionTopic("s1");
+    socket.emit(topic, {
+      op: "event",
+      topic,
+      event: makeEvent(1, { type: "user_message", text: "Ship it" }),
+    });
+    socket.emit(topic, { op: "subscribed", topic, head_seq: 1 });
+    expect(socket.subscriberCount(sessionTopic("s2"))).toBe(0);
+    find<HTMLAnchorElement>(host, 'a[aria-label="Flow"]').click();
+    await until(() => socket.subscriberCount(sessionTopic("s2")) > 0);
+    expect(socket.subscriberCount(topic)).toBe(1);
+    expect(host.querySelectorAll('[aria-label^="Graph of the team"] svg g')).toHaveLength(4);
+  });
+
+  it("finishes a slow first graph read before refreshing changed sessions", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let finish: (() => void) | undefined;
+      const firstRead = new Promise<void>((done) => (finish = done));
+      const getGraph = vi.fn(async () => {
+        await firstRead;
+        return makeGraph();
+      });
+      const { host, socket } = await mountApp("/tasks/s1?agent=a1", {
+        sessions: [session],
+        api: { getGraph, getTeam: async () => team },
+      });
+      await until(() => getGraph.mock.calls.length > 0);
+      socket.emit(TOPIC_SESSIONS, {
+        op: "session_upserted",
+        session: { ...session, head_seq: 42 },
+      });
+      await settle();
+      vi.advanceTimersByTime(500);
+      await settle();
+      expect(getGraph).toHaveBeenCalledTimes(1);
+      finish?.();
+      await until(() => host.querySelector('[data-part="agent-header"]') !== null);
+      vi.advanceTimersByTime(500);
+      await settle();
+      expect(getGraph).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("groups a burst of session summaries into one graph refresh", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const getGraph = vi.fn(async () => makeGraph());
+      const getTeam = vi.fn(async () => team);
+      const { host, socket } = await mountApp("/tasks/s1?agent=a1", {
+        sessions: [session],
+        api: { getGraph, getTeam },
+      });
+      await until(() => host.querySelector('[data-part="agent-header"]') !== null);
+      const before = getGraph.mock.calls.length;
+      for (const id of ["s2", "s3", "s4"]) {
+        socket.emit(TOPIC_SESSIONS, {
+          op: "session_upserted",
+          session: makeSession(id, 1000, { root_session_id: "s1" }),
+        });
+        await settle();
+      }
+      expect(getGraph).toHaveBeenCalledTimes(before);
+      vi.advanceTimersByTime(500);
+      await settle();
+      expect(getGraph).toHaveBeenCalledTimes(before + 1);
+      expect(getTeam).toHaveBeenCalledTimes(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows a Codex estimate and falls back to tokens for an incomplete task", async () => {
     const { host } = await mountApp("/tasks/s1", {
       sessions: [session],
@@ -132,6 +242,7 @@ describe("the Flow tool", () => {
       const root = sessionTopic("s1");
       await until(() => socket.subscriberCount(root) > 0);
       socket.emit(root, { op: "event", topic: root, event: makeEvent(1, failed) });
+      socket.emit(root, { op: "subscribed", topic: root, head_seq: 1 });
       await settle();
       const lead = find<HTMLElement>(host, '[data-node="session:s1"]');
       expect(text(lead)).toContain(reason);
@@ -295,6 +406,7 @@ describe("the Flow tool", () => {
       topic: sessionTopic("s1"),
       event: makeEvent(1, { type: "user_message", text: "Ship it" }),
     });
+    socket.emit(sessionTopic("s1"), { op: "subscribed", topic: sessionTopic("s1"), head_seq: 1 });
     await until(
       () => host.querySelectorAll('[aria-label^="Graph of the team"] svg g').length === 4,
     );
@@ -311,6 +423,7 @@ describe("the Flow tool", () => {
       topic: sessionTopic("s1"),
       event: makeEvent(1, { type: "user_message", text: "Ship it" }),
     });
+    socket.emit(sessionTopic("s1"), { op: "subscribed", topic: sessionTopic("s1"), head_seq: 1 });
     const links = () => host.querySelectorAll('[aria-label^="Graph of the team"] svg g').length;
     await until(() => links() === 4);
     // Another tab of the right panel: the same task, the same graph.

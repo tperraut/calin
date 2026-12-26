@@ -24,7 +24,7 @@ function follow(socket: SocketClient, id: string, replay: Replay) {
     topic,
     (msg) => {
       if (msg.op === "subscribed") {
-        replay.head = msg.head_seq;
+        replay.head = replay.head === Infinity ? msg.head_seq : Math.max(replay.head, msg.head_seq);
       } else if (msg.op === "event") {
         const result = applyEvent(replay.folded, msg.event);
         if (result.outcome === "gap") {

@@ -62,6 +62,7 @@ const tableLines = (page, label) =>
 const taskOf = (url) => new URL(url).pathname.split("/")[2];
 /** A link of the team's graph that opens an agent's conversation. */
 const agentLink = (page) => page.getByRole("link", { name: /Open its conversation$/ }).first();
+const openFlow = (view) => view.getByRole("tablist", { name: "Task tools" }).getByRole("tab", { name: "Flow" }).click();
 /**
  * Opens the lead's conversation from the graph. A task just started from the New task page gets
  * there by itself, so the link may be gone before it is clicked.
@@ -250,10 +251,22 @@ try {
   await copyButton.locator("xpath=ancestor::div[contains(@class,'group')][1]").hover();
   const copyOpacity = await copyButton.evaluate((el) => getComputedStyle(el).opacity);
   check("hovering a message shows its copy button", copyOpacity === "1", `(opacity ${copyOpacity})`);
+  let replays = 0;
+  page.once("websocket", (socket) => {
+    socket.on("framesent", ({ payload }) => {
+      const frame = JSON.parse(payload);
+      if (frame.op === "subscribe" && frame.topic === `session:${askId}` && !frame.after_seq) replays++;
+    });
+  });
   await page.reload();
   await desk.bodyHas("Add a health check endpoint", 15000);
   await page.waitForTimeout(800);
   check("the conversation is the same after a reload", (await conversation()) === before, `(${before.length} vs ${(await conversation()).length} chars)`);
+  const readsAfterReload = replays;
+  await openFlow(page);
+  await leadChat(page);
+  await desk.bodyHas("The tests pass and the change is in calin-mock-notes.md.");
+  check("reopening the planner from Flow uses its loaded conversation", replays === readsAfterReload && (await conversation()) === before);
 
   // The agent has run and reported its window: the status bar shows its ring and countdown.
   const fiveHour = page.locator("footer").getByRole("img", { name: /^5 hour limit: \d+% used$/ });
@@ -452,7 +465,6 @@ try {
   await page.getByRole("button", { name: /^Start/ }).click();
   // A task just started moves to its lead's chat; the Flow tab is the way back to the graph.
   await page.waitForURL(/[?&]agent=/, { timeout: 15000 });
-  const openFlow = (view) => view.getByRole("tablist", { name: "Task tools" }).getByRole("tab", { name: "Flow" }).click();
   await openFlow(page);
   const busyId = taskOf(page.url());
   const busyNode = page.locator('[data-node^="session:"]').first();
