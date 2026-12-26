@@ -100,6 +100,35 @@ describe("shared session views", () => {
     expect(socket.subscriberCount(topic)).toBe(0);
   });
 
+  it.each(["cold", "cached"])(
+    "keeps the known head after a stale acknowledgement on a %s open",
+    (start) => {
+      const socket = new FakeSocket();
+      const data = createAppData(fakeApi(), socket);
+      const stop = data.sessions.start();
+      const chat = reader(socket, "s1", data);
+      message(socket, 1);
+      if (start === "cached") {
+        subscribed(socket, 1);
+        chat.select();
+      }
+      socket.emit(TOPIC_SESSIONS, {
+        op: "session_upserted",
+        session: makeSession("s1", 1000, { head_seq: 3 }),
+      });
+      flush();
+      if (start === "cached") chat.select("s1");
+      subscribed(socket, 1);
+      expect(chat.caughtUp()).toBe(false);
+      message(socket, 2);
+      expect(chat.view().seq).toBe(0);
+      message(socket, 3);
+      expect(chat.caughtUp()).toBe(true);
+      expect(chat.view().transcript).toHaveLength(3);
+      stop();
+    },
+  );
+
   it("rejoins an active topic at its cursor without waiting for another subscribed frame", ({
     onTestFinished,
   }) => {
