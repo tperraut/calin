@@ -22,6 +22,7 @@ function follow(socket: SocketClient, id: string, replay: Replay, knownHead: Acc
     replay.head = Math.max(replay.head, knownHead(), seq);
   };
   advanceHead();
+  if (socket.state() === "reconnecting") replay.subscribed = false;
   const ready = () => replay.subscribed && replay.folded.seq >= replay.head;
   const [published, publish] = createSignal(ready() ? replay.folded : undefined);
   const stop = socket.subscribe(

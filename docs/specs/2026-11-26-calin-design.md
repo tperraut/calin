@@ -454,7 +454,10 @@ owner by asking for events after its last applied sequence. Each socket keeps it
 views and the four most recently closed sessions in memory. A cold read starts when the
 first reader asks for a session absent from both sets. This happens in a fresh tab, after
 a reload, on a new socket client, or after eviction. A transport reconnect within the
-same client resumes from its cursor. Opening Flow or Info can start the planner read
+same client resumes from its cursor. A cached chat opened while reconnecting waits for
+the server to confirm the replay head before deciding where unread messages begin.
+Joining a replay that already covers the reader's cursor leaves that replay running.
+Opening Flow or Info can start the planner read
 before the user clicks the chat. A click during that read shares the remaining wait.
 
 The first render normally shows the latest 30 blocks. Scrolling near the top or activating

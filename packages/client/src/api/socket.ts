@@ -158,7 +158,8 @@ class EventSocket implements SocketClient {
       subscribers.add(subscriber);
       // The others skip, by `seq`, what they already have.
       const wants = cursor?.() ?? 0;
-      if ((this.reached.get(topic) ?? 0) > wants) this.resync(topic, wants);
+      const next = this.replayNext.get(topic) ?? (this.reached.get(topic) ?? 0) + 1;
+      if (next > wants + 1) this.resync(topic, wants);
     } else {
       this.topics.set(topic, new Set([subscriber]));
       this.subscribeFrom(topic, cursor?.());

@@ -211,6 +211,24 @@ describe("shared session views", () => {
     leave();
   });
 
+  it("waits for the replay head when reopening a cached chat during reconnection", () => {
+    const socket = new FakeSocket();
+    socket.setState("open");
+    const chat = reader(socket);
+    message(socket, 1);
+    subscribed(socket, 1);
+    chat.select();
+    socket.setState("reconnecting");
+    chat.select("s1");
+    expect(socket.cursor(topic)).toBe(1);
+    expect(chat.caughtUp()).toBe(false);
+    socket.setState("open");
+    message(socket, 2);
+    expect(chat.caughtUp()).toBe(false);
+    subscribed(socket, 2);
+    expect(chat.view().seq).toBe(2);
+  });
+
   it("resumes an interrupted replay, skips duplicates and requests a missing range once", () => {
     const socket = new FakeSocket();
     const chat = reader(socket);
