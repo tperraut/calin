@@ -1,7 +1,7 @@
 import { matchesOutsideCode, parseInline, parseMarkdown, type Block } from "@calin/client/markdown";
 import type { JSX } from "@solidjs/web";
 import { createMemo, For } from "solid-js";
-import { blockElement, inlines } from "../flow/Markdown";
+import { blockElement, inlines, MarkupContext } from "../flow/Markdown";
 import { attribute } from "./model";
 import { PullImage } from "./PullImage";
 
@@ -13,33 +13,60 @@ function* sections(text: string, patterns: readonly RegExp[]) {
   for (const match of matchesOutsideCode(text, patterns)) {
     if (!match.groups) continue;
     if (start < match.index) yield text.slice(start, match.index);
-    if (!match[0].startsWith("<!--")) yield { tag: match[0], fields: match.groups };
+    yield { fields: match.groups };
     start = match.index + match[0].length;
   }
   if (start < text.length) yield text.slice(start);
 }
 
 const folding = [
-  /<!--(?:[^-]|-(?!->))*-->/,
   /<details\b(?<attrs>[^<>]*)>\s*<summary\b[^<>]*>(?<summary>[\s\S]{0,2048}?)<\/summary>/,
   /<\/details>/,
 ];
 
-function containsFoldsOrComments(block: Block) {
-  return block.kind !== "code" && /<!--|<\/?details\b/i.test(block.raw);
+function withoutComments(text: string) {
+  if (!text.includes("<!--") || !text.includes("-->")) return text;
+  const kept: string[] = [];
+  let start = 0;
+  let cursor = 0;
+  for (const block of parseMarkdown(text)) {
+    const offset = text.indexOf(block.raw, cursor);
+    cursor = offset + block.raw.length;
+    if (block.kind === "code" || cursor <= start) continue;
+    for (const match of matchesOutsideCode(block.raw, [/<!--/])) {
+      const open = offset + match.index;
+      if (open < start) continue;
+      const close = text.indexOf("-->", open + 4);
+      if (close === -1) return kept.join("") + text.slice(start);
+      kept.push(text.slice(start, open));
+      start = close + 3;
+    }
+  }
+  return kept.join("") + text.slice(start);
 }
 
-function parts(text: string): Part[] {
+function parts(blocks: Block[]): Part[] {
   const root: Part[] = [];
   const stack = [root];
-  for (const block of parseMarkdown(text)) {
-    if (!containsFoldsOrComments(block)) {
+  for (let index = 0; index < blocks.length; index++) {
+    const block = blocks[index];
+    if (block.kind !== "paragraph" || !/<\/?details\b/i.test(block.raw)) {
       stack[0].push(block);
       continue;
     }
-    for (const section of sections(block.raw, folding)) {
+    let raw = block.raw;
+    const next = blocks[index + 1];
+    if (
+      /<details\b[^<>]*>\s*$/i.test(raw) &&
+      next?.kind === "paragraph" &&
+      /^\s*<summary\b/i.test(next.raw)
+    ) {
+      raw += "\n\n" + next.raw;
+      index++;
+    }
+    for (const section of sections(raw, folding)) {
       if (typeof section === "string") {
-        stack[0].push(...parseMarkdown(section));
+        stack[0].push(...parseMarkdown(section, 0, richInline));
       } else if (section.fields.summary === undefined) {
         if (stack.length > 1) stack.shift();
       } else if (stack.length < 8) {
@@ -57,12 +84,20 @@ function parts(text: string): Part[] {
   return root;
 }
 
-const inline = [
-  /<(?<name>b|sub|code)\b[^<>]*>(?<body>[^<]*)<\/\k<name>>/,
-  /<br\s*\/?>/,
-  /(?:<a\b[^<>]*>\s*)?(?:<picture>\s*(?:<source\b[^<>]*>\s*)*)?<img\b[^<>]*>(?:\s*<\/picture>)?(?:\s*<\/a>)?/,
-  /!\[(?<alt>[^\][\n]*)\]\((?<src>[^\s)]+)(?:\s+"[^"]*")?\)/,
-];
+const inline = new RegExp(
+  [
+    /<(?<name>b|sub|code)\b[^<>]*>(?<body>[^<]*)<\/\k<name>>/,
+    /<br\s*\/?>/,
+    /(?:<a\b[^<>]*>\s*)?(?:<picture>\s*(?:<source\b[^<>]*>\s*)*)?<img\b[^<>]*>(?:\s*<\/picture>)?(?:\s*<\/a>)?/,
+    /\[!\[(?<badge>[^\][\n]*)\]\((?<image>[^\s)]+)\)\]\((?<link>[^\s)]+)\)/,
+    /!\[(?<alt>[^\][\n]*)\]\((?<src>[^\s)]+)(?:\s+"[^"]*")?\)/,
+  ]
+    .map((pattern) => pattern.source)
+    .join("|"),
+  "iy",
+);
+
+const richInline = (text: string) => parseInline(text, 0, false, inline);
 
 function decode(text: string): string {
   return text.replace(/&(?:\w+|#\w+);/g, (entity) => {
@@ -87,45 +122,55 @@ function picture(tag: string) {
   );
 }
 
-function richText(text: string): JSX.Element {
-  return Array.from(sections(text, inline), (section) => {
-    if (typeof section === "string") return inlines(parseInline(section));
-    const { name, body, alt, src } = section.fields;
-    switch (name?.toLowerCase()) {
-      case "code":
-        return inlines([{ kind: "code", text: decode(body) }]);
-      case "b":
-        return <b class="font-semibold">{inlines(parseInline(body))}</b>;
-      case "sub":
-        return <sub>{inlines(parseInline(body))}</sub>;
-      default:
-        if (src) return <PullImage src={src} alt={alt} />;
-        return /^<br/i.test(section.tag) ? <br /> : picture(section.tag);
-    }
-  });
+function markup(match: RegExpExecArray): JSX.Element {
+  const { name, body, alt, src, badge, image, link } = match.groups ?? {};
+  switch (name?.toLowerCase()) {
+    case "code":
+      return inlines([{ kind: "code", text: decode(body) }]);
+    case "b":
+      return <b class="font-semibold">{inlines(parseInline(body))}</b>;
+    case "sub":
+      return <sub>{inlines(parseInline(body))}</sub>;
+    default:
+      if (image) return <PullImage src={image} alt={badge} link={link} />;
+      if (src) return <PullImage src={src} alt={alt} />;
+      return /^<br/i.test(match[0]) ? <br /> : picture(match[0]);
+  }
 }
 
 function partElement(part: Part): JSX.Element {
   if (part.kind === "fold") {
     return (
       <details open={part.open}>
-        <summary class="min-h-11 cursor-pointer desk:min-h-0">{richText(part.summary)}</summary>
+        <summary class="min-h-11 cursor-pointer desk:min-h-0">
+          {inlines(richInline(part.summary))}
+        </summary>
         <div class="mt-3 flex min-w-0 flex-col gap-3">
           <For each={part.content}>{partElement}</For>
         </div>
       </details>
     );
   }
-  if (part.kind === "paragraph" && /<|!\[/.test(part.raw))
-    return <p class="m-0">{richText(part.raw)}</p>;
+  if (part.kind === "quote") {
+    return (
+      <blockquote class="m-0 flex flex-col gap-2 border-l-4 border-line pl-3 text-muted">
+        <For each={parts(part.blocks)}>{partElement}</For>
+      </blockquote>
+    );
+  }
   return blockElement(part, "document");
 }
 
 export function PullMarkdown(props: { text: string }) {
-  const content = createMemo(() => parts(props.text));
+  const text = createMemo(() => props.text);
+  const content = createMemo(() =>
+    parts(parseMarkdown(withoutComments(text().replace(/\r\n?/g, "\n")), 0, richInline)),
+  );
   return (
     <div class="flex min-w-0 flex-col gap-3 wrap-anywhere whitespace-pre-wrap">
-      <For each={content()}>{partElement}</For>
+      <MarkupContext value={markup}>
+        <For each={content()}>{partElement}</For>
+      </MarkupContext>
     </div>
   );
 }
