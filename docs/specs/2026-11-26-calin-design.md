@@ -291,6 +291,11 @@ with `--safe-mode`; Codex's `model/list` on an app-server). `GET /runners` serve
 cached for a minute; a failed probe keeps the last models. The new-session form offers only
 those runners and models, with "default", the runner's own choice, always first.
 
+For Claude, Calin keeps the CLI's choices in order, then adds each distinct `resolvedModel`
+that has no choice of its own, up to 200 choices in total. The added choice shows the exact ID
+so users can pin a version even when an alias changes. Calin marks the first choice that
+resolves to Claude's default, or the exact ID if only `default` reports that version.
+
 Each runner is tested against recorded transcripts of the real CLI. This is cezar's golden-fixture
 practice and it is what keeps a runner correct when the CLI changes.
 

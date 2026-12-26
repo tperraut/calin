@@ -350,31 +350,33 @@ try {
     check(`with two providers at ${width} px the memory item still shows a number, clear of the cost`, clear.memory, JSON.stringify(clear));
     await two.shot("status-bar");
   }
-  // The models as Claude Code 2.1.353 lists them, in its order.
-  const claudeModels = ["Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5", "Fable 5.1", "Haiku 4.5", "Sonnet 5", "Opus 5", "Fable 5", "Opus 4.8", "Opus 4.7", "Opus 4.6", "Sonnet 4.6", "Opus 5.6", "Sonnet 5.6"];
+  const pinnedModel = "claude-opus-5-6";
+  const claudeModels = [
+    ["opus", "Opus 5.6"], ["fable", "Fable 5.2"], ["sonnet", "Sonnet 5.6"], ["haiku", "Haiku 5.5"],
+    ["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-fable-5-1", "Fable 5.1"],
+    ["claude-haiku-4-5-20251001", "Haiku 4.5"], ["claude-sonnet-5", "Sonnet 5"], ["claude-opus-5", "Opus 5"],
+    ["claude-fable-5", "Fable 5"], ["claude-opus-4-8", "Opus 4.8"], ["claude-opus-4-7", "Opus 4.7"],
+    ["claude-opus-4-6", "Opus 4.6"], ["claude-sonnet-4-6", "Sonnet 4.6"],
+    [pinnedModel], ["claude-fable-5-2"], ["claude-sonnet-5-6"], ["claude-haiku-5-5"],
+  ].map(([id, label = id]) => ({ id, label, description: "", default: id === "opus" }));
   const claudeRunner = JSON.stringify([
-    { id: "claude", default: true, signed_in: true, checked_at: Date.now(), problem: null, models: claudeModels.map((label) => ({ id: label, label, description: "", default: label === "Opus 5.5" })) },
+    { id: "claude", default: true, signed_in: true, checked_at: Date.now(), problem: null, models: claudeModels },
   ]);
   for (const viewport of [PHONE, DESKTOP]) {
-    const ranked = await open(viewport, `models-${viewport.width}`, { paired: false });
-    current = ranked;
-    await ranked.page.route("**/api/v1/runners", (route) => route.fulfill({ contentType: "application/json", body: claudeRunner }));
-    await ranked.page.goto(`${base}/new`);
-    const models = modelGroup(ranked.page).getByRole("button");
-    const fold = ranked.page.getByRole("button", { name: "11 older" });
-    await fold.waitFor({ timeout: 15000 });
-    const folded = await models.allInnerTexts();
-    check(`at ${viewport.width} px a new task offers the newest model of each family, strongest first`, folded.join() === "Default,Fable 5.2,Opus 5.6,Sonnet 5.6,Haiku 5.5", folded.join());
-    await ranked.shot("folded");
-    await fold.click();
-    check(`at ${viewport.width} px the fold shows the older models, with no sideways scroll`, (await models.count()) === claudeModels.length + 1 && !(await overflows(ranked.page)));
-    await ranked.shot("open");
-    await models.filter({ hasText: "Opus 4.8" }).click();
-    const focused = await ranked.page.evaluate(() => document.activeElement?.textContent);
-    await fold.click();
-    const kept = await models.allInnerTexts();
-    check(`at ${viewport.width} px a chosen older model keeps the focus and stays in view once folded`, focused === "Opus 4.8" && kept.length === 6 && kept[5] === "Opus 4.8", `${focused} / ${kept.join()}`);
-    await ranked.shot("chosen");
+    const catalog = await open(viewport, `models-${viewport.width}`, { paired: false });
+    current = catalog;
+    await catalog.page.route("**/api/v1/runners", (route) => route.fulfill({ contentType: "application/json", body: claudeRunner }));
+    await catalog.page.goto(`${base}/new`);
+    const models = modelGroup(catalog.page).getByRole("button");
+    const pick = models.filter({ hasText: pinnedModel });
+    await pick.waitFor({ timeout: 15000 });
+    const labels = await models.allInnerTexts();
+    check(`at ${viewport.width} px Default precedes every model in runner order`, labels.join() === ["Default", ...claudeModels.map((model) => model.label)].join(), labels.join());
+    check(`at ${viewport.width} px the full catalog fits without sideways scroll`, !(await overflows(catalog.page)));
+    await pick.click();
+    const focused = await catalog.page.evaluate(() => document.activeElement?.textContent);
+    check(`at ${viewport.width} px the chosen model stays focused and selected`, focused === pinnedModel && (await pick.getAttribute("aria-pressed")) === "true", focused);
+    await catalog.shot("chosen");
   }
   const inbox = await open(PHONE, "inbox-phone", { paired: false });
   current = inbox;

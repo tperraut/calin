@@ -12,7 +12,7 @@ import { createAction } from "../../app/action";
 import { createDraft } from "../../app/drafts";
 import { AppDataContext } from "../../app/data";
 import { PairLink } from "../../app/NotPaired";
-import { modelFold } from "../../model/choices";
+import { modelChoicesWithDefault } from "../../model/choices";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Choice } from "../../ui/Form";
@@ -341,7 +341,6 @@ export function ResumeCard(
   const [runner, setRunner] = createSignal<string | undefined>();
   const [model, setModel] = createSignal<string | undefined>();
   const picked = createMemo(() => runners().find((one) => one.id === runner()));
-  const pickedModels = createMemo(() => modelFold(picked()));
   const sameRunner = () => (props.stop.kind === "limit" ? "Resume now" : "Resume");
   return (
     <Asking state="error" title={`${STOP_TITLE[props.stop.kind]} · ${props.agentName}`}>
@@ -406,8 +405,7 @@ export function ResumeCard(
             label="Model"
             size="small"
             value={model() ?? ""}
-            options={[{ value: "", label: "Default" }, ...pickedModels().current]}
-            older={pickedModels().older}
+            options={modelChoicesWithDefault(picked())}
             onChange={(value) => setModel(value === "" ? undefined : value)}
           />
         </Show>
