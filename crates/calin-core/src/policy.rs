@@ -202,8 +202,16 @@ fn real_but_last(path: &Path) -> PathBuf {
 
 /// The path with every link in it resolved, which is where a write through it
 /// really lands. A file that does not exist yet is resolved up to its
-/// deepest existing folder; `..` is taken out by name, as the runner does.
+/// deepest existing folder, through links to files that do not exist yet; `..`
+/// is taken out by name, as the runner does. Links that never end lead nowhere.
 fn real(path: &Path) -> PathBuf {
+    real_within(path, MAX_LINKS)
+}
+
+/// How many links to missing files are followed in one path, as Linux does.
+const MAX_LINKS: u8 = 40;
+
+fn real_within(path: &Path, links: u8) -> PathBuf {
     let mut clean = PathBuf::new();
     for component in path.components() {
         match component {
@@ -215,10 +223,17 @@ fn real(path: &Path) -> PathBuf {
         }
     }
     for ancestor in clean.ancestors() {
+        // `ancestors` only yields prefixes of `clean`, so this cannot fail.
+        let rest = clean.strip_prefix(ancestor).unwrap_or(Path::new(""));
         if let Ok(resolved) = std::fs::canonicalize(ancestor) {
-            // `ancestors` only yields prefixes of `clean`, so this cannot fail.
-            let rest = clean.strip_prefix(ancestor).unwrap_or(Path::new(""));
             return resolved.join(rest);
+        }
+        if let (Ok(target), Some(folder)) = (std::fs::read_link(ancestor), ancestor.parent()) {
+            let Some(left) = links.checked_sub(1) else {
+                return PathBuf::new();
+            };
+            let target = real_within(folder, left).join(target).join(rest);
+            return real_within(&target, left);
         }
     }
     clean
@@ -406,6 +421,26 @@ mod tests {
         assert_eq!(world.verdict(AcceptEdits, true, &with_code), Verdict::Allow);
         for beside in ["work/notes.md", "work/artifacts/../notes.md"] {
             assert_eq!(world.verdict(AcceptEdits, true, &[beside]), Verdict::Ask);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_file_that_does_not_exist_yet_is_followed_to_where_it_points() {
+        use std::os::unix::fs::symlink;
+        let world = world();
+        let verdict = |path: &str| world.verdict(PermissionMode::AcceptEdits, true, &[path]);
+        for folder in [ARTIFACTS, "api/src"] {
+            let link = |name: &str| format!("{folder}/{name}");
+            let at = |name: &str| world.root.join(link(name));
+            symlink(world.root.join("outside/new.md"), at("out.md")).unwrap();
+            symlink(at("out.md"), at("chain.md")).unwrap();
+            symlink("new.md", at("in.md")).unwrap();
+            symlink("loop.md", at("loop.md")).unwrap();
+            for outside in ["out.md", "chain.md", "loop.md"] {
+                assert_eq!(verdict(&link(outside)), Verdict::Ask, "{folder}/{outside}");
+            }
+            assert_eq!(verdict(&link("in.md")), Verdict::Allow, "{folder}");
         }
     }
 

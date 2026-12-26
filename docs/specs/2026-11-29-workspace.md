@@ -617,7 +617,8 @@ the data directory. An agent creates every file meant for the user there, so the
 instead of lost in `/tmp`.
 
 - **Made before every start** of an agent, the first one and each resume. A link in its place is
-  refused and the start fails: the agent would be let into whatever the link points to.
+  refused, as is one in place of the work folder, and the start fails: the agent would be let into
+  whatever the link points to.
 - **Known to the agent** by its system prompt (the path, and what goes there) and by
   `CALIN_ARTIFACTS_DIR` in its process's environment, for scripts and subagents, which do not see the
   prompt.
