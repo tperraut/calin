@@ -107,6 +107,9 @@ describe("the Info tab", () => {
     };
     emit(1, { type: "plan_updated", entries: [{ content: "Draft", status: "in_progress" }] });
     await settle();
+    expect(host.querySelector('input[aria-label="Draft"]')).toBeNull();
+    socket.emit(topic, { op: "subscribed", topic, head_seq: 1 });
+    await settle();
     expect(todo(host, "Draft").disabled).toBe(true);
     read = checklist();
     emit(2, { type: "steps_set", steps: read.steps ?? [] });

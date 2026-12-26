@@ -1,55 +1,92 @@
-import { sessionTopic } from "@calin/client/api/socket";
+import { sessionTopic, type SocketClient } from "@calin/client/api/socket";
 import { applyEvent, emptySessionView, type SessionView } from "@calin/client/sessionView";
-import { createEffect, createMemo, createSignal, useContext, type Accessor } from "solid-js";
-import { AppDataContext } from "../../app/data";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  untrack,
+  useContext,
+  type Accessor,
+} from "solid-js";
+import { AppDataContext, type AppData } from "../../app/data";
 
-/**
- * A session's events folded as both apps fold them (@calin/client/sessionView): replayed from
- * the start, then live, item deltas included. A gap asks the server to replay from where the
- * fold stands.
- */
-export function useSessionView(session: Accessor<string | undefined>): {
-  view: Accessor<SessionView>;
-  /** The replay reached the newest event the server had when it was asked. */
-  caughtUp: Accessor<boolean>;
-} {
-  const { socket } = useContext(AppDataContext);
-  const [view, setView] = createSignal<SessionView>(emptySessionView);
-  // The session whose replay is complete: a change of session is not caught up at once, before
-  // the effect below starts its fold.
-  const [caughtUpFor, setCaughtUpFor] = createSignal<string | undefined>();
-  // Effects do not compare: only a change of session starts the fold again.
-  const current = createMemo(session);
-  createEffect(current, (id) => {
-    let folded = emptySessionView;
-    // Unknown until the server says the replay is complete: it sends the replay first (ws.rs).
-    let head: number | undefined;
-    setView(folded);
-    setCaughtUpFor(undefined);
-    if (id === undefined) return;
-    const topic = sessionTopic(id);
-    return socket.subscribe(
-      topic,
-      (msg) => {
-        if (msg.op === "subscribed") {
-          head = msg.head_seq;
-          if (folded.seq >= head) setCaughtUpFor(id);
-          return;
-        }
-        if (msg.op !== "event") return;
-        const result = applyEvent(folded, msg.event);
+const RECENT_LIMIT = 4;
+type Replay = { folded: SessionView; head: number };
+type LiveView = ReturnType<typeof follow>;
+type Views = { live: Map<string, LiveView>; recent: Map<string, Replay> };
+const bySocket = new WeakMap<SocketClient, Views>();
+
+function follow(socket: SocketClient, id: string, replay: Replay) {
+  const topic = sessionTopic(id);
+  const ready = () => replay.folded.seq >= replay.head;
+  const [published, publish] = createSignal(ready() ? replay.folded : undefined);
+  const stop = socket.subscribe(
+    topic,
+    (msg) => {
+      if (msg.op === "subscribed") {
+        replay.head = msg.head_seq;
+      } else if (msg.op === "event") {
+        const result = applyEvent(replay.folded, msg.event);
         if (result.outcome === "gap") {
-          socket.resync(topic, folded.seq);
+          socket.resync(topic, replay.folded.seq);
           return;
         }
         if (result.outcome === "duplicate") return;
-        folded = result.view;
-        setView(folded);
-        if (head !== undefined && folded.seq >= head) setCaughtUpFor(id);
-      },
-      () => (folded.seq === 0 ? undefined : folded.seq),
-    );
+        replay.folded = result.view;
+      } else return;
+      if (ready()) publish(replay.folded);
+    },
+    () => replay.folded.seq || undefined,
+  );
+  return { id, published, replay, stop, readers: 0 };
+}
+
+function acquire({ socket, sessions }: AppData, id: string) {
+  let views = bySocket.get(socket);
+  if (!views) {
+    views = { live: new Map(), recent: new Map() };
+    bySocket.set(socket, views);
+  }
+  const { live, recent } = views;
+  let entry = live.get(id);
+  if (!entry) {
+    const replay = recent.get(id) ?? { folded: emptySessionView, head: Infinity };
+    const headAtOpen = untrack(() => sessions.get(id)?.head_seq ?? 0);
+    replay.head = Math.max(replay.head, headAtOpen);
+    entry = follow(socket, id, replay);
+    recent.delete(id);
+    live.set(id, entry);
+  }
+  entry.readers++;
+  const release = () => {
+    if (--entry.readers > 0) return;
+    entry.stop();
+    live.delete(id);
+    recent.set(id, entry.replay);
+    if (recent.size > RECENT_LIMIT) recent.delete(recent.keys().next().value!);
+  };
+  return { entry, release };
+}
+
+export function useSessionView(session: Accessor<string | undefined>): {
+  view: Accessor<SessionView>;
+  caughtUp: Accessor<boolean>;
+} {
+  const data = useContext(AppDataContext);
+  const current = createMemo(session);
+  const [active, setActive] = createSignal<LiveView>();
+  createEffect(current, (id) => {
+    if (id === undefined) {
+      setActive(undefined);
+      return;
+    }
+    const { entry, release } = acquire(data, id);
+    setActive(entry);
+    return release;
   });
-  const caughtUp = () => caughtUpFor() !== undefined && caughtUpFor() === current();
-  return { view, caughtUp };
+  const snapshot = () => {
+    const entry = active();
+    return entry?.id === current() ? entry?.published() : undefined;
+  };
+  return { view: () => snapshot() ?? emptySessionView, caughtUp: () => snapshot() !== undefined };
 }
