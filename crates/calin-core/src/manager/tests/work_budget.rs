@@ -29,6 +29,7 @@ limited() { if [ -f "$root/limit" ]; then cat "$root/limit" >&2; exit 1; fi; }
 case "$1 $2" in
 "auth status") exit 0 ;;
 "api user") echo octocat ;;
+"api --include") limited; cat "$root/attachment" ;;
 "api rate_limit") if [ -f "$root/rate-fail" ]; then exit 1; fi; cat "$root/rate_limit.json" ;;
 "issue list")
   limited
@@ -80,6 +81,15 @@ impl Gh {
 
     fn set(&self, file: &str, content: &str) {
         std::fs::write(self.dir.path().join(file), content).unwrap();
+    }
+
+    fn image(&self, kind: &str, bytes: &[u8]) {
+        let header = format!("HTTP/2.0 200 OK\r\nContent-Type: {kind}\r\n\r\n");
+        std::fs::write(
+            self.dir.path().join("attachment"),
+            [header.as_bytes(), bytes].concat(),
+        )
+        .unwrap();
     }
 
     fn clear(&self, file: &str) {
@@ -190,6 +200,74 @@ fn project(number: u32) -> Settings {
         github_project: Some(format!("acme/{number}")),
         ..Settings::default()
     }
+}
+
+#[tokio::test]
+async fn github_attachment_reads_keep_binary_bytes_and_share_one_download() {
+    let gh = Gh::new();
+    let (manager, _home, _repos) = page(&gh, &[], Settings::default()).await;
+    let id = "ab12cdef-1234-4321-9012-abcdef123456";
+    let png = b"\x89PNG\r\n\x1a\n\x00\xff\r\n\r\n";
+    gh.image("image/png", png);
+
+    let uppercase = id.to_uppercase();
+    let (first, second) = tokio::join!(
+        manager.github_attachment(id),
+        manager.github_attachment(&uppercase),
+    );
+    for (kind, body) in [first.unwrap(), second.unwrap()] {
+        assert_eq!(kind, "image/png");
+        assert_eq!(&*body, png);
+    }
+    let calls = gh.calls("api --include");
+    assert_eq!(calls.len(), 1);
+    assert!(calls[0].ends_with(&format!(
+        "|api --include https://github.com/user-attachments/assets/{id}"
+    )));
+}
+
+#[tokio::test]
+async fn github_attachment_recognises_only_image_bytes_and_keeps_svg_styles() {
+    let gh = Gh::new();
+    let (manager, _home, _repos) = page(&gh, &[], Settings::default()).await;
+    let id = "ab12cdef-1234-4321-9012-abcdef123456";
+    let svg = br#"<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg"><style>@font-face{src:url(data:font/woff2;base64,AA==)}</style></svg>"#;
+    for (kind, bytes) in [
+        ("image/svg+xml", svg.as_slice()),
+        ("image/svg+xml", b"<svg/>"),
+        ("image/gif", b"GIF89a..."),
+        ("image/jpeg", b"\xff\xd8\xff\x00"),
+        ("image/webp", b"RIFF\x00\x00\x00\x00WEBP"),
+    ] {
+        gh.image(&format!("{kind}; charset=utf-8"), bytes);
+        let (actual, body) = manager.github_attachment(id).await.unwrap();
+        assert_eq!(actual, kind);
+        assert_eq!(&*body, bytes);
+    }
+}
+
+#[tokio::test]
+async fn github_attachment_rejects_bad_responses_without_disclosing_them() {
+    let gh = Gh::new();
+    let (manager, _home, _repos) = page(&gh, &[], Settings::default()).await;
+    let id = "ab12cdef-1234-4321-9012-abcdef123456";
+    for bad in [
+        "HTTP/2.0 302 Found\r\nLocation: https://secret.invalid\r\n\r\nGIF89a",
+        "HTTP/1.1 200 OK\r\nContent-Type: image/svg+xml\r\n\r\n<html><svg></svg></html>",
+        "HTTP/1.1 200 OK\r\nContent-Type: image/svg+xml\r\n\r\n<svgx/>",
+        "HTTP/2.0 200 OK\r\nContent-Type: image/png\r\n\r\n%PDF-1.0",
+        "GIF89a",
+    ] {
+        gh.set("attachment", bad);
+        assert!(matches!(
+            manager.github_attachment(id).await,
+            Err(Error::Missing(_))
+        ));
+    }
+    gh.set("limit", "signed URL https://secret.invalid");
+    let err = manager.github_attachment(id).await.unwrap_err();
+    assert!(!err.to_string().contains("secret"));
 }
 
 async fn open_issues(manager: &SessionManager, mine: bool, fresh: bool) -> calin_proto::WorkIssues {
@@ -450,6 +528,13 @@ async fn a_rate_limit_stops_every_read_and_answers_from_what_was_kept() {
     assert!(runs.problems.is_empty() && runs.github_limit.is_some());
     let mine = open_issues(&manager, true, true).await;
     assert!(mine.problems.is_empty() && mine.github_limit.is_some());
+    assert!(
+        manager
+            .github_attachment("ab12cdef-1234-4321-9012-abcdef123456")
+            .await
+            .is_err()
+    );
+    assert!(gh.calls("api --include").is_empty());
     assert_eq!(gh.spent(), spent, "no read while the limit stands");
     assert_eq!(gh.calls("api rate_limit").len(), budget_looks + 1);
 
