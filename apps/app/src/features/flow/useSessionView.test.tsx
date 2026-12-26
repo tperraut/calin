@@ -1,14 +1,17 @@
 import {
   createSocket,
   sessionTopic,
+  TOPIC_SESSIONS,
   type SocketClient,
   type WebSocketLike,
 } from "@calin/client/api/socket";
 import type { ServerMsg } from "@calin/client/gen/ServerMsg";
 import { fakeApi, FakeSocket, makeEvent, makeSession } from "@calin/client/testing/fixtures";
+import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { createSignal, flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { AppDataContext, createAppData } from "../../app/data";
+import { mountApp, until } from "../../test/app";
 import { mount, unmountAll } from "../../test/render";
 import { useSessionView } from "./useSessionView";
 
@@ -37,7 +40,7 @@ function reader(socket: SocketClient, id = "s1", data = createAppData(fakeApi(),
 
 function message(socket: FakeSocket, seq: number, id = "s1") {
   const topic = sessionTopic(id);
-  const event = makeEvent(seq, { type: "user_message", text: String(seq) });
+  const event = makeEvent(seq, { type: "user_message", text: `Message ${seq}` });
   socket.emit(topic, { op: "event", topic, event: { ...event, session_id: id } });
   flush();
 }
@@ -145,6 +148,38 @@ describe("shared session views", () => {
     expect(wire.send).not.toHaveBeenCalled();
     leave();
     stop();
+  });
+
+  it("places New after the last visit once a gap closes at the announced head", async () => {
+    const session = makeSession("s1", 1000, { status: "running" });
+    const path = "/tasks/s1?agent=a1";
+    const { host, socket } = await mountApp(path, {
+      sessions: [session],
+      api: {
+        getGraph: async () => makeGraph(),
+        getTeam: async () => [makeTeamMember("s1", { agent_id: "a1" })],
+      },
+    });
+    await until(() => host.querySelector('[data-part="agent-header"]') !== null);
+    message(socket, 1);
+    subscribed(socket, 1);
+    await until(() => host.textContent?.includes("Message 1") === true);
+    const leave = socket.subscribe(topic, vi.fn(), () => 1);
+    window.history.pushState(null, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await until(() => socket.subscriberCount(topic) === 1);
+    socket.emit(TOPIC_SESSIONS, { op: "session_upserted", session: { ...session, head_seq: 3 } });
+    window.history.pushState(null, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await until(() => host.querySelector('[data-part="agent-header"]') !== null);
+    message(socket, 3);
+    expect(socket.resyncs).toEqual([{ topic, afterSeq: 1 }]);
+    message(socket, 2);
+    expect(host.querySelector('[data-part="new-mark"]')).toBeNull();
+    message(socket, 3);
+    await until(() => host.querySelector('[data-part="new-mark"]') !== null);
+    expect(host.textContent).toMatch(/Message 1.*New.*Message 2.*Message 3/s);
+    leave();
   });
 
   it("resumes an interrupted replay, skips duplicates and requests a missing range once", () => {
