@@ -189,7 +189,7 @@ async fn conversation_reads_a_compact_tail_from_a_long_reindexed_log() {
     for i in 1..=797 {
         let key = format!("call-{i}");
         let call = |state| {
-            if i % 2 == 0 {
+            if i % 2 == 1 {
                 Item {
                     id: key.clone(),
                     status: state,
@@ -267,6 +267,52 @@ async fn conversation_keeps_complete_tool_runs_and_the_lead_page_before_a_busy_s
     let tail = read_log(&store, &id);
     assert!(recent.events.ends_with(&tail[42..]));
     assert!(recent.recent_from <= 43);
+}
+
+#[tokio::test]
+async fn conversation_stops_at_the_recent_subagents_own_delegation() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("p")).await.unwrap().id;
+    add(&store, &id, EventDraft::new(spawned(agent("L", &id)))).await;
+    for (name, named, total) in [("early", false, 175), ("recent", true, 350)] {
+        for i in 0..100 {
+            add(&store, &id, message(i)).await;
+        }
+        let task = |state| tool(name, ToolKind::Task, "delegate", state);
+        let lead = |body| EventDraft::new(body).agent("L");
+        let call = add(&store, &id, lead(started(task(ItemStatus::Running)))).await;
+        let spawn = spawned(subagent(name, &id, "L", "helper"));
+        add(
+            &store,
+            &id,
+            lead(spawn).parent(named.then(|| call.id.clone())),
+        )
+        .await;
+        for i in 0..75 {
+            add(&store, &id, message(i)).await;
+        }
+        let body = completed(tool(
+            &format!("read-{name}"),
+            ToolKind::Read,
+            "file",
+            ItemStatus::Completed,
+        ));
+        add(&store, &id, EventDraft::new(body).agent(name)).await;
+        add(&store, &id, lead(completed(task(ItemStatus::Completed)))).await;
+        let snapshot = store.conversation(&id, false).await.unwrap();
+        assert_eq!(snapshot.recent_from, call.seq);
+        assert!(snapshot.has_older);
+        assert_eq!(snapshot.prompts, total);
+        assert_eq!(
+            snapshot
+                .events
+                .iter()
+                .filter(|e| matches!(e.body, EventBody::UserMessage { .. }))
+                .count(),
+            75
+        );
+    }
 }
 
 #[tokio::test]
