@@ -168,9 +168,19 @@ export function useTeam(
           stop();
           followed.delete(id);
         }
-      if (visible) {
-        for (const id of ids) if (!followed.has(id)) followed.set(id, follow(id));
-      }
+      if (!visible) return;
+      const pending = [...ids].filter((id) => !followed.has(id));
+      let frame: number | undefined;
+      const next = () => {
+        const id = pending.shift();
+        if (id === undefined) return;
+        followed.set(id, follow(id));
+        if (pending.length) frame = requestAnimationFrame(next);
+      };
+      next();
+      return () => {
+        if (frame !== undefined) cancelAnimationFrame(frame);
+      };
     },
   );
   onSettled(() => () => {
