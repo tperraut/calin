@@ -568,6 +568,7 @@ function itemOf(text: string, inline: InlineReader): ListItem {
 }
 
 type InlineReader = (text: string) => Inline[];
+type MarkdownReader = { inline: InlineReader; startsBlock?: (line: string) => boolean };
 
 const isBlank = (line: string): boolean => line.trim() === "";
 
@@ -588,7 +589,7 @@ type Read = { block: Block; next: number };
 export function parseMarkdown(
   source: string,
   depth = 0,
-  inline: InlineReader = parseInline,
+  reader: MarkdownReader = { inline: parseInline },
 ): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
@@ -598,7 +599,7 @@ export function parseMarkdown(
       index += 1;
       continue;
     }
-    const read = readBlock(lines, index, depth, inline);
+    const read = readBlock(lines, index, depth, reader);
     blocks.push(read.block);
     index = read.next;
   }
@@ -610,24 +611,24 @@ function readBlock(
   lines: readonly string[],
   from: number,
   depth: number,
-  inline: InlineReader,
+  reader: MarkdownReader,
 ): Read {
   const line = lines[from];
   const fence = fenceAt(line);
   if (fence) return readFence(lines, from, fence);
   const heading = headingAt(line);
   if (heading) {
-    const content = inline(heading.text);
+    const content = reader.inline(heading.text);
     return { block: { kind: "heading", raw: line, level: heading.level, content }, next: from + 1 };
   }
   if (isRule(line)) return { block: { kind: "rule", raw: line }, next: from + 1 };
   if (depth < MAX_QUOTE_DEPTH && quoteText(line) !== undefined)
-    return readQuote(lines, from, depth, inline);
-  const table = readTable(lines, from, inline);
+    return readQuote(lines, from, depth, reader);
+  const table = readTable(lines, from, reader);
   if (table) return table;
   const first = bulletAt(line);
-  if (first) return readList(lines, from, first, inline);
-  return readParagraph(lines, from, inline);
+  if (first) return readList(lines, from, first, reader);
+  return readParagraph(lines, from, reader.inline);
 }
 
 const QUOTE = /^ {0,3}>[ ]?/;
@@ -643,13 +644,13 @@ function readQuote(
   lines: readonly string[],
   from: number,
   depth: number,
-  inline: InlineReader,
+  reader: MarkdownReader,
 ): Read {
   const { inner, next } = quotedLines(lines, from);
   const block: Block = {
     kind: "quote",
     raw: rawOf(lines, from, next),
-    blocks: parseMarkdown(inner.join("\n"), depth + 1, inline),
+    blocks: parseMarkdown(inner.join("\n"), depth + 1, reader),
   };
   return { block, next };
 }
@@ -706,13 +707,19 @@ function tableStart(
 }
 
 /** A header row, a delimiter row, then rows up to a blank line or another block. */
-function readTable(lines: readonly string[], from: number, inline: InlineReader): Read | undefined {
+function readTable(
+  lines: readonly string[],
+  from: number,
+  reader: MarkdownReader,
+): Read | undefined {
   const start = tableStart(lines, from);
   if (!start) return undefined;
   const { header, align } = start;
+  const { inline } = reader;
   const rows: Inline[][][] = [];
   let index = from + 2;
   while (index < lines.length && !isBlank(lines[index]) && !startsBlock(lines[index])) {
+    if (reader.startsBlock?.(lines[index])) break;
     // A short row is padded and a long one cut, as GitHub does.
     const cells = tableCells(lines[index]);
     rows.push(header.map((_, column) => inline(cells[column] ?? "")));
@@ -863,7 +870,7 @@ function readList(
   lines: readonly string[],
   from: number,
   first: Bullet,
-  inline: InlineReader,
+  reader: MarkdownReader,
 ): Read {
   const bullets = [first];
   let index = from + 1;
@@ -874,10 +881,10 @@ function readList(
       index = after;
       continue;
     }
-    if (!addListLine(bullets, lines[index])) break;
+    if (reader.startsBlock?.(lines[index]) || !addListLine(bullets, lines[index])) break;
     index += 1;
   }
-  return { block: buildList(bullets, rawOf(lines, from, index), inline), next: index };
+  return { block: buildList(bullets, rawOf(lines, from, index), reader.inline), next: index };
 }
 
 /** The first line after `from` that is not blank, or the end. */
