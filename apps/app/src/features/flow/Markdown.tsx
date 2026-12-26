@@ -11,7 +11,15 @@ import {
 } from "@calin/client/markdown";
 import type { Language } from "@codemirror/language";
 import { Dynamic, type JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
+import {
+  createContext,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Show,
+  useContext,
+} from "solid-js";
 import { codePath, linkPaths } from "../../model/externalEditor";
 import { CopyButton } from "../../ui/CopyButton";
 import { PathLink } from "../details/PathLink";
@@ -46,11 +54,17 @@ function Code(props: { text: string }) {
   );
 }
 
+export const MarkupContext = createContext<(match: RegExpExecArray) => JSX.Element>(
+  (match) => match[0],
+);
+
 export function inlines(nodes: readonly Inline[]): JSX.Element {
   return (
     <For each={nodes}>
       {(node) => {
         switch (node.kind) {
+          case "markup":
+            return useContext(MarkupContext)(node.match);
           case "text":
             return <Text text={node.text} />;
           case "code":

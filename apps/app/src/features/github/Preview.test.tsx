@@ -483,6 +483,80 @@ describe("the Reviews part", () => {
     await until(() => text(preview(failed.host)).includes("The line comments could not be read."));
   });
 
+  it("keeps open sections and images when only the checks or discussion change", async () => {
+    const body = `<details><summary>Architecture</summary>![Diagram](${image})</details>`;
+    let updated = false;
+    const { host, socket } = await mountApp(PATH, {
+      api: base({
+        getPullRequest: () =>
+          detail({
+            body,
+            comments: [comment(body), comment(updated ? "New text" : "Old text")],
+            reviews: [{ id: "review", author: "user", state: "commented", body, submitted_at: 1 }],
+          })(),
+      }),
+    });
+    await until(() => text(preview(host)).includes("Old text"));
+    const folds = [...preview(host).querySelectorAll("details")];
+    expect(folds).toHaveLength(3);
+    for (const fold of folds) fold.open = true;
+    const images = [...preview(host).querySelectorAll("img")];
+    updated = true;
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "web" });
+    await until(() => text(preview(host)).includes("New text"));
+    expect(folds.every((fold) => fold.open && fold.isConnected)).toBe(true);
+    expect(images).toHaveLength(3);
+    expect(images.every((img) => img.isConnected)).toBe(true);
+  });
+
+  it("preserves table rows, headings, lists, links and quotes around rich text", async () => {
+    const body = [
+      "## **Review <code>x</code> now**",
+      "",
+      "| Before | After |",
+      "| --- | --- |",
+      `| <!-- hidden --> <img src="${image}"> | ![after](${dark}) |`,
+      "| <sub>old</sub> | <b>new</b><br>line |",
+      "",
+      `- [![badge](${image})](https://example.com/report)`,
+      "- [see <b>this</b>](https://example.com)",
+      "",
+      "> <details>",
+      ">",
+      "> <summary>Changes</summary>",
+      `> ![quoted](${image})`,
+      "> </details>",
+    ].join("\n");
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("Review"));
+    const card = preview(host);
+    expect(card.querySelectorAll("td img")).toHaveLength(2);
+    expect(find(card, "td sub").textContent).toBe("old");
+    expect(find(card, "td b + br")).toBeTruthy();
+    expect(find(card, "h3 strong code").textContent).toBe("x");
+    expect(find(card, "li a img").closest("a")?.href).toBe("https://example.com/report");
+    expect(find(card, "li a b").textContent).toBe("this");
+    expect(find(card, "blockquote details img").getAttribute("alt")).toBe("quoted");
+    expect(card.querySelector("a a")).toBeNull();
+  });
+
+  it("hides template comments across blocks and stops searching after an unmatched opener", async () => {
+    const body = [
+      "<!-- Describe",
+      "",
+      "# secret",
+      "- item -->",
+      "",
+      "Visible",
+      "",
+      "<!--".repeat(16000),
+    ].join("\n");
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("Visible"));
+    expect(text(preview(host))).not.toContain("secret");
+    expect(text(preview(host))).toContain("<!--");
+  });
+
   it("requests only the visible dark attachment and keeps the original link while loading", async () => {
     const id = "bbbbbbbb-2222-4333-8444-abcdef123456";
     const asset = "https://github.com/user-attachments/assets/";

@@ -14,6 +14,7 @@ import { languageOfFence } from "./languages";
 
 export type Inline =
   | { kind: "text"; text: string }
+  | { kind: "markup"; match: RegExpExecArray }
   | { kind: "code"; text: string }
   | { kind: "strong"; children: Inline[] }
   | { kind: "em"; children: Inline[] }
@@ -110,7 +111,7 @@ function numericChar(decimal: string | undefined, hex: string | undefined): stri
 }
 
 const ESCAPABLE = "\\`*_{}[]()<>#+-.!|~&\"'";
-const SPECIAL = /[\\`*_[<&h]/g;
+const SPECIAL = /[\\`*_[<&h!]/g;
 const URL_END = /[\s<>"`]/;
 /** What ends the sentence after a bare address rather than the address. */
 const TRAILING = ".,;:!?*_~'";
@@ -144,7 +145,13 @@ const recall = (memo: Memo | undefined, from: number): number | undefined =>
   memo && from >= memo.from && (memo.at === -1 || memo.at >= from) ? memo.at : undefined;
 
 /** One `parseInline` call: its arguments, and the answers its searches found. */
-type Scan = { text: string; depth: number; inLink: boolean; memos: Map<string, Memo> };
+type Scan = {
+  text: string;
+  depth: number;
+  inLink: boolean;
+  memos: Map<string, Memo>;
+  markup?: RegExp;
+};
 
 /** What a special character reads as, a node or text as written, and where reading goes on. */
 type Step = { node: Inline; end: number } | { plain: string; end: number };
@@ -176,9 +183,9 @@ const nextOf = (scan: Scan, char: string, from: number): number =>
  * Reads the inline constructs of `text`. Never throws, whatever the text.
  * `inLink`: the text is a link's label, where another link cannot start.
  */
-export function parseInline(text: string, depth = 0, inLink = false): Inline[] {
+export function parseInline(text: string, depth = 0, inLink = false, markup?: RegExp): Inline[] {
   if (depth > MAX_INLINE_DEPTH) return text === "" ? [] : [{ kind: "text", text }];
-  const scan: Scan = { text, depth, inLink, memos: new Map() };
+  const scan: Scan = { text, depth, inLink, memos: new Map(), markup };
   const out: Inline[] = [];
   let index = 0;
   while (index < text.length) {
@@ -209,6 +216,12 @@ function stepAt(scan: Scan, at: number): Step {
   if (char === "&") return entityStepAt(scan.text, at);
   if (char === "`") return codeSpanAt(scan, at);
   if (char === "*" || char === "_") return emphasisAt(scan, at);
+  if (scan.markup && (char === "<" || char === "[" || char === "!")) {
+    scan.markup.lastIndex = at;
+    const match = scan.markup.exec(scan.text);
+    if (match?.index === at && match[0].length > 0)
+      return { node: { kind: "markup", match }, end: at + match[0].length };
+  }
   const link = scan.inLink ? undefined : linkLikeAt(scan, at);
   return link ?? plainStep(scan.text, at, at + 1);
 }
@@ -314,6 +327,7 @@ function emphasisNode(scan: Scan, at: number, size: number, closer: [number, num
     scan.text.slice(at + size, start + length - size),
     scan.depth + 1,
     scan.inLink,
+    scan.markup,
   );
   return { node: emphasis(size, inner), end: start + length };
 }
@@ -339,7 +353,7 @@ function linkAt(scan: Scan, at: number): Step | undefined {
   if (close === -1 || scan.text[close + 1] !== "(") return undefined;
   const target = linkTargetAt(scan, close + 2);
   if (!target) return undefined;
-  const children = parseInline(scan.text.slice(at + 1, close), scan.depth + 1, true);
+  const children = parseInline(scan.text.slice(at + 1, close), scan.depth + 1, true, scan.markup);
   return { node: { kind: "link", href: target.href, children }, end: target.end };
 }
 
@@ -510,7 +524,7 @@ function bulletAt(line: string): Bullet | undefined {
 }
 
 /** Nests the bullets of one list by their indentation. */
-function buildList(bullets: readonly Bullet[], raw: string): ListBlock {
+function buildList(bullets: readonly Bullet[], raw: string, inline: InlineReader): ListBlock {
   const [first] = bullets;
   const root: ListBlock = {
     kind: "list",
@@ -536,22 +550,24 @@ function buildList(bullets: readonly Bullet[], raw: string): ListBlock {
       level = { indent: bullet.indent, list: nested };
       open.push(level);
     }
-    level.list.items.push(itemOf(bullet.text));
+    level.list.items.push(itemOf(bullet.text, inline));
   }
   return root;
 }
 
 const TASK = /^\[([ xX])\](?:[ \t]+|$)/;
 
-function itemOf(text: string): ListItem {
+function itemOf(text: string, inline: InlineReader): ListItem {
   const task = TASK.exec(text);
-  if (!task) return { content: parseInline(text), lists: [] };
+  if (!task) return { content: inline(text), lists: [] };
   return {
-    content: parseInline(text.slice(task[0].length)),
+    content: inline(text.slice(task[0].length)),
     lists: [],
     checked: task[1] !== " ",
   };
 }
+
+type InlineReader = (text: string) => Inline[];
 
 const isBlank = (line: string): boolean => line.trim() === "";
 
@@ -569,7 +585,11 @@ const rawOf = (lines: readonly string[], from: number, to: number): string =>
 type Read = { block: Block; next: number };
 
 /** Reads the blocks of `source`. Incomplete text reads as what it is so far; nothing throws. */
-export function parseMarkdown(source: string, depth = 0): Block[] {
+export function parseMarkdown(
+  source: string,
+  depth = 0,
+  inline: InlineReader = parseInline,
+): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
   let index = 0;
@@ -578,7 +598,7 @@ export function parseMarkdown(source: string, depth = 0): Block[] {
       index += 1;
       continue;
     }
-    const read = readBlock(lines, index, depth);
+    const read = readBlock(lines, index, depth, inline);
     blocks.push(read.block);
     index = read.next;
   }
@@ -586,23 +606,28 @@ export function parseMarkdown(source: string, depth = 0): Block[] {
 }
 
 /** The block that starts at the line `from`, which is not blank. */
-function readBlock(lines: readonly string[], from: number, depth: number): Read {
+function readBlock(
+  lines: readonly string[],
+  from: number,
+  depth: number,
+  inline: InlineReader,
+): Read {
   const line = lines[from];
   const fence = fenceAt(line);
   if (fence) return readFence(lines, from, fence);
   const heading = headingAt(line);
   if (heading) {
-    const content = parseInline(heading.text);
+    const content = inline(heading.text);
     return { block: { kind: "heading", raw: line, level: heading.level, content }, next: from + 1 };
   }
   if (isRule(line)) return { block: { kind: "rule", raw: line }, next: from + 1 };
   if (depth < MAX_QUOTE_DEPTH && quoteText(line) !== undefined)
-    return readQuote(lines, from, depth);
-  const table = readTable(lines, from);
+    return readQuote(lines, from, depth, inline);
+  const table = readTable(lines, from, inline);
   if (table) return table;
   const first = bulletAt(line);
-  if (first) return readList(lines, from, first);
-  return readParagraph(lines, from);
+  if (first) return readList(lines, from, first, inline);
+  return readParagraph(lines, from, inline);
 }
 
 const QUOTE = /^ {0,3}>[ ]?/;
@@ -614,12 +639,17 @@ const quoteText = (line: string): string | undefined => {
 };
 
 /** A run of `>` lines: its text, read as blocks of its own. */
-function readQuote(lines: readonly string[], from: number, depth: number): Read {
+function readQuote(
+  lines: readonly string[],
+  from: number,
+  depth: number,
+  inline: InlineReader,
+): Read {
   const { inner, next } = quotedLines(lines, from);
   const block: Block = {
     kind: "quote",
     raw: rawOf(lines, from, next),
-    blocks: parseMarkdown(inner.join("\n"), depth + 1),
+    blocks: parseMarkdown(inner.join("\n"), depth + 1, inline),
   };
   return { block, next };
 }
@@ -676,7 +706,7 @@ function tableStart(
 }
 
 /** A header row, a delimiter row, then rows up to a blank line or another block. */
-function readTable(lines: readonly string[], from: number): Read | undefined {
+function readTable(lines: readonly string[], from: number, inline: InlineReader): Read | undefined {
   const start = tableStart(lines, from);
   if (!start) return undefined;
   const { header, align } = start;
@@ -685,14 +715,14 @@ function readTable(lines: readonly string[], from: number): Read | undefined {
   while (index < lines.length && !isBlank(lines[index]) && !startsBlock(lines[index])) {
     // A short row is padded and a long one cut, as GitHub does.
     const cells = tableCells(lines[index]);
-    rows.push(header.map((_, column) => parseInline(cells[column] ?? "")));
+    rows.push(header.map((_, column) => inline(cells[column] ?? "")));
     index += 1;
   }
   const block: TableBlock = {
     kind: "table",
     raw: rawOf(lines, from, index),
     align,
-    header: header.map((cell) => parseInline(cell)),
+    header: header.map((cell) => inline(cell)),
     rows,
   };
   return { block, next: index };
@@ -829,7 +859,12 @@ function closedFence(
   return { written, next: end, rest };
 }
 
-function readList(lines: readonly string[], from: number, first: Bullet): Read {
+function readList(
+  lines: readonly string[],
+  from: number,
+  first: Bullet,
+  inline: InlineReader,
+): Read {
   const bullets = [first];
   let index = from + 1;
   while (index < lines.length) {
@@ -842,7 +877,7 @@ function readList(lines: readonly string[], from: number, first: Bullet): Read {
     if (!addListLine(bullets, lines[index])) break;
     index += 1;
   }
-  return { block: buildList(bullets, rawOf(lines, from, index)), next: index };
+  return { block: buildList(bullets, rawOf(lines, from, index), inline), next: index };
 }
 
 /** The first line after `from` that is not blank, or the end. */
@@ -872,13 +907,13 @@ function addListLine(bullets: Bullet[], line: string): boolean {
   return true;
 }
 
-function readParagraph(lines: readonly string[], from: number): Read {
+function readParagraph(lines: readonly string[], from: number, inline: InlineReader): Read {
   let index = from + 1;
   // A table needs no blank line before it: its header row ends the paragraph, as on GitHub.
   while (index < lines.length && !endsParagraph(lines[index]) && !tableStart(lines, index))
     index += 1;
   const raw = rawOf(lines, from, index);
-  return { block: { kind: "paragraph", raw, content: parseInline(raw) }, next: index };
+  return { block: { kind: "paragraph", raw, content: inline(raw) }, next: index };
 }
 
 const endsParagraph = (line: string): boolean =>
