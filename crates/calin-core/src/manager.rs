@@ -3080,7 +3080,7 @@ async fn watch(inner: Weak<Inner>, every: Duration) {
             }
         }
         // What could not be read when a turn ended.
-        manager.check_opened().await;
+        manager.wake_opened();
         // Then the rest of GitHub's state, repo by repo (GitHub work spec, section 4).
         manager.watch_work().await;
     }

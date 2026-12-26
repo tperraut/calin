@@ -394,6 +394,12 @@ impl WorkBoard {
         self.limit().is_some()
     }
 
+    /// False while the limit is reached or the budget is under its reserve: a read that can wait
+    /// does.
+    pub(super) fn may_ask(&self) -> bool {
+        !self.paused() && self.stretched_for().is_zero()
+    }
+
     /// A read that is not of one repo failed (a search over every repo): only the rate limit
     /// of what it said is recorded.
     pub(crate) fn failed_everywhere(&self, reason: &str) {

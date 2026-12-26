@@ -9,7 +9,7 @@
 //! what it made. The number always comes from that line.
 //!
 //! Limits, on purpose: the command is read like a shell reads it, but nothing
-//! is expanded or run. Quotes, `\`, comments, here-documents and `bash -c '…'`
+//! is expanded or run. Quotes, `\`, comments, here-documents, `$(…)` and `bash -c '…'`
 //! are understood; a function, an alias, `eval`, `xargs`, a variable that holds
 //! the command and a script file that holds it are not.
 
@@ -85,11 +85,13 @@ pub fn created_by_command(command: &str, output: &str) -> Vec<CreatedItem> {
 }
 
 /// One creating invocation in a command.
-struct Creation {
-    kind: WorkKind,
+pub(super) struct Creation {
+    pub(super) kind: WorkKind,
     title: Option<String>,
     /// `owner/name` an API call posts to.
     repository: Option<String>,
+    /// The head branch it names, when it is plain text.
+    pub(super) head: Option<String>,
 }
 
 /// An address `gh` printed, alone on its line.
@@ -195,8 +197,14 @@ pub fn visit_shell_commands(script: &str, mut visit: impl FnMut(&str, &[String])
 }
 
 fn collect(script: &str, depth: u8, visit: &mut impl FnMut(&str, &[String])) {
-    for words in simple_commands(script) {
-        invocation(&words, depth, visit);
+    let lexer = Lexer::read(script);
+    for words in &lexer.commands {
+        invocation(words, depth, visit);
+    }
+    if depth < MAX_NESTING {
+        for script in &lexer.substitutions {
+            collect(script, depth + 1, visit);
+        }
     }
 }
 
@@ -225,61 +233,71 @@ fn invocation(words: &[String], depth: u8, visit: &mut impl FnMut(&str, &[String
     {
         at += 1;
     }
+    // `rtk [proxy|test|bypass] <command>` runs the command and condenses what it prints.
+    if words.get(at).is_some_and(|word| word == "rtk") {
+        at += 1;
+        let mode = words.get(at).map(String::as_str);
+        at += usize::from(matches!(mode, Some("proxy" | "test" | "bypass")));
+    }
     let Some(program) = words.get(at) else {
         return;
     };
     let name = program.rsplit('/').next().unwrap_or(program);
     let rest = &words[at + 1..];
-    match name {
-        "bash" | "sh" | "zsh" | "dash" | "ksh" if depth < MAX_NESTING => {
-            // `bash -c '…'`, `bash -lc '…'`: the word after the flag is a script.
-            let flag = rest
-                .iter()
-                .position(|w| w.starts_with('-') && !w.starts_with("--") && w.contains('c'));
-            if let Some(script) = flag.and_then(|flag| rest.get(flag + 1)) {
-                collect(script, depth + 1, visit);
-            }
+    if matches!(name, "bash" | "sh" | "zsh" | "dash" | "ksh") && depth < MAX_NESTING {
+        // `bash -c '…'`, `bash -lc '…'`: the word after the flag is a script.
+        let flag = rest
+            .iter()
+            .position(|w| w.starts_with('-') && !w.starts_with("--") && w.contains('c'));
+        if let Some(script) = flag.and_then(|flag| rest.get(flag + 1)) {
+            return collect(script, depth + 1, visit);
         }
-        _ => visit(name, rest),
     }
+    visit(name, rest);
 }
 
 /// `gh`'s arguments: `pr create`, `issue create`, `api …`.
-fn gh(args: &[String], into: &mut Vec<Creation>) {
+pub(super) fn gh(args: &[String], into: &mut Vec<Creation>) {
     let (Some(group), rest) = (args.first(), args.get(1..).unwrap_or_default()) else {
         return;
     };
     match (group.as_str(), rest.first().map(String::as_str)) {
-        ("pr", Some("create")) => into.push(Creation {
+        ("pr", Some("create" | "new")) => into.push(Creation {
             kind: WorkKind::PullRequest,
             title: title_of(&rest[1..]),
             repository: None,
+            head: value_of(&rest[1..], &["--head", "-H"]).and_then(plain_word),
         }),
         ("issue", Some("create")) => into.push(Creation {
             kind: WorkKind::Issue,
             title: title_of(&rest[1..]),
             repository: None,
+            head: None,
         }),
-        ("api", _) => api(rest, into),
+        ("api", _) => into.extend(ApiCall::read(rest).creation()),
         _ => {}
     }
 }
 
 /// The `--title` / `-t` value, unless it needs a shell to know it.
 fn title_of(args: &[String]) -> Option<String> {
-    let mut at = 0;
-    while at < args.len() {
-        let word = args[at].as_str();
-        let value = match word {
-            "--title" | "-t" => args.get(at + 1).map(String::as_str),
-            _ => word.strip_prefix("--title="),
-        };
-        if let Some(value) = value {
-            return plain_title(value);
+    value_of(args, &["--title", "-t"]).and_then(plain_title)
+}
+
+/// The value of the first flag of `names`: `--name value`, or `--name=value` for a long one.
+pub(super) fn value_of<'a>(args: &'a [String], names: &[&str]) -> Option<&'a str> {
+    args.iter().enumerate().find_map(|(at, word)| {
+        if names.contains(&word.as_str()) {
+            return args.get(at + 1).map(String::as_str);
         }
-        at += 1;
-    }
-    None
+        let (name, value) = word.split_once('=')?;
+        (name.starts_with("--") && names.contains(&name)).then_some(value)
+    })
+}
+
+/// A word the shell does not change.
+pub(super) fn plain_word(word: &str) -> Option<String> {
+    (!word.is_empty() && !word.contains(['$', '`'])).then(|| word.to_owned())
 }
 
 fn plain_title(value: &str) -> Option<String> {
@@ -306,79 +324,85 @@ const API_VALUED: [&str; 12] = [
     "--template",
 ];
 
-/// `gh api [-X POST] repos/<owner>/<repo>/pulls|issues -f title=…`: a call
-/// that creates. A call with another method, another endpoint (a comment, a
-/// list with `-f` filters under `-X GET`) is not read.
-fn api(args: &[String], into: &mut Vec<Creation>) {
-    let mut endpoint: Option<&str> = None;
-    let mut method: Option<String> = None;
-    let mut sends_fields = false;
-    let mut title: Option<String> = None;
-    let mut at = 0;
-    while at < args.len() {
-        let word = args[at].as_str();
-        let next = args.get(at + 1).map(String::as_str);
-        match word {
-            "-X" | "--method" => method = next.map(str::to_ascii_uppercase),
-            "-f" | "-F" | "--field" | "--raw-field" => {
-                sends_fields = true;
-                if let Some(value) = next.and_then(|v| v.strip_prefix("title=")) {
-                    title = plain_title(value);
-                }
-            }
-            "--input" => sends_fields = true,
-            _ => {
-                if let Some(value) = word.strip_prefix("--method=") {
-                    method = Some(value.to_ascii_uppercase());
-                } else if let Some(value) = word.strip_prefix("-X").filter(|v| !v.is_empty()) {
-                    method = Some(value.to_ascii_uppercase());
-                } else if !word.starts_with('-') {
-                    endpoint.get_or_insert(word);
-                }
-            }
-        }
-        at += if API_VALUED.contains(&word) { 2 } else { 1 };
-    }
-    let posts = match method.as_deref() {
-        Some(method) => method == "POST",
-        None => sends_fields,
-    };
-    let Some(endpoint) = endpoint.filter(|_| posts) else {
-        return;
-    };
-    let parts: Vec<&str> = endpoint.trim_start_matches('/').split('/').collect();
-    let ["repos", owner, repo, which] = parts[..] else {
-        return;
-    };
-    let kind = match which {
-        "pulls" => WorkKind::PullRequest,
-        "issues" => WorkKind::Issue,
-        _ => return,
-    };
-    into.push(Creation {
-        kind,
-        title,
-        repository: Some(format!("{owner}/{repo}")),
-    });
+/// What a `gh api` call sends, and where.
+#[derive(Default)]
+pub(super) struct ApiCall<'a> {
+    pub(super) endpoint: Option<&'a str>,
+    pub(super) posts: bool,
+    title: Option<String>,
+    head: Option<String>,
 }
 
-/// The shell's own words of `script`, one list per simple command, as a shell
+impl<'a> ApiCall<'a> {
+    pub(super) fn read(args: &'a [String]) -> Self {
+        let mut call = Self::default();
+        let mut method: Option<String> = None;
+        let mut sends_fields = false;
+        let mut at = 0;
+        while at < args.len() {
+            let word = args[at].as_str();
+            let next = args.get(at + 1).map(String::as_str);
+            match word {
+                "-X" | "--method" => method = next.map(str::to_ascii_uppercase),
+                "-f" | "-F" | "--field" | "--raw-field" => {
+                    sends_fields = true;
+                    match next.and_then(|field| field.split_once('=')) {
+                        Some(("title", value)) => call.title = plain_title(value),
+                        Some(("head", value)) => call.head = plain_word(value),
+                        _ => {}
+                    }
+                }
+                "--input" => sends_fields = true,
+                _ => {
+                    if let Some(value) = word.strip_prefix("--method=") {
+                        method = Some(value.to_ascii_uppercase());
+                    } else if let Some(value) = word.strip_prefix("-X").filter(|v| !v.is_empty()) {
+                        method = Some(value.to_ascii_uppercase());
+                    } else if !word.starts_with('-') {
+                        call.endpoint.get_or_insert(word);
+                    }
+                }
+            }
+            at += if API_VALUED.contains(&word) { 2 } else { 1 };
+        }
+        call.posts = match method.as_deref() {
+            Some(method) => method == "POST",
+            None => sends_fields,
+        };
+        call
+    }
+
+    /// `gh api [-X POST] repos/<owner>/<repo>/pulls|issues -f title=…`: a call that creates.
+    /// One with another method, another endpoint (a comment, a list with `-f` filters under
+    /// `-X GET`) is not read.
+    fn creation(self) -> Option<Creation> {
+        let endpoint = self.endpoint.filter(|_| self.posts)?;
+        let parts: Vec<&str> = endpoint.trim_start_matches('/').split('/').collect();
+        let ["repos", owner, repo, which] = parts[..] else {
+            return None;
+        };
+        let kind = match which {
+            "pulls" => WorkKind::PullRequest,
+            "issues" => WorkKind::Issue,
+            _ => return None,
+        };
+        Some(Creation {
+            kind,
+            title: self.title,
+            repository: Some(format!("{owner}/{repo}")),
+            head: self.head,
+        })
+    }
+}
+
+/// The shell's own words of a script, one list per simple command, as a shell
 /// would split them: operators and newlines end a command; quotes and `\`
 /// group; comments and here-document bodies are skipped. Nothing is expanded.
-fn simple_commands(script: &str) -> Vec<Vec<String>> {
-    let mut lexer = Lexer::default();
-    let chars: Vec<char> = script.chars().collect();
-    let mut at = 0;
-    while at < chars.len() {
-        at += lexer.step(&chars, at);
-    }
-    lexer.end_command();
-    lexer.commands
-}
-
 #[derive(Default)]
 struct Lexer {
     commands: Vec<Vec<String>>,
+    /// The scripts of the `$(…)` within double quotes, which a shell runs too.
+    substitutions: Vec<String>,
     words: Vec<String>,
     word: String,
     /// A word has begun, even an empty one (`""`).
@@ -388,6 +412,17 @@ struct Lexer {
 }
 
 impl Lexer {
+    fn read(script: &str) -> Self {
+        let mut lexer = Self::default();
+        let chars: Vec<char> = script.chars().collect();
+        let mut at = 0;
+        while at < chars.len() {
+            at += lexer.step(&chars, at);
+        }
+        lexer.end_command();
+        lexer
+    }
+
     fn end_word(&mut self) {
         if self.open {
             self.words.push(std::mem::take(&mut self.word));
@@ -469,6 +504,13 @@ impl Lexer {
                     self.word.push(chars[i + 1]);
                 }
                 i += 2;
+            } else if chars[i..].starts_with(&['$', '(']) && chars.get(i + 2) != Some(&'(') {
+                let end = substitution_end(chars, i + 2);
+                // What it prints is unknown; the script itself is no part of the word.
+                self.word.push_str("$(");
+                let script = chars[i + 2..end].iter().collect();
+                self.substitutions.push(script);
+                i = end;
             } else {
                 self.word.push(chars[i]);
                 i += 1;
@@ -519,6 +561,24 @@ impl Lexer {
         }
         i - from
     }
+}
+
+/// Where the `)` that closes a `$(` stands, from just after it. Quotes within are not read.
+fn substitution_end(chars: &[char], from: usize) -> usize {
+    let mut open = 1;
+    let mut end = from;
+    while end < chars.len() {
+        open += match chars[end] {
+            '(' => 1,
+            ')' => -1,
+            _ => 0,
+        };
+        if open == 0 {
+            break;
+        }
+        end += 1;
+    }
+    end
 }
 
 #[cfg(test)]

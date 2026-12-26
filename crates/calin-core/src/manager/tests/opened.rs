@@ -7,7 +7,7 @@ use calin_proto::{LinkOrigin, WorkKind};
 use serde_json::{Value, json};
 
 use super::created::{is_linked, links_of, shell};
-use super::orchestration::{Played, Tree, all_events, end_turn, tree_of};
+use super::orchestration::{Played, Tree, all_events, end_turn, exit_on_stop, tree_of};
 use super::work_budget::Gh;
 use super::*;
 use crate::manager::opened::is_call;
@@ -20,7 +20,6 @@ const TOOLSMITH_OUTPUT: &str = "installed media-fetch\nbranch=tp-tool-media-fetc
 /// What `gh pr create … 2>&1 | tail -1` leaves (issue #74).
 const HINT: &str =
     "  - Event subscriptions are in preview and may not be enabled for your account.\n";
-const BY_NUMBER: &str = "api graphql -f query=query MissingPulls";
 const MINE: &str = "api graphql -f query=query MyPulls";
 const MINUTE: i64 = 60_000;
 
@@ -47,12 +46,6 @@ fn node((number, branch, author, created_at): Pull) -> Value {
 
 /// GitHub holds `pulls`; the signed-in user is `octocat`, whose list has none of the future.
 fn on_github(gh: &Gh, pulls: &[Pull]) {
-    let by_number: serde_json::Map<String, Value> = pulls
-        .iter()
-        .map(|pull| (format!("p{}", pull.0), node(*pull)))
-        .collect();
-    let answer = json!({"data": {"repository": by_number}});
-    gh.set("missing.json", &answer.to_string());
     let mine: Vec<Value> = pulls
         .iter()
         .filter(|pull| pull.2 == "octocat" && pull.3 <= now_ms())
@@ -150,10 +143,9 @@ async fn a_script_that_opens_a_pull_request_links_it_as_the_subagent_that_ran_it
     assert_eq!(links[0].title, "Pull request 35");
     assert_eq!(links[0].branch.as_deref(), Some("tp-tool-media-fetch"));
 
-    // The turn's own check finds it linked: one request each, one link.
+    // The look at the end of the turn finds it linked: one request each, one link.
     end_turn(manager, &tree.root).await;
-    asked(manager, &gh, MINE, 1).await;
-    asked(manager, &gh, BY_NUMBER, 1).await;
+    asked(manager, &gh, MINE, 2).await;
     let events = all_events(manager, id).await;
     assert_eq!(events.iter().filter(|event| is_linked(event)).count(), 1);
 }
@@ -170,10 +162,6 @@ async fn a_pull_request_whose_address_the_output_lost_is_linked_as_the_turn_ends
     end_turn(manager, &tree.root).await;
     events_until(manager, id, 0, is_linked).await;
     assert_eq!(linked(manager, id).await, [(74, LinkOrigin::Opened)]);
-    assert!(
-        gh.calls(BY_NUMBER).is_empty(),
-        "there was no address to ask about"
-    );
     assert_eq!(gh.calls(MINE).len(), 1);
 }
 
@@ -232,13 +220,14 @@ async fn what_someone_else_opened_or_was_opened_at_another_time_is_not_linked() 
          https://github.com/elsewhere/repo/pull/4";
     ends(io, "call", "./status.sh", output).await;
     end_turn(manager, &tree.root).await;
-    asked(manager, &gh, MINE, 1).await;
-    asked(manager, &gh, BY_NUMBER, 1).await;
+    manager.inner.opened.owe(now_ms());
+    manager.check_opened().await;
+    assert!(!gh.calls(MINE).is_empty());
     assert!(linked(manager, id).await.is_empty());
 }
 
 #[tokio::test]
-async fn a_listing_of_older_pull_requests_links_none_and_asks_about_the_newest_few_once() {
+async fn a_listing_links_none_and_is_no_reason_to_ask_before_the_turn_ends() {
     let gh = Gh::new();
     let tree = tree(&gh).await;
     let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
@@ -255,10 +244,6 @@ async fn a_listing_of_older_pull_requests_links_none_and_asks_about_the_newest_f
     }
     end_turn(manager, &tree.root).await;
     asked(manager, &gh, MINE, 1).await;
-    asked(manager, &gh, BY_NUMBER, 1).await;
-    let query = gh.calls(BY_NUMBER).remove(0);
-    assert_eq!(query.matches("pullRequest(number:").count(), 5);
-    assert!(query.contains("number:40") && !query.contains("number:35)"));
     assert!(linked(manager, id).await.is_empty());
 }
 
@@ -290,12 +275,12 @@ async fn of_two_sessions_at_work_the_one_that_names_the_branch_opened_it() {
 async fn two_sessions_that_may_both_have_opened_it_are_not_linked() {
     let gh = Gh::new();
     let mut tree = tree(&gh).await;
-    let (lead, publish) = ("git log feature-x", "./publish.sh feature-x");
-    let child = two_at_work(&mut tree, lead, publish).await;
+    let publish = "./publish.sh --head feature-x";
+    let child = two_at_work(&mut tree, publish, publish).await;
     let manager = tree.manager.clone();
     on_github(&gh, &[(9, "feature-x", "octocat", now_ms())]);
     ends(&child.io, "child", publish, "done").await;
-    ends(&tree.root.io, "lead", lead, "ok").await;
+    ends(&tree.root.io, "lead", publish, "done").await;
     end_turn(&manager, &tree.root).await;
     asked(&manager, &gh, MINE, 1).await;
     assert!(linked(&manager, &child.id).await.is_empty());
@@ -402,6 +387,7 @@ async fn while_the_rate_limit_is_reached_nothing_is_asked() {
     assert_eq!(gh.calls("api graphql").len(), before);
     board.age(Duration::from_secs(3_600));
     manager.check_opened().await;
+    events_until(manager, id, 0, is_linked).await;
     assert_eq!(linked(manager, id).await, [(35, LinkOrigin::Opened)]);
 }
 
@@ -445,4 +431,287 @@ async fn a_dry_run_asks_nobody() {
     assert!(events.iter().any(called));
     manager.check_opened().await;
     assert!(gh.calls("").is_empty());
+}
+
+const CREATE: &str = "gh pr create --head feature-x --fill 2>&1 | tail -1";
+const ADDRESS: &str = "[{\"url\":\"https://github.com/tperraut/pony-home/pull/9\"}]";
+
+/// The child creates pull request 9 while the lead runs `lead`, which prints its address first.
+async fn child_creates_beside(lead: &str) {
+    let gh = Gh::new();
+    let mut tree = tree(&gh).await;
+    let child = two_at_work(&mut tree, lead, CREATE).await;
+    let manager = tree.manager.clone();
+    on_github(&gh, &[(9, "feature-x", "octocat", now_ms())]);
+    ends(&tree.root.io, "lead", lead, ADDRESS).await;
+    end_turn(&manager, &tree.root).await;
+    manager.check_opened().await;
+    ends(&child.io, "child", CREATE, HINT).await;
+    end_turn(&manager, &child).await;
+    events_until(&manager, &child.id, 0, is_linked).await;
+    let opened = [(9, LinkOrigin::Opened)];
+    assert_eq!(linked(&manager, &child.id).await, opened, "{lead}");
+    assert!(linked(&manager, &tree.root.id).await.is_empty(), "{lead}");
+}
+
+#[tokio::test]
+async fn a_listing_beside_the_creation_of_a_child_does_not_take_its_pull_request() {
+    child_creates_beside("gh pr list --json url").await;
+}
+
+#[tokio::test]
+async fn a_creation_that_names_the_branch_beats_a_script_that_prints_the_address() {
+    child_creates_beside("./report.sh").await;
+}
+
+#[tokio::test]
+async fn a_delegation_that_reports_the_address_opened_nothing() {
+    let gh = Gh::new();
+    let tree = tree(&gh).await;
+    let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
+    let item = |status, output: Option<&str>| Item {
+        id: "call".to_owned(),
+        status,
+        content: ItemContent::Tool {
+            name: "Agent".to_owned(),
+            tool_kind: ToolKind::Task,
+            title: "List the pull requests".to_owned(),
+            input: json!({}),
+            output: output.map(str::to_owned),
+            locations: Vec::new(),
+        },
+    };
+    let item_started = EventBody::ItemStarted {
+        item: item(ItemStatus::Running, None),
+    };
+    emit(io, RunnerOutput::Event(item_started)).await;
+    on_github(&gh, &[(9, "by-hand", "octocat", now_ms())]);
+    let item_completed = EventBody::ItemCompleted {
+        item: item(ItemStatus::Completed, Some(ADDRESS)),
+    };
+    emit(io, RunnerOutput::Event(item_completed)).await;
+    end_turn(manager, &tree.root).await;
+    asked(manager, &gh, MINE, 1).await;
+    assert!(linked(manager, id).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_branch_called_like_a_word_of_an_output_is_not_named_by_it() {
+    let gh = Gh::new();
+    let tree = tree(&gh).await;
+    let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
+    starts(io, "call", "cargo test").await;
+    let pulls = [
+        (9, "test", "octocat", now_ms()),
+        (10, "ok", "octocat", now_ms()),
+    ];
+    on_github(&gh, &pulls);
+    ends(io, "call", "cargo test", "test result: ok").await;
+    end_turn(manager, &tree.root).await;
+    asked(manager, &gh, MINE, 1).await;
+    assert!(linked(manager, id).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_pull_request_opened_by_hand_after_the_agent_pushed_its_branch_is_not_the_agents() {
+    let gh = Gh::new();
+    let tree = tree(&gh).await;
+    let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
+    let push = "git push -u origin feature-x";
+    starts(io, "call", push).await;
+    ends(
+        io,
+        "call",
+        push,
+        " * [new branch]      feature-x -> feature-x",
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(3_100)).await;
+    on_github(&gh, &[(9, "feature-x", "octocat", now_ms())]);
+    end_turn(manager, &tree.root).await;
+    asked(manager, &gh, MINE, 1).await;
+    assert!(linked(manager, id).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_worktree_moved_to_another_branch_names_the_branch_it_is_on() {
+    let gh = Gh::new();
+    let tree = tree(&gh).await;
+    let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
+    let worktree = manager.get(id).await.unwrap().repos[0].path.clone();
+    starts(io, "call", "./publish.sh").await;
+    git(Path::new(&worktree), &["switch", "-c", "feature-x"]);
+    on_github(&gh, &[(9, "feature-x", "octocat", now_ms())]);
+    ends(io, "call", "./publish.sh", "done").await;
+    end_turn(manager, &tree.root).await;
+    events_until(manager, id, 0, is_linked).await;
+    assert_eq!(linked(manager, id).await, [(9, LinkOrigin::Opened)]);
+}
+
+#[tokio::test]
+async fn a_worktree_does_not_name_the_branch_of_a_fork() {
+    let gh = Gh::new();
+    let tree = tree(&gh).await;
+    let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
+    let session = manager.get(id).await.unwrap();
+    let branch = session.repos[0].branch.clone().unwrap();
+    starts(io, "call", "./publish.sh").await;
+    let mut pull = node((9, &branch, "octocat", now_ms()));
+    pull["isCrossRepository"] = json!(true);
+    let answer = json!({"data": {"viewer": {"pullRequests": {"nodes": [pull]}}}});
+    gh.set("my-pulls.json", &answer.to_string());
+    ends(io, "call", "./publish.sh", "done").await;
+    end_turn(manager, &tree.root).await;
+    asked(manager, &gh, MINE, 1).await;
+    assert!(linked(manager, id).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_creation_cut_by_an_interruption_or_a_stop_is_linked() {
+    for stop in [true, false] {
+        let gh = Gh::new();
+        let mut tree = tree(&gh).await;
+        let (manager, id) = (tree.manager.clone(), tree.root.id.clone());
+        starts(&tree.root.io, "call", CREATE).await;
+        let started = |event: &Event| matches!(event.body, EventBody::ItemStarted { .. });
+        events_until(&manager, &id, 0, started).await;
+        on_github(&gh, &[(9, "feature-x", "octocat", now_ms())]);
+        if stop {
+            let stopping = tokio::spawn({
+                let (manager, id) = (manager.clone(), id.clone());
+                async move { manager.stop(&id).await }
+            });
+            exit_on_stop(&mut tree.root).await;
+            within(stopping).await.unwrap().unwrap();
+        } else {
+            manager.interrupt(&id).await.unwrap();
+            let input = within(tree.root.io.inputs.recv()).await;
+            assert_eq!(input, Some(RunnerInput::Interrupt));
+            end_turn(&manager, &tree.root).await;
+        }
+        events_until(&manager, &id, 0, is_linked).await;
+        assert_eq!(linked(&manager, &id).await, [(9, LinkOrigin::Opened)]);
+    }
+}
+
+#[tokio::test]
+async fn the_watcher_goes_on_while_a_check_waits_for_github() {
+    let gh = Gh::new();
+    let tree = tree_on(&gh, Duration::from_millis(20)).await;
+    let manager = &tree.manager;
+    let repo = manager.get(&tree.root.id).await.unwrap().repos[0]
+        .repo_id
+        .clone();
+    gh.set("wait", "");
+    let before = gh.calls(MINE).len();
+    manager.turn_ended(now_ms());
+    let held = async {
+        while gh.calls(MINE).len() == before {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let board = &manager.inner.board;
+        board.viewed([repo], calin_git::PullRequestStates::All);
+        while gh.calls("pr list").is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let held = tokio::time::timeout(Duration::from_secs(3), held).await;
+    gh.clear("wait");
+    assert!(held.is_ok(), "the lists waited for the check");
+}
+
+#[tokio::test]
+async fn a_limit_reached_while_a_check_waits_for_its_slot_keeps_it_from_asking() {
+    let window = |remaining| calin_git::RateWindow {
+        limit: 5_000,
+        remaining,
+        resets_at_ms: now_ms() + 60 * MINUTE,
+    };
+    for low_budget in [true, false] {
+        let gh = Gh::new();
+        let tree = tree(&gh).await;
+        let manager = &tree.manager;
+        let board = &manager.inner.board;
+        manager.check_opened().await;
+        let before = gh.calls(MINE).len();
+        let slots = manager.inner.github_slots.acquire_many(4).await.unwrap();
+        manager.inner.opened.owe(now_ms());
+        let mut check = Box::pin(manager.check_opened());
+        let waited = tokio::time::timeout(Duration::from_millis(100), &mut check).await;
+        assert!(waited.is_err());
+        if low_budget {
+            board.watch_budget(window(1));
+        } else {
+            board.failed_everywhere("API rate limit exceeded");
+        }
+        drop(slots);
+        check.await;
+        assert_eq!(gh.calls(MINE).len(), before);
+        if low_budget {
+            board.watch_budget(window(5_000));
+        } else {
+            board.age(Duration::from_secs(3_600));
+        }
+        manager.check_opened().await;
+        assert_eq!(gh.calls(MINE).len(), before + 1, "it stays owed");
+    }
+}
+
+/// The session's log, out of the way until it is put back.
+struct Hidden {
+    log: std::path::PathBuf,
+}
+
+impl Hidden {
+    fn of(manager: &SessionManager, id: &str) -> Self {
+        let log = manager.store().home().log_path(id);
+        std::fs::rename(&log, log.with_extension("hidden")).unwrap();
+        Self { log }
+    }
+
+    fn put_back(self) {
+        std::fs::rename(self.log.with_extension("hidden"), &self.log).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_log_that_cannot_be_read_leaves_the_pull_request_undecided_until_it_can() {
+    let gh = Gh::new();
+    let mut tree = tree_on(&gh, Duration::from_millis(20)).await;
+    let script = "./publish.sh --head feature-x";
+    let child = two_at_work(&mut tree, script, CREATE).await;
+    let manager = tree.manager.clone();
+    ends(&child.io, "child", CREATE, HINT).await;
+    let completed = |event: &Event| matches!(event.body, EventBody::ItemCompleted { .. });
+    events_until(&manager, &child.id, 0, completed).await;
+    let hidden = Hidden::of(&manager, &child.id);
+    on_github(&gh, &[(9, "feature-x", "octocat", now_ms())]);
+    ends(&tree.root.io, "lead", script, "done").await;
+    end_turn(&manager, &tree.root).await;
+    let before = gh.calls(MINE).len();
+    within(async {
+        while gh.calls(MINE).len() < before + 3 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
+    assert!(linked(&manager, &tree.root.id).await.is_empty());
+    hidden.put_back();
+    events_until(&manager, &child.id, 0, is_linked).await;
+    assert_eq!(linked(&manager, &child.id).await, [(9, LinkOrigin::Opened)]);
+    assert!(linked(&manager, &tree.root.id).await.is_empty());
+}
+
+#[tokio::test]
+async fn no_log_is_read_when_no_pull_request_is_sought() {
+    let gh = Gh::new();
+    let tree = tree_on(&gh, Duration::from_millis(20)).await;
+    let manager = &tree.manager;
+    manager.check_opened().await;
+    let _hidden = Hidden::of(manager, &tree.root.id);
+    manager.inner.opened.owe(now_ms());
+    manager.check_opened().await;
+    let before = gh.calls(MINE).len();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(gh.calls(MINE).len(), before, "nothing is left to decide");
 }

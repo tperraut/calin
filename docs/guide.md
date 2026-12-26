@@ -1061,18 +1061,23 @@ ships, merges or closes because of it. Limits of this rule: a call that failed i
 `--web` prints no address, an output cut at 64 KB loses it, and a script or an alias hides the
 `gh` words. For pull requests, the next rule covers most of these cases.
 
-**A pull request opened any other way is linked too.** When a tool call prints the address of a
-pull request of a catalog repo, Calin asks GitHub about it and links it if you are its author and
-it was created while the call ran. When a turn that ran tool calls ends, Calin also asks once for
-the pull requests you created lately, and links each one to the session whose calls or worktree
-name its branch or its address. If several sessions do, the one with a call running at that moment
-gets it; if that does not settle it, none does. This happens
-beside the agent, usually within seconds; if GitHub cannot answer, Calin asks again later. The
-account is the one `gh` is signed in as on the server. A pull request you open by hand while a
-task runs is not taken for the task's own, unless that task names its branch or address. For the
-same reason Calin cannot link one that a script opened on a branch no call or worktree of the
-task names. Nor can it link one opened by another account, in a repo outside the catalog, or from
-the background more than two hours after its call. Ask the lead to link those.
+**A pull request opened any other way is linked too.** When a turn that ran tool calls ends, or
+a script prints the address of a pull request of a catalog repo, Calin asks GitHub once for the
+pull requests you created lately and looks for the task that opened each one. A task counts when
+one of its calls names the branch (`--head`, a `git push`, `git switch -c`, what a script or a push
+printed), printed the address while the pull request was created, or when its worktree is on that
+branch; and when one of its calls may have opened it. Commands that only read, such as
+`gh pr list` or `git log`, do not count. If several tasks fit, `gh pr create` for that branch wins,
+then a call that was running at that moment; if that does not settle it, no task gets the link.
+
+This happens beside the agent, usually within seconds; if GitHub or a task's log cannot be read,
+Calin tries again later. The account is the one `gh` is signed in as on the server. Limits:
+
+- A pull request you open by hand is not taken for a task's own, unless that task's branch is its
+  branch and the task runs something at that moment that could have opened it.
+- Calin cannot link one whose branch and address no call or worktree of the task shows, one opened
+  by another account or in a repo outside the catalog, or one opened from the background more than
+  two hours after its call. Ask the lead to link those.
 
 ### The Work page
 

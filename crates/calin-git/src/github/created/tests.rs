@@ -343,3 +343,27 @@ fn addresses_of_pull_requests_are_found_anywhere_in_a_text_each_once() {
         assert_eq!(pull_requests_in(text), [], "{text}");
     }
 }
+
+#[test]
+fn a_creation_within_double_quotes_or_under_another_name_is_found() {
+    for command in [
+        "url=\"$(gh pr create --fill)\"; echo \"$url\"",
+        "echo \"opened: $(cd api && gh pr create --body \"$(cat x)\")\"",
+        "gh pr new --fill",
+        "rtk gh pr create --fill",
+    ] {
+        assert_eq!(urls(command, PR_OUTPUT), [PULL], "{command}");
+    }
+    let nested = "bash -c \"url=$(gh pr create --title Fix)\"";
+    let two = format!("https://github.com/acme/api/pull/3\n{PR_OUTPUT}");
+    let found = created_by_command(nested, &two);
+    assert_eq!(found.len(), 1, "it runs once");
+    assert_eq!(found[0].title.as_deref(), Some("Fix"));
+    for command in [
+        "echo '$(gh pr create --fill)'",
+        "echo \"\\$(gh pr create --fill)\"",
+        "echo \"$((1 + 2)) gh pr create\"",
+    ] {
+        assert!(urls(command, PR_OUTPUT).is_empty(), "{command}");
+    }
+}

@@ -598,18 +598,7 @@ impl References {
     }
 }
 
-fn check_name<'a>(mut program: &'a str, mut args: &'a [String]) -> Option<&'static str> {
-    if program == "rtk" {
-        if args
-            .first()
-            .is_some_and(|arg| matches!(arg.as_str(), "proxy" | "test"))
-        {
-            args = &args[1..];
-        }
-        let (wrapped, rest) = args.split_first()?;
-        program = wrapped;
-        args = rest;
-    }
+fn check_name(program: &str, args: &[String]) -> Option<&'static str> {
     match (program, args.first().map(String::as_str)) {
         ("cargo", Some("test")) => Some("cargo test"),
         ("cargo", Some("clippy")) => Some("cargo clippy"),
