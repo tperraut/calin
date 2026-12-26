@@ -110,12 +110,47 @@ export function AgentConversation(props: {
   const context = () => (subagent() ? undefined : session.view().contextByAgent[props.agentId]);
   // Nothing until the replay is complete: the past then shows at once, at its end, instead of
   // one message after the other. The view is not read before, so the replay costs no drawing.
-  const blocks = createMemo(() =>
+  const allBlocks = createMemo(() =>
     session.caughtUp()
       ? conversationOf(session.view(), { agentId: props.agentId, lead: !subagent() })
       : NO_BLOCKS,
   );
+  const available = createMemo(() => {
+    const view = session.view();
+    const keys = view.contextKeys;
+    if (!keys?.size || subagent()) return allBlocks();
+    return conversationOf(view, { agentId: props.agentId, lead: true }, true);
+  });
 
+  const slot = createMemo(
+    () => {
+      const task = props.task;
+      const key = `scroll:${props.agentId}`;
+      return { task, key, saved: readingPlace(ui.place(task, key)) };
+    },
+    { equals: (a, b) => a.task === b.task && a.key === b.key },
+  );
+  const missingPlace = createMemo(() => {
+    if (!session.hasOlder()) return false;
+    const saved = slot().saved;
+    return (
+      subagent() ||
+      !available().length ||
+      (saved !== undefined && !available().some((block) => block.key === saved.first))
+    );
+  });
+  const [failedPlace, setFailedPlace] = createSignal<ReturnType<typeof slot>>();
+  const waitingForPlace = () => missingPlace() && failedPlace() !== slot();
+  createEffect(
+    () => (waitingForPlace() ? slot() : undefined),
+    (place) => {
+      if (!place) return;
+      void session.loadOlder().then((loaded) => {
+        if (!loaded && place === slot()) setFailedPlace(place);
+      });
+    },
+  );
+  const blocks = createMemo(() => (waitingForPlace() ? NO_BLOCKS : available()));
   const names: Names = {
     of: (sessionOf, agentOf) => {
       if (agentOf === null) return "You";
@@ -147,7 +182,7 @@ export function AgentConversation(props: {
   let end: HTMLDivElement | undefined;
   // What waits for the user (questions, permission requests), oldest first, and its card.
   const waiting = createMemo(() =>
-    blocks().filter(
+    allBlocks().filter(
       (block): block is Asked =>
         (block.kind === "question" || block.kind === "permission") &&
         block.outcome.state === "pending",
@@ -197,28 +232,35 @@ export function AgentConversation(props: {
   let scrolled = false;
   // Whether the user reads away from the end of the list: the "Bottom" pill shows then.
   const [away, setAway] = createSignal(false);
-  const slot = createMemo(
-    () => {
-      const task = props.task;
-      const key = `scroll:${props.agentId}`;
-      return { task, key, saved: readingPlace(ui.place(task, key)) };
-    },
-    { equals: (a, b) => a.task === b.task && a.key === b.key },
-  );
   const history = createConversationWindow(blocks, slot);
   let olderButton: HTMLButtonElement | undefined;
   let lastTop = 0;
   let frame: number | undefined;
-  const showOlder = () => {
-    const anchor = olderButton?.nextElementSibling;
-    if (!end || !anchor || !history.hasOlder()) return;
+  let paging: ReturnType<typeof slot> | undefined;
+  const showOlder = async () => {
+    const place = slot();
+    if (paging === place) return;
+    if (!end) return;
     const scroller = scrollerOf(end);
-    const before = anchor.getBoundingClientRect().top;
+    const top = scroller.getBoundingClientRect().top;
+    let anchor = olderButton?.nextElementSibling;
+    while (anchor?.nextElementSibling && anchor.getBoundingClientRect().bottom < top)
+      anchor = anchor.nextElementSibling;
+    const height = scroller.scrollHeight;
+    const before = anchor?.getBoundingClientRect().top;
     stick = false;
-    history.showOlder();
+    if (!history.hasOlder() && session.hasOlder()) {
+      paging = place;
+      const loaded = await session.loadOlder();
+      if (paging === place) paging = undefined;
+      if (!loaded || place !== slot()) return;
+    }
+    if (history.hasOlder()) history.showOlder();
     onSettled(() => {
-      if (!anchor.isConnected) return;
-      const shift = anchor.getBoundingClientRect().top - before;
+      if (before === undefined || place !== slot()) return;
+      const shift = anchor?.isConnected
+        ? anchor.getBoundingClientRect().top - before
+        : scroller.scrollHeight - height;
       scroller.scrollTop += shift;
       lastTop = scroller.scrollTop;
     });
@@ -264,7 +306,7 @@ export function AgentConversation(props: {
       if (following) stick = true;
       else if (top < lastTop) {
         stick = false;
-        if (top <= LOAD_OLDER_AT) showOlder();
+        if (top <= LOAD_OLDER_AT) void showOlder();
       }
       lastTop = top;
       place = stick ? undefined : history.place(top);
@@ -281,9 +323,10 @@ export function AgentConversation(props: {
   // The New mark: where the last visit of this conversation ended, when this visit finds more.
   // Decided once per visit, when the replay is complete; what arrives after that is read as it
   // comes, and the last block shown is kept as the end of this visit.
-  const [marked, setMarked] = createSignal<{ visit: string; from: string | undefined }>();
+  const [marked, setMarked] = createSignal<{ visit: string; from?: string; previous?: string }>();
   const visit = () => `${props.task}/${props.agentId}`;
   const newFrom = () => (marked()?.visit === visit() ? marked()?.from : undefined);
+  const missingSeen = () => (marked()?.visit === visit() ? marked()?.previous : undefined);
   let decided = "";
   createEffect(
     () => ({
@@ -291,6 +334,8 @@ export function AgentConversation(props: {
       task: props.task,
       key: `seen:${props.agentId}`,
       ready: session.caughtUp(),
+      older: session.hasOlder(),
+      previous: missingSeen(),
       shown: blocks(),
     }),
     (now) => {
@@ -303,7 +348,11 @@ export function AgentConversation(props: {
         const seen = ui.place(now.task, now.key);
         const left = now.shown.findIndex((block) => block.key === seen);
         const from = left === -1 ? undefined : now.shown[left + 1]?.key;
-        setMarked({ visit: now.visit, from });
+        const previous = left === -1 && now.older ? seen : undefined;
+        setMarked({ visit: now.visit, from, previous });
+      } else if (now.previous && !now.older) {
+        const left = now.shown.findIndex((block) => block.key === now.previous);
+        setMarked({ visit: now.visit, from: left < 0 ? undefined : now.shown[left + 1]?.key });
       }
       // A hidden tab reads nothing: what it gets stays new.
       if (document.visibilityState === "visible") ui.setPlace(now.task, now.key, last.key);
@@ -314,7 +363,7 @@ export function AgentConversation(props: {
   const [side, setSide] = createSignal<"above" | "below">();
   const [seenIn, setSeenIn] = createSignal("");
   const pill = createMemo(() =>
-    newFrom() !== undefined && seenIn() !== visit() ? side() : undefined,
+    missingSeen() ? "above" : newFrom() !== undefined && seenIn() !== visit() ? side() : undefined,
   );
   const markOf = () => end?.parentElement?.querySelector<HTMLElement>('[data-part="new-mark"]');
   // Watched again when the blocks change: a streamed block can draw its mark anew.
@@ -351,8 +400,15 @@ export function AgentConversation(props: {
       return () => watcher.disconnect();
     },
   );
-  const jumpToNew = () => {
-    const from = newFrom();
+  const jumpToNew = async () => {
+    const place = slot();
+    const previous = missingSeen();
+    let from = newFrom();
+    if (previous) {
+      if (!(await session.loadOlder()) || place !== slot()) return;
+      const left = blocks().findIndex((block) => block.key === previous);
+      from = left < 0 ? undefined : blocks()[left + 1]?.key;
+    }
     if (from === undefined) return;
     stick = false;
     setSeenIn(visit());
@@ -401,7 +457,7 @@ export function AgentConversation(props: {
   // Said in a muted line: the agent got the message meanwhile, which is no failure.
   const [handed, setHanded] = createSignal<string | undefined>();
   const editable = () =>
-    blocks().filter((block): block is UserBlock => block.kind === "user" && block.editable);
+    allBlocks().filter((block): block is UserBlock => block.kind === "user" && block.editable);
   const recall = (messages: readonly UserBlock[]) => {
     const id = sessionId();
     if (id === undefined || messages.length === 0 || taking()) return;
@@ -532,13 +588,13 @@ export function AgentConversation(props: {
         <Show when={props.team.loaded() && sessionId() === undefined}>
           <p class="m-0 text-muted">This agent is not part of this task.</p>
         </Show>
-        <Show when={sessionId() !== undefined && !session.caughtUp() && blocks().length === 0}>
+        <Show when={sessionId() !== undefined && (!session.caughtUp() || waitingForPlace())}>
           <p class="m-0 text-muted">Reading the conversation…</p>
         </Show>
-        <Show when={session.caughtUp() && blocks().length === 0}>
+        <Show when={session.caughtUp() && !waitingForPlace() && blocks().length === 0}>
           <p class="m-0 text-muted">Nothing said yet.</p>
         </Show>
-        <Show when={history.hasOlder()}>
+        <Show when={history.hasOlder() || (session.hasOlder() && !waitingForPlace())}>
           <button
             type="button"
             data-part="show-older"
@@ -546,7 +602,7 @@ export function AgentConversation(props: {
             class="min-h-11 flex-none self-center rounded-small px-3 text-small text-accent hover:bg-selected"
             onClick={(event) => {
               event.currentTarget.parentElement?.focus({ preventScroll: true });
-              showOlder();
+              void showOlder();
             }}
           >
             Show older messages

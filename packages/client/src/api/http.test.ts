@@ -387,6 +387,24 @@ describe("http api", () => {
     });
   });
 
+  it("requests a recent conversation by default and the full history on demand", async () => {
+    const snapshot = {
+      head_seq: 0,
+      recent_from: 1,
+      events: [],
+      has_older: false,
+      prompts: 0,
+      questions: 0,
+    };
+    const { api, fetchFn } = setup(() => Promise.resolve(json(snapshot)));
+    await expect(api.getConversation("s 1")).resolves.toEqual(snapshot);
+    await expect(api.getConversation("s 1", true)).resolves.toEqual(snapshot);
+    expect(fetchFn.mock.calls.map(([url]) => url)).toEqual([
+      "/api/v1/sessions/s%201/conversation",
+      "/api/v1/sessions/s%201/conversation?full=true",
+    ]);
+  });
+
   it("reads a team, renames a task, sets an effort and resumes on another runner", async () => {
     const { api, fetchFn } = setup((_input, init) =>
       Promise.resolve(

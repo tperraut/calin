@@ -824,6 +824,32 @@ async fn usage_by_session_repo_runner_and_model() {
 }
 
 #[tokio::test]
+async fn conversation_keeps_usage_on_both_sides_of_counter_resets_after_reindexing() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("p")).await.unwrap().id;
+    store.close().await;
+    let sample = |n| totals(0.0, n, 0);
+    write_log(
+        &Home::new(dir.path()),
+        &id,
+        vec![
+            (1, Some("a"), sample(20)),
+            (2, Some("a"), sample(30)),
+            (3, Some("b"), sample(40)),
+            (4, Some("a"), sample(1)),
+            (5, Some("a"), sample(2)),
+            (6, Some("a"), sample(50)),
+        ],
+    );
+    let store = open(&dir).await;
+    let snap = store.conversation(&id, false).await.unwrap();
+    let seq: Vec<_> = snap.events.iter().map(|event| event.seq).collect();
+    assert_eq!(seq, [2, 3, 4, 6]);
+    assert!(!snap.has_older);
+}
+
+#[tokio::test]
 async fn usage_is_the_same_after_a_reindex() {
     let spent = spent().await;
     let all = [

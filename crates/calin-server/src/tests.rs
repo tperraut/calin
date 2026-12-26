@@ -604,6 +604,56 @@ async fn health_says_when_the_servers_environment_turns_the_advisor_off() {
 }
 
 #[tokio::test]
+async fn conversation_returns_recent_rows_or_the_whole_replay() {
+    let dir = TempDir::new().unwrap();
+    let state = state(&dir, true).await;
+    let store = state.manager.store().clone();
+    let app = router(state);
+    let id = create(&app, "History").await.session.id;
+    wait_for(&app, &id, SessionStatus::Review).await;
+    for n in 0..61 {
+        store
+            .append(
+                &id,
+                EventDraft::new(EventBody::UserMessage {
+                    text: format!("message {n}"),
+                    attachments: vec![],
+                }),
+            )
+            .await
+            .unwrap();
+    }
+    let replay = store.subscribe(&id, 0).await.unwrap();
+    let path = format!("/api/v1/sessions/{id}/conversation");
+    let reply = get(&app, &path).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let snapshot = reply.json::<calin_proto::ConversationSnapshot>();
+    assert_eq!(snapshot.head_seq, replay.head_seq);
+    assert!(snapshot.has_older);
+    let messages: Vec<_> = snapshot
+        .events
+        .iter()
+        .filter(|e| matches!(e.body, EventBody::UserMessage { .. }))
+        .collect();
+    assert_eq!(messages.len(), 60);
+    assert_eq!(messages[0].seq, replay.head_seq - 59);
+    let full = get(&app, &format!("{path}?full=true")).await;
+    let full = full.json::<calin_proto::ConversationSnapshot>();
+    assert!(!full.has_older);
+    assert_eq!(full.head_seq, replay.head_seq);
+    assert_eq!(full.events, replay.backlog);
+    get(&app, &format!("{path}?full=invalid"))
+        .await
+        .assert_error(StatusCode::BAD_REQUEST);
+    get(
+        &app,
+        &format!("/api/v1/sessions/{UNKNOWN_SESSION}/conversation"),
+    )
+    .await
+    .assert_error(StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn sessions_are_created_listed_and_fetched() {
     let dir = TempDir::new().unwrap();
     let app = router(state(&dir, true).await);

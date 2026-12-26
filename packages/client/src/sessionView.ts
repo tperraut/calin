@@ -1,6 +1,7 @@
 import type { Agent } from "./gen/Agent";
 import type { Attachment } from "./gen/Attachment";
 import type { CleanOutcome } from "./gen/CleanOutcome";
+import type { ConversationSnapshot } from "./gen/ConversationSnapshot";
 import type { RepoCommandKey } from "./gen/RepoCommandKey";
 import type { AgentMessage } from "./gen/AgentMessage";
 import type { DecisionSource } from "./gen/DecisionSource";
@@ -259,6 +260,7 @@ export type SessionView = {
   /** The newest context report of each agent that made one; a subagent of a Claude agent makes none. */
   readonly contextByAgent: Readonly<Record<string, ContextUsage>>;
   readonly transcript: readonly TranscriptEntry[];
+  readonly contextKeys?: ReadonlySet<string>;
   readonly plan: readonly PlanEntry[];
   /** Repos attached by events, the primary one first. The store adds those the REST record lists. */
   readonly repos: readonly SessionRepo[];
@@ -1046,6 +1048,30 @@ function foldAs<K extends EventType>(
 ): SessionView {
   const fold: Fold<K> = folds[type];
   return fold(view, event, body);
+}
+
+export function conversationView(id: string, snapshot: ConversationSnapshot): SessionView {
+  const { head_seq, recent_from, events } = snapshot;
+  if (!Number.isSafeInteger(head_seq) || head_seq < 0) throw new Error("Invalid conversation head");
+  if (!Number.isSafeInteger(recent_from) || recent_from < 1 || recent_from > head_seq + 1)
+    throw new Error("Invalid conversation boundary");
+  let view = emptySessionView;
+  let contextKeys: Set<string> | undefined;
+  for (const event of events) {
+    if (
+      event.session_id !== id ||
+      !Number.isSafeInteger(event.seq) ||
+      event.seq <= view.seq ||
+      event.seq > head_seq
+    ) {
+      throw new Error("Invalid conversation event");
+    }
+    if (recent_from > 1 && event.seq >= recent_from && !contextKeys)
+      contextKeys = new Set(view.transcript.map((entry) => entry.key));
+    view = { ...applyBody(view, event), seq: event.seq };
+  }
+  const { prompts, questions } = snapshot;
+  return { ...view, contextKeys, seq: head_seq, traffic: { prompts, questions } };
 }
 
 function applyBody(view: SessionView, event: Event): SessionView {

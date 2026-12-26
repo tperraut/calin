@@ -234,7 +234,7 @@ export function blocksOf(
  * The conversation of one agent of a session: a lead sees its own entries, the user's and the
  * session's, with each of its subagents folded to one block; a subagent sees its own only.
  */
-export function conversationOf(view: SessionView, place: AgentPlace): Block[] {
+export function conversationOf(view: SessionView, place: AgentPlace, recentOnly = false): Block[] {
   const parent = parentOf(view.transcript);
   if (!place.lead) {
     return blocksOf(
@@ -242,7 +242,9 @@ export function conversationOf(view: SessionView, place: AgentPlace): Block[] {
       parent,
     );
   }
-  const rows = transcriptRows(view.transcript, view.agents, view.subagentCalls, null);
+  const keys = recentOnly ? view.contextKeys : undefined;
+  const entries = keys ? view.transcript.filter((row) => !keys.has(row.key)) : view.transcript;
+  const rows = transcriptRows(entries, view.agents, view.subagentCalls, null);
   const blocks: Block[] = [];
   let mine: TranscriptEntry[] = [];
   const flush = () => {

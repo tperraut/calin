@@ -121,6 +121,65 @@ const answers = (host: HTMLElement) =>
     .map((p) => p.textContent)
     .filter((text) => text?.startsWith("Answer "));
 
+async function openPartial(places: Record<string, string>) {
+  localStorage.setItem(UI_KEY, JSON.stringify({ places: { s1: places } }));
+  const events = Array.from({ length: 600 }, (_, i) =>
+    makeEvent(
+      i + 1,
+      {
+        type: "item_completed",
+        item: {
+          id: `t${i + 1}`,
+          status: "completed",
+          content: { kind: "text", text: `Answer ${i + 1}` },
+        },
+      },
+      "a1",
+    ),
+  );
+  const getConversation = vi.fn(async (_id: string, full = false) => ({
+    head_seq: events.length,
+    events: full ? events : [events[0]!, ...events.slice(-40)],
+    recent_from: full ? 1 : 561,
+    has_older: !full,
+    prompts: 0,
+    questions: 0,
+  }));
+  const { host } = await mountApp("/tasks/s1?agent=a1", {
+    sessions: [{ ...session, head_seq: events.length }],
+    api: { getGraph: async () => makeGraph(), getTeam: async () => team, getConversation },
+  });
+  await until(() => answers(host).at(-1) === "Answer 600");
+  return { host, getConversation };
+}
+
+describe("a partial conversation", () => {
+  it("only requests missing history once local pages run out", async () => {
+    const { host, getConversation } = await openPartial({});
+    expect(answers(host)).toHaveLength(30);
+    older(host)!.click();
+    await settle();
+    expect(answers(host).at(0)).toBe("Answer 561");
+    expect(getConversation).toHaveBeenCalledTimes(1);
+    older(host)!.click();
+    await until(() => answers(host).at(0) === "Answer 531");
+    expect(getConversation).toHaveBeenLastCalledWith("s1", true);
+    expect(answers(host)).toHaveLength(70);
+  });
+
+  it("remembers a missing seen key until the user asks to jump", async () => {
+    const { host, getConversation } = await openPartial({ "seen:a1": "item:t550" });
+    expect(getConversation).toHaveBeenCalledTimes(1);
+    expect(mark(host)).toBeNull();
+    jump(host)!.click();
+    await until(() => mark(host) !== null);
+    expect(getConversation).toHaveBeenLastCalledWith("s1", true);
+    expect(afterMark(host)).toContain("Answer 551");
+    expect(afterMark(host)).not.toContain("Answer 550");
+    expect(scrolled).toHaveBeenCalledWith(mark(host), { block: "start" });
+  });
+});
+
 describe("a long conversation", () => {
   it("opens on the last 30 blocks and keeps them as replies arrive or older pages open", async () => {
     const { host, say } = await visit(64);
@@ -259,6 +318,17 @@ describe("the Bottom pill", () => {
     delete page.scrollHeight;
     delete page.clientHeight;
     document.scrollingElement!.scrollTop = 0;
+  });
+
+  it.each([
+    ["425:item:t525", "Answer 525"],
+    ["425", "Answer 1"],
+  ])("loads the missing page before restoring %s", async (saved, first) => {
+    scrollPage(0);
+    const { host, getConversation } = await openPartial({ "scroll:a1": saved });
+    await until(() => document.scrollingElement!.scrollTop === 425);
+    expect(answers(host).at(0)).toBe(first);
+    expect(getConversation).toHaveBeenLastCalledWith("s1", true);
   });
 
   it("restores a pre-window scroll offset and opens at the latest page after reading to the end", async () => {

@@ -30,6 +30,7 @@ import {
   isPicture,
   KIND_LABEL,
   plannerRecap,
+  successfulTurn,
   type ArtifactOrder,
 } from "./model";
 import { useTaskArtifacts } from "./useTaskArtifacts";
@@ -124,6 +125,12 @@ export function ArtifactsTool(props: { task: string }) {
   const [order, setOrder] = createSignal<ArtifactOrder>("newest");
   const planner = useSessionView(() => (order() === "value" ? props.task : undefined));
   const recap = createMemo(() => (planner.caughtUp() ? plannerRecap(planner.view()) : ""));
+  createEffect(
+    () => planner.hasOlder() && successfulTurn.has(planner.view().status) && !recap(),
+    (missing) => {
+      if (missing) void planner.loadOlder();
+    },
+  );
   // The open artifact is part of the user's place in the task: kept, and open again on return.
   const { api, ui } = useContext(AppDataContext);
   const [open, show] = createSignal(

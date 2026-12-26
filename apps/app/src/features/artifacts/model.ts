@@ -31,7 +31,7 @@ export const artifactWhere = (artifact: Artifact): string =>
 export const ARTIFACT_ORDERS = ["newest", "name", "value"] as const;
 export type ArtifactOrder = (typeof ARTIFACT_ORDERS)[number];
 
-const successfulTurn = new Set<SessionView["status"]>(["review", "shipping", "done"]);
+export const successfulTurn = new Set<SessionView["status"]>(["review", "shipping", "done"]);
 
 export function plannerRecap(view: SessionView): string {
   if (!successfulTurn.has(view.status)) return "";

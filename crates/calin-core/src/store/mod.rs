@@ -5,6 +5,7 @@
 mod active_time;
 mod activity;
 pub(crate) mod attention;
+mod conversation;
 mod index;
 mod links;
 mod log;
@@ -327,6 +328,19 @@ impl Store {
             reply,
         })
         .await
+    }
+
+    pub async fn conversation(
+        &self,
+        session_id: &str,
+        full: bool,
+    ) -> Result<calin_proto::ConversationSnapshot> {
+        let replay = self.subscribe(session_id, 0).await?;
+        tokio::task::spawn_blocking(move || {
+            conversation::snapshot(replay.head_seq, replay.backlog, full)
+        })
+        .await
+        .map_err(|error| std::io::Error::other(error).into())
     }
 
     /// Everything after `after_seq`: the backlog from the log, then live events.

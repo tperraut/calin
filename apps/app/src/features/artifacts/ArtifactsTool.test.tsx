@@ -203,6 +203,42 @@ describe("the Artifacts tool", () => {
     expect(names(host)).toEqual(["A.md", "x.html", "flow.svg", "plan.md"]);
   });
 
+  it("finds the planner recap outside the recent conversation for Value", async () => {
+    const events = [
+      makeEvent(1, { type: "agent_spawned", agent: makeAgent("a1", { session_id: "t1" }) }),
+      makeEvent(
+        2,
+        {
+          type: "item_completed",
+          item: { id: "m", status: "completed", content: { kind: "text", text: "Read plan.md" } },
+        },
+        "a1",
+      ),
+      ...Array.from({ length: 60 }, (_, i) =>
+        makeEvent(i + 3, { type: "user_message", text: "More" }),
+      ),
+      makeEvent(63, { type: "session_status", status: "review", reason: null }),
+    ].map((event) => ({ ...event, session_id: "t1" }));
+    const getConversation = vi.fn(async (_id: string, full = false) => ({
+      head_seq: events.length,
+      events: full ? events : events.filter((event) => event.seq !== 2),
+      recent_from: full ? 1 : 3,
+      has_older: !full,
+      prompts: 60,
+      questions: 0,
+    }));
+    const { host } = await mountApp("/tasks/t1/artifacts", {
+      width: PHONE,
+      sessions: [makeSession("t1", 1000, { head_seq: events.length })],
+      api: { listArtifacts: async () => found, getConversation },
+    });
+    await until(() => names(host).length === 3);
+    expect(getConversation).not.toHaveBeenCalled();
+    await sortBy(host, "value");
+    await until(() => names(host)[0] === "plan.md");
+    expect(getConversation).toHaveBeenLastCalledWith("t1", true);
+  });
+
   it.each([DESK, PHONE])("puts the planner's files first only for Value at %i", async (width) => {
     const { host, socket } = await mountApp("/tasks/t1/artifacts", {
       width,

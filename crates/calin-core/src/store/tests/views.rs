@@ -64,6 +64,165 @@ fn completed(item: Item) -> EventBody {
     EventBody::ItemCompleted { item }
 }
 
+#[tokio::test]
+async fn conversation_keeps_open_rows_and_their_causes_across_the_cut() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("p")).await.unwrap().id;
+    let queued = add(&store, &id, message(0)).await;
+    let draft = |body| EventDraft::new(body).agent("L");
+    let mut request = permission_request("check");
+    request.item_id = Some("call".into());
+    let delta = |item: &str| EventBody::ItemDelta {
+        item_id: item.into(),
+        delta: calin_proto::ItemDelta::Output {
+            text: "partial".into(),
+        },
+    };
+    for body in [
+        EventBody::InputQueued {
+            input_id: queued.id.clone(),
+            until: calin_proto::InputWait::TurnEnd,
+            written: None,
+        },
+        EventBody::QuestionAsked {
+            question: calin_proto::Question {
+                id: "q".into(),
+                text: "Why?".into(),
+                options: vec![],
+                gate: false,
+            },
+        },
+        started(tool("call", ToolKind::Execute, "run", ItemStatus::Running)),
+        EventBody::PermissionRequested { request },
+        delta("call"),
+        EventBody::PlanUpdated { entries: vec![] },
+    ] {
+        add(&store, &id, draft(body)).await;
+    }
+    let pending = read_log(&store, &id);
+    for i in 1..=61 {
+        add(&store, &id, message(i)).await;
+    }
+    let snap = store.conversation(&id, false).await.unwrap();
+    assert!(snap.has_older);
+    assert!(snap.events.starts_with(&pending));
+    assert_eq!(snap.recent_from, pending.len() as u64 + 2);
+    assert!(snap.events.windows(2).all(|pair| pair[0].seq < pair[1].seq));
+    let next = add(&store, &id, draft(delta("call"))).await;
+    let tail = store.subscribe(&id, snap.head_seq).await.unwrap();
+    assert_eq!(tail.backlog, [(*next).clone()]);
+    for body in [
+        resolved("check"),
+        completed(tool(
+            "call",
+            ToolKind::Execute,
+            "run",
+            ItemStatus::Completed,
+        )),
+        EventBody::InputHanded {
+            input_id: queued.id.clone(),
+        },
+        EventBody::QuestionAnswered {
+            question_id: "q".into(),
+            answer: "ok".into(),
+            by: DecisionSource::User,
+        },
+    ] {
+        add(&store, &id, draft(body)).await;
+    }
+    let closed = store.conversation(&id, false).await.unwrap();
+    assert_eq!(closed.events.len(), 61);
+    assert_eq!(closed.events.first(), pending.last());
+    assert!(closed.head_seq > closed.events.last().unwrap().seq);
+    assert_eq!((closed.prompts, closed.questions), (62, 1));
+    let full = store.conversation(&id, true).await.unwrap();
+    assert_eq!((full.prompts, full.questions), (62, 1));
+}
+
+#[tokio::test]
+async fn conversation_reads_a_compact_tail_from_a_long_reindexed_log() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("long")).await.unwrap().id;
+    store.close().await;
+    let home = Home::new(dir.path());
+    let mut lines = vec![
+        (0, None, repo("r", &id, API, RepoMode::Write)),
+        (1, None, status(SessionStatus::Running).body),
+    ];
+    for i in 1..=797 {
+        let key = format!("call-{i}");
+        let call = |state| tool(&key, ToolKind::Read, "file", state);
+        lines.push((i, Some("lead"), started(call(ItemStatus::Running))));
+        for _ in 0..8 {
+            lines.push((
+                i,
+                Some("lead"),
+                EventBody::ItemDelta {
+                    item_id: key.clone(),
+                    delta: calin_proto::ItemDelta::Output {
+                        text: "x".repeat(400),
+                    },
+                },
+            ));
+        }
+        lines.push((i, Some("lead"), completed(call(ItemStatus::Completed))));
+        lines.push((i, Some("lead"), EventBody::PlanUpdated { entries: vec![] }));
+        lines.push((
+            i,
+            Some("lead"),
+            EventBody::ContextUsage {
+                used_tokens: i as u64,
+                max_tokens: 1000,
+                categories: vec![],
+                details: vec![],
+                estimated: false,
+            },
+        ));
+    }
+    write_log(&home, &id, lines);
+    let store = open(&dir).await;
+    let snap = store.conversation(&id, false).await.unwrap();
+    assert_eq!(snap.head_seq, 9566);
+    assert!(snap.has_older);
+    assert_eq!(snap.events.len(), 2 + 60 * 2 + 2);
+    assert_eq!(snap.events[0].seq, 1);
+    assert_eq!(snap.events[1].seq, 2);
+    assert_eq!(snap.events[2].seq, 9566 - 60 * 12 + 1);
+    assert_eq!(snap.events[122].seq, 9565);
+    assert_eq!(snap.events[123].seq, 9566);
+}
+
+#[tokio::test]
+async fn conversation_retains_item_order_but_skips_replaced_deltas_and_withdrawals() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let id = store.create_session(new_session("p")).await.unwrap().id;
+    let start = started(tool("x", ToolKind::Execute, "run", ItemStatus::Running));
+    let end = completed(tool("x", ToolKind::Execute, "run", ItemStatus::Completed));
+    let user = add(&store, &id, message(1)).await;
+    for body in [
+        start,
+        EventBody::ItemDelta {
+            item_id: "x".into(),
+            delta: calin_proto::ItemDelta::Output { text: "out".into() },
+        },
+        EventBody::InputWithdrawn {
+            input_id: user.id.clone(),
+        },
+        end,
+    ] {
+        add(&store, &id, EventDraft::new(body)).await;
+    }
+    let snap = store.conversation(&id, false).await.unwrap();
+    assert!(!snap.has_older);
+    let all = read_log(&store, &id);
+    assert_eq!(snap.events, [all[1].clone(), all[4].clone()]);
+    assert_eq!(snap.head_seq, 5);
+    assert_eq!((snap.prompts, snap.questions), (1, 0));
+}
+
 fn repo(id: &str, session_id: &str, repo_id: &str, mode: RepoMode) -> EventBody {
     EventBody::RepoAttached {
         repo: SessionRepo {

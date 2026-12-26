@@ -18,6 +18,10 @@ import { useSessionView } from "./useSessionView";
 const topic = sessionTopic("s1");
 
 function reader(socket: SocketClient, id = "s1", data = createAppData(fakeApi(), socket)) {
+  const sessions = {
+    ...data.sessions,
+    get: (key: string) => data.sessions.get(key) ?? makeSession(key),
+  };
   const [session, select] = createSignal<string | undefined>(id);
   let read!: ReturnType<typeof useSessionView>;
   function Reader() {
@@ -25,7 +29,7 @@ function reader(socket: SocketClient, id = "s1", data = createAppData(fakeApi(),
     return null;
   }
   mount(() => (
-    <AppDataContext value={data}>
+    <AppDataContext value={{ ...data, sessions }}>
       <Reader />
     </AppDataContext>
   ));
@@ -52,6 +56,103 @@ function subscribed(socket: FakeSocket, head: number, id = "s1") {
 }
 
 describe("shared session views", () => {
+  it("falls back to replay when a long session has no snapshot route", async () => {
+    const socket = new FakeSocket();
+    const getConversation = vi.fn().mockRejectedValue(new Error("Not found"));
+    const data = createAppData(fakeApi({ getConversation }), socket);
+    const stop = data.sessions.start();
+    socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: makeSession("s1", 1000, { head_seq: 61 }),
+    });
+    flush();
+    const chat = reader(socket, "s1", data);
+    await until(() => socket.subscriberCount(topic) === 1);
+    expect(getConversation).toHaveBeenCalledOnce();
+    expect(socket.cursor(topic)).toBeUndefined();
+    for (let seq = 1; seq <= 61; seq++) message(socket, seq);
+    subscribed(socket, 61);
+    expect(chat.view().transcript).toHaveLength(61);
+    expect(chat.hasOlder()).toBe(false);
+    stop();
+  });
+
+  it("discards a late snapshot after the last reader changes session", async () => {
+    const socket = new FakeSocket();
+    const getConversation = vi.fn(async () => ({
+      head_seq: 100,
+      recent_from: 50,
+      events: [],
+      has_older: true,
+      prompts: 0,
+      questions: 0,
+    }));
+    const data = createAppData(fakeApi({ getConversation }), socket);
+    const stop = data.sessions.start();
+    socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: makeSession("s1", 1000, { head_seq: 100 }),
+    });
+    flush();
+    const chat = reader(socket, "s1", data);
+    chat.select("s2");
+    message(socket, 1, "s2");
+    subscribed(socket, 1, "s2");
+    await Promise.resolve();
+    flush();
+    expect(getConversation).toHaveBeenCalledOnce();
+    expect(socket.subscriberCount(topic)).toBe(0);
+    expect(chat.view().seq).toBe(1);
+    expect(chat.hasOlder()).toBe(false);
+    stop();
+  });
+
+  it("shares a cold read and keeps each live event once across the full-history cut", async () => {
+    const socket = new FakeSocket();
+    const events = Array.from({ length: 1001 }, (_, i) =>
+      makeEvent(i + 1, { type: "user_message", text: `Message ${i + 1}` }),
+    );
+    const getConversation = vi.fn(async (_id: string, full = false) => ({
+      head_seq: full ? 1001 : 1000,
+      recent_from: full ? 1 : 999,
+      prompts: full ? 1001 : 1000,
+      questions: 0,
+      events: full ? events : events.slice(998, 1000),
+      has_older: !full,
+    }));
+    const data = createAppData(fakeApi({ getConversation }), socket);
+    const stop = data.sessions.start();
+    socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: makeSession("s1", 1000, { head_seq: 1000 }),
+    });
+    flush();
+    const chat = reader(socket, "s1", data);
+    const info = reader(socket, "s1", data);
+    await vi.waitFor(() => {
+      flush();
+      expect(chat.caughtUp()).toBe(true);
+    });
+    expect(getConversation).toHaveBeenCalledTimes(1);
+    expect(socket.cursor(topic)).toBe(1000);
+    expect(chat.view().transcript).toHaveLength(2);
+    expect(chat.hasOlder()).toBe(true);
+    const first = chat.loadOlder();
+    const second = info.loadOlder();
+    message(socket, 1001);
+    message(socket, 1002);
+    await Promise.all([first, second]);
+    flush();
+    expect(getConversation).toHaveBeenCalledTimes(2);
+    expect(getConversation).toHaveBeenLastCalledWith("s1", true);
+    expect(info.view()).toBe(chat.view());
+    expect(chat.view().transcript).toHaveLength(1002);
+    expect(chat.view().seq).toBe(1002);
+    expect(chat.view().traffic).toEqual({ prompts: 1002, questions: 0 });
+    expect(chat.hasOlder()).toBe(false);
+    stop();
+  });
+
   it("publishes the whole replay once, then shares each live event until the last reader leaves", () => {
     const socket = new FakeSocket();
     const info = reader(socket);

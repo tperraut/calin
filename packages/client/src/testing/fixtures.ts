@@ -440,6 +440,7 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     listSessions: missing("listSessions"),
     createSession: missing("createSession"),
     getSession: missing("getSession"),
+    getConversation: missing("getConversation"),
     sendMessage: missing("sendMessage"),
     withdrawMessage: missing("withdrawMessage"),
     interruptSession: missing("interruptSession"),

@@ -12,6 +12,7 @@ import { makeMessage, makeSubagent } from "./testing/orchestration";
 import {
   applyEvent,
   applyEvents,
+  conversationView,
   emptySessionView,
   mergeRepos,
   type SessionView,
@@ -20,6 +21,49 @@ import {
 
 const SESSION = "s1";
 const AGENT = "a1";
+
+describe("conversation snapshots", () => {
+  const rows = log(
+    { type: "user_message", text: "first" },
+    { type: "user_message", text: "second" },
+    { type: "user_message", text: "third" },
+  );
+  const tail = {
+    head_seq: 4,
+    recent_from: 3,
+    prompts: 3,
+    questions: 0,
+    has_older: true,
+    events: [rows[0]!, rows[2]!],
+  };
+  it("uses the cut even when the last event has no visible effect", () => {
+    const view = conversationView(SESSION, tail);
+    expect(view.transcript).toHaveLength(2);
+    expect(view.contextKeys).toEqual(new Set([view.transcript[0]!.key]));
+    expect(view.traffic).toEqual({ prompts: 3, questions: 0 });
+    expect(view.seq).toBe(4);
+    const live = { ...rows[2]!, id: "fourth", seq: 5 };
+    const question = {
+      ...live,
+      id: "fifth",
+      seq: 6,
+      body: {
+        type: "question_asked" as const,
+        question: { id: "q", text: "Continue?", options: ["Yes"], gate: false },
+      },
+    };
+    const result = applyEvents(view, [live, live, question, question]);
+    expect(result.view.traffic).toEqual({ prompts: 4, questions: 1 });
+    expect(applyEvent(view, { ...rows[2]!, seq: 6 }).outcome).toBe("gap");
+    expect(applyEvents(emptySessionView, tail.events).outcome).toBe("gap");
+  });
+  it("rejects foreign, overlapping, unordered and out-of-range events", () => {
+    expect(() => conversationView("other", tail)).toThrow();
+    expect(() => conversationView(SESSION, { ...tail, events: rows.toReversed() })).toThrow();
+    expect(() => conversationView(SESSION, { ...tail, events: [...rows, ...rows] })).toThrow();
+    expect(() => conversationView(SESSION, { ...tail, head_seq: 2 })).toThrow();
+  });
+});
 
 /** Builds an event log with consecutive `seq`, the way the server writes one. */
 function log(...bodies: Array<EventBody | [agentId: string | null, body: EventBody]>): Event[] {

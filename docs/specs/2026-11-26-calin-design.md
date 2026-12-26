@@ -460,6 +460,31 @@ Joining a replay that already covers the reader's cursor leaves that replay runn
 Opening Flow or Info can start the planner read
 before the user clicks the chat. A click during that read shares the remaining wait.
 
+On a cold read the paired browser requests `GET /api/v1/sessions/{id}/conversation`.
+When the task list already reports at most 60 events, the browser can read that short
+log on the existing socket instead. Older servers still support socket replay.
+The response contains original events in order, the last sequence at the time of the
+read (`head_seq`), a flag for earlier history (`has_older`), and the total numbers of
+prompts and questions through that sequence. These totals count withdrawn prompts
+and answered questions too. Only a snapshot can skip sequence numbers. The browser
+subscribes after `head_seq`, even when the last returned event has a smaller sequence.
+The socket continues to require contiguous events.
+
+The server fixes the end of the log at the same point as a socket subscription. A
+worker reads through that point and selects events without blocking the writer.
+This scans the whole log on a cold read and needs no additional index.
+The response keeps the 60 most recent transcript rows, outstanding requests, work in
+progress and the context the client needs to interpret them. Events before
+`recent_from` provide context, such as a prior repo attachment, without inserting
+isolated old messages into the recent conversation. Pending requests stay actionable.
+Completed items replace
+their streaming deltas. When local rows run out, the same route with `?full=true`
+returns the whole log through a new head. The browser keeps live events beyond that
+head. Readers share one request. A saved position outside the snapshot requires the
+full history before scrolling. An unread marker outside it can wait until the user
+selects **Jump to new**. A subagent view or an absent planner recap when ordering
+artifacts by value may also require the full history.
+
 The first render normally shows the latest 30 blocks. Scrolling near the top or activating
 **Show older messages** adds up to 30 earlier blocks and keeps the current text in place.
 Pending questions and permissions stay actionable regardless of their position in history.
