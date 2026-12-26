@@ -227,6 +227,24 @@ async fn github_attachment_reads_keep_binary_bytes_and_share_one_download() {
 }
 
 #[tokio::test]
+async fn github_attachments_do_not_queue_behind_list_reads() {
+    let gh = Gh::new();
+    let (manager, _home, _repos) = page(&gh, &[], Settings::default()).await;
+    let _all = manager
+        .inner
+        .github_slots
+        .acquire_many(GITHUB_PARALLEL as u32)
+        .await
+        .unwrap();
+    gh.image("image/svg+xml", b"<svg/>");
+    let image = manager.github_attachment("ab12cdef-1234-4321-9012-abcdef123456");
+    tokio::time::timeout(Duration::from_secs(2), image)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
 async fn github_attachment_recognises_only_image_bytes_and_keeps_svg_styles() {
     let gh = Gh::new();
     let (manager, _home, _repos) = page(&gh, &[], Settings::default()).await;
@@ -236,6 +254,8 @@ async fn github_attachment_recognises_only_image_bytes_and_keeps_svg_styles() {
     for (kind, bytes) in [
         ("image/svg+xml", svg.as_slice()),
         ("image/svg+xml", b"<svg/>"),
+        ("image/svg+xml", b"<!--diagram-->\n<!DOCTYPE svg>\n<svg/>"),
+        ("image/svg+xml", b"<!DOCTYPE svg>\n<!--diagram--><svg/>"),
         ("image/gif", b"GIF89a..."),
         ("image/jpeg", b"\xff\xd8\xff\x00"),
         ("image/webp", b"RIFF\x00\x00\x00\x00WEBP"),
@@ -256,6 +276,8 @@ async fn github_attachment_rejects_bad_responses_without_disclosing_them() {
         "HTTP/2.0 302 Found\r\nLocation: https://secret.invalid\r\n\r\nGIF89a",
         "HTTP/1.1 200 OK\r\nContent-Type: image/svg+xml\r\n\r\n<html><svg></svg></html>",
         "HTTP/1.1 200 OK\r\nContent-Type: image/svg+xml\r\n\r\n<svgx/>",
+        "HTTP/1.1 200 OK\r\nContent-Type: image/svg+xml\r\n\r\n<!DOCTYPE svg [ ]><svg/>",
+        "HTTP/1.1 200 OK\r\nContent-Type: image/svg+xml\r\n\r\n<!DOCTYPE svgx><svg/>",
         "HTTP/2.0 200 OK\r\nContent-Type: image/png\r\n\r\n%PDF-1.0",
         "GIF89a",
     ] {

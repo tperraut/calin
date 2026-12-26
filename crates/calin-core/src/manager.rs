@@ -405,6 +405,7 @@ struct Inner {
     board: watch::WorkBoard,
     /// One slot per GitHub read of a repo that may run now, for every Work list together.
     github_slots: Arc<tokio::sync::Semaphore>,
+    attachment_slots: Arc<tokio::sync::Semaphore>,
     github_attachments: github_attachments::Downloads,
     scheduler: Scheduler,
     /// Files sent with messages, and those uploaded to be sent.
@@ -849,6 +850,7 @@ impl SessionManager {
                 overlay: samples::Overlay::default(),
                 board: watch::WorkBoard::default(),
                 github_slots: Arc::new(tokio::sync::Semaphore::new(work::GITHUB_PARALLEL)),
+                attachment_slots: Arc::new(tokio::sync::Semaphore::new(4)),
                 github_attachments: Default::default(),
                 scheduler,
                 attachments,
