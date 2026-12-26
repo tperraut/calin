@@ -110,13 +110,9 @@ impl SessionManager {
             .describe_item(&item)
             .await
             .map_err(unknown_is_invalid)?;
-        let _held = self.inner.links_lock.lock().await;
-        if let Some(link) = self.linked(session_id, &item).await? {
-            return existing(link);
-        }
         let link = WorkLink {
             session_id: session_id.to_owned(),
-            repo_id: item.repo_id,
+            repo_id: item.repo_id.clone(),
             kind: item.kind,
             number: item.number,
             url,
@@ -125,10 +121,35 @@ impl SessionManager {
             branch: None,
             linked_at: now_ms(),
         };
-        let mut draft = EventDraft::new(EventBody::WorkLinked { link: link.clone() });
-        draft.agent_id = agent_id.map(str::to_owned);
-        self.inner.store.append(session_id, draft).await?;
-        Ok(link)
+        let agent_id = agent_id.map(str::to_owned);
+        match self.record_link(link.clone(), agent_id, None).await? {
+            Some(before) => existing(before),
+            None => Ok(link),
+        }
+    }
+
+    /// Records `link`, unless its session is linked to the item already: then nothing is
+    /// written, and that link is the answer.
+    pub(super) async fn record_link(
+        &self,
+        link: WorkLink,
+        agent_id: Option<String>,
+        cause: Option<String>,
+    ) -> Result<Option<WorkLink>> {
+        let item = WorkRef {
+            repo_id: link.repo_id.clone(),
+            kind: link.kind,
+            number: link.number,
+        };
+        let session_id = link.session_id.clone();
+        let _held = self.inner.links_lock.lock().await;
+        let before = self.linked(&session_id, &item).await?;
+        if before.is_none() {
+            let mut draft = EventDraft::new(EventBody::WorkLinked { link }).parent(cause);
+            draft.agent_id = agent_id;
+            self.inner.store.append(&session_id, draft).await?;
+        }
+        Ok(before)
     }
 
     /// Removes a link the user or a branch made. `NotFound` for an unknown
@@ -164,19 +185,10 @@ impl SessionManager {
         let on_branch = store
             .sessions_on_branch(&seen.repo_id, &seen.branch)
             .await?;
-        let item = WorkRef {
-            repo_id: seen.repo_id.clone(),
-            kind: WorkKind::PullRequest,
-            number: seen.number,
-        };
         let mut made = 0;
         for session_id in on_branch {
-            let _held = self.inner.links_lock.lock().await;
-            if self.linked(&session_id, &item).await?.is_some() {
-                continue;
-            }
             let link = WorkLink {
-                session_id: session_id.clone(),
+                session_id,
                 repo_id: seen.repo_id.clone(),
                 kind: WorkKind::PullRequest,
                 number: seen.number,
@@ -186,9 +198,7 @@ impl SessionManager {
                 branch: Some(seen.branch.clone()),
                 linked_at: now_ms(),
             };
-            let event = EventBody::WorkLinked { link };
-            store.append(&session_id, EventDraft::new(event)).await?;
-            made += 1;
+            made += usize::from(self.record_link(link, None, None).await?.is_none());
         }
         Ok(made)
     }
@@ -223,14 +233,7 @@ impl SessionManager {
         if created.is_empty() {
             return Ok(Vec::new());
         }
-        let slugs: HashMap<String, String> = self
-            .inner
-            .repos
-            .list()
-            .await
-            .iter()
-            .filter_map(|repo| Some((repo_slug(repo)?, repo.id.clone())))
-            .collect();
+        let slugs = self.catalog_slugs().await;
         let mut links = Vec::new();
         for one in created {
             let Some(repo_id) = slugs.get(&one.repository.to_ascii_lowercase()) else {
@@ -259,6 +262,15 @@ impl SessionManager {
             });
         }
         Ok(links)
+    }
+
+    /// The catalog id of each repo with a GitHub-like remote, by its lowercase `owner/name`.
+    pub(super) async fn catalog_slugs(&self) -> HashMap<String, String> {
+        let repos = self.inner.repos.list().await;
+        repos
+            .iter()
+            .filter_map(|repo| Some((repo_slug(repo)?, repo.id.clone())))
+            .collect()
     }
 
     /// The session's link to `item`, if it has one.

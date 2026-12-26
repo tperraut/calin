@@ -1,4 +1,5 @@
-//! The viewer's own issues of every repo in one GraphQL search, with the project fields in the
+//! The viewer's own issues and pull requests, of every repo in one call each. The issues are a
+//! GraphQL search, with the project fields in the
 //! same query: one call where one `gh issue list` and one fields call per repo took 2 × N
 //! (GitHub work spec, section 4). The caller keeps the answers that belong to its repos.
 
@@ -9,7 +10,7 @@ use super::issues::{RawAuthor, RawLabel, logins, timestamp};
 use super::projects::{
     Access, ProjectFields, ProjectRef, RawIssueFieldValues, RawProjectItems, project_items,
 };
-use super::{GitHub, parse};
+use super::{GitHub, parse, parse_work_url};
 use crate::error::Result;
 
 /// The most issues one search returns; more than that is [`Mine::complete`] = false.
@@ -26,6 +27,27 @@ fn mine_query(project: bool) -> String {
          nodes{{... on Issue{{number title state stateReason url createdAt updatedAt \
          author{{login}} {SMALL_LISTS} repository{{nameWithOwner}} {fields}}}}}}}}}"
     )
+}
+
+/// The viewer's newest pull requests, read from their account and not from a search: GitHub's
+/// search index does not have a pull request that was just created yet.
+const MY_PULLS_QUERY: &str = "query MyPulls{viewer{pullRequests(first:100,\
+     orderBy:{field:CREATED_AT,direction:DESC}){nodes{title url createdAt headRefName \
+     isCrossRepository}}}}";
+
+/// A pull request the viewer created.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MyPullRequest {
+    /// `owner/name`, lowercase.
+    pub repository: String,
+    pub number: u32,
+    pub url: String,
+    pub title: String,
+    /// The head branch, in the repository or, with `from_fork`, in a fork of it.
+    pub branch: String,
+    pub from_fork: bool,
+    /// Unix milliseconds, of a whole second.
+    pub created_at: i64,
 }
 
 /// An issue of the viewer, and the repository it is in.
@@ -74,6 +96,68 @@ impl GitHub {
             complete: !search.page_info.has_next_page,
         })
     }
+
+    /// The 100 newest pull requests the signed-in user created, in every repository. One call.
+    pub fn my_pull_requests(&self) -> Result<Vec<MyPullRequest>> {
+        let what = "api graphql";
+        let query = format!("query={MY_PULLS_QUERY}");
+        let ran = self.run(None, &["api", "graphql", "-f", &query], None);
+        // `gh` fails when GitHub hides one of them (an organization's sign-in): the rest counts.
+        let partial = ran
+            .as_ref()
+            .ok()
+            .and_then(|ran| serde_json::from_str::<RawMyAnswer>(&ran.stdout).ok());
+        let answer = match partial {
+            Some(answer) => answer,
+            None => parse(what, &self.check_result(what, ran)?.stdout)?,
+        };
+        let nodes = answer.data.viewer.pull_requests.nodes;
+        nodes
+            .into_iter()
+            .flatten()
+            .filter_map(|raw| {
+                let (_, repository, number) = parse_work_url(&raw.url)?;
+                Some((repository.to_ascii_lowercase(), number, raw))
+            })
+            .map(|(repository, number, raw)| {
+                Ok(MyPullRequest {
+                    repository,
+                    number,
+                    created_at: timestamp(what, &raw.created_at)?,
+                    url: raw.url,
+                    title: raw.title,
+                    branch: raw.head_ref_name,
+                    from_fork: raw.is_cross_repository,
+                })
+            })
+            .collect()
+    }
+}
+
+#[derive(Deserialize)]
+struct RawMyAnswer {
+    data: RawMyData,
+}
+
+#[derive(Deserialize)]
+struct RawMyData {
+    viewer: RawViewer,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawViewer {
+    pull_requests: Nodes<RawMyPull>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawMyPull {
+    title: String,
+    url: String,
+    created_at: String,
+    head_ref_name: String,
+    is_cross_repository: bool,
 }
 
 #[derive(Deserialize)]

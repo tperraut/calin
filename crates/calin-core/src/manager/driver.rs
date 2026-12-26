@@ -35,6 +35,7 @@ use ulid::Ulid;
 use self::allowance::Paused;
 use self::run::{Abort, Run, Worked, next_worked};
 use super::delivery::{self, ShipPlan, Shipped};
+use super::opened::is_call;
 use super::queue::Slot;
 use super::unreported::{self, MAX_CHANGES_PER_TURN, Tracker};
 use super::{
@@ -119,6 +120,7 @@ struct TurnItem {
     /// As it started, and whose it is: what closes it when its agent never does.
     item: Item,
     agent_id: Option<String>,
+    started_at: i64,
 }
 
 /// A permission request waiting for the user.
@@ -345,6 +347,8 @@ pub(super) struct Driver {
     open: Vec<OpenRequest>,
     /// The running items of the current turn, by item id.
     turn_items: HashMap<String, TurnItem>,
+    /// When the first tool call of the turn began.
+    called_since: Option<i64>,
     /// The subagents the running agent has open: the runner's key for each
     /// to the id of the agent it is on record as.
     subagents: HashMap<String, String>,
@@ -501,6 +505,7 @@ impl Driver {
             waited: HashMap::new(),
             open: Vec::new(),
             turn_items: HashMap::new(),
+            called_since: None,
             subagents: HashMap::new(),
             question: None,
             running_model: None,
@@ -3155,7 +3160,11 @@ impl Driver {
         let draft = self
             .by_agent(EventBody::AgentStatus { status })
             .parent(self.cause.clone());
-        Ok(Some(self.append(draft).await?.id.clone()))
+        let changed = self.append(draft).await?.id.clone();
+        if !restarting && let Some(since) = self.called_since.take() {
+            self.manager().turn_ended(since);
+        }
+        Ok(Some(changed))
     }
 
     /// A draft attributed to the lead agent, when there is one.
@@ -3184,6 +3193,11 @@ impl Driver {
         }
         let draft = self.by(subagent, body).parent(self.cause.clone());
         let event = self.append(draft).await?;
+        if let EventBody::ItemStarted { item } | EventBody::ItemCompleted { item } = &event.body
+            && is_call(item)
+        {
+            self.called_since.get_or_insert(event.ts);
+        }
         match &event.body {
             EventBody::ItemStarted { item } => {
                 self.item_started(&event, item);
@@ -3223,6 +3237,7 @@ impl Driver {
             tool,
             item: item.clone(),
             agent_id: event.agent_id.clone(),
+            started_at: event.ts,
         };
         self.turn_items.insert(item.id.clone(), started);
     }
@@ -3235,7 +3250,7 @@ impl Driver {
         item: &Item,
         subagent: Option<&str>,
     ) -> Result<()> {
-        self.turn_items.remove(&item.id);
+        let started = self.turn_items.remove(&item.id);
         if let (None, ItemContent::Text { text }) = (subagent, &item.content)
             && !text.trim().is_empty()
         {
@@ -3243,13 +3258,18 @@ impl Driver {
             self.lead_said(text);
         }
         self.file_changes(event, item).await?;
-        self.created_links(event, item).await
+        self.created_links(event, item).await?;
+        let started_at = started.map_or(event.ts, |item| item.started_at);
+        self.manager().call_ended(event, item, started_at);
+        Ok(())
     }
 
     /// A completed shell call that created a pull request or an issue ties it
     /// to this session at once, as the agent that ran it (a subagent of this
     /// process included), caused by the call.
     async fn created_links(&mut self, completed: &Event, item: &Item) -> Result<()> {
+        let inner = Arc::clone(&self.inner);
+        let _held = inner.links_lock.lock().await;
         let links = match self
             .manager()
             .links_created_by(&self.session_id, item)

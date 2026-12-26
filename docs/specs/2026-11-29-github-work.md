@@ -18,9 +18,9 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
 | Origin | Where it comes from |
 | --- | --- |
 | `started_from` | `Session.issue`, the issue the session was started from; and, for a session started from several issues, a `work_linked` event for each issue after the first (integrations spec, section 2) |
-| `opened` | a `pull_request_opened` event: the session shipped it; or a `work_linked` event the driver writes when a completed shell call of one of the session's agents created it (below) |
+| `opened` | a `pull_request_opened` event: the session shipped it; or a `work_linked` event the driver writes when a completed shell call of one of the session's agents created it, or Calin writes once GitHub and the calls on record say one of them opened it (below) |
 | `branch` | a `work_linked` event: a pull request Calin did not open whose head branch is the session's branch in that repo, found when Calin lists the repo's pull requests |
-| `user` | a `work_linked` event when the user links an item (`POST /sessions/{id}/links`) or asks the lead to review a pull request |
+| `user` | a `work_linked` event when the user links an item (`POST /sessions/{id}/links`) or asks the lead to review a pull request, or when the lead links one its task opened |
 
 - **Review requests.** When the user explicitly asks to review an existing pull request, in
   the first message or a follow-up, the lead calls `link_pull_request` for each target as soon
@@ -33,6 +33,8 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
   appears in **Info → Pull requests** and on the task card. The API can remove the link.
   Linking writes nothing to GitHub and records no delivery. A repeat returns the
   existing link with its original origin and no new event. The manual route still returns 409.
+  The lead may also call it for a pull request its own task opened that is still not linked:
+  for the cases the rules below cannot see. The origin is then `user`.
 
 - **Created by the agent.** A completed tool item (`item_completed`, tool kind `execute`, status
   `completed`) whose `input.command` runs `gh pr create`, `gh issue create` or a `gh api` call
@@ -53,6 +55,33 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
   the row's `linked_pull_requests`, the card). When the ship flow later records the same pull
   request, the link becomes the recorded one. `opened` links without a record are shown like
   other links, and, like the others of that origin, cannot be unlinked.
+- **Opened in a way the command does not show** (a script, a tool that is no shell, a lost
+  address). Calin asks GitHub, beside the driver and never in dry run, and links with origin
+  `opened`, the title and the head branch GitHub gives, caused by the call and as the agent that
+  ran it. Issues are not looked for this way.
+  - **As a call ends**: when the output of a tool call of any kind, failed ones included, has the
+    address of a pull request of a catalog repo anywhere in its text, and neither this session is
+    linked to it nor any session as `opened`, its number is looked up: on the board when it was
+    read before, else in one request per repo, for the 5 highest numbers at most. It is linked
+    when its author is the login `gh` is signed in as and it was created between the start and
+    the end of the call, give or take 2 seconds (GitHub cuts the time to the second, and clocks
+    differ). The address is untrusted: it only says which number to ask about.
+  - **As a turn that made tool calls ends**: one request reads the user's 100 newest pull
+    requests from their account (`viewer.pullRequests`; the search index lags behind a creation).
+    Those of catalog repos created since the turn's first call or up to 2 hours before it, to
+    which no session is linked as `opened`, are matched with the calls in the session logs. A
+    session has a claim when one of its calls ran at the time of creation (the same 2 seconds),
+    or when a call that began before it, at most 2 hours earlier, names the head branch or the
+    address in what it was given or printed (it may have gone on in the background). A session
+    whose worktree is on the head branch counts as naming it. Only the strongest kind of claim
+    counts: named and running, then named, then running. One session with it is linked. Several
+    are not, and that is logged. A session with no such call is left to the `branch` rule.
+  - **When GitHub cannot be read**: the turn has ended already, and nothing waits for the answer.
+    A failed look for a call is left to the look for turns. That one is kept in memory and made
+    again by the watcher's loop (at the pull request poll, 1 minute doubled per failure, 30 at
+    most), not during a rate limit pause nor while the budget is under its reserve (section 4).
+    Turns that wait share one request. Each start makes one such look for the 2 hours before the
+    last activity on record, which stands for what a stop cut off.
 - A session links at most once to an item, and an item may be linked to several sessions.
 - A link is not limited to the session's attached repos: an issue of another repo of the catalog
   can be linked too.

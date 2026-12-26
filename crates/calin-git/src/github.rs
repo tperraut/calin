@@ -27,11 +27,13 @@ mod work;
 
 pub use actions::FailedJob;
 pub use attachment::AttachmentId;
-pub use created::{CreatedItem, created_by_command, parse_work_url, visit_shell_commands};
+pub use created::{
+    CreatedItem, created_by_command, parse_work_url, pull_requests_in, visit_shell_commands,
+};
 pub use diff::parse_pull_request_diff;
 pub use issues::{IssueQuery, PullRequestItem, github_origin, on_github};
 pub use limit::{RateLimit, RateWindow};
-pub use mine::{MINE_LIMIT, Mine, MineIssue};
+pub use mine::{MINE_LIMIT, Mine, MineIssue, MyPullRequest};
 pub use projects::{
     MISSING_SCOPE, NOT_FOUND_WORDS, ProjectFields, ProjectRead, ProjectRef, SCOPE_COMMAND,
     scope_command_in,

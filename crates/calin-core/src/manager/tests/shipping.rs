@@ -95,6 +95,7 @@ case "$1 $2" in
   cat > "$dir/body"
   ;;
 "api graphql")
+  case "$*" in *MyPulls*) echo '{"data":{"viewer":{"pullRequests":{"nodes":[]}}}}'; exit 0 ;; esac
   if [ ! -f "$root/threads/$repo" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
   cat "$root/threads/$repo"
   ;;
@@ -536,10 +537,12 @@ async fn shipping_commits_pushes_and_opens_one_linked_pull_request_per_changed_r
         assert_eq!(d.remote_tip(repo, "main"), detail_base(&shipped, repo));
     }
 
-    // What `gh` was asked, in order; never about the other two repos.
+    // What `gh` was asked, in order; never about the other two repos. The look for pull requests
+    // the turn opened (`gh api`) is made beside it, whenever it comes.
     let log = d.gh.log();
     let asked: Vec<&str> = log
         .iter()
+        .filter(|line| !line.contains("\tapi "))
         .map(|line| {
             let (repo, args) = line.split_once('\t').unwrap();
             let verb: Vec<&str> = args.split(' ').take(2).collect();

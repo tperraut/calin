@@ -36,7 +36,7 @@ pub(super) async fn archived_with_agent_pull() -> Tree {
     tree
 }
 
-fn shell(id: &str, command: &str, output: &str, status: ItemStatus) -> Item {
+pub(super) fn shell(id: &str, command: &str, output: &str, status: ItemStatus) -> Item {
     Item {
         id: id.to_owned(),
         status,
@@ -66,11 +66,11 @@ async fn ran(io: &AgentIo, command: &str, output: &str) {
     .await;
 }
 
-fn is_linked(event: &Event) -> bool {
+pub(super) fn is_linked(event: &Event) -> bool {
     matches!(event.body, EventBody::WorkLinked { .. })
 }
 
-async fn links_of(manager: &SessionManager, id: &str) -> Vec<WorkLink> {
+pub(super) async fn links_of(manager: &SessionManager, id: &str) -> Vec<WorkLink> {
     manager.links(LinkFilter::session(id)).await.unwrap()
 }
 

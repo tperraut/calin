@@ -22,6 +22,7 @@ mod home_setup;
 mod impact;
 mod issues;
 mod links;
+mod opened;
 mod projects;
 mod queue;
 mod repo_commands;
@@ -390,6 +391,8 @@ struct Inner {
     /// Held across each read and write of the repo proposals file.
     proposals_lock: tokio::sync::Mutex<()>,
     links_lock: tokio::sync::Mutex<()>,
+    /// The looks for pull requests that ended turns may have opened.
+    opened: opened::OpenedChecks,
     /// What each running agent's repos looked like at its last turn end,
     /// to find the changes it made without a tool call (`unreported.rs`).
     trackers: unreported::Trackers,
@@ -845,6 +848,7 @@ impl SessionManager {
                 terminal_open: Mutex::new(None),
                 proposals_lock: tokio::sync::Mutex::new(()),
                 links_lock: tokio::sync::Mutex::new(()),
+                opened: opened::OpenedChecks::default(),
                 trackers: Mutex::new(HashMap::new()),
                 drivers: Mutex::new(HashMap::new()),
                 limits: LimitBoard::default(),
@@ -864,6 +868,12 @@ impl SessionManager {
                 home_pull,
             }),
         };
+        // What a turn opened before the last stop may not have been looked for yet; recovering
+        // writes to the logs, so the last activity is read before it.
+        let sessions = manager.inner.store.sessions().await?;
+        if let Some(last) = sessions.iter().map(|session| session.updated_at).max() {
+            manager.inner.opened.owe(last);
+        }
         manager.recover().await?;
         // After a restart the board is empty: the usage must not wait for an agent to run.
         manager.ask_limits();
@@ -3069,6 +3079,8 @@ async fn watch(inner: Weak<Inner>, every: Duration) {
                 tokio::spawn(async move { manager.look_at_pull_requests(&session.id).await });
             }
         }
+        // What could not be read when a turn ended.
+        manager.check_opened().await;
         // Then the rest of GitHub's state, repo by repo (GitHub work spec, section 4).
         manager.watch_work().await;
     }

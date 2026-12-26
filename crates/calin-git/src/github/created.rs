@@ -153,6 +153,29 @@ pub fn parse_work_url(text: &str) -> Option<(WorkKind, String, u32)> {
     Some((kind, repository_name(owner, repo)?, number))
 }
 
+/// The pull requests whose address stands anywhere in `text`, each once: the lowercase
+/// `owner/name` and the number. Untrusted, like the text: it says what may be asked about.
+pub fn pull_requests_in(text: &str) -> Vec<(String, u32)> {
+    let mut found = Vec::new();
+    for (at, host) in text.match_indices("github.com/") {
+        let mut parts = text[at + host.len()..].splitn(4, '/');
+        let (Some(owner), Some(repo), Some("pull"), Some(rest)) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        let url = format!("https://github.com/{owner}/{repo}/pull/{}", &rest[..digits]);
+        if let Some((_, repository, number)) = parse_work_url(&url) {
+            let one = (repository.to_ascii_lowercase(), number);
+            if !found.contains(&one) {
+                found.push(one);
+            }
+        }
+    }
+    found
+}
+
 fn repository_name(owner: &str, repo: &str) -> Option<String> {
     let owner_ok = (1..=39).contains(&owner.len())
         && owner

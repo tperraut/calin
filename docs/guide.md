@@ -1041,7 +1041,7 @@ message or a follow-up. Give its GitHub URL or the repo and PR number. The lead 
 `link_pull_request` before handing off the review. The pull request appears in
 **Info → Pull requests** and on the task card. If the target is unclear, the lead asks you
 which pull request to review. If the lookup fails, it tells you why. Linking changes nothing
-on GitHub.
+on GitHub. The lead can also link a pull request its own task opened when Calin did not.
 
 To remove a review link through the API, use
 `DELETE /api/v1/sessions/{id}/links?repo_id={repo_id}&kind=pull_request&number={number}`.
@@ -1057,10 +1057,20 @@ ends; until a listing says its title it shows the `--title` of the command, else
 repo of the address must be in the catalog. The Info panel's Issue section marks the issue the
 task started from ("started from") and the ones it created ("created here"). That link is also
 what makes the watcher read the repo, so a merge is seen. It is a display relation only: nothing
-ships, merges or closes because of it. Limits: a call that failed is not read even if it created
-something, `--web` prints no address, an output cut at 64 KB loses it, and a pull request made
-by a script or an alias that hides the `gh` words is left to the branch rule above, which needs
-the pull request's branch to be the session's branch and a listing of the repo.
+ships, merges or closes because of it. Limits of this rule: a call that failed is not read,
+`--web` prints no address, an output cut at 64 KB loses it, and a script or an alias hides the
+`gh` words. For pull requests, the next rule covers most of these cases.
+
+**A pull request opened any other way is linked too.** When a tool call prints the address of a
+pull request of a catalog repo, Calin asks GitHub about it and links it if you are its author and
+it was created while the call ran. When a turn that ran tool calls ends, Calin also asks once for
+the pull requests you created lately, and links each one to the session whose calls were running
+at that moment or name its branch. If several sessions fit equally, it links none. This happens
+beside the agent, usually within seconds; if GitHub cannot answer, Calin asks again later. The
+account is the one `gh` is signed in as on the server. A pull request you open by hand can be
+taken for the task's own if it is the only one with a call running at that second. Calin cannot
+link one opened by another account, in a repo outside the catalog, or from the background more
+than two hours after its call; ask the lead to link it.
 
 ### The Work page
 
