@@ -1064,13 +1064,15 @@ ships, merges or closes because of it. Limits of this rule: a call that failed i
 **A pull request opened any other way is linked too.** When a tool call prints the address of a
 pull request of a catalog repo, Calin asks GitHub about it and links it if you are its author and
 it was created while the call ran. When a turn that ran tool calls ends, Calin also asks once for
-the pull requests you created lately, and links each one to the session whose calls were running
-at that moment or name its branch. If several sessions fit equally, it links none. This happens
+the pull requests you created lately, and links each one to the session whose calls or worktree
+name its branch or its address. If several sessions do, the one with a call running at that moment
+gets it; if that does not settle it, none does. This happens
 beside the agent, usually within seconds; if GitHub cannot answer, Calin asks again later. The
-account is the one `gh` is signed in as on the server. A pull request you open by hand can be
-taken for the task's own if it is the only one with a call running at that second. Calin cannot
-link one opened by another account, in a repo outside the catalog, or from the background more
-than two hours after its call; ask the lead to link it.
+account is the one `gh` is signed in as on the server. A pull request you open by hand while a
+task runs is not taken for the task's own, unless that task names its branch or address. For the
+same reason Calin cannot link one that a script opened on a branch no call or worktree of the
+task names. Nor can it link one opened by another account, in a repo outside the catalog, or from
+the background more than two hours after its call. Ask the lead to link those.
 
 ### The Work page
 

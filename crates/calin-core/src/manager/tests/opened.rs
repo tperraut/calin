@@ -290,15 +290,44 @@ async fn of_two_sessions_at_work_the_one_that_names_the_branch_opened_it() {
 async fn two_sessions_that_may_both_have_opened_it_are_not_linked() {
     let gh = Gh::new();
     let mut tree = tree(&gh).await;
-    let child = two_at_work(&mut tree, "make check", "./publish.sh").await;
+    let (lead, publish) = ("git log feature-x", "./publish.sh feature-x");
+    let child = two_at_work(&mut tree, lead, publish).await;
     let manager = tree.manager.clone();
     on_github(&gh, &[(9, "feature-x", "octocat", now_ms())]);
-    ends(&child.io, "child", "./publish.sh", "done").await;
-    ends(&tree.root.io, "lead", "make check", "ok").await;
+    ends(&child.io, "child", publish, "done").await;
+    ends(&tree.root.io, "lead", lead, "ok").await;
     end_turn(&manager, &tree.root).await;
     asked(&manager, &gh, MINE, 1).await;
     assert!(linked(&manager, &child.id).await.is_empty());
     assert!(linked(&manager, &tree.root.id).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_pull_request_opened_by_hand_while_one_session_has_a_call_running_is_not_linked() {
+    let gh = Gh::new();
+    let tree = tree(&gh).await;
+    let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
+    starts(io, "call", "make check").await;
+    on_github(&gh, &[(9, "by-hand", "octocat", now_ms())]);
+    ends(io, "call", "make check", "ok").await;
+    end_turn(manager, &tree.root).await;
+    asked(manager, &gh, MINE, 1).await;
+    assert!(linked(manager, id).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_script_that_says_nothing_opened_the_one_on_its_sessions_branch() {
+    let gh = Gh::new();
+    let tree = tree(&gh).await;
+    let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
+    let session = manager.get(id).await.unwrap();
+    let branch = session.repos[0].branch.clone().unwrap();
+    starts(io, "call", "./publish.sh").await;
+    on_github(&gh, &[(9, &branch, "octocat", now_ms())]);
+    ends(io, "call", "./publish.sh", "done").await;
+    end_turn(manager, &tree.root).await;
+    events_until(manager, id, 0, is_linked).await;
+    assert_eq!(linked(manager, id).await, [(9, LinkOrigin::Opened)]);
 }
 
 #[tokio::test]

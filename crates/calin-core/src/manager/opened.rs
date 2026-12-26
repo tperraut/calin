@@ -307,7 +307,7 @@ impl SessionManager {
 
     async fn link_claimed(&self, one: &Sought, claims: Vec<Claim>) -> Result<()> {
         let pull = &one.pull;
-        let several = claims.len() > 1;
+        let several = claims.iter().filter(|claim| claim.named).count() > 1;
         let Some(claim) = opener(claims) else {
             if several {
                 tracing::info!(url = %pull.url, "several sessions may have opened the pull request: linked to none");
@@ -392,15 +392,14 @@ fn ran_at(at: i64, started: i64, ended: Option<i64>) -> bool {
     at >= started - CLOCK_TOLERANCE_MS && ended.is_none_or(|end| at <= end + CLOCK_TOLERANCE_MS)
 }
 
-/// The one session the claims point to: the strongest kind of claim there is decides, and only
-/// when a single session has it.
-fn opener(claims: Vec<Claim>) -> Option<Claim> {
-    let strength = |claim: &Claim| (claim.named, claim.running);
-    let strongest = claims.iter().map(strength).max()?;
-    let mut best = claims
-        .into_iter()
-        .filter(|claim| strength(claim) == strongest);
-    best.next().filter(|_| best.next().is_none())
+/// The one session that names the pull request. Of several, the one with a call running at its
+/// creation. A running call alone is no claim: the user opens pull requests by hand meanwhile.
+fn opener(mut claims: Vec<Claim>) -> Option<Claim> {
+    claims.retain(|claim| claim.named);
+    if claims.len() > 1 {
+        claims.retain(|claim| claim.running);
+    }
+    claims.pop().filter(|_| claims.is_empty())
 }
 
 /// Reads a session's log for the calls that may have opened the pull requests sought.
@@ -593,7 +592,7 @@ mod tests {
     }
 
     #[test]
-    fn the_strongest_claim_decides_unless_two_sessions_have_it() {
+    fn a_claim_names_the_pull_request_and_a_running_call_decides_between_several() {
         let claim = |session: &str, running, named| Claim {
             session_id: session.to_owned(),
             running,
@@ -602,15 +601,16 @@ mod tests {
         };
         let of = |claims| opener(claims).map(|claim| claim.session_id);
         assert_eq!(of(vec![]), None);
-        assert_eq!(of(vec![claim("a", true, false)]).as_deref(), Some("a"));
-        let both = vec![claim("a", true, false), claim("b", true, false)];
-        assert_eq!(of(both), None);
+        assert_eq!(of(vec![claim("a", true, false)]), None);
+        assert_eq!(of(vec![claim("a", false, true)]).as_deref(), Some("a"));
         let named = vec![claim("a", true, false), claim("b", false, true)];
         assert_eq!(of(named).as_deref(), Some("b"));
         let running = vec![claim("a", false, true), claim("b", true, true)];
         assert_eq!(of(running).as_deref(), Some("b"));
-        let same = vec![claim("a", true, true), claim("b", true, true)];
-        assert_eq!(of(same), None);
+        for running in [true, false] {
+            let same = vec![claim("a", running, true), claim("b", running, true)];
+            assert_eq!(of(same), None);
+        }
     }
 
     #[test]
