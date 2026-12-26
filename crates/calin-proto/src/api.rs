@@ -101,6 +101,7 @@
 //! | GET | `/sessions` | | `Vec<Session>`, newest first |
 //! | POST | `/sessions` | [`CreateSessionRequest`] | `201` [`SessionDetail`] |
 //! | GET | `/sessions/{id}` | | [`SessionDetail`] |
+//! | GET | `/sessions/{id}/conversation` | `?full=true` for all events | [`ConversationSnapshot`] (paired) |
 //! | POST | `/sessions/{id}/messages` | [`SendMessageRequest`] | `202`, empty body after sending, or `200` [`IdleOffer`] before sending when `idle` is `check` |
 //! | POST | `/sessions/{id}/inputs/{input_id}/withdraw` | | [`WithdrawnMessage`]; appends `input_withdrawn`; see "Messages" |
 //! | POST | `/sessions/{id}/interrupt` | | `202`, empty body |
@@ -479,8 +480,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::{
-    Agent, AttachRepoRequest, Attachment, Effort, FromIssue, PermissionMode, PullRequest, Session,
-    SessionRepo, TaskStep, WorkLink,
+    Agent, AttachRepoRequest, Attachment, Effort, Event, FromIssue, PermissionMode, PullRequest,
+    Session, SessionRepo, TaskStep, WorkLink,
 };
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
@@ -729,6 +730,26 @@ pub struct WithdrawnMessage {
     /// Its files, staged again: their ids go in the next
     /// [`SendMessageRequest`]. A file deleted since is left out.
     pub attachments: Vec<Attachment>,
+}
+
+/// Original events in order, possibly with gaps. Subscribe after `head_seq`
+/// even if the last retained event is earlier. When `has_older` is true,
+/// `full=true` also returns earlier transcript rows. Events before `recent_from`
+/// supply context outside the continuous transcript. Both views count all
+/// `user_message` and `question_asked` events through `head_seq`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, Default, PartialEq)]
+#[ts(export)]
+pub struct ConversationSnapshot {
+    #[ts(type = "number")]
+    pub head_seq: u64,
+    #[ts(type = "number")]
+    pub recent_from: u64,
+    pub events: Vec<Event>,
+    pub has_older: bool,
+    #[ts(type = "number")]
+    pub prompts: u64,
+    #[ts(type = "number")]
+    pub questions: u64,
 }
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

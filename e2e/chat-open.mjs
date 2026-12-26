@@ -57,9 +57,28 @@ async function firstClick(storageState, lead) {
     return true;
   }, { task, lead });
   const ms = await timeOpen(page, true);
+  const { inFlight } = await snapshotFor(page);
   if (errors.length) throw new Error(errors.join("\n"));
   await page.context().close();
-  return ms;
+  return { ms, inFlight };
+}
+
+async function snapshotFor(page) {
+  const reads = await page.evaluate((id) => {
+    const url = new URL(`/api/v1/sessions/${id}/conversation`, location.origin);
+    const clicked = performance.getEntriesByName("open-chat").at(-1)?.startTime;
+    return performance.getEntriesByType("resource")
+      .filter((entry) => entry.name.startsWith(url.href))
+      .map((entry) => ({
+        duration: entry.duration,
+        bytes: entry.decodedBodySize,
+        recent: entry.name === url.href,
+        inFlight: clicked !== undefined && entry.startTime <= clicked && entry.responseEnd > clicked,
+      }));
+  }, task);
+  if (reads.length !== 1 || !reads[0].recent || !reads[0].bytes)
+    throw new Error("Expected one recent planner snapshot and no full history");
+  return reads[0];
 }
 
 async function checkOlderMessages(page, lead, phone = false) {
@@ -125,10 +144,13 @@ try {
   const reload = [];
   const warm = [];
   const first = [];
+  const snapshots = [];
   for (let i = 0; i < runs; i++) {
     const { page, errors } = await openDesktop(storageState);
     await page.goto(url, { waitUntil: "commit" });
     cold.push(await timeOpen(page, false));
+    const snapshot = await snapshotFor(page);
+    snapshots.push(snapshot.duration);
     await page.reload({ waitUntil: "commit" });
     reload.push(await timeOpen(page, false));
     await page.getByRole("tab", { name: "Flow", exact: true }).click();
@@ -136,16 +158,19 @@ try {
     await page.evaluate(() => document.addEventListener("click", () => performance.mark("open-chat"), { capture: true, once: true }));
     await link.click();
     warm.push(await timeOpen(page, true));
+    await snapshotFor(page);
     if (i === 0) await checkOlderMessages(page, lead);
     if (errors.length) throw new Error(errors.join("\n"));
     await page.context().close();
     first.push(await firstClick(storageState, lead));
-    console.log(JSON.stringify({ run: i + 1, freshMs: cold[i], reloadMs: reload[i], reopenMs: warm[i], firstClickMs: first[i] }));
+    console.log(JSON.stringify({ run: i + 1, freshMs: cold[i], reloadMs: reload[i], reopenMs: warm[i], firstClick: first[i], snapshot }));
   }
   report("Direct URL, fresh context", cold);
   report("Reload in the same tab", reload);
   report("Reopen from Flow", warm);
-  report("First click as the Flow link appears", first);
+  report("First click as the Flow link appears", first.map((click) => click.ms));
+  console.log(`Snapshot in flight on first click: ${first.filter((click) => click.inFlight).length}/${runs}`);
+  report("Snapshot request and transfer", snapshots);
   const phone = await env.open(PHONE, "phone", { storageState });
   await phone.page.goto(url);
   await phone.page.waitForFunction(() => {

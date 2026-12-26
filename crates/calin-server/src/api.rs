@@ -12,11 +12,12 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use calin_proto::{
-    AnswerQuestionRequest, ApiError, AttachRepoRequest, Attachment, CreateSessionRequest,
-    FileContent, FileDiff, Graph, Health, PublicHealth, RegisterRepoRequest, Repo, RepoChanges,
-    RepoSet, ResolvePermissionRequest, SendMessageRequest, Session, SessionDetail, SessionRepo,
-    SetEffortRequest, SetEnabledRequest, SetModelRequest, SetTodoRequest, Settings, ShipRequest,
-    Timeline, TreeEntry, WithdrawnMessage, WorkflowInfo, WorkflowRun, WriteFileRequest,
+    AnswerQuestionRequest, ApiError, AttachRepoRequest, Attachment, ConversationSnapshot,
+    CreateSessionRequest, FileContent, FileDiff, Graph, Health, PublicHealth, RegisterRepoRequest,
+    Repo, RepoChanges, RepoSet, ResolvePermissionRequest, SendMessageRequest, Session,
+    SessionDetail, SessionRepo, SetEffortRequest, SetEnabledRequest, SetModelRequest,
+    SetTodoRequest, Settings, ShipRequest, Timeline, TreeEntry, WithdrawnMessage, WorkflowInfo,
+    WorkflowRun, WriteFileRequest,
 };
 use calin_proto::{Artifact, ArtifactKind};
 use calin_proto::{CleanupPlan, CleanupRequest, CleanupResult};
@@ -273,6 +274,26 @@ pub(crate) async fn get_session(
     Path(session_id): Path<String>,
 ) -> ApiResult<Json<SessionDetail>> {
     Ok(Json(state.manager.get(&session_id).await?))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ConversationQuery {
+    #[serde(default)]
+    full: bool,
+}
+
+pub(crate) async fn conversation(
+    State(state): State<AppState>,
+    Path(session_id): Path<String>,
+    ApiQuery(query): ApiQuery<ConversationQuery>,
+) -> ApiResult<Json<ConversationSnapshot>> {
+    Ok(Json(
+        state
+            .manager
+            .store()
+            .conversation(&session_id, query.full)
+            .await?,
+    ))
 }
 
 pub(crate) async fn send_message(

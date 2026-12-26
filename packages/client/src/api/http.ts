@@ -16,6 +16,7 @@ import type { CleanupRequest } from "../gen/CleanupRequest";
 import type { CleanupResult } from "../gen/CleanupResult";
 import type { ConfirmAction } from "../gen/ConfirmAction";
 import type { Confirmation } from "../gen/Confirmation";
+import type { ConversationSnapshot } from "../gen/ConversationSnapshot";
 import type { CreateDeviceTokenRequest } from "../gen/CreateDeviceTokenRequest";
 import type { CreatedDeviceToken } from "../gen/CreatedDeviceToken";
 import type { CreateSessionRequest } from "../gen/CreateSessionRequest";
@@ -352,6 +353,7 @@ export interface Api {
   listSessions(): Promise<Session[]>;
   createSession(body: CreateSessionRequest): Promise<SessionDetail>;
   getSession(id: string): Promise<SessionDetail>;
+  getConversation(id: string, full?: boolean): Promise<ConversationSnapshot>;
   sendMessage(id: string, body: SendMessageRequest): Promise<void | IdleOffer>;
   /**
    * Takes back the user's message `inputId` while it still waits in Calin: the text as typed
@@ -879,6 +881,11 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     listSessions: () => json<Session[]>("GET", "/sessions"),
     createSession: (body) => json<SessionDetail>("POST", "/sessions", body),
     getSession: (id) => json<SessionDetail>("GET", sessionPath(id)),
+    getConversation: (id, full) =>
+      json<ConversationSnapshot>(
+        "GET",
+        `${sessionPath(id)}/conversation${full ? "?full=true" : ""}`,
+      ),
     async sendMessage(id, body) {
       const response = await http.sendTo(base + sessionPath(id) + "/messages", "POST", {
         ...body,

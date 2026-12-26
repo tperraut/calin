@@ -1771,7 +1771,7 @@ fn totals_from_row(row: &Row<'_>) -> rusqlite::Result<(f64, u64, u64)> {
     ))
 }
 
-fn counter_reset(before: Counters, now: Counters) -> bool {
+pub(super) fn counter_reset(before: Counters, now: Counters) -> bool {
     // Cost is a float the CLI rounds; a hair below is not a restart.
     const COST_EPSILON: f64 = 1e-9;
     now.0 < before.0 - COST_EPSILON || now.1 < before.1 || now.2 < before.2
