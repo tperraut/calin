@@ -540,6 +540,36 @@ describe("the Reviews part", () => {
     expect(card.querySelector("a a")).toBeNull();
   });
 
+  it.each([
+    ["list", "- a\n- b", "li", 2],
+    ["table", `| Before | After |\n| --- | --- |\n| old | ![after](${image}) |`, "tbody tr", 1],
+  ] as const)("closes a fold immediately after a %s", async (_, content, selector, count) => {
+    const body = `<details>\n<summary>Changes</summary>\n\n${content}\n</details>\n\nAfter the fold`;
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("After the fold"));
+    const fold = find(preview(host), "details");
+    expect(text(fold)).not.toContain("After the fold");
+    expect(text(fold)).not.toContain("</details>");
+    expect(fold.querySelectorAll(selector)).toHaveLength(count);
+    if (selector === "tbody tr") expect(find(fold, "td img").getAttribute("src")).toBe(image);
+  });
+
+  it("keeps a single-line fold inside a list item", async () => {
+    const body = "- <details><summary>More</summary>**Content**</details>\n- Next";
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("Next"));
+    expect(find(preview(host), "li details strong").textContent).toBe("Content");
+    expect(text(find(preview(host), "li details"))).not.toContain("Next");
+  });
+
+  it("limits how far an image or badge can search for the end of its address", async () => {
+    const long = image + "x".repeat(2048);
+    const body = `![large](${long}) [![badge](${long})](https://example.com) End`;
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("End"));
+    expect(preview(host).querySelectorAll("img")).toHaveLength(0);
+  });
+
   it("hides template comments across blocks and stops searching after an unmatched opener", async () => {
     const body = [
       "<!-- Describe",
