@@ -132,16 +132,21 @@ async fn a_session_that_asks_about_edits_asks_about_these_too() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn a_link_in_place_of_the_folder_is_not_opened_to_the_agent() {
-    let (mut f, _clones, session) = started(None, PermissionMode::AcceptEdits).await;
-    emit(&session.io, RunnerOutput::TurnEnded).await;
-    events_until(&f.manager, &session.id, 0, is_status(SessionStatus::Review)).await;
-    exit(&f.manager, &session.id, &session.io).await;
-    let elsewhere = TempDir::new().unwrap();
-    std::fs::remove_dir_all(&session.folder).unwrap();
-    std::os::unix::fs::symlink(elsewhere.path(), &session.folder).unwrap();
+async fn a_link_in_place_of_the_folder_or_the_work_folder_is_not_opened_to_the_agent() {
+    for up in [0, 1] {
+        let (mut f, _clones, session) =
+            started(Some(RepoMode::Write), PermissionMode::AcceptEdits).await;
+        emit(&session.io, RunnerOutput::TurnEnded).await;
+        events_until(&f.manager, &session.id, 0, is_status(SessionStatus::Review)).await;
+        exit(&f.manager, &session.id, &session.io).await;
+        let elsewhere = TempDir::new().unwrap();
+        let replaced = session.folder.ancestors().nth(up).unwrap();
+        std::fs::remove_dir_all(replaced).unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), replaced).unwrap();
 
-    f.manager.send_message(&session.id, "again").await.unwrap();
-    events_until(&f.manager, &session.id, 0, is_status(SessionStatus::Failed)).await;
-    assert!(f.starts.try_recv().is_err());
+        f.manager.send_message(&session.id, "again").await.unwrap();
+        events_until(&f.manager, &session.id, 0, is_status(SessionStatus::Failed)).await;
+        assert!(f.starts.try_recv().is_err());
+        assert_eq!(std::fs::read_dir(elsewhere.path()).unwrap().count(), 0);
+    }
 }

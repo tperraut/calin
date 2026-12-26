@@ -486,14 +486,15 @@ pub(crate) async fn working_directory(work_dir: &Path, repos: &[SessionRepo]) ->
     .await
 }
 
-/// Makes sure the session's artifacts folder is there. A link in its place is
-/// refused: the agent would be let into whatever it points to.
+/// Makes sure the session's artifacts folder is there. A link in its place, or
+/// in the place of the work folder that holds it, is refused: the agent would
+/// be let into whatever it points to.
 pub(crate) async fn make_artifacts_dir(dir: PathBuf) -> Result<PathBuf> {
     blocking(move || {
-        std::fs::create_dir_all(&dir)?;
-        if std::fs::symlink_metadata(&dir)?.is_symlink() {
-            return Err(Error::Conflict(format!("{} is a link", dir.display())));
+        if let Some(link) = dir.ancestors().take(2).find(|folder| folder.is_symlink()) {
+            return Err(Error::Conflict(format!("{} is a link", link.display())));
         }
+        std::fs::create_dir_all(&dir)?;
         Ok(dir)
     })
     .await
