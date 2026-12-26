@@ -2289,16 +2289,18 @@ async fn in_public_mode_only_the_public_origin_changes_state_with_a_session() {
 
 // --- Headers ---
 
-const CSP_LOCAL: &str = "default-src 'none'; script-src 'self'; \
-    style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; \
-    connect-src 'self' ws://127.0.0.1:4680; manifest-src 'self'; worker-src 'self'; frame-src 'self'; \
-    frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
-const CSP_PUBLIC: &str = "default-src 'none'; script-src 'self'; \
-    style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; \
-    connect-src 'self' wss://calin.example.com; manifest-src 'self'; worker-src 'self'; frame-src 'self'; \
-    frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const CSP_LOCAL: &str = " ws://127.0.0.1:4680";
+const CSP_PUBLIC: &str = " wss://calin.example.com";
 
-fn assert_security_headers(reply: &Reply, policy: &str, public: bool, what: &str) {
+fn assert_security_headers(reply: &Reply, socket: &str, public: bool, what: &str) {
+    let policy = format!(
+        "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+         img-src 'self' data: https://raw.githubusercontent.com \
+         https://user-images.githubusercontent.com https://private-user-images.githubusercontent.com; \
+         font-src 'self' data:; connect-src 'self'{socket}; manifest-src 'self'; \
+         worker-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; \
+         form-action 'self'"
+    );
     let one = |name: &axum::http::HeaderName| {
         let values: Vec<&str> = reply
             .headers
@@ -2328,7 +2330,7 @@ fn assert_security_headers(reply: &Reply, policy: &str, public: bool, what: &str
 }
 
 /// What each kind of answer must say about caching.
-async fn assert_headers_everywhere(app: &Router, host: &str, policy: &str, public: bool) {
+async fn assert_headers_everywhere(app: &Router, host: &str, socket: &str, public: bool) {
     // (method, path, the Cache-Control it must carry)
     let cases = [
         (Method::GET, "/api/v1/health", "no-store"),
@@ -2356,7 +2358,7 @@ async fn assert_headers_everywhere(app: &Router, host: &str, policy: &str, publi
     for (method, path, cache) in cases {
         let reply = plain(app, method.clone(), path, &[("host", host)]).await;
         let what = format!("{method} {path} ({})", reply.status);
-        assert_security_headers(&reply, policy, public, &what);
+        assert_security_headers(&reply, socket, public, &what);
         assert_eq!(reply.headers[CACHE_CONTROL], cache, "{what}");
     }
     // A refusal by the guard carries them as well.
@@ -2368,15 +2370,12 @@ async fn assert_headers_everywhere(app: &Router, host: &str, policy: &str, publi
     )
     .await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN);
-    let bare = policy
-        .replace(" ws://127.0.0.1:4680", "")
-        .replace(" wss://calin.example.com", "");
-    assert_security_headers(&refused, &bare, public, "a refused host");
+    assert_security_headers(&refused, "", public, "a refused host");
     assert_eq!(refused.headers[CACHE_CONTROL], "no-store");
     // A name the server does not answer to never reaches the policy.
     let hostile = "evil.example; script-src *";
     let page = plain(app, Method::GET, "/", &[("host", hostile)]).await;
-    assert_security_headers(&page, &bare, public, "a hostile host");
+    assert_security_headers(&page, "", public, "a hostile host");
 }
 
 #[tokio::test]

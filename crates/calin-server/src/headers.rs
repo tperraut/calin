@@ -13,9 +13,7 @@ use axum::response::Response;
 use crate::AppState;
 use crate::guard::{Sites, is_api_path, is_auth_path, is_loopback_authority};
 
-/// What the web app really loads, and nothing else. Checked against the
-/// built app (`apps/app/dist`): it references no other origin, has no
-/// inline script, and uses neither `eval` nor workers from `blob:`.
+/// The web app's resource policy (GitHub work spec, section 2).
 ///
 /// - `script-src 'self'`: the bundles under `/assets`.
 /// - `style-src 'self' 'unsafe-inline'`: the stylesheets, plus the `style`
@@ -35,14 +33,10 @@ use crate::guard::{Sites, is_api_path, is_auth_path, is_loopback_authority};
 ///   this server with a sandbox of its own (`api::ARTIFACT_PAGE_CSP`).
 /// - `form-action 'self'`: no form posts to the provider.
 const CSP_BEFORE_SOCKET: &str = "default-src 'none'; script-src 'self'; \
-    style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; \
-    connect-src 'self'";
+    style-src 'self' 'unsafe-inline'; img-src 'self' data: https://raw.githubusercontent.com \
+    https://user-images.githubusercontent.com https://private-user-images.githubusercontent.com; \
+    font-src 'self' data:; connect-src 'self'";
 const CSP_AFTER_SOCKET: &str = "; manifest-src 'self'; worker-src 'self'; frame-src 'self'; \
-    frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
-/// The policy when the request's Host is not one the server knows.
-const CSP_WITHOUT_SOCKET: &str = "default-src 'none'; script-src 'self'; \
-    style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; \
-    connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src 'self'; \
     frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
 /// One year, as the remote-access spec asks. Only the host itself: its
@@ -76,11 +70,9 @@ fn socket_source(host: Option<&str>, sites: Sites<'_>) -> Option<String> {
 }
 
 fn content_security_policy(host: Option<&str>, sites: Sites<'_>) -> HeaderValue {
-    socket_source(host, sites)
-        .and_then(|source| {
-            HeaderValue::from_str(&format!("{CSP_BEFORE_SOCKET} {source}{CSP_AFTER_SOCKET}")).ok()
-        })
-        .unwrap_or(HeaderValue::from_static(CSP_WITHOUT_SOCKET))
+    let socket = socket_source(host, sites).map_or_else(String::new, |source| format!(" {source}"));
+    HeaderValue::from_str(&format!("{CSP_BEFORE_SOCKET}{socket}{CSP_AFTER_SOCKET}"))
+        .unwrap_or(HeaderValue::from_static("default-src 'none'"))
 }
 
 pub(crate) async fn security_headers(
@@ -169,14 +161,6 @@ mod tests {
     }
 
     #[test]
-    fn the_two_spellings_of_the_policy_differ_only_by_the_socket_source() {
-        assert_eq!(
-            format!("{CSP_BEFORE_SOCKET}{CSP_AFTER_SOCKET}"),
-            CSP_WITHOUT_SOCKET
-        );
-    }
-
-    #[test]
     fn the_socket_source_is_the_pages_own_origin_and_never_what_a_client_made_up() {
         // (host, public mode, expected)
         for (host, public, expected) in [
@@ -226,12 +210,20 @@ mod tests {
         assert_eq!(
             policy.to_str().unwrap(),
             "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
-             img-src 'self' data:; font-src 'self' data:; \
+             img-src 'self' data: https://raw.githubusercontent.com \
+             https://user-images.githubusercontent.com https://private-user-images.githubusercontent.com; \
+             font-src 'self' data:; \
              connect-src 'self' wss://calin.example.com; manifest-src 'self'; \
              worker-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; \
              form-action 'self'"
         );
         let unknown = content_security_policy(Some("evil.example"), on(Some(SITE)));
-        assert_eq!(unknown.to_str().unwrap(), CSP_WITHOUT_SOCKET);
+        assert_eq!(
+            unknown.to_str().unwrap(),
+            policy
+                .to_str()
+                .unwrap()
+                .replace(" wss://calin.example.com", "")
+        );
     }
 }

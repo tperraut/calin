@@ -466,6 +466,7 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     listWorkPullRequests: missing("listWorkPullRequests"),
     listWorkRuns: missing("listWorkRuns"),
     getPullRequest: missing("getPullRequest"),
+    getGitHubAttachment: missing("getGitHubAttachment"),
     getPullRequestDiff: missing("getPullRequestDiff"),
     commentWork: missing("commentWork"),
     setIssueState: missing("setIssueState"),

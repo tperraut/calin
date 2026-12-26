@@ -131,8 +131,20 @@ repo filter ("All repos" first) and three tabs.
   starts folded. The diff is read when the tab is opened, not before; the last one read is kept
   and shows at once while it is read again. When `truncated`, the page says "The diff is too
   large to show in full" with a link to the pull request's files on GitHub. An issue has no tabs.
-- Bodies and comments are outside input. They are rendered by the same Markdown renderer as the
-  agents' text: no markup is parsed, links are `http(s)` only.
+- Bodies and comments are outside input. Links are limited to `http(s)`. Pull request descriptions,
+  comments and reviews can mix Markdown with inline formatting, collapsible sections and linked
+  pictures. Code samples stay literal. Scripts, event handlers and arbitrary styles never run.
+  Only GitHub images load automatically. Pictures can supply a dark version and must fit the
+  preview at phone width. Other web images stay links. Issues and agent messages keep their
+  existing Markdown behavior.
+- Opening a PR never waits for images. The browser loads pictures near the viewport and keeps
+  their links usable while they load. It can read images directly from `raw.githubusercontent.com`,
+  `user-images.githubusercontent.com` and `private-user-images.githubusercontent.com` over HTTPS.
+  For `github.com/user-attachments/assets/<UUID>`, the paired client requests
+  `GET /github/attachments/{id}`. Calin accepts only an attachment UUID, builds the GitHub URL
+  itself and uses its signed-in GitHub CLI. It serves sandboxed images up to 10 MiB. Up to four
+  downloads run at once, and simultaneous requests for the same ID share one download. A missing
+  image or denied access leaves the link available. Dry run supplies a sample SVG offline.
 - Detail pages: `/work/<repo id>/pull/<number>` and `/work/<repo id>/issue/<number>`. The pull
   request popover of a session's repo strip and the link chips lead there.
 - Dry run: the sample issues, three sample pull requests (open with a failing check, draft with
@@ -482,6 +494,7 @@ answer a question or start a session.
 
 | Route | Why it is paired-only |
 | --- | --- |
+| `GET /github/attachments/{id}` | reads a potentially private image with the user's GitHub login |
 | `POST /sessions` | starts an agent |
 | `POST /sessions/{id}/messages` | gives an agent its next instruction |
 | `POST /sessions/{id}/permissions/{request_id}` | lets an agent run a tool it asked for |
