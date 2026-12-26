@@ -39,6 +39,25 @@ async function failureOf(promise: Promise<unknown>): Promise<HttpError> {
 }
 
 describe("http api", () => {
+  it("requests a GitHub attachment separately and preserves the image bytes", async () => {
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const { api, fetchFn } = setup(() =>
+      Promise.resolve(new Response(bytes, { headers: { "Content-Type": "image/png" } })),
+    );
+    const { signal } = new AbortController();
+    const image = await api.getGitHubAttachment("asset/id", signal);
+    expect(fetchFn).toHaveBeenCalledWith(
+      "/api/v1/github/attachments/asset%2Fid",
+      expect.objectContaining({
+        method: "GET",
+        signal,
+        headers: expect.objectContaining({ Accept: "image/*" }),
+      }),
+    );
+    expect(image.type).toBe("image/png");
+    expect(new Uint8Array(await image.arrayBuffer())).toEqual(bytes);
+  });
+
   it("returns an idle choice before sending, then includes the confirmed sequence", async () => {
     const { api, fetchFn } = setup((_, init) =>
       Promise.resolve(

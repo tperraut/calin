@@ -16,8 +16,8 @@ import { find } from "../../test/render";
 import { FOLD_OVER } from "./FilesChanged";
 
 const PATH = "/github/pulls?preview=acme%2Fweb%2F77";
-const image = "https://github.com/user-attachments/assets/aaaaaaaa-1111-4222-8333-123456789abc";
-const dark = "https://github.com/user-attachments/assets/bbbbbbbb-2222-4333-8444-abcdef123456";
+const image = "https://user-images.githubusercontent.com/42/example.png";
+const dark = "https://raw.githubusercontent.com/acme/web/main/dark.png";
 const pull = makeWorkPull("web", 77, { title: "Add the Export button" });
 const text = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
 const preview = (host: HTMLElement) => find(host, 'aside[aria-label="Preview"]');
@@ -483,6 +483,42 @@ describe("the Reviews part", () => {
     await until(() => text(preview(failed.host)).includes("The line comments could not be read."));
   });
 
+  it("requests only the visible dark attachment and keeps the original link while loading", async () => {
+    const id = "bbbbbbbb-2222-4333-8444-abcdef123456";
+    const asset = "https://github.com/user-attachments/assets/";
+    const light = asset + "aaaaaaaa-1111-4222-8333-123456789abc";
+    const body = `<a href="${light}"><picture><source media="(prefers-color-scheme: dark)" srcset="${asset}${id}"><img alt="Design" src="${light}"></picture></a>`;
+    const download = deferred<Blob>();
+    const getGitHubAttachment = vi.fn<Api["getGitHubAttachment"]>(() => download.promise);
+    let visible: (() => void) | undefined;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(notify: (entries: { isIntersecting: boolean }[]) => void) {
+          visible = () => notify([{ isIntersecting: true }]);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { host } = await mountApp(PATH, {
+        api: base({ getPullRequest: detail({ body }), getGitHubAttachment }),
+      });
+      await until(() => preview(host).querySelector(`a[href="${light}"]`) !== null);
+      expect(getGitHubAttachment).not.toHaveBeenCalled();
+      visible?.();
+      expect(getGitHubAttachment).toHaveBeenCalledExactlyOnceWith(id, expect.any(AbortSignal));
+      const link = find(preview(host), `a[href="${light}"]`);
+      expect(link.textContent).toContain("Design");
+      download.resolve(new Blob(["svg"], { type: "image/svg+xml" }));
+      await until(() => link.querySelector("img") !== null);
+      expect(find<HTMLImageElement>(link, "img").src).toBe("data:image/svg+xml;base64,c3Zn");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("folds a linked diagram with its Markdown caption and formatted summary", async () => {
     const body = [
       "## Changes",
@@ -601,7 +637,7 @@ describe("the Reviews part", () => {
       "~~~",
       '<iframe src="https://example.com"></iframe><svg onload="bad()"></svg>',
       `<a href="javascript:bad()"><picture><source media="(prefers-color-scheme: dark)" srcset="${dark} 1x, https://example.com/track 2x"><img src="${image}" onerror="bad()" style="display:none" alt="Good"></picture></a>`,
-      `![fake](${image.replace("github.com", "github.com.example.com")})`,
+      `![fake](${image.replace(".com", ".com.example.com")})`,
       `![port](${image.replace(".com", ".com:8443")})`,
       `![http](${image.replace("https:", "http:")})`,
       '<img src="https://github.com/user-attachments/assets/not-an-id">',
