@@ -1173,13 +1173,81 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   // The made-up dark-theme pull request says "Closes #3": its Issue column links the sample issue.
   const darkTheme = pulls.getByRole("row").filter({ hasText: "add a dark theme" }).first();
   check("a pull request names the issue its description closes, as a link to the issue", (await darkTheme.getByRole("link", { name: "#3", exact: true }).count()) === 1 && /issues\?preview=/.test((await darkTheme.getByRole("link", { name: "#3", exact: true }).getAttribute("href")) ?? ""), await darkTheme.innerText());
+  const diagramId = "01cf3d27-9718-45ff-85cf-589b296be013";
+  const diagramUrl = `https://github.com/user-attachments/assets/${diagramId}`;
+  const foldedId = "f1d9e806-df98-43ab-97aa-79dc8c30f74a";
+  let foldedRequests = 0;
+  await page.route(`${base}/api/v1/github/attachments/${foldedId}`, (route) => {
+    foldedRequests++;
+    return route.continue();
+  });
+  const pendingImage = Promise.withResolvers();
+  const imagePath = `/api/v1/github/attachments/${diagramId}`;
+  const diagramRequest = page.waitForRequest(`${base}${imagePath}`);
+  await page.route(`${base}${imagePath}`, async (route) => {
+    await pendingImage.promise;
+    await route.fulfill({ path: "../docs/specs/diagrams/calin-architecture.svg", contentType: "image/svg+xml" });
+  });
+  const pullDetailPath = "**/api/v1/repos/*/pull-requests/*";
+  await page.route(pullDetailPath, async (route) => {
+    const response = await route.fetch();
+    const body = [
+      "## Architecture",
+      "Changes to <code>calin-server</code>",
+      "",
+      `<a href="${diagramUrl}"><picture><source media="(prefers-color-scheme: dark)" srcset="${diagramUrl}"><img alt="Calin architecture" src="${diagramUrl}"></picture></a>`,
+      "",
+      "<details><summary><b>How it works</b></summary>",
+      "",
+      "The **server** runs the agents.",
+      "",
+      `![Server diagram](https://github.com/user-attachments/assets/${foldedId})`,
+      "",
+      "</details>",
+    ].join("\n");
+    await route.fulfill({ response, json: { ...await response.json(), body } });
+  });
   await pulls.getByText("Sample pull request: bump the dependencies").first().click();
   await page.waitForURL(/[?&]preview=/, { timeout: 10000 });
   const preview = page.getByRole("complementary", { name: "Preview" });
   // The panel shows "Loading…" before the pull request arrives.
   await preview.getByText("bump the dependencies").first().waitFor({ timeout: 15000 });
   check("a pull request opens in a preview, in the address", (await preview.innerText()).includes("bump the dependencies"));
-  await gh.shot("preview");
+  const imageRequest = await diagramRequest;
+  const folded = preview.getByText("The server runs the agents.");
+  const collapsed = !(await folded.isVisible());
+  check("a collapsed PR section has not requested its diagram", foldedRequests === 0);
+  await preview.locator("summary").filter({ hasText: "How it works" }).click();
+  check("the PR formats code and expands Markdown while its image is still pending",
+    collapsed && await folded.isVisible() && await preview.locator("code").getByText("calin-server").isVisible());
+  check("the image request uses the paired browser", Boolean(await imageRequest.headerValue("x-calin-browser-key")));
+  pendingImage.resolve();
+  const diagram = preview.getByRole("img", { name: "Calin architecture" });
+  await diagram.waitFor({ timeout: 5000 });
+  await diagram.evaluate((image) => image.decode());
+  const serverImage = preview.getByRole("img", { name: "Server diagram" });
+  await serverImage.waitFor({ timeout: 5000 });
+  await serverImage.evaluate((image) => image.decode());
+  check("expanding the section loads its diagram from Calin once", foldedRequests === 1);
+  check("the PR diagram links to the original GitHub attachment",
+    await diagram.evaluate((image) => image.closest("a")?.href) === diagramUrl);
+  for (const viewport of [DESKTOP, PHONE]) {
+    if (viewport === PHONE) {
+      await page.setViewportSize(PHONE);
+      await page.reload();
+    }
+    await diagram.waitFor({ timeout: 10000 });
+    await diagram.evaluate((image) => image.decode());
+    const box = await diagram.boundingBox();
+    const panel = await preview.boundingBox();
+    check(`the PR diagram fits the preview at ${viewport.width}px`,
+      box.width > 0 && box.width < await diagram.evaluate((image) => image.naturalWidth) &&
+      box.x >= panel.x && box.x + box.width <= panel.x + panel.width + 1 && !(await overflows(page)));
+    await gh.shot(viewport === PHONE ? "preview-phone" : "preview");
+  }
+  await page.unroute(pullDetailPath);
+  await page.setViewportSize(DESKTOP);
+  await preview.getByRole("link", { name: "Open at full size" }).waitFor();
   await preview.getByRole("textbox", { name: "Add a comment" }).fill("Looks good from Calin's e2e");
   await preview.getByRole("button", { name: /^Comment/ }).click();
   await gh.bodyHas("Looks good from Calin's e2e", 10000);

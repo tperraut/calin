@@ -3,7 +3,7 @@ import type { ReviewThread } from "@calin/client/gen/ReviewThread";
 import type { WorkComment } from "@calin/client/gen/WorkComment";
 import type { WorkReview } from "@calin/client/gen/WorkReview";
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, Show, useContext } from "solid-js";
+import { createSignal, For, Show, untrack, useContext } from "solid-js";
 import { href } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { createDraft } from "../../app/drafts";
@@ -17,6 +17,7 @@ import { IconButton } from "../../ui/IconButton";
 import { FoldArrow } from "../../ui/Section";
 import { StartButton } from "./IssuesList";
 import { Markdown } from "../flow/Markdown";
+import { PullMarkdown } from "./PullMarkdown";
 import {
   RUN_LOOK,
   WORK_REVIEW_LOOK,
@@ -35,18 +36,25 @@ import type { WorkStore } from "./work";
 
 export { RERUN_POLL_MS };
 
-/**
- * A message card: who wrote it in a header band, then what, read as Markdown the way GitHub
- * shows it. The text is outside input: the reader never makes HTML, and loads nothing.
- */
-function Message(props: { who: JSX.Element; children: string }) {
+const commentKey = (comment: WorkComment) =>
+  comment.url ?? `${comment.author}:${comment.created_at}:${comment.body}`;
+const threadKey = (thread: ReviewThread) =>
+  thread.comments[0]?.url ??
+  `${thread.review_id}:${thread.path}:${thread.line}:${thread.comments[0]?.created_at}`;
+
+function Message(props: { who: JSX.Element; pull: boolean; children: string }) {
   return (
     <div class="overflow-hidden rounded-box border border-line bg-card">
       <div class="border-b border-line bg-panel px-4 py-2 text-small font-medium text-muted">
         {props.who}
       </div>
       <div class="px-4 py-3">
-        <Markdown text={githubMarkdown(props.children)} look="document" />
+        <Show
+          when={props.pull}
+          fallback={<Markdown text={githubMarkdown(props.children)} look="document" />}
+        >
+          <PullMarkdown text={props.children} />
+        </Show>
       </div>
     </div>
   );
@@ -68,7 +76,9 @@ function ReviewHeader(props: { review: WorkReview }) {
 
 /** A conversation on lines of the diff. Resolved and outdated ones start folded. */
 function Thread(props: { thread: ReviewThread }) {
-  const [open, setOpen] = createSignal(!props.thread.resolved && !props.thread.outdated);
+  const [open, setOpen] = createSignal(
+    untrack(() => !props.thread.resolved && !props.thread.outdated),
+  );
   return (
     <div class="overflow-hidden rounded-box border border-line bg-card">
       <button
@@ -91,8 +101,12 @@ function Thread(props: { thread: ReviewThread }) {
       </button>
       <Show when={open()}>
         <div class="flex flex-col gap-3 border-t border-line p-3">
-          <For each={props.thread.comments}>
-            {(comment) => <Message who={authored(comment)}>{comment.body}</Message>}
+          <For each={props.thread.comments} keyed={commentKey}>
+            {(comment) => (
+              <Message pull who={authored(comment())}>
+                {comment().body}
+              </Message>
+            )}
           </For>
         </div>
       </Show>
@@ -124,30 +138,38 @@ function Reviews(props: { detail: PullRequestDetail }) {
         <Show when={requested().length > 0}>
           <p class="m-0 text-small text-muted">Asked: {requested().join(", ")}</p>
         </Show>
-        <For each={props.detail.reviews}>
+        <For
+          each={props.detail.reviews}
+          keyed={(review) => review.id ?? `${review.author}:${review.submitted_at}`}
+        >
           {(review) => (
             <>
               <Show
-                when={review.body.trim() !== ""}
+                when={review().body.trim() !== ""}
                 fallback={
                   <p class="m-0 text-small text-muted">
-                    <ReviewHeader review={review} />
+                    <ReviewHeader review={review()} />
                   </p>
                 }
               >
-                <Message who={<ReviewHeader review={review} />}>{review.body}</Message>
+                <Message pull who={<ReviewHeader review={review()} />}>
+                  {review().body}
+                </Message>
               </Show>
               <For
                 each={threads().filter(
-                  (thread) => review.id !== undefined && thread.review_id === review.id,
+                  (thread) => review().id !== undefined && thread.review_id === review().id,
                 )}
+                keyed={threadKey}
               >
-                {(thread) => <Thread thread={thread} />}
+                {(thread) => <Thread thread={thread()} />}
               </For>
             </>
           )}
         </For>
-        <For each={strays()}>{(thread) => <Thread thread={thread} />}</For>
+        <For each={strays()} keyed={threadKey}>
+          {(thread) => <Thread thread={thread()} />}
+        </For>
         <Show when={props.detail.review_threads_problem}>
           {(text) => <p class="m-0 text-small text-muted">{text()}</p>}
         </Show>
@@ -368,7 +390,9 @@ export function PreviewBody(props: {
                 <PullActions model={model()} work={props.work} phone />
               </div>
             </Show>
-            <Message who={one().who}>{one().body === "" ? "No description." : one().body}</Message>
+            <Message pull={model().isPull()} who={one().who}>
+              {one().body === "" ? "No description." : one().body}
+            </Message>
             <Show when={model().issue()}>
               {(found) => (
                 <div>
@@ -387,8 +411,12 @@ export function PreviewBody(props: {
               )}
             </Show>
             <Show when={model().pull()}>{(detail) => <Reviews detail={detail()} />}</Show>
-            <For each={one().comments}>
-              {(entry) => <Message who={authored(entry)}>{entry.body}</Message>}
+            <For each={one().comments} keyed={commentKey}>
+              {(entry) => (
+                <Message pull={model().isPull()} who={authored(entry())}>
+                  {entry().body}
+                </Message>
+              )}
             </For>
             <CommentBox
               draftKey={`comment:${props.list}:${model().repoId() ?? ""}:${model().ref()?.repoKey ?? ""}:${model().ref()?.number ?? ""}`}

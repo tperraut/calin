@@ -408,6 +408,7 @@ export interface Api {
   listWorkRuns(query?: WorkQuery): Promise<WorkRuns>;
   /** One pull request in full; 404 for an unknown one. */
   getPullRequest(repoId: string, number: number): Promise<PullRequestDetail>;
+  getGitHubAttachment(id: string, signal: AbortSignal): Promise<Blob>;
   /** The changed files of a pull request with their patches; `truncated` when it is cut. */
   getPullRequestDiff(repoId: string, number: number): Promise<PullRequestDiff>;
   /** Comments on an issue or a pull request with the user's `gh` login. */
@@ -939,6 +940,11 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
         "GET",
         `${repoPath(repoId)}/pull-requests/${encodeURIComponent(String(number))}`,
       ),
+    async getGitHubAttachment(id, signal) {
+      const url = `${base}/github/attachments/${encodeURIComponent(id)}`;
+      const init = requestInit("GET", undefined, { Accept: "image/*" });
+      return (await http.sendTo(url, "GET", undefined, { ...init, signal })).blob();
+    },
     getPullRequestDiff: (repoId, number) =>
       json<PullRequestDiff>(
         "GET",

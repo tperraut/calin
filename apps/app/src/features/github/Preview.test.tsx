@@ -16,6 +16,8 @@ import { find } from "../../test/render";
 import { FOLD_OVER } from "./FilesChanged";
 
 const PATH = "/github/pulls?preview=acme%2Fweb%2F77";
+const image = "https://user-images.githubusercontent.com/42/example.png";
+const dark = "https://raw.githubusercontent.com/acme/web/main/dark.png";
 const pull = makeWorkPull("web", 77, { title: "Add the Export button" });
 const text = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
 const preview = (host: HTMLElement) => find(host, 'aside[aria-label="Preview"]');
@@ -238,18 +240,24 @@ describe("the Files changed tab", () => {
     expect(tab(host, "Conversation").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("has no tabs for an issue", async () => {
+  it("has no tabs and keeps images as links for an issue", async () => {
     const issue = makeWorkIssue("web", 5);
     const { host } = await mountApp("/github/issues?preview=acme%2Fweb%2F5", {
       api: {
         ...base(),
         listWorkIssues: () => Promise.resolve({ items: [issue], problems: [], updated_at: 1 }),
         getIssue: () =>
-          Promise.resolve({ issue: issue.issue, body: "The issue text.", comments: [] }),
+          Promise.resolve({
+            issue: issue.issue,
+            body: `The issue text. ![Diagram](${image})`,
+            comments: [],
+          }),
       },
     });
     await until(() => text(preview(host)).includes("The issue text."));
     expect(preview(host).querySelector('[role="tab"]')).toBeNull();
+    expect(preview(host).querySelector("img")).toBeNull();
+    expect(find(preview(host), `a[href="${image}"]`).textContent).toBe("Image: Diagram");
   });
 
   it("reads the diff only when the tab is opened, shows each file with its status and counts, and keeps it", async () => {
@@ -475,7 +483,287 @@ describe("the Reviews part", () => {
     await until(() => text(preview(failed.host)).includes("The line comments could not be read."));
   });
 
-  it("renders a review's text as Markdown, never as HTML", async () => {
+  it("keeps open sections and images when only the checks or discussion change", async () => {
+    const body = `<details><summary>Architecture</summary>![Diagram](${image})</details>`;
+    let updated = false;
+    const { host, socket } = await mountApp(PATH, {
+      api: base({
+        getPullRequest: () =>
+          detail({
+            body,
+            comments: [comment(body), comment(updated ? "New text" : "Old text")],
+            reviews: [{ id: "review", author: "user", state: "commented", body, submitted_at: 1 }],
+          })(),
+      }),
+    });
+    await until(() => text(preview(host)).includes("Old text"));
+    const folds = [...preview(host).querySelectorAll("details")];
+    expect(folds).toHaveLength(3);
+    for (const fold of folds) fold.open = true;
+    const images = [...preview(host).querySelectorAll("img")];
+    updated = true;
+    socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "web" });
+    await until(() => text(preview(host)).includes("New text"));
+    expect(folds.every((fold) => fold.open && fold.isConnected)).toBe(true);
+    expect(images).toHaveLength(3);
+    expect(images.every((img) => img.isConnected)).toBe(true);
+  });
+
+  it("preserves table rows, headings, lists, links and quotes around rich text", async () => {
+    const body = [
+      "## **Review <code>x</code> now**",
+      "",
+      "| Before | After |",
+      "| --- | --- |",
+      `| <!-- hidden --> <img src="${image}"> | ![after](${dark}) |`,
+      "| <sub>old</sub> | <b>new</b><br>line |",
+      "",
+      `- [![badge](${image})](https://example.com/report)`,
+      "- [see <b>this</b>](https://example.com)",
+      "",
+      "> <details>",
+      ">",
+      "> <summary>Changes</summary>",
+      `> ![quoted](${image})`,
+      "> </details>",
+    ].join("\n");
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("Review"));
+    const card = preview(host);
+    expect(card.querySelectorAll("td img")).toHaveLength(2);
+    expect(find(card, "td sub").textContent).toBe("old");
+    expect(find(card, "td b + br")).toBeTruthy();
+    expect(find(card, "h3 strong code").textContent).toBe("x");
+    expect(find(card, "li a img").closest("a")?.href).toBe("https://example.com/report");
+    expect(find(card, "li a b").textContent).toBe("this");
+    expect(find(card, "blockquote details img").getAttribute("alt")).toBe("quoted");
+    expect(card.querySelector("a a")).toBeNull();
+  });
+
+  it.each([
+    ["list", "- a\n- b", "li", 2],
+    ["table", `| Before | After |\n| --- | --- |\n| old | ![after](${image}) |`, "tbody tr", 1],
+  ] as const)("closes a fold immediately after a %s", async (_, content, selector, count) => {
+    const body = `<details>\n<summary>Changes</summary>\n\n${content}\n</details>\n\nAfter the fold`;
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("After the fold"));
+    const fold = find(preview(host), "details");
+    expect(text(fold)).not.toContain("After the fold");
+    expect(text(fold)).not.toContain("</details>");
+    expect(fold.querySelectorAll(selector)).toHaveLength(count);
+    if (selector === "tbody tr") expect(find(fold, "td img").getAttribute("src")).toBe(image);
+  });
+
+  it("keeps a single-line fold inside a list item", async () => {
+    const body = "- <details><summary>More</summary>**Content**</details>\n- Next";
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("Next"));
+    expect(find(preview(host), "li details strong").textContent).toBe("Content");
+    expect(text(find(preview(host), "li details"))).not.toContain("Next");
+  });
+
+  it("limits how far an image or badge can search for the end of its address", async () => {
+    const long = image + "x".repeat(2048);
+    const body = `![large](${long}) [![badge](${long})](https://example.com) End`;
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("End"));
+    expect(preview(host).querySelectorAll("img")).toHaveLength(0);
+  });
+
+  it("hides template comments across blocks and stops searching after an unmatched opener", async () => {
+    const body = [
+      "<!-- Describe",
+      "",
+      "# secret",
+      "- item -->",
+      "",
+      "Visible",
+      "",
+      "<!--".repeat(16000),
+    ].join("\n");
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("Visible"));
+    expect(text(preview(host))).not.toContain("secret");
+    expect(text(preview(host))).toContain("<!--");
+  });
+
+  it("requests only the visible dark attachment and keeps the original link while loading", async () => {
+    const id = "bbbbbbbb-2222-4333-8444-abcdef123456";
+    const asset = "https://github.com/user-attachments/assets/";
+    const light = asset + "aaaaaaaa-1111-4222-8333-123456789abc";
+    const body = `<a href="${light}"><picture><source media="(prefers-color-scheme: dark)" srcset="${asset}${id}"><img alt="Design" src="${light}"></picture></a>`;
+    const download = deferred<Blob>();
+    const getGitHubAttachment = vi.fn<Api["getGitHubAttachment"]>(() => download.promise);
+    let visible: (() => void) | undefined;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(notify: (entries: { isIntersecting: boolean }[]) => void) {
+          visible = () => notify([{ isIntersecting: true }]);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { host } = await mountApp(PATH, {
+        api: base({ getPullRequest: detail({ body }), getGitHubAttachment }),
+      });
+      await until(() => preview(host).querySelector(`a[href="${light}"]`) !== null);
+      expect(getGitHubAttachment).not.toHaveBeenCalled();
+      visible?.();
+      expect(getGitHubAttachment).toHaveBeenCalledExactlyOnceWith(id, expect.any(AbortSignal));
+      const link = find(preview(host), `a[href="${light}"]`);
+      expect(link.textContent).toContain("Design");
+      download.resolve(new Blob(["svg"], { type: "image/svg+xml" }));
+      await until(() => link.querySelector("img") !== null);
+      expect(find<HTMLImageElement>(link, "img").src).toBe("data:image/svg+xml;base64,c3Zn");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("folds a linked diagram with its Markdown caption and formatted summary", async () => {
+    const body = [
+      "## Changes",
+      "Diff: <code>origin/dev...fix_1</code> · <sub>Generated</sub>",
+      "",
+      "<details><summary><b>Booking</b></summary>",
+      "",
+      "Ghosted = `dev` today, **marked** = this PR.",
+      "",
+      `<a href="${image}"><picture><source media="(prefers-color-scheme: dark)" srcset="${dark}"><img width="2000" alt="Booking &amp; gifts" src="${image}"></picture></a>`,
+      "</details>",
+      "",
+      "Outside.",
+    ].join("\n");
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("Outside."));
+    const card = preview(host);
+    expect(find(card, "h3").textContent).toBe("Changes");
+    expect(find(card, "p code").textContent).toBe("origin/dev...fix_1");
+    expect(find(card, "sub").textContent).toBe("Generated");
+    const fold = find<HTMLDetailsElement>(card, "details");
+    expect(fold.open).toBe(false);
+    expect(find(fold, "summary b").textContent).toBe("Booking");
+    expect(find(fold, "strong").textContent).toBe("marked");
+    expect(text(fold)).not.toContain("Outside.");
+    const diagram = find<HTMLImageElement>(fold, "a img");
+    expect(diagram.alt).toBe("Booking & gifts");
+    expect(diagram.closest("a")?.href).toBe(image);
+    expect(diagram.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(diagram.src).toBe(dark);
+    expect(text(card)).not.toMatch(/<\/?(a|picture|source|details|code|sub)\b/);
+  });
+
+  it("preserves code examples and renders the Markdown in an open fold", async () => {
+    const example = "<details><summary>Example</summary></details>";
+    const body = [
+      `\`${example}\``,
+      "",
+      "<details open>",
+      "<summary>**Tests**</summary>",
+      "",
+      "A <b>case</b><br>with <code>&lt;input&gt; &amp; **text**</code>.",
+      "",
+      "~~~",
+      "<!-- example -->",
+      "~~~",
+      "",
+      "</details>",
+    ].join("\n");
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("Tests"));
+    const card = preview(host);
+    expect(find(card, "p code").textContent).toBe(example);
+    expect(card.querySelectorAll("details")).toHaveLength(1);
+    const fold = find(card, "details[open]");
+    expect(find(fold, "summary strong").textContent).toBe("Tests");
+    expect(find(fold, "p b").textContent).toBe("case");
+    expect(fold.querySelector("p br")).not.toBeNull();
+    expect(find(fold, "p code").textContent).toBe("<input> & **text**");
+    expect(find(fold, "pre code").textContent).toBe("<!-- example -->");
+  });
+
+  it("shows HTML and Markdown pictures in discussion and keeps a link if loading fails", async () => {
+    const { host } = await mountApp(PATH, {
+      api: base({
+        getPullRequest: detail({
+          comments: [comment(`![Diagram](${image})`)],
+          reviews: [
+            {
+              author: "octocat",
+              state: "commented",
+              body: `<img src='${dark}' alt='Review'>`,
+              submitted_at: 1,
+            },
+          ],
+        }),
+      }),
+    });
+    await until(() => text(preview(host)).includes("The body."));
+    const card = preview(host);
+    expect(find<HTMLAnchorElement>(card, `a:has(img[alt="Review"])`).href).toBe(dark);
+    const diagram = find<HTMLImageElement>(card, 'img[alt="Diagram"]');
+    expect(diagram.src).toBe(image);
+    expect(diagram.closest("a")?.href).toBe(image);
+    diagram.dispatchEvent(new Event("error"));
+    await until(() => text(card).includes("Image: Diagram"));
+    expect(find(card, `a[href="${image}"]`).textContent).toBe("Image: Diagram");
+  });
+
+  it("only loads GitHub images from exact HTTPS origins", async () => {
+    const sources = [
+      "https://user-images.githubusercontent.com/42/example.png",
+      "https://private-user-images.githubusercontent.com/42/diagram.png?jwt=example",
+      "https://raw.githubusercontent.com/acme/web/main/shot.png",
+    ];
+    const body = [
+      ...sources.map((src) => `![Diagram](${src})`),
+      "![fake](https://raw.githubusercontent.com.example.org/main.png)",
+      "![fake](https://raw.githubusercontent.com@other.example.org/main.png)",
+      "![fake](https://raw.githubusercontent.com:8443/main.png)",
+      "![fake](http://user-images.githubusercontent.com/42/main.png)",
+      "![fake](https://example.githubusercontent.com/main.png)",
+      "Outside.",
+    ].join("\n");
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("Outside."));
+    expect([...preview(host).querySelectorAll("img")].map((img) => img.src)).toEqual(sources);
+  });
+
+  it("keeps image syntax literal inside code and ignores untrusted elements and attributes", async () => {
+    const sample = `<img src="${image}">`;
+    const body = [
+      `\`${sample}\``,
+      `\`\`Example with \` and ${sample}\`\``,
+      "~~~",
+      `![example](${image})`,
+      "~~~",
+      '<iframe src="https://example.com"></iframe><svg onload="bad()"></svg>',
+      `<a href="javascript:bad()"><picture><source media="(prefers-color-scheme: dark)" srcset="${dark} 1x, https://example.com/track 2x"><img src="${image}" onerror="bad()" style="display:none" alt="Good"></picture></a>`,
+      `![fake](${image.replace(".com", ".com.example.com")})`,
+      `![port](${image.replace(".com", ".com:8443")})`,
+      `![http](${image.replace("https:", "http:")})`,
+      '<img src="https://github.com/user-attachments/assets/not-an-id">',
+      '<img src="https://github.com/logout">',
+      '<img src="data:image/png;base64,abc">',
+    ].join("\n");
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("example"));
+    const card = preview(host);
+    expect(find(card, "p code").textContent).toBe(sample);
+    expect(card.querySelectorAll("p code")[1]?.textContent).toBe(`Example with \` and ${sample}`);
+    expect(find(card, "pre code").textContent).toBe(`![example](${image})`);
+    expect([...card.querySelectorAll("img")].map((img) => img.src)).toEqual([image]);
+    expect(
+      card.querySelector(
+        'iframe, svg[onload], [onerror], img[style], [srcset], a[href^="javascript:"]',
+      ),
+    ).toBeNull();
+  });
+
+  it("does not turn a review's event handler or relative image URL into markup", async () => {
     const { host } = await mountApp(PATH, {
       api: base({
         getPullRequest: detail({
