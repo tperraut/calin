@@ -1186,7 +1186,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const diagramRequest = page.waitForRequest(`${base}${imagePath}`);
   await page.route(`${base}${imagePath}`, async (route) => {
     await pendingImage.promise;
-    await route.continue();
+    await route.fulfill({ path: "../docs/specs/diagrams/calin-architecture.svg", contentType: "image/svg+xml" });
   });
   const pullDetailPath = "**/api/v1/repos/*/pull-requests/*";
   await page.route(pullDetailPath, async (route) => {
@@ -1225,22 +1225,28 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const diagram = preview.getByRole("img", { name: "Calin architecture" });
   await diagram.waitFor({ timeout: 5000 });
   await diagram.evaluate((image) => image.decode());
-  await preview.getByRole("img", { name: "Server diagram" }).waitFor({ timeout: 5000 });
-  check("expanding the section loads its diagram once", foldedRequests === 1);
+  const serverImage = preview.getByRole("img", { name: "Server diagram" });
+  await serverImage.waitFor({ timeout: 5000 });
+  await serverImage.evaluate((image) => image.decode());
+  check("expanding the section loads its diagram from Calin once", foldedRequests === 1);
   check("the PR diagram links to the original GitHub attachment",
     await diagram.evaluate((image) => image.closest("a")?.href) === diagramUrl);
+  const fullSize = preview.getByRole("link", { name: "Open at full size" });
   for (const viewport of [DESKTOP, PHONE]) {
     await page.setViewportSize(viewport);
+    await fullSize.waitFor({ state: viewport === PHONE ? "hidden" : "visible" });
     await preview.locator(`a[href="${diagramUrl}"]`).scrollIntoViewIfNeeded();
-    await diagram.scrollIntoViewIfNeeded();
+    await diagram.evaluate((image) => image.decode());
     const box = await diagram.boundingBox();
     const panel = await preview.boundingBox();
     check(`the PR diagram fits the preview at ${viewport.width}px`,
-      box.width > 0 && box.x >= panel.x && box.x + box.width <= panel.x + panel.width + 1 && !(await overflows(page)));
+      box.width > 0 && box.width < await diagram.evaluate((image) => image.naturalWidth) &&
+      box.x >= panel.x && box.x + box.width <= panel.x + panel.width + 1 && !(await overflows(page)));
     await gh.shot(viewport === PHONE ? "preview-phone" : "preview");
   }
   await page.unroute(pullDetailPath);
   await page.setViewportSize(DESKTOP);
+  await fullSize.waitFor();
   await preview.getByRole("textbox", { name: "Add a comment" }).fill("Looks good from Calin's e2e");
   await preview.getByRole("button", { name: /^Comment/ }).click();
   await gh.bodyHas("Looks good from Calin's e2e", 10000);

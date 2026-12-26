@@ -632,6 +632,7 @@ describe("the Reviews part", () => {
     const sample = `<img src="${image}">`;
     const body = [
       `\`${sample}\``,
+      `\`\`Example with \` and ${sample}\`\``,
       "~~~",
       `![example](${image})`,
       "~~~",
@@ -648,6 +649,7 @@ describe("the Reviews part", () => {
     await until(() => text(preview(host)).includes("example"));
     const card = preview(host);
     expect(find(card, "p code").textContent).toBe(sample);
+    expect(card.querySelectorAll("p code")[1]?.textContent).toBe(`Example with \` and ${sample}`);
     expect(find(card, "pre code").textContent).toBe(`![example](${image})`);
     expect([...card.querySelectorAll("img")].map((img) => img.src)).toEqual([image]);
     expect(

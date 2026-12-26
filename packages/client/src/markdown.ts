@@ -235,6 +235,19 @@ function codeSpanAt(scan: Scan, at: number): Step {
   return { node: { kind: "code", text }, end: close + run };
 }
 
+export function* matchesOutsideCode(text: string, patterns: readonly RegExp[]) {
+  const scan: Scan = { text, depth: 0, inLink: false, memos: new Map() };
+  const search = new RegExp(
+    [/`|\\./, ...patterns].map((pattern) => pattern.source).join("|"),
+    "gi",
+  );
+  for (let match = search.exec(text); match; match = search.exec(text)) {
+    if (match[0] === "") search.lastIndex++;
+    else if (match[0] === "`") search.lastIndex = codeSpanAt(scan, match.index).end;
+    else if (!match[0].startsWith("\\")) yield match;
+  }
+}
+
 /** Start of the next run of backticks exactly `length` long, at or after `from`. */
 const closingTicks = (scan: Scan, from: number, length: number): number =>
   remembered(scan, `\`${length}`, from, (start) =>
