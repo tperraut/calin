@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -75,7 +75,7 @@ struct Row {
     events: Vec<Position>,
     pending: bool,
     context: bool,
-    subagent: bool,
+    agent: Option<String>,
     task: bool,
     is_call: bool,
     hidden: bool,
@@ -85,7 +85,7 @@ struct Row {
 impl Row {
     fn record(&mut self, kind: &str, pos: Position, event: &rusqlite::Row<'_>) -> Result<()> {
         if self.events.is_empty() {
-            self.subagent = event.get(7)?;
+            self.agent = event.get(5)?;
         }
         match kind {
             "item_started" | "item_completed" => {
@@ -147,10 +147,7 @@ pub(super) fn select(db: &Connection, session_id: &str, head_seq: u64) -> Result
         |row| index::uint(row, 0),
     )?;
     let mut statement = db.prepare_cached(
-        "SELECT seq, log_offset, kind, conversation_key, tool_item_id, agent_id, item_kind,
-                agent_id IS NOT NULL AND agent_id IN (
-                    SELECT id FROM agents WHERE session_id = ?1 AND kind = 'subagent'
-                )
+        "SELECT seq, log_offset, kind, conversation_key, tool_item_id, agent_id, item_kind
          FROM events WHERE session_id = ?1
            AND kind NOT IN ('limits', 'tool_output_measured', 'ignored', 'compaction', 'idle_return')
          ORDER BY seq",
@@ -194,7 +191,8 @@ pub(super) fn select(db: &Connection, session_id: &str, head_seq: u64) -> Result
         }
     }
     positions.extend(latest.into_values());
-    snapshot.recent_from = recent_rows(rows, &mut positions);
+    let groups = subagent_starts(db, session_id, &rows)?;
+    snapshot.recent_from = recent_rows(rows, groups, &mut positions);
     snapshot.has_older = snapshot.recent_from > 1;
     positions.sort_unstable_by_key(|pos| pos.seq);
     Ok(Selection {
@@ -220,7 +218,69 @@ fn record_row(
     Ok(())
 }
 
-fn recent_rows(mut rows: HashMap<String, Row>, positions: &mut Vec<Position>) -> u64 {
+fn subagent_starts(
+    db: &Connection,
+    session_id: &str,
+    rows: &HashMap<String, Row>,
+) -> Result<HashMap<String, u64>> {
+    let agents = index::query_all(
+        db,
+        "SELECT a.id, a.parent_agent_id, a.spawned_seq, cause.conversation_key
+         FROM agents a
+         JOIN events spawn ON spawn.session_id = a.session_id AND spawn.seq = a.spawned_seq
+         LEFT JOIN events cause ON cause.session_id = a.session_id AND cause.id = spawn.parent_id
+         WHERE a.session_id = ?1 AND a.kind = 'subagent' ORDER BY a.spawned_seq",
+        [session_id],
+        |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                index::uint(r, 2)?,
+                r.get::<_, Option<String>>(3)?,
+            ))
+        },
+    )?;
+    let mut groups = HashMap::new();
+    if agents.is_empty() {
+        return Ok(groups);
+    }
+    let tasks: Vec<_> = rows.values().filter(|row| row.task).collect();
+    let mut taken = HashSet::new();
+    for (id, parent, spawn, cause) in agents {
+        let named = cause
+            .as_ref()
+            .and_then(|key| rows.get(key))
+            .filter(|row| row.task);
+        let call = named.or_else(|| {
+            tasks
+                .iter()
+                .copied()
+                .filter(|row| {
+                    let start = row.events[0].seq;
+                    row.agent == parent
+                        && start < spawn
+                        && !taken.contains(&start)
+                        && (row.pending || row.events.last().is_some_and(|end| end.seq > spawn))
+                })
+                .max_by_key(|row| row.events[0].seq)
+        });
+        let start = call.map_or(u64::MAX, |row| row.events[0].seq);
+        taken.insert(start);
+        groups.insert(id, start);
+    }
+    for row in rows.values() {
+        if let Some(start) = row.agent.as_ref().and_then(|id| groups.get_mut(id)) {
+            *start = (*start).min(row.events[0].seq);
+        }
+    }
+    Ok(groups)
+}
+
+fn recent_rows(
+    mut rows: HashMap<String, Row>,
+    groups: HashMap<String, u64>,
+    positions: &mut Vec<Position>,
+) -> u64 {
     let linked: Vec<_> = rows.extract_if(|_, row| row.tool.is_some()).collect();
     for (key, row) in linked {
         let tool = row
@@ -236,19 +296,21 @@ fn recent_rows(mut rows: HashMap<String, Row>, positions: &mut Vec<Position>) ->
     }
     let mut rows: Vec<_> = rows.into_iter().collect();
     rows.sort_unstable_by_key(|(_, row)| std::cmp::Reverse(row.events[0].seq));
-    let group_start = rows.iter().rposition(|(_, row)| row.task || row.subagent);
-    let mut include_group = false;
+    let mut group_start = u64::MAX;
     let mut blocks = 0;
     let mut tool_run = false;
     let mut recent_from = 1;
     for (i, (key, row)) in rows.into_iter().enumerate() {
-        let visible = !row.hidden && !row.subagent;
+        let group = row.agent.as_ref().and_then(|id| groups.get(id));
+        let visible = !row.hidden && group.is_none();
         let keep = i < RECENT_ROWS
             || blocks < PAGE_BLOCKS
             || (tool_run && (!visible || row.is_call))
-            || (include_group && group_start.is_some_and(|start| i <= start));
+            || row.events[0].seq >= group_start;
         if keep {
-            include_group |= row.subagent;
+            if let Some(start) = group {
+                group_start = group_start.min(*start);
+            }
             if visible {
                 if !tool_run || !row.is_call {
                     blocks += 1;
@@ -257,6 +319,7 @@ fn recent_rows(mut rows: HashMap<String, Row>, positions: &mut Vec<Position>) ->
             }
         } else if recent_from == 1 {
             recent_from = row.events[0].seq + 1;
+            tool_run = false;
         }
         if keep || row.pending || row.context || key.starts_with("dispatch:") {
             positions.extend(row.events);

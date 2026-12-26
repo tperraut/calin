@@ -452,13 +452,15 @@ A replay builds state privately until the subscription reaches its head. Live ev
 their original sequence numbers. An inactive view can be reused within the same connection
 owner by asking for events after its last applied sequence. Each socket keeps its active
 views and the four most recently closed sessions in memory. A cold read starts when the
-first reader asks for a session absent from both sets. This happens in a fresh tab, after
-a reload, on a new socket client, or after eviction. A transport reconnect within the
-same client resumes from its cursor. A cached chat opened while reconnecting waits for
+first reader has neither an active view nor a saved subscription or event cursor.
+This happens in a fresh tab, after a reload, on a new socket client, or after four other
+sessions displace the inactive view. Closing the last reader before the first event or
+acknowledgement can also leave the next reader starting from zero. A transport reconnect
+within the same client resumes from its cursor. A cached chat opened while reconnecting waits for
 the server to confirm the replay head before deciding where unread messages begin.
 Joining a replay that already covers the reader's cursor leaves that replay running.
-Opening Flow or Info can start the planner read
-before the user clicks the chat. A click during that read shares the remaining wait.
+Opening Flow or Info can start the planner read before the user clicks the chat.
+A click during that read shares the remaining wait.
 
 On a cold read the paired browser requests `GET /api/v1/sessions/{id}/conversation`.
 When the task list already reports at most 60 events, the browser can read that short
@@ -481,9 +483,8 @@ It preserves pending actions, file links, stop reasons and work in progress. Eve
 `recent_from` provide context, such as a prior repo attachment, without inserting
 isolated old messages into the recent conversation. Pending requests stay actionable.
 Completed items replace their streaming deltas. When local rows run out, the same
-route with `?full=true`
-returns the whole log through a new head. The browser keeps live events beyond that
-head. Readers share one request. A saved position outside the snapshot requires the
+route with `?full=true` returns the whole log through a new head. The browser keeps live
+events beyond that head. Readers share one request. A saved position outside the snapshot requires the
 full history before scrolling. An unread marker outside it can wait until the user
 selects **Jump to new**. A subagent view or an absent planner recap when ordering
 artifacts by value may also require the full history.
@@ -501,9 +502,11 @@ on an idle machine after building the release and installing the e2e dependencie
 Use a private fixture directory containing one subdirectory per session in the task,
 each with its own `session.json` and `events.ndjson`. Choose a task at rest with more than
 30 blocks, an enabled message box and a unique phrase visible in the last reply. The check copies
-those files to a temporary dry-run server. It times a fresh navigation, a reload and a click
-from Flow until the reply and message box are visible. At least 95 of 100 opens in
-each group must take less than 300 ms.
+those files to a temporary dry-run server. It times four paths until the reply and enabled
+message box are visible. Fresh links and reloads start at navigation. Flow timings start
+at the click, once as soon as the link appears on a fresh task graph and once after
+returning to the graph from chat. At least 95 of 100 opens in each group must take
+less than 300 ms.
 
 ### Code samples in Markdown
 
