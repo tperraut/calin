@@ -17,6 +17,7 @@ import { IconButton } from "../../ui/IconButton";
 import { FoldArrow } from "../../ui/Section";
 import { StartButton } from "./IssuesList";
 import { Markdown } from "../flow/Markdown";
+import { PullMarkdown } from "./PullMarkdown";
 import {
   RUN_LOOK,
   WORK_REVIEW_LOOK,
@@ -35,18 +36,19 @@ import type { WorkStore } from "./work";
 
 export { RERUN_POLL_MS };
 
-/**
- * A message card: who wrote it in a header band, then what, read as Markdown the way GitHub
- * shows it. The text is outside input: the reader never makes HTML, and loads nothing.
- */
-function Message(props: { who: JSX.Element; children: string }) {
+function Message(props: { who: JSX.Element; pull: boolean; children: string }) {
   return (
     <div class="overflow-hidden rounded-box border border-line bg-card">
       <div class="border-b border-line bg-panel px-4 py-2 text-small font-medium text-muted">
         {props.who}
       </div>
       <div class="px-4 py-3">
-        <Markdown text={githubMarkdown(props.children)} look="document" />
+        <Show
+          when={props.pull}
+          fallback={<Markdown text={githubMarkdown(props.children)} look="document" />}
+        >
+          <PullMarkdown text={props.children} />
+        </Show>
       </div>
     </div>
   );
@@ -92,7 +94,11 @@ function Thread(props: { thread: ReviewThread }) {
       <Show when={open()}>
         <div class="flex flex-col gap-3 border-t border-line p-3">
           <For each={props.thread.comments}>
-            {(comment) => <Message who={authored(comment)}>{comment.body}</Message>}
+            {(comment) => (
+              <Message pull who={authored(comment)}>
+                {comment.body}
+              </Message>
+            )}
           </For>
         </div>
       </Show>
@@ -135,7 +141,9 @@ function Reviews(props: { detail: PullRequestDetail }) {
                   </p>
                 }
               >
-                <Message who={<ReviewHeader review={review} />}>{review.body}</Message>
+                <Message pull who={<ReviewHeader review={review} />}>
+                  {review.body}
+                </Message>
               </Show>
               <For
                 each={threads().filter(
@@ -368,7 +376,9 @@ export function PreviewBody(props: {
                 <PullActions model={model()} work={props.work} phone />
               </div>
             </Show>
-            <Message who={one().who}>{one().body === "" ? "No description." : one().body}</Message>
+            <Message pull={model().isPull()} who={one().who}>
+              {one().body === "" ? "No description." : one().body}
+            </Message>
             <Show when={model().issue()}>
               {(found) => (
                 <div>
@@ -388,7 +398,11 @@ export function PreviewBody(props: {
             </Show>
             <Show when={model().pull()}>{(detail) => <Reviews detail={detail()} />}</Show>
             <For each={one().comments}>
-              {(entry) => <Message who={authored(entry)}>{entry.body}</Message>}
+              {(entry) => (
+                <Message pull={model().isPull()} who={authored(entry)}>
+                  {entry.body}
+                </Message>
+              )}
             </For>
             <CommentBox
               draftKey={`comment:${props.list}:${model().repoId() ?? ""}:${model().ref()?.repoKey ?? ""}:${model().ref()?.number ?? ""}`}

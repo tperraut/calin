@@ -117,7 +117,7 @@ export function safeUrl(url: string | null | undefined): string | undefined {
   return url !== null && url !== undefined && /^https?:\/\//i.test(url) ? url : undefined;
 }
 
-const attribute = (tag: string, name: string): string | undefined =>
+export const attribute = (tag: string, name: string): string | undefined =>
   new RegExp(`\\b${name}\\s*=\\s*"([^"]*)"`, "i").exec(tag)?.[1] ??
   new RegExp(`\\b${name}\\s*=\\s*'([^']*)'`, "i").exec(tag)?.[1];
 
