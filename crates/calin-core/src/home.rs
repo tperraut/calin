@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 /// Overrides the data directory.
 pub const ENV_HOME: &str = "CALIN_HOME";
 
+/// Set in the environment of every agent: the session's artifacts folder.
+pub const ENV_ARTIFACTS_DIR: &str = "CALIN_ARTIFACTS_DIR";
+
 const DEFAULT_DIR: &str = ".calin";
 
 #[derive(Debug, thiserror::Error)]
@@ -111,6 +114,12 @@ impl Home {
     pub fn work_dir(&self, session_id: &str) -> PathBuf {
         self.session_dir(session_id).join("work")
     }
+
+    /// Where the session's agents create the files meant for the user to read
+    /// (workspace spec, section 7).
+    pub fn artifacts_dir(&self, session_id: &str) -> PathBuf {
+        self.work_dir(session_id).join("artifacts")
+    }
 }
 
 /// The data directory: `explicit` (the `--home` flag) if given, else
@@ -207,6 +216,10 @@ mod tests {
             PathBuf::from("/data/sessions/s1/session.json")
         );
         assert_eq!(home.work_dir("s1"), PathBuf::from("/data/sessions/s1/work"));
+        assert_eq!(
+            home.artifacts_dir("s1"),
+            PathBuf::from("/data/sessions/s1/work/artifacts")
+        );
         assert_eq!(
             home.attachments_dir("s1"),
             PathBuf::from("/data/sessions/s1/attachments")

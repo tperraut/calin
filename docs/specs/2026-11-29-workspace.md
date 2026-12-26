@@ -610,6 +610,24 @@ The Artifacts tool and the Artifacts section of the Info panel show what a task 
 Markdown, pages, diagrams and images, whatever wrote them (a skill's shell command, a tool, an
 agent, a child session).
 
+### The artifacts folder (2026-12-26)
+
+Every session, a child session included, has an artifacts folder: `sessions/<id>/work/artifacts/` in
+the data directory. An agent creates every file meant for the user there, so the file is listed
+instead of lost in `/tmp`.
+
+- **Made before every start** of an agent, the first one and each resume. A link in its place is
+  refused and the start fails: the agent would be let into whatever the link points to.
+- **Known to the agent** by its system prompt (the path, and what goes there) and by
+  `CALIN_ARTIFACTS_DIR` in its process's environment, for scripts and subagents, which do not see the
+  prompt.
+- **Open to the agent** like a `write` repo: it is one of the directories the agent starts with
+  (`--add-dir` for Claude Code, a writable root for Codex), and the permission policy allows file
+  tools in it when the session accepts edits, also when the agent works in a repo attached `read`.
+  A session that asks about every edit asks about these too.
+- A file that belongs to a repo's change still goes in the repo. Files elsewhere in the worktrees
+  and the work folder are listed as before.
+
 ### Why a file was missed (issue 8)
 
 Until this section Calin had no model of an artifact at all: the tool was a placeholder and the
@@ -627,7 +645,7 @@ in `.archify/` still count.
 - **Kinds**, by extension only: Markdown (`.md`, `.markdown`), page (`.html`, `.htm`), diagram
   (`.svg`), image (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`). Any other file is never an artifact.
 - **Directories**: the worktree of each `write` or `live` repo of the session, and its own work
-  folder (where a session with no repo works). A repo attached `read` is not the session's to
+  folder (where a session with no repo works), which holds its artifacts folder. A repo attached `read` is not the session's to
   change. A repo whose worktree was deleted has none listed.
 - **Untracked** means absent from the current Git index (`git ls-files`). Edited tracked files
   stay out of the list. Staging a new file removes it on the next refresh. In a work folder

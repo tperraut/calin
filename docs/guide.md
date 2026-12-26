@@ -1573,6 +1573,7 @@ you registered by hand, automations and sign-in state:
     session.json             what the session was created with
     work/                    working directory of a session with no repo; worktrees made
                              before 2026-11-30 (one folder per repo name)
+      artifacts/             files agents create for you: reports, plans, pages, pictures
     attachments/<id>/<name>  files sent with the session's messages
   uploads/                   files picked but not sent yet; removed after a day
 ```
@@ -1879,6 +1880,11 @@ with no pull request yet has them for its worktree in the task.
 Artifacts lists what the task and its child sessions produced (workspace spec, section 7).
 Select a file to open it at full size over the current view. Close it to pick up where you left off.
 On a phone, the Flow page shows the Agents list and the Info sections under the graph.
+
+Agents are told to create every file meant for you in their session's artifacts folder,
+`sessions/<id>/work/artifacts/` in the data directory. They also get its path in
+`CALIN_ARTIFACTS_DIR`, which your own scripts and skills can use as their output folder. An agent
+writes there without asking, unless the task asks about every edit.
 
 The Artifacts tool (`/tasks/{task}/artifacts`) shows each artifact as a card with its kind, where it
 is and which session made it. Refresh reads the list again (it is read when a session starts or changes status, not on every event). Open full size shows a page in a sandboxed frame (it runs its own

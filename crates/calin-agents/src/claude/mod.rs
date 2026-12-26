@@ -237,7 +237,11 @@ fn command_args(
 /// stays unset, so the user's own Claude Code settings decide.
 fn command_env(params: &StartParams, limits: output_limits::Applied) -> Vec<(OsString, OsString)> {
     let advisor = (!params.advisor).then(|| (ENV_NO_ADVISOR.into(), "1".into()));
-    advisor.into_iter().chain(limits.env()).collect()
+    advisor
+        .into_iter()
+        .chain(limits.env())
+        .chain(params.env.iter().cloned())
+        .collect()
 }
 
 /// The CLI mode that asks exactly when Calin's mode wants to be asked.

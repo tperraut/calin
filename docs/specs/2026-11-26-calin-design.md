@@ -113,6 +113,7 @@ One Rust process contains everything. It runs on the VPS, or inside the desktop 
     session.json               what the session was created with
     work/                      the working directory of a session with no repo; before
                                2026-11-30, its worktrees (work/api/, work/web/)
+      artifacts/               files agents create for the user (2026-11-29-workspace.md, section 7)
 
 <repo>/.worktrees/<slug>-<session id>/ a session's worktree of that repo, kept out of git by the
                                repo's info/exclude (2026-11-29-workspace.md, section 2)
@@ -232,7 +233,7 @@ One interface, these implementations:
 | ACP | Agent Client Protocol, JSON-RPC over stdio | Not built: Codex covers the second agent |
 | Mock | Replays recorded fixtures | Tests, end-to-end runs and demos with no login |
 
-The Claude runner passes `--add-dir` for each attached repo, `--mcp-config` for Calin's tools,
+The Claude runner passes `--add-dir` for each attached repo and the session's artifacts folder, `--mcp-config` for Calin's tools,
 `--permission-prompt-tool` so that permission requests appear in the UI, and `--resume` to continue.
 All of these flags exist in the installed CLI (2.1.332). It also passes `--replay-user-messages`:
 the CLI echoes each user message when it reads it. A message written during a turn is read after
