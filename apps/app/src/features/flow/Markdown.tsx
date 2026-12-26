@@ -46,7 +46,7 @@ function Code(props: { text: string }) {
   );
 }
 
-function inlines(nodes: readonly Inline[]): JSX.Element {
+export function inlines(nodes: readonly Inline[]): JSX.Element {
   return (
     <For each={nodes}>
       {(node) => {
@@ -206,7 +206,7 @@ const DOCUMENT_HEADING = [
   "m-0 font-semibold",
 ];
 
-function blockElement(block: Block, look: MarkdownLook): JSX.Element {
+export function blockElement(block: Block, look: MarkdownLook): JSX.Element {
   switch (block.kind) {
     case "paragraph":
       return <p class="m-0">{inlines(block.content)}</p>;

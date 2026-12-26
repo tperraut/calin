@@ -16,6 +16,8 @@ import { find } from "../../test/render";
 import { FOLD_OVER } from "./FilesChanged";
 
 const PATH = "/github/pulls?preview=acme%2Fweb%2F77";
+const image = "https://github.com/user-attachments/assets/aaaaaaaa-1111-4222-8333-123456789abc";
+const dark = "https://github.com/user-attachments/assets/bbbbbbbb-2222-4333-8444-abcdef123456";
 const pull = makeWorkPull("web", 77, { title: "Add the Export button" });
 const text = (element: Element) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
 const preview = (host: HTMLElement) => find(host, 'aside[aria-label="Preview"]');
@@ -238,18 +240,24 @@ describe("the Files changed tab", () => {
     expect(tab(host, "Conversation").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("has no tabs for an issue", async () => {
+  it("has no tabs and keeps images as links for an issue", async () => {
     const issue = makeWorkIssue("web", 5);
     const { host } = await mountApp("/github/issues?preview=acme%2Fweb%2F5", {
       api: {
         ...base(),
         listWorkIssues: () => Promise.resolve({ items: [issue], problems: [], updated_at: 1 }),
         getIssue: () =>
-          Promise.resolve({ issue: issue.issue, body: "The issue text.", comments: [] }),
+          Promise.resolve({
+            issue: issue.issue,
+            body: `The issue text. ![Diagram](${image})`,
+            comments: [],
+          }),
       },
     });
     await until(() => text(preview(host)).includes("The issue text."));
     expect(preview(host).querySelector('[role="tab"]')).toBeNull();
+    expect(preview(host).querySelector("img")).toBeNull();
+    expect(find(preview(host), `a[href="${image}"]`).textContent).toBe("Image: Diagram");
   });
 
   it("reads the diff only when the tab is opened, shows each file with its status and counts, and keeps it", async () => {
@@ -475,7 +483,145 @@ describe("the Reviews part", () => {
     await until(() => text(preview(failed.host)).includes("The line comments could not be read."));
   });
 
-  it("renders a review's text as Markdown, never as HTML", async () => {
+  it("folds a linked diagram with its Markdown caption and formatted summary", async () => {
+    const body = [
+      "## Changes",
+      "Diff: <code>origin/dev...fix_1</code> · <sub>Generated</sub>",
+      "",
+      "<details><summary><b>Booking</b></summary>",
+      "",
+      "Ghosted = `dev` today, **marked** = this PR.",
+      "",
+      `<a href="${image}"><picture><source media="(prefers-color-scheme: dark)" srcset="${dark}"><img width="2000" alt="Booking &amp; gifts" src="${image}"></picture></a>`,
+      "</details>",
+      "",
+      "Outside.",
+    ].join("\n");
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("Outside."));
+    const card = preview(host);
+    expect(find(card, "h3").textContent).toBe("Changes");
+    expect(find(card, "p code").textContent).toBe("origin/dev...fix_1");
+    expect(find(card, "sub").textContent).toBe("Generated");
+    const fold = find<HTMLDetailsElement>(card, "details");
+    expect(fold.open).toBe(false);
+    expect(find(fold, "summary b").textContent).toBe("Booking");
+    expect(find(fold, "strong").textContent).toBe("marked");
+    expect(text(fold)).not.toContain("Outside.");
+    const diagram = find<HTMLImageElement>(fold, "a img");
+    expect(diagram.alt).toBe("Booking & gifts");
+    expect(diagram.closest("a")?.href).toBe(image);
+    expect(diagram.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(diagram.src).toBe(dark);
+    expect(text(card)).not.toMatch(/<\/?(a|picture|source|details|code|sub)\b/);
+  });
+
+  it("preserves code examples and renders the Markdown in an open fold", async () => {
+    const example = "<details><summary>Example</summary></details>";
+    const body = [
+      `\`${example}\``,
+      "",
+      "<details open>",
+      "<summary>**Tests**</summary>",
+      "",
+      "A <b>case</b><br>with <code>&lt;input&gt; &amp; **text**</code>.",
+      "",
+      "~~~",
+      "<!-- example -->",
+      "~~~",
+      "",
+      "</details>",
+    ].join("\n");
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("Tests"));
+    const card = preview(host);
+    expect(find(card, "p code").textContent).toBe(example);
+    expect(card.querySelectorAll("details")).toHaveLength(1);
+    const fold = find(card, "details[open]");
+    expect(find(fold, "summary strong").textContent).toBe("Tests");
+    expect(find(fold, "p b").textContent).toBe("case");
+    expect(fold.querySelector("p br")).not.toBeNull();
+    expect(find(fold, "p code").textContent).toBe("<input> & **text**");
+    expect(find(fold, "pre code").textContent).toBe("<!-- example -->");
+  });
+
+  it("shows HTML and Markdown pictures in discussion and keeps a link if loading fails", async () => {
+    const { host } = await mountApp(PATH, {
+      api: base({
+        getPullRequest: detail({
+          comments: [comment(`![Diagram](${image})`)],
+          reviews: [
+            {
+              author: "octocat",
+              state: "commented",
+              body: `<img src='${dark}' alt='Review'>`,
+              submitted_at: 1,
+            },
+          ],
+        }),
+      }),
+    });
+    await until(() => text(preview(host)).includes("The body."));
+    const card = preview(host);
+    expect(find<HTMLAnchorElement>(card, `a:has(img[alt="Review"])`).href).toBe(dark);
+    const diagram = find<HTMLImageElement>(card, 'img[alt="Diagram"]');
+    expect(diagram.src).toBe(image);
+    expect(diagram.closest("a")?.href).toBe(image);
+    diagram.dispatchEvent(new Event("error"));
+    await until(() => text(card).includes("Image: Diagram"));
+    expect(find(card, `a[href="${image}"]`).textContent).toBe("Image: Diagram");
+  });
+
+  it("only loads GitHub images from exact HTTPS origins", async () => {
+    const sources = [
+      "https://user-images.githubusercontent.com/42/example.png",
+      "https://private-user-images.githubusercontent.com/42/diagram.png?jwt=example",
+      "https://raw.githubusercontent.com/acme/web/main/shot.png",
+    ];
+    const body = [
+      ...sources.map((src) => `![Diagram](${src})`),
+      "![fake](https://raw.githubusercontent.com.example.org/main.png)",
+      "![fake](https://raw.githubusercontent.com@other.example.org/main.png)",
+      "![fake](https://raw.githubusercontent.com:8443/main.png)",
+      "![fake](http://user-images.githubusercontent.com/42/main.png)",
+      "![fake](https://example.githubusercontent.com/main.png)",
+      "Outside.",
+    ].join("\n");
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("Outside."));
+    expect([...preview(host).querySelectorAll("img")].map((img) => img.src)).toEqual(sources);
+  });
+
+  it("keeps image syntax literal inside code and ignores untrusted elements and attributes", async () => {
+    const sample = `<img src="${image}">`;
+    const body = [
+      `\`${sample}\``,
+      "~~~",
+      `![example](${image})`,
+      "~~~",
+      '<iframe src="https://example.com"></iframe><svg onload="bad()"></svg>',
+      `<a href="javascript:bad()"><picture><source media="(prefers-color-scheme: dark)" srcset="${dark} 1x, https://example.com/track 2x"><img src="${image}" onerror="bad()" style="display:none" alt="Good"></picture></a>`,
+      `![fake](${image.replace("github.com", "github.com.example.com")})`,
+      `![port](${image.replace(".com", ".com:8443")})`,
+      `![http](${image.replace("https:", "http:")})`,
+      '<img src="https://github.com/user-attachments/assets/not-an-id">',
+      '<img src="https://github.com/logout">',
+      '<img src="data:image/png;base64,abc">',
+    ].join("\n");
+    const { host } = await mountApp(PATH, { api: base({ getPullRequest: detail({ body }) }) });
+    await until(() => text(preview(host)).includes("example"));
+    const card = preview(host);
+    expect(find(card, "p code").textContent).toBe(sample);
+    expect(find(card, "pre code").textContent).toBe(`![example](${image})`);
+    expect([...card.querySelectorAll("img")].map((img) => img.src)).toEqual([image]);
+    expect(
+      card.querySelector(
+        'iframe, svg[onload], [onerror], img[style], [srcset], a[href^="javascript:"]',
+      ),
+    ).toBeNull();
+  });
+
+  it("does not turn a review's event handler or relative image URL into markup", async () => {
     const { host } = await mountApp(PATH, {
       api: base({
         getPullRequest: detail({
