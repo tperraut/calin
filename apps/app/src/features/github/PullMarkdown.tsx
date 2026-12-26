@@ -1,4 +1,4 @@
-import { parseInline, parseMarkdown, type Block } from "@calin/client/markdown";
+import { matchesOutsideCode, parseInline, parseMarkdown, type Block } from "@calin/client/markdown";
 import type { JSX } from "@solidjs/web";
 import { createMemo, For } from "solid-js";
 import { blockElement, inlines } from "../flow/Markdown";
@@ -8,37 +8,36 @@ import { PullImage } from "./PullImage";
 type Fold = { kind: "fold"; summary: string; content: Part[]; open: boolean };
 type Part = Block | Fold;
 
-const codeSpan = /(?<!`)(?<ticks>`+)(?!`)[^`]*\k<ticks>(?!`)/;
-const outsideCode = (...patterns: RegExp[]) =>
-  new RegExp([codeSpan, ...patterns].map((pattern) => pattern.source).join("|"), "gi");
-
-function* sections(text: string, pattern: RegExp) {
+function* sections(text: string, patterns: readonly RegExp[]) {
   let start = 0;
-  for (const match of text.matchAll(pattern)) {
-    if (!match.groups || match.groups.ticks) continue;
+  for (const match of matchesOutsideCode(text, patterns)) {
+    if (!match.groups) continue;
     if (start < match.index) yield text.slice(start, match.index);
-    yield { tag: match[0], fields: match.groups };
+    if (!match[0].startsWith("<!--")) yield { tag: match[0], fields: match.groups };
     start = match.index + match[0].length;
   }
   if (start < text.length) yield text.slice(start);
 }
 
-const folding = outsideCode(
+const folding = [
+  /<!--(?:[^-]|-(?!->))*-->/,
   /<details\b(?<attrs>[^<>]*)>\s*<summary\b[^<>]*>(?<summary>[\s\S]{0,2048}?)<\/summary>/,
   /<\/details>/,
-);
-const comments = outsideCode(/<!--(?:[^-]|-(?!->))*-->/);
+];
+
+function containsFoldsOrComments(block: Block) {
+  return block.kind !== "code" && /<!--|<\/?details\b/i.test(block.raw);
+}
 
 function parts(text: string): Part[] {
   const root: Part[] = [];
   const stack = [root];
   for (const block of parseMarkdown(text)) {
-    if (block.kind === "code" || !/<!--|<\/?details\b/i.test(block.raw)) {
+    if (!containsFoldsOrComments(block)) {
       stack[0].push(block);
       continue;
     }
-    const raw = block.raw.replace(comments, (value) => (value.startsWith("<!--") ? "" : value));
-    for (const section of sections(raw, folding)) {
+    for (const section of sections(block.raw, folding)) {
       if (typeof section === "string") {
         stack[0].push(...parseMarkdown(section));
       } else if (section.fields.summary === undefined) {
@@ -58,12 +57,12 @@ function parts(text: string): Part[] {
   return root;
 }
 
-const inline = outsideCode(
+const inline = [
   /<(?<name>b|sub|code)\b[^<>]*>(?<body>[^<]*)<\/\k<name>>/,
   /<br\s*\/?>/,
   /(?:<a\b[^<>]*>\s*)?(?:<picture>\s*(?:<source\b[^<>]*>\s*)*)?<img\b[^<>]*>(?:\s*<\/picture>)?(?:\s*<\/a>)?/,
   /!\[(?<alt>[^\][\n]*)\]\((?<src>[^\s)]+)(?:\s+"[^"]*")?\)/,
-);
+];
 
 function decode(text: string): string {
   return text.replace(/&(?:\w+|#\w+);/g, (entity) => {
