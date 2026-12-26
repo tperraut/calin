@@ -1,11 +1,7 @@
+import { claude, claudeLabels } from "../../test/runners";
 import { sessionTopic, TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { EventBody } from "@calin/client/gen/EventBody";
-import {
-  makeBrowserStatus,
-  makeEvent,
-  makeRunner,
-  makeSession,
-} from "@calin/client/testing/fixtures";
+import { makeBrowserStatus, makeEvent, makeSession } from "@calin/client/testing/fixtures";
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
@@ -358,15 +354,8 @@ describe("the Flow tool", () => {
       },
     );
 
-    it("resumes on another runner with an older model picked from the fold", async () => {
+    it("resumes on another runner with a pinned model", async () => {
       const resumeSession = vi.fn(async () => {});
-      const claude = {
-        ...makeRunner("claude"),
-        models: [
-          { id: "claude-opus-5", label: "Opus 5", description: "", default: false },
-          { id: "opus", label: "Opus 5.6", description: "", default: true },
-        ],
-      };
       const { host, socket } = await mountApp("/tasks/s1?agent=a2", {
         sessions: [session],
         api: {
@@ -383,18 +372,16 @@ describe("the Flow tool", () => {
         [...host.querySelectorAll("button")].find((button) => text(button) === label);
       await until(() => named("Claude Code") !== undefined);
       named("Claude Code")?.click();
-      await until(() => named("1 older") !== undefined);
+      await until(() => named("claude-opus-5-6") !== undefined);
       const models = () =>
         [...find(host, '[role="group"][aria-label="Model"]').querySelectorAll("button")].map(text);
-      expect(models()).toEqual(["Default", "Opus 5.6"]);
-      named("1 older")?.click();
-      await until(() => named("Opus 5") !== undefined);
-      named("Opus 5")?.click();
-      await until(() => named("Resume on Claude Code · Opus 5") !== undefined);
-      named("Resume on Claude Code · Opus 5")?.click();
+      expect(models()).toEqual(["Default", ...claudeLabels]);
+      named("claude-opus-5-6")?.click();
+      await until(() => named("Resume on Claude Code · claude-opus-5-6") !== undefined);
+      named("Resume on Claude Code · claude-opus-5-6")?.click();
       expect(resumeSession).toHaveBeenCalledWith("s2", {
         runner: "claude",
-        model: "claude-opus-5",
+        model: "claude-opus-5-6",
       });
     });
   });

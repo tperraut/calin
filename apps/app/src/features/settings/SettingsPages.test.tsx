@@ -2,7 +2,7 @@ import type { Api } from "@calin/client/api/http";
 import type { CleanupRequest } from "@calin/client/gen/CleanupRequest";
 import type { RepoCommands } from "@calin/client/gen/RepoCommands";
 import type { RepoProposal } from "@calin/client/gen/RepoProposal";
-import type { RunnerInfo } from "@calin/client/gen/RunnerInfo";
+import { claude, claudeLabels } from "../../test/runners";
 import type { Settings } from "@calin/client/gen/Settings";
 import {
   badRequest,
@@ -352,21 +352,12 @@ describe("Agents", () => {
     expect(card.textContent).toContain("Plugin");
   });
 
-  describe("with older model versions", () => {
-    const claude: RunnerInfo = {
-      ...mockRunnerInfo,
-      id: "claude",
-      models: [
-        { id: "claude-opus-5", label: "Opus 5", description: "", default: false },
-        { id: "opus", label: "Opus 5.6", description: "", default: true },
-        { id: "claude-opus-4-8", label: "Opus 4.8", description: "", default: false },
-      ],
-    };
+  describe("with a runner catalog", () => {
     const GROUP = '[role="group"][aria-label="Default model for Claude Code"]';
     const models = (host: HTMLElement) =>
       [...find(host, GROUP).querySelectorAll("button")].map((one) => one.textContent);
 
-    it("keeps a saved older default in view while the rest are folded, and saves a picked one", async () => {
+    it("selects the saved default and saves the pinned ID when picked", async () => {
       const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
       const { host } = await mountApp("/settings/agents", {
         api: server({
@@ -377,18 +368,14 @@ describe("Agents", () => {
         }),
       });
       await until(() => host.querySelector(GROUP) !== null);
-      expect(models(host)).toEqual(["CLI default", "Opus 5.6", "Opus 4.8"]);
+      expect(models(host)).toEqual(["CLI default", ...claudeLabels]);
       expect(button(host, "Opus 4.8").getAttribute("aria-pressed")).toBe("true");
-      const fold = button(host, "2 older");
-      expect(fold.getAttribute("aria-expanded")).toBe("false");
-      await click(fold);
-      expect(models(host)).toEqual(["CLI default", "Opus 5.6", "Opus 5", "Opus 4.8"]);
-      await click(button(host, "Opus 5"));
+      await click(button(host, "claude-opus-5-6"));
       await click(button(host, "Save"));
-      expect(putSettings.mock.calls[0]?.[0].default_models).toEqual({ claude: "claude-opus-5" });
+      expect(putSettings.mock.calls[0]?.[0].default_models).toEqual({ claude: "claude-opus-5-6" });
     });
 
-    it("offers fallback agents newest model first, with no fold", async () => {
+    it("offers fallback agents in catalog order", async () => {
       const { host } = await mountApp("/settings/agents", {
         api: server({ listRunners: () => Promise.resolve([claude]) }),
       });
@@ -398,8 +385,9 @@ describe("Agents", () => {
         .filter((label) => label.startsWith("+ Claude Code"));
       expect(offered).toEqual([
         "+ Claude Code",
+        "+ Claude Code · nova",
         "+ Claude Code · opus",
-        "+ Claude Code · claude-opus-5",
+        "+ Claude Code · claude-opus-5-6",
         "+ Claude Code · claude-opus-4-8",
       ]);
     });

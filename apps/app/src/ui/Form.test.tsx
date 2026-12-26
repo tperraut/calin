@@ -49,9 +49,7 @@ describe("Choice", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith("low");
   });
-});
 
-describe("Choice with older options", () => {
   it("keeps the focus on the picked button when the page rebuilds its options", () => {
     const [value, setValue] = createSignal("fable");
     const host = mount(() => (
@@ -60,7 +58,6 @@ describe("Choice with older options", () => {
         value={value()}
         onChange={setValue}
         options={["fable", "opus"].map((id) => ({ value: id, label: id }))}
-        older={["fable-old"].map((id) => ({ value: id, label: id }))}
       />
     ));
     const opus = [...host.querySelectorAll("button")].find((one) => one.textContent === "opus");
@@ -69,32 +66,6 @@ describe("Choice with older options", () => {
     flush();
     expect(opus?.getAttribute("aria-pressed")).toBe("true");
     expect(document.activeElement).toBe(opus);
-  });
-
-  it("offers the fold only while it hides something, and keeps the focus when it goes", () => {
-    const [value, setValue] = createSignal("opus");
-    const host = mount(() => (
-      <Choice
-        label="Model"
-        value={value()}
-        onChange={setValue}
-        options={[{ value: "opus", label: "opus" }]}
-        older={[{ value: "opus-old", label: "opus-old" }]}
-      />
-    ));
-    const button = (name: string) =>
-      [...host.querySelectorAll("button")].find((one) => one.textContent?.trim() === name);
-    host.querySelector<HTMLButtonElement>("[aria-expanded]")?.click();
-    flush();
-    const old = button("opus-old");
-    old?.focus();
-    old?.click();
-    flush();
-    expect(host.querySelector("[aria-expanded]")).toBeNull();
-    expect(document.activeElement).toBe(old);
-    button("opus")?.click();
-    flush();
-    expect(host.querySelector("[aria-expanded]")).not.toBeNull();
   });
 });
 

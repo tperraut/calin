@@ -1,6 +1,7 @@
 //! What a runner's CLI says about itself: whether it is signed in, and the
 //! models it offers. Each probe runs the CLI briefly, outside any repository.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -242,27 +243,44 @@ fn claude_answer(line: &Value) -> Talk<Result<Vec<ModelInfo>, String>> {
     Talk::Done(Ok(claude_models(&response["response"]["models"])))
 }
 
-/// Claude's list without its own `default` entry; the model that entry
-/// resolves to is marked as the default instead.
+fn claude_id(value: &Value) -> Option<&str> {
+    value.as_str().filter(|id| !id.trim().is_empty())
+}
+
+fn resolved_model(entry: &Value) -> Option<&str> {
+    claude_id(&entry["resolvedModel"]).filter(|id| *id != "default")
+}
+
 fn claude_models(list: &Value) -> Vec<ModelInfo> {
     let entries = list.as_array().map(Vec::as_slice).unwrap_or_default();
-    let resolved = |entry: &Value| entry["resolvedModel"].as_str().map(str::to_owned);
-    let default = entries
+    let rows = entries
         .iter()
-        .find(|entry| entry["value"] == "default")
-        .and_then(resolved);
-    let mut marked = false;
-    entries
-        .iter()
-        .filter_map(|entry| {
-            let id = entry["value"]
-                .as_str()
-                .filter(|id| !id.is_empty() && *id != "default")?;
-            let is_default = !marked && default.is_some() && resolved(entry) == default;
-            marked |= is_default;
-            Some(model(id, entry, "displayName", is_default))
-        })
+        .filter_map(|entry| Some((claude_id(&entry["value"])?, entry)));
+    let choices = rows.clone().filter(|(id, _)| *id != "default");
+    let default = rows
+        .clone()
+        .find(|(id, _)| *id == "default")
+        .and_then(|(_, entry)| resolved_model(entry))
+        .map(|target| {
+            choices
+                .clone()
+                .find(|(_, entry)| resolved_model(entry) == Some(target))
+                .map_or(target, |(id, _)| id)
+        });
+    let pinned = rows.filter_map(|(_, entry)| Some((resolved_model(entry)?, entry)));
+    let mut seen = HashSet::new();
+    choices
+        .chain(pinned)
+        .filter(|(id, _)| seen.insert(*id))
         .take(MAX_MODELS)
+        .map(|(id, entry)| {
+            let label = if entry["value"] == id {
+                "displayName"
+            } else {
+                "resolvedModel"
+            };
+            model(id, entry, label, Some(id) == default)
+        })
         .collect()
 }
 
@@ -347,11 +365,62 @@ mod tests {
         let ids: Vec<(&str, bool)> = models.iter().map(|m| (m.id.as_str(), m.default)).collect();
         assert_eq!(
             ids,
-            [("opus", true), ("sonnet", false), ("claude-opus-5", false)]
+            [
+                ("opus", true),
+                ("sonnet", false),
+                ("claude-opus-5", false),
+                ("claude-opus-5-5", false),
+                ("claude-sonnet-5-5", false),
+            ]
         );
         assert_eq!(models[0].label, "Opus 5.5");
         assert_eq!(models[2].label, "claude-opus-5");
         assert!(claude_models(&json!(null)).is_empty());
+    }
+
+    #[test]
+    fn claude_tracks_alias_updates_and_prefers_explicit_rows() {
+        let models = claude_models(&json!([
+            {"value":"default","resolvedModel":"claude-opus-5-6"},
+            {"value":"opus","resolvedModel":"claude-opus-5-6","displayName":"Opus"},
+            {"value":"other","resolvedModel":"other-2"},
+            {"value":"other-2","displayName":"Other 2","description":"Provider text"}
+        ]));
+        assert_eq!(models.len(), 4);
+        assert_eq!(models[0].id, "opus");
+        assert!(models[0].default);
+        assert_eq!(models[2].label, "Other 2");
+        assert_eq!(models[2].description, "Provider text");
+        assert_eq!(models[3].id, "claude-opus-5-6");
+        assert_eq!(models[3].label, "claude-opus-5-6");
+        assert!(!models[3].default);
+    }
+
+    #[test]
+    fn claude_keeps_a_resolution_only_available_on_default() {
+        let models = claude_models(&json!([
+            {"value":"default","resolvedModel":"new-1"},
+            {"value":"other"},
+            {"value":"empty","resolvedModel":""},
+            {"value":"blank","resolvedModel":"  "},
+            {"value":"invalid","resolvedModel":42},
+            {"resolvedModel":"missing-value"},
+            {"value":"","resolvedModel":"empty-value"},
+            {"value":"reserved","resolvedModel":"default"}
+        ]));
+        assert_eq!(models.len(), 6);
+        assert_eq!(models[5].id, "new-1");
+        assert!(models[5].default);
+    }
+
+    #[test]
+    fn claude_resolutions_only_fill_remaining_room() {
+        let entries: Vec<_> = (0..MAX_MODELS)
+            .map(|i| json!({"value":i.to_string(),"resolvedModel":"extra"}))
+            .collect();
+        let models = claude_models(&Value::Array(entries));
+        assert_eq!(models.len(), MAX_MODELS);
+        assert_eq!(models.last().unwrap().id, (MAX_MODELS - 1).to_string());
     }
 
     #[test]
@@ -365,7 +434,7 @@ mod tests {
         let Talk::Done(Ok(models)) = claude_answer(&answer) else {
             panic!()
         };
-        assert_eq!(models.len(), 3);
+        assert_eq!(models.len(), 5);
         let refused = json!({
             "type": "control_response",
             "response": { "subtype": "error", "request_id": CLAUDE_REQUEST, "error": "Unsupported control request subtype: list_models" },

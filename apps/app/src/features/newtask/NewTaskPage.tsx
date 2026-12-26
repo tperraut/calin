@@ -13,7 +13,7 @@ import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { SEND_KEYS } from "../../app/keys";
 import { useAddress } from "../../app/useAddress";
-import { EFFORTS, modelFold, PERMISSIONS, runnerLabel } from "../../model/choices";
+import { EFFORTS, modelChoicesWithDefault, PERMISSIONS, runnerLabel } from "../../model/choices";
 import { ComposerBox } from "../attach/ComposerBox";
 import { createStaging } from "../attach/staging";
 import { AdvisorChoice } from "../flow/Advisor";
@@ -236,8 +236,6 @@ export function NewTaskPage() {
     }
   };
 
-  const models = () => modelFold(runner());
-  const modelOptions = () => [{ value: DEFAULT, label: "Default" }, ...models().current];
   const effortOptions = () => [{ value: DEFAULT, label: "Default" }, ...EFFORTS];
   const pick = (next: Partial<Planner>) => setChosen((now) => ({ ...(now ?? planner()), ...next }));
 
@@ -334,8 +332,7 @@ export function NewTaskPage() {
                 <Choice
                   label="Model"
                   value={planner().model ?? DEFAULT}
-                  options={modelOptions()}
-                  older={models().older}
+                  options={modelChoicesWithDefault(runner())}
                   onChange={(model) => pick({ model: model === DEFAULT ? undefined : model })}
                 />
               </Step>

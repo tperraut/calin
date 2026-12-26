@@ -16,7 +16,7 @@ import { Button } from "../../ui/Button";
 import { Editors } from "../details/OpenIn";
 import { CatalogFileDialog } from "./CatalogFileDialog";
 import { entryParam, parseEntryParam, SOURCES, type EntryId } from "./catalogEntry";
-import { EFFORTS, modelFold, orderModels, runnerLabel } from "../../model/choices";
+import { EFFORTS, modelChoicesWithDefault, runnerLabel } from "../../model/choices";
 import { Card, Choice, Field, Page } from "../../ui/Form";
 import { Check } from "../../ui/Check";
 import { Note, NumberInput, SaveBar, TextArea, TextInput, WhenLoaded } from "./controls";
@@ -69,8 +69,7 @@ function RunnerDefaults(props: { runner: RunnerInfo; store: SettingsStore }) {
         <Choice
           label={`Default model for ${runnerLabel(props.runner.id)}`}
           value={model() ?? ""}
-          options={[{ value: "", label: CLI_DEFAULT }, ...modelFold(props.runner).current]}
-          older={modelFold(props.runner).older}
+          options={modelChoicesWithDefault(props.runner, CLI_DEFAULT)}
           onChange={(value) =>
             props.store.edit({
               default_models: withEntry(
@@ -114,7 +113,7 @@ function Fallback(props: { store: SettingsStore; runners: readonly RunnerInfo[] 
     props.runners
       .flatMap((runner) => [
         { runner: runner.id, model: null },
-        ...orderModels(runner.models).map((one) => ({ runner: runner.id, model: one.id })),
+        ...runner.models.map((one) => ({ runner: runner.id, model: one.id })),
       ])
       .filter((pair) => !fallback().order.some((known) => samePair(known, pair)));
   return (
@@ -394,8 +393,7 @@ function RoleRow(props: {
               <Choice
                 label={`Model of ${role().name}`}
                 value={role().model ?? ""}
-                options={[{ value: "", label: CLI_DEFAULT }, ...modelFold(chosen()).current]}
-                older={modelFold(chosen()).older}
+                options={modelChoicesWithDefault(chosen(), CLI_DEFAULT)}
                 onChange={(value) => set({ model: value === "" ? undefined : value })}
               />
             )}

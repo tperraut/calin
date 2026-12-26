@@ -391,14 +391,10 @@ CI session and a session started through the API without a mode get it too; an a
 the mode saved with it, and a child session the mode of its parent.
 
 **Runner** offers the runners whose CLI is installed and not signed out. **Model** offers
-"default" (the runner's own choice, named when the CLI says which model that is) and the models
-that runner's CLI lists: Claude Code answers a `list_models` request, Codex its app-server's
-`model/list`. The server asks each CLI at most once a minute; when a CLI cannot be asked, the last
-list stays. The app shows the newest version of each family first, strongest family first (Fable,
-Opus, Sonnet, Haiku; Astra, Sol, Terra, Luna), then models of any other family, or with no version
-in their name, in the CLI's order; older versions wait behind an "N older" button, and a chosen
-older one stays in view. Flat lists, such as the model menu of a chat and the fallback agents to
-add, take the same order.
+"Default" for the runner's own choice, followed by every model in the runner's catalog order.
+If the runner lists both an alias and a specific version, you can choose either. The chat
+model menu and the lists in Settings follow the same order. Calin asks each CLI at most once
+a minute and keeps the last list if the request fails.
 
 With a home repo set, the new-session form starts with the home repo selected, first, in `live`
 mode, so a session starts where you would start Claude by hand. Pick a different mode or primary
@@ -1971,8 +1967,7 @@ state: the server has no deployment data (`apps/app/src/model/deployments.ts`).
 settings' roles; the planner is selected until another is chosen, and the choice is hidden when
 the settings have no role), the agent's tool, model and effort (the tools and their models are
 what `GET /runners` reports; a first choice comes from the role's own values, then from the
-settings' defaults, and "Default" leaves it to the tool; the models come newest of each family
-first, with older versions behind an "N older" button, as **Model** above says), and the
+settings' defaults, and "Default" leaves it to the tool), and the
 permission mode. There is no
 repo picker: the agent picks the repos. "Linked issues" appears only while the text holds a
 `github.com/<owner>/<repo>/issues/<n>` link: one row per issue, in order of first appearance, each
