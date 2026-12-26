@@ -66,7 +66,8 @@ export function FlowTool(props: { task: string }) {
     const here = address();
     return here.view === "task" ? here.agent : undefined;
   };
-  const team = useTeam(() => props.task);
+  const graphOpen = () => agent() === undefined;
+  const team = useTeam(() => props.task, graphOpen);
   const { sessions } = useContext(AppDataContext);
   const paired = usePaired();
   const archived = () => sessions.get(props.task)?.archived === true;
@@ -94,7 +95,7 @@ export function FlowTool(props: { task: string }) {
   );
   return (
     <Show
-      when={agent() === undefined}
+      when={graphOpen()}
       fallback={
         <AgentConversation
           task={props.task}

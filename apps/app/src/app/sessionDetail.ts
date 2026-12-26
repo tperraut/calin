@@ -85,7 +85,7 @@ export function useSessionRepos(
  * What moves when anything in a task's tree may have changed: the version of each session of the
  * task (the task itself and the sessions it dispatched), for what is read across the tree.
  */
-const taskTreeVersion = (sessions: readonly Session[], task: string): string =>
+export const taskTreeVersion = (sessions: readonly Session[], task: string): string =>
   sessions
     .filter((session) => session.root_session_id === task)
     .map(sessionVersion)

@@ -440,6 +440,40 @@ four times (`spikes/graph-layout/README.md`). Its results set the approach:
 - Not measured: a real phone. All rasterization in the spike was in software; check on a device
   early in M3.
 
+### Opening long conversations
+
+The web app shares the state it builds from a session's events across the open task.
+The graph prepares the planner's conversation. Opening a conversation directly loads
+the graph and team together and defers the other sessions' histories until a view needs them.
+Session updates that arrive together trigger one refresh, including when the first read
+is still in progress.
+
+A replay builds state privately until the subscription reaches its head. Live events keep
+their original sequence numbers. An inactive view can be reused within the same connection
+owner by asking for events after its last applied sequence. Each socket keeps its active
+views and the four most recently closed sessions in memory. A cold read starts when the
+first reader asks for a session absent from both sets. This happens in a fresh tab, after
+a reload, on a new socket client, or after eviction. A transport reconnect within the
+same client resumes from its cursor. Opening Flow or Info can start the planner read
+before the user clicks the chat. A click during that read shares the remaining wait.
+
+The first render normally shows the latest 30 blocks. Scrolling near the top or activating
+**Show older messages** adds up to 30 earlier blocks and keeps the current text in place.
+Pending questions and permissions stay actionable regardless of their position in history.
+Returning to a saved place restores the previous window start and pixel offset, so it
+can render more than 30 blocks. Older saved positions with only a pixel offset use the
+full list on the first return. **Jump to new** reveals the unread marker on demand even
+when it falls outside the initial window.
+
+Run `node e2e/chat-open.mjs target/release/calin <sessions> <task-id> "<reply text>"`
+on an idle machine after building the release and installing the e2e dependencies.
+Use a private fixture directory containing one subdirectory per session in the task,
+each with its own `session.json` and `events.ndjson`. Choose a task at rest with more than
+30 blocks, an enabled message box and a unique phrase visible in the last reply. The check copies
+those files to a temporary dry-run server. It times a fresh navigation, a reload and a click
+from Flow until the reply and message box are visible. At least 95 of 100 opens in
+each group must take less than 300 ms.
+
 ### Code samples in Markdown
 
 Each fenced code block in a conversation or preview has a **Copy code** button. It copies the

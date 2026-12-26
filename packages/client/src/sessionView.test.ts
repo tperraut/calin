@@ -43,6 +43,18 @@ function fold(events: Event[], from: SessionView = emptySessionView): SessionVie
   return result.view;
 }
 
+it("retains the counts used by Flow even after a queued prompt disappears", () => {
+  const view = fold(
+    log(
+      { type: "user_message", text: "Ship it" },
+      { type: "input_withdrawn", input_id: "e1" },
+      { type: "question_asked", question: { id: "q", text: "When?", options: [], gate: false } },
+    ),
+  );
+  expect(view.traffic).toEqual({ prompts: 1, questions: 1 });
+  expect(view.transcript.some((entry) => entry.kind === "user")).toBe(false);
+});
+
 const agent: Agent = {
   id: AGENT,
   session_id: SESSION,

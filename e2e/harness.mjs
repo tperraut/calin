@@ -163,8 +163,8 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
      * A fresh page at a viewport, paired unless `paired` is false. Console errors and uncaught
      * exceptions are collected.
      */
-    async function open(viewport, label, { paired = true } = {}) {
-      const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+    async function open(viewport, label, { storageState, paired = !storageState } = {}) {
+      const context = await browser.newContext({ viewport, deviceScaleFactor: 2, storageState });
       if (paired) await pair(context);
       const page = await context.newPage();
       const errors = [];
