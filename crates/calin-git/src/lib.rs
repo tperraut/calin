@@ -132,10 +132,10 @@ pub use files::{list_dir, read_file, write_file};
 pub use github::{
     AttachmentId, CreatedItem, FailedJob, GitHub, IssueQuery, MINE_LIMIT, MISSING_SCOPE, Mine,
     MineIssue, MyPullRequest, NOT_FOUND_WORDS, Opening, ProjectFields, ProjectRead, ProjectRef,
-    PullRequestInfo, PullRequestItem, PullRequestStates, RateLimit, RateWindow, SCOPE_COMMAND,
-    branches_printed, created_by_command, github_origin, issue_references, on_github, opening_of,
-    parse_pull_request_diff, parse_work_url, pull_requests_in, repository_of, scope_command_in,
-    visit_shell_commands,
+    PullRequestCreation, PullRequestInfo, PullRequestItem, PullRequestStates, RateLimit,
+    RateWindow, SCOPE_COMMAND, branches_printed, created_by_command, github_origin,
+    issue_references, on_github, opening_of, parse_pull_request_diff, parse_work_url,
+    pull_requests_in, repository_of, scope_command_in, visit_shell_commands,
 };
 pub use inventory::{
     WorktreeStatus, WorktreeSummary, has_uncommitted, size_within, worktree_status,

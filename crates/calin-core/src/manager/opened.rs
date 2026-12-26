@@ -147,7 +147,7 @@ impl SessionManager {
             return;
         }
         let named = calin_git::pull_requests_in(output);
-        if named.is_empty() || !opening_of(item).may_open {
+        if named.is_empty() || !opening_of(item).may_open() {
             return;
         }
         let manager = self.clone();
@@ -388,7 +388,9 @@ fn opener(claims: Vec<Claim>) -> Option<Claim> {
 struct CallReader {
     sought: Arc<[Sought]>,
     running: HashMap<String, StartedCall>,
-    found: Vec<Evidence>,
+    calls: Vec<Call>,
+    /// How many pull requests are linked as opened by the call of each event.
+    accounted: HashMap<String, usize>,
 }
 
 struct StartedCall {
@@ -397,24 +399,91 @@ struct StartedCall {
     item: Item,
 }
 
+/// A call that ran, or began, around the creation of a pull request sought.
+struct Call {
+    at: i64,
+    ended: Option<i64>,
+    failed: bool,
+    by: CallRef,
+    /// The event it began with: a link made while it ran is caused by that one.
+    started: Option<String>,
+    says: Says,
+}
+
+impl Call {
+    fn ran(&self, one: &Sought) -> bool {
+        ran_at(one.pull.created_at, self.at, self.ended)
+    }
+
+    /// It ran then, or may have left something in the background that did.
+    fn is_near(&self, one: &Sought) -> bool {
+        is_near(one, self.at, self.ended)
+    }
+
+    /// Which of the pull requests its creations made. Each made one at most: those `accounted`
+    /// for made another, and what more of them fit than are left is no evidence.
+    fn made(&self, sought: &[Sought], accounted: usize) -> Vec<bool> {
+        let creations = &self.says.opening.creations;
+        let left = creations.len().saturating_sub(accounted);
+        let mut made: Vec<bool> = sought
+            .iter()
+            .map(|one| {
+                let pull = &one.pull;
+                let printed = self.says.printed_addresses.is_empty() || self.says.prints(pull);
+                let ran = self.ran(one);
+                printed
+                    && self.is_near(one)
+                    && creations.iter().any(|creation| {
+                        (ran || (creation.head.is_some() && !self.failed)) && creation.fits(pull)
+                    })
+            })
+            .collect();
+        let count = |made: &[bool]| made.iter().filter(|one| **one).count();
+        if count(&made) > left {
+            for (one, made) in sought.iter().zip(&mut made) {
+                *made &= self.ran(one);
+            }
+        }
+        if count(&made) > left {
+            made.fill(false);
+        }
+        made
+    }
+}
+
 /// What a session says of one pull request.
 #[derive(Default)]
 struct Evidence {
     named: bool,
-    /// A creation that names the head branch.
+    /// By a creation: one that names no head is no claim until the session names the branch.
     created: bool,
-    /// A creation that names no head ran at the creation: it is this one if the session names it.
-    created_some: bool,
     running: bool,
     /// The call that explains it best, and how well: the innermost of nested calls starts last.
     call: Option<((bool, bool, bool, i64), CallRef)>,
 }
 
 impl Evidence {
+    /// `made`: one of the call's creations is of this pull request, as far as it says.
+    fn add(&mut self, call: &Call, one: &Sought, made: bool) {
+        let (says, pull) = (&call.says, &one.pull);
+        let ran = call.ran(one);
+        let may_be_it = made || says.opening.unknown;
+        let named = (made && says.names_head(pull))
+            || says.names_branch(pull)
+            || (ran && may_be_it && says.prints(pull));
+        self.named |= named;
+        self.created |= made;
+        self.running |= ran && may_be_it;
+        let rank = (made, ran, named, call.at);
+        if may_be_it && (ran || named) && self.call.as_ref().is_none_or(|(best, _)| rank > *best) {
+            self.call = Some((rank, call.by.clone()));
+        }
+    }
+
     fn claim(self, session_id: &str) -> Option<Claim> {
         self.named.then(|| Claim {
             session_id: session_id.to_owned(),
-            created: self.created || self.created_some,
+            created: self.created,
             running: self.running,
             call: self.call.map(|(_, call)| call),
         })
@@ -423,11 +492,11 @@ impl Evidence {
 
 impl CallReader {
     fn new(sought: Arc<[Sought]>) -> Self {
-        let found = sought.iter().map(|_| Evidence::default()).collect();
         Self {
             sought,
             running: HashMap::new(),
-            found,
+            calls: Vec::new(),
+            accounted: HashMap::new(),
         }
     }
 
@@ -443,8 +512,17 @@ impl CallReader {
                     .insert(item.id.clone(), StartedCall { at, by, item });
             }
             EventBody::ItemCompleted { item } if is_call(&item) => {
-                let at = self.running.remove(&item.id).map_or(event.ts, |c| c.at);
-                self.call(StartedCall { at, by, item }, Some(event.ts));
+                let started = self.running.remove(&item.id);
+                let at = started.as_ref().map_or(event.ts, |call| call.at);
+                let started = started.map(|call| call.by.event_id);
+                self.call(StartedCall { at, by, item }, started, Some(event.ts));
+            }
+            EventBody::WorkLinked { link }
+                if link.kind == WorkKind::PullRequest && link.origin == LinkOrigin::Opened =>
+            {
+                if let Some(call) = event.parent_id {
+                    *self.accounted.entry(call).or_default() += 1;
+                }
             }
             // An agent that rests or is gone runs none of the calls it never completed.
             EventBody::AgentStatus { status }
@@ -456,51 +534,53 @@ impl CallReader {
                     .map(|(_, call)| call)
                     .collect();
                 for call in cut {
-                    self.call(call, Some(event.ts));
+                    self.call(call, None, Some(event.ts));
                 }
             }
             _ => {}
         }
     }
 
-    fn call(&mut self, call: StartedCall, ended: Option<i64>) {
-        let ran = |created| ran_at(created, call.at, ended);
-        let may_be_left_over =
-            |created| (created - REACH_MS..=created + CLOCK_TOLERANCE_MS).contains(&call.at);
-        let mut says: Option<Says> = None;
-        for (one, found) in self.sought.iter().zip(&mut self.found) {
-            let pull = &one.pull;
-            let running = ran(pull.created_at);
-            if !running && !may_be_left_over(pull.created_at) {
-                continue;
-            }
-            let says = says.get_or_insert_with(|| Says::of(&call.item));
-            let heads = &says.opening.creations;
-            let created = heads.iter().flatten().any(|head| *head == pull.branch)
-                && (running || call.item.status != ItemStatus::Failed);
-            let created_some = running && heads.contains(&None);
-            let named = created
-                || says.names_branch(pull)
-                || (running && says.may_open() && says.prints_address(pull));
-            let running = running && says.may_open();
-            found.named |= named;
-            found.created |= created;
-            found.created_some |= created_some;
-            found.running |= running;
-            let opened_it = says.may_open() && (running || named);
-            let rank = (created || created_some, running, named, call.at);
-            if opened_it && found.call.as_ref().is_none_or(|(best, _)| rank > *best) {
-                found.call = Some((rank, call.by.clone()));
-            }
+    fn call(&mut self, call: StartedCall, started: Option<String>, ended: Option<i64>) {
+        let StartedCall { at, by, item } = call;
+        if self.sought.iter().any(|one| is_near(one, at, ended)) {
+            self.calls.push(Call {
+                at,
+                ended,
+                failed: item.status == ItemStatus::Failed,
+                by,
+                started,
+                says: Says::of(&item),
+            });
         }
     }
 
     fn finish(mut self) -> Vec<Evidence> {
         for (_, call) in std::mem::take(&mut self.running) {
-            self.call(call, None);
+            self.call(call, None, None);
         }
-        self.found
+        let mut found: Vec<Evidence> = self.sought.iter().map(|_| Evidence::default()).collect();
+        for call in self.calls {
+            let events = [Some(&call.by.event_id), call.started.as_ref()];
+            let accounted = events.into_iter().flatten();
+            let accounted = accounted
+                .filter_map(|event| self.accounted.get(event))
+                .sum();
+            let made = call.made(&self.sought, accounted);
+            for ((one, found), made) in self.sought.iter().zip(&mut found).zip(made) {
+                if call.is_near(one) {
+                    found.add(&call, one, made);
+                }
+            }
+        }
+        found
     }
+}
+
+fn is_near(one: &Sought, started: i64, ended: Option<i64>) -> bool {
+    let created = one.pull.created_at;
+    ran_at(created, started, ended)
+        || (created - REACH_MS..=created + CLOCK_TOLERANCE_MS).contains(&started)
 }
 
 pub(super) fn is_call(item: &Item) -> bool {
@@ -531,8 +611,9 @@ impl Says {
         }
     }
 
-    fn may_open(&self) -> bool {
-        self.opening.may_open
+    fn names_head(&self, pull: &MyPullRequest) -> bool {
+        let mut creations = self.opening.creations.iter();
+        creations.any(|creation| creation.head.is_some() && creation.fits(pull))
     }
 
     /// The branches of a fork have the names of the repo's own: only a creation tells them apart.
@@ -546,7 +627,7 @@ impl Says {
                 .any(|branch| *branch == pull.branch)
     }
 
-    fn prints_address(&self, pull: &MyPullRequest) -> bool {
+    fn prints(&self, pull: &MyPullRequest) -> bool {
         self.printed_addresses
             .iter()
             .any(|(repository, number)| *repository == pull.repository && *number == pull.number)
@@ -574,7 +655,7 @@ fn opening_of(item: &Item) -> Opening {
                 .iter()
                 .any(|verb| tool.starts_with(verb));
             Opening {
-                may_open: !reads,
+                unknown: !reads,
                 branches: text("head")
                     .filter(|_| !reads)
                     .map(str::to_owned)
@@ -672,7 +753,7 @@ mod tests {
                 status: ItemStatus::Completed,
                 content,
             };
-            opening_of(&item).may_open
+            opening_of(&item).may_open()
         };
         assert!(may_open(
             "mcp__github__create_pull_request",

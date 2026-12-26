@@ -703,6 +703,123 @@ async fn a_log_that_cannot_be_read_leaves_the_pull_request_undecided_until_it_ca
 }
 
 #[tokio::test]
+async fn a_log_that_ends_too_early_decides_nothing() {
+    let gh = Gh::new();
+    let mut tree = tree(&gh).await;
+    let script = "./publish.sh --head feature-x";
+    let child = two_at_work(&mut tree, script, CREATE).await;
+    let manager = tree.manager.clone();
+    ends(&child.io, "child", CREATE, HINT).await;
+    events_until(&manager, &child.id, 0, is_completed).await;
+    let hidden = Hidden::of(&manager, &child.id);
+    let whole = std::fs::read_to_string(hidden.log.with_extension("hidden")).unwrap();
+    let first = whole.lines().next().unwrap();
+    std::fs::write(&hidden.log, format!("{first}\n")).unwrap();
+    on_github(&gh, &[(9, "feature-x", "octocat", now_ms())]);
+    ends(&tree.root.io, "lead", script, "done").await;
+    end_turn(&manager, &tree.root).await;
+    asked(&manager, &gh, MINE, 1).await;
+    assert!(linked(&manager, &tree.root.id).await.is_empty());
+    hidden.put_back();
+}
+
+fn is_completed(event: &Event) -> bool {
+    matches!(event.body, EventBody::ItemCompleted { .. })
+}
+
+/// What is linked once a call has run and, more than the tolerance later, `pull` is created.
+async fn linked_after(command: &str, output: &str, pull: Value) -> Vec<(u32, LinkOrigin)> {
+    let gh = Gh::new();
+    let tree = tree(&gh).await;
+    let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
+    starts(io, "call", command).await;
+    ends(io, "call", command, output).await;
+    events_until(manager, id, 0, is_completed).await;
+    tokio::time::sleep(Duration::from_millis(3_100)).await;
+    on_github(&gh, &[]);
+    let mut pull = pull;
+    pull["createdAt"] = node((0, "", "", now_ms()))["createdAt"].clone();
+    let answer = json!({"data": {"viewer": {"pullRequests": {"nodes": [pull]}}}});
+    gh.set("my-pulls.json", &answer.to_string());
+    end_turn(manager, &tree.root).await;
+    manager.inner.opened.owe(now_ms());
+    manager.check_opened().await;
+    linked(manager, id).await
+}
+
+#[tokio::test]
+async fn a_creation_counts_only_for_the_repository_it_names() {
+    let pull = || node((9, "release", "octocat", 0));
+    let api = "gh api repos/tperraut/other/pulls -f title=T -f head=release -f base=main";
+    let made = r#"{"html_url":"https://github.com/tperraut/other/pull/42"}"#;
+    assert_eq!(linked_after(api, made, pull()).await, []);
+    let create = "gh pr create -R tperraut/other --head release --fill | tail -1";
+    assert_eq!(linked_after(create, HINT, pull()).await, []);
+    let create = "gh pr create -R tperraut/pony-home --head release --fill | tail -1";
+    let opened = [(9, LinkOrigin::Opened)];
+    assert_eq!(linked_after(create, HINT, pull()).await, opened);
+}
+
+#[tokio::test]
+async fn a_creation_that_made_one_pull_request_is_no_evidence_for_the_next() {
+    let create = "git push origin release && gh pr create --head release --fill";
+    let made = "https://github.com/tperraut/pony-home/pull/8";
+    let first = [(8, LinkOrigin::Opened)];
+    let next = node((9, "release", "octocat", 0));
+    assert_eq!(linked_after(create, made, next.clone()).await, first);
+    let mut fork = next;
+    fork["isCrossRepository"] = json!(true);
+    let lost = "gh pr create --head release --fill | tail -1";
+    assert_eq!(linked_after(lost, HINT, fork.clone()).await, []);
+    let own = "gh pr create --head octocat:release --fill | tail -1";
+    let opened = [(9, LinkOrigin::Opened)];
+    assert_eq!(linked_after(own, HINT, fork).await, opened);
+}
+
+#[tokio::test]
+async fn a_creation_whose_address_was_lost_makes_one_pull_request_only() {
+    let gh = Gh::new();
+    let tree = tree(&gh).await;
+    let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
+    starts(io, "call", CREATE).await;
+    let first = (8, "feature-x", "octocat", now_ms());
+    on_github(&gh, &[first]);
+    ends(io, "call", CREATE, HINT).await;
+    end_turn(manager, &tree.root).await;
+    events_until(manager, id, 0, is_linked).await;
+    tokio::time::sleep(Duration::from_millis(3_100)).await;
+    on_github(&gh, &[(9, "feature-x", "octocat", now_ms()), first]);
+    manager.inner.opened.owe(now_ms());
+    manager.check_opened().await;
+    assert_eq!(linked(manager, id).await, [(8, LinkOrigin::Opened)]);
+}
+
+#[tokio::test]
+async fn a_dry_run_of_gh_creates_nothing() {
+    let command = "gh pr create --dry-run --head release --base main --fill";
+    let output = "Would have created a Pull Request with:";
+    let pull = node((9, "release", "octocat", 0));
+    assert_eq!(linked_after(command, output, pull).await, []);
+}
+
+#[tokio::test]
+async fn an_address_a_wider_reading_finds_is_left_to_the_creation_time() {
+    let gh = Gh::new();
+    let tree = tree(&gh).await;
+    let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
+    let command = r#"url="$(gh pr view --json url -q .url || gh pr create --fill)"; echo "$url""#;
+    starts(io, "call", command).await;
+    let hour_ago = now_ms() - 60 * MINUTE;
+    on_github(&gh, &[(9, "existing", "octocat", hour_ago)]);
+    let output = "https://github.com/tperraut/pony-home/pull/9";
+    ends(io, "call", command, output).await;
+    end_turn(manager, &tree.root).await;
+    manager.inner.opened.owe(now_ms());
+    manager.check_opened().await;
+    assert!(linked(manager, id).await.is_empty());
+}
+
+#[tokio::test]
 async fn no_log_is_read_when_no_pull_request_is_sought() {
     let gh = Gh::new();
     let tree = tree_on(&gh, Duration::from_millis(20)).await;

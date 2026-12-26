@@ -930,6 +930,8 @@ mod tests {
             "make check && echo ok",
             "make check; echo $?",
             "cargo test && make check && pytest",
+            "/opt/homebrew/bin/rtk proxy make check",
+            "2>&1 rtk make check",
         ] {
             let mut refs = References::default();
             refs.command("old", "make check", ItemStatus::Completed);

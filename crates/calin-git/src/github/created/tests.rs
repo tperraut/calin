@@ -345,25 +345,20 @@ fn addresses_of_pull_requests_are_found_anywhere_in_a_text_each_once() {
 }
 
 #[test]
-fn a_creation_within_double_quotes_or_under_another_name_is_found() {
+fn a_creation_only_a_wider_reading_finds_is_left_to_github() {
     for command in [
-        "url=\"$(gh pr create --fill)\"; echo \"$url\"",
-        "echo \"opened: $(cd api && gh pr create --body \"$(cat x)\")\"",
+        "url=\"$(gh pr view --json url -q .url || gh pr create --fill)\"; echo \"$url\"",
+        "echo \"opened: $(gh pr create --fill)\"",
         "gh pr new --fill",
         "rtk gh pr create --fill",
-    ] {
-        assert_eq!(urls(command, PR_OUTPUT), [PULL], "{command}");
-    }
-    let nested = "bash -c \"url=$(gh pr create --title Fix)\"";
-    let two = format!("https://github.com/acme/api/pull/3\n{PR_OUTPUT}");
-    let found = created_by_command(nested, &two);
-    assert_eq!(found.len(), 1, "it runs once");
-    assert_eq!(found[0].title.as_deref(), Some("Fix"));
-    for command in [
-        "echo '$(gh pr create --fill)'",
-        "echo \"\\$(gh pr create --fill)\"",
-        "echo \"$((1 + 2)) gh pr create\"",
+        "/opt/homebrew/bin/rtk gh pr create --fill",
+        "gh -R acme/api pr create --fill",
+        "gh pr -R acme/api create --fill",
+        "2>&1 gh pr create --fill",
+        "<answers gh pr create",
+        "gh pr create --fill --dry-run",
     ] {
         assert!(urls(command, PR_OUTPUT).is_empty(), "{command}");
     }
+    assert_eq!(urls("gh pr create --fill 2>&1", PR_OUTPUT), [PULL]);
 }

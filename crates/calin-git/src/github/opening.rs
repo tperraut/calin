@@ -4,7 +4,8 @@
 
 use calin_proto::WorkKind;
 
-use super::created::{ApiCall, gh, plain_word, value_of, visit_shell_commands};
+use super::created::{ApiCall, is_dry_run, plain_word, value_of, visit_shell_commands};
+use super::mine::MyPullRequest;
 
 /// Programs that open no pull request, and the words of a loop the lexer takes for programs.
 const NO_OPENERS: &[&str] = &[
@@ -63,22 +64,50 @@ const GIT_COMMANDS: &[&str] = &[
 const GIT_VALUED: [&str; 4] = ["-C", "-c", "--git-dir", "--work-tree"];
 const PUSH_VALUED: [&str; 4] = ["-o", "--push-option", "--receive-pack", "--exec"];
 
+/// A `gh pr create`, or the API call that does the same.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestCreation {
+    /// The `owner/name` it names, lowercase.
+    pub repository: Option<String>,
+    /// The head branch it names, when it is plain text: `owner:branch` for a fork's.
+    pub head: Option<String>,
+}
+
+impl PullRequestCreation {
+    /// Whether it can have made `pull`: nothing it names says otherwise.
+    pub fn fits(&self, pull: &MyPullRequest) -> bool {
+        let in_repository = |name: &String| *name == pull.repository;
+        let of_head = |head: &String| match head.split_once(':') {
+            None => !pull.from_fork && *head == pull.branch,
+            Some((owner, branch)) => {
+                let own = pull.repository.split('/').next();
+                branch == pull.branch
+                    && own.is_some_and(|own| own.eq_ignore_ascii_case(owner)) != pull.from_fork
+            }
+        };
+        self.repository.as_ref().is_none_or(in_repository) && self.head.as_ref().is_none_or(of_head)
+    }
+}
+
 /// What a command has to do with opening a pull request.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Opening {
-    /// The head branch each `gh pr create` or its API call names; `None` when it names none.
-    pub creations: Vec<Option<String>>,
+    pub creations: Vec<PullRequestCreation>,
     /// The branches the other commands push, create or are given as a head.
     pub branches: Vec<String>,
-    /// One of its commands may open a pull request: it creates one, or what it does is unknown.
-    pub may_open: bool,
+    /// What one of its commands does is unknown: it may open any pull request.
+    pub unknown: bool,
     pub pushes: bool,
 }
 
 impl Opening {
+    pub fn may_open(&self) -> bool {
+        self.unknown || !self.creations.is_empty()
+    }
+
     /// Whether what the command printed can say something of a pull request it opened.
     pub fn speaks(&self) -> bool {
-        self.may_open || self.pushes
+        self.may_open() || self.pushes
     }
 }
 
@@ -87,9 +116,9 @@ pub fn opening_of(command: &str) -> Opening {
     visit_shell_commands(command, |program, args| match program {
         "gh" => opening.gh(args),
         "git" => opening.git(args),
-        "curl" => opening.may_open |= args.iter().any(|arg| sends(arg)),
+        "curl" => opening.unknown |= args.iter().any(|arg| sends(arg)),
         _ if NO_OPENERS.contains(&program) => {}
-        _ => opening.unknown(args),
+        _ => opening.unknown_program(args),
     });
     opening
 }
@@ -103,26 +132,41 @@ fn sends(arg: &str) -> bool {
 
 impl Opening {
     fn gh(&mut self, args: &[String]) {
-        let mut creations = Vec::new();
-        gh(args, &mut creations);
-        let heads = creations
+        let (repository, args) = without_repository(args);
+        let args: Vec<String> = args
             .into_iter()
-            .filter(|one| one.kind == WorkKind::PullRequest)
-            .map(|one| one.head.map(|head| branch_of_head(&head).to_owned()));
-        let before = self.creations.len();
-        self.creations.extend(heads);
+            .skip_while(|arg| arg.starts_with('-'))
+            .collect();
         let rest = args.get(1..).unwrap_or_default();
-        self.may_open |= self.creations.len() > before
-            || match args.first().map(String::as_str) {
-                Some("api") => {
-                    let call = ApiCall::read(rest);
-                    call.posts
-                        && (call.endpoint != Some("graphql")
-                            || rest.iter().any(|arg| arg.contains("mutation")))
+        match args.first().map(String::as_str) {
+            Some("pr") => {
+                let creates = matches!(rest.first().map(String::as_str), Some("create" | "new"));
+                if creates && !is_dry_run(rest) {
+                    let head = value_of(rest, &["--head", "-H"]).and_then(plain_word);
+                    self.creations
+                        .push(PullRequestCreation { repository, head });
                 }
-                Some("pr") | None => false,
-                Some(group) => !GH_GROUPS.contains(&group),
-            };
+            }
+            Some("api") => {
+                let call = ApiCall::read(rest);
+                match call.creation() {
+                    Some(made) if made.kind == WorkKind::PullRequest => {
+                        self.creations.push(PullRequestCreation {
+                            repository: made.repository.map(|name| name.to_ascii_lowercase()),
+                            head: call.head,
+                        });
+                    }
+                    Some(_) => {}
+                    None => {
+                        self.unknown |= call.posts
+                            && (call.endpoint != Some("graphql")
+                                || rest.iter().any(|arg| arg.contains("mutation")));
+                    }
+                }
+            }
+            Some(group) => self.unknown |= !GH_GROUPS.contains(&group),
+            None => {}
+        }
     }
 
     fn git(&mut self, args: &[String]) {
@@ -147,13 +191,13 @@ impl Opening {
             "checkout" => value_of(rest, &["-b", "-B"]),
             "switch" => value_of(rest, &["-c", "-C", "--create", "--force-create"]),
             known if GIT_COMMANDS.contains(&known) => None,
-            _ => return self.unknown(rest),
+            _ => return self.unknown_program(rest),
         };
         self.branches.extend(created.and_then(plain_word));
     }
 
-    fn unknown(&mut self, args: &[String]) {
-        self.may_open = true;
+    fn unknown_program(&mut self, args: &[String]) {
+        self.unknown = true;
         let head = value_of(args, &["--head"]).and_then(plain_word);
         self.branches.extend(head);
         let refs = args
@@ -164,9 +208,28 @@ impl Opening {
     }
 }
 
-/// The branch of a head, which names the owner of a fork as `owner:branch`.
-fn branch_of_head(head: &str) -> &str {
-    head.split_once(':').map_or(head, |(_, branch)| branch)
+/// `gh`'s arguments without `-R <repository>`, which may stand anywhere, and the `owner/name` it
+/// says, lowercase: the end of `[host/]owner/name` or of an address.
+fn without_repository(args: &[String]) -> (Option<String>, Vec<String>) {
+    const FLAGS: [&str; 2] = ["--repo", "-R"];
+    let named = value_of(args, &FLAGS)
+        .and_then(plain_word)
+        .and_then(|name| {
+            let name = name.trim_end_matches(".git").to_ascii_lowercase();
+            let mut parts = name.rsplit(['/', ':']);
+            let (repo, owner) = (parts.next()?, parts.next()?);
+            Some(format!("{owner}/{repo}"))
+        });
+    let mut rest = Vec::new();
+    let mut words = args.iter();
+    while let Some(word) = words.next() {
+        if FLAGS.contains(&word.as_str()) {
+            words.next();
+        } else if !word.starts_with("--repo=") {
+            rest.push(word.clone());
+        }
+    }
+    (named, rest)
 }
 
 /// The branches `git push <remote> [+]<from>[:<to>]…` writes; one it deletes is none.
@@ -238,7 +301,7 @@ mod tests {
     use super::*;
 
     fn may_open(command: &str) -> bool {
-        opening_of(command).may_open
+        opening_of(command).may_open()
     }
 
     #[test]
@@ -258,6 +321,14 @@ mod tests {
             "echo \"$(gh pr list)\"",
             "curl -s https://api.github.com/repos/acme/api/pulls",
             "git push origin feature-x",
+            "gh pr list --json url 2>&1 | head -10",
+            "gh pr list >urls.txt 2>>log && cat <urls.txt",
+            "gh pr list &>/dev/null; gh pr view 9 >&2 2>&-",
+            "gh -R acme/api pr list",
+            "gh pr --repo=acme/api list",
+            "/opt/homebrew/bin/rtk gh pr list",
+            "/usr/bin/env gh pr list",
+            "gh pr create --dry-run --fill",
         ] {
             assert!(!may_open(command), "{command}");
         }
@@ -274,6 +345,12 @@ mod tests {
             "./publish.sh",
             "cd api && bash publish.sh",
             "url=\"$(./publish.sh)\"; echo \"$url\"",
+            "2>&1 ./publish.sh >log",
+            "diff <(./publish.sh) urls.txt",
+            "url=\"$(gh pr create --fill)\"",
+            "bash -c \"url=$(gh pr create --fill)\"",
+            "gh -R acme/api pr create --fill",
+            "/opt/homebrew/bin/rtk proxy gh pr new",
             "git town propose",
             "curl -X POST https://api.github.com/repos/acme/api/pulls -d @pr.json",
         ] {
@@ -281,20 +358,71 @@ mod tests {
         }
     }
 
+    fn creations(command: &str) -> Vec<(Option<String>, Option<String>)> {
+        let made = opening_of(command).creations.into_iter();
+        made.map(|one| (one.repository, one.head)).collect()
+    }
+
     #[test]
-    fn a_creation_says_its_head_when_it_has_one() {
-        let creations = |command| opening_of(command).creations;
-        let head = |name: &str| vec![Some(name.to_owned())];
-        assert_eq!(creations("gh pr create --head fix --fill"), head("fix"));
-        assert_eq!(creations("gh pr create -H me:tp/fix"), head("tp/fix"));
-        assert_eq!(creations("rtk gh pr create --head=fix"), head("fix"));
-        let api = "gh api repos/acme/api/pulls -f title=T -f head=fix -f base=main";
-        assert_eq!(creations(api), head("fix"));
-        assert_eq!(creations("url=\"$(gh pr create -H fix)\""), head("fix"));
-        assert_eq!(creations("gh pr create --head \"$BRANCH\""), [None]);
-        assert_eq!(creations("gh pr create --fill"), [None]);
+    fn a_creation_says_its_repository_and_head_when_it_has_them() {
+        let made = |repository: Option<&str>, head: Option<&str>| {
+            vec![(repository.map(str::to_owned), head.map(str::to_owned))]
+        };
+        for (command, repository, head) in [
+            ("gh pr create --head fix --fill", None, Some("fix")),
+            ("gh pr create -H me:tp/fix", None, Some("me:tp/fix")),
+            ("rtk gh pr create --head=fix", None, Some("fix")),
+            ("url=\"$(gh pr create -H fix)\"", None, Some("fix")),
+            ("gh pr create --head \"$BRANCH\"", None, None),
+            ("gh pr create --fill", None, None),
+            ("gh pr create -R Acme/API", Some("acme/api"), None),
+            ("gh -R github.com/acme/api pr new", Some("acme/api"), None),
+            (
+                "gh pr --repo=https://github.com/acme/api.git create",
+                Some("acme/api"),
+                None,
+            ),
+            (
+                "gh api repos/Acme/api/pulls -f title=T -f head=fix -f base=main",
+                Some("acme/api"),
+                Some("fix"),
+            ),
+        ] {
+            assert_eq!(creations(command), made(repository, head), "{command}");
+        }
         assert!(creations("gh issue create --title T").is_empty());
         assert!(creations("gh pr list --head fix").is_empty());
+    }
+
+    #[test]
+    fn a_creation_fits_the_pull_request_nothing_it_names_contradicts() {
+        let pull = |from_fork| MyPullRequest {
+            repository: "acme/api".to_owned(),
+            number: 9,
+            url: String::new(),
+            title: String::new(),
+            branch: "fix".to_owned(),
+            from_fork,
+            created_at: 0,
+        };
+        let fits = |command: &str, from_fork| {
+            let made = opening_of(command).creations.remove(0);
+            made.fits(&pull(from_fork))
+        };
+        for (command, own, fork) in [
+            ("gh pr create --fill", true, true),
+            ("gh pr create --head fix", true, false),
+            ("gh pr create --head acme:fix", true, false),
+            ("gh pr create --head me:fix", false, true),
+            ("gh pr create --head other", false, false),
+            ("gh pr create -R acme/web --head fix", false, false),
+        ] {
+            assert_eq!(
+                (fits(command, false), fits(command, true)),
+                (own, fork),
+                "{command}"
+            );
+        }
     }
 
     #[test]

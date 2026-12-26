@@ -9,7 +9,7 @@
 //! what it made. The number always comes from that line.
 //!
 //! Limits, on purpose: the command is read like a shell reads it, but nothing
-//! is expanded or run. Quotes, `\`, comments, here-documents, `$(…)` and `bash -c '…'`
+//! is expanded or run. Quotes, `\`, comments, here-documents and `bash -c '…'`
 //! are understood; a function, an alias, `eval`, `xargs`, a variable that holds
 //! the command and a script file that holds it are not.
 
@@ -37,7 +37,7 @@ pub struct CreatedItem {
 /// (`--web`, a failure, a command that only views).
 pub fn created_by_command(command: &str, output: &str) -> Vec<CreatedItem> {
     let mut creations = Vec::new();
-    visit_shell_commands(command, |program, args| {
+    collect(command, Reading::Plain, 0, &mut |program, args| {
         if program == "gh" {
             gh(args, &mut creations);
         }
@@ -89,9 +89,7 @@ pub(super) struct Creation {
     pub(super) kind: WorkKind,
     title: Option<String>,
     /// `owner/name` an API call posts to.
-    repository: Option<String>,
-    /// The head branch it names, when it is plain text.
-    pub(super) head: Option<String>,
+    pub(super) repository: Option<String>,
 }
 
 /// An address `gh` printed, alone on its line.
@@ -191,19 +189,29 @@ fn repository_name(owner: &str, repo: &str) -> Option<String> {
     (owner_ok && repo_ok).then(|| format!("{owner}/{repo}"))
 }
 
-/// Visits program names and arguments, including nested shell scripts, without running them.
-pub fn visit_shell_commands(script: &str, mut visit: impl FnMut(&str, &[String])) {
-    collect(script, 0, &mut visit);
+/// How much of a script is read.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Reading {
+    /// What is enough to believe a printed address without asking GitHub: `$(…)` in double quotes,
+    /// redirections and wrappers are not understood, and hide a command.
+    #[default]
+    Plain,
+    Wide,
 }
 
-fn collect(script: &str, depth: u8, visit: &mut impl FnMut(&str, &[String])) {
-    let lexer = Lexer::read(script);
+/// Visits program names and arguments, including nested shell scripts, without running them.
+pub fn visit_shell_commands(script: &str, mut visit: impl FnMut(&str, &[String])) {
+    collect(script, Reading::Wide, 0, &mut visit);
+}
+
+fn collect(script: &str, reading: Reading, depth: u8, visit: &mut impl FnMut(&str, &[String])) {
+    let lexer = Lexer::read(script, reading);
     for words in &lexer.commands {
-        invocation(words, depth, visit);
+        invocation(words, reading, depth, visit);
     }
     if depth < MAX_NESTING {
         for script in &lexer.substitutions {
-            collect(script, depth + 1, visit);
+            collect(script, reading, depth + 1, visit);
         }
     }
 }
@@ -225,16 +233,27 @@ fn is_assignment(word: &str) -> bool {
     })
 }
 
-fn invocation(words: &[String], depth: u8, visit: &mut impl FnMut(&str, &[String])) {
+fn base_name(program: &str) -> &str {
+    program.rsplit('/').next().unwrap_or(program)
+}
+
+fn invocation(
+    words: &[String],
+    reading: Reading,
+    depth: u8,
+    visit: &mut impl FnMut(&str, &[String]),
+) {
+    let wide = reading == Reading::Wide;
+    let wrapper = |word: &str| is_prefix(word) || (wide && is_prefix(base_name(word)));
+    let is_env = |word: &str| word == "env" || (wide && base_name(word) == "env");
     let mut at = 0;
     while at < words.len()
-        && (is_prefix(&words[at])
-            || (at > 0 && words[at - 1] == "env" && words[at].starts_with('-')))
+        && (wrapper(&words[at]) || (at > 0 && is_env(&words[at - 1]) && words[at].starts_with('-')))
     {
         at += 1;
     }
     // `rtk [proxy|test|bypass] <command>` runs the command and condenses what it prints.
-    if words.get(at).is_some_and(|word| word == "rtk") {
+    if wide && words.get(at).is_some_and(|word| base_name(word) == "rtk") {
         at += 1;
         let mode = words.get(at).map(String::as_str);
         at += usize::from(matches!(mode, Some("proxy" | "test" | "bypass")));
@@ -242,7 +261,7 @@ fn invocation(words: &[String], depth: u8, visit: &mut impl FnMut(&str, &[String
     let Some(program) = words.get(at) else {
         return;
     };
-    let name = program.rsplit('/').next().unwrap_or(program);
+    let name = base_name(program);
     let rest = &words[at + 1..];
     if matches!(name, "bash" | "sh" | "zsh" | "dash" | "ksh") && depth < MAX_NESTING {
         // `bash -c '…'`, `bash -lc '…'`: the word after the flag is a script.
@@ -250,33 +269,36 @@ fn invocation(words: &[String], depth: u8, visit: &mut impl FnMut(&str, &[String
             .iter()
             .position(|w| w.starts_with('-') && !w.starts_with("--") && w.contains('c'));
         if let Some(script) = flag.and_then(|flag| rest.get(flag + 1)) {
-            return collect(script, depth + 1, visit);
+            return collect(script, reading, depth + 1, visit);
         }
     }
     visit(name, rest);
 }
 
 /// `gh`'s arguments: `pr create`, `issue create`, `api …`.
-pub(super) fn gh(args: &[String], into: &mut Vec<Creation>) {
+fn gh(args: &[String], into: &mut Vec<Creation>) {
     let (Some(group), rest) = (args.first(), args.get(1..).unwrap_or_default()) else {
         return;
     };
     match (group.as_str(), rest.first().map(String::as_str)) {
-        ("pr", Some("create" | "new")) => into.push(Creation {
+        ("pr", Some("create")) if !is_dry_run(rest) => into.push(Creation {
             kind: WorkKind::PullRequest,
             title: title_of(&rest[1..]),
             repository: None,
-            head: value_of(&rest[1..], &["--head", "-H"]).and_then(plain_word),
         }),
         ("issue", Some("create")) => into.push(Creation {
             kind: WorkKind::Issue,
             title: title_of(&rest[1..]),
             repository: None,
-            head: None,
         }),
         ("api", _) => into.extend(ApiCall::read(rest).creation()),
         _ => {}
     }
+}
+
+/// `gh pr create --dry-run` prints what it would create.
+pub(super) fn is_dry_run(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == "--dry-run")
 }
 
 /// The `--title` / `-t` value, unless it needs a shell to know it.
@@ -330,7 +352,8 @@ pub(super) struct ApiCall<'a> {
     pub(super) endpoint: Option<&'a str>,
     pub(super) posts: bool,
     title: Option<String>,
-    head: Option<String>,
+    /// The head branch it names, when it is plain text.
+    pub(super) head: Option<String>,
 }
 
 impl<'a> ApiCall<'a> {
@@ -375,7 +398,7 @@ impl<'a> ApiCall<'a> {
     /// `gh api [-X POST] repos/<owner>/<repo>/pulls|issues -f title=…`: a call that creates.
     /// One with another method, another endpoint (a comment, a list with `-f` filters under
     /// `-X GET`) is not read.
-    fn creation(self) -> Option<Creation> {
+    pub(super) fn creation(&self) -> Option<Creation> {
         let endpoint = self.endpoint.filter(|_| self.posts)?;
         let parts: Vec<&str> = endpoint.trim_start_matches('/').split('/').collect();
         let ["repos", owner, repo, which] = parts[..] else {
@@ -388,9 +411,8 @@ impl<'a> ApiCall<'a> {
         };
         Some(Creation {
             kind,
-            title: self.title,
+            title: self.title.clone(),
             repository: Some(format!("{owner}/{repo}")),
-            head: self.head,
         })
     }
 }
@@ -400,20 +422,26 @@ impl<'a> ApiCall<'a> {
 /// group; comments and here-document bodies are skipped. Nothing is expanded.
 #[derive(Default)]
 struct Lexer {
+    reading: Reading,
     commands: Vec<Vec<String>>,
-    /// The scripts of the `$(…)` within double quotes, which a shell runs too.
+    /// The scripts of the `$(…)` within double quotes, which a shell runs too, in a wide reading.
     substitutions: Vec<String>,
     words: Vec<String>,
     word: String,
     /// A word has begun, even an empty one (`""`).
     open: bool,
+    /// The next word is where a redirection goes, and none of the command's.
+    redirected: bool,
     /// Delimiters of the here-documents whose bodies follow the line.
     heredocs: Vec<String>,
 }
 
 impl Lexer {
-    fn read(script: &str) -> Self {
-        let mut lexer = Self::default();
+    fn read(script: &str, reading: Reading) -> Self {
+        let mut lexer = Self {
+            reading,
+            ..Self::default()
+        };
         let chars: Vec<char> = script.chars().collect();
         let mut at = 0;
         while at < chars.len() {
@@ -425,13 +453,17 @@ impl Lexer {
 
     fn end_word(&mut self) {
         if self.open {
-            self.words.push(std::mem::take(&mut self.word));
+            let word = std::mem::take(&mut self.word);
+            if !std::mem::take(&mut self.redirected) {
+                self.words.push(word);
+            }
             self.open = false;
         }
     }
 
     fn end_command(&mut self) {
         self.end_word();
+        self.redirected = false;
         if !self.words.is_empty() {
             self.commands.push(std::mem::take(&mut self.words));
         }
@@ -475,6 +507,9 @@ impl Lexer {
                 self.end_command();
                 1 + self.skip_heredocs(chars, at + 1)
             }
+            '&' if self.reading == Reading::Wide && next == Some('>') => {
+                1 + self.redirection(chars, at + 1)
+            }
             ';' | '|' | '&' | '(' | ')' | '`' => {
                 self.end_command();
                 1
@@ -482,6 +517,9 @@ impl Lexer {
             '<' if next == Some('<') && chars.get(at + 2) != Some(&'<') => {
                 self.end_word();
                 2 + self.heredoc_delimiter(chars, at + 2)
+            }
+            '<' | '>' if self.reading == Reading::Wide && next != Some('(') => {
+                self.redirection(chars, at)
             }
             '<' | '>' => {
                 // A redirection: `2>&1`, `>>file`, `<<<text`.
@@ -495,6 +533,20 @@ impl Lexer {
         }
     }
 
+    /// Reads `>`, `>>`, `<`, `<<<`, `>&` or `>|` with the descriptor before it, and has the word
+    /// after it dropped; returns what it used.
+    fn redirection(&mut self, chars: &[char], at: usize) -> usize {
+        if self.word.bytes().all(|b| b.is_ascii_digit()) {
+            self.word.clear();
+            self.open = false;
+        }
+        self.end_word();
+        self.redirected = true;
+        let arrows = chars[at..].iter().take_while(|c| matches!(c, '<' | '>'));
+        let used = arrows.count();
+        used + usize::from(matches!(chars.get(at + used), Some('&' | '|')))
+    }
+
     fn double_quoted(&mut self, chars: &[char], at: usize) -> usize {
         self.open = true;
         let mut i = at + 1;
@@ -504,7 +556,10 @@ impl Lexer {
                     self.word.push(chars[i + 1]);
                 }
                 i += 2;
-            } else if chars[i..].starts_with(&['$', '(']) && chars.get(i + 2) != Some(&'(') {
+            } else if self.reading == Reading::Wide
+                && chars[i..].starts_with(&['$', '('])
+                && chars.get(i + 2) != Some(&'(')
+            {
                 let end = substitution_end(chars, i + 2);
                 // What it prints is unknown; the script itself is no part of the word.
                 self.word.push_str("$(");
