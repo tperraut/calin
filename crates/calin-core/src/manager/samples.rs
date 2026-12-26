@@ -22,6 +22,11 @@ use crate::store::RecordedPullRequest;
 /// Where the made-up items pretend to be. `.invalid` never resolves.
 pub(crate) const SAMPLE_ROOT: &str = "https://example.invalid/";
 pub(crate) const SAMPLE_AUTHOR: &str = "sample-user";
+pub(super) const ATTACHMENT: &[u8] = br##"<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80">
+<style>text { fill: white; font: 16px sans-serif }</style>
+<rect width="240" height="80" fill="#304860"/>
+<text x="20" y="46">Sample attachment</text></svg>"##;
 const SAMPLE_OWNER: &str = "sample-org";
 /// 2026-01-15T09:00:00Z, and a day apart from there: fixed, so samples never change.
 pub(crate) const SAMPLE_TIME: i64 = 1_768_467_600_000;
