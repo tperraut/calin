@@ -69,6 +69,7 @@ export function Choice<T extends string>(props: {
   onChange: (value: T) => void;
   /** Exactly one is chosen: a `radiogroup` of radios, not a group of toggles. */
   radio?: boolean;
+  wrap?: boolean;
   size?: "normal" | "small";
 }) {
   return (
@@ -81,6 +82,7 @@ export function Choice<T extends string>(props: {
         {(option) => (
           <Button
             radio={props.radio}
+            wrap={props.wrap}
             size={props.size}
             selected={props.value === option().value}
             disabled={option().disabled}

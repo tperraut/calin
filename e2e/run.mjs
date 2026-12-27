@@ -2747,6 +2747,10 @@ edges:
 
   current = pullPhone;
   const schedPhone = pullPhone.page;
+  const longModel = "provider/team/scheduled-task-model-long-name-2026-12-27";
+  await schedPhone.route("**/api/v1/runners", (route) => route.fulfill({
+    json: [{ ...mock, models: [...mock.models, { ...second, id: longModel, label: longModel }] }],
+  }), { times: 1 });
   await schedPhone.goto(`${base}/settings/scheduled`);
   await schedPhone.getByRole("button", { name: "+ New scheduled task" }).click();
   const phoneForm = schedPhone.getByRole("region", { name: "New scheduled task" });
@@ -2755,7 +2759,8 @@ edges:
   await phoneForm.locator("ol li").nth(4).waitFor({ timeout: 10000 });
   await mockTool(phoneForm).click();
   await secondModel(phoneForm).click();
-  const scheduledChoices = await Promise.all([mockTool(phoneForm).boundingBox(), secondModel(phoneForm).boundingBox()]);
+  const longChoice = modelGroup(phoneForm).getByRole("button", { name: longModel });
+  const scheduledChoices = await Promise.all([mockTool(phoneForm).boundingBox(), secondModel(phoneForm).boundingBox(), longChoice.boundingBox()]);
   check("the scheduled tool and model fit on a phone and have 44 px targets", scheduledChoices.every((box) => box?.height >= 44 && box.width >= 44 && box.x >= 0 && box.x + box.width <= PHONE.width), JSON.stringify(scheduledChoices));
   await schedPhone.screenshot({ path: join(shots, "phone-scheduled-form.png") });
   const phoneRadio = await phoneForm.getByRole("radio", { name: "Weekdays" }).boundingBox();
