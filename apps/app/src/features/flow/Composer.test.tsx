@@ -1,10 +1,10 @@
 import type { CatalogEntry } from "@calin/client/gen/CatalogEntry";
-import { makeSession } from "@calin/client/testing/fixtures";
+import { deferred, makeSession } from "@calin/client/testing/fixtures";
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, until } from "../../test/app";
-import { find, unmountAll } from "../../test/render";
+import { find, settle, unmountAll } from "../../test/render";
 
 const session = makeSession("s1", 1000, { title: "Ship it", status: "running" });
 const team = [makeTeamMember("s1", { agent_id: "a1", name: "Ship it", role: "planner" })];
@@ -48,7 +48,64 @@ async function chat(listCatalog?: () => Promise<CatalogEntry[]>) {
   return app;
 }
 
-describe("the slash list of the chat box", () => {
+describe("skill completion in chat and New task", () => {
+  it.each(["/new", "/tasks/s1?agent=a1"])(
+    "completes inline on %s and dismisses only the current query",
+    async (path) => {
+      const { host } = await mountApp(path, { sessions: [session], api: api() });
+      await until(() => host.querySelector("textarea") !== null);
+      const field = box(host);
+      type(field, "Use:$");
+      await until(() => names(host).length > 0);
+      expect(names(host)).toEqual(["$review", "$security-review"]);
+      press(field, "Escape");
+      expect(names(host)).toEqual([]);
+      expect(field.value).toBe("Use:$");
+      type(field, "Use:$re");
+      expect(names(host)).toEqual([]);
+      type(field, "Use:$re then /in");
+      expect(names(host)).toEqual(["/init"]);
+      press(field, "Tab");
+      expect(field.value).toBe("Use:$re then /init ");
+    },
+  );
+
+  it("hides suggestions on blur without changing the New task draft", async () => {
+    const { host } = await mountApp("/new", { api: api() });
+    const field = box(host);
+    field.focus();
+    type(field, "Use $rev");
+    await until(() => names(host).length > 0);
+    field.blur();
+    flush();
+    expect(names(host)).toEqual([]);
+    expect(field.value).toBe("Use $rev");
+  });
+
+  it("keeps a dismissed query closed when the catalog arrives late", async () => {
+    const pending = deferred<CatalogEntry[]>();
+    const { host } = await chat(() => pending.promise);
+    type(box(host), "$");
+    press(box(host), "Escape");
+    pending.resolve(catalog);
+    await settle();
+    expect(names(host)).toEqual([]);
+    type(box(host), "$/in");
+    expect(names(host)).toEqual(["/init"]);
+  });
+
+  it("completes at the caret and keeps the text after it", async () => {
+    const { host } = await chat();
+    const field = box(host);
+    type(field, "Try $revhere");
+    field.setSelectionRange(8, 8);
+    field.click();
+    await until(() => names(host).length > 0);
+    press(field, "Enter");
+    await until(() => field.selectionStart === 12);
+    expect(field.value).toBe("Try $review here");
+  });
+
   it("opens on /, lists skills and commands (not agents) and narrows as the word grows", async () => {
     const { host } = await chat();
     expect(host.querySelector('[role="listbox"]')).toBeNull();
@@ -108,13 +165,14 @@ describe("the slash list of the chat box", () => {
     expect(box(host).value).toBe("/init ");
   });
 
-  it("leaves Enter alone while it is closed, and opens nowhere but at a line start", async () => {
+  it("leaves Enter alone while closed or without a match", async () => {
     const { host } = await chat();
     type(box(host), "hello");
     expect(press(box(host), "Enter").defaultPrevented).toBe(false);
     type(box(host), "see /rev");
-    await until(() => true);
-    expect(host.querySelector('[role="listbox"]')).toBeNull();
+    await until(() => names(host).length > 0);
+    press(box(host), "Escape");
+    expect(press(box(host), "Enter").defaultPrevented).toBe(false);
     type(box(host), "/zzz");
     expect(press(box(host), "Enter").defaultPrevented).toBe(false);
   });

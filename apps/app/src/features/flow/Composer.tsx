@@ -12,14 +12,10 @@ import { ariaBool } from "../../ui/aria";
 import { Chip } from "../../ui/Chip";
 import { completeSlash, filterSlash, slashCatalog, slashQueryAt, type SlashEntry } from "./slash";
 
-/**
- * The box to write to an agent. Typing `/` at the start of a line lists the skills and commands
- * (read once from the catalog): the list narrows as the word grows, arrows move, Enter or Tab
- * completes, Escape closes. While the list is closed every key keeps its usual meaning, but Arrow
- * up in an empty box, which takes the queued messages back (`onRecall`), as in Claude Code.
- */
 export function Composer(props: {
   label: string;
+  placeholder?: string;
+  newTask?: boolean;
   value: string;
   onInput: (text: string) => void;
   /** Ctrl or Cmd with Enter. */
@@ -38,36 +34,23 @@ export function Composer(props: {
   const [caret, setCaret] = createSignal(0);
   const [entries, setEntries] = createSignal<readonly SlashEntry[]>([]);
   const [chosen, setChosen] = createSignal(0);
-  // The `/` the user closed the list at with Escape: it stays closed until another word starts.
-  const [closedAt, setClosedAt] = createSignal<number | undefined>();
+  const [dismissed, setDismissed] = createSignal(false);
 
   const word = createMemo(() => slashQueryAt(props.value, caret()));
   const matches = createMemo(() => {
     const at = word();
-    return at === undefined || at.start === closedAt() ? [] : filterSlash(entries(), at.query);
+    return at === undefined || dismissed() ? [] : filterSlash(entries(), at.query, at.prefix);
   });
   const open = () => matches().length > 0;
   const current = () => Math.min(chosen(), Math.max(0, matches().length - 1));
   const optionId = (index: number) => `${listId}-${index}`;
 
-  createEffect(
-    () => word() !== undefined,
-    (typing) => {
-      if (typing) void slashCatalog(api).then(setEntries);
-    },
-  );
-  createEffect(
-    () => word()?.query,
-    () => {
-      setChosen(0);
-    },
-  );
-  createEffect(
-    () => word() === undefined,
-    (none) => {
-      if (none) setClosedAt(undefined);
-    },
-  );
+  createEffect(word, (at, previous) => {
+    setChosen(0);
+    if (at?.start === previous?.start && at?.prefix === previous?.prefix) return;
+    setDismissed(false);
+    if (at) void slashCatalog(api).then(setEntries);
+  });
 
   const pick = (entry: SlashEntry) => {
     const at = word();
@@ -84,6 +67,11 @@ export function Composer(props: {
     document.getElementById(optionId(current()))?.scrollIntoView?.({ block: "nearest" });
   };
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && word() && !dismissed()) {
+      setDismissed(true);
+      if (open()) event.preventDefault();
+      return;
+    }
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       props.onSend();
@@ -106,19 +94,21 @@ export function Composer(props: {
     if (event.key === "ArrowDown") move(1);
     else if (event.key === "ArrowUp") move(-1);
     else if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") pick(entry);
-    else if (event.key === "Escape") setClosedAt(word()?.start);
     else return;
     event.preventDefault();
   };
 
   return (
-    <div class="relative min-w-0 flex-1">
+    <div class={["min-w-0 flex-1", !props.newTask && "relative"]}>
       <Show when={open()}>
         <ul
           id={listId}
           role="listbox"
-          aria-label="Skills and commands"
-          class="absolute right-0 bottom-full left-0 z-10 m-0 mb-2 max-h-60 list-none overflow-y-auto rounded-box border border-line bg-raised p-0 shadow-raised"
+          aria-label={word()?.prefix === "$" ? "Skills" : "Skills and commands"}
+          class={[
+            "absolute right-0 left-0 z-10 m-0 max-h-60 list-none overflow-y-auto rounded-box border border-line bg-raised p-0 shadow-raised",
+            props.newTask ? "top-full mt-2" : "bottom-full mb-2",
+          ]}
         >
           <For each={matches()}>
             {(entry, index) => (
@@ -127,7 +117,7 @@ export function Composer(props: {
                 role="option"
                 aria-selected={ariaBool(index() === current())}
                 class={[
-                  "flex min-h-11 cursor-pointer flex-col justify-center gap-1 border-t border-divider px-3 py-2 first:border-t-0 desk:min-h-8 desk:flex-row desk:items-center desk:gap-3",
+                  "flex min-h-11 cursor-pointer flex-col justify-center gap-1 border-t border-divider px-3 py-2 first:border-t-0 desk:min-h-8 desk:flex-row desk:items-center desk:justify-start desk:gap-3",
                   index() === current() ? "bg-selected" : "hover:bg-selected",
                 ]}
                 // Keeps the focus in the box, so the pick lands where the user is typing.
@@ -135,8 +125,11 @@ export function Composer(props: {
                 onClick={() => pick(entry)}
                 onMouseMove={() => setChosen(index())}
               >
-                <span class="flex flex-none items-center gap-2">
-                  <span class="font-code text-mono text-text">/{entry.name}</span>
+                <span class="flex max-w-full flex-none items-center gap-2">
+                  <span class="min-w-0 font-code text-mono break-all text-text">
+                    {word()?.prefix}
+                    {entry.name}
+                  </span>
                   <Chip>{entry.kind}</Chip>
                 </span>
                 <Show when={entry.description !== ""}>
@@ -160,8 +153,8 @@ export function Composer(props: {
         aria-controls={open() ? listId : undefined}
         aria-activedescendant={open() ? optionId(current()) : undefined}
         aria-label={props.label}
-        placeholder={props.label}
-        rows={2}
+        placeholder={props.placeholder ?? props.label}
+        rows={props.newTask ? 4 : 2}
         value={props.value}
         onInput={(event) => {
           props.onInput(event.currentTarget.value);
@@ -169,6 +162,7 @@ export function Composer(props: {
         }}
         onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
         onClick={(event) => setCaret(event.currentTarget.selectionStart)}
+        onBlur={() => setDismissed(true)}
         onKeyDown={onKeyDown}
         onPaste={(event) => props.onPaste?.(event)}
         class="min-h-11 w-full resize-none desk:h-(--composer-height,auto) desk:max-h-[60vh] border-0 bg-transparent text-body text-text outline-none placeholder:text-muted"

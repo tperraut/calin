@@ -77,11 +77,23 @@ const leadChat = async (page) => {
 const stateIcon = (scope, name) => scope.getByRole("img", { name, exact: true }).first();
 /** Wider than the window: a phone page must never scroll sideways. */
 const overflows = (page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+const taskPrompt = (page) => page.getByRole("combobox", { name: "What should be done" });
+const skillOption = (page) => page.getByRole("option", { name: /\$e2e-skill/ });
 
 let failed = false;
 let current;
 try {
   const { base, api, check, open, repo } = env;
+  const checkTaskPicker = async (view, viewport) => {
+    const option = skillOption(view.page);
+    await option.waitFor();
+    const target = await option.boundingBox();
+    const box = await view.page.locator('[data-part="composer"]').boundingBox();
+    check(`New task suggestions clear the controls at ${viewport.width}px`,
+      target.y >= box.y + box.height && target.y + target.height <= viewport.height &&
+      (viewport !== PHONE || target.height >= 44) && !(await overflows(view.page)));
+    await view.shot("new-task-skills");
+  };
   const checkCodeSample = async (page, width) => {
     const preview = page.locator('[data-part="markdown-preview"]');
     const gaps = await preview.locator("pre").evaluate((pre) => {
@@ -134,11 +146,19 @@ try {
   // Home on a desk is the new-task page itself; the name at the head of the left panel leads there.
   await page.goto(`${base}/github/issues`);
   await page.locator("nav > header a").first().click();
-  await page.getByRole("textbox", { name: "What should be done" }).waitFor({ timeout: 15000 });
+  await taskPrompt(page).waitFor({ timeout: 15000 });
   check("the app's name leads home, which is the new-task page on a desk", new URL(page.url()).pathname === "/" && (await page.getByRole("heading", { name: "New task" }).count()) === 1);
   await page.goto(`${base}/new`);
-  const what = page.getByRole("textbox", { name: "What should be done" });
+  const what = taskPrompt(page);
   await what.waitFor();
+  await what.fill("Check with $e2");
+  await checkTaskPicker(desk, DESKTOP);
+  await what.press("Escape");
+  check("Escape hides New task suggestions and keeps the draft", await skillOption(page).isHidden() && (await what.inputValue()) === "Check with $e2");
+  await what.pressSequentially(" or /e2");
+  await page.getByRole("option", { name: /\/e2e-skill/ }).waitFor();
+  await what.press("Tab");
+  check("a new slash completes inline in New task", (await what.inputValue()) === "Check with $e2 or /e2e-skill ");
   check(
     "no bar across the top: the left panel starts with the app's name and version, then Search and New task, and the page starts at the top of the window",
     /^Calin - v\d/.test(await page.locator("nav > header a").first().innerText()) &&
@@ -784,6 +804,12 @@ try {
   await leadChat(page);
   const message = page.getByRole("combobox", { name: /^Message / });
   await message.waitFor({ timeout: 15000 });
+  await message.fill("Use $e2");
+  await skillOption(page).waitFor();
+  await desk.shot("chat-skills");
+  await message.press("Enter");
+  check("Enter inserts a skill in chat with its dollar prefix", (await message.inputValue()) === "Use $e2e-skill ");
+  await message.fill("");
   await page.getByLabel("Choose files to attach").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("remember the milk\n") });
   const chips = page.getByRole("list", { name: "Attached files" });
   await chips.getByText("notes.txt").waitFor({ timeout: 15000 });
@@ -1336,7 +1362,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await issues.waitFor({ timeout: 20000 });
   await issues.getByRole("link", { name: /Start a task/ }).first().click();
   await page.waitForURL(/\/new\?text=/, { timeout: 10000 });
-  const filled = await page.getByRole("textbox", { name: "What should be done" }).inputValue();
+  const filled = await taskPrompt(page).inputValue();
   check("Start a task from an issue fills the new task with its link", /\/issues\/\d+/.test(filled), filled);
 
   // ---- Several issues in one task: two of one repo and one of another, each on its own row,
@@ -1361,7 +1387,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     `https://github.com/acme/gh-alpha/issues/${alphaTwo.number}`,
   ];
   await page.goto(`${base}/new`);
-  const severalBox = page.getByRole("textbox", { name: "What should be done" });
+  const severalBox = taskPrompt(page);
   await severalBox.fill(`Fix these:\n${several.join("\n")}\nand ${several[0]} again`);
   const linkedRows = page.locator('ul[aria-label="Linked issues"] > li');
   await page.getByText(alphaTwo.title).first().waitFor({ timeout: 15000 });
@@ -2153,7 +2179,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     (await defaults.getByRole("button", { name: "Accept edits", exact: true }).getAttribute("aria-pressed")) === "true",
   );
   await page.goto(`${base}/new`);
-  await page.getByRole("textbox", { name: "What should be done" }).waitFor();
+  await taskPrompt(page).waitFor();
   await page.waitForTimeout(500);
   check(
     "a new task starts with the default permissions saved",
@@ -2433,7 +2459,12 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("each section of the phone's bottom bar opens its page", true);
   // Start a task on a phone and allow its requests from the conversation.
   await sections.getByRole("link", { name: "New task" }).click();
-  await page.getByRole("textbox", { name: "What should be done" }).fill("Rename the health route");
+  const phoneTask = taskPrompt(page);
+  await phoneTask.fill("Check with $");
+  await checkTaskPicker(phone, PHONE);
+  await skillOption(page).click();
+  check("choosing a skill on a phone keeps the prefix", (await phoneTask.inputValue()) === "Check with $e2e-skill ");
+  await phoneTask.fill("Rename the health route");
   await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Ask", exact: true }).click();
   await page.getByRole("button", { name: /^Start/ }).click();
   await page.waitForURL(/\/tasks\/[^/?]+/, { timeout: 15000 });
@@ -2452,7 +2483,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
 
   // A question, answered on a phone.
   await page.goto(`${base}/new`);
-  await page.getByRole("textbox", { name: "What should be done" }).fill("Which queue should we use? demo: ask");
+  await taskPrompt(page).fill("Which queue should we use? demo: ask");
   await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Autonomous", exact: true }).click();
   await page.getByRole("button", { name: /^Start/ }).click();
   await page.waitForURL(/\/tasks\/[^/?]+/, { timeout: 15000 });
@@ -2463,7 +2494,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("on a phone a question is answered and the task moves on", (await settled(phoneQuestion, "review")) === "review");
   // A usage limit on a phone: the field, then the card that says when the task continues.
   await page.goto(`${base}/new`);
-  await page.getByRole("textbox", { name: "What should be done" }).fill("Tune the parser. demo: limit");
+  await taskPrompt(page).fill("Tune the parser. demo: limit");
   await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Autonomous", exact: true }).click();
   await page.getByRole("checkbox", { name: "Continue when usage is back" }).waitFor({ timeout: 15000 });
   check("on a phone the new task page does not scroll sideways with the options", !(await overflows(page)));
