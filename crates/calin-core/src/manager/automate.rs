@@ -873,7 +873,7 @@ impl SessionManager {
             title: Some(title),
             runner: stored.session.runner.clone(),
             model: stored.session.model.clone(),
-            effort: None,
+            effort: stored.session.effort,
             auto_resume: None,
             task_preferences: None,
             advisor: None,

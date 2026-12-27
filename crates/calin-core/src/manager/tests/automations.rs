@@ -264,6 +264,7 @@ fn automation(trigger: AutomationTrigger, prompt: &str, enabled: bool) -> Automa
             repos: Vec::new(),
             runner: Some("puppet".to_owned()),
             model: None,
+            effort: None,
             permission_mode: PermissionMode::Autonomous,
         },
         auto_archive: false,
@@ -501,6 +502,21 @@ async fn automations_are_listed_by_name_changed_and_deleted_without_their_sessio
 }
 
 #[tokio::test]
+async fn a_schedule_keeps_its_effort_across_restart_and_applies_it_to_the_session() {
+    let mut a = auto(false).await;
+    let mut request = automation(schedule("0 8 * * *"), "Triage", true);
+    request.session.effort = Some(calin_proto::Effort::High);
+    let task = a.manager.create_automation(request).await.unwrap();
+    a.restart().await;
+    a.tick_at(T0).await;
+    a.tick_at(T0 + 40_000).await;
+    let runs = a.runs(&task.id).await;
+    let id = runs[0].session_id.as_ref().unwrap();
+    let session = a.manager.get(id).await.unwrap().session;
+    assert_eq!(session.effort, Some(calin_proto::Effort::High));
+}
+
+#[tokio::test]
 async fn a_schedule_fires_once_per_matching_minute_and_never_for_time_missed_while_down() {
     let mut a = auto(false).await;
     let daily = a
@@ -524,6 +540,7 @@ async fn a_schedule_fires_once_per_matching_minute_and_never_for_time_missed_whi
     assert_eq!(session.automation_id.as_deref(), Some(daily.id.as_str()));
     assert_eq!(session.title, "Triage");
     assert_eq!(session.prompt, "Triage on 2026-11-30");
+    assert_eq!(session.effort, None);
     assert_eq!(session.permission_mode, PermissionMode::Autonomous);
     let played = play(&mut a.starts).await;
     assert_eq!(played.id, session_id);

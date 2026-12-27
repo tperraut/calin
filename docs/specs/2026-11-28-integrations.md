@@ -258,7 +258,7 @@ Stored in `<home>/automations.json` (machine-local; the server's machine is wher
 | `name` | Shown in lists. |
 | `enabled` | Off by default when created. |
 | `trigger` | `schedule` with a five-field cron expression in the server's local time, or `issue` with a repo and an optional label, or `pull_request` with a repo. |
-| `session` | What to start: prompt, workflow, repos, runner, model, permission mode. |
+| `session` | The prompt, workflow, repos, runner, model, optional effort and permission mode. |
 | `auto_archive` | Off when left out. Archive each session it started once that session finishes its work. |
 | `once` | Off when left out. Switch the automation off after its first scheduled run that starts a session. |
 
@@ -313,10 +313,12 @@ would fire (`GET /automations/cron?expr=`), the two options above, and a "Run no
 history. An automation that was
 switched off after failures says so and why.
 
-In Settings, the Scheduled tasks form offers the same tools and models as New task.
-Tool and Model start at Default (`null`). Choosing a tool lists its models. Switching
-tools resets Model to Default. The editor shows and preserves saved choices even if
-the tool no longer lists the model. Scheduled runs and Run now use the same choices.
+In Settings, the Scheduled tasks form offers the same tools, models and effort levels as
+New task. Tool, Model and Effort start at Default. Choosing a tool lists its models.
+Switching tools resets Model and Effort to Default. Changing the model keeps the effort.
+The editor preserves saved choices even if the tool no longer lists the model.
+Scheduled runs and Run now both use the saved effort. When the task omits effort,
+Calin applies the usual session defaults at the start of each run.
 
 ## 4. Home
 

@@ -2,12 +2,18 @@
 // becomes of the tasks it starts.
 import type { Automation } from "@calin/client/gen/Automation";
 import type { AutomationRequest } from "@calin/client/gen/AutomationRequest";
+import type { Effort } from "@calin/client/gen/Effort";
 import type { PermissionMode } from "@calin/client/gen/PermissionMode";
 import type { Repo } from "@calin/client/gen/Repo";
 import { createMemo, createSignal, For, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
-import { modelChoicesWithDefault, PERMISSIONS, runnerChoices } from "../../model/choices";
+import {
+  effortChoicesWithDefault,
+  modelChoicesWithDefault,
+  PERMISSIONS,
+  runnerChoices,
+} from "../../model/choices";
 import { Button } from "../../ui/Button";
 import { Check } from "../../ui/Check";
 import { Card, Choice, Field } from "../../ui/Form";
@@ -40,6 +46,7 @@ export function TaskForm(props: {
   const tools = createMemo(() => realRunners(runners(), health()));
   const [runner, setRunner] = createSignal(editing?.session.runner ?? "");
   const [model, setModel] = createSignal(editing?.session.model ?? "");
+  const [effort, setEffort] = createSignal<Effort | "">(editing?.session.effort ?? "");
   const tool = () => tools().find((one) => one.id === runner());
   const [name, setName] = createSignal(editing?.name ?? "");
   const [schedule, setSchedule] = createSignal<Schedule>(
@@ -67,6 +74,7 @@ export function TaskForm(props: {
       ),
       runner: runner() || null,
       model: model() || null,
+      effort: effort() || undefined,
       permission_mode: mode(),
     };
     const body: AutomationRequest = {
@@ -129,7 +137,10 @@ export function TaskForm(props: {
             ...runnerChoices(tools()),
           ])}
           onChange={(id) => {
-            if (id !== runner()) setModel("");
+            if (id !== runner()) {
+              setModel("");
+              setEffort("");
+            }
             setRunner(id);
           }}
         />
@@ -141,6 +152,14 @@ export function TaskForm(props: {
           value={model()}
           options={withSaved(model(), modelChoicesWithDefault(tool()))}
           onChange={setModel}
+        />
+      </Field>
+      <Field label="Effort">
+        <Choice<Effort | "">
+          label="Effort"
+          value={effort()}
+          options={effortChoicesWithDefault()}
+          onChange={setEffort}
         />
       </Field>
       <Field label="Permissions" hint="Nobody is there to answer, so it cannot ask.">

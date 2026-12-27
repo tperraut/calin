@@ -13,7 +13,12 @@ import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { SEND_KEYS } from "../../app/keys";
 import { useAddress } from "../../app/useAddress";
-import { EFFORTS, modelChoicesWithDefault, PERMISSIONS, runnerChoices } from "../../model/choices";
+import {
+  effortChoicesWithDefault,
+  modelChoicesWithDefault,
+  PERMISSIONS,
+  runnerChoices,
+} from "../../model/choices";
 import { ComposerBox } from "../attach/ComposerBox";
 import { createStaging } from "../attach/staging";
 import { AdvisorChoice } from "../flow/Advisor";
@@ -236,7 +241,6 @@ export function NewTaskPage() {
     }
   };
 
-  const effortOptions = () => [{ value: DEFAULT, label: "Default" }, ...EFFORTS];
   const pick = (next: Partial<Planner>) => setChosen((now) => ({ ...(now ?? planner()), ...next }));
 
   return (
@@ -337,13 +341,11 @@ export function NewTaskPage() {
                 />
               </Step>
               <Step name="3 · Effort">
-                <Choice
+                <Choice<Effort | "">
                   label="Effort"
                   value={planner().effort ?? DEFAULT}
-                  options={effortOptions()}
-                  onChange={(effort) =>
-                    pick({ effort: effort === DEFAULT ? undefined : (effort as Effort) })
-                  }
+                  options={effortChoicesWithDefault()}
+                  onChange={(effort) => pick({ effort: effort === DEFAULT ? undefined : effort })}
                 />
               </Step>
               <p class="m-0 text-muted">

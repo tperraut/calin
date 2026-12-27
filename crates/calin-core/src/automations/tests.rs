@@ -116,6 +116,7 @@ fn stored(id: &str) -> Stored {
             repos: vec![],
             runner: None,
             model: None,
+            effort: None,
             permission_mode: PermissionMode::Autonomous,
         },
         auto_archive: false,

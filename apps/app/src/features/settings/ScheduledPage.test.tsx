@@ -129,22 +129,25 @@ describe("the scheduled tasks' row actions", () => {
 });
 
 describe("the scheduled task form", () => {
-  it("uses the chosen tool and model for a new task", async () => {
+  it("uses the chosen tool, model and effort for a new task", async () => {
     const { host, createAutomation } = await newTask();
     const tools = byLabel(host, "Tool");
     expect(named(tools, "Default").getAttribute("aria-pressed")).toBe("true");
     expect(named(byLabel(host, "Model"), "Default").getAttribute("aria-pressed")).toBe("true");
+    const effort = byLabel(host, "Effort");
+    expect(named(effort, "Default").getAttribute("aria-pressed")).toBe("true");
     expect(tools.textContent).not.toContain("mock");
     await click(named(tools, "Claude Code"));
     expect(
       [...byLabel(host, "Model").querySelectorAll("button")].map((button) => button.textContent),
     ).toEqual(["Default", "Sonnet 4", "Sonnet 5"]);
+    await click(named(effort, "high"));
     await click(named(host, "Sonnet 4"));
     await click(named(tools, "Claude Code"));
     await click(named(host, "Create"));
     expect(createAutomation).toHaveBeenCalledWith(
       expect.objectContaining({
-        session: expect.objectContaining({ runner: "claude", model: "Sonnet 4" }),
+        session: expect.objectContaining({ runner: "claude", model: "Sonnet 4", effort: "high" }),
       }),
     );
   });
@@ -156,8 +159,8 @@ describe("the scheduled task form", () => {
   ])("changes the saved tool to %s and model to %s", async (tool, choice, runner, model) => {
     const original = {
       ...nightly,
-      session: { ...nightly.session, runner: "claude", model: "Sonnet 5" },
-    };
+      session: { ...nightly.session, runner: "claude", model: "Sonnet 5", effort: "medium" },
+    } satisfies typeof nightly;
     const putAutomation = vi.fn(() => Promise.resolve(original));
     const { host } = await mountApp("/settings/scheduled", {
       api: server({ listAutomations: () => Promise.resolve([original]), putAutomation }),
@@ -166,6 +169,7 @@ describe("the scheduled task form", () => {
     await click(byLabel(host, "Edit Nightly deps"));
     expect(named(host, "Sonnet 5").getAttribute("aria-pressed")).toBe("true");
     await click(named(byLabel(host, "Tool"), tool));
+    expect(named(byLabel(host, "Effort"), "Default").getAttribute("aria-pressed")).toBe("true");
     const models = byLabel(host, "Model");
     expect(models.textContent).not.toContain("Sonnet");
     expect(named(models, "Default").getAttribute("aria-pressed")).toBe("true");
@@ -174,7 +178,7 @@ describe("the scheduled task form", () => {
     await click(named(host, "Save"));
     expect(putAutomation).toHaveBeenCalledWith(
       "a1",
-      expect.objectContaining({ session: { ...original.session, runner, model } }),
+      expect.objectContaining({ session: { ...nightly.session, runner, model } }),
     );
   });
 
@@ -266,6 +270,7 @@ describe("the scheduled task form", () => {
         repos: [{ repo_id: "web", mode: "read" }],
         runner: "claude",
         model: "opus",
+        effort: "xhigh",
         permission_mode: "autonomous",
       },
     });
@@ -296,6 +301,7 @@ describe("the scheduled task form", () => {
     expect(named(host, "api").getAttribute("aria-pressed")).toBe("false");
     expect(named(host, "Claude Code").getAttribute("aria-pressed")).toBe("true");
     expect(named(host, "opus").getAttribute("aria-pressed")).toBe("true");
+    expect(named(byLabel(host, "Effort"), "xhigh").getAttribute("aria-pressed")).toBe("true");
     expect(named(host, "Autonomous").getAttribute("aria-pressed")).toBe("true");
     const [archive, once] = [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
     expect(archive?.checked).toBe(false);
