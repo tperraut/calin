@@ -2675,6 +2675,7 @@ edges:
   const schedForm = (name) => sched.getByRole("region", { name });
   const mockTool = (form) => form.getByRole("group", { name: "Tool", exact: true }).getByRole("button", { name: mock.id, exact: true });
   const firstModel = (form) => modelGroup(form).getByRole("button", { name: mock.models[0].label, exact: true });
+  const taskEffort = (form, level) => form.getByRole("group", { name: "Effort", exact: true }).getByRole("button", { name: level, exact: true });
   await sched.goto(`${base}/settings/scheduled`);
   await sched.getByRole("button", { name: "+ New scheduled task" }).click();
   const newForm = schedForm("New scheduled task");
@@ -2695,6 +2696,7 @@ edges:
   await newForm.getByRole("textbox", { name: "Hour" }).fill("8");
   await mockTool(newForm).click();
   await firstModel(newForm).click();
+  await taskEffort(newForm, "medium").click();
   // Nobody is there to answer in a session started by itself.
   await newForm.getByRole("button", { name: "Autonomous" }).click();
   await newForm.locator("ol li").nth(4).waitFor({ timeout: 10000 });
@@ -2704,12 +2706,15 @@ edges:
   check("the new task's row says its trigger in words", /Every weekday at \d\d:\d\d/.test(await schedTable.innerText()), (await schedTable.innerText()).replace(/\s+/g, " ").slice(0, 200));
   const made = (await api("GET", "/automations")).body.find((one) => one.name === "Weekday report");
   check("the new scheduled task saves its tool and model", made?.session.runner === mock.id && made.session.model === mock.models[0].id);
+  check("the new scheduled task saves its effort", made?.session.effort === "medium");
   check("the task is saved with its cron expression and both options off", made?.trigger.cron.endsWith(" * * 1-5") && made.auto_archive === false && made.once === false, JSON.stringify(made?.trigger));
 
   await sched.getByRole("button", { name: "Edit Weekday report" }).click();
   const editForm = schedForm("Edit scheduled task");
   check("editing shows the saved tool and model", (await mockTool(editForm).getAttribute("aria-pressed")) === "true" && (await firstModel(editForm).getAttribute("aria-pressed")) === "true");
   await secondModel(editForm).click();
+  check("changing model keeps the saved effort", await taskEffort(editForm, "medium").getAttribute("aria-pressed") === "true");
+  await taskEffort(editForm, "high").click();
   check("editing opens the form filled from the task, as the only form", (await editForm.getByRole("radio", { name: "Weekdays", checked: true }).count()) === 1 && (await editForm.getByRole("textbox", { name: "Name of the scheduled task" }).inputValue()) === "Weekday report" && (await sched.getByRole("region", { name: "New scheduled task" }).count()) === 0);
   await editForm.getByRole("checkbox", { name: "Archive its tasks when they finish" }).check();
   await editForm.locator("ol li").nth(4).waitFor({ timeout: 10000 });
@@ -2729,6 +2734,7 @@ edges:
   check("its session finishes its work", ["review", "done"].includes(await settled(ran, "review", "done")));
   const scheduledLead = (await api("GET", `/sessions/${ran}`)).body.agents[0];
   check("Run now uses the edited model on the chosen tool", scheduledLead?.runner === mock.id && scheduledLead.model === second.id, JSON.stringify([scheduledLead?.runner, scheduledLead?.model]));
+  check("Run now uses the edited effort", scheduledLead?.effort === "high", scheduledLead?.effort);
   let autoArchived = false;
   for (let i = 0; i < 80 && !autoArchived; i++) {
     autoArchived = (await api("GET", `/sessions/${ran}`)).body.session.archived === true;
@@ -2760,8 +2766,10 @@ edges:
   await mockTool(phoneForm).click();
   await secondModel(phoneForm).click();
   const longChoice = modelGroup(phoneForm).getByRole("button", { name: longModel });
-  const scheduledChoices = await Promise.all([mockTool(phoneForm).boundingBox(), secondModel(phoneForm).boundingBox(), longChoice.boundingBox()]);
-  check("the scheduled tool and model fit on a phone and have 44 px targets", scheduledChoices.every((box) => box?.height >= 44 && box.width >= 44 && box.x >= 0 && box.x + box.width <= PHONE.width), JSON.stringify(scheduledChoices));
+  const phoneEffort = taskEffort(phoneForm, "xhigh");
+  await phoneEffort.click();
+  const scheduledChoices = await Promise.all([mockTool(phoneForm).boundingBox(), secondModel(phoneForm).boundingBox(), longChoice.boundingBox(), phoneEffort.boundingBox()]);
+  check("the scheduled tool, model and effort fit on a phone and have 44 px targets", scheduledChoices.every((box) => box?.height >= 44 && box.width >= 44 && box.x >= 0 && box.x + box.width <= PHONE.width), JSON.stringify(scheduledChoices));
   await schedPhone.screenshot({ path: join(shots, "phone-scheduled-form.png") });
   const phoneRadio = await phoneForm.getByRole("radio", { name: "Weekdays" }).boundingBox();
   check("the scheduled task form does not scroll sideways on a phone and its choices are 44 px", !(await overflows(schedPhone)) && phoneRadio.height >= 44, JSON.stringify(phoneRadio));

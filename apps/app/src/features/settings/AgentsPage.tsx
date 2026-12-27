@@ -16,7 +16,12 @@ import { Button } from "../../ui/Button";
 import { Editors } from "../details/OpenIn";
 import { CatalogFileDialog } from "./CatalogFileDialog";
 import { entryParam, parseEntryParam, SOURCES, type EntryId } from "./catalogEntry";
-import { EFFORTS, modelChoicesWithDefault, runnerChoices, runnerLabel } from "../../model/choices";
+import {
+  effortChoicesWithDefault,
+  modelChoicesWithDefault,
+  runnerChoices,
+  runnerLabel,
+} from "../../model/choices";
 import { useRunners } from "../setup/machine";
 import { Card, Choice, Field, Page } from "../../ui/Form";
 import { Check } from "../../ui/Check";
@@ -79,7 +84,7 @@ function RunnerDefaults(props: { runner: RunnerInfo; store: SettingsStore }) {
         <Choice<Effort | "">
           label={`Default effort for ${runnerLabel(props.runner.id)}`}
           value={effort() ?? ""}
-          options={[{ value: "", label: CLI_DEFAULT }, ...EFFORTS]}
+          options={effortChoicesWithDefault(CLI_DEFAULT)}
           onChange={(value) =>
             props.store.edit({
               default_efforts: withEntry(
@@ -389,7 +394,7 @@ function RoleRow(props: {
           <Choice<Effort | "">
             label={`Effort of ${role().name}`}
             value={role().effort ?? ""}
-            options={[{ value: "", label: CLI_DEFAULT }, ...EFFORTS]}
+            options={effortChoicesWithDefault(CLI_DEFAULT)}
             onChange={(value) => set({ effort: value === "" ? undefined : value })}
           />
           <Show when={props.catalog !== undefined && agents().length > 0}>

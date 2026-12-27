@@ -28,6 +28,10 @@ export const EFFORTS: readonly { value: Effort; label: string }[] = [
   { value: "xhigh", label: "xhigh" },
 ];
 
+export const effortChoicesWithDefault = (
+  label = "Default",
+): { value: Effort | ""; label: string }[] => [{ value: "", label }, ...EFFORTS];
+
 /** The permission modes of docs/guide.md ("Permissions"), with what each leaves to the user. */
 export const PERMISSIONS: readonly { value: PermissionMode; label: string; hint: string }[] = [
   { value: "ask", label: "Ask", hint: "Every tool call waits for you." },

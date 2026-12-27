@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{AttachRepoRequest, PermissionMode, SessionStatus, WorkComment};
+use crate::{AttachRepoRequest, Effort, PermissionMode, SessionStatus, WorkComment};
 
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, Default, PartialEq)]
 #[ts(export)]
@@ -410,6 +410,9 @@ pub struct AutomationSession {
     pub model: Option<String>,
     /// `autonomous` or `accept_edits`. `ask` is refused.
     pub permission_mode: PermissionMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub effort: Option<Effort>,
 }
 
 /// The body of `POST /automations` and `PUT /automations/{id}`.
