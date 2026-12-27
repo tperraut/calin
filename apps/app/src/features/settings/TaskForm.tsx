@@ -122,6 +122,7 @@ export function TaskForm(props: {
       <Field label="Tool" hint="Choose a tool to see its models.">
         <Choice
           label="Tool"
+          wrap
           value={runner()}
           options={withSaved(runner(), [
             { value: "", label: "Default" },
@@ -136,6 +137,7 @@ export function TaskForm(props: {
       <Field label="Model">
         <Choice
           label="Model"
+          wrap
           value={model()}
           options={withSaved(model(), modelChoicesWithDefault(tool()))}
           onChange={setModel}
