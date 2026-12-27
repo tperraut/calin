@@ -315,6 +315,7 @@ switched off after failures says so and why.
 
 In Settings, the Scheduled tasks table has a sortable Model & effort column after Task.
 It shows the saved model and effort, with Default for each unset choice.
+Tasks with the same model sort by effort in the order shown in the form, starting with Default.
 The Scheduled tasks form offers the same tools, models and effort levels as
 New task. Tool, Model and Effort start at Default. Choosing a tool lists its models.
 Switching tools resets Model and Effort to Default. Changing the model keeps the effort.

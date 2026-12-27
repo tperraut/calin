@@ -7,6 +7,7 @@ import { createSignal, onSettled, Show, useContext } from "solid-js";
 import { taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
+import { effortChoicesWithDefault } from "../../model/choices";
 import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
@@ -18,8 +19,8 @@ import { Page } from "../../ui/Form";
 import { Note, Table } from "./controls";
 import { TaskForm } from "./TaskForm";
 
-const modelAndEffort = ({ session }: Automation) =>
-  `${session.model ?? "Default"} · ${session.effort ?? "Default"}`;
+const effortOrder = effortChoicesWithDefault().map((choice) => choice.value);
+const modelName = ({ session }: Automation) => session.model ?? "Default";
 
 const RUN_COLOR = {
   started: "var(--c-state-done)",
@@ -167,7 +168,8 @@ export function ScheduledPage() {
               rows={automations()}
               keys={{
                 Task: (automation) => automation.name,
-                "Model & effort": modelAndEffort,
+                "Model & effort": (automation) =>
+                  `${modelName(automation)} · ${effortOrder.indexOf(automation.session.effort ?? "")}`,
                 When: (automation) => automation.trigger_text,
                 Repos: (automation) =>
                   automation.session.repos.map((repo) => repoName(repo.repo_id)).join(", ") ||
@@ -195,7 +197,11 @@ export function ScheduledPage() {
                     </Show>
                   </span>
                 ),
-                "Model & effort": <span class="wrap-anywhere">{modelAndEffort(automation)}</span>,
+                "Model & effort": (
+                  <span class="wrap-anywhere">
+                    {modelName(automation)} · {automation.session.effort ?? "Default"}
+                  </span>
+                ),
                 When: (
                   <span class="text-muted">
                     {automation.trigger_text}
