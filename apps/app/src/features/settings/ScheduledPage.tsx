@@ -18,6 +18,9 @@ import { Page } from "../../ui/Form";
 import { Note, Table } from "./controls";
 import { TaskForm } from "./TaskForm";
 
+const modelAndEffort = ({ session }: Automation) =>
+  `${session.model ?? "Default"} · ${session.effort ?? "Default"}`;
+
 const RUN_COLOR = {
   started: "var(--c-state-done)",
   skipped: "var(--c-muted)",
@@ -152,16 +155,19 @@ export function ScheduledPage() {
           <>
             <Table
               label="Scheduled tasks"
+              fluidMin={144}
               columns={[
                 { head: "Task", width: "fluid", sortable: true },
-                { head: "When", width: 144, sortable: true },
-                { head: "Repos", width: 112, sortable: true },
-                { head: "Last run", width: 160, sortable: true },
-                { head: "", id: "actions", width: 200 },
+                { head: "Model & effort", width: 164, sortable: true },
+                { head: "When", width: 124, sortable: true },
+                { head: "Repos", width: 88, sortable: true },
+                { head: "Last run", width: 116, sortable: true },
+                { head: "", id: "actions", width: 156 },
               ]}
               rows={automations()}
               keys={{
                 Task: (automation) => automation.name,
+                "Model & effort": modelAndEffort,
                 When: (automation) => automation.trigger_text,
                 Repos: (automation) =>
                   automation.session.repos.map((repo) => repoName(repo.repo_id)).join(", ") ||
@@ -189,6 +195,7 @@ export function ScheduledPage() {
                     </Show>
                   </span>
                 ),
+                "Model & effort": <span class="wrap-anywhere">{modelAndEffort(automation)}</span>,
                 When: (
                   <span class="text-muted">
                     {automation.trigger_text}

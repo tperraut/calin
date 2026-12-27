@@ -313,7 +313,9 @@ would fire (`GET /automations/cron?expr=`), the two options above, and a "Run no
 history. An automation that was
 switched off after failures says so and why.
 
-In Settings, the Scheduled tasks form offers the same tools, models and effort levels as
+In Settings, the Scheduled tasks table has a sortable Model & effort column after Task.
+It shows the saved model and effort, with Default for each unset choice.
+The Scheduled tasks form offers the same tools, models and effort levels as
 New task. Tool, Model and Effort start at Default. Choosing a tool lists its models.
 Switching tools resets Model and Effort to Default. Changing the model keeps the effort.
 The editor preserves saved choices even if the tool no longer lists the model.
