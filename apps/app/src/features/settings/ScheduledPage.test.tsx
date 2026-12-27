@@ -1,6 +1,6 @@
 import type { Api } from "@calin/client/api/http";
 import type { CronPreview } from "@calin/client/gen/CronPreview";
-import { makeRepo } from "@calin/client/testing/fixtures";
+import { makeHealth, makeRepo, makeRunner } from "@calin/client/testing/fixtures";
 import { makeAutomation } from "@calin/client/testing/integrations";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -15,6 +15,13 @@ const previewCron = vi.fn((expr: string) => Promise.resolve(expr.includes("99") 
 
 const server = (patch: Partial<Api> = {}): Partial<Api> => ({
   listRepos: () => Promise.resolve([makeRepo("api"), makeRepo("web")]),
+  health: () => Promise.resolve(makeHealth({ dry_run: false })),
+  listRunners: () =>
+    Promise.resolve([
+      makeRunner("claude", ["Sonnet 4", "Sonnet 5"], true),
+      makeRunner("codex", ["gpt-6"]),
+      makeRunner("mock"),
+    ]),
   previewCron,
   ...patch,
 });
@@ -50,6 +57,17 @@ const cron = (host: ParentNode) => byLabel(host, "Cron expression").textContent;
 const nextRuns = (host: ParentNode) => host.querySelectorAll("ol li");
 
 const nightly = makeAutomation("a1", { name: "Nightly deps" });
+
+async function newTask() {
+  const createAutomation = vi.fn(() => Promise.resolve(nightly));
+  const { host } = await mountApp("/settings/scheduled", { api: server({ createAutomation }) });
+  await until(() => host.textContent?.includes("New scheduled task") === true);
+  await click(named(host, "+ New scheduled task"));
+  await type(byLabel<HTMLInputElement>(host, "Name of the scheduled task"), "Nightly");
+  await type(byLabel<HTMLTextAreaElement>(host, "Prompt"), "Update the dependencies");
+  await until(() => nextRuns(host).length === 5);
+  return { host, createAutomation };
+}
 
 describe("the scheduled tasks' row actions", () => {
   it("switches a task off with its switch, and sends everything else as it was", async () => {
@@ -111,6 +129,55 @@ describe("the scheduled tasks' row actions", () => {
 });
 
 describe("the scheduled task form", () => {
+  it("uses the chosen tool and model for a new task", async () => {
+    const { host, createAutomation } = await newTask();
+    const tools = byLabel(host, "Tool");
+    expect(named(tools, "Default").getAttribute("aria-pressed")).toBe("true");
+    expect(named(byLabel(host, "Model"), "Default").getAttribute("aria-pressed")).toBe("true");
+    expect(tools.textContent).not.toContain("mock");
+    await click(named(tools, "Claude Code"));
+    expect(
+      [...byLabel(host, "Model").querySelectorAll("button")].map((button) => button.textContent),
+    ).toEqual(["Default", "Sonnet 4", "Sonnet 5"]);
+    await click(named(host, "Sonnet 4"));
+    await click(named(tools, "Claude Code"));
+    await click(named(host, "Create"));
+    expect(createAutomation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session: expect.objectContaining({ runner: "claude", model: "Sonnet 4" }),
+      }),
+    );
+  });
+
+  it.each([
+    ["Codex", "gpt-6", "codex", "gpt-6"],
+    ["Codex", "Default", "codex", null],
+    ["Default", "Default", null, null],
+  ])("changes the saved tool to %s and model to %s", async (tool, choice, runner, model) => {
+    const original = {
+      ...nightly,
+      session: { ...nightly.session, runner: "claude", model: "Sonnet 5" },
+    };
+    const putAutomation = vi.fn(() => Promise.resolve(original));
+    const { host } = await mountApp("/settings/scheduled", {
+      api: server({ listAutomations: () => Promise.resolve([original]), putAutomation }),
+    });
+    await until(() => host.textContent?.includes("Nightly deps") === true);
+    await click(byLabel(host, "Edit Nightly deps"));
+    expect(named(host, "Sonnet 5").getAttribute("aria-pressed")).toBe("true");
+    await click(named(byLabel(host, "Tool"), tool));
+    const models = byLabel(host, "Model");
+    expect(models.textContent).not.toContain("Sonnet");
+    expect(named(models, "Default").getAttribute("aria-pressed")).toBe("true");
+    if (choice !== "Default") await click(named(models, choice));
+    await until(() => nextRuns(host).length === 5);
+    await click(named(host, "Save"));
+    expect(putAutomation).toHaveBeenCalledWith(
+      "a1",
+      expect.objectContaining({ session: { ...original.session, runner, model } }),
+    );
+  });
+
   it.each([
     ["desk", undefined],
     ["phone", PHONE],
@@ -155,15 +222,7 @@ describe("the scheduled task form", () => {
   });
 
   it("shows the next five runs, or the server's reason, and creates only a valid schedule", async () => {
-    const createAutomation = vi.fn(() => Promise.resolve(nightly));
-    const { host } = await mountApp("/settings/scheduled", {
-      api: server({ createAutomation }),
-    });
-    await until(() => host.textContent?.includes("New scheduled task") === true);
-    await click(named(host, "+ New scheduled task"));
-    await type(byLabel<HTMLInputElement>(host, "Name of the scheduled task"), "Nightly");
-    await type(byLabel<HTMLTextAreaElement>(host, "Prompt"), "Update the dependencies");
-    await until(() => nextRuns(host).length === 5);
+    const { host, createAutomation } = await newTask();
     expect(host.textContent).toContain("Next 5 runs");
     expect(nextRuns(host)[0]?.textContent).toMatch(/^\w{3} \d\d:\d\d in \d+ (h|d)$/);
     expect(named(host, "Create").disabled).toBe(false);
@@ -235,6 +294,8 @@ describe("the scheduled task form", () => {
     expect(byLabel<HTMLTextAreaElement>(host, "Prompt").value).toBe("Update {{date}}");
     expect(named(host, "web").getAttribute("aria-pressed")).toBe("true");
     expect(named(host, "api").getAttribute("aria-pressed")).toBe("false");
+    expect(named(host, "Claude Code").getAttribute("aria-pressed")).toBe("true");
+    expect(named(host, "opus").getAttribute("aria-pressed")).toBe("true");
     expect(named(host, "Autonomous").getAttribute("aria-pressed")).toBe("true");
     const [archive, once] = [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
     expect(archive?.checked).toBe(false);

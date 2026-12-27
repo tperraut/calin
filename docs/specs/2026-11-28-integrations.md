@@ -313,6 +313,11 @@ would fire (`GET /automations/cron?expr=`), the two options above, and a "Run no
 history. An automation that was
 switched off after failures says so and why.
 
+In Settings, the Scheduled tasks form offers the same tools and models as New task.
+Tool and Model start at Default (`null`). Choosing a tool lists its models. Switching
+tools resets Model to Default. The editor shows and preserves saved choices even if
+the tool no longer lists the model. Scheduled runs and Run now use the same choices.
+
 ## 4. Home
 
 The sessions list gains a summary line above it: how many sessions need the user (waiting, or in

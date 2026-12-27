@@ -7,16 +7,25 @@ import type { Repo } from "@calin/client/gen/Repo";
 import { createMemo, createSignal, For, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
-import { PERMISSIONS } from "../../model/choices";
+import { modelChoicesWithDefault, PERMISSIONS, runnerChoices } from "../../model/choices";
 import { Button } from "../../ui/Button";
 import { Check } from "../../ui/Check";
 import { Card, Choice, Field } from "../../ui/Form";
+import { realRunners, useRunners } from "../setup/machine";
 import { TextArea, TextInput } from "./controls";
 import { choiceOf, cronOf, EVERY_DAY_AT_TWO, type Schedule } from "./schedule";
 import { createCronPreview, isAccepted, ScheduleChooser } from "./ScheduleChooser";
 
 // A schedule fires with nobody there to answer, so only these two modes are allowed.
 const UNATTENDED = PERMISSIONS.filter((one) => one.value !== "ask");
+
+type Option = { value: string; label: string };
+
+function withSaved(value: string, options: Option[]) {
+  return options.some((one) => one.value === value)
+    ? options
+    : [...options, { value, label: value }];
+}
 
 /** The form of a new scheduled task, or, given `automation`, of that one: it is saved over it. */
 export function TaskForm(props: {
@@ -25,8 +34,13 @@ export function TaskForm(props: {
   onSaved: () => void;
   onClose: () => void;
 }) {
-  const { api } = useContext(AppDataContext);
+  const { api, health } = useContext(AppDataContext);
   const editing = props.automation;
+  const runners = useRunners();
+  const tools = createMemo(() => realRunners(runners(), health()));
+  const [runner, setRunner] = createSignal(editing?.session.runner ?? "");
+  const [model, setModel] = createSignal(editing?.session.model ?? "");
+  const tool = () => tools().find((one) => one.id === runner());
   const [name, setName] = createSignal(editing?.name ?? "");
   const [schedule, setSchedule] = createSignal<Schedule>(
     editing?.trigger.kind === "schedule" ? choiceOf(editing.trigger.cron) : EVERY_DAY_AT_TWO,
@@ -51,8 +65,8 @@ export function TaskForm(props: {
       repos: repoIds().map(
         (repo_id) => editing?.session.repos.find((one) => one.repo_id === repo_id) ?? { repo_id },
       ),
-      runner: editing?.session.runner ?? null,
-      model: editing?.session.model ?? null,
+      runner: runner() || null,
+      model: model() || null,
       permission_mode: mode(),
     };
     const body: AutomationRequest = {
@@ -104,6 +118,28 @@ export function TaskForm(props: {
             <span class="text-muted">No repo yet.</span>
           </Show>
         </div>
+      </Field>
+      <Field label="Tool" hint="Choose a tool to see its models.">
+        <Choice
+          label="Tool"
+          value={runner()}
+          options={withSaved(runner(), [
+            { value: "", label: "Default" },
+            ...runnerChoices(tools()),
+          ])}
+          onChange={(id) => {
+            if (id !== runner()) setModel("");
+            setRunner(id);
+          }}
+        />
+      </Field>
+      <Field label="Model">
+        <Choice
+          label="Model"
+          value={model()}
+          options={withSaved(model(), modelChoicesWithDefault(tool()))}
+          onChange={setModel}
+        />
       </Field>
       <Field label="Permissions" hint="Nobody is there to answer, so it cannot ask.">
         <Choice label="Permissions" value={mode()} options={UNATTENDED} onChange={setMode} />

@@ -1245,6 +1245,11 @@ row says "once"; a run by hand does not use it up, and switching the task on aga
 more run). Automations are kept in `automations.json` in the data directory. In dry run, schedules
 fire and GitHub triggers do not poll.
 
+To pick a model for a scheduled task, choose a **Tool**, then a **Model**. Leave both
+on **Default** to use Calin's defaults when the task runs. Switching tools resets the
+model to **Default**. Editing the schedule keeps your choices, even if the tool no longer
+lists the saved model. **Run now** uses the same tool and model settings as scheduled runs.
+
 Issue and pull request triggers have been tested only against a stand-in for `gh`.
 
 ### Usage and plan limits

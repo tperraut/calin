@@ -19,6 +19,15 @@ export type Machine = ReturnType<typeof createMachine>;
 export const realRunners = (runners: readonly RunnerInfo[], health: Health | undefined) =>
   health?.dry_run === true ? runners : runners.filter((runner) => runner.id !== "mock");
 
+export function useRunners() {
+  const { api } = useContext(AppDataContext);
+  const [runners, setRunners] = createSignal<readonly RunnerInfo[]>([]);
+  onSettled(() => {
+    api.listRunners().then(setRunners, () => undefined);
+  });
+  return runners;
+}
+
 /** Repos the user added: the home repo alone is where sessions start, not work to do in. */
 export const workRepos = (repos: readonly Repo[]): Repo[] => repos.filter((repo) => !repo.home);
 

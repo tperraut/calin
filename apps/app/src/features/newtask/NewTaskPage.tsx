@@ -13,7 +13,7 @@ import { createDraft } from "../../app/drafts";
 import { messageOf } from "../../app/errors";
 import { SEND_KEYS } from "../../app/keys";
 import { useAddress } from "../../app/useAddress";
-import { EFFORTS, modelChoicesWithDefault, PERMISSIONS, runnerLabel } from "../../model/choices";
+import { EFFORTS, modelChoicesWithDefault, PERMISSIONS, runnerChoices } from "../../model/choices";
 import { ComposerBox } from "../attach/ComposerBox";
 import { createStaging } from "../attach/staging";
 import { AdvisorChoice } from "../flow/Advisor";
@@ -324,7 +324,7 @@ export function NewTaskPage() {
                 <Choice
                   label="Tool"
                   value={planner().runner}
-                  options={tools().map((one) => ({ value: one.id, label: runnerLabel(one.id) }))}
+                  options={runnerChoices(tools())}
                   onChange={(id) => setChosen(withRunner(tools(), machine.settings(), id, role()))}
                 />
               </Step>

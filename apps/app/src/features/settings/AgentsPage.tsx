@@ -16,22 +16,13 @@ import { Button } from "../../ui/Button";
 import { Editors } from "../details/OpenIn";
 import { CatalogFileDialog } from "./CatalogFileDialog";
 import { entryParam, parseEntryParam, SOURCES, type EntryId } from "./catalogEntry";
-import { EFFORTS, modelChoicesWithDefault, runnerLabel } from "../../model/choices";
+import { EFFORTS, modelChoicesWithDefault, runnerChoices, runnerLabel } from "../../model/choices";
+import { useRunners } from "../setup/machine";
 import { Card, Choice, Field, Page } from "../../ui/Form";
 import { Check } from "../../ui/Check";
 import { Note, NumberInput, SaveBar, TextArea, TextInput, WhenLoaded } from "./controls";
 import { moved, newRole, pairLabel, samePair, withEntry, withMissingDefaults } from "./model";
 import { useSettingsStore, type SettingsStore } from "./store";
-
-/** The runners this server has, with their models. Empty until the server answers. */
-function useRunners() {
-  const { api } = useContext(AppDataContext);
-  const [runners, setRunners] = createSignal<readonly RunnerInfo[]>([]);
-  onSettled(() => {
-    api.listRunners().then(setRunners, () => undefined);
-  });
-  return runners;
-}
 
 /** What Claude Code finds in its folders on this machine. Undefined until the server answers. */
 function useCatalog() {
@@ -380,10 +371,7 @@ function RoleRow(props: {
           <Choice
             label={`Runner of ${role().name}`}
             value={role().runner ?? ""}
-            options={[
-              { value: "", label: "Task's own" },
-              ...props.runners.map((one) => ({ value: one.id, label: runnerLabel(one.id) })),
-            ]}
+            options={[{ value: "", label: "Task's own" }, ...runnerChoices(props.runners)]}
             onChange={(value) =>
               set({ runner: value === "" ? undefined : value, model: undefined })
             }
@@ -588,10 +576,7 @@ export function AgentsPage() {
                 <Choice
                   label="Default agent"
                   value={store.draft()?.default_runner ?? ""}
-                  options={[
-                    { value: "", label: "Server's own" },
-                    ...runners().map((one) => ({ value: one.id, label: runnerLabel(one.id) })),
-                  ]}
+                  options={[{ value: "", label: "Server's own" }, ...runnerChoices(runners())]}
                   onChange={(value) => store.edit({ default_runner: value === "" ? null : value })}
                 />
               </Field>
