@@ -1246,7 +1246,8 @@ more run). Automations are kept in `automations.json` in the data directory. In 
 fire and GitHub triggers do not poll.
 
 The **Model & effort** column shows each task's saved choices, such as `gpt-6 · high`.
-Select the column heading to sort by model and then effort.
+Select the column heading to sort by model. For the same model, effort starts at
+Default, followed by low, medium, high and xhigh.
 
 Choose a **Tool** to see its models. You can set **Effort** to low, medium, high or xhigh
 even if you leave **Model** on **Default**. Calin resolves defaults when the task runs.

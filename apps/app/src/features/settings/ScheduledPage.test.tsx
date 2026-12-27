@@ -1,5 +1,6 @@
 import type { Api } from "@calin/client/api/http";
 import type { CronPreview } from "@calin/client/gen/CronPreview";
+import type { Effort } from "@calin/client/gen/Effort";
 import { makeHealth, makeRepo, makeRunner } from "@calin/client/testing/fixtures";
 import { makeAutomation } from "@calin/client/testing/integrations";
 import { flush } from "solid-js";
@@ -75,8 +76,11 @@ describe("the scheduled tasks table", () => {
     ["desk", undefined],
     ["phone", PHONE],
   ])("shows and sorts the saved model and effort, including defaults (%s)", async (_, width) => {
+    const levels: Effort[] = ["high", "xhigh", "low", "medium"];
     const list = [
-      makeAutomation("both", { session: { ...nightly.session, model: "gpt-6", effort: "high" } }),
+      ...levels.map((effort) =>
+        makeAutomation(effort, { session: { ...nightly.session, model: "gpt-6", effort } }),
+      ),
       makeAutomation("effort", { session: { ...nightly.session, effort: "low" } }),
       nightly,
       makeAutomation("model", { session: { ...nightly.session, model: "gpt-6" } }),
@@ -91,12 +95,20 @@ describe("the scheduled tasks table", () => {
         (row) => row.querySelectorAll('[role="cell"]')[1]?.textContent ?? "",
       );
     expect(choices()).toEqual([
-      "gpt-6 · high",
+      ...levels.map((effort) => `gpt-6 · ${effort}`),
       "Default · low",
       "Default · Default",
       "gpt-6 · Default",
     ]);
-    const ascending = ["Default · Default", "Default · low", "gpt-6 · Default", "gpt-6 · high"];
+    const ascending = [
+      "Default · Default",
+      "Default · low",
+      "gpt-6 · Default",
+      "gpt-6 · low",
+      "gpt-6 · medium",
+      "gpt-6 · high",
+      "gpt-6 · xhigh",
+    ];
     if (width === PHONE) {
       await chooseSortBy(host, "Model & effort");
       expect(choices()).toEqual(ascending);
