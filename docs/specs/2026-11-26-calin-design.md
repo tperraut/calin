@@ -446,6 +446,15 @@ four times (`spikes/graph-layout/README.md`). Its results set the approach:
 - Not measured: a real phone. All rasterization in the spike was in software; check on a device
   early in M3.
 
+### Completing skills in a draft
+
+New task and chat share a picker from the Settings catalog. Typing `/` anywhere in the
+draft lists skills and commands. Typing `$` lists skills. The text between the latest
+trigger and the caret filters the list until whitespace ends the query.
+Arrow keys move the selection. Enter, Tab or a tap inserts the name with the typed prefix
+and keeps the rest of the draft. Escape hides the list for that query without editing the
+text. A new trigger opens it again.
+
 ### Opening long conversations
 
 The web app shares the state it builds from a session's events across the open task.

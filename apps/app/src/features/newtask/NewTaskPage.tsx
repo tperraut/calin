@@ -23,6 +23,7 @@ import { ComposerBox } from "../attach/ComposerBox";
 import { createStaging } from "../attach/staging";
 import { AdvisorChoice } from "../flow/Advisor";
 import { AutoResumeChoice } from "../flow/AutoResume";
+import { Composer } from "../flow/Composer";
 import { markStarted } from "../flow/started";
 import { formOption } from "../flow/TaskOption";
 import { Button } from "../../ui/Button";
@@ -249,20 +250,17 @@ export function NewTaskPage() {
         staging={staging}
         actions={<span class="hidden text-muted desk:inline">Drop files or images here</span>}
       >
-        <textarea
-          aria-label="What should be done"
-          rows={4}
+        <Composer
+          newTask
+          label="What should be done"
           placeholder="Describe the work. Paste the link of a GitHub issue to link it."
-          class="w-full resize-none bg-transparent text-text outline-none placeholder:text-muted"
           value={text()}
-          ref={(element) => {
+          boxRef={(element) => {
             // A keyboard is there on a desk; a phone would raise its own at once.
             if (window.matchMedia("(min-width: 1024px)").matches) element.focus();
           }}
-          onInput={(event) => setText(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) void start();
-          }}
+          onInput={setText}
+          onSend={start}
           onPaste={staging.onPaste}
         />
       </ComposerBox>

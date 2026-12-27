@@ -125,7 +125,7 @@ try {
 
   // The live socket works with the cookie: a task's state streams to the page.
   await page.goto(`${base}/new`);
-  await page.getByRole("textbox", { name: "What should be done" }).fill("Check the socket");
+  await page.getByRole("combobox", { name: "What should be done" }).fill("Check the socket");
   // This one asks, so a request streams to the page.
   await page.getByRole("group", { name: "Permissions" }).getByRole("button", { name: "Ask", exact: true }).click();
   await page.getByRole("button", { name: /^Start/ }).click();

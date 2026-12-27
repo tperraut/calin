@@ -633,6 +633,13 @@ Until the agent has your message, its card says **Queued** and when it will be d
 The note goes away once the agent has the message. A message the agent's turn ended before it could
 read starts the agent's next turn at once; several start it one after the other, oldest first.
 
+#### Completing a skill
+
+In **New task** or chat, type `$` anywhere to list skills, or `/` to include commands.
+Keep typing to narrow the list. Tap a suggestion or use the arrow keys and press **Enter**
+or **Tab** to insert it. **Escape** hides the list and keeps what you typed. Type another
+`$` or `/` to open it again.
+
 #### Taking a queued message back
 
 While Calin still holds a message of yours, you can take it back and change it, as in Claude Code.
