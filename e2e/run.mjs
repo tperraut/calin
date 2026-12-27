@@ -2672,6 +2672,7 @@ edges:
   current = homePull;
   const sched = homePull.page;
   const schedTable = sched.getByRole("table", { name: "Scheduled tasks" });
+  const taskChoices = (table, model, effort) => table.getByRole("cell", { name: `${model} · ${effort}`, exact: true });
   const schedForm = (name) => sched.getByRole("region", { name });
   const mockTool = (form) => form.getByRole("group", { name: "Tool", exact: true }).getByRole("button", { name: mock.id, exact: true });
   const firstModel = (form) => modelGroup(form).getByRole("button", { name: mock.models[0].label, exact: true });
@@ -2721,6 +2722,7 @@ edges:
   await editForm.getByRole("button", { name: "Save", exact: true }).click();
   await schedTable.getByRole("img", { name: "Its tasks are archived when they finish" }).waitFor({ timeout: 10000 });
   check("an auto-archive task shows the archive icon", true);
+  check("the row shows the edited model and effort together", await taskChoices(schedTable, second.id, "high").isVisible());
   await sched.screenshot({ path: join(shots, "desk-scheduled-row.png") });
   check("the edit is saved over the same task", (await api("GET", `/automations/${made.id}`)).body.auto_archive === true && (await api("GET", "/automations")).body.filter((one) => one.name === "Weekday report").length === 1);
 
@@ -2773,6 +2775,14 @@ edges:
   await schedPhone.screenshot({ path: join(shots, "phone-scheduled-form.png") });
   const phoneRadio = await phoneForm.getByRole("radio", { name: "Weekdays" }).boundingBox();
   check("the scheduled task form does not scroll sideways on a phone and its choices are 44 px", !(await overflows(schedPhone)) && phoneRadio.height >= 44, JSON.stringify(phoneRadio));
+  await longChoice.click();
+  await phoneForm.getByRole("textbox", { name: "Name of the scheduled task" }).fill("Weekly review");
+  await phoneForm.getByRole("textbox", { name: "Prompt" }).fill("Review the week");
+  await phoneForm.getByRole("button", { name: "Create" }).click();
+  const phoneTable = schedPhone.getByRole("table", { name: "Scheduled tasks" });
+  await taskChoices(phoneTable, longModel, "xhigh").waitFor({ timeout: 10000 });
+  check("the long model and effort fit in the phone row", await phoneTable.evaluate((table) => table.scrollWidth <= table.clientWidth));
+  await schedPhone.screenshot({ path: join(shots, "phone-scheduled-row.png") });
   check("the phone scheduled task page is clean", pullPhone.errors.length === 0, JSON.stringify(pullPhone.errors).slice(0, 300));
 
   // ---- The home terminal (workspace spec, section 9): a shell in the home repo, from any screen,

@@ -6,6 +6,7 @@ import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
+import { chooseSortBy, expectSortCycle } from "../../test/sorting";
 
 const NEXT = [0, 1, 2, 3, 4].map((day) => Date.now() + (day + 1) * 24 * 60 * 60 * 1000);
 const GOOD: CronPreview = { text: "Every day at 02:00", next: NEXT, problem: null };
@@ -68,6 +69,42 @@ async function newTask() {
   await until(() => nextRuns(host).length === 5);
   return { host, createAutomation };
 }
+
+describe("the scheduled tasks table", () => {
+  it.each([
+    ["desk", undefined],
+    ["phone", PHONE],
+  ])("shows and sorts the saved model and effort, including defaults (%s)", async (_, width) => {
+    const list = [
+      makeAutomation("both", { session: { ...nightly.session, model: "gpt-6", effort: "high" } }),
+      makeAutomation("effort", { session: { ...nightly.session, effort: "low" } }),
+      nightly,
+      makeAutomation("model", { session: { ...nightly.session, model: "gpt-6" } }),
+    ];
+    const { host } = await mountApp("/settings/scheduled", {
+      width,
+      api: server({ listAutomations: () => Promise.resolve(list) }),
+    });
+    await until(() => host.textContent?.includes("Nightly deps") === true);
+    const choices = () =>
+      [...byLabel(host, "Scheduled tasks").querySelectorAll('[role="rowgroup"] [role="row"]')].map(
+        (row) => row.querySelectorAll('[role="cell"]')[1]?.textContent ?? "",
+      );
+    expect(choices()).toEqual([
+      "gpt-6 · high",
+      "Default · low",
+      "Default · Default",
+      "gpt-6 · Default",
+    ]);
+    const ascending = ["Default · Default", "Default · low", "gpt-6 · Default", "gpt-6 · high"];
+    if (width === PHONE) {
+      await chooseSortBy(host, "Model & effort");
+      expect(choices()).toEqual(ascending);
+    } else {
+      await expectSortCycle(host, "Model & effort", choices, ascending, [...ascending].reverse());
+    }
+  });
+});
 
 describe("the scheduled tasks' row actions", () => {
   it("switches a task off with its switch, and sends everything else as it was", async () => {
