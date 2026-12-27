@@ -20,7 +20,7 @@ import { Failure } from "../../ui/Failure";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
 import { ArtifactDialog } from "../artifacts/ArtifactDialog";
-import { KIND_LABEL, artifactKey, artifactName } from "../artifacts/model";
+import { KIND_LABEL, artifactGroups, artifactKey, artifactName } from "../artifacts/model";
 import { useTaskArtifacts } from "../artifacts/useTaskArtifacts";
 import { AdvisorChoice, useAdvisor } from "../flow/Advisor";
 import { AutoResumeChoice, useAutoResume } from "../flow/AutoResume";
@@ -182,6 +182,7 @@ export function InfoPanel(props: { task: string }) {
     () => props.task,
     () => setOpenKey(undefined),
   );
+  const files = createMemo(() => artifactGroups(artifacts.list() ?? []));
   const openArtifact = () => artifacts.byKey(openKey());
 
   const pulls = useTaskPulls(() => props.task);
@@ -422,14 +423,16 @@ export function InfoPanel(props: { task: string }) {
           )}
         </For>
       </Section>
-      <Section title="Artifacts" count={(artifacts.list() ?? []).length} {...fold("artifacts")}>
+      <Section title="Artifacts" count={files().forUser.length} {...fold("artifacts")}>
         <For
-          each={artifacts.list() ?? []}
+          each={files().forUser}
           fallback={
             <Row>
               <span class="text-muted">
                 {artifacts.problem() ??
-                  "Nothing produced yet: pages, diagrams, images and documents show here."}
+                  (files().other.length > 0
+                    ? "No file for you yet. The agents' other files are in the Artifacts tool."
+                    : "Nothing produced yet: pages, diagrams, images and documents show here.")}
               </span>
             </Row>
           }

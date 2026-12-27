@@ -19,14 +19,17 @@ import { useSessionView } from "../flow/useSessionView";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
+import { Section } from "../../ui/Section";
 import { ArtifactDialog, ArtifactPath, OpenInNewTab } from "./ArtifactDialog";
 import { useArtifactText } from "./ArtifactView";
 import {
   ARTIFACT_ORDERS,
   artifactCards,
+  artifactGroups,
   artifactKey,
   artifactMeta,
   artifactName,
+  GROUP_LIMIT,
   isPicture,
   KIND_LABEL,
   plannerRecap,
@@ -114,9 +117,18 @@ function Preview(props: { artifact: Artifact; onOpen: () => void }) {
   );
 }
 
+function LimitNote(props: { group: readonly Artifact[] }) {
+  return (
+    <Show when={props.group.length >= GROUP_LIMIT}>
+      <p class="mb-4 text-small text-muted">Only the {GROUP_LIMIT} most recent files are shown.</p>
+    </Show>
+  );
+}
+
 /**
  * The Artifacts tool: what the task and the sessions it dispatched produced, however it was
- * written (a skill's shell command included), as cards; one opens at full size.
+ * written (a skill's shell command included), as cards; one opens at full size. The files that are
+ * not for the user sit in a folded section below.
  */
 export function ArtifactsTool(props: { task: string }) {
   const artifacts = useTaskArtifacts(() => props.task);
@@ -146,7 +158,16 @@ export function ArtifactsTool(props: { task: string }) {
   // A session's detail is read once for all its artifacts; its repos give the worktree roots.
   const sessionIds = createMemo(() => list().map((one) => one.session_id));
   const reposOf = useSessionRepos(sessionIds);
-  const cards = createMemo(() => artifactCards(list(), query(), order(), recap(), reposOf));
+  const groups = createMemo(() => artifactGroups(list()));
+  const shown = createMemo(() =>
+    artifactGroups(artifactCards(list(), query(), order(), recap(), reposOf)),
+  );
+  const [otherOpenIn, setOtherOpenIn] = createSignal<string>();
+  const otherOpen = () => otherOpenIn() === props.task;
+  const otherCount = () => {
+    const total = groups().other.length;
+    return query().trim() ? `${shown().other.length} of ${total}` : total;
+  };
   // Who made each artifact: the lead of its session, whose conversation the card links to.
   const [leads, setLeads] = createSignal<Readonly<Record<string, string>>>({});
   createEffect(
@@ -167,6 +188,50 @@ export function ArtifactsTool(props: { task: string }) {
     },
   );
   const agentOf = (one: Artifact): string | undefined => leads()[one.session_id];
+  const cardGrid = (cards: () => readonly Artifact[]) => (
+    <ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 desk:grid-cols-2">
+      <For each={cards()}>
+        {(artifact) => (
+          <li
+            aria-label={artifactName(artifact)}
+            class="flex min-w-0 flex-col gap-3 rounded-box border border-line bg-card p-4"
+          >
+            <div class="min-w-0">
+              <div class="font-medium break-words">{artifactName(artifact)}</div>
+              <div class="text-small wrap-anywhere text-muted" title={artifactMeta(artifact)}>
+                {KIND_LABEL[artifact.kind]} · <ArtifactPath artifact={artifact} reposOf={reposOf} />{" "}
+                · by {artifact.session_title}
+              </div>
+            </div>
+            <Preview artifact={artifact} onOpen={() => setOpen(artifactKey(artifact))} />
+            <div class="flex flex-wrap items-center gap-2">
+              <Button onClick={() => setOpen(artifactKey(artifact))}>Open full size</Button>
+              <OpenInNewTab task={props.task} artifact={artifact} />
+              {/* Bottom right: to the conversation of the agent that made it, named on hover. */}
+              <Show when={agentOf(artifact)}>
+                {(agent) => (
+                  <IconButton
+                    icon="goToAgent"
+                    class="ml-auto"
+                    label={`Open the conversation of ${artifact.session_title}`}
+                    tooltip={artifact.session_title}
+                    tooltipPlacement="above"
+                    href={href({
+                      view: "task",
+                      task: props.task,
+                      tool: "flow",
+                      panel: "info",
+                      agent: agent(),
+                    })}
+                  />
+                )}
+              </Show>
+            </div>
+          </li>
+        )}
+      </For>
+    </ul>
+  );
   return (
     <div class="p-4">
       <div class="mb-4 flex flex-wrap items-stretch justify-end gap-2">
@@ -207,53 +272,43 @@ export function ArtifactsTool(props: { task: string }) {
           </p>
         }
       >
-        <ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 desk:grid-cols-2">
-          <For each={cards()}>
-            {(artifact) => (
-              <li
-                aria-label={artifactName(artifact)}
-                class="flex min-w-0 flex-col gap-3 rounded-box border border-line bg-card p-4"
-              >
-                <div class="min-w-0">
-                  <div class="font-medium break-words">{artifactName(artifact)}</div>
-                  <div class="text-small wrap-anywhere text-muted" title={artifactMeta(artifact)}>
-                    {KIND_LABEL[artifact.kind]} ·{" "}
-                    <ArtifactPath artifact={artifact} reposOf={reposOf} /> · by{" "}
-                    {artifact.session_title}
-                  </div>
-                </div>
-                <Preview artifact={artifact} onOpen={() => setOpen(artifactKey(artifact))} />
-                <div class="flex flex-wrap items-center gap-2">
-                  <Button onClick={() => setOpen(artifactKey(artifact))}>Open full size</Button>
-                  <OpenInNewTab task={props.task} artifact={artifact} />
-                  {/* Bottom right: to the conversation of the agent that made it, named on hover. */}
-                  <Show when={agentOf(artifact)}>
-                    {(agent) => (
-                      <IconButton
-                        icon="goToAgent"
-                        class="ml-auto"
-                        label={`Open the conversation of ${artifact.session_title}`}
-                        tooltip={artifact.session_title}
-                        tooltipPlacement="above"
-                        href={href({
-                          view: "task",
-                          task: props.task,
-                          tool: "flow",
-                          panel: "info",
-                          agent: agent(),
-                        })}
-                      />
-                    )}
-                  </Show>
-                </div>
-              </li>
-            )}
-          </For>
-        </ul>
-        <Show when={cards().length === 0}>
+        <Show when={groups().forUser.length === 0}>
+          <p class="text-muted">
+            No file for you to open yet. The other files the agents wrote are below.
+          </p>
+        </Show>
+        <LimitNote group={groups().forUser} />
+        {cardGrid(() => shown().forUser)}
+        <Show when={query().trim() && shown().forUser.length === 0}>
           <p role="status" class="text-muted">
             No matching artifacts.
           </p>
+        </Show>
+        <Show when={groups().other.length > 0}>
+          <Show when={query().trim() && shown().other.length > 0 && !otherOpen()}>
+            <p role="status" class="mt-4 text-muted">
+              {shown().other.length === 1
+                ? "1 other file matches."
+                : `${shown().other.length} other files match.`}
+            </p>
+          </Show>
+          <div class="-mx-3 mt-4 desk:-mx-2">
+            <Section
+              title="Other files"
+              class="[&>button]:min-h-11 desk:[&>button]:min-h-0"
+              count={otherCount()}
+              open={otherOpen()}
+              onToggle={() => setOtherOpenIn(otherOpen() ? undefined : props.task)}
+            >
+              <div class="p-4">
+                <LimitNote group={groups().other} />
+                {cardGrid(() => shown().other)}
+                <Show when={shown().other.length === 0}>
+                  <p class="text-muted">No matching files.</p>
+                </Show>
+              </div>
+            </Section>
+          </div>
         </Show>
       </Show>
       <Show when={artifacts.byKey(open())}>

@@ -108,7 +108,7 @@ mod state;
 mod testing;
 mod worktree;
 
-pub use artifacts::{FoundArtifact, MAX_ARTIFACTS, find_artifacts, read_artifact};
+pub use artifacts::{FoundArtifact, find_artifacts, keep_most_recent, read_artifact};
 pub use branch::{
     is_session_branch, session_branch_name, session_folder_name, session_folder_suffix,
 };

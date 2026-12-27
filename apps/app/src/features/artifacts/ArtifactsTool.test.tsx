@@ -22,6 +22,7 @@ const artifact = (over: Partial<Artifact>): Artifact => ({
   kind: "markdown",
   size: 10,
   modified: 1,
+  for_user: true,
   ...over,
 });
 
@@ -491,6 +492,99 @@ describe("the Artifacts tool", () => {
     buttons(host, "Refresh")[0]!.click();
     await until(() => find(host, "main").textContent?.includes("Nothing produced yet") === true);
     expect(main.textContent).not.toContain("No matching artifacts.");
+  });
+});
+
+describe("the other files of a task", () => {
+  const other = [
+    artifact({ path: "scratch/draft.md", for_user: false }),
+    artifact({ path: "scratch/try.html", kind: "html", for_user: false }),
+    artifact({ path: "scratch/shot.png", kind: "image", for_user: false }),
+  ];
+  const mount = async (list: Artifact[], width = DESK) => {
+    const readArtifactText = vi.fn(() => Promise.resolve("Text"));
+    const { host } = await mountApp("/tasks/t1/artifacts", {
+      sessions: sessions(),
+      width,
+      api: { listArtifacts: () => Promise.resolve(list), readArtifactText },
+    });
+    await until(() => host.querySelector('main section[aria-label="Other files"]') !== null);
+    const main = find(host, "main");
+    const section = find(main, 'section[aria-label="Other files"]');
+    const toggle = find<HTMLButtonElement>(section, "button[aria-expanded]");
+    const names = (within: Element) =>
+      [...within.querySelectorAll("li[aria-label]")].map((card) => card.getAttribute("aria-label"));
+    const search = async (value: string) => {
+      const input = find<HTMLInputElement>(main, 'input[aria-label="Search artifacts"]');
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await settle();
+    };
+    return { main, section, toggle, names, search, readArtifactText };
+  };
+
+  it.each([DESK, PHONE])("stay folded with no preview until opened at %i", async (width) => {
+    const { main, section, toggle, names, readArtifactText } = await mount(
+      [...other, ...found],
+      width,
+    );
+    await until(() => readArtifactText.mock.calls.length > 0);
+    expect(names(main)).toEqual(["x.html", "flow.svg", "plan.md"]);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.textContent).toContain("3");
+    expect(section.querySelector("iframe, img, li")).toBeNull();
+    expect(readArtifactText.mock.calls).toEqual([["t1", "r1", "docs/plan.md"]]);
+
+    toggle.click();
+    await until(() => names(section).length === 3);
+    expect(names(section)).toEqual(["draft.md", "try.html", "shot.png"]);
+    expect(readArtifactText).toHaveBeenCalledWith("t1", "r1", "scratch/draft.md");
+    buttons(section, "Open full size")[1].click();
+    await settle();
+    const dialog = find(document.body, '[role="dialog"]');
+    expect(find(dialog, "iframe").getAttribute("src")).toContain("try.html");
+  });
+
+  it("are searched and sorted too, and a match only there is said", async () => {
+    const { main, section, toggle, names, search } = await mount([...other, ...found]);
+    await search("scratch");
+    expect(names(main)).toEqual([]);
+    expect(main.textContent).toContain("No matching artifacts.");
+    expect(main.textContent).toContain("3 other files match.");
+    expect(toggle.textContent).toContain("3 of 3");
+    toggle.click();
+    await settle();
+    const select = find<HTMLSelectElement>(main, 'select[aria-label="Sort by"]');
+    select.value = "name";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(names(section)).toEqual(["draft.md", "shot.png", "try.html"]);
+    await search("shot");
+    expect(names(section)).toEqual(["shot.png"]);
+    await search("nowhere");
+    expect(toggle.textContent).toContain("0 of 3");
+    expect(section.textContent).toContain("No matching files.");
+  });
+
+  it("stay reachable when the task has no file for the user", async () => {
+    const { main, section, toggle, names, search } = await mount(other);
+    expect(main.textContent).toContain("No file for you to open yet.");
+    expect(main.textContent).not.toContain("No matching artifacts.");
+    toggle.click();
+    await until(() => names(section).length === 3);
+    await search("nowhere");
+    expect(main.textContent).toContain("No matching artifacts.");
+  });
+
+  it("say when a group reached its limit", async () => {
+    const many = Array.from({ length: 200 }, (_, n) =>
+      artifact({ path: `scratch/${n}.png`, kind: "image", for_user: false }),
+    );
+    const note = "Only the 200 most recent files are shown.";
+    const { main, section, toggle } = await mount([...many, ...found]);
+    expect(main.textContent).not.toContain(note);
+    toggle.click();
+    await until(() => section.textContent?.includes(note) === true);
   });
 });
 

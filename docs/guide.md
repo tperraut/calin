@@ -1920,8 +1920,13 @@ Agents are told to create every file meant for you in their session's artifacts 
 `CALIN_ARTIFACTS_DIR`, which your own scripts and skills can use as their output folder. An agent
 writes there without asking, unless the task asks about every edit.
 
-The Artifacts tool (`/tasks/{task}/artifacts`) shows each artifact as a card with its kind, where it
-is and which session made it. Refresh reads the list again (it is read when a session starts or changes status, not on every event). Open full size shows a page in a sandboxed frame (it runs its own
+The Artifacts tool (`/tasks/{task}/artifacts`) shows each file meant for you as a card with its kind,
+where it is and which session made it. Those are the files directly in an artifacts folder, and
+archify pages (`.archify/<folder>/<name>.html` at the top of a repo or work folder, except
+`*.visual-check.html`). **Other files**, closed until you click it, holds the rest: drafts, test
+pictures, notes. A task from before 2026-12-26 may have only other files.
+Each group shows its 200 most recent files. The Info panel lists and counts only the files meant
+for you. Refresh reads the list again (it is read when a session starts or changes status, not on every event). Open full size shows a page in a sandboxed frame (it runs its own
 script and can reach neither the app nor the network), a diagram or image as a picture, and Markdown
 as text. On an HTML card or in its full-size dialog, hover over the arrow leaving a square to see
 **Open in new tab**. Click it to open the page in the same sandbox under a small Calin header.

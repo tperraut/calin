@@ -16,7 +16,7 @@ import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
 import { makePullDetail, makeWorkPull } from "@calin/client/testing/work";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { DESK, mountApp, PHONE, until } from "../../test/app";
-import { find, settle } from "../../test/render";
+import { find, settle, unmountAll } from "../../test/render";
 import { STEP_LOOK } from "./info";
 
 const session = makeSession("s1", 1000, {
@@ -63,6 +63,7 @@ const api = {
         kind: "html" as const,
         size: 10,
         modified: 1,
+        for_user: true,
       },
     ]),
   getGraph: () => Promise.resolve(makeGraph()),
@@ -328,6 +329,26 @@ describe("the Info tab", () => {
     expect(dialog.isConnected).toBe(false);
     expect(row.isConnected).toBe(true);
     expect(location.href).toBe(url);
+  });
+
+  it("lists and counts only the files for the user", async () => {
+    const [page] = await api.listArtifacts();
+    const other = { ...page, path: "scratch/draft.md", for_user: false };
+    const show = async (list: (typeof page)[]) => {
+      const { host } = await mountApp("/tasks/s1", {
+        sessions: [session],
+        api: { ...api, listArtifacts: async () => list },
+      });
+      const section = find(host, 'section[aria-label="Artifacts"]');
+      const words = list.includes(page) ? "x.html" : "Artifacts tool";
+      await until(() => text(section).includes(words));
+      expect(text(section)).not.toContain("draft.md");
+      const title = text(find(section, "button[aria-expanded]"));
+      unmountAll();
+      return title;
+    };
+    expect(await show([other, page])).toContain("1");
+    expect(await show([other])).toContain("0");
   });
 
   it("shows a plain path when the artifact's repo is no longer attached", async () => {

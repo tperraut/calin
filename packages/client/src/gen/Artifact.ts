@@ -30,4 +30,9 @@ size: number,
 /**
  * Last modification, in Unix milliseconds.
  */
-modified: number, };
+modified: number, 
+/**
+ * Meant for the user to open; `false` for any other file the agents left
+ * (workspace spec, section 7).
+ */
+for_user: boolean, };

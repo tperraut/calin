@@ -7,6 +7,7 @@ use calin_proto::{Artifact, RepoMode, Session};
 
 use super::SessionManager;
 use crate::error::{Error, Result};
+use crate::home::ARTIFACTS_FOLDER;
 use crate::repos::blocking;
 
 /// The largest artifact the server sends.
@@ -16,13 +17,11 @@ struct Root {
     session_repo_id: Option<String>,
     repo: Option<String>,
     dir: PathBuf,
+    user_folder: Option<&'static str>,
 }
 
-/// Newest first, then by path.
-fn newest_first(a: &Artifact, b: &Artifact) -> std::cmp::Ordering {
-    b.modified
-        .cmp(&a.modified)
-        .then_with(|| a.path.cmp(&b.path))
+fn keep_most_recent(found: &mut Vec<Artifact>) {
+    calin_git::keep_most_recent(found, |one| (one.for_user, one.modified, &one.path));
 }
 
 impl SessionManager {
@@ -34,8 +33,7 @@ impl SessionManager {
         for session in std::iter::once(root).chain(self.descendants(session_id).await?) {
             found.extend(self.session_artifacts(&session).await?);
         }
-        found.sort_by(newest_first);
-        found.truncate(calin_git::MAX_ARTIFACTS);
+        keep_most_recent(&mut found);
         Ok(found)
     }
 
@@ -49,12 +47,17 @@ impl SessionManager {
         path: &str,
     ) -> Result<(&'static str, Vec<u8>)> {
         let dir = self.work_root(session_id, session_repo_id).await?;
+        let in_work_folder = session_repo_id.is_none();
         let content_type = calin_proto::ArtifactKind::content_type(path)
             .ok_or_else(|| Error::Invalid(format!("{path} is not an artifact")))?;
         let path = path.to_owned();
-        let bytes =
-            blocking(move || Ok(calin_git::read_artifact(&dir, &path, MAX_ARTIFACT_BYTES)?))
-                .await?;
+        let bytes = blocking(move || {
+            if in_work_folder && dir.is_symlink() {
+                return Err(Error::Conflict(format!("{} is a link", dir.display())));
+            }
+            Ok(calin_git::read_artifact(&dir, &path, MAX_ARTIFACT_BYTES)?)
+        })
+        .await?;
         Ok((content_type, bytes))
     }
 
@@ -90,12 +93,14 @@ impl SessionManager {
                 session_repo_id: Some(repo.id),
                 repo: Some(repo.name),
                 dir: PathBuf::from(repo.path),
+                user_folder: None,
             })
             .collect();
         roots.push(Root {
             session_repo_id: None,
             repo: None,
             dir: self.store().home().work_dir(&session.id),
+            user_folder: Some(ARTIFACTS_FOLDER),
         });
         let (session_id, session_title, since) = (
             session.id.clone(),
@@ -105,11 +110,12 @@ impl SessionManager {
         blocking(move || {
             let mut found = Vec::new();
             for root in roots {
+                let linked_work = root.session_repo_id.is_none() && root.dir.is_symlink();
                 // A deleted worktree or an unused work folder has nothing to show.
-                if !root.dir.is_dir() {
+                if linked_work || !root.dir.is_dir() {
                     continue;
                 }
-                let files = match calin_git::find_artifacts(&root.dir, since) {
+                let files = match calin_git::find_artifacts(&root.dir, root.user_folder, since) {
                     Ok(files) => files,
                     Err(err) => {
                         tracing::warn!(session = %session_id, dir = %root.dir.display(), "no artifacts listed: {err}");
@@ -125,11 +131,10 @@ impl SessionManager {
                     kind: file.kind,
                     size: file.size,
                     modified: file.modified,
+                    for_user: file.for_user,
                 }));
             }
-            // Each root was capped on its own; the session's list is capped as a whole.
-            found.sort_by(newest_first);
-            found.truncate(calin_git::MAX_ARTIFACTS);
+            keep_most_recent(&mut found);
             Ok(found)
         })
         .await

@@ -28,6 +28,15 @@ export function artifactMeta(artifact: Artifact): string {
 export const artifactWhere = (artifact: Artifact): string =>
   artifact.repo === null ? artifact.path : `${artifact.repo}/${artifact.path}`;
 
+/** How many files of each group the server lists at most (workspace spec, section 7). */
+export const GROUP_LIMIT = 200;
+
+/** The files meant for the user, and the other files the agents left, each in the list's order. */
+export const artifactGroups = (list: readonly Artifact[]) => ({
+  forUser: list.filter((one) => one.for_user),
+  other: list.filter((one) => !one.for_user),
+});
+
 export const ARTIFACT_ORDERS = ["newest", "name", "value"] as const;
 export type ArtifactOrder = (typeof ARTIFACT_ORDERS)[number];
 
