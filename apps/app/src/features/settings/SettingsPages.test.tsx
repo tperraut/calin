@@ -845,6 +845,18 @@ describe("a repo's base in Projects", () => {
       );
     });
 
+    it("keeps a repo added since the request, and what is typed in it", async () => {
+      const { host, answer } = await pending();
+      await click(button(host, "Refresh from GitHub"));
+      await editCommandsOf(host, "web");
+      await type(host, "Clean of web", "rm -rf target");
+      answer.resolve(repos("next").filter((repo) => repo.id === "api"));
+      await shown(host);
+      expect(find<HTMLInputElement>(host, '[aria-label="Clean of web"]').value).toBe(
+        "rm -rf target",
+      );
+    });
+
     it("keeps the branch picked in the same editor opened again", async () => {
       const { host, answer } = await pending();
       await click(button(host, "Save base"));
