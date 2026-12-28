@@ -294,6 +294,7 @@ mod tests {
             role: None,
             attention: None,
             active_time: None,
+            imported: None,
         }
     }
 

@@ -69,7 +69,7 @@ func (r *lineReader) next() (line []byte, whole bool, err error) {
 }
 
 // parseLine checks that a line, without its newline, is the event expected at this point.
-func parseLine(line []byte, sessionID string, expectedSeq uint64) (*proto.Event, error) {
+func (ids RepoIDs) parseLine(line []byte, sessionID string, expectedSeq uint64) (*proto.Event, error) {
 	event, err := proto.Unmarshal[proto.Event](line)
 	switch {
 	case err != nil:
@@ -80,12 +80,13 @@ func parseLine(line []byte, sessionID string, expectedSeq uint64) (*proto.Event,
 	case event.Seq != expectedSeq:
 		return nil, core.CorruptLog(sessionID, fmt.Sprintf("expected seq %d, found %d", expectedSeq, event.Seq))
 	}
+	ids.event(&event)
 	return &event, nil
 }
 
 // readRange reads the events in bytes start to end of a log, where start is the offset of the
 // event numbered firstSeq.
-func readRange(path, sessionID string, firstSeq uint64, start, end int64) ([]*proto.Event, error) {
+func (ids RepoIDs) readRange(path, sessionID string, firstSeq uint64, start, end int64) ([]*proto.Event, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, core.Storage(err)
@@ -101,7 +102,7 @@ func readRange(path, sessionID string, firstSeq uint64, start, end int64) ([]*pr
 		if err != nil {
 			return nil, err
 		}
-		event, err := parseLine(line, sessionID, firstSeq+uint64(len(events)))
+		event, err := ids.parseLine(line, sessionID, firstSeq+uint64(len(events)))
 		if err != nil {
 			return nil, err
 		}
@@ -110,7 +111,7 @@ func readRange(path, sessionID string, firstSeq uint64, start, end int64) ([]*pr
 }
 
 // foldLog gives apply the first events of a log, up to the one numbered through.
-func foldLog(path, sessionID string, through uint64, apply func(*proto.Event)) error {
+func (ids RepoIDs) foldLog(path, sessionID string, through uint64, apply func(*proto.Event)) error {
 	file, err := os.Open(path)
 	if err != nil {
 		return core.Storage(err)
@@ -125,7 +126,7 @@ func foldLog(path, sessionID string, through uint64, apply func(*proto.Event)) e
 		if err != nil {
 			return err
 		}
-		event, err := parseLine(line, sessionID, read+1)
+		event, err := ids.parseLine(line, sessionID, read+1)
 		if err != nil {
 			return err
 		}

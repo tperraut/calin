@@ -379,7 +379,7 @@ func (s *selection) addRecent(rows conversationRows, groups map[string]uint64) (
 }
 
 // read fetches the selected events from the log.
-func (s *selection) read(path, sessionID string) (*proto.ConversationSnapshot, error) {
+func (s *selection) read(path, sessionID string, ids RepoIDs) (*proto.ConversationSnapshot, error) {
 	snapshot := &s.snapshot
 	if len(s.positions) == 0 {
 		return snapshot, nil
@@ -405,7 +405,7 @@ func (s *selection) read(path, sessionID string) (*proto.ConversationSnapshot, e
 		if err != nil && err != io.EOF {
 			return nil, err
 		}
-		event, err := parseLine(line, sessionID, at.seq)
+		event, err := ids.parseLine(line, sessionID, at.seq)
 		if err != nil {
 			return nil, err
 		}

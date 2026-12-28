@@ -124,6 +124,9 @@ func (s *Store) append(sessionID string, draft EventDraft) (*proto.Event, error)
 	if err != nil {
 		return nil, err
 	}
+	if err := s.writable(sessionID); err != nil {
+		return nil, err
+	}
 	event := &proto.Event{
 		ID:        s.ids.Next(),
 		SessionID: sessionID,
@@ -341,6 +344,12 @@ func (s *Store) setup(sessionID string) (*SessionSetup, error) {
 	if err != nil {
 		return &SessionSetup{}, nil
 	}
+	ids := s.imports[sessionID]
+	ids.Attachments(setup.Repos)
+	setup.Branches = ids.byRepo(setup.Branches)
+	if setup.Dispatch != nil {
+		setup.Dispatch.StartPoints = ids.byRepo(setup.Dispatch.StartPoints)
+	}
 	return setup, nil
 }
 
@@ -393,7 +402,7 @@ func (s *Store) replay(sessionID string, at *indexed) error {
 	lines := newLineReader(file)
 	var corrupt error
 	err = s.db.transaction(func() (err error) {
-		corrupt, err = indexLines(s.db, lines, path, sessionID, at)
+		corrupt, err = s.indexLines(lines, path, sessionID, at)
 		return err
 	})
 	if err != nil {
@@ -405,7 +414,7 @@ func (s *Store) replay(sessionID string, at *indexed) error {
 
 // indexLines indexes the lines left, until the end, a torn last line or a corrupt one, which it
 // returns.
-func indexLines(db *database, lines *lineReader, path, sessionID string, at *indexed) (corrupt, err error) {
+func (s *Store) indexLines(lines *lineReader, path, sessionID string, at *indexed) (corrupt, err error) {
 	for {
 		line, whole, err := lines.next()
 		if err == io.EOF {
@@ -417,14 +426,17 @@ func indexLines(db *database, lines *lineReader, path, sessionID string, at *ind
 		if !whole {
 			// A crash interrupted the last write. Nobody saw that event, and the next append must
 			// start on a line boundary.
+			if _, imported := s.imports[sessionID]; imported {
+				return nil, nil
+			}
 			return nil, core.Storage(os.Truncate(path, at.logLen))
 		}
-		event, corrupt := parseLine(line, sessionID, at.headSeq+1)
+		event, corrupt := s.imports[sessionID].parseLine(line, sessionID, at.headSeq+1)
 		if corrupt != nil {
 			return corrupt, nil
 		}
 		end := at.logLen + int64(len(line)) + 1
-		if err := indexEvent(db, event, at.logLen, end); err != nil {
+		if err := indexEvent(s.db, event, at.logLen, end); err != nil {
 			return nil, err
 		}
 		*at = indexed{event.Seq, end}
@@ -434,7 +446,7 @@ func indexLines(db *database, lines *lineReader, path, sessionID string, at *ind
 // catchUp runs at startup: it drops index rows whose session is gone from disk, indexes sessions
 // the index has never seen (all of them when calin.db was deleted) and catches up on events logged
 // but not indexed before a crash.
-func (s *Store) catchUp() error {
+func (s *Store) catchUp(importing bool) error {
 	known, err := sessionIDs(s.db)
 	if err != nil {
 		return err
@@ -456,7 +468,20 @@ func (s *Store) catchUp() error {
 			continue
 		}
 		// One unreadable session must not keep the others from loading.
+		if err := s.readImport(id); err != nil {
+			return err
+		}
+		if _, imported := s.imports[id]; importing && !imported {
+			continue
+		}
 		if err := s.catchUpSession(id); err != nil {
+			if importing {
+				return err
+			}
+			if _, imported := s.imports[id]; imported {
+				slog.Warn("could not index imported session", "session", id)
+				continue
+			}
 			slog.Warn("could not index the session from its log", "session", id, "err", err)
 		}
 	}
@@ -477,6 +502,9 @@ func (s *Store) catchUpSession(sessionID string) error {
 		session, err := s.readMeta(sessionID)
 		if session == nil || err != nil {
 			return err
+		}
+		if session.Issue != nil {
+			session.Issue.RepoID = s.imports[sessionID].Resolve(session.Issue.RepoID)
 		}
 		if err := insertSession(s.db, session); err != nil {
 			return err

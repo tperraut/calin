@@ -94,8 +94,12 @@ func removeEmpty(parent *os.Root, name string) error {
 	return nil
 }
 
+func ValidChild(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.Contains(name, "/")
+}
+
 func Enter(parent *os.Root, name string) (*os.Root, error) {
-	if name == "" || name == "." || name == ".." || strings.Contains(name, "/") {
+	if !ValidChild(name) {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
 	}
 	seen, err := parent.Lstat(name)

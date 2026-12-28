@@ -11873,7 +11873,7 @@ func (v *ServerWorkChanged) decodeMembers(d *decoder, seen uint64) {
 
 func (v ServerWorkChanged) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
 
-var fieldsOfSession = []string{"id", "title", "prompt", "status", "runner", "model", "selected_model", "effort", "auto_resume", "advisor", "role", "permission_mode", "workflow", "issue", "automation_id", "branch", "attached_repos", "pull_requests", "linked_issues", "linked_pull_requests", "parent_session_id", "root_session_id", "head_seq", "created_at", "updated_at", "usage", "archived", "pinned", "attention", "active_time"}
+var fieldsOfSession = []string{"id", "title", "prompt", "status", "runner", "model", "selected_model", "effort", "auto_resume", "advisor", "role", "permission_mode", "workflow", "issue", "automation_id", "branch", "attached_repos", "pull_requests", "linked_issues", "linked_pull_requests", "parent_session_id", "root_session_id", "head_seq", "created_at", "updated_at", "usage", "archived", "pinned", "attention", "active_time", "imported"}
 
 func (v *Session) encode(e *encoder) {
 	e.raw(`{"id":`)
@@ -11949,6 +11949,10 @@ func (v *Session) encode(e *encoder) {
 	if v.ActiveTime != nil {
 		e.raw(`,"active_time":`)
 		writeOption(&v.ActiveTime, e, (*ActiveTime).encode)
+	}
+	if v.Imported != nil {
+		e.raw(`,"imported":`)
+		writeOption(&v.Imported, e, writeBool)
 	}
 	e.raw(`}`)
 }
@@ -12079,6 +12083,10 @@ func (v *Session) decode(d *decoder) {
 		case "active_time":
 			if d.markSeen(&seen, 1<<29, "active_time") {
 				readOption(&v.ActiveTime, d, (*ActiveTime).decode)
+			}
+		case "imported":
+			if d.markSeen(&seen, 1<<30, "imported") {
+				readOption(&v.Imported, d, readBool)
 			}
 		default:
 			d.tagOrUnknown(&seen, "")

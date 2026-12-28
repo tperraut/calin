@@ -71,6 +71,10 @@ func (h Home) MetaPath(sessionID string) string {
 	return filepath.Join(h.SessionDir(sessionID), "session.json")
 }
 
+func (h Home) ImportedPath(sessionID string) string {
+	return filepath.Join(h.SessionDir(sessionID), "imported.json")
+}
+
 // AttachmentsDir holds the files sent with the session's messages (workspace spec, section 1).
 func (h Home) AttachmentsDir(sessionID string) string {
 	return filepath.Join(h.SessionDir(sessionID), "attachments")
