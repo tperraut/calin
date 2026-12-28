@@ -43,7 +43,7 @@ func (j *job) session(ctx context.Context, src sourceDir, id string) (string, er
 func (j *job) copySession(ctx context.Context, src sourceDir, id string, old *store.ImportMark) (string, error) {
 	data, err := src.read(filepath.Base(j.source.MetaPath(id)))
 	if err != nil {
-		return "", err
+		return "session.json", err
 	}
 	if !store.ValidMeta(data, id) {
 		return "invalid session.json", nil
@@ -52,7 +52,10 @@ func (j *job) copySession(ctx context.Context, src sourceDir, id string, old *st
 		return "", err
 	}
 	mark, reason, err := j.log(ctx, src, id, old)
-	if err != nil || reason != "" {
+	if err != nil {
+		return "events.ndjson", err
+	}
+	if reason != "" {
 		return reason, err
 	}
 	if old == nil {

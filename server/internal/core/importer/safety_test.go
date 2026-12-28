@@ -19,7 +19,7 @@ import (
 )
 
 func TestRefusals(t *testing.T) {
-	for _, name := range []string{"empty target", "missing source", "dangling target", "invalid parent", "same", "parent", "child", "link", "alias child", "default", "lock", "sessions", "database", "hard link", "new repos", "new automations", "log link", "source permission", "target permission"} {
+	for _, name := range []string{"empty target", "missing source", "dangling target", "invalid parent", "same", "parent", "child", "link", "alias child", "default", "lock", "sessions", "database", "hard link", "new repos", "target permission"} {
 		t.Run(name, func(t *testing.T) {
 			live, dst := homes(t)
 			src := core.NewHome(t.TempDir() + "/rust")
@@ -61,22 +61,13 @@ func TestRefusals(t *testing.T) {
 			case "new repos":
 				write(t, src.ReposPath(), `{"version":2,"repos":[]}`)
 				want = "version"
-			case "new automations":
-				write(t, src.AutomationsPath(), `{"version":2,"automations":[]}`)
-				want = "version"
-			case "log link":
-				check(t, os.Rename(src.LogPath(id), src.DBPath()))
-				check(t, os.Symlink(src.DBPath(), src.LogPath(id)))
-			case "source permission":
-				check(t, os.Chmod(src.LogPath(id), 0))
-				want = "permission"
 			case "target permission":
 				check(t, os.Chmod(dst.Root(), 0500))
 				want = "permission"
 				defer os.Chmod(dst.Root(), 0700)
 			}
 			var before map[string]string
-			if name != "source permission" && name != "missing source" {
+			if name != "missing source" {
 				before = listing(t, src.Root())
 			}
 			_, err := Run(t.Context(), src, dst, Options{})
@@ -315,7 +306,7 @@ func TestRejectInvalidSource(t *testing.T) {
 	}
 	missing(t, dst.SessionDir(id))
 	write(t, src.SettingsPath(), `{"version":2}`)
-	if _, err := Run(t.Context(), src, dst, Options{}); err == nil {
+	if report := run(t, src, dst); !strings.Contains(report.String(), "skipped settings.json") {
 		t.Fatal("ignored a newer source when keeping settings")
 	}
 }

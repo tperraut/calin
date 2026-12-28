@@ -3,7 +3,6 @@ package importer
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,19 +15,19 @@ import (
 
 func (j *job) log(ctx context.Context, src sourceDir, id string, old *store.ImportMark) (store.ImportMark, string, error) {
 	mark := store.ImportMark{Version: 1, Source: j.source.Root(), SourceID: id, ImportedAt: time.Now().UnixMilli(), RepoIDs: j.repos}
-	f, err := src.open(filepath.Base(j.source.LogPath(id)), false)
-	if errors.Is(err, os.ErrNotExist) {
-		return mark, "missing log", nil
+	if j.repos == nil && old != nil {
+		mark.RepoIDs = old.RepoIDs
 	}
+	f, err := src.open(filepath.Base(j.source.LogPath(id)), false)
 	if err != nil {
-		return mark, "", err
+		return mark, "", fromSource(err)
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return mark, "", err
+		return mark, "", fromSource(err)
 	}
-	input := io.LimitReader(f, info.Size())
+	input := io.LimitReader(sourceReader{f}, info.Size())
 	if old == nil {
 		return j.stageLog(ctx, input, mark, 0)
 	}

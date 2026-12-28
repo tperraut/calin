@@ -11,7 +11,10 @@ import (
 	"calin/internal/core"
 	"calin/internal/core/automations"
 	"calin/internal/proto"
+	"calin/internal/text"
 )
+
+var errNewerVersion = errors.New("unsupported version")
 
 type proposals struct {
 	Proposals []proto.RepoProposal `json:"proposals"`
@@ -25,13 +28,13 @@ func decodeConfig[T any](data []byte, required ...string) (T, error) {
 	var header struct {
 		Version uint32 `json:"version"`
 	}
-	if json.Unmarshal(data, &header) != nil || core.CheckObject(data, required) != nil {
+	if json.Unmarshal(data, &header) != nil {
 		return value, errors.New("invalid configuration")
 	}
 	if header.Version > 1 {
-		return value, fmt.Errorf("unsupported version %d", header.Version)
+		return value, fmt.Errorf("%w %d", errNewerVersion, header.Version)
 	}
-	if json.Unmarshal(data, &value) != nil {
+	if core.CheckObject(data, required) != nil || json.Unmarshal(data, &value) != nil {
 		return value, errors.New("invalid configuration")
 	}
 	return value, nil
@@ -40,7 +43,7 @@ func decodeConfig[T any](data []byte, required ...string) (T, error) {
 func merge[T any](src, dst []byte, fields ...string) (T, T, error) {
 	a, err := decodeConfig[T](src, fields...)
 	if err != nil {
-		return a, a, err
+		return a, a, fromSource(err)
 	}
 	b, err := decodeConfig[T](dst, fields...)
 	return a, b, err
@@ -49,7 +52,7 @@ func merge[T any](src, dst []byte, fields ...string) (T, T, error) {
 func (j *job) settings(data []byte) (any, error) {
 	s, err := decodeConfig[proto.Settings](data)
 	if err != nil {
-		return nil, err
+		return nil, fromSource(err)
 	}
 	unsafe := func(path string) bool {
 		if !filepath.IsAbs(path) || inside(j.source.Root(), path) {
@@ -114,11 +117,19 @@ func (j *job) jobs(src, dst []byte) (any, error) {
 	return to, nil
 }
 
+func (j *job) skipConfig(path string, err error) bool {
+	return failedSource(err) && !(path == j.target.ReposPath() && errors.Is(err, errNewerVersion))
+}
+
 func (j *job) configure(options Options) error {
 	var ready []string
 	for _, path := range []string{j.target.ReposPath(), j.target.RepoProposalsPath(), j.target.AutomationsPath(), j.target.SettingsPath()} {
 		name := filepath.Base(path)
 		value, err := j.config(path, options)
+		if j.skipConfig(path, err) {
+			j.report.note(fmt.Sprintf("skipped %s: %s", name, text.OSError(err)))
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
@@ -142,11 +153,8 @@ func (j *job) configure(options Options) error {
 
 func (j *job) config(path string, options Options) (any, error) {
 	data, err := j.root.read(filepath.Base(path))
-	if err != nil {
+	if err != nil && !(path == j.target.SettingsPath() && errors.Is(err, os.ErrNotExist)) {
 		return nil, err
-	}
-	if data == nil && path != j.target.SettingsPath() {
-		return nil, nil
 	}
 	existing, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -165,7 +173,7 @@ func (j *job) mergeConfig(path string, data, existing []byte, options Options) (
 		return j.proposals(data, existing)
 	default:
 		value, err := j.settings(data)
-		if existing != nil && !options.OverwriteSettings {
+		if existing != nil && (data == nil || !options.OverwriteSettings) {
 			j.report.note("kept Go settings")
 			return nil, err
 		}

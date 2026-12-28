@@ -11,6 +11,7 @@ import (
 	"calin/internal/core"
 	"calin/internal/core/store"
 	"calin/internal/files"
+	"calin/internal/text"
 )
 
 type Options struct {
@@ -20,6 +21,7 @@ type Options struct {
 type Report struct {
 	Copied, Updated, Skipped int
 	Links, Checkouts         int
+	Unreadable               int
 	Details                  []string
 }
 
@@ -110,14 +112,19 @@ func (j *job) copySessions(ctx context.Context, sessions sourceDir, entries []os
 		}
 		dir, err := sessions.open(id, true)
 		if err != nil {
-			return err
+			j.report.record(id, "session folder: "+text.OSError(err))
+			continue
 		}
+		before := j.report.Unreadable
 		reason, err := j.session(ctx, sourceDir{dir}, id)
 		dir.Close()
-		if err != nil {
+		if failedSource(err) {
+			reason += ": " + text.OSError(err)
+		} else if err != nil {
 			return fmt.Errorf("session %s: %w", id, err)
 		}
 		j.report.record(id, reason)
+		j.report.unreadable(id, j.report.Unreadable-before)
 	}
 	return nil
 }
@@ -133,4 +140,12 @@ func (r *Report) record(id, reason string) {
 		reason = "skipped: " + reason
 	}
 	r.note(id + " " + reason)
+}
+
+func (r *Report) unreadable(id string, n int) {
+	if n == 1 {
+		r.note(id + " 1 file could not be read")
+	} else if n > 1 {
+		r.note(fmt.Sprintf("%s %d files could not be read", id, n))
+	}
 }

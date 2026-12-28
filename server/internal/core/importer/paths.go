@@ -2,8 +2,6 @@ package importer
 
 import (
 	"errors"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +9,6 @@ import (
 
 	"calin/internal/core"
 	"calin/internal/files"
-	"golang.org/x/sys/unix"
 )
 
 func resolve(path string) (string, error) {
@@ -121,49 +118,4 @@ func checkTargetSessions(h core.Home) error {
 		}
 	}
 	return nil
-}
-
-type sourceDir struct{ *os.File }
-
-func (d sourceDir) open(name string, dir bool) (*os.File, error) {
-	if !files.ValidChild(name) {
-		return nil, os.ErrInvalid
-	}
-	var info unix.Stat_t
-	if err := unix.Fstatat(int(d.Fd()), name, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return nil, err
-	}
-	flags := unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK
-	if dir {
-		flags |= unix.O_DIRECTORY
-	} else if info.Mode&unix.S_IFMT != unix.S_IFREG || info.Nlink != 1 {
-		return nil, errors.New("expected a regular source file without links")
-	}
-	fd, err := unix.Openat(int(d.Fd()), name, flags, 0)
-	if err != nil {
-		return nil, err
-	}
-	f := os.NewFile(uintptr(fd), name)
-	if !sameFile(fd, info) {
-		f.Close()
-		return nil, files.ErrSwapped
-	}
-	return f, nil
-}
-
-func (d sourceDir) read(name string) ([]byte, error) {
-	f, err := d.open(name, false)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", name, err)
-	}
-	defer f.Close()
-	return io.ReadAll(f)
-}
-
-func sameFile(fd int, info unix.Stat_t) bool {
-	var opened unix.Stat_t
-	return unix.Fstat(fd, &opened) == nil && opened.Dev == info.Dev && opened.Ino == info.Ino
 }

@@ -12,7 +12,7 @@ import (
 
 func (j *job) extras(ctx context.Context, src sourceDir, id string, update bool) (int, error) {
 	attachments := filepath.Base(j.source.AttachmentsDir(id))
-	n, err := j.tree(ctx, src, attachments, j.stage.AttachmentsDir(id), j.target.AttachmentsDir(id), update)
+	n, err := j.optionalTree(ctx, src, attachments, j.stage.AttachmentsDir(id), j.target.AttachmentsDir(id), update)
 	if err != nil {
 		return 0, err
 	}
@@ -21,7 +21,8 @@ func (j *job) extras(ctx context.Context, src sourceDir, id string, update bool)
 		return n, nil
 	}
 	if err != nil {
-		return 0, err
+		j.report.Unreadable++
+		return n, nil
 	}
 	defer work.Close()
 	if update {
@@ -30,7 +31,7 @@ func (j *job) extras(ctx context.Context, src sourceDir, id string, update bool)
 		}
 	}
 	artifacts := filepath.Base(j.source.ArtifactsDir(id))
-	m, err := j.tree(ctx, sourceDir{work}, artifacts, j.stage.ArtifactsDir(id), j.target.ArtifactsDir(id), update)
+	m, err := j.optionalTree(ctx, sourceDir{work}, artifacts, j.stage.ArtifactsDir(id), j.target.ArtifactsDir(id), update)
 	return n + m, err
 }
 
@@ -40,16 +41,13 @@ func skippedDir(err error) bool {
 
 func (j *job) tree(ctx context.Context, parent sourceDir, name, stage, target string, update bool) (int, error) {
 	f, err := parent.open(name, true)
-	if skippedDir(err) {
-		return 0, nil
-	}
 	if err != nil {
-		return 0, err
+		return 0, fromSource(err)
 	}
 	defer f.Close()
 	entries, err := f.ReadDir(-1)
 	if err != nil {
-		return 0, err
+		return 0, fromSource(err)
 	}
 	for _, entry := range entries {
 		if strings.EqualFold(entry.Name(), ".git") {
@@ -84,6 +82,12 @@ func (j *job) children(ctx context.Context, src sourceDir, entries []os.DirEntry
 			n, err = j.extra(src, name, tmp, dst, update)
 		case entry.Type()&os.ModeSymlink != 0:
 			j.report.Links++
+		default:
+			j.report.Unreadable++
+		}
+		if failedSource(err) {
+			j.report.Unreadable++
+			continue
 		}
 		if err != nil {
 			return 0, err
@@ -118,7 +122,7 @@ func (j *job) extra(src sourceDir, name, tmp, dst string, update bool) (int, err
 func copyExtra(src sourceDir, name, path string) error {
 	in, err := src.open(name, false)
 	if err != nil {
-		return err
+		return fromSource(err)
 	}
 	defer in.Close()
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -128,9 +132,25 @@ func copyExtra(src sourceDir, name, path string) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, in)
-	if closeErr := out.Close(); err == nil {
-		err = closeErr
+	_, err = io.Copy(out, sourceReader{in})
+	if closed := out.Close(); closed != nil {
+		return closed
+	}
+	if failedSource(err) {
+		if removeErr := os.Remove(path); removeErr != nil {
+			return removeErr
+		}
 	}
 	return err
+}
+
+func (j *job) optionalTree(ctx context.Context, parent sourceDir, name, stage, target string, update bool) (int, error) {
+	n, err := j.tree(ctx, parent, name, stage, target, update)
+	if failedSource(err) {
+		if !skippedDir(err) {
+			j.report.Unreadable++
+		}
+		return 0, nil
+	}
+	return n, err
 }

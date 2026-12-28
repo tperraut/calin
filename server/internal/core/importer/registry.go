@@ -42,10 +42,10 @@ func (j *job) registry(src, dst []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	j.repos = repoIDs(from, to)
 	if dst == nil {
 		return from, nil
 	}
-	j.repos = repoIDs(from, to)
 	existing := map[string]bool{}
 	for _, r := range to.Repos {
 		existing[r.ID] = true
