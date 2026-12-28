@@ -20,7 +20,7 @@ func TestTheFlagWinsOverTheEnvironmentAndTheDefault(t *testing.T) {
 		{nil, "", "/home/u", "/home/u/.calin", nil},
 		{nil, "", "", "", ErrNoUserHome},
 	} {
-		got, err := pickRoot(c.explicit, c.env, c.user)
+		got, err := pickRoot(c.explicit, c.env, c.user, defaultDir)
 		if got != c.want || !errors.Is(err, c.err) {
 			t.Errorf("pickRoot(%v, %q, %q) = %q, %v", c.explicit, c.env, c.user, got, err)
 		}
@@ -28,21 +28,21 @@ func TestTheFlagWinsOverTheEnvironmentAndTheDefault(t *testing.T) {
 }
 
 func TestTheDataDirectoryIsAbsoluteAndNeedsSomewhereToBe(t *testing.T) {
-	home, err := homeFrom(nil, "/env", "")
+	home, err := homeFrom(nil, "/env", "", defaultDir)
 	if err != nil || home.Root() != "/env" {
 		t.Errorf("from the environment: %q, %v", home.Root(), err)
 	}
 	relative := "data"
-	home, err = homeFrom(&relative, "", "")
+	home, err = homeFrom(&relative, "", "", defaultDir)
 	here, _ := os.Getwd()
 	if err != nil || home.Root() != filepath.Join(here, "data") {
 		t.Errorf("from a relative path: %q, %v", home.Root(), err)
 	}
-	if _, err = homeFrom(nil, "", ""); !errors.Is(err, ErrNoUserHome) {
+	if _, err = homeFrom(nil, "", "", defaultDir); !errors.Is(err, ErrNoUserHome) {
 		t.Errorf("without anywhere to be: %v", err)
 	}
 	empty := ""
-	if _, err = homeFrom(&empty, "", ""); !errors.Is(err, errEmptyPath) {
+	if _, err = homeFrom(&empty, "", "", defaultDir); !errors.Is(err, errEmptyPath) {
 		t.Errorf("an empty flag: %v", err)
 	}
 	flag := "/flag"
