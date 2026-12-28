@@ -22,6 +22,7 @@ edges:
   - { from: start, to: work }
   - { from: work.done, to: ok }
 `)
+	writeFile(t, home.Path, ".calin/workflows/broken.yaml", "version: 1\nname: Broken\nnodes:\n  - { id: start, type: start }\nedges: []\n")
 	settings := f.m.Settings()
 	settings.HomeRepo = &home.Path
 	f.configure(settings)
@@ -35,6 +36,12 @@ edges:
 	} {
 		_, err := f.m.CreateSession(f.ctx, wanted)
 		refused(t, err, core.Conflict, words)
+	}
+	for _, unusable := range []string{"missing", "broken", "Work", "work.yaml"} {
+		wanted := request("do it", "puppet")
+		wanted.Workflow = &unusable
+		_, err := f.m.CreateSession(f.ctx, wanted)
+		refused(t, err, core.Invalid, "")
 	}
 	sessions, err := f.m.List(f.ctx)
 	check(t, err)
