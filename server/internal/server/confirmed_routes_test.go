@@ -42,3 +42,20 @@ func TestConfirmedRoutes(t *testing.T) {
 	}
 	equal(t, walked, 15)
 }
+
+func TestManagedRouteGuards(t *testing.T) {
+	publicApp := routeApp(t, publicEnv())
+	privateApp := routeApp(t, privateEnv())
+	localApp := routeApp(t, nil)
+	pairedHeaders := pair(t, localApp, local, "")
+	for _, row := range manageRoutes {
+		path := strings.ReplaceAll(row.path, "{id}", "x")
+		status(t, call(publicApp, row.method, path, "{}", "Host", public), 401)
+		status(t, call(privateApp, row.method, path, "{}", "Host", tail, "Origin", "http://"+tail), 403)
+		if row.access == paired {
+			for _, headers := range [][]string{nil, pairedHeaders[:6], pairedHeaders[6:]} {
+				status(t, call(localApp, row.method, path, "{}", headers...), 403)
+			}
+		}
+	}
+}

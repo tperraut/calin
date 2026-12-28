@@ -8,7 +8,7 @@ func (r *request) removeWorktrees() response {
 	if bad.code != 0 {
 		return bad
 	}
-	if bad = r.redeem(&proto.ConfirmRemoveWorktrees{Worktrees: body.Worktrees, DiscardUnsaved: body.DiscardUnsaved, DeleteAttachments: body.DeleteAttachments}); bad.code != 0 {
+	if bad := r.redeem((*proto.ConfirmRemoveWorktrees)(&body)); bad.code != 0 {
 		return bad
 	}
 	removed, err := r.app.manager.RemoveWorktrees(r.change(), body)
@@ -28,7 +28,7 @@ func (r *request) cleanUp() response {
 	if bad.code != 0 {
 		return bad
 	}
-	if bad = r.redeem(&proto.ConfirmCleanUp{Scope: body.Scope, Items: body.Items, DiscardUnsaved: body.DiscardUnsaved}); bad.code != 0 {
+	if bad := r.redeem((*proto.ConfirmCleanUp)(&body)); bad.code != 0 {
 		return bad
 	}
 	cleaned, err := r.app.manager.CleanUp(r.change(), body)
