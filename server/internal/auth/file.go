@@ -1,11 +1,7 @@
 package auth
 
 import (
-	"errors"
-	"io"
-	"os"
 	"strings"
-	"syscall"
 	"unicode"
 )
 
@@ -30,52 +26,4 @@ func cleanText(text string) string {
 		}
 	}
 	return b.String()
-}
-
-func createTemporary(path string) (*os.File, error) {
-	return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-}
-
-func writeAndSync(f interface {
-	io.Writer
-	Sync() error
-}, data []byte) error {
-	if _, err := f.Write(data); err != nil {
-		return err
-	}
-	return f.Sync()
-}
-
-func writeTemporary(path string, data []byte) error {
-	tmp := path + ".tmp"
-	if err := syscall.Unlink(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	f, err := createTemporary(tmp)
-	if err != nil {
-		return err
-	}
-	err = writeAndSync(f, data)
-	_ = f.Close()
-	if err != nil {
-		_ = syscall.Unlink(tmp)
-	}
-	return err
-}
-
-func writeAtomically(path string, data []byte) error {
-	if err := writeTemporary(path, data); err != nil {
-		return err
-	}
-	if err := os.Rename(path+".tmp", path); err != nil {
-		_ = syscall.Unlink(path + ".tmp")
-		return err
-	}
-	if i := strings.LastIndexByte(path, '/'); i >= 0 {
-		if d, err := os.Open(path[:i+1]); err == nil {
-			_ = d.Sync()
-			_ = d.Close()
-		}
-	}
-	return nil
 }

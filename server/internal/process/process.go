@@ -42,6 +42,7 @@ type Process struct {
 
 	leader *os.Process
 	single bool
+	sweep  func(leader int)
 	exited chan struct{}
 	status Status
 	err    error
@@ -53,16 +54,23 @@ type Process struct {
 // Start starts cmd, whose streams that are not in pipes must be nil or an [os.File]. A cmd that
 // asks for a session of its own (a terminal) leads its group that way.
 func Start(cmd *exec.Cmd, pipes Pipes) (*Process, error) {
-	return start(cmd, pipes, false)
+	return (&Process{}).start(cmd, pipes)
 }
 
 // StartSingle starts a program whose Kill and Terminate signal only the program.
 func StartSingle(cmd *exec.Cmd, pipes Pipes) (*Process, error) {
-	return start(cmd, pipes, true)
+	return (&Process{single: true}).start(cmd, pipes)
 }
 
-func start(cmd *exec.Cmd, pipes Pipes, single bool) (*Process, error) {
-	p := &Process{exited: make(chan struct{}), single: single}
+// StartSession starts cmd as the leader of a session on the terminal that is its stdin. The leader
+// is reaped only after waitAndSweep returns, so its PID cannot be reused during the cleanup.
+func StartSession(cmd *exec.Cmd, waitAndSweep func(leader int)) (*Process, error) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	return (&Process{sweep: waitAndSweep}).start(cmd, 0)
+}
+
+func (p *Process) start(cmd *exec.Cmd, pipes Pipes) (*Process, error) {
+	p.exited = make(chan struct{})
 	theirs, err := p.connect(cmd, pipes)
 	defer closeAll(theirs)
 	if err != nil {
@@ -78,7 +86,7 @@ func start(cmd *exec.Cmd, pipes Pipes, single bool) (*Process, error) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	cmd.SysProcAttr.Setpgid = !single && !cmd.SysProcAttr.Setsid
+	cmd.SysProcAttr.Setpgid = !p.single && !cmd.SysProcAttr.Setsid
 	if err := cmd.Start(); err != nil {
 		p.Close()
 		return nil, err
@@ -119,6 +127,9 @@ func (p *Process) connect(cmd *exec.Cmd, pipes Pipes) (theirs []*os.File, err er
 }
 
 func (p *Process) reap() {
+	if p.sweep != nil {
+		p.sweep(p.PID())
+	}
 	defer close(p.exited)
 	state, err := p.leader.Wait()
 	if err != nil {

@@ -113,3 +113,16 @@ func Errno(err error) (syscall.Errno, bool) {
 	}
 	return 0, false
 }
+func LogSafe(s string, limit int) string {
+	var out strings.Builder
+	for _, r := range s {
+		if out.Len() == limit {
+			return out.String() + "..."
+		}
+		if r < 32 || r > 126 {
+			r = '?'
+		}
+		out.WriteRune(r)
+	}
+	return out.String()
+}

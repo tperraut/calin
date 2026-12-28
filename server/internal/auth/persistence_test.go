@@ -1,12 +1,11 @@
 package auth
 
 import (
-	"bytes"
 	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
+
+	"calin/internal/secret"
 )
 
 func TestLookupDuringStoreWrite(t *testing.T) {
@@ -21,7 +20,7 @@ func TestLookupDuringStoreWrite(t *testing.T) {
 			close(started)
 			<-release
 		}
-		return writeAtomically(path, data)
+		return secret.WriteAtomically(path, data)
 	}
 	writing := make(chan error, 1)
 	go func() { _, err := s.SignOut(a.Token); writing <- err }()
@@ -53,7 +52,7 @@ func TestFailedSnapshotKeepsNewChanges(t *testing.T) {
 	s.write = func(path string, data []byte) error {
 		select {
 		case <-started:
-			return writeAtomically(path, data)
+			return secret.WriteAtomically(path, data)
 		default:
 			close(started)
 			<-release
@@ -72,28 +71,4 @@ func TestFailedSnapshotKeepsNewChanges(t *testing.T) {
 	saved := reopen(t, s, allowed)
 	equal(t, len(saved.ListSessions(alice)), 0)
 	equal(t, len(saved.ListDeviceTokens(alice)), 0)
-}
-
-type syncFailure struct{ bytes.Buffer }
-
-func (*syncFailure) Sync() error { return os.ErrPermission }
-
-func TestTemporaryFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "auth.json")
-	tmp := path + ".tmp"
-	put(t, tmp, "other")
-	f, err := createTemporary(tmp)
-	if f != nil {
-		f.Close()
-	}
-	check(t, errors.Is(err, os.ErrExist), err)
-	equal(t, bytesAt(t, tmp), "other")
-	var file syncFailure
-	err = writeAndSync(&file, []byte("sync me"))
-	check(t, errors.Is(err, os.ErrPermission), err)
-	equal(t, file.String(), "sync me")
-	noErr(t, os.Mkdir(path, 0700))
-	check(t, writeAtomically(path, []byte("new")) != nil)
-	_, err = os.Stat(tmp)
-	check(t, errors.Is(err, os.ErrNotExist), err)
 }

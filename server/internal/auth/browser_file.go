@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"calin/internal/proto"
+	"calin/internal/secret"
 )
 
 type browserRecord struct {
@@ -73,7 +74,7 @@ func (p *PairedBrowsers) save(records []browserRecord) error {
 		return nil
 	}
 	data, err := json.Marshal(browserFile{records}, jsontext.WithIndent("  "))
-	if err != nil || writeAtomically(p.path, data) != nil {
+	if err != nil || secret.WriteAtomically(p.path, data) != nil {
 		return ErrNotSaved
 	}
 	return nil

@@ -29,8 +29,8 @@ func TestDiscovery(t *testing.T) {
 	}
 	const issuer = "https://idp"
 	for s, ok := range map[string]bool{"https://idp": true, "https://idp/": true, "https://idp//": false, "https://IDP": false, "https://idp/a": false, "http://idp": false, "https://idp.evil/": false} {
-		equal(t, sameIssuer(s, issuer), ok)
-		equal(t, sameIssuer(issuer, s), ok)
+		equal(t, SameIssuer(s, issuer), ok)
+		equal(t, SameIssuer(issuer, s), ok)
 	}
 	d := document(issuer)
 	for _, body := range []string{"", "<html>not json</html>", "[]", "null", `{"issuer":5}`} {
