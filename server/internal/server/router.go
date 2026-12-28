@@ -35,6 +35,7 @@ type Config struct {
 
 type App struct {
 	sites
+	revoked         revocations
 	setToolEndpoint func(string)
 	listeners       []*privateListener
 	cloud           gcloud

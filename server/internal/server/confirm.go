@@ -186,6 +186,9 @@ func (r *request) revokeBrowser() response {
 		return failure(403, "a browser is only revoked from the web app")
 	}
 	itself, err := r.app.browsers.Revoke(r.PathValue("id"), r.pairedBy)
+	if err == nil || err == auth.ErrNotSaved {
+		r.app.revoked.signal()
+	}
 	if err == auth.ErrNotSaved {
 		return failure(500, "revoked, but browsers.json could not be written: a restart of the server could bring it back")
 	}

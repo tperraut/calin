@@ -70,6 +70,7 @@ func (r *request) revokeSession() response {
 	}
 	id := r.PathValue("id")
 	revoked, err := r.app.store.RevokeSession(r.who.Identity, id)
+	r.app.revoked.signal()
 	if err != nil {
 		return failure(500, "revoked, but not yet saved: try again")
 	}
@@ -129,6 +130,7 @@ func (r *request) revokeToken() response {
 		return localMode()
 	}
 	revoked, err := r.app.store.RevokeDeviceToken(r.who.Identity, r.PathValue("id"))
+	r.app.revoked.signal()
 	if err != nil {
 		return failure(500, "revoked, but not yet saved: try again")
 	}

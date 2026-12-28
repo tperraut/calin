@@ -133,6 +133,7 @@ func (r *request) logout() response {
 	cookies := r.values("Cookie")
 	who := a.store.AuthenticateSession(a.cookies.Session(cookies))
 	_, err := a.store.SignOutRequest(cookies)
+	a.revoked.signal()
 	r.out.Add("Set-Cookie", a.cookies.ClearSession())
 	if err != nil {
 		return response{code: 500}
