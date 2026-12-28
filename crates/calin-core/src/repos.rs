@@ -48,7 +48,6 @@ struct Registered {
     id: String,
     name: String,
     path: String,
-    default_branch: Option<String>,
     remote_url: Option<String>,
 }
 
@@ -72,12 +71,17 @@ struct State {
     file: RegistryFile,
     /// What the last scan found. The list is composed from it on demand.
     catalog: Catalog,
+    /// The default branch of each registered clone when it was last looked
+    /// at, by path: the clone is what knows it, so it is never stored.
+    default_branches: DefaultBranches,
     /// Names of the declared repos being cloned.
     cloning: HashSet<String>,
     /// Why the last clone of a declared repo failed, by name.
     clone_problems: HashMap<String, String>,
     next_reservation: u64,
 }
+
+type DefaultBranches = HashMap<String, Option<String>>;
 
 /// The home repo and the clones on this machine, as of the last scan.
 #[derive(Clone, Debug, Default)]
@@ -122,15 +126,23 @@ fn lock(reserved: &Reserved) -> std::sync::MutexGuard<'_, HashMap<u64, Vec<Strin
 
 impl RepoRegistry {
     /// Reads the registry. A missing or unreadable file is an empty registry:
-    /// the server must start whatever state the file is in. Nothing is
-    /// scanned yet: see [`Self::refresh`].
+    /// the server must start whatever state the file is in. Only the
+    /// registered clones are looked at, nothing is scanned yet: see
+    /// [`Self::refresh`].
     pub(crate) async fn load(path: PathBuf) -> Self {
         let file = path.clone();
-        let file = blocking(move || Ok(read(&file))).await.unwrap_or_default();
+        let (file, default_branches) = blocking(move || {
+            let file = read(&file);
+            let default_branches = read_default_branches(registered_paths(&file));
+            Ok((file, default_branches))
+        })
+        .await
+        .unwrap_or_default();
         Self {
             path,
             state: tokio::sync::Mutex::new(State {
                 file,
+                default_branches,
                 ..State::default()
             }),
             reserved: Arc::default(),
@@ -197,13 +209,15 @@ impl RepoRegistry {
             id: id.clone(),
             name,
             path: root.to_owned(),
-            default_branch: clone.default_branch,
             remote_url: clone.remote_url,
         });
         if let Err(err) = self.save(&state).await {
             state.file.repos.pop();
             return Err(err);
         }
+        state
+            .default_branches
+            .insert(root.to_owned(), clone.default_branch);
         state
             .repos()
             .into_iter()
@@ -294,15 +308,29 @@ impl RepoRegistry {
         Ok(Some(self.reserve(&ids).await?))
     }
 
-    /// Reads the home repo's file again and scans for clones, off the
-    /// runtime, then gives every newly declared repo its id. `settings` are
-    /// the ones in effect.
+    /// The clone of a repo on this machine.
+    pub(crate) async fn clone_of(&self, repo_id: &str) -> Result<PathBuf> {
+        match self.get(repo_id).await {
+            Some(repo) if repo.available => Ok(PathBuf::from(repo.path)),
+            Some(repo) => Err(not_available(&repo)),
+            None => Err(Error::Missing(format!("unknown repo {repo_id}"))),
+        }
+    }
+
+    /// Reads the home repo's file again, scans for clones and looks at the
+    /// registered ones, off the runtime, then gives every newly declared
+    /// repo its id. `settings` are the ones in effect.
     pub(crate) async fn refresh(&self, settings: &Settings) -> Result<()> {
         let _one_at_a_time = self.refreshing.lock().await;
         let settings = settings.clone();
-        let catalog = blocking(move || Ok(read_catalog(&settings))).await?;
+        let registered = registered_paths(&self.state.lock().await.file);
+        let (catalog, default_branches) =
+            blocking(move || Ok((read_catalog(&settings), read_default_branches(registered))))
+                .await?;
         let mut state = self.state.lock().await;
         state.catalog = catalog;
+        // Not replaced: a repo registered during the scan is only in the old one.
+        state.default_branches.extend(default_branches);
         let declared_ids = state.give_declared_ids();
         let home_id = state.give_home_id();
         // A failure is only worth showing while the repo still needs a clone.
@@ -407,7 +435,12 @@ impl State {
     /// The repo list: registered and declared repos merged by name, each
     /// declared one resolved to a clone, and the home repo marked or added.
     fn entries(&self) -> Vec<Entry> {
-        let mut entries: Vec<Entry> = self.file.repos.iter().map(registered).collect();
+        let mut entries: Vec<Entry> = self
+            .file
+            .repos
+            .iter()
+            .map(|repo| registered(repo, self.default_branches.get(&repo.path)))
+            .collect();
         for declared in &self.catalog.declared {
             self.add_declared(&mut entries, declared);
         }
@@ -572,13 +605,13 @@ impl State {
 }
 
 /// A repo registered by hand, as the list shows it.
-fn registered(repo: &Registered) -> Entry {
+fn registered(repo: &Registered, default_branch: Option<&Option<String>>) -> Entry {
     Entry {
         repo: Repo {
             id: repo.id.clone(),
             name: repo.name.clone(),
             path: repo.path.clone(),
-            default_branch: repo.default_branch.clone(),
+            default_branch: default_branch.cloned().flatten(),
             remote_url: repo.remote_url.clone(),
             available: true,
             declared: false,
@@ -636,6 +669,21 @@ fn home_name(path: &str, entries: &[Entry]) -> String {
         name = format!("{base}-home-{count}");
     }
     name
+}
+
+fn registered_paths(file: &RegistryFile) -> Vec<String> {
+    file.repos.iter().map(|repo| repo.path.clone()).collect()
+}
+
+/// Blocking. The default branch each clone has now; none for one that is gone.
+fn read_default_branches(clones: Vec<String>) -> DefaultBranches {
+    clones
+        .into_iter()
+        .map(|path| {
+            let clone = calin_git::inspect_clone(Path::new(&path)).ok();
+            (path, clone.and_then(|clone| clone.default_branch))
+        })
+        .collect()
 }
 
 /// Blocking. Looks at the home repo, reads its file and scans for clones.

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use crate::cmd::{Git, no_ssh_prompt, resolve_commit, work_dir};
 use crate::compare::target_commit;
-use crate::delivery::{count, default_branch, has_remote, local_ref};
+use crate::delivery::{count, default_branch, has_remote, local_ref, push_ref};
 use crate::error::{Error, Result};
 use crate::worktree::{list, prune};
 
@@ -151,7 +151,7 @@ pub fn in_default(clone: &Path, remote: &str, branch: &str) -> Result<bool> {
 }
 
 /// `git merge-base --is-ancestor` on two full commit ids.
-fn is_ancestor(dir: &Path, commit: &str, of: &str) -> Result<bool> {
+pub(crate) fn is_ancestor(dir: &Path, commit: &str, of: &str) -> Result<bool> {
     Ok(Git::read(dir)
         .args(["merge-base", "--is-ancestor", commit, of])
         .probe()?
@@ -222,7 +222,7 @@ pub fn delete_session_branch(
     limit: Duration,
 ) -> Result<RemoteDeletion> {
     let dir = work_dir(clone)?;
-    let full = local_ref(branch)?;
+    let full = push_ref(branch)?;
     let tip = commit_id(tip)?;
     let remote_tip = remote_tip.map(commit_id).transpose()?;
     if !has_remote(&dir, remote)? && remote_tip.is_some() {
@@ -339,23 +339,7 @@ mod tests {
 
     fn repos() -> Repos {
         let sandbox = Sandbox::new();
-        let seed = sandbox.repo("seed");
-        let origin = sandbox.path().join("origin.git");
-        git(
-            sandbox.path(),
-            &[
-                "clone",
-                "-q",
-                "--bare",
-                seed.to_str().unwrap(),
-                "origin.git",
-            ],
-        );
-        git(
-            sandbox.path(),
-            &["clone", "-q", origin.to_str().unwrap(), "clone"],
-        );
-        let clone = sandbox.path().join("clone");
+        let (origin, clone) = sandbox.cloned();
         let worktree = sandbox.path().join("clone/.worktrees/fix-abc123");
         let made = create_worktree(&clone, &worktree, BRANCH, None).unwrap();
         write(&worktree, "fix.txt", "fixed\n");

@@ -1543,6 +1543,47 @@ async fn a_bound_server_gives_agents_an_endpoint_at_its_own_address() {
 }
 
 #[tokio::test]
+async fn the_default_branch_of_a_repo_is_listed_set_and_refreshed() {
+    let machine = machine().await;
+    let clone = machine.clone_of("api", "git@github.com:you/api.git");
+    for branch in ["main", "dev"] {
+        let tracking = format!("refs/remotes/origin/{branch}");
+        git(&clone, &["update-ref", &tracking, "HEAD"]);
+    }
+    // Not declared by the home repo: registered by hand.
+    let body = json!({ "path": clone });
+    let api: Repo = post(&machine.app, "/api/v1/repos", body).await.json();
+    let base = format!("/api/v1/repos/{}", api.id);
+    let branches = get(&machine.app, &format!("{base}/branches")).await;
+    assert_eq!(branches.json::<Vec<String>>(), ["dev", "main"]);
+
+    let set = |branch: &str| {
+        let body = json!({ "branch": branch });
+        let (app, uri) = (machine.app.clone(), format!("{base}/default-branch"));
+        async move { put(&app, &uri, body).await }
+    };
+    let reply = set("dev").await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    let repos: Vec<Repo> = reply.json();
+    assert_eq!(named(&repos, "api").default_branch.as_deref(), Some("dev"));
+    set("nope").await.assert_error(StatusCode::NOT_FOUND);
+    // In dry run nothing is asked: the choice stays.
+    let reply = post_empty(&machine.app, &format!("{base}/default-branch/refresh")).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    assert_eq!(reply.json::<Vec<Repo>>(), repos);
+
+    let plain = git_repo(&machine.elsewhere, "plain");
+    let body = json!({ "path": plain });
+    let plain: Repo = post(&machine.app, "/api/v1/repos", body).await.json();
+    get(
+        &machine.app,
+        &format!("/api/v1/repos/{}/branches", plain.id),
+    )
+    .await
+    .assert_error(StatusCode::CONFLICT);
+}
+
+#[tokio::test]
 async fn an_agent_proposes_repo_commands_but_only_a_paired_browser_accepts_them() {
     let agent = agent().await;
     let work = TempDir::new().unwrap();

@@ -148,7 +148,7 @@ pub fn push_branch(worktree: &Path, remote: &str, branch: &str, limit: Duration)
     if !has_remote(&dir, remote)? {
         return Err(Error::NotFound(format!("remote {remote}")));
     }
-    let full_ref = local_ref(branch)?;
+    let full_ref = push_ref(branch)?;
     if default_branch(&dir, remote)?.as_deref() == Some(branch) {
         return Err(Error::Conflict(format!(
             "{branch} is the default branch of this repository and is never pushed to"
@@ -175,7 +175,7 @@ pub fn fetch_branch(clone: &Path, remote: &str, branch: &str, limit: Duration) -
     if !has_remote(&dir, remote)? {
         return Err(Error::NotFound(format!("remote {remote}")));
     }
-    let full_ref = local_ref(branch)?;
+    let full_ref = push_ref(branch)?;
     if default_branch(&dir, remote)?.as_deref() == Some(branch) {
         return Err(Error::Conflict(format!(
             "{branch} is the default branch of this repository: a session never works on it"
@@ -261,13 +261,24 @@ pub(crate) fn count(dir: &Path, range: &str) -> Result<u32> {
 
 /// `refs/heads/<branch>`, for a name that can be one.
 pub(crate) fn local_ref(branch: &str) -> Result<String> {
-    if branch.is_empty() || branch.starts_with(['-', '+']) || branch.contains(['\n', ':', ' ']) {
-        return Err(Error::Git {
-            command: "git push".to_owned(),
-            stderr: format!("{branch:?} is not a valid branch name"),
-        });
+    if branch.is_empty() || branch.starts_with('-') || branch.contains(['\n', ':', ' ']) {
+        return Err(invalid_branch(branch));
     }
     Ok(format!("refs/heads/{branch}"))
+}
+
+pub(crate) fn push_ref(branch: &str) -> Result<String> {
+    if branch.starts_with('+') {
+        return Err(invalid_branch(branch));
+    }
+    local_ref(branch)
+}
+
+fn invalid_branch(branch: &str) -> Error {
+    Error::Git {
+        command: "git check-ref-format".to_owned(),
+        stderr: format!("{branch:?} is not a valid branch name"),
+    }
 }
 
 #[cfg(test)]
@@ -296,23 +307,7 @@ mod tests {
 
     fn delivery() -> Delivery {
         let sandbox = Sandbox::new();
-        let seed = sandbox.repo("seed");
-        let remote = sandbox.path().join("remote.git");
-        git(
-            sandbox.path(),
-            &[
-                "clone",
-                "-q",
-                "--bare",
-                seed.to_str().unwrap(),
-                "remote.git",
-            ],
-        );
-        let clone = sandbox.path().join("clone");
-        git(
-            sandbox.path(),
-            &["clone", "-q", remote.to_str().unwrap(), "clone"],
-        );
+        let (remote, clone) = sandbox.cloned();
         let worktree = sandbox.path().join("session/clone");
         create_worktree(&clone, &worktree, BRANCH, None).unwrap();
         Delivery {

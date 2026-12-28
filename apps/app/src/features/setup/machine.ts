@@ -48,6 +48,11 @@ export function createMachine(api: MachineApi) {
     const failed = [repoList, runnerList, current].find((one) => one.status === "rejected");
     setProblem(failed === undefined ? undefined : messageOf(failed.reason));
   };
+  const updateRepo = (id: string, reply: readonly Repo[]): void => {
+    const updated = reply.find((repo) => repo.id === id);
+    if (updated === undefined) return;
+    setRepos((now) => now?.map((repo) => (repo.id === id ? updated : repo)));
+  };
   return {
     /** The registered repos, the home repo first; `undefined` until read. */
     repos,
@@ -57,8 +62,8 @@ export function createMachine(api: MachineApi) {
     problem,
     /** Reads all three again. */
     refresh: read,
-    /** Applies a list the caller got itself (after a repo was added). */
-    setRepos,
+    /** Takes one repo from a list a request about it returned: the others may have changed since. */
+    updateRepo,
     setSettings,
   };
 }

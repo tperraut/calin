@@ -266,6 +266,8 @@ describe("http api", () => {
       if (input.endsWith("/settings")) return Promise.resolve(json(settings));
       if (input.endsWith("/repos/refresh")) return Promise.resolve(json(repos));
       if (input.endsWith("/clone")) return Promise.resolve(new Response(null, { status: 202 }));
+      if (input.endsWith("/branches")) return Promise.resolve(json(["dev", "main"]));
+      if (input.includes("/default-branch")) return Promise.resolve(json(repos));
       if (input.endsWith("/repo-sets")) return Promise.resolve(json(sets));
       return Promise.resolve(json(attached, 201));
     });
@@ -275,6 +277,9 @@ describe("http api", () => {
     await expect(api.refreshRepos()).resolves.toEqual(repos);
     await expect(api.cloneRepo("r/1")).resolves.toBeUndefined();
     await expect(api.listRepoSets()).resolves.toEqual(sets);
+    await expect(api.listRepoBranches("r/1")).resolves.toEqual(["dev", "main"]);
+    await expect(api.setDefaultBranch("r/1", "dev")).resolves.toEqual(repos);
+    await expect(api.refreshDefaultBranch("r/1")).resolves.toEqual(repos);
     await expect(api.attachRepo("s 1", { repo_id: "web", mode: "read" })).resolves.toEqual(
       attached,
     );
@@ -290,6 +295,9 @@ describe("http api", () => {
       ["POST", "/api/v1/repos/refresh", undefined],
       ["POST", "/api/v1/repos/r%2F1/clone", undefined],
       ["GET", "/api/v1/repo-sets", undefined],
+      ["GET", "/api/v1/repos/r%2F1/branches", undefined],
+      ["PUT", "/api/v1/repos/r%2F1/default-branch", JSON.stringify({ branch: "dev" })],
+      ["POST", "/api/v1/repos/r%2F1/default-branch/refresh", undefined],
       ["POST", "/api/v1/sessions/s%201/repos", '{"repo_id":"web","mode":"read"}'],
     ]);
   });

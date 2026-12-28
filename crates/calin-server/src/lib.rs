@@ -310,6 +310,20 @@ fn api_routes() -> Vec<ApiRoute> {
         route(Delete, "/repos/{id}", SignedIn, api::remove_repo),
         // Commands Calin runs in worktrees (workspace spec, section 6, "Repo commands").
         route(Put, "/repos/{id}/commands", Paired, home::set_repo_commands),
+        route(Get, "/repos/{id}/branches", SignedIn, api::repo_branches),
+        // New tasks start from it (workspace spec, section 6, "A repo's default branch").
+        route(
+            Put,
+            "/repos/{id}/default-branch",
+            Paired,
+            api::set_default_branch,
+        ),
+        route(
+            Post,
+            "/repos/{id}/default-branch/refresh",
+            Paired,
+            api::refresh_default_branch,
+        ),
         route(Get, "/repo-sets", SignedIn, api::list_repo_sets),
         route(Get, "/repo-proposals", SignedIn, home::list_repo_proposals),
         // Never from an agent: a proposal is accepted by the user's paired browser.

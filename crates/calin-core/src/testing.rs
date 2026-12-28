@@ -54,6 +54,22 @@ pub(crate) fn git_repo(parent: &Path, name: &str) -> PathBuf {
     std::fs::canonicalize(path).unwrap()
 }
 
+/// A bare remote and `parent/name`, cloned from it on `main` with one commit.
+/// Returns both paths, canonical.
+pub(crate) fn cloned_repo(parent: &Path, name: &str) -> (PathBuf, PathBuf) {
+    let clone = git_repo(parent, name);
+    let remote = parent.join(format!("{name}.git"));
+    let url = remote.to_str().unwrap();
+    git(
+        parent,
+        &["clone", "-q", "--bare", clone.to_str().unwrap(), url],
+    );
+    git(&clone, &["remote", "add", "origin", url]);
+    git(&clone, &["fetch", "-q", "origin"]);
+    git(&clone, &["remote", "set-head", "origin", "main"]);
+    (std::fs::canonicalize(remote).unwrap(), clone)
+}
+
 /// Writes an executable without this process ever holding it open for
 /// writing. Otherwise a test that forks at the wrong moment passes the open
 /// file on to its child, and running the script fails with "text file busy".

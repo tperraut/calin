@@ -101,6 +101,7 @@ mod github;
 mod inventory;
 mod path;
 mod pull;
+mod remote_head;
 mod repo;
 mod setup;
 mod state;
@@ -122,7 +123,9 @@ pub use cleanup::{
     commits_after, delete_session_branch, in_default,
 };
 pub use clone::clone_repo;
-pub use compare::{Tip, comparison_branches, default_branch_tip, target_merge_base};
+pub use compare::{
+    Tip, comparison_branches, default_branch_tip, target_merge_base, task_start_point,
+};
 pub use delivery::{
     CommitOutcome, commit_all, commit_file, commits_ahead, current_branch, default_branch,
     fetch_branch, has_remote, has_unpushed_commits, is_dirty, push_branch,
@@ -143,6 +146,7 @@ pub use inventory::{
 };
 pub use path::resolve_path;
 pub use pull::{PullKind, PullOutcome, pull_home};
+pub use remote_head::{refresh_default_branch, remote_branches, set_default_branch};
 pub use repo::{CloneInfo, git_version, head_commit, init_repository, inspect_clone};
 pub use setup::{
     CHECK_OUTPUT_CAP, CheckEnd, CheckRun, LiveOutput, SetupEnd, SetupRun, run_check,

@@ -13,9 +13,9 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use calin_proto::{
     AnswerQuestionRequest, ApiError, AttachRepoRequest, Attachment, ConversationSnapshot,
-    CreateSessionRequest, FileContent, FileDiff, Graph, Health, PublicHealth, RegisterRepoRequest,
-    Repo, RepoChanges, RepoSet, ResolvePermissionRequest, SendMessageRequest, Session,
-    SessionDetail, SessionRepo, SetEffortRequest, SetEnabledRequest, SetModelRequest,
+    CreateSessionRequest, DefaultBranchRequest, FileContent, FileDiff, Graph, Health, PublicHealth,
+    RegisterRepoRequest, Repo, RepoChanges, RepoSet, ResolvePermissionRequest, SendMessageRequest,
+    Session, SessionDetail, SessionRepo, SetEffortRequest, SetEnabledRequest, SetModelRequest,
     SetTodoRequest, Settings, ShipRequest, Timeline, TreeEntry, WithdrawnMessage, WorkflowInfo,
     WorkflowRun, WriteFileRequest,
 };
@@ -201,6 +201,29 @@ pub(crate) async fn clone_repo(
 ) -> ApiResult<StatusCode> {
     state.manager.clone_repo(&repo_id).await?;
     Ok(StatusCode::ACCEPTED)
+}
+
+pub(crate) async fn repo_branches(
+    State(state): State<AppState>,
+    Path(repo_id): Path<String>,
+) -> ApiResult<Json<Vec<String>>> {
+    Ok(Json(state.manager.repo_branches(&repo_id).await?))
+}
+
+pub(crate) async fn set_default_branch(
+    State(state): State<AppState>,
+    Path(repo_id): Path<String>,
+    ApiJson(request): ApiJson<DefaultBranchRequest>,
+) -> ApiResult<Json<Vec<Repo>>> {
+    let repos = state.manager.set_default_branch(&repo_id, request.branch);
+    Ok(Json(repos.await?))
+}
+
+pub(crate) async fn refresh_default_branch(
+    State(state): State<AppState>,
+    Path(repo_id): Path<String>,
+) -> ApiResult<Json<Vec<Repo>>> {
+    Ok(Json(state.manager.refresh_default_branch(&repo_id).await?))
 }
 
 pub(crate) async fn list_repo_sets(State(state): State<AppState>) -> Json<Vec<RepoSet>> {
