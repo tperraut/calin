@@ -229,7 +229,7 @@ describe("the UI store", () => {
     for (const broken of [null, "x", [], { options: 1, files: {} }]) {
       const kept = loadUi({ newTask: broken }).newTask;
       expect(kept.files).toEqual([]);
-      expect(kept.options.planner).toBeUndefined();
+      expect(kept.options.role).toBeUndefined();
     }
   });
 

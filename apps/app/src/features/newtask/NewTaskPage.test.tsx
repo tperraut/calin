@@ -221,6 +221,121 @@ describe("the new task page", () => {
       expect(pressed(back.host, "Model")).toBe("sonnet");
     });
 
+    it("keeps an effort alone, so that the tool and the model still follow the settings", async () => {
+      const first = await mountApp("/new", { api: withRoles() });
+      await loaded(first.host);
+      pick(first.host, "Effort", "low");
+      unmountAll();
+
+      const getSettings = () =>
+        Promise.resolve(makeSettings({ default_models: { claude: "sonnet" }, roles }));
+      const back = await mountApp("/new", { api: withRoles({ getSettings }) });
+      await loaded(back.host);
+      expect(pressed(back.host, "Effort")).toBe("low");
+      expect(pressed(back.host, "Model")).toBe("sonnet");
+      unmountAll();
+
+      const codex = await mountApp("/new", {
+        api: withRoles({
+          getSettings: () => Promise.resolve(makeSettings({ default_runner: "codex", roles })),
+        }),
+      });
+      await loaded(codex.host);
+      expect(pressed(codex.host, "Effort")).toBe("low");
+      expect(pressed(codex.host, "Tool")).toBe("Codex");
+    });
+
+    it("keeps Default as a choice, whatever the settings name", async () => {
+      const first = await mountApp("/new", { api: withRoles() });
+      await loaded(first.host);
+      pick(first.host, "Model", "Default");
+      unmountAll();
+      const back = await mountApp("/new", { api: withRoles() });
+      await loaded(back.host);
+      expect(pressed(back.host, "Model")).toBe("Default");
+    });
+
+    it("waits for the settings and the tools before it starts with what was kept", async () => {
+      const first = await mountApp("/new", { api: withRoles() });
+      await loaded(first.host);
+      pick(first.host, "Role", "coder");
+      type(box(first.host), "Fix the build");
+      unmountAll();
+
+      let answer!: () => void;
+      const getSettings = () =>
+        new Promise<void>((resolve) => (answer = resolve)).then(() =>
+          makeSettings({ roles: [role("planner")] }),
+        );
+      const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("s9", 1))));
+      const back = await mountApp("/new", { api: withRoles({ getSettings, createSession }) });
+      expect(start(back.host).disabled).toBe(true);
+      answer();
+      await loaded(back.host);
+      expect(start(back.host).disabled).toBe(false);
+      start(back.host).click();
+      await until(() => createSession.mock.calls.length === 1);
+      expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ role: "planner" }));
+    });
+
+    it("can still start when the settings cannot be read", async () => {
+      const { host } = await mountApp("/new", {
+        api: withRoles({ getSettings: () => Promise.reject(new Error("no settings")) }),
+      });
+      type(box(host), "Fix the build");
+      await until(() => !start(host).disabled);
+    });
+
+    it("leaves alone what is written while an earlier task is still starting", async () => {
+      let started!: () => void;
+      const createSession = vi.fn(() =>
+        new Promise<void>((resolve) => (started = resolve)).then(() =>
+          makeDetail(makeSession("s9", 1)),
+        ),
+      );
+      const { host, data } = await mountApp("/new", {
+        api: withRoles({ createSession, uploadAttachment: upload }),
+      });
+      await loaded(host);
+      attach(host, "a.png");
+      await until(() => host.textContent?.includes("2 KB") === true);
+      type(box(host), "Task A");
+      start(host).click();
+      await go(host, "/search");
+      await go(host, "/new");
+      await loaded(host);
+      type(box(host), "Task B");
+      pick(host, "Permissions", "Ask");
+      attach(host, "b.png");
+      await until(() => host.querySelector('[aria-label="Remove b.png"]') !== null);
+      await settle();
+      started();
+      await settle();
+      expect(data.ui.draft("new")).toBe("Task B");
+      expect(data.ui.newTask().options.permission).toBe("ask");
+      expect(data.ui.newTask().files.map((file) => file.attachment.name)).toEqual(["b.png"]);
+    });
+
+    it("does not send a file that expired while the page was open", async () => {
+      const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("s9", 1))));
+      const { host } = await mountApp("/new", {
+        api: api({ createSession, uploadAttachment: upload }),
+      });
+      attach(host, "shot.png");
+      await until(() => host.textContent?.includes("2 KB") === true);
+      type(box(host), "Look at this");
+      const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 25 * 60 * 60 * 1000);
+      try {
+        start(host).click();
+        await settle();
+        expect(createSession).not.toHaveBeenCalled();
+        expect(page(host).textContent).toContain("attach it again");
+        expect(page(host).textContent).toContain("The task was not started");
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
     it("uses the defaults for a role, a tool or a model that is gone", async () => {
       const first = await mountApp("/new", { api: withRoles() });
       await loaded(first.host);

@@ -104,8 +104,9 @@ export function createStaging(
       for (const one of latest) if (one.attachment !== undefined) void forget(one.attachment.id);
       update(() => []);
     },
-    /** After a send: the server has taken the files, so there is nothing to forget. */
-    clear: (): void => update(() => []),
+    /** After a send of `sent`: the server has taken the files, so there is nothing to forget. */
+    clear: (sent: readonly Staged[] = latest): void =>
+      update((known) => known.filter((one) => !sent.some(({ key }) => key === one.key))),
     /** Files the server staged again (a queued message taken back): ready to send at once. */
     restore: (attachments: readonly Attachment[]): void => {
       for (const attachment of attachments) {
@@ -113,10 +114,10 @@ export function createStaging(
         update((known) => [...known, staged]);
       }
     },
-    /** Marks the files the server no longer keeps, so that none is sent. */
-    expire: (): void => {
+    /** Marks the files the server no longer keeps; true when there was one. */
+    expire: (): boolean => {
       const gone = (one: Staged) => one.state === "ready" && Date.now() - one.at >= STAGED_FOR_MS;
-      if (!latest.some(gone)) return;
+      if (!latest.some(gone)) return false;
       update((known) =>
         known.map((one) =>
           gone(one)
@@ -129,6 +130,7 @@ export function createStaging(
             : one,
         ),
       );
+      return true;
     },
     /** Spread on the box that takes drops. */
     drop: {
