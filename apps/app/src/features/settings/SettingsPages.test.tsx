@@ -804,6 +804,60 @@ describe("a repo's base in Projects", () => {
     expect(button(host, "Save base").disabled).toBe(false);
   });
 
+  describe("a reply that comes after its editor was left", () => {
+    const repos = (base: string) => [
+      makeRepo("api", { declared: true, default_branch: base }),
+      makeRepo("web", { declared: true, default_branch: "main" }),
+    ];
+    const type = async (host: HTMLElement, label: string, text: string) => {
+      const input = find<HTMLInputElement>(host, `[aria-label="${label}"]`);
+      input.value = text;
+      input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      await settle();
+    };
+    const editCommandsOf = async (host: HTMLElement, name: string) => {
+      const rows = [...host.querySelectorAll<HTMLElement>('[aria-label="Repos"] [role="row"]')];
+      const row = rows.find((one) => one.textContent?.includes(`/${name}`));
+      if (row === undefined) throw new Error(`no row ${name}`);
+      await click(button(row, "Edit"));
+    };
+    const pending = async () => {
+      const answer = deferred<ReturnType<typeof repos>>();
+      const host = await open({
+        listRepos: () => Promise.resolve(repos("main")),
+        refreshDefaultBranch: () => answer.promise,
+        setDefaultBranch: () => answer.promise,
+      });
+      return { host, answer };
+    };
+    const shown = (host: HTMLElement) =>
+      until(() => host.textContent?.includes("The base of api is next.") === true);
+
+    it.each(["api", "web"])("keeps what is typed in the commands of %s", async (name) => {
+      const { host, answer } = await pending();
+      await click(button(host, "Refresh from GitHub"));
+      await editCommandsOf(host, name);
+      await type(host, `Clean of ${name}`, "rm -rf target");
+      answer.resolve(repos("next"));
+      await shown(host);
+      expect(find<HTMLInputElement>(host, `[aria-label="Clean of ${name}"]`).value).toBe(
+        "rm -rf target",
+      );
+    });
+
+    it("keeps the branch picked in the same editor opened again", async () => {
+      const { host, answer } = await pending();
+      await click(button(host, "Save base"));
+      await click(button(host, "Cancel"));
+      await click(button(host, "Change the base of api"));
+      await until(() => !picker(host).disabled);
+      await pick(host, "dev");
+      answer.resolve(repos("next"));
+      await shown(host);
+      expect(picker(host).value).toBe("dev");
+    });
+  });
+
   it("has nothing to save when the branches cannot be listed", async () => {
     const host = await open({
       listRepoBranches: () => Promise.reject(badRequest("no remote named origin")),

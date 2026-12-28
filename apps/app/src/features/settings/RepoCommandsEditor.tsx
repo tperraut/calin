@@ -4,7 +4,7 @@
 import type { Repo } from "@calin/client/gen/Repo";
 import type { RepoCommandsSaved } from "@calin/client/gen/RepoCommandsSaved";
 import type { RepoProposal } from "@calin/client/gen/RepoProposal";
-import { createSignal, For, Show, useContext } from "solid-js";
+import { createSignal, For, Show, untrack, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
@@ -12,6 +12,7 @@ import { Failure } from "../../ui/Failure";
 import { Field } from "../../ui/Form";
 import { TextArea, TextInput } from "./controls";
 import { commandsOf, commandsText, currentOf, draftOf } from "./repoCommands";
+import { whileShown } from "./whileShown";
 
 const KEY_LABEL = { setup: "Set-up", checks: "Checks", clean: "Clean" } as const;
 
@@ -19,13 +20,14 @@ const KEY_LABEL = { setup: "Set-up", checks: "Checks", clean: "Clean" } as const
 export function RepoCommandsEditor(props: {
   repo: Repo;
   onSaved: (saved: RepoCommandsSaved) => void;
-  onCancel: () => void;
+  onClose: () => void;
 }) {
   const { api } = useContext(AppDataContext);
   // Read once: the editor edits the values the repo had when it opened.
-  const [draft, setDraft] = createSignal(draftOf(props.repo));
+  const [draft, setDraft] = createSignal(untrack(() => draftOf(props.repo)));
   const [busy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>();
+  const closeIfShown = whileShown(() => props.onClose());
   const edit = (patch: Partial<ReturnType<typeof draft>>) =>
     setDraft((now) => ({ ...now, ...patch }));
   const save = async (): Promise<void> => {
@@ -33,6 +35,7 @@ export function RepoCommandsEditor(props: {
     setProblem(undefined);
     try {
       props.onSaved(await api.setRepoCommands(props.repo.id, commandsOf(draft())));
+      closeIfShown();
     } catch (error) {
       setProblem(messageOf(error));
     } finally {
@@ -73,7 +76,7 @@ export function RepoCommandsEditor(props: {
         <Button variant="primary" disabled={busy()} onClick={() => void save()}>
           {busy() ? "Saving…" : "Save commands"}
         </Button>
-        <Button onClick={() => props.onCancel()}>Cancel</Button>
+        <Button onClick={() => props.onClose()}>Cancel</Button>
         <span class="text-small text-muted">
           Written to <span class="font-code text-mono">.calin/repos.yaml</span>. Nothing is
           committed.
