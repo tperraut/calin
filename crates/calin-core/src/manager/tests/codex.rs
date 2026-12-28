@@ -10,8 +10,12 @@ use crate::clock::now_ms;
 use crate::store::UsageFilter;
 use crate::testing::write_executable;
 
-/// Each start plays the next file beside the script, then exits.
+/// Each start for a session plays the next file beside the script, then
+/// exits. Calin also asks the CLI for its plan limits and models: those
+/// questions open with request 0, a session with request 1.
 const CODEX: &str = r#"#!/bin/sh
+read -r opening
+case "$opening" in *'"id":1,'*) ;; *) exit 0 ;; esac
 for play in "$0".*.play; do
   cat "$play"
   rm "$play"
