@@ -14,6 +14,7 @@ import (
 
 	"calin/internal/agents"
 	"calin/internal/core"
+	"calin/internal/core/automations"
 	"calin/internal/proto"
 )
 
@@ -904,6 +905,30 @@ func TestTheThirdSessionThatFailsSwitchesItsAutomationOffAtOnce(t *testing.T) {
 		a.until(*run.SessionID, 0, proto.SessionStatusFailed)
 	}
 	// No tick was due.
+	eventually(t, "it is off", func() bool { return !a.automation(flaky.ID).Enabled })
+}
+
+func TestASessionThatFailsBeforeItsRunIsKeptCounts(t *testing.T) {
+	a := newAutomatedWith(t, options{}, watched)
+	wanted := automation(schedule("0 9 * * *"), "Tick", true)
+	wanted.Session.Runner = new("broken")
+	flaky := a.save(wanted)
+	release, err := a.m.scheduler.alone(a.ctx)
+	check(t, err)
+	stored := a.m.automations.Get(flaky.ID)
+	var failed []string
+	for range 3 {
+		failing, err := a.m.startAutomated(a.ctx, stored, nil, autoT0)
+		check(t, err)
+		a.until(failing.Session.ID, 0, proto.SessionStatusFailed)
+		failed = append(failed, failing.Session.ID)
+	}
+	for _, id := range failed {
+		check(t, a.m.keepRun(flaky.ID, automations.StoredRun{
+			ID: id, At: autoT0, Outcome: proto.AutomationOutcomeStarted, SessionID: &id,
+		}, firing{cause: causeSchedule}))
+	}
+	release()
 	eventually(t, "it is off", func() bool { return !a.automation(flaky.ID).Enabled })
 }
 

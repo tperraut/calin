@@ -127,13 +127,23 @@ func (m *Manager) watchAutomated(ctx context.Context) {
 		}
 		switch session.Status {
 		case proto.SessionStatusFailed:
-			m.checkFailures(ctx, *session.AutomationID)
+			m.checkFailedSession(ctx, *session.AutomationID)
 		case proto.SessionStatusReview, proto.SessionStatusDone:
 			m.archiveFinished(ctx, *session.AutomationID, session.ID)
 		case proto.SessionStatusQueued, proto.SessionStatusPreparing, proto.SessionStatusRunning,
 			proto.SessionStatusWaiting, proto.SessionStatusShipping, proto.SessionStatusCancelled:
 		}
 	}
+}
+
+// checkFailedSession is checkFailures once fire has kept the run of a session that failed at once.
+func (m *Manager) checkFailedSession(ctx context.Context, id string) {
+	release, err := m.scheduler.alone(ctx)
+	if err != nil {
+		return
+	}
+	defer release()
+	m.checkFailures(ctx, id)
 }
 
 // automationsTick is what the scheduler does each time it wakes: fire the schedules that matched a
