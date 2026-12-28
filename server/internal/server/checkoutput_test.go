@@ -43,7 +43,7 @@ edges:
 func loudCheck(t *testing.T, byDefault bool, task *bool) *agent {
 	t.Helper()
 	p := play(t, managedOptions{config: func(c *manager.Config) { c.CheckOutput = byDefault }})
-	home := p.clone("home")
+	home := p.newClone("home")
 	put(t, home, ".calin/workflows/check.yaml", loudWorkflow)
 	p.setHome(home)
 	_, err := p.manager.CreateSession(t.Context(), proto.CreateSessionRequest{

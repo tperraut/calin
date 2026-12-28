@@ -232,7 +232,7 @@ func TestSessionsTopicFollowsAttach(t *testing.T) {
 	same(t, client.frame().(*proto.ServerSessionUpserted).Session.AttachedRepos, want)
 	client.wants(&proto.ServerSubscribed{Topic: proto.TopicSessions})
 
-	web := s.register("web")
+	web := s.newRepo("web")
 	mode := proto.RepoModeRead
 	attached, err := s.manager.AttachRepo(t.Context(), id, proto.AttachRepoRequest{RepoID: web.ID, Mode: &mode})
 	check(t, err)

@@ -127,9 +127,9 @@ func (p *played) begin(prompt string, repos ...proto.AttachRepoRequest) *agent {
 	return p.next()
 }
 
-func (m *managed) register(name string) proto.Repo {
+func (m *managed) newRepo(name string) proto.Repo {
 	m.t.Helper()
-	repo, err := m.manager.RegisterRepo(m.t.Context(), proto.RegisterRepoRequest{Path: m.clone(name)})
+	repo, err := m.manager.RegisterRepo(m.t.Context(), proto.RegisterRepoRequest{Path: m.newClone(name)})
 	check(m.t, err)
 	return repo
 }
@@ -138,9 +138,9 @@ func (m *managed) register(name string) proto.Repo {
 func lead(t *testing.T, with managedOptions) *agent {
 	t.Helper()
 	p := play(t, with)
-	api := p.register("api")
-	p.register("web")
-	p.register("docs")
+	api := p.newRepo("api")
+	p.newRepo("web")
+	p.newRepo("docs")
 	return p.begin("work", proto.AttachRepoRequest{RepoID: api.ID})
 }
 
@@ -268,7 +268,7 @@ func fileText(t *testing.T, path ...string) string {
 	return string(data)
 }
 
-func (m *managed) repo(name string) proto.Repo {
+func (m *managed) known(name string) proto.Repo {
 	m.t.Helper()
 	repos := m.manager.ListRepos()
 	at := slices.IndexFunc(repos, func(repo proto.Repo) bool { return repo.Name == name })

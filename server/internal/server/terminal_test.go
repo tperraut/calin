@@ -86,7 +86,7 @@ func (s *served) refused(path string, want int, headers ...string) {
 }
 
 // clone makes a repository with one commit under a new folder.
-func (m *managed) clone(name string) string {
+func (m *managed) newClone(name string) string {
 	m.t.Helper()
 	parent, err := filepath.EvalSymlinks(m.t.TempDir())
 	check(m.t, err)
@@ -110,7 +110,7 @@ func (m *managed) clone(name string) string {
 // withRepo starts a session with one worktree and waits for the end of its turn.
 func (m *managed) withRepo() *proto.SessionDetail {
 	m.t.Helper()
-	repo := m.register("api")
+	repo := m.newRepo("api")
 	mode := proto.PermissionModeAutonomous
 	created, err := m.manager.CreateSession(m.t.Context(), proto.CreateSessionRequest{
 		Prompt: "terminal", PermissionMode: &mode, Repos: []proto.AttachRepoRequest{{RepoID: repo.ID}},
@@ -240,7 +240,7 @@ func (s *served) limited(path, owner string) {
 
 func TestTerminalLimits(t *testing.T) {
 	s := serve(t, managedOptions{})
-	s.setHome(s.clone("home"))
+	s.setHome(s.newClone("home"))
 	many, one := s.start("many terminals"), s.start("one terminal")
 	s.limited(terminalsOf(many), "this session")
 	s.limited(homeTerminals, "the home repo")
@@ -263,7 +263,7 @@ func (s *screen) isAt(dir string) {
 func TestHomeTerminal(t *testing.T) {
 	s := serve(t, managedOptions{})
 	s.refused(homeTerminals, 409)
-	first, second := s.clone("first"), s.clone("second")
+	first, second := s.newClone("first"), s.newClone("second")
 	s.setHome(first)
 	opened := s.terminal(homeTerminals + "?cols=90&rows=20")
 	opened.isAt(first)

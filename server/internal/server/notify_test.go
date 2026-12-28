@@ -143,7 +143,7 @@ func TestReviewSummary(t *testing.T) {
 	summary("Ready for review.")
 }
 
-const gatedWorkflow = `
+const workflowWithGate = `
 version: 1
 name: Gated
 nodes:
@@ -262,7 +262,7 @@ func (n *notified) create(title, prompt string, mode proto.PermissionMode, chang
 }
 
 func (n *notified) inRepo(request *proto.CreateSessionRequest) {
-	request.Repos = []proto.AttachRepoRequest{{RepoID: n.register("api").ID}}
+	request.Repos = []proto.AttachRepoRequest{{RepoID: n.newRepo("api").ID}}
 }
 
 func (n *notified) playedAs(title string) *agent {
@@ -342,8 +342,8 @@ func TestNotifiesFailure(t *testing.T) {
 
 func TestNotifiesGate(t *testing.T) {
 	n := watched(t, managedOptions{}, false)
-	home := n.clone("home")
-	put(t, home, ".calin/workflows/gated.yaml", gatedWorkflow)
+	home := n.newClone("home")
+	put(t, home, ".calin/workflows/gated.yaml", workflowWithGate)
 	n.setHome(home)
 	id := n.create("Add the button", "Add it", proto.PermissionModeAutonomous, func(r *proto.CreateSessionRequest) { r.Workflow = new("gated") })
 	n.forAlice(id, proto.PushKindWaiting, pushSent)

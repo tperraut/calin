@@ -11,7 +11,7 @@ import (
 	"calin/internal/proto"
 )
 
-const unknownSession = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+const noSession = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 
 func TestChildLinksNothing(t *testing.T) {
 	a := lead(t, managedOptions{})
@@ -140,7 +140,7 @@ func TestToolRefusals(t *testing.T) {
 	const toParent = `{"to":"parent","text":"hi"}`
 	wantIn(t, a.refused("send_message", toParent), "has no parent")
 	_, child := a.dispatches("Helper")
-	wantIn(t, a.refused("send_message", `{"to":"`+unknownSession+`","text":"hi"}`),
+	wantIn(t, a.refused("send_message", `{"to":"`+noSession+`","text":"hi"}`),
 		"is not `parent`, `user` or the id of a session of your team", child.id+" (\"Helper\")")
 	equal(t, a.does("send_message", `{"to":"user","text":"FYI","question":false}`), "Noted for the user. It shows in the transcript; the user is not asked to answer. Use ask_user when you need an answer.")
 	const sent = "Sent. It is delivered to that agent as its next input."
@@ -170,7 +170,7 @@ func TestCancelChild(t *testing.T) {
 	const allDone = `{"steps":[{"title":"Build","state":"done"}]}`
 	wantIn(t, a.refused("set_steps", allDone), child.id+" (\"Too slow\", running)", "cancel_child")
 	equal(t, a.refused("cancel_child", "{}"), "cancel_child needs `session_id`: a string that is not blank.")
-	wantIn(t, a.refused("cancel_child", `{"session_id":"`+unknownSession+`"}`), "is not a child session you dispatched")
+	wantIn(t, a.refused("cancel_child", `{"session_id":"`+noSession+`"}`), "is not a child session you dispatched")
 	wantIn(t, child.refused("cancel_child", fmt.Sprintf(`{"session_id":%q}`, a.id)), "is the session that dispatched you")
 
 	target := fmt.Sprintf(`{"session_id":%q}`, child.id)
@@ -219,7 +219,7 @@ func TestQuestion(t *testing.T) {
 		{path, `{"answer":"  "}`, 400},
 		{path, `{"text":"blue"}`, 400},
 		{"/sessions/" + a.id + "/questions/nope", `{"answer":"blue"}`, 404},
-		{"/sessions/" + unknownSession + "/questions/" + question.ID, `{"answer":"blue"}`, 404},
+		{"/sessions/" + noSession + "/questions/" + question.ID, `{"answer":"blue"}`, 404},
 	} {
 		status(t, a.call("POST", refusal.path, refusal.body), refusal.code)
 	}
@@ -296,7 +296,7 @@ func TestGraphAndTimeline(t *testing.T) {
 	equal(t, len(timeline.Arrows), 1)
 	equal(t, timeline.Arrows[0].Kind, proto.EdgeKindDispatched)
 	for _, view := range []string{"graph", "timeline"} {
-		status(t, a.call("GET", "/sessions/"+unknownSession+"/"+view, ""), 404)
+		status(t, a.call("GET", "/sessions/"+noSession+"/"+view, ""), 404)
 		status(t, a.call("POST", "/sessions/"+a.id+"/"+view, ""), 405)
 	}
 }

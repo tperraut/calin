@@ -188,7 +188,7 @@ func TestAgentReposTools(t *testing.T) {
 
 func TestRepoWithoutClone(t *testing.T) {
 	p := play(t, managedOptions{})
-	home := p.clone("home")
+	home := p.newClone("home")
 	put(t, home, ".calin/repos.yaml", "repos:\n  far: { url: git@github.com:you/far.git }\n")
 	p.setHome(home)
 	a := p.begin("work")
@@ -336,7 +336,7 @@ func TestLinkedPullRequest(t *testing.T) {
 	a := lead(t, managedOptions{})
 	other := a.begin("other")
 	link := proto.WorkLink{
-		SessionID: a.id, RepoID: a.repo("web").ID, Kind: proto.WorkKindPullRequest, Number: 5,
+		SessionID: a.id, RepoID: a.known("web").ID, Kind: proto.WorkKindPullRequest, Number: 5,
 		URL: "https://github.com/acme/web/pull/5", Title: "Test CI", Origin: proto.LinkOriginOpened, LinkedAt: 1,
 	}
 	a.appendLink(link)
@@ -413,7 +413,7 @@ func TestManualTodos(t *testing.T) {
 
 func TestProposedCommands(t *testing.T) {
 	a := lead(t, managedOptions{})
-	home := a.clone("home")
+	home := a.newClone("home")
 	const yaml = "repos:\n  # The API.\n  api:\n    setup: \"echo first\"\n"
 	put(t, home, ".calin/repos.yaml", yaml)
 	a.setHome(home)
