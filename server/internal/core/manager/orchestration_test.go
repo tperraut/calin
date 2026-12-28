@@ -108,12 +108,20 @@ func (f *fixture) untilLabel(id string, after uint64, wanted string) []*proto.Ev
 	return f.events(id, after, isLabel(wanted))
 }
 
-// endTurn ends the agent's turn; what follows from that may still be on its way.
+// stepOver waits for the end of what the session's driver is doing: all that follows from it is on
+// record, and with the agent.
+func (f *fixture) stepOver(id string) {
+	f.t.Helper()
+	check(f.t, f.m.tell(f.ctx, id, func(*driver) error { return nil }))
+}
+
+// endTurn ends the agent's turn.
 func (p *played) endTurn() {
 	p.f.t.Helper()
 	after := p.f.head(p.id)
 	p.emit(p.f.t, agents.TurnEnded{})
 	p.f.untilLabel(p.id, after, "agent_status:idle")
+	p.f.stepOver(p.id)
 }
 
 // endLastTurn ends a turn that nothing follows: the session comes to rest.
@@ -122,6 +130,7 @@ func (p *played) endLastTurn() {
 	after := p.f.head(p.id)
 	p.emit(p.f.t, agents.TurnEnded{})
 	p.f.until(p.id, after, proto.SessionStatusReview)
+	p.f.stepOver(p.id)
 }
 
 // message is what the agent is handed next.
@@ -132,6 +141,7 @@ func (p *played) message() string {
 	if !ok {
 		p.f.t.Fatalf("expected a message for the agent, got %#v", given)
 	}
+	p.f.stepOver(p.id)
 	return string(text)
 }
 
