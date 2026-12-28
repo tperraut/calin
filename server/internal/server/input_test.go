@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"calin/internal/core"
+	"calin/internal/git"
 	"calin/internal/proto"
 )
 
@@ -86,4 +87,14 @@ func TestBadQuery(t *testing.T) {
 	_, err := boolQuery("full=wrong", "full")
 	equal(t, err.code, 400)
 	equal(t, string(err.body), "{\"error\":\"Failed to deserialize query string: full: provided string was not `true` or `false`\"}")
+}
+
+func TestManagerErrorPrivacy(t *testing.T) {
+	logs := logged(t)
+	failure := core.GitFailure(&git.CommandError{Command: "git show private-path", Stderr: "fatal: private-path missing"})
+	result := coreFailure(failure)
+	equal(t, result.code, 500)
+	equal(t, strings.Contains(string(result.body), "private-path"), false)
+	equal(t, strings.Contains(logs.String(), "private-path"), false)
+	requireLog(t, logs, "ERROR", "request failed", "git")
 }

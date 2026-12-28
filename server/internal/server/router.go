@@ -22,6 +22,7 @@ import (
 	"calin/internal/proto"
 )
 
+const Version = "0.0.1"
 const apiRoot = "/api/v1"
 const AuthFile = "auth.json"
 const BrowsersFile = "browsers.json"
@@ -304,14 +305,19 @@ func (r *request) browserSecret() *auth.BrowserSecret {
 	return r.app.cookies.Browser(r.values("Cookie"), key)
 }
 
+func (row route) supports(method string) bool {
+	return row.method == method || row.method == "GET" && method == "HEAD"
+}
+
 func (r *request) route(path string) *route {
+	fixed := slices.ContainsFunc(r.app.routes, func(row route) bool { return row.path == path })
 	var allow []string
 	for i := range r.app.routes {
 		row := &r.app.routes[i]
-		if !matches(row.path, path) {
+		if row.path != path && (fixed || !matches(row.path, path)) {
 			continue
 		}
-		if row.method != r.Method && !(row.method == "GET" && r.Method == "HEAD") {
+		if !row.supports(r.Method) {
 			allow = append(allow, row.method)
 			if row.method == "GET" {
 				allow = append(allow, "HEAD")
@@ -387,7 +393,14 @@ func (r *request) health() response {
 		return jsonResponse(200, &proto.PublicHealth{Name: "calin", Auth: "required"})
 	}
 	h := proto.Health{Name: "calin"}
-	if r.app.health != nil {
+	if m := r.app.manager; m != nil {
+		registry := m.Registry()
+		h.Version, h.DryRun, h.Runners = Version, registry.DryRun(), registry.IDs()
+		h.AdvisorProblem = registry.AdvisorProblem()
+		if problem := m.GitHubProblem(r.Context()); problem != "" {
+			h.GithubProblem = &problem
+		}
+	} else if r.app.health != nil {
 		h = r.app.health(r.Context())
 	}
 	h.PrivateNetwork = r.app.privateStatus()

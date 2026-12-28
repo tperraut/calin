@@ -148,3 +148,17 @@ func TestLocal(t *testing.T) {
 	}
 	equal(t, read[proto.Health](t, call(a, "GET", "/api/v1/health", ""), 200).Name, "calin")
 }
+
+func TestFixedRouteMethods(t *testing.T) {
+	m := manage(t, managedOptions{})
+	for _, tc := range []struct{ method, path, allow string }{
+		{"DELETE", "/repos/refresh", "POST"},
+		{"PUT", "/workflows/check", "POST"},
+		{"DELETE", "/automations/cron", "GET,HEAD"},
+		{"PUT", "/automations/cron", "GET,HEAD"},
+		{"OPTIONS", "/automations/cron", "GET,HEAD"},
+	} {
+		w := m.expect(405, tc.method, tc.path, "")
+		equal(t, w.Header().Get("Allow"), tc.allow)
+	}
+}

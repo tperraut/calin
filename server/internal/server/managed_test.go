@@ -34,6 +34,11 @@ type managedOptions struct {
 func manage(t *testing.T, with managedOptions) *managed {
 	t.Helper()
 	t.Parallel()
+	return startManaged(t, with)
+}
+
+func startManaged(t *testing.T, with managedOptions) *managed {
+	t.Helper()
 	c := config(t, nil)
 	if with.home != "" {
 		c.Home = with.home
