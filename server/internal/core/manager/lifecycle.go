@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"calin/internal/core"
 	"calin/internal/core/settings"
 	"calin/internal/proto"
 )
@@ -176,6 +177,7 @@ func (m *Manager) SetModel(ctx context.Context, sessionID string, model *string)
 	if _, err := m.unarchived(ctx, sessionID); err != nil {
 		return err
 	}
+	model = core.ClonePtr(model)
 	return m.tell(ctx, sessionID, func(d *driver) error { return d.setModel(model) })
 }
 
@@ -184,6 +186,7 @@ func (m *Manager) SetEffort(ctx context.Context, sessionID string, effort *proto
 	if _, err := m.unarchived(ctx, sessionID); err != nil {
 		return err
 	}
+	effort = core.ClonePtr(effort)
 	return m.tell(ctx, sessionID, func(d *driver) error { return d.setEffort(effort) })
 }
 

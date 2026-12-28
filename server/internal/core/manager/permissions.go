@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"calin/internal/agents"
+	"calin/internal/core"
 	"calin/internal/core/store"
 	"calin/internal/core/workspace"
 	"calin/internal/proto"
@@ -17,6 +18,7 @@ func (m *Manager) ResolvePermission(ctx context.Context, sessionID, requestID st
 	if _, err := m.Get(ctx, sessionID); err != nil {
 		return err
 	}
+	message = core.ClonePtr(message)
 	return m.tell(ctx, sessionID, func(d *driver) error { return d.answerPermission(requestID, decision, message) })
 }
 

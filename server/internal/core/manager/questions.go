@@ -38,6 +38,7 @@ func (m *Manager) AnswerQuestion(ctx context.Context, sessionID, questionID, ans
 	if answer == "" {
 		return invalid("the answer must not be blank")
 	}
+	comment = core.ClonePtr(comment)
 	return m.tell(ctx, sessionID, func(d *driver) error { return d.answerQuestion(questionID, answer, comment) })
 }
 
