@@ -189,7 +189,8 @@ describe("the scheduled task form", () => {
     await click(named(tools, "Claude Code"));
     expect(
       [...byLabel(host, "Model").querySelectorAll("button")].map((button) => button.textContent),
-    ).toEqual(["Default", "Sonnet 4", "Sonnet 5"]);
+    ).toEqual(["Default", "Sonnet 5", "1 more"]);
+    await click(named(host, "1 more"));
     await click(named(effort, "high"));
     await click(named(host, "Sonnet 4"));
     await click(named(tools, "Claude Code"));

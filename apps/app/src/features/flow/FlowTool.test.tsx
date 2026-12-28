@@ -1,4 +1,4 @@
-import { claude, claudeLabels } from "../../test/runners";
+import { claude, claudeShown } from "../../test/runners";
 import { sessionTopic, TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { EventBody } from "@calin/client/gen/EventBody";
 import { makeBrowserStatus, makeEvent, makeSession } from "@calin/client/testing/fixtures";
@@ -354,7 +354,7 @@ describe("the Flow tool", () => {
       },
     );
 
-    it("resumes on another runner with a pinned model", async () => {
+    it("resumes on another runner with a model picked from the fold", async () => {
       const resumeSession = vi.fn(async () => {});
       const { host, socket } = await mountApp("/tasks/s1?agent=a2", {
         sessions: [session],
@@ -372,10 +372,12 @@ describe("the Flow tool", () => {
         [...host.querySelectorAll("button")].find((button) => text(button) === label);
       await until(() => named("Claude Code") !== undefined);
       named("Claude Code")?.click();
-      await until(() => named("claude-opus-5-6") !== undefined);
+      await until(() => named("2 more") !== undefined);
       const models = () =>
         [...find(host, '[role="group"][aria-label="Model"]').querySelectorAll("button")].map(text);
-      expect(models()).toEqual(["Default", ...claudeLabels]);
+      expect(models()).toEqual(["Default", ...claudeShown, "2 more"]);
+      named("2 more")?.click();
+      await until(() => named("claude-opus-5-6") !== undefined);
       named("claude-opus-5-6")?.click();
       await until(() => named("Resume on Claude Code · claude-opus-5-6") !== undefined);
       named("Resume on Claude Code · claude-opus-5-6")?.click();

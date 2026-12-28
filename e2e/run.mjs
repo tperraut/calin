@@ -377,8 +377,10 @@ try {
     ["claude-haiku-4-5-20251001", "Haiku 4.5"], ["claude-sonnet-5", "Sonnet 5"], ["claude-opus-5", "Opus 5"],
     ["claude-fable-5", "Fable 5"], ["claude-opus-4-8", "Opus 4.8"], ["claude-opus-4-7", "Opus 4.7"],
     ["claude-opus-4-6", "Opus 4.6"], ["claude-sonnet-4-6", "Sonnet 4.6"],
-    [pinnedModel], ["claude-fable-5-2"], ["claude-sonnet-5-6"], ["claude-haiku-5-5"],
-  ].map(([id, label = id]) => ({ id, label, description: "", default: id === "opus" }));
+    [pinnedModel, pinnedModel, 20], ["claude-fable-5-2", "claude-fable-5-2", 40],
+    ["claude-sonnet-5-6", "claude-sonnet-5-6", 10], ["claude-haiku-5-5", "claude-haiku-5-5", 0.5],
+    ["saga", "Saga 1", 15],
+  ].map(([id, label, output_price]) => ({ id, label, description: "", default: id === "opus", output_price }));
   const claudeRunner = JSON.stringify([
     { id: "claude", default: true, signed_in: true, checked_at: Date.now(), problem: null, models: claudeModels },
   ]);
@@ -387,15 +389,25 @@ try {
     current = catalog;
     await catalog.page.route("**/api/v1/runners", (route) => route.fulfill({ contentType: "application/json", body: claudeRunner }));
     await catalog.page.goto(`${base}/new`);
-    const models = modelGroup(catalog.page).getByRole("button");
-    const pick = models.filter({ hasText: pinnedModel });
-    await pick.waitFor({ timeout: 15000 });
+    const models = modelGroup(catalog.page).locator("[aria-pressed]");
+    const fold = catalog.page.getByRole("button", { name: /^\d+ more$/ });
+    await fold.waitFor({ timeout: 15000 });
     const labels = await models.allInnerTexts();
-    check(`at ${viewport.width} px Default precedes every model in runner order`, labels.join() === ["Default", ...claudeModels.map((model) => model.label)].join(), labels.join());
-    check(`at ${viewport.width} px the full catalog fits without sideways scroll`, !(await overflows(catalog.page)));
+    check(`at ${viewport.width} px a new task offers the newest model of each family by price, an unheard-of one included`, labels.join() === "Default,Fable 5.2,Opus 5.6,Saga 1,Sonnet 5.6,Haiku 5.5" && (await fold.innerText()) === "15 more", labels.join());
+    await catalog.shot("folded");
+    const focusedText = () => catalog.page.evaluate(() => document.activeElement?.textContent);
+    await fold.press("Enter");
+    await catalog.page.keyboard.press("Tab");
+    const next = await focusedText();
+    check(`at ${viewport.width} px Tab goes from the opened fold to the first model it revealed`, next === "claude-fable-5-2", next);
+    check(`at ${viewport.width} px the fold opens on every other model without sideways scroll`, (await models.count()) === claudeModels.length + 1 && !(await overflows(catalog.page)));
+    await catalog.shot("open");
+    const pick = models.filter({ hasText: pinnedModel });
     await pick.click();
-    const focused = await catalog.page.evaluate(() => document.activeElement?.textContent);
-    check(`at ${viewport.width} px the chosen model stays focused and selected`, focused === pinnedModel && (await pick.getAttribute("aria-pressed")) === "true", focused);
+    const focused = await focusedText();
+    await fold.click();
+    const kept = await models.allInnerTexts();
+    check(`at ${viewport.width} px a model picked from the fold takes the focus, and stays in view once folded`, focused === pinnedModel && kept.length === 7 && kept[6] === pinnedModel && (await pick.getAttribute("aria-pressed")) === "true", `${focused} / ${kept.join()}`);
     await catalog.shot("chosen");
   }
   const inbox = await open(PHONE, "inbox-phone", { paired: false });
