@@ -18,7 +18,8 @@ use super::{context, output, tools};
 use crate::process::{Protocol, Reply};
 use crate::prose::Prose;
 use crate::runner::{
-    COMMAND_ROLE, DirGrant, LimitReached, PermissionAsk, RunnerOutput, SubagentStart,
+    COMMAND_ROLE, DirGrant, LimitReached, PermissionAsk, RunnerOutput, SubagentStart, event,
+    event_of, one_line,
 };
 
 /// Told to the agent with a denial that carries no message of its own.
@@ -444,7 +445,7 @@ impl Mapper {
             parent: None,
             role: COMMAND_ROLE.to_owned(),
             description: str_field(message, "description")
-                .map_or_else(|| COMMAND_ROLE.to_owned(), tools::one_line),
+                .map_or_else(|| COMMAND_ROLE.to_owned(), one_line),
             item_id: Some(key.to_owned()),
         }));
     }
@@ -1269,21 +1270,6 @@ fn epoch_ms(value: &Value) -> Option<i64> {
     };
     // Far beyond any reset time; refuses what would not fit.
     (ms < 1e15).then_some(ms.round() as i64)
-}
-
-fn event(body: EventBody) -> RunnerOutput {
-    RunnerOutput::Event(body)
-}
-
-/// An event of the subagent `owner`, or of the lead when there is none.
-fn event_of(owner: &Option<String>, body: EventBody) -> RunnerOutput {
-    match owner {
-        Some(key) => RunnerOutput::SubagentEvent {
-            key: key.clone(),
-            body,
-        },
-        None => event(body),
-    }
 }
 
 /// One entry of `updatedPermissions`, in the shape of the CLI's own

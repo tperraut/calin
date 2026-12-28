@@ -1,0 +1,9 @@
+{
+  "resume_from": "stop-subagent",
+  "turns": [
+    "Without running anything or starting an agent, reply with the word ok."
+  ],
+  "model": "gpt-6-luna",
+  "permission_mode": "autonomous",
+  "pause_secs": 2
+}

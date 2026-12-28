@@ -282,8 +282,21 @@ permission request, so the session's mode and policy decide it as they do for Cl
 names its files, so `accept_edits` allows edits inside the session's repos. Codex has no channel
 for a denial's message; the model only learns that the call was declined. Token totals come from
 `thread/tokenUsage/updated` with no cost (a ChatGPT plan has no price per call), and the plan's
-5-hour and weekly windows from `account/rateLimits/updated`. Items of another thread on the same
-connection (Codex's own subagents) are left out for now.
+5-hour and weekly windows from `account/rateLimits/updated`.
+
+Codex runs each of its own subagents as another thread on the same connection. Calin reports one
+subagent per turn of such a thread, from its `turn/started` to its `turn/completed`, so a subagent
+given a second task shows as a second one. The call that gave the task names it
+(`collabAgentToolCall` or `subAgentActivity`, depending on the model), and its approvals carry its
+key. One still waiting for an answer when the lead's turn ends is declined, since nobody can answer
+it any more. The tokens of every thread add up to the lead's total, counted from the start of the
+process: a resumed thread's earlier tokens are not reported again.
+
+A command counts as left in the background once the model went on without its result (it began
+another message, or finished another answer), or once its turn ended before the command did, an
+interrupted turn included. It ends with the `item/completed` of its item, which Codex sends when
+the process ends, in a later turn or between turns. The order of these notifications is in the
+0.179.0 fixtures.
 
 Each runner also says what its CLI offers: whether it is signed in (`claude auth status`,
 `codex login status`) and its models (Claude's `list_models` control request in headless mode
