@@ -75,6 +75,10 @@ func (m *Manager) create(ctx context.Context, request proto.CreateSessionRequest
 	if err != nil {
 		return nil, err
 	}
+	if err := m.refuseHeldRepos(ctx, request.Repos, branches); err != nil {
+		release()
+		return nil, err
+	}
 	created := &store.NewSession{
 		Title:          titleOf(&request, issues),
 		Prompt:         request.Prompt,

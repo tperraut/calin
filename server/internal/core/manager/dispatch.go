@@ -62,8 +62,8 @@ func (m *Manager) AgentDispatch(ctx context.Context, agent core.AgentRef, title,
 	order := childOrder{
 		title:  strings.TrimSpace(title),
 		brief:  strings.TrimSpace(brief),
-		repos:  repos,
-		choice: choice{runner: spec.Runner, model: spec.Model, effort: spec.Effort},
+		repos:  slices.Clone(repos),
+		choice: choice{runner: spec.Runner, model: spec.Model, effort: core.ClonePtr(spec.Effort)},
 	}
 	if name := settings.Filled(spec.Role); name != nil {
 		role, err := findRole(settings.Roles(m.Settings()), *name)

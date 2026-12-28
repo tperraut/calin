@@ -227,11 +227,16 @@ func (d *driver) stopPreparation() error {
 	defer cancel()
 	for {
 		step, found := within(grace, stopping.job.results)
-		if _, failed := step.(repoFailed); !found || failed {
+		if !found {
 			return nil
 		}
-		if err := d.recordPrepared(step, nil); err != nil {
-			return err
+		switch step.(type) {
+		case reposReady, repoFailed:
+			return nil
+		case repoReady, setupStarted, setupEnded:
+			if err := d.recordPrepared(step, nil); err != nil {
+				return err
+			}
 		}
 	}
 }

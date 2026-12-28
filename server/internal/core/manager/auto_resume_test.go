@@ -2,6 +2,7 @@ package manager
 
 import (
 	"encoding/json/v2"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -349,4 +350,24 @@ func TestASessionWrittenBeforeTheSettingExistedReadsAsOn(t *testing.T) {
 	check(t, json.Unmarshal(written, &parsed))
 	equal(t, parsed.AutoResume, (*bool)(nil))
 	equal(t, resumesByItself(&parsed), true)
+}
+
+func TestAFarResetIsWaitedForWithAnEyeOnTheClock(t *testing.T) {
+	const day = 24 * limitsHour
+	for name, resetsAt := range map[string]int64{"centuries": limitsT0 + 400*365*day, "the last": math.MaxInt64} {
+		t.Run(name, func(t *testing.T) {
+			onFakeTime(t, func(t *testing.T) {
+				clock := core.NewManualClock(limitsT0)
+				f := start(t, t.TempDir(), timedOn(clock, resumeMinDelay))
+				id, agent, _ := f.onLimit(nil, &resetsAt)
+				time.Sleep(3 * 24 * time.Hour)
+				agent.wantNothingLater(t)
+				equal(t, f.get(id).Session.Status, proto.SessionStatusWaiting)
+				// The machine's clock was put right: the reset is over.
+				clock.Set(math.MaxInt64)
+				time.Sleep(24 * time.Hour)
+				agent.wantInput(t, agents.UserMessage("go"))
+			})
+		})
+	}
 }

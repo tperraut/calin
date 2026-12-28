@@ -267,6 +267,15 @@ func (s *Store) RepoInUse(ctx context.Context, repoID string) (bool, error) {
 	return call(ctx, s, func() (bool, error) { return repoInUse(s.db, repoID) })
 }
 
+// ImportedWorktree is the worktree an imported session has of a repo, and the branch it holds there
+// (Go server spec, section 4).
+type ImportedWorktree struct{ RepoID, Path, Branch string }
+
+// ImportedWorktrees lists them, whether or not they are still on disk.
+func (s *Store) ImportedWorktrees(ctx context.Context) ([]ImportedWorktree, error) {
+	return call(ctx, s, func() ([]ImportedWorktree, error) { return importedWorktrees(s.db) })
+}
+
 // PermissionResolved says whether a permission request was answered; found is false when the
 // session never had a request with this id.
 func (s *Store) PermissionResolved(ctx context.Context, sessionID, requestID string) (resolved, found bool, err error) {

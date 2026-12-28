@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"sync"
 	"time"
@@ -12,6 +13,9 @@ import (
 	"calin/internal/core/store"
 	"calin/internal/proto"
 )
+
+// longestWait is how long an automatic resume goes without a look at the clock.
+const longestWait = 24 * time.Hour
 
 // AutoResumeTiming says when automatic resume acts: a session that waits on a usage limit continues
 // by itself once the limit has reset (integrations spec, section 1).
@@ -124,7 +128,8 @@ func (m *Manager) dueFor(sessionID string, resetAt *int64) *due {
 	timing := m.config.AutoResume
 	now := m.config.Clock.NowMS()
 	if resetAt != nil {
-		return &due{atMS: max(*resetAt+timing.Margin.Milliseconds(), now+timing.MinDelay.Milliseconds())}
+		margin := timing.Margin.Milliseconds()
+		return &due{atMS: max(min(*resetAt, math.MaxInt64-margin)+margin, now+timing.MinDelay.Milliseconds())}
 	}
 	unknown := uint32(1)
 	// Waits in a row: the previous one fell due not long ago.
@@ -143,20 +148,33 @@ func (m *Manager) dueFor(sessionID string, resetAt *int64) *due {
 
 // armAutoResume arms the one timer of the session, replacing an earlier one.
 func (m *Manager) armAutoResume(sessionID string, when due) {
-	wait := time.Duration(max(when.atMS-m.config.Clock.NowMS(), 0)) * time.Millisecond
 	ctx, cancel := context.WithCancel(m.background.ctx)
 	next := &armed{due: when, cancel: cancel}
 	m.autoResumes.put(sessionID, next)
 	started := m.background.start(func(context.Context) {
 		defer cancel()
-		select {
-		case <-ctx.Done():
-		case <-time.After(wait):
+		if m.waitUntil(ctx, when.atMS) {
 			m.fireAutoResume(ctx, sessionID, next)
 		}
 	})
 	if !started {
 		cancel()
+	}
+}
+
+// waitUntil waits for that time of the clock, and is false when ctx ended first. A long wait looks at
+// the clock again on the way.
+func (m *Manager) waitUntil(ctx context.Context, atMS int64) bool {
+	for {
+		left := max(atMS-m.config.Clock.NowMS(), 0)
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(time.Duration(min(left, longestWait.Milliseconds())) * time.Millisecond):
+		}
+		if left <= longestWait.Milliseconds() {
+			return true
+		}
 	}
 }
 

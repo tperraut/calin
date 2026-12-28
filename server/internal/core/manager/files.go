@@ -20,7 +20,12 @@ func (m *Manager) Files(ctx context.Context, sessionID string) (workspace.Sessio
 		}
 		return nil
 	}
-	return workspace.Session{Detail: detail, ClonePath: clonePath, SeenPulls: m.seenPulls}, nil
+	return workspace.Session{
+		Detail:    detail,
+		ClonePath: clonePath,
+		SeenPulls: m.seenPulls,
+		Refuse:    func(path string) error { return m.refusePath(context.WithoutCancel(ctx), path) },
+	}, nil
 }
 
 // WriteFile saves a file from the editor and records the change as the user's.
@@ -39,6 +44,9 @@ func (m *Manager) WriteFile(ctx context.Context, sessionID, sessionRepoID, path 
 // TerminalDir is where a terminal of the session starts: the root of that repo, or the agent's
 // working directory.
 func (m *Manager) TerminalDir(ctx context.Context, sessionID string, sessionRepoID *string) (string, error) {
+	if err := m.refuseImported(sessionID); err != nil {
+		return "", err
+	}
 	files, err := m.Files(ctx, sessionID)
 	if err != nil {
 		return "", err

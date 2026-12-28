@@ -3,7 +3,6 @@ package importer
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -11,49 +10,19 @@ import (
 	"calin/internal/files"
 )
 
-func resolve(path string) (string, error) {
-	if path == "" {
-		return "", errors.New("empty path")
-	}
-	real, err := files.Canonicalize(path)
-	if !errors.Is(err, os.ErrNotExist) {
-		return real, err
-	}
-	if _, e := os.Lstat(path); !errors.Is(e, os.ErrNotExist) {
-		return "", err
-	}
-	parent, base := filepath.Split(strings.TrimRight(path, "/"))
-	if base == ".." || base == "." || base == "" {
-		return "", err
-	}
-	if parent == "" {
-		parent = "."
-	}
-	real, err = resolve(parent)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(real, base), nil
-}
-
-func inside(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
-	return err == nil && filepath.IsLocal(rel)
-}
-
 func homesForImport(src, dst core.Home) (core.Home, core.Home, error) {
 	source, err := files.Canonicalize(src.Root())
 	if err != nil {
 		return src, dst, err
 	}
-	target, err := resolve(dst.Root())
+	target, err := files.Resolve(dst.Root())
 	if err != nil {
 		return src, dst, err
 	}
 	if err := core.RefuseRustHome(target); err != nil {
 		return src, dst, err
 	}
-	if inside(source, target) || inside(target, source) {
+	if files.Within(source, target) || files.Within(target, source) {
 		return src, dst, errors.New("target overlaps the source")
 	}
 	if strings.Contains(target, "?") {

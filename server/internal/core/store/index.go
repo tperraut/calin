@@ -439,6 +439,12 @@ func repoInUse(db *database, repoID string) (bool, error) {
 		func(*row) {}, text(repoID))
 }
 
+func importedWorktrees(db *database) ([]ImportedWorktree, error) {
+	return queryAll(db, `SELECT repo_id, path, COALESCE(branch, '') FROM session_repos 
+         WHERE mode = 'write' AND session_id IN (SELECT id FROM imported)`,
+		func(r *row) ImportedWorktree { return ImportedWorktree{r.text(0), r.text(1), r.text(2)} })
+}
+
 func lastPullRequestNumber(db *database, repoID, urlPrefix string) (last uint32, err error) {
 	_, err = db.queryOne(`SELECT COALESCE(MAX(p.number), 0) FROM pull_requests p 
          JOIN session_repos r ON r.id = p.session_repo_id 

@@ -11,6 +11,7 @@ import (
 
 	"calin/internal/core"
 	"calin/internal/core/workspace"
+	"calin/internal/files"
 	"calin/internal/git"
 	"calin/internal/proto"
 )
@@ -52,17 +53,12 @@ func ownFolder(path, work, clone, sessionID string) bool {
 	}
 	// The stored path is canonical; the data directory and the clone may not be.
 	realWork, err := filepath.EvalSymlinks(work)
-	if isUnder(path, work) || err == nil && isUnder(path, realWork) {
+	if files.Within(work, path) || err == nil && files.Within(realWork, path) {
 		return true
 	}
 	// In the repo's `.worktrees/`, only a folder named for this session.
 	suffix := git.SessionFolderSuffix(sessionID)
 	return suffix != "" && strings.HasSuffix(filepath.Base(path), suffix) && inRepoWorktrees(clone, path)
-}
-
-func isUnder(path, dir string) bool {
-	inside, err := filepath.Rel(dir, path)
-	return err == nil && filepath.IsLocal(inside)
 }
 
 func inRepoWorktrees(clone, path string) bool {
@@ -196,6 +192,9 @@ func (d *driver) restoreWorktree(sessionRepoID string, goesOn bool) (proto.Sessi
 	}
 	clone, err := d.cloneOf(&repo)
 	if err != nil {
+		return none, err
+	}
+	if err := d.m.refuseHeld(d.ctx, clone, repo.Mode, *repo.Branch); err != nil {
 		return none, err
 	}
 	_, named := d.setup.Branches[repo.RepoID]

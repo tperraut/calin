@@ -117,6 +117,7 @@ func (m *Manager) attach(ctx context.Context, sessionID string, request proto.At
 	if !takesRepos(detail.Session.Status) {
 		return proto.SessionRepo{}, noAttaching(detail.Session.Status)
 	}
+	request.Mode = core.ClonePtr(request.Mode)
 	wanted := &attachRequest{request: request, agentID: core.ClonePtr(agentID), reply: newReply[proto.SessionRepo]()}
 	err = m.post(sessionID, command{
 		run:  func(d *driver) bool { return d.goesOn(d.attachOrQueue(wanted), "could not attach a repo") },

@@ -95,7 +95,8 @@ func checkedSteps(steps []proto.Step) ([]proto.Step, error) {
 		if step.Detail != nil && isLongerThan(*step.Detail, maxStepDetail) {
 			return nil, invalid("a step's detail must be at most %d characters", maxStepDetail)
 		}
-		if err := checkTodos(step.Todos); err != nil {
+		var err error
+		if step.Todos, err = checkedTodos(step.Todos); err != nil {
 			return nil, err
 		}
 		checked = append(checked, step)
@@ -103,22 +104,23 @@ func checkedSteps(steps []proto.Step) ([]proto.Step, error) {
 	return checked, nil
 }
 
-func checkTodos(todos []proto.StepTodo) error {
+func checkedTodos(todos []proto.StepTodo) ([]proto.StepTodo, error) {
 	seen := map[string]bool{}
-	for _, todo := range todos {
+	checked := slices.Clone(todos)
+	for i, todo := range todos {
 		var id, words string
 		switch todo := todo.(type) {
 		case *proto.StepTodoAgent:
-			id, words = todo.ID, todo.Text
+			id, words, checked[i] = todo.ID, todo.Text, core.ClonePtr(todo)
 		case *proto.StepTodoManual:
-			id, words = todo.ID, todo.Text
+			id, words, checked[i] = todo.ID, todo.Text, core.ClonePtr(todo)
 		}
 		if isBlank(id) || isBlank(words) || seen[id] {
-			return invalid("each todo needs text and a unique, nonblank id within its step")
+			return nil, invalid("each todo needs text and a unique, nonblank id within its step")
 		}
 		seen[id] = true
 	}
-	return nil
+	return checked, nil
 }
 
 // AgentNameTask names the task as its lead summarizes the request (`name_task`): a

@@ -2,9 +2,13 @@ package manager
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"runtime/debug"
 	"sync"
+
+	"calin/internal/core"
 )
 
 // background holds the goroutines that outlive a call. Shutdown cancels their context and waits
@@ -30,13 +34,10 @@ func (b *background) start(task func(context.Context)) bool {
 		return false
 	}
 	b.tasks.Go(func() {
-		// One task that panics takes neither the server nor the other sessions with it.
-		defer func() {
-			if failure := recover(); failure != nil {
-				slog.Error("a background task panicked", "panic", failure, "stack", string(debug.Stack()))
-			}
-		}()
-		task(b.ctx)
+		_ = caught(func() error {
+			task(b.ctx)
+			return nil
+		})
 	})
 	return true
 }
@@ -48,8 +49,22 @@ func (b *background) wait() {
 	b.tasks.Wait()
 }
 
-// job is work a driver runs beside itself. Its results arrive in order; the channel closes when
-// the work is over. The driver that started it owes it leave.
+// caught gives a panic of do as an error, with its stack in the log: one task that panics takes
+// neither the server nor the other sessions with it.
+func caught(do func() error) (err error) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			slog.Error("a background task panicked", "panic", failure, "stack", string(debug.Stack()))
+			err = core.Storage(fmt.Errorf("task panicked with message %q", fmt.Sprint(failure)))
+		}
+	}()
+	return do()
+}
+
+var errUnfinished = core.Storage(errors.New("the task did not run to its end"))
+
+// job is work a driver runs beside itself. Its results arrive in order, and the last one says how it
+// ended. The channel is never closed. The driver that started it owes it leave.
 type job[T any] struct {
 	results chan T
 	// cancel asks the work to end early; what it still reports is read.
@@ -59,8 +74,9 @@ type job[T any] struct {
 }
 
 // startJob runs work, which reports each result through report. report is false once nobody
-// listens. stop is done when the work is asked to end early.
-func startJob[T any](b *background, work func(stop context.Context, report func(T) bool)) *job[T] {
+// listens. stop is done when the work is asked to end early. The last result is that of ended, given
+// nil only when work returned nil: an error it returned, a panic and work that never ran are errors.
+func startJob[T any](b *background, work func(stop context.Context, report func(T) bool) error, ended func(error) T) *job[T] {
 	gone, leave := context.WithCancel(context.Background())
 	stop, cancel := context.WithCancel(gone)
 	j := &job[T]{results: make(chan T, 4), cancel: cancel, leave: leave}
@@ -78,13 +94,14 @@ func startJob[T any](b *background, work func(stop context.Context, report func(
 		}
 	}
 	started := b.start(func(context.Context) {
-		defer close(j.results)
 		defer cancel()
-		work(stop, report)
+		err := errUnfinished
+		defer func() { report(ended(err)) }()
+		err = caught(func() error { return work(stop, report) })
 	})
 	if !started {
 		cancel()
-		close(j.results)
+		report(ended(errUnfinished))
 	}
 	return j
 }

@@ -249,38 +249,40 @@ func TestAChildARestartFailsReportsAndItsParentGetsItWhenContinued(t *testing.T)
 }
 
 func TestRetryAfterRestartGivesAChildItsOriginalBriefAndReportsAgain(t *testing.T) {
-	f, child, brief := restartFailedChild(t, func(f *fixture, id string) error {
+	f, child, brief, before := restartFailedChild(t, func(f *fixture, id string) error {
 		return f.m.ResumeOn(f.ctx, id, proto.ResumeRequest{Runner: new("broken")})
 	})
 	endsWith(t, child.params.Prompt, "Check the health endpoint.")
 	events := f.untilLabel(child.id, 0, "agent_spawned")
 	equal(t, events[len(events)-1].ParentID, &brief.ID)
-	f.wantHealthyReport(child)
+	f.wantHealthyReport(child, before)
 }
 
 func TestAFollowUpAfterAFailedStartPreservesTheChildBrief(t *testing.T) {
-	f, child, _ := restartFailedChild(t, func(f *fixture, id string) error {
+	f, child, _, before := restartFailedChild(t, func(f *fixture, id string) error {
 		return f.message(id, "Also check the timeout.")
 	})
 	endsWith(t, child.params.Prompt, "Check the health endpoint.\n\nAlso check the timeout.")
-	f.wantHealthyReport(child)
+	f.wantHealthyReport(child, before)
 }
 
 // restartFailedChild is a server on which the runner of a child that could not be started works, the
-// child's agent once goOn went on with it, and the event of the child's brief.
-func restartFailedChild(t *testing.T, goOn func(f *fixture, id string) error) (*fixture, *played, *proto.Event) {
+// child's agent once goOn went on with it, the event of the child's brief, and how many events its
+// parent had before the restart.
+func restartFailedChild(t *testing.T, goOn func(f *fixture, id string) error) (*fixture, *played, *proto.Event, uint64) {
 	t.Helper()
-	before := newTree(t)
-	dispatched, err := before.m.AgentDispatch(before.ctx, before.root.ref, "Check API", "Check the health endpoint.", nil, ChildSpec{Runner: new("broken")})
+	tree := newTree(t)
+	dispatched, err := tree.m.AgentDispatch(tree.ctx, tree.root.ref, "Check API", "Check the health endpoint.", nil, ChildSpec{Runner: new("broken")})
 	check(t, err)
 	id := dispatched.Session.ID
-	brief := receivedIn(before.untilLabel(id, 0, "message_sent:report"))[0]
-	cwd := before.repoNamed(id, "api").Path
-	equal(t, len(before.get(id).Agents), 0)
-	before.untilLabel(before.root.id, 0, "message_received:report")
+	brief := receivedIn(tree.untilLabel(id, 0, "message_sent:report"))[0]
+	cwd := tree.repoNamed(id, "api").Path
+	equal(t, len(tree.get(id).Agents), 0)
+	tree.untilLabel(tree.root.id, 0, "message_received:report")
+	before := tree.head(tree.root.id)
 
 	starts := make(chan *puppetAgent, 1)
-	f := before.restartTree(options{noPuppets: true, runners: []agents.Runner{puppet{id: "broken", starts: starts}}})
+	f := tree.restartTree(options{noPuppets: true, runners: []agents.Runner{puppet{id: "broken", starts: starts}}})
 	f.starts = starts
 	check(t, goOn(f, id))
 	child := f.play()
@@ -288,15 +290,15 @@ func restartFailedChild(t *testing.T, goOn func(f *fixture, id string) error) (*
 	equal(t, child.params.Cwd, cwd)
 	equal(t, &child.ref.AgentID, brief.message.ToAgentID)
 	startsWith(t, child.params.Prompt, `[Calin] Brief from the session that dispatched you ("start").`)
-	return f, child, brief.event
+	return f, child, brief.event, before
 }
 
-// wantHealthyReport ends the child's turn on a word that its parent gets as its next report.
-func (f *fixture) wantHealthyReport(child *played) {
+// wantHealthyReport ends the child's turn on a word that its parent gets as its next report after
+// before.
+func (f *fixture) wantHealthyReport(child *played, before uint64) {
 	t := f.t
 	t.Helper()
 	rootID := *f.get(child.id).Session.ParentSessionID
-	before := f.head(rootID)
 	child.say("result", "Healthy")
 	child.endTurn()
 	reports := receivedIn(f.untilLabel(rootID, before, "message_received:report"))
@@ -362,4 +364,56 @@ func TestAReportReadDuringATurnIsNotToldAgainAfterThatTurnIsCutShort(t *testing.
 	next := f.agent()
 	contains(t, next.params.Prompt, "unread child", "go on")
 	containsNone(t, next.params.Prompt, `"read child"`)
+}
+
+func TestAReportItsParentHasReadIsNotToldAgainToTheNextAgent(t *testing.T) {
+	for name, waits := range map[string]bool{"at rest": false, "waiting on the user": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newTree(t)
+			root := f.root
+			child := f.dispatch("Check")
+			if waits {
+				f.question(root, "Which size?")
+			}
+			root.endTurn()
+			f.report(child, "Already read.")
+			child.emit(t, agents.TurnEnded{})
+			contains(t, root.message(), "Already read.")
+			root.endTurn()
+
+			next := f.restart(options{})
+			next.send(root.id, "go on")
+			containsNone(t, next.agent().params.Prompt, "Already read.")
+		})
+	}
+}
+
+func TestAReportStaysUnreadWhenASubagentStartedAfterIt(t *testing.T) {
+	f := newTree(t)
+	root := f.root
+	child := f.dispatch("Check")
+	before := f.head(root.id)
+	child.say("t1", "Not read yet.")
+	child.emit(t, agents.TurnEnded{})
+	f.untilLabel(root.id, before, "message_received:report")
+	root.emit(t, agents.SubagentStart{Key: "s1", Role: "general-purpose", Description: "look around"})
+	f.untilLabel(root.id, before, "agent_spawned")
+
+	next := f.restart(options{})
+	next.until(root.id, 0, proto.SessionStatusFailed)
+	next.send(root.id, "go on")
+	contains(t, next.agent().params.Prompt, "Not read yet.", "go on")
+}
+
+func TestAReportTellsOfTheBranchesOfTheChildAndOfWhatTheyDoNotHold(t *testing.T) {
+	f := newTree(t)
+	child := f.dispatch("Check")
+	f.root.endLastTurn()
+	_, err := f.attachTo(child.id, attachIn(f.register(f.clones, "docs"), proto.RepoModeLive))
+	check(t, err)
+	api := f.repoNamed(child.id, "api")
+	writeFile(t, api.Path, "draft.md", "draft")
+	child.emit(t, agents.TurnEnded{})
+	endsWith(t, f.root.message(), "\nBranches of the child session:\n- api: branch `"+*api.Branch+"`, no commits ahead of its base, so there is nothing to merge."+
+		" Its worktree also holds uncommitted changes, which a merge does not bring.\n")
 }

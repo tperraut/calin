@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"calin/internal/agents"
+	"calin/internal/core"
 	"calin/internal/core/store"
 	"calin/internal/core/workspace"
 	"calin/internal/proto"
@@ -17,6 +18,7 @@ func (m *Manager) ResolvePermission(ctx context.Context, sessionID, requestID st
 	if _, err := m.Get(ctx, sessionID); err != nil {
 		return err
 	}
+	message = core.ClonePtr(message)
 	return m.tell(ctx, sessionID, func(d *driver) error { return d.answerPermission(requestID, decision, message) })
 }
 
@@ -144,12 +146,15 @@ func (d *driver) allowForSession(tool string) error {
 	return nil
 }
 
+// takeRequest takes the oldest open request with that id: a runner may use one twice.
 func (d *driver) takeRequest(requestID string) (openRequest, bool) {
-	taken := d.takeRequests(func(open *openRequest) bool { return open.requestID == requestID })
-	if len(taken) == 0 {
+	at := slices.IndexFunc(d.turn.open, func(open openRequest) bool { return open.requestID == requestID })
+	if at < 0 {
 		return openRequest{}, false
 	}
-	return taken[0], true
+	taken := d.turn.open[at]
+	d.turn.open = slices.Delete(d.turn.open, at, at+1)
+	return taken, true
 }
 
 // takeRequests takes those that match off the requests that wait for the user.
@@ -213,10 +218,10 @@ func (d *driver) forwardDecision(open openRequest, decision proto.PermissionDeci
 func (d *driver) newGrants(repos []int) []agents.DirGrant {
 	var grants []agents.DirGrant
 	for _, at := range repos {
-		if at >= len(d.repos) || d.agent.granted[d.repos[at].ID] {
+		repo := d.repos[at]
+		if d.agent.granted[repo.ID] {
 			continue
 		}
-		repo := d.repos[at]
 		d.agent.granted[repo.ID] = true
 		grants = append(grants, agents.DirGrant{Dir: repo.Path, Write: repo.Mode != proto.RepoModeRead})
 	}

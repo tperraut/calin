@@ -41,13 +41,7 @@ func canonical(dir string) string {
 	}
 	return real
 }
-func inside(path, root string) bool {
-	if root == "" {
-		return false
-	}
-	rel, err := filepath.Rel(root, path)
-	return err == nil && filepath.IsLocal(rel)
-}
+func inside(path, root string) bool { return root != "" && files.Within(root, path) }
 func readLimit(path string, limit int64) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {

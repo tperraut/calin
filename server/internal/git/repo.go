@@ -155,3 +155,21 @@ func InitRepository(ctx context.Context, dir string) error {
 	_, err = writeGit(op, dir, "init", "--quiet", "-b", "main", ".").run()
 	return err
 }
+
+// CommonDir is the git directory that dir, the root of a work tree, shares with every other
+// worktree of its clone. Canonical.
+func CommonDir(ctx context.Context, dir string) (string, error) {
+	dir, err := workDir(dir)
+	if err != nil {
+		return "", err
+	}
+	name, err := readGit(ctx, dir, "rev-parse", "--git-common-dir").text()
+	if err != nil {
+		return "", err
+	}
+	common, err := files.Canonicalize(joinFrom(dir, name))
+	if err != nil {
+		return "", fsError(name, err)
+	}
+	return common, nil
+}

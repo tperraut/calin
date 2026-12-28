@@ -20,6 +20,12 @@ type Session struct {
 	Detail    *proto.SessionDetail
 	ClonePath func(repoID string) *string
 	SeenPulls func(repoID string) []proto.WorkPullRequest
+	// Refuse is asked where a save would land, before anything is written.
+	Refuse func(path string) error
+}
+
+func (s Session) imported() bool {
+	return s.Detail.Session.Imported != nil && *s.Detail.Session.Imported
 }
 
 func (s Session) Repo(id string) (proto.SessionRepo, error) {
@@ -50,6 +56,9 @@ func (s Session) ReadFile(id, path string) (proto.FileContent, error) {
 type UserSave func(proto.SessionRepo, func() (proto.FileContent, error)) (proto.FileContent, error)
 
 func (s Session) WriteFile(id, path string, request proto.WriteFileRequest, record func(proto.EventFileChanged) error, track UserSave) (proto.FileContent, error) {
+	if s.imported() {
+		return proto.FileContent{}, core.ReadOnlyImport()
+	}
 	r, e := s.Repo(id)
 	if e != nil {
 		return proto.FileContent{}, e
@@ -61,6 +70,15 @@ func (s Session) WriteFile(id, path string, request proto.WriteFileRequest, reco
 		return proto.FileContent{}, core.Errorf(core.Invalid, "the text is larger than 5 MB, the most the editor saves")
 	}
 	save := func() (proto.FileContent, error) {
+		target, e := git.ResolvePath(r.Path, path)
+		if e != nil {
+			return proto.FileContent{}, core.GitFailure(e)
+		}
+		if s.Refuse != nil {
+			if e := s.Refuse(target); e != nil {
+				return proto.FileContent{}, e
+			}
+		}
 		content, e := git.WriteFile(r.Path, path, request.Text, request.ExpectedHash)
 		if e != nil {
 			return proto.FileContent{}, core.GitFailure(e)
@@ -80,6 +98,9 @@ func (s Session) WriteFile(id, path string, request proto.WriteFileRequest, reco
 	return save()
 }
 func (s Session) TerminalDir(home core.Home, id *string) (string, error) {
+	if s.imported() {
+		return "", core.ReadOnlyImport()
+	}
 	if id != nil {
 		repo, e := s.Repo(*id)
 		return repo.Path, e

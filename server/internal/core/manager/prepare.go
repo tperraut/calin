@@ -73,6 +73,10 @@ type setupEnded struct {
 	failure string
 }
 
+// reposReady ends a preparation in which every repo was made ready.
+type reposReady struct{}
+
+// repoFailed ends one that stopped at that repo.
 type repoFailed struct {
 	repo string
 	err  error
@@ -81,6 +85,7 @@ type repoFailed struct {
 func (repoReady) prepared()    {}
 func (setupStarted) prepared() {}
 func (setupEnded) prepared()   {}
+func (reposReady) prepared()   {}
 func (repoFailed) prepared()   {}
 
 // preparation is repos being made ready in the background, and the turn that waits for them.
@@ -184,19 +189,21 @@ func (d *driver) plan(repo proto.Repo, mode proto.RepoMode, primary bool) attach
 }
 
 // onPrepared records a step of the preparation; the turn starts once it is over.
-func (d *driver) onPrepared(step prepared, open bool) error {
-	if !open {
+func (d *driver) onPrepared(step prepared) error {
+	switch step := step.(type) {
+	case reposReady:
 		ready := d.preparation
 		d.preparation = nil
 		ready.leave()
 		return d.firstTurn(ready.input)
-	}
-	if failed, ok := step.(repoFailed); ok {
+	case repoFailed:
 		d.preparation.leave()
 		d.preparation = nil
-		return d.fail(fmt.Sprintf("could not prepare repo %s: %v", failed.repo, failed.err))
+		return d.fail(fmt.Sprintf("could not prepare repo %s: %v", step.repo, step.err))
+	case repoReady, setupStarted, setupEnded:
+		return d.recordPrepared(step, nil)
 	}
-	return d.recordPrepared(step, nil)
+	return nil
 }
 
 // recordPrepared puts a step on record. agentID is the agent that asked for the repo through
@@ -210,6 +217,7 @@ func (d *driver) recordPrepared(step prepared, agentID *string) error {
 		return d.setupStarted(step.item)
 	case setupEnded:
 		return d.setupEnded(step)
+	case reposReady:
 	case repoFailed:
 		return step.err
 	}
@@ -237,44 +245,61 @@ func (d *driver) setupEnded(ended setupEnded) error {
 // prepareRepos makes the repos ready one after the other and reports each step. It ends at the
 // first failure, or early when cancelled.
 func (m *Manager) prepareRepos(plans []attachPlan) *job[prepared] {
-	return startJob(m.background, func(stop context.Context, report func(prepared) bool) {
+	current := plans[0].repo.Name
+	return startJob(m.background, func(stop context.Context, report func(prepared) bool) error {
 		for _, plan := range plans {
-			if stop.Err() != nil || !m.prepareRepo(stop, plan, report) {
-				return
+			current = plan.repo.Name
+			if err := stop.Err(); err != nil {
+				return err
+			}
+			if err := m.prepareRepo(stop, plan, report); err != nil {
+				return err
 			}
 		}
+		return nil
+	}, func(err error) prepared {
+		if err != nil {
+			return repoFailed{current, err}
+		}
+		return reposReady{}
 	})
 }
 
-// prepareRepo makes one repo ready, then runs the setup of a worktree that is new. False when the
-// preparation ends here: the repo failed, or nobody listens any more.
-func (m *Manager) prepareRepo(stop context.Context, plan attachPlan, report func(prepared) bool) bool {
+// prepareRepo makes one repo ready, then runs the setup of a worktree that is new. An error ends the
+// preparation there: the repo failed, or nobody listens any more.
+func (m *Manager) prepareRepo(stop context.Context, plan attachPlan, report func(prepared) bool) error {
 	// Nothing stops halfway through a change of the user's repo.
 	repo, fresh, err := m.attachRepo(context.WithoutCancel(stop), plan)
 	if err != nil {
-		report(repoFailed{plan.repo.Name, err})
-		return false
+		return err
 	}
 	if !report(repoReady{repo}) {
-		return false
+		return context.Canceled
 	}
 	// Setup is for a worktree that was just made (design spec, section 3): one that was already
 	// there has had it.
 	if plan.repo.Setup == nil || !fresh {
-		return true
+		return nil
 	}
 	item := m.toolItem("setup", plan.repo.Name, *plan.repo.Setup)
-	return report(setupStarted{item}) &&
-		report(runSetup(stop, item, plan.repo.Name, repo.Path, *plan.repo.Setup, plan.setupLimit, nil))
+	report(setupStarted{item})
+	if !report(runSetup(stop, item, plan.repo.Name, repo.Path, *plan.repo.Setup, plan.setupLimit, nil)) {
+		return context.Canceled
+	}
+	return nil
 }
 
 // runSetup runs the setup command of a repo in dir and ends its started item. live hears what the
 // command prints as it prints it.
 func runSetup(stop context.Context, item proto.Item, repo, dir, command string, limit time.Duration, live git.Live) setupEnded {
 	output, failure := "", ""
-	ran, err := git.RunSetup(stop, dir, command, limit, live)
+	var ran git.SetupRun
+	err := caught(func() (err error) {
+		ran, err = git.RunSetup(stop, dir, command, limit, live)
+		return core.GitFailure(err)
+	})
 	if err != nil {
-		failure = fmt.Sprintf("could not be run: %v", core.GitFailure(err))
+		failure = fmt.Sprintf("could not be run: %v", err)
 	} else {
 		output, failure = ran.Output, setupFailure(ran, limit)
 	}
@@ -355,6 +380,9 @@ func finished(item proto.Item, output string, failed bool) proto.Item {
 // is for the others (design spec, section 3, "Repo set"). fresh is true when a worktree was made
 // that was not there before.
 func (m *Manager) attachRepo(ctx context.Context, plan attachPlan) (repo proto.SessionRepo, fresh bool, err error) {
+	if err := m.refuseHeld(ctx, &plan.repo, plan.mode, plan.branch); err != nil {
+		return repo, false, err
+	}
 	repo = proto.SessionRepo{
 		ID:        m.ids.Next(),
 		SessionID: plan.sessionID,
