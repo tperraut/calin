@@ -1,0 +1,10 @@
+{"native_session":{"id":"uuid-0001","model":"gpt-6-luna"}}
+{"event":{"cache_read":0,"cache_write":0,"cost_usd":0.0,"tokens_in":0,"tokens_out":0,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14242}}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0002","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"ok"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"ok"},"id":"codex-1-msg-0002","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":14233,"cache_write":0,"cost_usd":0.0,"tokens_in":14865,"tokens_out":5,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14870}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053913000,"used":0.0}]}
+"turn_ended"

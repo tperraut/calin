@@ -1114,6 +1114,7 @@ func readBool(v *bool, d *decoder) {
 	}
 }
 
+func readUint8(v *uint8, d *decoder)   { *v = uint8(readUnsigned(d, math.MaxUint8, "u8")) }
 func readUint16(v *uint16, d *decoder) { *v = uint16(readUnsigned(d, math.MaxUint16, "u16")) }
 func readUint32(v *uint32, d *decoder) { *v = uint32(readUnsigned(d, math.MaxUint32, "u32")) }
 func readUint64(v *uint64, d *decoder) { *v = readUnsigned(d, math.MaxUint64, "u64") }

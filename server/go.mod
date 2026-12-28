@@ -8,7 +8,12 @@ tool (
 	honnef.co/go/tools/cmd/staticcheck
 )
 
-require github.com/mattn/go-sqlite3 v1.14.55
+require (
+	github.com/mattn/go-sqlite3 v1.14.55
+	github.com/nationallibraryofnorway/whatwg-url v0.9.2
+	go.yaml.in/yaml/v4 v4.0.0
+	golang.org/x/crypto/x509roots/fallback v0.0.0-20261222204925-9fdfd382df7f
+)
 
 require (
 	github.com/BurntSushi/toml v1.4.1-0.20240526193622-a339e1f7089c // indirect
@@ -16,7 +21,9 @@ require (
 	github.com/nishanths/exhaustive v0.18.0 // indirect
 	golang.org/x/exp/typeparams v0.0.0-20231108232855-2478ac86f678 // indirect
 	golang.org/x/mod v0.43.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
 	honnef.co/go/tools v0.8.2 // indirect
 )

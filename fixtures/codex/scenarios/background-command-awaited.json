@@ -1,0 +1,8 @@
+{
+  "turns": [
+    "Start `sleep 8; echo finished` in the shell with a yield time of 1000 ms. Say the word started. Then poll that same command until it ends, with empty input and a yield time of 10000 ms, and answer with the word done."
+  ],
+  "model": "gpt-6-luna",
+  "permission_mode": "autonomous",
+  "pause_secs": 1
+}

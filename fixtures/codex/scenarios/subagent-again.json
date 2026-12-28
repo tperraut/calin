@@ -1,0 +1,8 @@
+{
+  "turns": [
+    "I explicitly ask you to delegate to subagents. Spawn exactly one subagent whose task is: reply with the word one. Wait for it to finish. Then give the same subagent a second task: run `echo two` in the shell and reply with its output. Wait for that too, then answer with the word done."
+  ],
+  "model": "gpt-6-luna",
+  "permission_mode": "autonomous",
+  "pause_secs": 2
+}

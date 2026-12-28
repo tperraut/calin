@@ -1,0 +1,8 @@
+{
+  "turns": [
+    "I explicitly ask you to delegate to subagents. Spawn two subagents. The first one's task: run `echo quick` in the shell and reply with its output. The second one's task: run `sleep 20; echo slow` in the shell with a yield time of 25000 ms and reply with its output. As soon as the first one is done, end your turn with the word launched, while the second one is still running. Never close or interrupt a subagent, and never run these commands yourself."
+  ],
+  "model": "gpt-6-luna",
+  "permission_mode": "autonomous",
+  "pause_secs": 22
+}

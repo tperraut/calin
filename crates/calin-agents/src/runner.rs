@@ -14,6 +14,16 @@ use tokio::sync::mpsc;
 /// a full buffer is the backpressure that keeps an agent from outrunning the log.
 const OUTPUT_BUFFER: usize = 64;
 
+/// Token totals, as `EventBody::Usage` has them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TokenTotals {
+    pub input: u64,
+    pub output: u64,
+    /// `None` when the runner did not say.
+    pub cache_read: Option<u64>,
+    pub cache_write: Option<u64>,
+}
+
 /// What a runner needs to start an agent.
 #[derive(Clone, Default)]
 pub struct StartParams {
@@ -39,6 +49,9 @@ pub struct StartParams {
     /// The conversation to continue: the id a previous start of this agent
     /// announced with [`RunnerOutput::NativeSession`]. `None` starts a new one.
     pub resume: Option<String>,
+    /// What this agent's newest `Usage` said, zero before its first: see
+    /// "Totals" on [`Runner`].
+    pub reported_tokens: TokenTotals,
     /// The session's newest sequence number at start. It differs for every
     /// start within a session, so a runner that mints its own item ids can
     /// use it as a namespace.
@@ -73,6 +86,7 @@ impl std::fmt::Debug for StartParams {
             .field("model", &self.model)
             .field("effort", &self.effort)
             .field("resume", &self.resume)
+            .field("reported_tokens", &self.reported_tokens)
             .field("start_seq", &self.start_seq)
             .field(
                 "tool_endpoint",
@@ -99,6 +113,22 @@ pub struct PermissionAsk {
 /// The role of the subagent that stands for a command an agent left running
 /// in the background: it keeps the session working like a subagent does.
 pub const COMMAND_ROLE: &str = "shell";
+
+/// Told about a subagent whose call names no type.
+pub(crate) const DEFAULT_SUBAGENT_ROLE: &str = "subagent";
+
+/// A title is one line; a command can be a page.
+pub(crate) const TITLE_CHARS: usize = 200;
+
+/// The first line of `text`, short enough for a title.
+pub(crate) fn one_line(text: &str) -> String {
+    let line = text.trim().lines().next().unwrap_or_default().trim_end();
+    let mut title: String = line.chars().take(TITLE_CHARS).collect();
+    if line.chars().count() > TITLE_CHARS {
+        title.push('…');
+    }
+    title
+}
 
 /// A subagent an agent started inside its own process. It has no process and
 /// no conversation of its own: the runner tells its output apart by `key`.
@@ -181,6 +211,9 @@ pub enum RunnerOutput {
     /// forwards every request it receives and applies no policy of its own.
     /// [`PermissionAsk::subagent`] says which subagent asks, if one does.
     PermissionRequest(PermissionAsk),
+    /// The request with this id is void before its turn ends: who asked is
+    /// over. A decision that arrives afterwards is ignored.
+    PermissionVoid(String),
     /// The agent, or one of its subagents, started a subagent inside the
     /// same process. Sent after the `ItemStarted` of the tool item that
     /// started it and before any output that carries its key.
@@ -220,6 +253,21 @@ impl RunnerOutput {
             action: calin_proto::CompactionAction::Observed,
             context: None,
         })
+    }
+}
+
+pub(crate) fn event(body: EventBody) -> RunnerOutput {
+    RunnerOutput::Event(body)
+}
+
+/// An event of the subagent `owner`, or of the lead when there is none.
+pub(crate) fn event_of(owner: &Option<String>, body: EventBody) -> RunnerOutput {
+    match owner {
+        Some(key) => RunnerOutput::SubagentEvent {
+            key: key.clone(),
+            body,
+        },
+        None => event(body),
     }
 }
 
@@ -338,9 +386,10 @@ pub enum RunnerError {
 /// `SubagentStarted`, then reports what the subagent does as `SubagentEvent`
 /// (and `PermissionRequest` with the subagent's key) and closes it with
 /// `SubagentEnded`. A subagent may start subagents of its own; they end
-/// before it does. The item of the call that started a subagent belongs to
-/// the caller and completes after the `SubagentEnded`, unless the call
-/// returned at once and left the subagent running in the background.
+/// before it does, unless it left them running in the background. The item
+/// of the call that started a subagent belongs to the caller and completes
+/// after the `SubagentEnded`, unless the call returned at once and left the
+/// subagent running in the background.
 ///
 /// A subagent's items complete before its `SubagentEnded`. A subagent that
 /// runs in the foreground ends before the `TurnEnded` of the turn that
@@ -348,16 +397,25 @@ pub enum RunnerError {
 /// its items with it: they are the one exception to the rule above, and
 /// its outputs, its `SubagentEnded` included, may arrive between turns.
 /// Every subagent is over once the agent has `Exited`, whether or not the
-/// runner could still say so. Totals (`Usage`) are reported for the whole
-/// process, as an `Event` of the agent itself.
+/// runner could still say so.
+///
+/// # Totals
+///
+/// `Usage` is an `Event` of the agent itself and covers its whole process,
+/// subagents included. The orchestrator records the difference between two
+/// of them, across restarts too, and takes a total that falls for a counter
+/// that began again at zero, whose cost it cannot tell. A runner that adds
+/// the total up itself goes on from [`StartParams::reported_tokens`], so
+/// that it never falls.
 ///
 /// # Permission requests
 ///
 /// A request blocks its tool call, not the stream: other outputs may follow
 /// while it waits. Allowed, the call runs. Denied, its item completes as
 /// `declined` and the turn goes on. A request lives no longer than its turn:
-/// `TurnEnded` and `Exited` void every request still unanswered, and a
-/// decision that arrives afterwards is ignored.
+/// `TurnEnded` and `Exited` void every request still unanswered,
+/// `PermissionVoid` a single one, and a decision that arrives afterwards is
+/// ignored.
 ///
 /// # Interrupt and stop
 ///

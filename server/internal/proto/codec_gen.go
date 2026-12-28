@@ -234,7 +234,7 @@ func (v *Agent) decode(d *decoder) {
 func (v Agent) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *Agent) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfAgentActivity = []string{"running", "open_tools", "last_output_at", "turn_started_at", "waiting_for"}
+var fieldsOfAgentActivity = []string{"running", "open_tools", "last_output_at", "turn_started_at", "last_turn_ended_at", "failed_at", "waiting_for"}
 
 func (v *AgentActivity) encode(e *encoder) {
 	e.raw(`{"running":`)
@@ -245,6 +245,14 @@ func (v *AgentActivity) encode(e *encoder) {
 	writeOption(&v.LastOutputAt, e, writeInt64)
 	e.raw(`,"turn_started_at":`)
 	writeOption(&v.TurnStartedAt, e, writeInt64)
+	if v.LastTurnEndedAt != nil {
+		e.raw(`,"last_turn_ended_at":`)
+		writeOption(&v.LastTurnEndedAt, e, writeInt64)
+	}
+	if v.FailedAt != nil {
+		e.raw(`,"failed_at":`)
+		writeOption(&v.FailedAt, e, writeInt64)
+	}
 	e.raw(`,"waiting_for":`)
 	writeList(&v.WaitingFor, e, (*WaitedOn).encode)
 	e.raw(`}`)
@@ -273,15 +281,23 @@ func (v *AgentActivity) decode(d *decoder) {
 			if d.markSeen(&seen, 1<<3, "turn_started_at") {
 				readOption(&v.TurnStartedAt, d, readInt64)
 			}
+		case "last_turn_ended_at":
+			if d.markSeen(&seen, 1<<4, "last_turn_ended_at") {
+				readOption(&v.LastTurnEndedAt, d, readInt64)
+			}
+		case "failed_at":
+			if d.markSeen(&seen, 1<<5, "failed_at") {
+				readOption(&v.FailedAt, d, readInt64)
+			}
 		case "waiting_for":
-			if d.markSeen(&seen, 1<<4, "waiting_for") {
+			if d.markSeen(&seen, 1<<6, "waiting_for") {
 				readList(&v.WaitingFor, d, (*WaitedOn).decode)
 			}
 		default:
 			d.tagOrUnknown(&seen, "")
 		}
 	}
-	d.require(seen, 0x12, fieldsOfAgentActivity)
+	d.require(seen, 0x42, fieldsOfAgentActivity)
 	d.closeObject()
 }
 
@@ -12924,7 +12940,7 @@ func (v *StepTodoManual) decodeMembers(d *decoder, seen uint64) {
 
 func (v StepTodoManual) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
 
-var fieldsOfSystemMemory = []string{"server_bytes", "children_bytes", "children_count"}
+var fieldsOfSystemMemory = []string{"server_bytes", "children_bytes", "children_count", "machine_used_bytes", "machine_total_bytes", "cpu_percent"}
 
 func (v *SystemMemory) encode(e *encoder) {
 	e.raw(`{"server_bytes":`)
@@ -12933,6 +12949,12 @@ func (v *SystemMemory) encode(e *encoder) {
 	writeOption(&v.ChildrenBytes, e, writeUint64)
 	e.raw(`,"children_count":`)
 	writeOption(&v.ChildrenCount, e, writeUint32)
+	e.raw(`,"machine_used_bytes":`)
+	writeOption(&v.MachineUsedBytes, e, writeUint64)
+	e.raw(`,"machine_total_bytes":`)
+	writeOption(&v.MachineTotalBytes, e, writeUint64)
+	e.raw(`,"cpu_percent":`)
+	writeOption(&v.CPUPercent, e, writeUint8)
 	e.raw(`}`)
 }
 
@@ -12954,6 +12976,18 @@ func (v *SystemMemory) decode(d *decoder) {
 		case "children_count":
 			if d.markSeen(&seen, 1<<2, "children_count") {
 				readOption(&v.ChildrenCount, d, readUint32)
+			}
+		case "machine_used_bytes":
+			if d.markSeen(&seen, 1<<3, "machine_used_bytes") {
+				readOption(&v.MachineUsedBytes, d, readUint64)
+			}
+		case "machine_total_bytes":
+			if d.markSeen(&seen, 1<<4, "machine_total_bytes") {
+				readOption(&v.MachineTotalBytes, d, readUint64)
+			}
+		case "cpu_percent":
+			if d.markSeen(&seen, 1<<5, "cpu_percent") {
+				readOption(&v.CPUPercent, d, readUint8)
 			}
 		default:
 			d.tagOrUnknown(&seen, "")
@@ -13429,7 +13463,7 @@ func (v *TaskUsage) decode(d *decoder) {
 func (v TaskUsage) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *TaskUsage) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfTeamMember = []string{"session_id", "agent_id", "name", "role", "runner", "model", "selected_model", "effort", "state", "message_count", "cost_usd", "tokens", "activity", "active_time"}
+var fieldsOfTeamMember = []string{"session_id", "agent_id", "name", "role", "runner", "model", "selected_model", "effort", "state", "failed_at", "message_count", "cost_usd", "tokens", "activity", "active_time"}
 
 func (v *TeamMember) encode(e *encoder) {
 	e.raw(`{"session_id":`)
@@ -13452,6 +13486,10 @@ func (v *TeamMember) encode(e *encoder) {
 	writeOption(&v.Effort, e, (*Effort).encode)
 	e.raw(`,"state":`)
 	v.State.encode(e)
+	if v.FailedAt != nil {
+		e.raw(`,"failed_at":`)
+		writeOption(&v.FailedAt, e, writeInt64)
+	}
 	e.raw(`,"message_count":`)
 	writeUint32(&v.MessageCount, e)
 	e.raw(`,"cost_usd":`)
@@ -13512,31 +13550,35 @@ func (v *TeamMember) decode(d *decoder) {
 			if d.markSeen(&seen, 1<<8, "state") {
 				v.State.decode(d)
 			}
+		case "failed_at":
+			if d.markSeen(&seen, 1<<9, "failed_at") {
+				readOption(&v.FailedAt, d, readInt64)
+			}
 		case "message_count":
-			if d.markSeen(&seen, 1<<9, "message_count") {
+			if d.markSeen(&seen, 1<<10, "message_count") {
 				readUint32(&v.MessageCount, d)
 			}
 		case "cost_usd":
-			if d.markSeen(&seen, 1<<10, "cost_usd") {
+			if d.markSeen(&seen, 1<<11, "cost_usd") {
 				readFloat64(&v.CostUSD, d)
 			}
 		case "tokens":
-			if d.markSeen(&seen, 1<<11, "tokens") {
+			if d.markSeen(&seen, 1<<12, "tokens") {
 				readUint64(&v.Tokens, d)
 			}
 		case "activity":
-			if d.markSeen(&seen, 1<<12, "activity") {
+			if d.markSeen(&seen, 1<<13, "activity") {
 				readOption(&v.Activity, d, (*AgentActivity).decode)
 			}
 		case "active_time":
-			if d.markSeen(&seen, 1<<13, "active_time") {
+			if d.markSeen(&seen, 1<<14, "active_time") {
 				readOption(&v.ActiveTime, d, (*ActiveTime).decode)
 			}
 		default:
 			d.tagOrUnknown(&seen, "")
 		}
 	}
-	d.require(seen, 0xf15, fieldsOfTeamMember)
+	d.require(seen, 0x1d15, fieldsOfTeamMember)
 	d.closeObject()
 }
 

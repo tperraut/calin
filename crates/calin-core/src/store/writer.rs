@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use calin_agents::TokenTotals;
 use calin_proto::{
     AttachRepoRequest, Attachment, Event, EventBody, Graph, Session, SessionDetail, SessionStatus,
     SessionUsage, TeamMember, Timeline, Usage, UsageSession, WorkLink, WorkflowRun,
@@ -148,6 +149,11 @@ pub(super) enum Cmd {
     Usage {
         query: UsageQuery,
         reply: Reply<Usage>,
+    },
+    ReportedTokens {
+        session_id: String,
+        agent_id: String,
+        reply: Reply<TokenTotals>,
     },
     SessionUsage {
         query: UsageQuery,
@@ -428,6 +434,13 @@ impl Writer {
                 }
                 Cmd::Usage { query, reply } => {
                     let _ = reply.send(usage::usage(&self.db, &query));
+                }
+                Cmd::ReportedTokens {
+                    session_id,
+                    agent_id,
+                    reply,
+                } => {
+                    let _ = reply.send(index::reported_tokens(&self.db, &session_id, &agent_id));
                 }
                 Cmd::SessionUsage {
                     query,

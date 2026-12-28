@@ -65,13 +65,13 @@ const agentLink = (page) => page.getByRole("link", { name: /Open its conversatio
 const openFlow = (view) => view.getByRole("tablist", { name: "Task tools" }).getByRole("tab", { name: "Flow" }).click();
 /**
  * Opens the lead's conversation from the graph. A task just started from the New task page gets
- * there by itself, so the link may be gone before it is clicked.
+ * there by itself, so the link may be gone before it is clicked. Each try is short: a click still
+ * waiting for its link would fire on the next graph the page shows.
  */
 const leadChat = async (page) => {
-  const there = () => page.waitForURL(/[?&]agent=/, { timeout: 30000 });
-  if (/[?&]agent=/.test(page.url())) return;
-  await Promise.race([agentLink(page).click(), there()]).catch(() => {});
-  await there();
+  for (let tries = 0; tries < 30 && !/[?&]agent=/.test(page.url()); tries++)
+    await agentLink(page).click({ timeout: 1000 }).catch(() => {});
+  await page.waitForURL(/[?&]agent=/, { timeout: 5000 });
 };
 /** A state icon, by the state's name (src/ui/states.ts). */
 const stateIcon = (scope, name) => scope.getByRole("img", { name, exact: true }).first();
@@ -337,18 +337,22 @@ try {
       const counts = bar.querySelector("div").lastElementChild.getBoundingClientRect();
       const middle = (usage.left + usage.right) / 2;
       const times = [...bar.querySelectorAll("a[data-usage-link] [data-provider] > span > span")];
-      // The memory item sits between the usage and the cost and shows a server number (in the text
-      // that is displayed, whichever label length the bar's width picked).
+      // The processor and memory item sits between the usage and the cost; `use` is the text that is
+      // displayed, whichever length the bar's width picked.
       const memory = bar.querySelector("[data-memory]");
       const spot = memory?.getBoundingClientRect();
       return {
-        memory: spot !== undefined && /\d+(\.\d)? (MB|GB)/.test(memory.innerText) && usage.right <= spot.left && spot.right <= cost.left,
+        use: memory?.innerText ?? "",
+        placed: spot !== undefined && usage.right <= spot.left && spot.right <= cost.left,
         centred: Math.abs(middle - window.innerWidth / 2) <= 2,
         apart: counts.right <= usage.left && usage.right <= cost.left,
         timed: times.length > 0 && times.every((time) => time.getBoundingClientRect().width > 0),
         fits: bar.scrollWidth <= bar.clientWidth && document.documentElement.scrollWidth <= window.innerWidth + 1,
       };
     });
+  // The processor's share, then Calin's memory, the machine's used and its total, and the share used.
+  const allSizes = /^\d+%\s*·\s*\d+(\.\d)?( MB| GB)? \/ \d+\.\d( GB)? \/ \d+\.\d GB \(\d+%\)$/;
+  const sharesOnly = /^\d+%\s*·\s*\d+%$/;
   for (const width of [1280, 1920]) {
     const wide = await open({ width, height: 800 }, `bar-${width}`, { paired: false });
     current = wide;
@@ -357,7 +361,7 @@ try {
     await wide.page.locator("footer [data-memory]").waitFor({ timeout: 15000 });
     const clear = await barClear(wide.page);
     check(`at ${width} px the usage sits in the middle with its times, between the counts and the cost`, clear.centred && clear.apart && clear.timed && clear.fits, JSON.stringify(clear));
-    check(`at ${width} px the memory item shows the server's memory between the usage and the cost`, clear.memory, JSON.stringify(clear));
+    check(`at ${width} px the processor and memory item shows every size between the usage and the cost`, clear.placed && allSizes.test(clear.use.trim()), JSON.stringify(clear));
     await wide.shot("status-bar");
   }
   // Two real providers cannot run in dry run: the browser is given a made-up limits answer instead.
@@ -380,7 +384,7 @@ try {
     await two.page.locator("footer [data-memory]").waitFor({ timeout: 15000 });
     const clear = await barClear(two.page);
     check(`with two providers at ${width} px the usage is still in the middle with its times`, clear.centred && clear.apart && clear.timed && clear.fits, JSON.stringify(clear));
-    check(`with two providers at ${width} px the memory item still shows a number, clear of the cost`, clear.memory, JSON.stringify(clear));
+    check(`with two providers at ${width} px the processor and memory item shows ${width === 1280 ? "both shares" : "every size"}, clear of the cost`, clear.placed && (width === 1280 ? sharesOnly : allSizes).test(clear.use.trim()), JSON.stringify(clear));
     await two.shot("status-bar");
   }
   const pinnedModel = "claude-opus-5-6";
@@ -605,12 +609,24 @@ try {
   await page.goto(`${base}/tasks/${backgroundId}`);
   await stateIcon(page.locator("main"), "Working").waitFor({ timeout: 3000 }).catch(() => {});
   check("the task page shows it working, not to review", (await stateIcon(page.locator("main"), "Working").count()) > 0);
-  // The header of the lead's chat says what it runs in the background, while it runs.
+  // The strip above the message box of the lead's chat says what runs in the background, while it runs.
   await leadChat(page);
-  const backgroundLine = page.locator('[data-part="background"]');
-  const backgroundSaid = await backgroundLine.waitFor({ timeout: 3000 }).then(() => backgroundLine.textContent(), () => "");
-  check("the header of the agent's chat names its background work", /^1 in background: /.test(backgroundSaid ?? ""), backgroundSaid);
+  const strip = page.getByRole("button", { name: /^Background activity: / });
+  const stripRows = page.getByRole("list", { name: "Background activity" }).getByRole("listitem");
+  const stripSaid = await strip.waitFor({ timeout: 3000 }).then(() => strip.innerText(), () => "");
+  check("the strip above the message box counts the background work, folded",
+    stripSaid.trim() === "1 command in background" && (await strip.getAttribute("aria-expanded")) === "false" && (await stripRows.count()) === 0, stripSaid);
   await page.screenshot({ path: join(shots, "desk-chat-background.png") });
+  await strip.click();
+  await stripRows.first().waitFor({ timeout: 2000 }).catch(() => {});
+  const commandRow = await stripRows.allInnerTexts();
+  check("unfolded, it names the command and how long it runs, with no link",
+    commandRow.length === 1 && /^command[^]* s$/.test(commandRow[0].trim()) && (await stripRows.getByRole("link").count()) === 0, commandRow.join(" | "));
+  await page.setViewportSize(PHONE);
+  const stripBox = await strip.boundingBox({ timeout: 1500 }).catch(() => null);
+  check("on a phone the strip's button is at least 44 px and nothing scrolls sideways",
+    stripBox?.height >= 44 && stripBox.x + stripBox.width <= PHONE.width && !(await overflows(page)), JSON.stringify(stripBox));
+  await page.setViewportSize(DESKTOP);
   let backgroundEnded = false;
   for (let i = 0; i < 80 && !backgroundEnded; i++) {
     backgroundEnded = (await attentionOf()) === "review";
@@ -619,6 +635,33 @@ try {
   check("it is to review once the command has ended", backgroundEnded);
   await stateIcon(page.locator("main"), "To review").waitFor({ timeout: 15000 }).catch(() => {});
   check("the task page follows", (await stateIcon(page.locator("main"), "To review").count()) > 0);
+
+  check("nothing is left above the message box once the command has ended", (await strip.count()) === 0);
+
+  // ---- A lead that dispatched agents: the strip, still unfolded, lists them with the task's step.
+  // Each child asks before its edit, so the team stays as it is until it is answered.
+  const teamId = await startTask("Ship the export demo: orchestrate demo: steps", [], "ask");
+  await page.goto(`${base}/tasks/${teamId}`);
+  await leadChat(page);
+  const teamChat = page.url();
+  const askingRows = stripRows.filter({ hasText: "Needs you" });
+  await askingRows.nth(1).waitFor({ timeout: 20000 }).catch(() => {});
+  const teamRows = await stripRows.allInnerTexts();
+  check("the strip lists each dispatched agent, waiting for the user",
+    teamRows.length === 2 && ["part A", "part B"].every((part) => teamRows.some((row) => row.includes(part) && row.includes("Needs you"))), teamRows.join(" | "));
+  const teamStep = await page.locator('[data-part="activity-step"]').innerText({ timeout: 2000 }).catch(() => "");
+  check("the strip names the task's step under way", /^Step 2 of 3: Implement/.test(teamStep), teamStep);
+  await desk.shot("chat-strip-team");
+  for (const part of ["part A", "part B"]) {
+    await stripRows.filter({ hasText: part }).getByRole("link").click();
+    await allowOnce.first().waitFor({ timeout: 20000 });
+    await allowOnce.first().click();
+    await allowOnce.first().waitFor({ state: "detached", timeout: 20000 });
+    await page.goto(teamChat);
+  }
+  await strip.waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
+  check("each row opened its agent's chat, and once answered there the agents left the strip", (await strip.count()) === 0);
+  await settled(teamId, "review");
 
   // ---- A usage limit: the task waits, says when it continues, and continues by itself; one told
   // to wait for the user stays waiting. (The mock's window resets after CALIN_MOCK_LIMIT_RESET_MS.)

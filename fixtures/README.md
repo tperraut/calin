@@ -88,7 +88,7 @@ CALIN_BLESS=1 cargo test -p calin-agents every_fixture_maps
 
 ## Codex recordings
 
-Made with codex-cli 0.172.0, model `gpt-6-luna`, on a ChatGPT plan.
+Made with codex-cli 0.172.0, model `gpt-6-luna`, on a ChatGPT plan:
 
 | Recording | What it holds |
 | --- | --- |
@@ -97,6 +97,39 @@ Made with codex-cli 0.172.0, model `gpt-6-luna`, on a ChatGPT plan.
 | `interrupt` | `autonomous`: `turn/interrupt` during `sleep 20`, the command fails, a second turn runs |
 | `resume` | `thread/resume` of `edit-file`'s thread in a new process; the model remembers |
 | `unknown-model` | A model the plan does not offer: the turn fails with an error |
+
+Made with codex-cli 0.179.0. Codex has two ways to run subagents and the model decides which:
+`gpt-6-luna` announces one with a `subAgentActivity` item (its name, no prompt), `gpt-5.6-luna`
+with a `spawnAgent` call (its prompt). The recordings of the second end in `-v1`. In both, the
+subagent is another thread on the connection with no `thread/started` of its own; each task is a
+turn of that thread, from `turn/started` to `turn/completed`.
+
+| Recording | What it holds |
+| --- | --- |
+| `subagent`, `subagent-v1` | A subagent runs a command; the lead waits for it |
+| `parallel-subagents`, `parallel-subagents-v1` | Two subagents; the slow one is still running when the turn ends, and ends between turns |
+| `subagent-again`, `subagent-again-v1` | The same subagent gets a second task: a second turn of its thread |
+| `stop-subagent`, `stop-subagent-v1` | The lead stops a subagent: its turn ends `interrupted`. In v1 its command's `item/completed` (`failed`) comes after that turn's end |
+| `interrupt-subagent` | `turn/interrupt` ends the lead's turn only; the subagent finishes after the next turn |
+| `nested-subagents` | A subagent starts one of its own and ends before it |
+| `subagent-permission` | `accept_edits`: a subagent's command is asked about, with the subagent's `threadId` |
+| `subagent-background-command` | A command outlives the subagent that started it |
+| `resume-subagent` | A new process resumes the thread of `stop-subagent`: no subagent comes back, and the thread's token total is repeated under its last turn's id |
+| `background-command` | A command still running when the turn ends: its `item/completed` comes when the process ends, between turns |
+| `background-command-later-turn` | The same, ending while a later turn runs another command |
+| `background-command-awaited` | The model goes on, then polls the command until it ends in the same turn |
+| `background-command-stopped` | The model stops a command with Ctrl-C: `item/completed` is `failed` |
+| `interrupt-command` | `turn/interrupt` during `sleep 20`: the command runs on and completes in the next turn |
+
+A `~/.codex/AGENTS.md` ends up in the recording, because the agents do what it says. Hide it from
+the CLI, and only from it, with a wrapper (Linux, bubblewrap):
+
+```sh
+export empty="$(mktemp)" CALIN_CODEX_BIN="$(mktemp)"
+printf '#!/bin/sh\nexec bwrap --dev-bind / / --ro-bind %s "$HOME/.codex/AGENTS.md" codex "$@"\n' \
+    "$empty" > "$CALIN_CODEX_BIN"
+chmod +x "$CALIN_CODEX_BIN"
+```
 
 The `0.178.0/overload` recording uses the real Codex CLI with a local Responses server
 and an empty `CODEX_HOME`. The server returns a `response.failed` event with error code
@@ -133,6 +166,7 @@ scripts/scrub-fixture.py fixtures/raw/codex-<version>/<name>.jsonl \
     fixtures/codex/<version>/<name>.jsonl --workdir <the "workdir" of the raw file's last line>
 ```
 
-`resume` continues the raw recording of `edit-file`; record that one first. The
+`resume` continues the raw recording of `edit-file`, and `resume-subagent` that of `stop-subagent`;
+record those first. The
 golden tests replay both directions: what the runner writes must equal what was
 recorded, and what it makes of the output must equal `<name>.expected.jsonl`.

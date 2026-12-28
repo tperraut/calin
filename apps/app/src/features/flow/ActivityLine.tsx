@@ -10,7 +10,7 @@ import type { FlowAgent } from "./team";
 export const SILENT_COLOR = "var(--c-state-question)";
 
 /** The line of an agent and the clock it counts with. */
-export function useActivity(agent: () => FlowAgent): {
+export function useActivity(agent: () => Pick<FlowAgent, "activity" | "state">): {
   line: Accessor<ActivityLine | undefined>;
   now: Accessor<number>;
 } {

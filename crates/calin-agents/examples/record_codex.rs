@@ -20,6 +20,7 @@
 //!   "permission_mode": "ask",          ask, accept_edits or autonomous; default ask
 //!   "permissions": ["allow", "deny"],  answers to permission requests in order; the last repeats
 //!   "interrupt_after_secs": 6,         interrupt the first turn this long after it started
+//!   "pause_secs": 10,                  keep listening this long after each turn before going on
 //!   "resume_from": "edit-file",        continue that recording's thread, in its directory
 //!   "timeout": 180                     give up after this many seconds
 //! }
@@ -91,6 +92,8 @@ async fn main() -> Result<(), String> {
         .as_u64()
         .map(Duration::from_secs);
     let mut interrupt_at = interrupt.map(|delay| tokio::time::Instant::now() + delay);
+    let pause = Duration::from_secs(scenario["pause_secs"].as_u64().unwrap_or(0));
+    let mut go_on_at = None;
     let mut next_turn = 1;
     let mut asked = 0;
     let deadline = tokio::time::Instant::now() + timeout;
@@ -98,6 +101,16 @@ async fn main() -> Result<(), String> {
         let wake = interrupt_at.unwrap_or(deadline).min(deadline);
         let output = tokio::select! {
             output = handle.next_output() => output,
+            () = tokio::time::sleep_until(go_on_at.unwrap_or(deadline)), if go_on_at.is_some() => {
+                go_on_at = None;
+                match turns.get(next_turn) {
+                    Some(text) => handle.send_message(text.clone()),
+                    None => handle.stop(),
+                }
+                .map_err(|err| err.to_string())?;
+                next_turn += 1;
+                continue;
+            }
             () = tokio::time::sleep_until(wake) => {
                 if interrupt_at.take().is_some() {
                     eprintln!("interrupting");
@@ -121,13 +134,7 @@ async fn main() -> Result<(), String> {
                     .resolve_permission(ask.request.id, decision, None)
                     .map_err(|err| err.to_string())?;
             }
-            RunnerOutput::TurnEnded if next_turn < turns.len() => {
-                handle
-                    .send_message(turns[next_turn].clone())
-                    .map_err(|err| err.to_string())?;
-                next_turn += 1;
-            }
-            RunnerOutput::TurnEnded => handle.stop().map_err(|err| err.to_string())?,
+            RunnerOutput::TurnEnded => go_on_at = Some(tokio::time::Instant::now() + pause),
             RunnerOutput::Exited(Exit::Error(message)) => return Err(message),
             RunnerOutput::Exited(Exit::Ok) => break,
             _ => {}

@@ -1,0 +1,8 @@
+{
+  "turns": [
+    "I explicitly ask you to delegate to subagents. Spawn exactly one subagent whose task is: start `sleep 15; echo finished` in the shell with a yield time of 1000 ms, so that it is left running in the background, then reply at once with the word started, without polling it. Wait for the subagent to finish, then answer with the word done. Never run the command yourself."
+  ],
+  "model": "gpt-6-luna",
+  "permission_mode": "autonomous",
+  "pause_secs": 16
+}

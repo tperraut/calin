@@ -504,19 +504,32 @@ type Health struct {
 	PrivateNetwork *PrivateNetworkStatus `json:"private_network"`
 }
 
-// The memory the Calin server uses, as the operating system counts it
-// (`GET /system/memory`).
+// The memory Calin uses, and the processor and memory use of the machine it
+// runs on, as the operating system counts them (`GET /system/memory`).
+//
+// The memory of a process is its proportional share on Linux (a page that
+// several processes share is split between them), else its resident memory.
 type SystemMemory struct {
-	// Resident memory of the `calin` process, in bytes.
+	// Memory of the `calin` process, in bytes.
 	ServerBytes uint64 `json:"server_bytes"`
 
-	// Resident memory of every process Calin started and that still runs
-	// (agent CLIs, terminals, git), children and grandchildren; absent when
-	// the system could not list them.
+	// Memory of every process Calin started and that still runs (agent
+	// CLIs, terminals, git), children and grandchildren; absent when the
+	// system could not list them.
 	ChildrenBytes *uint64 `json:"children_bytes"`
 
 	// How many processes `children_bytes` adds up.
 	ChildrenCount *uint32 `json:"children_count"`
+
+	// Memory in use on the whole machine, by Calin and everything else;
+	// caches the system can take back are not counted.
+	MachineUsedBytes *uint64 `json:"machine_used_bytes"`
+
+	// Memory the machine has.
+	MachineTotalBytes *uint64 `json:"machine_total_bytes"`
+
+	// How busy the machine's cores are, all together, from 0 to 100.
+	CPUPercent *uint8 `json:"cpu_percent"`
 }
 
 // What `Health` says of private network mode.

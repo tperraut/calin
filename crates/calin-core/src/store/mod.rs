@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 
+use calin_agents::TokenTotals;
 use calin_proto::{
     AttachRepoRequest, Attachment, ConversationSnapshot, Event, EventBody, Graph, IssueRef,
     PermissionMode, Session, SessionDetail, SessionUsage, TeamMember, Timeline, Usage,
@@ -541,6 +542,20 @@ impl Store {
         self.call(|reply| Cmd::SessionUsage {
             query,
             session_id,
+            reply,
+        })
+        .await
+    }
+
+    /// The token totals an agent last reported; zero before its first report.
+    pub(crate) async fn reported_tokens(
+        &self,
+        session_id: &str,
+        agent_id: &str,
+    ) -> Result<TokenTotals> {
+        self.call(|reply| Cmd::ReportedTokens {
+            session_id: session_id.to_owned(),
+            agent_id: agent_id.to_owned(),
             reply,
         })
         .await

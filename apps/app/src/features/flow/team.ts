@@ -2,11 +2,14 @@
 // and the links between them in three kinds (README "Decisions": prompt, report, question).
 // Pure: the graph and the team come from the server, the user's own links from the events.
 import type { ActiveTime } from "@calin/client/gen/ActiveTime";
+import type { Agent } from "@calin/client/gen/Agent";
 import type { AgentActivity } from "@calin/client/gen/AgentActivity";
+import type { AgentStatus } from "@calin/client/gen/AgentStatus";
 import type { Effort } from "@calin/client/gen/Effort";
 import type { EventBody } from "@calin/client/gen/EventBody";
 import type { Graph } from "@calin/client/gen/Graph";
 import type { GraphEdge } from "@calin/client/gen/GraphEdge";
+import type { GraphNode } from "@calin/client/gen/GraphNode";
 import type { TeamMember } from "@calin/client/gen/TeamMember";
 import { NO_TRAFFIC, type UserTraffic } from "@calin/client/sessionView";
 import { runnerLabel } from "../../model/choices";
@@ -19,8 +22,22 @@ export const LINK_KINDS: readonly LinkKind[] = ["prompt", "report", "question"];
 /** The node id of the user, as the graph names it. */
 export const USER = "user";
 
-/** A subagent of the CLI that runs now: what it was asked to do, and since when. */
-export type RunningSubagent = { id: string; name: string; since: number | undefined };
+/** A subagent of the CLI, or a shell command it left running (role `shell`): what it was asked to do. */
+export type Subagent = {
+  id: string;
+  agentId: string;
+  name: string;
+  role: string;
+  /** When it began. */
+  since: number | undefined;
+  activity: AgentActivity | undefined;
+};
+export type FailedSubagent = Subagent & {
+  /** From an old server, its newest sign of life. */
+  failedAt: number;
+  /** When the agent that started it last ended a turn. */
+  starterEndedTurnAt: number | undefined;
+};
 export type StatusEvent = Extract<EventBody, { type: "session_status" }>;
 const UNKNOWN_FAILURE = { reason: null };
 
@@ -48,7 +65,12 @@ export type FlowAgent = {
   /** Subagents its lead started, finished ones included. */
   subagents: number;
   /** The ones that run now, each drawn inside the node of its session. */
-  runningSubagents: readonly RunningSubagent[];
+  runningSubagents: readonly Subagent[];
+  failedSubagents: readonly FailedSubagent[];
+  /** When its session failed; from an old server, when it last reported: a failure reports too. */
+  failedAt: number | undefined;
+  /** When its session's lead, or one before it, last ended a turn; absent from an old server. */
+  endedTurnAt: number | undefined;
   /** What it does now, from the server; absent from an old server. */
   activity: AgentActivity | undefined;
   activeTime: ActiveTime | undefined;
@@ -113,11 +135,51 @@ export function flowModel(
     return false;
   };
 
+  const spawnedAt = new Map<string, number>();
+  const reportedAt = new Map<string, number>();
+  for (const edge of graph.edges) {
+    if (edge.kind === "spawned") spawnedAt.set(edge.to, edge.last_ts);
+    const from = memberOf(edge.from);
+    if (edge.kind === "report" && from !== undefined && from !== memberOf(edge.to))
+      reportedAt.set(from, Math.max(edge.last_ts, reportedAt.get(from) ?? 0));
+  }
+  const subagentOf = (node: GraphNode, agent: Agent): Subagent => {
+    const since = node.activity?.turn_started_at ?? spawnedAt.get(node.id);
+    return {
+      id: node.id,
+      agentId: agent.id,
+      name: node.label,
+      role: agent.role,
+      since,
+      activity: node.activity,
+    };
+  };
+
+  const failedSubagentOf = (node: GraphNode, agent: Agent): FailedSubagent => {
+    const subagent = subagentOf(node, agent);
+    return {
+      ...subagent,
+      failedAt: node.activity?.failed_at ?? node.activity?.last_output_at ?? subagent.since ?? 0,
+      starterEndedTurnAt: nodes.get(`agent:${agent.parent_agent_id}`)?.activity?.last_turn_ended_at,
+    };
+  };
+  const endedTurnAt = (member: TeamMember): number | undefined => {
+    const leads = graph.nodes.filter(
+      (one) => one.agent?.kind === "process" && one.session_id === member.session_id,
+    );
+    const ends = [member.activity, ...leads.map((lead) => lead.activity)].flatMap(
+      (activity) => activity?.last_turn_ended_at ?? [],
+    );
+    return ends.length === 0 ? undefined : Math.max(...ends);
+  };
+
   const agents = team.map((member): FlowAgent => {
     const node = member.agent_id === null ? undefined : nodes.get(`agent:${member.agent_id}`);
     const subagents = graph.nodes.filter(
       (one) => one.agent?.kind === "subagent" && one.session_id === member.session_id,
     );
+    const subagentsIn = <T>(status: AgentStatus, read: (node: GraphNode, agent: Agent) => T) =>
+      subagents.flatMap((one) => (one.agent?.status === status ? [read(one, one.agent)] : []));
     const activity = member.activity ?? node?.activity;
     // Its turn ended while the sessions it dispatched still work: it waits, it is not "to review".
     const waits = activity !== undefined && activity.waiting_for.length > 0;
@@ -144,13 +206,10 @@ export function flowModel(
       cost: member.cost_usd,
       tokens: member.tokens,
       subagents: subagents.length,
-      runningSubagents: subagents
-        .filter((one) => one.agent?.status === "running")
-        .map((one) => ({
-          id: one.id,
-          name: one.label,
-          since: one.activity?.turn_started_at ?? undefined,
-        })),
+      runningSubagents: subagentsIn("running", subagentOf),
+      failedSubagents: subagentsIn("failed", failedSubagentOf),
+      failedAt: member.failed_at ?? reportedAt.get(sessionNode(member.session_id)),
+      endedTurnAt: endedTurnAt(member),
       activity,
       activeTime: member.active_time,
       centre: member.session_id === graph.root_session_id,

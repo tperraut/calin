@@ -2,32 +2,39 @@ import { Show, useContext } from "solid-js";
 import { Icon } from "../ui/Icon";
 import { Tooltip } from "../ui/Tooltip";
 import { AppDataContext } from "./data";
-import { memoryText, memoryTip } from "./memory";
+import { cpuText, memoryPercent, memoryText, memoryTip } from "./memory";
 
 /**
- * The status bar's memory item: an icon and `web 85 MB · server 142 MB`. It measures itself
- * against its container (the bar's right group): the labels go first (`85 · 142 MB`), then
- * the numbers, leaving the icon, whose tooltip keeps everything. Nothing is shown before the first
- * read.
+ * The status bar's use of the machine: the processor, then the memory (`memoryText`). It measures
+ * itself against its container (the bar's right group): the repeated units go first, then the
+ * sizes, then the share of the memory in use, leaving its icon. The tooltip keeps everything.
+ * Nothing is shown before the first read.
  */
 export function MemoryUse() {
   const { memory } = useContext(AppDataContext);
-  const full = () => memoryText(memory.web(), memory.server(), false);
-  const short = () => memoryText(memory.web(), memory.server(), true);
-  const tip = () => memoryTip(memory.web(), memory.server());
   return (
-    <Show when={full()}>
-      {(text) => (
-        <Tooltip text={tip()} placement="above">
+    <Show when={memory.use()}>
+      {(use) => (
+        <Tooltip text={memoryTip(use())} placement="above">
           <span
             role="img"
-            aria-label={tip()}
+            aria-label={memoryTip(use())}
             data-memory=""
             class="inline-flex items-center gap-1 whitespace-nowrap"
           >
+            <Show when={cpuText(use())}>
+              {(cpu) => (
+                <>
+                  <Icon name="cpu" />
+                  <span>{cpu()}</span>
+                  <span>·</span>
+                </>
+              )}
+            </Show>
             <Icon name="memory" />
-            <span class="hidden @min-[460px]:inline">{text()}</span>
-            <span class="hidden @min-[360px]:@max-[459px]:inline">{short()}</span>
+            <span class="hidden @min-[560px]:inline">{memoryText(use(), false)}</span>
+            <span class="hidden @min-[520px]:@max-[560px]:inline">{memoryText(use(), true)}</span>
+            <span class="hidden @min-[380px]:@max-[520px]:inline">{memoryPercent(use())}</span>
           </span>
         </Tooltip>
       )}

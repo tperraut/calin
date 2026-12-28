@@ -1,0 +1,44 @@
+{"native_session":{"id":"uuid-0001","model":"gpt-6-luna"}}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0001","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"I’ll "},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"start"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" the "},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"comma"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"nd wi"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"th a "},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"1-sec"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ond y"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ield,"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" then"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" poll"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" that"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" same"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" shel"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"l ses"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"sion "},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"until"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" it f"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"inish"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"es."},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"I’ll start the command with a 1-second yield, then poll that same shell session until it finishes."},"id":"codex-1-msg-0001","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'sleep 8; echo finished'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":null,"title":"/bin/bash -lc 'sleep 8; echo finished'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0004","status":"running"},"type":"item_started"}}
+{"event":{"cache_read":0,"cache_write":0,"cost_usd":0.0,"tokens_in":12683,"tokens_out":68,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":12751}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053913000,"used":0.0}]}
+{"subagent_started":{"description":"/bin/bash -lc 'sleep 8; echo finished'","item_id":"codex-1-exec-uuid-0004","key":"codex-1-exec-uuid-0004","parent":null,"role":"shell"}}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0002","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"started"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"started"},"id":"codex-1-msg-0002","status":"completed"},"type":"item_completed"}}
+{"event":{"delta":{"kind":"output","text":"finished\n"},"item_id":"codex-1-exec-uuid-0004","type":"item_delta"}}
+{"subagent_ended":{"key":"codex-1-exec-uuid-0004","ok":true}}
+{"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'sleep 8; echo finished'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":"finished\n","title":"/bin/bash -lc 'sleep 8; echo finished'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0004","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":12680,"cache_write":0,"cost_usd":0.0,"tokens_in":25509,"tokens_out":116,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":12874}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053913000,"used":0.0}]}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0003","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"done"},"item_id":"codex-1-msg-0003","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"done"},"id":"codex-1-msg-0003","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":25487,"cache_write":0,"cost_usd":0.0,"tokens_in":38455,"tokens_out":121,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":12951}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053913000,"used":0.0}]}
+"turn_ended"
