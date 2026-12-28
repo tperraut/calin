@@ -587,7 +587,7 @@ func asksInANode(t *testing.T) (*flow, string, *leadPlayer, string) {
 	asked, err := f.m.AgentAskUser(f.ctx, core.AgentRef{SessionID: id, AgentID: lead.params.AgentID}, "Blue?", nil)
 	check(t, err)
 	lead.answer("Waiting for the color.")
-	f.until(id, 0, proto.SessionStatusWaiting)
+	f.untilLabel(id, 0, "agent_status:idle")
 	f.stepOver(id)
 	return f, id, lead, asked
 }
