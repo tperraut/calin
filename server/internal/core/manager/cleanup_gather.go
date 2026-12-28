@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 
+	"calin/internal/core"
 	"calin/internal/core/workspace"
 	"calin/internal/files"
 	"calin/internal/git"
@@ -46,9 +47,7 @@ func (m *Manager) gather(ctx context.Context, scope proto.CleanupScope, known kn
 			archived[s.ID] = s.Archived
 		}
 	}
-	var survey cleanupSurvey
-	survey.uses = map[repoBranch][]string{}
-	survey.paths = map[string]int{}
+	survey := cleanupSurvey{uses: map[repoBranch][]string{}, imported: map[string]bool{}, paths: map[string]int{}}
 	depths := map[string]int{}
 	for index, s := range sessions {
 		session, err := m.Files(ctx, s.ID)
@@ -68,9 +67,10 @@ func (m *Manager) gather(ctx context.Context, scope proto.CleanupScope, known kn
 }
 
 type cleanupSurvey struct {
-	uses   map[repoBranch][]string
-	paths  map[string]int
-	levels [][]cleanupRead
+	uses     map[repoBranch][]string
+	imported map[string]bool
+	paths    map[string]int
+	levels   [][]cleanupRead
 }
 
 func (survey *cleanupSurvey) add(session workspace.Session, facts workspace.Facts, root string, index, depth int) {
@@ -81,6 +81,9 @@ func (survey *cleanupSurvey) add(session workspace.Session, facts workspace.Fact
 		survey.paths[repo.Path]++
 		if repo.Branch == nil {
 			continue
+		}
+		if imported {
+			survey.imported[*repo.Branch] = true
 		}
 		if imported || !facts.Archived {
 			key := repoBranch{repo.RepoID, *repo.Branch}
@@ -109,7 +112,10 @@ func (survey *cleanupSurvey) inspect(ctx context.Context, m *Manager, known know
 			read := &level[i]
 			s, r := read.session.Detail.Session, read.repo
 			read.shared = survey.paths[r.Path] > 1
-			read.facts.UsedByActive = slices.ContainsFunc(survey.uses[repoBranch{r.RepoID, *r.Branch}], func(id string) bool { return id != s.RootSessionID })
+			var err error
+			if read.facts.UsedByActive, err = survey.used(ctx, m, s.RootSessionID, r); err != nil {
+				return nil, err
+			}
 			if s.ParentSessionID != nil {
 				read.parentBranch = merged[sessionClone{*s.ParentSessionID, r.RepoID}]
 			}
@@ -137,6 +143,21 @@ func (survey *cleanupSurvey) inspect(ctx context.Context, m *Manager, known know
 		}
 	}
 	return slices.Concat(groups...), nil
+}
+
+func (survey *cleanupSurvey) used(ctx context.Context, m *Manager, root string, repo proto.SessionRepo) (bool, error) {
+	if slices.ContainsFunc(survey.uses[repoBranch{repo.RepoID, *repo.Branch}], func(id string) bool { return id != root }) {
+		return true, nil
+	}
+	clone := m.repos.Get(repo.RepoID)
+	if clone == nil || !survey.imported[*repo.Branch] {
+		return false, nil
+	}
+	err := m.refuseHeld(ctx, clone, repo.Mode, *repo.Branch)
+	if core.IsKind(err, core.Conflict) {
+		return true, nil
+	}
+	return false, err
 }
 
 func (r cleanupRead) gather(ctx context.Context, dry bool) cleanupEntry {

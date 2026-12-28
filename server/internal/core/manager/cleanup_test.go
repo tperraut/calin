@@ -10,6 +10,7 @@ import (
 	"calin/internal/agents"
 	"calin/internal/core"
 	"calin/internal/core/workspace"
+	"calin/internal/git"
 	"calin/internal/proto"
 )
 
@@ -435,7 +436,7 @@ func TestCleanupUncommittedNeedsConsent(t *testing.T) {
 }
 
 func TestCleanupProtectsSharedBranchAndFolder(t *testing.T) {
-	for _, kind := range []string{"active", "imported branch", "imported folder", "live folder", "archived live folder"} {
+	for _, kind := range []string{"active", "imported branch", "imported branch of the clone under another id", "imported folder", "live folder", "archived live folder"} {
 		t.Run(kind, func(t *testing.T) {
 			s := cleanupFixture(t)
 			commitFile(t, s.repo.Path, "fix.txt", "fix")
@@ -452,6 +453,9 @@ func TestCleanupProtectsSharedBranchAndFolder(t *testing.T) {
 				borrowed.Mode = proto.RepoModeLive
 			} else {
 				borrowed.Path = t.TempDir()
+			}
+			if strings.HasSuffix(kind, "another id") {
+				borrowed.RepoID, borrowed.Path = "elsewhere", filepath.Join(s.clone, git.WorktreesDir, "gone")
 			}
 			s.append(other, &proto.EventRepoAttached{Repo: borrowed})
 			if kind == "archived live folder" {
