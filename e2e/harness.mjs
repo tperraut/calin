@@ -40,7 +40,7 @@ export function runGit(cwd, ...args) {
   return String(result.stdout);
 }
 
-function freePort() {
+export function freePort() {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once("error", reject);
