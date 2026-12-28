@@ -513,3 +513,18 @@ func (f *fixture) append(id string, body proto.EventBody) *proto.Event {
 	check(f.t, err)
 	return event
 }
+
+func TestUnarchivingADoneSessionReturnsItToReviewCausedByNoInput(t *testing.T) {
+	f := newFixture(t)
+	id, agent := f.puppet("work")
+	agent.emit(t, agents.TurnEnded{})
+	f.until(id, 0, proto.SessionStatusReview)
+	// Its driver still remembers the input of the last turn.
+	check(t, f.m.tell(f.ctx, id, func(d *driver) error { return d.setStatus(proto.SessionStatusDone, nil) }))
+	head := f.get(id).Session.HeadSeq
+	check(t, f.m.SetArchived(f.ctx, id, true))
+	check(t, f.m.SetArchived(f.ctx, id, false))
+	events := f.log(id)[head:]
+	wantLabels(t, events, "session_archived:true", "session_archived:false", "session_status:review")
+	equal(t, events[2].ParentID, (*string)(nil))
+}
