@@ -200,3 +200,126 @@ func TestTheSameRestartSettlesTasksThatAreNotImported(t *testing.T) {
 	// Its limit reset long ago: it goes on by itself.
 	equal(t, f.agent().params.SessionID, left.limited)
 }
+
+// importedOnAPI is a server with one imported task, whose worktree of the clone `api` is on disk.
+func importedOnAPI(t *testing.T) (f *fixture, api proto.Repo, held proto.SessionRepo) {
+	t.Helper()
+	f = newFixture(t)
+	api = f.register(t.TempDir(), "api")
+	id := f.createIn("from the Rust server", attach(api))
+	f.settleTurn(f.agent())
+	f.shutdown()
+	writeFile(t, core.NewHome(f.dir).SessionDir(id), "imported.json", "{}")
+	f = start(t, f.dir, options{})
+	equal(t, f.get(id).Session.Imported, new(true))
+	return f, api, f.get(id).Repos[0]
+}
+
+func (f *fixture) registerAs(path, name string) proto.Repo {
+	f.t.Helper()
+	repo, err := f.m.RegisterRepo(f.ctx, proto.RegisterRepoRequest{Path: path, Name: &name})
+	check(f.t, err)
+	return repo
+}
+
+// startOn asks for a task on that repo, on the branch when one is given.
+func (f *fixture) startOn(repo proto.Repo, mode proto.RepoMode, branch *string) error {
+	wanted := request("mine", "puppet")
+	wanted.Repos = []proto.AttachRepoRequest{attachIn(repo, mode)}
+	branches := map[string]string{}
+	if branch != nil {
+		branches[repo.ID] = *branch
+	}
+	_, err := f.m.create(f.ctx, wanted, nil, branches)
+	return err
+}
+
+func wantHeld(t *testing.T, err error, path string) {
+	t.Helper()
+	refused(t, err, core.Conflict, path+" is in the worktree of a task imported from the Rust server")
+}
+
+func TestNoTaskWorksInTheWorktreeOfAnImportedOne(t *testing.T) {
+	f, _, held := importedOnAPI(t)
+	nested := gitRepo(t, held.Path, "vendor")
+	before := content(t, held.Path)
+	inside := []proto.Repo{f.registerAs(held.Path, "worktree"), f.registerAs(nested, "nested")}
+	id, _ := f.puppet("mine")
+	sessions, err := f.m.List(f.ctx)
+	check(t, err)
+	for _, repo := range inside {
+		for _, mode := range []proto.RepoMode{proto.RepoModeWrite, proto.RepoModeLive} {
+			wantHeld(t, f.startOn(repo, mode, nil), repo.Path)
+			_, err := f.attachTo(id, attachIn(repo, mode))
+			wantHeld(t, err, repo.Path)
+		}
+	}
+	now, err := f.m.List(f.ctx)
+	check(t, err)
+	equal(t, len(now), len(sessions))
+	sameContent(t, before, content(t, held.Path))
+
+	// Reading it changes nothing.
+	read, err := f.attachTo(id, attachIn(inside[0], proto.RepoModeRead))
+	check(t, err)
+	equal(t, read.Path, held.Path)
+}
+
+func TestNoTaskStartsOnTheBranchOfAnImportedOne(t *testing.T) {
+	f, api, held := importedOnAPI(t)
+	twin := filepath.Join(t.TempDir(), "twin")
+	runGit(t, api.Path, "worktree", "add", "-q", "-b", "twin", twin)
+	sameClone := f.registerAs(twin, "twin")
+	copied := filepath.Join(t.TempDir(), "copy")
+	runGit(t, api.Path, "clone", "-q", "-b", *held.Branch, ".", copied)
+	otherClone := f.registerAs(copied, "copy")
+	wantBranchHeld := func(err error, repo proto.Repo) {
+		t.Helper()
+		refused(t, err, core.Conflict, "the branch "+*held.Branch+" of "+repo.Name+" is that of a task imported from the Rust server")
+	}
+	// The branch outlives its worktree, and git alone would let another one have it.
+	for _, there := range []bool{true, false} {
+		if !there {
+			runGit(t, api.Path, "worktree", "remove", held.Path)
+		}
+		for _, repo := range []proto.Repo{api, sameClone} {
+			wantBranchHeld(f.startOn(repo, proto.RepoModeWrite, held.Branch), repo)
+		}
+	}
+	// Nor does it matter that the catalog has forgotten the clone.
+	check(t, f.m.RemoveRepo(f.ctx, api.ID))
+	wantBranchHeld(f.startOn(sameClone, proto.RepoModeWrite, held.Branch), sameClone)
+	api = f.registerAs(api.Path, "api again")
+	runGit(t, twin, "checkout", "-q", *held.Branch)
+	wantBranchHeld(f.startOn(sameClone, proto.RepoModeLive, nil), sameClone)
+
+	// Another branch of that clone, and the same name in another clone, are free.
+	check(t, f.startOn(api, proto.RepoModeLive, nil))
+	check(t, f.startOn(otherClone, proto.RepoModeLive, nil))
+}
+
+func TestASaveNeverLandsInTheWorktreeOfAnImportedTask(t *testing.T) {
+	f, api, held := importedOnAPI(t)
+	check(t, os.Symlink(held.Path, filepath.Join(api.Path, "link")))
+	before := content(t, held.Path)
+	id := f.createIn("mine", attachIn(api, proto.RepoModeLive))
+	live := f.spawnedRepo(id)
+	folder, err := filepath.Rel(api.Path, held.Path)
+	check(t, err)
+	head := f.headOf(id)
+	for path, landsAt := range map[string]string{folder + "/a.txt": "a.txt", "link/a.txt": "a.txt", folder + "/new/deep/a.txt": "new/deep/a.txt"} {
+		_, err := f.save(id, live.ID, path, "x", nil)
+		wantHeld(t, err, filepath.Join(held.Path, landsAt))
+	}
+	sameContent(t, before, content(t, held.Path))
+	equal(t, f.headOf(id), head)
+	_, err = f.save(id, live.ID, ".worktrees/mine.txt", "x", nil)
+	check(t, err)
+}
+
+// spawnedRepo is the one repo of a session, once its agent is started.
+func (f *fixture) spawnedRepo(id string) proto.SessionRepo {
+	f.t.Helper()
+	f.spawned(id)
+	return f.get(id).Repos[0]
+}

@@ -10,6 +10,7 @@ import (
 
 	"calin/internal/core"
 	"calin/internal/core/automations"
+	"calin/internal/files"
 	"calin/internal/proto"
 	"calin/internal/text"
 )
@@ -55,11 +56,11 @@ func (j *job) settings(data []byte) (any, error) {
 		return nil, fromSource(err)
 	}
 	unsafe := func(path string) bool {
-		if !filepath.IsAbs(path) || inside(j.source.Root(), path) {
+		if !filepath.IsAbs(path) || files.Within(j.source.Root(), path) {
 			return true
 		}
-		real, err := resolve(path)
-		return err != nil || inside(j.source.Root(), real)
+		real, err := files.Resolve(path)
+		return err != nil || files.Within(j.source.Root(), real)
 	}
 	if s.CloneRoot != nil && unsafe(*s.CloneRoot) {
 		s.CloneRoot = nil

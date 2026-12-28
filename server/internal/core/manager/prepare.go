@@ -355,6 +355,9 @@ func finished(item proto.Item, output string, failed bool) proto.Item {
 // is for the others (design spec, section 3, "Repo set"). fresh is true when a worktree was made
 // that was not there before.
 func (m *Manager) attachRepo(ctx context.Context, plan attachPlan) (repo proto.SessionRepo, fresh bool, err error) {
+	if err := m.refuseHeld(ctx, &plan.repo, plan.mode, plan.branch); err != nil {
+		return repo, false, err
+	}
 	repo = proto.SessionRepo{
 		ID:        m.ids.Next(),
 		SessionID: plan.sessionID,

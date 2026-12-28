@@ -20,7 +20,12 @@ func (m *Manager) Files(ctx context.Context, sessionID string) (workspace.Sessio
 		}
 		return nil
 	}
-	return workspace.Session{Detail: detail, ClonePath: clonePath, SeenPulls: m.seenPulls}, nil
+	return workspace.Session{
+		Detail:    detail,
+		ClonePath: clonePath,
+		SeenPulls: m.seenPulls,
+		Refuse:    func(path string) error { return m.refusePath(context.WithoutCancel(ctx), path) },
+	}, nil
 }
 
 // WriteFile saves a file from the editor and records the change as the user's.
