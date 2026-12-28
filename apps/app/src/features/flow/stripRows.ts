@@ -1,8 +1,9 @@
 // What goes on behind an agent's chat: the work below it that runs, waits for the user or failed.
 // Pure: the strip above the message box draws it.
 import type { Session } from "@calin/client/gen/Session";
-import type { TaskStep } from "@calin/client/gen/TaskStep";
+import type { SessionDetail } from "@calin/client/gen/SessionDetail";
 import { counted } from "@calin/client/words";
+import { isOpen } from "../../model/task";
 import { currentStep } from "../details/info";
 import type { FlowAgent, Subagent } from "./team";
 
@@ -126,7 +127,12 @@ export function stripSummary(rows: readonly StripRow[]): StripSummary {
 
 export type StepUnderWay = { place: string; title: string; needsYou: boolean };
 
-export function stepUnderWay(steps: readonly TaskStep[]): StepUnderWay | undefined {
+/** The step of a task that goes on; one that is over or archived may have left a step running. */
+export function stepUnderWay(
+  task: Pick<SessionDetail, "session" | "steps">,
+): StepUnderWay | undefined {
+  const { session, steps = [] } = task;
+  if (session.archived === true || !isOpen(session.status)) return undefined;
   const at = currentStep(steps);
   const step = steps[at];
   if (step === undefined) return undefined;

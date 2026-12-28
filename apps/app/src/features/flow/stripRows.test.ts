@@ -223,22 +223,38 @@ describe("the collapsed line", () => {
     expect(stripSummary([])).toEqual({ needsYou: undefined, errors: undefined, work: [] });
   });
 
+  const step = (title: string, state: TaskStep["state"]): TaskStep => ({
+    title,
+    state,
+    started_at: null,
+    finished_at: null,
+    spent_ms: null,
+  });
+
   it("names the step under way, and none between steps", () => {
-    const step = (title: string, state: TaskStep["state"]): TaskStep => ({
-      title,
-      state,
-      started_at: null,
-      finished_at: null,
-      spent_ms: null,
-    });
-    const steps = [step("Plan", "done"), step("Build the route", "running")];
-    expect(stepUnderWay(steps)).toEqual({
+    const alive = makeSession("s1", 1000, { status: "running" });
+    const under = (steps: TaskStep[]) => stepUnderWay({ session: alive, steps });
+    expect(under([step("Plan", "done"), step("Build the route", "running")])).toEqual({
       place: "Step 2 of 2",
       title: "Build the route",
       needsYou: false,
     });
-    expect(stepUnderWay([step("Check", "needs_user")])?.needsYou).toBe(true);
-    expect(stepUnderWay([step("Plan", "done"), step("Build", "pending")])).toBeUndefined();
-    expect(stepUnderWay([])).toBeUndefined();
+    expect(under([step("Check", "needs_user")])?.needsYou).toBe(true);
+    expect(under([step("Plan", "done"), step("Build", "pending")])).toBeUndefined();
+    expect(under([])).toBeUndefined();
+  });
+
+  it("names no step of a task that is over, though one was still running", () => {
+    const placeIn = (patch: Partial<Session>) =>
+      stepUnderWay({
+        session: makeSession("s1", 1000, patch),
+        steps: [step("Build", "running")],
+      })?.place;
+    for (const status of ["cancelled", "failed", "done"] as const)
+      expect(placeIn({ status })).toBeUndefined();
+    expect(placeIn({ status: "review", archived: true })).toBeUndefined();
+    // Between turns the lead rests and its session is to review: the task goes on.
+    for (const status of ["running", "waiting", "review", "shipping"] as const)
+      expect(placeIn({ status })).toBe("Step 1 of 1");
   });
 });
