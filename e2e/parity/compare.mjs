@@ -101,6 +101,8 @@ class Names {
     if (!headers) return result;
     result.headers = Object.fromEntries(Object.entries(headers).map(([key, values]) =>
       [key, values.map(value => this.header(value, key))]));
+    // https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1: connection options are case-insensitive.
+    result.headers.connection &&= result.headers.connection.map(value => value.toLowerCase());
     const length = result.headers["content-length"];
     if (length && this.lengthDelta) length[0] = String(Number(length[0]) - this.lengthDelta);
     return result;

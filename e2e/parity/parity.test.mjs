@@ -136,3 +136,13 @@ test("a failing scenario leaves neither a process nor a temporary home", async (
     assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
   }
 });
+
+test("the letter case of a connection option is no difference, another option is", () => {
+  const [a, b, c] = ["upgrade", "Upgrade", "close"].map(value => {
+    const log = record();
+    log.add("GET /ws", { headers: { connection: [value] } });
+    return log;
+  });
+  assert.deepEqual(differences(a, b), []);
+  assert.equal(differences(a, c).length, 1);
+});

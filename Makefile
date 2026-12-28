@@ -10,6 +10,7 @@ export RUSTUP_TOOLCHAIN := $(shell sed -n 's/^channel = "\(.*\)"/\1/p' rust-tool
 
 # The Go server (docs/specs/2026-12-28-go-server.md).
 SERVER := server
+GO_BINARY := target/go/calin
 PROTO := $(SERVER)/internal/proto
 export GOTOOLCHAIN := go$(shell sed -n "s/^go //p" $(SERVER)/go.mod)
 
@@ -127,10 +128,10 @@ go-check: ## format, lint and test the Go server, and compare its TypeScript typ
 go-fmt: ## format the Go server
 	cd $(SERVER) && "$$(go env GOROOT)/bin/gofmt" -w .
 
-go-build: $(APP_DIST) ## build the Go server with the embedded web app
+go-build: $(APP_DIST) ## build the Go server with the embedded web app (target/go/calin)
 	rm -rf $(SERVER)/internal/server/web/dist
 	cp -R $(APP)/dist $(SERVER)/internal/server/web/
-	cd $(SERVER) && go build ./...
+	cd $(SERVER) && go build -trimpath -ldflags="-s -w" -o ../$(GO_BINARY) ./cmd/calin
 
 go-gen: ## regenerate the JSON codec of the Go wire types
 	cd $(PROTO) && go run ./gen
