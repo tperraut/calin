@@ -9,6 +9,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use crate::cleanup::is_ancestor;
 use crate::cmd::{Git, resolve_commit, work_dir};
 use crate::delivery::{default_branch, local_ref};
 use crate::error::Result;
@@ -20,6 +21,23 @@ pub fn default_branch_tip(dir: &Path, remote: &str) -> Result<Option<String>> {
         return Ok(None);
     };
     target_commit(&dir, remote, &default)
+}
+
+/// The commit a new task's branch starts at: the tip of the default branch as
+/// the clone knows it (workspace spec, section 2, "Where a task starts").
+/// `None` when the default branch is unknown or has no commit.
+pub fn task_start_point(dir: &Path, remote: &str) -> Result<Option<String>> {
+    let dir = work_dir(dir)?;
+    let Some(default) = default_branch(&dir, remote)? else {
+        return Ok(None);
+    };
+    let Some(tip) = target_commit(&dir, remote, &default)? else {
+        return Ok(None);
+    };
+    match resolve_commit(&dir, &local_ref(&default)?)? {
+        Some(local) if is_ancestor(&dir, &tip, &local)? => Ok(Some(local)),
+        _ => Ok(Some(tip)),
+    }
 }
 
 pub(crate) fn target_commit(dir: &Path, remote: &str, target: &str) -> Result<Option<String>> {
@@ -34,22 +52,19 @@ pub(crate) fn target_commit(dir: &Path, remote: &str, target: &str) -> Result<Op
 
 pub fn comparison_branches(dir: &Path, remote: &str) -> Result<BTreeSet<String>> {
     let dir = work_dir(dir)?;
-    let tracking = format!("refs/remotes/{remote}/");
-    let refs = Git::read(&dir)
-        .args([
-            "for-each-ref",
-            "--format=%(refname)",
-            "refs/heads/",
-            &tracking,
-        ])
+    branches_in(&dir, &["refs/heads/", &format!("refs/remotes/{remote}/")])
+}
+
+/// The branches whose refs are under `prefixes`, each a full ref path ending in `/`.
+pub(crate) fn branches_in(dir: &Path, prefixes: &[&str]) -> Result<BTreeSet<String>> {
+    let refs = Git::read(dir)
+        .args(["for-each-ref", "--format=%(refname)"])
+        .args(prefixes)
         .run()?;
     Ok(refs
         .split(|byte| *byte == b'\n')
         .filter_map(|line| std::str::from_utf8(line).ok())
-        .filter_map(|name| {
-            name.strip_prefix("refs/heads/")
-                .or_else(|| name.strip_prefix(&tracking))
-        })
+        .filter_map(|name| prefixes.iter().find_map(|prefix| name.strip_prefix(prefix)))
         .filter(|branch| *branch != "HEAD" && local_ref(branch).is_ok())
         .map(str::to_owned)
         .collect())
@@ -284,5 +299,63 @@ mod tests {
             target_merge_base(&clone, "origin", "main", Tip::Branch("calin/missing")).unwrap(),
             None
         );
+    }
+
+    /// A clone checked out on another branch, with `origin/main` one commit
+    /// ahead of the `main` it was cloned at. Returns that newer commit.
+    fn elsewhere(sandbox: &Sandbox) -> (PathBuf, String) {
+        let (_, clone) = sandbox.cloned();
+        let ahead = land(&clone, "theirs.txt");
+        git(&clone, &["reset", "-q", "--hard", "HEAD~1"]);
+        git(&clone, &["checkout", "-q", "-b", "feature"]);
+        write(&clone, "feature.txt", "f\n");
+        commit_all(&clone, "feature work");
+        (clone, ahead)
+    }
+
+    fn start(clone: &Path) -> Option<String> {
+        task_start_point(clone, "origin").unwrap()
+    }
+
+    #[test]
+    fn a_task_starts_at_the_remote_tip_of_the_default_branch_whatever_is_checked_out() {
+        let sandbox = Sandbox::new();
+        let (clone, ahead) = elsewhere(&sandbox);
+        assert_eq!(start(&clone), Some(ahead));
+    }
+
+    #[test]
+    fn a_task_starts_at_the_local_tip_only_when_it_holds_the_remote_one() {
+        let sandbox = Sandbox::new();
+        let (clone, ahead) = elsewhere(&sandbox);
+        git(&clone, &["checkout", "-q", "main"]);
+        write(&clone, "mine.txt", "m\n");
+        commit_all(&clone, "diverged");
+        assert_eq!(start(&clone), Some(ahead.clone()));
+
+        git(&clone, &["reset", "-q", "--hard", &ahead]);
+        write(&clone, "mine.txt", "m\n");
+        let unpushed = commit_all(&clone, "unpushed");
+        git(&clone, &["checkout", "-q", "feature"]);
+        assert_eq!(start(&clone), Some(unpushed));
+    }
+
+    #[test]
+    fn without_a_remote_a_task_starts_at_the_checked_out_branch_or_nowhere() {
+        let sandbox = Sandbox::new();
+        let repo = sandbox.repo("repo");
+        git(&repo, &["checkout", "-q", "-b", "feature"]);
+        write(&repo, "feature.txt", "f\n");
+        let tip = commit_all(&repo, "feature work");
+        assert_eq!(start(&repo), Some(tip));
+        git(&repo, &["checkout", "-q", "--detach"]);
+        assert_eq!(start(&repo), None);
+
+        // The default branch is known, but no commit of it is.
+        let (_, clone) = sandbox.cloned();
+        git(&clone, &["checkout", "-q", "-b", "feature"]);
+        git(&clone, &["branch", "-q", "-D", "main"]);
+        git(&clone, &["update-ref", "-d", "refs/remotes/origin/main"]);
+        assert_eq!(start(&clone), None);
     }
 }

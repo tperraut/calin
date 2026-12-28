@@ -296,23 +296,7 @@ mod tests {
 
     fn delivery() -> Delivery {
         let sandbox = Sandbox::new();
-        let seed = sandbox.repo("seed");
-        let remote = sandbox.path().join("remote.git");
-        git(
-            sandbox.path(),
-            &[
-                "clone",
-                "-q",
-                "--bare",
-                seed.to_str().unwrap(),
-                "remote.git",
-            ],
-        );
-        let clone = sandbox.path().join("clone");
-        git(
-            sandbox.path(),
-            &["clone", "-q", remote.to_str().unwrap(), "clone"],
-        );
+        let (remote, clone) = sandbox.cloned();
         let worktree = sandbox.path().join("session/clone");
         create_worktree(&clone, &worktree, BRANCH, None).unwrap();
         Delivery {

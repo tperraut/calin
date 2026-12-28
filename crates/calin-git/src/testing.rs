@@ -147,4 +147,17 @@ impl Sandbox {
         commit_all(&path, "initial");
         path
     }
+
+    /// A bare `remote.git` on `main` with one commit, and `clone`, cloned from it.
+    pub(crate) fn cloned(&self) -> (PathBuf, PathBuf) {
+        let seed = self.repo("seed");
+        let (remote, clone) = (self.root.join("remote.git"), self.root.join("clone"));
+        let path = |path: &Path| path.to_str().unwrap().to_owned();
+        git(
+            &self.root,
+            &["clone", "-q", "--bare", &path(&seed), &path(&remote)],
+        );
+        git(&self.root, &["clone", "-q", &path(&remote), &path(&clone)]);
+        (remote, clone)
+    }
 }
