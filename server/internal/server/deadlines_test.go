@@ -149,3 +149,31 @@ func TestJSONDeadline(t *testing.T) {
 		equal(t, res.StatusCode, 409)
 	})
 }
+
+func TestSlowAnswerKeepsItsContext(t *testing.T) {
+	routes := []route{{"POST", "/api/slow", anyone, func(r *request) response {
+		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+			return plain(400, err.Error())
+		}
+		time.Sleep(2 * time.Minute)
+		if err := r.Context().Err(); err != nil {
+			return plain(500, err.Error())
+		}
+		return plain(200, "done")
+	}}}
+	for name, head := range map[string]string{
+		"length":  "Content-Length: 4\r\n\r\nbody",
+		"chunked": "Transfer-Encoding: chunked\r\n\r\n4\r\nbody\r\n0\r\n\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			withPipe(t, routes, func(t *testing.T, c net.Conn) {
+				_, err := io.WriteString(c, "POST /api/slow HTTP/1.1\r\nHost: localhost\r\n"+head)
+				check(t, err)
+				res, err := http.ReadResponse(bufio.NewReader(c), nil)
+				check(t, err)
+				defer res.Body.Close()
+				equal(t, res.StatusCode, 200)
+			})
+		})
+	}
+}
