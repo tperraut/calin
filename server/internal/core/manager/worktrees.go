@@ -12,7 +12,7 @@ import (
 	"calin/internal/proto"
 )
 
-// worktreeReads is how many sessions' worktrees are looked at together.
+// worktreeReads is how many sessions' worktrees are looked at together, whoever asks.
 const worktreeReads = 4
 
 // Worktrees lists every worktree Calin created that is still on disk, newest session first
@@ -22,15 +22,23 @@ func (m *Manager) Worktrees(ctx context.Context) ([]proto.WorktreeInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := make([][]proto.WorktreeInfo, len(sessions))
-	failed := make([]error, len(sessions))
-	slots := make(chan struct{}, worktreeReads)
+	found, err := readWorktrees(m, sessions, func(session proto.Session) ([]proto.WorktreeInfo, error) {
+		return m.worktreesOf(ctx, session.ID)
+	})
+	return slices.Concat(found...), err
+}
+
+// readWorktrees runs read on each of them, within the limit all callers share, and gives the
+// results in their order, or the first error.
+func readWorktrees[Of, T any](m *Manager, each []Of, read func(Of) (T, error)) ([]T, error) {
+	found := make([]T, len(each))
+	failed := make([]error, len(each))
 	var reads sync.WaitGroup
-	for at, session := range sessions {
-		slots <- struct{}{}
+	for at, one := range each {
+		m.worktreeSlots <- struct{}{}
 		reads.Go(func() {
-			defer func() { <-slots }()
-			found[at], failed[at] = m.worktreesOf(ctx, session.ID)
+			defer func() { <-m.worktreeSlots }()
+			found[at], failed[at] = read(one)
 		})
 	}
 	reads.Wait()
@@ -39,7 +47,7 @@ func (m *Manager) Worktrees(ctx context.Context) ([]proto.WorktreeInfo, error) {
 			return nil, err
 		}
 	}
-	return slices.Concat(found...), nil
+	return found, nil
 }
 
 func (m *Manager) worktreesOf(ctx context.Context, sessionID string) ([]proto.WorktreeInfo, error) {

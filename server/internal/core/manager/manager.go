@@ -46,6 +46,8 @@ type Manager struct {
 	overloads   overloads
 	retrying    retrying
 	endpoint    toolEndpoint
+	// worktreeSlots holds one value per read of a session's worktrees.
+	worktreeSlots chan struct{}
 }
 
 // toolEndpoint is where agents reach Calin's tools, without the token: known once the server has
@@ -82,6 +84,8 @@ func Start(ctx context.Context, s *store.Store, registry *agents.Registry, confi
 		github:      git.NewGitHub(config.GHBin).WithTimeout(config.GHTimeout),
 		drivers:     drivers{live: map[string]*driverHandle{}},
 		background:  newBackground(),
+
+		worktreeSlots: make(chan struct{}, worktreeReads),
 	}
 	inEffect := m.settings.Get()
 	m.queue = newQueue(maxParallel(inEffect))
