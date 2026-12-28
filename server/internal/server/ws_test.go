@@ -213,6 +213,39 @@ func TestSessionsTopic(t *testing.T) {
 	client.wants(&proto.ServerPong{})
 }
 
+func TestSessionsTopicFollowsAttach(t *testing.T) {
+	s := serve(t, managedOptions{})
+	detail := s.withRepo()
+	id, api := detail.Session.ID, detail.Repos[0]
+	want := []proto.SessionRepoSummary{{ID: api.ID, RepoID: api.RepoID, Name: "api", Mode: proto.RepoModeWrite, Primary: true}}
+	listed := func() []proto.SessionRepoSummary {
+		t.Helper()
+		sessions, err := proto.UnmarshalList[proto.Session](s.call("GET", "/sessions", "").Body.Bytes())
+		check(t, err)
+		equal(t, len(sessions), 1)
+		return sessions[0].AttachedRepos
+	}
+	same(t, detail.Session.AttachedRepos, want)
+	same(t, listed(), want)
+	client := s.connect("/ws")
+	client.subscribe(proto.TopicSessions)
+	same(t, client.frame().(*proto.ServerSessionUpserted).Session.AttachedRepos, want)
+	client.wants(&proto.ServerSubscribed{Topic: proto.TopicSessions})
+
+	web := s.register("web")
+	mode := proto.RepoModeRead
+	attached, err := s.manager.AttachRepo(t.Context(), id, proto.AttachRepoRequest{RepoID: web.ID, Mode: &mode})
+	check(t, err)
+	want = append(want, proto.SessionRepoSummary{ID: attached.ID, RepoID: web.ID, Name: "web", Mode: mode})
+	var upserted proto.Session
+	for len(upserted.AttachedRepos) != 2 {
+		upserted = client.frame().(*proto.ServerSessionUpserted).Session
+	}
+	equal(t, upserted.ID, id)
+	same(t, upserted.AttachedRepos, want)
+	same(t, listed(), want)
+}
+
 func TestWorkChanged(t *testing.T) {
 	s := serve(t, managedOptions{})
 	client := s.connect("/ws")

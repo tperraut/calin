@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"calin/internal/auth"
 	"calin/internal/proto"
 
 	ws "github.com/coder/websocket"
@@ -186,6 +187,34 @@ func TestSocketOrigin(t *testing.T) {
 		"\r\nConnection: Upgrade, close\r\nUpgrade: h2c\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + handshakeKey + "\r\n\r\n"
 	answer := rawAnswer(t, s.addr, request)
 	equal(t, strings.HasPrefix(answer, "HTTP/1.1 400 "), true)
+}
+
+func TestPrivateSockets(t *testing.T) {
+	probe, err := net.Listen("tcp", "[::1]:0")
+	check(t, err)
+	private := probe.Addr().String()
+	check(t, probe.Close())
+	s := serve(t, managedOptions{app: func(c *Config) { c.Lookup = environment{auth.EnvPrivateURLs: "http://" + private}.lookup }})
+	loopback := s.browser
+	s.browser = pair(t, s.App, private, issueCode(t, s.App, loopback))
+	paired := s.credentials()
+	for _, path := range []string{"/ws", homeTerminals, terminalsOf("x")} {
+		for _, headers := range [][]string{
+			{"Origin", "http://" + private},
+			append(paired, "Origin", "http://"+s.addr),
+			append(paired, "Origin", "http://localhost:5173"),
+		} {
+			if _, code := dial(t, private, path, headers...); code != 403 {
+				t.Errorf("%s with %q: HTTP %d", path, headers[len(headers)-2:], code)
+			}
+		}
+	}
+	p, code := dial(t, private, "/ws", append(paired, "Origin", "http://"+private)...)
+	equal(t, code, 101)
+	p.send(&proto.ClientPing{})
+	p.wants(&proto.ServerPong{})
+	s.stop()
+	p.gone()
 }
 
 func TestSocketHeaders(t *testing.T) {

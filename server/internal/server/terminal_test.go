@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -367,6 +368,29 @@ func TestSocketsNeedLiveCredentials(t *testing.T) {
 	sessionShell.gone()
 	eventually(t, "the shell survived its sign-in", func() bool { return !sessionAlive() })
 	refused(401, "Cookie", cookie)
+}
+
+func TestRevokedBrowser(t *testing.T) {
+	s := serve(t, managedOptions{})
+	id := s.start("sockets")
+	first := s.browser
+	second := pair(t, s.App, local, issueCode(t, s.App, first))
+	stays := s.connect("/ws")
+	s.browser = second
+	events, shell := s.connect("/ws"), s.terminal(terminalsOf(id))
+	alive := shell.leavesJob()
+
+	listed, err := proto.UnmarshalList[proto.PairedBrowserInfo](s.call("GET", "/browsers", "").Body.Bytes())
+	check(t, err)
+	at := slices.IndexFunc(listed, func(b proto.PairedBrowserInfo) bool { return b.Current })
+	status(t, call(s, "DELETE", apiRoot+"/browsers/"+listed[at].ID, "", first...), 204)
+	events.gone()
+	shell.gone()
+	eventually(t, "the shell survived its browser", func() bool { return !alive() })
+	s.refused("/ws", 403)
+	s.refused(terminalsOf(id), 403)
+	stays.send(&proto.ClientPing{})
+	stays.wants(&proto.ServerPong{})
 }
 
 func TestShellThatPrintsWithoutEnd(t *testing.T) {
