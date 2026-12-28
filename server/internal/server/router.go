@@ -46,10 +46,12 @@ type App struct {
 	shutdown context.CancelFunc
 	uploads  chan struct{}
 	sites
-	revoked       revocations
-	listeners     []*privateListener
-	cloud         gcloud
-	push          *notifications
+	revoked   revocations
+	listeners []*privateListener
+	cloud     gcloud
+	push      *notifications
+	// decided is told what became of each status change; the tests listen.
+	decided       func(decision)
 	viewers       viewers
 	terminals     terminals
 	shell         []string
@@ -87,6 +89,7 @@ func New(c Config) (*App, error) {
 	}
 	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health, version: c.Version, manager: c.Manager, shell: c.Shell}
 	a.routes = allRoutes()
+	a.decided = func(decision) {}
 	if mode.Private != nil {
 		for _, addr := range mode.Private.ListenAddrs() {
 			a.listeners = append(a.listeners, &privateListener{addr: addr})

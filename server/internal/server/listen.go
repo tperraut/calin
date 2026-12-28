@@ -128,6 +128,7 @@ func (s *Server) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(ctx, s.app.shutdown)
 	defer stop()
+	s.app.notify()
 	var private sync.WaitGroup
 	for i, l := range s.private {
 		p := s.app.listeners[i]
