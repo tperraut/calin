@@ -21,7 +21,7 @@ export const sessionVersion = (session: Session | undefined): string =>
  * A task's session in full (`GET /sessions/{id}`): its repos and worktrees, its agents. Read
  * again when the task list says the session moved.
  */
-export function useSessionDetail(task: Accessor<string>): {
+export function useSessionDetail(task: Accessor<string | undefined>): {
   detail: Accessor<SessionDetail | undefined>;
   problem: Accessor<string | undefined>;
   refresh: () => Promise<void>;
@@ -29,7 +29,7 @@ export function useSessionDetail(task: Accessor<string>): {
   const { api, sessions } = useContext(AppDataContext);
   const [detail, setDetail] = createSignal<SessionDetail | undefined>();
   const [problem, setProblem] = createSignal<string | undefined>();
-  const version = createMemo(() => sessionVersion(sessions.get(task())));
+  const version = createMemo(() => sessionVersion(sessions.get(task() ?? "")));
   let latest = 0;
   const readDetail = async (id: string) => {
     const request = ++latest;
@@ -45,6 +45,7 @@ export function useSessionDetail(task: Accessor<string>): {
   createEffect(
     () => [task(), version()] as const,
     ([id]) => {
+      if (id === undefined) return;
       void readDetail(id);
       return () => {
         latest++;
@@ -54,7 +55,10 @@ export function useSessionDetail(task: Accessor<string>): {
   return {
     detail: () => (detail()?.session.id === task() ? detail() : undefined),
     problem,
-    refresh: () => readDetail(task()),
+    refresh: async () => {
+      const id = task();
+      if (id !== undefined) await readDetail(id);
+    },
   };
 }
 

@@ -16,6 +16,7 @@ import { useNow } from "../../app/useNow";
 import { isOpen } from "../../model/task";
 import { Check } from "../../ui/Check";
 import { CiTag } from "../../ui/CiTag";
+import { Dot } from "../../ui/Dot";
 import { Failure } from "../../ui/Failure";
 import { Row } from "../../ui/Row";
 import { Section } from "../../ui/Section";
@@ -40,17 +41,6 @@ import {
   todosOf,
   worktreeOf,
 } from "./info";
-
-function Dot(props: { color: string; hollow?: boolean }) {
-  return (
-    <span
-      class="inline-block size-2 flex-none rounded-full"
-      style={
-        props.hollow === true ? { border: `1px solid ${props.color}` } : { background: props.color }
-      }
-    />
-  );
-}
 
 /**
  * The address that opens a pull request or an issue at full size over the task shown, without

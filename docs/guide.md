@@ -1906,8 +1906,16 @@ Long conversations open on the newest messages unless you left partway through.
 Scroll up or select **Show older messages** to read earlier replies without losing
 your place. Calin keeps recent conversations in this tab's memory.
 
-The conversation's header names what the agent runs in the background while it runs
-("2 in background: shell, Explore": its subagents and shell commands), and shows how full the agent's context window is: a ring with the
+Above the message box, beside the agent's state, one line says what goes on in the background:
+"Step 2 of 4: Build the route · 1 needs you · 2 agents · 1 command in background". Select it to
+unfold the list, and again to fold it; Calin remembers your choice for every chat. The list has
+one row per agent, subagent and shell command, with what it does and for how long. Agents and
+subagents link to their conversation. The lead of a task sees its whole team and the task's
+current step; a child agent sees only what it started; a subagent's chat has no such line.
+Finished work leaves the list. A failed agent or command leaves it once the agent that started it
+has ended a turn since the failure. A usage limit stays until it resets.
+
+The conversation's header shows how full the agent's context window is: a ring with the
 percentage inside and the size ("182k / 1M"). It opens a card titled Context that lists what
 uses the window, largest first: each category with its tokens and share, the buffer kept for
 compaction and the free space last, and under Messages the tool calls by tool, your messages,
