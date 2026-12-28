@@ -87,6 +87,22 @@ e2e: $(APP_DIST) ## browser end-to-end checks against the built binary with the 
 	  && node signin.mjs ../target/debug/calin ../target/debug/examples/test-provider \
 	  && node private.mjs ../target/debug/calin
 
+BINARY_A ?= target/release/calin
+BINARY_B ?= target/release/calin
+BINARY ?= target/release/calin
+
+.PHONY: parity load
+parity: $(if $(filter target/release/calin,$(BINARY_A) $(BINARY_B)),build) ## compare two servers (BINARY_A and BINARY_B)
+	@cd e2e && vp install
+	@cargo build -q -p calin-auth --features test-provider --example test-provider
+	@PARITY_REFERENCE="$(BINARY_A)" node --test e2e/parity/parity.test.mjs
+	@node e2e/parity/parity.mjs "$(BINARY_A)" "$(BINARY_B)"
+
+load: ## measure a server with ten mock agents (BINARY)
+	@if [[ "$(BINARY)" == target/release/calin ]]; then $(MAKE) build >&2; fi
+	@cd e2e && vp install >&2
+	@node e2e/parity/load.mjs "$(BINARY)"
+
 README_SHOTS := target/e2e/shots/readme
 readme-shots: $(APP_DIST) ## retake the README pictures in docs/screenshots from the built binary in dry run (needs a browser and ImageMagick)
 	cargo build -q -p calin-cli
