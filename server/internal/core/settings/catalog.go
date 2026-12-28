@@ -18,6 +18,7 @@ import (
 	"calin/internal/proto"
 	"calin/internal/text"
 	"calin/internal/workflow"
+	"go.yaml.in/yaml/v4"
 )
 
 const maxFile = 512 << 10
@@ -168,8 +169,8 @@ func (dir location) scan(kind proto.CatalogKind) []proto.CatalogEntry {
 }
 
 type metadata struct {
-	Name        *string `json:"name"`
-	Description string  `json:"description"`
+	Name        *string `yaml:"name"`
+	Description string  `yaml:"description"`
 }
 
 func frontMatter(head string) (metadata, bool) {
@@ -180,16 +181,31 @@ func frontMatter(head string) (metadata, bool) {
 	end := 0
 	for line := range strings.Lines(rest) {
 		if strings.TrimRightFunc(line, unicode.IsSpace) == "---" {
-			obj, err := workflow.ReadDraft(rest[:end], 1000)
-			var m metadata
-			if err != nil || obj.Kind() != '{' || json.Unmarshal(obj, &m) != nil {
-				return metadata{}, false
-			}
-			return m, true
+			return parseMetadata(rest[:end])
 		}
 		end += len(line)
 	}
 	return metadata{}, false
+}
+func parseMetadata(src string) (metadata, bool) {
+	if strings.Contains(src, "*") && strings.Contains(src, "&") {
+		if _, err := workflow.ReadDraft(src, 1000); err != nil {
+			return metadata{}, false
+		}
+	}
+	loader, err := yaml.NewLoader(strings.NewReader(src))
+	if err != nil {
+		return metadata{}, false
+	}
+	var m *metadata
+	err = loader.Load(&m)
+	if err == io.EOF {
+		return metadata{}, true
+	}
+	if err != nil || m == nil || loader.Load(new(yaml.Node)) != io.EOF {
+		return metadata{}, false
+	}
+	return *m, true
 }
 func describe(kind proto.CatalogKind, stem, path string) (string, string, bool) {
 	data, err := readLimit(path, 64<<10)

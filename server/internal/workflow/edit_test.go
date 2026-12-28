@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"strings"
 	"testing"
 )
@@ -61,6 +62,27 @@ func TestComments(t *testing.T) {
 	for _, s := range []string{basic, strings.Replace(basic, "{{task}}", "# Task {{task}}", 1), "prompt: |\n  # Heading\n  text\n", "name: ["} {
 		if HasComments(s) {
 			t.Error(s)
+		}
+	}
+}
+
+func TestEmojiDraft(t *testing.T) {
+	for value, rendered := range map[string]string{
+		"🚀":             "🚀\n",
+		"a 🚀 ":          "'a 🚀 '\n",
+		"🚀\nx":          "|-\n  🚀\n  x\n",
+		"🚀\nx\n":        "|\n  🚀\n  x\n",
+		"🚀 \nx\n":       "\"🚀 \\nx\\n\"\n",
+		"🚀\nx\n\n":      "|+\n  🚀\n  x\n\n",
+		"\ue000🚀\ue000": "\ue000🚀\ue000\n",
+	} {
+		data, err := json.Marshal(map[string]string{"name": value, "🚀": value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := RenderDraft(data)
+		if want := "name: " + rendered + "🚀: " + rendered; err != nil || got != want {
+			t.Errorf("%q: got %q want %q (%v)", value, got, want, err)
 		}
 	}
 }

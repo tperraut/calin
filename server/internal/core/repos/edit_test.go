@@ -171,3 +171,32 @@ func TestCommandLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestEditsKeepOtherEntries(t *testing.T) {
+	for _, nl := range []string{"\n", "\r\n"} {
+		src := strings.ReplaceAll(commandsFile, "\n", nl)
+		got, err := WithCommands(src, "api", []Edit{{proto.RepoCommandKeySetup, []string{"make"}}})
+		must(t, err)
+		if want := strings.Replace(commandsFile, "\"cargo fetch\"", "make", 1); got != want {
+			t.Errorf("%q", got)
+		}
+		home := homeWith(t, src)
+		_, err = AddToFile(home, []Found{withURL("docs", "https://x/docs")}, nil)
+		must(t, err)
+		if got, want := read(t, home+"/"+HomeFilePath), strings.Replace(commandsFile, "\n\n# Named", "\n  docs:\n    url: \"https://x/docs\"\n\n# Named", 1); got != want {
+			t.Errorf("%q", got)
+		}
+		src = strings.ReplaceAll("repos:\n  api:\n    setup: 'first\n    clean: inside\n    last'\n", "\n", nl)
+		if _, err := WithCommands(src, "api", []Edit{{proto.RepoCommandKeyClean, []string{"make"}}}); !core.IsKind(err, core.Conflict) {
+			t.Errorf("changed setup: %v", err)
+		}
+		home = homeWith(t, src)
+		if _, err := AddToFile(home, []Found{found("a/b")}, nil); !core.IsKind(err, core.Conflict) || read(t, home+"/"+HomeFilePath) != src {
+			t.Errorf("unreadable addition: %v", err)
+		}
+	}
+	before := parse(t, commandsFile).Repos
+	if err := checkKept(before, strings.Replace(commandsFile, "cargo fetch", "changed", 1), nil); !core.IsKind(err, core.Conflict) {
+		t.Fatal(err)
+	}
+}

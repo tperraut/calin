@@ -4,6 +4,7 @@ import (
 	"calin/internal/core"
 	"calin/internal/proto"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,7 +87,8 @@ func TestMalformed(t *testing.T) {
 	put(t, r.ClaudeDir+"/skills/broken/SKILL.md", "---\n: : :\n  - [\n---\n")
 	put(t, r.ClaudeDir+"/skills/empty/SKILL.md", "")
 	put(t, r.ClaudeDir+"/commands/odd.md", front("[broken"))
-	if l := r.Read(); len(l) != 2 || l[0].Name != "good" || l[0].Kind != agent || l[1].Name != "odd" || l[1].Kind != command || l[1].Description != "" {
+	put(t, r.ClaudeDir+"/commands/plain.md", "---\nname: wrong\ndescription: [not, text]\n---\n")
+	if l := r.Read(); len(l) != 3 || l[2].Name != "plain" || l[0].Name != "good" || l[0].Kind != agent || l[1].Name != "odd" || l[1].Kind != command || l[1].Description != "" {
 		t.Fatal(l)
 	}
 }
@@ -260,5 +262,22 @@ func TestBinary(t *testing.T) {
 	put(t, r.ClaudeDir+"/agents/odd.md", front("odd")+"\xff\xfe\x00")
 	if _, e := r.ReadFile(agent, "odd", user); !core.IsKind(e, core.Invalid) || !strings.Contains(e.Error(), "not text") {
 		t.Error(e)
+	}
+}
+
+func TestFrontMatterScalarsAreReadAsText(t *testing.T) {
+	r := roots(t)
+	put(t, r.ClaudeDir+"/skills/empty/SKILL.md", "---\n---\nBody\n")
+	put(t, r.ClaudeDir+"/skills/comment/SKILL.md", "---\n# note\n---\n")
+	put(t, r.ClaudeDir+"/skills/bool/SKILL.md", "---\nname: True\ndescription: 2020-01-02\n---\n")
+	put(t, r.ClaudeDir+"/skills/null/SKILL.md", "---\nnull\n---\n")
+	put(t, r.ClaudeDir+"/skills/large/SKILL.md", "---\nname: 0x2a\ndescription: 1e999\n---\n")
+	put(t, r.ClaudeDir+"/skills/number/SKILL.md", "---\nname: 404\ndescription: 1.10\n---\n")
+	got := map[string]string{}
+	for _, v := range r.Read() {
+		got[v.Name] = v.Description
+	}
+	if want := map[string]string{"empty": "", "0x2a": "1e999", "404": "1.10", "True": "2020-01-02", "comment": ""}; !maps.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

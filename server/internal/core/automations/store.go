@@ -65,7 +65,7 @@ func Load(home core.Home) *Store {
 	}
 	if err != nil {
 		aside := s.path + ".corrupt"
-		if os.WriteFile(aside, data, 0666) != nil {
+		if err := keepCorrupt(s.path, aside, data); err != nil {
 			aside = "nowhere"
 		}
 		slog.Warn("the automations file is corrupt; starting with none", "path", s.path, "error", err, "kept", aside)
@@ -73,6 +73,24 @@ func Load(home core.Home) *Store {
 	}
 	s.state = f.Automations
 	return s
+}
+
+func keepCorrupt(path, aside string, data []byte) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	mode := info.Mode().Perm()
+	f, err := os.OpenFile(aside, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := f.Chmod(mode); err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	return err
 }
 
 func (s *Stored) UnmarshalJSON(data []byte) error {

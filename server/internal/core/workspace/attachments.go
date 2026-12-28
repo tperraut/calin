@@ -19,6 +19,7 @@ import (
 	"calin/internal/git"
 	"calin/internal/proto"
 	"calin/internal/text"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -109,22 +110,26 @@ func (s *AttachmentStore) StagedTotal() Staged {
 }
 
 func (s *AttachmentStore) open(dir string, create bool) (*os.Root, string, error) {
-	if create {
-		if err := os.MkdirAll(s.home.Root(), 0777); err != nil {
-			return nil, "", core.Storage(err)
-		}
+	base := s.home.SessionsDir()
+	if dir == s.home.UploadsDir() || strings.HasPrefix(dir, s.home.UploadsDir()+"/") {
+		base = s.home.UploadsDir()
 	}
-	rel, err := filepath.Rel(s.home.Root(), dir)
+	rel, err := filepath.Rel(base, dir)
 	if err != nil || !filepath.IsLocal(rel) {
 		return nil, "", core.Errorf(core.Invalid, "invalid attachment directory")
 	}
-	path, err := git.ResolvePath(s.home.Root(), rel)
-	if err != nil {
-		return nil, "", core.GitFailure(err)
+	if create {
+		if err := os.MkdirAll(base, 0777); err != nil {
+			return nil, "", core.Storage(err)
+		}
 	}
-	base, err := files.Canonicalize(s.home.Root())
+	base, err = files.Canonicalize(base)
 	if err != nil {
 		return nil, "", core.Storage(err)
+	}
+	path, err := git.ResolvePath(base, rel)
+	if err != nil {
+		return nil, "", core.GitFailure(err)
 	}
 	if path != filepath.Join(base, rel) {
 		return nil, "", core.Errorf(core.Invalid, "invalid attachment directory")
@@ -256,7 +261,17 @@ func (s *AttachmentStore) move(session, id string, back bool) error {
 	if info, err := source.Lstat(dir); err != nil || !info.IsDir() {
 		return reupload(id)
 	}
-	if e := root.Rename(dir, filepath.Join(dest, id)); e != nil {
+	src, e := source.Open(rel)
+	if e != nil {
+		return reupload(id)
+	}
+	defer src.Close()
+	dst, e := root.Open(dest)
+	if e != nil {
+		return reupload(id)
+	}
+	defer dst.Close()
+	if e := unix.Renameat(int(src.Fd()), id, int(dst.Fd()), id); e != nil {
 		return reupload(id)
 	}
 	return nil

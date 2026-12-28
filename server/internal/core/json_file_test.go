@@ -5,10 +5,12 @@ import (
 	"calin/internal/proto"
 	"calin/internal/testkit"
 	"encoding/json/v2"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -47,5 +49,46 @@ func TestFailedRenameCleansUpTemporaryFile(t *testing.T) {
 	}
 	if _, err := os.Stat(path + ".tmp"); !os.IsNotExist(err) {
 		t.Fatal(err)
+	}
+}
+
+func TestWriteJSONReplacesAfterSync(t *testing.T) {
+	path := t.TempDir() + "/settings"
+	if err := os.WriteFile(path, []byte("old"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	tmp := path + ".tmp"
+	if err := syscall.Mkfifo(tmp, 0600); err != nil {
+		t.Fatal(err)
+	}
+	pipe, err := os.OpenFile(tmp, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pipe.Close()
+	if err := WriteJSON(path, 42); !IsKind(err, IO) {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(pipe); err != nil || string(got) != "42\n" {
+		t.Fatal(string(got), err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "old" {
+		t.Fatal(string(got), err)
+	}
+	if err := WriteJSON(path, 42); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path + ".old"); err != nil || string(got) != "old" {
+		t.Fatal(string(got), err)
+	}
+}
+func TestCheckObjectRejectsNull(t *testing.T) {
+	for _, src := range []string{`{"id":null}`, `{"id":1,"runs":null}`} {
+		if CheckObject([]byte(src), []string{"id"}, "runs") == nil {
+			t.Fatal(src)
+		}
 	}
 }

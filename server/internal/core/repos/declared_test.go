@@ -124,3 +124,23 @@ func TestLocal(t *testing.T) {
 		t.Fatal()
 	}
 }
+
+func TestVersionDirectiveAndMergeSignAreRead(t *testing.T) {
+	want := HomeFile{Repos: []Declared{{Name: "api", Checks: []string{"<<", "x"}}}}
+	for _, head := range []string{"", "%YAML 1.2\n---\n"} {
+		got, err := Parse(head + "repos:\n  api:\n    checks: [<<, x]\n")
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %v, %v", head, got, err)
+		}
+	}
+	if _, err := Parse("%YAML 1.2\n---\nrepos:\n  api: {}\n"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestCommentAfterMapping(t *testing.T) {
+	f, err := Parse("repos:\r\n  café: {}# c\r\n  web: {setup: 'echo {}#'}# text\r\n")
+	if err != nil || len(f.Repos) != 2 || *f.Repos[1].Setup != "echo {}#" {
+		t.Fatal(f, err)
+	}
+}

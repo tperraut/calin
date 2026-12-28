@@ -123,3 +123,27 @@ func TestAliasesCannotBlowASmallTextUp(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestADraftKeepsEmojiAndLines(t *testing.T) {
+	draft := `{"version":1,"name":"N","nodes":[{"id":"a","type":"agent","prompt":"Fix it 🚀\nthen test\n"}]}`
+	v, err := Check(proto.WorkflowCheckRequest{Draft: []byte(draft)})
+	if want := "prompt: |\n    Fix it 🚀\n    then test\n"; err != nil || !strings.Contains(v.YAML, want) {
+		t.Fatalf("%q %v", v.YAML, err)
+	}
+}
+
+func TestCommentsBeforeSyntaxError(t *testing.T) {
+	for src, want := range map[string]bool{
+		"# before\nname: [":          true,
+		"name: [ # oops":             true,
+		"name: foo # inline\nb: [":   true,
+		"name: ]\n# late":            false,
+		"name: '# literal'\nb: [":    false,
+		"name: |\n  # literal\nb: [": false,
+	} {
+		v, err := Check(proto.WorkflowCheckRequest{YAML: &src})
+		if err != nil || v.HasComments != want {
+			t.Errorf("%q: comments=%v, %v", src, v.HasComments, err)
+		}
+	}
+}

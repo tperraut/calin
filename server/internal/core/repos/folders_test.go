@@ -3,6 +3,7 @@ package repos
 import (
 	"calin/internal/core"
 	"calin/internal/proto"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -55,5 +56,22 @@ func TestRootAndHome(t *testing.T) {
 	must(t, e)
 	if v.Path != v.Home || v.Path != os.Getenv("HOME") {
 		t.Fatal(v)
+	}
+}
+func TestFolderLimit(t *testing.T) {
+	dir := t.TempDir()
+	for i := 1; i <= 1000; i++ {
+		must(t, os.Mkdir(fmt.Sprintf("%s/%04d", dir, i), 0700))
+	}
+	v, err := ListFolders(&dir, false)
+	must(t, err)
+	if v.Truncated || len(v.Folders) != 1000 {
+		t.Fatal(v.Truncated, len(v.Folders))
+	}
+	must(t, os.Mkdir(dir+"/0000", 0700))
+	v, err = ListFolders(&dir, false)
+	must(t, err)
+	if !v.Truncated || len(v.Folders) != 1000 || v.Folders[999].Name != "0999" {
+		t.Fatal(v.Truncated, len(v.Folders))
 	}
 }

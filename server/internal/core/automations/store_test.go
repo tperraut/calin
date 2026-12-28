@@ -109,12 +109,20 @@ func TestAFileFromBeforeAutoArchiveAndOnceLoadsWithBothOff(t *testing.T) {
 }
 func TestACorruptFileMeansNoAutomationsAndIsKeptAside(t *testing.T) {
 	h := core.NewHome(t.TempDir())
-	for _, extra := range []string{"1e999", strings.Repeat("[", 130) + "0" + strings.Repeat("]", 130)} {
+	for i, extra := range []string{"1e999", strings.Repeat("[", 130) + "0" + strings.Repeat("]", 130)} {
 		bad := `{"version":1,"automations":[],"unknown":` + extra + `}`
 		if err := os.WriteFile(h.AutomationsPath(), []byte(bad), 0600); err != nil {
 			t.Fatal(err)
 		}
+		mode := []os.FileMode{0600, 0640}[i]
+		if err := os.Chmod(h.AutomationsPath(), mode); err != nil {
+			t.Fatal(err)
+		}
 		Load(h)
+
+		if info, err := os.Stat(h.AutomationsPath() + ".corrupt"); err != nil || info.Mode().Perm() != mode {
+			t.Fatal(info, err)
+		}
 		if data, err := os.ReadFile(h.AutomationsPath() + ".corrupt"); err != nil || string(data) != bad {
 			t.Errorf("missing backup: %v", err)
 		}
@@ -175,5 +183,19 @@ func TestTheViewSaysWhenAScheduleFiresNextAndHidesPollStateOfSchedules(t *testin
 	a.Trigger = &proto.TriggerIssue{RepoID: "r"}
 	if *view().LastPollAt != 5 || *view().LastPollProblem != "issue" {
 		t.Fatal()
+	}
+}
+
+func TestAutomationCopies(t *testing.T) {
+	s := Load(core.NewHome(t.TempDir()))
+	original := stored()
+	if err := s.Change(func(list *[]Stored) error { *list = []Stored{original}; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	original.Seen[0] = 42
+	s.All()[0].Seen[1] = 43
+	*s.Get(original.ID).Runs[0].SessionID = "changed"
+	if got := s.All(); !reflect.DeepEqual(got, []Stored{stored()}) {
+		t.Fatal(got)
 	}
 }

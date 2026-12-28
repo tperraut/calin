@@ -15,8 +15,49 @@ import (
 
 func HasComments(source string) bool {
 	var doc yaml.Node
-	_ = yaml.Load([]byte(source), &doc)
+	err := yaml.Load([]byte(parserInput(source)), &doc)
+	if e, ok := errors.AsType[*yaml.LoadError](err); ok && strings.Contains(source, "#") {
+		runes := []rune(source)
+		return commentsBeforeError(string(runes[:min(len(runes), e.Mark.Index)]))
+	}
 	return comments(&doc)
+}
+
+func commentsBeforeError(src string) bool {
+	block := -1
+	var quote rune
+	for line := range strings.Lines(src) {
+		trimmed := strings.TrimLeft(line, " ")
+		indent := len(line) - len(trimmed)
+		if block >= 0 && (indent > block || strings.TrimSpace(trimmed) == "") {
+			continue
+		}
+		block = -1
+		separated := true
+		escaped := false
+		for i, r := range line {
+			if quote != 0 {
+				if escaped {
+					escaped = false
+				} else if quote == '"' && r == '\\' {
+					escaped = true
+				} else if r == quote {
+					quote = 0
+				}
+			} else if r == '#' && separated {
+				return true
+			} else if separated || i > 0 && strings.ContainsRune("[{,:", rune(line[i-1])) {
+				switch r {
+				case '"', '\'':
+					quote = r
+				case '|', '>':
+					block = indent
+				}
+			}
+			separated = r == ' ' || r == '\t'
+		}
+	}
+	return false
 }
 
 func comments(n *yaml.Node) bool {
@@ -39,11 +80,32 @@ func RenderDraft(draft jsontext.Value) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	const marker = '\ue000'
+	var replaced []rune
+	var mask func(*yaml.Node)
+	mask = func(n *yaml.Node) {
+		n.Value = strings.Map(func(r rune) rune {
+			if r > 0xffff || r == marker {
+				replaced = append(replaced, r)
+				return marker
+			}
+			return r
+		}, n.Value)
+		for _, child := range n.Content {
+			mask(child)
+		}
+	}
+	mask(root)
 	out, err := yaml.Dump(root, yaml.WithLineWidth(-1))
 	if err != nil {
 		return "", fmt.Errorf("the draft cannot be written as YAML: %w", err)
 	}
-	return string(out), nil
+	return strings.Map(func(r rune) rune {
+		if r == marker {
+			r, replaced = replaced[0], replaced[1:]
+		}
+		return r
+	}, string(out)), nil
 }
 
 func innerOrder(key string) []string {
@@ -113,6 +175,9 @@ func draftString(value string) *yaml.Node {
 	n := &yaml.Node{Kind: yaml.ScalarNode, Value: value}
 	if strings.Contains(value, "\n") {
 		n.Style = yaml.LiteralStyle
+		if strings.Contains(value, " \n") || strings.HasSuffix(value, " ") {
+			n.Style = yaml.DoubleQuotedStyle
+		}
 	} else if v := (raw{value: value, kind: "a string"}); v.resolve("") != "" || v.kind != "a string" {
 		n.Style = yaml.SingleQuotedStyle
 	}

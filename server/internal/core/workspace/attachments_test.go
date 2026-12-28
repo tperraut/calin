@@ -232,11 +232,21 @@ func TestAttachmentLinks(t *testing.T) {
 	if e := os.Symlink(other, h.UploadsDir()); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := s.Stage("a", []byte("a"), time.Now()); e == nil {
-		t.Fatal()
+	if err := os.Symlink(t.TempDir(), h.SessionsDir()); err != nil {
+		t.Fatal(err)
 	}
-	if l, e := os.ReadDir(other); e != nil || len(l) != 0 {
-		t.Fatal(l, e)
+	a, err := s.Stage("a", []byte("a"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Take("s", []proto.Attachment{a}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := s.Find("s", a.ID); err != nil || got != a {
+		t.Fatal(got, err)
+	}
+	if len(s.GiveBack("s", []proto.Attachment{a})) != 1 || s.StagedTotal().Files != 1 {
+		t.Fatal("missing upload")
 	}
 	if e := os.MkdirAll(h.AttachmentsDir("s"), 0700); e != nil {
 		t.Fatal(e)
@@ -250,5 +260,73 @@ func TestAttachmentLinks(t *testing.T) {
 	}
 	if _, _, e := s.Find("s", id); !core.IsKind(e, core.Missing) {
 		t.Error(e)
+	}
+}
+
+func TestTakeRenameFailure(t *testing.T) {
+	h := core.NewHome(t.TempDir())
+	s := NewAttachmentStore(h)
+	a := stage(t, s, "note", "hello")
+	if err := os.MkdirAll(h.AttachmentsDir("s"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.AttachmentsDir("s")+"/"+a.ID, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Take("s", []proto.Attachment{a}); !core.IsKind(err, core.Invalid) || s.StagedTotal().Files != 1 {
+		t.Fatal(err)
+	}
+}
+
+func TestConcurrentUploadsShareRoom(t *testing.T) {
+	for _, limit := range []int{2, 1} {
+		s := NewAttachmentStore(core.NewHome(t.TempDir()))
+		s.room.Files = limit
+		start := make(chan struct{})
+		done := make(chan error, 2)
+		for range 2 {
+			go func() {
+				<-start
+				_, err := s.Stage("file", []byte("x"), time.Now())
+				done <- err
+			}()
+		}
+		close(start)
+		successes := 0
+		for range 2 {
+			if err := <-done; err == nil {
+				successes++
+			} else if !core.IsKind(err, core.Conflict) {
+				t.Fatal(err)
+			}
+		}
+		if n := s.StagedTotal().Files; n != limit || successes != limit {
+			t.Fatal(n, successes)
+		}
+	}
+}
+func TestAttachmentLinksBelowRoots(t *testing.T) {
+	h := core.NewHome(t.TempDir())
+	s := NewAttachmentStore(h)
+	a := stage(t, s, "note", "hello")
+	if err := os.MkdirAll(h.SessionDir("s"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), h.AttachmentsDir("s")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Take("s", []proto.Attachment{a}); err == nil {
+		t.Fatal("followed attachments link")
+	}
+	dir := h.UploadsDir() + "/" + a.ID
+	target := t.TempDir() + "/target"
+	if err := os.Rename(dir, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Staged([]string{a.ID}); err == nil {
+		t.Fatal("followed upload link")
 	}
 }
