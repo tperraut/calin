@@ -51,6 +51,24 @@ func TestAxumJSON(t *testing.T) {
 		equal(t, v.Name, "abc")
 	}
 }
+func TestStreamingBodyLimit(t *testing.T) {
+	const prefix = `{"name":"a"}`
+	data := prefix + strings.Repeat(" ", defaultBodyLimit-len(prefix))
+	for _, extra := range []int{0, 1000} {
+		stream := strings.NewReader(data + strings.Repeat(" ", extra))
+		r := httptest.NewRequest("POST", "/", stream)
+		r.ContentLength = -1
+		r.Header.Set("Content-Type", "application/json")
+		_, bad := readJSON[proto.CreateDeviceTokenRequest](r)
+		if extra == 0 {
+			equal(t, bad.code, 0)
+		} else {
+			equal(t, bad.code, 413)
+			equal(t, stream.Len(), extra-1)
+		}
+	}
+}
+
 func TestCoreErrors(t *testing.T) {
 	for kind, want := range map[core.ErrorKind]int{core.Invalid: 400, core.Missing: 404, core.NotFound: 404, core.Conflict: 409, core.IO: 500, core.Encoding: 500, core.Closed: 500, core.Git: 500, core.Corrupt: 500, core.Index: 500, core.InUse: 500} {
 		res := coreFailure(&core.Error{Kind: kind, Message: "detail"})

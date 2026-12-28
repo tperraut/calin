@@ -110,7 +110,8 @@ func awaitPrivate(ctx context.Context, addr netip.AddrPort) net.Listener {
 
 func serveUntil(ctx context.Context, l net.Listener, h http.Handler) error {
 	srv := http.Server{
-		Handler: h,
+		Handler:                      h,
+		DisableGeneralOptionsHandler: true,
 		// hyper 1.13 defaults. net/http adds 4096 bytes in initialReadLimitSize.
 		MaxHeaderBytes: 8192 + 4096*100 - 4096, MaxHeaderValueCount: 100,
 		ReadHeaderTimeout: 30 * time.Second, ReadTimeout: 30 * time.Second,

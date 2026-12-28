@@ -44,11 +44,16 @@ func startServer(t *testing.T, a *App) (string, func()) {
 }
 func exchange(t *testing.T, address, target, host string, headers ...string) *http.Response {
 	t.Helper()
+	return exchangeMethod(t, address, "GET", target, host, headers...)
+}
+
+func exchangeMethod(t *testing.T, address, method, target, host string, headers ...string) *http.Response {
+	t.Helper()
 	conn, err := net.DialTimeout("tcp", address, time.Second)
 	check(t, err)
 	defer conn.Close()
 	check(t, conn.SetDeadline(time.Now().Add(4*time.Second)))
-	_, err = fmt.Fprintf(conn, "GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n%s\r\n", target, host, strings.Join(headers, ""))
+	_, err = fmt.Fprintf(conn, "%s %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n%s\r\n", method, target, host, strings.Join(headers, ""))
 	check(t, err)
 	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
 	check(t, err)
@@ -80,6 +85,7 @@ func TestPrivateListeners(t *testing.T) {
 	equal(t, endpoint, "http://"+main+apiRoot+"/mcp")
 	equal(t, status().Listeners[0].Listening, true)
 	equal(t, exchange(t, private, "/", main).StatusCode, 403)
+	equal(t, exchangeMethod(t, private, "OPTIONS", "*", main).StatusCode, 403)
 	equal(t, exchange(t, private, "/", private).StatusCode, 200)
 	equal(t, exchange(t, private, "/api/v1/me", private).StatusCode, 403)
 	first := pair(t, a, main, "")
@@ -113,6 +119,10 @@ func TestUnavailable(t *testing.T) {
 func TestTransport(t *testing.T) {
 	a := open(t, config(t, nil))
 	main, _ := startServer(t, a)
+	options := exchangeMethod(t, main, "OPTIONS", "*", main)
+	equal(t, options.StatusCode, 405)
+	equal(t, options.Header.Get("Allow"), "GET, HEAD")
+	equal(t, options.Header.Get("X-Frame-Options"), "DENY")
 	for path, want := range map[string]int{"/api/v1/me": 200, "/api//v1/me": 404, "//api/v1/me": 200, "/api/v1/../me": 404, "/api/v1%2Fme": 404, "/api/v1/me/": 404, "/API/v1/me": 200} {
 		res := exchange(t, main, path, main)
 		equal(t, res.StatusCode, want)
