@@ -1225,6 +1225,47 @@ async fn subagents_still_running_end_with_their_process() {
     );
 }
 
+/// The label the graph gives the one subagent of the session.
+async fn subagent_label(store: &Store, id: &str) -> String {
+    let nodes = store.graph(id, None).await.unwrap().nodes;
+    let node = nodes.into_iter().find(|node| {
+        node.agent
+            .as_ref()
+            .is_some_and(|agent| agent.kind == AgentKind::Subagent)
+    });
+    node.expect("a subagent").label
+}
+
+#[tokio::test]
+async fn a_subagent_that_starts_after_its_call_returned_is_named_after_it() {
+    let tree = tree().await;
+    let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
+    let call = |status| tool("quick", ToolKind::Task, status, &[]);
+    let started = EventBody::ItemStarted {
+        item: call(ItemStatus::Running),
+    };
+    emit(io, RunnerOutput::Event(started)).await;
+    let completed = EventBody::ItemCompleted {
+        item: call(ItemStatus::Completed),
+    };
+    emit(io, RunnerOutput::Event(completed)).await;
+    emit(io, subagent("k1", None, "subagent", "quick")).await;
+    emit(io, RunnerOutput::TurnEnded).await;
+    let events = events_until(manager, id, 0, is_status(SessionStatus::Review)).await;
+
+    let spawn = events.iter().rfind(|event| {
+        matches!(&event.body, EventBody::AgentSpawned { agent } if agent.kind == AgentKind::Subagent)
+    });
+    assert_eq!(
+        spawn.unwrap().parent_id.as_ref(),
+        Some(&event_of_item(&events, "quick", true).id)
+    );
+    assert_eq!(subagent_label(manager.store(), id).await, "quick");
+    let (_copy, rebuilt) = reindexed(tree._dir.path()).await;
+    assert_eq!(subagent_label(&rebuilt, id).await, "quick");
+    rebuilt.close().await;
+}
+
 #[tokio::test]
 async fn a_subagent_that_ends_takes_its_open_requests_with_it_and_no_others() {
     let mut tree = tree_in(PermissionMode::Ask).await;

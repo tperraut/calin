@@ -289,7 +289,9 @@ subagent per turn of such a thread, from its `turn/started` to its `turn/complet
 given a second task shows as a second one. The call that gave the task names it
 (`collabAgentToolCall` or `subAgentActivity`, depending on the model), and its approvals carry its
 key. One still waiting for an answer when the subagent or the lead's turn ends is declined, since
-nobody can answer it any more, and the session stops waiting for it.
+nobody can answer it any more, and the session stops waiting for it. The call has often returned
+before the subagent starts: it stays the cause of the subagent's `agent_spawned`, which gives the
+subagent its name.
 
 The tokens of every thread add up to the lead's total, counted from the start of the
 process: a resumed thread's earlier tokens are not reported again.
