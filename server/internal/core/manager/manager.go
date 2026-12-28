@@ -52,6 +52,7 @@ type Manager struct {
 	worktreeSlots chan struct{}
 	terminalOpen  atomic.Pointer[func(string) bool]
 	homePull      homePullState
+	proposals     sync.Mutex
 }
 
 // toolEndpoint is where agents reach Calin's tools, without the token: known once the server has
