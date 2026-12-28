@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"calin/internal/process"
 	"calin/internal/proto"
@@ -19,6 +20,7 @@ import (
 )
 
 const (
+	statusLimit = 5 * time.Second
 	listLimit   = 20 * time.Second
 	limitsLimit = 15 * time.Second
 	maxModels   = 200
@@ -26,7 +28,7 @@ const (
 )
 
 func statusOf(ctx context.Context, bin string, args ...string) (*bool, string) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, statusLimit)
 	defer cancel()
 	p, err := process.StartSingle(command(bin, args, "", nil), process.Stdout)
 	if err != nil {
@@ -89,6 +91,9 @@ func (p probe) talk(child *process.Process) error {
 		}
 		if len(line) == 0 {
 			return errors.New("the CLI exited without answering")
+		}
+		if !utf8.ValidString(line) {
+			return errors.New("stream did not contain valid UTF-8")
 		}
 		if m := object(parse(line)); m != nil {
 			var done bool
@@ -163,9 +168,7 @@ func usageWindows(response obj) (Limits, error) {
 			used = 100
 		}
 		w := proto.LimitWindow{Name: name, Used: min(1, max(0, used/100)), Refused: locked || used >= 100}
-		if ts, err := time.Parse(time.RFC3339Nano, m.str("resets_at")); err == nil {
-			w.ResetsAt = new(ts.UnixMilli())
-		}
+		w.ResetsAt = resetTime(m.str("resets_at"))
 		windows = append(windows, w)
 	}
 	if len(windows) == 0 {
@@ -222,4 +225,16 @@ func claudeModels(rows []any) []proto.ModelInfo {
 		}
 	}
 	return models
+}
+
+func resetTime(date string) *int64 {
+	if len(date) > 10 && date[10] == ' ' {
+		date = date[:10] + "T" + date[11:]
+	}
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05-0700"} {
+		if t, err := time.Parse(layout, date); err == nil {
+			return new(t.UnixMilli())
+		}
+	}
+	return nil
 }

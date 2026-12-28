@@ -63,7 +63,10 @@ func describe(name string, input any, cwd string) (proto.ContentTool, ToolAccess
 	case file != "":
 		path := filepath.Clean(rooted(cwd, file))
 		tool.Locations = []string{path}
-		tool.Title = strings.TrimPrefix(path, strings.TrimSuffix(cwd, "/")+"/")
+		tool.Title = path
+		if !slices.Contains(strings.Split(cwd, "/"), "..") {
+			tool.Title = strings.TrimPrefix(path, strings.TrimSuffix(filepath.Clean(cwd), "/")+"/")
+		}
 		if tool.Title == "" {
 			tool.Title = path
 		}

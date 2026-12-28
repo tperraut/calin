@@ -16,24 +16,18 @@ type demo struct {
 	steps                bool
 }
 
-var directive = regexp.MustCompile(`(?i:demo)[\t\n\f\r ]*:[\t\n\f\r ]*([a-zA-Z0-9_-]+)`)
+var directive = regexp.MustCompile(`(?:^|[^a-zA-Z0-9])((?i:demo)[\t\n\f\r ]*:[\t\n\f\r ]*([a-zA-Z0-9_-]+))`)
 
 func directives(s string) ([]string, string) {
 	var found []string
 	var kept strings.Builder
 	from := 0
 	for _, match := range directive.FindAllStringSubmatchIndex(s, -1) {
-		if match[0] > 0 {
-			b := s[match[0]-1]
-			if b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' {
-				continue
-			}
-		}
-		word := strings.ToLower(s[match[2]:match[3]])
+		word := strings.ToLower(s[match[4]:match[5]])
 		switch word {
 		case "orchestrate", "child", "note", "question", "steps", "checklist", "ask", "impact", "limit", "overload", "busy", "ponder", "background", "gh":
 			found = append(found, word)
-			kept.WriteString(s[from:match[0]])
+			kept.WriteString(s[from:match[2]])
 			kept.WriteString(" ")
 			from = match[1]
 		}
@@ -145,6 +139,9 @@ func (a *mockAgent) demo(d demo) {
 		a.ghCreate(subject)
 	case "report":
 		a.say("Got the report from \"" + subject + "\".")
+		if a.cut() {
+			return
+		}
 		a.reported = append(a.reported, "\""+subject+"\"")
 		n := a.dispatched
 		if n == 0 {
@@ -246,12 +243,13 @@ func (a *mockAgent) orchestrate(d demo) {
 	}
 	a.say("I'll split \"", d.subject, "\" in two ", "and hand each part to a child session.")
 	parts := strings.Fields(d.subject)
-	words := strings.TrimRightFunc(strings.Join(parts[:min(4, len(parts))], " "), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+	words := strings.TrimRightFunc(strings.Join(parts[:min(4, len(parts))], " "), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.Is(unicode.Other_Alphabetic, r)
+	})
 	if words == "" {
 		words = "Demo"
 	}
-	a.dispatched = 0
-	a.reported = nil
+	dispatched := 0
 	for _, part := range []string{"A", "B"} {
 		title := words + ": part " + part
 		word := "child"
@@ -264,9 +262,14 @@ func (a *mockAgent) orchestrate(d demo) {
 			args["model"] = "mock-2"
 		}
 		if a.call("dispatch", "Dispatch "+title, args) {
-			a.dispatched++
+			dispatched++
+		}
+		if a.cut() {
+			return
 		}
 	}
+	a.dispatched = dispatched
+	a.reported = nil
 	msg := fmt.Sprintf("Both parts are under way: \"%s: part A\" and \"%s: part B\". Their reports will come back here.", words, words)
 	a.call("send_message", "Note to the user", obj{"to": "user", "text": msg})
 	if d.steps {

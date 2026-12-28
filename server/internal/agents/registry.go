@@ -41,13 +41,13 @@ type Registry struct {
 	dry     bool
 	mock    *MockRunner
 	runners []Runner
-	mu      sync.Mutex
+	gate    chan struct{}
 	at      time.Time
 	catalog []proto.RunnerInfo
 }
 
 func NewRegistry(ctx context.Context, c RegistryConfig) *Registry {
-	r := &Registry{dry: c.DryRun, mock: &c.Mock}
+	r := &Registry{dry: c.DryRun, mock: &c.Mock, gate: make(chan struct{}, 1)}
 	if !c.DryRun {
 		if c.Claude != nil && available(ctx, ClaudeID, c.Claude.Binary(), "2.1.332") {
 			r.Register(c.Claude)
@@ -139,8 +139,15 @@ func (r *Registry) LimitRunners() []Runner {
 }
 
 func (r *Registry) Catalog(ctx context.Context) []proto.RunnerInfo {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	select {
+	case r.gate <- struct{}{}:
+		defer func() { <-r.gate }()
+	case <-ctx.Done():
+		return nil
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
 	if r.at.IsZero() || time.Since(r.at) >= time.Minute {
 		runners := r.runners
 		if r.dry {
@@ -171,6 +178,9 @@ func (r *Registry) Catalog(ctx context.Context) []proto.RunnerInfo {
 				info.Problem = new(clip(f.Err.Error(), 200))
 			}
 			list[i] = info
+		}
+		if ctx.Err() != nil {
+			return nil
 		}
 		r.at = time.Now()
 		r.catalog = list
