@@ -205,3 +205,11 @@ func TestParentOfALinksTargetIsReachedThroughTheLink(t *testing.T) {
 	isTrue(t, !samePath("/a/link/../b", "/a/b"))
 	isTrue(t, samePath("/a//b/./", "/a/b"))
 }
+
+func TestRelativeRootIsSeenFromTheCurrentFolder(t *testing.T) {
+	root := newSandbox(t).dir("root")
+	write(t, root, "a.txt", "a")
+	t.Chdir(root)
+	equal(t, must(ResolvePath(".", "a.txt"))(t), root+"/a.txt")
+	equal(t, must(ResolvePath("../root", "a.txt"))(t), root+"/a.txt")
+}

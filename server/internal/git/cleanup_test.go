@@ -325,3 +325,35 @@ func TestOriginAheadOfTheLocalBranchIsSaidAndKeptThere(t *testing.T) {
 	isTrue(t, !m.localExists())
 	equal(t, git(t, m.origin, "rev-parse", mergedBranch), theirs)
 }
+
+func TestBranchThatMovesDuringThePushIsNotDeleted(t *testing.T) {
+	t.Parallel()
+	m := newMerged(t)
+	tip := m.push()
+	write(t, m.worktree, "later.txt", "later\n")
+	later := commitAll(t, m.worktree, "later")
+	m.removeWorktree()
+	git(t, m.clone, "update-ref", "refs/heads/"+mergedBranch, tip)
+	mkdir(t, m.clone+"/.git/hooks")
+	writeExecutable(t, m.clone+"/.git/hooks/pre-push",
+		"#!/bin/sh\nexec git update-ref refs/heads/"+mergedBranch+" "+later+"\n")
+	refusedDeletion(t, second(m.deleteBranch(tip, &tip)), mergedBranch+" was not deleted")
+	equal(t, m.tip(), later)
+}
+
+func TestUnknownRemoteOnlyMattersForABranchThatIsThere(t *testing.T) {
+	t.Parallel()
+	m := newMerged(t)
+	tip := m.tip()
+	m.removeWorktree()
+	refusedDeletion(t, second(m.delete(BranchDeletion{m.clone, "nope", mergedBranch, tip, &tip})), "there is no remote nope")
+	isTrue(t, m.localExists())
+	equal(t, must(m.delete(BranchDeletion{m.clone, "nope", mergedBranch, tip, nil}))(t), RemoteDeletion{State: RemoteNotAsked})
+	isTrue(t, !m.localExists())
+}
+
+func TestRemoteMessageIsCutOnlyWhenItReachesTheLimit(t *testing.T) {
+	short := strings.Repeat("é", RemoteMessageLimit-1)
+	equal(t, remoteMessage(short), short)
+	equal(t, remoteMessage(short+"é"), short+"…")
+}

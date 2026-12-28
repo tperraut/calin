@@ -1,12 +1,14 @@
 package git
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -225,4 +227,30 @@ func TestReplacingAFileIsAtomic(t *testing.T) {
 		}
 		isTrue(t, hashes[must(ReadFile(repo, "big.txt", mib))(t).Hash], "a file half written")
 	}
+}
+
+func TestWrittenContentWithANULIsBinary(t *testing.T) {
+	t.Parallel()
+	repo := newSandbox(t).repo("repo")
+	written := must(WriteFile(repo, "a.bin", "a\x00b", nil))(t)
+	isTrue(t, written.Binary && written.Text == nil, written)
+	equal(t, written, must(ReadFile(repo, "a.bin", mib))(t))
+}
+
+func TestWriteThatCannotEndLeavesNoTemporaryFile(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t)
+	s.dir("taken")
+	fails[*IOError](t, replace(resolved{s.root, s.path("taken"), "taken"}, "taken", []byte("x"), nil))
+	equal(t, namesIn(t, s.root), "taken")
+}
+
+func TestFileInTheWayOfAParentFolderIsNamedAsTheSystemDoes(t *testing.T) {
+	t.Parallel()
+	repo := newSandbox(t).repo("repo")
+	for path, why := range map[string]error{"README.md/x.txt": syscall.EEXIST, "README.md/deep/x.txt": syscall.ENOTDIR} {
+		err := fails[*IOError](t, second(WriteFile(repo, path, "x", nil)), path)
+		isTrue(t, errors.Is(err, why), path, err)
+	}
+	equal(t, read(t, repo, "README.md"), "# readme\n")
 }
