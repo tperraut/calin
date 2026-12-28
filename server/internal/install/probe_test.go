@@ -3,6 +3,7 @@ package install
 import (
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -52,6 +53,39 @@ func TestTLS(t *testing.T) {
 	_, err := SystemProbes{}.Get(t.Context(), strings.Replace(s.URL, "http:", "https:", 1))
 	equal(t, errors.Is(err, ErrTLS), true)
 }
+func TestUntrustedCertificate(t *testing.T) {
+	s := httptest.NewTLSServer(http.NotFoundHandler())
+	defer s.Close()
+	_, err := SystemProbes{}.Get(t.Context(), s.URL)
+	equal(t, errors.Is(err, ErrTLS), true)
+}
+
+func TestHandshakeDisconnect(t *testing.T) {
+	for _, reset := range []bool{false, true} {
+		l, err := net.Listen("tcp4", "127.0.0.1:0")
+		check(t, err)
+		done := make(chan error, 1)
+		go func() {
+			c, err := l.Accept()
+			if err == nil {
+				if reset {
+					err = c.(*net.TCPConn).SetLinger(0)
+				}
+				if err == nil {
+					_, err = c.Read(make([]byte, 8192))
+				}
+				c.Close()
+			}
+			done <- err
+		}()
+		_, err = SystemProbes{}.Get(t.Context(), "https://"+l.Addr().String())
+		l.Close()
+		check(t, <-done)
+		if !errors.Is(err, ErrConnect) {
+			t.Errorf("reset=%t: %v", reset, err)
+		}
+	}
+}
 func TestCommandProbe(t *testing.T) {
 	p := SystemProbes{}
 	out, err := p.Run(t.Context(), "sh", "-c", "echo out; echo err >&2; exit 3")
@@ -71,6 +105,10 @@ func TestFileProbe(t *testing.T) {
 	check(t, err)
 	equal(t, info.Mode, uint32(0600))
 	equal(t, info.UID, uint32(os.Getuid()))
+	check(t, os.Chmod(path, os.ModeSticky|0600))
+	info, err = p.Metadata(path)
+	check(t, err)
+	equal(t, info.Mode, uint32(01600))
 	b, err := p.Read(path)
 	check(t, err)
 	equal(t, string(b), "A=1\n")

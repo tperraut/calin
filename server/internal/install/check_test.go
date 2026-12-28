@@ -175,6 +175,8 @@ func TestEnvFile(t *testing.T) {
 	r := run(v, Fail)
 	contains(t, r.Reason, "0644")
 	equal(t, r.Remedy, "chmod 600 /etc/calin/calin.env")
+	v.info.Mode = 04600
+	contains(t, run(v, Fail).Reason, "4600")
 	v = good
 	v.info.UID = 1000
 	contains(t, run(v, Fail).Remedy, "chown")
@@ -229,6 +231,8 @@ func TestPublic(t *testing.T) {
 		{answer{err: fmt.Errorf("%w: dns error", ErrConnect)}, "cannot connect", "DNS"},
 		{answer{err: ErrHTTPTimeout}, "no answer", "Caddy"},
 		{page(502, ""), "cannot reach Calin", "proxies to 127.0.0.1:4680"},
+		{page(503, ""), "cannot reach Calin", "proxies to 127.0.0.1:4680"},
+		{page(504, ""), "cannot reach Calin", "proxies to 127.0.0.1:4680"},
 		{page(200, "<html>Caddy works!</html>"), "without Calin's health", "import"},
 	} {
 		f.pages[public] = v.a
