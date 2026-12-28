@@ -34,7 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             CleanupScope CleanupSkip CleanupTarget ClientMsg CommentRequest CompactionAction
             CompactionContext ConfirmAction Confirmation ContextCategory ContextDetail
             ContextKind ConversationSnapshot CreatedDeviceToken CreateDeviceTokenRequest
-            CreateSessionRequest CronPreview DecisionSource DeviceTokenInfo EdgeKind Effort
+            CreateSessionRequest CronPreview DecisionSource DefaultBranchRequest DeviceTokenInfo EdgeKind Effort
             EntryKind Event EventBody Fallback FileContent FileDiff FileOp FolderEntry
             FolderListing FolderRequest FolderScan FoundRepo FromIssue GcloudLogin
             GcloudLoginCodeRequest GcloudLoginState GcloudStatus GithubLimit Graph GraphEdge

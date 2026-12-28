@@ -3877,6 +3877,38 @@ func (v *DecisionSource) decode(d *decoder) {
 func (v DecisionSource) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *DecisionSource) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
+var fieldsOfDefaultBranchRequest = []string{"branch"}
+
+func (v *DefaultBranchRequest) encode(e *encoder) {
+	e.raw(`{"branch":`)
+	writeString(&v.Branch, e)
+	e.raw(`}`)
+}
+
+func (v *DefaultBranchRequest) decode(d *decoder) {
+	if !d.openObject("struct DefaultBranchRequest") {
+		return
+	}
+	var seen uint64
+	for d.nextKey() {
+		switch string(d.key) {
+		case "branch":
+			if d.markSeen(&seen, 1<<0, "branch") {
+				readString(&v.Branch, d)
+			}
+		default:
+			d.tagOrUnknown(&seen, "")
+		}
+	}
+	d.require(seen, 0x1, fieldsOfDefaultBranchRequest)
+	d.closeObject()
+}
+
+func (v DefaultBranchRequest) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
+func (v *DefaultBranchRequest) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return unmarshalFrom(dec, v)
+}
+
 func (*DeltaOutput) isItemDelta() {}
 
 var fieldsOfDeltaOutput = []string{"text"}

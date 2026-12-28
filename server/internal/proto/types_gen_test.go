@@ -66,6 +66,7 @@ var readByName = map[string]func([]byte) (Message, error){
 	"CreatedDeviceToken":        readType[CreatedDeviceToken],
 	"CronPreview":               readType[CronPreview],
 	"DecisionSource":            readType[DecisionSource],
+	"DefaultBranchRequest":      readType[DefaultBranchRequest],
 	"DeviceTokenInfo":           readType[DeviceTokenInfo],
 	"EdgeKind":                  readType[EdgeKind],
 	"Effort":                    readType[Effort],

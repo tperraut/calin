@@ -249,6 +249,11 @@ type RepoCommands struct {
 	Clean  *string  `json:"clean"`
 }
 
+// `PUT /repos/{id}/default-branch`: one of `GET /repos/{id}/branches`.
+type DefaultBranchRequest struct {
+	Branch string `json:"branch"`
+}
+
 // `PUT /repos/{id}/commands` and `POST /repo-proposals/{id}/accept`: the
 // repo list after `repos.yaml` was written, and whether it is committed.
 type RepoCommandsSaved struct {
