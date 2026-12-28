@@ -21,3 +21,4 @@ fixtures/raw/
 
 # Development worktrees of Calin itself (Calin keeps a session's worktrees here too).
 /.worktrees/
+__pycache__/

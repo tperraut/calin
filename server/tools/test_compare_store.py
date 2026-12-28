@@ -1,4 +1,5 @@
 import io
+import itertools
 import json
 import subprocess
 import tempfile
@@ -48,7 +49,8 @@ class CompareStore(unittest.TestCase):
 
     def invoke(self, *extra):
         output = io.StringIO()
-        with patch("compare_store.subprocess.run", side_effect=self.bench) as run:
+        with patch("compare_store.subprocess.run", side_effect=self.bench) as run, \
+                patch("compare_store.cpu_ns", side_effect=itertools.count(0, 7)):
             with redirect_stdout(output):
                 compare_store.main(["rust", "go", "--snapshot", str(self.snapshot),
                                     "--runs", "2", "--count", "10", *extra])
@@ -63,6 +65,8 @@ class CompareStore(unittest.TestCase):
         self.assertFalse((self.snapshot / "appended").exists())
         row = next(row for row in output.splitlines() if row.startswith("rebuild_ns"))
         self.assertEqual(list(map(float, row.split()[1:])), [15, 10, 20, 50, 30, 70])
+        row = next(row for row in output.splitlines() if row.startswith("rebuild_process_cpu_ns"))
+        self.assertEqual(list(map(float, row.split()[1:])), [7] * 6)
 
     def test_optional_affinity_applies_to_both(self):
         commands, _ = self.invoke("--cpus", "0,2")

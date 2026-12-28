@@ -3,12 +3,14 @@
 Pass a frozen, private copy of sessions/*/{session.json,events.ndjson}. Each
 side gets a fresh temporary home beside the snapshot. One warm-up pair precedes
 the measured Rust/Go pairs. The default inherits the caller's CPU affinity.
+The process CPU times cover the whole run of a subcommand, checks included.
 """
 
 import argparse
 import json
 import math
 import os
+import resource
 import shutil
 import statistics
 import subprocess
@@ -46,25 +48,33 @@ def check(result, **expected):
             raise ValueError(f"unexpected {key} in benchmark result")
 
 
+def cpu_ns():
+    used = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return round((used.ru_utime + used.ru_stime) * 1e9)
+
+
 def measure(command, home, count, expected):
     def run(operation, *flags):
+        before = cpu_ns()
         result = subprocess.run(
             [*command, operation, "--home", str(home), *flags],
             capture_output=True, check=True, text=True,
         )
-        return json.loads(result.stdout)
+        return json.loads(result.stdout), cpu_ns() - before
 
     sessions, events, size, lines = expected
-    rebuild = run("rebuild")
+    rebuild, rebuild_cpu = run("rebuild")
     check(rebuild, sessions=sessions, events=events)
-    read = run("read")
+    read, _ = run("read")
     check(read, sessions=sessions, log_bytes=size, events=lines)
-    append = run("append", "--count", str(count))
+    append, append_cpu = run("append", "--count", str(count))
     values = {
         "rebuild_ns": rebuild["rebuild_ns"],
+        "rebuild_process_cpu_ns": rebuild_cpu,
         "peak_kib": rebuild["peak_kib"],
         "list_ns": read["list_ns"],
         "replay_ns": read["replay_ns"],
+        "append_process_cpu_ns": append_cpu,
     }
     for phase, writers in (("one", 1), ("ten", 10)):
         check(append[phase], samples=writers * count)
