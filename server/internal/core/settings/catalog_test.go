@@ -4,6 +4,7 @@ import (
 	"calin/internal/core"
 	"calin/internal/proto"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -260,5 +261,18 @@ func TestBinary(t *testing.T) {
 	put(t, r.ClaudeDir+"/agents/odd.md", front("odd")+"\xff\xfe\x00")
 	if _, e := r.ReadFile(agent, "odd", user); !core.IsKind(e, core.Invalid) || !strings.Contains(e.Error(), "not text") {
 		t.Error(e)
+	}
+}
+
+func TestFrontMatterScalarsAreReadAsText(t *testing.T) {
+	r := roots(t)
+	put(t, r.ClaudeDir+"/skills/empty/SKILL.md", "---\n---\nBody\n")
+	put(t, r.ClaudeDir+"/skills/number/SKILL.md", "---\nname: 404\ndescription: 1.10\n---\n")
+	got := map[string]string{}
+	for _, v := range r.Read() {
+		got[v.Name] = v.Description
+	}
+	if want := map[string]string{"empty": "", "404": "1.10"}; !maps.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }
