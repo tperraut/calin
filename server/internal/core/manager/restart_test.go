@@ -55,6 +55,7 @@ func TestShutdownEndsTheAgentsAndRecordsNothing(t *testing.T) {
 	idle := f.session("idle", "")
 	f.until(idle, 0, proto.SessionStatusReview)
 	busy, agent := f.puppet("busy")
+	f.events(busy, 0, isLabel("agent_spawned"))
 	before, err := f.m.List(f.ctx)
 	check(t, err)
 
