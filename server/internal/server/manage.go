@@ -8,6 +8,7 @@ import (
 
 const sessionPath = apiRoot + "/sessions/{id}"
 const repoPath = sessionPath + "/repos/{session_repo_id}"
+const pullPath = apiRoot + "/repos/{id}/pull-requests/{number}"
 
 var manageRoutes = []route{
 	{"GET", apiRoot + "/settings", signedIn, (*request).getSettings},
@@ -36,6 +37,25 @@ var manageRoutes = []route{
 	{"POST", apiRoot + "/home/pull", paired, (*request).pullHome},
 	{"GET", apiRoot + "/repos/{id}/issues", signedIn, (*request).listIssues},
 	{"GET", apiRoot + "/repos/{id}/issues/{number}", signedIn, (*request).getIssue},
+	{"GET", apiRoot + "/links", signedIn, (*request).listLinks},
+	{"GET", apiRoot + "/work/issues", signedIn, (*request).workIssues},
+	{"GET", apiRoot + "/work/pull-requests", signedIn, (*request).workPullRequests},
+	{"GET", apiRoot + "/work/runs", signedIn, (*request).workRuns},
+	{"GET", apiRoot + "/project", signedIn, (*request).project},
+	{"POST", apiRoot + "/project/items", confirmed, (*request).addToProject},
+	{"POST", apiRoot + "/project/items/{item_id}/status", confirmed, (*request).moveProjectItem},
+	{"GET", pullPath, signedIn, (*request).pullRequest},
+	{"GET", pullPath + "/diff", signedIn, (*request).pullRequestDiff},
+	{"POST", apiRoot + "/repos/{id}/issues/{number}/comments", confirmed, (*request).commentIssue},
+	{"POST", apiRoot + "/repos/{id}/issues/{number}/state", confirmed, (*request).issueState},
+	{"POST", pullPath + "/comments", confirmed, (*request).commentPullRequest},
+	{"POST", pullPath + "/ready", confirmed, (*request).markReady},
+	{"POST", pullPath + "/reviewers", confirmed, (*request).requestReview},
+	{"POST", pullPath + "/merge", confirmed, (*request).merge},
+	{"POST", pullPath + "/send-ci", paired, (*request).sendCI},
+	{"POST", pullPath + "/sessions", paired, (*request).pullRequestSession},
+	{"POST", apiRoot + "/repos/{id}/runs/{run_id}/rerun", confirmed, (*request).rerun},
+	{"POST", pullPath + "/impact", paired, (*request).startImpact},
 	{"GET", apiRoot + "/usage", signedIn, (*request).usage},
 	{"GET", apiRoot + "/usage/limits", signedIn, (*request).limits},
 	{"GET", apiRoot + "/usage/sessions/{id}", signedIn, (*request).sessionUsage},
@@ -84,6 +104,12 @@ var manageRoutes = []route{
 	{"POST", sessionPath + "/unpin", signedIn, (*request).unpinSession},
 	{"POST", sessionPath + "/permissions/{request_id}", paired, (*request).resolvePermission},
 	{"POST", sessionPath + "/questions/{question_id}", paired, (*request).answerQuestion},
+	{"POST", sessionPath + "/ship", paired, (*request).shipSession},
+	{"POST", sessionPath + "/pull-requests/refresh", signedIn, (*request).refreshPullRequests},
+	{"GET", sessionPath + "/pull-requests", signedIn, (*request).sessionPullRequests},
+	{"POST", sessionPath + "/links", signedIn, (*request).link},
+	{"DELETE", sessionPath + "/links", signedIn, (*request).unlink},
+	{"GET", sessionPath + "/report", signedIn, (*request).impactReport},
 	{"GET", sessionPath + "/graph", signedIn, (*request).sessionGraph},
 	{"GET", sessionPath + "/team", signedIn, (*request).sessionTeam},
 	{"GET", sessionPath + "/timeline", signedIn, (*request).sessionTimeline},

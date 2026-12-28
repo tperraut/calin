@@ -40,12 +40,27 @@ func (q *query) integer(name string) *int64 {
 		return nil
 	}
 	n, err := strconv.ParseInt(*s, 10, 64)
+	q.numberError(name, *s, err)
+	return &n
+}
+
+func (q *query) number(name string) *uint32 {
+	s := q.optional(name)
+	if s == nil {
+		return nil
+	}
+	n, err := unsigned(*s, 32)
+	q.numberError(name, *s, err)
+	return new(uint32(n))
+}
+
+func (q *query) numberError(name, raw string, err error) {
 	if err != nil {
 		reason := "invalid digit found in string"
-		if *s == "" {
+		if raw == "" {
 			reason = "cannot parse integer from empty string"
 		} else if err.(*strconv.NumError).Err == strconv.ErrRange {
-			if strings.HasPrefix(*s, "-") {
+			if strings.HasPrefix(raw, "-") {
 				reason = "number too small to fit in target type"
 			} else {
 				reason = "number too large to fit in target type"
@@ -53,7 +68,6 @@ func (q *query) integer(name string) *int64 {
 		}
 		q.fail(name + ": " + reason)
 	}
-	return &n
 }
 
 func (q *query) text(name string) string {
