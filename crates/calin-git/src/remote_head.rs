@@ -24,14 +24,18 @@ pub fn refresh_default_branch(clone: &Path, remote: &str, limit: Duration) -> Re
     let run = |git: Git| git.exec_until(deadline, limit)?.succeeded();
     let answer =
         run(no_ssh_prompt(Git::read(&dir)).args(["ls-remote", "--symref", remote, "HEAD"]))?;
-    let branch = head_in(&String::from_utf8_lossy(&answer.stdout)).ok_or_else(|| {
+    let (branch, tip) = head_in(&String::from_utf8_lossy(&answer.stdout)).ok_or_else(|| {
         Error::Conflict(format!("{remote} does not say which branch is its default"))
     })?;
-    let full_ref = local_ref(&branch)?;
+    // An empty refmap and no destination: the fetch moves no ref, whatever
+    // `remote.<name>.fetch` says.
     run(no_ssh_prompt(Git::write(&dir))
-        .args(["fetch", "--no-tags", "--no-recurse-submodules", remote])
-        .arg(format!("+{full_ref}:refs/remotes/{remote}/{branch}")))?;
-    set_head(&dir, remote, &branch)?;
+        .args(["fetch", "--no-tags", "--no-recurse-submodules", "--refmap="])
+        .args([remote, &local_ref(&branch)?]))?;
+    run(Git::write(&dir)
+        .args(["update-ref", "--no-deref"])
+        .args([&format!("refs/remotes/{remote}/{branch}"), &tip]))?;
+    run(set_head(&dir, remote, &branch))?;
     Ok(branch)
 }
 
@@ -45,7 +49,7 @@ pub fn set_default_branch(clone: &Path, remote: &str, branch: &str) -> Result<()
             "branch {branch:?} on {remote}, as this clone last fetched it"
         )));
     }
-    set_head(&dir, remote, branch)
+    set_head(&dir, remote, branch).run().map(drop)
 }
 
 /// The branches of `remote` the clone has fetched, by name. Asks no network.
@@ -65,20 +69,19 @@ fn dir_with_remote(clone: &Path, remote: &str) -> Result<PathBuf> {
     }
 }
 
-fn set_head(dir: &Path, remote: &str, branch: &str) -> Result<()> {
-    Git::write(dir)
-        .args(["remote", "set-head", remote, branch])
-        .run()
-        .map(drop)
+fn set_head(dir: &Path, remote: &str, branch: &str) -> Git {
+    Git::write(dir).args(["remote", "set-head", remote, branch])
 }
 
-/// The branch in `ref: refs/heads/<branch>\tHEAD`, a line of `git ls-remote --symref`.
-fn head_in(answer: &str) -> Option<String> {
-    answer
+/// The branch in `ref: refs/heads/<branch>\tHEAD` and the commit in
+/// `<commit>\tHEAD`, the lines of `git ls-remote --symref <remote> HEAD`.
+fn head_in(answer: &str) -> Option<(String, String)> {
+    let mut heads = answer
         .lines()
-        .filter_map(|line| line.strip_prefix("ref: refs/heads/"))
-        .find_map(|line| line.strip_suffix("\tHEAD"))
-        .map(str::to_owned)
+        .filter_map(|line| line.strip_suffix("\tHEAD"));
+    let branch = heads.find_map(|head| head.strip_prefix("ref: refs/heads/"))?;
+    let commit = heads.next()?;
+    Some((branch.to_owned(), commit.to_owned()))
 }
 
 #[cfg(test)]
@@ -107,7 +110,7 @@ mod tests {
         git(&other, &["checkout", "-q", "-b", branch]);
         write(&other, "new.txt", "n\n");
         let tip = commit_all(&other, "on the new default");
-        git(&other, &["push", "-q", "origin", branch]);
+        git(&other, &["push", "-q", "origin", "HEAD"]);
         git(
             remote,
             &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")],
@@ -147,6 +150,76 @@ mod tests {
             refresh_default_branch(&clone, "origin", LIMIT).unwrap(),
             "release/next"
         );
+    }
+
+    fn advance_main(sandbox: &Sandbox, remote: &Path) -> String {
+        let tip = move_default(sandbox, remote, "ahead");
+        git(remote, &["update-ref", "refs/heads/main", &tip]);
+        git(remote, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+        tip
+    }
+
+    #[test]
+    fn a_refresh_ignores_other_places_the_clone_fetches_the_branch_to() {
+        let sandbox = Sandbox::new();
+        let (remote, clone) = sandbox.cloned();
+        for place in ["refs/heads/main", "refs/tags/kept"] {
+            let mapping = format!("+refs/heads/main:{place}");
+            git(
+                &clone,
+                &["config", "--add", "remote.origin.fetch", &mapping],
+            );
+        }
+        git(&clone, &["tag", "kept"]);
+        write(&clone, "mine.txt", "m\n");
+        commit_all(&clone, "unpushed");
+        git(&clone, &["checkout", "-q", "-b", "feature"]);
+        let before = local_state(&clone);
+        let tip = advance_main(&sandbox, &remote);
+
+        refresh_default_branch(&clone, "origin", LIMIT).unwrap();
+        assert_eq!(local_state(&clone), before);
+        assert_eq!(git(&clone, &["rev-parse", "refs/remotes/origin/main"]), tip);
+    }
+
+    #[test]
+    fn a_refresh_never_writes_through_a_tracking_ref_that_names_a_local_branch() {
+        let sandbox = Sandbox::new();
+        let (remote, clone) = sandbox.cloned();
+        git(
+            &clone,
+            &[
+                "symbolic-ref",
+                "refs/remotes/origin/main",
+                "refs/heads/main",
+            ],
+        );
+        let before = local_state(&clone);
+        let tip = advance_main(&sandbox, &remote);
+
+        refresh_default_branch(&clone, "origin", LIMIT).unwrap();
+        assert_eq!(local_state(&clone), before);
+        assert_eq!(git(&clone, &["rev-parse", "refs/remotes/origin/main"]), tip);
+        assert_eq!(current(&clone).as_deref(), Some("main"));
+    }
+
+    #[test]
+    fn a_branch_whose_name_starts_with_a_plus_is_a_branch_like_any_other() {
+        let sandbox = Sandbox::new();
+        let (remote, clone) = sandbox.cloned();
+        let tip = move_default(&sandbox, &remote, "+next");
+        assert_eq!(
+            refresh_default_branch(&clone, "origin", LIMIT).unwrap(),
+            "+next"
+        );
+        assert!(remote_branches(&clone, "origin").unwrap().contains("+next"));
+        assert_eq!(
+            crate::task_start_point(&clone, "origin", "calin/s").unwrap(),
+            Some(tip)
+        );
+        set_default_branch(&clone, "origin", "main").unwrap();
+        set_default_branch(&clone, "origin", "+next").unwrap();
+        assert_eq!(current(&clone).as_deref(), Some("+next"));
     }
 
     #[test]
@@ -252,5 +325,23 @@ mod tests {
         assert!(err.to_string().contains("timed out after 300 ms"), "{err}");
         assert!(started.elapsed() < Duration::from_secs(20));
         assert_eq!(current(&clone).as_deref(), Some("main"));
+    }
+
+    #[test]
+    fn a_hook_that_never_ends_is_given_up_at_the_limit_while_the_choice_is_recorded() {
+        let sandbox = Sandbox::new();
+        let (_, clone) = sandbox.cloned();
+        write_executable(
+            &clone.join(".git/hooks/reference-transaction"),
+            "#!/bin/sh\nif grep -q refs/remotes/origin/HEAD; then sleep 5; fi\n",
+        );
+        let started = Instant::now();
+        let limit = Duration::from_secs(2);
+        let err = refresh_default_branch(&clone, "origin", limit).unwrap_err();
+        assert!(
+            err.to_string().contains("timed out after 2 seconds"),
+            "{err}"
+        );
+        assert!(started.elapsed() < Duration::from_secs(4));
     }
 }
