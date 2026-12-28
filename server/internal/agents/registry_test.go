@@ -192,3 +192,10 @@ func TestRegistryCanceledCatalog(t *testing.T) {
 		}
 	})
 }
+
+func TestAHugeMockDelayIsStillOne(t *testing.T) {
+	t.Setenv("CALIN_MOCK_DELAY_MS", "18446744073709551615")
+	if delay := *ConfigFromEnv().Mock.Delay; delay < 200*365*24*time.Hour {
+		t.Fatal(delay)
+	}
+}

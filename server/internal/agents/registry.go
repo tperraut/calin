@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"log/slog"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -34,7 +35,7 @@ func milliseconds(key string) *time.Duration {
 	if err != nil {
 		return nil
 	}
-	return new(time.Duration(n) * time.Millisecond)
+	return new(time.Duration(min(n, uint64(math.MaxInt64/time.Millisecond))) * time.Millisecond)
 }
 
 type Registry struct {
