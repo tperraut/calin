@@ -18,11 +18,10 @@ import (
 )
 
 type registered struct {
-	ID            string  `json:"id"`
-	Name          string  `json:"name"`
-	Path          string  `json:"path"`
-	DefaultBranch *string `json:"default_branch"`
-	RemoteURL     *string `json:"remote_url"`
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Path      string  `json:"path"`
+	RemoteURL *string `json:"remote_url"`
 }
 
 func (r *registered) UnmarshalJSON(data []byte) error {
@@ -59,17 +58,18 @@ type file struct {
 }
 
 type Registry struct {
-	path       string
-	mu         sync.Mutex
-	file       file
-	catalog    catalog
-	ids        core.IDs
-	cloning    map[string]bool
-	problems   map[string]string
-	reservedMu sync.Mutex
-	reserved   map[string]int
-	refreshMu  sync.Mutex
-	jobs       sync.WaitGroup
+	path            string
+	mu              sync.Mutex
+	file            file
+	catalog         catalog
+	defaultBranches map[string]*string
+	ids             core.IDs
+	cloning         map[string]bool
+	problems        map[string]string
+	reservedMu      sync.Mutex
+	reserved        map[string]int
+	refreshMu       sync.Mutex
+	jobs            sync.WaitGroup
 }
 
 func Load(path string) *Registry {
@@ -89,8 +89,23 @@ func Load(path string) *Registry {
 		f = file{Declared: identifiers{}, Home: identifiers{}}
 	}
 	r.file = f
+	r.defaultBranches = readDefaultBranches(context.Background(), f.Repos)
 	return r
 }
+
+func readDefaultBranches(ctx context.Context, repos []registered) map[string]*string {
+	branches := make(map[string]*string, len(repos))
+	for _, repo := range repos {
+		info, err := git.InspectClone(ctx, repo.Path)
+		if err != nil {
+			branches[repo.Path] = nil
+			continue
+		}
+		branches[repo.Path] = info.DefaultBranch
+	}
+	return branches
+}
+
 func (r *Registry) save() error {
 	r.file.Version = 1
 	return core.WriteJSON(r.path, r.file)
@@ -124,11 +139,12 @@ func (r *Registry) Register(ctx context.Context, path, name string) (proto.Repo,
 		return zero, err
 	}
 	before := r.file.Repos
-	r.file.Repos = append(before, registered{id, name, info.Root, info.DefaultBranch, info.RemoteURL})
+	r.file.Repos = append(before, registered{id, name, info.Root, info.RemoteURL})
 	if err = r.save(); err != nil {
 		r.file.Repos = before
 		return zero, err
 	}
+	r.defaultBranches[info.Root] = info.DefaultBranch
 	return *r.get(id), nil
 }
 func (r *Registry) registerID(name, path string) (string, error) {
@@ -192,6 +208,25 @@ func (r *Registry) Remove(ctx context.Context, id string, inUse func(context.Con
 	return nil
 }
 
+func (r *Registry) CloneOf(id string) (string, error) {
+	v := r.Get(id)
+	if v == nil {
+		return "", core.Errorf(core.Missing, "unknown repo %s", id)
+	}
+	if !v.Available {
+		return "", notAvailable(*v)
+	}
+	return v.Path, nil
+}
+
+func notAvailable(v proto.Repo) error {
+	hint := "register its clone first"
+	if v.URL != nil {
+		hint = "clone it first"
+	}
+	return core.Errorf(core.Conflict, "%s has no clone on this machine yet; %s", v.Name, hint)
+}
+
 // Reserve returns a release function for the caller to defer until the session owns its repos.
 func (r *Registry) Reserve(ids []string) (func(), error) {
 	r.mu.Lock()
@@ -210,11 +245,7 @@ func (r *Registry) Reserve(ids []string) (func(), error) {
 			return nil, core.Errorf(core.Invalid, "repo %s is attached more than once", id)
 		}
 		if !v.Available {
-			hint := "register its clone first"
-			if v.URL != nil {
-				hint = "clone it first"
-			}
-			return nil, core.Errorf(core.Conflict, "%s has no clone on this machine yet; %s", v.Name, hint)
+			return nil, notAvailable(v)
 		}
 		held[id] = true
 	}
