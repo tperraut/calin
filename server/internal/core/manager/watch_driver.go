@@ -21,6 +21,7 @@ func (d *driver) recordObserved(observed []proto.PullRequest) error {
 	}
 	return nil
 }
+
 func (d *driver) onPolled(observed []proto.PullRequest) error {
 	if err := d.recordObserved(observed); err != nil {
 		return err

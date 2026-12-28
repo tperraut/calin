@@ -1,13 +1,14 @@
 package manager
 
 import (
-	"calin/internal/git"
-	"calin/internal/proto"
 	"cmp"
 	"maps"
 	"slices"
 	"sync"
 	"time"
+
+	"calin/internal/git"
+	"calin/internal/proto"
 )
 
 type fetched[T any] struct {
@@ -31,6 +32,7 @@ type workBoard struct {
 func newWorkBoard() *workBoard {
 	return &workBoard{repos: map[string]*repoWork{}, views: map[string]fetched[git.PullRequestStates]{}}
 }
+
 func (b *workBoard) repo(id string) *repoWork {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -50,6 +52,7 @@ func (b *workBoard) viewed(id string, states git.PullRequestStates) {
 	}
 	b.views[id] = fetched[git.PullRequestStates]{time.Now(), states}
 }
+
 func (b *workBoard) watched(linked map[string]bool) map[string]git.PullRequestStates {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -105,6 +108,7 @@ func (r *repoWork) pulls(states git.PullRequestStates, keep time.Duration) (fetc
 	}
 	return out, true
 }
+
 func (r *repoWork) latestPulls() ([]proto.WorkPullRequest, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -114,6 +118,7 @@ func (r *repoWork) latestPulls() ([]proto.WorkPullRequest, bool) {
 	})
 	return pulls, r.open != nil || r.all != nil
 }
+
 func (r *repoWork) storeList(states git.PullRequestStates, items []proto.WorkPullRequest, linked map[uint32]bool) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -141,11 +146,13 @@ func (r *repoWork) storeList(states git.PullRequestStates, items []proto.WorkPul
 	r.failures, r.retryAt = 0, time.Time{}
 	return changed
 }
+
 func (r *repoWork) storeDetails(items []proto.WorkPullRequest) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.observe(items)
 }
+
 func (r *repoWork) observe(items []proto.WorkPullRequest) bool {
 	changed := false
 	for i, p := range items {
@@ -162,6 +169,7 @@ func (r *repoWork) observe(items []proto.WorkPullRequest) bool {
 	}
 	return changed
 }
+
 func supersedes(p proto.WorkPullRequest, state proto.PullRequestState, updated int64) bool {
 	if p.State != state {
 		if p.State == proto.PullRequestStateMerged {
@@ -173,6 +181,7 @@ func supersedes(p proto.WorkPullRequest, state proto.PullRequestState, updated i
 	}
 	return p.UpdatedAt >= updated
 }
+
 func keepMerge(p *proto.WorkPullRequest, recorded proto.PullRequest) bool {
 	if recorded.State != proto.PullRequestStateMerged || p.State == recorded.State || p.Number != recorded.Number || p.URL != recorded.URL {
 		return false
@@ -181,6 +190,7 @@ func keepMerge(p *proto.WorkPullRequest, recorded proto.PullRequest) bool {
 	p.HeadSHA, p.Base, p.Additions, p.Deletions = nil, nil, nil, nil
 	return true
 }
+
 func (r *repoWork) reconcileMerge(p *proto.WorkPullRequest, recorded proto.PullRequest) {
 	if keepMerge(p, recorded) {
 		r.mu.Lock()
@@ -190,6 +200,7 @@ func (r *repoWork) reconcileMerge(p *proto.WorkPullRequest, recorded proto.PullR
 		}
 	}
 }
+
 func (r *repoWork) recordMerge(recorded proto.PullRequest) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -200,6 +211,7 @@ func (r *repoWork) recordMerge(recorded proto.PullRequest) bool {
 	r.latest[p.Number] = p
 	return true
 }
+
 func (r *repoWork) nextMissing(linked map[uint32]bool) []uint32 {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -233,11 +245,13 @@ func (r *repoWork) nextMissing(linked map[uint32]bool) []uint32 {
 	}
 	return missing
 }
+
 func (r *repoWork) storeRuns(runs []proto.CiRun) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.runs = &fetched[[]proto.CiRun]{time.Now(), slices.Clone(runs)}
 }
+
 func (r *repoWork) keptRuns(keep time.Duration) (fetched[[]proto.CiRun], bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -246,11 +260,13 @@ func (r *repoWork) keptRuns(keep time.Duration) (fetched[[]proto.CiRun], bool) {
 	}
 	return fetched[[]proto.CiRun]{r.runs.at, slices.Clone(r.runs.items)}, true
 }
+
 func (r *repoWork) storeIssues(key issueKey, read issueRead) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.issueLists[key] = &fetched[issueRead]{time.Now(), read}
 }
+
 func (r *repoWork) issues(key issueKey, project *git.ProjectRef, keep time.Duration) (fetched[issueRead], bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -259,17 +275,20 @@ func (r *repoWork) issues(key issueKey, project *git.ProjectRef, keep time.Durat
 	}
 	return fetched[issueRead]{}, false
 }
+
 func (r *repoWork) failed(interval time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.failures++
 	r.retryAt = time.Now().Add(backoff(interval, r.failures))
 }
+
 func (r *repoWork) pullsDue(states git.PullRequestStates, interval time.Duration) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return !time.Now().Before(r.retryAt) && !r.all.young(interval) && (states == git.AllPullRequests || !r.open.young(interval))
 }
+
 func (r *repoWork) runsDue(interval time.Duration) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()

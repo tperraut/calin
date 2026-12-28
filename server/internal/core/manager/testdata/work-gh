@@ -18,7 +18,11 @@ case "$1 $2" in
   limited
   if [ -f "$root/prs.json" ]; then cat "$root/prs.json"; else echo '[]'; fi ;;
 "pr diff") cat "$root/diff" ;;
-"project view") cat "$root/view-fail" >&2; exit 1 ;;
+"project view") if [ -f "$root/view-fail" ]; then cat "$root/view-fail" >&2; exit 1; fi; echo '{"id":"P","title":"SPRINTS"}' ;;
+"project field-list") echo '{"fields":[{"id":"F","name":"Status","options":[{"id":"r","name":"In review"},{"id":"d","name":"Done"}]}]}' ;;
+"project item-list") cat "$root/items.json" ;;
+"project item-edit") exit 0 ;;
+"pr merge") while [ -e "$root/block-merge" ]; do sleep 0.02; done; cp "$root/merged.json" "$root/pr-$3.json" ;;
 "pr view") limited; cat "$root/pr-$3.json" ;;
 "pr ready") cp "$root/ready.json" "$root/pr-$3.json" ;;
 "run list") limited; echo '[]' ;;

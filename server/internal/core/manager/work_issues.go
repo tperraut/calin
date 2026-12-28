@@ -1,13 +1,14 @@
 package manager
 
 import (
-	"calin/internal/git"
-	"calin/internal/proto"
 	"cmp"
 	"context"
 	"slices"
 	"strings"
 	"time"
+
+	"calin/internal/git"
+	"calin/internal/proto"
 )
 
 type issueKey struct {
@@ -95,6 +96,7 @@ func (m *Manager) WorkIssues(ctx context.Context, id *string, state proto.IssueS
 	out.Viewer = m.githubViewer(ctx)
 	return out, ctx.Err()
 }
+
 func (m *Manager) readIssues(ctx context.Context, id string, key issueKey, project *git.ProjectRef, fresh bool) (fetched[issueRead], error) {
 	fetch := func() (issueRead, error) {
 		query := git.IssueQuery{State: key.state, AssigneeMe: key.mine, Limit: maxIssues}
@@ -122,6 +124,7 @@ func (m *Manager) readIssues(ctx context.Context, id string, key issueKey, proje
 		return read, err
 	})
 }
+
 func (m *Manager) prefetchMine(ctx context.Context, asked []askedRepo, key issueKey, project *git.ProjectRef, fresh bool) (bool, error) {
 	b := m.board
 	b.mineMu.Lock()

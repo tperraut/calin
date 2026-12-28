@@ -1,13 +1,14 @@
 package manager
 
 import (
-	"calin/internal/core/store"
-	"calin/internal/git"
-	"calin/internal/proto"
 	"context"
 	"log/slog"
 	"maps"
 	"slices"
+
+	"calin/internal/core/store"
+	"calin/internal/git"
+	"calin/internal/proto"
 )
 
 func (m *Manager) seenPulls(id string) []proto.WorkPullRequest {
@@ -18,6 +19,7 @@ func (m *Manager) seenPulls(id string) []proto.WorkPullRequest {
 	pulls, _ := m.board.repo(id).latestPulls()
 	return pulls
 }
+
 func refreshed(pull proto.PullRequest, seen []proto.WorkPullRequest) proto.PullRequest {
 	for _, p := range seen {
 		if p.Number == pull.Number && p.URL == pull.URL && supersedes(p, pull.State, pull.UpdatedAt) {
@@ -26,10 +28,12 @@ func refreshed(pull proto.PullRequest, seen []proto.WorkPullRequest) proto.PullR
 	}
 	return pull
 }
+
 func observedPull(pull proto.PullRequest, p proto.WorkPullRequest) proto.PullRequest {
 	pull.Title, pull.State, pull.Checks, pull.Review, pull.UpdatedAt = p.Title, p.State, p.Checks, p.Review, p.UpdatedAt
 	return pull
 }
+
 func (m *Manager) knownPulls(ctx context.Context, id string) ([]proto.WorkPullRequest, bool) {
 	if m.registry.DryRun() {
 		repo, err := m.issueRepo(id)
@@ -41,6 +45,7 @@ func (m *Manager) knownPulls(ctx context.Context, id string) ([]proto.WorkPullRe
 	}
 	return m.board.repo(id).latestPulls()
 }
+
 func (m *Manager) watchWork(ctx context.Context) {
 	interval := m.refreshInterval()
 	if interval == 0 || m.budget.paused() {
@@ -67,7 +72,9 @@ func (m *Manager) watchWork(ctx context.Context) {
 			}
 		}
 	}
+	m.projectAutoMove(ctx)
 }
+
 func (m *Manager) watchRepo(ctx context.Context, id string, states git.PullRequestStates, after *uint32) {
 	a, err := m.askedOne(ctx, id)
 	if err == nil {
@@ -83,6 +90,7 @@ func (m *Manager) watchRepo(ctx context.Context, id string, states git.PullReque
 		slog.Debug("could not read the repo's pull requests", "repo", id, "err", err)
 	}
 }
+
 func (m *Manager) linkedRepos(ctx context.Context) (map[string]bool, error) {
 	links, err := m.Links(ctx, store.LinkFilter{Kind: new(proto.WorkKindPullRequest)})
 	if err != nil {
@@ -109,6 +117,7 @@ func (m *Manager) linkedRepos(ctx context.Context) (map[string]bool, error) {
 	}
 	return watched, nil
 }
+
 func (m *Manager) linkStillOpen(s *proto.Session, link proto.WorkLink) bool {
 	for _, brief := range s.PullRequests {
 		if orEmpty(brief.RepoID) == link.RepoID && brief.Number == link.Number {
@@ -121,6 +130,7 @@ func (m *Manager) linkStillOpen(s *proto.Session, link proto.WorkLink) bool {
 	p, seen := r.latest[link.Number]
 	return !seen || p.State.IsOpen()
 }
+
 func (m *Manager) observe(ctx context.Context, id string, pulls []proto.WorkPullRequest) error {
 	recorded, err := m.store.RecordedPullRequests(ctx, id)
 	if err == nil {
@@ -128,6 +138,7 @@ func (m *Manager) observe(ctx context.Context, id string, pulls []proto.WorkPull
 	}
 	return err
 }
+
 func (m *Manager) recordChanges(recorded []store.RecordedPullRequest, pulls []proto.WorkPullRequest) {
 	bySession := map[string][]proto.PullRequest{}
 	for _, one := range recorded {

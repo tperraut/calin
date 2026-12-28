@@ -1,15 +1,16 @@
 package manager
 
 import (
-	"calin/internal/core/store"
-	"calin/internal/git"
-	"calin/internal/proto"
 	"context"
 	"math"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"calin/internal/core/store"
+	"calin/internal/git"
+	"calin/internal/proto"
 )
 
 type askedRepo struct {
@@ -31,6 +32,7 @@ func (m *Manager) askedOne(ctx context.Context, id string) (askedRepo, error) {
 	}
 	return a, named(fromGitHub(err), repo)
 }
+
 func (m *Manager) githubRepos(ctx context.Context) []askedRepo {
 	var asked []askedRepo
 	for _, repo := range m.repos.List() {
@@ -52,6 +54,7 @@ func (m *Manager) githubRepos(ctx context.Context) []askedRepo {
 	}
 	return asked
 }
+
 func unansweredRepos(asked []askedRepo, reason string) []proto.RepoProblem {
 	var problems []proto.RepoProblem
 	for _, a := range asked {
@@ -59,6 +62,7 @@ func unansweredRepos(asked []askedRepo, reason string) []proto.RepoProblem {
 	}
 	return problems
 }
+
 func (m *Manager) asked(ctx context.Context, id *string) ([]askedRepo, []proto.RepoProblem, error) {
 	if id != nil {
 		one, err := m.askedOne(ctx, *id)
@@ -75,6 +79,7 @@ func (m *Manager) asked(ctx context.Context, id *string) ([]askedRepo, []proto.R
 	}
 	return asked, nil, nil
 }
+
 func (m *Manager) githubViewer(ctx context.Context) *string {
 	if m.registry.DryRun() {
 		return new(sampleAuthor)
@@ -101,41 +106,35 @@ type repoResult[T any] struct {
 }
 
 func eachRepo[T any](ctx context.Context, m *Manager, asked []askedRepo, ask func(context.Context, askedRepo) (T, error)) ([]repoResult[T], error) {
-	done := make(chan struct{})
+	done := make(chan struct{}, len(asked))
 	answers := make([]repoResult[T], len(asked))
-	if !m.background.start(func(bg context.Context) {
-		defer close(done)
-		var wg sync.WaitGroup
-		for i, a := range asked {
-			answers[i].err = conflict("GitHub could not be asked")
-			wg.Add(1)
-			if !m.background.start(func(bg context.Context) {
-				defer wg.Done()
-				select {
-				case <-ctx.Done():
-					return
-				case <-bg.Done():
-					return
-				case m.githubSlots <- struct{}{}:
-					defer func() { <-m.githubSlots }()
-				}
-				if ctx.Err() == nil {
-					answers[i].value, answers[i].err = ask(bg, a)
-				}
-			}) {
-				wg.Done()
+	for i, a := range asked {
+		answers[i].err = conflict("GitHub could not be asked")
+		if !m.background.start(func(bg context.Context) {
+			defer func() { done <- struct{}{} }()
+			select {
+			case <-ctx.Done():
+				return
+			case <-bg.Done():
+				return
+			case m.githubSlots <- struct{}{}:
+				defer func() { <-m.githubSlots }()
 			}
+			if ctx.Err() == nil {
+				answers[i].value, answers[i].err = ask(bg, a)
+			}
+		}) {
+			return nil, context.Canceled
 		}
-		wg.Wait()
-	}) {
-		return nil, context.Canceled
 	}
-	select {
-	case <-done:
-		return answers, ctx.Err()
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	for range asked {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
+	return answers, ctx.Err()
 }
 
 type workList[T any] struct {
@@ -157,6 +156,7 @@ func gather[T any](asked []askedRepo, answers []repoResult[fetched[[]T]], proble
 	}
 	return out
 }
+
 func (m *Manager) workLimit(ctx context.Context, reads uint64, problems *[]proto.RepoProblem) *proto.GithubLimit {
 	limit := m.settleLimit(ctx, reads)
 	if limit != nil && limit.Reached {
@@ -164,6 +164,7 @@ func (m *Manager) workLimit(ctx context.Context, reads uint64, problems *[]proto
 	}
 	return limit
 }
+
 func (m *Manager) refreshInterval() time.Duration {
 	if !m.registry.DryRun() {
 		if minutes := m.Settings().GithubRefreshMinutes; minutes != nil {
@@ -172,11 +173,12 @@ func (m *Manager) refreshInterval() time.Duration {
 	}
 	return 0
 }
+
 func (m *Manager) keepFor() time.Duration {
 	return max(2*time.Minute, m.refreshInterval(), m.budget.stretched())
 }
+
 func workRead[T any](m *Manager, r *repoWork, lock *sync.Mutex, fresh bool, cache func(time.Duration) (fetched[T], bool), read func() (T, error)) (fetched[T], error) {
-	started := time.Now()
 	lock.Lock()
 	defer lock.Unlock()
 	keep := m.keepFor()
@@ -189,8 +191,10 @@ func workRead[T any](m *Manager, r *repoWork, lock *sync.Mutex, fresh bool, cach
 	if m.budget.paused() {
 		return paused()
 	}
-	if saved, ok := cache(keep); ok && (!fresh || !saved.at.Before(started)) {
-		return saved, nil
+	if !fresh {
+		if saved, ok := cache(keep); ok {
+			return saved, nil
+		}
 	}
 	m.budget.reads.Add(1)
 	items, err := read()
@@ -226,7 +230,7 @@ func (m *Manager) sessionsByItem(ctx context.Context, id string) (map[workItem][
 	for _, link := range links {
 		if s := byID[link.SessionID]; s != nil {
 			key := workItem{link.Kind, link.Number}
-			result[key] = append(result[key], proto.LinkedSession{SessionID: s.ID, Title: s.Title, Status: s.Status, Origin: link.Origin})
+			result[key] = append(result[key], linkedSession(s, link.Origin))
 		}
 	}
 	return result, nil

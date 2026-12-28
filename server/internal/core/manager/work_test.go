@@ -26,10 +26,12 @@ func (gh workGH) page(names ...string) *fixture {
 	}
 	return f
 }
+
 func (gh workGH) rate(n, seconds int) {
 	reset := time.Now().Unix() + int64(seconds)
 	gh.set("rate_limit.json", fmt.Sprintf(`{"resources":{"core":{"limit":5000,"remaining":5000,"reset":%d},"graphql":{"limit":5000,"remaining":%d,"reset":%d}}}`, reset, n, reset))
 }
+
 func (gh workGH) mine(more bool, names ...string) {
 	var nodes []string
 	for i, name := range names {
@@ -37,12 +39,15 @@ func (gh workGH) mine(more bool, names ...string) {
 	}
 	gh.set("mine.json", fmt.Sprintf(`{"data":{"search":{"pageInfo":{"hasNextPage":%t},"nodes":[%s]}}}`, more, strings.Join(nodes, ",")))
 }
+
 func ghIssue(repo string, n int) string {
 	return fmt.Sprintf(`{"number":%d,"title":"Issue %d","state":"OPEN","labels":[],"author":{"login":"octocat"},"updatedAt":"2026-11-20T08:30:00Z","url":"https://github.com/acme/%s/issues/%d","body":""}`, n, n, repo, n)
 }
+
 func ghPull(n int, state string) string {
 	return fmt.Sprintf(`{"number":%d,"title":"Pull %d","state":%q,"isDraft":false,"author":{"login":"octocat"},"updatedAt":"2026-11-20T08:30:00Z","url":"https://github.com/acme/api/pull/%d","headRefName":"branch-%d","isCrossRepository":false}`, n, n, state, n, n)
 }
+
 func (gh workGH) fifty(first int) {
 	var nodes []string
 	for i := range 50 {
@@ -50,18 +55,21 @@ func (gh workGH) fifty(first int) {
 	}
 	gh.set("prs.json", "["+strings.Join(nodes, ",")+"]")
 }
+
 func (f *fixture) openIssues(mine, fresh bool) proto.WorkIssues {
 	f.t.Helper()
 	issues, err := f.m.WorkIssues(f.ctx, nil, proto.IssueStateOpen, mine, fresh)
 	check(f.t, err)
 	return issues
 }
+
 func (f *fixture) pulls(states git.PullRequestStates, fresh bool) proto.WorkPullRequests {
 	f.t.Helper()
 	list, err := f.m.WorkPullRequests(f.ctx, nil, states, fresh)
 	check(f.t, err)
 	return list
 }
+
 func (f *fixture) ageWork(by time.Duration) {
 	b := &f.m.budget
 	b.mu.Lock()
@@ -346,6 +354,10 @@ func TestMissingPulls(t *testing.T) {
 	}
 	seen := f.m.seenPulls(repo.ID)
 	equal(t, len(seen), 51)
+	cards := f.cards(id)
+	equal(t, len(cards), 2)
+	equal(t, cards[0].Unread, new(true))
+	equal(t, cards[1].State, proto.PullRequestStateMerged)
 	equal(t, slices.ContainsFunc(seen, func(p proto.WorkPullRequest) bool { return p.Number == 2 && p.State == proto.PullRequestStateMerged }), true)
 	f.pulls(git.AllPullRequests, true)
 	equal(t, len(gh.calls("pr view")), 3)
@@ -412,6 +424,7 @@ func TestArchivedLink(t *testing.T) {
 	repo := next.m.ListRepos()[0]
 	before := next.get(p.id)
 	equal(t, before.Session.Archived && len(before.PullRequests) == 0, true)
+	equal(t, next.cards(p.id)[0].Unread, new(true))
 	eventually(t, "watch archived link", func() bool { return len(gh.calls("pr view 12 ")) == 1 })
 	feed := next.upserts()
 	gh.set("pr-12.json", ghPull(12, "OPEN"))
@@ -419,7 +432,10 @@ func TestArchivedLink(t *testing.T) {
 	check(t, err)
 	equal(t, nextUpdate(t, feed), store.Feed{WorkChanged: &repo.ID})
 	gh.set("pr-12.json", ghPull(12, "MERGED"))
+	equal(t, next.cards(p.id)[0].Unread == nil, true)
+	equal(t, next.cards(p.id)[0].State, proto.PullRequestStateOpen)
 	next.m.watchRepo(next.ctx, repo.ID, git.AllPullRequests, nil)
+	equal(t, next.cards(p.id)[0].State, proto.PullRequestStateMerged)
 	equal(t, nextUpdate(t, feed), store.Feed{WorkChanged: &repo.ID})
 	watched, err := next.m.linkedRepos(next.ctx)
 	check(t, err)

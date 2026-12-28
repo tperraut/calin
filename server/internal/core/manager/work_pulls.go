@@ -1,13 +1,14 @@
 package manager
 
 import (
-	"calin/internal/core/store"
-	"calin/internal/git"
-	"calin/internal/proto"
 	"cmp"
 	"context"
 	"slices"
 	"time"
+
+	"calin/internal/core/store"
+	"calin/internal/git"
+	"calin/internal/proto"
 )
 
 const maxPullRequests = 50
@@ -30,6 +31,7 @@ func (m *Manager) WorkPullRequests(ctx context.Context, id *string, states git.P
 	limit := m.workLimit(ctx, before, &list.problems)
 	return proto.WorkPullRequests{Items: list.items, Problems: list.problems, UpdatedAt: list.at, Viewer: m.githubViewer(ctx), GithubLimit: limit}, nil
 }
+
 func (m *Manager) watchViewed(asked []askedRepo, states git.PullRequestStates) {
 	if !m.registry.DryRun() {
 		for _, a := range asked {
@@ -37,6 +39,7 @@ func (m *Manager) watchViewed(asked []askedRepo, states git.PullRequestStates) {
 		}
 	}
 }
+
 func (m *Manager) repoPulls(ctx context.Context, a askedRepo, states git.PullRequestStates, fresh bool, after *uint32) (fetched[[]proto.WorkPullRequest], error) {
 	id := a.repo.ID
 	var list fetched[[]proto.WorkPullRequest]
@@ -79,6 +82,7 @@ func (m *Manager) repoPulls(ctx context.Context, a askedRepo, states git.PullReq
 	}
 	return list, err
 }
+
 func (m *Manager) receivePulls(ctx context.Context, id string, items []proto.WorkPullRequest, states *git.PullRequestStates) (map[uint32]bool, error) {
 	r := m.board.repo(id)
 	linked := map[uint32]bool{}
@@ -124,6 +128,7 @@ func (m *Manager) receivePulls(ctx context.Context, id string, items []proto.Wor
 	}
 	return linked, nil
 }
+
 func (m *Manager) refreshMissing(ctx context.Context, a askedRepo, numbers []uint32) {
 	if len(numbers) == 0 {
 		return
@@ -145,6 +150,7 @@ func (m *Manager) refreshMissing(ctx context.Context, a askedRepo, numbers []uin
 		m.budget.failed(err.Error())
 	}
 }
+
 func (m *Manager) WorkRuns(ctx context.Context, id *string, fresh bool) (proto.WorkRuns, error) {
 	asked, problems, err := m.asked(ctx, id)
 	if err != nil {
@@ -163,6 +169,7 @@ func (m *Manager) WorkRuns(ctx context.Context, id *string, fresh bool) (proto.W
 	limit := m.workLimit(ctx, before, &list.problems)
 	return proto.WorkRuns{Items: list.items, Problems: list.problems, UpdatedAt: list.at, GithubLimit: limit}, nil
 }
+
 func (m *Manager) repoRuns(ctx context.Context, a askedRepo, fresh bool) (fetched[[]proto.CiRun], error) {
 	var runs fetched[[]proto.CiRun]
 	pulls, err := m.repoPulls(ctx, a, git.AllPullRequests, false, nil)

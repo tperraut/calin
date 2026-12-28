@@ -38,6 +38,7 @@ func (o *openedChecks) owe(since int64) {
 	defer o.mu.Unlock()
 	o.since = earliest(o.since, &since)
 }
+
 func (o *openedChecks) due() bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()

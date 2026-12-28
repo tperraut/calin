@@ -1,13 +1,14 @@
 package manager
 
 import (
-	"calin/internal/git"
-	"calin/internal/proto"
-	"calin/internal/text"
 	"context"
 	"fmt"
 	"strings"
 	"time"
+
+	"calin/internal/git"
+	"calin/internal/proto"
+	"calin/internal/text"
 )
 
 type projectCheck struct {
@@ -29,6 +30,7 @@ func projectProblem(project git.ProjectRef, reason string) *proto.ProjectProblem
 	}
 	return &proto.ProjectProblem{Kind: proto.ProjectProblemKindUnreadable, Message: "GitHub could not be asked about the project " + name + ": " + reason}
 }
+
 func (m *Manager) projectRef() (*git.ProjectRef, error) {
 	name := m.Settings().GithubProject
 	if name == nil {
@@ -40,6 +42,7 @@ func (m *Manager) projectRef() (*git.ProjectRef, error) {
 	}
 	return &p, nil
 }
+
 func (m *Manager) projectTitle(ctx context.Context, p git.ProjectRef) projectCheck {
 	b := m.board
 	b.titleMu.Lock()
@@ -58,6 +61,7 @@ func (m *Manager) projectTitle(ctx context.Context, p git.ProjectRef) projectChe
 	}
 	return check
 }
+
 func (m *Manager) issueFields(ctx context.Context, read *issueRead, query git.IssueQuery) error {
 	if read.project == nil {
 		return nil

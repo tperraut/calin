@@ -1,10 +1,11 @@
 package manager
 
 import (
-	"calin/internal/git"
-	"calin/internal/proto"
 	"strings"
 	"testing"
+
+	"calin/internal/git"
+	"calin/internal/proto"
 )
 
 func (gh workGH) project() *fixture {
@@ -19,6 +20,7 @@ func (gh workGH) project() *fixture {
 	f.configure(proto.Settings{GithubProject: new("acme/3")})
 	return f
 }
+
 func TestProjectColumns(t *testing.T) {
 	gh := newWorkGH(t)
 	f := gh.project()
@@ -83,6 +85,7 @@ func TestProjectFailures(t *testing.T) {
 	equal(t, len(mine.Items), 1)
 	equal(t, len(gh.containing("assignee:@me")), 2)
 }
+
 func TestProjectTitle(t *testing.T) {
 	for _, missing := range []bool{false, true} {
 		t.Run(map[bool]string{true: "missing", false: "present"}[missing], func(t *testing.T) {
@@ -113,11 +116,13 @@ func TestProjectTitle(t *testing.T) {
 		})
 	}
 }
+
 func TestShortProjectProblem(t *testing.T) {
 	p := projectProblem(git.ProjectRef{Owner: "acme", Number: 1}, "gh: the first sentence. "+strings.Repeat("Déjà vu. ", 40))
 	equal(t, p.Kind, proto.ProjectProblemKindUnreadable)
 	equal(t, strings.Contains(p.Message, "the first sentence") && len([]rune(p.Message)) < 320 && strings.HasSuffix(p.Message, "…"), true)
 }
+
 func (gh workGH) containing(text string) []string {
 	var found []string
 	for _, line := range gh.calls("api graphql") {

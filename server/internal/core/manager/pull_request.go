@@ -1,12 +1,13 @@
 package manager
 
 import (
-	"calin/internal/git"
-	"calin/internal/proto"
 	"context"
 	"slices"
 	"sync"
 	"time"
+
+	"calin/internal/git"
+	"calin/internal/proto"
 )
 
 func (m *Manager) githubDetail(ctx context.Context, a askedRepo, n uint32) (proto.PullRequestDetail, error) {
@@ -19,6 +20,7 @@ func (m *Manager) githubDetail(ctx context.Context, a askedRepo, n uint32) (prot
 	detail.PullRequest = one[0]
 	return detail, err
 }
+
 func (m *Manager) PullRequestDetail(ctx context.Context, id string, n uint32) (proto.PullRequestDetail, error) {
 	a, err := m.askedOne(ctx, id)
 	var detail proto.PullRequestDetail
@@ -27,6 +29,7 @@ func (m *Manager) PullRequestDetail(ctx context.Context, id string, n uint32) (p
 	}
 	if m.registry.DryRun() {
 		detail, err = m.sampleDetail(ctx, a.repo, n)
+		m.overlay.onDetail(&detail)
 	} else {
 		detail, err = m.githubDetail(ctx, a, n)
 		err = named(err, &a.repo)
@@ -39,6 +42,7 @@ func (m *Manager) PullRequestDetail(ctx context.Context, id string, n uint32) (p
 	detail.PullRequest.Sessions = sessions[workItem{proto.WorkKindPullRequest, detail.PullRequest.Number}]
 	return detail, err
 }
+
 func (m *Manager) PullRequestDiff(ctx context.Context, id string, n uint32) (proto.PullRequestDiff, error) {
 	a, err := m.askedOne(ctx, id)
 	if err != nil {
@@ -53,6 +57,7 @@ func (m *Manager) PullRequestDiff(ctx context.Context, id string, n uint32) (pro
 	diff, err := m.github.PullRequestDiff(ctx, a.dir, n)
 	return diff, named(fromGitHub(err), &a.repo)
 }
+
 func (m *Manager) PullRequestPage(ctx context.Context, id string, n uint32) (proto.PullRequestDetail, error) {
 	if m.registry.DryRun() {
 		return m.PullRequestDetail(ctx, id, n)
@@ -77,6 +82,7 @@ func (m *Manager) PullRequestPage(ctx context.Context, id string, n uint32) (pro
 	}
 	return detail, err
 }
+
 func (m *Manager) mergeMethods(ctx context.Context, a askedRepo) []proto.MergeMethod {
 	r := m.board.repo(a.repo.ID)
 	r.methodsRead.Lock()

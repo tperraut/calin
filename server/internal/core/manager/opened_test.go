@@ -20,6 +20,7 @@ func myNode(n int, branch string, at int64, fork bool) string {
 	stamp := time.UnixMilli(at).UTC().Format(time.RFC3339)
 	return fmt.Sprintf(`{"number":%d,"title":"Pull request %d","state":"OPEN","isDraft":true,"author":{"login":"octocat"},"createdAt":%q,"updatedAt":%q,"url":"https://github.com/acme/api/pull/%d","headRefName":%q,"isCrossRepository":%t}`, n, n, stamp, stamp, n, branch, fork)
 }
+
 func (gh workGH) minePulls(nodes ...string) {
 	gh.set("my-pulls.json", `{"data":{"viewer":{"pullRequests":{"nodes":[`+strings.Join(nodes, ",")+`]}}}}`)
 }
@@ -34,11 +35,13 @@ func (p *played) begin(script string) {
 	p.event(p.f.t, &proto.EventItemStarted{Item: shellItem("call", script, "", proto.ItemStatusRunning)})
 	p.f.untilLabel(p.id, head, "item_started")
 }
+
 func (p *played) complete(script, out string) {
 	head := p.f.head(p.id)
 	p.event(p.f.t, &proto.EventItemCompleted{Item: shellItem("call", script, out, proto.ItemStatusCompleted)})
 	p.f.untilLabel(p.id, head, "item_completed")
 }
+
 func (f *fixture) wantOpened(id string, numbers ...uint32) {
 	f.t.Helper()
 	f.m.checkOpened(f.ctx)

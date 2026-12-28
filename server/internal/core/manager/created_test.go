@@ -20,6 +20,7 @@ func (f *fixture) gitHubTree() *tree {
 	f.create(wanted)
 	return &tree{f, clones, f.play()}
 }
+
 func (f *fixture) registerGitHub(clones, name string) proto.Repo {
 	path := gitRepo(f.t, clones, name)
 	runGit(f.t, path, "remote", "add", "origin", "git@github.com:acme/"+name+".git")
@@ -51,6 +52,10 @@ func TestCreatedPull(t *testing.T) {
 	equal(t, len(d.Links), 1)
 	equal(t, d.Links[0], proto.WorkLink{SessionID: id, RepoID: repo.ID, Number: 12, Kind: proto.WorkKindPullRequest, Title: "Fix it", URL: createdPullURL, Origin: proto.LinkOriginOpened, LinkedAt: d.Links[0].LinkedAt})
 	equal(t, d.Session.LinkedPullRequests, []proto.WorkRef{itemRef(repo, proto.WorkKindPullRequest, 12)})
+	card := f.cards(id)[0]
+	equal(t, card.Unread, new(true))
+	equal(t, card.Title, "Fix it")
+	equal(t, card.Sessions[0].Origin, proto.LinkOriginOpened)
 	refused(t, f.m.Unlink(f.ctx, id, itemRef(repo, proto.WorkKindPullRequest, 12)), core.Conflict, "")
 }
 
@@ -69,6 +74,9 @@ func TestCreatedIssueAndReindex(t *testing.T) {
 	equal(t, len(d.Links), 2)
 	equal(t, d.Links[1].Origin, proto.LinkOriginOpened)
 	equal(t, d.Session.LinkedIssues, []proto.LinkedIssue{{RepoID: f.m.ListRepos()[0].ID, Number: 7, Title: "Flaky test"}})
+	sessions, err := f.m.sessionsByItem(f.ctx, f.m.ListRepos()[0].ID)
+	check(t, err)
+	equal(t, sessions[workItem{proto.WorkKindIssue, 7}][0].SessionID, id)
 	f.shutdown()
 	rebuilt, err := reindexed(t, f.dir).Session(f.ctx, id)
 	check(t, err)
@@ -144,4 +152,5 @@ func TestCreatedByChild(t *testing.T) {
 	f.untilLabel(child.id, head, "work_linked")
 	equal(t, len(f.get(child.id).Links), 1)
 	equal(t, len(f.get(f.root.id).Links), 0)
+	equal(t, f.cards(f.root.id)[0].Sessions[0].SessionID, child.id)
 }

@@ -202,3 +202,15 @@ func TestWatcherBesideOpened(t *testing.T) {
 	eventually(t, "list", func() bool { return len(gh.calls("pr list")) > 0 })
 	gh.clear("wait")
 }
+
+func TestRefreshAfterActionWaitsForPriorList(t *testing.T) {
+	f := newFixture(t)
+	r := f.m.board.repo("api")
+	completedEarlierRead := func(time.Duration) (fetched[proto.PullRequestState], bool) {
+		return fetched[proto.PullRequestState]{time.Now(), proto.PullRequestStateDraft}, true
+	}
+	read := func() (proto.PullRequestState, error) { return proto.PullRequestStateOpen, nil }
+	list, err := workRead(f.m, r, &r.pullRead, true, completedEarlierRead, read)
+	check(t, err)
+	equal(t, list.items, proto.PullRequestStateOpen)
+}

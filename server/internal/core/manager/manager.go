@@ -49,6 +49,7 @@ type Manager struct {
 	githubStatus githubStatus
 	budget       githubBudget
 	board        *workBoard
+	overlay      sampleOverlay
 	opened       openedChecks
 	downloads    downloads
 	githubSlots  chan struct{}

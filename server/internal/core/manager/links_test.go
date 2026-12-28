@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ func issueSession(t *testing.T) (*fixture, proto.Repo, string) {
 func (f *fixture) recordPull(id string, number uint32, state proto.PullRequestState) proto.PullRequest {
 	f.t.Helper()
 	repo := f.get(id).Repos[0]
-	p := proto.PullRequest{SessionRepoID: repo.ID, Number: number, Title: "Fix it", URL: "https://example.invalid/" + repo.Name + "/pull/1", State: state, Checks: proto.CheckStateNone, Review: proto.ReviewStateNone, UpdatedAt: nowMS()}
+	p := proto.PullRequest{SessionRepoID: repo.ID, Number: number, Title: "Fix it", URL: fmt.Sprintf("https://example.invalid/%s/pull/%d", repo.Name, number), State: state, Checks: proto.CheckStateNone, Review: proto.ReviewStateNone, UpdatedAt: nowMS()}
 	check(f.t, f.m.tell(f.ctx, id, func(d *driver) error { return d.record(&proto.EventPullRequestOpened{PullRequest: p}) }))
 	return p
 }
@@ -127,7 +128,13 @@ func TestManualPullLink(t *testing.T) {
 	listed, err := f.m.List(f.ctx)
 	check(t, err)
 	equal(t, listed[0].LinkedPullRequests, row.LinkedPullRequests)
+	pulls := f.cards(id)
+	equal(t, len(pulls), 2)
+	equal(t, pulls[1].Number, uint32(5))
+	equal(t, pulls[1].Checks, proto.CheckStateFailing)
+	equal(t, pulls[1].Sessions[0].Origin, proto.LinkOriginUser)
 	check(t, f.m.Unlink(f.ctx, id, five))
+	equal(t, len(f.cards(id)), 1)
 	equal(t, len(f.get(id).Session.LinkedPullRequests), 0)
 }
 
@@ -171,7 +178,13 @@ func TestAgentReviewLink(t *testing.T) {
 	added := f.log(id)[len(events):]
 	wantLabels(t, added, "work_linked")
 	equal(t, added[0].AgentID, &agent.AgentID)
+	pulls := f.cards(id)
+	equal(t, len(pulls), 1)
+	equal(t, pulls[0].Number, uint32(5))
+	equal(t, pulls[0].Checks, proto.CheckStateFailing)
+	equal(t, pulls[0].Sessions[0].Origin, proto.LinkOriginUser)
 	check(t, f.m.Unlink(f.ctx, id, five))
+	equal(t, len(f.cards(id)), 0)
 	equal(t, len(f.get(id).Links), 0)
 }
 

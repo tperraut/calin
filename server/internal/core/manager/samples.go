@@ -34,11 +34,13 @@ func (m *Manager) sampleIssues(repo proto.Repo) []proto.IssueDetail {
 			assignees = append(assignees, sampleAuthor)
 		}
 		updated := sampleTime + int64(n)*dayMS
-		return proto.IssueDetail{
+		detail := proto.IssueDetail{
 			Issue:    proto.Issue{Number: n, Title: "Sample issue: " + title, State: state, StateReason: closed, Labels: labels, Author: new(sampleAuthor), CreatedAt: new(updated - dayMS), Assignees: &assignees, UpdatedAt: updated, URL: fmt.Sprintf("%s%s/issues/%d", sampleRoot, repo.Name, n)},
 			Body:     body + "\n\n(A made-up issue: Calin runs in dry run.)",
 			Comments: []proto.WorkComment{{Author: new(sampleAuthor), Body: "I can see this too.", CreatedAt: updated}},
 		}
+		m.overlay.onIssue(repo.ID, &detail)
+		return detail
 	}
 	return []proto.IssueDetail{
 		issue(5, "support Internet Explorer 11", new(proto.IssueStateReasonNotPlanned), []string{"enhancement"}, "Make the app work in Internet Explorer 11."),
