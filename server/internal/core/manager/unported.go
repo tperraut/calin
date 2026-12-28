@@ -5,7 +5,4 @@ package manager
 var unported = []string{
 	"workflow runs",
 	"automations",
-	"issues",
-	"links to GitHub work",
-	"the work watcher",
 }

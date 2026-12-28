@@ -9,7 +9,10 @@ import (
 	"calin/internal/proto"
 )
 
-func (m *Manager) startShippingPoll() {
+// startGitHubPoll looks at GitHub on one timer: first the pull requests of the sessions in
+// `shipping`, each on its own, then what could not be read when a turn ended, then the rest of
+// GitHub's state, repo by repo (GitHub work spec, section 4).
+func (m *Manager) startGitHubPoll() {
 	if m.registry.DryRun() {
 		return
 	}
@@ -18,6 +21,8 @@ func (m *Manager) startShippingPoll() {
 			if err := m.pollShipping(ctx); err != nil {
 				return
 			}
+			m.wakeOpened()
+			m.watchWork(ctx)
 			select {
 			case <-ctx.Done():
 				return

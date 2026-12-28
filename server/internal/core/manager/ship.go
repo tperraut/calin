@@ -143,6 +143,20 @@ func (d *driver) recordShipped(step shipStep) error {
 	return err
 }
 
+// pullRequestRecorded keeps the pull request, and shows a merge on the Work page without waiting for
+// its next read.
+func (d *driver) pullRequestRecorded(pull proto.PullRequest) {
+	d.keepPullRequest(pull)
+	if pull.State != proto.PullRequestStateMerged {
+		return
+	}
+	for _, repo := range d.repos {
+		if repo.ID == pull.SessionRepoID && d.m.board.repo(repo.RepoID).recordMerge(pull) {
+			d.m.store.WorkChanged(repo.RepoID)
+		}
+	}
+}
+
 // keepPullRequest keeps the pull request on record, one per repo.
 func (d *driver) keepPullRequest(pull proto.PullRequest) {
 	at := slices.IndexFunc(d.pullRequests, func(known proto.PullRequest) bool { return known.SessionRepoID == pull.SessionRepoID })

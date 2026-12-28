@@ -1,7 +1,6 @@
 package manager
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -31,7 +30,6 @@ func (f *shipFixture) fromIssue(repo proto.Repo, number uint32, title, body stri
 }
 
 func TestShipFromIssue(t *testing.T) {
-	t.Skip("needs the port of issues.rs")
 	f := shipping(t)
 	api := f.githubRepo("api")
 	wanted := request("Fix it, tests first.", "puppet")
@@ -70,7 +68,6 @@ func TestShipFromIssue(t *testing.T) {
 }
 
 func TestShipFromSeveralIssues(t *testing.T) {
-	t.Skip("needs the port of issues.rs and links.rs")
 	f := shipping(t)
 	api, web := f.githubRepo("api"), f.githubRepo("web")
 	wanted := request("Fix them.", "puppet")
@@ -91,13 +88,9 @@ func TestShipFromSeveralIssues(t *testing.T) {
 		links = append(links, proto.FromIssue{RepoID: link.RepoID, Number: link.Number})
 	}
 	equal(t, links, []proto.FromIssue{*wanted.Issue, wanted.Issues[0], wanted.Issues[2]})
-	m := any(f.m).(interface {
-		Link(context.Context, string, proto.WorkRef) (proto.WorkLink, error)
-		Unlink(context.Context, string, proto.WorkRef) error
-	})
 	other := proto.WorkRef{RepoID: web.ID, Kind: proto.WorkKindIssue, Number: 7}
-	refused(t, m.Unlink(f.ctx, s.ID, other), core.Conflict, "")
-	_, err := m.Link(f.ctx, s.ID, other)
+	refused(t, f.m.Unlink(f.ctx, s.ID, other), core.Conflict, "")
+	_, err := f.m.Link(f.ctx, s.ID, other)
 	refused(t, err, core.Conflict, "")
 	sessions, err := f.m.List(f.ctx)
 	check(t, err)
@@ -116,7 +109,6 @@ func TestShipFromSeveralIssues(t *testing.T) {
 }
 
 func TestShipFromIssueListAlone(t *testing.T) {
-	t.Skip("needs the port of issues.rs")
 	f := shipping(t)
 	api := f.githubRepo("api")
 	wanted := request("  ", "puppet")
@@ -128,7 +120,6 @@ func TestShipFromIssueListAlone(t *testing.T) {
 }
 
 func TestShipUnreadableIssue(t *testing.T) {
-	t.Skip("needs the port of issues.rs")
 	f := shipping(t)
 	api := f.githubRepo("api")
 	wanted := request("Fix them.", "puppet")
@@ -156,7 +147,6 @@ func TestShipIssueCap(t *testing.T) {
 }
 
 func TestShipRepeatedIssueLinks(t *testing.T) {
-	t.Skip("needs the port of issues.rs")
 	f := shipping(t)
 	api, web := f.githubRepo("api"), f.githubRepo("web")
 	wanted := request("Fix it", "mock")
@@ -185,7 +175,6 @@ func TestShipRepeatedIssueLinks(t *testing.T) {
 }
 
 func TestShipIssueNeedsGitHub(t *testing.T) {
-	t.Skip("needs the port of issues.rs")
 	f := shipping(t)
 	api := f.githubRepo("api")
 	wanted := request("Fix it", "puppet")
@@ -193,10 +182,7 @@ func TestShipIssueNeedsGitHub(t *testing.T) {
 	f.flag("signed-out", true)
 	_, err := f.m.CreateSession(f.ctx, wanted)
 	refusedSaying(t, err, core.Conflict, "not signed in")
-	m := any(f.m).(interface {
-		ListIssues(context.Context, string, proto.IssueState, *string) ([]proto.Issue, error)
-	})
-	_, err = m.ListIssues(f.ctx, api.ID, proto.IssueStateOpen, nil)
+	_, err = f.m.ListIssues(f.ctx, api.ID, proto.IssueStateOpen, nil)
 	refused(t, err, core.Conflict, "")
 	sessions, err := f.m.List(f.ctx)
 	check(t, err)
@@ -204,19 +190,12 @@ func TestShipIssueNeedsGitHub(t *testing.T) {
 	equal(t, f.calls("api\tissue"), 0)
 }
 
-type shippingPages interface {
-	PullRequestPage(context.Context, string, uint32) (*proto.PullRequestDetail, error)
-	PullRequestDetail(context.Context, string, uint32) (*proto.PullRequestDetail, error)
-}
-
 func TestShipPageMergeMethods(t *testing.T) {
-	t.Skip("needs the port of work.rs")
 	f := shipping(t)
 	api := f.githubRepo("api")
 	f.byHand("api", 7, "topic", "OPEN")
-	m := any(f.m).(shippingPages)
 	for range 2 {
-		page, err := m.PullRequestPage(f.ctx, api.ID, 7)
+		page, err := f.m.PullRequestPage(f.ctx, api.ID, 7)
 		check(t, err)
 		equal(t, page.PullRequest.Number, uint32(7))
 		equal(t, page.AllowedMergeMethods, []proto.MergeMethod{proto.MergeMethodMerge, proto.MergeMethodSquash})
@@ -226,12 +205,10 @@ func TestShipPageMergeMethods(t *testing.T) {
 }
 
 func TestShipPageReviewThreads(t *testing.T) {
-	t.Skip("needs the port of work.rs")
 	f := shipping(t)
 	api := f.githubRepo("api")
 	f.byHand("api", 7, "topic", "OPEN")
-	m := any(f.m).(shippingPages)
-	page, err := m.PullRequestPage(f.ctx, api.ID, 7)
+	page, err := f.m.PullRequestPage(f.ctx, api.ID, 7)
 	check(t, err)
 	equal(t, page.PullRequest.Number, uint32(7))
 	equal(t, len(page.ReviewThreads), 0)
@@ -241,24 +218,21 @@ func TestShipPageReviewThreads(t *testing.T) {
  "comments":{"nodes":[{"author":{"login":"copilot-pull-request-reviewer"},"body":"Why?",
  "createdAt":"2026-12-15T14:43:25Z","url":null,"pullRequestReview":{"id":"PRR_1"}}]}}
  ]}}}}}`)
-	page, err = m.PullRequestPage(f.ctx, api.ID, 7)
+	page, err = f.m.PullRequestPage(f.ctx, api.ID, 7)
 	check(t, err)
 	equal(t, page.ReviewThreadsProblem == nil, true)
 	equal(t, len(page.ReviewThreads), 1)
 	equal(t, page.ReviewThreads[0].Path, "src/a.rs")
 	equal(t, *page.ReviewThreads[0].ReviewID, "PRR_1")
 	equal(t, f.calls("api\tapi graphql"), 2)
-	_, err = m.PullRequestDetail(f.ctx, api.ID, 7)
+	_, err = f.m.PullRequestDetail(f.ctx, api.ID, 7)
 	check(t, err)
 	equal(t, f.calls("api\tapi graphql"), 2)
 }
 
-func (f *shipFixture) workPulls(repo proto.Repo, states git.PullRequestStates, refresh bool) *proto.WorkPullRequests {
+func (f *shipFixture) workPulls(repo proto.Repo, states git.PullRequestStates, refresh bool) proto.WorkPullRequests {
 	f.t.Helper()
-	m := any(f.m).(interface {
-		WorkPullRequests(context.Context, *string, git.PullRequestStates, bool) (*proto.WorkPullRequests, error)
-	})
-	list, err := m.WorkPullRequests(f.ctx, &repo.ID, states, refresh)
+	list, err := f.m.WorkPullRequests(f.ctx, &repo.ID, states, refresh)
 	check(f.t, err)
 	return list
 }
@@ -276,7 +250,6 @@ func (f *shipFixture) shippedAPI() (proto.Repo, string) {
 }
 
 func TestShipMergeUpdatesWarmList(t *testing.T) {
-	t.Skip("needs the port of work.rs and watch.rs")
 	f := shipping(t)
 	api, id := f.shippedAPI()
 	equal(t, f.workPulls(api, git.AllPullRequests, false).Items[0].State.IsOpen(), true)
@@ -287,7 +260,6 @@ func TestShipMergeUpdatesWarmList(t *testing.T) {
 }
 
 func TestShipRefreshArchivedMerge(t *testing.T) {
-	t.Skip("needs the port of work.rs, watch.rs and session_pulls.rs")
 	f := shipping(t)
 	api, id := f.shippedAPI()
 	check(t, f.m.Stop(f.ctx, id))
@@ -311,10 +283,7 @@ func TestShipRefreshArchivedMerge(t *testing.T) {
 	equal(t, sessions[0].Archived, true)
 	equal(t, sessions[0].Status, proto.SessionStatusCancelled)
 	equal(t, sessions[0].PullRequests[0].State, proto.PullRequestStateMerged)
-	m := any(f.m).(interface {
-		SessionPullRequests(context.Context, string) ([]proto.WorkPullRequest, error)
-	})
-	pulls, err := m.SessionPullRequests(f.ctx, id)
+	pulls, err := f.m.SessionPullRequests(f.ctx, id)
 	check(t, err)
 	equal(t, pulls[0].State, proto.PullRequestStateMerged)
 	f.workPulls(api, git.AllPullRequests, true)
@@ -322,7 +291,6 @@ func TestShipRefreshArchivedMerge(t *testing.T) {
 }
 
 func TestShipWorkListStates(t *testing.T) {
-	t.Skip("needs the port of work.rs")
 	f := shipping(t)
 	api := f.githubRepo("api")
 	lists := func() []string {

@@ -28,11 +28,8 @@ edges:
 	f.configure(settings)
 	fromWorkflow := request("run it", "puppet")
 	fromWorkflow.Workflow = new("work")
-	fromIssue := request("fix it", "puppet")
-	fromIssue.Issue = &proto.FromIssue{RepoID: repo.ID, Number: 1}
 	for words, wanted := range map[string]proto.CreateSessionRequest{
-		"running a workflow is not ported to the Go server yet":     fromWorkflow,
-		"starting from an issue is not ported to the Go server yet": fromIssue,
+		"running a workflow is not ported to the Go server yet": fromWorkflow,
 	} {
 		_, err := f.m.CreateSession(f.ctx, wanted)
 		refused(t, err, core.Conflict, words)
@@ -47,6 +44,5 @@ edges:
 	check(t, err)
 	equal(t, len(sessions), 0)
 	f.wantNoStart()
-	// Neither holds the repo it named.
 	check(t, f.m.RemoveRepo(f.ctx, repo.ID))
 }

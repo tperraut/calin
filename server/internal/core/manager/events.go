@@ -110,9 +110,9 @@ func (d *driver) append(draft store.EventDraft) (*proto.Event, error) {
 	case *proto.EventRepoAttached:
 		d.repoAttached(body.Repo)
 	case *proto.EventPullRequestOpened:
-		d.keepPullRequest(body.PullRequest)
+		d.pullRequestRecorded(body.PullRequest)
 	case *proto.EventPullRequestUpdated:
-		d.keepPullRequest(body.PullRequest)
+		d.pullRequestRecorded(body.PullRequest)
 	case *proto.EventAdvisorChanged, *proto.EventAgentSpawned, *proto.EventAttachmentsDeleted,
 		*proto.EventAutoResumeArmed, *proto.EventAutoResumeChanged, *proto.EventBranchDeleted,
 		*proto.EventBuildFoldersFreed, *proto.EventCompaction, *proto.EventContextUsage,
