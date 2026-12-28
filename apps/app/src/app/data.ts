@@ -2,7 +2,8 @@ import type { Api } from "@calin/client/api/http";
 import { pairIfFirst } from "@calin/client/api/pairing";
 import type { SocketClient } from "@calin/client/api/socket";
 import type { Health } from "@calin/client/gen/Health";
-import { createContext, createSignal, type Accessor } from "solid-js";
+import { createContext, createSignal, untrack, type Accessor } from "solid-js";
+import { createStaging, type Staging } from "../features/attach/staging";
 import { doctorOf } from "../features/settings/doctor";
 import { createAuth, type Auth } from "./auth";
 import { createGcloud, type GcloudStore } from "./gcloud";
@@ -22,6 +23,8 @@ export type AppData = {
   /** What this page and the server use in memory. */
   memory: MemoryStore;
   ui: UiStore;
+  /** The files of the task being written: an upload goes on while the user is on another screen. */
+  newTaskFiles: Staging;
   toasts: ToastsStore;
   /** Whether `gcloud` is signed in on the server, and signing in to it. */
   gcloud: GcloudStore;
@@ -44,6 +47,7 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
   const usage = createUsage(api);
   const memoryStore = createMemory(api);
   const toasts = createToasts();
+  const ui = createUiStore();
   // Doctor shows the account at once, not at its next check.
   const gcloud = createGcloud(api, toasts, { onSignedIn: () => void doctorOf(api).run() });
   const [health, setHealth] = createSignal<Health | undefined>();
@@ -54,7 +58,11 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
     sessions,
     usage,
     memory: memoryStore,
-    ui: createUiStore(),
+    ui,
+    newTaskFiles: createStaging(api, {
+      files: untrack(() => ui.newTask().files),
+      save: ui.setNewTaskFiles,
+    }),
     toasts,
     gcloud,
     auth: createAuth(api),

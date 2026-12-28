@@ -470,7 +470,9 @@ files on the box. Each file uploads at once and shows as a chip with its size; r
 files alone, and sending waits until every file is up. The files belong to the box: they go with the
 next message (also one that is queued, see below) and go to the agent you are writing to, so a
 conversation switch or leaving the page drops them, where the typed text stays as a draft. A send
-that fails keeps them. The new task page works the same way.
+that fails keeps them. The new task page works the same way, except that it keeps its files when you
+leave: they come back with the text and the options (see "New task"). A file you left unsent for a
+day comes back as a red chip that asks you to attach it again.
 
 Accepted: PNG, JPEG, GIF and WebP images, PDF files, and any text file (code, logs, Markdown,
 CSV, SVG and HTML count as text). At most 20 MB per file, 10 files and 50 MB per message, and
@@ -1764,7 +1766,8 @@ of the address (folded sections, hidden panels, drafts, the place in each
 task) is one store kept in local storage under `calin.app.ui.v1`. A draft is the text of an
 input that was not sent (the new task box, a chat box per agent, an answer, a comment): it comes
 back when the input opens again and goes when the text is sent. The 12 newest drafts are kept,
-each cut to 8000 characters. A task's place is its last address, plus small values a tool
+each cut to 8000 characters. The new task page also keeps the options you changed and the files you
+attached until the task starts. A task's place is its last address, plus small values a tool
 saves for itself with `ui.setPlace(task, key, value)` (a chat's scroll position, a selected
 item); opening a task by a bare link (`/tasks/{task}`) from elsewhere goes to that address.
 A chat also keeps the last block this browser showed: when a later visit finds more, a wavy
@@ -2007,7 +2010,11 @@ read through the registered repo whose remote names that repo, on its own and on
 stays in the text, so a row that cannot be read says so ("Could not read: …") without hiding the
 others. The task starts from all the issues that were read (`CreateSessionRequest.issues`); past
 10 the page says "and N more not sent". A link to a repo that is not registered is still sent
-as text. `/new?text=` fills the box and starts nothing.
+as text. The text, the options you changed and the attached files stay when you leave the page or
+reload it, until the task starts; the next task begins from the defaults. An option you left alone
+follows the settings, and a kept role, tool or model that no longer exists gives way to the default.
+`/new?text=` fills the box and starts nothing: it begins another task, so the options go back to the
+defaults and the files are dropped, then the text leaves the address.
 Starting needs the paired browser; the server's refusal is shown under the form. Attached files
 are staged with `POST /attachments` and named in the request. After the start, the app opens the
 task, and its Flow moves to the chat of the agent that was started as soon as that agent exists

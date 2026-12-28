@@ -66,6 +66,11 @@ const choice = (host: HTMLElement, group: string, label: string) =>
     (button) => button.textContent === label,
   ) as HTMLButtonElement;
 
+const tick = (host: HTMLElement, label: string) =>
+  [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
+    (one) => one.closest("label")?.textContent?.trim() === label,
+  )!;
+
 describe("the new task page", () => {
   it("sends explicit task overrides, including off", async () => {
     const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("new1", 1))));
@@ -124,6 +129,221 @@ describe("the new task page", () => {
     expect(box(later.host).value).toBe("");
   });
 
+  describe("coming back to a task that was not started", () => {
+    const pressed = (host: HTMLElement, group: string) =>
+      find(host, `[role="group"][aria-label="${group}"] [aria-pressed="true"]`).textContent;
+    const pick = (host: HTMLElement, group: string, label: string) => {
+      choice(host, group, label).click();
+      flush();
+    };
+    const role = (name: string) => ({ name, instructions: "", description: "", hint: "" });
+    const roles = [role("planner"), role("coder")];
+    const withRoles = (patch: Partial<Api> = {}) =>
+      api({
+        getSettings: () =>
+          Promise.resolve(makeSettings({ default_models: { claude: "opus" }, roles })),
+        ...patch,
+      });
+    const loaded = (host: HTMLElement) =>
+      until(() => host.querySelector('[role="group"][aria-label="Role"]') !== null);
+    const attach = (host: HTMLElement, name: string) => {
+      const picker = find<HTMLInputElement>(host, 'input[type="file"]');
+      Object.defineProperty(picker, "files", { value: [new File(["x"], name)] });
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+      flush();
+    };
+    const upload = (name: string) =>
+      Promise.resolve({ id: `id-${name}`, name, content_type: "image/png", size: 2048 });
+    const go = async (host: HTMLElement, path: string) => {
+      find<HTMLAnchorElement>(host, `a[href="${path}"]`).click();
+      await until(() => window.location.pathname === path);
+    };
+
+    it("brings every option back, starts with them, and then begins from the defaults", async () => {
+      const first = await mountApp("/new", { api: withRoles() });
+      await loaded(first.host);
+      pick(first.host, "Role", "coder");
+      pick(first.host, "Tool", "Codex");
+      pick(first.host, "Model", "gpt-6");
+      pick(first.host, "Effort", "xhigh");
+      pick(first.host, "Permissions", "Ask");
+      pick(first.host, "Idle conversations", "Observe");
+      pick(first.host, "Recoverable check output", "Off");
+      tick(first.host, "Continue when usage is back").click();
+      tick(first.host, "Advisor for the main agent").click();
+      type(box(first.host), "Fix the build");
+      unmountAll();
+
+      const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("s9", 1))));
+      const back = await mountApp("/new", { api: withRoles({ createSession }) });
+      await loaded(back.host);
+      expect(pressed(back.host, "Role")).toBe("coder");
+      expect(pressed(back.host, "Tool")).toBe("Codex");
+      expect(pressed(back.host, "Model")).toBe("gpt-6");
+      expect(tick(back.host, "Advisor for the main agent").checked).toBe(true);
+      start(back.host).click();
+      await until(() => createSession.mock.calls.length === 1);
+      expect(createSession).toHaveBeenCalledWith({
+        prompt: "Fix the build",
+        repos: [],
+        role: "coder",
+        runner: "codex",
+        model: "gpt-6",
+        effort: "xhigh",
+        permission_mode: "ask",
+        auto_resume: false,
+        advisor: true,
+        task_preferences: { idle_handoff: "observe", check_output: false },
+      });
+      await settle();
+      unmountAll();
+
+      const later = await mountApp("/new", { api: withRoles() });
+      await loaded(later.host);
+      expect(pressed(later.host, "Role")).toBe("planner");
+      expect(pressed(later.host, "Tool")).toBe("Claude Code");
+      expect(pressed(later.host, "Permissions")).toBe("Autonomous");
+      expect(tick(later.host, "Continue when usage is back").checked).toBe(true);
+      expect(tick(later.host, "Advisor for the main agent").checked).toBe(false);
+    });
+
+    it("lets an option the user left alone follow the settings", async () => {
+      const first = await mountApp("/new", { api: withRoles() });
+      await loaded(first.host);
+      pick(first.host, "Permissions", "Ask");
+      unmountAll();
+
+      const getSettings = () =>
+        Promise.resolve(makeSettings({ default_models: { claude: "sonnet" }, roles }));
+      const back = await mountApp("/new", { api: withRoles({ getSettings }) });
+      await loaded(back.host);
+      expect(pressed(back.host, "Permissions")).toBe("Ask");
+      expect(pressed(back.host, "Model")).toBe("sonnet");
+    });
+
+    it("uses the defaults for a role, a tool or a model that is gone", async () => {
+      const first = await mountApp("/new", { api: withRoles() });
+      await loaded(first.host);
+      pick(first.host, "Role", "coder");
+      pick(first.host, "Model", "sonnet");
+      pick(first.host, "Effort", "low");
+      unmountAll();
+
+      const noSonnet = await mountApp("/new", {
+        api: withRoles({
+          getSettings: () =>
+            Promise.resolve(
+              makeSettings({ default_models: { claude: "opus" }, roles: [role("planner")] }),
+            ),
+          listRunners: () => Promise.resolve([makeRunner("claude", ["opus"], true)]),
+        }),
+      });
+      await loaded(noSonnet.host);
+      expect(pressed(noSonnet.host, "Role")).toBe("planner");
+      expect(pressed(noSonnet.host, "Model")).toBe("opus");
+      expect(pressed(noSonnet.host, "Effort")).toBe("low");
+      unmountAll();
+
+      const noClaude = await mountApp("/new", {
+        api: withRoles({ listRunners: () => Promise.resolve([makeRunner("codex", ["gpt-6"])]) }),
+      });
+      await loaded(noClaude.host);
+      expect(pressed(noClaude.host, "Tool")).toBe("Codex");
+      expect(pressed(noClaude.host, "Model")).toBe("Default");
+    });
+
+    it("brings an attached file back after a reload and sends it once", async () => {
+      const first = await mountApp("/new", { api: api({ uploadAttachment: upload }) });
+      attach(first.host, "shot.png");
+      await until(() => first.host.textContent?.includes("2 KB") === true);
+      type(box(first.host), "Look at this");
+      unmountAll();
+
+      const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("s9", 1))));
+      const back = await mountApp("/new", { api: api({ createSession }) });
+      expect(page(back.host).textContent).toContain("shot.png");
+      start(back.host).click();
+      await until(() => createSession.mock.calls.length === 1);
+      expect(createSession).toHaveBeenCalledWith(
+        expect.objectContaining({ attachments: ["id-shot.png"] }),
+      );
+      await settle();
+      unmountAll();
+
+      const later = await mountApp("/new", { api: api() });
+      expect(page(later.host).textContent).not.toContain("shot.png");
+    });
+
+    it("keeps a file whose upload ends while the user is on another screen", async () => {
+      let finish!: () => void;
+      const uploadAttachment = (name: string) =>
+        new Promise<void>((resolve) => (finish = resolve)).then(() => upload(name));
+      const { host } = await mountApp("/new", { api: api({ uploadAttachment }) });
+      attach(host, "shot.png");
+      await go(host, "/search");
+      expect(host.textContent).not.toContain("shot.png");
+      finish();
+      await settle();
+      await go(host, "/new");
+      await until(() => host.textContent?.includes("shot.png") === true);
+      expect(host.textContent).not.toContain("Sending…");
+    });
+
+    it("says that a file is gone once the server has dropped it, and does not send it", async () => {
+      const first = await mountApp("/new", { api: api({ uploadAttachment: upload }) });
+      attach(first.host, "shot.png");
+      await until(() => first.host.textContent?.includes("2 KB") === true);
+      type(box(first.host), "Look at this");
+      unmountAll();
+
+      const now = Date.now();
+      const clock = vi.spyOn(Date, "now").mockReturnValue(now + 24 * 60 * 60 * 1000);
+      try {
+        const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("s9", 1))));
+        const back = await mountApp("/new", { api: api({ createSession }) });
+        expect(page(back.host).textContent).toContain("shot.png");
+        expect(page(back.host).textContent).toContain("attach it again");
+        start(back.host).click();
+        await until(() => createSession.mock.calls.length === 1);
+        expect(createSession).toHaveBeenCalledWith(
+          expect.not.objectContaining({ attachments: expect.anything() }),
+        );
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it("begins from the defaults, with no file, when the task starts from an issue", async () => {
+      const first = await mountApp("/new", { api: withRoles({ uploadAttachment: upload }) });
+      await loaded(first.host);
+      pick(first.host, "Role", "coder");
+      tick(first.host, "Advisor for the main agent").click();
+      attach(first.host, "shot.png");
+      await until(() => first.host.textContent?.includes("2 KB") === true);
+      unmountAll();
+
+      const forgetAttachment = vi.fn(() => Promise.resolve());
+      const issueApi = withRoles({ forgetAttachment });
+      const { host } = await mountApp(`/new?text=${encodeURIComponent(LINK)}`, { api: issueApi });
+      await loaded(host);
+      expect(box(host).value).toBe(LINK);
+      expect(pressed(host, "Role")).toBe("planner");
+      expect(tick(host, "Advisor for the main agent").checked).toBe(false);
+      expect(page(host).textContent).not.toContain("shot.png");
+      expect(forgetAttachment).toHaveBeenCalledWith("id-shot.png");
+
+      // What is then chosen for the issue's task stays: a reload must not fill the box again.
+      pick(host, "Role", "coder");
+      type(box(host), `${LINK} on phones`);
+      const reloaded = window.location.pathname + window.location.search;
+      unmountAll();
+      const back = await mountApp(reloaded, { api: issueApi });
+      await loaded(back.host);
+      expect(box(back.host).value).toBe(`${LINK} on phones`);
+      expect(pressed(back.host, "Role")).toBe("coder");
+    });
+  });
+
   it("shows the linked issue only while the text holds its link", async () => {
     const { host } = await mountApp("/new", { api: api() });
     expect(page(host).textContent).not.toContain("Linked issue");
@@ -144,11 +364,6 @@ describe("the new task page", () => {
     await until(() => page(host).textContent?.includes("not among your repos") === true);
     expect(page(host).textContent).toContain("acme/web");
   });
-
-  const tick = (host: HTMLElement, label: string) =>
-    [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
-      (one) => one.closest("label")?.textContent?.trim() === label,
-    )!;
 
   it("continues at a usage limit by default and sends the choice only when it is unchecked", async () => {
     const createSession = vi.fn(() =>
