@@ -308,11 +308,21 @@ func TestOpenedInterrupted(t *testing.T) {
 	}
 }
 
+func (f *fixture) retryOpened() {
+	f.m.checkOpened(f.ctx)
+	o := &f.m.opened
+	o.mu.Lock()
+	o.retryAt = time.Time{}
+	o.mu.Unlock()
+	f.m.wakeOpened()
+	f.m.checkOpened(f.ctx)
+}
+
 func TestOpenedRetries(t *testing.T) {
 	for _, restart := range []bool{false, true} {
 		t.Run(fmt.Sprint(restart), func(t *testing.T) {
 			gh := newWorkGH(t)
-			f := gh.tree(20 * time.Millisecond)
+			f := gh.tree(time.Hour)
 			p := f.root
 			p.begin(createPR)
 			gh.minePulls(myNode(9, "feature-x", nowMS(), false))
@@ -323,10 +333,13 @@ func TestOpenedRetries(t *testing.T) {
 				f.shutdown()
 				gh.clear("limit")
 				f.fixture = f.restart(options{config: gh.config})
+				f.m.wakeOpened()
 			} else {
-				eventually(t, "retry", func() bool { return len(gh.calls(myPulls)) >= 2 })
+				f.retryOpened()
+				equal(t, len(gh.calls(myPulls)), 2)
 				equal(t, len(f.get(p.id).Links), 0)
 				gh.clear("limit")
+				f.retryOpened()
 			}
 			f.untilLabel(p.id, 0, "work_linked")
 			f.wantOpened(p.id, 9)
@@ -338,7 +351,7 @@ func TestOpenedUnreadable(t *testing.T) {
 	for _, name := range []string{"truncated", "missing", "none"} {
 		t.Run(name, func(t *testing.T) {
 			gh := newWorkGH(t)
-			f := gh.tree(20 * time.Millisecond)
+			f := gh.tree(time.Hour)
 			child := f.dispatch("child")
 			script := "./publish.sh --head feature-x"
 			f.root.begin(script)
@@ -362,11 +375,14 @@ func TestOpenedUnreadable(t *testing.T) {
 				equal(t, len(gh.calls(myPulls)), 1)
 				equal(t, f.m.opened.pending(), false)
 			} else {
-				eventually(t, "third look", func() bool { return len(gh.calls(myPulls)) >= 3 })
+				f.retryOpened()
+				f.retryOpened()
+				equal(t, len(gh.calls(myPulls)), 3)
 				equal(t, len(f.get(f.root.id).Links), 0)
 			}
 			check(t, os.Rename(path+".hidden", path))
 			if name != "none" {
+				f.retryOpened()
 				f.untilLabel(child.id, 0, "work_linked")
 				f.wantOpened(child.id, 9)
 				f.wantOpened(f.root.id)

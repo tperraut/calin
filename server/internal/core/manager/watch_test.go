@@ -194,12 +194,14 @@ func TestWatcherSkipsImported(t *testing.T) {
 
 func TestWatcherBesideOpened(t *testing.T) {
 	gh := newWorkGH(t)
-	f := gh.tree(20 * time.Millisecond)
+	f := gh.tree(time.Hour)
 	gh.set("wait", "")
-	f.m.turnEnded(nowMS())
+	f.m.opened.owe(nowMS())
+	f.m.wakeOpened()
 	eventually(t, "look", func() bool { return len(gh.calls(myPulls)) > 0 })
 	f.m.board.viewed(f.m.ListRepos()[0].ID, git.AllPullRequests)
-	eventually(t, "list", func() bool { return len(gh.calls("pr list")) > 0 })
+	f.m.watchWork(f.ctx)
+	equal(t, len(gh.calls("pr list")), 1)
 	gh.clear("wait")
 }
 
@@ -213,4 +215,43 @@ func TestRefreshAfterActionWaitsForPriorList(t *testing.T) {
 	list, err := workRead(f.m, r, &r.pullRead, true, completedEarlierRead, read)
 	check(t, err)
 	equal(t, list.items, proto.PullRequestStateOpen)
+}
+
+func TestDriverRecordsMergeOnWorkBoard(t *testing.T) {
+	for _, opening := range []bool{false, true} {
+		t.Run(fmt.Sprint(opening), func(t *testing.T) {
+			f, repo, id := issueSession(t)
+			pull := proto.PullRequest{SessionRepoID: f.get(id).Repos[0].ID, Number: 5, State: proto.PullRequestStateOpen, Title: "Fix", URL: listedPull(5, proto.PullRequestStateOpen).URL, Checks: proto.CheckStateNone, Review: proto.ReviewStateNone, UpdatedAt: nowMS()}
+			record := func(body proto.EventBody) {
+				check(t, f.m.tell(f.ctx, id, func(d *driver) error { return d.record(body) }))
+			}
+			if !opening {
+				record(&proto.EventPullRequestOpened{PullRequest: pull})
+			}
+			r := f.m.board.repo(repo.ID)
+			stale := listedPull(5, proto.PullRequestStateOpen)
+			stale.HeadSHA = new("stale")
+			r.storeList(git.AllPullRequests, []proto.WorkPullRequest{stale}, nil)
+			updates := f.upserts()
+			pull.State = proto.PullRequestStateMerged
+			if opening {
+				record(&proto.EventPullRequestOpened{PullRequest: pull})
+			} else {
+				record(&proto.EventPullRequestUpdated{PullRequest: pull})
+			}
+			cached, _ := r.latestPulls()
+			equal(t, cached[0].State, proto.PullRequestStateMerged)
+			equal(t, cached[0].HeadSHA == nil, true)
+			record(&proto.EventPullRequestUpdated{PullRequest: pull})
+			f.m.store.WorkChanged("sentinel")
+			for _, want := range []string{repo.ID, "sentinel"} {
+				for {
+					if update := nextUpdate(t, updates); update.WorkChanged != nil {
+						equal(t, *update.WorkChanged, want)
+						break
+					}
+				}
+			}
+		})
+	}
 }
