@@ -34,16 +34,26 @@ const (
 	unknownID  = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 )
 
+// bare is a runner that can say nothing of itself: neither its models nor its plan's limits.
+type bare struct{ agents.MockRunner }
+
+func (bare) Model() *string { return nil }
+
+func (bare) Discover(context.Context) agents.Discovery { return agents.Discovery{} }
+
+func (bare) LimitsNow(context.Context) (agents.Limits, error) {
+	return nil, errors.New("this runner cannot report its limits")
+}
+
 // puppet is a runner the test plays by hand: every start hands over the agent's end.
 type puppet struct {
-	agents.MockRunner
+	bare
 	id      string
 	midTurn bool
 	starts  chan *puppetAgent
 }
 
 func (p puppet) ID() string              { return p.id }
-func (p puppet) Model() *string          { return nil }
 func (p puppet) TakesInputMidTurn() bool { return p.midTurn }
 
 func (p puppet) Start(ctx context.Context, params agents.StartParams) (*agents.Handle, error) {
@@ -148,10 +158,9 @@ func (a *puppetAgent) artifactsDir(t *testing.T) string {
 }
 
 // broken is a runner whose agents never start.
-type broken struct{ agents.MockRunner }
+type broken struct{ bare }
 
-func (broken) ID() string     { return "broken" }
-func (broken) Model() *string { return nil }
+func (broken) ID() string { return "broken" }
 
 func (broken) Start(context.Context, agents.StartParams) (*agents.Handle, error) {
 	return nil, errors.New("the agent could not be started: no such binary")
