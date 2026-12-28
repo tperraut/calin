@@ -186,10 +186,9 @@ func withoutChance(t *testing.T, home string, played scenario) []string {
 	// A branch or a folder ends with the id of its session, shortened or not.
 	var folders []string
 	for at, id := range played.Sessions {
-		lower, session := strings.ToLower(id), fmt.Sprintf("session-%d", at)
-		folders = append(folders, lower, session, lower[len(lower)-6:], session)
+		lower, session := strings.ToLower(id), fmt.Sprintf("-session-%d", at)
+		folders = append(folders, "-"+lower, session, "-"+lower[len(lower)-6:], session)
 	}
-	folders = append(folders, home, "HOME")
 	inText := strings.NewReplacer(folders...)
 	var lines []string
 	for at, id := range played.Sessions {
@@ -204,8 +203,9 @@ func withoutChance(t *testing.T, home string, played scenario) []string {
 			withoutTimes(event)
 			written, err := json.Marshal(event, json.Deterministic(true))
 			check(t, err)
-			text := commitSHA.ReplaceAllString(inText.Replace(string(written)), "COMMIT")
-			text = idInText.ReplaceAllStringFunc(text, named)
+			text := strings.ReplaceAll(string(written), home, "HOME")
+			text = commitSHA.ReplaceAllString(text, "COMMIT")
+			text = inText.Replace(idInText.ReplaceAllStringFunc(text, named))
 			lines = append(lines, fmt.Sprintf(`{"scenario":%q,"session":%d,"event":%s}`+"\n", played.Name, at, text))
 		}
 		check(t, events.Err())
