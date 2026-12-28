@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "automations": [
+    {
+      "id": "a1",
+      "name": "Nightly",
+      "enabled": true,
+      "trigger": {
+        "kind": "schedule",
+        "cron": "0 3 * * *"
+      },
+      "session": {
+        "prompt": "Triage on {{date}}",
+        "workflow": null,
+        "repos": [],
+        "runner": null,
+        "model": null,
+        "permission_mode": "autonomous"
+      },
+      "auto_archive": false,
+      "once": false,
+      "created_at": 1,
+      "enabled_at": 1,
+      "disabled_reason": null,
+      "last_poll_at": null,
+      "last_poll_problem": null,
+      "seen": [
+        3,
+        7
+      ],
+      "needs_baseline": false,
+      "runs": [
+        {
+          "id": "run-2",
+          "at": 2,
+          "cause": "schedule",
+          "outcome": "started",
+          "session_id": "s1",
+          "detail": null,
+          "archived": false
+        }
+      ]
+    }
+  ]
+}

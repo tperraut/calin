@@ -6,8 +6,9 @@ import (
 )
 
 const (
-	titleChars   = 80
-	excerptChars = 80
+	titleChars    = 80
+	TaskNameChars = 60
+	excerptChars  = 80
 )
 
 // DefaultTitle is the title of a session that was not given one: the first line of its prompt.

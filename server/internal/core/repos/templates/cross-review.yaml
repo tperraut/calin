@@ -1,0 +1,62 @@
+# A Calin workflow: one runner implements, another reviews, a check decides.
+# Claude Code writes the change and Codex reviews it with a fresh eye. Two
+# agent CLIs cannot share a conversation, so each move to the other runner
+# starts a new agent in the same worktrees, handed a summary of the session;
+# the reviewer reads the diff itself. A `changes` verdict or a failing check
+# sends the work back to the implementer, up to three times.
+#
+# Swap the runners or name models (`model: sonnet`) to taste. A runner this
+# server does not have fails its step. In dry run both are the simulated agent.
+version: 1
+name: Cross-review
+description: Claude Code implements, Codex reviews, the repos' checks decide.
+
+nodes:
+  - { id: start, type: start }
+
+  - { id: implement, type: agent, runner: claude, prompt: "{{task}}" }
+
+  - id: review
+    type: agent
+    runner: codex
+    verdicts: [approve, changes]
+    prompt: |
+      Review the changes on this branch against the task below: read the diff, and look for
+      bugs, missing tests and anything the task asked for that is not done. Do not change
+      files. Say `approve` when it is ready, `changes` with what to fix otherwise.
+
+      The task: {{task}}
+
+  # Runs the `checks` .calin/repos.yaml lists for each repo the session changed.
+  - { id: checks, type: check }
+
+  # Every cycle goes through a loop, so every run ends.
+  - { id: retry, type: loop, max: 3 }
+
+  - id: fix
+    type: agent
+    runner: claude
+    prompt: |
+      Round {{nodes.retry.iteration}} of {{nodes.retry.max}}. The reviewer said:
+
+      {{nodes.review.summary}}
+
+      Output of the last check that ran, if it failed:
+
+      {{nodes.checks.output}}
+
+      Fix what they point at; do not weaken or skip the checks.
+
+  - { id: done, type: end, status: success }
+  - { id: gave-up, type: end, status: failed }
+
+edges:
+  - { from: start, to: implement }
+  - { from: implement.done, to: review }
+  - { from: review.approve, to: checks }
+  - { from: review.changes, to: retry }
+  - { from: checks.pass, to: done }
+  - { from: checks.fail, to: retry }
+  - { from: retry.repeat, to: fix }
+  - { from: retry.exhausted, to: gave-up }
+  - { from: fix.done, to: review }

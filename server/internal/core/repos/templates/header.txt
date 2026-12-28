@@ -1,0 +1,22 @@
+# The repos you work in, for Calin. Each is named once here: sessions, sets
+# and workflows refer to it by that name, and the name is also its folder
+# inside a session, so it must be unique and contain no `/`.
+#
+# On each machine Calin finds a repo's clone by its `url`: a clone whose
+# `origin` remote is that URL, under the scan roots set in Calin's Settings.
+# A repo with no `url` is found by its name instead: a folder of that name
+# directly under a scan root. A repo that has a `url` but no clone yet can be
+# cloned from Settings.
+#
+# Every field is optional:
+#   url:    the repo's git URL
+#   setup:  a shell command run in each new worktree before the agent starts,
+#           for example "cargo fetch" or "bun install"
+#   checks: shell commands that validate a change, run in order by a
+#           workflow's `check` step, for example ["cargo test", "cargo clippy"]
+#   clean:  a shell command run in a task's worktree when the task is
+#           archived, before Calin frees its build folders, for example
+#           "rm -rf node_modules .next". It must delete only what a build or
+#           an install makes again, never a tracked file: no `rm yarn.lock`,
+#           no `flutter clean`, nothing that drops a database. Calin never
+#           guesses it.

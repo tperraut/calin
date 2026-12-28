@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "repos": [
+    {
+      "id": "r1",
+      "name": "api",
+      "path": "/data/api",
+      "default_branch": "main",
+      "remote_url": null
+    }
+  ],
+  "declared": {
+    "web": "r2"
+  },
+  "home": {
+    "/home/repo": "r3"
+  }
+}
