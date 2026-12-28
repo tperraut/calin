@@ -17,6 +17,7 @@ type raw struct {
 }
 
 type yamlReader struct {
+	replayed, replayLimit                        int
 	lines                                        []string
 	nodes, aliases, anchors, scalarBytes, merges int
 	active                                       map[*yaml.Node]bool
@@ -24,7 +25,11 @@ type yamlReader struct {
 }
 
 func read(src string) (*raw, *Problem) {
-	r := yamlReader{lines: strings.Split(src, "\n"), active: map[*yaml.Node]bool{}}
+	return readLimited(src, 0)
+}
+
+func readLimited(src string, limit int) (*raw, *Problem) {
+	r := yamlReader{replayLimit: limit, lines: strings.Split(src, "\n"), active: map[*yaml.Node]bool{}}
 	loader, err := yaml.NewLoader(strings.NewReader(parserInput(src)))
 	if err != nil {
 		return nil, r.syntax(err)
@@ -108,6 +113,15 @@ func (r *yamlReader) visit(n *yaml.Node, depth int) (*raw, *Problem) {
 }
 
 func (r *yamlReader) budget(n *yaml.Node, depth int) *Problem {
+	if r.use != nil && r.replayLimit > 0 {
+		r.replayed++
+		if n.Kind != yaml.ScalarNode {
+			r.replayed++
+		}
+		if r.replayed > r.replayLimit {
+			return invalid(r.use.Line, r.use.Column, fmt.Sprintf("alias replay limit exceeded: total_replayed_events=%d > %d", r.replayed, r.replayLimit))
+		}
+	}
 	r.nodes++
 	r.scalarBytes += len(n.Value)
 	var reason string
