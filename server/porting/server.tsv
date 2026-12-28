@@ -22,3 +22,8 @@ guard::tests::two_host_or_origin_headers_are_refused_unless_all_would_pass	porte
 headers::tests::the_policy_names_every_directive_once	ported	server.TestCSP
 headers::tests::the_socket_source_is_the_pages_own_origin_and_never_what_a_client_made_up	ported	server.TestSocketSource
 headers::tests::through_a_private_origin_the_socket_source_is_that_origin	ported	server.TestSocketSource
+assets::tests::content_types_follow_the_extension	ported	server.TestContentType
+assets::tests::every_known_extension_has_its_type_and_others_are_bytes	ported	server.TestContentType
+assets::tests::the_embedded_table_is_sorted_so_lookups_work	ported	server.TestEmbedded
+tests::the_web_app_is_served_with_a_single_page_fallback	ported	server.TestFallback
+tests::without_a_web_build_every_page_says_how_to_build_it	ported	server.TestFallback

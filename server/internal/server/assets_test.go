@@ -1,0 +1,47 @@
+package server
+
+import (
+	"io/fs"
+	"net/http"
+	"testing"
+	"testing/fstest"
+)
+
+func TestEmbedded(t *testing.T) {
+	check(t, fs.WalkDir(embedded, "web", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || name == "web/.keep" {
+			return err
+		}
+		data, err := embedded.ReadFile(name)
+		check(t, err)
+		got := fallback(embeddedApp(), http.Header{}, "GET", name[len("web/dist"):])
+		equal(t, string(got.body), string(data))
+		return nil
+	}))
+}
+func TestContentType(t *testing.T) {
+	for name, want := range map[string]string{
+		"index.html": "text/html; charset=utf-8", "assets/app.js": "text/javascript; charset=utf-8", "a.mjs": "text/javascript; charset=utf-8", "a.css": "text/css; charset=utf-8", "a.json": "application/json", "a.js.map": "application/json", "manifest.webmanifest": "application/manifest+json", "favicon.svg": "image/svg+xml", "a.png": "image/png", "a.jpg": "image/jpeg", "a.jpeg": "image/jpeg", "a.webp": "image/webp", "a.ico": "image/x-icon", "a.woff2": "font/woff2", "a.woff": "font/woff", "robots.txt": "text/plain; charset=utf-8", "a.wasm": "application/wasm", "a.HTML": "application/octet-stream", "html": "application/octet-stream", "a.html.gz": "application/octet-stream", "a.": "application/octet-stream",
+	} {
+		equal(t, contentType(name), want)
+	}
+}
+func TestFallback(t *testing.T) {
+	files := fstest.MapFS{"index.html": {Data: []byte("app")}, "assets/script.js": {Data: []byte("script")}, "favicon.svg": {Data: []byte("icon")}}
+	for _, path := range []string{"/", "/tasks/1", "/missing.svg", "/assets/../favicon.svg", "//api/v1/me", "/api%2fv1/me", "/API/v1/me"} {
+		h := http.Header{}
+		got := fallback(files, h, "GET", path)
+		equal(t, string(got.body), "app")
+		equal(t, h.Get("Cache-Control"), "no-cache")
+		empty := fallback(fstest.MapFS{}, h, "GET", path)
+		equal(t, len(empty.body), 399)
+		equal(t, string(empty.body), notBuilt)
+	}
+	h := http.Header{}
+	equal(t, string(fallback(files, h, "GET", "/assets/script.js").body), "script")
+	equal(t, h.Get("Cache-Control"), "public, max-age=31536000, immutable")
+	equal(t, string(fallback(files, h, "GET", "/favicon.svg").body), "icon")
+	equal(t, h.Get("Cache-Control"), "no-cache")
+	equal(t, fallback(files, h, "POST", "/other").code, 405)
+	equal(t, h.Get("Allow"), "GET, HEAD")
+}
