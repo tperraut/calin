@@ -19,7 +19,11 @@ const (
 // (docs/specs/2026-11-29-github-work.md, section 3).
 
 func (g GitHub) Comment(ctx context.Context, dir string, pullRequest bool, number uint32, body string) error {
-	dir, err := OnGitHub(ctx, dir)
+	op, err := begin(ctx)
+	if err != nil {
+		return err
+	}
+	dir, err = OnGitHub(op, dir)
 	if err != nil {
 		return err
 	}
@@ -27,7 +31,7 @@ func (g GitHub) Comment(ctx context.Context, dir string, pullRequest bool, numbe
 	if pullRequest {
 		noun = "pr"
 	}
-	_, err = g.ghWithInput(ctx, dir, noun+" comment", []byte(body), noun, "comment", decimal(number), "--body-file=-")
+	_, err = g.send(op, dir, noun+" comment", []byte(body), noun, "comment", decimal(number), "--body-file=-")
 	return err
 }
 
@@ -68,11 +72,15 @@ func (g GitHub) Merge(ctx context.Context, dir string, number uint32, method pro
 }
 
 func (g GitHub) act(ctx context.Context, dir, group, verb string, args ...string) error {
-	dir, err := OnGitHub(ctx, dir)
+	op, err := begin(ctx)
 	if err != nil {
 		return err
 	}
-	_, err = g.gh(ctx, dir, group+" "+verb, slices.Concat([]string{group, verb}, args)...)
+	dir, err = OnGitHub(op, dir)
+	if err != nil {
+		return err
+	}
+	_, err = g.send(op, dir, group+" "+verb, nil, slices.Concat([]string{group, verb}, args)...)
 	return err
 }
 

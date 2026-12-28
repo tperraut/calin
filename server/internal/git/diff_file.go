@@ -132,8 +132,8 @@ func committedSide(ctx context.Context, dir, commit, rel string, limit uint64) (
 	if rel == "" {
 		return side{}, nil
 	}
-	out, err := readGit(dir, "ls-tree", "-z", "--format=%(objecttype) %(objectname) %(objectsize)", commit, "--", rel).
-		literalPathspecs().run(ctx)
+	out, err := readGit(ctx, dir, "ls-tree", "-z", "--format=%(objecttype) %(objectname) %(objectsize)", commit, "--", rel).
+		literalPathspecs().run()
 	if err != nil {
 		return side{}, err
 	}
@@ -143,7 +143,7 @@ func committedSide(ctx context.Context, dir, commit, rel string, limit uint64) (
 		if size, err := strconv.ParseUint(strings.TrimSpace(entry[2]), 10, 64); err != nil || size > limit {
 			return side{kind: sideTooLarge}, nil
 		}
-		content, err := readGit(dir, "cat-file", "blob", entry[1]).run(ctx)
+		content, err := readGit(ctx, dir, "cat-file", "blob", entry[1]).run()
 		return sideOf(content), err
 	// A submodule: a commit of another repository, not content.
 	case entry[0] == "commit":

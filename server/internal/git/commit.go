@@ -21,25 +21,33 @@ import (
 // and nothing else happened. A [CommandError] with git's own words when the commit fails, for
 // example in a hook, or when it timed out.
 func CommitAll(ctx context.Context, worktree, message string, limit time.Duration) (string, error) {
+	op, err := begin(ctx)
+	if err != nil {
+		return "", err
+	}
 	dir, err := workDir(worktree)
 	if err != nil {
 		return "", err
 	}
-	return committer{dir: dir, limit: limit}.commit(ctx, message)
+	return committer{dir: dir, limit: limit}.commit(op, message)
 }
 
 // CommitFile commits the file at rel (relative to the root of dir, which must be a work tree) and
 // nothing else, whatever else is staged: what a user saved from Calin into their own checkout.
 // Like [CommitAll] otherwise.
 func CommitFile(ctx context.Context, dir, rel, message string, limit time.Duration) (string, error) {
-	dir, err := workDir(dir)
+	op, err := begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	dir, err = workDir(dir)
 	if err != nil {
 		return "", err
 	}
 	if rel, err = cleanRel(rel); err != nil {
 		return "", err
 	}
-	return committer{dir, &rel, limit}.commit(ctx, message)
+	return committer{dir, &rel, limit}.commit(op, message)
 }
 
 type committer struct {
@@ -49,11 +57,11 @@ type committer struct {
 	limit time.Duration
 }
 
-func (c committer) commit(ctx context.Context, message string) (string, error) {
+func (c committer) commit(op operation, message string) (string, error) {
 	if strings.TrimSpace(message) == "" {
 		return "", conflict("a commit needs a message")
 	}
-	limited, cancel := context.WithTimeout(ctx, c.limit)
+	limited, cancel := op.within(c.limit)
 	defer cancel()
 	changed, err := c.stage(limited)
 	if err != nil || !changed {
@@ -63,7 +71,7 @@ func (c committer) commit(ctx context.Context, message string) (string, error) {
 		return "", err
 	}
 
-	git := writeGit(c.dir, configuredIdentityOnly...).arg("commit", "--quiet")
+	git := writeGit(limited, c.dir, configuredIdentityOnly...).arg("commit", "--quiet")
 	if c.only != nil {
 		git.literalPathspecs().arg("--only")
 	}
@@ -71,18 +79,18 @@ func (c committer) commit(ctx context.Context, message string) (string, error) {
 	if c.only != nil {
 		git.arg("--", *c.only)
 	}
-	if err := c.run(limited, git); err != nil {
+	if err := c.run(git); err != nil {
 		return "", err
 	}
-	made, err := resolveCommit(context.WithoutCancel(ctx), c.dir, "HEAD")
+	made, err := resolveCommit(op, c.dir, "HEAD")
 	if err == nil && made == "" {
 		err = &NotFoundError{"the commit that was just made"}
 	}
 	return made, err
 }
 
-func (c committer) stage(ctx context.Context) (bool, error) {
-	add, diff := writeGit(c.dir, "add"), readGit(c.dir, "diff", "--cached", "--quiet")
+func (c committer) stage(op operation) (bool, error) {
+	add, diff := writeGit(op, c.dir, "add"), readGit(op, c.dir, "diff", "--cached", "--quiet")
 	if c.only != nil {
 		add.literalPathspecs().arg("--", *c.only)
 		// No commit named: against `HEAD`, or the empty tree in a repo with no commit yet.
@@ -90,10 +98,10 @@ func (c committer) stage(ctx context.Context) (bool, error) {
 	} else {
 		add.arg("--all")
 	}
-	if err := c.run(ctx, add); err != nil {
+	if err := c.run(add); err != nil {
 		return false, err
 	}
-	staged, err := diff.execWithin(ctx, c.limit)
+	staged, err := diff.execWithin(c.limit)
 	if err != nil {
 		return false, err
 	}
@@ -113,7 +121,7 @@ var configuredIdentityOnly = []string{"-c", "user.useConfigOnly=true"}
 
 func (c committer) requireIdentity(ctx context.Context) error {
 	for _, who := range []string{"GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"} {
-		known, err := readGit(c.dir, configuredIdentityOnly...).arg("var", who).execWithin(ctx, c.limit)
+		known, err := readGit(ctx, c.dir, configuredIdentityOnly...).arg("var", who).execWithin(c.limit)
 		if err != nil {
 			return err
 		}
@@ -125,8 +133,8 @@ func (c committer) requireIdentity(ctx context.Context) error {
 	return nil
 }
 
-func (c committer) run(ctx context.Context, git *command) error {
-	done, err := git.execWithin(ctx, c.limit)
+func (c committer) run(git *command) error {
+	done, err := git.execWithin(c.limit)
 	if err != nil {
 		return err
 	}

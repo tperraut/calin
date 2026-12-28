@@ -179,21 +179,22 @@ type BuildFolders struct {
 // candidates, and only folders go: never a file, a link, or anything tracked.
 //
 // A folder that cannot be read or deleted is kept with its reason. An error means that git could
-// not list the worktree, or that ctx was done; what was freed until then is told with it.
+// not list the worktree.
 func FreeBuildFolders(ctx context.Context, dir string) (BuildFolders, error) {
 	var done BuildFolders
+	op, err := begin(ctx)
+	if err != nil {
+		return done, err
+	}
 	root, err := workDir(dir)
 	if err != nil {
 		return done, err
 	}
-	listing, err := readGit(root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z").run(ctx)
+	listing, err := readGit(op, root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z").run()
 	if err != nil {
 		return done, err
 	}
 	for entry := range fields(listing) {
-		if err := ctx.Err(); err != nil {
-			return done, &IOError{"freeing the build folders of " + root, err}
-		}
 		if !utf8.Valid(entry) {
 			continue
 		}
@@ -201,7 +202,7 @@ func FreeBuildFolders(ctx context.Context, dir string) (BuildFolders, error) {
 		if !ignoredFolder && !isBuildFolder(rel) {
 			continue
 		}
-		switch end := free(ctx, root, rel, ignoredFolder); end.kind {
+		switch end := free(op, root, rel, ignoredFolder); end.kind {
 		case notBuild:
 		case freeIt:
 			done.Freed = append(done.Freed, FreedFolder{rel, end.bytes})
@@ -212,7 +213,7 @@ func FreeBuildFolders(ctx context.Context, dir string) (BuildFolders, error) {
 	return done, nil
 }
 
-func free(ctx context.Context, root, rel string, ignoredFolder bool) verdict {
+func free(op operation, root, rel string, ignoredFolder bool) verdict {
 	keep := func(reason string) verdict { return verdict{kind: keepIt, reason: reason} }
 	found, at, err := lookAt(root, rel, ignoredFolder)
 	if err != nil {
@@ -220,7 +221,7 @@ func free(ctx context.Context, root, rel string, ignoredFolder bool) verdict {
 	}
 	end := found.decide()
 	if end.kind == walkIt {
-		size, inTime := surveyWithin(ctx, at.abs, buildWalkLimit)
+		size, inTime := surveyWithin(op, at.abs, buildWalkLimit)
 		found.walked = &walked{size, inTime}
 		end = found.decide()
 	}
@@ -230,19 +231,10 @@ func free(ctx context.Context, root, rel string, ignoredFolder bool) verdict {
 	if !unchanged(root, rel, found, at) {
 		return keep("it changed while it was looked through")
 	}
-	if err := at.removeAll(); err != nil {
+	if err := at.removeFolder(op); err != nil {
 		return keep("it could not be deleted: " + text.OSError(err))
 	}
 	return end
-}
-
-func (at resolved) removeAll() error {
-	dir, name, err := at.parent()
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.RemoveAll(name)
 }
 
 func lookAt(root, rel string, ignoredFolder bool) (candidate, resolved, error) {

@@ -16,7 +16,11 @@ import (
 // A [ConflictError] when something already is at dest, which is then left alone. A
 // [CommandError] with git's own words when the clone fails.
 func CloneRepo(ctx context.Context, url, dest string) (CloneInfo, error) {
-	dest, err := absolutize(dest)
+	op, err := begin(ctx)
+	if err != nil {
+		return CloneInfo{}, err
+	}
+	dest, err = absolutize(dest)
 	if err != nil {
 		return CloneInfo{}, err
 	}
@@ -35,13 +39,13 @@ func CloneRepo(ctx context.Context, url, dest string) (CloneInfo, error) {
 		return CloneInfo{}, err
 	}
 
-	_, err = noSSHPrompt(writeGit(parent, "clone", "--quiet", "--", url, dest)).run(ctx)
+	_, err = noSSHPrompt(writeGit(op, parent, "clone", "--quiet", "--", url, dest)).run()
 	var info CloneInfo
 	if err == nil {
-		info, err = InspectClone(ctx, dest)
+		info, err = InspectClone(op, dest)
 	}
 	if err != nil {
-		_ = os.RemoveAll(dest)
+		_ = resolved{root: parent, abs: joinFrom(parent, filepath.Base(dest))}.removeFolder(op)
 		return CloneInfo{}, cloneError(url, err)
 	}
 	return info, nil

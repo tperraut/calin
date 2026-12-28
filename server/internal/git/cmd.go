@@ -44,6 +44,7 @@ func isDir(path string) bool {
 }
 
 type command struct {
+	ctx   context.Context
 	dir   string
 	args  []string
 	shown string
@@ -53,12 +54,16 @@ type command struct {
 	searchParents bool
 }
 
-func readGit(dir string, args ...string) *command {
-	return writeGit(dir, args...).setEnv("GIT_OPTIONAL_LOCKS", "0")
+func readGit(ctx context.Context, dir string, args ...string) *command {
+	return newGit(ctx, dir, args...).setEnv("GIT_OPTIONAL_LOCKS", "0")
 }
 
-func writeGit(dir string, args ...string) *command {
-	c := &command{dir: dir, shown: "git"}
+func writeGit(op operation, dir string, args ...string) *command {
+	return newGit(op.Context, dir, args...)
+}
+
+func newGit(ctx context.Context, dir string, args ...string) *command {
+	c := &command{ctx: ctx, dir: dir, shown: "git"}
 	return c.arg(args...)
 }
 
@@ -112,12 +117,12 @@ func (c *command) build() *exec.Cmd {
 	return cmd
 }
 
-func (c *command) exec(ctx context.Context) (*finished, error) {
-	return c.finish(process.Run(ctx, c.build(), process.Options{Stdin: c.input, LeaveRunning: true}))
+func (c *command) exec() (*finished, error) {
+	return c.finish(process.Run(c.ctx, c.build(), process.Options{Stdin: c.input, LeaveRunning: true}))
 }
 
-func (c *command) execWithin(ctx context.Context, limit time.Duration) (*finished, error) {
-	result, err := process.Run(ctx, c.build(), process.Options{})
+func (c *command) execWithin(limit time.Duration) (*finished, error) {
+	result, err := process.Run(c.ctx, c.build(), process.Options{})
 	if errors.Is(err, context.DeadlineExceeded) {
 		return nil, &CommandError{c.shown, "timed out after " + howLong(limit)}
 	}
@@ -135,21 +140,21 @@ func (c *command) finish(result process.Result, err error) (*finished, error) {
 	return &finished{result.Status, result.Stdout, stderr, c.shown}, nil
 }
 
-func (c *command) run(ctx context.Context) ([]byte, error) {
-	done, err := c.exec(ctx)
+func (c *command) run() ([]byte, error) {
+	done, err := c.exec()
 	if err != nil {
 		return nil, err
 	}
 	return done.stdout, done.succeeded()
 }
 
-func (c *command) text(ctx context.Context) (string, error) {
-	stdout, err := c.run(ctx)
+func (c *command) text() (string, error) {
+	stdout, err := c.run()
 	return withoutNewline(stdout), err
 }
 
-func (c *command) probe(ctx context.Context) (answer string, ok bool, err error) {
-	done, err := c.exec(ctx)
+func (c *command) probe() (answer string, ok bool, err error) {
+	done, err := c.exec()
 	if err != nil {
 		return "", false, err
 	}
@@ -206,7 +211,7 @@ func howLong(limit time.Duration) string {
 }
 
 func resolveCommit(ctx context.Context, dir, rev string) (string, error) {
-	commit, _, err := readGit(dir, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}").probe(ctx)
+	commit, _, err := readGit(ctx, dir, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}").probe()
 	return commit, err
 }
 

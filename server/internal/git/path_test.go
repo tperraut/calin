@@ -2,7 +2,9 @@ package git
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"runtime"
 	"testing"
 )
 
@@ -133,7 +135,7 @@ func TestLinkSwappedInAfterTheCheckIsNotFollowed(t *testing.T) {
 			isTrue(t, errors.Is(err, errSwapped), "parent", err)
 			_, err = folder.folder()
 			isTrue(t, errors.Is(err, errSwapped), "folder", err)
-			isTrue(t, errors.Is(file.removeAll(), errSwapped), "removeAll")
+			isTrue(t, errors.Is(file.removeFolder(must(begin(t.Context()))(t)), errSwapped), "removeAll")
 		})
 	}
 }
@@ -149,4 +151,57 @@ func TestFileSwappedForALinkAfterTheCheckIsNotOpened(t *testing.T) {
 	_, err := at.open()
 	isTrue(t, errors.Is(err, errSwapped), err)
 	contains(t, useError("a.txt", at, err).Error(), "invalid path \"a.txt\"")
+}
+
+// chain makes n links that lead to target one after the other, and gives the first.
+func chain(t *testing.T, s sandbox, target string, n int) string {
+	t.Helper()
+	for range n {
+		link := s.path(fmt.Sprintf("link%d", len(must(os.ReadDir(s.root))(t))))
+		symlink(t, target, link)
+		target = link
+	}
+	return target
+}
+
+// Linux gives up after 40 links.
+func TestMoreLinksThanTheSystemFollowsAreRefused(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("another system, another limit")
+	}
+	t.Parallel()
+	s := newSandbox(t)
+	real := s.dir("real")
+	write(t, real, "a.txt", "a")
+	equal(t, must(ReadFile(chain(t, s, real, 40), "a.txt", 10))(t).Path, "a.txt")
+	fails[*IOError](t, second(ReadFile(chain(t, s, real, 41), "a.txt", 10)))
+	symlink(t, chain(t, s, real, 41), real, "inside")
+	fails[*InvalidPathError](t, second(ResolvePath(real, "inside")))
+}
+
+func TestWorktreeBehindTooManyLinksIsNotRemoved(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t)
+	repo, path := s.repo("repo"), s.path("work")
+	must(CreateWorktree(t.Context(), repo, path, "calin/x", nil))(t)
+	write(t, path, "untracked.txt", "mine")
+	fails[*ConflictError](t, RemoveWorktree(t.Context(), repo, chain(t, s, path, 43)))
+	isTrue(t, exists(path, "untracked.txt"))
+}
+
+func TestParentOfALinksTargetIsReachedThroughTheLink(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t)
+	write(t, s.root, "elsewhere/real/deep/data", "12345")
+	mkdir(t, s.path("elsewhere/real/.git"))
+	mkdir(t, s.path("elsewhere/inner"))
+	mkdir(t, s.path("dummy/real"))
+	symlink(t, s.path("elsewhere/inner"), s.root, "dummy/inner")
+	path := s.path("dummy") + "/inner/../real"
+	isTrue(t, isWorktree(path))
+	size, known := SizeWithin(t.Context(), path, ampleLimit)
+	isTrue(t, known && size == 5, size)
+	equal(t, must(SessionWorktreePath(path, "x"))(t), path+"/.worktrees/x")
+	isTrue(t, !samePath("/a/link/../b", "/a/b"))
+	isTrue(t, samePath("/a//b/./", "/a/b"))
 }

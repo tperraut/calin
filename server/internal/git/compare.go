@@ -42,7 +42,7 @@ func ComparisonBranches(ctx context.Context, dir, remote string) ([]string, erro
 		return nil, err
 	}
 	tracking := trackingRef(remote, "")
-	refs, err := readGit(dir, "for-each-ref", "--format=%(refname)", "refs/heads/", tracking).run(ctx)
+	refs, err := readGit(ctx, dir, "for-each-ref", "--format=%(refname)", "refs/heads/", tracking).run()
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func TargetMergeBase(ctx context.Context, dir, remote, target string, tip Tip) (
 	if err != nil || ours == "" {
 		return "", err
 	}
-	base, _, err := readGit(dir, "merge-base", commit, ours).probe(ctx)
+	base, _, err := readGit(ctx, dir, "merge-base", commit, ours).probe()
 	return base, err
 }
 

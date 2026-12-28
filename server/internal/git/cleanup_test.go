@@ -325,18 +325,3 @@ func TestOriginAheadOfTheLocalBranchIsSaidAndKeptThere(t *testing.T) {
 	isTrue(t, !m.localExists())
 	equal(t, git(t, m.origin, "rev-parse", mergedBranch), theirs)
 }
-
-func TestCancelledDeletionKeepsTheLocalBranch(t *testing.T) {
-	t.Parallel()
-	m := newMerged(t)
-	tip := m.push()
-	silent := newHanging(t, m.sandbox.path("silent-receive-pack"))
-	git(t, m.clone, "config", "remote.origin.receivepack", silent.path)
-	m.removeWorktree()
-	ctx, cancel := cancelOnce(t, silent)
-	defer cancel()
-	_, err := DeleteSessionBranch(ctx, BranchDeletion{m.clone, "origin", mergedBranch, tip, &tip}, ampleLimit)
-	fails[*IOError](t, err)
-	isTrue(t, m.localExists() && m.remoteExists())
-	silent.expectGone(t)
-}

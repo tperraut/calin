@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"path/filepath"
 )
 
 type WorktreeSummary struct {
@@ -67,7 +66,7 @@ func SummaryOfWorktree(ctx context.Context, clone, path, branch string, base *st
 }
 
 func isWorktree(path string) bool {
-	_, err := os.Stat(filepath.Join(path, ".git"))
+	_, err := os.Stat(joinFrom(path, ".git"))
 	return err == nil
 }
 
@@ -101,7 +100,7 @@ func summarize(ctx context.Context, clone, path, branch string, base *string, ex
 }
 
 func unpushed(ctx context.Context, clone, tip string, base *string) (uint32, error) {
-	list := readGit(clone, "rev-list", "--count", tip, "--not", "--remotes")
+	list := readGit(ctx, clone, "rev-list", "--count", tip, "--not", "--remotes")
 	if base != nil {
 		commit, err := resolveCommit(ctx, clone, *base)
 		if err != nil {
@@ -111,7 +110,7 @@ func unpushed(ctx context.Context, clone, tip string, base *string) (uint32, err
 			list.arg(commit)
 		}
 	}
-	out, err := list.text(ctx)
+	out, err := list.text()
 	if err != nil {
 		return 0, err
 	}
@@ -126,8 +125,8 @@ func stray(ctx context.Context, dir string) (uint32, error) {
 	if head, err := resolveCommit(ctx, dir, "HEAD"); err != nil || head == "" {
 		return 0, err
 	}
-	list := readGit(dir, "rev-list", "--count", "HEAD", "--not", "--branches", "--remotes")
-	out, err := list.text(ctx)
+	list := readGit(ctx, dir, "rev-list", "--count", "HEAD", "--not", "--branches", "--remotes")
+	out, err := list.text()
 	if err != nil {
 		return 0, err
 	}
@@ -139,7 +138,7 @@ func ignoredCount(ctx context.Context, dir string) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	status, err := readGit(dir, "status", "--porcelain", "-z", "--ignored", "--untracked-files=normal").run(ctx)
+	status, err := readGit(ctx, dir, "status", "--porcelain", "-z", "--ignored", "--untracked-files=normal").run()
 	if err != nil {
 		return 0, err
 	}
@@ -168,8 +167,8 @@ func statusCount(ctx context.Context, dir string, args ...string) (uint32, error
 	if err != nil {
 		return 0, err
 	}
-	status, err := readGit(dir, "status", "--porcelain", "-z", "--untracked-files=all").
-		arg(args...).literalPathspecs().run(ctx)
+	status, err := readGit(ctx, dir, "status", "--porcelain", "-z", "--untracked-files=all").
+		arg(args...).literalPathspecs().run()
 	if err != nil {
 		return 0, err
 	}

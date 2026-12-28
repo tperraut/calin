@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
@@ -78,19 +77,21 @@ type pullEnd struct {
 // It changes a checkout Calin does not own, so it never discards anything: no reset, no forced
 // checkout, no clean, no dropped stash.
 func PullHome(ctx context.Context, dir string, limit time.Duration) PullOutcome {
-	dir, err := workDir(dir)
+	op, err := begin(ctx)
+	if err == nil {
+		dir, err = workDir(dir)
+	}
 	if err != nil {
 		end := pullFailure(err)
 		return PullOutcome{Kind: end.kind, Message: end.message}
 	}
-	before, _ := resolveCommit(ctx, dir, "HEAD")
-	end, err := pull(ctx, dir, limit, before)
+	before, _ := resolveCommit(op, dir, "HEAD")
+	end, err := pull(op, dir, limit, before)
 	if err != nil {
 		end = pullFailure(err)
 	}
-	ctx = context.WithoutCancel(ctx)
-	after, _ := resolveCommit(ctx, dir, "HEAD")
-	head, _, _ := readGit(dir, "rev-parse", "--short", "--verify", "--quiet", "HEAD").probe(ctx)
+	after, _ := resolveCommit(op, dir, "HEAD")
+	head, _, _ := readGit(op, dir, "rev-parse", "--short", "--verify", "--quiet", "HEAD").probe()
 	return PullOutcome{end.kind, end.message, present(head), before != after}
 }
 
@@ -101,29 +102,28 @@ func pullFailure(err error) pullEnd {
 	return pullEnd{PullFailed, pullMessage(err.Error())}
 }
 
-func pull(ctx context.Context, dir string, limit time.Duration, before string) (pullEnd, error) {
-	limited, cancel := context.WithTimeout(ctx, limit)
+func pull(op operation, dir string, limit time.Duration, before string) (pullEnd, error) {
+	limited, cancel := op.within(limit)
 	defer cancel()
-	if refused, err := cannotPull(ctx, dir, before); err != nil || refused != nil {
+	if refused, err := cannotPull(op, dir, before); err != nil || refused != nil {
 		if err != nil {
 			return pullEnd{}, err
 		}
 		return *refused, nil
 	}
 
-	ran, pullErr := noSSHPrompt(writeGit(dir)).
+	ran, pullErr := noSSHPrompt(writeGit(limited, dir)).
 		setEnv("GIT_EDITOR", "true").
 		setEnv("GIT_MERGE_AUTOEDIT", "no").
 		arg("-c", "core.editor=true", "pull", "--rebase", "--autostash", "--no-edit").
-		execWithin(limited, limit)
+		execWithin(limit)
 
-	ctx = context.WithoutCancel(ctx)
-	stopped, err := rebaseInProgress(ctx, dir)
+	stopped, err := rebaseInProgress(op, dir)
 	if err != nil {
 		return pullEnd{}, err
 	}
 	if stopped {
-		if err := abortRebase(ctx, dir); err != nil {
+		if err := abortRebase(op, dir); err != nil {
 			return pullEnd{}, err
 		}
 		if pullErr != nil {
@@ -137,7 +137,7 @@ func pull(ctx context.Context, dir string, limit time.Duration, before string) (
 	if !ran.status.Success() {
 		return pullEnd{PullFailed, saidBy(ran)}, nil
 	}
-	unmerged, err := hasUnmerged(ctx, dir)
+	unmerged, err := hasUnmerged(op, dir)
 	if err != nil {
 		return pullEnd{}, err
 	}
@@ -146,7 +146,7 @@ func pull(ctx context.Context, dir string, limit time.Duration, before string) (
 			"kept in the stash (git stash list); the working files hold conflict " +
 			"markers until you resolve them."}, nil
 	}
-	after, err := resolveCommit(ctx, dir, "HEAD")
+	after, err := resolveCommit(op, dir, "HEAD")
 	if after != before {
 		return pullEnd{kind: Pulled}, err
 	}
@@ -178,7 +178,7 @@ func cannotPull(ctx context.Context, dir, before string) (*pullEnd, error) {
 		return &pullEnd{PullConflict, "An earlier pull left conflicts in the working files. " +
 			"Resolve them; pulling goes on after that."}, nil
 	}
-	upstream, err := readGit(dir, "for-each-ref", "--format=%(upstream)", "refs/heads/"+branch).text(ctx)
+	upstream, err := readGit(ctx, dir, "for-each-ref", "--format=%(upstream)", "refs/heads/"+branch).text()
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +189,7 @@ func cannotPull(ctx context.Context, dir, before string) (*pullEnd, error) {
 }
 
 func hasUnmerged(ctx context.Context, dir string) (bool, error) {
-	unmerged, err := readGit(dir, "ls-files", "--unmerged").text(ctx)
+	unmerged, err := readGit(ctx, dir, "ls-files", "--unmerged").text()
 	return unmerged != "", err
 }
 
@@ -202,23 +202,20 @@ func rebaseInProgress(ctx context.Context, dir string) (bool, error) {
 
 // gitPathExists looks for name inside the git directory, which is elsewhere in a linked work tree.
 func gitPathExists(ctx context.Context, dir, name string) (bool, error) {
-	path, err := readGit(dir, "rev-parse", "--git-path", name).text(ctx)
+	path, err := readGit(ctx, dir, "rev-parse", "--git-path", name).text()
 	if err != nil {
 		return false, err
 	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(dir, path)
-	}
-	_, err = os.Stat(path)
+	_, err = os.Stat(joinFrom(dir, path))
 	return err == nil, nil
 }
 
 // abortRebase puts the checkout back as it was before the pull: git also applies the autostash
 // again as it ends the rebase.
-func abortRebase(ctx context.Context, dir string) error {
-	limited, cancel := context.WithTimeout(ctx, rebaseAbortLimit)
+func abortRebase(op operation, dir string) error {
+	limited, cancel := op.within(rebaseAbortLimit)
 	defer cancel()
-	done, err := writeGit(dir, "rebase", "--abort").execWithin(limited, rebaseAbortLimit)
+	done, err := writeGit(limited, dir, "rebase", "--abort").execWithin(rebaseAbortLimit)
 	if err != nil {
 		return err
 	}

@@ -154,7 +154,7 @@ func TestFolderWhoseParentBecameALinkAfterTheWalkIsNotDeleted(t *testing.T) {
 	check(t, os.Rename(repo+"/zz", repo+"/zz.real"))
 	symlink(t, elsewhere, repo, "zz")
 	isTrue(t, !unchanged(repo, "zz/target", found, at))
-	isTrue(t, at.removeAll() != nil)
+	isTrue(t, at.removeFolder(must(begin(t.Context()))(t)) != nil)
 	isTrue(t, exists(elsewhere, "target/precious.txt"))
 }
 
@@ -195,4 +195,38 @@ func TestFolderThatCannotBeDeletedIsKeptWithTheReason(t *testing.T) {
 		{"target", "it could not be deleted: Permission denied (os error 13)"},
 	}})
 	isTrue(t, exists(repo, "target/locked/f"))
+}
+
+func TestOnlyARealFolderIsDeleted(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t)
+	write(t, s.root, "file", "keep")
+	write(t, s.root, "real/inner/file", "x")
+	symlink(t, "real", s.root, "link")
+	op := must(begin(t.Context()))(t)
+	for _, name := range []string{"file", "link", "gone"} {
+		isTrue(t, resolved{s.root, s.path(name), name}.removeFolder(op) != nil, name)
+	}
+	isTrue(t, exists(s.path("file")) && exists(s.path("link/inner/file")))
+	check(t, resolved{s.root, s.path("real"), "real"}.removeFolder(op))
+	isTrue(t, !exists(s.path("real")))
+}
+
+func TestWhatTookAnEmptiedFoldersPlaceIsNotDeleted(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t)
+	write(t, s.root, "file", "keep")
+	s.dir("empty")
+	symlink(t, "empty", s.root, "link")
+	dir := must(os.OpenRoot(s.root))(t)
+	defer dir.Close()
+	isTrue(t, removeEmpty(dir, "file") != nil && removeEmpty(dir, "link") != nil)
+	isTrue(t, exists(s.path("file")) && isSymlink(t, s.path("link")) && exists(s.path("empty")))
+	check(t, removeEmpty(dir, "empty"))
+	isTrue(t, !exists(s.path("empty")))
+}
+
+func TestSecretNamesIgnoreTheCaseOfASCIILettersOnly(t *testing.T) {
+	isTrue(t, looksSecret("Server.KEY"))
+	isTrue(t, !looksSecret("server.\u212aey"))
 }

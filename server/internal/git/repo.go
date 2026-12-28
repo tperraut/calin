@@ -71,8 +71,8 @@ func workTreeRoot(ctx context.Context, path string) (string, error) {
 	if !isDir(root) {
 		return "", &NotARepositoryError{path, "not a directory"}
 	}
-	out, err := readGit(root, "rev-parse", "--is-bare-repository", "--is-inside-work-tree", "--show-prefix").
-		discoverParents().text(ctx)
+	out, err := readGit(ctx, root, "rev-parse", "--is-bare-repository", "--is-inside-work-tree", "--show-prefix").
+		discoverParents().text()
 	if err != nil {
 		return "", err
 	}
@@ -99,7 +99,7 @@ func remoteHeadBranch(ctx context.Context, dir, remote string) (string, error) {
 }
 
 func symbolicRef(ctx context.Context, dir, ref, prefix string) (string, error) {
-	name, _, err := readGit(dir, "symbolic-ref", "--quiet", ref).probe(ctx)
+	name, _, err := readGit(ctx, dir, "symbolic-ref", "--quiet", ref).probe()
 	branch, under := strings.CutPrefix(name, prefix)
 	if !under {
 		return "", err
@@ -108,7 +108,7 @@ func symbolicRef(ctx context.Context, dir, ref, prefix string) (string, error) {
 }
 
 func remoteURL(ctx context.Context, dir, remote string) (string, bool, error) {
-	return readGit(dir, "config", "--get", "remote."+remote+".url").probe(ctx)
+	return readGit(ctx, dir, "config", "--get", "remote."+remote+".url").probe()
 }
 
 // HeadCommit is the commit `HEAD` of dir is at: the base for a repo edited in place.
@@ -133,7 +133,7 @@ func headOf(ctx context.Context, dir string) (string, error) {
 
 // Version checks that git can be started, before anything is written that would need it.
 func Version(ctx context.Context) (string, error) {
-	out, err := readGit("/", "--version").run(ctx)
+	out, err := readGit(ctx, "/", "--version").run()
 	if err != nil {
 		return "", err
 	}
@@ -143,10 +143,14 @@ func Version(ctx context.Context) (string, error) {
 // InitRepository makes the existing folder dir a git repository on `main`, with no commit. It is
 // never asked of a folder that is one already.
 func InitRepository(ctx context.Context, dir string) error {
-	dir, err := workDir(dir)
+	op, err := begin(ctx)
 	if err != nil {
 		return err
 	}
-	_, err = writeGit(dir, "init", "--quiet", "-b", "main", ".").run(ctx)
+	dir, err = workDir(dir)
+	if err != nil {
+		return err
+	}
+	_, err = writeGit(op, dir, "init", "--quiet", "-b", "main", ".").run()
 	return err
 }

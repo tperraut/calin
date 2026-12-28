@@ -234,7 +234,7 @@ func trackedPaths(ctx context.Context, dir string) (map[string]bool, error) {
 	if info, err := lstat(filepath.Join(dir, ".git")); err != nil || info == nil {
 		return tracked, err
 	}
-	listing, err := readGit(dir, "ls-files", "-z", "--").run(ctx)
+	listing, err := readGit(ctx, dir, "ls-files", "-z", "--").run()
 	for path := range fields(listing) {
 		tracked[string(path)] = true
 	}

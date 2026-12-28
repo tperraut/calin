@@ -56,29 +56,29 @@ type BranchDeletion struct {
 // deleted all the same, with `git update-ref -d`, which fails when the tip moved, never `git
 // branch -D`. The push gets no input, asks nothing on a terminal and is killed after limit, as a
 // push of the session's branch is.
-//
-// When ctx is done before the remote answered, the local branch stays.
 func DeleteSessionBranch(ctx context.Context, d BranchDeletion, limit time.Duration) (RemoteDeletion, error) {
-	dir, ref, err := d.check(ctx)
+	op, err := begin(ctx)
 	if err != nil {
 		return RemoteDeletion{}, err
 	}
-	remote, err := d.deleteOnRemote(ctx, dir, ref, limit)
+	dir, ref, err := d.check(op)
 	if err != nil {
 		return RemoteDeletion{}, err
 	}
-	// The remote branch may be gone: what is left to do no longer depends on who waits.
-	ctx = context.WithoutCancel(ctx)
-	if _, err := writeGit(dir, "update-ref", "-d", ref, d.Tip).run(ctx); err != nil {
+	remote, err := d.deleteOnRemote(op, dir, ref, limit)
+	if err != nil {
+		return RemoteDeletion{}, err
+	}
+	if _, err := writeGit(op, dir, "update-ref", "-d", ref, d.Tip).run(); err != nil {
 		return RemoteDeletion{}, conflict("%s was not deleted: %s", d.Branch, err)
 	}
 	// What `git branch -D` also forgets: its upstream, so a later branch of that name tracks
 	// nothing by accident. There may be none.
-	_, _ = writeGit(dir, "config", "--remove-section", "branch."+d.Branch).exec(ctx)
+	_, _ = writeGit(op, dir, "config", "--remove-section", "branch."+d.Branch).exec()
 	return remote, nil
 }
 
-func (d *BranchDeletion) check(ctx context.Context) (dir, ref string, err error) {
+func (d *BranchDeletion) check(op operation) (dir, ref string, err error) {
 	if dir, err = workDir(d.Clone); err != nil {
 		return "", "", err
 	}
@@ -93,31 +93,31 @@ func (d *BranchDeletion) check(ctx context.Context) (dir, ref string, err error)
 			return "", "", err
 		}
 	}
-	known, err := HasRemote(ctx, dir, d.Remote)
+	known, err := HasRemote(op, dir, d.Remote)
 	if err != nil {
 		return "", "", err
 	}
 	if !known && d.RemoteTip != nil {
 		return "", "", conflict("there is no remote %s", d.Remote)
 	}
-	defaultBranch, err := DefaultBranch(ctx, dir, d.Remote)
+	defaultBranch, err := DefaultBranch(op, dir, d.Remote)
 	if err != nil {
 		return "", "", err
 	}
 	if defaultBranch == d.Branch {
 		return "", "", conflict("%s is the default branch of this repository and is never deleted", d.Branch)
 	}
-	if err := d.checkUnused(ctx, dir, ref); err != nil {
+	if err := d.checkUnused(op, dir, ref); err != nil {
 		return "", "", err
 	}
-	return dir, ref, d.checkTips(ctx, dir, ref)
+	return dir, ref, d.checkTips(op, dir, ref)
 }
 
-func (d *BranchDeletion) checkUnused(ctx context.Context, dir, ref string) error {
-	if err := pruneWorktrees(ctx, dir); err != nil {
+func (d *BranchDeletion) checkUnused(op operation, dir, ref string) error {
+	if err := pruneWorktrees(op, dir); err != nil {
 		return err
 	}
-	worktrees, err := listWorktrees(ctx, dir)
+	worktrees, err := listWorktrees(op, dir)
 	if err != nil {
 		return err
 	}
@@ -151,36 +151,26 @@ func (d *BranchDeletion) checkTips(ctx context.Context, dir, ref string) error {
 	return conflict("%s/%s moved since it was read: it is at %s, not %s", d.Remote, d.Branch, there, *d.RemoteTip)
 }
 
-func (d *BranchDeletion) deleteOnRemote(ctx context.Context, dir, ref string, limit time.Duration) (RemoteDeletion, error) {
+func (d *BranchDeletion) deleteOnRemote(op operation, dir, ref string, limit time.Duration) (RemoteDeletion, error) {
 	if d.RemoteTip == nil {
-		return RemoteDeletion{}, ctxError(ctx)
+		return RemoteDeletion{}, nil
 	}
 	expected := *d.RemoteTip
-	if held, err := isAncestor(ctx, dir, expected, d.Tip); err != nil {
+	if held, err := isAncestor(op, dir, expected, d.Tip); err != nil {
 		return RemoteDeletion{}, err
 	} else if !held {
 		return RemoteDeletion{RemoteRefused, OriginAhead}, nil
 	}
 	// The lease makes the remote refuse when its branch moved since; without a `+`, only this ref goes.
-	err := overNetwork(ctx, limit, writeGit(dir, "push", "--force-with-lease="+ref+":"+expected, d.Remote, ":"+ref))
+	err := overNetwork(op, limit, dir, "push", "--force-with-lease="+ref+":"+expected, d.Remote, ":"+ref)
 	if err == nil {
 		return RemoteDeletion{State: RemoteDeleted}, nil
-	}
-	if err := ctxError(ctx); err != nil {
-		return RemoteDeletion{}, err
 	}
 	words := err.Error()
 	if failed, is := errors.AsType[*CommandError](err); is {
 		words = failed.Stderr
 	}
 	return RemoteDeletion{RemoteRefused, remoteMessage(words)}, nil
-}
-
-func ctxError(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return &IOError{"deleting a session's branch", err}
-	}
-	return nil
 }
 
 func remoteMessage(s string) string {

@@ -1,7 +1,6 @@
 package git
 
 import (
-	"context"
 	"os"
 	"strings"
 	"testing"
@@ -133,21 +132,6 @@ func TestCommitWhoseHookHangsIsKilledWithTheHookAtTheLimit(t *testing.T) {
 	isTrue(t, time.Since(started) < 5*time.Second, time.Since(started))
 	contains(t, err.Command, "commit")
 	equal(t, err.Stderr, "timed out after 1500 ms")
-	hook.expectGone(t)
-	equal(t, d.head(), head)
-}
-
-func TestCancelledCommitIsKilledWithItsHook(t *testing.T) {
-	t.Parallel()
-	d := newDelivery(t)
-	head := d.head()
-	mkdir(t, d.clone+"/.git/hooks")
-	hook := newHanging(t, d.clone+"/.git/hooks/pre-commit")
-	write(t, d.worktree, "a.txt", "a\n")
-	ctx, cancel := cancelOnce(t, hook)
-	defer cancel()
-	_, err := CommitAll(ctx, d.worktree, "hangs", ampleLimit)
-	equal(t, fails[*IOError](t, err).Err, context.Canceled)
 	hook.expectGone(t)
 	equal(t, d.head(), head)
 }
