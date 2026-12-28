@@ -145,6 +145,8 @@ func TestARestartTouchesNoImportedTaskAndEveryCommandOnOneIsRefused(t *testing.T
 		"auto resume":          func() error { return f.m.SetAutoResume(f.ctx, left.limited, false) },
 		"rename":               func() error { return f.m.Rename(f.ctx, left.review, "other") },
 		"pin":                  func() error { return f.m.SetPinned(f.ctx, left.review, true) },
+		"unpin":                func() error { return f.m.SetPinned(f.ctx, left.review, false) },
+		"same title":           func() error { return f.m.Rename(f.ctx, left.review, review.Session.Title) },
 		"interrupt":            func() error { return f.m.Interrupt(f.ctx, left.running) },
 		"stop":                 func() error { return f.m.Stop(f.ctx, left.running) },
 		"stop in review":       func() error { return f.m.Stop(f.ctx, left.review) },
