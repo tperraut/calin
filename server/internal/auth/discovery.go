@@ -20,7 +20,7 @@ func discoveryURL(issuer string) (*url.URL, error) {
 	return strictURL(strings.TrimSuffix(issuer, "/") + "/.well-known/openid-configuration")
 }
 
-func sameIssuer(configured, published string) bool {
+func SameIssuer(configured, published string) bool {
 	return configured == published || configured+"/" == published || published+"/" == configured
 }
 
@@ -35,7 +35,7 @@ func parseMetadata(data []byte, issuer string, dev bool) (metadata, error) {
 	if err := parseObject(data, &d, "issuer", "authorization_endpoint", "token_endpoint", "jwks_uri"); err != nil {
 		return metadata{}, fmt.Errorf("the discovery document cannot be read: %w", err)
 	}
-	if !sameIssuer(issuer, d.Issuer) {
+	if !SameIssuer(issuer, d.Issuer) {
 		return metadata{}, errors.New(
 			"the discovery document is for another issuer than the one configured",
 		)

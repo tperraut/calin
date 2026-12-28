@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"calin/internal/outbound"
 	"calin/internal/proto"
 	"calin/internal/text"
 )
@@ -145,7 +147,7 @@ func (s *Sender) post(ctx context.Context, t target, p proto.PushPayload, data [
 	r, err := client.DoPrefix(req)
 	if err != nil {
 		kind := Transport
-		if strings.HasPrefix(err.Error(), "no answer within ") {
+		if _, ok := errors.AsType[outbound.Deadline](err); ok {
 			kind = Timeout
 		}
 		return 0, &Failure{Kind: kind, Excerpt: text.LogSafe(err.Error(), 200)}

@@ -22,7 +22,18 @@ type Config struct {
 	Timeout      time.Duration
 	MaxBytes     int64
 	LoopbackHTTP bool
+	HTTPProbe    bool
 	AllowAddress func(netip.Addr) bool
+}
+
+type Deadline time.Duration
+
+func (d Deadline) Error() string { return fmt.Sprintf("no answer within %s", time.Duration(d)) }
+
+type TooLarge int64
+
+func (n TooLarge) Error() string {
+	return fmt.Sprintf("the response is larger than %d bytes", int64(n))
 }
 
 type Client struct {
@@ -94,7 +105,7 @@ func (c *Client) Do(req *http.Request) (Response, error) {
 func (c *Client) DoPrefix(req *http.Request) (Response, error) { return c.do(req, true) }
 
 func (c *Client) do(req *http.Request, prefix bool) (Response, error) {
-	if err := CheckScheme(req.URL, c.config.LoopbackHTTP); err != nil {
+	if err := CheckScheme(req.URL, c.config.LoopbackHTTP); err != nil && !(c.config.HTTPProbe && req.Method == "GET" && req.URL.Scheme == "http" && req.URL.Hostname() != "") {
 		return Response{}, fmt.Errorf("the URL %w", err)
 	}
 	if req.URL.Fragment != "" {
@@ -104,7 +115,7 @@ func (c *Client) do(req *http.Request, prefix bool) (Response, error) {
 	defer cancel()
 	r, err := c.exchange(req.WithContext(ctx), prefix)
 	if (!prefix || r.Status == 0) && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return Response{}, fmt.Errorf("no answer within %s", c.config.Timeout)
+		return Response{}, Deadline(c.config.Timeout)
 	}
 	return r, err
 }
@@ -126,5 +137,5 @@ func (c *Client) exchange(req *http.Request, prefix bool) (Response, error) {
 			return Response{resp.StatusCode, resp.Header, body}, err
 		}
 	}
-	return Response{}, fmt.Errorf("the response is larger than %d bytes", limit)
+	return Response{}, TooLarge(limit)
 }
