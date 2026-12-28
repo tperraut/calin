@@ -1,0 +1,84 @@
+{
+  "plain turns, a message in between": [
+    ["create", "autonomous", "Make a note"],
+    ["until", "0", "review"],
+    ["message", "0", "And another one"],
+    ["until", "0", "review"]
+  ],
+  "a permission allowed and one refused": [
+    ["create", "ask", "Change the note"],
+    ["until", "0", "waiting"],
+    ["allow", "0"],
+    ["until", "0", "waiting"],
+    ["deny", "0", "not on a Friday"],
+    ["until", "0", "review"]
+  ],
+  "an interrupt, then the conversation goes on": [
+    ["create", "ask", "Take your time"],
+    ["until", "0", "waiting"],
+    ["interrupt", "0"],
+    ["until", "0", "review"],
+    ["message", "0", "Go on"],
+    ["until", "0", "waiting"],
+    ["deny", "0", ""],
+    ["until", "0", "waiting"],
+    ["allow", "0"],
+    ["until", "0", "review"]
+  ],
+  "a stop, then a message": [
+    ["create", "ask", "Stop me"],
+    ["until", "0", "waiting"],
+    ["stop", "0"],
+    ["until", "0", "cancelled"],
+    ["message", "0", "Start over"],
+    ["until", "0", "waiting"],
+    ["stop", "0"],
+    ["until", "0", "cancelled"]
+  ],
+  "a dispatch and its report": [
+    ["create", "ask", "Split the work"],
+    ["until", "0", "waiting"],
+    ["dispatch", "0", "Look into it", "Find out why, then report."],
+    ["until", "1", "waiting"],
+    ["report", "1", "It was the cache."],
+    ["allow", "1"],
+    ["until", "1", "waiting"],
+    ["allow", "1"],
+    ["until", "1", "review"],
+    ["received", "0"],
+    ["allow", "0"],
+    ["until", "0", "waiting"],
+    ["allow", "0"],
+    ["until", "0", "review"]
+  ],
+  "a stop that takes the child along": [
+    ["create", "ask", "Split the work again"],
+    ["until", "0", "waiting"],
+    ["dispatch", "0", "Look into it", "Find out why."],
+    ["until", "1", "waiting"],
+    ["stop", "0"],
+    ["until", "1", "cancelled"],
+    ["until", "0", "cancelled"]
+  ],
+  "a restart in the middle of a turn": [
+    ["create", "ask", "Be interrupted"],
+    ["until", "0", "waiting"],
+    ["restart"],
+    ["until", "0", "failed"],
+    ["message", "0", "Back again"],
+    ["until", "0", "waiting"],
+    ["allow", "0"],
+    ["until", "0", "waiting"],
+    ["allow", "0"],
+    ["until", "0", "review"]
+  ],
+  "a restart with a child at work": [
+    ["create", "ask", "Split the work once more"],
+    ["until", "0", "waiting"],
+    ["dispatch", "0", "Look into it", "Find out why."],
+    ["until", "1", "waiting"],
+    ["restart"],
+    ["until", "1", "failed"],
+    ["until", "0", "failed"]
+  ]
+}

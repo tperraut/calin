@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"math/bits"
+	"sync"
 	"time"
 )
 
@@ -13,14 +14,18 @@ const (
 )
 
 // IDs makes ULIDs (https://github.com/ulid/spec) that sort in the order they were made, even
-// within a millisecond or when the clock goes back. The zero value is ready to use.
+// within a millisecond or when the clock goes back. It is
+// safe for concurrent use. The zero value is ready to use.
 type IDs struct {
+	mu        sync.Mutex
 	high, low uint64
 }
 
 func (g *IDs) Next() string { return g.at(time.Now().UnixMilli()) }
 
 func (g *IDs) at(ms int64) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	if uint64(max(ms, 0)) <= g.high>>16 {
 		var carry uint64
 		g.low, carry = bits.Add64(g.low, 1, 0)

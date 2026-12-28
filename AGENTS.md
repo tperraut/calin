@@ -23,7 +23,7 @@ Everything goes through `make`, which puts the toolchains on `PATH` itself. Do n
 | `make build` | Web app (`apps/app`), then the release binary that embeds it, `target/release/calin`. The web build runs only when a file it reads is newer than `apps/app/dist/index.html` |
 | `make e2e` | Drives the built binary in a headless browser: the mock runner in local mode, then sign-in in public mode against a stand-in provider, then private network mode on `[::1]`. Exit 2 means no browser was found, which is not a pass. |
 | `make go-check` | The gate of the Go port in `server/`: gofmt, vet, staticcheck, exhaustive and sum-type linters, race-enabled tests, and its TypeScript types against `packages/client/src/gen/`. Not part of `make check` yet. `make go-fmt` formats, `make go-build` builds |
-| `make go-gen` | Regenerate the JSON codec of the Go wire types after a change in `server/internal/proto`; `make go-samples` asks serde again for the answers its tests compare with |
+| `make go-gen` | Regenerate the JSON codec of the Go wire types after a change in `server/internal/proto`; `make go-samples` asks serde again for the answers its tests compare with, and plays `server/internal/core/manager/testdata/scripts.json` on the Rust session manager again for the logs the Go one must leave |
 
 `make check` must pass before any commit. If you need a narrower loop, run the underlying command
 with the same `PATH` the Makefile exports.

@@ -7,10 +7,10 @@ import (
 )
 
 const (
-	waitingForPermission = "permission"
-	waitingForAnswer     = "question"
-	waitingAtGate        = "gate"
-	waitingForReset      = "limit"
+	WaitingForPermission = "permission"
+	WaitingForAnswer     = "question"
+	WaitingAtGate        = "gate"
+	WaitingForReset      = "limit"
 )
 
 type openWork struct{ question, permission, background bool }
@@ -25,9 +25,9 @@ func ownAttention(status proto.SessionStatus, waitReason string, open openWork) 
 			return proto.AttentionQuestion
 		case open.permission:
 			return proto.AttentionPermission
-		case waitReason == waitingForReset:
+		case waitReason == WaitingForReset:
 			return proto.AttentionLimit
-		case waitReason == waitingForPermission:
+		case waitReason == WaitingForPermission:
 			return proto.AttentionPermission
 		}
 		return proto.AttentionQuestion

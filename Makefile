@@ -135,8 +135,13 @@ go-build: $(APP_DIST) ## build the Go server with the embedded web app
 go-gen: ## regenerate the JSON codec of the Go wire types
 	cd $(PROTO) && go run ./gen
 
-go-samples: ## ask serde again what it makes of every wire type, for the Go tests to compare with
+go-samples: ## ask serde and the Rust session manager again for what the Go tests compare with
 	@mkdir -p $(PROTO)/testdata
 	cd $(PROTO) && go run ./gen -cases > testdata/cases.tmp
 	cargo run -q -p calin-proto --example wire_samples < $(PROTO)/testdata/cases.tmp > $(PROTO)/testdata/serde.tmp
 	mv $(PROTO)/testdata/serde.tmp $(PROTO)/testdata/serde.jsonl && rm $(PROTO)/testdata/cases.tmp
+	@home=$$(mktemp -d) && trap 'rm -rf "$$home"' EXIT && \
+	  cargo run -q -p calin-core --example manager_sessions -- --home "$$home/played" \
+	    < $(SERVER)/internal/core/manager/testdata/scripts.json > "$$home/lines" && \
+	  mv "$$home/lines" "$$home/played/scenarios.jsonl" && \
+	  cd $(SERVER) && go test ./internal/core/manager -run TestScriptedSessions -count=1 -args -played-by-rust "$$home/played"
