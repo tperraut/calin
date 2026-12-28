@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"calin/internal/text"
+	"calin/internal/files"
 )
 
 // ResolvePath turns a path relative to root into an absolute path that is inside root, with every
@@ -63,7 +63,7 @@ func resolveNoFollow(root, rel string) (resolved, error) {
 }
 
 func split(root, rel string) (string, []string, error) {
-	real, err := canonicalize(root)
+	real, err := files.Canonicalize(root)
 	if err != nil {
 		return "", nil, fsError(root, err)
 	}
@@ -111,7 +111,7 @@ func contain(root string, parts []string, rel string) (string, error) {
 		if info == nil {
 			continue
 		}
-		real, err := canonicalize(candidate)
+		real, err := files.Canonicalize(candidate)
 		if err != nil {
 			return "", &InvalidPathError{rel, "goes through a symlink that does not resolve"}
 		}
@@ -157,30 +157,6 @@ func lstat(path string) (fs.FileInfo, error) {
 
 func isLink(info fs.FileInfo) bool { return info.Mode().Type() == fs.ModeSymlink }
 
-func canonicalize(path string) (string, error) {
-	if path == "" {
-		return "", syscall.ENOENT
-	}
-	if !filepath.IsAbs(path) {
-		here, err := os.Getwd()
-		if err != nil {
-			return "", err
-		}
-		// Not filepath.Join: `link/..` means the parent of the link's target.
-		path = here + "/" + path
-	}
-	// filepath follows up to 255 links, the system fewer: past its limit, Rust's canonicalize fails.
-	if _, err := os.Stat(path); err != nil {
-		return "", err
-	}
-	real, err := filepath.EvalSymlinks(path)
-	if _, known := text.Errno(err); err != nil && !known {
-		// filepath says "too many links" in words of its own.
-		return "", syscall.ELOOP
-	}
-	return real, err
-}
-
 func absolutize(path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", &InvalidPathError{path, "must be absolute"}
@@ -197,7 +173,7 @@ func absolutize(path string) (string, error) {
 		}
 	}
 	for existing := len(kept); existing >= 0; existing-- {
-		real, err := canonicalize(join("/", kept[:existing]))
+		real, err := files.Canonicalize(join("/", kept[:existing]))
 		if err != nil {
 			continue
 		}

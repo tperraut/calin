@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"calin/internal/files"
 	"calin/internal/text"
 )
 
@@ -64,7 +65,7 @@ func InspectClone(ctx context.Context, path string) (CloneInfo, error) {
 }
 
 func workTreeRoot(ctx context.Context, path string) (string, error) {
-	root, err := canonicalize(path)
+	root, err := files.Canonicalize(path)
 	if err != nil {
 		return "", &NotARepositoryError{path, text.OSError(err)}
 	}

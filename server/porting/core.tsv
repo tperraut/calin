@@ -126,6 +126,7 @@ repos/tests.rs	repos_are_registered_listed_by_name_and_persisted	ported	core/rep
 repos/tests.rs	what_is_not_a_clone_root_is_invalid	ported	core/repos/registry_test.go TestRoot
 repos/tests.rs	names_must_be_unique_and_usable_as_a_folder	ported	core/repos/registry_test.go TestNames
 repos/tests.rs	a_corrupt_or_unreadable_file_is_an_empty_registry	ported	core/repos/registry_test.go TestCorrupt
+repos/tests.rs	a_registered_repo_shows_the_default_branch_its_clone_has_now_not_the_one_on_file	ported	core/repos/registry_test.go TestRegisteredBranchFollowsClone
 repos/tests.rs	reservations_check_the_ids_and_block_removal	ported	core/repos/registry_test.go TestReserve
 repos/tests.rs	declared_repos_are_matched_to_clones_by_their_url	ported	core/repos/registry_test.go TestMatched
 repos/tests.rs	a_repo_declared_without_a_url_is_the_folder_of_its_name	ported	core/repos/registry_test.go TestByName

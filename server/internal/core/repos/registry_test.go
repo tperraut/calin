@@ -5,6 +5,7 @@ import (
 	"calin/internal/core"
 	"calin/internal/proto"
 	"context"
+	"fmt"
 	"os"
 	"reflect"
 	"slices"
@@ -128,13 +129,51 @@ func TestCorrupt(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+func TestRegisteredBranchFollowsClone(t *testing.T) {
+	m := setup(t)
+	dir := committed(t, m.dir+"/api")
+	remote := m.dir + "/api.git"
+	gitCmd(t, m.dir, "clone", "-q", "--bare", dir, remote)
+	gitCmd(t, dir, "remote", "add", "origin", remote)
+	gitCmd(t, dir, "fetch", "-q", "origin")
+	gitCmd(t, dir, "remote", "set-head", "origin", "main")
+	api := m.register(dir, "")
+	if api.DefaultBranch == nil || *api.DefaultBranch != "main" {
+		t.Fatal(api)
+	}
+	data, err := os.ReadFile(m.path)
+	must(t, err)
+	if bytes.Contains(data, []byte("default_branch")) {
+		t.Errorf("saved a clone's branch in %s", data)
+	}
+
+	gitCmd(t, dir, "push", "-q", "origin", "main:dev")
+	gitCmd(t, dir, "remote", "set-head", "origin", "dev")
+	m.refresh()
+	if got := m.Get(api.ID).DefaultBranch; got == nil || *got != "dev" {
+		t.Errorf("after refresh: %v", m.List())
+	}
+
+	write(t, m.path, fmt.Sprintf(`{"version":1,"repos":[{"id":"01OLD","name":"api","path":%q,"default_branch":"stale","remote_url":null}]}`, dir))
+	restarted := Load(m.path)
+	if got := restarted.Get("01OLD"); got == nil || got.DefaultBranch == nil || *got.DefaultBranch != "dev" {
+		t.Errorf("after restart: %v", restarted.List())
+	}
+
+	must(t, os.RemoveAll(dir))
+	m.refresh()
+	if got := m.Get(api.ID); got == nil || got.DefaultBranch != nil {
+		t.Errorf("after clone removal: %v", m.List())
+	}
+}
+
 func TestRegistryFile(t *testing.T) {
 	raw, err := os.ReadFile("../testdata/repos.json")
 	must(t, err)
 	file := t.TempDir() + "/repos.json"
 	write(t, file, string(raw))
 	r := Load(file)
-	if v := r.Get("r1"); v == nil || v.Name != "api" || *v.DefaultBranch != "main" {
+	if v := r.Get("r1"); v == nil || v.Name != "api" || v.DefaultBranch != nil {
 		t.Fatal(v)
 	}
 	must(t, r.save())
@@ -154,6 +193,22 @@ func TestRegistryFile(t *testing.T) {
 		t.Fatal()
 	}
 }
+func TestCloneOf(t *testing.T) {
+	m := setup(t)
+	list := m.declare("repos:\n  api: {url: https://example.com/api}\n  web: {}\n")
+	if path, err := m.CloneOf(list[0].ID); err != nil || path != m.home {
+		t.Fatal(path, err)
+	}
+	if _, err := m.CloneOf("unknown"); !core.IsKind(err, core.Missing) || err.Error() != "unknown repo unknown" {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"api has no clone on this machine yet; clone it first", "web has no clone on this machine yet; register its clone first"} {
+		if _, err := m.CloneOf(list[i+1].ID); !core.IsKind(err, core.Conflict) || err.Error() != want {
+			t.Error(err)
+		}
+	}
+}
+
 func TestReserve(t *testing.T) {
 	m := setup(t)
 	a, b := m.register(m.home, ""), m.register(repo(t, m.code+"/two"), "")

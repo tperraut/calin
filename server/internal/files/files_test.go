@@ -118,16 +118,33 @@ func TestRemoveFolderRefusesAParentReplacedWithALink(t *testing.T) {
 	check(t, err)
 }
 
-func TestWhatReplacedAnEmptyFolderStays(t *testing.T) {
+func TestEnterRequiresASingleRealChild(t *testing.T) {
+	root := tree(t)
+	for _, name := range []string{"", ".", "..", "link", "real/inner", "link/inner", "real/../real"} {
+		if dir, err := Enter(root, name); err == nil {
+			_ = dir.Close()
+			t.Errorf("opened %q", name)
+		}
+	}
+	dir, err := Enter(root, "real")
+	check(t, err)
+	check(t, dir.Close())
+}
+
+func TestWhatTookAnEmptiedFoldersPlaceIsNotDeleted(t *testing.T) {
 	root := tree(t)
 	check(t, root.Mkdir("empty", 0700))
+	check(t, root.Symlink("empty", "replacement"))
 	check(t, root.WriteFile("file", []byte("keep"), 0600))
-	for _, path := range []string{"file", "link"} {
+	for _, path := range []string{"file", "replacement"} {
 		if err := removeEmpty(root, path); err == nil {
 			t.Errorf("removed %q", path)
 		}
 		_, err := root.Lstat(path)
 		check(t, err)
+	}
+	if target, err := root.Readlink("replacement"); err != nil || target != "empty" {
+		t.Fatal(target, err)
 	}
 	check(t, removeEmpty(root, "empty"))
 	if _, err := root.Lstat("empty"); !errors.Is(err, os.ErrNotExist) {

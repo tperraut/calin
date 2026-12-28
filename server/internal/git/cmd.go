@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"calin/internal/files"
 	"calin/internal/process"
 	"calin/internal/text"
 )
@@ -28,7 +29,7 @@ var inherited = []string{
 }
 
 func workDir(dir string) (string, error) {
-	real, err := canonicalize(dir)
+	real, err := files.Canonicalize(dir)
 	if err != nil {
 		return "", fsError(dir, err)
 	}

@@ -47,13 +47,19 @@ func readCatalog(ctx context.Context, s proto.Settings) catalog {
 func (r *Registry) Refresh(ctx context.Context, s proto.Settings) error {
 	r.refreshMu.Lock()
 	defer r.refreshMu.Unlock()
+	r.mu.Lock()
+	snapshot := slices.Clone(r.file.Repos)
+	r.mu.Unlock()
 	c := readCatalog(ctx, s)
+	branches := readDefaultBranches(ctx, snapshot)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.catalog = c
+	// Preserve clones registered during the scan.
+	maps.Copy(r.defaultBranches, branches)
 	changed := false
 	for _, d := range c.Repos {
 		if _, ok := r.file.Declared[d.Name]; !ok && !slices.ContainsFunc(r.file.Repos, func(v registered) bool { return v.Name == d.Name }) {
@@ -121,7 +127,7 @@ func (r *Registry) entries() []proto.Repo {
 	byName := map[string]int{}
 	for _, v := range r.file.Repos {
 		byName[v.Name] = len(out)
-		out = append(out, proto.Repo{ID: v.ID, Name: v.Name, Path: v.Path, DefaultBranch: v.DefaultBranch, RemoteURL: v.RemoteURL, Available: true})
+		out = append(out, proto.Repo{ID: v.ID, Name: v.Name, Path: v.Path, DefaultBranch: r.defaultBranches[v.Path], RemoteURL: v.RemoteURL, Available: true})
 	}
 	for _, d := range r.catalog.Repos {
 		i, ok := byName[d.Name]

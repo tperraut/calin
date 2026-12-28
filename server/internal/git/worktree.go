@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"calin/internal/files"
 	"calin/internal/text"
 )
 
@@ -198,7 +199,7 @@ func (r *worktreeRequest) add(op operation) (Worktree, error) {
 	if _, err := add.run(); err != nil {
 		return Worktree{}, err
 	}
-	if made.Path, err = canonicalize(r.target); err != nil {
+	if made.Path, err = files.Canonicalize(r.target); err != nil {
 		return Worktree{}, fsError(r.target, err)
 	}
 	return made, nil
@@ -329,7 +330,7 @@ func listWorktrees(ctx context.Context, clone string) ([]registration, error) {
 	for field := range fields(out) {
 		key, value, _ := strings.Cut(text.Lossy(field), " ")
 		if key == "worktree" {
-			path, err := canonicalize(value)
+			path, err := files.Canonicalize(value)
 			if err != nil {
 				path = value
 			}
