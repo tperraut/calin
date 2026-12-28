@@ -8,12 +8,9 @@ func (r *request) sessionArtifacts() response {
 
 func (r *request) artifactFile() response {
 	q := r.query()
-	repo, path := q.optional("repo"), q.text("path")
+	repo, path := q.nonempty("repo"), q.text("path")
 	if q.bad.code != 0 {
 		return q.bad
-	}
-	if repo != nil && *repo == "" {
-		repo = nil
 	}
 	kind, _ := proto.ArtifactKindOf(path)
 	policy := "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; sandbox"

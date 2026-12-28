@@ -1,9 +1,13 @@
 package server
 
 import (
+	"encoding/json/v2"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"calin/internal/proto"
+	"calin/internal/text"
 )
 
 type query struct {
@@ -27,7 +31,7 @@ func (q *query) optional(name string) *string {
 	if len(values) > 1 {
 		q.fail("duplicate field `" + name + "`")
 	}
-	return new(strings.ToValidUTF8(values[0], "�"))
+	return new(text.Lossy([]byte(values[0])))
 }
 
 func (q *query) integer(name string) *int64 {
@@ -65,4 +69,47 @@ func (q *query) required(name string) string {
 	}
 	q.fail("missing field `" + name + "`")
 	return ""
+}
+
+func (q *query) flag(name string) bool {
+	s := q.optional(name)
+	if s == nil || *s == "false" {
+		return false
+	}
+	if *s != "true" {
+		q.fail(name + ": provided string was not `true` or `false`")
+		return false
+	}
+	return true
+}
+
+func (q *query) nonempty(name string) *string {
+	if v := q.optional(name); v != nil && *v != "" {
+		return v
+	}
+	return nil
+}
+
+func enum[T ~string](q *query, name string, fallback T) T {
+	raw := q.optional(name)
+	if raw == nil {
+		return fallback
+	}
+	data, _ := json.Marshal(*raw)
+	value, err := proto.Unmarshal[T](data)
+	if err != nil {
+		q.fail(name + ": " + err.(*proto.DecodeError).Message)
+	}
+	return value
+}
+
+func requiredEnum[T ~string](q *query, name string) T {
+	if !q.values.Has(name) {
+		q.fail("missing field `" + name + "`")
+	}
+	return enum[T](q, name, "")
+}
+
+func unsigned(s string, bits int) (uint64, error) {
+	return strconv.ParseUint(strings.TrimPrefix(s, "+"), 10, bits)
 }

@@ -48,20 +48,10 @@ func formQuery(query string) url.Values {
 	return values
 }
 
-func boolQuery(query, name string) (bool, response) {
-	values := formQuery(query)
-	items := values[name]
-	const prefix = "Failed to deserialize query string: "
-	if len(items) > 1 {
-		return false, failure(400, prefix+"duplicate field `"+name+"`")
-	}
-	if len(items) == 0 || items[0] == "false" {
-		return false, response{}
-	}
-	if items[0] == "true" {
-		return true, response{}
-	}
-	return false, failure(400, prefix+name+": provided string was not `true` or `false`")
+func boolQuery(raw, name string) (bool, response) {
+	q := query{values: formQuery(raw)}
+	v := q.flag(name)
+	return v, q.bad
 }
 
 const defaultBodyLimit = 2 << 20
