@@ -43,6 +43,8 @@ type Config struct {
 	ClaudeDir string
 	// AutoResume says when a session that waits on a usage limit continues by itself.
 	AutoResume AutoResumeTiming
+	// HomePullDefaultOff leaves timed pulls off when the home_pull setting is absent.
+	HomePullDefaultOff bool
 	// HomePullPoll is how often to check whether the home repo is due for a pull; 0 never does.
 	HomePullPoll time.Duration
 	// HomePullLimit is how long a pull of the home repo may take before git is killed.

@@ -51,6 +51,7 @@ type Manager struct {
 	// worktreeSlots holds one value per read of a session's worktrees.
 	worktreeSlots chan struct{}
 	terminalOpen  atomic.Pointer[func(string) bool]
+	homePull      homePullState
 }
 
 // toolEndpoint is where agents reach Calin's tools, without the token: known once the server has
@@ -105,6 +106,7 @@ func Start(ctx context.Context, s *store.Store, registry *agents.Registry, confi
 	}
 	// After a restart the board is empty: the usage must not wait for an agent to run.
 	m.askLimits()
+	m.startHomePull()
 	slog.Warn("some features are not ported to the Go server yet", "missing", unported)
 	return m, nil
 }
