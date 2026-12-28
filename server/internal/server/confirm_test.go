@@ -137,7 +137,7 @@ func TestConfirm(t *testing.T) {
 			status(t, call(a, "DELETE", "/api/v1/browsers/x", "", h...), 409)
 			status(t, call(a, "POST", "/api/v1/browser/pair", "{}", h...), 409)
 		}
-		a.routes = append(a.routes, route{"DELETE", apiRoot + "/attachments/{id}", confirmed, func(r *request) response {
+		a.routes = append(a.routes, route{"DELETE", apiRoot + "/test-attachments/{id}", confirmed, func(r *request) response {
 			if bad := r.redeem(&proto.ConfirmForgetAttachment{AttachmentID: r.PathValue("id")}); bad.code != 0 {
 				return bad
 			}
@@ -148,9 +148,9 @@ func TestConfirm(t *testing.T) {
 		}
 		use := func(id string, headers []string, token string, want int) {
 			t.Helper()
-			status(t, call(a, "DELETE", "/api/v1/attachments/"+id, "", append(headers, proto.ConfirmHeader, token)...), want)
+			status(t, call(a, "DELETE", "/api/v1/test-attachments/"+id, "", append(headers, proto.ConfirmHeader, token)...), want)
 		}
-		status(t, call(a, "DELETE", "/api/v1/attachments/x", "", h...), 403)
+		status(t, call(a, "DELETE", "/api/v1/test-attachments/x", "", h...), 403)
 		token := issue()
 		use("x", h, token, 204)
 		use("x", h, token, 403)

@@ -54,7 +54,7 @@ func upload(next handler) handler {
 	limited := withBodyLimit(workspace.MaxAttachmentBytes, next)
 	return func(r *request) response {
 		if r.ContentLength > workspace.MaxAttachmentBytes {
-			return failure(413, "a file can be at most 20 MB")
+			return attachmentTooLarge()
 		}
 		select {
 		case r.app.uploads <- struct{}{}:
@@ -71,3 +71,4 @@ func upload(next handler) handler {
 		return limited(r)
 	}
 }
+func attachmentTooLarge() response { return failure(413, "a file can be at most 20 MB") }

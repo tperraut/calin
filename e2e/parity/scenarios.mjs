@@ -45,6 +45,10 @@ async function setup(s) {
   const sample = registry.find(r => r.name === "sample");
   await s.post("/repos/" + sample.id + "/clone");
   await until("clone", async () => (await s.poll("/repos")).some(r => r.id === sample.id && r.available));
+  const branches = "/repos/" + sample.id;
+  await s.get(branches + "/branches");
+  await s.api("PUT", branches + "/default-branch", { branch: "main" });
+  await s.post(branches + "/default-branch/refresh");
   await s.get("/repos");
   await s.api("PUT", "/repos/" + first.id + "/commands", { checks: ["true"], setup: "true" });
   await s.call("POST", "/api/v1/repos/" + first.id + "/clone");

@@ -7,8 +7,23 @@ import (
 )
 
 const sessionPath = apiRoot + "/sessions/{id}"
+const repoPath = sessionPath + "/repos/{session_repo_id}"
 
 var manageRoutes = []route{
+	{"GET", apiRoot + "/settings", signedIn, (*request).getSettings},
+	{"PUT", apiRoot + "/settings", paired, (*request).updateSettings},
+	{"GET", apiRoot + "/repos", signedIn, (*request).listRepos},
+	{"POST", apiRoot + "/repos", signedIn, (*request).registerRepo},
+	{"POST", apiRoot + "/repos/refresh", signedIn, (*request).refreshRepos},
+	{"POST", apiRoot + "/repos/{id}/clone", signedIn, (*request).cloneRepo},
+	{"DELETE", apiRoot + "/repos/{id}", signedIn, (*request).removeRepo},
+	{"GET", apiRoot + "/repos/{id}/branches", signedIn, (*request).repoBranches},
+	{"PUT", apiRoot + "/repos/{id}/default-branch", paired, (*request).setDefaultBranch},
+	{"POST", apiRoot + "/repos/{id}/default-branch/refresh", paired, (*request).refreshDefaultBranch},
+	{"GET", apiRoot + "/repo-sets", signedIn, (*request).listRepoSets},
+	{"POST", apiRoot + "/attachments", signedIn, upload((*request).uploadAttachment)},
+	{"DELETE", apiRoot + "/attachments/{id}", confirmed, (*request).unstageAttachment},
+	{"GET", apiRoot + "/github/attachments/{id}", paired, (*request).githubAttachment},
 	{"GET", apiRoot + "/sessions", signedIn, (*request).listSessions},
 	{"POST", apiRoot + "/sessions", paired, (*request).createSession},
 	{"GET", sessionPath, signedIn, (*request).getSession},
@@ -33,6 +48,17 @@ var manageRoutes = []route{
 	{"GET", sessionPath + "/graph", signedIn, (*request).sessionGraph},
 	{"GET", sessionPath + "/team", signedIn, (*request).sessionTeam},
 	{"GET", sessionPath + "/timeline", signedIn, (*request).sessionTimeline},
+	{"POST", sessionPath + "/repos", signedIn, (*request).attachRepo},
+	{"GET", sessionPath + "/changes", signedIn, (*request).sessionChanges},
+	{"GET", sessionPath + "/artifacts", signedIn, (*request).sessionArtifacts},
+	{"GET", sessionPath + "/artifacts/file", signedIn, (*request).artifactFile},
+	{"GET", sessionPath + "/attachments/{attachment_id}", signedIn, (*request).getAttachment},
+	{"DELETE", sessionPath + "/attachments/{attachment_id}", confirmed, (*request).deleteAttachment},
+	{"GET", repoPath + "/branches", signedIn, (*request).comparisonBranches},
+	{"GET", repoPath + "/diff", signedIn, (*request).fileDiff},
+	{"GET", repoPath + "/tree", signedIn, (*request).tree},
+	{"GET", repoPath + "/file", signedIn, (*request).readFile},
+	{"PUT", repoPath + "/file", signedIn, (*request).writeFile},
 }
 
 func (r *request) change() context.Context { return context.WithoutCancel(r.Context()) }

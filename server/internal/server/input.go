@@ -78,25 +78,6 @@ func jsonMediaType(raw string) bool {
 	return ok && (subtype == "json" || len(subtype) > len("+json") && strings.HasSuffix(subtype, "+json"))
 }
 
-func readJSON[T any](r *http.Request) (T, response) {
-	var zero T
-	if !jsonMediaType(r.Header.Get("Content-Type")) {
-		return zero, failure(400, "Expected request with `Content-Type: application/json`")
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, defaultBodyLimit))
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		return zero, failure(413, "Failed to buffer the request body: length limit exceeded")
-	}
-	if err != nil {
-		return zero, failure(400, "Failed to buffer the request body: "+err.Error())
-	}
-	v, err := proto.Unmarshal[T](body)
-	if err == nil {
-		return v, response{}
-	}
-	return zero, jsonFailure(body, err.(*proto.DecodeError))
-}
-
 func jsonFailure(body []byte, e *proto.DecodeError) response {
 	prefix := "Failed to parse the request body as JSON: "
 	for _, kind := range []string{"invalid type:", "invalid value:", "invalid length ", "missing field ", "duplicate field ", "unknown variant ", "unknown field "} {
@@ -143,4 +124,51 @@ func errorPath(body []byte, e *proto.DecodeError) string {
 		return key + ": "
 	}
 	return ""
+}
+func jsonBytes(r *http.Request, limit int64) ([]byte, response) {
+	if !jsonMediaType(r.Header.Get("Content-Type")) {
+		return nil, failure(400, "Expected request with `Content-Type: application/json`")
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, limit))
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return nil, failure(413, "Failed to buffer the request body: length limit exceeded")
+	}
+	if err != nil {
+		return nil, failure(400, "Failed to buffer the request body: "+err.Error())
+	}
+	return body, response{}
+}
+
+func readJSON[T any](r *http.Request) (T, response) { return readLimitedJSON[T](r, defaultBodyLimit) }
+func readLimitedJSON[T any](r *http.Request, limit int64) (T, response) {
+	var zero T
+	data, bad := jsonBytes(r, limit)
+	if bad.code != 0 {
+		return zero, bad
+	}
+	v, err := proto.Unmarshal[T](data)
+	if err != nil {
+		return zero, jsonFailure(data, err.(*proto.DecodeError))
+	}
+	return v, response{}
+}
+
+func readObject[T any](r *http.Request, subject string) (T, response) {
+	var zero T
+	data, bad := jsonBytes(r, defaultBodyLimit)
+	if bad.code != 0 {
+		return zero, bad
+	}
+	value, err := proto.Canonical(data)
+	if err != nil {
+		return zero, jsonFailure(data, err.(*proto.DecodeError))
+	}
+	if value.Kind() != '{' {
+		return zero, failure(400, subject+" must be a JSON object")
+	}
+	v, err := proto.Unmarshal[T](value)
+	if err != nil {
+		return zero, failure(400, err.(*proto.DecodeError).Message)
+	}
+	return v, response{}
 }

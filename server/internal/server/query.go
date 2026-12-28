@@ -51,3 +51,18 @@ func (q *query) integer(name string) *int64 {
 	}
 	return &n
 }
+
+func (q *query) text(name string) string {
+	if v := q.optional(name); v != nil {
+		return *v
+	}
+	return ""
+}
+
+func (q *query) required(name string) string {
+	if v := q.optional(name); v != nil {
+		return *v
+	}
+	q.fail("missing field `" + name + "`")
+	return ""
+}
