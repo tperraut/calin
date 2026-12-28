@@ -11,7 +11,7 @@ import (
 	"calin/internal/proto"
 )
 
-const apiYAML = "repos:\n  # The API.\n  api:\n    setup: \"echo first\"\n"
+const apiYAML = "repos:\n  # The API.\n  api:\n    setup: \"echo first\"\n  web: {}\n"
 
 func (f *tree) commandRepo() (string, string) {
 	f.t.Helper()
@@ -65,6 +65,20 @@ func TestUndeclaredCommandsRefused(t *testing.T) {
 	refused(t, err, core.Conflict, "api is not declared in the home repo's .calin/repos.yaml, so it has no commands to set: add it there first")
 	_, err = f.m.SetRepoCommands(f.ctx, "nope", proto.RepoCommands{})
 	refused(t, err, core.Missing, "no repo nope")
+}
+
+func TestProposalsForDifferentReposKeepTheSameKey(t *testing.T) {
+	f := newTree(t)
+	f.commandRepo()
+	for _, repo := range []string{"api", "web"} {
+		edits := []repos.Edit{{Key: proto.RepoCommandKeySetup, Values: []string{"make deps"}}}
+		check(t, f.m.AgentProposeRepoCommands(f.ctx, f.root.ref, repo, edits, "dependencies changed"))
+	}
+	proposals, err := f.m.RepoProposals()
+	check(t, err)
+	equal(t, len(proposals), 2)
+	equal(t, proposals[0].RepoName, "api")
+	equal(t, proposals[1].RepoName, "web")
 }
 
 func TestProposeAndDecideRepoCommands(t *testing.T) {

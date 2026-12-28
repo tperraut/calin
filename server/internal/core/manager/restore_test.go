@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"calin/internal/core"
+	"calin/internal/core/workspace"
 	"calin/internal/git"
 	"calin/internal/proto"
 )
@@ -42,6 +43,16 @@ func (s *settled) withOrigin() string {
 	runGit(s.t, s.clone, "remote", "add", "origin", origin)
 	runGit(s.t, s.clone, "push", "-q", "origin", "main", *s.repo.Branch)
 	return origin
+}
+
+func TestPreparationKeepsTheWorktreeInReview(t *testing.T) {
+	s := startSettled(t)
+	err := s.m.tell(s.ctx, s.id, func(d *driver) error {
+		d.preparation = &preparation{}
+		defer func() { d.preparation = nil }()
+		return d.removeWorktree(s.repo.ID, workspace.Unsaved{}, false)
+	})
+	refused(t, err, core.Conflict, "the session is working in its worktrees: wait until it is done")
 }
 
 func TestABranchIsDeletedAtTheConfirmedCommitOnceItsWorktreeIsGone(t *testing.T) {

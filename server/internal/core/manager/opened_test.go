@@ -152,6 +152,9 @@ func TestOpenedCalls(t *testing.T) {
 			p.complete(tc.script, tc.out)
 			p.endTurn()
 			f.wantOpened(p.id, tc.want...)
+			if tc.fork && len(tc.want) > 0 {
+				equal(t, f.get(p.id).Links[0].Branch, (*string)(nil))
+			}
 			equal(t, len(gh.calls(myPulls)) > 0, true)
 		})
 	}

@@ -25,6 +25,18 @@ func TestProjectViewFailures(t *testing.T) {
 	equal(t, view.Command == nil && strings.Contains(*view.Problem, "`acme/3`"), true)
 }
 
+func TestMoveRefusedWhenStatusFieldDisappears(t *testing.T) {
+	gh := newWorkGH(t)
+	gh.set("items.json", `{"items":[{"id":"I"}]}`)
+	script := deliveryText(t, "testdata/work-gh")
+	gh.set("gh", strings.Replace(script, `"project field-list")`, `"project field-list")
+  if [ -e "$root/read" ]; then echo '{"fields":[]}'; exit; fi
+  touch "$root/read";`, 1))
+	f := gh.project()
+	refused(t, f.m.MoveProjectItem(f.ctx, "I", "d"), core.Conflict, "the project has no Status field")
+	equal(t, len(gh.calls("project item-edit")), 0)
+}
+
 func TestProjectDryRun(t *testing.T) {
 	f, api, id := issueSession(t)
 	ctx, m := f.ctx, f.m
@@ -134,6 +146,14 @@ func TestImpactReport(t *testing.T) {
 	equal(t, report.RepoID, api.ID)
 	equal(t, report.Number, uint32(6))
 	wantParts(t, *report.Markdown, "**What to test.**")
+	for _, message := range []struct{ agent, text string }{{leadIn(t, f.log(id)), "Final report"}, {"helper", "Subagent notes"}} {
+		body := &proto.EventItemCompleted{Item: saidItem(message.agent, message.text)}
+		_, err := f.m.store.Append(f.ctx, id, byAgent(&message.agent, body, nil))
+		check(t, err)
+	}
+	report, err = f.m.ImpactReport(f.ctx, id)
+	check(t, err)
+	equal(t, report.Markdown, new("Final report"))
 	link := f.prDetail(api.ID, 6).PullRequest.Sessions[0]
 	equal(t, link.SessionID, id)
 	equal(t, link.Origin, proto.LinkOriginImpact)

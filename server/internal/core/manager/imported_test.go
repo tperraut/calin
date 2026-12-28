@@ -295,6 +295,12 @@ func TestNoTaskStartsOnTheBranchOfAnImportedOne(t *testing.T) {
 			wantBranchHeld(f.startOn(repo, proto.RepoModeWrite, held.Branch), repo)
 		}
 	}
+	s := f.settledOn(sameClone)
+	equal(t, s.remove(false, false), "")
+	s.onDriver(func(repo *proto.SessionRepo) { repo.Branch = held.Branch })
+	_, restoreErr := f.m.RestoreWorktree(f.ctx, s.id, s.repo.ID)
+	wantBranchHeld(restoreErr, sameClone)
+	equal(t, exists(s.repo.Path), false)
 	// Nor does it matter that the catalog has forgotten the clone.
 	check(t, f.m.RemoveRepo(f.ctx, api.ID))
 	wantBranchHeld(f.startOn(sameClone, proto.RepoModeWrite, held.Branch), sameClone)
