@@ -35,7 +35,9 @@ func Unmarshal[T any](data []byte) (T, error) {
 	var v T
 	d := newDecoder(data)
 	defer d.release()
-	if into, ok := any(&v).(decodable); ok {
+	if scalar, ok := any(&v).(*float64); ok {
+		readFloat64(scalar, d)
+	} else if into, ok := any(&v).(decodable); ok {
 		into.decode(d)
 	} else if !decodeUnion(&v, d) {
 		panic(fmt.Sprintf("proto: %T is not a wire type", v))

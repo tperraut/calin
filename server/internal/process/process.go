@@ -41,6 +41,7 @@ type Process struct {
 	Stderr *os.File
 
 	leader *os.Process
+	single bool
 	exited chan struct{}
 	status Status
 	err    error
@@ -52,7 +53,16 @@ type Process struct {
 // Start starts cmd, whose streams that are not in pipes must be nil or an [os.File]. A cmd that
 // asks for a session of its own (a terminal) leads its group that way.
 func Start(cmd *exec.Cmd, pipes Pipes) (*Process, error) {
-	p := &Process{exited: make(chan struct{})}
+	return start(cmd, pipes, false)
+}
+
+// StartSingle starts a program whose Kill and Terminate signal only the program.
+func StartSingle(cmd *exec.Cmd, pipes Pipes) (*Process, error) {
+	return start(cmd, pipes, true)
+}
+
+func start(cmd *exec.Cmd, pipes Pipes, single bool) (*Process, error) {
+	p := &Process{exited: make(chan struct{}), single: single}
 	theirs, err := p.connect(cmd, pipes)
 	defer closeAll(theirs)
 	if err != nil {
@@ -68,7 +78,7 @@ func Start(cmd *exec.Cmd, pipes Pipes) (*Process, error) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	cmd.SysProcAttr.Setpgid = !cmd.SysProcAttr.Setsid
+	cmd.SysProcAttr.Setpgid = !single && !cmd.SysProcAttr.Setsid
 	if err := cmd.Start(); err != nil {
 		p.Close()
 		return nil, err
@@ -149,6 +159,10 @@ func (p *Process) Terminate() { p.signal(syscall.SIGTERM) }
 func (p *Process) Kill() { p.signal(syscall.SIGKILL) }
 
 func (p *Process) signal(signal syscall.Signal) {
+	if p.single {
+		_ = p.leader.Signal(signal)
+		return
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.over {
