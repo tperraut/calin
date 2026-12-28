@@ -3,6 +3,7 @@ package core
 import (
 	"math"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -38,5 +39,27 @@ func TestULIDsAreCrockfordBase32(t *testing.T) {
 		if IsULID(text) != valid {
 			t.Errorf("IsULID(%q) = %v", text, !valid)
 		}
+	}
+}
+
+func TestULIDsMadeAtTheSameTimeByManyDiffer(t *testing.T) {
+	var ids IDs
+	made := make(chan string, 1000)
+	var makers sync.WaitGroup
+	for range 10 {
+		makers.Go(func() {
+			for range 100 {
+				made <- ids.Next()
+			}
+		})
+	}
+	makers.Wait()
+	close(made)
+	seen := map[string]bool{}
+	for id := range made {
+		seen[id] = true
+	}
+	if len(seen) != 1000 {
+		t.Errorf("%d different ids of 1000", len(seen))
 	}
 }
