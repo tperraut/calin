@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -86,6 +87,9 @@ func (r *yamlReader) visit(n *yaml.Node, depth int) (*raw, *Problem) {
 	v := &raw{line: n.Line, column: n.Column, value: n.Value}
 	if n.Kind == yaml.ScalarNode {
 		return r.scalar(n, v)
+	}
+	if p := r.collectionTag(n); p != nil {
+		return nil, p
 	}
 	r.active[n] = true
 	defer delete(r.active, n)
@@ -183,6 +187,33 @@ func (r *yamlReader) mapping(n *yaml.Node, v *raw, depth int) (*raw, *Problem) {
 		}
 	}
 	return v, nil
+}
+
+func (r *yamlReader) collectionTag(n *yaml.Node) *Problem {
+	if n.Style&yaml.TaggedStyle == 0 {
+		return nil
+	}
+	tag := n.ShortTag()
+	switch {
+	case tag == "!!map" && n.Kind == yaml.MappingNode, tag == "!!seq" && n.Kind == yaml.SequenceNode:
+		return nil
+	case !slices.Contains([]string{"!!str", "!!int", "!!float", "!!bool", "!!null", "!!binary", "!!timestamp", "!!map", "!!seq"}, tag):
+		return nil
+	}
+	written := tag
+	for _, word := range strings.Fields(strings.Join(r.lines[n.Line-1:], "\n")) {
+		if strings.HasPrefix(word, "!") {
+			written = word
+			break
+		}
+	}
+	line, column := n.Line, r.valueColumn(n)
+	if n.Style&yaml.FlowStyle == 0 && len(n.Content) > 0 {
+		line = n.Content[0].Line
+		text := r.lines[line-1]
+		column = len(text) - len(strings.TrimLeft(text, " ")) + 1
+	}
+	return invalid(line, column, "unsupported tag `"+written+"`")
 }
 
 func (r *yamlReader) valueColumn(n *yaml.Node) int {
